@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type { ApdexThreshold } from '../apdex';
 import type { FrustrationCounts } from '../frustration';
 
 /** A page and the page loads of it. */
@@ -36,6 +37,8 @@ export interface TopPage {
   inpSamples: number | null;
   clsSamples: number | null;
   jsErrors: number | null;
+  /** The Apdex of the page's loads at the application's T, from 0 to 1; `null` without a timed page load. */
+  apdex: number | null;
 }
 
 /** A browser, operating system, device or country and the page loads from it. */
@@ -130,6 +133,8 @@ export interface SessionUsageTotals {
 /** The usage of one application, with its environments. */
 export interface ApplicationUsageResponse extends ApplicationUsage {
   serviceName: string;
+  /** The application's Apdex target T, which `topPages[].apdex` is scored at. */
+  apdexThreshold: ApdexThreshold;
   sessionTotals?: SessionUsageTotals;
   /**
    * The sessions whose summaries the breakdowns, their segments and `hasCountryVitals` read, which

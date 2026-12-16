@@ -137,16 +137,21 @@ const overviewRoute = createDigitalExperienceServerRoute({
     const start = Date.parse(params.query.start);
     const end = Date.parse(params.query.end);
 
-    const [{ elasticsearch }, indices] = await Promise.all([
+    const [{ elasticsearch, savedObjects }, indices] = await Promise.all([
       context.core,
       getIndices(context.core, logger),
     ]);
-    const summaries = await getSummariesReachFor({ indices, getSessionsServices, logger });
+    // Read on every request, so a changed T applies to past data at once.
+    const [summaries, apdexThreshold] = await Promise.all([
+      getSummariesReachFor({ indices, getSessionsServices, logger }),
+      getApdexThreshold(savedObjects.client, serviceName),
+    ]);
     const esClient = elasticsearch.client.asCurrentUser;
     const signal = getRequestAbortedSignal(request.events.aborted$);
 
     return getOtelOverview({
       esClient,
+      apdexThreshold,
       serviceName,
       start,
       end,

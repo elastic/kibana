@@ -17,6 +17,8 @@ export interface OverviewTrendPoint {
   pageLoads: number;
   /** The requested percentile of the load time in milliseconds, `null` without a timed page load. */
   loadTimePercentileMs: number | null;
+  /** The Apdex of the bucket's timed page loads, from 0 to 1; `null` without one. */
+  apdex: number | null;
 }
 
 /** A percentile over the page loads of the time range. */
@@ -38,6 +40,8 @@ export interface ApplicationOverview {
   webVitals: WebVitals;
   /** The same buckets over the whole time range; empty ones included. */
   trend: OverviewTrendPoint[];
+  /** The Apdex target T the trend's `apdex` is computed with. */
+  apdexThreshold?: ApdexThreshold;
   /** Some or all buckets assign page loads to the start of their session. */
   trendFromSummaries?: boolean;
   /** The buckets of the trend. */

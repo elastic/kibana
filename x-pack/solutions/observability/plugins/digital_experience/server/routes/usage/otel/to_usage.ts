@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { apdexScore } from '../../../../common/apdex';
 import { toPagePath } from '../../../../common/sessions';
+import { toApdexCounts } from '../../../lib/helpers/apdex';
 import {
   EVENT_DEAD_CLICK,
   EVENT_ERROR_CLICK,
@@ -179,6 +181,7 @@ const toTopPages = (metrics?: UsageMetrics): TopPage[] => {
         pageLoads: pageLoads.doc_count,
         routeChanges: routeChanges.doc_count,
         loadTimeP75Ms: getP75(pageLoads.loadTime),
+        apdex: apdexScore(toApdexCounts(pageLoads.apdex)),
         ...(pageSignals.get(url) ?? missingSignalsOf(routed.doc_count > 0)),
       };
     }

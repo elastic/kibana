@@ -11,6 +11,7 @@ import { isResponseError } from '@kbn/es-errors';
 import { DEFAULT_OVERVIEW_PERCENTILE } from '../../../../common/overview_filters';
 import { SESSION_SAMPLING_RATE } from '../../../../common/session_sampling';
 import { percentileOf, type PercentilesAggregation } from '../../../lib/helpers/aggregations';
+import { apdexAggregation } from '../../../lib/helpers/apdex';
 import { dateHistogram } from '../../../lib/helpers/time_series';
 import { otelSearchDefaults } from '../../../lib/otel/queries';
 import { MAX_EDGE_SHARE } from '../../../services/sessions/summaries_cover';
@@ -49,8 +50,16 @@ const weight = {
 };
 
 const trendSearch = (params: OverviewSearchParams): estypes.SearchRequest => {
-  const { start, end, histogram, indices, percentile = DEFAULT_OVERVIEW_PERCENTILE } = params;
+  const {
+    start,
+    end,
+    histogram,
+    indices,
+    apdexThresholdMs,
+    percentile = DEFAULT_OVERVIEW_PERCENTILE,
+  } = params;
   const loadTime = percentileOf('load_time.histogram', percentile);
+  const apdex = apdexAggregation('load_time.histogram', apdexThresholdMs);
   const trend = (field: string) => dateHistogram({ start, end, histogram, field });
   return {
     ...otelSearchDefaults(indices.browserSessions),
@@ -61,7 +70,7 @@ const trendSearch = (params: OverviewSearchParams): estypes.SearchRequest => {
         filter: { range: { start_time: { gte: start } } },
         aggs: {
           loadTime,
-          trend: { ...trend('start_time'), aggs: { weight, loadTime } },
+          trend: { ...trend('start_time'), aggs: { weight, loadTime, apdex } },
         },
       },
       ended: {

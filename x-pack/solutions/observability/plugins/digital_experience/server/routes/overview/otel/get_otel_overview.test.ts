@@ -44,7 +44,8 @@ const terms = (...keys: string[]) => ({ buckets: keys.map((key) => ({ key })) })
 const trendBucket = (
   timestamp: number,
   pageLoads: number,
-  loadTimePercentileMs: number | null
+  loadTimePercentileMs: number | null,
+  apdex = { satisfied: 0, tolerating: 0, frustrated: 0 }
 ) => ({
   key: timestamp,
   doc_count: pageLoads,
@@ -52,6 +53,13 @@ const trendBucket = (
   weight: { value: pageLoads },
   loadTime: {
     values: loadTimePercentileMs === null ? [] : [{ key: 75, value: loadTimePercentileMs }],
+  },
+  apdex: {
+    buckets: {
+      satisfied: { doc_count: apdex.satisfied },
+      tolerating: { doc_count: apdex.tolerating },
+      frustrated: { doc_count: apdex.frustrated },
+    },
   },
 });
 
@@ -98,6 +106,7 @@ const PARAMS = {
   end: 20,
   histogram: { interval: { value: 1, unit: 's' as const }, timeZone: 'UTC' },
   summaries: null,
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
 };
 
 describe('getOtelOverview', () => {
@@ -135,6 +144,7 @@ describe('getOtelOverview', () => {
           },
         },
         trend: [],
+        apdexThreshold: { thresholdMs: 3000, isDefault: true },
         trendHistogram: { interval: { value: 1, unit: 's' }, start: 10, end: 20 },
       },
       environments: ['production'],

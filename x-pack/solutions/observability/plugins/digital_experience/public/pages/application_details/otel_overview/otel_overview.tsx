@@ -218,6 +218,7 @@ function OverviewPanels({
             histogram={trendHistogram}
             pageLoads={overview.pageLoads.count}
             loadTimePercentileMs={overview.loadTime.percentileMs}
+            apdexThresholdMs={overview.apdexThreshold?.thresholdMs}
             percentile={percentile}
             onPercentileChange={onPercentileChange}
             discoverHrefs={discoverHrefs}
@@ -294,6 +295,7 @@ function UsageAndErrorsPanels({
         <>
           <TopPagesPanel
             pages={topPages}
+            apdexThreshold={response?.apdexThreshold}
             isLoading={isLoading}
             selectedUrls={(filters.pageUrl ?? [])
               .filter(({ exclude }) => !exclude)

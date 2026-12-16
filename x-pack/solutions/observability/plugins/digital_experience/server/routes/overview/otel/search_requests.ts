@@ -11,6 +11,7 @@ import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import { percentileOf } from '../../../lib/helpers/aggregations';
+import { apdexAggregation } from '../../../lib/helpers/apdex';
 import type { HistogramParams } from '../../../lib/helpers/time_series';
 import { dateHistogram } from '../../../lib/helpers/time_series';
 import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
@@ -48,6 +49,8 @@ export interface OverviewSearchParams {
   percentile?: OverviewPercentile;
   /** Only the documents this query (the Overview's KQL, as a query) matches. */
   kuery?: estypes.QueryDslQueryContainer;
+  /** The application's Apdex target T in milliseconds, which the trend's Apdex is computed with. */
+  apdexThresholdMs: number;
   /** The buckets of the trend. */
   histogram: HistogramParams;
   /** Whether to aggregate the web vitals, which the session summaries can give instead. */
@@ -79,6 +82,7 @@ export const logsSearch = ({
   filters = {},
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
   kuery,
+  apdexThresholdMs,
   histogram,
   withWebVitals = true,
   eventRanges,
@@ -132,6 +136,8 @@ export const logsSearch = ({
               aggs: {
                 loadTime: percentileOf(NAVIGATION_TIMING_LOAD_EVENT_END, percentile),
                 weight: sessionWeightSum(),
+                // Unweighted: Apdex is a ratio of samples from the same sessions.
+                apdex: apdexAggregation(NAVIGATION_TIMING_LOAD_EVENT_END, apdexThresholdMs),
               },
             },
           },

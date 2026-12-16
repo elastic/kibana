@@ -79,6 +79,14 @@ const logs = (
   };
 };
 
+const apdexBuckets = (satisfied = 0, tolerating = 0, frustrated = 0) => ({
+  buckets: {
+    satisfied: { doc_count: satisfied },
+    tolerating: { doc_count: tolerating },
+    frustrated: { doc_count: frustrated },
+  },
+});
+
 const NO_SIGNALS = {
   lcpP75Ms: null,
   inpP75Ms: null,
@@ -120,12 +128,19 @@ describe('toUsage', () => {
       pageLoads = 0,
       routeChanges = 0,
       loadTime = null,
+      apdex = apdexBuckets(),
       routed = true,
-    }: { pageLoads?: number; routeChanges?: number; loadTime?: number | null; routed?: boolean }
+    }: {
+      pageLoads?: number;
+      routeChanges?: number;
+      loadTime?: number | null;
+      apdex?: ReturnType<typeof apdexBuckets>;
+      routed?: boolean;
+    }
   ) => ({
     key,
     doc_count: pageLoads + routeChanges,
-    pageLoads: { doc_count: pageLoads, loadTime: percentile(loadTime) },
+    pageLoads: { doc_count: pageLoads, loadTime: percentile(loadTime), apdex },
     routeChanges: { doc_count: routeChanges },
     routed: { doc_count: routed ? pageLoads + routeChanges : 0 },
   });
@@ -137,18 +152,31 @@ describe('toUsage', () => {
   it('maps the top pages with their p75 load time, null without a timed load', () => {
     const usage = toUsage(
       withPages([
-        viewedPage('https://shop/', { pageLoads: 4, loadTime: 1200.5, routed: false }),
+        viewedPage('https://shop/', {
+          pageLoads: 4,
+          loadTime: 1200.5,
+          apdex: apdexBuckets(2, 1, 1),
+          routed: false,
+        }),
         viewedPage('https://shop/cart', { pageLoads: 1, routed: false }),
       ])
     );
 
     expect(usage.topPages).toEqual([
-      { url: 'https://shop/', pageLoads: 4, routeChanges: 0, loadTimeP75Ms: 1200.5, ...NO_SIGNALS },
+      {
+        url: 'https://shop/',
+        pageLoads: 4,
+        routeChanges: 0,
+        loadTimeP75Ms: 1200.5,
+        apdex: 0.625,
+        ...NO_SIGNALS,
+      },
       {
         url: 'https://shop/cart',
         pageLoads: 1,
         routeChanges: 0,
         loadTimeP75Ms: null,
+        apdex: null,
         ...NO_SIGNALS,
       },
     ]);
@@ -184,6 +212,7 @@ describe('toUsage', () => {
         pageLoads: 4,
         routeChanges: 0,
         loadTimeP75Ms: 1200,
+        apdex: null,
         lcpP75Ms: 2100,
         inpP75Ms: 180,
         clsP75: null,
@@ -198,6 +227,7 @@ describe('toUsage', () => {
         pageLoads: 2,
         routeChanges: 0,
         loadTimeP75Ms: 900,
+        apdex: null,
         ...NO_SIGNALS,
       },
     ]);

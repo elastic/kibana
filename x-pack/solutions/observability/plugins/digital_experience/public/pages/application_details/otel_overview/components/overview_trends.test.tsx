@@ -44,8 +44,8 @@ jest.mock('@elastic/charts', () => {
 jest.mock('../../../../hooks/use_kibana_services');
 
 const POINTS: OverviewTrendPoint[] = [
-  { timestamp: 1_000, pageLoads: 2, loadTimePercentileMs: 1500.5 },
-  { timestamp: 2_000, pageLoads: 0, loadTimePercentileMs: null },
+  { timestamp: 1_000, pageLoads: 2, loadTimePercentileMs: 1500.5, apdex: 0.8 },
+  { timestamp: 2_000, pageLoads: 0, loadTimePercentileMs: null, apdex: null },
 ];
 
 // The buckets of `POINTS` are one second wide, so this range matches their edges.
@@ -66,6 +66,7 @@ const renderTrends = (
       histogram={{ interval: { value: 1, unit: 's' }, ...range }}
       pageLoads={points.reduce((sum, { pageLoads }) => sum + pageLoads, 0)}
       loadTimePercentileMs={1500.5}
+      apdexThresholdMs={3000}
       percentile={percentile}
       onPercentileChange={onPercentileChange}
       discoverHrefs={discoverHrefs}
@@ -77,6 +78,7 @@ const renderTrends = (
 
 const pageLoadsChart = () => screen.getByTestId('digitalExperienceOverviewPageLoadsTrend');
 const loadTimeChart = () => screen.getByTestId('digitalExperienceOverviewLoadTimeTrend');
+const apdexChart = () => screen.getByTestId('digitalExperienceOverviewApdexTrend');
 
 const NO_DATA_MESSAGE = 'No page loads in the selected time range';
 const NO_LOAD_TIMES_MESSAGE = 'No page load reported a load time in the selected time range';
@@ -148,14 +150,14 @@ describe('OverviewTrends', () => {
   });
 
   it('says when there are no page loads in the time range', () => {
-    renderTrends([{ timestamp: 1_000, pageLoads: 0, loadTimePercentileMs: null }]);
+    renderTrends([{ timestamp: 1_000, pageLoads: 0, loadTimePercentileMs: null, apdex: null }]);
 
     expect(within(pageLoadsChart()).getByText(NO_DATA_MESSAGE)).toBeInTheDocument();
     expect(within(loadTimeChart()).getByText(NO_DATA_MESSAGE)).toBeInTheDocument();
   });
 
   it('draws the page loads even when nothing was timed, and says no load time was reported', () => {
-    renderTrends([{ timestamp: 1_000, pageLoads: 3, loadTimePercentileMs: null }]);
+    renderTrends([{ timestamp: 1_000, pageLoads: 3, loadTimePercentileMs: null, apdex: null }]);
 
     expect(hasChart(pageLoadsChart())).toBe(true);
     expect(within(loadTimeChart()).getByText(NO_LOAD_TIMES_MESSAGE)).toBeInTheDocument();
@@ -231,6 +233,21 @@ describe('OverviewTrends', () => {
 
     expect(screen.queryByText(NO_DATA_MESSAGE)).not.toBeInTheDocument();
     expect(screen.queryByText('1.50 s')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('progressbar')).toHaveLength(2);
+    expect(screen.getAllByRole('progressbar')).toHaveLength(3);
+  });
+
+  it('draws the Apdex on its own row, with the target in its label', () => {
+    renderTrends();
+
+    expect(apdexChart()).toHaveTextContent('Apdex (T = 3 s)');
+    expect(hasChart(apdexChart())).toBe(true);
+    expect(screen.getByTestId('digitalExperienceOverviewApdexTrendHint')).toBeInTheDocument();
+  });
+
+  it('says no load time was reported when no bucket has an Apdex', () => {
+    renderTrends([{ timestamp: 1_000, pageLoads: 3, loadTimePercentileMs: null, apdex: null }]);
+
+    expect(hasChart(apdexChart())).toBe(false);
+    expect(within(apdexChart()).getByText(NO_LOAD_TIMES_MESSAGE)).toBeInTheDocument();
   });
 });
