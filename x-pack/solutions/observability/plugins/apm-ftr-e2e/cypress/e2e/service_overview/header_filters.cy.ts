@@ -83,7 +83,7 @@ describe('Service overview - header filters', () => {
       cy.getByTestSubj('headerFilterTransactionType').should('have.value', 'request');
 
       cy.expectAPIsToHaveBeenCalledWith({
-        apisIntercepted: apisToIntercept.map(({ name }) => `@${name}`),
+        apisIntercepted: apisToIntercept.map(({ name }) => `@${name}` as const),
         value: 'transactionType=request',
       });
 
@@ -91,7 +91,7 @@ describe('Service overview - header filters', () => {
       cy.url().should('include', 'transactionType=Worker');
       cy.getByTestSubj('headerFilterTransactionType').should('have.value', 'Worker');
       cy.expectAPIsToHaveBeenCalledWith({
-        apisIntercepted: apisToIntercept.map(({ name }) => `@${name}`),
+        apisIntercepted: apisToIntercept.map(({ name }) => `@${name}` as const),
         value: 'transactionType=Worker',
       });
     });
