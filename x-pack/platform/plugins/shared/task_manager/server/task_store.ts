@@ -1202,6 +1202,12 @@ export class TaskStore {
   }
 
   private async _msearch(opts: SearchOpts[] = []): Promise<FetchResult> {
+    // Elasticsearch rejects an _msearch request without searches, which can occur when all
+    // task types are excluded.
+    if (opts.length === 0) {
+      return { docs: [], versionMap: this.createVersionMap([]) };
+    }
+
     const queries = opts.map(({ sort = [{ 'task.runAt': 'asc' }], ...opt }) =>
       ensureQueryOnlyReturnsTaskObjects({ sort, ...opt })
     );
