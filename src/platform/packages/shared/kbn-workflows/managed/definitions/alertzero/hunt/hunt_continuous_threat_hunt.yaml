@@ -240,7 +240,7 @@ steps:
               {% assign flagged = steps.package_report.output.unconfirmed_matches | default: 0 -%}
               {% assign all_unlinked = false -%}
               {% if unlinked > 0 and unlinked == gap_count %}{% assign all_unlinked = true %}{% endif -%}
-              {% if steps.package_report.output.status == 'packaged' and steps.hunt.output.hit == true and flagged == 0 %}{% assign unlinked = 0 %}{% endif -%}
+              {% if steps.package_report.output.status == 'success' and steps.hunt.output.hit == true and flagged == 0 %}{% assign unlinked = 0 %}{% endif -%}
               {% if steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' and nothing_searched > 0 -%}
               ### Hunt Watch run completed: nothing was searched
               - **Report:** `{{ foreach.item }}`

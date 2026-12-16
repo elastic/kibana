@@ -1844,7 +1844,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
         },
       },
       package_report: {
-        output: { status: 'packaged', summary: 'Closed this Investigation as benign.' },
+        output: { status: 'success', summary: 'Closed this Investigation as benign.' },
       },
     },
   });
@@ -1897,7 +1897,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
   });
 
   it.each([
-    ['packaged it', 'packaged', 'completed'],
+    ['packaged it', 'success', 'completed'],
     ['could not package it', 'run_incomplete', 'partial'],
   ])('counts the branch by what packaging did when it %s', (_name, packageStatus, expected) => {
     expect(
@@ -2065,7 +2065,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
           ...context.steps,
           hunt: { output: { ...context.steps.hunt.output, hit: true, headline: 'Confirmed hit' } },
           package_report: {
-            output: { status: 'packaged', summary: 'Packaged.', unconfirmed_matches: 1 },
+            output: { status: 'success', summary: 'Packaged.', unconfirmed_matches: 1 },
           },
         },
       });
@@ -2102,7 +2102,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
             },
           },
           package_report: {
-            output: { status: 'packaged', summary: PACKAGING, unconfirmed_matches: 2 },
+            output: { status: 'success', summary: PACKAGING, unconfirmed_matches: 2 },
           },
         },
       });
@@ -2168,7 +2168,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
             resolve_run_outcome: { output: { outcome: 'partial' } },
             package_report: {
               output: {
-                status: 'packaged',
+                status: 'success',
                 summary: 'Prepared 1 proposal.',
                 unconfirmed_matches: 0,
               },
