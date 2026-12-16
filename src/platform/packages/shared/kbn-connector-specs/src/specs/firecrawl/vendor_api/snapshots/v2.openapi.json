@@ -1064,6 +1064,9 @@
           },
           "success": {
             "type": "boolean"
+          },
+          "warning": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -3079,7 +3082,7 @@
                             "items": {
                               "$ref": "#/components/schemas/AlexandriaCall"
                             },
-                            "maxItems": 10,
+                            "maxItems": 20,
                             "minItems": 1,
                             "type": "array"
                           }
@@ -3474,6 +3477,9 @@
                   "domainTools": {
                     "type": "boolean"
                   },
+                  "enrichment": {
+                    "type": "boolean"
+                  },
                   "enterprise": {
                     "items": {
                       "enum": [
@@ -3649,6 +3655,67 @@
                     },
                     "data": {
                       "properties": {
+                        "additionalResults": {
+                          "items": {
+                            "properties": {
+                              "asOf": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "attachedToUrl": {
+                                "type": "string"
+                              },
+                              "attribution": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "data": {
+                                "additionalProperties": true,
+                                "type": "object"
+                              },
+                              "role": {
+                                "enum": [
+                                  "enrichment",
+                                  "result"
+                                ],
+                                "type": "string"
+                              },
+                              "summary": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "upgradeHint": {
+                                "properties": {
+                                  "capability": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "capability",
+                                  "reason"
+                                ],
+                                "type": "object"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "data"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "images": {
                           "items": {
                             "properties": {

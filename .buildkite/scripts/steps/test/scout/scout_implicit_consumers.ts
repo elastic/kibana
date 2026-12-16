@@ -86,6 +86,11 @@ const IMPLICIT_REGISTRY_CONSUMERS: readonly ImplicitConsumerRule[] = [
       '**/public/workflow/triggers/**/*.{ts,tsx}',
       '**/workflow_extensions/**/*.{ts,tsx}',
       '**/register_trigger_definitions.ts',
+      // workflows_management publishes every connector spec event as a trigger, and the event
+      // payload schemas it hashes come from connector topics. Neither package follows the path
+      // conventions above, and neither is upstream of workflows_extensions in the static graph.
+      '**/kbn-connector-specs/**/*.ts',
+      '**/kbn-connector-topics/**/*.ts',
     ],
     consumers: ['@kbn/workflows-extensions'],
   },

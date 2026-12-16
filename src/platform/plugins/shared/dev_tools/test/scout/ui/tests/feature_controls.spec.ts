@@ -11,6 +11,8 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';
 
+const APP_READY_TIMEOUT_MS = 30_000;
+
 test.describe('Dev Tools feature controls', { tag: tags.stateful.classic }, () => {
   test.afterAll(async ({ apiServices }) => {
     await apiServices.spaces.delete(testData.CUSTOM_SPACE.id).catch(() => {});
@@ -20,9 +22,9 @@ test.describe('Dev Tools feature controls', { tag: tags.stateful.classic }, () =
   test('dev tools all privileges allow navigation', async ({ browserAuth, pageObjects }) => {
     await browserAuth.loginAsDevToolsAll();
 
-    for (const { hash, readySubject } of testData.DEV_TOOL_APPS) {
-      await pageObjects.devTools.goto(hash);
-      await expect(pageObjects.devTools.appContainer(readySubject)).toBeVisible();
+    for (const app of testData.DEV_TOOL_APPS) {
+      await pageObjects.devTools.goto(app);
+      await expect(pageObjects.devTools.appContainer(app.readySubject)).toBeVisible();
     }
     await expect(pageObjects.devTools.readOnlyBadge).toBeHidden();
   });
@@ -30,9 +32,9 @@ test.describe('Dev Tools feature controls', { tag: tags.stateful.classic }, () =
   test('dev tools read privileges allow navigation', async ({ browserAuth, pageObjects }) => {
     await browserAuth.loginAsDevToolsRead();
 
-    for (const { hash, readySubject } of testData.DEV_TOOL_APPS) {
-      await pageObjects.devTools.goto(hash);
-      await expect(pageObjects.devTools.appContainer(readySubject)).toBeVisible();
+    for (const app of testData.DEV_TOOL_APPS) {
+      await pageObjects.devTools.goto(app);
+      await expect(pageObjects.devTools.appContainer(app.readySubject)).toBeVisible();
     }
     await expect(pageObjects.devTools.readOnlyBadge).toBeVisible();
     await expect(pageObjects.devTools.readOnlyBadge).toHaveAttribute(
@@ -87,7 +89,10 @@ test.describe('Dev Tools feature controls', { tag: tags.stateful.classic }, () =
           pathOptions: { hash },
         })
       );
-      await expect(pageObjects.devTools.appContainer(readySubject)).toBeVisible();
+      // `gotoApp` can't build space URLs, so give this readiness check the same budget as its gate.
+      await expect(pageObjects.devTools.appContainer(readySubject)).toBeVisible({
+        timeout: APP_READY_TIMEOUT_MS,
+      });
     }
   });
 
@@ -103,6 +108,7 @@ test.describe('Dev Tools feature controls', { tag: tags.stateful.classic }, () =
     await browserAuth.loginAsDevToolsAll();
 
     await page.goto(kbnUrl.app('home', { space: testData.CUSTOM_SPACE_DEV_TOOLS_DISABLED.id }));
+    await expect(page.testSubj.locator('homeApp')).toBeVisible({ timeout: APP_READY_TIMEOUT_MS });
     const navLinks = await pageObjects.collapsibleNav.getNavLinks();
     expect(navLinks).not.toContain('Dev Tools');
 

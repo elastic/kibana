@@ -52,6 +52,15 @@ const hangThresholdsOf = (value: unknown): number[] =>
     ),
   ].sort((a, b) => a - b);
 
+/**
+ * The summed duration and count of a session's timed request spans, each span once, from the
+ * request duration query's columns joined to the row.
+ */
+const requestDurationOf = (row: EsqlRow): { sum_ms: number; count: number } => ({
+  sum_ms: numberOr(row.http_request_duration_sum_ms, 0),
+  count: numberOr(row.http_request_duration_count, 0),
+});
+
 /** One summary per row of the mobile summary query. */
 export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument[] =>
   rows.flatMap((row) => {
@@ -98,6 +107,7 @@ export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument
         tap_count: numberOr(row.tap_count, 0),
         http_request_count: numberOr(row.http_request_count, 0),
         http_failed_request_count: numberOr(row.http_failed_request_count, 0),
+        http_request_duration: requestDurationOf(row),
         platform: platformOf(os, stringOrNull(row.sdk_name)),
         environment: attributeOf(row, 'environment'),
         user: { key: user },
