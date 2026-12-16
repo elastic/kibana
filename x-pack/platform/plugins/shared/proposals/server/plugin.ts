@@ -14,11 +14,11 @@ import {
   type PluginInitializerContext,
 } from '@kbn/core/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
-import { chatSystemIndex } from '@kbn/agent-builder-server';
 import { PROPOSALS_MANAGED_WORKFLOW_OWNER_ID } from './constants';
 import { registerFeatures } from './features';
 import { initializeManagedWorkflows } from './managed_workflows/initialize_managed_workflows';
 import { registerRoutes } from './routes/register_routes';
+import { createConversationExists } from './services/create_conversation_exists';
 import { createProposalCreator } from './services/create_proposal';
 import { ProposalsService } from './services/proposals_service';
 import { ActionCatalog } from './services/action_catalog';
@@ -179,18 +179,10 @@ export class ProposalsPlugin implements Plugin<
       getAttachmentsClient: (request) =>
         plugins.agentBuilder.attachments.getScopedClient({ request }),
       // Internal user: the step's acting user may lack access, and only existence matters.
-      // Fails open, so a transient ES error never suppresses a legitimate retry.
-      conversationExists: async (conversationId) => {
-        try {
-          return await coreStart.elasticsearch.client.asInternalUser.exists({
-            index: chatSystemIndex('conversations'),
-            id: conversationId,
-          });
-        } catch (error) {
-          this.logger.warn(`Could not check conversation [${conversationId}]: ${error}`);
-          return true;
-        }
-      },
+      conversationExists: createConversationExists({
+        esClient: coreStart.elasticsearch.client.asInternalUser,
+        logger: this.logger,
+      }),
       // A gateless proposal is created and decided by the service itself, so
       // the attribution the gate workflow used to resolve is resolved here.
       resolveUser: (request) => this.requireUserResolver()(request),
