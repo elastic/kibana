@@ -7,8 +7,9 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 import { externalSourceAttributesSchemaV1 } from './v1';
+import { externalSourceAttributesSchemaV2 } from './v2';
 
-/** Latest attributes shape, introduced by model version 1. */
-export type ExternalSourceSavedObjectAttributes = TypeOf<typeof externalSourceAttributesSchemaV1>;
+/** Latest attributes shape, introduced by model version 2. */
+export type ExternalSourceSavedObjectAttributes = TypeOf<typeof externalSourceAttributesSchemaV2>;
 
-export { externalSourceAttributesSchemaV1 };
+export { externalSourceAttributesSchemaV1, externalSourceAttributesSchemaV2 };

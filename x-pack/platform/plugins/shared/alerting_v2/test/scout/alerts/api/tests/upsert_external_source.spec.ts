@@ -100,6 +100,29 @@ apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_TAG },
   );
 
   apiTest(
+    'should keep the stored enabled state when it replaces an external source without enabled',
+    async ({ apiClient, apiServices }) => {
+      await apiServices.alertingV2.externalSources.create(
+        buildCreateExternalSourceData({ id: 'scout-external-source-upsert', enabled: false })
+      );
+
+      const kept = await apiClient.put(getExternalSourceUrl('scout-external-source-upsert'), {
+        headers: writerHeaders,
+        body: buildPutData(),
+      });
+      expect(kept).toHaveStatusCode(200);
+      expect(kept.body.enabled).toBe(false);
+
+      const enabled = await apiClient.put(getExternalSourceUrl('scout-external-source-upsert'), {
+        headers: writerHeaders,
+        body: { ...buildPutData(), enabled: true },
+      });
+      expect(enabled).toHaveStatusCode(200);
+      expect(enabled.body.enabled).toBe(true);
+    }
+  );
+
+  apiTest(
     'should return 409 when the kind differs from the stored one',
     async ({ apiClient, apiServices }) => {
       await apiServices.alertingV2.externalSources.create(

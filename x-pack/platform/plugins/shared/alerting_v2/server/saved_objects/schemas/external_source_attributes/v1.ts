@@ -28,8 +28,8 @@ const tagsSchema = schema.maybe(
  * changes, because the type of the import's connector cannot change. It is an open string so
  * supporting a new source does not need a model version; callers validate the supported values.
  *
- * There is no `enabled` attribute. Whether an import is on comes from the connector's
- * `is_inbound_events_enabled` setting.
+ * This version has no `enabled` attribute. Whether an import is on came from the connector's
+ * `is_inbound_events_enabled` setting. Model version 2 adds `enabled` to the external source.
  */
 export const externalSourceAttributesSchemaV1 = schema.object({
   type: schema.string({ maxLength: 256 }),
