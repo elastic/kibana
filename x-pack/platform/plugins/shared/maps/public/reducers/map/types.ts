@@ -32,6 +32,21 @@ export type MapViewContext = MapExtentState & {
   buffer: MapExtent;
 };
 
+/**
+ * The context the map's layers operate in: where the map is looking,
+ * what search scope is applied to it, and what the user is doing on it.
+ *
+ * View (MAP_EXTENT_CHANGED): zoom, center, extent, buffer
+ * Search scope (SET_QUERY, SET_EMBEDDABLE_SEARCH_CONTEXT): timeFilters, timeslice, query, filters,
+ *   embeddableSearchContext, searchSessionId, searchSessionMapBuffer, projectRouting.
+ *   Layers read these through getDataFilters to scope their data requests.
+ * Interaction: mouseCoordinates, drawState, editState
+ *
+ * center, zoom, timeFilters, query and filters are also saved with the map, see mapStateKeys.
+ * All other values are only valid while the map is open.
+ *
+ * Layers and map settings are not part of this context. They are stored beside it in MapReducerState.
+ */
 export type MapContext = Partial<MapViewContext> & {
   mouseCoordinates?: {
     lat: number;
@@ -56,7 +71,7 @@ export type MapReducerState = {
   executionContext: KibanaExecutionContext;
   mapInitError?: string | null;
   openTooltips: TooltipState[];
-  mapState: MapContext;
+  mapContext: MapContext;
   selectedLayerId: string | null;
   layerList: LayerDescriptor[];
   waitingForMapReadyLayerList: LayerDescriptor[];

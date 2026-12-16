@@ -167,40 +167,42 @@ export const getSelectedLayerId = ({ map }: MapStoreState): string | null => {
 export const getWaitingForMapReadyLayerListRaw = ({ map }: MapStoreState): LayerDescriptor[] =>
   map.waitingForMapReadyLayerList ? map.waitingForMapReadyLayerList : [];
 
-export const getMapExtent = ({ map }: MapStoreState): MapExtent | undefined => map.mapState.extent;
+export const getMapExtent = ({ map }: MapStoreState): MapExtent | undefined =>
+  map.mapContext.extent;
 
-export const getMapBuffer = ({ map }: MapStoreState): MapExtent | undefined => map.mapState.buffer;
+export const getMapBuffer = ({ map }: MapStoreState): MapExtent | undefined =>
+  map.mapContext.buffer;
 
-export const getMapZoom = ({ map }: MapStoreState): number => map.mapState.zoom ?? 1;
+export const getMapZoom = ({ map }: MapStoreState): number => map.mapContext.zoom ?? 1;
 
 export const getMapCenter = ({ map }: MapStoreState): MapCenter =>
-  map.mapState.center ? map.mapState.center : { lat: 0, lon: 0 };
+  map.mapContext.center ? map.mapContext.center : { lat: 0, lon: 0 };
 
-export const getMouseCoordinates = ({ map }: MapStoreState) => map.mapState.mouseCoordinates;
+export const getMouseCoordinates = ({ map }: MapStoreState) => map.mapContext.mouseCoordinates;
 
 export const getTimeFilters = ({ map }: MapStoreState): TimeRange =>
-  map.mapState.timeFilters ? map.mapState.timeFilters : getTimeFilter().getTime();
+  map.mapContext.timeFilters ? map.mapContext.timeFilters : getTimeFilter().getTime();
 
-export const getTimeslice = ({ map }: MapStoreState) => map.mapState.timeslice;
+export const getTimeslice = ({ map }: MapStoreState) => map.mapContext.timeslice;
 
 export const getCustomIcons = ({ map }: MapStoreState): CustomIcon[] => {
   return map.settings.custom_icons;
 };
 
-export const getQuery = ({ map }: MapStoreState): Query | undefined => map.mapState.query;
+export const getQuery = ({ map }: MapStoreState): Query | undefined => map.mapContext.query;
 
-export const getFilters = ({ map }: MapStoreState): Filter[] => map.mapState.filters;
+export const getFilters = ({ map }: MapStoreState): Filter[] => map.mapContext.filters;
 
 export const getEmbeddableSearchContext = ({ map }: MapStoreState) =>
-  map.mapState.embeddableSearchContext;
+  map.mapContext.embeddableSearchContext;
 
 export const getSearchSessionId = ({ map }: MapStoreState): string | undefined =>
-  map.mapState.searchSessionId;
+  map.mapContext.searchSessionId;
 
 export const getSearchSessionMapBuffer = ({ map }: MapStoreState): MapExtent | undefined =>
-  map.mapState.searchSessionMapBuffer;
+  map.mapContext.searchSessionMapBuffer;
 
-export const getProjectRouting = ({ map }: MapStoreState) => map.mapState.projectRouting;
+export const getProjectRouting = ({ map }: MapStoreState) => map.mapContext.projectRouting;
 
 export const isUsingSearch = (state: MapStoreState): boolean => {
   const filters = getFilters(state).filter((filter) => !filter.meta.disabled);
@@ -209,10 +211,10 @@ export const isUsingSearch = (state: MapStoreState): boolean => {
 };
 
 export const getDrawState = ({ map }: MapStoreState): DrawState | undefined =>
-  map.mapState.drawState;
+  map.mapContext.drawState;
 
 export const getEditState = ({ map }: MapStoreState): EditState | undefined =>
-  map.mapState.editState;
+  map.mapContext.editState;
 
 export function getLayerDescriptor(state: MapStoreState, layerId: string) {
   const layerListRaw = getLayerListRaw(state);

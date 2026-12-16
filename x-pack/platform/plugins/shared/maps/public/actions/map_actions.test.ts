@@ -36,7 +36,7 @@ describe('map_actions', () => {
   });
 
   describe('mapExtentChanged', () => {
-    describe('mapState.buffer is undefined', () => {
+    describe('mapContext.buffer is undefined', () => {
       beforeEach(() => {
         require('../selectors/map_selectors').getDataFilters = () => {
           return {
@@ -100,7 +100,7 @@ describe('map_actions', () => {
       });
     });
 
-    describe('mapState.buffer is defined', () => {
+    describe('mapContext.buffer is defined', () => {
       const initialZoom = 10;
       beforeEach(() => {
         require('../selectors/map_selectors').getDataFilters = () => {
