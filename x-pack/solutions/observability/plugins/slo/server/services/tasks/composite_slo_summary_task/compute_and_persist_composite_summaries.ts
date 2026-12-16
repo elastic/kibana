@@ -15,7 +15,7 @@ import type {
   SavedObject,
   SavedObjectsClientContract,
 } from '@kbn/core/server';
-import { ALL_VALUE } from '@kbn/slo-schema';
+import { ALL_VALUE, compositeSloDefinitionSchema } from '@kbn/slo-schema';
 import { chunk } from 'lodash';
 import { COMPOSITE_SUMMARY_INDEX_NAME } from '../../../../common/constants';
 import type {
@@ -27,7 +27,6 @@ import type { TimeWindow } from '../../../domain/models/time_window';
 import { SO_SLO_COMPOSITE_TYPE } from '../../../saved_objects/slo_composite';
 import { DefaultBurnRatesClient } from '../../burn_rates_client';
 import { buildCompositeSloSummaryDocId } from '../../composites/composite_slo_summary_index';
-import { parseStoredCompositeSLO } from '../../composites/composite_slo_repository';
 import { buildCompositeSummaryDoc } from '../../composites/composite_summary_writer';
 import type { SLODefinitionRepository } from '../../slo_definition_repository';
 import { DefaultSummaryClient } from '../../summary_client';
@@ -394,11 +393,12 @@ function decodeCompositeSLO(
   so: SavedObject<StoredCompositeSLODefinition>,
   logger: Logger
 ): CompositeSLODefinition | undefined {
-  const compositeSlo = parseStoredCompositeSLO(so.attributes);
-  if (compositeSlo === undefined) {
+  try {
+    return compositeSloDefinitionSchema.decode(so.attributes);
+  } catch {
     logger.warn(`Invalid stored composite SLO [${so.attributes.id}], skipping`);
+    return undefined;
   }
-  return compositeSlo;
 }
 
 async function findMemberSLOs(

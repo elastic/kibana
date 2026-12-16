@@ -25,20 +25,15 @@ export const DEFAULT_SETTINGS: SLOSettings = {
 
 /** Decodes the stored SLO settings, falling back to the defaults for missing or invalid values. */
 export const toSloSettings = (stored: StoredSLOSettings): SLOSettings => {
-  try {
-    return {
-      useAllRemoteClusters: stored.useAllRemoteClusters,
-      selectedRemoteClusters: stored.selectedRemoteClusters,
-      staleThresholdInHours:
-        typeof stored.staleThresholdInHours === 'number'
-          ? stored.staleThresholdInHours
-          : DEFAULT_STALE_SLO_THRESHOLD_HOURS,
-      staleInstancesCleanupEnabled: stored.staleInstancesCleanupEnabled === true ? true : false,
-    };
-  } catch {
-    // In case of corrupted saved object, return default settings
-    return DEFAULT_SETTINGS;
-  }
+  return {
+    useAllRemoteClusters: stored.useAllRemoteClusters,
+    selectedRemoteClusters: stored.selectedRemoteClusters,
+    staleThresholdInHours:
+      typeof stored.staleThresholdInHours === 'number'
+        ? stored.staleThresholdInHours
+        : DEFAULT_STALE_SLO_THRESHOLD_HOURS,
+    staleInstancesCleanupEnabled: stored.staleInstancesCleanupEnabled === true,
+  };
 };
 
 export class DefaultSLOSettingsRepository implements SLOSettingsRepository {

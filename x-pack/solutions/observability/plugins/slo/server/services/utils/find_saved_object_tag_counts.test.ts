@@ -16,19 +16,7 @@ describe('findSavedObjectTagCounts', () => {
     soClient = savedObjectsClientMock.create();
   });
 
-  it('aggregates the tags of the given saved object type', async () => {
-    soClient.find.mockResolvedValueOnce({ saved_objects: [], total: 0, per_page: 0, page: 1 });
-
-    await findSavedObjectTagCounts(soClient, 'my-type', 500);
-
-    expect(soClient.find).toHaveBeenCalledWith({
-      type: 'my-type',
-      perPage: 0,
-      aggs: { tagsAggs: { terms: { field: 'my-type.attributes.tags', size: 500 } } },
-    });
-  });
-
-  it('returns each tag with its count', async () => {
+  it('aggregates the tags of the given saved object type with their count', async () => {
     soClient.find.mockResolvedValueOnce({
       saved_objects: [],
       total: 0,
@@ -48,6 +36,12 @@ describe('findSavedObjectTagCounts', () => {
       { tag: 'production', count: 3 },
       { tag: 'team-a', count: 1 },
     ]);
+
+    expect(soClient.find).toHaveBeenCalledWith({
+      type: 'my-type',
+      perPage: 0,
+      aggs: { tagsAggs: { terms: { field: 'my-type.attributes.tags', size: 500 } } },
+    });
   });
 
   it('returns no tags when the aggregation is missing', async () => {

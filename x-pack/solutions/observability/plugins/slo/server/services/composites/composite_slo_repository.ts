@@ -27,14 +27,6 @@ export interface CompositeSLORepository {
   tagCounts(): Promise<TagCount[]>;
 }
 
-/** Decodes a stored composite SLO, or returns undefined when it is invalid. */
-export const parseStoredCompositeSLO = (
-  stored: StoredCompositeSLODefinition
-): CompositeSLODefinition | undefined => {
-  const result = compositeSloDefinitionSchema.safeParse(stored);
-  return result.success ? result.data : undefined;
-};
-
 export class DefaultCompositeSLORepository implements CompositeSLORepository {
   constructor(
     private soClient: SavedObjectsClientContract,
@@ -114,13 +106,14 @@ export class DefaultCompositeSLORepository implements CompositeSLORepository {
   }
 
   private toCompositeSLO(stored: StoredCompositeSLODefinition): CompositeSLODefinition | undefined {
-    const compositeSlo = parseStoredCompositeSLO(stored);
+    const result = compositeSloDefinitionSchema.safeParse(stored);
 
-    if (compositeSlo === undefined) {
+    if (!result.success) {
       this.logger.debug(`Invalid stored composite SLO with ID [${stored.id}]`);
+      return undefined;
     }
 
-    return compositeSlo;
+    return result.data;
   }
 
   private isCompositeSLO(slo: CompositeSLODefinition | undefined): slo is CompositeSLODefinition {

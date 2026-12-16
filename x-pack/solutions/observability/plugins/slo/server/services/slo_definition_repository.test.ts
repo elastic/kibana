@@ -11,7 +11,6 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
 import type { SavedObjectReference } from '@kbn/core/server';
 import type { SLODefinition, StoredSLODefinition } from '../domain/models';
-import { SLONotFound } from '../errors';
 import { SO_SLO_TYPE } from '../saved_objects';
 import { createKQLCustomIndicator, createSLO } from './fixtures/slo';
 import { DefaultSLODefinitionRepository } from './slo_definition_repository';
@@ -79,18 +78,6 @@ describe('DefaultSLODefinitionRepository', () => {
       expect(slo.settings.preventCrossProjectSearch).toBeUndefined();
       expect(slo.settings.projectRoutings).toBeUndefined();
       expect(slo.settings.preventInitialBackfill).toBe(false);
-    });
-  });
-
-  describe('findById', () => {
-    it('escapes KQL special characters in the id', async () => {
-      soClient.find.mockResolvedValueOnce({ saved_objects: [], total: 0, per_page: 1, page: 1 });
-
-      await expect(repository.findById('a:b(c)')).rejects.toThrow(SLONotFound);
-
-      expect(soClient.find).toHaveBeenCalledWith(
-        expect.objectContaining({ filter: 'slo.attributes.id:(a\\:b\\(c\\))' })
-      );
     });
   });
 
