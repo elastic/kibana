@@ -28,14 +28,12 @@ apiTest.describe('security.releaseHost', { tag: ['@local-stateful-classic'] }, (
       {
         privilege: 'canUnIsolateHost',
         subFeature: 'host_isolation_all',
-        enforcedBy: 'dispatch',
       },
       // The shared dispatch probes the response actions history before it posts the action, so a
       // starter without it fails with MISSING_PRIVILEGE and no action exists.
       {
         privilege: 'canReadActionsLogManagement',
         subFeature: 'actions_log_management_read',
-        enforcedBy: 'dispatch',
       },
     ],
   })) {

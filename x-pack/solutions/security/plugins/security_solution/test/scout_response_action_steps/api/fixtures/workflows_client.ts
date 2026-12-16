@@ -7,15 +7,9 @@
 
 import type { ApiClientFixture } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
-import { ExecutionStatus } from '@kbn/workflows/types/latest';
+import { isTerminalStatus } from '@kbn/workflows';
+import type { ExecutionStatus } from '@kbn/workflows/types/latest';
 
-const TERMINAL: string[] = [
-  ExecutionStatus.COMPLETED,
-  ExecutionStatus.FAILED,
-  ExecutionStatus.CANCELLED,
-  ExecutionStatus.TIMED_OUT,
-  ExecutionStatus.SKIPPED,
-];
 const DELETE_CONFLICT_ATTEMPTS = 6;
 const DELETE_CONFLICT_DELAY_MS = 2000;
 const POLL_INTERVAL_MS = 2000;
@@ -43,7 +37,7 @@ export interface StepExecution {
 
 export interface WorkflowExecution {
   id: string;
-  status: string;
+  status: ExecutionStatus;
   error?: StepExecutionError;
   stepExecutions: StepExecution[];
 }
@@ -152,8 +146,8 @@ export const workflowsClient = (
         headers: allHeaders,
         responseType: 'json',
       });
-      const results: Array<{ status: string }> = active.body?.results ?? [];
-      if (active.statusCode >= 300 || results.every(({ status }) => TERMINAL.includes(status))) {
+      const results: Array<{ status: ExecutionStatus }> = active.body?.results ?? [];
+      if (active.statusCode >= 300 || results.every(({ status }) => isTerminalStatus(status))) {
         return;
       }
 
@@ -250,7 +244,7 @@ export const workflowsClient = (
           ?.customState;
       const execution = await waitFor(
         executionId,
-        (current) => TERMINAL.includes(current.status) || !!customStateOf(current),
+        (current) => isTerminalStatus(current.status) || !!customStateOf(current),
         timeoutMs
       );
       const state = customStateOf(execution);
@@ -269,7 +263,7 @@ export const workflowsClient = (
       waitFor(executionId, (current) => current.status === status, timeoutMs),
 
     waitForEnd: (executionId: string, timeoutMs = 180_000) =>
-      waitFor(executionId, (current) => TERMINAL.includes(current.status), timeoutMs),
+      waitFor(executionId, (current) => isTerminalStatus(current.status), timeoutMs),
 
     /** Resumes a `waitForApproval` step as the identity behind this client's headers. Sent once, never retried. */
     resume: async (

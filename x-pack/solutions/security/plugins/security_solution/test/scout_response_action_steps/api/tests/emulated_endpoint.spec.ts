@@ -194,7 +194,7 @@ apiTest.describe('response action step fixtures', { tag: ['@local-stateful-class
     async ({ apiClient, esClient, kbnClient, config, responseActionSteps: env }) => {
       const [, hostB] = env.hosts;
       // Created outside any workflow, so the workflows client never records its id: only the
-      // teardown's lookup by time and host can find it (the suite's final check shows it is gone).
+      // teardown's lookup by time and host can find it, and that lookup is what deletes it.
       const actionId = await isolate(apiClient, env, [hostB.agentId], 'unrecorded action');
 
       const found = await findActionIdsSince(

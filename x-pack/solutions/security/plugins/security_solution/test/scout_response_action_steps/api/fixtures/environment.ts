@@ -23,10 +23,9 @@ export const RESPONSE_ACTION_STEPS_OTHER_SPACE = 'ra-wf-steps-other';
 
 export interface ResponseActionStepsEnvironment {
   spaceId: string;
-  otherSpaceId: string;
   /** HOST_A and HOST_B, enrolled in `spaceId`. */
   hosts: readonly [SeededEndpointHost, SeededEndpointHost];
-  /** HOST_X, enrolled in `otherSpaceId`. */
+  /** HOST_X, enrolled in `RESPONSE_ACTION_STEPS_OTHER_SPACE`. */
   otherSpaceHost: SeededEndpointHost;
   systemEs: SystemEsClient;
   adminHeaders: Record<string, string>;
@@ -124,7 +123,6 @@ export const apiTest = baseApiTest.extend<
 
         await use({
           spaceId: RESPONSE_ACTION_STEPS_SPACE,
-          otherSpaceId: RESPONSE_ACTION_STEPS_OTHER_SPACE,
           hosts,
           otherSpaceHost,
           systemEs,

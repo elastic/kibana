@@ -33,7 +33,6 @@ import { stepOf, workflowsClient } from './workflows_client';
 export interface ResponseActionStepPrivilegeCase {
   /** EndpointAuthz key. It is what the step reports in `details.privilege`. */
   privilege: string;
-  enforcedBy: 'dispatch' | 'status';
   /** The siemV5 sub-feature that grants it. */
   subFeature: string;
 }
@@ -43,16 +42,8 @@ export interface ResponseActionStepTestSpec {
   stepType: string;
   /** Privileges the routes require, with the dispatch command privilege first. */
   privileges: readonly ResponseActionStepPrivilegeCase[];
-  /** Extra YAML lines under `with:` (already indented by 6 spaces), for step-specific inputs. */
-  extraWith?: string;
-  /** Output schema; defaults to responseActionStepOutputSchema. A step with extra output fields passes its common definition's outputSchema. */
-  outputSchema?: { parse: (value: unknown) => unknown };
   /** The command the step must dispatch, so a step that dispatches the opposite operation fails. */
   command: ActionDetails['command'];
-  /** Extra assertions on each successful host result, for steps with per-host output fields. */
-  expectSuccessResult?: (result: Record<string, unknown>, action: ActionDetails) => void;
-  /** Step-specific cases, run by the spec's own describe next to the shared ones. */
-  extraCases?: (ctx: ResponseActionStepSuiteContext) => ResponseActionStepCase[];
 }
 
 export interface ResponseActionStepSuiteContext {
@@ -82,7 +73,9 @@ interface CaseFixtures {
 
 const STEP_NAME = 'ra';
 const APPROVAL_NAME = 'approve';
-export const CASE_TIMEOUT_MS = 240_000;
+// Above the longest chain of waits in one case (status 60s + dispatch 60s + end 180s), so a slow
+// run fails with the wait's own "still X after Nms" error and not a generic Playwright timeout.
+export const CASE_TIMEOUT_MS = 360_000;
 const TIMED_OUT_WAIT = '20s';
 
 const buildContext = (spec: ResponseActionStepTestSpec): ResponseActionStepSuiteContext => {
@@ -97,7 +90,7 @@ const buildContext = (spec: ResponseActionStepTestSpec): ResponseActionStepSuite
       `    with:`,
       `      endpoint_ids: [${endpointIds.map((id) => JSON.stringify(id)).join(', ')}]`,
       `      comment: ${JSON.stringify(`scout ${caseTitle}`)}`,
-      ...[spec.extraWith, extra].flatMap((lines) => (lines ? [lines.replace(/\n+$/, '')] : [])),
+      ...(extra ? [extra.replace(/\n+$/, '')] : []),
       '',
     ].join('\n');
 
@@ -120,18 +113,12 @@ export const responseActionStepCases = (
 ): ResponseActionStepCase[] => {
   const ctx = buildContext(spec);
   const [commandPrivilege] = spec.privileges;
-  if (!commandPrivilege || commandPrivilege.enforcedBy !== 'dispatch') {
+  if (!commandPrivilege) {
     throw new Error(`${spec.stepType}: privileges must start with the dispatch command privilege`);
   }
 
-  const parseOutput = (raw: unknown): ResponseActionStepOutput => {
-    (spec.outputSchema ?? responseActionStepOutputSchema).parse(raw);
-
+  const parseOutput = (raw: unknown): ResponseActionStepOutput =>
     responseActionStepOutputSchema.parse(raw);
-
-    // Preserve step-specific fields for expectSuccessResult after validating the common contract.
-    return raw as ResponseActionStepOutput;
-  };
 
   const subFeaturesWithout = (omitted?: ResponseActionStepPrivilegeCase): string[] =>
     spec.privileges.filter((p) => p !== omitted).map((p) => p.subFeature);
@@ -250,7 +237,6 @@ export const responseActionStepCases = (
         hostB.hostname,
       ]);
       expect(action.command).toBe(spec.command);
-      output.results.forEach((result) => spec.expectSuccessResult?.(result, action));
       for (const host of [hostA, hostB]) {
         expectOneNewAction(
           hostActionIdsOf(before, host.agentId),
@@ -493,101 +479,49 @@ export const responseActionStepCases = (
     }
   );
 
-  spec.privileges
-    .filter(({ enforcedBy }) => enforcedBy === 'dispatch')
-    .forEach((missing) => {
-      addCase(
-        `MISSING_PRIVILEGE without ${missing.privilege}`,
-        async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-          const fixtures: CaseFixtures = {
-            apiClient,
-            requestAuth,
-            esClient,
-            kbnClient,
-            config,
-            responseActionSteps,
-          };
-          const {
-            responseActionSteps: {
-              hosts: [hostA],
-              systemEs,
-            },
-          } = fixtures;
-          const before = await hostActionIds(fixtures, [hostA.agentId]);
-          const { workflows, workflowId, executionId } = await start(
-            apiClient,
-            responseActionSteps,
-            await headersFor(fixtures, missing),
-            ctx.stepYaml([hostA.agentId], '', `MISSING_PRIVILEGE without ${missing.privilege}`)
-          );
-
-          const execution = await workflows.waitForEnd(executionId);
-
-          expect(execution.status).toBe(ExecutionStatus.FAILED);
-          const { error } = stepOf(execution, STEP_NAME);
-          expect(error?.type).toBe('PermissionError');
-          expect(error?.details?.code).toBe('MISSING_PRIVILEGE');
-          expect(error?.details?.privilege).toBe(missing.privilege);
-          expect(error?.details?.status).toBe(403);
-          expectNoNewAction(
-            hostActionIdsOf(before, hostA.agentId),
-            await findHostActionIds(systemEs, hostA.agentId)
-          );
-
-          await workflows.delete(workflowId);
-        }
-      );
-    });
-
-  spec.privileges
-    .filter(({ enforcedBy }) => enforcedBy === 'status')
-    .forEach((missing) => {
-      addCase(
-        `STATUS_UNREADABLE_FORBIDDEN without ${missing.privilege}`,
-        async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-          const fixtures: CaseFixtures = {
-            apiClient,
-            requestAuth,
-            esClient,
-            kbnClient,
-            config,
-            responseActionSteps,
-          };
-          const {
+  spec.privileges.forEach((missing) => {
+    addCase(
+      `MISSING_PRIVILEGE without ${missing.privilege}`,
+      async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+        const fixtures: CaseFixtures = {
+          apiClient,
+          requestAuth,
+          esClient,
+          kbnClient,
+          config,
+          responseActionSteps,
+        };
+        const {
+          responseActionSteps: {
             hosts: [hostA],
             systemEs,
-            adminHeaders,
-            spaceId,
-          } = responseActionSteps;
-          const before = await hostActionIds(fixtures, [hostA.agentId]);
-          const { workflows, workflowId, executionId } = await start(
-            apiClient,
-            responseActionSteps,
-            await headersFor(fixtures, missing),
-            ctx.stepYaml(
-              [hostA.agentId],
-              '',
-              `STATUS_UNREADABLE_FORBIDDEN without ${missing.privilege}`
-            )
-          );
-          const admin = workflowsClient(apiClient, adminHeaders, spaceId);
-          const { action_id: actionId } = await admin.waitForDispatch(executionId, STEP_NAME);
-          const execution = await workflows.waitForEnd(executionId);
+          },
+        } = fixtures;
+        const before = await hostActionIds(fixtures, [hostA.agentId]);
+        const { workflows, workflowId, executionId } = await start(
+          apiClient,
+          responseActionSteps,
+          await headersFor(fixtures, missing),
+          ctx.stepYaml([hostA.agentId], '', `MISSING_PRIVILEGE without ${missing.privilege}`)
+        );
 
-          expect(execution.status).toBe(ExecutionStatus.COMPLETED);
-          const output = parseOutput(stepOf(execution, STEP_NAME).output);
-          expect(output.status).toBe('failed');
-          expect(output.error_code).toBe('STATUS_UNREADABLE_FORBIDDEN');
-          expect(output.results[0].status).toBe('pending');
-          expectOneNewAction(
-            hostActionIdsOf(before, hostA.agentId),
-            await findHostActionIds(systemEs, hostA.agentId),
-            actionId
-          );
-          await workflows.delete(workflowId);
-        }
-      );
-    });
+        const execution = await workflows.waitForEnd(executionId);
+
+        expect(execution.status).toBe(ExecutionStatus.FAILED);
+        const { error } = stepOf(execution, STEP_NAME);
+        expect(error?.type).toBe('PermissionError');
+        expect(error?.details?.code).toBe('MISSING_PRIVILEGE');
+        expect(error?.details?.privilege).toBe(missing.privilege);
+        expect(error?.details?.status).toBe(403);
+        expectNoNewAction(
+          hostActionIdsOf(before, hostA.agentId),
+          await findHostActionIds(systemEs, hostA.agentId)
+        );
+
+        await workflows.delete(workflowId);
+      }
+    );
+  });
 
   addCase(
     `approver without ${commandPrivilege.privilege}: fails before any action, though the starter has it`,
@@ -699,5 +633,5 @@ export const responseActionStepCases = (
     }
   );
 
-  return [...cases, ...(spec.extraCases?.(ctx) ?? [])];
+  return cases;
 };
