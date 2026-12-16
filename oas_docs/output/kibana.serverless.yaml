@@ -48722,7 +48722,7 @@ paths:
       tags:
         - Elastic Agents
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -50159,7 +50159,7 @@ paths:
       tags:
         - Elastic Agents
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
