@@ -14,6 +14,10 @@ import {
 import type { RuleSchedule } from '../../common';
 import { parseDuration } from '../../common';
 
+// Task Manager's default poll interval (MGET_DEFAULT_POLL_INTERVAL). Runs at least this late
+// count from when they started instead of when they were due.
+const TASK_MANAGER_DEFAULT_POLL_INTERVAL_MS = 500;
+
 /**
  * Returns the next run time for a rule as an ISO 8601 string. Interval schedules add the
  * interval to the start date, rrule schedules follow Task Manager.
@@ -37,16 +41,19 @@ export const getNextRuleRun = ({
   if (isRruleSchedule(schedule)) {
     // Use the same logic as Task Manager so nextRun matches when the task really runs:
     // the first run when the rule is enabled, then the next one after each run.
-    // Like Task Manager, count from runAt and skip it, so an early run doesn't pick the
-    // occurrence it just ran. Task Manager counts from startedAt for very late runs instead.
     if (!startDate) {
       return getFirstRunAtFromSchedule(schedule).toISOString();
     }
 
+    // Like Task Manager, count from runAt unless the run started late, and always skip runAt,
+    // so an early run doesn't pick the occurrence it just ran. Task Manager can raise its poll
+    // interval under load, which we can't see here, so very slow clusters may still differ.
+    const isOnTime =
+      runAt && startDate.getTime() - runAt.getTime() < TASK_MANAGER_DEFAULT_POLL_INTERVAL_MS;
     const nextRun = new Date(
       calculateNextRunAtFromSchedule({
         schedule,
-        startDate: runAt ?? startDate,
+        startDate: isOnTime ? runAt : startDate,
         previousRunAt: runAt ?? undefined,
       })
     );

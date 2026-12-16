@@ -128,16 +128,29 @@ describe('getNextRuleRun', () => {
         expect(getNextRuleRun({ startDate, schedule })).toBe('2026-01-02T00:00:00.000Z');
       });
 
-      it('counts from runAt rather than the start date, like Task Manager', () => {
+      it('counts from runAt when the run started on time, like Task Manager', () => {
         const schedule: RuleSchedule = {
           rrule: { freq: Frequency.HOURLY, interval: 6, tzid: 'UTC' },
         };
-        // Scheduled at midnight, picked up 30 seconds late
-        const lateStart = new Date(startDate.getTime() + 30_000);
+        // Scheduled at midnight, picked up within Task Manager's poll interval
+        const onTimeStart = new Date(startDate.getTime() + 200);
+
+        jest.useFakeTimers().setSystemTime(new Date(onTimeStart.getTime() + 5000));
+        expect(getNextRuleRun({ startDate: onTimeStart, runAt: startDate, schedule })).toBe(
+          '2026-01-01T06:00:00.000Z'
+        );
+      });
+
+      it('counts from the start date when the run started late, like Task Manager', () => {
+        const schedule: RuleSchedule = {
+          rrule: { freq: Frequency.HOURLY, interval: 6, tzid: 'UTC' },
+        };
+        // Scheduled at midnight, picked up 30 minutes late
+        const lateStart = new Date(startDate.getTime() + 30 * 60_000);
 
         jest.useFakeTimers().setSystemTime(new Date(lateStart.getTime() + 5000));
         expect(getNextRuleRun({ startDate: lateStart, runAt: startDate, schedule })).toBe(
-          '2026-01-01T06:00:00.000Z'
+          '2026-01-01T06:30:00.000Z'
         );
       });
 
