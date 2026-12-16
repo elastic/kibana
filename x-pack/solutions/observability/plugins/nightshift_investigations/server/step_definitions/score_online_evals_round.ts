@@ -33,6 +33,23 @@ const skip = (skipReason: SkipReason) => ({
 const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+/** Characters a workflow execution id uses, all of them safe in a header value. */
+const EXECUTION_ID_PATTERN = /^[\w.:-]+$/;
+
+/**
+ * The interaction id judge calls send. The investigation's main agent calls carry its run as
+ * theirs, so judge charges join them directly in metering. A run started without a usable one
+ * falls back to this scoring run, which its score event maps to the investigation; a value that
+ * can't go in a header would fail every judge call rather than only lose the join.
+ */
+const getJudgeInteractionId = (
+  investigationExecutionId: string | undefined,
+  scoringExecutionId: string
+): string =>
+  investigationExecutionId && EXECUTION_ID_PATTERN.test(investigationExecutionId)
+    ? investigationExecutionId
+    : scoringExecutionId;
+
 /**
  * The round the judges grade. `first_round` is the investigation's first round, whatever round is
  * being scored, and a recovery round graded that way is the ground truth, never graded itself;
@@ -261,10 +278,7 @@ export const scoreOnlineEvalsRoundStepDefinition = ({
               evaluate,
               request,
               spaceId: workflow.spaceId,
-              // The investigation's own model calls carry its run as their interaction id, so judge
-              // charges join them directly in metering. A run started without it falls back to this
-              // scoring run, which its score event maps to the investigation.
-              interactionId: input.investigation_execution_id || execution.id,
+              interactionId: getJudgeInteractionId(input.investigation_execution_id, execution.id),
               logger: context.logger,
             })
         );

@@ -203,6 +203,7 @@ describe('scoreOnlineEvalsRoundStepDefinition', () => {
   it.each([
     ['is missing', undefined],
     ['is empty', ''],
+    ['is not header-safe', 'investigation-exec-1\r\nX-Injected: 1'],
   ])(
     'attributes judge calls to the scoring run when the investigation run %s',
     async (_, investigationExecutionId) => {
