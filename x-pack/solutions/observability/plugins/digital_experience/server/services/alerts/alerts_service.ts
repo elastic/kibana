@@ -33,27 +33,33 @@ import {
   isMobileAlertTemplate,
 } from '../../../common/alert_templates';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../common/feature';
+import type { DigitalExperienceIndices } from '../../../common/indices';
 import { REPLAY_INDEX } from '../../../common/otel_data';
 import { SOURCE_SESSION_ID_FIELD } from '../../../common/otel_source_fields';
 import {
   DEFAULT_ALERT_LOOKBACK,
   DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_SAMPLE_SESSIONS,
-  getAlertTemplateComparison,
   type ActiveAlertSummary,
   type ActiveAlertsResponse,
-  type AlertPreviewRow,
-  type AlertRulePreviewResponse,
+  type AlertHistoryResponse,
   type AlertRuleSummary,
   type AlertRulesListResponse,
   type AlertRulesStatusResponse,
   type CreateAlertRuleInput,
   type DeleteAlertRuleResponse,
 } from '../../../common/types/alerts';
+import type { MobilePlatform } from '../../../common/types/applications';
+import {
+  HISTORY_BUCKET_COUNT,
+  HISTORY_BUCKET_MS,
+  browserHistoryQuery,
+  mobileHistoryQuery,
+  trafficHistoryQuery,
+} from './alert_history_queries';
 
 const LIST_PAGE_SIZE = 100;
 const MAX_LIST_PAGES = 10;
-const PREVIEW_LIMIT = 25;
 const ACTIVE_ALERTS_LIMIT = 200;
 const DEFAULT_LOOKBACK_MS = 15 * 60 * 1000;
 const DIGITAL_EXPERIENCE_RULES_FILTER = `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}"`;
@@ -278,8 +284,9 @@ const fetchDigitalExperienceRules = async ({
 }: {
   client: RulesClientApi;
   serviceName?: string;
-}): Promise<DigitalExperienceRule[]> => {
+}): Promise<{ rules: DigitalExperienceRule[]; truncated: boolean }> => {
   const collected: RuleResponse[] = [];
+  let truncated = false;
 
   for (let page = 1; page <= MAX_LIST_PAGES; page += 1) {
     const response = await client.findRules({
@@ -290,15 +297,17 @@ const fetchDigitalExperienceRules = async ({
       sortOrder: 'asc',
     });
     collected.push(...response.items);
-    if (response.items.length < LIST_PAGE_SIZE || collected.length >= response.total) {
+    truncated = collected.length < response.total;
+    if (!truncated || response.items.length < LIST_PAGE_SIZE) {
       break;
     }
   }
 
-  return collected
+  const rules = collected
     .filter(isDigitalExperienceRule)
     .map(resolveRule)
     .filter((entry) => serviceName === undefined || entry.serviceName === serviceName);
+  return { rules, truncated };
 };
 
 const findSessionsWithReplay = async (
@@ -383,8 +392,8 @@ export const listAlertRules = async ({
   const client = await services.alertingVTwo.getRulesClientWithRequest(request, {
     app: DIGITAL_EXPERIENCE_FEATURE_ID,
   });
-  const rules = await fetchDigitalExperienceRules({ client, serviceName });
-  return { available: true, rules: rules.map(toAlertRuleSummary) };
+  const { rules, truncated } = await fetchDigitalExperienceRules({ client, serviceName });
+  return { available: true, rules: rules.map(toAlertRuleSummary), truncated };
 };
 
 const buildSavableRule = (input: CreateAlertRuleInput, spaceId: string, publicBaseUrl?: string) => {
@@ -451,91 +460,106 @@ export const deleteAlertRule = async ({
   return { id };
 };
 
-/** Previews a template's generated ES|QL query and recent group values against its threshold. */
-export const previewAlertRule = async ({
+const emptyHistory = (): Array<number | null> => Array(HISTORY_BUCKET_COUNT).fill(null);
+
+/** Returns the last seven complete days in the same units and at the same sample floors as the rules. */
+export const getAlertHistory = async ({
   esClient,
-  request,
-  input,
-  publicBaseUrl,
+  isMobile,
+  signal,
   now = new Date(),
+  ...app
 }: {
   esClient: ElasticsearchClient;
-  request: KibanaRequest;
-  input: CreateAlertRuleInput;
-  publicBaseUrl?: string;
+  indices: DigitalExperienceIndices;
+  serviceName: string;
+  environment?: string;
+  isMobile: boolean;
+  signal: AbortSignal;
   now?: Date;
-}): Promise<AlertRulePreviewResponse> => {
-  const defaults = getAlertTemplateDefaults(input.templateId, {
-    vital: input.templateId === 'web_vital' ? input.vital : undefined,
-    freezeKind: input.templateId === 'mobile_freeze_rate' ? input.freezeKind : undefined,
-  });
-  const threshold =
-    input.threshold !== undefined && Number.isFinite(input.threshold)
-      ? input.threshold
-      : defaults.threshold;
-  const minSamples =
-    input.minSamples !== undefined && Number.isFinite(input.minSamples)
-      ? Math.max(1, Math.trunc(input.minSamples))
-      : defaults.minSamples;
-  const lookback = input.lookback ?? defaults.lookback;
-  const comparison = getAlertTemplateComparison(input.templateId);
-
-  const ruleData = buildSavableRule(input, request.spaceId, publicBaseUrl);
-  const fullQuery = getBreachEsqlQuery(ruleData.query);
-
-  const rangeTo = now.toISOString();
-  const rangeFrom = new Date(now.getTime() - parseDurationMs(lookback)).toISOString();
-  const sortDirection = comparison === 'gt' ? 'DESC' : 'ASC';
-  const previewQuery = `${ruleData.query.base}\n| SORT value ${sortDirection}\n| LIMIT ${PREVIEW_LIMIT}`;
-
-  let rows: AlertPreviewRow[] = [];
-  try {
-    const response = await esClient.esql.query({
-      query: previewQuery,
-      filter: {
-        range: {
-          '@timestamp': {
-            gte: rangeFrom,
-            lte: rangeTo,
+}): Promise<AlertHistoryResponse> => {
+  const end = Math.floor(now.getTime() / HISTORY_BUCKET_MS) * HISTORY_BUCKET_MS;
+  const start = end - HISTORY_BUCKET_COUNT * HISTORY_BUCKET_MS;
+  const readBuckets = async (
+    query: string,
+    collect: (index: number, row: Record<string, unknown>) => void
+  ) => {
+    try {
+      const response = await esClient.esql.query(
+        {
+          query,
+          filter: {
+            range: {
+              '@timestamp': { gte: new Date(start).toISOString(), lt: new Date(end).toISOString() },
+            },
           },
+          allow_partial_results: false,
         },
-      },
-      params: [{ _tstart: rangeFrom }, { _tend: rangeTo }],
-    });
-    rows = esqlRows(response).map((record) => {
-      const value = toNumberOrNull(record.value);
-      const samples = toNumberOrNull(record.samples) ?? 0;
-      const meetsMinSamples =
-        input.templateId === 'error_group_spike' ? true : samples >= minSamples;
-      const breaching =
-        meetsMinSamples &&
-        value !== null &&
-        (comparison === 'gt' ? value > threshold : value < threshold);
-      return {
-        application: toNonEmptyString(record.application) ?? input.serviceName,
-        groupValues: extractGroupValues(record),
-        value,
-        samples,
-        breaching,
-        sampleSessionIds: toSessionIds(record.sample_sessions),
-      };
-    });
-  } catch (error) {
-    if (!isMissingIndexError(error)) {
-      throw error;
+        { signal }
+      );
+      for (const row of esqlRows(response)) {
+        const time = typeof row.time === 'string' ? Date.parse(row.time) : NaN;
+        const index = (time - start) / HISTORY_BUCKET_MS;
+        if (Number.isInteger(index) && index >= 0 && index < HISTORY_BUCKET_COUNT) {
+          collect(index, row);
+        }
+      }
+    } catch (error) {
+      if (!isMissingIndexError(error)) {
+        throw error;
+      }
     }
+  };
+
+  if (isMobile) {
+    const platforms = new Set<MobilePlatform>();
+    const series = { crash: emptyHistory(), anr: emptyHistory(), hang: emptyHistory() };
+    const minSessions = getAlertTemplateDefaults('mobile_crash_free_sessions').minSamples;
+    const minUsers = getAlertTemplateDefaults('mobile_freeze_rate').minSamples;
+    await readBuckets(mobileHistoryQuery(app), (index, row) => {
+      const sessions = toNumberOrNull(row.sessions) ?? 0;
+      const crashed = toNumberOrNull(row.crashed_sessions);
+      if (sessions >= minSessions && crashed !== null) {
+        series.crash[index] = Math.max(0, 1 - crashed / sessions);
+      }
+      for (const kind of ['anr', 'hang'] as const) {
+        const users = toNumberOrNull(kind === 'anr' ? row.android_users : row.ios_users) ?? 0;
+        if (users > 0) platforms.add(kind === 'anr' ? 'android' : 'ios');
+        const affected = toNumberOrNull(row[`${kind}_users`]);
+        if (users >= minUsers && affected !== null) {
+          series[kind][index] = Math.min(affected / users, 1);
+        }
+      }
+    });
+    return { series, platforms: [...platforms] };
   }
 
-  return {
-    query: fullQuery,
-    threshold,
-    minSamples,
-    lookback,
-    rangeFrom,
-    rangeTo,
-    comparison,
-    rows,
+  const series = {
+    lcp: emptyHistory(),
+    inp: emptyHistory(),
+    js: emptyHistory(),
+    traffic: emptyHistory(),
   };
+  const minVitals = getAlertTemplateDefaults('web_vital').minSamples;
+  const minViews = getAlertTemplateDefaults('js_error_rate').minSamples;
+  await Promise.all([
+    readBuckets(browserHistoryQuery(app), (index, row) => {
+      for (const vital of ['lcp', 'inp'] as const) {
+        if ((toNumberOrNull(row[`${vital}_samples`]) ?? 0) >= minVitals) {
+          series[vital][index] = toNumberOrNull(row[vital]);
+        }
+      }
+      const views = toNumberOrNull(row.nav_views) || toNumberOrNull(row.load_views) || 0;
+      const errors = toNumberOrNull(row.errors);
+      if (views >= minViews && errors !== null) {
+        series.js[index] = errors / views;
+      }
+    }),
+    readBuckets(trafficHistoryQuery(app), (index, row) => {
+      series.traffic[index] = toNumberOrNull(row.traffic);
+    }),
+  ]);
+  return { series };
 };
 
 /**
@@ -564,7 +588,7 @@ export const listActiveAlerts = async ({
   const client = await services.alertingVTwo.getRulesClientWithRequest(request, {
     app: DIGITAL_EXPERIENCE_FEATURE_ID,
   });
-  const rules = await fetchDigitalExperienceRules({ client, serviceName });
+  const { rules } = await fetchDigitalExperienceRules({ client, serviceName });
   if (rules.length === 0) {
     return { available: true, alerts: [], countsByServiceName: {} };
   }

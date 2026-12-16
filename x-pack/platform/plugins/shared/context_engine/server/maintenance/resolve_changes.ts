@@ -19,6 +19,7 @@ import {
 import { kiUri } from '../../common/ki_uri';
 import type { MaintenanceChangeSet } from '../../common/step_types/apply_maintenance_changes';
 import {
+  MAX_MAINTENANCE_MERGE_ABSORBED,
   MAX_MAINTENANCE_REVIEW_REASON_LENGTH,
   type MaintenanceBatch,
   type MaintenanceChange,
@@ -452,6 +453,16 @@ export const resolveMaintenanceChanges = (
       winner_id: survivorId,
       loser_ids: [...absorbedIds],
     });
+    if (absorbedIds.length > MAX_MAINTENANCE_MERGE_ABSORBED) {
+      leaveForReview({
+        kind: 'merge',
+        ids,
+        trigger: 'merge_limit',
+        reason: `They look like duplicates, but one merge may absorb ${MAX_MAINTENANCE_MERGE_ABSORBED} items at most, and this one would absorb ${absorbedIds.length}: ${reason}`,
+        proposed: proposedMerge(),
+      });
+      continue;
+    }
     if (group.some((ki) => isPersonEdited(ki))) {
       leaveForReview({
         kind: 'merge',

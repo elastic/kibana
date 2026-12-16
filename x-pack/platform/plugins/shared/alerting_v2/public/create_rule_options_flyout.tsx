@@ -19,7 +19,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { i18n } from '@kbn/i18n';
 import type { History } from 'history';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
+import type { CreateRuleData, RuleResponse } from '@kbn/alerting-v2-schemas';
 import type {
   ComposeDiscoverFlyoutProps,
   RuleBuilderRegistryContract,
@@ -46,8 +46,7 @@ export interface CreateRuleOptionsFlyoutLegacyItem {
   'data-test-subj'?: string;
 }
 
-export interface CreateRuleOptionsFlyoutProps {
-  onClose: () => void;
+interface PickerOptions {
   initialQuery?: string;
   esqlVariables?: ESQLControlVariable[];
   legacyRuleTypes?: CreateRuleOptionsFlyoutLegacyItem[];
@@ -60,9 +59,21 @@ export interface CreateRuleOptionsFlyoutProps {
   subscribe?: (listener: () => void) => () => void;
   getQuery?: () => string | undefined;
   getEsqlVariables?: () => ESQLControlVariable[] | undefined;
+}
+
+export type CreateRuleOptionsFlyoutProps = {
+  onClose: () => void;
+  /** Called after a successful save, before onClose. */
+  onCreated?: (rule: RuleResponse) => void;
   /** Scoped history of the host app — used to close the flyout on in-app navigation. */
   history?: History;
-}
+} & (
+  | (PickerOptions & { initialRule?: never })
+  | ({
+      /** Skip the picker and open the ES|QL form with these creation defaults. */
+      initialRule: NonNullable<ComposeDiscoverFlyoutProps['initialRule']>;
+    } & { [K in keyof PickerOptions]?: never })
+);
 
 type Step =
   | { type: 'selector' }
@@ -131,6 +142,8 @@ interface DiscoverQuerySnapshot {
 
 const CreateRuleOptionsFlyoutInner = ({
   onClose,
+  onCreated,
+  initialRule,
   initialQuery,
   esqlVariables: staticEsqlVariables,
   legacyRuleTypes,
@@ -139,7 +152,7 @@ const CreateRuleOptionsFlyoutInner = ({
   getEsqlVariables,
   history,
 }: CreateRuleOptionsFlyoutProps) => {
-  const [step, setStep] = useState<Step>({ type: 'selector' });
+  const [step, setStep] = useState<Step>(initialRule ? { type: 'esql' } : { type: 'selector' });
   const [isSaving, setIsSaving] = useState(false);
 
   const snapshotRef = useRef<DiscoverQuerySnapshot>({
@@ -256,25 +269,31 @@ const CreateRuleOptionsFlyoutInner = ({
     async (payload: CreateRuleData) => {
       if (!rulesApi || !value?.services) return;
       setIsSaving(true);
+      let rule: RuleResponse;
       try {
-        const rule = await rulesApi.createRule(payload);
-        value.services.notifications.toasts.addSuccess(
-          i18n.translate('xpack.alertingV2.createAlertFlyout.createSuccess', {
-            defaultMessage: 'Rule "{ruleName}" created successfully',
-            values: { ruleName: rule.metadata.name },
-          })
-        );
-        onClose();
-      } catch (err) {
+        rule = await rulesApi.createRule(payload);
+      } catch {
         value.services.notifications.toasts.addDanger(
           i18n.translate('xpack.alertingV2.createAlertFlyout.createError', {
             defaultMessage: 'Failed to create rule',
           })
         );
         setIsSaving(false);
+        return;
+      }
+      value.services.notifications.toasts.addSuccess(
+        i18n.translate('xpack.alertingV2.createAlertFlyout.createSuccess', {
+          defaultMessage: 'Rule "{ruleName}" created successfully',
+          values: { ruleName: rule.metadata.name },
+        })
+      );
+      try {
+        onCreated?.(rule);
+      } finally {
+        onClose();
       }
     },
-    [rulesApi, value, onClose]
+    [rulesApi, value, onCreated, onClose]
   );
 
   const legacyPanelItems = useMemo(
@@ -318,24 +337,27 @@ const CreateRuleOptionsFlyoutInner = ({
 
   return (
     <Context.Provider value={services.container}>
-      <RuleCreateOptionsFlyoutWithAgent
-        historyKey={historyKey}
-        retainOnCascade={isAuthoringStep}
-        onClose={handlePickerClose}
-        onCreateEsqlRule={() => setStep({ type: 'esql' })}
-        onAgentOpened={onClose}
-        onCreateBuilderRule={(builderType) => setStep({ type: 'builder', builderType })}
-        legacyRuleTypes={legacyPanelItems}
-      />
+      {!initialRule && (
+        <RuleCreateOptionsFlyoutWithAgent
+          historyKey={historyKey}
+          retainOnCascade={isAuthoringStep}
+          onClose={handlePickerClose}
+          onCreateEsqlRule={() => setStep({ type: 'esql' })}
+          onAgentOpened={onClose}
+          onCreateBuilderRule={(builderType) => setStep({ type: 'builder', builderType })}
+          legacyRuleTypes={legacyPanelItems}
+        />
+      )}
       {isAuthoringStep ? (
         <ActionPolicyAwareComposeDiscoverFlyout
           ComposeDiscoverFlyout={ComposeDiscoverFlyout}
           historyKey={historyKey}
           mode="create"
           onClose={onClose}
-          onHistoryBack={handleHistoryBack}
+          onHistoryBack={initialRule ? onClose : handleHistoryBack}
           closeRequestRef={closeRequestRef}
-          stackedOnPicker
+          stackedOnPicker={!initialRule}
+          initialRule={initialRule}
           services={services}
           builderType={step.type === 'builder' ? step.builderType : undefined}
           ruleBuilderRegistry={ruleBuilderRegistry}

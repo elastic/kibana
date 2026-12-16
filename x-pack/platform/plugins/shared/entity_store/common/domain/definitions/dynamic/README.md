@@ -37,6 +37,17 @@ One whole-definition rule applies to the list only when `dynamic` is present, at
 
 The rule is implemented in `dynamic_definition_rules.ts` and shares one helper with the `suggestedFilters` check.
 
+## Category
+
+`category`: the family the inventory groups the type under, one of `hosts` or `kubernetes` (`DEFINITION_CATEGORIES`). Optional and presentation only, like `defaultColumns`: the generator never reads it, and the inventory's `types` response returns it as declared and leaves it out when the definition does.
+
+```ts
+dynamic: {
+  sources: [{ indexPattern: 'metrics-kubernetes.state_pod-*' }],
+  category: 'kubernetes',
+},
+```
+
 ## Translation
 
 Text a definition authors (`displayLabels`, `valueLabels`) is shown as is, untranslated: definitions are data that customers will edit.

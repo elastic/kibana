@@ -32,6 +32,7 @@ export function createAlertActionsClient(): {
   const { publisher: alertActionEventPublisher } = createAlertActionEventPublisher();
   const request = httpServerMock.createKibanaRequest();
   const resourceManager = createMockResourceManager();
+  resourceManager.isReady.mockReturnValue(true);
 
   userProfileService.getCurrentProfileId.mockResolvedValue('test-uid');
 

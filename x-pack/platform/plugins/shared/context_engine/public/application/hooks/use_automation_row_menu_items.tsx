@@ -15,6 +15,10 @@ export interface UseAutomationRowMenuItemsParams {
   editHref: string;
   isReadOnly: boolean;
   isBusy: boolean;
+  /** Whether the row can be deleted: it is not a managed automation. Defaults to `!isReadOnly`. */
+  canDelete?: boolean;
+  /** Offered when set: the row runs on a schedule the user may change. */
+  onChangeSchedule?: () => void;
   onCloseMenu: () => void;
   onPreview: () => void;
   onDelete: () => void;
@@ -24,12 +28,33 @@ export const useAutomationRowMenuItems = ({
   editHref,
   isReadOnly,
   isBusy,
+  canDelete = !isReadOnly,
+  onChangeSchedule,
   onCloseMenu,
   onPreview,
   onDelete,
 }: UseAutomationRowMenuItemsParams): React.ReactElement[] => {
   return useMemo(() => {
     const items: React.ReactElement[] = [];
+
+    if (onChangeSchedule) {
+      items.push(
+        <EuiContextMenuItem
+          key="schedule"
+          icon="clock"
+          disabled={isBusy}
+          data-test-subj="contextChangeScheduleButton"
+          onClick={() => {
+            onCloseMenu();
+            onChangeSchedule();
+          }}
+        >
+          {i18n.translate('xpack.contextEngine.aiIndexDetail.automations.changeScheduleAction', {
+            defaultMessage: 'Change schedule',
+          })}
+        </EuiContextMenuItem>
+      );
+    }
 
     items.push(
       <EuiContextMenuItem
@@ -68,7 +93,11 @@ export const useAutomationRowMenuItems = ({
           {i18n.translate('xpack.contextEngine.aiIndexDetail.automations.editAction', {
             defaultMessage: 'Open in Workflows',
           })}
-        </EuiContextMenuItem>,
+        </EuiContextMenuItem>
+      );
+    }
+    if (canDelete) {
+      items.push(
         <EuiContextMenuItem
           key="delete"
           icon="trash"
@@ -91,5 +120,5 @@ export const useAutomationRowMenuItems = ({
     }
 
     return items;
-  }, [editHref, isBusy, isReadOnly, onCloseMenu, onDelete, onPreview]);
+  }, [canDelete, editHref, isBusy, isReadOnly, onChangeSchedule, onCloseMenu, onDelete, onPreview]);
 };

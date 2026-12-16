@@ -16,7 +16,7 @@ import { useMobileKuery } from './use_mobile_kuery';
 export interface MobileFiltersQuery extends TimeRangeQuery {
   /** The page's filters, as `mobileFiltersParam` encodes them. */
   filters?: string;
-  /** The page's KQL query, on the summaries' fields. */
+  /** The tab's KQL query, on the fields of the data it reads. */
   kuery?: string;
 }
 
