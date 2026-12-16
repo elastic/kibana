@@ -113,7 +113,6 @@ describe('allowedExperimentalValues', () => {
     'showExperimentalShipperOptions',
     'useSpaceAwareness',
     'enableAutomaticAgentUpgrades',
-    'enableSyncIntegrationsOnRemote',
     'enableSSLSecrets',
     'enabledUpgradeAgentlessDeploymentsTask',
     'enablePackageRollback',
