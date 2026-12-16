@@ -18,7 +18,6 @@ import {
   DEFAULT_EXTRACTION_INTERVAL_HOURS,
   MAX_SCHEDULED_STREAMS,
 } from '../../../../../common/constants';
-import { StatusError } from '../../../../lib/errors/status_error';
 import { FeatureNotEnabledError } from '../../../../lib/errors/feature_not_enabled_error';
 import {
   classifySources,
@@ -67,7 +66,7 @@ const eligibleStreamsRoute = createServerRoute({
     access: 'internal',
     summary: 'List sources eligible for KI extraction',
     description:
-      'Classifies sources into eligible candidates, already-running, up-to-date, unsupported, skipped, and disabled buckets based on extraction settings, workflow execution state, and whether the source can be sampled.',
+      'Classifies sources into eligible candidates, already-running, up-to-date, unsupported, skipped, and disabled buckets based on extraction settings, workflow execution state, and whether the source can be sampled. While continuous onboarding is off in the space, every bucket is empty and, unless the space is paused, the schedule of its onboarding workflow is stopped.',
   },
   security: {
     authz: {
@@ -93,6 +92,7 @@ const eligibleStreamsRoute = createServerRoute({
     logger,
     workflowClients,
     maintenanceService,
+    continuousOnboardingWorkflowService,
   }): Promise<EligibleStreamsResponse> => {
     const { streamsKIsOnboardingClient } = workflowClients;
     if (!streamsKIsOnboardingClient) {
@@ -117,17 +117,54 @@ const eligibleStreamsRoute = createServerRoute({
     const enabled = await uiSettingsClient.get<boolean>(
       OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED
     );
-
-    if (!enabled) {
-      throw new StatusError('Continuous KI extraction is disabled', 400);
-    }
-
     const intervalHoursSetting = await uiSettingsClient.get<number>(
       OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_INTERVAL_HOURS
     );
 
     const maxStreams = query.maxScheduledStreams ?? MAX_SCHEDULED_STREAMS;
     const lookbackHours = query.lookbackHours ?? DEFAULT_LOOKBACK_HOURS;
+
+    if (!enabled) {
+      // The continuous onboarding workflow calls this route, so a call with the setting off
+      // means the workflow outlived its setting. Stop its schedule and let this run end with
+      // nothing to do, instead of failing on every run. Running executions are left alone:
+      // the caller is one of them. A paused space is skipped because Pause and Resume own the
+      // workflow there, and Resume re-enables it just before it writes the setting back.
+      const stopWorkflowSchedule = async (): Promise<void> => {
+        if ((await maintenanceService.getState({ request })) === 'paused') {
+          return;
+        }
+        await continuousOnboardingWorkflowService?.ensureWorkflow({
+          enabled: false,
+          request,
+          spaceId: request.spaceId,
+          skipExecutionDrain: true,
+        });
+      };
+      await stopWorkflowSchedule().catch((error) =>
+        logger.warn(
+          `Continuous KI onboarding is off in space ${request.spaceId} but its workflow could not be disabled: ${error}`
+        )
+      );
+
+      const now = Date.now();
+      return {
+        candidates: [],
+        alreadyRunning: [],
+        upToDate: [],
+        unsupported: [],
+        skipped: [],
+        disabled: [],
+        settings: {
+          enabled: false,
+          intervalHours: intervalHoursSetting ?? DEFAULT_EXTRACTION_INTERVAL_HOURS,
+        },
+        timeRange: {
+          from: new Date(now - lookbackHours * 3_600_000).toISOString(),
+          to: new Date(now).toISOString(),
+        },
+      };
+    }
 
     const kiClient = await getKnowledgeIndicatorClient();
     const { sources } = await reconcileSourceCatalog({

@@ -18,6 +18,7 @@ jest.mock('@kbn/ai-tools', () => ({
 
 import { getEsqlColumnSchema } from '@kbn/ai-tools';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED } from '@kbn/management-settings-ids';
 import { reconcileSourceCatalog } from '../reconcile_source_catalog';
 import { internalKIEligibleStreamsRoutes } from './eligible_streams_route';
 
@@ -32,13 +33,25 @@ const makeSource = (id: string, enabled: boolean) => ({
   esql_updated_at: '2020-01-01T00:00:00.000Z',
 });
 
-const makeHandlerParams = (): HandlerParams =>
+const makeHandlerParams = ({
+  continuousOnboardingEnabled = true,
+  maintenanceState = 'enabled',
+  ensureWorkflow = jest.fn().mockResolvedValue(undefined),
+}: {
+  /** Value of the space's continuous onboarding setting. */
+  continuousOnboardingEnabled?: boolean;
+  /** Maintenance state of the request space. */
+  maintenanceState?: 'enabled' | 'paused';
+  /** Stands in for the workflow service's `ensureWorkflow`. */
+  ensureWorkflow?: jest.Mock;
+} = {}): HandlerParams =>
   ({
     params: undefined,
-    request: {},
+    request: { spaceId: 'default' },
     server: {},
     logger: loggingSystemMock.createLogger(),
-    maintenanceService: {},
+    maintenanceService: { getState: jest.fn().mockResolvedValue(maintenanceState) },
+    continuousOnboardingWorkflowService: { ensureWorkflow },
     workflowClients: {
       streamsKIsOnboardingClient: { getRecentExecutions: jest.fn().mockResolvedValue([]) },
     },
@@ -48,10 +61,26 @@ const makeHandlerParams = (): HandlerParams =>
         esql: { query: jest.fn().mockResolvedValue({ values: [[1]] }) },
       },
       licensing: {},
-      uiSettingsClient: { get: jest.fn().mockResolvedValue(true) },
+      uiSettingsClient: {
+        get: jest.fn(async (key: string) =>
+          key === OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED
+            ? continuousOnboardingEnabled
+            : 24
+        ),
+      },
       getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
     }),
   }) as unknown as HandlerParams;
+
+const NOTHING_TO_SCHEDULE = {
+  candidates: [],
+  alreadyRunning: [],
+  upToDate: [],
+  unsupported: [],
+  skipped: [],
+  disabled: [],
+  settings: { enabled: false, intervalHours: 24 },
+};
 
 describe('eligibleStreamsRoute', () => {
   beforeEach(() => {
@@ -88,5 +117,47 @@ describe('eligibleStreamsRoute', () => {
 
     expect(response.candidates.map(({ sourceId }) => sourceId)).toEqual(['ok']);
     expect(response.unsupported.map(({ sourceId }) => sourceId)).toEqual(['no-timestamp']);
+  });
+
+  describe('when continuous onboarding is off in the space', () => {
+    it('returns nothing to schedule and stops the workflow schedule without cancelling runs', async () => {
+      const ensureWorkflow = jest.fn().mockResolvedValue(undefined);
+
+      const response = await eligibleRoute.handler(
+        makeHandlerParams({ continuousOnboardingEnabled: false, ensureWorkflow })
+      );
+
+      expect(response).toMatchObject(NOTHING_TO_SCHEDULE);
+      expect(ensureWorkflow).toHaveBeenCalledTimes(1);
+      expect(ensureWorkflow).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: false, spaceId: 'default', skipExecutionDrain: true })
+      );
+      expect(reconcileSourceCatalog).not.toHaveBeenCalled();
+    });
+
+    it('still returns nothing to schedule when the workflow cannot be disabled', async () => {
+      const ensureWorkflow = jest.fn().mockRejectedValue(new Error('not allowed'));
+
+      await expect(
+        eligibleRoute.handler(
+          makeHandlerParams({ continuousOnboardingEnabled: false, ensureWorkflow })
+        )
+      ).resolves.toMatchObject(NOTHING_TO_SCHEDULE);
+    });
+
+    it('leaves the workflow to Pause and Resume while the space is paused', async () => {
+      const ensureWorkflow = jest.fn().mockResolvedValue(undefined);
+
+      await expect(
+        eligibleRoute.handler(
+          makeHandlerParams({
+            continuousOnboardingEnabled: false,
+            maintenanceState: 'paused',
+            ensureWorkflow,
+          })
+        )
+      ).resolves.toMatchObject(NOTHING_TO_SCHEDULE);
+      expect(ensureWorkflow).not.toHaveBeenCalled();
+    });
   });
 });
