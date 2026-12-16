@@ -5,17 +5,19 @@
  * 2.0.
  */
 
-import { filter, firstValueFrom, of, timeout, type Observable } from 'rxjs';
+import { filter, firstValueFrom, merge, skipWhile, takeUntil, type Observable } from 'rxjs';
 import { pick, upperFirst } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { AnalyticsServiceStart } from '@kbn/core/public';
+import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
 import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toAsCodeQuery } from '@kbn/as-code-shared-transforms';
 import {
   dashboardStateToAttachmentData,
   isSection,
+  PANEL_SETTINGS_KEYS,
   panelToVisualizationData,
   toLegacyVegaPanelId,
 } from '@kbn/agent-builder-dashboards-common';
@@ -56,14 +58,6 @@ import type { LinkedDashboard } from '../attachment_types/dashboard_integration/
 import { canvasDashboardApis } from './canvas_dashboard_apis';
 
 export const PANEL_ADD_TO_CHAT_PATHWAY = 'panel';
-const DASHBOARD_LINK_TIMEOUT_MS = 3000;
-const LENS_PANEL_SETTINGS = [
-  'description',
-  'hide_title',
-  'hide_border',
-  'drilldowns',
-  'time_range',
-] as const;
 
 export interface AddToChatActionDeps {
   agentBuilder: Pick<
@@ -83,10 +77,14 @@ interface PanelLink {
 
 type CopyablePanel = HasUniqueId & HasType & HasSerializableState;
 
-/** Controls are the only pinnable panels, and they hold no chart to copy. */
+/**
+ * Controls are the only pinnable panels, and they hold no chart to copy. Custom content panels
+ * are edited through their own "Refine with chat" flow.
+ */
 const isCopyablePanel = (embeddable: unknown): embeddable is CopyablePanel =>
   apiHasUniqueId(embeddable) &&
   apiHasType(embeddable) &&
+  embeddable.type !== CUSTOM_CONTENT_EMBEDDABLE_TYPE &&
   apiHasSerializableState(embeddable) &&
   !apiCanBePinned(embeddable);
 
@@ -184,7 +182,7 @@ const buildPanelCopy = (
         title: getTitle(embeddable),
         dataSourceDescription,
         timeRange,
-        panelSettings: pick(embeddable.serializeState(), LENS_PANEL_SETTINGS),
+        panelSettings: pick(embeddable.serializeState(), PANEL_SETTINGS_KEYS),
       })
     : {
         type: VISUALIZATION_ATTACHMENT_TYPE,
@@ -219,14 +217,22 @@ export const createAddToChatAction = ({
 }: AddToChatActionDeps): ActionDefinition<EmbeddableApiContext> => {
   /** Adds the open dashboard to the chat unless it has it, returning the attachment copies link to. */
   const attachDashboard = async (dashboardApi: DashboardApi): Promise<string | undefined> => {
-    if (!(await firstValueFrom(agentBuilder.events.ui.activeConversation$))) {
+    const { activeConversation$ } = agentBuilder.events.ui;
+    if (!(await firstValueFrom(activeConversation$))) {
       agentBuilder.openChat();
     }
+    // the link arrives once the chat has published its conversation, however long it takes to load
+    const chatClosed$ = activeConversation$.pipe(
+      skipWhile((active) => !active),
+      filter((active) => !active)
+    );
+    const dashboardClosed$ = dashboardAppApi$.pipe(filter((api) => api !== dashboardApi));
     const linkedDashboard = await firstValueFrom(
       linkedDashboard$.pipe(
         filter((linked) => linked?.api === dashboardApi),
-        timeout({ first: DASHBOARD_LINK_TIMEOUT_MS, with: () => of(undefined) })
-      )
+        takeUntil(merge(chatClosed$, dashboardClosed$))
+      ),
+      { defaultValue: undefined }
     );
     return linkedDashboard?.attach();
   };
