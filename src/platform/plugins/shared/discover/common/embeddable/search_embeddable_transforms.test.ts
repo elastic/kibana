@@ -15,7 +15,7 @@ import type {
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { getTransformOut } from './get_transform_out';
 import { getSearchEmbeddableTransforms } from './search_embeddable_transforms';
-import { toByValuePanelState } from './transform_utils.fixtures';
+import { createLegacyInlinePanel, toByValuePanelState } from './transform_utils.fixtures';
 import type {
   DiscoverSessionEmbeddableByReferenceState,
   DiscoverSessionEmbeddableByValueState,
@@ -434,6 +434,19 @@ describe('searchEmbeddableTransforms', () => {
       expect(transformOut!(state, references)).toEqual(byValueState);
     });
 
+    it('saves the tab returned by Discover without the legacy draft it replaced', () => {
+      const { state: draft } = createLegacyInlinePanel('old-view');
+      const panel = { ...byValueState, title: '', hide_border: true, drilldowns: [] };
+      const { state, references } = transformIn!({
+        attributes: { ...draft.attributes, title: 'Old title', description: 'From the draft' },
+        columns: ['old-column'],
+        ...panel,
+      });
+
+      expect(state).not.toHaveProperty('attributes');
+      expect(transformOut!(state, references)).toEqual({ ...panel, description: 'From the draft' });
+    });
+
     it('reads the new data view IDs after an import remaps them', () => {
       const { state, references = [] } = transformIn!(byValueState);
       const importedReferences = references.map((reference) => ({
@@ -470,6 +483,13 @@ describe('searchEmbeddableTransforms', () => {
 
       expect(state).not.toHaveProperty('ref_id');
       expect(transformOut!(state, references)).toEqual(byReferenceState);
+    });
+
+    it('ignores a legacy session ID and table settings when saving a linked panel', () => {
+      const draft = { savedObjectId: 'old-session', selectedTabId: 'old-tab', columns: ['old'] };
+      const panel = { ref_id: 'session', selected_tab_id: 'tab', overrides: {} };
+
+      expect(transformIn!({ ...draft, ...panel })).toEqual(transformIn!(panel));
     });
   });
 

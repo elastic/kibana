@@ -24,7 +24,7 @@ import {
   toStoredSearchEmbeddableByRef,
   toStoredSearchEmbeddableByValue,
 } from './transform_utils';
-import { toByValuePanelState } from './transform_utils.fixtures';
+import { createLegacyInlinePanel, toByValuePanelState } from './transform_utils.fixtures';
 import {
   toStoredSearchAndTableAttributes,
   toStoredTableSettings,
@@ -560,8 +560,8 @@ describe('search embeddable transform utils', () => {
             sort: [],
             view_mode: VIEW_MODE.DOCUMENT_LEVEL,
             density: DataGridDensity.COMPACT,
-            header_row_height: 50,
-            row_height: 30,
+            header_row_height: 3,
+            row_height: 2,
             query: { language: 'kql', expression: '' },
             filters: [],
             rows_per_page: 25,
@@ -655,6 +655,18 @@ describe('search embeddable transform utils', () => {
         { name: 'tabs[0].data_source.ref_id', type: 'index-pattern', id: 'data-view-123' },
       ]);
       expect(fromStoredSearchEmbeddable(saved, savedReferences)).toEqual(apiState);
+    });
+
+    it('extracts filter references only for external data views', () => {
+      const { state: storedState, reference } = createLegacyInlinePanel('hosts');
+      const apiState = fromStoredSearchEmbeddableByValue(storedState, [reference]);
+      const { state, references } = toStoredSearchEmbeddableByValue(apiState);
+
+      expect(state.tabs[0]).toHaveProperty('filters[0].condition.value', '200');
+      expect(references).toEqual([
+        { name: 'tabs[0].filters[1].data_view_id', type: 'index-pattern', id: 'hosts' },
+      ]);
+      expect(fromStoredSearchEmbeddable(state, references)).toEqual(apiState);
     });
 
     it('by-reference: legacy panel → API → saved panel keeps the same API state', () => {

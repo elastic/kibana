@@ -20,4 +20,5 @@ export {
   fromStoredSearchEmbeddable,
   fromStoredSearchEmbeddableByRef,
   fromStoredSearchEmbeddableByValue,
+  getCommonPanelState,
 } from './transform_utils';

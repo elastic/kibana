@@ -77,7 +77,7 @@ export type SearchEmbeddableByReferenceState = SearchEmbeddableBaseState & {
 
 export type SearchEmbeddableState = SearchEmbeddableByValueState | SearchEmbeddableByReferenceState;
 
-type DiscoverSessionEmbeddablePanelState = SerializedTitles &
+export type DiscoverSessionEmbeddablePanelState = SerializedTitles &
   SerializedTimeRange &
   SerializedDrilldowns;
 

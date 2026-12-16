@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { pick } from 'lodash';
 import type { DiscoverSessionTabAttributes } from '@kbn/saved-search-plugin/server';
 import type { DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
 import { extractTabs, SavedSearchType } from '@kbn/saved-search-plugin/common';
@@ -35,8 +36,10 @@ import {
 import type {
   DiscoverSessionEmbeddableByReferenceState,
   DiscoverSessionEmbeddableByValueState,
+  DiscoverSessionEmbeddablePanelState,
   DiscoverSessionEmbeddableState,
   SearchEmbeddableByReferenceState,
+  SearchEmbeddablePanelApiState,
   StoredDeclarativeByReferencePanel,
   StoredDeclarativeByValuePanel,
   StoredSearchEmbeddableByReferenceState,
@@ -44,12 +47,37 @@ import type {
   TransformOutInput,
 } from './types';
 import { SAVED_SEARCH_SAVED_OBJECT_REF_NAME } from './constants';
+import { getInlineDataView } from '../session/inline_data_view';
 import {
   fromStoredSearchAndTable,
   fromStoredCommonTableSettings,
 } from '../session/search_and_table_mapping';
+import { omitInlineDataViewIdFromFilters } from '../session/session_tab_mapping';
 import { fromStoredTabTypeState } from '../session/tab_type_state';
 import { isDiscoverSessionEsqlTab } from '../session/type_guards';
+
+const EDITABLE_PANEL_KEYS = [
+  'title',
+  'description',
+  'time_range',
+  'hide_title',
+  'hide_border',
+  'drilldowns',
+] as const satisfies ReadonlyArray<keyof DiscoverSessionEmbeddablePanelState>;
+
+/** Keeps the settings shared by linked and inline panels when Discover updates a legacy draft. */
+export function getCommonPanelState(
+  state: SearchEmbeddablePanelApiState
+): DiscoverSessionEmbeddablePanelState {
+  const panel = pick(state, EDITABLE_PANEL_KEYS);
+  if (!('attributes' in state)) return panel;
+
+  return {
+    ...panel,
+    title: panel.title ?? state.attributes?.title,
+    description: panel.description ?? state.attributes?.description,
+  };
+}
 
 export function fromStoredSearchEmbeddable(
   storedState: TransformOutInput,
@@ -139,14 +167,16 @@ export function toStoredSearchEmbeddableByRef(
   apiState: DiscoverSessionEmbeddableByReferenceState,
   references: SavedObjectReference[] = []
 ): { state: StoredDeclarativeByReferencePanel; references: SavedObjectReference[] } {
-  const { ref_id: refId, ...state } = apiState;
   const discoverSessionReference: SavedObjectReference = {
     name: SAVED_SEARCH_SAVED_OBJECT_REF_NAME,
     type: SavedSearchType,
-    id: refId,
+    id: apiState.ref_id,
   };
   return {
-    state,
+    state: {
+      ...getCommonPanelState(apiState),
+      ...pick(apiState, ['selected_tab_id', 'overrides']),
+    },
     references: [...references, discoverSessionReference],
   };
 }
@@ -192,11 +222,10 @@ export function toStoredSearchEmbeddableByValue(
   apiState: DiscoverSessionEmbeddableByValueState,
   references: SavedObjectReference[] = []
 ): { state: StoredDeclarativeByValuePanel; references: SavedObjectReference[] } {
-  const { tabs, ...panel } = apiState;
   const tabReferences: SavedObjectReference[] = [];
   // TODO: move the per-tab logic to a shared helper once Discover sessions store tabs as code too
   // https://github.com/elastic/kibana/issues/260122
-  const storedTabs = tabs.map((tab, index) => {
+  const storedTabs = apiState.tabs.map((tab, index) => {
     // An ES|QL tab has no data view to reference
     if (isDiscoverSessionEsqlTab(tab)) return tab;
 
@@ -215,7 +244,7 @@ export function toStoredSearchEmbeddableByValue(
   });
 
   return {
-    state: { ...panel, tabs: storedTabs },
+    state: { ...getCommonPanelState(apiState), tabs: storedTabs },
     references: [...references, ...tabReferences],
   };
 }
@@ -238,8 +267,13 @@ export function fromStoredEmbeddableTab(
     // The panel API preserves sample_size for ES|QL as well as Classic tabs.
     ...fromStoredTableSettings(tab),
   };
-  // Saved Metrics settings only apply to an ES|QL tab; other tabs use the default type.
-  return tab.tabTypeState && isDiscoverSessionEsqlTab(apiTab)
-    ? { ...apiTab, ...fromStoredTabTypeState(tab.tabTypeState) }
-    : { ...apiTab, type: DiscoverTabType.Default };
+  if (isDiscoverSessionEsqlTab(apiTab)) {
+    return { ...apiTab, ...fromStoredTabTypeState(tab.tabTypeState) };
+  }
+
+  return {
+    ...apiTab,
+    type: DiscoverTabType.Default,
+    filters: omitInlineDataViewIdFromFilters(apiTab.filters, getInlineDataView(searchSource)?.id),
+  };
 }
