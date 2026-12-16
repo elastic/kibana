@@ -149,9 +149,6 @@ describe('useEsqlConversionCheck', () => {
   const attributesWithState = (state: Record<string, unknown>) =>
     ({ state }) as unknown as TypedLensSerializedState['attributes'];
 
-  const attributesWithFilters = (filters: unknown[]) =>
-    attributesWithState({ query: { query: '', language: 'kuery' }, filters });
-
   const hookParams = {
     attributes: {
       state: { query: { query: '', language: 'kuery' } },
@@ -282,32 +279,6 @@ describe('useEsqlConversionCheck', () => {
     );
   });
 
-  it('inlines panel filter pills from attributes into each convertible layer ES|QL', () => {
-    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
-    mockStoreState.lens.query = { query: '', language: 'kuery' };
-    const attributes = attributesWithFilters([
-      {
-        meta: { index: 'dv1', key: 'host.name', type: 'phrase', disabled: false },
-        query: { match_phrase: { 'host.name': 'web-1' } },
-      },
-    ]);
-
-    renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
-
-    expect(convertFormBasedToTextBasedLayer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        layersToConvert: [
-          expect.objectContaining({
-            query: expect.stringContaining('host.name'),
-          }),
-          expect.objectContaining({
-            query: expect.stringContaining('host.name'),
-          }),
-        ],
-      })
-    );
-  });
-
   it('disables conversion when the panel query references a runtime field', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
     mockStoreState.lens.query = { query: 'runtime_host : "web-1"', language: 'kuery' };
@@ -320,67 +291,6 @@ describe('useEsqlConversionCheck', () => {
       getFailureTooltipText('panel_query_data_view_only_field_not_supported')
     );
     expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
-  });
-
-  it('disables conversion when a panel filter pill cannot be translated to ES|QL', () => {
-    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
-    mockStoreState.lens.query = { query: '', language: 'kuery' };
-    const attributes = attributesWithFilters([
-      {
-        meta: { index: 'dv1', type: 'custom', disabled: false },
-        query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices)
-    );
-
-    expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
-    expect(result.current.convertToEsqlButtonTooltip).toBe(
-      getFailureTooltipText('panel_filters_not_convertible')
-    );
-    expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
-  });
-
-  it('disables conversion when a panel filter pill uses a runtime field', () => {
-    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
-    mockStoreState.lens.query = { query: '', language: 'kuery' };
-    const attributes = attributesWithFilters([
-      {
-        meta: { index: 'dv1', key: 'runtime_host', type: 'phrase', disabled: false },
-        query: { match_phrase: { runtime_host: 'web-1' } },
-      },
-    ]);
-    const services = servicesWithRuntimeField();
-
-    const { result } = renderHook(() =>
-      useEsqlConversionCheck(true, { ...hookParams, attributes }, services)
-    );
-
-    expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
-    expect(result.current.convertToEsqlButtonTooltip).toBe(
-      getFailureTooltipText('panel_filters_data_view_only_field_not_supported')
-    );
-    expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
-  });
-
-  it('allows conversion when the only untranslatable panel filter pill is disabled', () => {
-    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
-    mockStoreState.lens.query = { query: '', language: 'kuery' };
-    const attributes = attributesWithFilters([
-      {
-        meta: { index: 'dv1', type: 'custom', disabled: true },
-        query: { bool: { filter: [{ term: { 'host.name': 'web-1' } }] } },
-      },
-    ]);
-
-    const { result } = renderHook(() =>
-      useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices)
-    );
-
-    expect(result.current.isConvertToEsqlButtonDisabled).toBe(false);
-    expect(convertFormBasedToTextBasedLayer).toHaveBeenCalled();
   });
 
   it.each([

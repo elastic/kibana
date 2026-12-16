@@ -260,10 +260,9 @@ export function convertFormBasedToTextBasedLayer({
   );
   const hasRemainingFormBasedLayers = Object.keys(remainingFormBasedLayers).length > 0;
 
-  // Panel query/filters are inlined into layer ES|QL upstream (useEsqlConversionCheck),
-  // which blocks conversion when any of them cannot be inlined. Override the
-  // ...attributes.state spread below so inlined criteria are not double-applied:
-  // clear the query slot and drop all filter pills.
+  // The panel query is inlined into layer ES|QL upstream (useEsqlConversionCheck), which
+  // blocks conversion when it cannot be inlined. Clear the query slot below so it is not
+  // applied twice. Panel filter pills are not inlined, so `filters` is left untouched.
 
   // Build new attributes with converted layers in the text-based datasource and preserve
   // non-data helper layers (reference lines/annotations) in the form-based datasource.
@@ -274,7 +273,6 @@ export function convertFormBasedToTextBasedLayer({
     state: {
       ...attributes.state,
       query: EMPTY_KQL_QUERY,
-      filters: [],
       datasourceStates: {
         ...(hasRemainingFormBasedLayers
           ? { formBased: { ...formBasedState, layers: remainingFormBasedLayers } }
