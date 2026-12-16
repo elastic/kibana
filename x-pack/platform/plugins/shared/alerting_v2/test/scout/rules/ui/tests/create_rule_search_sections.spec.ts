@@ -6,6 +6,7 @@
  */
 
 import { expect } from '@kbn/scout/ui';
+import { ALERTING_V2_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/alerting-v2-constants';
 import { MOCK_RULE_TEMPLATES, seedMockRuleTemplates } from '../../../common/mock_rule_templates';
 import {
   openRulesListWithUnifiedRuleCreation,
@@ -120,6 +121,46 @@ test.describe('Create rule flyout - search sections', { tag: testData.UI_TAG }, 
     await expect(pageObjects.rulesList.createOptionsFlyout).toBeVisible();
   });
 
+  test('shows the threshold and ES|QL shortcuts below the search', async ({ pageObjects }) => {
+    await expect(pageObjects.rulesList.createRuleShortcut('threshold')).toBeVisible();
+    await expect(pageObjects.rulesList.createRuleShortcut('esql')).toBeVisible();
+  });
+
+  test('hides the sequence shortcut unless the experimental features are enabled', async ({
+    pageObjects,
+  }) => {
+    await expect(pageObjects.rulesList.createRuleShortcut('sequence')).toBeHidden();
+  });
+
+  test('opens the threshold builder from its shortcut', async ({ pageObjects }) => {
+    await pageObjects.rulesList.createRuleShortcut('threshold').click();
+
+    await expect(pageObjects.composeDiscover.flyout).toBeVisible();
+    await expect(pageObjects.thresholdBuilder.addStatButton).toBeVisible();
+    await expect(pageObjects.rulesList.createOptionsFlyout).toBeVisible();
+  });
+
+  test('opens the ES|QL rule form from its shortcut', async ({ pageObjects }) => {
+    await pageObjects.rulesList.createRuleShortcut('esql').click();
+
+    await expect(pageObjects.composeDiscover.flyout).toBeVisible();
+    await expect(pageObjects.thresholdBuilder.addStatButton).toBeHidden();
+    await expect(pageObjects.rulesList.createOptionsFlyout).toBeVisible();
+  });
+
+  test('maximizes and closes the flyout from the EUI menu', async ({ pageObjects }) => {
+    const { createOptionsFlyout, createOptionsFlyoutMaximizeButton } = pageObjects.rulesList;
+    const initialWidth = (await createOptionsFlyout.boundingBox())?.width ?? 0;
+
+    await createOptionsFlyoutMaximizeButton.click();
+    await expect
+      .poll(async () => (await createOptionsFlyout.boundingBox())?.width ?? 0)
+      .toBeGreaterThan(initialWidth);
+
+    await pageObjects.rulesList.createOptionsFlyoutCloseButton.click();
+    await expect(createOptionsFlyout).toBeHidden();
+  });
+
   test('opens the create from template flyout for the selected template', async ({
     pageObjects,
   }) => {
@@ -144,5 +185,27 @@ test.describe('Create rule flyout - search sections', { tag: testData.UI_TAG }, 
 
     await expect(pageObjects.rulesList.createOptionsFlyout).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`/create/${CUSTOM_THRESHOLD_RULE_TYPE_ID}`));
+  });
+
+  test.describe('with the Alerting V2 experimental features', () => {
+    // The setting is read when the page loads, so it is set before the outer `beforeEach` opens the flyout.
+    test.beforeAll(async ({ kbnClient }) => {
+      await kbnClient.uiSettings.update({ [ALERTING_V2_EXPERIMENTAL_FEATURES_SETTING_ID]: true });
+    });
+
+    test.afterAll(async ({ kbnClient }) => {
+      await kbnClient.uiSettings.unset(ALERTING_V2_EXPERIMENTAL_FEATURES_SETTING_ID);
+    });
+
+    test('shows the sequence shortcut', async ({ pageObjects }) => {
+      await expect(pageObjects.rulesList.createRuleShortcut('sequence')).toBeVisible();
+    });
+
+    test('opens the sequence builder from its shortcut', async ({ page, pageObjects }) => {
+      await pageObjects.rulesList.createRuleShortcut('sequence').click();
+
+      await expect(page).toHaveURL(/\/sequence\/create/);
+      await expect(pageObjects.rulesList.createOptionsFlyout).toBeHidden();
+    });
   });
 });

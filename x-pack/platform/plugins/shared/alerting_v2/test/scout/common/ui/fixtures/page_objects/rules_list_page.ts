@@ -27,6 +27,18 @@ export class RulesListPage {
   public readonly createRuleSearchInput: Locator;
   /** "Send to Agent" button in the footer of the create rule search dropdown. */
   public readonly createRuleSendToAgentButton: Locator;
+  /** A builder shortcut below the create rule search, by option id. */
+  public createRuleShortcut(optionId: 'threshold' | 'sequence' | 'esql'): Locator {
+    const suffix = { threshold: 'Threshold', sequence: 'Sequence', esql: 'Esql' }[optionId];
+    return this.page.testSubj.locator(`ruleCreateShortcut${suffix}`);
+  }
+
+  /** The maximize button of the EUI menu of the create options flyout. */
+  public readonly createOptionsFlyoutMaximizeButton: Locator;
+
+  /** The close button of the EUI menu of the create options flyout. */
+  public readonly createOptionsFlyoutCloseButton: Locator;
+
   /** A result of the create rule search dropdown, by section and item id. */
   public createRuleSearchItem(sectionId: string, itemId: string): Locator {
     return this.page.testSubj.locator(`ruleCreateSearchItem-${sectionId}-${itemId}`);
@@ -51,6 +63,12 @@ export class RulesListPage {
     this.createRuleButton = this.page.testSubj.locator('createRuleButton');
     this.createOptionsFlyout = this.page.testSubj.locator('ruleCreateOptionsFlyout');
     this.createRuleSearchInput = this.page.testSubj.locator('ruleCreateSearchInput');
+    this.createOptionsFlyoutMaximizeButton = this.createOptionsFlyout.locator(
+      '[data-test-subj="euiFlyoutMenuMaximizeButton"]'
+    );
+    this.createOptionsFlyoutCloseButton = this.createOptionsFlyout.locator(
+      '[data-test-subj="euiFlyoutCloseButton"]'
+    );
     this.createRuleSendToAgentButton = this.page.testSubj.locator('ruleCreateSearchSendToAgent');
     this.v1RulesTab = this.page.testSubj.locator('v1RulesTab');
     this.v2RulesTab = this.page.testSubj.locator('v2RulesTab');
