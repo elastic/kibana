@@ -369,35 +369,32 @@ apiTest.describe(
       }
     );
 
-    apiTest(
-      'leaves out the documents that a must_not clause matches',
-      async ({ apiClient }) => {
-        const response = await postValues(apiClient, {
-          ...BASE,
-          attribute: NAMESPACE,
-          documentFilter: {
-            bool: {
-              must_not: [
-                {
-                  bool: {
-                    should: [
-                      { match_phrase: { 'kubernetes.deployment.name': 'ingress' } },
-                      { match_phrase: { 'k8s.deployment.name': 'ingress' } },
-                    ],
-                    minimum_should_match: 1,
-                  },
+    apiTest('leaves out the documents that a must_not clause matches', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        documentFilter: {
+          bool: {
+            must_not: [
+              {
+                bool: {
+                  should: [
+                    { match_phrase: { 'kubernetes.deployment.name': 'ingress' } },
+                    { match_phrase: { 'k8s.deployment.name': 'ingress' } },
+                  ],
+                  minimum_should_match: 1,
                 },
-              ],
-            },
+              },
+            ],
           },
-        });
+        },
+      });
 
-        expect(response).toHaveStatusCode(200);
-        expect(response.body.values).toContain('checkout');
-        expect(response.body.values).not.toContain('platform');
-        expect(response.body.errors).toStrictEqual([]);
-      }
-    );
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.values).toContain('checkout');
+      expect(response.body.values).not.toContain('platform');
+      expect(response.body.errors).toStrictEqual([]);
+    });
 
     apiTest('answers 404 for a type with no entity definition', async ({ apiClient }) => {
       const response = await postValues(apiClient, {
