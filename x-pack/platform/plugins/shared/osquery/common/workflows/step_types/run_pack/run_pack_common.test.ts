@@ -32,17 +32,17 @@ describe('runPackInputSchema', () => {
     ).toBe(true);
   });
 
-  it.each([
-    { pack: 'abc', prebuilt_pack: 'forensic-persistence' },
-    {},
-  ])('rejects invalid pack selection %j', (selection) => {
-    const result = runPackInputSchema.safeParse({ ...selection, ...target });
+  it.each([{ pack: 'abc', prebuilt_pack: 'forensic-persistence' }, {}])(
+    'rejects invalid pack selection %j',
+    (selection) => {
+      const result = runPackInputSchema.safeParse({ ...selection, ...target });
 
-    expect(result.success).toBe(false);
-    expect(result.error?.issues).toEqual([
-      { code: 'custom', path: [], message: EXACTLY_ONE_PACK_MESSAGE },
-    ]);
-  });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues).toEqual([
+        { code: 'custom', path: [], message: EXACTLY_ONE_PACK_MESSAGE },
+      ]);
+    }
+  );
 
   it('rejects the old pack_id key', () => {
     expect(runPackInputSchema.safeParse({ pack_id: 'abc', ...target }).success).toBe(false);
