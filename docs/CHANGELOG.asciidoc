@@ -590,7 +590,7 @@ Data management::
 * Restores keyboard focus to the **Create a transform** button on the **Transforms** page ({kibana-pull}258095[#258095]).
 Elastic Observability solution::
 * Adds more granular control over how alerts behave when data stops being reported for custom threshold rules ({kibana-pull}258364[#258364], {kibana-pull}258566[#258566]).
-When you edit a rule created in an earlier version, Kibana shows **Recover active alerts** if the no-data checkbox was unchecked, matching the rule's previous behavior.
+When you edit a rule created in an earlier version, Kibana shows **Recover active alerts** if alerts for missing data were turned off, matching the rule's previous behavior.
 For details on the new options, refer to {observability-guide}/custom-threshold-alert.html#trigger-alert-when-no-data[If there is no data].
 * Fixes alert tags on inventory threshold, metric threshold, and custom threshold rules when tags are provided as a string instead of an array ({kibana-pull}259729[#259729]).
 Elastic Security solution::
@@ -687,7 +687,7 @@ Elastic Observability solution::
 * Uses monitor query ID for project monitors package policies ({kibana-pull}248762[#248762]).
 * Fixes an issue where synthetics test results showed up as duplicated on the monitor status heat map, for higher granularity columns ({kibana-pull}248761[#248761]).
 * Adds more granular control over how alerts behave when data stops being reported for metric threshold rules ({kibana-pull}247669[#247669]).
-When you edit a rule created in an earlier version, Kibana shows **Recover active alerts** if the applicable no-data checkbox was unchecked, matching the rule's previous behavior.
+When you edit a rule created in an earlier version, Kibana shows **Recover active alerts** if alerts for missing data were turned off, matching the rule's previous behavior.
 For details on the new options, refer to {observability-guide}/metrics-threshold-alert.html#if-there-is-no-data[If there is no data].
 Elastic Security solution::
 For the Elastic Security 8.19.11 release information, refer to {security-guide}/release-notes.html[_Elastic Security Solution Release Notes_].
