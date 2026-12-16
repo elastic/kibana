@@ -25,6 +25,7 @@ import {
   type BulkUpdaterItem,
   isBulkUpdaterItem,
 } from '../../types';
+import { normalizeStringError } from '../normalize_string_error';
 
 export type { SharedBulkItem, SharedBulkRequestOptions } from './types';
 
@@ -169,7 +170,7 @@ const mgetUpdaterSources = async <TExecution extends { id: string }>(
     ) {
       // `_source.includes` can omit `id`; updaters and callers key by document.id.
       foundById.set(doc._id, {
-        source: { ...doc._source, id: doc._id } as TExecution,
+        source: normalizeStringError({ ...doc._source, id: doc._id } as TExecution),
         seqNo: doc._seq_no,
         primaryTerm: doc._primary_term,
         index: doc._index,
@@ -236,7 +237,7 @@ const mgetUpdaterSources = async <TExecution extends { id: string }>(
           !isSoftDeleted(doc._source)
         ) {
           foundById.set(doc._id, {
-            source: { ...doc._source, id: doc._id } as TExecution,
+            source: normalizeStringError({ ...doc._source, id: doc._id } as TExecution),
             seqNo: doc._seq_no,
             primaryTerm: doc._primary_term,
             index: doc._index,
@@ -256,6 +257,66 @@ const mgetUpdaterSources = async <TExecution extends { id: string }>(
   }
 
   return foundById;
+};
+
+const LEGACY_TEXT_ERROR_MAPPING_TYPES = new Set([
+  'document_parsing_exception',
+  'mapper_parsing_exception',
+]);
+
+const LEGACY_TEXT_ERROR_REASON_RE = /failed to parse field \[error\] of type \[(?:text|keyword)\]/;
+
+const isLegacyTextErrorMappingFailure = (error: estypes.ErrorCause | undefined): boolean =>
+  Boolean(
+    error?.type &&
+    LEGACY_TEXT_ERROR_MAPPING_TYPES.has(error.type) &&
+    error.reason &&
+    LEGACY_TEXT_ERROR_REASON_RE.test(error.reason)
+  );
+
+const hasObjectError = (document: Record<string, unknown>): boolean =>
+  typeof document.error === 'object' && document.error !== null;
+
+const stringifyLegacyError = (error: unknown): string => {
+  const serializable =
+    error instanceof Error
+      ? {
+          type:
+            'type' in error && typeof (error as { type?: unknown }).type === 'string'
+              ? (error as { type: string }).type
+              : error.name || 'Error',
+          message: error.message,
+          ...('details' in error && (error as { details?: unknown }).details !== undefined
+            ? { details: (error as { details: unknown }).details }
+            : {}),
+          ...('retryable' in error &&
+          typeof (error as { retryable?: unknown }).retryable === 'boolean'
+            ? { retryable: (error as { retryable: boolean }).retryable }
+            : {}),
+        }
+      : error;
+  try {
+    return JSON.stringify(serializable);
+  } catch {
+    return String(error);
+  }
+};
+
+const withStringifiedErrorIfNeeded = <TExecution extends { id: string }>(
+  plainItem: BulkPlainItem<TExecution>,
+  stringifyError?: boolean
+): BulkPlainItem<TExecution> => {
+  if (!stringifyError || !hasObjectError(plainItem.document as Record<string, unknown>)) {
+    return plainItem;
+  }
+  const docWithError = plainItem.document as Record<string, unknown>;
+  return {
+    ...plainItem,
+    document: {
+      ...plainItem.document,
+      error: stringifyLegacyError(docWithError.error),
+    },
+  };
 };
 
 const isSoftDeleted = (source: object): boolean =>
@@ -305,18 +366,27 @@ const resolveBatchToSend = <TExecution extends { id: string }>(
         } else {
           toSend.push({
             qi,
-            plainItem: {
-              operation: 'update',
-              document: { ...(patch as Partial<TExecution>), id: updaterItem.documentId },
-              index: found.index,
-              seqNo: found.seqNo,
-              primaryTerm: found.primaryTerm,
-            },
+            plainItem: withStringifiedErrorIfNeeded(
+              {
+                operation: 'update',
+                document: { ...(patch as Partial<TExecution>), id: updaterItem.documentId },
+                index: found.index,
+                seqNo: found.seqNo,
+                primaryTerm: found.primaryTerm,
+              },
+              qi.stringifyError
+            ),
           });
         }
       }
     } else {
-      toSend.push({ qi, plainItem: qi.item as BulkPlainItem<TExecution> });
+      toSend.push({
+        qi,
+        plainItem: withStringifiedErrorIfNeeded(
+          qi.item as BulkPlainItem<TExecution>,
+          qi.stringifyError
+        ),
+      });
     }
   }
 
@@ -325,7 +395,8 @@ const resolveBatchToSend = <TExecution extends { id: string }>(
 
 const requeueConflicts = <TExecution extends { id: string }>(
   toSend: Array<Sendable<TExecution>>,
-  esResponse: estypes.BulkResponse
+  esResponse: estypes.BulkResponse,
+  logger: Logger
 ): { nextQueue: Array<QueueItem<TExecution>>; settled: Settled[] } => {
   const toBulkItemResponse = (esItem: estypes.BulkResponse['items'][number]): BulkItemResponse => {
     const esResult = esItem.create ?? esItem.index ?? esItem.update;
@@ -344,19 +415,30 @@ const requeueConflicts = <TExecution extends { id: string }>(
   };
 
   // Updater items re-queue so the next iteration re-mgets and re-runs the callback.
-  // Plain items settle. retry_on_conflict is Elasticsearch's budget and is not also retried here.
+  // Plain items settle, except for a one-shot retry when a legacy `error: text` index mapping
+  // rejects a structured error object (elastic/security-team#18297).
+  // retry_on_conflict is Elasticsearch's budget and is not also retried here.
   // Caller-supplied seqNo is compare-and-set: a 409 must surface, never be retried.
   const nextQueue: Array<QueueItem<TExecution>> = [];
   const settled: Settled[] = [];
 
   esResponse.items.forEach((esItem, idx) => {
-    const { qi } = toSend[idx];
+    const { qi, plainItem } = toSend[idx];
     const responseItem = toBulkItemResponse(esItem);
     const isConflict = responseItem.error?.type === 'version_conflict_engine_exception';
     const canRetryConflict = isConflict && qi.remainingRetries > 0 && isBulkUpdaterItem(qi.item);
+    const canRetryLegacyError =
+      !qi.stringifyError &&
+      isLegacyTextErrorMappingFailure(responseItem.error) &&
+      hasObjectError(plainItem.document as Record<string, unknown>);
 
     if (canRetryConflict) {
       nextQueue.push({ ...qi, remainingRetries: qi.remainingRetries - 1 });
+    } else if (canRetryLegacyError) {
+      logger.warn(
+        `Legacy text mapping for [error] on index ${responseItem.index} rejected structured error for document ${responseItem.id}; retrying with stringified error`
+      );
+      nextQueue.push({ ...qi, stringifyError: true });
     } else {
       settled.push({ originalIndex: qi.originalIndex, response: responseItem });
     }
@@ -433,7 +515,7 @@ export async function sharedBulk<TExecution extends { id: string }>(params: {
         },
         logger
       );
-      const { nextQueue, settled: conflictSettled } = requeueConflicts(toSend, esResponse);
+      const { nextQueue, settled: conflictSettled } = requeueConflicts(toSend, esResponse, logger);
       hasErrors = applySettled(result, conflictSettled, hasErrors);
       queuedItems = nextQueue;
     }

@@ -10,6 +10,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 
 import { sharedBulk } from '../../lib/bulk/shared_bulk';
 import { getExecutionsByIds } from '../../lib/get_executions_by_ids';
+import { normalizeStringError, normalizeStringErrorInHits } from '../../lib/normalize_string_error';
 import { attachExecutionIoIdsToHits, withExecutionIoIds } from '../../lib/with_execution_io_ids';
 import type {
   BulkRequestOptions,
@@ -62,6 +63,7 @@ export class PlainIndexDataClient<
             allow_no_indices: true,
             query: this.excludeDeleted(request.query),
           });
+    normalizeStringErrorInHits(response);
     return this.deps.stampExecutionIoIds ? attachExecutionIoIdsToHits(response) : response;
   }
 
@@ -115,7 +117,7 @@ export class PlainIndexDataClient<
     for (const hit of searchResponse.hits.hits) {
       if (hit._id && hit._source && !isSoftDeleted(hit._source) && !foundIds.has(hit._id)) {
         foundIds.add(hit._id);
-        const document = { ...hit._source, id: hit._id } as TExecution;
+        const document = normalizeStringError({ ...hit._source, id: hit._id } as TExecution);
         items.push({
           document: this.deps.stampExecutionIoIds ? withExecutionIoIds(document) : document,
           index: hit._index ?? '',

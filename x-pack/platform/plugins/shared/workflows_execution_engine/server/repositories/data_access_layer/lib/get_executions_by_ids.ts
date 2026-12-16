@@ -7,6 +7,7 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 
+import { normalizeStringError } from './normalize_string_error';
 import { withExecutionIoIds } from './with_execution_io_ids';
 import type {
   GetExecutionByIdsItem,
@@ -60,10 +61,10 @@ export const getExecutionsByIds = async <TExecution extends { id: string }>({
   for (const doc of response.docs) {
     if ('found' in doc && doc.found && doc._source && doc._id) {
       // `_source.includes` can omit `id`; callers key the result by document.id.
-      const source = {
+      const source = normalizeStringError({
         ...doc._source,
         id: doc._id,
-      } as TExecution;
+      } as TExecution);
       const document = stampExecutionIoIds ? withExecutionIoIds(source) : source;
       items.push({
         document,

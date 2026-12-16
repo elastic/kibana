@@ -630,4 +630,46 @@ describe('DataStreamDataClient', () => {
       );
     });
   });
+
+  describe('legacy string error normalization', () => {
+    it('normalizes legacy stringified errors on search and getByIds reads', async () => {
+      const { esClient, dataAccess } = createClient([LEGACY_INDEX]);
+      const expectedError = { type: 'StepError', message: 'boom' };
+
+      esClient.search.mockResolvedValueOnce({
+        hits: {
+          hits: [
+            {
+              _id: 'legacy-1',
+              _index: LEGACY_INDEX,
+              _seq_no: 1,
+              _primary_term: 1,
+              _source: { id: 'legacy-1', error: JSON.stringify(expectedError) },
+            },
+          ],
+        },
+      } as never);
+
+      const searchResult = await dataAccess.search({ query: { match_all: {} } });
+      expect((searchResult.hits.hits[0]._source as { error?: unknown })?.error).toEqual(
+        expectedError
+      );
+
+      esClient.mget.mockResolvedValueOnce({
+        docs: [
+          {
+            _id: 'legacy-1',
+            _index: LEGACY_INDEX,
+            found: true,
+            _seq_no: 1,
+            _primary_term: 1,
+            _source: { id: 'legacy-1', error: JSON.stringify(expectedError) },
+          },
+        ],
+      } as never);
+
+      const getResult = await dataAccess.getByIds(['legacy-1']);
+      expect((getResult.items[0].document as { error?: unknown }).error).toEqual(expectedError);
+    });
+  });
 });

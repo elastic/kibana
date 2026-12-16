@@ -14,6 +14,7 @@ import type { DocumentVersionManager } from './document_version_manager';
 
 import type { SharedBulkItem } from '../../lib/bulk/shared_bulk';
 import { sharedBulk } from '../../lib/bulk/shared_bulk';
+import { normalizeStringError, normalizeStringErrorInHits } from '../../lib/normalize_string_error';
 import { attachExecutionIoIdsToHits, withExecutionIoIds } from '../../lib/with_execution_io_ids';
 import type {
   BulkItemResponse,
@@ -81,6 +82,7 @@ export class DataStreamDataClient<
         });
       }
     });
+    normalizeStringErrorInHits(searchResponse);
     return this.deps.stampExecutionIoIds
       ? attachExecutionIoIdsToHits(searchResponse)
       : searchResponse;
@@ -149,7 +151,9 @@ export class DataStreamDataClient<
         if (!isSoftDeleted(doc._source) && !foundIds.has(docId)) {
           foundIds.add(docId);
           items.push({
-            document: this.documentWithIoIds({ ...doc._source, id: docId } as TExecution),
+            document: this.documentWithIoIds(
+              normalizeStringError({ ...doc._source, id: docId } as TExecution)
+            ),
             index: doc._index,
             seqNo: doc._seq_no,
             primaryTerm: doc._primary_term,
