@@ -23,6 +23,8 @@ interface RuleCreateSearchStoryProps {
   templates: SectionState;
   classic: SectionState;
   canSendToAgent: boolean;
+  /** Adds classic rule types the license does not enable, listed last as disabled items. */
+  includeUnlicensedClassic: boolean;
 }
 
 const createItem = (
@@ -37,6 +39,27 @@ const createItem = (
   iconType,
   onSelect: action(`select ${id}`),
 });
+
+/**
+ * Mirrors the classic search section: a rule type the license does not enable keeps matching on
+ * its real description, but shows the license it requires instead and cannot be selected.
+ */
+const createUnlicensedItem = (
+  id: string,
+  title: string,
+  license: string
+): RuleCreateSearchItem => ({
+  id,
+  title,
+  description: `Requires a ${license} license.`,
+  isDisabled: true,
+  onSelect: action(`select ${id}`),
+});
+
+const UNLICENSED_CLASSIC_ITEMS: readonly RuleCreateSearchItem[] = [
+  createUnlicensedItem('slo-burn-rate', 'SLO burn rate', 'platinum'),
+  createUnlicensedItem('ml-anomaly-detection', 'ML anomaly detection', 'platinum'),
+];
 
 const CATALOG: Readonly<Record<RuleCreateSearchSectionId, readonly RuleCreateSearchItem[]>> = {
   universal: [
@@ -88,10 +111,23 @@ const CATALOG: Readonly<Record<RuleCreateSearchSectionId, readonly RuleCreateSea
 const matches = (item: RuleCreateSearchItem, query: string) =>
   `${item.title} ${item.description ?? ''}`.toLowerCase().includes(query.toLowerCase());
 
+const getItems = (
+  sectionId: RuleCreateSearchSectionId,
+  query: string,
+  includeUnlicensedClassic: boolean
+): RuleCreateSearchItem[] => {
+  const items =
+    sectionId === 'classic' && includeUnlicensedClassic
+      ? [...CATALOG.classic, ...UNLICENSED_CLASSIC_ITEMS]
+      : CATALOG[sectionId];
+  return items.filter((item) => matches(item, query));
+};
+
 const getSection = (
   sectionId: RuleCreateSearchSectionId,
   state: SectionState,
-  query: string
+  query: string,
+  includeUnlicensedClassic: boolean
 ): RuleCreateSearchSectionResult | undefined => {
   switch (state) {
     case 'missing':
@@ -102,7 +138,7 @@ const getSection = (
       return { items: [], isLoading: false, error: new Error('Request failed') };
     case 'results':
       return {
-        items: CATALOG[sectionId].filter((item) => matches(item, query)),
+        items: getItems(sectionId, query, includeUnlicensedClassic),
         isLoading: false,
         headerAction:
           sectionId === 'classic'
@@ -117,13 +153,19 @@ const RuleCreateSearchStory = ({
   templates,
   classic,
   canSendToAgent,
+  includeUnlicensedClassic,
 }: RuleCreateSearchStoryProps) => {
   const [query, setQuery] = useState('');
 
   const sections: RuleCreateSearchSections = {
-    universal: getSection('universal', universal, query),
-    'universal.templates': getSection('universal.templates', templates, query),
-    classic: getSection('classic', classic, query),
+    universal: getSection('universal', universal, query, includeUnlicensedClassic),
+    'universal.templates': getSection(
+      'universal.templates',
+      templates,
+      query,
+      includeUnlicensedClassic
+    ),
+    classic: getSection('classic', classic, query, includeUnlicensedClassic),
   };
 
   return (
@@ -160,6 +202,7 @@ const meta: Meta<typeof RuleCreateSearchStory> = {
     templates: 'results',
     classic: 'results',
     canSendToAgent: true,
+    includeUnlicensedClassic: false,
   },
 };
 
@@ -183,4 +226,16 @@ export const NoResults: Story = {
 
 export const WithoutAgentPrivilege: Story = {
   args: { canSendToAgent: false },
+};
+
+export const WithUnlicensedClassicRuleTypes: Story = {
+  args: { includeUnlicensedClassic: true },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Type "a": the classic rule types the license does not enable are listed last, disabled, with the license they require.',
+      },
+    },
+  },
 };
