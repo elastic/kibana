@@ -14,10 +14,10 @@ import { toLabelLength, toScreenLength } from '../../../helpers';
 import { GROUP_COLORS, LEVELS } from '../../levels';
 import type { DiscoveryFlowNode } from '../to_flow_node';
 import { useIsLargeOnScreen } from '../use_is_large_on_screen';
-import { ShapeLabel } from './shape_label';
+import { ShapeLabel, type ShapeLabelFontScale } from './shape_label';
 import { ShapeFigure, type FigureShape, isFigureShape } from './shape_figure';
 
-const LABEL_FONT_SCALE: Record<FigureShape, 's' | 'xs'> = {
+const LABEL_FONT_SCALE: Record<FigureShape, ShapeLabelFontScale> = {
   circle: 's',
   diamond: 'xs',
 };
@@ -34,6 +34,11 @@ const ShapeNodeComponent = ({
   const interactive = isFocusable && !isContainer;
   const isLargeEnough = useIsLargeOnScreen(r, labelMinRadiusPx);
   const showLabel = isLabelVisible && isLargeEnough;
+
+  if (!isFigureShape(shape)) {
+    // Dot nodes are rendered by DotNode.
+    return null;
+  }
 
   const accessibleName =
     count !== undefined
@@ -52,13 +57,8 @@ const ShapeNodeComponent = ({
 
   const borderWidth = selected ? euiTheme.border.width.thick : euiTheme.border.width.thin;
 
-  if (!isFigureShape(shape)) {
-    // Dot nodes are rendered by DotNode.
-    return null;
-  }
-
   return (
-    <div css={wrapperCss}>
+    <div css={wrapperCss} data-test-subj="contextDiscoveryGraphShapeNode">
       <ShapeFigure
         shape={shape}
         color={color}
@@ -67,6 +67,7 @@ const ShapeNodeComponent = ({
         isInteractive={interactive}
         aria-label={interactive ? accessibleName : undefined}
         aria-hidden={isContainer ? true : undefined}
+        data-test-subj="contextDiscoveryGraphShapeFigure"
         css={{
           // Clicks on the focused shape must not reach the pane (it zooms out).
           pointerEvents: isContainer && !selected ? 'none' : 'auto',

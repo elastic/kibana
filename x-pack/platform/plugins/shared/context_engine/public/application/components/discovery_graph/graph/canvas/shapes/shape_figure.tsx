@@ -7,7 +7,7 @@
 
 import { transparentize } from '@elastic/eui';
 import { css, type CSSObject } from '@emotion/react';
-import React, { type CSSProperties } from 'react';
+import React from 'react';
 import type { NodeShape } from '../../levels';
 
 export type FigureShape = Exclude<NodeShape, 'dot'>;
@@ -52,7 +52,7 @@ export interface ShapeFigureProps {
   shape: FigureShape;
   color: string;
   /** Any CSS length. Canvas nodes pass a zoom-compensated one, the legend a plain one. */
-  borderWidth: CSSProperties['borderWidth'];
+  borderWidth: string;
   /** CSS length of the square box. Default '100%'. */
   size?: string;
   /** Renders a <button> with a hover tint instead of a <div>. */
@@ -63,7 +63,10 @@ export interface ShapeFigureProps {
   /** Receives the styles of a caller's Emotion `css` prop. */
   className?: string;
   'aria-label'?: string;
+  /** Hides the whole figure from assistive tech. Do not combine with `isInteractive`. */
   'aria-hidden'?: boolean | 'true' | 'false';
+  /** Set on the shape element: the <button> or the <div>, not the sizing root. */
+  'data-test-subj'?: string;
 }
 
 export const ShapeFigure = ({
@@ -77,6 +80,7 @@ export const ShapeFigure = ({
   className,
   'aria-label': ariaLabel,
   'aria-hidden': ariaHidden,
+  'data-test-subj': dataTestSubj,
 }: ShapeFigureProps): React.ReactElement => {
   const preset = SHAPE_PRESETS[shape];
   const borderAlpha = borderAlphaOverride ?? preset.borderAlpha;
@@ -98,10 +102,20 @@ export const ShapeFigure = ({
   });
 
   const shapeElement = isInteractive ? (
-    <button type="button" css={shapeCss} className={className} aria-label={ariaLabel} />
+    <button
+      type="button"
+      css={shapeCss}
+      className={className}
+      aria-label={ariaLabel}
+      data-test-subj={dataTestSubj}
+    />
   ) : (
-    <div css={shapeCss} className={className} aria-hidden={ariaHidden} />
+    <div css={shapeCss} className={className} data-test-subj={dataTestSubj} />
   );
 
-  return <div css={rootCss}>{shapeElement}</div>;
+  return (
+    <div css={rootCss} aria-hidden={ariaHidden}>
+      {shapeElement}
+    </div>
+  );
 };

@@ -5,13 +5,14 @@
  * 2.0.
  */
 
-import { EuiProvider } from '@elastic/eui';
+import { EuiProvider, transparentize, useEuiTheme } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
 import { TYPE_LABEL_MIN_RADIUS_PX } from '../../../constants';
-import { LEVELS } from '../../levels';
+import { toScreenLength } from '../../../helpers';
+import { GROUP_COLORS, LEVELS } from '../../levels';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 import { ShapeNode } from './shape_node';
 
@@ -20,6 +21,10 @@ const mockUseIsLargeOnScreen = jest.fn<boolean, [number, number]>();
 jest.mock('../use_is_large_on_screen', () => ({
   useIsLargeOnScreen: (r: number, minRadiusPx: number) => mockUseIsLargeOnScreen(r, minRadiusPx),
 }));
+
+const euiWrapper = ({ children }: { children: React.ReactNode }) => (
+  <EuiProvider>{children}</EuiProvider>
+);
 
 const baseNodeProps: Omit<NodeProps<DiscoveryFlowNode>, 'data' | 'selected' | 'type' | 'id'> = {
   dragging: false,
@@ -68,127 +73,196 @@ describe('ShapeNode', () => {
   });
 
   describe.each([
-    { type: 'circle' as const, level: 'group' as const, label: 'Facts', r: 80, count: 12 },
+    {
+      type: 'circle' as const,
+      level: 'group' as const,
+      label: 'Facts',
+      r: 80,
+      count: 12,
+      containerLabel: 'Facts',
+      containerLevel: 'group' as const,
+      containerR: 80,
+      hiddenLabel: 'Facts',
+      presetBorderAlpha: 0.55,
+    },
     {
       type: 'diamond' as const,
       level: 'type' as const,
       label: 'Preference',
       r: 60,
       count: 294,
+      containerLabel: 'Playbooks',
+      containerLevel: 'type' as const,
+      containerR: 60,
+      hiddenLabel: 'Known issue',
+      presetBorderAlpha: 0.75,
     },
-  ])('$type node', ({ type, level, label, r, count }) => {
-    it('renders a focusable non-container node as a button with an accessible name', () => {
-      renderShapeNode(
-        createNodeProps(type, {
-          ...baseData,
-          level,
-          label,
-          count,
-          r,
-        })
-      );
-
-      const button = screen.getByRole('button', { name: `${label}, ${count}` });
-      expect(button).toBeInTheDocument();
-      expect(screen.getByText(String(count))).toBeInTheDocument();
-      expect(screen.getByText(label)).toHaveStyle({ textTransform: 'capitalize' });
-    });
-
-    it('renders a container without a button, hidden from assistive tech, and no visible label', () => {
-      const containerLabel = type === 'circle' ? 'Facts' : 'Playbooks';
-      const containerLevel = type === 'circle' ? 'group' : 'type';
-      const containerR = type === 'circle' ? 80 : 60;
-
-      renderShapeNode(
-        createNodeProps(type, {
-          ...baseData,
-          level: containerLevel,
-          label: containerLabel,
-          count: 5,
-          r: containerR,
-          isContainer: true,
-          isLabelVisible: false,
-        })
-      );
-
-      expect(screen.queryByRole('button')).not.toBeInTheDocument();
-      expect(screen.queryByText(containerLabel)).not.toBeInTheDocument();
-      const shell = document.querySelector('[aria-hidden="true"]');
-      expect(shell).toBeInTheDocument();
-      expect(shell).toHaveStyle({ pointerEvents: 'none' });
-    });
-
-    it('gives a selected container pointer-events auto', () => {
-      renderShapeNode(
-        createNodeProps(
-          type,
-          {
+  ])(
+    '$type node',
+    ({
+      type,
+      level,
+      label,
+      r,
+      count,
+      containerLabel,
+      containerLevel,
+      containerR,
+      hiddenLabel,
+      presetBorderAlpha,
+    }) => {
+      it('renders a focusable non-container node as a button with an accessible name', () => {
+        renderShapeNode(
+          createNodeProps(type, {
             ...baseData,
-            level: 'type',
-            label: 'Playbooks',
-            r: 60,
+            level,
+            label,
+            count,
+            r,
+          })
+        );
+
+        const button = screen.getByRole('button', { name: `${label}, ${count}` });
+        expect(button).toBeInTheDocument();
+        expect(screen.getByText(String(count))).toBeInTheDocument();
+        expect(screen.getByText(label)).toHaveStyle({ textTransform: 'capitalize' });
+      });
+
+      it('renders a container without a button, hidden from assistive tech, and no visible label', () => {
+        renderShapeNode(
+          createNodeProps(type, {
+            ...baseData,
+            level: containerLevel,
+            label: containerLabel,
+            count: 5,
+            r: containerR,
             isContainer: true,
             isLabelVisible: false,
-          },
-          { selected: true }
-        )
-      );
+          })
+        );
 
-      const shell = document.querySelector('[aria-hidden="true"]');
-      expect(shell).toHaveStyle({ pointerEvents: 'auto' });
-    });
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.queryByText(containerLabel)).not.toBeInTheDocument();
+        const figure = screen.getByTestId('contextDiscoveryGraphShapeFigure');
+        expect(figure.closest('[aria-hidden="true"]')).not.toBeNull();
+        expect(figure).toHaveStyle({ pointerEvents: 'none' });
+      });
 
-    it('hides the label when isLabelVisible is false', () => {
-      const hiddenLabel = type === 'circle' ? 'Facts' : 'Known issue';
+      it('gives a selected container pointer-events auto', () => {
+        renderShapeNode(
+          createNodeProps(
+            type,
+            {
+              ...baseData,
+              level: containerLevel,
+              label: containerLabel,
+              r: containerR,
+              isContainer: true,
+              isLabelVisible: false,
+            },
+            { selected: true }
+          )
+        );
 
-      renderShapeNode(
-        createNodeProps(type, {
-          ...baseData,
-          level,
-          label: hiddenLabel,
-          count: 3,
-          r,
-          isLabelVisible: false,
-        })
-      );
+        const figure = screen.getByTestId('contextDiscoveryGraphShapeFigure');
+        expect(figure.closest('[aria-hidden="true"]')).not.toBeNull();
+        expect(figure).toHaveStyle({ pointerEvents: 'auto' });
+      });
 
-      expect(screen.getByRole('button', { name: `${hiddenLabel}, 3` })).toBeInTheDocument();
-      expect(screen.queryByText(hiddenLabel)).not.toBeInTheDocument();
-    });
+      it('hides the label when isLabelVisible is false', () => {
+        renderShapeNode(
+          createNodeProps(type, {
+            ...baseData,
+            level,
+            label: hiddenLabel,
+            count: 3,
+            r,
+            isLabelVisible: false,
+          })
+        );
 
-    it('applies the level dimmed opacity on the wrapper when isDimmed', () => {
-      renderShapeNode(
-        createNodeProps(type, {
-          ...baseData,
-          level,
-          label,
-          r,
-          isDimmed: true,
-        })
-      );
+        expect(screen.getByRole('button', { name: `${hiddenLabel}, 3` })).toBeInTheDocument();
+        expect(screen.queryByText(hiddenLabel)).not.toBeInTheDocument();
+      });
 
-      const button = screen.getByRole('button', { name: label });
-      const wrapper = button.parentElement?.parentElement;
-      expect(wrapper).not.toBeNull();
-      expect(wrapper).toHaveStyle({ opacity: String(LEVELS[level].dimmedOpacity) });
-    });
+      it('applies the level dimmed opacity on the wrapper when isDimmed', () => {
+        renderShapeNode(
+          createNodeProps(type, {
+            ...baseData,
+            level,
+            label,
+            r,
+            isDimmed: true,
+          })
+        );
 
-    it('styles the shape with inset box-shadow instead of border', () => {
-      renderShapeNode(
-        createNodeProps(type, {
-          ...baseData,
-          level,
-          label,
-          r,
-        })
-      );
+        screen.getByRole('button', { name: label });
+        const wrapper = screen.getByTestId('contextDiscoveryGraphShapeNode');
+        expect(wrapper).toHaveStyle({ opacity: String(LEVELS[level].dimmedOpacity) });
+      });
 
-      const button = screen.getByRole('button', { name: label });
-      expect(window.getComputedStyle(button).boxShadow).toMatch(
-        /inset 0 0 0 calc\(1px \/ var\(--discoveryGraphZoom\)\)/
-      );
-    });
-  });
+      it('styles the shape with inset box-shadow instead of border', () => {
+        renderShapeNode(
+          createNodeProps(type, {
+            ...baseData,
+            level,
+            label,
+            r,
+          })
+        );
+
+        const button = screen.getByRole('button', { name: label });
+        expect(window.getComputedStyle(button).boxShadow).toMatch(
+          /inset 0 0 0 calc\(1px \/ var\(--discoveryGraphZoom\)\)/
+        );
+      });
+
+      it('uses a thick full-opacity inset border when selected', () => {
+        const { result: themeResult } = renderHook(() => useEuiTheme(), { wrapper: euiWrapper });
+        const { euiTheme } = themeResult.current;
+        const color = GROUP_COLORS.fact(euiTheme);
+        const thinBorderWidth = toScreenLength(euiTheme.border.width.thin);
+        const thickBorderWidth = toScreenLength(euiTheme.border.width.thick);
+        const presetBorderColor = transparentize(color, presetBorderAlpha);
+        const selectedBorderColor = transparentize(color, 1);
+
+        const { unmount } = renderShapeNode(
+          createNodeProps(type, {
+            ...baseData,
+            level,
+            label,
+            r,
+          })
+        );
+
+        const unselectedFigure = screen.getByTestId('contextDiscoveryGraphShapeFigure');
+        const unselectedBoxShadow = window.getComputedStyle(unselectedFigure).boxShadow;
+        expect(unselectedBoxShadow).toContain(`inset 0 0 0 ${thinBorderWidth}`);
+        expect(unselectedBoxShadow).toContain(presetBorderColor);
+
+        unmount();
+
+        renderShapeNode(
+          createNodeProps(
+            type,
+            {
+              ...baseData,
+              level,
+              label,
+              r,
+            },
+            { selected: true }
+          )
+        );
+
+        const selectedFigure = screen.getByTestId('contextDiscoveryGraphShapeFigure');
+        const selectedBoxShadow = window.getComputedStyle(selectedFigure).boxShadow;
+        expect(selectedBoxShadow).toContain(`inset 0 0 0 ${thickBorderWidth}`);
+        expect(selectedBoxShadow).toContain(selectedBorderColor);
+        expect(selectedBoxShadow).not.toEqual(unselectedBoxShadow);
+      });
+    }
+  );
 
   it('shows the group label at any on-screen size (labelMinRadiusPx is zero)', () => {
     const label = 'Facts';

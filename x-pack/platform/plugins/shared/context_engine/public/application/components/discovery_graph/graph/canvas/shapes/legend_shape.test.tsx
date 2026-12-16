@@ -8,49 +8,37 @@
 import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
-import { LegendShape, LegendSwatch } from './legend_shape';
+import type { NodeShape } from '../../levels';
+import { LegendShape } from './legend_shape';
+
+const LEGEND_SHAPE_FIGURE_TEST_SUBJ = 'contextDiscoveryGraphLegendShapeFigure';
+const LEGEND_DOT_ICON_TEST_SUBJ = 'contextDiscoveryGraphLegendDotIcon';
 
 const renderWithEui = (ui: React.ReactElement) => render(<EuiProvider>{ui}</EuiProvider>);
 
-const getAriaHiddenRoot = (container: HTMLElement): HTMLElement | null =>
-  container.querySelector('[aria-hidden="true"]');
+const slotTestSubj = (shape: NodeShape) => `contextDiscoveryGraphLegendShape-${shape}`;
 
 describe('LegendShape', () => {
-  it('renders circle as a non-interactive figure inside an aria-hidden slot', () => {
-    const { container } = renderWithEui(<LegendShape shape="circle" />);
+  it.each<NodeShape>(['circle', 'diamond'])(
+    'renders %s as a non-interactive figure inside an aria-hidden slot',
+    (shape) => {
+      renderWithEui(<LegendShape shape={shape} />);
 
-    expect(getAriaHiddenRoot(container)).toBeInTheDocument();
+      const slot = screen.getByTestId(slotTestSubj(shape));
+      expect(slot).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.getByTestId(LEGEND_SHAPE_FIGURE_TEST_SUBJ)).toBeInTheDocument();
+      expect(screen.queryByTestId(LEGEND_DOT_ICON_TEST_SUBJ)).not.toBeInTheDocument();
+    }
+  );
+
+  it('renders dot as an EUI dot icon with no figure inside an aria-hidden slot', () => {
+    renderWithEui(<LegendShape shape="dot" />);
+
+    const slot = screen.getByTestId(slotTestSubj('dot'));
+    expect(slot).toHaveAttribute('aria-hidden', 'true');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(container.querySelector('[data-euiicon-type]')).not.toBeInTheDocument();
-  });
-
-  it('renders diamond as a non-interactive figure inside an aria-hidden slot', () => {
-    const { container } = renderWithEui(<LegendShape shape="diamond" />);
-
-    expect(getAriaHiddenRoot(container)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(container.querySelector('[data-euiicon-type]')).not.toBeInTheDocument();
-  });
-
-  it('renders dot as an Eui dot icon with no figure inside an aria-hidden slot', () => {
-    const { container } = renderWithEui(<LegendShape shape="dot" />);
-
-    expect(getAriaHiddenRoot(container)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(container.querySelector('[data-euiicon-type="dot"]')).toBeInTheDocument();
-  });
-});
-
-describe('LegendSwatch', () => {
-  it('renders a swatch with the given color inside an aria-hidden slot', () => {
-    const color = 'rgb(255, 0, 0)';
-    const { container } = renderWithEui(<LegendSwatch color={color} />);
-
-    const slot = getAriaHiddenRoot(container);
-    expect(slot).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-
-    const swatch = slot?.firstElementChild;
-    expect(swatch).toHaveStyle({ backgroundColor: color });
+    expect(screen.getByTestId(LEGEND_DOT_ICON_TEST_SUBJ)).toBeInTheDocument();
+    expect(screen.queryByTestId(LEGEND_SHAPE_FIGURE_TEST_SUBJ)).not.toBeInTheDocument();
   });
 });

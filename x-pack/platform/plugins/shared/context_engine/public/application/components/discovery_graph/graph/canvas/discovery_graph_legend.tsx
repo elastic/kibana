@@ -14,9 +14,10 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React from 'react';
+import React, { memo } from 'react';
 import { GROUP_COLORS, GROUPS, LEVELS, type LevelId } from '../levels';
-import { LegendShape, LegendSwatch } from './shapes/legend_shape';
+import { LegendShape } from './shapes/legend_shape';
+import { LegendSwatch } from './shapes/legend_swatch';
 import { useFloatingShadow } from './use_floating_shadow';
 
 const legendAriaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.legend.ariaLabel', {
@@ -44,7 +45,7 @@ const LEGEND_SHAPE_ROWS = [
   { level: 'ki', label: knowledgeDocumentLabel },
 ] as const satisfies ReadonlyArray<{ level: LevelId; label: string }>;
 
-export const DiscoveryGraphLegend = (): React.ReactElement => {
+const DiscoveryGraphLegendComponent = (): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const floatingShadow = useFloatingShadow();
 
@@ -52,7 +53,6 @@ export const DiscoveryGraphLegend = (): React.ReactElement => {
     <EuiPanel
       hasBorder
       paddingSize="s"
-      borderRadius="m"
       grow={false}
       data-test-subj="contextDiscoveryGraphLegend"
       aria-label={legendAriaLabel}
@@ -61,7 +61,13 @@ export const DiscoveryGraphLegend = (): React.ReactElement => {
     >
       <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
         {LEGEND_SHAPE_ROWS.map(({ level, label }) => (
-          <EuiFlexGroup key={level} alignItems="center" gutterSize="s" responsive={false}>
+          <EuiFlexGroup
+            key={level}
+            alignItems="center"
+            gutterSize="s"
+            responsive={false}
+            data-test-subj={`contextDiscoveryGraphLegendShapeRow-${level}`}
+          >
             <EuiFlexItem grow={false}>
               <LegendShape shape={LEVELS[level].shape} />
             </EuiFlexItem>
@@ -74,9 +80,18 @@ export const DiscoveryGraphLegend = (): React.ReactElement => {
         <EuiHorizontalRule margin="none" />
 
         {GROUPS.map(({ id, getLabel }) => (
-          <EuiFlexGroup key={id} alignItems="center" gutterSize="s" responsive={false}>
+          <EuiFlexGroup
+            key={id}
+            alignItems="center"
+            gutterSize="s"
+            responsive={false}
+            data-test-subj={`contextDiscoveryGraphLegendGroupRow-${id}`}
+          >
             <EuiFlexItem grow={false}>
-              <LegendSwatch color={GROUP_COLORS[id](euiTheme)} />
+              <LegendSwatch
+                color={GROUP_COLORS[id](euiTheme)}
+                data-test-subj={`contextDiscoveryGraphLegendSwatch-${id}`}
+              />
             </EuiFlexItem>
             <EuiFlexItem>
               <EuiText size="xs">{getLabel()}</EuiText>
@@ -87,3 +102,7 @@ export const DiscoveryGraphLegend = (): React.ReactElement => {
     </EuiPanel>
   );
 };
+
+export const DiscoveryGraphLegend = memo(DiscoveryGraphLegendComponent);
+
+DiscoveryGraphLegend.displayName = 'DiscoveryGraphLegend';

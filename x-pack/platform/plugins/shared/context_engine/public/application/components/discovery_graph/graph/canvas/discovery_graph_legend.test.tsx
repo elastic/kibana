@@ -6,8 +6,7 @@
  */
 
 import { EuiProvider, useEuiTheme } from '@elastic/eui';
-import { render, renderHook, screen } from '@testing-library/react';
-import { I18nProvider } from '@kbn/i18n-react';
+import { render, renderHook, screen, within } from '@testing-library/react';
 import React from 'react';
 import { GROUP_COLORS, GROUPS } from '../levels';
 import { DiscoveryGraphLegend } from './discovery_graph_legend';
@@ -16,23 +15,7 @@ const euiWrapper = ({ children }: { children: React.ReactNode }) => (
   <EuiProvider>{children}</EuiProvider>
 );
 
-const renderLegend = () =>
-  render(
-    <EuiProvider>
-      <I18nProvider>
-        <DiscoveryGraphLegend />
-      </I18nProvider>
-    </EuiProvider>
-  );
-
-const getLabelRow = (label: string): HTMLElement => {
-  const text = screen.getByText(label);
-  const row = text.parentElement?.parentElement;
-  if (!row) {
-    throw new Error(`Expected a row for label "${label}"`);
-  }
-  return row;
-};
+const renderLegend = () => render(<DiscoveryGraphLegend />, { wrapper: euiWrapper });
 
 describe('DiscoveryGraphLegend', () => {
   it('renders the legend panel with group role and accessible name', () => {
@@ -43,30 +26,38 @@ describe('DiscoveryGraphLegend', () => {
     expect(legend).toHaveAccessibleName('Graph legend');
   });
 
-  it('shows shape rows for Group, Type, and Knowledge document', () => {
+  it('shows shape rows for Group, Type, and Knowledge document with matching shape indicators', () => {
     renderLegend();
 
-    expect(screen.getByText('Group')).toBeInTheDocument();
-    expect(screen.getByText('Type')).toBeInTheDocument();
-    expect(screen.getByText('Knowledge document')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
 
-  it('renders circle and diamond shape rows without dot icons', () => {
-    renderLegend();
+    const groupRow = screen.getByTestId('contextDiscoveryGraphLegendShapeRow-group');
+    within(groupRow).getByText('Group');
+    within(groupRow).getByTestId('contextDiscoveryGraphLegendShape-circle');
+    expect(
+      within(groupRow).getByTestId('contextDiscoveryGraphLegendShapeFigure')
+    ).toBeInTheDocument();
+    expect(
+      within(groupRow).queryByTestId('contextDiscoveryGraphLegendDotIcon')
+    ).not.toBeInTheDocument();
 
-    const groupRow = getLabelRow('Group');
-    const typeRow = getLabelRow('Type');
+    const typeRow = screen.getByTestId('contextDiscoveryGraphLegendShapeRow-type');
+    within(typeRow).getByText('Type');
+    within(typeRow).getByTestId('contextDiscoveryGraphLegendShape-diamond');
+    expect(
+      within(typeRow).getByTestId('contextDiscoveryGraphLegendShapeFigure')
+    ).toBeInTheDocument();
+    expect(
+      within(typeRow).queryByTestId('contextDiscoveryGraphLegendDotIcon')
+    ).not.toBeInTheDocument();
 
-    expect(groupRow.querySelector('[data-euiicon-type]')).not.toBeInTheDocument();
-    expect(typeRow.querySelector('[data-euiicon-type]')).not.toBeInTheDocument();
-  });
-
-  it('renders the knowledge document row with a dot icon', () => {
-    renderLegend();
-
-    const kiRow = getLabelRow('Knowledge document');
-    expect(kiRow.querySelector('[data-euiicon-type="dot"]')).toBeInTheDocument();
+    const kiRow = screen.getByTestId('contextDiscoveryGraphLegendShapeRow-ki');
+    within(kiRow).getByText('Knowledge document');
+    within(kiRow).getByTestId('contextDiscoveryGraphLegendShape-dot');
+    expect(within(kiRow).getByTestId('contextDiscoveryGraphLegendDotIcon')).toBeInTheDocument();
+    expect(
+      within(kiRow).queryByTestId('contextDiscoveryGraphLegendShapeFigure')
+    ).not.toBeInTheDocument();
   });
 
   it('shows one row per group with labels and matching swatch colors', () => {
@@ -76,11 +67,9 @@ describe('DiscoveryGraphLegend', () => {
     const { euiTheme } = themeResult.current;
 
     GROUPS.forEach(({ id, getLabel }) => {
-      const label = getLabel();
-      expect(screen.getByText(label)).toBeInTheDocument();
-
-      const row = getLabelRow(label);
-      const swatch = row.querySelector('[aria-hidden="true"] div');
+      const row = screen.getByTestId(`contextDiscoveryGraphLegendGroupRow-${id}`);
+      within(row).getByText(getLabel());
+      const swatch = within(row).getByTestId(`contextDiscoveryGraphLegendSwatch-${id}`);
       expect(swatch).toHaveStyle({ backgroundColor: GROUP_COLORS[id](euiTheme) });
     });
   });

@@ -5,73 +5,45 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiIcon, useEuiTheme } from '@elastic/eui';
-import { css } from '@emotion/react';
+import { EuiIcon, mathWithUnits, useEuiTheme } from '@elastic/eui';
 import React from 'react';
 import type { NodeShape } from '../../levels';
+import { LegendSlot } from './legend_slot';
 import { ShapeFigure } from './shape_figure';
 
-const LEGEND_SWATCH_PX = 10;
-
-const LegendSlot = ({ children }: { children: React.ReactNode }): React.ReactElement => {
-  const { euiTheme } = useEuiTheme();
-
-  return (
-    <EuiFlexGroup
-      alignItems="center"
-      justifyContent="center"
-      gutterSize="none"
-      responsive={false}
-      css={css({
-        width: euiTheme.size.base,
-        height: euiTheme.size.base,
-        flexShrink: 0,
-      })}
-      aria-hidden
-    >
-      {children}
-    </EuiFlexGroup>
-  );
-};
+const LEGEND_FIGURE_BORDER_ALPHA = 1;
+const LEGEND_FIGURE_BACKGROUND_ALPHA = 0.16;
 
 export const LegendShape = ({ shape }: { shape: NodeShape }): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const color = euiTheme.colors.textSubdued;
+  const slotTestSubj = `contextDiscoveryGraphLegendShape-${shape}`;
 
   if (shape === 'dot') {
     return (
-      <LegendSlot>
-        <EuiIcon type="dot" color={color} size="m" aria-hidden />
+      <LegendSlot data-test-subj={slotTestSubj}>
+        <EuiIcon
+          type="dot"
+          color={color}
+          size="m"
+          aria-hidden
+          data-test-subj="contextDiscoveryGraphLegendDotIcon"
+        />
       </LegendSlot>
     );
   }
 
   return (
-    <LegendSlot>
+    <LegendSlot data-test-subj={slotTestSubj}>
       <ShapeFigure
         shape={shape}
         color={color}
-        borderWidth={euiTheme.border.width.thin}
+        borderWidth={mathWithUnits(euiTheme.border.width.thin, (value) => value)}
         size={euiTheme.size.m}
-        borderAlpha={1}
-        backgroundAlpha={0.16}
+        borderAlpha={LEGEND_FIGURE_BORDER_ALPHA}
+        backgroundAlpha={LEGEND_FIGURE_BACKGROUND_ALPHA}
+        data-test-subj="contextDiscoveryGraphLegendShapeFigure"
       />
-    </LegendSlot>
-  );
-};
-
-export const LegendSwatch = ({ color }: { color: string }): React.ReactElement => {
-  const { euiTheme } = useEuiTheme();
-  const swatchCss = css({
-    width: LEGEND_SWATCH_PX,
-    height: LEGEND_SWATCH_PX,
-    borderRadius: euiTheme.border.radius.inline,
-    backgroundColor: color,
-  });
-
-  return (
-    <LegendSlot>
-      <div css={swatchCss} />
     </LegendSlot>
   );
 };
