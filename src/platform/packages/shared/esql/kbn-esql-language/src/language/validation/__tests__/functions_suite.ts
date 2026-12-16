@@ -336,6 +336,8 @@ export const runFunctionsValidationSuite = (setup: Setup) => {
               ]);
             });
 
+            // `validateCommandArguments` does not unwrap a top-level inline cast, so the inner
+            // function call is never validated (nested casts are handled by `validateFunction`)
             it.skip('validates a top-level function within an inline cast', async () => {
               setTestFunctions([
                 {

@@ -8,6 +8,7 @@
 import type { Connector } from '@kbn/actions-plugin/server';
 import type { ConnectorSpecSummaryProvider } from '@kbn/agent-builder-server';
 import { filterSpecActionsBySelection } from '@kbn/agent-builder-server';
+import { CONNECTOR_ID as MCP_CONNECTOR_ID } from '@kbn/connector-schemas/mcp/constants';
 import type { SelectedActions } from '@kbn/connector-specs';
 import type { ConnectorItem, ConnectorSubAction, OAuthStatus } from '../../common/http_api/tools';
 
@@ -70,6 +71,7 @@ export const toConnectorItem = (
       connector.actionTypeId,
       selectedActions
     ),
+    chatCallable: connector.actionTypeId === MCP_CONNECTOR_ID || !!spec,
     ...(spec
       ? {
           isEarsExperimental: spec.isEarsExperimental,

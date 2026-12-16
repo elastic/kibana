@@ -8,9 +8,9 @@
 import type { QueryDslQueryContainer, SortOrder } from '@elastic/elasticsearch/lib/api/types';
 import type { Logger } from '@kbn/core/server';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
+import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 import type { ClientSearchRequest } from '@kbn/data-streams';
 import { initializeDataStreamClient, type WorkflowLogEvent } from './data_stream';
-import { retryTransientEsErrors } from '../../lib/retry_transient_es_errors';
 
 export interface LogSearchResult {
   total: number;

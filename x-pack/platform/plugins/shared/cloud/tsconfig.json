@@ -21,6 +21,7 @@
     "@kbn/std",
     "@kbn/projects-solutions-groups",
     "@kbn/core-chrome-browser-internal",
+    "@kbn/core-security-server",
   ],
   "exclude": [
     "target/**/*",

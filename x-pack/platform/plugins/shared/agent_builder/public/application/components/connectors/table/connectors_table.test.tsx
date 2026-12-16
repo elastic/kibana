@@ -79,6 +79,7 @@ const makeConnector = (overrides: Partial<ConnectorItem> = {}): ConnectorItem =>
   isSystemAction: false,
   isConnectorTypeDeprecated: false,
   subActions: [],
+  chatCallable: true,
   ...overrides,
 });
 

@@ -6,7 +6,7 @@
  */
 
 import { NO_WEB_VITALS } from '../../../common/core_web_vitals';
-import { toComparedValue } from '../../../common/mobile/kpis';
+import { toComparedValue } from '../../../common/compared_value';
 import type { WebVitals } from '../../../common/types/applications';
 import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
 import type { ScorecardMeasure } from '../../../common/types/scorecard';
@@ -17,7 +17,10 @@ import {
   type BaselineKpis,
 } from './scorecard';
 
-type KpiKey = Exclude<keyof ApplicationOverviewKpisResponse, 'percentile' | 'counts' | 'discover'>;
+type KpiKey = Exclude<
+  keyof ApplicationOverviewKpisResponse,
+  'percentile' | 'counts' | 'discover' | 'eventsCoverage'
+>;
 type KpiValues = Partial<Record<KpiKey, [number | null, number | null]>>;
 
 const DEFAULT_KPIS: Record<KpiKey, [number | null, number | null]> = {

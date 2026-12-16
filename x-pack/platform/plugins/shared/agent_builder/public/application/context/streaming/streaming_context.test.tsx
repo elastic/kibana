@@ -138,4 +138,47 @@ describe('StreamingProvider', () => {
     expect(resume.cancel).not.toHaveBeenCalled();
     expect(attach.cancel).not.toHaveBeenCalled();
   });
+
+  describe('the unsent input of a refused send', () => {
+    const unsent = {
+      message: 'see [invoice.pdf](binary://invoice.pdf)',
+      attachments: [{ type: 'binary', origin: 'file-1', description: 'invoice.pdf' }],
+    };
+
+    it('is kept for its conversation until it is cleared', () => {
+      const { result } = setup();
+
+      act(() => result.current.setUnsentInput('conv-1', unsent));
+
+      expect(result.current.byConversationId['conv-1'].unsentInput).toBe(unsent);
+      expect(result.current.byConversationId['conv-2']).toBeUndefined();
+
+      act(() => result.current.clearUnsentInput('conv-1'));
+
+      expect(result.current.byConversationId['conv-1'].unsentInput).toBeUndefined();
+    });
+
+    it('does not touch the pending message of the conversation', () => {
+      const { result } = setup();
+      const { setPendingMessage } = jest.mocked(useSendMessageMutation).mock.calls[0][0];
+
+      act(() => setPendingMessage('conv-1', 'hello'));
+      act(() => result.current.setUnsentInput('conv-1', unsent));
+
+      expect(result.current.byConversationId['conv-1']).toEqual({
+        pendingMessage: 'hello',
+        pendingAttachments: undefined,
+        unsentInput: unsent,
+      });
+    });
+
+    it('does nothing when there is none to clear', () => {
+      const { result } = setup();
+      const before = result.current.byConversationId;
+
+      act(() => result.current.clearUnsentInput('conv-1'));
+
+      expect(result.current.byConversationId).toBe(before);
+    });
+  });
 });
