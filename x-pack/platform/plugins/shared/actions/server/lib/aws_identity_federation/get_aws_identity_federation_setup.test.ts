@@ -7,6 +7,7 @@
 
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import {
+  POC_CLOUDFORMATION_TEMPLATE_URL,
   buildCloudFormationLaunchUrl,
   getAwsIdentityFederationSetup,
   getCloudFormationStackParams,
@@ -120,13 +121,15 @@ describe('getAwsIdentityFederationSetup', () => {
     ).toEqual({ enabled: false });
   });
 
-  it('enables the auth type without a link when no template URL is configured', () => {
-    expect(
-      getAwsIdentityFederationSetup({
-        cloud: serverlessQaCloud,
-        cloudFormationTemplateUrl: undefined,
-      })
-    ).toEqual({ enabled: true });
+  it('links the proof-of-concept template when no template URL is configured', () => {
+    const setup = getAwsIdentityFederationSetup({
+      cloud: serverlessQaCloud,
+      cloudFormationTemplateUrl: undefined,
+    });
+    expect(setup.enabled).toBe(true);
+    expect(setup.launchUrl).toContain(
+      `templateURL=${encodeURIComponent(POC_CLOUDFORMATION_TEMPLATE_URL)}`
+    );
   });
 
   it('enables the auth type without a link when the stack parameters cannot be resolved', () => {

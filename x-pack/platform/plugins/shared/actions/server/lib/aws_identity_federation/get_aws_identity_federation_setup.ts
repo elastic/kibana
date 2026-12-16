@@ -11,6 +11,14 @@ import type { AwsIdentityFederationOptions } from '@kbn/connector-specs/src/lib/
 const AWS_QUICK_CREATE_URL =
   'https://console.aws.amazon.com/cloudformation/home#/stacks/quickcreate';
 
+/**
+ * TODO(poc): remove once the template is rendered by the IaC provisioner (or configured by the
+ * platform). Static copy of the Workload Identity template used while
+ * `xpack.actions.auth.awsIdentityFederation.cloudFormationTemplateUrl` is not set.
+ */
+export const POC_CLOUDFORMATION_TEMPLATE_URL =
+  'https://cloud-iac-provisioner-dev-bharat.s3.us-west-2.amazonaws.com/connector-federated-identity-wii-aws.yml';
+
 /** Values for the CloudFormation quick-create link, matching the template's parameter names. */
 type ElasticResourceType = 'project' | 'deployment';
 type ElasticCloudEnvironment = 'production' | 'staging' | 'qa';
@@ -140,7 +148,7 @@ export const buildCloudFormationLaunchUrl = (
  */
 export const getAwsIdentityFederationSetup = ({
   cloud,
-  cloudFormationTemplateUrl,
+  cloudFormationTemplateUrl = POC_CLOUDFORMATION_TEMPLATE_URL,
 }: {
   cloud: CloudSetup | undefined;
   cloudFormationTemplateUrl: string | undefined;
