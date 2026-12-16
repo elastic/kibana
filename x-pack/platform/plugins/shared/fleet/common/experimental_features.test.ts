@@ -115,7 +115,6 @@ describe('allowedExperimentalValues', () => {
     'enableAutomaticAgentUpgrades',
     'enableSyncIntegrationsOnRemote',
     'enableSSLSecrets',
-    'enabledUpgradeAgentlessDeploymentsTask',
     'enablePackageRollback',
     'enableAutoInstallContentPackages',
     'enableOtelIntegrations',
