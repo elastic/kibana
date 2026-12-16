@@ -435,7 +435,7 @@ describe('createVisualizationTool handler', () => {
     expect(data.time_range).toBeUndefined();
   });
 
-  it("updates a copied panel's own time range to the requested one", async () => {
+  it("keeps a copied panel's settings when its time range changes", async () => {
     const attachments = createAttachments();
     attachments.getAttachmentRecord.mockReturnValue({
       id: 'copy',
@@ -469,7 +469,8 @@ describe('createVisualizationTool handler', () => {
       'copy',
       expect.objectContaining({
         data: expect.objectContaining({
-          panel_settings: { hide_title: true, time_range: { from: 'now-7d', to: 'now' } },
+          time_range: { from: 'now-7d', to: 'now' },
+          panel_settings: { hide_title: true, time_range: { from: 'now-1h', to: 'now' } },
         }),
       })
     );
