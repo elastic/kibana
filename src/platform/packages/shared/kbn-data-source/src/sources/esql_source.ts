@@ -64,6 +64,12 @@ export interface EsqlSourceArgs {
    */
   resolveTimeField?: boolean;
   /**
+   * Set when the fields of the queried dataset are needed too ({@link EsqlSource.getFilterableFields},
+   * {@link EsqlSource.toFilterableSource}): they are then resolved in the same request as the schema,
+   * instead of in one of their own.
+   */
+  includeDataset?: boolean;
+  /**
    * Passed to the source_info route so that queries using `?_tstart` / `?_tend`
    * named parameters can be executed for schema discovery.
    */
@@ -246,6 +252,7 @@ export class EsqlSource implements DataSourceBase {
             timeRange: args.timeRange,
             timeFieldName: args.timeFieldName,
             includeTimeField: shouldResolveTimeField,
+            includeDataset: args.includeDataset,
             esqlVariables: cleanVariables,
           }).catch(() => null)
         : Promise.resolve(null);

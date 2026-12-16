@@ -128,6 +128,109 @@ describe('getESQLSourceInfo', () => {
     });
   });
 
+  describe('dataset', () => {
+    const postedBodies = (http: HttpStart) =>
+      (http.post as jest.Mock).mock.calls.map(([, { body }]) => JSON.parse(body));
+    const datasetColumns = [{ name: 'bytes', esType: 'long' }];
+
+    it('asks for the dataset with the schema and answers the request of the source command with it', async () => {
+      const http = createHttp(() => ({ columns: [], datasetColumns }));
+
+      await getESQLSourceInfo({ query: 'FROM logs | STATS COUNT(*)', http, includeDataset: true });
+
+      await expect(getESQLSourceInfo({ query: 'FROM logs', http })).resolves.toEqual({
+        columns: datasetColumns,
+      });
+      expect(postedBodies(http)).toEqual([
+        expect.objectContaining({ query: 'FROM logs | STATS COUNT(*)', includeDataset: true }),
+      ]);
+    });
+
+    it('keeps the dataset with the routing the query sets', async () => {
+      const http = createHttp(() => ({ columns: [], datasetColumns }));
+
+      await getESQLSourceInfo({
+        query: 'SET project_routing = "_alias:project-a"; FROM logs | LIMIT 1',
+        http,
+        projectRouting: '_alias:picker',
+        includeDataset: true,
+      });
+      await getESQLSourceInfo({ query: 'FROM logs', http, projectRouting: '_alias:project-a' });
+
+      expect(http.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask for the dataset of a query that is its source command alone', async () => {
+      const http = createHttp();
+
+      await getESQLSourceInfo({ query: 'FROM logs', http, includeDataset: true });
+
+      expect(postedBodies(http)[0]).not.toHaveProperty('includeDataset');
+    });
+
+    it('does not ask for a dataset that is cached already', async () => {
+      const http = createHttp();
+      await getESQLSourceInfo({ query: 'FROM logs', http });
+
+      await getESQLSourceInfo({ query: 'FROM logs | LIMIT 10', http, includeDataset: true });
+
+      expect(postedBodies(http)[1]).not.toHaveProperty('includeDataset');
+    });
+
+    it('takes the dataset of a query whose schema failed', async () => {
+      const http = createHttp(() => ({
+        columns: [],
+        error: { statusCode: 400, message: 'mismatched input' },
+        datasetColumns,
+      }));
+
+      await expect(
+        getESQLSourceInfo({ query: 'FROM logs | WHERE', http, includeDataset: true })
+      ).rejects.toThrow('mismatched input');
+
+      await expect(getESQLSourceInfo({ query: 'FROM logs', http })).resolves.toEqual({
+        columns: datasetColumns,
+      });
+      expect(http.post).toHaveBeenCalledTimes(1);
+    });
+
+    it('requests the dataset on its own when the response does not answer it', async () => {
+      const http = createHttp((_, { body }) =>
+        JSON.parse(body).query === 'FROM logs' ? { columns: datasetColumns } : { columns: [] }
+      );
+
+      await getESQLSourceInfo({ query: 'FROM logs | LIMIT 10', http, includeDataset: true });
+
+      await expect(getESQLSourceInfo({ query: 'FROM logs', http })).resolves.toEqual({
+        columns: datasetColumns,
+      });
+      expect(postedBodies(http)).toEqual([
+        expect.objectContaining({ query: 'FROM logs | LIMIT 10', includeDataset: true }),
+        { query: 'FROM logs' },
+      ]);
+    });
+
+    it('does not cache a dataset that could not be resolved', async () => {
+      const http = createHttp(() => ({
+        columns: [],
+        error: { statusCode: 400, message: 'Unknown index [nope]' },
+      }));
+
+      await expect(
+        getESQLSourceInfo({ query: 'FROM nope | LIMIT 10', http, includeDataset: true })
+      ).rejects.toThrow('Unknown index');
+      await expect(getESQLSourceInfo({ query: 'FROM nope', http })).rejects.toThrow(
+        'Unknown index'
+      );
+      await expect(getESQLSourceInfo({ query: 'FROM nope', http })).rejects.toThrow(
+        'Unknown index'
+      );
+
+      // The query, the dataset it did not answer, and the dataset again as that failure is not cached.
+      expect(http.post).toHaveBeenCalledTimes(3);
+    });
+  });
+
   it('strips meta from control variables before posting and caching', async () => {
     const http = createHttp();
     const variables = [

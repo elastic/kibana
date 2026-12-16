@@ -9,7 +9,7 @@
 
 import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { SOURCE_INFO_ROUTE } from '@kbn/esql-types';
-import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
+import { fixESQLQueryWithVariables, parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
 import { buildEsQuery } from '@kbn/es-query';
 import { getTime } from '@kbn/data-plugin/common';
 import { registerGetSourceInfoRoute } from './get_source_info';
@@ -107,6 +107,9 @@ describe('registerGetSourceInfoRoute', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (parseTimeFieldFromESQLQuery as jest.Mock).mockReset().mockReturnValue(undefined);
+    (fixESQLQueryWithVariables as jest.Mock)
+      .mockReset()
+      .mockImplementation((query: string) => query);
   });
 
   it('registers a POST handler at the correct path', () => {
@@ -212,7 +215,7 @@ describe('registerGetSourceInfoRoute', () => {
       );
 
       expect(queries).toEqual([
-        'FROM "logs-*" | KEEP @timestamp | DESCRIBE',
+        'SET unmapped_fields = "nullify"; FROM "logs-*" | KEEP @timestamp | DESCRIBE',
         'FROM logs-* | STATS COUNT(*) BY message\n| DESCRIBE',
       ]);
       expect(body).toEqual({ columns: [messageColumn], timeField: '@timestamp' });
@@ -249,6 +252,45 @@ describe('registerGetSourceInfoRoute', () => {
       });
     });
 
+    it('resolves it from the query as the client has it, not with its variables replaced', async () => {
+      (fixESQLQueryWithVariables as jest.Mock).mockReturnValue(
+        'FROM logs-* | WHERE ??field >= ?_tstart'
+      );
+      (parseTimeFieldFromESQLQuery as jest.Mock).mockImplementation((query: string) =>
+        query.includes('??field') ? '??field' : undefined
+      );
+
+      const { queries, body } = await run(
+        { query: 'FROM logs-* | WHERE ?field >= ?_tstart', includeTimeField: true },
+        (esqlQuery) =>
+          esqlQuery.mockImplementation(async ({ query }: { query: string }) =>
+            describeResponse(query.includes('KEEP @timestamp') ? timestampRow : messageRow)
+          )
+      );
+
+      expect(queries).toEqual([
+        'SET unmapped_fields = "nullify"; FROM "logs-*" | KEEP @timestamp | DESCRIBE',
+        'FROM logs-* | WHERE ??field >= ?_tstart\n| DESCRIBE',
+      ]);
+      expect(body.timeField).toBe('@timestamp');
+    });
+
+    it('asks the sources when the query has a command the parser does not know', async () => {
+      const { queries, body } = await run(
+        { query: 'FROM logs-* | NEWCOMMAND message', includeTimeField: true },
+        (esqlQuery) =>
+          esqlQuery.mockImplementation(async ({ query }: { query: string }) =>
+            describeResponse(query.includes('KEEP @timestamp') ? timestampRow : messageRow)
+          )
+      );
+
+      expect(queries).toEqual([
+        'SET unmapped_fields = "nullify"; FROM "logs-*" | KEEP @timestamp | DESCRIBE',
+        'FROM logs-* | NEWCOMMAND message\n| DESCRIBE',
+      ]);
+      expect(body).toEqual({ columns: [messageColumn], timeField: '@timestamp' });
+    });
+
     it('leaves the time field out when it needs a schema that failed', async () => {
       const { body } = await run({ query: 'FROM lo', includeTimeField: true }, (esqlQuery) =>
         esqlQuery.mockRejectedValueOnce(
@@ -260,6 +302,186 @@ describe('registerGetSourceInfoRoute', () => {
         columns: [],
         error: { statusCode: 400, message: 'Unknown index [lo]' },
       });
+    });
+  });
+
+  describe('dataset', () => {
+    const run = async (
+      body: Record<string, unknown>,
+      setup: (esqlQuery: jest.Mock) => void = () => {}
+    ) => {
+      const mocks = buildMocks();
+      // The source command alone has the time column, the whole query has not.
+      mocks.esqlQuery.mockImplementation(async ({ query }: { query: string }) =>
+        /\| (STATS|WHERE)/.test(query)
+          ? describeResponse(messageRow)
+          : describeResponse(timestampRow, messageRow)
+      );
+      setup(mocks.esqlQuery);
+      registerGetSourceInfoRoute(mocks.router, mocks.context);
+      await mocks.handler(mocks.requestHandlerContext, { body }, mocks.response);
+      return {
+        requests: mocks.esqlQuery.mock.calls.map(([request]) => request),
+        queries: mocks.esqlQuery.mock.calls.map(([{ query }]) => query),
+        body: mocks.response.ok.mock.calls[0]?.[0].body,
+      };
+    };
+    const failQuery = (matches: (query: string) => boolean, statusCode = 400) => {
+      return (esqlQuery: jest.Mock) => {
+        const answer = esqlQuery.getMockImplementation();
+        esqlQuery.mockImplementation(async (request: { query: string }) => {
+          if (matches(request.query)) {
+            throw Object.assign(new Error('failed'), { meta: { statusCode } });
+          }
+          return answer?.(request);
+        });
+      };
+    };
+
+    it('is not resolved unless asked for', async () => {
+      const { queries, body } = await run({ query: 'FROM logs-* | STATS COUNT(*) BY message' });
+
+      expect(queries).toHaveLength(1);
+      expect(body).not.toHaveProperty('datasetColumns');
+    });
+
+    it('describes the source command alone, next to the query', async () => {
+      const { queries, body } = await run({
+        query: 'FROM logs-* | STATS COUNT(*) BY message',
+        includeDataset: true,
+      });
+
+      expect(queries).toEqual([
+        'FROM logs-*\n| DESCRIBE',
+        'FROM logs-* | STATS COUNT(*) BY message\n| DESCRIBE',
+      ]);
+      expect(body).toEqual({
+        columns: [messageColumn],
+        datasetColumns: [timestampColumn, messageColumn],
+      });
+    });
+
+    it('reads the time field from the dataset instead of asking the sources', async () => {
+      const { queries, body } = await run({
+        query: 'FROM logs-* | STATS COUNT(*) BY message',
+        includeDataset: true,
+        includeTimeField: true,
+      });
+
+      expect(queries).toHaveLength(2);
+      expect(queries).not.toContain(
+        'SET unmapped_fields = "nullify"; FROM "logs-*" | KEEP @timestamp | DESCRIBE'
+      );
+      expect(body.timeField).toBe('@timestamp');
+    });
+
+    it('answers null for a dataset without a time column', async () => {
+      const { body } = await run(
+        {
+          query: 'FROM logs-* | STATS COUNT(*) BY message',
+          includeDataset: true,
+          includeTimeField: true,
+        },
+        (esqlQuery) => esqlQuery.mockResolvedValue(describeResponse(messageRow))
+      );
+
+      expect(body).toEqual({
+        columns: [messageColumn],
+        datasetColumns: [messageColumn],
+        timeField: null,
+      });
+    });
+
+    it('answers a query that is its source command alone with its own columns', async () => {
+      const { queries, body } = await run({
+        query: 'FROM logs-* // all of it',
+        includeDataset: true,
+        includeTimeField: true,
+      });
+
+      expect(queries).toHaveLength(1);
+      expect(body).toEqual({
+        columns: [timestampColumn, messageColumn],
+        datasetColumns: [timestampColumn, messageColumn],
+        timeField: '@timestamp',
+      });
+    });
+
+    it('describes the dataset with the routing the query sets and without its time filter', async () => {
+      (parseTimeFieldFromESQLQuery as jest.Mock).mockReturnValue(undefined);
+      (buildEsQuery as jest.Mock).mockReturnValue({ bool: {} });
+      (getTime as jest.Mock).mockReturnValue({ range: {} });
+
+      const { requests } = await run({
+        query: 'SET project_routing = "_alias:project-a"; FROM logs-* | STATS COUNT(*) BY message',
+        projectRouting: '_alias:picker',
+        timeRange: { from: 'now-15m', to: 'now' },
+        timeFieldName: '@timestamp',
+        includeDataset: true,
+      });
+
+      expect(requests[0]).toEqual({
+        query: 'FROM logs-*\n| DESCRIBE',
+        project_routing: '_alias:project-a',
+        time_zone: 'UTC',
+      });
+      expect(requests[1]).toEqual(
+        expect.objectContaining({ project_routing: '_alias:picker', filter: { bool: {} } })
+      );
+    });
+
+    it('still asks every source of a query with subqueries for the time field', async () => {
+      const { queries, body } = await run(
+        {
+          query: 'FROM (FROM logs-a), (FROM logs-b) | STATS COUNT(*) BY message',
+          includeDataset: true,
+          includeTimeField: true,
+        },
+        (esqlQuery) => {
+          const answer = esqlQuery.getMockImplementation();
+          esqlQuery.mockImplementation(async (request: { query: string }) =>
+            request.query.includes('KEEP @timestamp')
+              ? describeResponse(timestampRow)
+              : answer?.(request)
+          );
+        }
+      );
+
+      expect(queries).toEqual([
+        'FROM (FROM logs-a), (FROM logs-b)\n| DESCRIBE',
+        'SET unmapped_fields = "nullify"; FROM "logs-a" | KEEP @timestamp | DESCRIBE',
+        'SET unmapped_fields = "nullify"; FROM "logs-b" | KEEP @timestamp | DESCRIBE',
+        'FROM (FROM logs-a), (FROM logs-b) | STATS COUNT(*) BY message\n| DESCRIBE',
+      ]);
+      expect(body.timeField).toBe('@timestamp');
+      expect(body.datasetColumns).toEqual([timestampColumn, messageColumn]);
+    });
+
+    it('returns the dataset and its time field for a query with an invalid pipeline', async () => {
+      const { body } = await run(
+        { query: 'FROM logs-* | WHERE', includeDataset: true, includeTimeField: true },
+        failQuery((query) => query.includes('WHERE'))
+      );
+
+      expect(body).toEqual({
+        columns: [],
+        error: { statusCode: 400, message: 'failed' },
+        datasetColumns: [timestampColumn, messageColumn],
+        timeField: '@timestamp',
+      });
+    });
+
+    it('leaves out the dataset and the time field when the dataset cannot be described', async () => {
+      const { body } = await run(
+        {
+          query: 'FROM logs-* | STATS COUNT(*) BY message',
+          includeDataset: true,
+          includeTimeField: true,
+        },
+        failQuery((query) => query === 'FROM logs-*\n| DESCRIBE', 503)
+      );
+
+      expect(body).toEqual({ columns: [messageColumn] });
     });
   });
 

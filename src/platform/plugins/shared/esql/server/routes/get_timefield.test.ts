@@ -19,7 +19,7 @@ jest.mock('@kbn/esql-utils', () => ({
 
 jest.mock('@elastic/esql', () => ({
   ...jest.requireActual('@elastic/esql'),
-  Parser: { parse: jest.fn().mockReturnValue({ root: { commands: [] } }) },
+  Parser: { parse: jest.fn().mockReturnValue({ root: { commands: [] }, errors: [] }) },
 }));
 
 const {
@@ -35,11 +35,18 @@ const describeResponse = (role: string | null) => ({
   values: [['@timestamp', 'date', role]],
 });
 
-const unknownColumn = () =>
-  Object.assign(
-    new Error('verification_exception: Found 1 problem\nline 1:20: Unknown column [@timestamp]'),
-    { statusCode: 400 }
-  );
+// What a source without the column answers with `unmapped_fields` set to `nullify`.
+const unmappedColumn = () => ({
+  columns: [{ name: 'name' }, { name: 'type' }, { name: 'role' }, { name: 'origin' }],
+  values: [['@timestamp', 'null', null, 'unmapped']],
+});
+
+// As Elasticsearch answers: the type tells what failed, the wording of the reason is free to change.
+const esError = (type: string, reason: string, statusCode = 400) =>
+  Object.assign(new Error(`${type}: ${reason}`), {
+    statusCode,
+    meta: { statusCode, body: { error: { type, reason } } },
+  });
 
 function buildMocks() {
   const handler = jest.fn();
@@ -82,7 +89,7 @@ describe('registerGetTimeFieldRoute', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     // a value queued for a call that never happens must not reach the next test
-    Parser.parse.mockReset().mockReturnValue({ root: { commands: [] } });
+    Parser.parse.mockReset().mockReturnValue({ root: { commands: [] }, errors: [] });
     getIndexPatternFromESQLQuery.mockReset().mockReturnValue('logs-*');
     getProjectRoutingFromEsqlQuery.mockReset().mockReturnValue(undefined);
     parseTimeFieldFromESQLQuery.mockReset().mockReturnValue(undefined);
@@ -115,7 +122,7 @@ describe('registerGetTimeFieldRoute', () => {
       Parser.parse.mockReturnValueOnce(
         subquery
           ? ActualParser.parse('FROM (FROM logs-a), (FROM logs-b)')
-          : { root: { commands: [{ name: 'from', args: [] }] } }
+          : { root: { commands: [{ name: 'from', args: [] }] }, errors: [] }
       );
       getIndexPatternFromESQLQuery.mockReturnValueOnce(sources);
       return handler(
@@ -136,7 +143,7 @@ describe('registerGetTimeFieldRoute', () => {
       expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: '@timestamp' } });
       expect(mocks.client.esql.query).toHaveBeenCalledTimes(1);
       expect(mocks.client.esql.query).toHaveBeenCalledWith({
-        query: 'FROM "logs-*" | KEEP @timestamp | DESCRIBE',
+        query: 'SET unmapped_fields = "nullify"; FROM "logs-*" | KEEP @timestamp | DESCRIBE',
       });
     });
 
@@ -146,7 +153,7 @@ describe('registerGetTimeFieldRoute', () => {
       await run(mocks, { projectRouting: '_alias:*' });
 
       expect(mocks.client.esql.query).toHaveBeenCalledWith({
-        query: 'FROM "logs-*" | KEEP @timestamp | DESCRIBE',
+        query: 'SET unmapped_fields = "nullify"; FROM "logs-*" | KEEP @timestamp | DESCRIBE',
         project_routing: '_alias:*',
       });
     });
@@ -174,7 +181,10 @@ describe('registerGetTimeFieldRoute', () => {
 
     it('returns no time field for a query without a source command', async () => {
       const mocks = setup();
-      Parser.parse.mockReturnValueOnce({ root: { commands: [{ name: 'row', args: [] }] } });
+      Parser.parse.mockReturnValueOnce({
+        root: { commands: [{ name: 'row', args: [] }] },
+        errors: [],
+      });
 
       await mocks.handler(
         mocks.requestHandlerContext,
@@ -206,7 +216,7 @@ describe('registerGetTimeFieldRoute', () => {
 
     it('returns no time field when the source has no @timestamp column', async () => {
       const mocks = setup();
-      mocks.client.esql.query.mockRejectedValueOnce(unknownColumn());
+      mocks.client.esql.query.mockResolvedValueOnce(unmappedColumn());
 
       await run(mocks);
 
@@ -229,7 +239,7 @@ describe('registerGetTimeFieldRoute', () => {
       await run(mocks, { sources: 'logs-a, logs-b' });
 
       expect(describeQueries(mocks.client)).toEqual([
-        'FROM "logs-a, logs-b" | KEEP @timestamp | DESCRIBE',
+        'SET unmapped_fields = "nullify"; FROM "logs-a, logs-b" | KEEP @timestamp | DESCRIBE',
       ]);
     });
 
@@ -239,7 +249,7 @@ describe('registerGetTimeFieldRoute', () => {
       await run(mocks, { sources: '<logs-{now/d{yyyy.MM.dd|+12:00}}>' });
 
       expect(describeQueries(mocks.client)).toEqual([
-        'FROM "<logs-{now/d{yyyy.MM.dd|+12:00}}>" | KEEP @timestamp | DESCRIBE',
+        'SET unmapped_fields = "nullify"; FROM "<logs-{now/d{yyyy.MM.dd|+12:00}}>" | KEEP @timestamp | DESCRIBE',
       ]);
     });
 
@@ -247,13 +257,13 @@ describe('registerGetTimeFieldRoute', () => {
       const mocks = setup();
       mocks.client.esql.query
         .mockResolvedValueOnce(describeResponse('time'))
-        .mockRejectedValueOnce(unknownColumn());
+        .mockResolvedValueOnce(unmappedColumn());
 
       await run(mocks, { sources: 'logs-a,logs-b', subquery: true });
 
       expect(describeQueries(mocks.client)).toEqual([
-        'FROM "logs-a" | KEEP @timestamp | DESCRIBE',
-        'FROM "logs-b" | KEEP @timestamp | DESCRIBE',
+        'SET unmapped_fields = "nullify"; FROM "logs-a" | KEEP @timestamp | DESCRIBE',
+        'SET unmapped_fields = "nullify"; FROM "logs-b" | KEEP @timestamp | DESCRIBE',
       ]);
       expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
     });
@@ -267,26 +277,57 @@ describe('registerGetTimeFieldRoute', () => {
       expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: '@timestamp' } });
     });
 
-    it('logs an unknown index at debug level and other failures as errors, with no time field', async () => {
-      const unknown = setup();
-      unknown.client.esql.query.mockRejectedValueOnce(
-        Object.assign(new Error('Unknown index [logs-*]'), { statusCode: 400 })
-      );
-      await run(unknown);
-      expect(unknown.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
-      expect(unknown.logger.debug).toHaveBeenCalledWith(
-        expect.stringContaining('DESCRIBE of "logs-*" failed'),
-        expect.anything()
-      );
-      expect(unknown.logger.error).not.toHaveBeenCalled();
+    it('asks once for a source that a query with subqueries names twice', async () => {
+      const mocks = setup();
 
-      const failing = setup();
-      failing.client.esql.query.mockRejectedValueOnce(
-        Object.assign(new Error("mismatched input 'DESCRIBE'"), { statusCode: 400 })
+      await run(mocks, { sources: 'logs-a,logs-b,logs-a', subquery: true });
+
+      expect(describeQueries(mocks.client)).toEqual([
+        'SET unmapped_fields = "nullify"; FROM "logs-a" | KEEP @timestamp | DESCRIBE',
+        'SET unmapped_fields = "nullify"; FROM "logs-b" | KEEP @timestamp | DESCRIBE',
+      ]);
+    });
+
+    it('asks nothing and returns no time field for a query with subqueries and too many sources', async () => {
+      const mocks = setup();
+      const sources = Array.from({ length: 101 }, (_, index) => `logs-${index}`).join(',');
+
+      await run(mocks, { sources, subquery: true });
+
+      expect(mocks.client.esql.query).not.toHaveBeenCalled();
+      expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
+    });
+
+    it('takes a source or column that ES|QL cannot resolve as no time field, whatever the wording', async () => {
+      for (const error of [
+        esError('verification_exception', 'Unknown index [logs-*]'),
+        esError('verification_exception', 'a reworded reason'),
+        esError('resource_not_found_exception', 'no such remote cluster', 404),
+      ]) {
+        const mocks = setup();
+        mocks.client.esql.query.mockRejectedValueOnce(error);
+
+        await run(mocks);
+
+        expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
+        expect(mocks.logger.debug).toHaveBeenCalledWith(
+          expect.stringContaining('"logs-*" has no time field'),
+          expect.anything()
+        );
+        expect(mocks.logger.error).not.toHaveBeenCalled();
+      }
+    });
+
+    it('logs any other failure as an error, with no time field', async () => {
+      const mocks = setup();
+      mocks.client.esql.query.mockRejectedValueOnce(
+        esError('parsing_exception', "mismatched input 'DESCRIBE'")
       );
-      await run(failing);
-      expect(failing.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
-      expect(failing.logger.error).toHaveBeenCalledWith(
+
+      await run(mocks);
+
+      expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
+      expect(mocks.logger.error).toHaveBeenCalledWith(
         expect.stringContaining('DESCRIBE of "logs-*" failed'),
         expect.anything()
       );
@@ -300,14 +341,14 @@ describe('registerGetTimeFieldRoute', () => {
     getIndexPatternFromESQLQuery.mockReturnValueOnce('logs,ecommerce');
     mocks.client.esql.query
       .mockResolvedValueOnce(describeResponse('time'))
-      .mockRejectedValueOnce(unknownColumn());
+      .mockResolvedValueOnce(unmappedColumn());
     registerGetTimeFieldRoute(mocks.router, mocks.context);
 
     await mocks.handler(mocks.requestHandlerContext, { body: { query } }, mocks.response);
 
     expect(mocks.client.esql.query.mock.calls.map(([{ query: sent }]) => sent)).toEqual([
-      'FROM "logs" | KEEP @timestamp | DESCRIBE',
-      'FROM "ecommerce" | KEEP @timestamp | DESCRIBE',
+      'SET unmapped_fields = "nullify"; FROM "logs" | KEEP @timestamp | DESCRIBE',
+      'SET unmapped_fields = "nullify"; FROM "ecommerce" | KEEP @timestamp | DESCRIBE',
     ]);
     expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
   });

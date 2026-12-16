@@ -579,6 +579,35 @@ describe('ESQL routes', () => {
       );
     });
 
+    it('returns every column of a source with more fields than the default row limit', async () => {
+      const wideIndex = 'test_source_info_wide';
+      const fieldCount = 1100;
+      const client = testbed.esClient();
+      await client.indices.create({
+        index: wideIndex,
+        settings: { 'index.mapping.total_fields.limit': 2000 },
+        mappings: {
+          properties: Object.fromEntries(
+            Array.from({ length: fieldCount }, (_, index) => [
+              `field_${index}`,
+              { type: 'keyword' },
+            ])
+          ),
+        },
+      });
+
+      try {
+        const result = await testbed
+          .POST(url)
+          .send({ query: `FROM ${wideIndex}` })
+          .expect(200);
+
+        expect(result.body.columns).toHaveLength(fieldCount);
+      } finally {
+        await client.indices.delete({ index: wideIndex });
+      }
+    });
+
     it('returns the time field with the schema of a source', async () => {
       const result = await testbed
         .POST(url)
@@ -622,6 +651,82 @@ describe('ESQL routes', () => {
       expect(result.body.columns).toEqual([]);
       expect(result.body.error.statusCode).toBe(400);
       expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    it('returns the time field of the sources for a query that compares a field variable with the time range', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({
+          query: `FROM ${logsIndex} | WHERE ?field >= ?_tstart`,
+          esqlVariables: [{ key: 'field', value: '@timestamp', type: 'fields' }],
+          timeRange: { from: 'now-15m', to: 'now' },
+          includeTimeField: true,
+        })
+        .expect(200);
+
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    const names = (columns: Array<{ name: string }>) => columns.map(({ name }) => name).sort();
+
+    it('returns the fields of the dataset and its time field with the schema of a pipeline', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({
+          query: `FROM ${logsIndex} | STATS total = COUNT(*) BY status`,
+          includeDataset: true,
+          includeTimeField: true,
+        })
+        .expect(200);
+
+      expect(names(result.body.columns)).toEqual(['status', 'total']);
+      expect(names(result.body.datasetColumns)).toEqual(['@timestamp', 'status']);
+      expect(result.body.datasetColumns).toContainEqual({
+        name: '@timestamp',
+        esType: 'date',
+        columnMeta: { role: 'time', field: '@timestamp', origin: 'mapped' },
+      });
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    it('returns null as the time field of a dataset without @timestamp', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({
+          query: `FROM ${otherIndex} | LIMIT 10`,
+          includeDataset: true,
+          includeTimeField: true,
+        })
+        .expect(200);
+
+      expect(names(result.body.datasetColumns)).toEqual(['bytes', 'status']);
+      expect(result.body.timeField).toBeNull();
+    });
+
+    it('returns the fields of the dataset next to the error of an invalid pipeline', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex} | WHERE`, includeDataset: true, includeTimeField: true })
+        .expect(200);
+
+      expect(result.body.error.statusCode).toBe(400);
+      expect(names(result.body.datasetColumns)).toEqual(['@timestamp', 'status']);
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    it('leaves the dataset out for a source that does not exist', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({
+          query: 'FROM test_source_info_missing | LIMIT 10',
+          includeDataset: true,
+          includeTimeField: true,
+        })
+        .expect(200);
+
+      expect(result.body.error.statusCode).toBe(400);
+      expect(result.body).not.toHaveProperty('datasetColumns');
+      expect(result.body).not.toHaveProperty('timeField');
     });
   });
 

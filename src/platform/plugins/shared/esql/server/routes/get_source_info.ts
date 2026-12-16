@@ -11,6 +11,7 @@ import type { ElasticsearchClient, IRouter, PluginInitializerContext } from '@kb
 import {
   getColumnsFromDescribeResponse,
   getNamedParams,
+  getSourceCommandQueryFromESQLQuery,
   fixESQLQueryWithVariables,
   parseTimeFieldFromESQLQuery,
 } from '@kbn/esql-utils';
@@ -20,15 +21,14 @@ import { getTime, getEsQueryConfig } from '@kbn/data-plugin/common';
 import type { ESQLColumn, ESQLSearchResponse } from '@kbn/es-types';
 import type { Logger } from '@kbn/logging';
 import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
+import { getMaxNestingDepth, MAX_NESTING_DEPTH } from './nesting_depth';
+import { routeSecurity } from './route_security';
 import {
   ES_TIMESTAMP_FIELD_NAME,
-  getMaxNestingDepth,
   getTimeFieldLookup,
   isTimeRole,
-  MAX_NESTING_DEPTH,
   resolveTimeFieldOfSources,
-} from './get_timefield';
-import { routeSecurity } from './route_security';
+} from './time_field';
 
 const DATE_FORMAT_TZ_SETTING = 'dateFormat:tz';
 const QUERY_ERROR_STATUS_CODES = new Set([400, 404]);
@@ -49,35 +49,103 @@ const esqlVariableTypeSchema = schema.oneOf([
   schema.literal(ESQLVariableType.FUNCTIONS),
 ]);
 
-/**
- * Resolves the time field of the query next to its schema, so a client needs one request for both.
- * The schema of a query that is its source command alone already says whether `@timestamp` is a time
- * column. Any other query can drop or replace the column, so its sources are asked, while the schema
- * request runs. `null` is a query without a time field.
- */
-const startTimeFieldLookup = (
+interface DescribeArgs {
+  query: string;
+  params?: ReturnType<typeof getNamedParams>;
+  projectRouting?: string;
+  filter?: ReturnType<typeof buildEsQuery>;
+  timeZone: string;
+}
+
+// DESCRIBE answers with one row per column of the query and reads no data.
+const describeQuery = async (
   client: ElasticsearchClient,
-  query: string,
-  projectRouting: string | undefined,
-  logger: Logger
-) => {
+  { query, params, projectRouting, filter, timeZone }: DescribeArgs
+): Promise<ESQLColumn[]> => {
+  const result = (await client.esql.query({
+    query: `${query}\n| DESCRIBE`,
+    ...(params?.length ? { params } : {}),
+    ...(projectRouting ? { project_routing: projectRouting } : {}),
+    ...(filter ? { filter } : {}),
+    time_zone: timeZone,
+  })) as unknown as ESQLSearchResponse;
+  return getColumnsFromDescribeResponse(result);
+};
+
+const toSourceInfoColumns = (columns: ESQLColumn[]) =>
+  columns.map(({ name, type, original_types, _meta }) => ({
+    name,
+    esType: type,
+    ...(original_types?.length ? { originalTypes: original_types } : {}),
+    ...(_meta !== undefined ? { columnMeta: _meta } : {}),
+  }));
+
+const getTimeFieldOfSchema = (columns: ESQLColumn[]): string | null => {
+  const timestamp = columns.find(({ name }) => name === ES_TIMESTAMP_FIELD_NAME);
+  return isTimeRole(timestamp?._meta?.role) ? ES_TIMESTAMP_FIELD_NAME : null;
+};
+
+/**
+ * What a client can ask for next to the schema of a query, so that it needs one request: the fields
+ * of the queried dataset (the schema of the source command alone) and the time field.
+ *
+ * The time field is the one the query names or, when `@timestamp` is a time column of its sources,
+ * that one. The pipeline of a query can drop or replace the column, so its own schema only tells for a
+ * query that is its source command alone. For any other query the schema of the dataset tells, when
+ * it is asked for anyway, and otherwise the sources are asked for that one column. All of it runs
+ * while the schema of the query is resolved.
+ */
+const startSourceLookups = ({
+  client,
+  query,
+  projectRouting,
+  timeZone,
+  includeTimeField,
+  includeDataset,
+  logger,
+}: {
+  client: ElasticsearchClient;
+  query: string;
+  projectRouting: string | undefined;
+  timeZone: string;
+  includeTimeField: boolean;
+  includeDataset: boolean;
+  logger: Logger;
+}) => {
   const lookup = getTimeFieldLookup(query, projectRouting);
-  const readsSchema = !lookup.timeField && lookup.isSourceCommandOnly;
-  const fromSources = readsSchema
-    ? undefined
-    : Promise.resolve(lookup.timeField ?? resolveTimeFieldOfSources(client, lookup, logger));
+  const datasetQuery = includeDataset ? getSourceCommandQueryFromESQLQuery(query) : '';
+  const datasetRequest =
+    datasetQuery && !lookup.isSourceCommandOnly
+      ? describeQuery(client, {
+          query: datasetQuery,
+          projectRouting: lookup.projectRouting,
+          timeZone,
+        }).catch(() => undefined)
+      : undefined;
+
+  const readsSchema =
+    lookup.isSourceCommandOnly || (datasetRequest !== undefined && lookup.isSingleSourceList);
+  const timeFieldOfSources =
+    includeTimeField && !lookup.timeField && !readsSchema
+      ? resolveTimeFieldOfSources(client, lookup, logger)
+      : undefined;
 
   return {
-    /** With the columns of the query. `undefined`: the schema is needed and was not resolved. */
-    resolve: async (columns?: ESQLColumn[]): Promise<string | null | undefined> => {
-      if (fromSources) {
-        return (await fromSources) ?? null;
-      }
-      if (!columns) {
-        return undefined;
-      }
-      const role = columns.find(({ name }) => name === ES_TIMESTAMP_FIELD_NAME)?._meta?.role;
-      return isTimeRole(role) ? ES_TIMESTAMP_FIELD_NAME : null;
+    /** With the columns of the query, when it was described. What could not be resolved is left out. */
+    resolve: async (columns?: ESQLColumn[]) => {
+      const datasetColumns = lookup.isSourceCommandOnly ? columns : await datasetRequest;
+      // `null` is a query without a time field.
+      const timeField =
+        lookup.timeField ??
+        (timeFieldOfSources
+          ? ((await timeFieldOfSources) ?? null)
+          : datasetColumns && getTimeFieldOfSchema(datasetColumns));
+
+      return {
+        ...(includeTimeField && timeField !== undefined && { timeField }),
+        ...(datasetQuery &&
+          datasetColumns && { datasetColumns: toSourceInfoColumns(datasetColumns) }),
+      };
     },
   };
 };
@@ -102,6 +170,7 @@ export const registerGetSourceInfoRoute = (
           ),
           timeFieldName: schema.maybe(schema.string({ maxLength: 1000 })),
           includeTimeField: schema.maybe(schema.boolean()),
+          includeDataset: schema.maybe(schema.boolean()),
           esqlVariables: schema.maybe(
             schema.arrayOf(
               schema.object({
@@ -116,8 +185,15 @@ export const registerGetSourceInfoRoute = (
       },
     },
     async (requestHandlerContext, request, response) => {
-      const { query, projectRouting, timeRange, timeFieldName, includeTimeField, esqlVariables } =
-        request.body;
+      const {
+        query,
+        projectRouting,
+        timeRange,
+        timeFieldName,
+        includeTimeField = false,
+        includeDataset = false,
+        esqlVariables,
+      } = request.body;
 
       if (getMaxNestingDepth(query) > MAX_NESTING_DEPTH) {
         return response.badRequest({
@@ -127,13 +203,9 @@ export const registerGetSourceInfoRoute = (
 
       const core = await requestHandlerContext.core;
       const client = core.elasticsearch.client.asCurrentUser;
-      let timeFieldLookup: ReturnType<typeof startTimeFieldLookup> | undefined;
+      let sourceLookups: ReturnType<typeof startSourceLookups> | undefined;
       try {
         const fixedQuery = fixESQLQueryWithVariables(query, esqlVariables ?? []);
-        if (includeTimeField) {
-          timeFieldLookup = startTimeFieldLookup(client, fixedQuery, projectRouting, logger.get());
-        }
-
         const namedParams = getNamedParams(fixedQuery, timeRange, esqlVariables);
 
         const esQueryConfigs = getEsQueryConfig(
@@ -154,16 +226,29 @@ export const registerGetSourceInfoRoute = (
           ? buildEsQuery(undefined, [], [timeFilter], esQueryConfigs)
           : undefined;
 
-        let describeResult: Pick<ESQLSearchResponse, 'columns' | 'values'>;
+        if (includeTimeField || includeDataset) {
+          // The query as the client has it, without its variables replaced: the client keeps the
+          // answers by that query.
+          sourceLookups = startSourceLookups({
+            client,
+            query,
+            projectRouting,
+            timeZone,
+            includeTimeField,
+            includeDataset,
+            logger: logger.get(),
+          });
+        }
+
+        let describedColumns: ESQLColumn[];
         try {
-          // DESCRIBE answers with one row per column of the query and reads no data.
-          describeResult = (await client.esql.query({
-            query: `${fixedQuery}\n| DESCRIBE`,
-            ...(namedParams.length ? { params: namedParams } : {}),
-            ...(projectRouting ? { project_routing: projectRouting } : {}),
-            ...(filter ? { filter } : {}),
-            time_zone: timeZone,
-          })) as unknown as ESQLSearchResponse;
+          describedColumns = await describeQuery(client, {
+            query: fixedQuery,
+            params: namedParams,
+            projectRouting,
+            filter,
+            timeZone,
+          });
         } catch (error) {
           // Invalid or partial queries (e.g. while typing) are client errors, not worth an error log.
           if (getErrorStatusCode(error) >= 500) {
@@ -178,19 +263,12 @@ export const registerGetSourceInfoRoute = (
           throw error;
         }
 
-        const describedColumns = getColumnsFromDescribeResponse(describeResult);
-
-        const columns = describedColumns.map(({ name, type, original_types, _meta }) => ({
-          name,
-          esType: type,
-          ...(original_types?.length ? { originalTypes: original_types } : {}),
-          ...(_meta !== undefined ? { columnMeta: _meta } : {}),
-        }));
-
-        const timeField = await timeFieldLookup?.resolve(describedColumns);
+        const sourceInfo = await sourceLookups?.resolve(describedColumns);
 
         recordRouteSuccess('source_info');
-        return response.ok({ body: { columns, ...(timeField !== undefined && { timeField }) } });
+        return response.ok({
+          body: { columns: toSourceInfoColumns(describedColumns), ...sourceInfo },
+        });
       } catch (error) {
         const statusCode = getErrorStatusCode(error);
         const message = error instanceof Error ? error.message : String(error);
@@ -201,14 +279,10 @@ export const registerGetSourceInfoRoute = (
           'error.type': String(statusCode),
         });
         if (isQueryError) {
-          // The sources can still tell the time field of a query whose pipeline is invalid.
-          const timeField = await timeFieldLookup?.resolve();
+          // The sources can still tell the dataset and the time field of a query with an invalid pipeline.
+          const sourceInfo = await sourceLookups?.resolve();
           return response.ok({
-            body: {
-              columns: [],
-              error: { statusCode, message },
-              ...(timeField !== undefined && { timeField }),
-            },
+            body: { columns: [], error: { statusCode, message }, ...sourceInfo },
           });
         }
         return response.customError({ statusCode, body: { message } });

@@ -17,6 +17,8 @@ import { getProjectRoutingFromEsqlQuery } from './set_instructions_helpers';
 // Storing the Promise (not the resolved value) deduplicates concurrent calls:
 // if multiple callers request the same query and routing before the first resolves,
 // they all await the same promise instead of each firing a separate HTTP request.
+// It does not expire: a source created without resolving the time field (`EsqlSource.create` with
+// `resolveTimeField: false`) reads it from here, and would lose it, and with it its dataset identity.
 const timeFieldCache = new LRUCache<string, Promise<string | undefined>>({ max: 100 });
 
 /**
@@ -58,39 +60,34 @@ export async function getESQLTimeField({
 }
 
 /**
- * Lets a request that is sent anyway answer the time field of a query, instead of a request of its own.
- * `request` resolves to the time field, to `null` for a query without one, or to `undefined` when it
- * could not tell, in which case the timefield API is asked. Nothing happens when the time field is
- * cached or requested already.
+ * For a request that is sent anyway and can also answer the time field of a query: returns how to hand
+ * that answer over, or nothing when the time field is cached or requested already. The answer is the
+ * time field, `null` for a query without one, or `undefined` when the request could not tell, in which
+ * case the timefield API is asked.
  */
 export function shareESQLTimeFieldRequest({
   query,
   http,
   projectRouting,
-  request,
 }: {
   query: string;
   http: HttpStart;
   projectRouting?: string;
-  request: Promise<string | null | undefined>;
-}): void {
+}): ((answer: Promise<string | null | undefined>) => void) | undefined {
   const cacheKey = getTimeFieldCacheKey(query, projectRouting);
   if (timeFieldCache.has(cacheKey)) {
-    return;
+    return undefined;
   }
   const askTheApi = () => requestTimeField({ query, http, projectRouting, cacheKey });
-  timeFieldCache.set(
-    cacheKey,
-    request.then(
-      (timeField) => (timeField === undefined ? askTheApi() : (timeField ?? undefined)),
-      askTheApi
-    )
-  );
-}
-
-/** Whether the time field of the query is cached or requested already. */
-export function hasCachedESQLTimeField(query: string, projectRouting?: string): boolean {
-  return timeFieldCache.has(getTimeFieldCacheKey(query, projectRouting));
+  return (answer) => {
+    timeFieldCache.set(
+      cacheKey,
+      answer.then(
+        (timeField) => (timeField === undefined ? askTheApi() : (timeField ?? undefined)),
+        askTheApi
+      )
+    );
+  };
 }
 
 function getTimeFieldCacheKey(query: string, projectRouting: string | undefined): string {

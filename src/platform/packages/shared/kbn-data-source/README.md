@@ -18,7 +18,7 @@ Consumers ──→ DataSource ──┬──→ DataViewSource ──→ DataV
 `DataSource` is the contract every consumer depends on. Two implementations:
 
 - **`DataViewSource`** — thin wrapper around an existing `DataView`. Used for DSL. Every property delegates directly to the underlying DataView; consumers that need DSL-specific features (runtime fields, scripted fields, `searchSource`) call `getDataView()`.
-- **`EsqlSource`** — built from the ES|QL query. No DataView underneath, no `_field_caps` call. Schema comes from `getESQLSourceInfo` (LIMIT 0) or from caller-supplied `resultColumns`.
+- **`EsqlSource`** — built from the ES|QL query. No DataView underneath, no `_field_caps` call. Schema comes from `getESQLSourceInfo` (`DESCRIBE`) or from caller-supplied `resultColumns`.
 
 Both implementations satisfy `DataViewBase` from `@kbn/es-query`, so filter utilities (`buildEsQuery`, `getDisplayValueFromFilter`, `filter_matches_index`) accept a `DataSource` directly.
 
@@ -88,6 +88,8 @@ if (dslSource instanceof DataViewSource) {
 
 `EsqlSource.create` caches instances by query + routing + time field. The first successful create for a key wins, including columns; later `create` calls return that instance. A failed `source_info` lookup still returns an empty-column instance to the caller but is not cached, so the next create can retry. Use `withColumns` to replace columns.
 
+With `http`, `create` sends one `source_info` request for the schema and the time field. Pass `includeDataset: true` when the fields of the queried dataset are needed too (`getFilterableFields`, `toFilterableSource`): they then come in that same request instead of in a second one. Schemas and instances are cached for 10 minutes, so new fields show up without a reload. The time field of a source is kept until the page reloads.
+
 ## `DataSourceService`
 
 A registry that resolves any data-source id to a `DataSource`, replacing direct `dataViewsService.get(id)` calls in cross-cutting consumers (filter pills, etc.).
@@ -110,7 +112,7 @@ Unregistered `esql-*` ids return `undefined` (no fallback to `dataViews.get`).
 A transitional shim that registers an `EsqlSource` as a DataView in the `dataViewsService` cache, so consumers that haven't yet migrated to `DataSourceService` keep working (`dataViews.get(esql-*)`).
 
 - one DataView per dataset (FROM target, time field, project routing), shared by every query on it
-- fields come from `getFilterableFields()` (the LIMIT 0 schema of the source command), so filters and KQL see the FROM target's fields rather than the query's result columns
+- fields come from `getFilterableFields()` (the `DESCRIBE` schema of the source command), so filters and KQL see the FROM target's fields rather than the query's result columns
 - `skipFetchFields: true` — never calls `_field_caps`
 - injects the time field if it is missing from the schema, so `DataView.isTimeBased()` stays true
 

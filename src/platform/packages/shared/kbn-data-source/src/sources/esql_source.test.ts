@@ -14,7 +14,7 @@ import {
   clearESQLSourceInfoCache,
   ESQL_SOURCE_INFO_CACHE_TTL,
   getESQLAdHocDataviewId,
-  type ESQLSourceInfoColumn,
+  type ESQLSourceInfo,
 } from '@kbn/esql-utils';
 import { EsqlSource } from './esql_source';
 
@@ -556,7 +556,7 @@ describe('EsqlSource', () => {
       (http.post as jest.Mock).mock.calls.map((call) => call[0] as string);
 
     const createHttp = (overrides?: {
-      sourceInfo?: { columns: Array<ESQLSourceInfoColumn>; timeField?: string | null };
+      sourceInfo?: ESQLSourceInfo;
       timeField?: string;
       sourceInfoError?: Error;
     }): HttpStart => {
@@ -594,6 +594,31 @@ describe('EsqlSource', () => {
       expect(source.getColumns()).toEqual([
         { name: 'message', type: 'string', esType: 'keyword', source: 'index' },
       ]);
+    });
+
+    it('resolves the fields of the dataset in the same request when asked to', async () => {
+      const http = createHttp({
+        sourceInfo: {
+          columns: [{ name: 'count', esType: 'long' }],
+          datasetColumns: [
+            { name: '@timestamp', esType: 'date' },
+            { name: 'message', esType: 'keyword' },
+          ],
+          timeField: '@timestamp',
+        },
+      });
+
+      const source = await EsqlSource.create({
+        query: 'FROM logs-http-dataset-* | STATS count = COUNT(*)',
+        http,
+        includeDataset: true,
+      });
+      const fields = await source.getFilterableFields(http);
+
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+      expect(JSON.parse((http.post as jest.Mock).mock.calls[0][1].body).includeDataset).toBe(true);
+      expect(source.getColumns().map(({ name }) => name)).toEqual(['count']);
+      expect(fields.map(({ name }) => name)).toEqual(['@timestamp', 'message']);
     });
 
     it('creates a source without a time field when the schema request finds none', async () => {
@@ -646,28 +671,28 @@ describe('EsqlSource', () => {
       ]);
     });
 
-    it('keeps the column metadata of the LIMIT 0 schema as esMeta', async () => {
-      const bucket = { interval: 1000 };
+    it('keeps the column metadata of the described schema as esMeta', async () => {
+      // As DESCRIBE has it. The `bucket` object only comes with the columns of an executed query.
+      const columnMeta = { role: 'time', origin: 'computed', interval: '1 hour', time_zone: 'UTC' };
       const http = createHttp({
         timeField: '@timestamp',
         sourceInfo: {
           columns: [
             { name: 'count', esType: 'long' },
-            { name: 'b', esType: 'double', columnMeta: { bucket } },
+            { name: 'b', esType: 'date', columnMeta },
           ],
         },
       });
 
       const source = await EsqlSource.create({
-        query:
-          'FROM logs-http-bucket-* | STATS count = COUNT(*) BY b = BUCKET(bytes, 20, 0, 20000)',
+        query: 'FROM logs-http-bucket-* | STATS count = COUNT(*) BY b = BUCKET(@timestamp, 1 hour)',
         http,
         timeFieldName: '@timestamp',
       });
 
       const [countColumn, bucketColumn] = source.resultColumns;
       expect(countColumn.meta.esMeta).toBeUndefined();
-      expect(bucketColumn.meta.esMeta).toEqual({ bucket });
+      expect(bucketColumn.meta.esMeta).toEqual(columnMeta);
     });
 
     it('skips source_info when resultColumns is already provided', async () => {
@@ -779,6 +804,34 @@ describe('EsqlSource', () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
 
       expect(await columnNames()).toEqual(['a', 'b']);
+    });
+
+    it('keeps the time field and the dataset of a source created without resolving it', async () => {
+      let now = performance.now();
+      jest.spyOn(performance, 'now').mockImplementation(() => now);
+      const http = {
+        post: jest.fn(async () => ({
+          columns: [{ name: 'a', esType: 'keyword' }],
+          timeField: '@timestamp',
+        })),
+      } as unknown as HttpStart;
+      const { datasetId } = await EsqlSource.create({
+        query: 'FROM ttl-dataset-* | LIMIT 10',
+        http,
+      });
+
+      now += ESQL_SOURCE_INFO_CACHE_TTL + 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+
+      // As the KQL suggestions of the editor ask for the fields of the dataset.
+      const dataset = await EsqlSource.create({
+        query: 'FROM ttl-dataset-*',
+        http,
+        resolveTimeField: false,
+      });
+
+      expect(dataset.timeFieldName).toBe('@timestamp');
+      expect(dataset.datasetId).toBe(datasetId);
     });
   });
 
