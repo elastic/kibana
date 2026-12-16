@@ -22,7 +22,7 @@ These rules, and the "Callee story" and "Pages and forms" sections when present,
 Markers are YAML comments (# ...) on the line above the affected step, or above the steps: key when there is no step. Use exactly "# Untranslatable: <reason>" or "# Partial: <reason>". The fidelity report is built from your YAML and its markers.
 
 Rules:
-- Set enabled: false. Never inline secrets; values shown as REDACTED are secrets to supply through a connector or an input. Translate intent, not Action-for-Action shape. Never drop an Action silently.
+- Set enabled: false. Never inline secrets, including in fixed-payload defaults. Use a connector or an input without a default for secrets. Translate intent, not Action-for-Action shape. Never drop an Action silently.
 - Triggers. A workflow may have several triggers:
   - A Tines Webhook entry that receives a security alert or rule-action payload becomes the alert trigger, as the trigger selection reference says. Any other Tines Webhook entry becomes the inboundWebhook.received trigger when it is listed under "Available trigger types", else the manual trigger with the same inputs. The inboundWebhook.received trigger always gets the top-level key connector-id: REPLACE_ME_inboundWebhook_connector, even when .inboundWebhook connectors exist: each one belongs to a single workflow, and the user creates it in the workflow UI. Mark every Tines Webhook entry that becomes an alert, inboundWebhook.received or manual trigger, "# Partial: webhook access mode, custom response and synchronous reply are not migrated". Read the webhook body as event.body.
   - A scheduled Action becomes the scheduled trigger.

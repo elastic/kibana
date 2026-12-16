@@ -66,24 +66,22 @@ describe('prepareTranslation', () => {
     expect(translationContext?.additional_context).not.toContain('"send_to_stories"');
   });
 
-  it('should redact credentials in any key casing before the original workflow reaches the model', async () => {
-    const options = {
-      path: 'p',
-      secret: 'a1b2c3d4e5f6',
-      headers: { Authorization: 'Basic dHh5', apikey: '7c31a8a9' },
-    };
-    const withSecret = {
-      ...parent,
-      diagram_layout: '{"x":1}',
-      agents: [{ ...webhook, options }, callMisp],
-    };
-    const { sanitized_original_workflow: sanitized } = await prepare({
-      original_workflow: stored(withSecret),
+  it('should preserve credential references while omitting diagram metadata from both prompts', async () => {
+    const headers = { Authorization: 'Bearer <<CREDENTIAL.okta>>' };
+    const result = await prepare({
+      original_workflow: stored({
+        ...parent,
+        diagram_layout: 'layout',
+        agents: [{ ...webhook, options: { headers }, diagram_notes: 'notes' }, callMisp],
+      }),
     });
-    expect([
-      /a1b2c3d4e5f6|dHh5|7c31a8a9|diagram_layout/.test(sanitized),
-      sanitized.includes('"secret":"REDACTED"'),
-    ]).toEqual([false, true]);
+    expect(JSON.parse(result.prompt_story)).toEqual({
+      name: parent.name,
+      guid: parent.guid,
+      links: parent.links,
+      agents: [{ ...webhook, options: { headers } }, callMisp],
+    });
+    expect(result.translation_context?.additional_context).toContain(result.prompt_story);
   });
 
   it('should not build a prompt when the original workflow has an unsupported action', async () => {

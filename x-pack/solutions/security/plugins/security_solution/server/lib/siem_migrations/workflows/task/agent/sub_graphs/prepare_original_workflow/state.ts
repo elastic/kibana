@@ -18,10 +18,9 @@ export const prepareOriginalWorkflowState = Annotation.Root({
   original_workflow: Annotation<OriginalWorkflow>(),
   /**
    * The original workflow as the LLM prompts see it (generator and fidelity judge): the export without
-   * embedded sub-stories (each is translated as its own workflow) and layout keys, with credential values
-   * replaced by "REDACTED". Set by prepareTranslation.
+   * embedded sub-stories or diagram layout. Set by prepareTranslation.
    */
-  sanitized_original_workflow: Annotation<string>(),
+  prompt_story: Annotation<string>(),
   /**
    * Why the original workflow can't be translated, one sentence each: an unsupported action
    * (prepareTranslation) or a called story found in neither the export nor the migration

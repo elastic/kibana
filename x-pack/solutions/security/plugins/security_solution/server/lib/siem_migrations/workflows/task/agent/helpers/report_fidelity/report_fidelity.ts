@@ -12,7 +12,6 @@ import type { NodeHelperCreator } from '../../../../../common/task/agent/helpers
 import { formatSubWorkflows } from '../../sub_graphs/prepare_original_workflow/helpers/resolve_sub_workflows';
 import type { FidelityReport, GeneratedWorkflow, SubWorkflowReference } from '../../types';
 import { FIDELITY_REPORT_PROMPT, FIDELITY_REPORT_RULES } from './prompts';
-import { TINES_FIDELITY_REPORT_SCHEMA } from './skill_references';
 
 /** lazySchema: module-level Zod schemas must be lazy (`@kbn/eslint/require_lazy_zod_schema`, .oxlint/kibana.mts:187). */
 const FidelityReportSchema = lazySchema(() =>
@@ -42,8 +41,8 @@ export interface GetReportFidelityParams {
   model: InferenceChatModel;
 }
 export interface ReportFidelityInput {
-  /** prepareTranslation's `sanitized_original_workflow`: the judge compares against the export itself. */
-  sanitizedOriginalWorkflow: string;
+  /** prepareTranslation's `prompt_story`: the judge compares against the export itself. */
+  promptStory: string;
   generatedWorkflow: GeneratedWorkflow;
   /** resolveSubWorkflows' resolved sub-stories: the judge must treat their workflow-ids as resolved, not guessed. */
   subWorkflows: SubWorkflowReference[];
@@ -60,11 +59,10 @@ export const getReportFidelity: NodeHelperCreator<
   const fidelityReport = FIDELITY_REPORT_PROMPT.pipe(
     model.withStructuredOutput(FidelityReportSchema, { name: 'fidelity_report' })
   );
-  return async ({ sanitizedOriginalWorkflow, generatedWorkflow, subWorkflows }) => {
+  return async ({ promptStory, generatedWorkflow, subWorkflows }) => {
     const raw = await fidelityReport.invoke({
       rules: FIDELITY_REPORT_RULES,
-      schema: TINES_FIDELITY_REPORT_SCHEMA,
-      story: sanitizedOriginalWorkflow,
+      story: promptStory,
       valid: String(generatedWorkflow.valid),
       errors: generatedWorkflow.valid
         ? 'None.'

@@ -12,7 +12,7 @@ export const getReportFidelityNode = (params: GetReportFidelityParams): GraphNod
   const reportFidelity = getReportFidelity(params);
   return async (state) =>
     reportFidelity({
-      sanitizedOriginalWorkflow: state.sanitized_original_workflow,
+      promptStory: state.prompt_story,
       generatedWorkflow: state.generated_workflow,
       subWorkflows: state.sub_workflows,
     });

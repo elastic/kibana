@@ -15,7 +15,7 @@ import type { FidelityReport, GeneratedWorkflow } from './types';
 
 export const migrateWorkflowState = Annotation.Root({
   /**
-   * Keys shared with the prepareOriginalWorkflow subgraph: original_workflow, sanitized_original_workflow,
+   * Keys shared with the prepareOriginalWorkflow subgraph: original_workflow, prompt_story,
    * unsupported_reasons, translation_context, sub_workflows. Declared (and commented) there.
    */
   ...prepareOriginalWorkflowState.spec,

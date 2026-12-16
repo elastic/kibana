@@ -18,22 +18,6 @@ import {
 
 type TinesAgent = TinesStoryExport['agents'][number];
 
-/**
- * Keys whose values are redacted before any prompt, compared case-insensitively: #309800's parser
- * SKIPPED_KEYS plus credential-bearing keys found in the corpus (Authorization headers, apikey,
- * signing_secret, basic_auth). Values become "REDACTED" so the model still sees the field exists.
- */
-const REDACTED_KEYS = new Set([
-  'secret',
-  'password',
-  'token',
-  'authorization',
-  'apikey',
-  'api_key',
-  'x-api-key',
-  'signing_secret',
-  'basic_auth',
-]);
 /** Layout-only keys, dropped. */
 const DROPPED_KEYS = new Set(['diagram_layout', 'diagram_notes']);
 
@@ -70,32 +54,21 @@ export interface PrepareTranslationInput {
   original_workflow: OriginalWorkflow;
 }
 export interface PrepareTranslationOutput {
-  /** The export without sub-stories, secrets or layout, for every prompt (generator and fidelity). */
-  sanitized_original_workflow: string;
+  /** The export without embedded sub-stories or layout, for every prompt (generator and fidelity). */
+  prompt_story: string;
   unsupported_reasons: string[];
   /** Absent when the original workflow has an unsupported action: the graph goes straight to translationResult. */
   translation_context?: TranslationContext;
 }
 
-const redactForPrompt = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(redactForPrompt);
-  if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => !DROPPED_KEYS.has(key.toLowerCase()))
-      .map(([key, child]) => [
-        key,
-        REDACTED_KEYS.has(key.toLowerCase()) ? 'REDACTED' : redactForPrompt(child),
-      ])
-  );
-};
-
-/** The original workflow as every prompt sees it: no embedded sub-stories or layout, credentials redacted. */
-const sanitizeOriginalWorkflow = (story: TinesStoryExport): string => {
+/** The original workflow as every prompt sees it: omit embedded sub-stories and diagram layout. */
+const getPromptStory = (story: TinesStoryExport): string => {
   const { send_to_stories: _embedded, ...ownStory } = story as TinesStoryExport & {
     send_to_stories?: unknown;
   };
-  return JSON.stringify(redactForPrompt(ownStory));
+  return JSON.stringify(ownStory, (key, value) =>
+    DROPPED_KEYS.has(key.toLowerCase()) ? undefined : value
+  );
 };
 
 /** A form or page with at least one field: most exports carry an empty default `form`. */
@@ -127,22 +100,22 @@ export const getPrepareTranslation: NodeHelperCreator<
 > = () => {
   return async ({ original_workflow: original }) => {
     const story = TinesStoryExport.parse(JSON.parse(original.data));
-    const sanitizedOriginalWorkflow = sanitizeOriginalWorkflow(story);
+    const promptStory = getPromptStory(story);
     const unsupportedReasons = getUnsupportedActionReasons(story);
     if (unsupportedReasons.length > 0) {
       return {
-        sanitized_original_workflow: sanitizedOriginalWorkflow,
+        prompt_story: promptStory,
         unsupported_reasons: unsupportedReasons,
       };
     }
     const isCallee =
       (story as { send_to_story_enabled?: unknown }).send_to_story_enabled === true;
     return {
-      sanitized_original_workflow: sanitizedOriginalWorkflow,
+      prompt_story: promptStory,
       unsupported_reasons: unsupportedReasons,
       translation_context: {
         nl_query: `Create an Elastic workflow named "${story.name}" that does what the Tines story in the context does.`,
-        additional_context: `## Tines story export\n\`\`\`json\n${sanitizedOriginalWorkflow}\n\`\`\``,
+        additional_context: `## Tines story export\n\`\`\`json\n${promptStory}\n\`\`\``,
         additional_instructions: [
           TINES_BATCH_RULES,
           ...(isCallee ? [SEND_TO_STORY_CALLEE_INSTRUCTIONS] : []),

@@ -9,7 +9,9 @@ import { ChatPromptTemplate } from '@langchain/core/prompts';
 
 /** D4 rows and the batch-rule verdicts. */
 export const FIDELITY_REPORT_RULES = `Compare the Tines story with the generated Elastic workflow YAML and return the fidelity report rows.
-Return only structured rows and further_actions. Follow the Fidelity Report Schema below, but these formatting rules override its examples. The application renders sections and the table and computes counts.
+Return only structured rows and further_actions. The application renders sections and the table and computes counts.
+- Return one row per enabled or disabled Action and a separate row for each graph rewrite, formula, credential requirement, resource requirement and trigger approximation. Report each construct once. Do not hide an unsupported formula inside its Action row.
+- Use null for a missing Action GUID. Schema validation alone does not establish equivalent behavior.
 - A construct is untranslatable only when the YAML has a "# Untranslatable:" marker for it. A "# Partial:" marker or a REPLACE_ME_* value makes it partial; for connectors, say which connector is needed. Otherwise a construct is partial only when you can name a concrete input on which its behavior differs; else it is translated.
 - A disabled Action that was left out is translated, reason "disabled in Tines, never runs".
 - Return each Action row before its related findings. On all rows for that Action copy its exact name and guid into action_name and action_guid, including for missing resources. Never merge same-name Actions. For a finding with no single owner, use null action_guid and a short descriptive group name. Set target to null when no step exists.
@@ -23,7 +25,7 @@ Return only structured rows and further_actions. Follow the Fidelity Report Sche
 - In target, intent, reason, remediation and further_actions, use Markdown inline code for exact text a reader could search for in the YAML or enter verbatim in configuration. Keep ordinary prose plain. Preserve raw identity fields and verdict values. Do not add headings or tables to field values. Keep long expressions and pipes out of the table fields target and intent; include the full expression in reason or remediation when relevant.`;
 
 export const FIDELITY_REPORT_PROMPT = ChatPromptTemplate.fromMessages([
-  ['system', '{rules}\n\n# Fidelity Report Schema\n\n{schema}'],
+  ['system', '{rules}'],
   [
     'human',
     '## Tines story\n```json\n{story}\n```\n\n## Generated workflow (schema valid: {valid})\n```yaml\n{yaml}\n```\n\n## Validation errors\n{errors}\n\n{sub_stories}',
