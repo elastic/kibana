@@ -8,11 +8,15 @@
 import type { StartType } from '../../../common/mobile/app_starts';
 import { HANG_DURATION_BINS, type HangDurationBin } from '../../../common/mobile/freezes';
 import { MOBILE_OS_NAMES, type MobilePlatform } from '../../../common/otel_data';
+import { MAX_SCREEN_NAME_LENGTH, codePointLength } from '../../../common/filter_lengths';
 import { numberOr, stringOrNull } from '../../lib/helpers/values';
 import type { MobileSessionDocument } from './mobile_sessions_index';
 import type { MobileSessionAttribute } from './mobile_summary_queries';
 import { searchValues, type EsqlRow } from './summary_documents';
 import { attributeColumn } from './summary_queries';
+
+/** Keeps a session summary small even when an app sends a screen name per record. */
+const MAX_SCREEN_NAMES_PER_SESSION = 100;
 
 const attributeOf = (row: EsqlRow, attribute: MobileSessionAttribute): string | null =>
   stringOrNull(row[attributeColumn(attribute)]);
@@ -50,6 +54,21 @@ const requestDurationOf = (row: EsqlRow): { sum_ms: number; count: number } => (
   sum_ms: numberOr(row.http_request_duration_sum_ms, 0),
   count: numberOr(row.http_request_duration_count, 0),
 });
+
+/** The distinct screen names of a session, as many as the Overview's screen filter accepts. */
+const screenNamesOf = (value: unknown): string[] =>
+  [
+    ...new Set(
+      (Array.isArray(value) ? value : [value]).filter(
+        (name): name is string =>
+          typeof name === 'string' &&
+          name.length > 0 &&
+          codePointLength(name) <= MAX_SCREEN_NAME_LENGTH
+      )
+    ),
+  ]
+    .sort()
+    .slice(0, MAX_SCREEN_NAMES_PER_SESSION);
 
 /** One summary per row of the mobile summary query. */
 export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument[] =>
@@ -94,6 +113,7 @@ export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument
           warm: startOf(row, 'warm'),
         },
         screen_view_count: numberOr(row.screen_view_count, 0),
+        screen_names: screenNamesOf(row.screen_names),
         tap_count: numberOr(row.tap_count, 0),
         http_request_count: numberOr(row.http_request_count, 0),
         http_failed_request_count: numberOr(row.http_failed_request_count, 0),

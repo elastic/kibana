@@ -14,10 +14,17 @@ import { useTimeRange } from '../../../../hooks/use_time_range';
 import { AppStartChart } from './app_start_charts';
 import { Performance } from './performance';
 import type { MobileAppStartsState } from './use_mobile_app_starts';
+import type { MobileRenderingState } from './use_mobile_rendering';
+import type { MobileRenderingResponse } from '../../../../../common/mobile/views';
 
 jest.mock('./app_start_charts', () => ({
   AppStartChart: jest.fn(({ type }: { type: string }) => (
     <div data-test-subj={`appStartChart-${type}`} />
+  )),
+}));
+jest.mock('./rendering_charts', () => ({
+  Rendering: jest.fn(({ renderingState }: { renderingState: MobileRenderingState }) => (
+    <div data-test-subj="renderingCharts">{renderingState.rendering?.buckets.length}</div>
   )),
 }));
 jest.mock('../../../../hooks/use_time_range');
@@ -29,7 +36,15 @@ const APP_STARTS: MobileAppStartsResponse = {
   points: [{ timestamp: 0, cold: { avg: 1800, count: 42 }, warm: { avg: 350, count: 7 } }],
 };
 
-const renderSection = (state: Partial<MobileAppStartsState>) =>
+const RENDERING: MobileRenderingResponse = {
+  histogram: APP_STARTS.histogram,
+  buckets: [{ timestamp: 0, visits: 10, frozenVisits: 1, slowFrames: 5, totalFrames: 100 }],
+};
+
+const renderSection = (
+  state: Partial<MobileAppStartsState>,
+  rendering: Partial<MobileRenderingState> = {}
+) =>
   render(
     <Performance
       appStartsState={{
@@ -38,6 +53,13 @@ const renderSection = (state: Partial<MobileAppStartsState>) =>
         error: undefined,
         refresh: jest.fn(),
         ...state,
+      }}
+      renderingState={{
+        rendering: RENDERING,
+        isLoading: false,
+        error: undefined,
+        refresh: jest.fn(),
+        ...rendering,
       }}
     />,
     {
@@ -71,6 +93,12 @@ describe('Performance', () => {
       histogram: APP_STARTS.histogram,
       onTimeRangeSelect: setTimeRange,
     });
+  });
+
+  it('shows the rendering charts inside the section, whatever the app starts hold', () => {
+    renderSection({ appStarts: { ...APP_STARTS, points: [] } });
+
+    expect(screen.getByTestId('renderingCharts')).toHaveTextContent('1');
   });
 
   it('shows its loading state', () => {

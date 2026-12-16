@@ -143,12 +143,18 @@ export const mobileFilterClauses = (
       : termsFilterClauses(fields[name], values);
   });
 
+/** The summaries that showed `screen`; all of them without one. */
+const screenClauses = (screen?: string): estypes.QueryDslQueryContainer[] =>
+  screen ? [{ term: { screen_names: screen } }] : [];
+
 export interface MobileSummariesScope {
   serviceName?: string;
   /** The page's filters, on the session's own values. */
   filters?: MobileFilters;
   /** The page's KQL query, on the session summaries' fields. */
   kuery?: estypes.QueryDslQueryContainer;
+  /** Only the sessions that showed this screen (`screen_names`). */
+  screen?: string;
   environment?: string;
   start: number;
   end: number;
@@ -164,6 +170,7 @@ export const mobileSummariesScopeQuery = ({
   serviceName,
   filters,
   kuery,
+  screen,
   environment,
   start,
   end,
@@ -173,6 +180,7 @@ export const mobileSummariesScopeQuery = ({
     filter: [
       ...(serviceName ? [{ term: { 'service.name': serviceName } }] : []),
       ...mobileFilterClauses(filters),
+      ...screenClauses(screen),
       ...(kuery ? [kuery] : []),
       environmentFilter([ENVIRONMENT_FIELD], environment),
       ...(overlap
@@ -190,15 +198,17 @@ export const mobileReleaseHistoryScopeQuery = ({
   serviceName,
   filters = {},
   kuery,
+  screen,
   environment,
 }: { serviceName: string } & Pick<
   MobileSummariesScope,
-  'filters' | 'kuery' | 'environment'
+  'filters' | 'kuery' | 'screen' | 'environment'
 >): estypes.QueryDslQueryContainer => ({
   bool: {
     filter: [
       { term: { 'service.name': serviceName } },
       ...mobileFilterClauses(omitMobileFilters(filters, ['release'])),
+      ...screenClauses(screen),
       ...(kuery ? [kuery] : []),
       environmentFilter([ENVIRONMENT_FIELD], environment),
     ],
@@ -584,7 +594,7 @@ export const mobileCrashesIn = (indices: MobileSummaryIndices, range: CrashRange
   withCrashesIn(mobileCrashGroupSummaries(indices), range);
 
 /** The `BY` field of a series: each session's bucket of `interval`, in the request's time zone. */
-const bucketOf = (interval: HistogramInterval): string =>
+export const bucketOf = (interval: HistogramInterval): string =>
   `${col('bucket')} = TBUCKET(${BasicPrettyPrinter.expression(toEsqlDuration(interval))})`;
 
 /** Sessions and crashed sessions per bucket of `interval`, each session at its `start_time`. */

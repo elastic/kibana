@@ -25,6 +25,8 @@ import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { MobileOverview } from './mobile_overview';
 import { ReleaseHealth } from './release_health/release_health';
+import { useMobileRendering } from './performance/use_mobile_rendering';
+import { useMobileViews } from './views/use_mobile_views';
 import { useMobileAppStarts, type MobileAppStartsState } from './performance/use_mobile_app_starts';
 import { useMobileReleases, type MobileReleasesState } from './release_health/use_mobile_releases';
 import { useMobileCrashRate, type MobileCrashRateState } from './stability/use_mobile_crash_rate';
@@ -40,6 +42,8 @@ jest.mock('./release_health/use_mobile_releases');
 jest.mock('./use_mobile_filter_options');
 jest.mock('./stability/use_mobile_crash_rate');
 jest.mock('./performance/use_mobile_app_starts');
+jest.mock('./performance/use_mobile_rendering');
+jest.mock('./views/use_mobile_views');
 jest.mock('./stability/use_mobile_freezes');
 jest.mock('./stability/use_mobile_freeze_rates');
 jest.mock('./release_health/release_health', () => ({
@@ -198,6 +202,18 @@ beforeEach(() => {
   jest.mocked(useMobileReleases).mockReturnValue(RELEASES_STATE);
   jest.mocked(useMobileCrashRate).mockReturnValue(CRASH_RATE_STATE);
   jest.mocked(useMobileAppStarts).mockReturnValue(APP_STARTS_STATE);
+  jest.mocked(useMobileRendering).mockReturnValue({
+    rendering: undefined,
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  });
+  jest.mocked(useMobileViews).mockReturnValue({
+    views: { byUsage: [], byErrors: [], slowest: [], crashes: [] },
+    isLoading: false,
+    error: undefined,
+    refresh: jest.fn(),
+  });
   jest.mocked(useMobileFreezes).mockReturnValue(FREEZES_STATE);
   jest.mocked(useMobileFreezeRates).mockReturnValue(FREEZE_RATES_STATE);
   fetch.mockResolvedValue(KPIS);

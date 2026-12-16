@@ -57,6 +57,9 @@ import { formatDurationMs } from '../../../utils/format_duration';
 import { APP_START_TITLES, NO_APP_STARTS_LABEL, appStartTooltip } from './app_start_labels';
 import { Performance } from './performance/performance';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
+import { useMobileRendering } from './performance/use_mobile_rendering';
+import { Views } from './views/views';
+import { useMobileViews } from './views/use_mobile_views';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileReleases } from './release_health/use_mobile_releases';
 import { Stability } from './stability/stability';
@@ -295,6 +298,8 @@ export function MobileOverview({
   const freezesState = useMobileFreezes(serviceName);
   const freezeRatesState = useMobileFreezeRates(serviceName);
   const appStartsState = useMobileAppStarts(serviceName);
+  const renderingState = useMobileRendering(serviceName);
+  const viewsState = useMobileViews(serviceName);
   const {
     options: filterOptions,
     isLoading: areFilterOptionsLoading,
@@ -313,6 +318,8 @@ export function MobileOverview({
     freezesState.refresh();
     freezeRatesState.refresh();
     appStartsState.refresh();
+    renderingState.refresh();
+    viewsState.refresh();
   };
   const formatters = useFormatters();
   const { formatNumber } = formatters;
@@ -493,7 +500,9 @@ export function MobileOverview({
               freezeRatesState={freezeRatesState}
             />
             <EuiSpacer size="l" />
-            <Performance appStartsState={appStartsState} />
+            <Performance appStartsState={appStartsState} renderingState={renderingState} />
+            <EuiSpacer size="l" />
+            <Views viewsState={viewsState} />
           </>
         ))}
     </>

@@ -33,6 +33,14 @@ const SUMMARIES_NOT_READY_BODY = i18n.translate(
   { defaultMessage: 'The groups show up here as the mobile sessions are built.' }
 );
 
+const NOT_FILTERED_BY_SCREEN = i18n.translate(
+  'xpack.digitalExperience.mobile.crashes.notFilteredByScreen',
+  {
+    defaultMessage:
+      'The crash groups are not filtered by screen. Clear the screen filter on the Overview to match what you see here.',
+  }
+);
+
 const KIND_LEGEND = i18n.translate('xpack.digitalExperience.mobile.crashes.kind.legend', {
   defaultMessage: 'Group crashes or freezes',
 });
@@ -86,6 +94,7 @@ export function MobileCrashesTab({
   const { start: rangeStart } = useDateRange();
   // In the URL, so a reload or a shared link reopens the group's detail.
   const { value: crashGroup, setValue: setCrashGroup } = useQueryParam('crashGroup');
+  const { value: screen } = useQueryParam('screen');
   const refreshAll = () => {
     kpisState.refresh();
     refresh();
@@ -152,6 +161,16 @@ export function MobileCrashesTab({
       />
       <EuiSpacer size="m" />
       <MobileSummariesCallout status={summariesStatus} rangeStart={rangeStart} />
+      {screen && (
+        <>
+          <KbnWarningCallout
+            data-test-subj="digitalExperienceMobileCrashesNotFilteredByScreen"
+            size="s"
+            title={NOT_FILTERED_BY_SCREEN}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
       {!error && response?.isPartial && (
         <>
           <KbnWarningCallout

@@ -67,6 +67,8 @@ export const EVENT_WIDGET_CLICK = 'app.widget.click';
 export const EVENT_SCREEN_CLICK = 'app.screen.click';
 /** EDOT Android's span of a screen shown. */
 export const SCREEN_LOAD_SPAN = 'elastic.app.screen.load';
+/** One per screen view, when the user leaves it, with its frame counts; see `MOBILE_FIELDS`. */
+export const SCREEN_RENDERING_EVENT = 'elastic.app.screen.rendering';
 export const APP_SCREEN_NAME = 'app.screen.name';
 export const APP_WIDGET_NAME = 'app.widget.name';
 export const APP_WIDGET_ID = 'app.widget.id';

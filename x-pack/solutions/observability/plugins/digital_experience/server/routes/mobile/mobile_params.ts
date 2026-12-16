@@ -8,6 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { z } from '@kbn/zod/v4';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { MAX_SCREEN_NAME_LENGTH } from '../../../common/filter_lengths';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../../../common/mobile/crash_fingerprint';
 import { CRASH_GROUP_KINDS } from '../../../common/mobile/crash_groups';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
@@ -31,6 +32,8 @@ import type { MobileSummaryIndices } from '../../lib/mobile/summary_queries';
 export const mobileFiltersShape = () => ({
   ...timeRangeShape(),
   filters: filtersParam(mobileFiltersParam),
+  /** Only what happened on this screen: the sessions that showed it, or the events on it. */
+  screen: z.string().min(1).max(MAX_SCREEN_NAME_LENGTH).optional(),
   kuery: kueryParam(),
 });
 
@@ -38,10 +41,12 @@ export const mobileFiltersShape = () => ({
 export const toMobilePanelFilters = (
   serviceName: string,
   filters?: string,
-  kuery?: estypes.QueryDslQueryContainer
+  kuery?: estypes.QueryDslQueryContainer,
+  screen?: string
 ): MobilePanelFilters => ({
   serviceName,
   filters: mobileFiltersParam.read(filters),
+  ...(screen ? { screen } : {}),
   ...(kuery ? { kuery } : {}),
 });
 

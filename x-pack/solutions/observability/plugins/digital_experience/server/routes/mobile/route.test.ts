@@ -144,6 +144,16 @@ describe('mobile KPIs route', () => {
     );
   });
 
+  it('passes the screen to the KPIs', async () => {
+    await runKpisHandler({ query: { start: START, end: END, screen: 'Checkout' } });
+
+    expect(jest.mocked(getMobileKpis).mock.calls[0][0].filters).toEqual({
+      serviceName: 'shop-mobile',
+      filters: {},
+      screen: 'Checkout',
+    });
+  });
+
   it('reads the mobile summaries of every remote cluster the space searches, and checks the access to this cluster only', async () => {
     const resources = createResources({ start: START, end: END });
     const core = await resources.context.core;
@@ -208,6 +218,12 @@ describe('mobile KPIs route', () => {
       expect(isValid({ filters: TOO_LONG_RELEASE_PARAM })).toBe(false);
     });
 
+    it('takes a screen, but not an empty or too long one', () => {
+      expect(isValid({ screen: 'Checkout' })).toBe(true);
+      expect(isValid({ screen: '' })).toBe(false);
+      expect(isValid({ screen: 'x'.repeat(257) })).toBe(false);
+    });
+
     it('takes a KQL query, but not an empty one', () => {
       expect(isValid({ kuery: 'device.model : "Pixel 8"' })).toBe(true);
       expect(isValid({ kuery: '' })).toBe(false);
@@ -247,6 +263,8 @@ describe.each([
     expect(isValid({ start: END, end: START })).toBe(false);
     expect(isValid({ filters: 'not rison' })).toBe(false);
     expect(isValid({ filters: TOO_LONG_RELEASE_PARAM })).toBe(false);
+    expect(isValid({ screen: 'Checkout' })).toBe(true);
+    expect(isValid({ screen: '' })).toBe(false);
     expect(isValid({ timeZone: 'America/New_York' })).toBe(true);
     expect(isValid({ timeZone: '+05:30' })).toBe(true);
     expect(isValid({ timeZone: 'Mars/Olympus' })).toBe(false);
@@ -268,6 +286,7 @@ describe.each([
         end: END,
         environment: 'production',
         filters: filtersParamOf('iOS', '1.2.3'),
+        screen: 'Checkout',
         timeZone: 'Europe/Madrid',
       })
     );
@@ -275,7 +294,11 @@ describe.each([
     expect(response).toBe(seriesResponse);
     expect(jest.mocked(fetchSeries)).toHaveBeenCalledWith(
       expect.objectContaining({
-        filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
+        filters: {
+          serviceName: 'shop-mobile',
+          filters: filtersOf('iOS', '1.2.3'),
+          screen: 'Checkout',
+        },
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',

@@ -30,6 +30,7 @@ import { useEnvironment } from '../../../hooks/use_environment';
 import { resolveFiltersParam } from '../../../hooks/use_filters_param';
 import type { UnsavedViewTab } from '../../../hooks/use_filter_scroll';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
+import { useQueryParam } from '../../../hooks/use_query_param';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import type { MobileViewTab } from '../../../../common/saved_views';
 import type { MobileFilterOptions } from '../../../../common/types/mobile';
@@ -157,6 +158,7 @@ const useClearMobileFilters = (tab: MobileToolbarTab): (() => void) => {
         environment: undefined,
         [MOBILE_FILTERS_URL_PARAM]: undefined,
         [MOBILE_KUERY_PARAMS[tab]]: undefined,
+        screen: undefined,
       }),
     [updateUrlQuery, tab]
   );
@@ -172,8 +174,14 @@ export const useMobileFilterState = (
   const { environment } = useEnvironment();
   const { hasActiveFilters } = useMobileFilters();
   const { kuery } = useMobileKuery(tab);
+  const { value: screen } = useQueryParam('screen');
   const clearFilters = useClearMobileFilters(tab);
-  const isFiltered = environment !== undefined || hasActiveFilters || kuery !== undefined;
+  // The Crashes tab isn't filtered by screen, but the filter stays set for the Overview
+  const isFiltered =
+    environment !== undefined ||
+    hasActiveFilters ||
+    kuery !== undefined ||
+    (tab === 'overview' && screen !== undefined);
   return {
     isFiltered,
     clearFiltersButton: isFiltered ? <ClearAllFiltersButton onClear={clearFilters} /> : undefined,
@@ -211,6 +219,7 @@ export function MobileToolbar({
   const { environment, setEnvironment } = useEnvironment();
   const { filters, param, setFilter, setFilters, clearFilters } = useMobileFilters();
   const kueryState = useMobileKuery(tab);
+  const { value: screen, setValue: setScreen } = useQueryParam('screen');
 
   return (
     <FacetToolbar<MobileFilterName>
@@ -252,6 +261,17 @@ export function MobileToolbar({
           onRemove={() => setEnvironment(undefined)}
           ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.ENVIRONMENT_FILTER}
           data-test-subj="digitalExperienceMobileToolbarPill-environment"
+        />
+      )}
+      {tab === 'overview' && screen && (
+        <FilterPill
+          text={i18n.translate('xpack.digitalExperience.mobile.filter.screenPill', {
+            defaultMessage: 'Sessions that showed: {screen}',
+            values: { screen },
+          })}
+          onRemove={() => setScreen(undefined)}
+          ebtElement={MOBILE_APPLICATION_EBT_ELEMENTS.SCREEN_FILTER}
+          data-test-subj="digitalExperienceMobileToolbarPill-screen"
         />
       )}
     </FacetToolbar>

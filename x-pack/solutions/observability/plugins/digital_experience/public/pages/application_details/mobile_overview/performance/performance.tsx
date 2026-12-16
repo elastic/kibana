@@ -6,14 +6,16 @@
  */
 
 import React from 'react';
-import { EuiFlexGrid, EuiFlexItem } from '@elastic/eui';
+import { EuiFlexGrid, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { START_TYPE_LIST } from '../../../../../common/mobile/app_starts';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { NO_APP_STARTS_DESCRIPTION } from '../app_start_labels';
-import { MobileSection } from '../mobile_section';
+import { MobileSectionBody, MobileSectionFrame } from '../mobile_section';
 import { AppStartChart } from './app_start_charts';
+import { Rendering } from './rendering_charts';
 import type { MobileAppStartsState } from './use_mobile_app_starts';
+import type { MobileRenderingState } from './use_mobile_rendering';
 
 const TITLE = i18n.translate('xpack.digitalExperience.mobile.performance.title', {
   defaultMessage: 'Performance',
@@ -27,25 +29,29 @@ const LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.performance
   defaultMessage: 'Loading the app starts',
 });
 
-/** The application's performance: its average cold and warm start over time. */
+/**
+ * The application's performance: its average cold and warm start over time, and how smoothly its
+ * screens render.
+ */
 export function Performance({
   appStartsState: { appStarts: response, ...state },
+  renderingState,
 }: {
   appStartsState: MobileAppStartsState;
+  renderingState: MobileRenderingState;
 }) {
   const { setTimeRange } = useTimeRange();
 
   return (
-    <MobileSection
-      title={TITLE}
-      state={{ response, ...state }}
-      isEmpty={({ points }) => points.length === 0}
-      emptyMessage={NO_APP_STARTS_DESCRIPTION}
-      loadErrorTitle={LOAD_ERROR_TITLE}
-      loadingLabel={LOADING_LABEL}
-      data-test-subj="digitalExperienceMobilePerformance"
-      testSubjPrefix="digitalExperienceMobilePerformance"
-    >
+    <MobileSectionFrame title={TITLE} data-test-subj="digitalExperienceMobilePerformance">
+      <MobileSectionBody
+        state={{ response, ...state }}
+        isEmpty={({ points }) => points.length === 0}
+        emptyMessage={NO_APP_STARTS_DESCRIPTION}
+        loadErrorTitle={LOAD_ERROR_TITLE}
+        loadingLabel={LOADING_LABEL}
+        testSubjPrefix="digitalExperienceMobilePerformance"
+      >
       {({ points, histogram }) => (
         <EuiFlexGrid columns={2} gutterSize="m">
           {START_TYPE_LIST.map((type) => (
@@ -60,6 +66,9 @@ export function Performance({
           ))}
         </EuiFlexGrid>
       )}
-    </MobileSection>
+      </MobileSectionBody>
+      <EuiSpacer size="m" />
+      <Rendering renderingState={renderingState} />
+    </MobileSectionFrame>
   );
 }

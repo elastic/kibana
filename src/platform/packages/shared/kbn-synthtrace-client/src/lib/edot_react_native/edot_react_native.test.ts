@@ -23,6 +23,9 @@ import {
   ATTR_ERROR_KIND,
   ATTR_ERROR_THRESHOLD,
   ATTR_ERROR_USER_PERCEIVED,
+  ATTR_FRAME_COUNT,
+  ATTR_FRAME_FROZEN_COUNT,
+  ATTR_FRAME_SLOW_COUNT,
   ATTR_SCREEN_NAME,
   ATTR_SESSION_PREVIOUS_ID,
   ATTR_START_TYPE,
@@ -30,6 +33,7 @@ import {
   ERROR_KIND_HANG,
   EVENT_APP_START,
   EVENT_SCREEN_CLICK,
+  EVENT_SCREEN_RENDERING,
   EVENT_SESSION_END,
   EVENT_SESSION_START,
   SPAN_SCREEN_LOAD,
@@ -1739,6 +1743,122 @@ describe('edotReactNative', () => {
           names.forEach((name) => expect(json).not.toContain(name));
           expect(json).not.toContain('"Server"');
         }
+      });
+    });
+
+    describe('screen rendering', () => {
+      const simulateOn = (
+        profileId: DeviceProfileId,
+        { health = withHealth({}), screenViews = 3, seed = 'session' } = {}
+      ) =>
+        serialize(
+          edotReactNative.session({
+            client: createClient(profileId, { native: true }),
+            app: NATIVE_MODEL,
+            health,
+            screenViews,
+            visits: 1,
+            proposedSignals: true,
+            start: TIMESTAMP,
+            random: seededRandom(seed),
+          })
+        );
+      const renderingOf = (docs: EdotReactNativeDocument[]) => named(docs, EVENT_SCREEN_RENDERING);
+
+      it('writes one rendering event per screen view on devices that report frames', () => {
+        (['pixel8Android15', 'galaxyA14Android13', 'iphone15ProIos18'] as const).forEach((id) => {
+          const docs = simulateOn(id, { screenViews: 4 });
+          const loads = docs.filter(isSpan).filter(({ name }) => name === SPAN_SCREEN_LOAD);
+          const renderings = renderingOf(docs);
+          expect(renderings).toHaveLength(4);
+          expect(renderings).toHaveLength(loads.length);
+          renderings.forEach(({ attributes }) => {
+            expect(['Map', 'Detail']).toContain(attributes?.[ATTR_SCREEN_NAME]);
+          });
+        });
+      });
+
+      it('writes no rendering event before Android API 24 or iOS 18', () => {
+        expect(DEVICE_PROFILES.iphone12Ios17.reportsFrames).toBe(false);
+        expect(renderingOf(simulateOn('iphone12Ios17'))).toHaveLength(0);
+      });
+
+      it('keeps slow and frozen frames within the total and apart from each other', () => {
+        const renderings = ['a', 'b', 'c', 'd'].flatMap((seed) =>
+          renderingOf(simulateOn('galaxyA14Android13', { seed, screenViews: 6 }))
+        );
+        expect(renderings.length).toBeGreaterThan(0);
+        renderings.forEach(({ attributes }) => {
+          const total = Number(attributes?.[ATTR_FRAME_COUNT]);
+          const slow = Number(attributes?.[ATTR_FRAME_SLOW_COUNT]);
+          const frozen = Number(attributes?.[ATTR_FRAME_FROZEN_COUNT]);
+          expect(total).toBeGreaterThan(0);
+          expect(slow).toBeGreaterThanOrEqual(0);
+          expect(frozen).toBeGreaterThanOrEqual(0);
+          expect(slow + frozen).toBeLessThanOrEqual(total);
+        });
+      });
+
+      it('has more slow frames on slower devices and on the newest release', () => {
+        const slowShare = (options: { slowdown?: number; jankFactor?: number }) => {
+          const client = app.client(DEVICE_PROFILES.pixel8Android15, {
+            installationId: INSTALLATION_ID,
+            sessionId: SESSION_ID,
+            ...options,
+          });
+          let slow = 0;
+          let frames = 0;
+          ['a', 'b', 'c', 'd', 'e', 'f'].forEach((seed) => {
+            renderingOf(
+              serialize(
+                edotReactNative.session({
+                  client,
+                  app: NATIVE_MODEL,
+                  health: withHealth({}),
+                  screenViews: 6,
+                  visits: 1,
+                  proposedSignals: true,
+                  start: TIMESTAMP,
+                  random: seededRandom(seed),
+                })
+              )
+            ).forEach(({ attributes }) => {
+              slow += Number(attributes?.[ATTR_FRAME_SLOW_COUNT]);
+              frames += Number(attributes?.[ATTR_FRAME_COUNT]);
+            });
+          });
+          return slow / frames;
+        };
+        expect(slowShare({ slowdown: 1.8 })).toBeGreaterThan(slowShare({ slowdown: 1 }));
+        expect(slowShare({ jankFactor: 2 })).toBeGreaterThan(slowShare({ jankFactor: 1 }));
+      });
+
+      it('writes no rendering event for the view the app crashed on', () => {
+        const crashed = simulateOn('pixel8Android15', {
+          health: withHealth({ crashRate: 1 }),
+          screenViews: 3,
+        });
+        // Two views before the crash, and the one of the relaunch
+        expect(renderingOf(crashed).length).toBeLessThanOrEqual(3);
+        expect(renderingOf(simulateOn('pixel8Android15', { screenViews: 3 }))).toHaveLength(3);
+      });
+
+      it('keeps the screen the app was on in crashes, ANRs and hangs', () => {
+        for (const platform of ['android', 'ios'] as const) {
+          const docs = proposed({ platform, screenViews: 3, health: withHealth({ crashRate: 1 }) });
+          const crashes = named(docs, 'app.crash');
+          expect(crashes).toHaveLength(1);
+          expect(['Map', 'Detail']).toContain(crashes[0].attributes?.[ATTR_SCREEN_NAME]);
+        }
+        const frozen = proposed({
+          platform: 'android',
+          screenViews: 6,
+          health: withHealth({ anrRate: 1 }),
+        }).filter(({ attributes }) => attributes?.[ATTR_ERROR_KIND] === ERROR_KIND_ANR);
+        expect(frozen.length).toBeGreaterThan(0);
+        frozen.forEach(({ attributes }) => {
+          expect(['Map', 'Detail']).toContain(attributes?.[ATTR_SCREEN_NAME]);
+        });
       });
     });
   });

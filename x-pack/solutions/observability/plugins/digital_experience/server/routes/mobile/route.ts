@@ -10,6 +10,7 @@ import { lazySchema, type z } from '@kbn/zod/v4';
 import { toSources } from '../../../common/indices';
 import { OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
+import type { MobileRenderingResponse, MobileViewsResponse } from '../../../common/mobile/views';
 import type { MobileFilterOptionsResponse, MobileKpisResponse } from '../../../common/types/mobile';
 import type {
   MobileNetworkResponse,
@@ -36,6 +37,8 @@ import { getMobileNetwork } from './get_mobile_network';
 import { getMobileRequestEnvironments } from './get_mobile_request_environments';
 import { getMobileRequestFilterOptions } from './get_mobile_request_filter_options';
 import { getMobileReleases } from './get_mobile_releases';
+import { getMobileRendering } from './get_mobile_rendering';
+import { getMobileViews } from './get_mobile_views';
 import {
   mobileFiltersParams,
   mobileSeriesParams,
@@ -75,6 +78,11 @@ export const MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT =
 
 export const MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/network/environments';
+export const MOBILE_VIEWS_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/views';
+
+export const MOBILE_RENDERING_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/rendering';
 
 type MobileSeriesHandlerResources = DigitalExperienceRouteHandlerResources & {
   params: z.infer<ReturnType<typeof mobileSeriesParams>>;
@@ -92,13 +100,13 @@ const mobileSeriesRoute = <TResponse>(
     request,
     logger,
   }: MobileSeriesHandlerResources): Promise<TResponse> => {
-    const { filters, timeZone } = params.query;
+    const { filters, screen, timeZone } = params.query;
     const { esClient, indices, serviceName, start, end, environment, kuery } =
       await toApplicationSearch({ params, context, request, logger });
     return fetchSeries({
       esClient,
       indices,
-      filters: toMobilePanelFilters(serviceName, filters, kuery),
+      filters: toMobilePanelFilters(serviceName, filters, kuery, screen),
       start,
       end,
       environment,
@@ -156,7 +164,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
       getMobileKpis({
         esClient,
         indices,
-        filters: toMobilePanelFilters(serviceName, params.query.filters, kuery),
+        filters: toMobilePanelFilters(serviceName, params.query.filters, kuery, params.query.screen),
         start,
         end,
         environment,
@@ -186,7 +194,7 @@ const filterOptionsRoute = createDigitalExperienceServerRoute({
     const options = await getMobileSessionFilterOptions({
       esClient,
       indices,
-      filters: toMobilePanelFilters(serviceName, params.query.filters, kuery),
+      filters: toMobilePanelFilters(serviceName, params.query.filters, kuery, params.query.screen),
       start,
       end,
       environment,
@@ -314,7 +322,70 @@ const networkEnvironmentsRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/** The tables of the Views section, read from the raw events on the screens. */
+const viewsRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_VIEWS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  // The series params: the panels send the user's time zone to every section
+  params: lazySchema(mobileSeriesParams),
+  handler: async ({ params, context, request, logger }): Promise<MobileViewsResponse> => {
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
+    return getMobileViews({
+      esClient,
+      indices,
+      filters: toMobilePanelFilters(
+        serviceName,
+        params.query.filters,
+        undefined,
+        params.query.screen
+      ),
+      start,
+      end,
+      environment,
+    });
+  },
+});
+
+/** The rendering quality of screen visits over time, read from the rendering events. */
+const renderingRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_RENDERING_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(mobileSeriesParams),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+  }: MobileSeriesHandlerResources): Promise<MobileRenderingResponse> => {
+    const { filters, screen, timeZone } = params.query;
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
+    return getMobileRendering({
+      esClient,
+      indices,
+      filters: toMobilePanelFilters(serviceName, filters, undefined, screen),
+      start,
+      end,
+      environment,
+      timeZone,
+    });
+  },
+});
+
 export const mobileRouteRepository = {
+  ...viewsRoute,
+  ...renderingRoute,
   ...networkRoute,
   ...networkFilterOptionsRoute,
   ...networkEnvironmentsRoute,

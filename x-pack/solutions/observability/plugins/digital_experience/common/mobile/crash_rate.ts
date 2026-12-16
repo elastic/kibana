@@ -80,10 +80,12 @@ const withIncludedOrCrashes = (
 export const mobilePanelCrashedQuery = ({
   serviceName,
   filters = {},
+  screen,
 }: MobilePanelFilters): ComposerQuery => {
   const crashedFilters = pick(filters, CRASHED_FILTER_NAMES);
   const documents = mobilePanelQuery({
     serviceName,
+    screen,
     filters: omitMobileFilters(filters, CRASHED_FILTER_NAMES),
   });
   if (Object.keys(crashedFilters).length === 0) {

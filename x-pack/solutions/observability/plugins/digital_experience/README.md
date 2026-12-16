@@ -1710,6 +1710,31 @@ EDOT iOS crash report's app and OS version come from its `Version:` and `OS Vers
 installation id is a random id per install that both SDKs send, so it counts installs, a proxy for
 users that needs no opt-in user id.
 
+`screen_names` (a keyword list) holds the distinct `app.screen.name` of the session's events, as
+sent, at most 100 of at most `MAX_SCREEN_NAME_LENGTH` characters; it was added to version 2 in
+place, without a version bump, so delete local `digital-experience-sessions-mobile-*` indices to
+rebuild them. The Overview's screen filter (`screen` in the URL) narrows every summary panel to
+the sessions whose `screen_names` has the screen.
+
+##### Screens and rendering
+
+The Overview's Views section and its rendering charts read the raw OTel events, not the summaries:
+
+- `elastic.app.screen.load` spans (with `app.screen.name`) give each screen's loads (distinct
+  `span_id`, as a retried export can store a span twice), its users (distinct
+  `app.installation.id`) and its average load time; a screen needs `MOBILE_VIEWS_MIN_LOADS` (20)
+  loads to rank among the slowest. Handled errors are `exception` events with `app.screen.name`,
+  and the error rate is the errors divided by the loads of the screen. Crashes per screen read the
+  crash-time `app.screen.name` of `app.crash` events.
+- `elastic.app.screen.rendering` events, one per screen visit and proposed to the SDKs, carry
+  `elastic.app.screen.frame.count`, `elastic.app.screen.frame.slow.count` (over 16 ms, up to
+  700 ms) and `elastic.app.screen.frame.frozen.count` (over 700 ms), the first frame excluded.
+  Android API 24+ and iOS 18+ send them. The Performance charts plot the share of visits with a
+  frozen frame and the share of slow frames, both over the visits that sent the event only.
+- Clicking a row sets `screen`: the summary panels then count the sessions that showed the screen,
+  while the Views tables, the rendering charts and the Discover link count the events on it. The
+  Crashes tab reads crash group summaries, holds no screens and is not filtered by it.
+
 Summaries are keyed by the **lowercased** `session.id` (`TO_LOWER` in the query, as EDOT iOS reports
 uppercase ids), and the query filters each id as sent, lowercased and uppercased. Version 2 adds:
 `exception_count` (every record with an `exception.type`, crashes included), `native_crash_count`

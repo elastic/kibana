@@ -30,7 +30,7 @@ export interface GetMobileSessionFilterOptionsParams {
 export const getMobileSessionFilterOptions = ({
   esClient,
   indices,
-  filters: { serviceName, filters, kuery },
+  filters: { serviceName, filters, kuery, screen },
   start,
   end,
   environment,
@@ -47,6 +47,7 @@ export const getMobileSessionFilterOptions = ({
         serviceName,
         filters: otherFilters,
         kuery,
+        screen,
         environment,
         start,
         end,

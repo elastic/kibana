@@ -212,6 +212,23 @@ describe('mobileSummariesScopeQuery', () => {
     );
   });
 
+  it('applies the screen as a term on the screen names, only when set', () => {
+    const screen = { term: { screen_names: 'Checkout' } };
+
+    expect(
+      filtersOf(mobileSummariesScopeQuery({ screen: 'Checkout', start, end, overlap: false }))
+    ).toContainEqual(screen);
+    expect(
+      filtersOf(mobileReleaseHistoryScopeQuery({ serviceName: 'shop', screen: 'Checkout' }))
+    ).toContainEqual(screen);
+    expect(JSON.stringify(mobileSummariesScopeQuery({ start, end, overlap: false }))).not.toMatch(
+      /screen_names/
+    );
+    expect(JSON.stringify(mobileReleaseHistoryScopeQuery({ serviceName: 'shop' }))).not.toMatch(
+      /screen_names/
+    );
+  });
+
   it('applies the terms only when set', () => {
     const bare = filtersOf(mobileSummariesScopeQuery({ start, end, overlap: false }));
     const full = filtersOf(
