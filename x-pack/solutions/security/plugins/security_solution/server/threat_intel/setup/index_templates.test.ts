@@ -354,13 +354,22 @@ describe('index_templates — migrations', () => {
       expect(fragment?.type).toBe('nested');
     });
 
-    it('does not fail the install on an index that lacks the field', async () => {
+    it('fails the install when the field is still missing after migrating', async () => {
       const mappings = fullyMigratedReportMappings();
       delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
       delete (mappings.properties.extracted.properties as Record<string, unknown>)
         .technologies_version;
 
       const { verificationError } = await runMigrations({ reportMappings: mappings });
+
+      expect(verificationError?.message).toMatch(/extracted\.technologies/);
+      expect(verificationError?.message).toMatch(/extracted\.technologies_version/);
+    });
+
+    it('passes the install check when the field is present', async () => {
+      const { verificationError } = await runMigrations({
+        reportMappings: fullyMigratedReportMappings(),
+      });
 
       expect(verificationError).toBeUndefined();
     });

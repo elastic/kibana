@@ -1773,6 +1773,8 @@ const REQUIRED_REPORT_FIELDS: readonly RequiredMapping[] = [
   { path: 'content.article_url', ignoreAbove: FEED_TEXT_IGNORE_ABOVE },
   { path: 'content.published_at' },
   { path: 'extracted.artifacts' },
+  { path: 'extracted.technologies' },
+  { path: 'extracted.technologies_version' },
   { path: 'extracted.core.model_id' },
   { path: 'extracted.core.context_mode' },
   { path: 'extracted.core.context_coverage' },

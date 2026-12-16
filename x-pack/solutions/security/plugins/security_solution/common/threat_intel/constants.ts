@@ -163,7 +163,16 @@ export const TECHNOLOGY_KINDS = [
 ] as const;
 export type TechnologyKind = (typeof TECHNOLOGY_KINDS)[number];
 
-/** Written beside `extracted.technologies`; readers ignore entries from an older extraction. */
+/** The kinds that can lead to skipping a hunt: a device with no endpoint agent. Every other kind may sit on a monitored host. */
+export const DEVICE_TECHNOLOGY_KINDS = [
+  'network_appliance',
+  'ot_ics_device',
+] as const satisfies readonly TechnologyKind[];
+
+/**
+ * Written beside `extracted.technologies`. A report that was not fully read has no `technologies`
+ * field at all, so readers decide on the field being present, not on this version.
+ */
 export const TECHNOLOGIES_MAPPING_VERSION = 1;
 
 export const THREAT_REGIONS = [

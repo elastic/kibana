@@ -13,8 +13,10 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import {
   ENRICH_REPORT_CORE_MAX_ARTIFACTS,
   ENRICH_REPORT_CORE_MAX_BEHAVIORS,
+  DEVICE_TECHNOLOGY_KINDS,
   ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
   TECHNOLOGY_KINDS,
+  type TechnologyKind,
   THREAT_CATEGORIES,
   THREAT_REGIONS,
   type SeverityLevel,
@@ -105,11 +107,18 @@ const artifactSchema = lazySchema(() =>
   })
 );
 
+// An unknown or oddly cased kind becomes host_software, the answer that can never lead to a skip,
+// so one slip does not fail the whole enrichment.
+const normalizeTechnologyKind = (value: string): TechnologyKind => {
+  const kind = value.trim().toLowerCase();
+  return TECHNOLOGY_KINDS.find((known) => known === kind) ?? 'host_software';
+};
+
 const technologySchema = lazySchema(() =>
   z.object({
     vendor: z.string().transform((value) => value.slice(0, 2_048)),
     product: z.string().transform((value) => value.slice(0, 2_048)),
-    kind: z.enum(TECHNOLOGY_KINDS),
+    kind: z.string().transform(normalizeTechnologyKind),
     platforms: z
       .array(z.string())
       .transform((values) => [...new Set(values.map((value) => value.slice(0, 64)))].slice(0, 10)),
@@ -133,7 +142,8 @@ export const reportCoreModelOutputSchema = lazySchema(() =>
     approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)),
     behaviors: z.array(behaviorSchema),
     artifacts: z.array(artifactSchema),
-    technologies: z.array(technologySchema),
+    // Optional so a model that leaves it out reads as not assessed, not as a failed parse.
+    technologies: z.array(technologySchema).optional(),
   })
 );
 
@@ -146,24 +156,53 @@ export const iocAdjudicationOnlySchema = lazySchema(() =>
 const comparableText = (value: string): string =>
   value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
-/** Keeps only technologies whose quote is really in the report, so a guessed product cannot slip in. */
-const keepQuotedTechnologies = (
-  technologies: ReportCoreModelOutput['technologies'],
+const MIN_EVIDENCE_QUOTE_LENGTH = 6;
+
+const isDeviceKind = (kind: TechnologyKind): boolean =>
+  DEVICE_TECHNOLOGY_KINDS.some((deviceKind) => deviceKind === kind);
+
+type ReportTechnologies = NonNullable<ReportCoreModelOutput['technologies']>;
+
+/**
+ * Only a device entry can make Hunt skip a report, and a missing non-device entry can only make
+ * the list look more like "devices only". So device entries must be backed by the report (the
+ * quote and the product both appear in it), and every non-device entry is kept as is.
+ */
+const keepSupportedTechnologies = (
+  technologies: ReportTechnologies,
   { title, text }: { title?: string; text: string },
   logger: Logger
-): ReportCoreModelOutput['technologies'] => {
+): ReportTechnologies => {
   const source = comparableText(`${title ?? ''} ${text}`);
-  const kept = technologies.filter(({ evidence_quote: quote }) => {
-    const comparable = comparableText(quote);
-    return comparable.length > 0 && source.includes(comparable);
+  const kept = technologies.filter(({ kind, product, evidence_quote: quote }) => {
+    if (!isDeviceKind(kind)) {
+      return true;
+    }
+    const comparableQuote = comparableText(quote);
+    const comparableProduct = comparableText(product);
+    return (
+      comparableQuote.length >= MIN_EVIDENCE_QUOTE_LENGTH &&
+      source.includes(comparableQuote) &&
+      comparableProduct.length > 0 &&
+      source.includes(comparableProduct)
+    );
   });
   if (kept.length < technologies.length) {
     logger.warn(
-      `enrich_report_core dropped ${technologies.length - kept.length} technologies whose evidence quote is not in the report`
+      `enrich_report_core dropped ${technologies.length - kept.length} device technologies that the report does not support`
     );
   }
   return kept;
 };
+
+/** Over the cap, non-device entries go first: dropping a device is always the safe direction. */
+const nonDevicesFirst = (technologies: ReportTechnologies): ReportTechnologies =>
+  technologies.length <= ENRICH_REPORT_CORE_MAX_TECHNOLOGIES
+    ? technologies
+    : [
+        ...technologies.filter(({ kind }) => !isDeviceKind(kind)),
+        ...technologies.filter(({ kind }) => isDeviceKind(kind)),
+      ];
 
 const capWithWarning = <T>(values: T[], max: number, field: string, logger: Logger): T[] => {
   if (values.length <= max) {
@@ -564,12 +603,16 @@ export const enrichReportCore = async (
       'artifacts',
       logger
     ),
-    technologies: capWithWarning(
-      keepQuotedTechnologies(parsed.technologies, params, logger),
-      ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
-      'technologies',
-      logger
-    ),
+    // The model only read part of the article, so it cannot say "none named": leave it not assessed.
+    technologies:
+      parsed.technologies && contextMetadata.mode === 'full'
+        ? capWithWarning(
+            nonDevicesFirst(keepSupportedTechnologies(parsed.technologies, params, logger)),
+            ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
+            'technologies',
+            logger
+          )
+        : undefined,
     ...adjudicated,
     context: contextMetadata,
     model_id: model.connector.connectorId,

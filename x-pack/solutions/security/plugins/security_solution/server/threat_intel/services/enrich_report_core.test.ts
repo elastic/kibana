@@ -89,18 +89,23 @@ describe('reportCoreModelOutputSchema', () => {
       expect(parsed.technologies).toEqual([technology]);
     });
 
-    it('requires the field so that an empty list is always an explicit assessment', () => {
+    it('treats a missing field as not assessed instead of failing the parse', () => {
       const { technologies: _technologies, ...withoutTechnologies } = OUTPUT;
-      expect(() => reportCoreModelOutputSchema.parse(withoutTechnologies)).toThrow();
+      expect(reportCoreModelOutputSchema.parse(withoutTechnologies).technologies).toBeUndefined();
     });
 
-    it('rejects a kind outside the closed set', () => {
-      expect(() =>
-        reportCoreModelOutputSchema.parse({
-          ...OUTPUT,
-          technologies: [{ ...technology, kind: 'firmware' }],
-        })
-      ).toThrow();
+    it('maps an unknown or oddly cased kind to host_software instead of failing the parse', () => {
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { ...technology, kind: 'firmware' },
+          { ...technology, kind: ' Network_Appliance ' },
+        ],
+      });
+      expect(parsed.technologies?.map(({ kind }) => kind)).toEqual([
+        'host_software',
+        'network_appliance',
+      ]);
     });
 
     it('accepts every kind in the closed set', () => {
@@ -278,46 +283,101 @@ describe('enrichReportCore', () => {
     expect(() => enrichReportCoreResponseSchema.validate(withTech)).not.toThrow();
   });
 
-  describe('technology evidence quotes', () => {
-    const entry = (product: string, evidence_quote: string) => ({
-      vendor: 'Acme',
-      product,
-      kind: 'host_software' as const,
-      platforms: [],
-      evidence_quote,
-    });
-    const run = async (technologies: ReturnType<typeof entry>[], title?: string) => {
-      const invoke = jest
-        .fn()
-        .mockResolvedValue({ raw: { response_metadata: {} }, parsed: { ...OUTPUT, technologies } });
+  describe('technology evidence checks', () => {
+    const entry = (
+      product: string,
+      evidence_quote: string,
+      kind: 'host_software' | 'ot_ics_device' | 'network_appliance' = 'host_software'
+    ) => ({ vendor: 'Acme', product, kind, platforms: [], evidence_quote });
+    const TEXT =
+      'Attackers exploited the Widget Server admin console and the Gizmo PLC. Patch now.';
+    const run = async (
+      technologies: Array<ReturnType<typeof entry>>,
+      options: { title?: string; degraded?: boolean; text?: string } = {}
+    ) => {
+      const overflow = new InferenceTaskError(
+        ChatCompletionErrorCode.ContextLengthExceededError,
+        'context window exceeded',
+        {}
+      );
+      const answer = { raw: { response_metadata: {} }, parsed: { ...OUTPUT, technologies } };
+      // An overflow makes the service retry with a shrunk article, which marks the context degraded.
+      const invoke = options.degraded
+        ? jest.fn().mockRejectedValueOnce(overflow).mockResolvedValueOnce(answer)
+        : jest.fn().mockResolvedValue(answer);
+      const text = options.degraded ? `${TEXT} ${'filler '.repeat(60_000)}` : TEXT;
       return enrichReportCore(buildModel(invoke), loggingSystemMock.createLogger(), {
-        text: 'Attackers exploited the Widget Server admin console. Patch now.',
+        text: options.text ?? text,
         iocs,
-        title,
+        title: options.title,
       });
     };
 
-    it('keeps an entry whose quote appears in the text, ignoring case and spacing', async () => {
-      const result = await run([entry('Widget Server', 'the  WIDGET server admin console')]);
+    it('keeps a device whose quote and product appear in the text, ignoring case and spacing', async () => {
+      const result = await run([entry('Gizmo PLC', 'the  GIZMO plc', 'ot_ics_device')]);
       expect(result.technologies).toHaveLength(1);
     });
 
-    it('keeps an entry whose quote appears in the report title', async () => {
-      const result = await run([entry('Gadget', 'Critical Gadget Flaw')], 'Critical Gadget Flaw');
+    it('keeps a device whose quote and product appear in the report title', async () => {
+      const result = await run(
+        [entry('Gadget Router', 'Critical Gadget Router Flaw', 'network_appliance')],
+        {
+          title: 'Critical Gadget Router Flaw',
+        }
+      );
       expect(result.technologies).toHaveLength(1);
     });
 
-    it('drops an entry whose quote is not in the title or text', async () => {
+    it('drops a device whose quote is not in the title or text', async () => {
       const result = await run([
-        entry('Widget Server', 'Widget Server admin console'),
-        entry('Invented', 'a product the report never names'),
+        entry('Gizmo PLC', 'a product the report never names', 'ot_ics_device'),
       ]);
-      expect(result.technologies?.map(({ product }) => product)).toEqual(['Widget Server']);
+      expect(result.technologies).toEqual([]);
     });
 
-    it('drops an entry with an empty quote', async () => {
-      const result = await run([entry('Widget Server', '   ')]);
+    it('drops a device whose product is not in the report even when the quote is', async () => {
+      const result = await run([
+        entry('Fortinet FortiGate', 'Widget Server admin console', 'network_appliance'),
+      ]);
       expect(result.technologies).toEqual([]);
+    });
+
+    it('drops a device with a quote too short to be evidence', async () => {
+      const result = await run([entry('Gizmo PLC', 'PLC', 'ot_ics_device')]);
+      expect(result.technologies).toEqual([]);
+    });
+
+    it('keeps a non-device entry even when its quote is not in the report, because it can only block a skip', async () => {
+      const result = await run([
+        entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device'),
+        entry('Engineering Studio', 'a paraphrase of the source', 'host_software'),
+      ]);
+      expect(result.technologies?.map(({ product }) => product)).toEqual([
+        'Gizmo PLC',
+        'Engineering Studio',
+      ]);
+    });
+
+    it('drops devices before non-devices when the list is over the cap', async () => {
+      const devices = Array.from({ length: MAX_REPORT_TECHNOLOGIES }, (_, index) =>
+        entry(`Gizmo PLC ${index}`, `Gizmo PLC ${index}`, 'ot_ics_device')
+      );
+      const text = `${TEXT} ${devices.map(({ product }) => product).join(' ')}`;
+      const result = await run([...devices, entry('Engineering Studio', 'Engineering Studio')], {
+        text: `${text} Engineering Studio`,
+      });
+      expect(result.technologies).toHaveLength(MAX_REPORT_TECHNOLOGIES);
+      expect(result.technologies?.some(({ product }) => product === 'Engineering Studio')).toBe(
+        true
+      );
+    });
+
+    it('leaves technologies out, as not assessed, when the model saw only part of the report', async () => {
+      const result = await run([entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device')], {
+        degraded: true,
+      });
+      expect(result.context.mode).toBe('degraded_context');
+      expect(result.technologies).toBeUndefined();
     });
   });
 
