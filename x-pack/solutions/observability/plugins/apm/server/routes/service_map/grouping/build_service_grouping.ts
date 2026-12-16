@@ -44,8 +44,7 @@ const ATTRIBUTE_STRATEGIES: ReadonlyArray<{
  * matches one, by each attribute in `ATTRIBUTE_STRATEGIES` that any of them sets, and by a prefix
  * of their name when that finds at least `NAME_PREFIX_MIN_GROUPS` groups. Every strategy is
  * scored on the same calls, and `chooseAutomaticGroupingStrategy` picks the one shown
- * automatically. With no calls between the map's services, every service is in the not connected
- * group, which tells the user calls are missing rather than hiding the grouping.
+ * automatically.
  */
 export function buildServiceGrouping({
   callGraph,

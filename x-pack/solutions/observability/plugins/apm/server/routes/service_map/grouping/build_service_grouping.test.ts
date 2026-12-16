@@ -41,7 +41,7 @@ const names = (count: number) =>
   Array.from({ length: count }, (_, index) => `svc-${String(index).padStart(3, '0')}`);
 
 describe('buildServiceGrouping', () => {
-  it('it still offers grouping by calls when there are no calls', () => {
+  it('still offers grouping by calls when there are no calls', () => {
     const grouping = buildServiceGrouping({
       callGraph: {},
       spans: [],

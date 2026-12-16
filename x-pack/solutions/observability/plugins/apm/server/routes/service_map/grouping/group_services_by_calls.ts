@@ -21,7 +21,9 @@ import { assignGroups, compareNames, edgesBetween } from './utils';
  * A group for every service, from the calls between them: shared services first, then the ones
  * not connected to the rest, then groups inferred from the calls of the others. Each of those is
  * known by its first service by name, which stays the same while its members do, whatever their
- * calls, and named after its busiest service.
+ * calls, and named after its busiest service. With no calls between the services, every service is
+ * in the not connected group, which tells the user calls are missing rather than hiding the
+ * grouping.
  *
  * `assignment[i]` is the index in `groups` of `services[i]`, so the caller owns the order of
  * `services`, shared by every grouping strategy. `edges` and `stats` must come from
