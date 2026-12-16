@@ -27,13 +27,12 @@ export async function getDashboardCRUResponseBody(
     | SavedObject<DashboardSavedObjectAttributes>
     | SavedObjectsUpdateResponse<DashboardSavedObjectAttributes>,
   operation: Operation,
+  strictValidationSchema: ReturnType<typeof getDashboardStateSchema>,
   {
-    strictValidationSchema,
     isDashboardAppRequest = false,
     serverTiming,
     savedObjectsClient,
   }: {
-    strictValidationSchema: ReturnType<typeof getDashboardStateSchema>;
     isDashboardAppRequest?: boolean;
     serverTiming?: RequestTiming;
     /** Used only by reads, to replace panels; create and update return what was stored. */
@@ -50,8 +49,8 @@ export async function getDashboardCRUResponseBody(
     ({ dashboardState, warnings: dashboardStateWarnings } = await transformDashboardOut(
       savedObject.attributes,
       savedObject.references,
+      strictValidationSchema,
       {
-        strictValidationSchema,
         isDashboardAppRequest,
         // Panels are only replaced on reads; writes return what was stored
         panelReplacement: isRead ? { savedObjectsClient } : undefined,

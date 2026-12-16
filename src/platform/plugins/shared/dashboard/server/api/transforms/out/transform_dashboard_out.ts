@@ -25,12 +25,8 @@ import { logger } from '../../../kibana_services';
 export async function transformDashboardOut(
   attributes: DashboardSavedObjectAttributes | Partial<DashboardSavedObjectAttributes>,
   references: SavedObjectReference[] | undefined,
-  {
-    strictValidationSchema,
-    ...panelsOutOptions
-  }: TransformPanelsOutOptions & {
-    strictValidationSchema: ReturnType<typeof getDashboardStateSchema>;
-  }
+  strictValidationSchema: ReturnType<typeof getDashboardStateSchema>,
+  panelsOutOptions: TransformPanelsOutOptions = {}
 ): Promise<{
   dashboardState: DashboardState;
   warnings: Warnings;

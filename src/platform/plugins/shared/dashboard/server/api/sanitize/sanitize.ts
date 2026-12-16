@@ -31,9 +31,7 @@ export async function sanitize(
    */
   const { attributes: storedDashboardState, references } = transformDashboardIn(dashboardState);
   const { dashboardState: transformedApiDashboardState, warnings: dashboardStateWarnings } =
-    await transformDashboardOut(storedDashboardState ?? {}, references ?? [], {
-      strictValidationSchema: dashboardStateSchema,
-    });
+    await transformDashboardOut(storedDashboardState ?? {}, references ?? [], dashboardStateSchema);
 
   const { data: scopedDashboardState, warnings: scopeWarnings } = stripUnmappedKeys(
     transformedApiDashboardState as Partial<DashboardState>

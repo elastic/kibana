@@ -220,8 +220,7 @@ export async function update(
   );
 
   return {
-    body: await getDashboardCRUResponseBody(updated, 'update', {
-      strictValidationSchema,
+    body: await getDashboardCRUResponseBody(updated, 'update', strictValidationSchema, {
       isDashboardAppRequest,
       serverTiming,
     }),

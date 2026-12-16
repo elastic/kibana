@@ -86,8 +86,7 @@ export async function create(
     });
   }
 
-  return await getDashboardCRUResponseBody(savedObject, 'create', {
-    strictValidationSchema,
+  return await getDashboardCRUResponseBody(savedObject, 'create', strictValidationSchema, {
     isDashboardAppRequest,
     serverTiming,
   });

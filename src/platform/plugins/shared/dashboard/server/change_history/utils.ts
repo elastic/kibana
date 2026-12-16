@@ -90,10 +90,14 @@ export const getHistorySnapshot = async ({
   strictValidationSchema: ReturnType<typeof getDashboardStateSchema>;
 }): Promise<DashboardState | undefined> => {
   try {
-    const { dashboardState } = await transformDashboardOut(attributes, references, {
+    const { dashboardState } = await transformDashboardOut(
+      attributes,
+      references,
       strictValidationSchema,
-      isDashboardAppRequest: true,
-    });
+      {
+        isDashboardAppRequest: true,
+      }
+    );
     return dashboardState;
   } catch (e) {
     logger.warn(

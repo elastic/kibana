@@ -61,11 +61,8 @@ describe('transformDashboardOut', () => {
     const input: Partial<DashboardSavedObjectAttributes> = {
       title: 'my title',
     };
-    expect(
-      await transformDashboardOut(input, undefined, {
-        strictValidationSchema: getDashboardStateSchema(false),
-      })
-    ).toMatchInlineSnapshot(`
+    expect(await transformDashboardOut(input, undefined, getDashboardStateSchema(false)))
+      .toMatchInlineSnapshot(`
       Object {
         "dashboardState": Object {
           "options": Object {
@@ -130,11 +127,8 @@ ${JSON.stringify(DEFAULT_DASHBOARD_STATE.options, null, '.')
         name: 'index-pattern-ref-index-pattern1',
       },
     ];
-    expect(
-      await transformDashboardOut(input, references, {
-        strictValidationSchema: getDashboardStateSchema(false),
-      })
-    ).toMatchInlineSnapshot(`
+    expect(await transformDashboardOut(input, references, getDashboardStateSchema(false)))
+      .toMatchInlineSnapshot(`
       Object {
         "dashboardState": Object {
           "description": "description",
@@ -235,11 +229,8 @@ ${JSON.stringify(DEFAULT_DASHBOARD_STATE.options, null, '.')
         name: 'index-pattern-ref-index-pattern1',
       },
     ];
-    expect(
-      await transformDashboardOut(input, references, {
-        strictValidationSchema: getDashboardStateSchema(false),
-      })
-    ).toMatchInlineSnapshot(`
+    expect(await transformDashboardOut(input, references, getDashboardStateSchema(false)))
+      .toMatchInlineSnapshot(`
       Object {
         "dashboardState": Object {
           "description": "description",
@@ -304,9 +295,11 @@ ${JSON.stringify(DEFAULT_DASHBOARD_STATE.options, null, '.')
         description: 'my description',
         projectRouting: '_alias:_origin',
       };
-      const { dashboardState } = await transformDashboardOut(input, undefined, {
-        strictValidationSchema: getDashboardStateSchema(false),
-      });
+      const { dashboardState } = await transformDashboardOut(
+        input,
+        undefined,
+        getDashboardStateSchema(false)
+      );
       expect(dashboardState.project_routing).toBe('_alias:_origin');
     });
 
@@ -319,9 +312,11 @@ ${JSON.stringify(DEFAULT_DASHBOARD_STATE.options, null, '.')
         description: 'my description',
         // projectRouting is undefined
       };
-      const { dashboardState } = await transformDashboardOut(input, undefined, {
-        strictValidationSchema: getDashboardStateSchema(false),
-      });
+      const { dashboardState } = await transformDashboardOut(
+        input,
+        undefined,
+        getDashboardStateSchema(false)
+      );
       expect(dashboardState.project_routing).toBeUndefined();
       expect(dashboardState).not.toHaveProperty('project_routing');
     });
@@ -337,9 +332,11 @@ ${JSON.stringify(DEFAULT_DASHBOARD_STATE.options, null, '.')
         description: 'my description',
         esqlApproximation: true,
       };
-      const { dashboardState } = await transformDashboardOut(input, undefined, {
-        strictValidationSchema: getDashboardStateSchema(false),
-      });
+      const { dashboardState } = await transformDashboardOut(
+        input,
+        undefined,
+        getDashboardStateSchema(false)
+      );
       expect(dashboardState.esql_approximation).toBe(true);
     });
 
@@ -351,9 +348,11 @@ ${JSON.stringify(DEFAULT_DASHBOARD_STATE.options, null, '.')
         title: 'my title',
         description: 'my description',
       };
-      const { dashboardState } = await transformDashboardOut(input, undefined, {
-        strictValidationSchema: getDashboardStateSchema(false),
-      });
+      const { dashboardState } = await transformDashboardOut(
+        input,
+        undefined,
+        getDashboardStateSchema(false)
+      );
       expect(dashboardState).not.toHaveProperty('esql_approximation');
     });
   });
