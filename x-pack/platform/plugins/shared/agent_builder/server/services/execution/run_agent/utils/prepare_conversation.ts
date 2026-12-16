@@ -339,10 +339,9 @@ const prepareRoundInput = ({
   if (input.attachment_refs) {
     inputAttachments.attachment_refs = input.attachment_refs.map((ref) => ({
       ...ref,
-      type: (
-        attachmentStateManager.getAttachmentRecord(ref.attachment_id) ??
-        attachmentStateManager.getParentConversationAttachmentRecord(ref.attachment_id)
-      )?.type,
+      type: attachmentStateManager.getAttachmentRecord(ref.attachment_id, {
+        includeParentConversation: true,
+      })?.type,
     }));
     if ('attachment_context' in input && input.attachment_context) {
       inputAttachments.attachment_context = input.attachment_context;

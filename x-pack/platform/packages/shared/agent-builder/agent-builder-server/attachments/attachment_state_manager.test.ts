@@ -1239,14 +1239,19 @@ describe('AttachmentStateManager', () => {
         { ...parentAttachment, id: 'parent-deleted', active: false },
       ]);
 
-      expect(mgr.getParentConversationAttachmentRecord('parent-1')).toMatchObject({
-        id: 'parent-1',
-        readonly: true,
-      });
-      expect(mgr.getParentConversationAttachmentRecord('parent-deleted')).toMatchObject({
-        active: false,
-      });
-      expect(mgr.getParentConversationAttachments().map(({ id }) => id)).toEqual(['parent-1']);
+      expect(
+        mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })
+      ).toMatchObject({ id: 'parent-1', readonly: true });
+      expect(
+        mgr.getAttachmentRecord('parent-deleted', { includeParentConversation: true })
+      ).toMatchObject({ active: false });
+      expect(mgr.getActive({ includeParentConversation: true }).map(({ id }) => id)).toEqual([
+        'parent-1',
+      ]);
+      expect(mgr.getAll({ includeParentConversation: true }).map(({ id }) => id)).toEqual([
+        'parent-1',
+        'parent-deleted',
+      ]);
     });
 
     it('does not let the thread change them', async () => {
@@ -1257,9 +1262,9 @@ describe('AttachmentStateManager', () => {
       expect(mgr.rename('parent-1', 'Renamed')).toBe(false);
 
       expect(mgr.get('parent-1')?.data.data).toEqual({ content: 'parent v2' });
-      expect(mgr.getParentConversationAttachmentRecord('parent-1')?.description).toBe(
-        'Parent notes'
-      );
+      expect(
+        mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })?.description
+      ).toBe('Parent notes');
       expect(mgr.getAll()).toEqual([]);
       expect(mgr.hasChanges()).toBe(false);
     });
@@ -1271,8 +1276,10 @@ describe('AttachmentStateManager', () => {
 
       expect(mgr.get('parent-1')?.data.data).toEqual({ content: 'thread' });
       expect(mgr.getAll().map(({ id }) => id)).toEqual(['parent-1']);
-      expect(mgr.getParentConversationAttachmentRecord('parent-1')).toBeUndefined();
-      expect(mgr.getParentConversationAttachments()).toEqual([]);
+      expect(mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })).toBe(
+        mgr.getAttachmentRecord('parent-1')
+      );
+      expect(mgr.getAll({ includeParentConversation: true })).toEqual(mgr.getAll());
     });
 
     it('does not mutate the attachments it was given', () => {

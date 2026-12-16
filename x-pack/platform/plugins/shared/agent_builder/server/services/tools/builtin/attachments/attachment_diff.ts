@@ -36,9 +36,9 @@ export const createAttachmentDiffTool = (): InternalBuiltinToolDefinition<
     { attachment_id: attachmentId, from_version: fromVersion, to_version: toVersion },
     { attachments: attachmentManager }
   ) => {
-    const attachment =
-      attachmentManager.getAttachmentRecord(attachmentId) ??
-      attachmentManager.getParentConversationAttachmentRecord(attachmentId);
+    const attachment = attachmentManager.getAttachmentRecord(attachmentId, {
+      includeParentConversation: true,
+    });
 
     if (!attachment) {
       return {
