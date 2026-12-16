@@ -94,6 +94,8 @@ export interface EstimatedCostModelUsage extends TokenUsage {
   cacheWriteReported: boolean;
   costUsd: number | null;
   unpricedReason?: string;
+  /** Spans that reported output tokens but no input tokens; present only when there are some. */
+  outputOnlySpans?: number;
   /** The USD per 1M token rates the cost used, so a cost change can be traced to a price change. */
   rates?: TokenRates;
   /** When the catalog's current prices for the model took effect. */
@@ -141,17 +143,20 @@ export const buildEstimatedCostQuery = (
   ].join('\n');
 
   // TO_LONG resolves union types (integer vs long across trace index generations); the null
-  // filter must run on the converted column, since a union-typed field can't be referenced
-  // directly. The tracer writes "unknown" as the request model when it has no model id, so that
-  // falls back too.
+  // filter must run on the converted columns, since a union-typed field can't be referenced
+  // directly. Spans with output but no input tokens are kept and counted, so they leave the
+  // model unpriced instead of dropping out of the sum. The tracer writes "unknown" as the
+  // request model when it has no model id, so that falls back too.
   return `FROM ${TRACES_INDEX_PATTERN}
         | WHERE ${traceIdCondition(traceIds)}
-        | EVAL prompt_tokens = TO_LONG(${INPUT_TOKENS_FIELD})
-        | WHERE prompt_tokens IS NOT NULL
+        | EVAL prompt_tokens = TO_LONG(${INPUT_TOKENS_FIELD}),
+          completion_tokens = TO_LONG(${OUTPUT_TOKENS_FIELD})
+        | WHERE prompt_tokens IS NOT NULL OR completion_tokens IS NOT NULL
         | STATS
         input_tokens = SUM(prompt_tokens),
         ${cacheStats}
-        output_tokens = SUM(TO_LONG(${OUTPUT_TOKENS_FIELD})),
+        output_tokens = SUM(completion_tokens),
+        output_only_spans = SUM(CASE(prompt_tokens IS NULL, 1, 0)),
         trace_ids = VALUES(trace.id)
         BY model = CASE(
           ${REQUEST_MODEL_FIELD} IS NULL OR ${REQUEST_MODEL_FIELD} == "${UNKNOWN_MODEL}",
@@ -165,6 +170,7 @@ const priceUsage = (
   usage: TokenUsage,
   model: string,
   promptTier: number,
+  outputOnlySpans: number,
   prices: ModelPriceTable
 ): Pick<EstimatedCostModelUsage, 'costUsd' | 'unpricedReason' | 'rates' | 'priceEffectiveFrom'> => {
   const price = getModelPrice(model, prices);
@@ -174,6 +180,16 @@ const priceUsage = (
   const rates = getTokenRates(price, promptTier);
   const effectiveFrom = getRatesEffectiveFrom(price, promptTier);
   const priced = { rates, ...(effectiveFrom && { priceEffectiveFrom: effectiveFrom }) };
+  // Their input is unknown, and pricing it as zero would understate the cost.
+  if (outputOnlySpans > 0) {
+    return {
+      ...priced,
+      costUsd: null,
+      unpricedReason: `${outputOnlySpans} ${
+        outputOnlySpans === 1 ? 'span reports' : 'spans report'
+      } output tokens without input tokens`,
+    };
+  }
   // Input includes cache reads and writes, so more of them than input means inconsistent usage data.
   if (usage.cachedTokens + usage.cacheWriteTokens > usage.inputTokens) {
     return {
@@ -198,6 +214,7 @@ export const parseEstimatedCostUsage = (
   const cachedIdx = columnIndex('cached_tokens');
   const cacheWriteIdx = columnIndex('cache_write_tokens');
   const outputIdx = columnIndex('output_tokens');
+  const outputOnlyIdx = columnIndex('output_only_spans');
 
   const valueAt = (row: ReadonlyArray<unknown>, index: number): unknown =>
     index >= 0 ? (row[index] ?? null) : null;
@@ -212,6 +229,7 @@ export const parseEstimatedCostUsage = (
     const promptTier = numberAt(row, tierIdx) ?? 0;
     const cachedTokens = numberAt(row, cachedIdx);
     const cacheWriteTokens = numberAt(row, cacheWriteIdx);
+    const outputOnlySpans = numberAt(row, outputOnlyIdx) ?? 0;
     const usage: TokenUsage = {
       inputTokens: numberAt(row, inputIdx) ?? 0,
       cachedTokens: cachedTokens ?? 0,
@@ -225,7 +243,8 @@ export const parseEstimatedCostUsage = (
       ...usage,
       cacheReported: cachedTokens !== null,
       cacheWriteReported: cacheWriteTokens !== null,
-      ...priceUsage(usage, model, promptTier, prices),
+      ...(outputOnlySpans > 0 && { outputOnlySpans }),
+      ...priceUsage(usage, model, promptTier, outputOnlySpans, prices),
     };
   });
 };
