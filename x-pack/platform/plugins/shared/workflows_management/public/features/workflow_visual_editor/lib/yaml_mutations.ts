@@ -506,12 +506,14 @@ export const setStepFallback = (
   const fragment = parseStepFragment(stepFragment);
   if (!fragment.success) return fail(yaml, fragment.error);
 
-  const existing = location.node.get('on-failure');
+  // The edit is planned against the step as it is in the source, so the change goes on a copy.
+  const step = location.node.clone() as YAMLMap;
+  const existing = step.get('on-failure');
   const onFailure = isMap(existing) ? existing : new YAMLMap();
   onFailure.set('fallback', doc.createNode([fragment.node]));
-  if (!isMap(existing)) location.node.set('on-failure', onFailure);
+  if (!isMap(existing)) step.set('on-failure', onFailure);
   // The step itself changes, so its lines are written again.
-  changeList(parsed, yaml, location.seq, location.index, 1, location.node);
+  changeList(parsed, yaml, location.seq, location.index, 1, step);
   return finish(yaml, parsed);
 };
 
