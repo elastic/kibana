@@ -53,7 +53,6 @@
     "@kbn/esql-utils",
     "@kbn/licensing-plugin",
     "@kbn/field-formats-common",
-    "@kbn/kibana-utils-browser",
   ],
   "exclude": ["target/**/*"]
 }
