@@ -184,19 +184,21 @@ export const getTriageLoadAlertsStepDefinition = ({
           });
         // The ES|QL columns are the only unbounded part of the load, so a batch over the budget
         // is retried without them rather than failed and tagged for good.
-        const { alerts, missingIds, esqlOmitted } = await load([
-          ...LOADED_ALERT_FIELDS,
-          ESQL_COLUMNS_FIELD,
-        ])
-          .then((loaded) => ({ ...loaded, esqlOmitted: false }))
-          .catch(async (error) => {
+        const loadWithEsqlFallback = async () => {
+          try {
+            return {
+              ...(await load([...LOADED_ALERT_FIELDS, ESQL_COLUMNS_FIELD])),
+              esqlOmitted: false,
+            };
+          } catch (error) {
             if (!(error instanceof AlertDocumentsTooLargeError)) throw error;
             logger.warn(
               `Loaded ${input.alert_ids.length} triage alerts over the ${error.limitBytes} byte limit; loading them again without their ES|QL columns`
             );
-            const loaded = await load(LOADED_ALERT_FIELDS);
-            return { ...loaded, esqlOmitted: true };
-          });
+          }
+          return { ...(await load(LOADED_ALERT_FIELDS)), esqlOmitted: true };
+        };
+        const { alerts, missingIds, esqlOmitted } = await loadWithEsqlFallback();
         return { output: { alerts, missing_alert_ids: missingIds, esql_omitted: esqlOmitted } };
       } catch (error) {
         if (error instanceof AlertDocumentsTooLargeError) {
