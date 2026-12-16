@@ -621,7 +621,7 @@ export const updatePackagePolicyHandler: FleetRequestHandler<
   TypeOf<typeof UpdatePackagePolicyRequestSchema.query>,
   TypeOf<typeof UpdatePackagePolicyRequestSchema.body>
 > = (context, request, response) =>
-  runWithCache(() => _updatePackagePolicyHandler(context, request, response));
+  runWithCache(async () => _updatePackagePolicyHandler(context, request, response));
 
 export const deletePackagePolicyHandler: RequestHandler<
   unknown,

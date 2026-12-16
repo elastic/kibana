@@ -796,7 +796,7 @@ export const updateAgentPolicyHandler: FleetRequestHandler<
   TypeOf<typeof UpdateAgentPolicyRequestSchema.query>,
   TypeOf<typeof UpdateAgentPolicyRequestSchema.body>
 > = (context, request, response) =>
-  runWithCache(() => _updateAgentPolicyHandler(context, request, response));
+  runWithCache(async () => _updateAgentPolicyHandler(context, request, response));
 
 export const copyAgentPolicyHandler: RequestHandler<
   TypeOf<typeof CopyAgentPolicyRequestSchema.params>,
