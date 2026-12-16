@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { Parser } from '@elastic/esql';
+import { findLast } from 'lodash';
 import {
   isSection,
   type AttachmentPanel,
@@ -71,16 +73,24 @@ export const getPanelQueries = ({ config }: AttachmentPanel): string[] => {
     .filter((query): query is string => query !== undefined);
 };
 
-/**
- * Columns any `STATS … BY` of the panel's queries groups by: the assigned name, else the
- * expression text. It reads every `STATS`, not only the last one.
- */
-export const getGroupByColumns = (panel: AttachmentPanel): ReadonlySet<string> =>
-  new Set(
-    getPanelQueries(panel).flatMap((query) =>
-      Array.from(getQuerySummary(query).grouping ?? [], ({ field }) => field)
-    )
+const STATS_COMMAND = 'stats';
+
+// A `STATS` outputs only its own columns, so what an earlier one groups by labels no row of the
+// result: the later one drops that column or computes a new one under its name.
+const getResultGroupings = (query: string): string[] => {
+  const lastStats = findLast(
+    Parser.parse(query).root.commands,
+    ({ name }) => name === STATS_COMMAND
   );
+  const resultStart = lastStats?.location.min ?? 0;
+  return Array.from(getQuerySummary(query).grouping ?? [])
+    .filter(({ arg }) => arg.location.min >= resultStart)
+    .map(({ field }) => field);
+};
+
+/** Columns the result of any of the panel's queries groups by: the assigned name, else the expression text. */
+export const getGroupByColumns = (panel: AttachmentPanel): ReadonlySet<string> =>
+  new Set(getPanelQueries(panel).flatMap(getResultGroupings));
 
 const ESQL_URL_TYPE = 'esql';
 

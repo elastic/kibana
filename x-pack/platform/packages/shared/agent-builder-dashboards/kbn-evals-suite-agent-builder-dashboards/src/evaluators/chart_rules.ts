@@ -235,8 +235,6 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
       if (decorated.length === 0) {
         return undefined;
       }
-      // Fields an earlier `STATS` groups by are harmless here: a later `STATS` drops them unless
-      // it groups by them again, so they name no column a decoration could sit on.
       // A column the query groups by labels the rows, so it may carry a decoration only when its
       // color gives each value its own, as codes or levels colored by what each means do.
       const groupedBy = getGroupByColumns(panel);

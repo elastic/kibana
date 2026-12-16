@@ -390,6 +390,18 @@ describe('dashboard panel edits evaluator', () => {
         expect((await evaluateEdits([codesGold], inRows)).score).toBe(1);
       });
 
+      it('matches a column that reuses a name an earlier STATS groups by', async () => {
+        const reused = withColumns(
+          'FROM kibana_sample_data_logs | WHERE TO_INTEGER(response.keyword) >= 400 | STATS c = COUNT(*) BY url.keyword, `Top code` = response.keyword | STATS Requests = SUM(c), `Top code` = TOP(`Top code`, 1, "desc", c) BY url.keyword',
+          {
+            rows: [{ column: 'url.keyword' }],
+            metrics: [{ column: 'Requests' }, { column: 'Top code', ...codeBadge() }],
+          }
+        );
+
+        expect((await evaluateEdits([codesGold], reused)).score).toBe(1);
+      });
+
       it('fails a column the query groups by, even with that color', async () => {
         const result = await evaluateEdits(
           [codesGold],
