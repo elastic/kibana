@@ -184,7 +184,8 @@ const threatReportsTemplate = {
             },
             // Technologies the report is about, written once by enrich. Absent means not
             // assessed; an empty array means assessed and none named. Hunt reads `kind` to
-            // tell a device from software that may run on a monitored host.
+            // tell a device from software that may run on a monitored host. Elasticsearch does
+            // not index an empty array, so `exists` cannot tell those two apart: read `_source`.
             technologies: {
               type: 'nested' as const,
               properties: {

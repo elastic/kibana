@@ -247,7 +247,10 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     };
     const extracted = step.with?.body?.doc?.extracted;
     expect(extracted?.technologies).toBe('${{ steps.enrich_report_core.output.technologies }}');
-    expect(String(extracted?.technologies_version)).toBe('1');
+    // The service stamps the version only when it returns the list, so the YAML hardcodes nothing.
+    expect(String(extracted?.technologies_version)).toBe(
+      '${{ steps.enrich_report_core.output.technologies_version }}'
+    );
   });
 
   it('gates find_related_reports on enrich_report_core succeeding too', () => {

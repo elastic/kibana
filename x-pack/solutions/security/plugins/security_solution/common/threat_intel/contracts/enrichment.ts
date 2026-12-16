@@ -162,6 +162,8 @@ export const enrichReportCoreResponseSchema = schema.object({
   technologies: schema.maybe(
     schema.arrayOf(reportTechnologySchema, { maxSize: ENRICH_REPORT_CORE_MAX_TECHNOLOGIES })
   ),
+  // Set with `technologies` and never alone, so a report that was not fully read has neither.
+  technologies_version: schema.maybe(schema.number({ min: 1, max: 1_000 })),
   context: schema.object({
     mode: schema.oneOf([schema.literal('full'), schema.literal('degraded_context')]),
     original_chars: schema.number(),

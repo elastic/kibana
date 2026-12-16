@@ -347,6 +347,46 @@ describe('enrichReportCore', () => {
       expect(result.technologies).toEqual([]);
     });
 
+    it('drops a device whose quote is real but does not name the product', async () => {
+      const result = await run([
+        entry('Gizmo PLC', 'Attackers exploited the Widget Server admin console', 'ot_ics_device'),
+      ]);
+      expect(result.technologies).toEqual([]);
+    });
+
+    it('drops a device whose product is too short to be evidence', async () => {
+      const result = await run([entry('PL', 'the PL controller attacks', 'ot_ics_device')], {
+        text: 'The attackers abused the PL controller attacks in the plant.',
+      });
+      expect(result.technologies).toEqual([]);
+    });
+
+    it('filters on the normalized kind, and keeps an unknown kind without needing evidence', async () => {
+      // The real structured-output path parses the raw answer first, which normalizes `kind`.
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { ...entry('Gizmo PLC', 'invented support'), kind: ' OT_ICS_DEVICE ' },
+          { ...entry('Engineering Studio', 'a paraphrase'), kind: 'firmware' },
+        ],
+      });
+      const invoke = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed });
+      const result = await enrichReportCore(buildModel(invoke), loggingSystemMock.createLogger(), {
+        text: TEXT,
+        iocs,
+      });
+      expect(result.technologies?.map(({ product, kind }) => [product, kind])).toEqual([
+        ['Engineering Studio', 'host_software'],
+      ]);
+    });
+
+    it('stamps technologies_version only when it returns a list', async () => {
+      const full = await run([]);
+      const degraded = await run([], { degraded: true });
+      expect(full.technologies_version).toBe(1);
+      expect(degraded.technologies_version).toBeUndefined();
+    });
+
     it('keeps a non-device entry even when its quote is not in the report, because it can only block a skip', async () => {
       const result = await run([
         entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device'),

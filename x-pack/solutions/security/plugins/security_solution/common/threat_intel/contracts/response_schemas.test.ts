@@ -217,6 +217,14 @@ describe('threat intel response schemas', () => {
       evidence_quote: 'Graphics Designer of SIMATIC WinCC before V8.2',
     };
 
+    it('accepts a numeric technologies_version and leaves it optional', () => {
+      const payload = { ...enrichReportCorePayload, technologies: [], technologies_version: 1 };
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies_version).toBe(1);
+      expect(
+        enrichReportCoreResponseSchema.validate(enrichReportCorePayload).technologies_version
+      ).toBeUndefined();
+    });
+
     it('accepts a payload that carries technologies', () => {
       const payload = { ...enrichReportCorePayload, technologies: [technology] };
       expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([technology]);

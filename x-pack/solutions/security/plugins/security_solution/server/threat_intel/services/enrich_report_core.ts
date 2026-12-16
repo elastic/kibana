@@ -15,6 +15,7 @@ import {
   ENRICH_REPORT_CORE_MAX_BEHAVIORS,
   DEVICE_TECHNOLOGY_KINDS,
   ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
+  TECHNOLOGIES_MAPPING_VERSION,
   TECHNOLOGY_KINDS,
   type TechnologyKind,
   THREAT_CATEGORIES,
@@ -157,6 +158,7 @@ const comparableText = (value: string): string =>
   value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 const MIN_EVIDENCE_QUOTE_LENGTH = 6;
+const MIN_PRODUCT_LENGTH = 3;
 
 const isDeviceKind = (kind: TechnologyKind): boolean =>
   DEVICE_TECHNOLOGY_KINDS.some((deviceKind) => deviceKind === kind);
@@ -183,8 +185,8 @@ const keepSupportedTechnologies = (
     return (
       comparableQuote.length >= MIN_EVIDENCE_QUOTE_LENGTH &&
       source.includes(comparableQuote) &&
-      comparableProduct.length > 0 &&
-      source.includes(comparableProduct)
+      comparableProduct.length >= MIN_PRODUCT_LENGTH &&
+      comparableQuote.includes(comparableProduct)
     );
   });
   if (kept.length < technologies.length) {
@@ -240,6 +242,7 @@ export interface EnrichReportCoreResult
     rationale?: string;
   };
   behaviors: ReportBehavior[];
+  technologies_version?: number;
   context: Omit<ArticleContext, 'text'>;
   model_id: string;
 }
@@ -576,6 +579,17 @@ export const enrichReportCore = async (
   });
   const { text: _text, ...contextMetadata } = coreCall.context;
   const parsed = coreCall.result.parsed;
+  // The model only read part of the article when the context is degraded, so it cannot say "none
+  // named": leave the field out, which reads as not assessed.
+  const technologies =
+    parsed.technologies && contextMetadata.mode === 'full'
+      ? capWithWarning(
+          nonDevicesFirst(keepSupportedTechnologies(parsed.technologies, params, logger)),
+          ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
+          'technologies',
+          logger
+        )
+      : undefined;
 
   return {
     categories: parsed.categories,
@@ -603,16 +617,9 @@ export const enrichReportCore = async (
       'artifacts',
       logger
     ),
-    // The model only read part of the article, so it cannot say "none named": leave it not assessed.
-    technologies:
-      parsed.technologies && contextMetadata.mode === 'full'
-        ? capWithWarning(
-            nonDevicesFirst(keepSupportedTechnologies(parsed.technologies, params, logger)),
-            ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
-            'technologies',
-            logger
-          )
-        : undefined,
+    technologies,
+    // Stamped only with a list, so a report that was not fully read has neither field.
+    technologies_version: technologies ? TECHNOLOGIES_MAPPING_VERSION : undefined,
     ...adjudicated,
     context: contextMetadata,
     model_id: model.connector.connectorId,
