@@ -131,7 +131,6 @@ describe('allowedExperimentalValues', () => {
     'enableOpAMP',
     'enableOTelVerifier',
     'enableResolveDependencies',
-    'enableOtelUI',
     'enableIncludeTagsInEvents',
   ];
 
