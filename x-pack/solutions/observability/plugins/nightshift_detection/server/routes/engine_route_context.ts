@@ -30,7 +30,7 @@ export class EngineRouteContext {
   }
 
   /** Whether Nightshift runs in the space, given the latest `nightshift.multiSpace.enabled` value. */
-  public isSupportedSpace(spaceId: string): boolean {
+  public isSupportedSpace(spaceId: string): Promise<boolean> {
     return this.spaceGate.isSupportedSpace(spaceId);
   }
 }

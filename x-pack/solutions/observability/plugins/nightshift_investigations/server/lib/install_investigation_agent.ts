@@ -35,7 +35,7 @@ export const installInvestigationAgent = async ({
    */
   hidden?: boolean;
 }): Promise<void> => {
-  assertNightshiftSpace(spaceId);
+  await assertNightshiftSpace(spaceId);
   await agentBuilder.agents.ensure({
     spaceId,
     availability,

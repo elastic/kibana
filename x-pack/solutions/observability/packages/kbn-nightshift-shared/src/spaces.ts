@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { Observable, Subscription } from 'rxjs';
+import { catchError, connectable, firstValueFrom, of, ReplaySubject } from 'rxjs';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 /**
@@ -31,31 +33,47 @@ export const isNightshiftSupportedSpace = (
 /** Shared wording for every server-side refusal outside the default space. */
 export const NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE = `Nightshift is only available in the "${NIGHTSHIFT_SUPPORTED_SPACE_ID}" space.`;
 
-/** The part of an rxjs `Observable` the space gate needs. */
-interface BooleanSubscribable {
-  subscribe(next: (value: boolean) => void): unknown;
-}
-
 export interface NightshiftSpaceGate {
-  /** Follows `nightshift.multiSpace.enabled`, so a flag change applies to the next check. */
-  followMultiSpaceFlag(multiSpaceEnabled$: BooleanSubscribable): void;
-  /** Whether Nightshift runs in the space, given the latest flag value. */
-  isSupportedSpace(spaceId: string | undefined): boolean;
+  /**
+   * Follows `nightshift.multiSpace.enabled`, so a flag change applies to the next check. A later
+   * call replaces the earlier source instead of adding another subscriber.
+   */
+  followMultiSpaceFlag(multiSpaceEnabled$: Observable<boolean>): void;
+  /**
+   * Whether Nightshift runs in the space. The default space answers right away; any other space
+   * waits for the first flag value, so a check right after a restart does not refuse a space the
+   * flag allows.
+   */
+  isSupportedSpace(spaceId: string | undefined): Promise<boolean>;
 }
 
 /**
- * A space check for code that cannot await the feature flag, such as installers and route
- * factories. Reads the default space only until the flag has been read, so it fails closed.
+ * A space check that follows the multi-space flag. The flag is read as soon as it is followed and
+ * then kept current, so only a check before the first value waits. Before the flag is followed,
+ * and after a flag read error, only the default space is supported.
  */
 export const createNightshiftSpaceGate = (): NightshiftSpaceGate => {
-  let multiSpaceEnabled = false;
+  let multiSpaceEnabled$: Observable<boolean> | undefined;
+  let connection: Subscription | undefined;
+
   return {
-    followMultiSpaceFlag: (multiSpaceEnabled$) => {
-      multiSpaceEnabled$.subscribe((value) => {
-        multiSpaceEnabled = value;
+    followMultiSpaceFlag: (flag$) => {
+      connection?.unsubscribe();
+      const latest$ = connectable(flag$.pipe(catchError(() => of(false))), {
+        connector: () => new ReplaySubject<boolean>(1),
+        resetOnDisconnect: false,
+      });
+      connection = latest$.connect();
+      multiSpaceEnabled$ = latest$;
+    },
+    isSupportedSpace: async (spaceId) => {
+      if (spaceId === undefined || spaceId === NIGHTSHIFT_SUPPORTED_SPACE_ID) {
+        return spaceId !== undefined;
+      }
+      return isNightshiftSupportedSpace(spaceId, {
+        multiSpaceEnabled: multiSpaceEnabled$ ? await firstValueFrom(multiSpaceEnabled$) : false,
       });
     },
-    isSupportedSpace: (spaceId) => isNightshiftSupportedSpace(spaceId, { multiSpaceEnabled }),
   };
 };
 

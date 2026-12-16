@@ -253,7 +253,7 @@ export const createSignificantEventsScheduledWorkflowsService = ({
       // Installing enabled workflows binds work to a space, so it is refused in a space
       // Nightshift does not run in. Disabling stays allowed everywhere, so a space set up on an earlier build
       // can still be taken down.
-      if (enabled && !nightshiftSpaceGate.isSupportedSpace(spaceId)) {
+      if (enabled && !(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
         log.warn(
           `Not installing the scheduled Significant Events discovery workflows in space ${spaceId}: ${NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE}`
         );

@@ -34,7 +34,7 @@ export const checkSandboxAccess = async ({
   featureFlags?: FeatureFlagsStart;
   security?: SecurityPluginStart;
 }): Promise<ToolAvailabilityResult> => {
-  if (!nightshiftSpaceGate.isSupportedSpace(spaceId)) {
+  if (!(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
     return unavailable(getUnsupportedSpaceMessage());
   }
   if (

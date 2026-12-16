@@ -472,6 +472,10 @@ export async function applySourceEnabled({
 }
 
 /** Queues source changes and enables periodic recovery independently so either can survive a failure. */
+/** A delete, or an update that disables the source: changes that only take work down. */
+const isSourceTeardown = (event: SourceChangeEvent): boolean =>
+  event.type === 'deleted' || (event.type === 'updated' && !event.source.enabled);
+
 export const createSourceChangeListener =
   ({
     enqueueReconciliation,
@@ -489,10 +493,13 @@ export const createSourceChangeListener =
     syncScheduledDiscovery: (event: SourceChangeEvent) => Promise<void>;
   }): SourceChangeListener =>
   async (event) => {
-    // Every branch below installs or enables a workflow in the event's space, so it is skipped in
-    // a space Nightshift does not run in. The source routes refuse other spaces already; this also covers a
-    // write made through `getSourcesClient()`.
-    if (!nightshiftSpaceGate.isSupportedSpace(event.request.spaceId)) {
+    // Outside a space Nightshift runs in, only a teardown goes through: it retires the source's
+    // rules and disables onboarding, so a space set up while the multi-space flag was on can still
+    // be taken down after it is turned off. Anything that would enable work there is skipped. The
+    // source routes refuse other spaces already; this also covers a write made through
+    // `getSourcesClient()`.
+    const supportedSpace = await nightshiftSpaceGate.isSupportedSpace(event.request.spaceId);
+    if (!supportedSpace && !isSourceTeardown(event)) {
       return;
     }
     if (
@@ -508,7 +515,8 @@ export const createSourceChangeListener =
         sourceSlug: event.source.slug,
         request: event.request,
       }),
-      ensurePeriodicReconciliation(event.request),
+      // Periodic repair enables a workflow, so a teardown outside a Nightshift space leaves it out.
+      supportedSpace ? ensurePeriodicReconciliation(event.request) : Promise.resolve(),
       syncContinuousOnboarding(event),
       syncScheduledDiscovery(event),
     ]);

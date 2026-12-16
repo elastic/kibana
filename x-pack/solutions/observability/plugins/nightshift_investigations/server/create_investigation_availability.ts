@@ -39,7 +39,7 @@ export const createInvestigationAvailability = ({
 }): AvailabilityConfig => ({
   cacheMode: 'none',
   handler: async ({ request, spaceId }) => {
-    if (!nightshiftSpaceGate.isSupportedSpace(spaceId)) {
+    if (!(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
       return { status: 'unavailable', reason: getUnsupportedSpaceMessage() };
     }
     const deps = getDeps();

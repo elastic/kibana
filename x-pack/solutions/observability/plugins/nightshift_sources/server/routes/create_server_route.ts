@@ -47,7 +47,7 @@ export const createNightshiftSourcesServerRoute: CreateServerRouteFactory<
     ...config,
     // Async, so the refusal below surfaces as a rejected promise like any other route error.
     handler: async (resources) => {
-      if (gated && !nightshiftSpaceGate.isSupportedSpace(resources.request.spaceId)) {
+      if (gated && !(await nightshiftSpaceGate.isSupportedSpace(resources.request.spaceId))) {
         throw Boom.badRequest(getUnsupportedSpaceMessage());
       }
       return handler(resources);

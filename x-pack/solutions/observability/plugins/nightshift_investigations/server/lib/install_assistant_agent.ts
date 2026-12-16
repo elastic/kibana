@@ -31,7 +31,7 @@ export const installAssistantAgent = async ({
   spaceId: string;
   availability: AgentAvailabilityConfig;
 }): Promise<void> => {
-  assertNightshiftSpace(spaceId);
+  await assertNightshiftSpace(spaceId);
   await agentBuilder.agents.ensure({
     spaceId,
     availability,

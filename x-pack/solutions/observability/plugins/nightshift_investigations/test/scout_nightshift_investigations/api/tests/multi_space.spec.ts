@@ -194,14 +194,21 @@ apiTest.describe('Nightshift in a second space', { tag: tags.stateful.classic },
       });
 
       try {
-        const refused = await startInvestigation(
-          apiClient,
-          cookieHeader,
-          { subject: { type: 'manual' }, message: 'Investigate with the flag off' },
-          { spaceId }
-        );
-        expect(refused).toHaveStatusCode(400);
-        expect(refused.body.message).toContain('only available in the "default" space');
+        // The server sees an override a moment later: feature flags are debounced and evaluated
+        // asynchronously before the space gate gets the new value.
+        let refused: Awaited<ReturnType<typeof startInvestigation>> | undefined;
+        await expect
+          .poll(async () => {
+            refused = await startInvestigation(
+              apiClient,
+              cookieHeader,
+              { subject: { type: 'manual' }, message: 'Investigate with the flag off' },
+              { spaceId }
+            );
+            return refused.statusCode;
+          })
+          .toBe(400);
+        expect(refused?.body.message).toContain('only available in the "default" space');
 
         const status = await getNightshiftServiceAccountStatus(apiClient, adminCookieHeader);
         expect(status.bound).toBe(true);

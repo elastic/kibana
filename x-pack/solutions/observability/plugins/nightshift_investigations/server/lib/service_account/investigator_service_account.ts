@@ -644,7 +644,7 @@ export const createInvestigatorServiceAccountService = ({
       );
     }
     // Without the multi-space flag Nightshift runs in the default space only.
-    assertNightshiftSpace(spaceId);
+    await assertNightshiftSpace(spaceId);
     if (!(await canManageSecurity(request))) {
       throw Boom.forbidden(
         i18n.translate(

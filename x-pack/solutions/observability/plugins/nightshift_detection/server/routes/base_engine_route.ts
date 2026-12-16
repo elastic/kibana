@@ -39,7 +39,7 @@ export abstract class BaseEngineRoute<TBody = unknown> implements RouteHandler {
         throw new EngineHttpError(getDetectionUnavailableMessage(), 404);
       }
 
-      if (this.isSpaceGated() && !this.ctx.isSupportedSpace(this.getSpaceId())) {
+      if (this.isSpaceGated() && !(await this.ctx.isSupportedSpace(this.getSpaceId()))) {
         throw new EngineHttpError(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE, 400);
       }
 

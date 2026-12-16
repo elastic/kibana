@@ -60,7 +60,7 @@ export const createServerRoute: CreateServerRouteFactory<
     },
     // Async, so the refusal below surfaces as a rejected promise like any other route error.
     handler: async (options) => {
-      if (gated && !nightshiftSpaceGate.isSupportedSpace(options.request.spaceId)) {
+      if (gated && !(await nightshiftSpaceGate.isSupportedSpace(options.request.spaceId))) {
         throw badRequest(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE);
       }
       return handler(options).catch((error) => {

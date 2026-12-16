@@ -16,6 +16,9 @@ import {
   assertCanManageSignificantEvents,
 } from '../../routes/utils/assert_can_manage_significant_events';
 
+/** How long a space's cached answer lasts, in seconds. */
+const SPACE_GATE_CACHE_TTL_SECONDS = 30;
+
 /**
  * Hides a tool while significant events are not accessible. With `requireManagePrivilege`, it is
  * also hidden from users without the Nightshift manage privilege, so they are never asked to
@@ -39,8 +42,10 @@ export const createSignificantEventsAvailability = ({
 }): ToolAvailabilityConfig => ({
   // The privilege check depends on the user, so its result cannot be cached per space.
   cacheMode: requireManagePrivilege || requireSourceChangePrivilege ? 'none' : 'space',
+  // Short, so a `nightshift.multiSpace.enabled` change shows up in a space's tool list quickly.
+  cacheTtl: SPACE_GATE_CACHE_TTL_SECONDS,
   handler: async ({ request, spaceId }): Promise<ToolAvailabilityResult> => {
-    if (!nightshiftSpaceGate.isSupportedSpace(spaceId)) {
+    if (!(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
       return { status: 'unavailable', reason: NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE };
     }
     try {

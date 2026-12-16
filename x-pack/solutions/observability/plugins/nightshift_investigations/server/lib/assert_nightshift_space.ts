@@ -16,8 +16,8 @@ import { getUnsupportedSpaceMessage } from '../routes/error_messages';
 export const nightshiftSpaceGate = createNightshiftSpaceGate();
 
 /** Refuses work in a space Nightshift does not run in. */
-export const assertNightshiftSpace = (spaceId: string): void => {
-  if (!nightshiftSpaceGate.isSupportedSpace(spaceId)) {
+export const assertNightshiftSpace = async (spaceId: string): Promise<void> => {
+  if (!(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
     throw Boom.badRequest(getUnsupportedSpaceMessage());
   }
 };

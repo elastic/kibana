@@ -7,6 +7,7 @@
 
 import { randomUUID } from 'crypto';
 import { tags } from '@kbn/scout-oblt';
+import type { ApiClientFixture } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { RunsResponse } from '../../../../common/run_summary';
 import {
@@ -29,46 +30,69 @@ apiTest.describe(
   () => {
     let cookieHeader: Record<string, string>;
 
-    apiTest.beforeAll(async ({ samlAuth, apiServices, config }) => {
-      if (!config.isCloud) {
-        await setNightshiftEnabled(apiServices, true);
-      }
-      await apiServices.spaces.create({ id: SPACE_ID, name: SPACE_ID });
-      ({ cookieHeader } = await samlAuth.asInteractiveUser('admin'));
-    });
-
-    apiTest.afterAll(async ({ apiServices, config }) => {
-      if (!config.isCloud) {
-        await setNightshiftMultiSpaceEnabled(apiServices, null);
-      }
-      await apiServices.spaces.delete(SPACE_ID);
-    });
-
-    // Runs first: `nightshift.multiSpace.enabled` falls back to false, and Cloud cannot override it.
-    apiTest('is refused while multi-space is off', async ({ apiClient }) => {
-      const tick = await apiClient.post<{ message: string }>(`s/${SPACE_ID}/${TICK_PATH}`, {
+    const postTick = (apiClient: ApiClientFixture) =>
+      apiClient.post<{ message: string }>(`s/${SPACE_ID}/${TICK_PATH}`, {
         headers: { ...COMMON_HEADERS, ...cookieHeader },
         body: {},
         responseType: 'json',
       });
 
-      expect(tick).toHaveStatusCode(400);
+    /**
+     * Ticks until the status shows the server has the override: feature flags are debounced and
+     * evaluated asynchronously before the space gate gets a new value. A refused tick (400) never
+     * writes a run summary, so the retries leave none behind.
+     */
+    const pollTick = async (apiClient: ApiClientFixture, statusCode: number) => {
+      let tick: Awaited<ReturnType<typeof postTick>> | undefined;
+      await expect
+        .poll(async () => {
+          tick = await postTick(apiClient);
+          return tick.statusCode;
+        })
+        .toBe(statusCode);
+      if (!tick) {
+        throw new Error('The tick was never sent');
+      }
+      return tick;
+    };
+
+    apiTest.beforeAll(async ({ samlAuth, apiServices, config }) => {
+      // Overrides only work where coreApp.allowDynamicConfigOverrides is set (Scout's local
+      // configs). Both tests set `nightshift.multiSpace.enabled` instead of relying on whatever
+      // value LaunchDarkly or an earlier run serves.
+      apiTest.skip(
+        config.isCloud === true,
+        'Cannot override nightshift.multiSpace.enabled on Cloud deployments'
+      );
+      if (config.isCloud) {
+        return;
+      }
+      await setNightshiftEnabled(apiServices, true);
+      await setNightshiftMultiSpaceEnabled(apiServices, false);
+      await apiServices.spaces.create({ id: SPACE_ID, name: SPACE_ID });
+      ({ cookieHeader } = await samlAuth.asInteractiveUser('admin'));
+    });
+
+    apiTest.afterAll(async ({ apiServices, config }) => {
+      if (config.isCloud) {
+        return;
+      }
+      await setNightshiftMultiSpaceEnabled(apiServices, null);
+      await apiServices.spaces.delete(SPACE_ID);
+    });
+
+    apiTest('is refused while multi-space is off', async ({ apiClient }) => {
+      const tick = await pollTick(apiClient, 400);
+
       expect(tick.body.message).toContain('only available in the "default" space');
     });
 
     apiTest(
       'without the detection account, is refused with multi-space on and leaves a refused run summary',
-      async ({ apiClient, apiServices, config }) => {
-        // Overrides only work where coreApp.allowDynamicConfigOverrides is set (Scout's local configs).
-        apiTest.skip(config.isCloud === true, 'Cannot turn multi-space on on Cloud deployments');
+      async ({ apiClient, apiServices }) => {
         await setNightshiftMultiSpaceEnabled(apiServices, true);
         const headers = { ...COMMON_HEADERS, ...cookieHeader };
-        const tick = await apiClient.post<{ message: string }>(`s/${SPACE_ID}/${TICK_PATH}`, {
-          headers,
-          body: {},
-          responseType: 'json',
-        });
-        expect(tick).toHaveStatusCode(503);
+        const tick = await pollTick(apiClient, 503);
 
         const deadline = Date.now() + SUMMARY_TIMEOUT_MS;
         let runs: RunsResponse['runs'] = [];
