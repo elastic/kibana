@@ -20,9 +20,7 @@ export interface SearchContext {
 /** The dashboard query, filters and ES|QL variables a copied panel was shown with, in their stored shape. */
 export const getSearchContext = (context: VisualizationContext | undefined): SearchContext => {
   const query = toStoredQuery(context?.query);
-  const filters = toStoredFilters(context?.filters) as
-    | Filter[]
-    | undefined;
+  const filters = toStoredFilters(context?.filters) as Filter[] | undefined;
   return {
     ...(query && { query }),
     ...(filters?.length && { filters }),
