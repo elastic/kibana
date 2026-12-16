@@ -138,6 +138,34 @@ describe('registerGetStepDefinitionsRoute', () => {
     expect(steps[0].definitionHash).not.toBe(steps[1].definitionHash);
   });
 
+  it('hashes a step the same whatever form hints its schema carries', async () => {
+    const stepRegistry = new ServerStepRegistry(logger);
+    const sharedHandler = async () => ({ output: {} });
+    stepRegistry.register({
+      id: 'a.step',
+      handler: sharedHandler,
+      inputSchema: z.object({ source: z.unknown() }),
+    } as any);
+    stepRegistry.register({
+      id: 'b.step',
+      handler: sharedHandler,
+      inputSchema: z.object({
+        source: z.unknown().meta({ workflowForm: { language: 'json-liquid', advanced: false } }),
+      }),
+    } as any);
+
+    const testRouter = httpServiceMock.createRouter();
+    registerGetStepDefinitionsRoute(testRouter, stepRegistry, logger);
+
+    const [, handler] = testRouter.get.mock.calls[0];
+    const response = httpServerMock.createResponseFactory();
+    await handler({} as any, httpServerMock.createKibanaRequest(), response);
+
+    const { body } = response.ok.mock.calls[0][0]!;
+    const { steps } = body as { steps: Array<{ id: string; definitionHash: string }> };
+    expect(steps[0].definitionHash).toBe(steps[1].definitionHash);
+  });
+
   it('computes a real hash for schemas with parts JSON Schema cannot represent', async () => {
     const stepRegistry = new ServerStepRegistry(logger);
     // Transforms and z.date() are unrepresentable in JSON Schema; they must not break hashing.

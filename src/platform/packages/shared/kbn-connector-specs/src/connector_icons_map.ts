@@ -627,7 +627,10 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
-
+  [
+    '.tenable_vm',
+    lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
+  ],
   [
     '.netskope',
     lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
@@ -635,5 +638,22 @@ export const ConnectorIconsMap: Map<
   [
     '.mimecast',
     lazy(() => import(/* webpackChunkName: "connectorIconMimecast" */ './specs/mimecast/icon')),
+  ],
+  [
+    '.supabase',
+    lazy(() => import(/* webpackChunkName: "connectorIconSupabase" */ './specs/supabase/icon')),
+  ],
+  [
+    '.cortex_xdr',
+    lazy(() => import(/* webpackChunkName: "connectorIconCortexXdr" */ './specs/cortex_xdr/icon')),
+  ],
+  [
+    '.cisco_secure_access',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconciscosecureaccess" */ './specs/cisco_secure_access/icon'
+        )
+    ),
   ],
 ]);

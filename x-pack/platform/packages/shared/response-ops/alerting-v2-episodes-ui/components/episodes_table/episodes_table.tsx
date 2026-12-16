@@ -22,6 +22,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { CellActionsProvider } from '@kbn/cell-actions';
+import { useQueryClient } from '@kbn/react-query';
 import type {
   ApplicationStart,
   DocLinksStart,
@@ -65,6 +66,7 @@ import type { AlertEpisodeDetailsServices } from '../details/types';
 import { AlertEpisodeAssigneeCell } from '../assignee_cell';
 import {
   EpisodeDurationCell,
+  EpisodeGroupingCell,
   EpisodeReasonCell,
   EpisodeSuppressedCell,
   EpisodeSourceCell,
@@ -86,6 +88,8 @@ import { useAlertingRuleSourceDataViews } from '../../hooks/use_alerting_rule_so
 import { useEpisodeActions } from '../../hooks/use_episode_actions';
 import { useEpisodesBulkActions } from '../../hooks/use_episodes_bulk_actions';
 import { useAlertHost, type CachedRule } from '../../context/alert_host_context';
+import { useAdditionalEpisodesDataSource } from '../../context/episode_data_source_context';
+import { useSeverityRegistry } from '../../hooks/use_severity_registry';
 import { resolveTableHeight, TABLE_ROW_LINE_HEIGHT_PX } from '../../utils/resolve_table_height';
 import { useFetchAlertingEpisodesQuery } from '../../hooks/use_fetch_alerting_episodes_query';
 import { hasFetchError } from '../../utils/should_swallow_fetch_error';
@@ -110,9 +114,11 @@ import {
   SELECTOR_COLUMNS,
   SELECTOR_OPTIONS,
 } from './episodes_table_columns';
+import { createAlertsTableValueConverters } from './create_alerts_table_value_converters';
 import {
   EPISODES_LIST_COLUMN_ALERT_TAGS,
   EPISODES_LIST_COLUMN_ASSIGNEES,
+  EPISODES_LIST_COLUMN_GROUPING,
   EPISODES_LIST_COLUMN_REASON,
   EPISODES_LIST_COLUMN_SUPPRESSED,
   EPISODES_LIST_COLUMN_RULE_TAGS,
@@ -160,6 +166,11 @@ const COLUMN_CUSTOMIZATIONS: CustomGridColumnsConfiguration = {
   reason: ({ column }) => ({
     ...column,
     displayAsText: EPISODES_LIST_COLUMN_REASON,
+    isSortable: false,
+  }),
+  grouping: ({ column }) => ({
+    ...column,
+    displayAsText: EPISODES_LIST_COLUMN_GROUPING,
     isSortable: false,
   }),
   // Always shown, including when the data view has no time field and the grid would offer Remove.
@@ -312,6 +323,13 @@ export const EpisodesTable = ({
 }: EpisodesTableProps) => {
   const { euiTheme } = useEuiTheme();
   const ariaLabelId = useGeneratedHtmlId({ prefix: 'alertingEpisodesTable' });
+  const queryClient = useQueryClient();
+  const additionalDataSource = useAdditionalEpisodesDataSource();
+  const alertSources = useMemo(
+    () => (additionalDataSource ? [additionalDataSource] : undefined),
+    [additionalDataSource]
+  );
+  const { registryMap: severityRegistryMap } = useSeverityRegistry();
   const host = useAlertHost();
   const getRuleDetailsHref = getRuleDetailsHrefProp ?? host.getRuleDetailsHref ?? noRuleDetailsHref;
   const getEpisodeDetailsHref =
@@ -686,9 +704,16 @@ export const EpisodesTable = ({
           {...props}
           rulesCache={rulesCache}
           isLoadingRules={isLoadingRules}
-          rowHeight={rowHeight}
           getRuleDetailsHref={getRuleDetailsHref}
           onRuleNameClick={onRuleNameClick}
+          sourceDataViewsByRule={sourceDataViewsByRule}
+        />
+      ),
+      grouping: (props) => (
+        <EpisodeGroupingCell
+          {...props}
+          rulesCache={rulesCache}
+          isLoadingRules={isLoadingRules}
           sourceDataViewsByRule={sourceDataViewsByRule}
         />
       ),
@@ -702,12 +727,23 @@ export const EpisodesTable = ({
     [
       rulesCache,
       isLoadingRules,
-      rowHeight,
       getRuleDetailsHref,
       onRuleNameClick,
       services.userProfile,
       sourceDataViewsByRule,
     ]
+  );
+
+  const copyValueConverters = useMemo(
+    () =>
+      createAlertsTableValueConverters({
+        rulesCache,
+        severityRegistryMap,
+        alertSources,
+        queryClient,
+        sourceDataViewsByRule,
+      }),
+    [rulesCache, severityRegistryMap, alertSources, queryClient, sourceDataViewsByRule]
   );
 
   return (
@@ -745,6 +781,7 @@ export const EpisodesTable = ({
           showTimeCol={!!dataView.timeFieldName}
           customGridColumnsConfiguration={CUSTOM_GRID_COLUMNS_CONFIGURATION}
           externalCustomRenderers={externalCustomRenderers}
+          copyValueConverters={copyValueConverters}
           rows={rows}
           totalHits={totalHits}
           loadingState={isLoading ? DataLoadingState.loading : DataLoadingState.loaded}

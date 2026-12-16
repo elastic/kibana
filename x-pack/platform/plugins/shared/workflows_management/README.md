@@ -493,7 +493,7 @@ ACL. Keeping an ownerless workflow public does not assign an owner. Making it
 private assigns the caller as owner. Subsequent checks use profile IDs.
 
 Workflow searches apply ACL filters before pagination and aggregation. Execution
-and Inbox searches exclude inaccessible workflow IDs, including soft-deleted
+searches exclude inaccessible workflow IDs, including soft-deleted
 workflows. This requires a search of inaccessible workflows in the space before
 querying execution data. Writes retain the ACL during YAML updates and imports.
 Execution checks use the current ACL and the execution identity.

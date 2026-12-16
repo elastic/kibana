@@ -6,8 +6,16 @@
  */
 
 import { BasicPrettyPrinter, type ESQLAstExpression } from '@elastic/esql';
-import { OTEL_EVENT_NAME, TELEMETRY_SDK_LANGUAGE, TELEMETRY_SDK_NAME } from '@kbn/apm-types';
+import {
+  DURATION,
+  HTTP_RESPONSE_STATUS_CODE,
+  KIND,
+  OTEL_EVENT_NAME,
+  TELEMETRY_SDK_LANGUAGE,
+  TELEMETRY_SDK_NAME,
+} from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { uniq } from 'lodash';
 import {
   BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
@@ -21,6 +29,9 @@ import {
   OTEL_SCOPE_NAME,
   OTEL_LOGS_INDEX,
   OTEL_SPAN_ID,
+  OTEL_TRACE_ID,
+  OTEL_TRACES_INDEX,
+  SPAN_KIND_CLIENT,
   TELEMETRY_DISTRO_NAME,
   VIEW_CONTROLLER_SCOPE,
   resourceAttributeField,
@@ -38,6 +49,7 @@ import {
   reportRelease,
 } from '../../../common/mobile/crash_fingerprint';
 import { FREEZE_KINDS, MOBILE_FIELDS, nonEmpty } from '../../../common/mobile/fields';
+import { HTTP_CANCELLED_ERROR_TYPES } from '../../../common/mobile/network';
 import { BOUNDED_HANG_BINS, HANG_DURATION_BINS } from '../../../common/mobile/freezes';
 import { MOBILE_MAX_CRASH_DELAY_HOURS, SESSIONS_MAX_SESSION_HOURS } from '../../../common/sessions';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
@@ -47,8 +59,8 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import {
+  CLEANED_PREFIX,
   ESQL_MAX_ROWS,
-  HTTP_REQUEST_CONDITIONS,
   HTTP_REQUEST_EVALS,
   RAW_PREFIX,
   attributeQueryParts,
@@ -57,6 +69,7 @@ import {
   texts,
   type Stat,
   type SummaryQueryOf,
+  type SupplementQueryOf,
 } from './summary_queries';
 
 /** Candidate source fields per mobile attribute, in priority order. */
@@ -102,6 +115,7 @@ const ATTRIBUTE_RANK = `attribute_rank = CASE(is_crash, @timestamp - 100 years, 
 const {
   seenEvals: SEEN_EVALS,
   stats: ATTRIBUTE_STATS,
+  cleanedEvals: CLEANED_EVALS,
   evals: ATTRIBUTE_EVALS,
 } = attributeQueryParts(
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
@@ -114,6 +128,8 @@ const {
  * `MOBILE_MAX_CRASH_DELAY_HOURS` late still sees every other event of its session.
  */
 export const MOBILE_REBUILD_HOURS = SESSIONS_MAX_SESSION_HOURS + MOBILE_MAX_CRASH_DELAY_HOURS;
+
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
 const LATE_CRASH = `COALESCE(${OTEL_EVENT_NAME} IN (${texts(
   CRASH_EVENTS
@@ -137,6 +153,12 @@ export const mobileSessionEvents = sessionEventsOf(MOBILE_SESSION_CONDITION);
 
 /** `mobileSessionEvents` of the logs alone, which hold every crash and freeze. */
 export const mobileSessionLogEvents = sessionEventsOf(MOBILE_SESSION_CONDITION, OTEL_LOGS_INDEX);
+
+/** `mobileSessionEvents` of the traces alone, which hold every HTTP request span. */
+export const mobileSessionTraceEvents = sessionEventsOf(
+  MOBILE_SESSION_CONDITION,
+  OTEL_TRACES_INDEX
+);
 
 // A span can carry `elastic.error.kind` too, but only a log record is a freeze report, as the crash
 // groups and their detail read them.
@@ -183,6 +205,18 @@ const IOS_REPORT_EVALS = [
   fromIosReport(MOBILE_SESSION_ATTRIBUTE_FIELDS.osVersion[0], reportOsVersion()),
 ];
 
+/**
+ * The requests with a known outcome, and the failed ones, as the Network tab classifies them: a
+ * 4xx or 5xx status, or no status with an error span status. The status 0 counts as none, as no
+ * response came back. The browser's summaries count any status of 400 or more, or any error span
+ * status, as failed. A filter counts null as false.
+ */
+const MOBILE_HTTP_STATUS = `TO_LONG(${HTTP_RESPONSE_STATUS_CODE})`;
+const MOBILE_HTTP_REQUEST_CONDITIONS = {
+  http_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} IS NOT NULL AND ${MOBILE_HTTP_STATUS} != 0) OR no_response)`,
+  http_failed_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} >= 400 AND ${MOBILE_HTTP_STATUS} < 600) OR (no_response AND (${MOBILE_HTTP_STATUS} IS NULL OR ${MOBILE_HTTP_STATUS} == 0)))`,
+};
+
 const MOBILE_SESSION_STATS: Stat[] = [
   ['start_time', 'MIN(event_time)'],
   ['end_time', 'MAX(event_time)'],
@@ -208,12 +242,25 @@ const MOBILE_SESSION_STATS: Stat[] = [
   ['tap_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_WIDGET_CLICK)}`],
   // EDOT Android and EDOT iOS export from a disk buffer at least once, so a retried export can
   // store the same span twice.
-  ...Object.entries(HTTP_REQUEST_CONDITIONS).map(([column, condition]): Stat => [
+  ...Object.entries(MOBILE_HTTP_REQUEST_CONDITIONS).map(([column, condition]): Stat => [
     column,
     `COUNT_DISTINCT(${OTEL_SPAN_ID}) WHERE ${condition}`,
   ]),
   ...ATTRIBUTE_STATS,
 ];
+
+/**
+ * Leaves the requests the SDKs mark as cancelled out of the session's HTTP request counts and
+ * durations, as the Network tab drops them. No clause at all while no marker is agreed.
+ */
+export const cancelledRequestEval = (
+  cancelledErrorTypes: readonly string[] = HTTP_CANCELLED_ERROR_TYPES
+): string =>
+  cancelledErrorTypes.length > 0
+    ? `\n| EVAL is_http_request = is_http_request AND NOT COALESCE(${
+        MOBILE_FIELDS.errorType
+      } IN (${texts(cancelledErrorTypes)}), false)`
+    : '';
 
 /**
  * Each id with its lowercase and uppercase: the sessions are keyed by the lowercased id, while the
@@ -247,7 +294,7 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
        error_kind = TO_STRING(${ERROR_KIND}),
        ${HTTP_REQUEST_EVALS},
        ${ATTRIBUTE_RANK},
-       ${SEEN_EVALS.join(',\n       ')}
+       ${SEEN_EVALS.join(',\n       ')}${cancelledRequestEval()}
 | EVAL is_anr = ${IS_LOG_RECORD} AND error_kind == ${escapeStringValue(FREEZE_KINDS.anr)},
        is_hang = ${IS_LOG_RECORD} AND error_kind == ${escapeStringValue(FREEZE_KINDS.hang)}
 | EVAL is_perceived_anr = is_anr AND COALESCE(TO_BOOLEAN(${ERROR_USER_PERCEIVED}), true),
@@ -257,8 +304,48 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
 | EVAL event_time = CASE(is_crash, ${CRASH_TIME}, @timestamp)
 | STATS ${renderStats(MOBILE_SESSION_STATS, '        ')}
   BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD})
+| EVAL ${CLEANED_EVALS.join(',\n       ')}
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
-| DROP ${RAW_PREFIX}*
+| DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+});
+
+/**
+ * One row per session of `keys`, the sessions of `sessionIds` the summary query returned, with the
+ * summed duration and count of its timed HTTP requests, each request once: a retried export can
+ * store a span twice, so the durations are taken per trace and span id first. Requests without a
+ * span id are left out, as the request counts leave them out. The sessions and services are a
+ * Query DSL filter, so the statement does not grow with the batch. Its events are a subset of the
+ * summary query's, which returns every service and session of the batch unless one session filled
+ * it, so each row joins a summary row by `service` and `session`.
+ */
+export const mobileSessionRequestDurationQuery: SupplementQueryOf = (
+  { changedTo, rebuildFrom },
+  sessionIds,
+  keys,
+  maxRows = ESQL_MAX_ROWS
+) => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${mobileSessionTraceEvents('rebuild_from', 'changed_to')}
+  AND ${KIND} == ${escapeStringValue(SPAN_KIND_CLIENT)}
+  AND TO_DOUBLE(${DURATION}) >= 0 AND ${OTEL_SPAN_ID} IS NOT NULL
+| EVAL ${HTTP_REQUEST_EVALS}${cancelledRequestEval()}
+| WHERE is_http_request
+| STATS http_duration_ms = MAX(TO_DOUBLE(${DURATION}) / ${NANOSECONDS_PER_MILLISECOND})
+  BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD}),
+     trace = ${OTEL_TRACE_ID}, span = ${OTEL_SPAN_ID}
+| STATS http_request_duration_sum_ms = SUM(http_duration_ms),
+        http_request_duration_count = COUNT(*)
+  BY service, session
+| LIMIT ${maxRows}`,
+  params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+  filter: {
+    bool: {
+      filter: [
+        { terms: { [SOURCE_SESSION_ID_FIELD]: sessionIdVariants(sessionIds) } },
+        { terms: { [SOURCE_SERVICE_NAME_FIELD]: uniq(keys.map(({ service }) => service)) } },
+      ],
+    },
+  },
 });
