@@ -151381,6 +151381,7 @@ paths:
       summary: Get the upgrade readiness status
       tags:
         - upgrade
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
