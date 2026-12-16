@@ -41,7 +41,7 @@ const optionsListResponseWasFailure = (
 
 const fetchDslSuggestions = (
   request: OptionsListDSLFetchBody,
-  { signal, executionContext }: { signal: AbortSignal, executionContext?: KibanaExecutionContext, }
+  { signal, executionContext }: { signal: AbortSignal; executionContext?: KibanaExecutionContext }
 ): Promise<OptionsListResponse> =>
   coreServices.http.fetch<OptionsListResponse>('/internal/controls/optionsList/fetch', {
     version: '1',
