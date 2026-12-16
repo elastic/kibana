@@ -9,8 +9,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { RenovateRule } from './dependency_review.mts';
-import { diffManifests, resolveOwnership } from './dependency_review.mts';
+import { diffManifests } from './dependency_review.mts';
 
 describe('dependency changes', () => {
   it('keeps global and parent-specific pins separate from a direct dependency', () => {
@@ -90,85 +89,5 @@ describe('dependency changes', () => {
       ]
     );
     assert.equal(packages[2].entries[0].key, 'parent@^1>@scope/pkg@^1');
-  });
-});
-
-describe('Renovate ownership', () => {
-  const defaultDisabled: RenovateRule = { matchDepPatterns: ['.*'], enabled: false };
-  const dashboards: RenovateRule = {
-    matchDepNames: ['example'],
-    matchBaseBranches: ['main'],
-    reviewers: ['team:kibana-dashboards'],
-    enabled: true,
-  };
-  const operations: RenovateRule = { ...dashboards, reviewers: ['team:kibana-operations'] };
-  const entries = diffManifests(
-    { dependencies: { example: '1.2.3' } },
-    { dependencies: { example: '1.2.4' } }
-  ).packages[0].entries;
-  const context = { name: 'example', baseBranch: 'main', entries };
-
-  it('requires an enabled rule applicable to the branch, manager and update type', () => {
-    const rule = { ...dashboards, matchManagers: ['npm'], matchUpdateTypes: ['patch'] };
-    assert.deepEqual(resolveOwnership([defaultDisabled, rule], context).owners, [
-      'team:kibana-dashboards',
-    ]);
-    assert.equal(
-      resolveOwnership([defaultDisabled, rule], { ...context, baseBranch: '8.19' }).status,
-      'disabled'
-    );
-    assert.equal(
-      resolveOwnership([defaultDisabled, { ...rule, enabled: false }], context).status,
-      'disabled'
-    );
-    assert.equal(
-      resolveOwnership([defaultDisabled, { ...rule, matchManagers: ['github-actions'] }], context)
-        .status,
-      'disabled'
-    );
-    assert.equal(
-      resolveOwnership([defaultDisabled, { ...rule, matchUpdateTypes: ['major'] }], context).status,
-      'disabled'
-    );
-  });
-
-  it('keeps conflicting reviewer sets as candidates, not two confirmed owners', () => {
-    const result = resolveOwnership([defaultDisabled, dashboards, operations], context);
-    assert.equal(result.status, 'uncertain');
-    assert.deepEqual(result.owners, []);
-    assert.deepEqual(result.candidates, ['team:kibana-dashboards', 'team:kibana-operations']);
-  });
-
-  it('does not widen the assignment when different pins match different rules', () => {
-    const mixed = diffManifests(
-      { dependencies: { example: '1.2.3' }, resolutions: { '**/example': '1.2.3' } },
-      { dependencies: { example: '1.2.4' }, resolutions: { '**/example': '2.0.0' } }
-    ).packages[0].entries;
-    const result = resolveOwnership(
-      [
-        defaultDisabled,
-        { ...dashboards, matchUpdateTypes: ['patch'] },
-        { ...operations, matchUpdateTypes: ['major'] },
-      ],
-      { ...context, entries: mixed }
-    );
-    assert.equal(result.status, 'uncertain');
-    assert.deepEqual(result.owners, []);
-  });
-
-  it('marks future match criteria as uncertain without claiming an owner', () => {
-    const newMatcher = { ...dashboards, matchFileNames: ['elsewhere/package.json'] };
-    const result = resolveOwnership([defaultDisabled, newMatcher], context);
-    assert.equal(result.status, 'uncertain');
-    assert.deepEqual(result.owners, []);
-  });
-
-  it('ignores replacement-only rules in offline version-bump lookups', () => {
-    const replacement = { matchUpdateTypes: ['replacement'], enabled: false };
-    const result = resolveOwnership([defaultDisabled, dashboards, replacement], {
-      ...context,
-      entries: [],
-    });
-    assert.equal(result.status, 'assigned');
   });
 });

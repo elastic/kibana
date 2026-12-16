@@ -30,7 +30,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { diffManifests, localPinsFor, resolveOwnership } from './dependency_review.mts';
+import { diffManifests, localPinsFor } from './dependency_review.mts';
 
 const args = process.argv.slice(2);
 const getFlags = (name) =>
@@ -522,12 +522,30 @@ const knownTeams = new Set(
 
 const basedOn = localPackageJson.branch;
 const baseBranch = prData?.pr.base.ref ?? basedOn;
-const ownership = packages.map(({ name, entries }) => ({
-  package: name,
-  ...(config === undefined
-    ? { status: 'unverified', owners: [], candidates: [], rules: [] }
-    : resolveOwnership(renovateRules, { name, baseBranch, entries })),
-}));
+const namesPackage = (rule, name) =>
+  (rule.matchDepNames ?? []).includes(name) ||
+  (rule.matchPackageNames ?? []).includes(name) ||
+  (rule.matchDepPatterns ?? []).some((pattern) => new RegExp(pattern).test(name));
+
+// Every reviewer rule that names the package; whether Renovate would open the update is not checked.
+const reviewerRulesFor = (name) =>
+  renovateRules.filter(
+    (rule) =>
+      rule.reviewers?.length &&
+      (!rule.matchManagers || rule.matchManagers.includes('npm')) &&
+      namesPackage(rule, name)
+  );
+
+const ownership = packages.map(({ name }) => {
+  if (config === undefined) return { package: name, status: 'unverified', owners: [], rules: [] };
+  const rules = reviewerRulesFor(name);
+  return {
+    package: name,
+    status: rules.length ? 'assigned' : 'unassigned',
+    owners: [...new Set(rules.flatMap(({ reviewers }) => reviewers))].sort(),
+    rules,
+  };
+});
 const ownerNames = [...new Set(ownership.flatMap((entry) => entry.owners))];
 
 const ownerTeamsOf = (name) =>
@@ -586,15 +604,15 @@ const describeTeam = () => {
     })
     .filter(({ files, testFiles }) => files + testFiles > 0);
 
-  const uncertain = ownership.filter(
-    ({ status, candidates }) =>
-      status === 'unverified' || (status === 'uncertain' && isTeam(candidates))
-  );
+  const ownershipUnverified = ownership.some(({ status }) => status === 'unverified');
   const decide = () => {
     if (ownedPackages.length) {
-      return ['owner', `Applicable reviewer rules name ${team} for ${ownedPackages.join(', ')}.`];
+      return [
+        'owner',
+        `A renovate.json reviewer rule names ${team} for ${ownedPackages.join(', ')}.`,
+      ];
     }
-    if (uncertain.length || snapshot?.status === 'unverified') {
+    if (ownershipUnverified || snapshot?.status === 'unverified') {
       return [
         'unverified',
         'The available PR and Renovate evidence does not establish this team’s role.',
@@ -632,7 +650,7 @@ const describeTeam = () => {
   const ruleLabels = [
     ...new Set(
       ownership.flatMap(({ rules }) =>
-        rules.flatMap(({ rule }) => [...(rule.labels ?? []), ...(rule.addLabels ?? [])])
+        rules.flatMap((rule) => [...(rule.labels ?? []), ...(rule.addLabels ?? [])])
       )
     ),
   ];
