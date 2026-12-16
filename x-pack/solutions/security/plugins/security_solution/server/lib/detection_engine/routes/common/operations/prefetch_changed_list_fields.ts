@@ -83,13 +83,15 @@ const buildChangedOnlyQuery = (
 export const prefetchChangedListFieldIdsByQuery = async (
   esClient: ElasticsearchClient,
   index: string | string[],
-  query: estypes.QueryDslQueryContainer,
+  {
+    query,
+    runtimeMappings,
+  }: { query: estypes.QueryDslQueryContainer; runtimeMappings?: estypes.MappingRuntimeFields },
   field: string,
   rawToAdd: string[],
   rawToRemove: string[],
   validToAdd: string[],
-  validToRemove: string[],
-  runtimeMappings?: estypes.MappingRuntimeFields
+  validToRemove: string[]
 ): Promise<{
   changedIds: string[];
   actualAdded: string[];

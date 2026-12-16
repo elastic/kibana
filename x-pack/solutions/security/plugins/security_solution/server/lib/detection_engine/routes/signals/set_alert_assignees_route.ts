@@ -186,9 +186,8 @@ export const setAlertAssigneesRoute = (
                 : await prefetchChangedListFieldIdsByQuery(
                     esClient,
                     index,
-                    selector.query,
-                    ...prefetchArgs,
-                    selector.runtimeMappings
+                    selector,
+                    ...prefetchArgs
                   );
             changedAlertIds = prefetched.changedIds;
             assigneesActuallyAdded = prefetched.actualAdded;

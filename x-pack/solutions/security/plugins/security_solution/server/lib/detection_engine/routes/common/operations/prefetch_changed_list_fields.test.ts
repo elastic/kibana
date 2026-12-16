@@ -199,7 +199,7 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     prefetchChangedListFieldIdsByQuery(
       esClient,
       'my-index',
-      query,
+      { query },
       FIELD,
       ['user'],
       [],
@@ -222,13 +222,12 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     await prefetchChangedListFieldIdsByQuery(
       esClient,
       'my-index',
-      query,
+      { query, runtimeMappings },
       FIELD,
       ['user'],
       [],
       ['user'],
-      [],
-      runtimeMappings
+      []
     );
 
     expect(esClient.search).toHaveBeenCalledWith(
@@ -269,7 +268,7 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     await prefetchChangedListFieldIdsByQuery(
       esClient,
       'my-index',
-      query,
+      { query },
       FIELD,
       [],
       ['user-1', 'user-2'],
@@ -298,7 +297,7 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     await prefetchChangedListFieldIdsByQuery(
       esClient,
       'my-index',
-      query,
+      { query },
       FIELD,
       ['user', 'user'],
       ['gone', 'gone'],
@@ -328,7 +327,7 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     const result = await prefetchChangedListFieldIdsByQuery(
       esClient,
       'my-index',
-      query,
+      { query },
       FIELD,
       [],
       [],
