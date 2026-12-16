@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import http from 'node:http';
 import type { MockLlmServer, MockLlmServerOptions } from './server';
 import { createMockLlmServer } from './server';
 import type { ChatCompletionRequest } from './types';
@@ -279,6 +280,43 @@ describe('createMockLlmServer', () => {
     });
 
     expect(response.status).toBe(413);
+  });
+
+  it('keeps the connection usable after answering a 413', async () => {
+    const mock = await start({ maxBodyBytes: 1024 });
+    const { port } = new URL(mock.url);
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+
+    const send = (contentLength: number) =>
+      new Promise<number | string>((resolve) => {
+        const body = JSON.stringify({
+          messages: [{ role: 'user', content: 'x'.repeat(contentLength) }],
+        });
+        const req = http.request(
+          {
+            agent,
+            host: '127.0.0.1',
+            port,
+            method: 'POST',
+            path: '/v1/chat/completions',
+            headers: {
+              'content-type': 'application/json',
+              'content-length': Buffer.byteLength(body),
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode ?? 0));
+          }
+        );
+        req.on('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? error.message));
+        req.end(body);
+      });
+
+    const statuses = [await send(1024 * 1024), await send(20 * 1024 * 1024)];
+    agent.destroy();
+
+    expect(statuses).toEqual([413, 413]);
   });
 
   it('keeps recent requests within the size budget, always keeping the newest', async () => {

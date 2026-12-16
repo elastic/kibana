@@ -126,12 +126,16 @@ const readBody = async (
 ): Promise<{ body: string; bytes: number }> => {
   const chunks: Buffer[] = [];
   let bytes = 0;
+  // Reads on past the limit without buffering: leaving the loop early destroys the request, and the
+  // client would get a connection reset instead of the 413.
   for await (const chunk of req) {
     bytes += chunk.length;
-    if (bytes > maxBytes) {
-      throw new RequestTooLargeError(`Request body is larger than ${maxBytes} bytes`);
+    if (bytes <= maxBytes) {
+      chunks.push(chunk);
     }
-    chunks.push(chunk);
+  }
+  if (bytes > maxBytes) {
+    throw new RequestTooLargeError(`Request body is larger than ${maxBytes} bytes`);
   }
   return { body: Buffer.concat(chunks).toString('utf8'), bytes };
 };

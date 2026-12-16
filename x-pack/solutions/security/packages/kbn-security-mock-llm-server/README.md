@@ -108,8 +108,29 @@ POST kbn:/api/actions/connector
 }
 ```
 
-Then select the connector where the feature picks its model. For AlertZero, assign it to the
-efficient, balanced and frontier tiers in GenAI Settings > Model Settings.
+Then select the connector where the feature picks its model. For AlertZero, assign it in GenAI
+Settings > Model Settings to the efficient, balanced, frontier and template models tiers, and to
+Agent Builder's **Fast models** (`agent_builder_fast`). Agent Builder sends conversation titles
+and skill selection to Fast models, not to the model a workflow step binds, and when nothing is
+assigned there it uses a recommended EIS model, so a run would still call a real model.
+
+Settings are per space. Through the API:
+
+```sh
+curl -X PUT "$KIBANA_URL/s/<space>/internal/search_inference_endpoints/settings" \
+  -H 'elastic-api-version: 1' -H 'kbn-xsrf: true' -H 'x-elastic-internal-origin: kibana' \
+  -H 'content-type: application/json' -d '{
+    "features": [
+      { "feature_id": "alertzero_efficient",       "endpoints": [{ "id": "<connector id>" }] },
+      { "feature_id": "alertzero_balanced",        "endpoints": [{ "id": "<connector id>" }] },
+      { "feature_id": "alertzero_frontier",        "endpoints": [{ "id": "<connector id>" }] },
+      { "feature_id": "alertzero_template_models", "endpoints": [{ "id": "<connector id>" }] },
+      { "feature_id": "agent_builder_fast",        "endpoints": [{ "id": "<connector id>" }] }
+    ]
+  }'
+```
+
+The request replaces every feature's assignment, so keep the features you did not change.
 
 ## How it answers
 
