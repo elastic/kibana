@@ -65,8 +65,6 @@ export interface PanelMessageProps {
   readonly secondaryActions?: readonly PanelMessageAction[];
   /** Adds a "View details" link to the end of the body, used to reveal the raw Elasticsearch error. */
   readonly onViewDetails?: () => void;
-  /** Outlines the collapsed message in its severity color. Set it when the panel draws no border of its own, such as a pinned control. */
-  readonly outlined?: boolean;
   readonly 'data-test-subj'?: string;
 }
 
@@ -114,6 +112,9 @@ const NARROW_SEVERITY_STYLES: Readonly<
   info: { icon: 'info', color: 'primary' },
 };
 
+/** CSS variable on the message element that holds its severity color. */
+const SEVERITY_COLOR_VARIABLE = '--panelMessageSeverityColor';
+
 const VIEW_DETAILS_LABEL = i18n.translate('presentationPanelMessage.viewDetailsLinkLabel', {
   defaultMessage: 'View details',
 });
@@ -131,28 +132,25 @@ const styles = {
       overflow: 'auto',
       paddingInline: euiTheme.size.base,
     }),
-  // Label at the start and the icon at the end.
-  // Outlines the message in its severity color.
-  narrowWrapper:
-    (severity: PanelMessageSeverity, outlined: boolean) =>
+  // Exposes the severity color, so a parent can style the message without mapping severities itself.
+  severityColor:
+    (severity: PanelMessageSeverity) =>
     ({ euiTheme }: UseEuiTheme) =>
       css({
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: euiTheme.size.xs,
-        width: '100%',
-        height: '100%',
-        overflow: 'hidden',
-        paddingInline: euiTheme.size.m,
-        ...(outlined && {
-          outline: `${euiTheme.border.width.thin} solid ${euiTheme.colors[NARROW_SEVERITY_STYLES[severity].color]}`,
-          // Inset by two widths, so a border drawn over the edge by a parent, such as a form control, does not cover it.
-          outlineOffset: `calc(${euiTheme.border.width.thin} * -1)`,
-          borderRadius: euiTheme.border.radius.control,
-          zIndex: euiTheme.levels.toast,
-        }),
+        [SEVERITY_COLOR_VARIABLE]: euiTheme.colors[NARROW_SEVERITY_STYLES[severity].color],
       }),
+  // Label at the start and the icon at the end.
+  narrowWrapper: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: euiTheme.size.xs,
+      width: '100%',
+      height: '100%',
+      overflow: 'hidden',
+      paddingInline: euiTheme.size.m,
+    }),
   // Lets the title shrink with the panel and end in an ellipsis, while the icon keeps its size.
   narrowTitle: css({
     minWidth: 0,
@@ -176,7 +174,6 @@ export const PanelMessage = ({
   primaryAction,
   secondaryActions = [],
   onViewDetails,
-  outlined = false,
   'data-test-subj': dataTestSubj = 'panelMessage',
 }: PanelMessageProps): JSX.Element => {
   const { euiTheme } = useEuiTheme();
@@ -227,7 +224,7 @@ export const PanelMessage = ({
     return (
       <div
         ref={setWrapper}
-        css={styles.narrowWrapper(severity, outlined)}
+        css={[styles.narrowWrapper, styles.severityColor(severity)]}
         data-test-subj={dataTestSubj}
         data-severity={severity}
       >
@@ -256,7 +253,7 @@ export const PanelMessage = ({
   return (
     <div
       ref={setWrapper}
-      css={styles.wrapper}
+      css={[styles.wrapper, styles.severityColor(severity)]}
       data-test-subj={dataTestSubj}
       data-severity={severity}
     >

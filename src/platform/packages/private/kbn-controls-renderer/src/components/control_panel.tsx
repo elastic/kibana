@@ -272,13 +272,13 @@ const controlPanelStyles = {
   tooltipStyles: {
     height: '100%',
   },
-  prependWrapperStyles: {
+  prependWrapperStyles: css({
     display: 'inline-block',
     width: '100%',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-  },
+  }),
   formControl: ({ euiTheme }: UseEuiTheme) =>
     css({
       '.controlFrame__dragHandle': {
@@ -294,6 +294,15 @@ const controlPanelStyles = {
           // non-editable
           paddingInlineStart: `${euiTheme.size.s} !important`,
         },
+      },
+
+      // Outlines a panel message in its severity color, which the message publishes as a CSS variable
+      '.euiFormControlLayout__childrenWrapper [data-severity]': {
+        position: 'relative',
+        zIndex: 1,
+        outline: `${euiTheme.border.width.thin} solid var(--panelMessageSeverityColor)`,
+        outlineOffset: `calc(${euiTheme.border.width.thin} * -1)`,
+        borderRadius: euiTheme.border.radius.control,
       },
       '&.controlFrame__formControlLayout--edit': {
         // editable
