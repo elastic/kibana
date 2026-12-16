@@ -11,9 +11,12 @@ import type { JsonSchema } from '@kbn/workflows';
 import {
   MAX_SUMMARY_BULLETS_CHARS,
   MAX_SUMMARY_PROPOSAL_BULLETS,
+  type PackageReportBehavior,
+  type PackageReportInput,
 } from '../../../../../common/step_types/package_report';
 import { buildProposalSubjectKey, PROPOSAL_SUBJECT_UUID_NAMESPACE } from '../../../proposals/dedup';
 import {
+  buildMatchReviewComment,
   buildProposalComment,
   buildProposalTitle,
   buildRecommendationComment,
@@ -33,6 +36,7 @@ import type {
   DecidePackageReportResult,
   Subject,
   SubjectKind,
+  UnconfirmedMatch,
   UnresolvedMintPayload,
 } from './types';
 
@@ -370,6 +374,99 @@ const buildRecommendationProposal = ({
   category: 'respond',
   confidence: 'medium',
 });
+
+/** Its own title, so the queue does not show two items named alike. */
+export const MATCH_REVIEW_TITLE = 'Review Behavior Hunt matches';
+
+/** One per Investigation, apart from the Analyst recommendation, so a rerun settles onto it. */
+const buildMatchReviewSubjectKey = (conversationId: string): string =>
+  uuidv5(`${conversationId}|match_review`, PROPOSAL_SUBJECT_UUID_NAMESPACE);
+
+/** The recommendation that lists the matches nothing ties to the report. It proposes no action. */
+export const buildMatchReviewProposal = ({
+  conversationId,
+  matches,
+}: {
+  conversationId: string;
+  matches: UnconfirmedMatch[];
+}): UnresolvedMintPayload => ({
+  subjectKey: buildMatchReviewSubjectKey(conversationId),
+  conversationId,
+  title: MATCH_REVIEW_TITLE,
+  comment: buildMatchReviewComment(matches),
+  category: 'respond',
+  confidence: 'low',
+});
+
+/**
+ * One match per behavior whose rows nothing ties to the report, on a technique no confirmed
+ * finding corroborated. Read from the coordinator's behaviors, so a "Needs review" finding that
+ * did not attach or parse still leaves its match here, without hosts.
+ */
+export const collectUnconfirmedMatches = ({
+  behaviors = [],
+  corroboratedTechniques = [],
+  findingHosts,
+}: {
+  behaviors?: PackageReportBehavior[];
+  corroboratedTechniques?: string[];
+  /** Hosts each "Needs review" finding names, by technique. */
+  findingHosts: Record<string, string[]>;
+}): UnconfirmedMatch[] =>
+  behaviors.flatMap(({ technique_id: techniqueId, technique_name: techniqueName, execution }) =>
+    execution?.inconclusive_reason === 'unlinked_to_report' &&
+    !corroboratedTechniques.includes(techniqueId)
+      ? [
+          {
+            techniqueId,
+            ...(techniqueName ? { techniqueName } : {}),
+            rowCount: execution.row_count,
+            rowLimitReached: execution.row_limit_reached === true,
+            ...(findingHosts[techniqueId] ? { hosts: findingHosts[techniqueId] } : {}),
+          },
+        ]
+      : []
+  );
+
+/**
+ * What packaging does with a run's matches:
+ * - `as_today`: nothing new; the run packages exactly as it would with no match.
+ * - `review_beside_hit`: today's confirmed packaging, plus the review recommendation.
+ * - `review_without_hit`: no dismissal; the review recommendation is the run's only Proposal.
+ */
+export type MatchHandling = 'as_today' | 'review_beside_hit' | 'review_without_hit';
+
+export interface MatchRunFacts {
+  huntStatus: PackageReportInput['huntStatus'];
+  /** The step's `hasConfirmedHit` input, not whether a confirmed finding was read. */
+  hasConfirmedHit: boolean;
+  /** Fewer confirmed findings were read than the run prepared. */
+  confirmedFindingsMissing: boolean;
+  matchCount: number;
+}
+
+/** Checked in order; the first row whose `when` holds decides, and a run no row names packages as today. */
+const MATCH_HANDLING_ROWS: ReadonlyArray<{
+  when: (facts: MatchRunFacts) => boolean;
+  handling: MatchHandling;
+}> = [
+  { when: ({ confirmedFindingsMissing }) => confirmedFindingsMissing, handling: 'as_today' },
+  { when: ({ huntStatus }) => huntStatus === 'partial', handling: 'as_today' },
+  {
+    when: ({ huntStatus, hasConfirmedHit, matchCount }) =>
+      huntStatus === 'retired_incomplete' && hasConfirmedHit && matchCount > 0,
+    handling: 'review_beside_hit',
+  },
+  {
+    when: ({ huntStatus, hasConfirmedHit, matchCount }) =>
+      huntStatus === 'retired_incomplete' && !hasConfirmedHit && matchCount > 0,
+    handling: 'review_without_hit',
+  },
+];
+
+/** Whether a run's matches open a review recommendation, and beside what. */
+export const decideMatchHandling = (facts: MatchRunFacts): MatchHandling =>
+  MATCH_HANDLING_ROWS.find(({ when }) => when(facts))?.handling ?? 'as_today';
 
 /**
  * Per-host Defend action selection (one primary response per process, conditional isolate),

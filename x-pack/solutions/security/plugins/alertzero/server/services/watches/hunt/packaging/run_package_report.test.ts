@@ -16,6 +16,22 @@ import {
   type ProposalSlot,
   type WantedProposal,
 } from '../../../proposals/dedup';
+import type {
+  PackageReportBehavior,
+  PackageReportCoverageGap,
+  PackageReportInput,
+} from '../../../../../common/step_types/package_report';
+import type { HuntCoordinatorCoreResult } from '../hunt_coordinator';
+import {
+  MATCH_HOST,
+  MATCH_RUN_SHAPES,
+  MATCH_TECHNIQUE_ID,
+  matchBehavior,
+} from '../common/match_run_shapes.fixture';
+import { buildSseData, buildUnconfirmedSseData, type SseEntry } from '../common/sse_mapper';
+import { buildCleanInvestigationSummary } from './build_investigation_summary';
+import { dedupeCoverageGaps } from './dedupe_coverage_gaps';
+import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { PackageReportIdentityError, runPackageReport } from './run_package_report';
 import type { RunPackageReportDeps } from './run_package_report';
 import type { CoverageSubject } from './types';
@@ -627,7 +643,34 @@ describe('runPackageReport', () => {
         );
       });
 
-      it('writes the dismissed packaging line into the investigation summary of every coverage item', async () => {
+      it('writes the coverage items of a run with no hit, with a packaging line that says a recommendation was proposed', async () => {
+        const coordinator = {
+          coverageGaps: unlinked,
+          behaviors: [
+            {
+              technique_id: 'T1543.002',
+              confidence: 0.8,
+              validated_esql: 'FROM logs-endpoint.events.process-* | LIMIT 25',
+              execution: {
+                executed: true,
+                row_count: 2,
+                hit: false,
+                inconclusive_reason: 'unlinked_to_report',
+              },
+            },
+            {
+              technique_id: 'T1098.004',
+              confidence: 0.8,
+              validated_esql: 'FROM logs-endpoint.events.file-* | LIMIT 25',
+              execution: {
+                executed: true,
+                row_count: 1,
+                hit: false,
+                inconclusive_reason: 'unlinked_to_report',
+              },
+            },
+          ],
+        };
         await runPackageReport({
           spaceId: 'default',
           reportId,
@@ -637,48 +680,45 @@ describe('runPackageReport', () => {
           hasConfirmedHit: false,
           attachments: [],
           expectedSseCount: 0,
-          coordinator: {
-            coverageGaps: unlinked,
-            behaviors: [
-              {
-                technique_id: 'T1543.002',
-                confidence: 0.8,
-                validated_esql: 'FROM logs-endpoint.events.process-* | LIMIT 25',
-                execution: {
-                  executed: true,
-                  row_count: 2,
-                  hit: false,
-                  inconclusive_reason: 'unlinked_to_report',
-                },
-              },
-              {
-                technique_id: 'T1098.004',
-                confidence: 0.8,
-                validated_esql: 'FROM logs-endpoint.events.file-* | LIMIT 25',
-                execution: {
-                  executed: true,
-                  row_count: 1,
-                  hit: false,
-                  inconclusive_reason: 'unlinked_to_report',
-                },
-              },
-            ],
-          },
+          coordinator,
           deps: deps({ writeCoverageKis }),
         });
 
+        // What the no-findings branch writes for the same coordinator result.
+        const unsearched = dedupeCoverageGaps(unlinked);
+        const noFindingsSubjects = deriveCleanCoverageSubjects({
+          spaceId: 'default',
+          reportId,
+          inputs: coordinator,
+          investigationSummary: buildCleanInvestigationSummary({
+            inputs: coordinator,
+            retired: true,
+            unsearched,
+          }),
+          investigationConversationId: conversationId,
+          unsearched,
+        });
         const [subjects] = writeCoverageKis.mock.calls[0];
-        expect(
-          subjects.map(({ technique, investigationSummary }) => ({
-            technique,
-            investigationSummary,
-          }))
-        ).toEqual(
-          [undefined, 'T1543.002', 'T1098.004'].map((technique) => ({
-            technique,
-            investigationSummary: expect.stringContaining('Packaging: dismissed, no proposals'),
+        expect(subjects.map(({ technique }) => technique)).toEqual([
+          undefined,
+          'T1543.002',
+          'T1098.004',
+        ]);
+        expect(subjects).toEqual(
+          noFindingsSubjects.map((subject) => ({
+            ...subject,
+            investigationSummary: subject.investigationSummary?.replace(
+              'Packaging: dismissed, no proposals',
+              'Packaging: proposed an Analyst recommendation to review the matches'
+            ),
           }))
         );
+        for (const { investigationSummary } of subjects) {
+          expect(investigationSummary).toContain(
+            'Packaging: proposed an Analyst recommendation to review the matches'
+          );
+          expect(investigationSummary).not.toContain('dismissed');
+        }
       });
 
       it('names both when an open Proposal holds the dismissal of such a run', async () => {
@@ -1597,6 +1637,553 @@ describe('runPackageReport', () => {
       expect(result.mintSuppression).toBe('none');
       expect(countExistingProposals).not.toHaveBeenCalled();
       expect(resolveProposalSlot).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Behavior Hunt matches that nothing ties to the report', () => {
+    type Behavior = NonNullable<HuntCoordinatorCoreResult['tier2']>['behaviors'][number];
+
+    const REVIEW_TITLE = 'Review Behavior Hunt matches';
+    const MATCH_LABEL = `Create or Modify System Process: Systemd Service (${MATCH_TECHNIQUE_ID})`;
+
+    const shape = (name: string): HuntCoordinatorCoreResult => {
+      const found = MATCH_RUN_SHAPES.find((candidate) => candidate.name === name);
+      if (!found) {
+        throw new Error(`No run shape named ${name}`);
+      }
+      return found.result;
+    };
+    const MATCHES_ONLY = shape('matches only');
+    const CONFIRMED_PLUS_MATCH = shape('a confirmed technique plus a match on another');
+    const CORROBORATED_MATCH = shape(
+      'a technique confirmed by an attributed IOC Hunt hit whose behavior has only unlinked rows'
+    );
+
+    const withBehaviors = (
+      result: HuntCoordinatorCoreResult,
+      behaviors: Behavior[]
+    ): HuntCoordinatorCoreResult =>
+      result.tier2 ? { ...result, tier2: { ...result.tier2, behaviors } } : result;
+
+    const asAttachment = ({ attachment_id: id, data }: SseEntry): VersionedAttachment => ({
+      id,
+      type: 'security.significant_security_event',
+      current_version: 1,
+      versions: [{ version: 1, created_at: '2026-07-30T15:00:00.000Z', content_hash: id, data }],
+    });
+
+    /** What the run attached: its confirmed findings, and a "Needs review" finding per match. */
+    const findingsOf = (result: HuntCoordinatorCoreResult) => ({
+      confirmed: result.has_confirmed_hit
+        ? buildSseData(result, reportId, { spaceId: 'default' }).map(asAttachment)
+        : [],
+      unconfirmed: buildUnconfirmedSseData(result, reportId, { spaceId: 'default' }).map(
+        asAttachment
+      ),
+    });
+
+    /** Every behavior that executed, as the hunt child hands it to packaging. */
+    const behaviorsOf = (result: HuntCoordinatorCoreResult): PackageReportBehavior[] =>
+      (result.tier2?.behaviors ?? []).flatMap(
+        ({
+          technique_id: techniqueId,
+          technique_name: techniqueName,
+          title,
+          evidence_quote: evidenceQuote,
+          confidence,
+          severity,
+          validated_esql: validatedEsql,
+          execution,
+        }) =>
+          execution?.executed
+            ? [
+                {
+                  technique_id: techniqueId,
+                  technique_name: techniqueName,
+                  title,
+                  evidence_quote: evidenceQuote,
+                  confidence,
+                  severity,
+                  validated_esql: validatedEsql,
+                  execution,
+                },
+              ]
+            : []
+      );
+
+    const gapsOf = (result: HuntCoordinatorCoreResult): PackageReportCoverageGap[] =>
+      (result.tier2?.incomplete ?? []).map(({ reason, detail, technique_id: techniqueId }) => ({
+        reason,
+        detail,
+        ...(techniqueId ? { technique_id: techniqueId } : {}),
+      }));
+
+    /** The same behaviors, with each match's rows read as rows the hunt could not classify. */
+    const withoutMatches = (behaviors: PackageReportBehavior[]): PackageReportBehavior[] =>
+      behaviors.map((behavior) =>
+        behavior.execution?.inconclusive_reason === 'unlinked_to_report'
+          ? {
+              ...behavior,
+              execution: { ...behavior.execution, inconclusive_reason: 'rows_unclassifiable' },
+            }
+          : behavior
+      );
+
+    const packageRun = ({
+      result,
+      huntStatus = 'retired_incomplete',
+      attachments,
+      behaviors = behaviorsOf(result),
+      overrides = {},
+    }: {
+      result: HuntCoordinatorCoreResult;
+      huntStatus?: PackageReportInput['huntStatus'];
+      attachments?: VersionedAttachment[];
+      behaviors?: PackageReportBehavior[];
+      overrides?: Partial<RunPackageReportDeps>;
+    }) => {
+      const { confirmed, unconfirmed } = findingsOf(result);
+      return runPackageReport({
+        spaceId: 'default',
+        reportId,
+        investigationConversationId: conversationId,
+        runId: result.run_id,
+        huntStatus,
+        hasConfirmedHit: result.has_confirmed_hit,
+        expectedSseCount: confirmed.length,
+        coordinator: {
+          reportIntentTargets: result.report_intent_targets,
+          behaviors,
+          coverageGaps: gapsOf(result),
+        },
+        attachments: attachments ?? [...confirmed, ...unconfirmed],
+        deps: deps(overrides),
+      });
+    };
+
+    const packaged = async (...args: Parameters<typeof packageRun>) => {
+      const result = await packageRun(...args);
+      if (result.status !== 'packaged') {
+        throw new Error(`expected packaged, got ${result.status}: ${result.reason}`);
+      }
+      return result;
+    };
+
+    const coverageWriter = () =>
+      jest.fn(async (subjects: CoverageSubject[]) => ({
+        written: subjects.map((subject) => ({ kiId: subject.kiId, subject: subject.reportId })),
+        skipped: [],
+      }));
+
+    const reviewProposals = <T extends { title?: string }>(proposals: T[]): T[] =>
+      proposals.filter(({ title }) => title === REVIEW_TITLE);
+
+    it('stays incomplete when the confirmed findings did not attach, even though a match finding did', async () => {
+      const { unconfirmed } = findingsOf(CONFIRMED_PLUS_MATCH);
+
+      const result = await packageRun({ result: CONFIRMED_PLUS_MATCH, attachments: unconfirmed });
+
+      expect(unconfirmed).toHaveLength(1);
+      expect(result).toEqual({
+        status: 'run_incomplete',
+        reason: `No current-run SSE attachment for runId=${CONFIRMED_PLUS_MATCH.run_id}`,
+      });
+    });
+
+    it('stays incomplete when a confirmed finding did not attach, counting confirmed findings alone', async () => {
+      const { confirmed, unconfirmed } = findingsOf(CONFIRMED_PLUS_MATCH);
+
+      // One more confirmed finding prepared than attached, and one match finding attached.
+      const result = await runPackageReport({
+        spaceId: 'default',
+        reportId,
+        investigationConversationId: conversationId,
+        runId: CONFIRMED_PLUS_MATCH.run_id,
+        huntStatus: 'retired_incomplete',
+        hasConfirmedHit: true,
+        expectedSseCount: confirmed.length + 1,
+        coordinator: { behaviors: behaviorsOf(CONFIRMED_PLUS_MATCH) },
+        attachments: [...confirmed, ...unconfirmed],
+        deps: deps(),
+      });
+
+      expect(unconfirmed).toHaveLength(1);
+      expect(result).toEqual({
+        status: 'run_incomplete',
+        reason: `Hunt prepared ${confirmed.length + 1} significant security event attachment(s) but only ${confirmed.length} were found for runId=${CONFIRMED_PLUS_MATCH.run_id}; the remainder failed to attach`,
+      });
+    });
+
+    describe('on a run that will be retried', () => {
+      it('packages a confirmed hit beside a match exactly as it packages the same run with no match', async () => {
+        const { confirmed } = findingsOf(CONFIRMED_PLUS_MATCH);
+        const withMatch = await packaged({
+          result: CONFIRMED_PLUS_MATCH,
+          huntStatus: 'partial',
+          attachments: confirmed,
+        });
+        const noMatch = await packaged({
+          result: CONFIRMED_PLUS_MATCH,
+          huntStatus: 'partial',
+          attachments: confirmed,
+          behaviors: withoutMatches(behaviorsOf(CONFIRMED_PLUS_MATCH)),
+        });
+
+        expect(withMatch).toEqual(noMatch);
+        expect(reviewProposals(withMatch.proposals)).toEqual([]);
+        expect(withMatch.unconfirmedMatches).toBe(0);
+      });
+
+      it('reports a run with only matches as incomplete, and opens nothing for them', async () => {
+        const result = await packageRun({
+          result: MATCHES_ONLY,
+          huntStatus: 'partial',
+          attachments: [],
+        });
+
+        expect(result).toEqual({
+          status: 'run_incomplete',
+          reason: `Hunt did not complete (status=partial), so there is no verdict to record for runId=${MATCHES_ONLY.run_id}; the report stays eligible for a later sweep`,
+        });
+      });
+    });
+
+    describe('on a run that retires the report with a confirmed hit', () => {
+      it('packages the confirmed hit as it would with no match, and adds one review recommendation', async () => {
+        const { confirmed } = findingsOf(CONFIRMED_PLUS_MATCH);
+        const hasOpenProposal = jest.fn(async () => true);
+        const withMatchCoverage = coverageWriter();
+        const noMatchCoverage = coverageWriter();
+
+        const withMatch = await packaged({
+          result: CONFIRMED_PLUS_MATCH,
+          overrides: { writeCoverageKis: withMatchCoverage, hasOpenProposal },
+        });
+        const noMatch = await packaged({
+          result: CONFIRMED_PLUS_MATCH,
+          attachments: confirmed,
+          behaviors: withoutMatches(behaviorsOf(CONFIRMED_PLUS_MATCH)),
+          overrides: { writeCoverageKis: noMatchCoverage },
+        });
+
+        expect(withMatch.proposals).toEqual([
+          ...noMatch.proposals,
+          {
+            subjectKey: expect.any(String),
+            proposalId: expect.any(String),
+            conversationId,
+            title: REVIEW_TITLE,
+            comment: expect.stringContaining(`${MATCH_LABEL}: Needs review`),
+            category: 'respond',
+            confidence: 'low',
+          },
+        ]);
+        expect(withMatch.proposals.map(({ hostName }) => hostName)).not.toContain(MATCH_HOST);
+        expect(withMatch.expectedProposalCount).toBe(noMatch.expectedProposalCount + 1);
+        expect(withMatchCoverage.mock.calls).toEqual(noMatchCoverage.mock.calls);
+        expect(withMatch.closureSummary).toBe(noMatch.closureSummary);
+        expect({
+          dismiss: withMatch.dismiss,
+          dismissHold: withMatch.dismissHold,
+          unconfirmedMatches: withMatch.unconfirmedMatches,
+        }).toEqual({ dismiss: false, dismissHold: 'none', unconfirmedMatches: 1 });
+        expect(hasOpenProposal).not.toHaveBeenCalled();
+      });
+
+      it('lists no technique a confirmed finding corroborated, even when its behavior has only unlinked rows', async () => {
+        const otherMatch = matchBehavior({
+          technique_id: 'T1098.004',
+          technique_name: 'Account Manipulation: SSH Authorized Keys',
+          title: 'Hunt: SSH Authorized Keys (T1098.004)',
+          execution: {
+            executed: true,
+            row_count: 3,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          },
+          unlinked_match: { hosts: ['other-match-host'] },
+        });
+        const corroboratedOnly = await packaged({ result: CORROBORATED_MATCH });
+        const beside = await packaged({
+          result: withBehaviors(CORROBORATED_MATCH, [
+            ...(CORROBORATED_MATCH.tier2?.behaviors ?? []),
+            otherMatch,
+          ]),
+        });
+
+        expect(reviewProposals(corroboratedOnly.proposals)).toEqual([]);
+        expect(corroboratedOnly.unconfirmedMatches).toBe(0);
+        const [review] = reviewProposals(beside.proposals);
+        expect(review.comment).toContain(
+          '- Account Manipulation: SSH Authorized Keys (T1098.004): Needs review, 3 rows on other-match-host.'
+        );
+        expect(review.comment).not.toContain(MATCH_TECHNIQUE_ID);
+        expect(beside.unconfirmedMatches).toBe(1);
+      });
+
+      it('mints its own Proposals on a rerun while the review recommendation is still pending', async () => {
+        const first = await packaged({ result: CONFIRMED_PLUS_MATCH });
+        const [review] = reviewProposals(first.proposals);
+        const writeCoverageKis = coverageWriter();
+
+        const rerun = await packaged({
+          result: CONFIRMED_PLUS_MATCH,
+          overrides: {
+            writeCoverageKis,
+            countExistingProposals: async () => first.proposals.length,
+            resolveProposalSlot: async ({ subjectKey }) =>
+              subjectKey === review.subjectKey
+                ? { kind: 'converge', live: liveProposal({ conversationId, title: REVIEW_TITLE }) }
+                : {
+                    kind: 'mint',
+                    proposalId: buildProposalId({ spaceId: 'default', subjectKey, generation: 1 }),
+                  },
+            appendAlsoRaisedBy: async () => 'same_investigation',
+          },
+        });
+
+        const confirmedProposals = first.proposals.filter(({ title }) => title !== REVIEW_TITLE);
+        expect(confirmedProposals.length).toBeGreaterThan(0);
+        expect(rerun.proposals).toEqual(
+          confirmedProposals.map((proposal) => ({
+            ...proposal,
+            proposalId: buildProposalId({
+              spaceId: 'default',
+              subjectKey: proposal.subjectKey,
+              generation: 1,
+            }),
+          }))
+        );
+        expect(rerun.alreadyOpenCount).toBe(1);
+        expect(rerun.expectedProposalCount).toBe(
+          first.proposals.length + confirmedProposals.length
+        );
+        // The confirmed side's summary counts the confirmed Proposals alone.
+        const [subjects] = writeCoverageKis.mock.calls[0];
+        expect(subjects[0].investigationSummary).not.toContain('already open');
+      });
+
+      it('still mints the Defend Proposals of a confirmed finding whose unlinked_match does not parse', async () => {
+        const { confirmed, unconfirmed } = findingsOf(CONFIRMED_PLUS_MATCH);
+        const withInvalidRows = confirmed.map((attachment) => ({
+          ...attachment,
+          versions: attachment.versions.map((version) => {
+            const data = version.data as {
+              hunt_result?: { tier2?: { behaviors?: Array<Record<string, unknown>> } };
+            };
+            const behaviors = data.hunt_result?.tier2?.behaviors ?? [];
+            return {
+              ...version,
+              data: {
+                ...data,
+                hunt_result: {
+                  ...data.hunt_result,
+                  tier2: {
+                    ...data.hunt_result?.tier2,
+                    behaviors: behaviors.map((behavior) => ({
+                      ...behavior,
+                      unlinked_match: { hosts: ['h'.repeat(600)] },
+                    })),
+                  },
+                },
+              },
+            };
+          }),
+        }));
+
+        const valid = await packaged({ result: CONFIRMED_PLUS_MATCH });
+        const invalid = await packaged({
+          result: CONFIRMED_PLUS_MATCH,
+          attachments: [...withInvalidRows, ...unconfirmed],
+        });
+
+        expect(
+          invalid.proposals.filter(({ actionWorkflowId }) => actionWorkflowId !== undefined)
+        ).toEqual(valid.proposals.filter(({ actionWorkflowId }) => actionWorkflowId !== undefined));
+        expect(invalid.proposals.map(({ actionWorkflowId }) => actionWorkflowId)).toContain(
+          isolateHost.workflowId
+        );
+      });
+    });
+
+    describe('on a run that retires the report with no confirmed hit', () => {
+      const CLOSURE = `Hunt for report ${reportId} found no confirmed hits, but 1 match could not be tied to the report. Not tied to the report: ${MATCH_TECHNIQUE_ID}. Closing: the report is retired. 1 match was flagged for review in an Analyst recommendation.`;
+
+      it('keeps the Investigation open with one review recommendation, and closes it later with the retired summary', async () => {
+        const hasOpenProposal = jest.fn(async () => false);
+
+        const result = await packaged({ result: MATCHES_ONLY, overrides: { hasOpenProposal } });
+
+        expect(result.proposals).toEqual([
+          {
+            subjectKey: expect.any(String),
+            proposalId: buildProposalId({
+              spaceId: 'default',
+              subjectKey: result.proposals[0].subjectKey,
+              generation: 0,
+            }),
+            conversationId,
+            title: REVIEW_TITLE,
+            comment: expect.any(String),
+            category: 'respond',
+            confidence: 'low',
+          },
+        ]);
+        expect(result.closureSummary).toBe(CLOSURE);
+        expect({
+          dismiss: result.dismiss,
+          dismissHold: result.dismissHold,
+          mintSuppression: result.mintSuppression,
+          expectedProposalCount: result.expectedProposalCount,
+          unconfirmedMatches: result.unconfirmedMatches,
+          proposalBullets: result.proposalBullets,
+        }).toEqual({
+          dismiss: false,
+          dismissHold: 'none',
+          mintSuppression: 'none',
+          expectedProposalCount: 1,
+          unconfirmedMatches: 1,
+          proposalBullets: [`- **${REVIEW_TITLE}**: recommendation only`],
+        });
+        expect(hasOpenProposal).not.toHaveBeenCalled();
+      });
+
+      it('writes the same summary, and never holds for it, when an earlier Proposal is still pending', async () => {
+        const hasOpenProposal = jest.fn(async () => true);
+
+        const result = await packaged({
+          result: MATCHES_ONLY,
+          overrides: { hasOpenProposal, countExistingProposals: async () => 1 },
+        });
+
+        expect(result.closureSummary).toBe(CLOSURE);
+        expect({
+          dismiss: result.dismiss,
+          dismissHold: result.dismissHold,
+          expectedProposalCount: result.expectedProposalCount,
+          proposals: reviewProposals(result.proposals).length,
+        }).toEqual({ dismiss: false, dismissHold: 'none', expectedProposalCount: 2, proposals: 1 });
+        expect(hasOpenProposal).not.toHaveBeenCalled();
+      });
+
+      it('lists each match with its row count and the hosts its finding names', async () => {
+        const result = await packaged({ result: MATCHES_ONLY });
+
+        expect(result.proposals[0].comment).toBe(
+          [
+            '**Action:** Analyst follow-up. No automated action is proposed.',
+            '',
+            '**Why**',
+            "- Each query below matched rows that nothing ties to this report: it filters on no indicator the report names, and no row is on a host or user where IOC Hunt matched one. The hunt cannot tell from the rows alone whether they are this report's activity.",
+            '',
+            '**Matches**',
+            `- ${MATCH_LABEL}: Needs review, at least 100 rows on ${MATCH_HOST}.`,
+          ].join('\n')
+        );
+      });
+
+      it('still lists a match whose finding was not read, with its row count and no hosts', async () => {
+        const result = await packaged({ result: MATCHES_ONLY, attachments: [] });
+
+        const [review] = reviewProposals(result.proposals);
+        expect(review.comment).toContain(`- ${MATCH_LABEL}: Needs review, at least 100 rows.`);
+        expect(review.comment).not.toContain(MATCH_HOST);
+        expect(result.closureSummary).toBe(CLOSURE);
+      });
+
+      it('names five hosts at most, and counts the rest', async () => {
+        const hosts = Array.from({ length: 7 }, (_, index) => `match-host-${index + 1}`);
+        const result = await packaged({
+          result: withBehaviors(MATCHES_ONLY, [matchBehavior({ unlinked_match: { hosts } })]),
+        });
+
+        expect(result.proposals[0].comment).toContain(
+          `- ${MATCH_LABEL}: Needs review, at least 100 rows on match-host-1, match-host-2, match-host-3, match-host-4, match-host-5 and 2 more hosts.`
+        );
+        expect(result.proposals[0].comment).not.toContain('match-host-6');
+      });
+
+      it('keeps one review recommendation key per Investigation, apart from the Analyst recommendation', async () => {
+        const matchesOnly = await packaged({ result: MATCHES_ONLY });
+        const besideHit = await packaged({
+          result: CONFIRMED_PLUS_MATCH,
+          overrides: { resolveHostEnrollment: async () => ({ enrolled: false }) },
+        });
+
+        const keyOf = (proposals: Array<{ title?: string; subjectKey: string }>, title: string) =>
+          proposals.find((proposal) => proposal.title === title)?.subjectKey;
+        const reviewKey = keyOf(matchesOnly.proposals, REVIEW_TITLE);
+        expect(reviewKey).toEqual(expect.any(String));
+        expect(keyOf(besideHit.proposals, REVIEW_TITLE)).toBe(reviewKey);
+        expect(keyOf(besideHit.proposals, 'Analyst recommendation')).toEqual(expect.any(String));
+        expect(keyOf(besideHit.proposals, 'Analyst recommendation')).not.toBe(reviewKey);
+      });
+
+      it('opens one new review recommendation on a manual rerun after the first was rejected', async () => {
+        const result = await packaged({
+          result: MATCHES_ONLY,
+          overrides: {
+            countExistingProposals: async () => 1,
+            resolveProposalSlot: async ({ subjectKey }) => ({
+              kind: 'mint',
+              proposalId: buildProposalId({ spaceId: 'default', subjectKey, generation: 1 }),
+            }),
+          },
+        });
+
+        expect(result.proposals.map(({ title, proposalId }) => ({ title, proposalId }))).toEqual([
+          {
+            title: REVIEW_TITLE,
+            proposalId: buildProposalId({
+              spaceId: 'default',
+              subjectKey: result.proposals[0].subjectKey,
+              generation: 1,
+            }),
+          },
+        ]);
+        expect(result.expectedProposalCount).toBe(2);
+      });
+
+      it('packages a run the hunt gave up on as it did, whatever earlier runs matched', async () => {
+        const hasOpenProposal = jest.fn(async () => false);
+        const result = await runPackageReport({
+          spaceId: 'default',
+          reportId,
+          investigationConversationId: conversationId,
+          runId,
+          huntStatus: 'retired_incomplete',
+          hasConfirmedHit: false,
+          attachments: [],
+          expectedSseCount: 0,
+          coordinator: {
+            behaviors: [],
+            coverageGaps: [
+              {
+                reason: 'hunt_unfinished',
+                detail: 'The hunt did not finish, so no result was recorded.',
+              },
+            ],
+          },
+          deps: deps({ hasOpenProposal }),
+        });
+
+        expect(result).toEqual({
+          status: 'packaged',
+          coverage: expect.any(Object),
+          proposals: [],
+          converged: [],
+          alreadyOpenCount: 0,
+          proposalBullets: [],
+          omittedProposalCount: 0,
+          dismiss: true,
+          dismissHold: 'none',
+          closureSummary: `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit. Closing: the report is retired without a finished hunt.`,
+          expectedProposalCount: 0,
+          mintSuppression: 'none',
+          unconfirmedMatches: 0,
+        });
+        expect(hasOpenProposal).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

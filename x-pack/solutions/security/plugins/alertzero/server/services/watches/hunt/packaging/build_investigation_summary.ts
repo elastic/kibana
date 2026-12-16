@@ -233,6 +233,31 @@ export const buildInvestigationSummary = ({
   });
 };
 
+/** What packaging did with the review recommendation of a run with no confirmed hit. */
+interface MatchReviewPackaging {
+  minted: number;
+  converged: Array<{ title?: string }>;
+  alreadyOpen: number;
+  mintSuppression: 'none' | 'check_failed';
+}
+
+const matchReviewPackagingLine = ({
+  minted,
+  converged,
+  alreadyOpen,
+  mintSuppression,
+}: MatchReviewPackaging): string =>
+  minted > 0
+    ? 'Packaging: proposed an Analyst recommendation to review the matches'
+    : packagingLine({
+        decided: { dismiss: false, proposals: [] },
+        mintSuppression,
+        dismissHold: 'none',
+        proposalTitles: [],
+        convergedTitles: converged.map(({ title }) => title),
+        alreadyOpen,
+      });
+
 /** What this hunt run did, for a run that cleared no hit and left no SSE behind. */
 export const buildCleanInvestigationSummary = ({
   inputs,
@@ -240,6 +265,7 @@ export const buildCleanInvestigationSummary = ({
   dismissHold = 'none',
   retired = false,
   unsearched,
+  matchReview,
 }: {
   inputs: CoordinatorInputs;
   reportContext?: ReportHuntContext;
@@ -247,6 +273,8 @@ export const buildCleanInvestigationSummary = ({
   /** The hunt retired the report after a gap no rerun can close, so "nothing matched" is not the whole story. */
   retired?: boolean;
   unsearched?: DedupedCoverageGaps;
+  /** Set when the run's matches opened a review recommendation instead of a dismissal. */
+  matchReview?: MatchReviewPackaging;
 }): string => {
   const executed = toCoverageBehaviors(inputs.behaviors ?? []);
   const gapLists = unsearched
@@ -281,14 +309,16 @@ export const buildCleanInvestigationSummary = ({
         ]
       : []),
     ...(retired ? gapLists : []),
-    packagingLine({
-      decided: { dismiss: true, proposals: [] },
-      mintSuppression: 'none',
-      dismissHold,
-      proposalTitles: [],
-      convergedTitles: [],
-      alreadyOpen: 0,
-    }),
+    matchReview
+      ? matchReviewPackagingLine(matchReview)
+      : packagingLine({
+          decided: { dismiss: true, proposals: [] },
+          mintSuppression: 'none',
+          dismissHold,
+          proposalTitles: [],
+          convergedTitles: [],
+          alreadyOpen: 0,
+        }),
   ];
   return assembleSummary({ sections, evidenceLines: [], evidenceIndex: sections.length });
 };
