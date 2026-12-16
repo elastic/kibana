@@ -1,5 +1,5 @@
 {
-  "sha1": "11542807f4f3a399944d824052f1d4cf38466b32",
+  "sha1": "32752abe822c83d70243856b33668a72f87997b9",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -632,6 +632,104 @@
         "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/search_esql.spec.ts",
         "line": 34,
         "column": 12
+      }
+    },
+    {
+      "id": "4a05797408b7735-6ea67e5bc0c63fb",
+      "title": "Maps - search maps should return 200 and the maps matching the query",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/search_maps.spec.ts",
+        "line": 42,
+        "column": 7
+      }
+    },
+    {
+      "id": "4a05797408b7735-96f48cc297b8c7e",
+      "title": "Maps - search maps should paginate results",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/search_maps.spec.ts",
+        "line": 48,
+        "column": 70
+      }
+    },
+    {
+      "id": "4a05797408b7735-7c5761b40e1f828",
+      "title": "Maps - search maps should return 400 for an unknown query parameter",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/search_maps.spec.ts",
+        "line": 59,
+        "column": 72
+      }
+    },
+    {
+      "id": "ea3351d5dc81854-76df6d630009bcc",
+      "title": "Maps - update map should return 200 and replace the map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/update_map.spec.ts",
+        "line": 37,
+        "column": 27
+      }
+    },
+    {
+      "id": "ea3351d5dc81854-cb437da1789c651",
+      "title": "Maps - update map should return 400 when title is missing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/update_map.spec.ts",
+        "line": 63,
+        "column": 51
+      }
+    },
+    {
+      "id": "ea3351d5dc81854-f6e5b05b6cf99be",
+      "title": "Maps - update map should return 403 for a user without write access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/update_map.spec.ts",
+        "line": 72,
+        "column": 21
+      }
+    },
+    {
+      "id": "ea3351d5dc81854-7a828ffe6008db9",
+      "title": "Maps - update map should return 404 for a non-existing map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/update_map.spec.ts",
+        "line": 79,
+        "column": 25
       }
     },
     {

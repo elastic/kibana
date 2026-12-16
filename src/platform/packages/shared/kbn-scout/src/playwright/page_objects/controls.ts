@@ -12,6 +12,7 @@ import type { ScoutPage } from '..';
 import { ControlEditor } from './control_editor';
 import { OptionsListControl } from './options_list_control';
 import { RangeSliderControl } from './range_slider_control';
+import { TimeSliderControl } from './time_slider_control';
 
 /**
  * Page object for the control-group surface shared by Discover (ES|QL controls, tab controls),
@@ -32,6 +33,8 @@ export class Controls {
   readonly optionsList: OptionsListControl;
   /** Interactions with the range-slider control popover. */
   readonly rangeSlider: RangeSliderControl;
+  /** Interactions with the time slider control. */
+  readonly timeSlider: TimeSliderControl;
   /** Interactions with the data control editor flyout. */
   readonly editor: ControlEditor;
 
@@ -40,6 +43,7 @@ export class Controls {
     this.frames = this.page.testSubj.locator('control-frame');
     this.optionsList = new OptionsListControl(page);
     this.rangeSlider = new RangeSliderControl(page);
+    this.timeSlider = new TimeSliderControl(page);
     this.editor = new ControlEditor(page);
   }
 
@@ -62,6 +66,14 @@ export class Controls {
    */
   getControlElement(controlId: string): Locator {
     return this.page.locator(`[data-control-id="${controlId}"]`);
+  }
+
+  /**
+   * Locator for the error that a pinned control shows in place of its content, for example when
+   * the dashboard query cannot be parsed.
+   */
+  getErrorLocator(controlId: string): Locator {
+    return this.getFrame(controlId).getByTestId('embeddableError');
   }
 
   /**
@@ -109,6 +121,25 @@ export class Controls {
    */
   async clearSelections(controlId: string): Promise<void> {
     await this.clickHoverAction(controlId, 'embeddablePanelAction-clearControl');
+  }
+
+  /**
+   * Opens the editor flyout for the control identified by `controlId` via its hover-action
+   * "edit" button, and waits for the flyout.
+   */
+  async edit(controlId: string): Promise<void> {
+    await this.clickHoverAction(controlId, 'embeddablePanelAction-editPanel');
+    await this.editor.waitForOpen();
+  }
+
+  /**
+   * Unpins the pinned control identified by `controlId` via its hover-action "unpin" button, and
+   * waits for it to move out of its control frame into the dashboard grid.
+   */
+  async unpin(controlId: string): Promise<void> {
+    await this.clickHoverAction(controlId, 'embeddablePanelAction-pinControl');
+    await this.getFrame(controlId).waitFor({ state: 'hidden' });
+    await this.getControlElement(controlId).waitFor({ state: 'visible' });
   }
 
   /**

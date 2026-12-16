@@ -189,7 +189,7 @@ export interface FieldInputProps<C> {
   activeVisualizationTypeId?: string;
 }
 
-export type TimeScalingMode = 'disabled' | 'mandatory' | 'optional';
+type TimeScalingMode = 'disabled' | 'mandatory' | 'optional';
 
 export type LayerSettingsFeatures = Record<'sampling', boolean>;
 
@@ -416,7 +416,7 @@ interface BaseBuildColumnArgs {
   indexPattern: IndexPattern;
 }
 
-export interface OperationParam {
+interface OperationParam {
   name: string;
   type: string;
   required?: boolean;

@@ -34,8 +34,8 @@ function getNewHumanizeOutputLabel({ text, method }: { text: string; method: str
   return { label: text, value: method };
 }
 
-export const durationOutputOptions = DURATION_OUTPUT_FORMATS.map(getNewHumanizeOutputLabel);
-export const durationInputOptions = DURATION_INPUT_FORMATS.map(({ text, kind }) => ({
+const durationOutputOptions = DURATION_OUTPUT_FORMATS.map(getNewHumanizeOutputLabel);
+const durationInputOptions = DURATION_INPUT_FORMATS.map(({ text, kind }) => ({
   label: text,
   value: kind,
 }));

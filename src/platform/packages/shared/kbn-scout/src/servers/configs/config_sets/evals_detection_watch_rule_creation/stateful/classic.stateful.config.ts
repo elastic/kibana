@@ -16,9 +16,7 @@ import { servers as evalsTracingConfig } from '../../evals_tracing/stateful/clas
  * enabled. `alertzero`, `agenticInvestigations` and `proposals` are all on by default in
  * stateful, so no plugin flags are needed. The suite touches no `/internal/alertzero/*` route, so
  * the per-space `securitySolution:enableAlertZero` setting does not need an override. The
- * workflow's ai.agent step additionally requires the Workflows UI and agent settings, and the
- * approval-gate tests respond to the review step through the inbox plugin's respond route, which
- * is disabled by default.
+ * workflow's ai.agent step additionally requires the Workflows UI and agent settings.
  */
 export const servers: ScoutServerConfig = {
   ...evalsTracingConfig,
@@ -26,7 +24,6 @@ export const servers: ScoutServerConfig = {
     ...evalsTracingConfig.kbnTestServer,
     serverArgs: [
       ...evalsTracingConfig.kbnTestServer.serverArgs,
-      '--xpack.inbox.enabled=true',
       '--xpack.securitySolution.enableExperimental=["rulePreviewAttachmentEnabled"]',
       '--uiSettings.overrides.workflows:ui:enabled=true',
       '--uiSettings.overrides.workflows:aiAgent:enabled=true',

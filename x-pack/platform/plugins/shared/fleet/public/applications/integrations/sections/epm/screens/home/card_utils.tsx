@@ -38,11 +38,7 @@ import type {
 } from '../../../../../../../common/types';
 
 import type { DynamicPage, DynamicPagePathValues, StaticPage } from '../../../../constants';
-import {
-  isPackageUnverified,
-  isPackageUpdatable,
-  ExperimentalFeaturesService,
-} from '../../../../services';
+import { isPackageUnverified, isPackageUpdatable } from '../../../../services';
 
 import type { PackageListItem } from '../../../../types';
 import { COLLECTION_QUERYPARAM } from '../../../../../../services/collections';
@@ -178,14 +174,13 @@ export const mapToCard = ({
     }
 
     // Packages without an add-integration flow (content, documentation-only, assets-only) keep
-    // linking to the overview page. The rest go to the add-integration page when the feature flag is on.
-    const { enableIntegrationTileClickToAdd } = ExperimentalFeaturesService.get();
+    // linking to the overview page. The rest go to the add-integration page.
     // Catalog tiles carry the classification, computed before `policy_templates` is stripped from them.
     addIntegrationFromCatalog =
       ('addIntegrationFromCatalog' in item ? item.addIntegrationFromCatalog : undefined) ??
       shouldAddIntegrationFromCatalog(item);
     const url =
-      !enableIntegrationTileClickToAdd || !canAddIntegration || !addIntegrationFromCatalog
+      !canAddIntegration || !addIntegrationFromCatalog
         ? getHref('integration_details_overview', {
             pkgkey: `${item.name}-${version}`,
             ...(item.integration ? { integration: item.integration } : {}),

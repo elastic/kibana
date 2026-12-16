@@ -264,6 +264,16 @@
                                 }
                             }
                         },
+                        "event_loop": {
+                            "properties": {
+                                "max_delay": {
+                                    "type": "long"
+                                },
+                                "blocked_duration": {
+                                    "type": "long"
+                                }
+                            }
+                        },
                         "data": {
                             "type": "flattened"
                         }
