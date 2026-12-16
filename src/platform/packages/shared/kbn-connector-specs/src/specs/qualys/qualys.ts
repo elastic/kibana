@@ -8,7 +8,7 @@
  */
 
 /**
- * Qualys Vulnerability Management, Detection and Response (VMDR) connector.
+ * Qualys Vulnerability Management connector.
  *
  * Calls the Qualys API server of the selected platform with basic authentication: the FO APIs
  * (/api/N.0/fo/...) for hosts, detections, the KnowledgeBase, scans and reports, and the MSP
@@ -45,7 +45,7 @@ export const Qualys: ConnectorSpec = {
     displayName: 'Qualys',
     description: i18n.translate('connectorSpecs.qualys.metadata.description', {
       defaultMessage:
-        'Find vulnerable hosts, look up vulnerabilities by QID, run scans and reports, and manage remediation tickets in Qualys VMDR.',
+        'Find vulnerable hosts, look up vulnerabilities by QID, run scans and reports, and manage remediation tickets in Qualys.',
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
@@ -118,7 +118,7 @@ export const Qualys: ConnectorSpec = {
   },
 
   skill: [
-    '## Qualys VMDR',
+    '## Qualys',
     '',
     '- Is a host affected by a vulnerability? `listHostDetections` with its QIDs in `qids`. `listVulnerabilities` with `ids` gives the title, severity and CVE IDs of each QID; it cannot search by CVE.',
     '- Enrich an IP: `listAssetHosts` with `ips`, then `listHostDetections` with the same `ips` and `severities` 4-5.',

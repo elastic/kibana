@@ -1,7 +1,7 @@
 ---
 navigation_title: "Qualys"
 type: reference
-description: "Use the Qualys connector to find vulnerable hosts, look up vulnerabilities by QID, run scans and reports, and manage remediation tickets in Qualys VMDR."
+description: "Use the Qualys connector to find vulnerable hosts, look up vulnerabilities by QID, run scans and reports, and manage remediation tickets in Qualys."
 applies_to:
   stack: preview 9.7
   serverless: preview
@@ -9,7 +9,7 @@ applies_to:
 
 # Qualys connector [qualys-action-type]
 
-The Qualys connector connects {{kib}} to Qualys Vulnerability Management, Detection and Response (VMDR). Use it to answer whether hosts are affected by a vulnerability, enrich an IP address with its asset record and open detections, look up vulnerabilities in the Qualys KnowledgeBase by QID, launch and follow scans and reports, and update remediation tickets.
+The Qualys connector connects {{kib}} to Qualys Vulnerability Management. Use it to answer whether hosts are affected by a vulnerability, enrich an IP address with its asset record and open detections, look up vulnerabilities in the Qualys KnowledgeBase by QID, launch and follow scans and reports, and update remediation tickets.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -17,7 +17,7 @@ You can use this connector in **Agent Builder** and **Workflows**.
 Five actions change your Qualys subscription, so they aren't available to agents: `launchScan`, `cancelScan`, `launchReport`, `editRemediationTicket`, and `addAsset`. You can still run them in workflows or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way.
 ::::
 
-Qualys VMDR is a cloud service. The connector works with every shared Qualys platform and with private cloud platforms. It acts on Qualys through its VM and PC API. To bring Qualys host detections and KnowledgeBase data into {{es}}, use the [Qualys VMDR integration](https://www.elastic.co/docs/reference/integrations/qualys_vmdr) instead.
+Qualys is a cloud service. The connector works with every shared Qualys platform and with private cloud platforms. It acts on Qualys through its VM and PC API. To bring Qualys host detections and KnowledgeBase data into {{es}}, use the [Qualys VMDR integration](https://www.elastic.co/docs/reference/integrations/qualys_vmdr) instead.
 
 ## Create connectors in {{kib}} [define-qualys-ui]
 
