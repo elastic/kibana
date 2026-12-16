@@ -23,6 +23,7 @@ const createDependencies = (addAttachmentType: jest.Mock, loggerError = jest.fn(
       getChatEvents$: jest.fn(() => EMPTY),
     },
   } as never,
+  application: { currentAppId$: new BehaviorSubject(undefined).asObservable() } as never,
   chrome: {
     sidebar: { getCurrentAppId$: () => new BehaviorSubject(null).asObservable() },
   } as never,

@@ -5,10 +5,12 @@
  * 2.0.
  */
 
+import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 
 export interface NightshiftServerSetupDependencies {
+  agentBuilder?: AgentBuilderPluginSetup;
   features: FeaturesPluginSetup;
 }
 
