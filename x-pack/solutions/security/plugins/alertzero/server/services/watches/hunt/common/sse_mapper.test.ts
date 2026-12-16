@@ -13,7 +13,14 @@ import { significantSecurityEventAttachmentDataSchema } from '../../../../../com
 import type { HuntModels } from '../types';
 import { huntCoordinator } from '../hunt_coordinator';
 import type { HuntCoordinatorCoreResult } from '../hunt_coordinator';
-import { buildSseData, buildSseAttachmentId } from './sse_mapper';
+import { buildSseData, buildSseAttachmentId, buildUnconfirmedSseData } from './sse_mapper';
+import {
+  MATCH_HOST,
+  MATCH_RUN_SHAPES,
+  MATCH_TECHNIQUE_ID,
+  MATCH_USER,
+  matchBehavior,
+} from './match_run_shapes.fixture';
 
 const huntResultOf = (entry: ReturnType<typeof buildSseData>[number]) => {
   const huntResult = entry.data.hunt_result;
@@ -286,6 +293,23 @@ describe('buildSseAttachmentId', () => {
     expect(buildSseAttachmentId({ spaceId: 'default|r', reportId: 'x' })).not.toEqual(
       buildSseAttachmentId({ spaceId: 'default', reportId: 'r|x' })
     );
+  });
+
+  // A rerun finds a confirmed finding by this id, so it must not move.
+  it('keeps the id a confirmed finding has always had', () => {
+    expect(
+      buildSseAttachmentId({ spaceId: 'default', reportId: 'tr-1', techniqueId: 'T1078.004' })
+    ).toBe('sse-ed9990af6b336968b433dc3acd546a28c8ff0772e6dc311dc2355bbcc4cdde09');
+  });
+
+  it('gives a finding that needs review its own stable id, never a confirmed one', () => {
+    const subject = { spaceId: 'default', reportId: 'tr-1', techniqueId: 'T1078.004' };
+    const unconfirmed = buildSseAttachmentId({ ...subject, kind: 'unconfirmed' });
+
+    expect(unconfirmed).toMatch(/^sse-[0-9a-f]{64}$/);
+    expect(unconfirmed).toBe(buildSseAttachmentId({ ...subject, kind: 'unconfirmed' }));
+    expect(unconfirmed).not.toBe(buildSseAttachmentId(subject));
+    expect(unconfirmed).not.toBe(buildSseAttachmentId({ spaceId: 'default', reportId: 'tr-1' }));
   });
 });
 
@@ -1726,5 +1750,235 @@ describe('buildSseData holds hit-centric fields to the SSE schema', () => {
     expect(entry.data.events?.[0].matched?.detection).toBe(detection.id);
     expect(entry.data.summary?.startsWith('url https://evil.example.com/')).toBe(true);
     expect(significantSecurityEventAttachmentDataSchema.safeParse(entry.data).success).toBe(true);
+  });
+});
+
+const writeIssues = (data: unknown): string[] => {
+  const parsed = significantSecurityEventAttachmentDataSchema.safeParse(data);
+  return parsed.success
+    ? []
+    : parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+};
+
+const shapeNamed = (name: string) => {
+  const shape = MATCH_RUN_SHAPES.find((candidate) => candidate.name === name);
+  if (!shape) throw new Error(`no run shape named ${name}`);
+  return shape;
+};
+
+describe('buildUnconfirmedSseData', () => {
+  it.each(MATCH_RUN_SHAPES.map((shape) => [shape.name, shape] as const))(
+    'builds one entry per match the run did not corroborate, on %s',
+    (_name, { result, unconfirmedTechniqueIds }) => {
+      const entries = buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
+
+      expect(
+        entries.map((entry) => ({
+          attachment_id: entry.attachment_id,
+          technique: entry.data.unconfirmed_technique_id,
+          issues: writeIssues(entry.data),
+        }))
+      ).toEqual(
+        unconfirmedTechniqueIds.map((techniqueId) => ({
+          attachment_id: buildSseAttachmentId({
+            spaceId: 'default',
+            reportId: 'tr-1',
+            techniqueId,
+            kind: 'unconfirmed',
+          }),
+          technique: techniqueId,
+          issues: [],
+        }))
+      );
+    }
+  );
+
+  it('is a low finding that needs review, with no extraction numbers and only the match rows', () => {
+    const [entry] = buildUnconfirmedSseData(shapeNamed('matches only').result, 'tr-1', {
+      spaceId: 'default',
+    });
+    const { data } = entry;
+    const huntResult = huntResultOf(entry);
+    const [behavior] = huntResult.tier2?.behaviors ?? [];
+
+    expect({
+      severity: data.severity,
+      confidence: data.confidence,
+      status: data.status,
+      corroborated: data.corroborated_technique_id,
+      hasConfirmedHit: huntResult.has_confirmed_hit,
+      hitSources: huntResult.hit_sources,
+      behaviorConfidence: behavior?.confidence,
+      indicators: data.security_knowledge_indicators,
+      entities: data.entities,
+      events: data.events?.map(({ event_id: id, host }) => ({ id, host })),
+      alerts: data.alerts,
+      detections: data.detections,
+      basis: data.basis,
+      summary: data.summary,
+      remediation: data.maps_to_proposal,
+      evidenceFor: data.evidence_for,
+      evidenceAgainst: data.evidence_against,
+      execution: behavior?.execution,
+      unlinkedMatch: behavior?.unlinked_match,
+    }).toEqual({
+      severity: 'low',
+      confidence: 0.3,
+      status: 'open',
+      corroborated: undefined,
+      hasConfirmedHit: false,
+      hitSources: [],
+      behaviorConfidence: 0.3,
+      indicators: [
+        {
+          type: 'technique',
+          value: 'T1543.002 (Create or Modify System Process: Systemd Service)',
+          confidence: 0.3,
+          technique_id: MATCH_TECHNIQUE_ID,
+        },
+      ],
+      entities: [
+        { field: 'host.name', value: MATCH_HOST },
+        { field: 'user.name', value: MATCH_USER },
+      ],
+      events: [{ id: 'match-evt-1', host: MATCH_HOST }],
+      alerts: [],
+      detections: [],
+      basis: undefined,
+      summary: undefined,
+      remediation: undefined,
+      evidenceFor: [
+        'Needs review: the Behavior Hunt query for T1543.002 matched at least 100 row(s), and nothing ties them to this report.',
+      ],
+      evidenceAgainst: [],
+      execution: matchBehavior().execution,
+      unlinkedMatch: matchBehavior().unlinked_match,
+    });
+  });
+
+  it('keeps the query but drops the line that carries extraction severity and risk score', () => {
+    const [entry] = buildUnconfirmedSseData(shapeNamed('matches only').result, 'tr-1', {
+      spaceId: 'default',
+    });
+    const query = huntResultOf(entry).tier2?.behaviors[0].validated_esql ?? '';
+
+    expect({
+      severityLine: query.includes('// severity:'),
+      riskScore: query.includes('risk_score'),
+      stillRuns: query.endsWith(
+        'FROM logs-endpoint.events.process-* | WHERE process.name == "systemctl"'
+      ),
+    }).toEqual({ severityLine: false, riskScore: false, stillRuns: true });
+  });
+
+  it("copies IOC Hunt's status and counts, and none of its hits, refs, assets or indicators", () => {
+    const [entry] = buildUnconfirmedSseData(
+      shapeNamed('a confirmed IOC Hunt hit with no technique plus a match').result,
+      'tr-1',
+      { spaceId: 'default' }
+    );
+
+    expect({
+      tier1: huntResultOf(entry).tier1,
+      alerts: entry.data.alerts,
+      entities: entry.data.entities.map(({ value }) => value),
+      indicatorTypes: entry.data.security_knowledge_indicators.map(({ type }) => type),
+    }).toEqual({
+      tier1: {
+        status: 'environment_hits_found',
+        counts: { total_hits: 3, returned_hits: 1, affected_hosts: 1, affected_users: 0 },
+        per_index: [],
+      },
+      alerts: [],
+      entities: [MATCH_HOST, MATCH_USER],
+      indicatorTypes: ['technique'],
+    });
+  });
+
+  it('still builds the entry when the match kept no rows', () => {
+    const { result } = shapeNamed('matches only');
+    const [behavior] = result.tier2?.behaviors ?? [];
+    const { unlinked_match: _rows, ...withoutRows } = behavior;
+    const [entry] = buildUnconfirmedSseData(
+      { ...result, tier2: result.tier2 && { ...result.tier2, behaviors: [withoutRows] } },
+      'tr-1',
+      { spaceId: 'default' }
+    );
+
+    expect({
+      technique: entry.data.unconfirmed_technique_id,
+      entities: entry.data.entities,
+      events: entry.data.events,
+      issues: writeIssues(entry.data),
+    }).toEqual({ technique: MATCH_TECHNIQUE_ID, entities: [], events: [], issues: [] });
+  });
+
+  it('holds the list to 20 entries', () => {
+    const { result } = shapeNamed('matches only');
+    const behaviors = Array.from({ length: 21 }, (_, i) =>
+      matchBehavior({ technique_id: `T15${String(i).padStart(2, '0')}` })
+    );
+    const entries = buildUnconfirmedSseData(
+      { ...result, tier2: result.tier2 && { ...result.tier2, behaviors } },
+      'tr-1',
+      { spaceId: 'default' }
+    );
+
+    expect(entries).toHaveLength(20);
+  });
+});
+
+describe('buildSseData on a run with a match', () => {
+  it.each(
+    MATCH_RUN_SHAPES.filter(({ result }) => result.has_confirmed_hit).map(
+      (shape) => [shape.name, shape] as const
+    )
+  )("keeps the match's rows out of every confirmed field, on %s", (_name, { result }) => {
+    const entries = buildSseData(result, 'tr-1', { spaceId: 'default' });
+    const confirmedFields = entries.map(({ data }) => ({
+      entities: data.entities,
+      events: data.events,
+      alerts: data.alerts,
+      affectedHosts: data.hunt_result?.tier2?.behaviors.flatMap(
+        ({ affected_hosts: hosts = [], affected_users: users = [] }) => [...hosts, ...users]
+      ),
+    }));
+
+    expect(JSON.stringify(confirmedFields)).not.toContain(MATCH_HOST);
+    expect(JSON.stringify(confirmedFields)).not.toContain(MATCH_USER);
+    expect(entries.flatMap(({ data }) => writeIssues(data))).toEqual([]);
+  });
+
+  it.each([
+    'a confirmed IOC Hunt hit with no technique plus a match',
+    'a technique confirmed by an attributed IOC Hunt hit whose behavior has only unlinked rows',
+  ])("shows the match's rows on its behavior row of the confirmed finding, on %s", (name) => {
+    const [entry] = buildSseData(shapeNamed(name).result, 'tr-1', { spaceId: 'default' });
+    const row = huntResultOf(entry).tier2?.behaviors.find(
+      ({ technique_id: techniqueId }) => techniqueId === MATCH_TECHNIQUE_ID
+    );
+
+    expect(row?.unlinked_match).toEqual(matchBehavior().unlinked_match);
+  });
+
+  it('never lets an oversized unlinked_match reach a report-scoped confirmed entry', () => {
+    const { result } = shapeNamed('a confirmed IOC Hunt hit with no technique plus a match');
+    const oversized = matchBehavior({
+      unlinked_match: { hosts: Array.from({ length: 21 }, (_, i) => `host-${i}`) },
+    });
+    const [entry] = buildSseData(
+      { ...result, tier2: result.tier2 && { ...result.tier2, behaviors: [oversized] } },
+      'tr-1',
+      { spaceId: 'default' }
+    );
+
+    expect({
+      corroborated: entry.data.corroborated_technique_id,
+      hasUnlinkedMatch: Object.hasOwn(
+        huntResultOf(entry).tier2?.behaviors[0] ?? {},
+        'unlinked_match'
+      ),
+      issues: writeIssues(entry.data),
+    }).toEqual({ corroborated: undefined, hasUnlinkedMatch: false, issues: [] });
   });
 });
