@@ -10,12 +10,20 @@
 import { createHash } from 'crypto';
 import {
   createSeededRandom,
+  edotBrowser,
   edotReactNative,
+  evaluateFeatureFlag,
   MOBILE_PLATFORM,
   MOBILE_PLATFORMS,
+  type DeviceProfile,
   type DeviceProfileId,
   type EdotReactNativeAppModel,
   type EdotReactNativeDocument,
+  type EdotReactNativeRequest,
+  type EdotReactNativeScreen,
+  type FeatureFlag,
+  type FeatureFlagEvaluation,
+  type GeoFieldNames,
   type HealthProfileName,
   type MobileHealthProfile,
   type MobilePlatform,
@@ -30,12 +38,47 @@ import {
   getDefaultSeed,
   getTimestamp,
   parseBooleanOption,
+  parseGeoFieldNames,
   parseScale,
   parseSeed,
+  PEAK_TRAFFIC_FACTOR,
   randomUuid,
+  incidentOutagesBetween,
   sessionTimeOf,
+  trafficShareAt,
+  type DigitalExperienceIncident,
   type OngoingSessionStore,
 } from './digital_experience_apps';
+
+type CrashTemplate = NonNullable<
+  NonNullable<EdotReactNativeAppModel['crashes']>[MobilePlatform]
+>[number];
+
+/** What a variant of a flag changes in the app, for the installations that get it. */
+export interface DigitalExperienceMobileFlagEffect {
+  /** Overrides of the requests to these URLs, wherever the app sends them. */
+  requests?: Readonly<Record<string, Partial<Omit<EdotReactNativeRequest, 'method' | 'url'>>>>;
+  /** Overrides of the screens with these names, e.g. how often they freeze. */
+  screens?: Readonly<
+    Record<string, Partial<Pick<EdotReactNativeScreen, 'freezeFactor' | 'jankFactor'>>>
+  >;
+  /** Overrides of the health profile, e.g. its crash rate. */
+  health?: Partial<Omit<MobileHealthProfile, 'name'>>;
+}
+
+/** A flag the app evaluates at every launch, with what each of its variants changes, if anything. */
+export interface DigitalExperienceMobileFeatureFlag extends FeatureFlag {
+  effects?: Readonly<Record<string, DigitalExperienceMobileFlagEffect>>;
+}
+
+/**
+ * A crash that only one device has, like a bug of its OS or its memory: on that device, the app
+ * crashes `factor` times as often, and the extra crashes are these.
+ */
+export interface DigitalExperienceDeviceCrash {
+  factor: number;
+  crashes: readonly CrashTemplate[];
+}
 
 export interface DigitalExperienceMobileAppVersion {
   serviceVersion: string;
@@ -84,6 +127,15 @@ export interface DigitalExperienceMobileApp {
   manualSpans?: { launch?: boolean; screens?: boolean };
   /** Built with EDOT Android or EDOT iOS directly, without React Native. */
   native?: boolean;
+  /**
+   * An outage of one backend endpoint, which happens once in every period of `everyHours`, at a
+   * time drawn from the seed: the requests to `url` sent during it fail at its rate.
+   */
+  incident?: DigitalExperienceIncident;
+  /** The flags the app evaluates, each installation getting the same variant at every launch. */
+  featureFlags?: readonly DigitalExperienceMobileFeatureFlag[];
+  /** Crashes that only the listed devices have. */
+  deviceCrashes?: Partial<Record<DeviceProfileId, DigitalExperienceDeviceCrash>>;
 }
 
 /** The `platform` option that generates sessions of every platform. */
@@ -108,12 +160,40 @@ export interface DigitalExperienceMobileScenarioOpts {
   platform: MobilePlatformOpt;
   /** Write the `app.launch` and screen spans that some apps create themselves. */
   withManualSpans: boolean;
+  /**
+   * Write where GeoIP locates each installation from its client address. The SDKs send no
+   * location: it is added at ingest, so leave it off for data from an endpoint without GeoIP.
+   */
+  geo?: boolean;
+  /**
+   * The names `geo` is written under: `ecs`, as an Elasticsearch ingest pipeline with GeoIP does
+   * (`attributes.client.geo.*`), or `otel`, as the `geoip` processor of an OTel Collector does
+   * (`resource.attributes.geo.*`). Defaults to `ecs`.
+   */
+  geoFieldNames?: GeoFieldNames;
+  /**
+   * Make traffic follow the day, like the browser apps: fewer sessions at night, the most in the
+   * afternoon (UTC). On when unset. Apps with a fixed number of installations keep their schedule.
+   */
+  trafficCurve?: boolean;
+  /** Take the backend endpoints of the apps' incidents down now and then. On when unset. */
+  incidents?: boolean;
+  /**
+   * Evaluate the apps' feature flags at every launch, and give the installations the effects of
+   * their variants. On when unset; off, there are no evaluations and no effects.
+   */
+  featureFlags?: boolean;
 }
 
 const DEFAULT_MOBILE_SCENARIO_OPTS: Omit<DigitalExperienceMobileScenarioOpts, 'seed'> = {
   scale: 1,
   platform: ALL_MOBILE_PLATFORMS,
   withManualSpans: true,
+  geo: false,
+  geoFieldNames: 'ecs',
+  trafficCurve: true,
+  incidents: true,
+  featureFlags: true,
 };
 
 const WEATHER_API = 'https://weather-api.example.com';
@@ -190,6 +270,27 @@ export const DIGITAL_EXPERIENCE_MOBILE_APPS: readonly DigitalExperienceMobileApp
     appId: 'com.example.store',
     health: 'healthy',
     sessionsPerMinute: 6,
+    incident: {
+      url: `${SHOP_API}/api/orders`,
+      failureRate: 0.85,
+      failureStatusCodes: [502, 503],
+      everyHours: 6,
+      minutes: [10, 25],
+    },
+    featureFlags: [
+      {
+        key: 'one-tap-checkout',
+        provider: 'flagd',
+        variants: [
+          { name: 'off', weight: 70, value: false },
+          { name: 'on', weight: 30, value: true },
+        ],
+        // The one-tap flow sends the order without the payment details the backend checks first
+        effects: {
+          on: { requests: { [`${SHOP_API}/api/orders`]: { failureRate: 0.12 } } },
+        },
+      },
+    ],
     deviceWeights: { galaxyS23Android14: 30, galaxyA14Android13: 25, iphone12Ios17: 8 },
     manualSpans: { launch: true, screens: true },
     model: {
@@ -260,6 +361,24 @@ export const DIGITAL_EXPERIENCE_MOBILE_APPS: readonly DigitalExperienceMobileApp
     appId: 'com.example.bank',
     health: 'erroring',
     sessionsPerMinute: 3,
+    incident: {
+      url: `${BANK_API}/api/transfers`,
+      failureRate: 0.9,
+      failureStatusCodes: [503],
+      everyHours: 4,
+      minutes: [10, 20],
+    },
+    // A flag whose variants change nothing the telemetry shows, like most flags
+    featureFlags: [
+      {
+        key: 'quick-balance-widget',
+        provider: 'flagd',
+        variants: [
+          { name: 'off', weight: 80, value: false },
+          { name: 'on', weight: 20, value: true },
+        ],
+      },
+    ],
     // About 15% Android
     deviceWeights: {
       pixel8Android15: 5,
@@ -315,6 +434,36 @@ export const DIGITAL_EXPERIENCE_MOBILE_APPS: readonly DigitalExperienceMobileApp
     appId: 'com.example.news',
     health: 'slow',
     sessionsPerMinute: 4,
+    featureFlags: [
+      {
+        key: 'video-autoplay',
+        provider: 'flagd',
+        variants: [
+          { name: 'off', weight: 50, value: false },
+          { name: 'on', weight: 50, value: true },
+        ],
+        // Autoplay fetches the stream before the user asks for it, on the same connection
+        effects: {
+          on: {
+            requests: { [`${NEWS_CDN}/videos/9921/manifest.m3u8`]: { latencyFactor: 5 } },
+            screens: { Video: { freezeFactor: 4 } },
+          },
+        },
+      },
+    ],
+    // Decoding the full-size hero images runs the Galaxy A14 out of memory
+    deviceCrashes: {
+      galaxyA14Android13: {
+        factor: 6,
+        crashes: [
+          {
+            type: 'java.lang.OutOfMemoryError',
+            message:
+              'Failed to allocate a 63438860 byte allocation with 16777216 free bytes and 47MB until OOM, target footprint 201326592, growth limit 201326592',
+          },
+        ],
+      },
+    },
     model: {
       screens: [
         {
@@ -511,6 +660,8 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         {
           name: 'Map',
           iosTitle: 'Map',
+          // Draws hundreds of trail polylines on the map
+          jankFactor: 3,
           requests: [
             { method: 'GET', url: `${TRAILS_API}/v2/trails?near=me`, backend: 'trails-api' },
           ],
@@ -602,6 +753,13 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
     appId: 'com.example.rides',
     health: 'healthy',
     sessionsPerMinute: 4,
+    incident: {
+      url: `${RIDES_API}/v1/rides`,
+      failureRate: 0.8,
+      failureStatusCodes: [500, 503],
+      everyHours: 6,
+      minutes: [15, 30],
+    },
     deviceWeights: IOS_ONLY,
     native: true,
     model: {
@@ -718,6 +876,18 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
     appId: 'com.example.transit',
     health: 'healthy',
     sessionsPerMinute: 6,
+    featureFlags: [
+      {
+        key: 'new-departures-board',
+        provider: 'flagd',
+        variants: [
+          { name: 'control', weight: 60, value: 'control' },
+          { name: 'live-board', weight: 40, value: 'live-board' },
+        ],
+        // The live board formats every departure time on the main thread at each refresh
+        effects: { 'live-board': { screens: { Departures: { freezeFactor: 4, jankFactor: 4 } } } },
+      },
+    ],
     freezeFactors: NATIVE_FREEZE_FACTORS,
     native: true,
     model: {
@@ -725,6 +895,8 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         {
           name: 'Departures',
           iosTitle: 'Departures',
+          // A long list of departures that updates every few seconds
+          jankFactor: 2,
           requests: [
             {
               method: 'GET',
@@ -805,6 +977,13 @@ export const parseDigitalExperienceMobileScenarioOpts = (
       opts?.withManualSpans,
       DEFAULT_MOBILE_SCENARIO_OPTS.withManualSpans
     ),
+    ...(opts?.geo === undefined ? {} : { geo: parseBooleanOption('geo', opts.geo, false) }),
+    ...(opts?.geoFieldNames === undefined
+      ? {}
+      : { geoFieldNames: parseGeoFieldNames(opts.geoFieldNames) }),
+    trafficCurve: parseBooleanOption('trafficCurve', opts?.trafficCurve, true),
+    incidents: parseBooleanOption('incidents', opts?.incidents, true),
+    featureFlags: parseBooleanOption('featureFlags', opts?.featureFlags, true),
   };
 };
 
@@ -812,11 +991,16 @@ const NATIVE_SCENARIO_OPT_KEYS: ReadonlyArray<keyof DigitalExperienceMobileScena
   'scale',
   'seed',
   'platform',
+  'geo',
+  'geoFieldNames',
+  'trafficCurve',
+  'incidents',
+  'featureFlags',
 ];
 
 /**
- * Parses `--scenarioOpts` for `digital_experience_mobile_native`, which takes `platform`, `scale`
- * and `seed`, and defaults the seed to the run's `from`.
+ * Parses `--scenarioOpts` for `digital_experience_mobile_native`, which takes the options of
+ * `digital_experience_mobile` but `withManualSpans`, and defaults the seed to the run's `from`.
  */
 /** The options of the native scenario, which writes no manual spans. */
 export type DigitalExperienceNativeScenarioOpts = Omit<
@@ -888,6 +1072,79 @@ const withVersionTemplates = (
     ios: [...(model.freezes?.ios ?? []), ...(freezes.ios ?? [])],
   },
 });
+
+/** The model with every request changed by `change`, the screens' own and those of their widgets. */
+const mapRequests = (
+  model: EdotReactNativeAppModel,
+  change: (request: EdotReactNativeRequest) => EdotReactNativeRequest
+): EdotReactNativeAppModel => ({
+  ...model,
+  screens: model.screens.map(({ requests, widgets, ...screen }) => ({
+    ...screen,
+    ...(requests ? { requests: requests.map(change) } : {}),
+    ...(widgets
+      ? {
+          widgets: widgets.map(({ request, ...widget }) => ({
+            ...widget,
+            ...(request ? { request: change(request) } : {}),
+          })),
+        }
+      : {}),
+  })),
+});
+
+/** The model as the variants an installation got make it, and the health they leave it. */
+const withFlagEffects = (
+  model: EdotReactNativeAppModel,
+  health: MobileHealthProfile,
+  effects: readonly DigitalExperienceMobileFlagEffect[]
+): { model: EdotReactNativeAppModel; health: MobileHealthProfile } =>
+  effects.reduce<{ model: EdotReactNativeAppModel; health: MobileHealthProfile }>(
+    (current, { requests = {}, screens = {}, health: healthOverrides = {} }) => {
+      const withRequests = mapRequests(current.model, (request) =>
+        Object.hasOwn(requests, request.url) ? { ...request, ...requests[request.url] } : request
+      );
+      return {
+        model: {
+          ...withRequests,
+          screens: withRequests.screens.map((screen) =>
+            Object.hasOwn(screens, screen.name) ? { ...screen, ...screens[screen.name] } : screen
+          ),
+        },
+        health: { ...current.health, ...healthOverrides },
+      };
+    },
+    { model, health }
+  );
+
+/**
+ * The model and health of an installation on a device with a crash of its own: the app crashes
+ * `factor` times as often, and the crashes it has on top of the usual ones are the device's.
+ */
+const withDeviceCrash = (
+  model: EdotReactNativeAppModel,
+  health: MobileHealthProfile,
+  platform: MobilePlatform,
+  { factor, crashes }: DigitalExperienceDeviceCrash
+): { model: EdotReactNativeAppModel; health: MobileHealthProfile } => {
+  const usual = [...(model.crashes?.[platform] ?? []), ...edotReactNative.commonCrashes[platform]];
+  const usualWeight = usual.reduce((sum, { weight = 1 }) => sum + weight, 0);
+  // The device's crashes weigh `factor - 1` times all the usual ones together
+  const deviceWeight = ((factor - 1) * usualWeight) / Math.max(crashes.length, 1);
+  return {
+    model: {
+      ...model,
+      crashes: {
+        ...model.crashes,
+        [platform]: [
+          ...(model.crashes?.[platform] ?? []),
+          ...crashes.map((crash) => ({ ...crash, weight: deviceWeight })),
+        ],
+      },
+    },
+    health: { ...health, crashRate: Math.min(health.crashRate * factor, 1) },
+  };
+};
 
 /** The index of an app version, picked by the shares of the installations that run it. */
 const pickVersion = (
@@ -1021,6 +1278,10 @@ export const generateEdotNativeSessions = (
     appStartEvents: true,
   });
 
+// Outages are computed for the sessions that may reach into the run: native ones start up to this
+// long before it ends, and React Native ones end up to this long after it starts
+const OUTAGE_MARGIN_MS = 3 * HOUR_MS;
+
 const generateSessions = (
   range: Timerange,
   {
@@ -1030,6 +1291,11 @@ const generateSessions = (
     seed,
     platform,
     withManualSpans,
+    geo,
+    geoFieldNames,
+    trafficCurve = true,
+    incidents = true,
+    featureFlags = true,
     apps,
     proposedSignals,
     appStartEvents,
@@ -1041,7 +1307,19 @@ const generateSessions = (
 ): Array<SynthtraceGenerator<EdotReactNativeDocument>> => {
   const platforms: readonly MobilePlatform[] =
     platform === ALL_MOBILE_PLATFORMS ? MOBILE_PLATFORMS : [platform];
-  const runKey = JSON.stringify({ environment, from, scale, seed, platform, withManualSpans });
+  const runKey = JSON.stringify({
+    environment,
+    from,
+    scale,
+    seed,
+    platform,
+    withManualSpans,
+    geo,
+    geoFieldNames,
+    trafficCurve,
+    incidents,
+    featureFlags,
+  });
   const appDigests = apps.map(digestOf);
 
   return apps.map(
@@ -1059,6 +1337,9 @@ const generateSessions = (
         model,
         manualSpans = {},
         native,
+        incident,
+        featureFlags: appFlags = [],
+        deviceCrashes = {},
       },
       appIndex
     ) => {
@@ -1066,27 +1347,88 @@ const generateSessions = (
         throw new Error(`${serviceName}: only the newest version can roll out`);
       }
       const healthProfile = edotReactNative.healthProfiles[health];
+      // Requests sent during an outage of the incident's endpoint fail at its rate
+      const outages =
+        incidents && incident
+          ? incidentOutagesBetween(
+              seed,
+              serviceName,
+              incident,
+              range.from.getTime() - OUTAGE_MARGIN_MS,
+              range.to.getTime() + OUTAGE_MARGIN_MS
+            )
+          : [];
       const versionApps = versions.map(
-        ({ serviceVersion, buildNumber, crashes, freezes, health: versionHealth }) => ({
-          app: edotReactNative.app({
-            serviceName,
-            serviceVersion,
-            appId,
-            buildNumber,
-            environment: withoutEnvironment ? undefined : environment,
-            native,
-          }),
-          model: withVersionTemplates(model, { crashes, freezes }),
-          health: proposedSignals
-            ? withNativeCaps({ ...healthProfile, ...versionHealth })
-            : { ...healthProfile, ...versionHealth },
-        })
+        ({ serviceVersion, buildNumber, crashes, freezes, health: versionHealth }) => {
+          const versionModel = withVersionTemplates(model, { crashes, freezes });
+          return {
+            app: edotReactNative.app({
+              serviceName,
+              serviceVersion,
+              appId,
+              buildNumber,
+              environment: withoutEnvironment ? undefined : environment,
+              native,
+            }),
+            model: outages.length
+              ? mapRequests(versionModel, (request) =>
+                  request.url === incident?.url ? { ...request, outages } : request
+                )
+              : versionModel,
+            health: { ...healthProfile, ...versionHealth },
+          };
+        }
       );
+      // The model and health of an installation: its version's, changed by its device and the
+      // variants of its flags. Built once for every combination that occurs.
+      const installedApps = new Map<
+        string,
+        { model: EdotReactNativeAppModel; health: MobileHealthProfile }
+      >();
+      const installedAppOf = (
+        versionIndex: number,
+        profile: DeviceProfile,
+        evaluations: readonly FeatureFlagEvaluation[]
+      ) => {
+        const key = [versionIndex, profile.id, ...evaluations.map(({ variant }) => variant)].join(
+          ':'
+        );
+        const cached = installedApps.get(key);
+        if (cached) {
+          return cached;
+        }
+        const { model: versionModel, health: versionHealth } = versionApps[versionIndex];
+        const effects = evaluations.flatMap(({ key: flagKey, variant }) => {
+          const effect = appFlags.find((flag) => flag.key === flagKey)?.effects?.[variant];
+          return effect ? [effect] : [];
+        });
+        const flagged = withFlagEffects(versionModel, versionHealth, effects);
+        const deviceCrash = deviceCrashes[profile.id];
+        const installed = deviceCrash
+          ? withDeviceCrash(flagged.model, flagged.health, profile.platform, deviceCrash)
+          : flagged;
+        const result = {
+          model: installed.model,
+          health: proposedSignals ? withNativeCaps(installed.health) : installed.health,
+        };
+        installedApps.set(key, result);
+        return result;
+      };
+
       const perMinute = sessionsPerMinute * scale;
+      // An app with a fixed number of installations keeps their schedule
+      const followsTheDay = trafficCurve && installationCount === undefined;
+      const ratePerMinute = followsTheDay ? perMinute * PEAK_TRAFFIC_FACTOR : perMinute;
       // Sessions take turns among the installations, so that each opens the app at a fixed interval
+      // of the generated rate: thinning leaves longer gaps, never shorter ones
       const installations =
         installationCount ??
-        Math.max(Math.ceil(perMinute * MINUTES_BETWEEN_SESSIONS_OF_AN_INSTALLATION), 1);
+        Math.max(Math.ceil(ratePerMinute * MINUTES_BETWEEN_SESSIONS_OF_AN_INSTALLATION), 1);
+      // Drawn apart from the session, like everything that doesn't depend on what it does
+      const isInTraffic = (index: number): boolean =>
+        !followsTheDay ||
+        createSeededRandom(`${seed}:${serviceName}:${index}:traffic`)() <
+          trafficShareAt(seed, serviceName, sessionTimeOf(index, ratePerMinute));
 
       // An installation keeps its device and app version across sessions: the same draws each time
       const installationOf = (index: number) => {
@@ -1101,7 +1443,14 @@ const generateSessions = (
         const [installationId, deviceId] = Array.from({ length: 2 }, () =>
           randomUuid(installationRandom)
         );
-        return { installationRandom, profile, installationId, deviceId };
+        // The country of an installation, drawn apart from its other draws so that the option
+        // doesn't change them
+        const location = geo
+          ? edotBrowser.pickGeoProfile(
+              createSeededRandom(`${seed}:${serviceName}:installation:${index % installations}:geo`)
+            ).geo
+          : undefined;
+        return { installationRandom, profile, installationId, deviceId, location };
       };
       const versionAt = (index: number, elapsed: number) =>
         pickInstalledVersion(installationOf(index).installationRandom, versions, elapsed);
@@ -1109,11 +1458,26 @@ const generateSessions = (
       const { startsAfterHours } = versions[0].rollout ?? {};
       const rolloutStart = startsAfterHours ? from + startsAfterHours * HOUR_MS : undefined;
 
+      // The installation's session before this one, if the run has it: native sessions start at
+      // their time, and those that started before `from`, or that traffic left out, aren't written
+      const previousSessionOf = (index: number): string | undefined => {
+        for (
+          let previous = index - installations;
+          previous >= 0 && sessionTimeOf(previous, ratePerMinute) >= from;
+          previous -= installations
+        ) {
+          if (isInTraffic(previous)) {
+            return randomUuid(createSeededRandom(`${seed}:${serviceName}:${previous}`));
+          }
+        }
+        return undefined;
+      };
+
       // The session at `time` on version `versionIndex`: it starts there with proposed signals, and
       // ends there without
       const createSessionOn = (index: number, time: number, versionIndex: number) => {
-        const { profile, installationId, deviceId } = installationOf(index);
-        const { app, model: versionModel, health: versionHealth } = versionApps[versionIndex];
+        const { profile, installationId, deviceId, location } = installationOf(index);
+        const { app } = versionApps[versionIndex];
 
         const random = createSeededRandom(`${seed}:${serviceName}:${index}`);
         // Everything below is drawn even when it isn't used, so that options don't change the
@@ -1122,39 +1486,50 @@ const generateSessions = (
         const screenViews =
           MIN_SCREEN_VIEWS + Math.floor(random() * (MAX_SCREEN_VIEWS - MIN_SCREEN_VIEWS + 1));
         const visits = random() < MULTI_VISIT_RATE ? 2 : 1;
-        const onCellular = random() < versionHealth.cellularRate;
+        const cellularDraw = random();
         const networkPick = random();
         if (!profile) {
           return [];
         }
 
         const networks = CELLULAR_NETWORKS[profile.platform];
-        const network: NetworkConnection = onCellular
-          ? networks[Math.floor(networkPick * networks.length)]
-          : { type: 'wifi' };
-        // The session before this one on the same installation, if the run has it: native sessions
-        // start at their time, and those that started before `from` aren't written
-        const previousIndex = index - installations;
-        const previousSessionId =
-          proposedSignals && previousIndex >= 0 && sessionTimeOf(previousIndex, perMinute) >= from
-            ? randomUuid(createSeededRandom(`${seed}:${serviceName}:${previousIndex}`))
-            : undefined;
+        const network: NetworkConnection =
+          cellularDraw < versionApps[versionIndex].health.cellularRate
+            ? networks[Math.floor(networkPick * networks.length)]
+            : { type: 'wifi' };
+        const client = app.client(profile, {
+          installationId,
+          sessionId,
+          deviceId,
+          network,
+          freezeFactor: freezeFactors[profile.id],
+          ...(location ? { geo: location, geoFieldNames } : {}),
+        });
+        // The flags are evaluated for the installation, which gets the same variants every time
+        const evaluations = featureFlags
+          ? appFlags.map((flag) => evaluateFeatureFlag(seed, flag, client.installationId))
+          : [];
+        const { model: installedModel, health: installedHealth } = installedAppOf(
+          versionIndex,
+          profile,
+          evaluations
+        );
+        const previousSessionId = proposedSignals ? previousSessionOf(index) : undefined;
         return edotReactNative.session({
-          client: app.client(profile, {
-            installationId,
-            sessionId,
-            deviceId,
-            network,
-            freezeFactor: freezeFactors[profile.id],
-          }),
-          app: versionModel,
-          health: versionHealth,
+          client,
+          app: installedModel,
+          health: installedHealth,
           screenViews,
           visits,
           manualSpans: withManualSpans ? manualSpans : {},
           proposedSignals,
           appStartEvents,
           previousSessionId,
+          featureFlags: evaluations,
+          // Dropped frames have a source of their own, so that they leave the session as it is
+          ...(proposedSignals
+            ? { jankRandom: createSeededRandom(`${seed}:${serviceName}:${index}:jank`) }
+            : {}),
           random,
           ...(proposedSignals ? { start: time, dwell: NATIVE_DWELL } : { end: time }),
         });
@@ -1176,7 +1551,7 @@ const generateSessions = (
       };
 
       if (proposedSignals) {
-        return generateOngoingPerMinute(range, perMinute, {
+        return generateOngoingPerMinute(range, ratePerMinute, {
           store: ongoingNativeSessions,
           // Each app keeps its own sessions in progress, even apps that share a service name. A
           // run's apps don't change between its batches: a changed app starts over.
@@ -1184,11 +1559,14 @@ const generateSessions = (
           maxDuration: MAX_NATIVE_SESSION_MS,
           releaseTime: sentAt,
           // A session that started before the run is left out whole
-          create: ({ time, index }) => (time < from ? [] : createSession(index, time)),
+          create: ({ time, index }) =>
+            time < from || !isInTraffic(index) ? [] : createSession(index, time),
         });
       }
-      return generatePerMinute<EdotReactNativeDocument>(range, perMinute, ({ time, index }) =>
-        createSession(index, time).filter((event) => getTimestamp(event) >= from)
+      return generatePerMinute<EdotReactNativeDocument>(range, ratePerMinute, ({ time, index }) =>
+        isInTraffic(index)
+          ? createSession(index, time).filter((event) => getTimestamp(event) >= from)
+          : []
       );
     }
   );

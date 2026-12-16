@@ -35,11 +35,19 @@ export { specChanges } from './spec_changes';
 // GitHub rejects issue bodies longer than 65536 characters.
 const MAX_BODY_LENGTH = 60000;
 
-/** An issue body without when it was last checked, which changes on every run, to compare findings. */
+// The line mentioning the connector's owners, the last of the body.
+const CC_LINE = 'cc @';
+const ccLineOf = (owners: readonly string[]): string[] =>
+  owners.length > 0 ? ['', `${CC_LINE}${owners.join(' @')}`] : [];
+
+/**
+ * An issue body without when it was last checked, which changes on every run, and without who
+ * it mentions, which changes with CODEOWNERS rather than with the vendor, to compare findings.
+ */
 export const findingsOf = (body: string): string =>
   body
     .split('\n')
-    .filter((line) => !line.startsWith(LAST_CHECKED_ROW))
+    .filter((line) => !line.startsWith(LAST_CHECKED_ROW) && !line.startsWith(CC_LINE))
     .join('\n')
     .trim();
 
@@ -184,7 +192,7 @@ const whatToDoSection = (
     `The \`update-connector\` skill (\`${SKILLS}\`) does all of this: in Claude Code, run \`/update-connector ${id} <link to this issue>\`. It opens a draft PR.`,
     '',
     'The weekly check updates this issue, and closes it once it finds nothing here that needs attention.',
-    ...(owners.length > 0 ? ['', `cc ${owners.map((owner) => `@${owner}`).join(' ')}`] : []),
+    ...ccLineOf(owners),
   ];
 };
 
@@ -267,7 +275,7 @@ const newerWhatToDo = (
     sent
       ? "The weekly check updates this issue, and closes it once the sources have moved. Until then it keeps refreshing the current version's snapshot."
       : "The weekly check updates this issue, and closes it once the connector passes against the newer version, which it then moves to. Until then it keeps refreshing the current version's snapshot.",
-    ...(owners.length > 0 ? ['', `cc ${owners.map((owner) => `@${owner}`).join(' ')}`] : []),
+    ...ccLineOf(owners),
   ];
 };
 

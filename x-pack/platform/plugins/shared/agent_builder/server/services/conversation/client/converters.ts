@@ -51,6 +51,7 @@ import type {
 } from '../../../../common/http_api/conversations';
 import {
   hasConversationDeleteAccess,
+  hasConversationFeedbackAccess,
   hasConversationRenameAccess,
   hasConversationUpdateAccessControlAccess,
 } from '../access_control';
@@ -325,22 +326,78 @@ export const fromEs = (
   return { ...conversation, events };
 };
 
-const withPermissions = <T extends ConversationWithoutRounds>({
+export const withThreadPermissions = <T extends Pick<ConversationWithoutRounds, 'user'>>({
   conversation,
+  parent,
   user,
 }: {
   conversation: T;
+  parent: ConversationWithoutRounds;
   user: CurrentUser;
+}): T & { permissions: ConversationPermissions } => ({
+  ...conversation,
+  permissions: {
+    rename: hasConversationRenameAccess({ conversation: parent, user }),
+    delete: false,
+    update_access_control: false,
+    feedback: hasConversationFeedbackAccess({ conversation, user }),
+  },
+});
+
+const withPermissions = <T extends ConversationWithoutRounds>({
+  conversation,
+  user,
+  authorizingConversation = conversation,
+}: {
+  conversation: T;
+  user: CurrentUser;
+  authorizingConversation?: ConversationWithoutRounds;
 }): T & { permissions: ConversationPermissions } => {
+  if (isThread(conversation)) {
+    return withThreadPermissions({
+      conversation,
+      parent: authorizingConversation,
+      user,
+    });
+  }
+
   return {
     ...conversation,
     permissions: {
-      rename: hasConversationRenameAccess({ conversation, user }),
+      rename: hasConversationRenameAccess({ conversation: authorizingConversation, user }),
       delete: hasConversationDeleteAccess({ conversation, user }),
-      update_access_control:
-        !isThread(conversation) && hasConversationUpdateAccessControlAccess({ conversation, user }),
+      update_access_control: hasConversationUpdateAccessControlAccess({ conversation, user }),
+      feedback: hasConversationFeedbackAccess({ conversation, user }),
     },
   };
+};
+
+const withParentOwner = <T extends ConversationWithoutRounds>(
+  conversation: T,
+  authorizingConversation?: ConversationWithoutRounds
+): T => {
+  const { parent_conversation: parentConversation } = conversation;
+
+  if (!isThread(conversation) || !parentConversation || !authorizingConversation) {
+    return conversation;
+  }
+
+  return {
+    ...conversation,
+    parent_conversation: { ...parentConversation, user: authorizingConversation.user },
+  };
+};
+
+const filterFeedback = <T extends ConversationWithoutRoundsWithPermissions>(
+  conversation: T
+): Omit<T, 'feedback'> => {
+  if (conversation.permissions.feedback) {
+    return conversation;
+  }
+
+  const { feedback: _feedback, ...conversationWithoutFeedback } = conversation;
+
+  return conversationWithoutFeedback;
 };
 
 /**
@@ -401,14 +458,19 @@ export const toResponseConversation = ({
   document,
   user,
   resolveTemplate,
+  authorizingConversation,
 }: {
   document: Document;
   user: CurrentUser;
   resolveTemplate: ConversationTemplateResolver;
+  authorizingConversation?: ConversationWithoutRounds;
 }): ConversationWithPermissions => {
-  const conversation = toConversationResponseFromDocument({ document, user, resolveTemplate });
+  const conversation = withParentOwner(
+    toConversationResponseFromDocument({ document, user, resolveTemplate }),
+    authorizingConversation
+  );
 
-  return withPermissions({ conversation, user });
+  return filterFeedback(withPermissions({ conversation, user, authorizingConversation }));
 };
 
 export const toResponseConversationWithoutRounds = ({
@@ -429,7 +491,7 @@ export const toResponseConversationWithoutRounds = ({
     resolveTemplate
   );
 
-  return withPermissions({ conversation, user });
+  return filterFeedback(withPermissions({ conversation, user }));
 };
 
 interface ConversationListEsResponse {

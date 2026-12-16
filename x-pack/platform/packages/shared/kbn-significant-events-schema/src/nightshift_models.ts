@@ -18,3 +18,17 @@ export const NIGHTSHIFT_DEFAULT_MODELS = {
 } as const;
 
 export type NightshiftModelStep = keyof typeof NIGHTSHIFT_DEFAULT_MODELS;
+
+/** Parent inference feature that groups the configurable Nightshift steps on the Feature settings page. */
+export const NIGHTSHIFT_INFERENCE_PARENT_FEATURE_ID = 'nightshift';
+
+/** Inference feature of the investigation step. */
+export const NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID = 'nightshift_investigation';
+
+/**
+ * Inference features of the Nightshift steps whose model admins can pick on the Feature settings
+ * page. Each feature recommends just the step default; steps without a feature always use it.
+ */
+export const NIGHTSHIFT_INFERENCE_FEATURE_IDS: Partial<Record<NightshiftModelStep, string>> = {
+  investigation: NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
+};

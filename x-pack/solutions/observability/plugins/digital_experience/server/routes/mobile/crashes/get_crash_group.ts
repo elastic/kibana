@@ -174,11 +174,9 @@ export const getCrashGroup = async ({
   environment,
   kind = 'crashes',
 }: GetCrashGroupParams): Promise<Omit<MobileCrashGroupDetailResponse, 'isPartial'>> => {
-  const { serviceName, osName, release } = filters;
+  const { serviceName } = filters;
   const scope = mobileCrashGroupsScopeQuery({
-    serviceName,
-    osName,
-    release,
+    ...filters,
     environment,
     start,
     end,

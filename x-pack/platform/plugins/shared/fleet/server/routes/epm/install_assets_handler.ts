@@ -9,6 +9,7 @@ import type { KibanaRequest } from '@kbn/core/server';
 import type { TypeOf } from '@kbn/config-schema';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
+import { ALL_SPACES_ID } from '../../../common/constants';
 import { FleetError, FleetNotFoundError } from '../../errors';
 import { appContextService } from '../../services';
 import {
@@ -79,7 +80,22 @@ export const installPackageKibanaAssetsHandler: FleetRequestHandler<
 
   const { packageInfo } = installedPkgWithAssets;
 
-  const spaceIds = request.body?.space_ids ?? [spaceId];
+  const requestedSpaceIds = request.body?.space_ids ?? [spaceId];
+  let spaceIds = requestedSpaceIds;
+
+  // "*" is not a namespace: install in every existing space that is missing the assets.
+  if (requestedSpaceIds.includes(ALL_SPACES_ID)) {
+    const installedSpaceIds = [
+      installation.attributes.installed_kibana_space_id ?? DEFAULT_SPACE_ID,
+      ...Object.keys(installation.attributes.additional_spaces_installed_kibana ?? {}),
+    ];
+    const missingSpaceIds = (await fleetContext.getAllSpaces())
+      .map(({ id }) => id)
+      .filter((id) => !installedSpaceIds.includes(id));
+    spaceIds = [
+      ...new Set([...requestedSpaceIds.filter((id) => id !== ALL_SPACES_ID), ...missingSpaceIds]),
+    ];
+  }
 
   for (const spaceToInstallId of spaceIds) {
     const spaceScopedClient = appContextService.getInternalUserSOClientForSpaceId(spaceToInstallId);
@@ -114,7 +130,7 @@ export const installPackageKibanaAssetsHandler: FleetRequestHandler<
     });
   }
 
-  return response.ok({ body: { success: true } });
+  return response.ok({ body: { success: true, installed_space_ids: spaceIds } });
 };
 
 export const deletePackageKibanaAssetsHandler: FleetRequestHandler<
