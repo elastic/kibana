@@ -45,15 +45,15 @@ export const renderSlackMessageStepDefinition = ({
         spaceId
       ).getNotifiableInvestigation(investigationId);
       const { text, blocks, withoutNativeBlocks } = renderInvestigationSlackMessage({
-          runtime: await getIsomerRuntime(),
-          investigation,
-          url: new URL(
-            investigationLocator.getRedirectUrl({ investigationId }, { spaceId }),
-            kibanaUrl
-          ).toString(),
-          phase,
-          reason,
-        });
+        runtime: await getIsomerRuntime(),
+        investigation,
+        url: new URL(
+          investigationLocator.getRedirectUrl({ investigationId }, { spaceId }),
+          kibanaUrl
+        ).toString(),
+        phase,
+        reason,
+      });
       // The workflow posts this itself and can't resend a refused message, so it gets no native chart.
       return { output: { text, blocks: withoutNativeBlocks ?? blocks } };
     },

@@ -83,8 +83,7 @@ export const evidenceChartToXyChart = (chart: EvidenceChart): XyChartNode => {
         )
       : []
   );
-  const temporal =
-    xAxis.type === 'time' && [...times.values()].every((time) => time !== undefined);
+  const temporal = xAxis.type === 'time' && [...times.values()].every((time) => time !== undefined);
   if (xAxis.type === 'time' && !temporal) {
     losses.push({
       path: 'x_axis.type',
