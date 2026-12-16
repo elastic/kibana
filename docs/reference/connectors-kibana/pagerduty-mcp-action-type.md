@@ -9,7 +9,7 @@ applies_to:
 
 # PagerDuty connector [pagerduty-mcp-action-type]
 
-The PagerDuty data source connects to PagerDuty to access and manage incidents, escalation policies, schedules, on-calls, users, and teams. Use it in data and context sources and agentic workflows to search and retrieve PagerDuty data, and to take action by triggering, acknowledging, resolving, or updating incidents, adding responders, and running response plays.
+The PagerDuty data source connects to PagerDuty to access and manage incidents, escalation policies, schedules, on-calls, users, and teams. Use it in data and context sources and agentic workflows to search and retrieve PagerDuty data, and to take action by triggering, acknowledging, resolving, or updating incidents, adding responders, and starting incident workflows.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -64,9 +64,6 @@ The PagerDuty connector exposes the following actions. The `browse*` and `manage
 
 `addResponders` {applies_to}`serverless:` {applies_to}`stack: ga 9.6+`
 :   Request additional responders for an active PagerDuty incident. Requires the incident ID, your user ID (call `browseUsers` (`get`) to retrieve it), a message, and at least one user ID or escalation policy ID to notify.
-
-`runResponsePlay` {applies_to}`serverless:` {applies_to}`stack: ga 9.6+`
-:   Execute a predefined PagerDuty response play against an incident. Requires the incident ID, the response play ID, the `from` email, and your user ID (call `browseUsers` (`get`) to retrieve it).
 
 `browseIncidents`
 :   Read incidents. Operations: `list` (filter by status, urgency, priority, service, team, and date range), `get`, `list_alerts`, `get_alert`, `list_notes`, `context` (related, past, or outlier incidents), `list_change_events`, `list_workflows`, and `get_workflow`.

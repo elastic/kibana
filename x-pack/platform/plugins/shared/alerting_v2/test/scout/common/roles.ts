@@ -137,8 +137,8 @@ export const ALERTING_V2_ALERTS_ALL_ROLE: KibanaRole = {
 };
 
 /**
- * {@link ALERTING_V2_ALERTS_ALL_ROLE} plus `actions: ['all']`. Creating or deleting an import
- * config also creates or deletes its connector as the same user.
+ * {@link ALERTING_V2_ALERTS_ALL_ROLE} plus `actions: ['all']`. Creating an external source also
+ * creates its connector as the same user.
  */
 export const ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE: KibanaRole = {
   elasticsearch: NO_ACCESS_ES_PRIVILEGES,

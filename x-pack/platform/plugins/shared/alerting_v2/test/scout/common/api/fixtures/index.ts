@@ -62,6 +62,7 @@ export {
   buildCreateRuleData,
   buildCreateActionPolicyData,
   buildExternalSourceAttributes,
+  buildCreateExternalSourceData,
   buildRuleTemplateData,
   buildV1RuleTemplateAttributes,
   buildWorkflowYaml,
@@ -113,6 +114,7 @@ export {
   getRuleTemplateUrl,
   getInstallRuleTemplateUrl,
   getConnectorUrl,
+  getConnectorsUrl,
 } from '../../urls';
 export {
   ACTION_POLICY_PER_PAGE_MAX,

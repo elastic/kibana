@@ -35,6 +35,15 @@ describe('createExternalSourceDataSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('trims the name', () => {
+    const result = createExternalSourceDataSchema.safeParse({
+      ...validCreateData,
+      metadata: { name: '  Datadog production  ' },
+    });
+
+    expect(result.success && result.data.metadata.name).toBe('Datadog production');
+  });
+
   it.each([
     ['routing tags on a signal external source', { ...validCreateData, kind: 'signal' }],
     ['an unknown kind', { ...validCreateData, kind: 'rule' }],
@@ -61,6 +70,12 @@ describe('updateExternalSourceDataSchema', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it('does not accept a whitespace-only name', () => {
+    expect(updateExternalSourceDataSchema.safeParse({ metadata: { name: '   ' } }).success).toBe(
+      false
+    );
   });
 
   it('does not accept a connector id', () => {

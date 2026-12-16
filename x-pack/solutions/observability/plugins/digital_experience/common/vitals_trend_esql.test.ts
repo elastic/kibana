@@ -106,4 +106,32 @@ describe('vitalTrendQuery', () => {
 
     expect(query).toContain('FROM logs-*.otel-*,eu-west:logs-*.otel-*');
   });
+
+  describe('with a breakdown', () => {
+    const query = vitalTrendQuery('lcp', {
+      serviceName: 'shop',
+      indices: LOCAL_INDICES,
+      breakdown: { column: 'version', expression: 'TO_STRING(service.version)' },
+    });
+
+    it('splits the p75 per value of the expression, leaving out the documents without one', () => {
+      expect(query).toContain('| EVAL version = TO_STRING(service.version)');
+      expect(query).toContain('| WHERE version IS NOT NULL');
+      expect(query).toContain('BY time = BUCKET(@timestamp, 50, ?_tstart, ?_tend), version');
+    });
+
+    it('reads up to 10,000 rows, as ES|QL cuts a query without a LIMIT to 1,000', () => {
+      expect(query).toMatch(/\| SORT time\n\| LIMIT 10000$/);
+    });
+
+    it('is valid ES|QL', () => {
+      expect(Parser.parse(query).errors).toEqual([]);
+    });
+
+    it('leaves the query as it was without one', () => {
+      expect(vitalTrendQuery('lcp', { serviceName: 'shop', indices: LOCAL_INDICES })).not.toContain(
+        'LIMIT'
+      );
+    });
+  });
 });

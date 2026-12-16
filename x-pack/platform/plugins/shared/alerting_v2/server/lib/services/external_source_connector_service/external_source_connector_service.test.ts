@@ -23,7 +23,15 @@ describe('ExternalSourceConnectorService', () => {
   });
 
   it('creates a receive-only Datadog connector and returns its id', async () => {
-    actionsClient.create.mockResolvedValue({ id: 'connector-1' } as never);
+    actionsClient.create.mockResolvedValue({
+      id: 'connector-1',
+      actionTypeId: '.datadog',
+      name: 'Datadog production',
+      isPreconfigured: false,
+      isDeprecated: false,
+      isSystemAction: false,
+      isConnectorTypeDeprecated: false,
+    });
 
     const id = await service.create({ type: 'datadog', name: 'Datadog production' });
 

@@ -104,8 +104,9 @@ describe('mobileSessionSummaryQuery', () => {
   });
 
   it('counts the requests and failures as the Network tab classifies them', () => {
+    // The status 0 is no response: an outcome only with an error span status, as on the Network tab.
     expect(query).toContain(
-      'http_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request AND (TO_LONG(http.response.status_code) IS NOT NULL OR no_response)'
+      'http_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request AND ((TO_LONG(http.response.status_code) IS NOT NULL AND TO_LONG(http.response.status_code) != 0) OR no_response)'
     );
     // A 4xx or 5xx, or an error span without a status; a 200 that errored reading its body is not.
     expect(query).toContain(
@@ -201,12 +202,15 @@ describe('mobileSessionSummaryQuery', () => {
     );
     expect(query).toContain('resource.attributes.device.model.identifier');
     expect(query).not.toContain('device.model.name');
-    expect(query).toContain('| DROP raw_*');
+    expect(query).toContain(
+      'c_raw_resource_attributes_app_build_id = CASE(TRIM(TO_STRING(raw_resource_attributes_app_build_id))'
+    );
+    expect(query).toContain('| DROP raw_*, c_raw_*');
   });
 
   it('reads the build id from service.build when EDOT iOS uses its legacy names', () => {
     expect(query).toMatch(
-      /attribute_app_build_id = COALESCE\([^\n]*raw_resource_attributes_app_build_id[^\n]*raw_resource_attributes_service_build/
+      /attribute_app_build_id = COALESCE\(c_raw_resource_attributes_app_build_id, c_raw_resource_attributes_service_build\)/
     );
   });
 

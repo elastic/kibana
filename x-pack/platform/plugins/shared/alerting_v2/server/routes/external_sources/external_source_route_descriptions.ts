@@ -13,3 +13,6 @@ export const EXTERNAL_SOURCE_UPSERT_CONFLICT_DESCRIPTION =
 
 export const EXTERNAL_SOURCE_VERSION_CONFLICT_DESCRIPTION =
   'Indicates the external source was concurrently updated by another caller.';
+
+export const EXTERNAL_SOURCE_ALREADY_EXISTS_DESCRIPTION =
+  'Indicates an external source with the given ID already exists.';
