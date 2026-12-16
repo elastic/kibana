@@ -22,6 +22,8 @@ import {
   ReactFlow,
   useReactFlow,
   type Edge,
+  type OnMove,
+  type Viewport,
 } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
 import '@xyflow/react/dist/style.css';
@@ -36,6 +38,7 @@ import { toFlowNode, type DiscoveryFlowNode } from './to_flow_node';
 import { useIsAtHome } from './use_is_at_home';
 const NODE_TYPES = { circle: CircleNode, dot: DotNode };
 const NO_EDGES: Edge[] = [];
+const ZOOM_OPTIONS = { duration: ZOOM_STEP_DURATION_MS };
 
 const zoomInLabel = i18n.translate('xpack.contextEngine.discoveryGraph.zoomInLabel', {
   defaultMessage: 'Zoom in',
@@ -75,6 +78,11 @@ export interface DiscoveryGraphCanvasProps {
   onFocusChange: (focus: DiscoveryFocus) => void;
   /** Zooms out one level. */
   onFocusUp: () => void;
+  /**
+   * Called with the new viewport when the user pans or zooms, and once when a zoom button
+   * animation ends. Not called for other programmatic camera flights.
+   */
+  onUserMove: (viewport: Viewport) => void;
   /** Floats at the top center of the canvas, so showing or hiding it never shifts the layout. */
   notices?: React.ReactNode;
 }
@@ -85,12 +93,25 @@ export const DiscoveryGraphCanvas = ({
   canFocusUp,
   onFocusChange,
   onFocusUp,
+  onUserMove,
   notices,
 }: DiscoveryGraphCanvasProps): React.ReactElement => {
   const { colorMode, euiTheme } = useEuiTheme();
-  const { zoomIn, zoomOut } = useReactFlow();
+  const { zoomIn, zoomOut, getViewport } = useReactFlow();
   const isAtHome = useIsAtHome();
-  const zoomOptions = { duration: ZOOM_STEP_DURATION_MS };
+
+  // User gestures carry an event; programmatic camera flights (fitView, setViewport) don't.
+  const handleMove = useCallback<OnMove>(
+    (event, viewport) => {
+      if (event !== null) {
+        onUserMove(viewport);
+      }
+    },
+    [onUserMove]
+  );
+
+  // Button zooms are programmatic, so they report the viewport once the animation ends.
+  const reportViewport = () => onUserMove(getViewport());
 
   const handlePaneClick = useCallback(
     (event: React.MouseEvent) => {
@@ -147,6 +168,7 @@ export const DiscoveryGraphCanvas = ({
         elevateNodesOnSelect={false}
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
+        onMove={handleMove}
         proOptions={{ hideAttribution: true }}
       >
         <Background
@@ -160,13 +182,13 @@ export const DiscoveryGraphCanvas = ({
             <ControlButton
               iconType="magnifyPlus"
               label={zoomInLabel}
-              onClick={() => zoomIn(zoomOptions)}
+              onClick={() => zoomIn(ZOOM_OPTIONS).then(reportViewport)}
               data-test-subj="contextDiscoveryGraphZoomIn"
             />
             <ControlButton
               iconType="magnifyMinus"
               label={zoomOutLabel}
-              onClick={() => zoomOut(zoomOptions)}
+              onClick={() => zoomOut(ZOOM_OPTIONS).then(reportViewport)}
               data-test-subj="contextDiscoveryGraphZoomOut"
             />
             <ControlButton

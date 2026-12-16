@@ -103,6 +103,12 @@ const stateSchemaV1 = schema.object({
    */
   summariesFrom: schema.maybe(schema.nullable(schema.string())),
   /**
+   * When a run last wrote a session summary, or `null` before any did: until then every run also
+   * summarizes the events inside the sync delay, so the first sessions show up without waiting for
+   * it. The app lists the sessions again when it changes.
+   */
+  lastWriteAt: schema.maybe(schema.nullable(schema.string())),
+  /**
    * The first event the first run, the last rebuild, or the last run that skipped ahead of a stale
    * checkpoint summarized. Readers use it to tell where the summaries really start, because those
    * runs begin mid-week, at the lookback.
@@ -329,17 +335,20 @@ export const runSessionsTask = async ({
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);
+    const lastWriteBefore = rebuild ? null : (state.lastWriteAt ?? null);
     const bucketConfig = platform.bucketReconcile;
     const trackBuckets = Boolean(bucketConfig && !rebuild && state.bucketTrackedFrom);
     // A platform that probes for late events also waits for a lagging ingest pipeline, up to a
     // point, so the regular pass doesn't pass events by before they land. Only near the events:
-    // a run still catching up doesn't reach the sync delay anyway.
+    // a run still catching up doesn't reach the sync delay anyway. Before the first session is
+    // written the pass goes up to now (`reachNow`), so the watermark bounds only its checkpoint.
     // While runs are slow, they leave out what only reflects late events sooner.
     const slowRuns = Boolean(bucketConfig) && state.slowRuns === true;
-    const until =
+    const watermark =
       bucketConfig && !rebuild && state.caughtUp === true
         ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
         : undefined;
+    const reachNow = lastWriteBefore === null;
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -353,10 +362,18 @@ export const runSessionsTask = async ({
       concurrency,
       logger,
       maxRows,
+      // Until a first session is written, so it shows up within seconds of its events.
+      reachNow,
       ...(trackBuckets && bucketConfig
         ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
         : {}),
-      ...(until !== undefined ? { until } : {}),
+      ...(watermark === undefined
+        ? {}
+        : reachNow
+          ? { settledUntil: watermark }
+          : { until: watermark }),
+      // Not while runs are slow either: the wait adds to what makes them slow.
+      ...(slowRuns ? { waitForRefreshAtEnd: false } : {}),
       // A probe later in the run diffs against what the pass writes inside its horizon, which
       // Elasticsearch shows only once it refreshes. Only in a run that may probe: the wait costs
       // about half a second a write. Not while runs are slow, which a wait on every write slows
@@ -576,6 +593,7 @@ export const runSessionsTask = async ({
         lastError: reconcileError ? { message: reconcileError, at } : null,
         apiKeyInvalid: false,
         failedApiKeyId: null,
+        lastWriteAt: result.sessions > 0 ? at : lastWriteBefore,
         summarizedFrom:
           rebuild || !state.checkpoint || skippedAhead
             ? result.from

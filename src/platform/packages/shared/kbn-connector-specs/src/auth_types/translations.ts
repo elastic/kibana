@@ -308,6 +308,41 @@ export const AZURE_SHARED_KEY_ACCOUNT_KEY_REQUIRED_MESSAGE = i18n.translate(
   }
 );
 
+export const CORTEX_XDR_ADVANCED_KEY_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.label',
+  {
+    defaultMessage: 'Cortex XDR Advanced API key',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_ID_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKeyId.label',
+  {
+    defaultMessage: 'API key ID',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_ID_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKeyId.requiredMessage',
+  {
+    defaultMessage: 'Enter the API key ID.',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKey.label',
+  {
+    defaultMessage: 'API key',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKey.requiredMessage',
+  {
+    defaultMessage: 'Enter the Advanced API key.',
+  }
+);
+
 export const AWS_CREDENTIALS_LABEL = i18n.translate('connectorSpecs.awsCredentials.label', {
   defaultMessage: 'AWS Credentials',
 });
@@ -390,10 +425,63 @@ export const AWS_IDENTITY_FEDERATION_EXTERNAL_ID_LABEL = i18n.translate(
   }
 );
 
+export const AWS_IAM_ROLE_LABEL = i18n.translate('connectorSpecs.awsIamRole.label', {
+  defaultMessage: 'AWS IAM Role',
+});
+
+export const AWS_IAM_ROLE_ARN_LABEL = i18n.translate('connectorSpecs.awsIamRole.roleArn.label', {
+  defaultMessage: 'Role ARN',
+});
+
+export const AWS_IAM_ROLE_ARN_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.roleArn.requiredMessage',
+  {
+    defaultMessage: 'Role ARN is required',
+  }
+);
+
+export const AWS_IAM_ROLE_ARN_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.roleArn.invalidMessage',
+  {
+    defaultMessage:
+      'Role ARN must look like arn:aws:iam::123456789012:role/RoleName (12-digit account ID). Roles in the AWS China partition are not supported.',
+  }
+);
+
+export const AWS_IAM_ROLE_EXTERNAL_ID_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.externalId.invalidMessage',
+  {
+    defaultMessage:
+      'External ID can contain letters, numbers, and the characters + = , . @ : / _ - (up to 1224 characters)',
+  }
+);
+
+export const AWS_IAM_ROLE_SESSION_NAME_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.sessionName.invalidMessage',
+  {
+    defaultMessage:
+      'Session name can contain letters, numbers, and the characters + = , . @ _ - (up to 64 characters)',
+  }
+);
+
+export const AWS_IAM_ROLE_EXTERNAL_ID_LABEL = i18n.translate(
+  'connectorSpecs.awsIamRole.externalId.label',
+  {
+    defaultMessage: 'External ID',
+  }
+);
+
 export const AWS_IDENTITY_FEDERATION_EXTERNAL_ID_HELP_TEXT = i18n.translate(
   'connectorSpecs.awsIdentityFederation.externalId.helpText',
   {
     defaultMessage: 'Optional. Sent to STS when the role trust policy requires an external ID.',
+  }
+);
+
+export const AWS_IAM_ROLE_SESSION_NAME_LABEL = i18n.translate(
+  'connectorSpecs.awsIamRole.sessionName.label',
+  {
+    defaultMessage: 'Session name',
   }
 );
 

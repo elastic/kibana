@@ -11,7 +11,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec } from '../connector_spec';
 import * as i18n from './translations';
-import { installAwsSigV4Interceptor } from './aws_credential_helpers';
+import { createAwsSigV4Interceptor } from './aws_sigv4_interceptor';
 
 // ============================================================================
 // Auth Type Definition
@@ -34,7 +34,7 @@ const authSchema = lazySchema(() =>
 
 type AuthSchemaType = z.infer<typeof authSchema>;
 
-export type { AwsSigningRequestConfig } from './aws_credential_helpers';
+export type { AwsSigningRequestConfig } from './aws_sigv4_interceptor';
 
 /**
  * AWS Credentials Authentication (SigV4)
@@ -56,7 +56,10 @@ export const AwsCredentialsAuth: AuthTypeSpec<AuthSchemaType> = {
     secret: AuthSchemaType
   ): Promise<AxiosInstance> => {
     const { accessKeyId, secretAccessKey } = secret;
-    installAwsSigV4Interceptor(axiosInstance, async () => ({ accessKeyId, secretAccessKey }));
+
+    axiosInstance.interceptors.request.use(
+      createAwsSigV4Interceptor(() => ({ accessKeyId, secretAccessKey }))
+    );
 
     return axiosInstance;
   },

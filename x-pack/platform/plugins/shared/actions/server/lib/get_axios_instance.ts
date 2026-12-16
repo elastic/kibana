@@ -13,6 +13,7 @@ import type {
 } from 'axios';
 import axios from 'axios';
 import type { Logger } from '@kbn/core/server';
+import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import type {
   AuthMode,
   AuthContext,
@@ -20,6 +21,7 @@ import type {
   GetTokenOpts,
   NormalizedAuthType,
 } from '@kbn/connector-specs';
+import { isDeclaredTokenUrl } from '@kbn/connector-specs';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ActionInfo } from './action_executor';
 import type { AuthTypeRegistry } from '../auth_types';
@@ -30,6 +32,10 @@ import { getBeforeRedirectFn } from './before_redirect';
 import { getAxiosAuthStrategy } from './axios_auth_strategies';
 import { recordConnectorAuth } from './connector_metrics';
 import type { AuthStrategyDeps, AxiosAuthStrategy } from './axios_auth_strategies';
+import {
+  AUTH_SESSION_TOKEN_TYPE,
+  createSessionCache,
+} from './single_file_connectors/create_session_cache';
 
 export type ConnectorInfo = Omit<ActionInfo, 'rawAction'>;
 
@@ -138,6 +144,18 @@ const resolveConnectorAuth = (
     logger,
     proxySettings: configurationUtilities.getProxySettings(),
     sslSettings: configurationUtilities.getSSLSettings(),
+    sessionCache:
+      connectorId &&
+      connectorTokenClient &&
+      authMode !== 'per-user' &&
+      getAuthModeForAuthTypeId(authTypeId) !== 'per-user'
+        ? createSessionCache({
+            connectorId,
+            connectorTokenClient,
+            logger,
+            tokenType: AUTH_SESSION_TOKEN_TYPE,
+          })
+        : undefined,
   };
 
   return { authTypeId, authType, strategy, strategyDeps, authCtx };
@@ -216,6 +234,12 @@ export interface GetAxiosInstanceWithAuthFnOpts {
   authMode?: AuthMode;
   profileUid?: string;
   maxContentLength?: number;
+  /**
+   * Fixed token URLs the connector's auth type requests through this client (`tokenRequests` with
+   * `sentThroughClient`). POSTs to them skip the `allowedHosts` check, as the auth type's own
+   * token requests in `configure` do.
+   */
+  declaredTokenUrls?: readonly string[];
 }
 export type GetAxiosInstanceWithAuthFn = (
   opts: GetAxiosInstanceWithAuthFnOpts
@@ -293,6 +317,7 @@ export const getAxiosInstanceWithAuth = ({
     authMode,
     profileUid,
     maxContentLength: maxContentLengthOverride,
+    declaredTokenUrls = [],
   }: GetAxiosInstanceWithAuthFnOpts) => {
     let authTypeId: string | undefined;
     try {
@@ -375,9 +400,19 @@ export const getAxiosInstanceWithAuth = ({
       // Registered after authType.configure so it survives SSL/PFX interceptor clearing.
       // Validates every initial request target (including relative URLs resolved against baseURL)
       // against the Actions allowedHosts policy before any network dispatch.
+      // POSTs to declaredTokenUrls are exempt. Those are the token URLs an auth type requests through
+      // this client in configure, before this check exists, such as GCP's; a handler that requests
+      // them again, as GCP Cloud Functions does for ID tokens, then needs no allowedHosts entry
+      // either. Token URLs requested through getToken aren't listed: it checks them itself.
+      // Redirects from an exempt URL are still checked.
       configuredAxiosInstance.interceptors.request.use((config: InternalAxiosRequestConfig) => {
         const resolvedUrl = configuredAxiosInstance.getUri(config);
-        configurationUtilities.ensureUriAllowed(resolvedUrl);
+        const isTokenRequest =
+          config.method?.toLowerCase() === 'post' &&
+          isDeclaredTokenUrl(declaredTokenUrls, resolvedUrl);
+        if (!isTokenRequest) {
+          configurationUtilities.ensureUriAllowed(resolvedUrl);
+        }
         return config;
       });
 

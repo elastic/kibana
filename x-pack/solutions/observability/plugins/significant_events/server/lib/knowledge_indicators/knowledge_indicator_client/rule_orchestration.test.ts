@@ -62,6 +62,7 @@ const makeRulesClient = (): jest.Mocked<IRulesManagementClient> => ({
   findOwnedRuleIds: jest.fn().mockResolvedValue([]),
   findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue([]),
   findRuleIdsByTagPrefix: jest.fn().mockResolvedValue([]),
+  findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
 });
 
 describe('toRuleDefinition', () => {

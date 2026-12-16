@@ -82,7 +82,7 @@ const android = {
 
 /** The release and OS the delayed iOS crash happened on, before the updates that sent it. */
 export const IOS_CRASHED_RELEASE = '8.4.0';
-export const IOS_CRASHED_OS_VERSION = '17.5';
+export const IOS_CRASHED_OS_VERSION = '16.7.8';
 /** The environment of the iOS crash sent after the range. */
 export const IOS_LATE_CRASH_ENVIRONMENT = 'production';
 
@@ -176,7 +176,7 @@ const CRASHES: Crash[] = [
       )
       .replace(
         `OS Version:      iPhone OS ${ios.osVersion} (21G93)`,
-        `OS Version:      iPhone OS ${IOS_CRASHED_OS_VERSION} (21F79)`
+        `OS Version:      iPhone OS ${IOS_CRASHED_OS_VERSION} (20H343)`
       ),
   },
   {

@@ -245,4 +245,6 @@ export interface WorkflowLookupItem {
   definition: unknown;
   /** Managed workflows can only be run by other managed workflows. */
   managed?: boolean;
+  /** A managed workflow whose registered definition lets unmanaged workflows run it too. */
+  callableFromUnmanaged?: boolean;
 }

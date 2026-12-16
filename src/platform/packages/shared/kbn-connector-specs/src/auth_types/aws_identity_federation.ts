@@ -11,7 +11,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec } from '../connector_spec';
 import * as i18n from './translations';
-import { installAwsSigV4Interceptor, type AwsSigningCredentials } from './aws_credential_helpers';
+import { createAwsSigV4Interceptor, type AwsSigningCredentials } from './aws_sigv4_interceptor';
 
 export const AWS_IDENTITY_FEDERATION_AUTH_ID = 'aws_identity_federation';
 
@@ -106,19 +106,21 @@ export const AwsIdentityFederationAuth: AuthTypeSpec<AwsIdentityFederationAuthSc
 
     // Resolved on every signed request: the framework caches the credentials and
     // refreshes them before expiry, so a long execution never signs with stale ones.
-    installAwsSigV4Interceptor(axiosInstance, async () => {
-      const serialized = await ctx.getToken({
-        authType: AWS_IDENTITY_FEDERATION_AUTH_ID,
-        roleArn,
-        externalId,
-      });
-      if (!serialized) {
-        throw new Error(
-          'Unable to obtain AWS credentials through identity federation: no credentials were returned.'
-        );
-      }
-      return parseAwsTemporaryCredentials(serialized);
-    });
+    axiosInstance.interceptors.request.use(
+      createAwsSigV4Interceptor(async () => {
+        const serialized = await ctx.getToken({
+          authType: AWS_IDENTITY_FEDERATION_AUTH_ID,
+          roleArn,
+          externalId,
+        });
+        if (!serialized) {
+          throw new Error(
+            'Unable to obtain AWS credentials through identity federation: no credentials were returned.'
+          );
+        }
+        return parseAwsTemporaryCredentials(serialized);
+      })
+    );
 
     return axiosInstance;
   },

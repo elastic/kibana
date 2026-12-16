@@ -185,8 +185,6 @@ describe('response action step schemas', () => {
         'UNSUPPORTED_AGENT_TYPE_COMMAND',
         'AGENTS_NOT_IN_SPACE',
         'MISSING_PRIVILEGE',
-        'LICENSE_INSUFFICIENT',
-        'TIER_UNAVAILABLE',
       ]);
     });
   });

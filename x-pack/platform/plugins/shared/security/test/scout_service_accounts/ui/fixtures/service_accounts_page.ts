@@ -138,7 +138,10 @@ export class ServiceAccountsPage {
   }
 
   async openRoles() {
-    await this.rolesSelector.click();
+    // The combo box is disabled while roles load; clicking the input waits until it is enabled.
+    const rolesInput = this.rolesSelector.getByTestId('comboBoxSearchInput');
+    await rolesInput.click();
+    await expect(rolesInput).toHaveAttribute('aria-expanded', 'true');
   }
 
   roleOption(name: string) {
