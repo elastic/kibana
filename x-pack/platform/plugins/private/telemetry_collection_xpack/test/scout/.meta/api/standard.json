@@ -1,0 +1,211 @@
+{
+  "sha1": "70eb5a97df2ebcd445c537f8738f24b92f25d2d0",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "f7ed8684a4033eb-94935c84679754a",
+      "title": "Telemetry usage cache returns non-cached results when unencrypted",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_cache.spec.ts",
+        "line": 41,
+        "column": 29
+      }
+    },
+    {
+      "id": "f7ed8684a4033eb-4ee82715965c907",
+      "title": "Telemetry usage cache grabs a fresh copy on refresh",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_cache.spec.ts",
+        "line": 44,
+        "column": 5
+      }
+    },
+    {
+      "id": "a9a71fd15a4481a-e827fd3a3066b3e",
+      "title": "Telemetry usage with monitoring disabled passes the schema validation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_local.spec.ts",
+        "line": 162,
+        "column": 12
+      }
+    },
+    {
+      "id": "a9a71fd15a4481a-91547b56e10a5a8",
+      "title": "Telemetry usage with monitoring disabled passes ad-hoc enforced validations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_local.spec.ts",
+        "line": 163,
+        "column": 80
+      }
+    },
+    {
+      "id": "a9a71fd15a4481a-8c8320d98a0e1c8",
+      "title": "Telemetry usage with monitoring disabled includes the mandatory fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_local.spec.ts",
+        "line": 170,
+        "column": 27
+      }
+    },
+    {
+      "id": "a9a71fd15a4481a-37edc3ccce1f074",
+      "title": "Telemetry usage with monitoring disabled includes core saved objects indices usage stats",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_local.spec.ts",
+        "line": 175,
+        "column": 27
+      }
+    },
+    {
+      "id": "f192bf7a8d9945b-afb33cb52307e97",
+      "title": "Telemetry usage of monitored clusters multiple clusters pass the schema validations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_monitoring_clusters.spec.ts",
+        "line": 69,
+        "column": 12
+      }
+    },
+    {
+      "id": "f192bf7a8d9945b-b0313306a72fc4c",
+      "title": "Telemetry usage of monitored clusters loads multiple trial-license clusters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_monitoring_clusters.spec.ts",
+        "line": 73,
+        "column": 40
+      }
+    },
+    {
+      "id": "f192bf7a8d9945b-2849203a02a0d58",
+      "title": "Telemetry usage of monitored clusters loads a non-expiring basic cluster",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_monitoring_clusters.spec.ts",
+        "line": 82,
+        "column": 35
+      }
+    },
+    {
+      "id": "0bea5859ce5eb4d-c3f1662cd560baa",
+      "title": "Unencrypted telemetry access returns unencrypted telemetry to an admin",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_unencrypted_access.spec.ts",
+        "line": 46,
+        "column": 12
+      }
+    },
+    {
+      "id": "0bea5859ce5eb4d-a95b4cc128bcee1",
+      "title": "Unencrypted telemetry access returns encrypted telemetry to an admin",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_unencrypted_access.spec.ts",
+        "line": 50,
+        "column": 90
+      }
+    },
+    {
+      "id": "0bea5859ce5eb4d-98c34755418b8d7",
+      "title": "Unencrypted telemetry access returns unencrypted telemetry to a global read user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_unencrypted_access.spec.ts",
+        "line": 55,
+        "column": 22
+      }
+    },
+    {
+      "id": "0bea5859ce5eb4d-a526031c220de5b",
+      "title": "Unencrypted telemetry access returns encrypted telemetry to a global read user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_unencrypted_access.spec.ts",
+        "line": 62,
+        "column": 73
+      }
+    },
+    {
+      "id": "0bea5859ce5eb4d-ab4cdb1273f3f64",
+      "title": "Unencrypted telemetry access returns encrypted telemetry to a user without a global privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_unencrypted_access.spec.ts",
+        "line": 68,
+        "column": 5
+      }
+    },
+    {
+      "id": "0bea5859ce5eb4d-2f58ce00000171b",
+      "title": "Unencrypted telemetry access rejects unencrypted telemetry for a user without a global privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/telemetry_collection_xpack/test/scout/api/tests/telemetry_unencrypted_access.spec.ts",
+        "line": 76,
+        "column": 9
+      }
+    }
+  ]
+}

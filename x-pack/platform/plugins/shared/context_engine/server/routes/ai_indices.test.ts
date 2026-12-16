@@ -151,7 +151,14 @@ describe('ai indices routes', () => {
   let aiIndexService: jest.Mocked<
     Pick<
       AiIndexService,
-      'create' | 'put' | 'get' | 'list' | 'delete' | 'setFeedbackAnalysis' | 'setDreaming'
+      | 'create'
+      | 'put'
+      | 'get'
+      | 'list'
+      | 'delete'
+      | 'setFeedbackAnalysis'
+      | 'setDreaming'
+      | 'updateRunSettings'
     >
   >;
   let improvementsService: jest.Mocked<Pick<ImprovementsServiceApi, 'deleteByAiIndex'>>;
@@ -269,6 +276,7 @@ describe('ai indices routes', () => {
       delete: jest.fn(),
       setFeedbackAnalysis: jest.fn(),
       setDreaming: jest.fn(),
+      updateRunSettings: jest.fn(),
     };
     improvementsService = { deleteByAiIndex: jest.fn().mockResolvedValue(undefined) };
     workflowsManagementApi = {
@@ -286,7 +294,7 @@ describe('ai indices routes', () => {
       metadata: { space_id: defaultSpaceId },
     });
     scheduleService = {
-      reconcile: jest.fn().mockResolvedValue(undefined),
+      reconcile: jest.fn().mockResolvedValue({ installed: false }),
       remove: jest.fn().mockResolvedValue(undefined),
     };
     dreamingScheduleService = {
@@ -2820,12 +2828,14 @@ describe('ai indices routes', () => {
         body: feedbackAnalysis,
       });
 
-      expect(scheduleService.reconcile).toHaveBeenCalledWith({
-        aiIndexId: 'customer_support',
-        spaceId: defaultSpaceId,
-        feedbackAnalysis,
-        request: expect.anything(),
-      });
+      expect(scheduleService.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiIndexId: 'customer_support',
+          spaceId: defaultSpaceId,
+          feedbackAnalysis,
+          request: expect.anything(),
+        })
+      );
     });
 
     it('reconciles with the caller, whose credentials the scheduled runs use', async () => {
@@ -2872,12 +2882,14 @@ describe('ai indices routes', () => {
         },
       });
 
-      expect(scheduleService.reconcile).toHaveBeenCalledWith({
-        aiIndexId: 'customer_support',
-        spaceId: defaultSpaceId,
-        feedbackAnalysis,
-        request: expect.anything(),
-      });
+      expect(scheduleService.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiIndexId: 'customer_support',
+          spaceId: defaultSpaceId,
+          feedbackAnalysis,
+          request: expect.anything(),
+        })
+      );
     });
 
     it('reconciles after a full update, which can drop the block entirely', async () => {
@@ -2896,11 +2908,13 @@ describe('ai indices routes', () => {
         },
       });
 
-      expect(scheduleService.reconcile).toHaveBeenCalledWith({
-        aiIndexId: 'customer_support',
-        spaceId: defaultSpaceId,
-        request: expect.anything(),
-      });
+      expect(scheduleService.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiIndexId: 'customer_support',
+          spaceId: defaultSpaceId,
+          request: expect.anything(),
+        })
+      );
     });
 
     it('keeps the configuration when the schedule cannot be reconciled', async () => {
@@ -2973,12 +2987,14 @@ describe('ai indices routes', () => {
       });
 
       expect(scheduleService.reconcile).toHaveBeenCalledTimes(3);
-      expect(scheduleService.reconcile).toHaveBeenCalledWith({
-        aiIndexId: 'customer_support',
-        spaceId: 'marketing',
-        feedbackAnalysis,
-        request: expect.anything(),
-      });
+      expect(scheduleService.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiIndexId: 'customer_support',
+          spaceId: 'marketing',
+          feedbackAnalysis,
+          request: expect.anything(),
+        })
+      );
     });
 
     it('removes the schedule and improvements from the request space', async () => {
@@ -3311,6 +3327,64 @@ describe('ai indices routes', () => {
         expect(dreamingScheduleService.getWorkflowIds).toHaveBeenCalledWith({
           aiIndex: expect.objectContaining({ dreaming }),
           spaceId: defaultSpaceId,
+        });
+      });
+
+      it('derives the workflow ids from the Link relationships intent the first setup wrote', async () => {
+        const light = {
+          ...aiIndexItem,
+          run_automations: { budget: 'light' as const, link_relationships: false },
+        };
+        aiIndexService.get.mockResolvedValue(light);
+        const written = {
+          ...light,
+          dreaming,
+          run_automations: { budget: 'light' as const, link_relationships: true },
+        };
+        aiIndexService.updateRunSettings.mockResolvedValue(written);
+
+        await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
+          params: { aiIndexId: 'customer_support' },
+          body: dreaming,
+        });
+
+        expect(dreamingScheduleService.getWorkflowIds).toHaveBeenCalledWith({
+          aiIndex: expect.objectContaining({
+            run_automations: { budget: 'light', link_relationships: true },
+          }),
+          spaceId: defaultSpaceId,
+        });
+      });
+
+      it('works out what the first setup writes from the document the write sees, keeping a pause saved since the read', async () => {
+        const light = { ...aiIndexItem, run_automations: { budget: 'light' as const } };
+        const paused = {
+          ...light,
+          run_automations: {
+            budget: 'light' as const,
+            paused: true,
+            snapshot: { 'wf-1': true },
+          },
+        };
+        aiIndexService.get.mockResolvedValue(light);
+        let written: Record<string, unknown> | undefined;
+        aiIndexService.updateRunSettings.mockImplementation(
+          async (_id: string, _space: string, update: (current: typeof paused) => any) => {
+            written = update(paused);
+            return { ...paused, ...written };
+          }
+        );
+
+        await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
+          params: { aiIndexId: 'customer_support' },
+          body: dreaming,
+        });
+
+        expect(written?.run_automations).toEqual({
+          budget: 'light',
+          paused: true,
+          snapshot: { 'wf-1': true },
+          link_relationships: true,
         });
       });
 

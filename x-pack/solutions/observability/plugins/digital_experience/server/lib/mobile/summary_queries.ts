@@ -45,7 +45,8 @@ import {
   type MobileFilters,
 } from '../../../common/mobile/mobile_filters';
 import { OTHER_RELEASE_KEY } from '../../../common/mobile/releases';
-import { MAX_SERIES_ROWS, toEsqlDuration } from '../../../common/mobile/series';
+import { MAX_SERIES_ROWS } from '../../../common/esql_values';
+import { toEsqlDuration } from '../../../common/mobile/series';
 import {
   COUNTRY_ROWS,
   DEVICE_MODEL_ROWS,
