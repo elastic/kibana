@@ -7,17 +7,14 @@
 
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import type { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
-import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
 import { RESPONSE_ACTION_STEP_MAX_STATE_ERROR_LENGTH } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { responseActionStepOutputSchema } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import type {
   IsolateHostInput,
   isolateHostInputSchema,
 } from '../../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
-import { createMockEndpointAppContextService } from '../../../../../endpoint/mocks';
 import { HOST_NOT_ENROLLED } from '../../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
 import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 import {
@@ -25,8 +22,8 @@ import {
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
 } from '../poll_settings';
 import { createIsolateHostStepDefinition } from './isolate_host_step';
-import type { ResponseActionStepState } from './dispatch';
-import { firstPollDelayMs, nextPollDelayMs } from './poll';
+import type { ResponseActionStepState } from '../shared/dispatch';
+import { firstPollDelayMs, nextPollDelayMs } from '../shared/poll';
 
 const apiError = (status: number, message = 'refused', attributes?: object) =>
   new KibanaApiCallError({ status, body: { message, attributes }, headers: {}, message });
@@ -34,10 +31,15 @@ const reply = (data: object) => ({ status: 200, headers: {}, body: { data } });
 
 describe('isolate host step', () => {
   describe('createIsolateHostStepDefinition', () => {
-    let service: ReturnType<typeof createMockEndpointAppContextService>;
     let definition: ReturnType<typeof createIsolateHostStepDefinition>;
     let context: StepHandlerContext<typeof isolateHostInputSchema>;
     const callKibanaApi = jest.fn();
+    // The pre-dispatch history-read probe (GET /api/endpoint/action) is kept apart from the POST and poll calls.
+    const historyProbe = jest.fn();
+    const routeApiCall = (request: { method: string; path: string }) =>
+      request.method === 'GET' && request.path === '/api/endpoint/action'
+        ? historyProbe(request)
+        : callKibanaApi(request);
     const initialInput = { endpoint_ids: ['a', 'b'] };
     const start = async (input: IsolateHostInput = initialInput) => {
       if (!definition.start) throw new Error('Missing start');
@@ -69,11 +71,8 @@ describe('isolate host step', () => {
       jest.useFakeTimers();
       jest.setSystemTime(new Date(state.started_at));
       callKibanaApi.mockReset();
-      service = createMockEndpointAppContextService();
-      jest.mocked(service.getLicenseService().isPlatinumPlus).mockReturnValue(true);
-      jest.spyOn(service.getProductFeaturesService(), 'isEnabled').mockReturnValue(true);
-      service.getEndpointAuthz.mockResolvedValue(getEndpointAuthzInitialStateMock());
-      definition = createIsolateHostStepDefinition({ endpointAppContextService: service });
+      historyProbe.mockReset().mockResolvedValue(reply({}));
+      definition = createIsolateHostStepDefinition();
       context = {
         input: initialInput,
         rawInput: initialInput,
@@ -83,7 +82,7 @@ describe('isolate host step', () => {
         abortSignal: new AbortController().signal,
         logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
         contextManager: {
-          callKibanaApi,
+          callKibanaApi: routeApiCall,
           getFakeRequest: jest.fn(() => httpServerMock.createKibanaRequest()),
           getContext: jest.fn(),
           renderInputTemplate: (value) => value,
@@ -92,6 +91,15 @@ describe('isolate host step', () => {
       };
     });
     afterEach(() => jest.useRealTimers());
+
+    it('should set the deadline 15 minutes after the request was sent when wait_timeout is omitted', async () => {
+      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
+      const started = await start();
+      if (!started || !('state' in started) || !started.state) throw new Error('Missing state');
+      expect(Date.parse(started.state.deadline_at) - Date.parse(started.state.started_at)).toBe(
+        15 * 60_000
+      );
+    });
 
     it.each([
       [{ endpoint_ids: Array.from({ length: 251 }, (_, i) => String(i)) }, 'INVALID_INPUT'],
@@ -102,36 +110,38 @@ describe('isolate host step', () => {
         error: { type: 'ValidationError', retryable: false, details: { code } },
       });
       expect(callKibanaApi).not.toHaveBeenCalled();
-      expect(service.getEndpointAuthz).not.toHaveBeenCalled();
     });
 
-    it.each(['LICENSE_INSUFFICIENT', 'TIER_UNAVAILABLE', 'MISSING_PRIVILEGE'])(
-      'should stop before dispatch for %s',
-      async (code) => {
-        if (code === 'LICENSE_INSUFFICIENT')
-          jest.mocked(service.getLicenseService().isPlatinumPlus).mockReturnValue(false);
-        if (code === 'TIER_UNAVAILABLE')
-          jest.mocked(service.getProductFeaturesService().isEnabled).mockReturnValue(false);
-        if (code === 'MISSING_PRIVILEGE')
-          service.getEndpointAuthz.mockResolvedValue(
-            getEndpointAuthzInitialStateMock({ canAccessEndpointActionsLogManagement: false })
-          );
-        expect(await start()).toMatchObject({
-          error: { type: 'PermissionError', details: { code } },
-        });
-        expect(callKibanaApi).not.toHaveBeenCalled();
-      }
-    );
-    it('should fail closed with a retryable error when product features are unconfigured', async () => {
-      jest.mocked(service.getProductFeaturesService().isEnabled).mockImplementation(() => {
-        throw new Error('unconfigured');
+    it('should probe history read access first and send nothing when it is refused', async () => {
+      historyProbe.mockRejectedValue(apiError(403, 'denied'));
+      expect(await start()).toMatchObject({
+        error: {
+          type: 'PermissionError',
+          retryable: false,
+          details: { code: 'MISSING_PRIVILEGE', privilege: 'canReadActionsLogManagement' },
+        },
       });
-      const result = await start();
-      expect(result).toMatchObject({ error: { message: 'unconfigured' } });
-      const { error } = result as { error: ExecutionError };
-      expect(error.details).toBeUndefined();
-      expect(error.retryable).not.toBe(false);
+      expect(historyProbe).toHaveBeenCalledWith({
+        method: 'GET',
+        path: '/api/endpoint/action',
+        headers: { 'elastic-api-version': '2023-10-31' },
+        query: { page: 1, pageSize: 1 },
+      });
       expect(callKibanaApi).not.toHaveBeenCalled();
+    });
+
+    it('should still dispatch when the history probe fails for a reason other than authorization', async () => {
+      historyProbe.mockRejectedValue(apiError(500, 'boom'));
+      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
+      expect(await start()).toEqual({ state });
+      expect(callKibanaApi).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not check privileges or the license itself before dispatch', async () => {
+      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
+      await start();
+      expect(context.contextManager.getFakeRequest).not.toHaveBeenCalled();
+      expect(callKibanaApi).toHaveBeenCalledTimes(1);
     });
     it('should send exactly one request with optional fields omitted and persist the default deadline', async () => {
       callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
@@ -143,14 +153,6 @@ describe('isolate host step', () => {
         headers: { 'elastic-api-version': '2023-10-31' },
         body: { ...initialInput, agent_type: 'endpoint', comment: 'c' },
       });
-    });
-    it("should run the pre-flight as the workflow run's fake request", async () => {
-      const fakeRequest = httpServerMock.createKibanaRequest();
-      jest.mocked(context.contextManager.getFakeRequest).mockReturnValue(fakeRequest);
-      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
-      await start();
-      expect(service.getEndpointAuthz).toHaveBeenCalledTimes(1);
-      expect(service.getEndpointAuthz).toHaveBeenCalledWith(fakeRequest);
     });
     it('should preserve optional fields, duplicate ids and a custom timeout', async () => {
       callKibanaApi.mockResolvedValue(reply({ id: 'action-1' }));
@@ -242,15 +244,6 @@ describe('isolate host step', () => {
         );
       }
     );
-    it('should return an uncoded, retryable pre-dispatch error if authorization throws', async () => {
-      service.getEndpointAuthz.mockRejectedValue(new Error('unavailable'));
-      const result = await start();
-      expect(result).toMatchObject({ error: { message: 'unavailable' } });
-      const { error } = result as { error: ExecutionError };
-      expect(error.details).toBeUndefined();
-      expect(error.retryable).not.toBe(false);
-      expect(callKibanaApi).not.toHaveBeenCalled();
-    });
 
     it.each([
       [['success', 'success'], false, 'success'],

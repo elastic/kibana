@@ -20,11 +20,12 @@ import {
 } from './queries';
 import { toApplication } from './to_application';
 import type { MobileApplicationRow } from './to_application';
+import { LOCAL_INDICES } from '../../../../common/indices';
 
 const SUMMARIES = `SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}`;
 
 describe('applicationsQuery', () => {
-  const { query } = applicationsQuery().toRequest();
+  const { query } = applicationsQuery(LOCAL_INDICES).toRequest();
 
   it('reads the session summaries, not the raw events', () => {
     expect(query.startsWith(SUMMARIES)).toBe(true);
@@ -48,7 +49,7 @@ describe('applicationsQuery', () => {
 });
 
 describe('latestReleasesQuery', () => {
-  const { query } = latestReleasesQuery().toRequest();
+  const { query } = latestReleasesQuery(LOCAL_INDICES).toRequest();
 
   it('picks one release per application from the summaries, up to the applications cap', () => {
     expect(query.startsWith(SUMMARIES)).toBe(true);
@@ -67,8 +68,8 @@ describe('latestReleasesQuery', () => {
 
 describe('environmentsQuery and previousApplicationsCrashQuery', () => {
   it('read the session summaries', () => {
-    expect(environmentsQuery().toRequest().query.startsWith(SUMMARIES)).toBe(true);
-    const { query } = previousApplicationsCrashQuery().toRequest();
+    expect(environmentsQuery(LOCAL_INDICES).toRequest().query.startsWith(SUMMARIES)).toBe(true);
+    const { query } = previousApplicationsCrashQuery(LOCAL_INDICES).toRequest();
     expect(query.startsWith(SUMMARIES)).toBe(true);
     expect(query).toContain('crashed_sessions = COUNT(*) WHERE native_crash_count > 0');
   });
@@ -140,7 +141,7 @@ describe('getMobileApplications', () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockResolvedValue(esqlResponse([]));
 
-    const result = await getMobileApplications({ esClient, ...range });
+    const result = await getMobileApplications({ esClient, indices: LOCAL_INDICES, ...range });
 
     expect(result).toEqual({ applications: [], environments: [] });
     expect(client.esql.query).toHaveBeenCalledTimes(2);
@@ -150,9 +151,9 @@ describe('getMobileApplications', () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockRejectedValue(new Error('security_exception'));
 
-    await expect(getMobileApplications({ esClient, ...range })).rejects.toThrow(
-      'security_exception'
-    );
+    await expect(
+      getMobileApplications({ esClient, indices: LOCAL_INDICES, ...range })
+    ).rejects.toThrow('security_exception');
   });
 
   it('merges the application, environment, latest release and previous crash-free queries', async () => {
@@ -184,7 +185,7 @@ describe('getMobileApplications', () => {
         esqlResponse([{ 'service.name': 'trailmap-android', sessions: 2, crashed_sessions: 0 }])
       );
 
-    const result = await getMobileApplications({ esClient, ...range });
+    const result = await getMobileApplications({ esClient, indices: LOCAL_INDICES, ...range });
 
     expect(result.environments).toEqual(['production', 'ENVIRONMENT_NOT_DEFINED']);
     expect(result.applications).toEqual([
@@ -247,6 +248,7 @@ describe('getMobileApplications', () => {
 
     const result = await getMobileApplications({
       esClient,
+      indices: LOCAL_INDICES,
       start: Date.parse('2021-01-18T00:00:00.000Z'),
       end: Date.parse('2021-01-19T00:00:00.000Z'),
       // The previous period starts on January 17, before the summaries do.
@@ -276,7 +278,7 @@ describe('getMobileApplications', () => {
         .mockResolvedValueOnce(esqlResponse([]))
         .mockResolvedValueOnce(esqlResponse([]))
         .mockResolvedValueOnce(esqlResponse([]));
-      await getMobileApplications({ esClient, ...range });
+      await getMobileApplications({ esClient, indices: LOCAL_INDICES, ...range });
       const [[request]] = client.esql.query.mock.calls.slice(2);
       return request;
     };

@@ -39,7 +39,7 @@ export const SubFeatureCardHeader: React.FC<SubFeatureCardHeaderProps> = ({
   onToggleRecommendedDefaults,
 }) => (
   <>
-    <EuiFlexGroup responsive={false}>
+    <EuiFlexGroup alignItems="center" responsive={false}>
       <EuiFlexItem grow={false}>
         <SettingTitle
           heading="h4"

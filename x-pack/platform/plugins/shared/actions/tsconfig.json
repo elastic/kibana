@@ -12,6 +12,7 @@
     "scripts/**/*"
   ],
   "kbn_references": [
+    "@kbn/ols",
     "@kbn/agent-builder-elastic-ai-index-ki-types",
     "@kbn/core",
     "@kbn/crypto",

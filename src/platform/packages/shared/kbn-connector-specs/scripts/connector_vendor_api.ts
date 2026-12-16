@@ -14,7 +14,11 @@ import { run } from '@kbn/dev-cli-runner';
 import { createFailError, createFlagError } from '@kbn/dev-cli-errors';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { timeoutSignal } from '@kbn/std';
-import { getCodeOwnersEntries, getOwningTeamsForPath } from '@kbn/code-owners';
+import {
+  getCodeOwnersEntries,
+  getOwningTeamsForPath,
+  getTeamByGithubHandle,
+} from '@kbn/code-owners';
 import type { DriftReportEntry } from '../src/test/vendor_api/drift/detect_drift';
 import { detectDrift } from '../src/test/vendor_api/drift/detect_drift';
 import {
@@ -29,19 +33,21 @@ import {
 import { createGhIssueTracker } from '../src/test/vendor_api/drift/gh_issue_tracker';
 import { inspectVendorApi } from '../src/test/vendor_api/inspect/inspect_vendor_api';
 import type {
-  AglioSourceFormat,
+  HtmlSourceFormat,
   MarkdownSourceFormat,
   ProtocolFormat,
 } from '../src/test/vendor_api/manifest';
 import {
-  aglioSourceFormatSchema,
+  htmlSourceFormatSchema,
   markdownSourceFormatSchema,
   protocolSourceFormatSchema,
   SOURCE_NAME_PATTERN,
 } from '../src/test/vendor_api/manifest';
 import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
+import { HttpStatusError } from '../src/test/vendor_api/spec/http_status_error';
 import { surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
 import { updateVendorApi } from '../src/test/vendor_api/record/update_vendor_api';
+import { errorMessage } from '../src/test/vendor_api/values';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -72,15 +78,15 @@ const parseNamed = (option: string, flag: string, value: string): [string, strin
 
 const parseFormat = (
   flag: string
-): [string, MarkdownSourceFormat | AglioSourceFormat | ProtocolFormat] => {
+): [string, MarkdownSourceFormat | HtmlSourceFormat | ProtocolFormat] => {
   const [name, format] = parseNamed('format', flag, 'format');
   const options = [
     ...markdownSourceFormatSchema.options,
-    ...aglioSourceFormatSchema.options,
+    ...htmlSourceFormatSchema.options,
     ...protocolSourceFormatSchema.options,
   ];
   const parsed = markdownSourceFormatSchema
-    .or(aglioSourceFormatSchema)
+    .or(htmlSourceFormatSchema)
     .or(protocolSourceFormatSchema)
     .safeParse(format);
   if (!parsed.success) {
@@ -105,12 +111,21 @@ const writeJson = async (file: string, value: unknown): Promise<void> => {
   await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
 };
 
+// The GitHub API allows 60 unauthenticated requests an hour per address, which a CI agent's shared
+// address can use up. `latest` pages there are read with the job's token; no other host gets it.
+const authorizationFor = (url: string): Record<string, string> => {
+  const token = process.env.GITHUB_TOKEN;
+  return token && new URL(url).hostname === 'api.github.com'
+    ? { authorization: `Bearer ${token}` }
+    : {};
+};
+
 const fetchText = async (url: string): Promise<string> => {
   const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: deadline });
+    const response = await fetch(url, { signal: deadline, headers: authorizationFor(url) });
     if (!response.ok) {
-      throw new Error(`${response.status} ${response.statusText}`);
+      throw new HttpStatusError(response.status, response.statusText);
     }
     return response.text();
   } finally {
@@ -177,26 +192,41 @@ run(
       const report: DriftReportEntry[] = JSON.parse(await fs.readFile(reportPath, 'utf8'));
       const repo = flagsReader.requiredString('github-repo');
       const connectors = await listConnectors();
-      const directories = new Map(
-        connectors.map(({ connector, directory }) => [connector.metadata.id, directory])
+      const specModules = new Map(
+        connectors.map(({ connector, specModule }) => [connector.metadata.id, specModule])
       );
       const codeOwners = getCodeOwnersEntries();
+      // The owners of the connector's module, not of its `vendor_api` folder, which CODEOWNERS
+      // gives to the team owning this check whatever the connector.
+      const ownersOf = (connector: string): readonly string[] => {
+        const specModule = specModules.get(connector);
+        return specModule ? getOwningTeamsForPath(specModule, codeOwners) : [];
+      };
       const summary = await surfaceDrift({
         report,
         tracker: createGhIssueTracker(repo),
         repo,
         dryRun: flagsReader.boolean('dry-run'),
-        ownersOf: (connector) => {
-          const directory = directories.get(connector);
-          // A path inside the connector's folder: `specs/<connector>/**` doesn't match the folder.
-          return directory ? getOwningTeamsForPath(directory, codeOwners) : [];
-        },
+        ownersOf,
+        // The label teams.jsonc gives each owning team; a team without one adds none.
+        teamLabelsOf: (connector) => [
+          ...new Set(
+            ownersOf(connector).flatMap((team) => getTeamByGithubHandle(team)?.github.label ?? [])
+          ),
+        ],
         knownConnectors: new Set(
           connectors
             .filter(({ directory }) => existsSync(path.join(directory, 'manifest.json')))
             .map(({ connector }) => connector.metadata.id)
         ),
         buildUrl: process.env.BUILDKITE_BUILD_URL,
+        // Read from the committed artifacts, as --coverage does, so the summary can say what
+        // share of the repository's connectors and actions the check covers. It only adds to
+        // the summary, so failing to read it must not stop the issues from being surfaced.
+        coverageDocuments: await collectCoverage(REPO_ROOT).catch((error) => {
+          log.warning(`Leaving coverage out of the summary: ${errorMessage(error)}`);
+          return undefined;
+        }),
         log,
       });
       const summaryPath = path.resolve(flagsReader.string('summary') ?? DRIFT_SUMMARY);
@@ -394,8 +424,9 @@ run(
                      --drift, --surface or --coverage)
         --source     name=url of a vendor spec to add or move; repeatable. Loads every source.
         --format     name=format of a source that is a Markdown API reference, whose url is its
-                     llms.txt index: databricks-markdown or brave-markdown. Or one that is an Aglio
-                     page, whose url is that page: threatq-html. Or graphql, whose url serves SDL
+                     llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
+                     page, whose url is that page: threatq-html (Aglio), otx-html (raml2html) or
+                     abuseipdb-html (Slate). Or graphql, whose url serves SDL
                      or an introspection result, or mcp, whose url serves a tools/list result.
                      Kept in manifest.json.
         --endpoint   name=url the connector calls for a graphql or mcp source; repeatable. Kept in
@@ -428,6 +459,7 @@ run(
                      with --json)
         --surface    Turn the --report into GitHub issues in --github-repo, with gh and its
                      GITHUB_TOKEN, and write a summary listing the connectors to refresh
+                     and how much of every connector the check covers
         --github-repo  With --surface, the repository of the issues, for example elastic/kibana
         --coverage   Write one document per connector with its direction, API type, emulator and
                      drift coverage, read from the committed artifacts; needs no network
