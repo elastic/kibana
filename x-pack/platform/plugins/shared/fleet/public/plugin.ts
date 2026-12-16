@@ -62,8 +62,10 @@ import type { ReportingStart } from '@kbn/reporting-plugin/public';
 import type { FleetAuthz } from '../common';
 import {
   appRoutesService,
+  fleetSetupRouteService,
   INTEGRATIONS_PLUGIN_ID,
   PLUGIN_ID,
+  setupRouteService,
   registerAwsOnboardingEvents,
 } from '../common';
 import {
@@ -73,7 +75,12 @@ import {
 } from '../common/authz';
 import type { ExperimentalFeatures } from '../common/experimental_features';
 import { parseExperimentalConfigValue } from '../common/experimental_features';
-import type { CheckPermissionsResponse, FleetConfigType } from '../common/types';
+import type {
+  CheckPermissionsResponse,
+  FleetConfigType,
+  GetFleetStatusResponse,
+  PostFleetSetupResponse,
+} from '../common/types';
 
 import { API_VERSIONS } from '../common/constants';
 
@@ -82,7 +89,7 @@ import { registerIacProvisionerTelemetryEvents } from '../common/telemetry/iac_p
 import { CUSTOM_LOGS_INTEGRATION_NAME, INTEGRATIONS_BASE_PATH } from './constants';
 import type { RequestError } from './hooks';
 import { licenseService, sendGetBulkAssets } from './hooks';
-import { sendSetupIfNeeded, setHttpClient } from './hooks/use_request';
+import { isFleetSetupNeeded, setHttpClient } from './hooks/use_request';
 import { createExtensionRegistrationCallback } from './services/ui_extensions';
 import { ExperimentalFeaturesService } from './services/experimental_features';
 import type {
@@ -451,11 +458,23 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
         const permissionsResponse = await getPermissions();
 
         if (permissionsResponse?.success) {
-          const { data, error } = await sendSetupIfNeeded();
-          if (error) {
-            throw error;
+          // When the status request fails (for example, agents are disabled), setup runs as before
+          const fleetStatus = await core.http
+            .get<GetFleetStatusResponse>(fleetSetupRouteService.getFleetSetupPath(), {
+              version: API_VERSIONS.public.v1,
+            })
+            .catch(() => undefined);
+          if (!isFleetSetupNeeded(fleetStatus)) {
+            return true;
           }
-          if (!data?.isInitialized) {
+
+          const { isInitialized } = await core.http.post<PostFleetSetupResponse>(
+            setupRouteService.getSetupPath(),
+            {
+              version: API_VERSIONS.public.v1,
+            }
+          );
+          if (!isInitialized) {
             throw new Error('Unknown setup error');
           }
 

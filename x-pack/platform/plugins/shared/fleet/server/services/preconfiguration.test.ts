@@ -33,6 +33,7 @@ import { appContextService } from './app_context';
 import * as agentPolicy from './agent_policy';
 
 import {
+  ensurePreconfiguredPackages,
   ensurePreconfiguredPackagesAndPolicies,
   comparePreconfiguredPolicyToCurrent,
 } from './preconfiguration';
@@ -1025,6 +1026,30 @@ describe('policy preconfiguration', () => {
       ).rejects.toThrow(
         '[Test policy] could not be added. [test_package] could not be installed due to error: [Error: REGISTRY ERROR]'
       );
+    });
+
+    it('should report a failed install against the right package when another package was rolled back', async () => {
+      const soClient = getPutPreconfiguredPackagesMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      mockInstalledPackages.set('rolled_back_package', { version: '0.9.0', rolled_back: true });
+      mockInstallPackageErrors.set('failing_package', 'REGISTRY ERROR');
+
+      const { rejectedPackages } = await ensurePreconfiguredPackages(
+        soClient,
+        esClient,
+        [
+          { name: 'rolled_back_package', version: '1.0.0' },
+          { name: 'failing_package', version: '2.0.0' },
+        ],
+        DEFAULT_SPACE_ID
+      );
+
+      expect(rejectedPackages).toEqual([
+        {
+          package: { name: 'failing_package', version: '2.0.0' },
+          error: new Error('REGISTRY ERROR'),
+        },
+      ]);
     });
 
     it('should not create a policy for a package kept as install_failed after a failed install', async () => {

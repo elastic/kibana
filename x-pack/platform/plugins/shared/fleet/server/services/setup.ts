@@ -27,7 +27,8 @@ import type {
   FleetSetupRunStatus,
   PreconfiguredPackage,
 } from '../../common/types';
-import { scheduleSetupTask, scheduleUpgradeLatestPackagesTask } from '../tasks/setup/schedule';
+import { scheduleSetupTask } from '../tasks/setup/schedule';
+import { scheduleUpgradeLatestPackagesTask } from '../tasks/upgrade_latest_packages/schedule';
 
 import { appContextService } from './app_context';
 import { ensurePreconfiguredPackagesAndPolicies } from './preconfiguration';
@@ -95,7 +96,10 @@ export interface FleetSetupRunResult {
   nonFatalErrors: Array<{ name: string; message: string }>;
 }
 
-export async function _runSetupWithLock<T>(setupFn: () => Promise<T>): Promise<T> {
+/**
+ * Runs the given function under the `fleet-setup` lock, waiting up to 5 minutes to acquire it.
+ */
+export async function runWithSetupLock<T>(setupFn: () => Promise<T>): Promise<T> {
   return await pRetry(
     () => appContextService.getLockManagerService()!.withLock('fleet-setup', () => setupFn()),
     {
@@ -179,7 +183,7 @@ export async function setupFleet(
       const t = apm.startTransaction('fleet-setup', 'fleet');
       try {
         if (options.useLock) {
-          return _runSetupWithLock(() =>
+          return runWithSetupLock(() =>
             awaitIfPending(async () => runSetupAndStoreResult(soClient, esClient))
           );
         } else {

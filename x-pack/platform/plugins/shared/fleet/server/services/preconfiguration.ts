@@ -72,34 +72,32 @@ export async function ensurePreconfiguredPackages(
 }> {
   const logger = appContextService.getLogger();
 
-  const packagesToInstall = packages.map((pkg) =>
-    pkg.version === PRECONFIGURATION_LATEST_KEYWORD
-      ? {
-          name: pkg.name,
-          prerelease: pkg.prerelease,
-          skipDataStreamRollover: pkg.skipDataStreamRollover,
-        }
-      : pkg
-  );
+  const packagesNotRolledBack: PreconfiguredPackage[] = [];
 
-  const packagesToInstallNotRolledBack: typeof packagesToInstall = [];
-
-  for (const packageToInstall of packagesToInstall) {
+  for (const pkg of packages) {
     const installation = await getInstallation({
       savedObjectsClient: soClient,
-      pkgName: packageToInstall.name,
+      pkgName: pkg.name,
     });
     if (installation?.rolled_back) {
-      logger.info(`Skip installing ${packageToInstall.name} because it was rolled back`);
+      logger.info(`Skip installing ${pkg.name} because it was rolled back`);
     } else {
-      packagesToInstallNotRolledBack.push(packageToInstall);
+      packagesNotRolledBack.push(pkg);
     }
   }
 
   const installResults = await bulkInstallPackages({
     savedObjectsClient: soClient,
     esClient,
-    packagesToInstall: packagesToInstallNotRolledBack,
+    packagesToInstall: packagesNotRolledBack.map((pkg) =>
+      pkg.version === PRECONFIGURATION_LATEST_KEYWORD
+        ? {
+            name: pkg.name,
+            prerelease: pkg.prerelease,
+            skipDataStreamRollover: pkg.skipDataStreamRollover,
+          }
+        : pkg
+    ),
     force: true, // Always force outdated packages to be installed if a later version isn't installed
     skipIfInstalled: true, // force flag alone would reinstall packages that are already installed
     spaceId,
@@ -109,14 +107,14 @@ export async function ensurePreconfiguredPackages(
   const fulfilledPackages: BulkInstallPackageInfo[] = [];
   const rejectedPackages: PreconfigurationError[] = [];
 
+  // Results are in the same order as the packages that were sent to install
   for (let i = 0; i < installResults.length; i++) {
     const packageResult = installResults[i];
+    const { name, version } = packagesNotRolledBack[i];
     if ('error' in packageResult) {
-      logger.warn(
-        `Failed installing package [${packages[i].name}] due to error: [${packageResult.error}]`
-      );
+      logger.warn(`Failed installing package [${name}] due to error: [${packageResult.error}]`);
       rejectedPackages.push({
-        package: { name: packages[i].name, version: packages[i].version },
+        package: { name, version },
         error: packageResult.error,
       });
     } else {

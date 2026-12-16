@@ -15,27 +15,6 @@ const DEFAULT_SETUP_TASKS: SetupTaskParams[] = [
   { type: 'backfillPolicyBaseId' },
 ];
 
-const UPGRADE_LATEST_PACKAGES_INTERVAL = '1h';
-
-/**
- * Schedule the recurring upgrade of the packages that track `latest`.
- */
-export async function scheduleUpgradeLatestPackagesTask(
-  taskManagerStart: TaskManagerStartContract
-) {
-  const params: SetupTaskParams = { type: 'upgradeLatestPackages' };
-  await taskManagerStart.ensureScheduled({
-    id: `${TASK_TYPE}:${params.type}`,
-    scope: ['fleet'],
-    params,
-    taskType: TASK_TYPE,
-    schedule: { interval: UPGRADE_LATEST_PACKAGES_INTERVAL },
-    // Startup setup has just installed the latest versions, so the first run waits a full interval
-    runAt: new Date(Date.now() + 60 * 60 * 1000),
-    state: {},
-  });
-}
-
 /**
  * Schedule Fleet setup tasks.
  *

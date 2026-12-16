@@ -21,7 +21,7 @@ import { getInstallations } from './epm/packages';
 import { setupUpgradeManagedPackagePolicies } from './setup/managed_package_policies';
 import { getPreconfiguredDeleteUnenrolledAgentsSettingFromConfig } from './preconfiguration/delete_unenrolled_agent_setting';
 import {
-  _runSetupWithLock,
+  runWithSetupLock,
   getLastSetupResult,
   getPreconfiguredAndAutoUpdatePackages,
   setupFleet,
@@ -210,9 +210,9 @@ describe('setupFleet', () => {
     const taskManagerStart = mockedAppContextService.getTaskManagerStart();
     expect(taskManagerStart?.ensureScheduled).toHaveBeenCalledWith(
       expect.objectContaining({
-        id: 'fleet:setup:upgradeLatestPackages',
-        params: { type: 'upgradeLatestPackages' },
-        schedule: { interval: '1h' },
+        id: 'fleet:upgrade_latest_packages:1.0.0',
+        taskType: 'fleet:upgrade_latest_packages',
+        schedule: { interval: '60m' },
       })
     );
   });
@@ -307,7 +307,7 @@ describe('setupFleet', () => {
   });
 });
 
-describe('_runSetupWithLock', () => {
+describe('runWithSetupLock', () => {
   let mockedWithLock: jest.Mock<any, any, any>;
   beforeEach(() => {
     mockedWithLock = jest.fn();
@@ -325,7 +325,7 @@ describe('_runSetupWithLock', () => {
       });
 
     const setupFn = jest.fn();
-    await _runSetupWithLock(setupFn);
+    await runWithSetupLock(setupFn);
 
     expect(setupFn).toHaveBeenCalled();
     expect(mockedWithLock).toHaveBeenCalledTimes(2);
@@ -339,7 +339,7 @@ describe('_runSetupWithLock', () => {
     const setupFn = jest.fn();
     setupFn.mockRejectedValue(new Error('test'));
 
-    await expect(_runSetupWithLock(setupFn)).rejects.toThrow(/test/);
+    await expect(runWithSetupLock(setupFn)).rejects.toThrow(/test/);
 
     expect(setupFn).toHaveBeenCalled();
     expect(mockedWithLock).toHaveBeenCalledTimes(1);

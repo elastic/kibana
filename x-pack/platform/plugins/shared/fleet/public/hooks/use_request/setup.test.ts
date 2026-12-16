@@ -25,10 +25,9 @@ describe('sendSetupIfNeeded', () => {
     jest.clearAllMocks();
   });
 
-  it('does not run setup when the last setup run completed', async () => {
-    const nonFatalErrors = [{ name: 'Error', message: 'Failed installing package' }];
+  it('does not run setup when the last setup run completed without non-fatal errors', async () => {
     mockResponses({
-      data: { isReady: true, setup: { status: 'completed', non_fatal_errors: nonFatalErrors } },
+      data: { isReady: true, setup: { status: 'completed', non_fatal_errors: [] } },
       error: null,
     });
 
@@ -38,7 +37,27 @@ describe('sendSetupIfNeeded', () => {
     expect(mockSendRequest).toHaveBeenCalledWith(
       expect.objectContaining({ path: '/api/fleet/agents/setup', method: 'get' })
     );
-    expect(result).toEqual({ data: { isInitialized: true, nonFatalErrors }, error: null });
+    expect(result).toEqual({ data: { isInitialized: true, nonFatalErrors: [] }, error: null });
+  });
+
+  it('runs setup again when the last setup run completed with non-fatal errors', async () => {
+    mockResponses({
+      data: {
+        isReady: true,
+        setup: {
+          status: 'completed',
+          non_fatal_errors: [{ name: 'Error', message: 'Failed installing package' }],
+        },
+      },
+      error: null,
+    });
+
+    const result = await sendSetupIfNeeded();
+
+    expect(mockSendRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ path: '/api/fleet/setup', method: 'post' })
+    );
+    expect(result).toEqual(setupResponse);
   });
 
   it.each(['in_progress', 'failed'])('runs setup when the last setup run is %s', async (status) => {

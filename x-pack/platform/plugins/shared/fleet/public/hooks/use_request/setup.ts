@@ -33,19 +33,24 @@ export const sendGetFleetStatus = () => {
 };
 
 /**
- * Runs Fleet setup only when the last setup run on the Kibana instance didn't complete.
+ * Returns whether Fleet setup must run: unless the last setup run on the Kibana instance
+ * completed without non-fatal errors. Non-fatal errors can be temporary, so they're retried.
+ */
+export const isFleetSetupNeeded = (fleetStatus?: GetFleetStatusResponse | null): boolean => {
+  const setup = fleetStatus?.setup;
+  return !(setup?.status === 'completed' && setup.non_fatal_errors.length === 0);
+};
+
+/**
+ * Runs Fleet setup only when the last setup run on the Kibana instance needs to be retried.
  */
 export const sendSetupIfNeeded = async (): Promise<
   SendRequestResponse<PostFleetSetupResponse, RequestError>
 > => {
   // The status route doesn't exist when agents are disabled: fall back to running setup
   const { data: statusData } = await sendGetFleetStatus();
-  const setup = statusData?.setup;
-  if (setup?.status === 'completed') {
-    return {
-      data: { isInitialized: true, nonFatalErrors: setup.non_fatal_errors },
-      error: null,
-    };
+  if (!isFleetSetupNeeded(statusData)) {
+    return { data: { isInitialized: true, nonFatalErrors: [] }, error: null };
   }
   return sendSetup();
 };

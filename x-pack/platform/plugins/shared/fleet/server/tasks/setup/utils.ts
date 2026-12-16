@@ -15,6 +15,5 @@ export interface SetupTaskParams {
     | 'migrateComponentTemplateILMs'
     | 'upgradePackageInstallVersion'
     | 'reinstallPackagesForGlobalAssetUpdate'
-    | 'backfillPolicyBaseId'
-    | 'upgradeLatestPackages';
+    | 'backfillPolicyBaseId';
 }

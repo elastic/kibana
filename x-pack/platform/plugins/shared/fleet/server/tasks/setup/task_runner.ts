@@ -18,7 +18,6 @@ import { runMigrateComponentTemplateILMs } from './run_migrate_component_templat
 import { runUpgradePackageInstallVersion } from './run_upgrade_package_install_version';
 import { runReinstallPackagesForGlobalAssetUpdate } from './run_reinstall_packages_for_global_asset_update';
 import { runBackfillPolicyBaseId } from './run_backfill_policy_base_id';
-import { runUpgradeLatestPackages } from './run_upgrade_latest_packages';
 
 /**
  * Register Fleet setup operations, migrations, ...
@@ -67,11 +66,6 @@ export function registerSetupTasks(taskManager: TaskManagerSetupContract) {
               } else if (taskParams.type === 'backfillPolicyBaseId') {
                 // Returns the next run when the backfill is not finished
                 return await runBackfillPolicyBaseId({
-                  signal,
-                  logger,
-                });
-              } else if (taskParams.type === 'upgradeLatestPackages') {
-                await runUpgradeLatestPackages({
                   signal,
                   logger,
                 });
