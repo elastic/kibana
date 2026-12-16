@@ -27,7 +27,7 @@ import type {
   OptionsListRequestBody,
   OptionsListResponse,
 } from '../../common/options_list/types';
-import { esqlColumnValuesToOptionsListResponse } from './options_list_esql_response';
+import { esqlColumnValuesToOptionsListResponse } from '../../common/options_list/options_list_esql_response';
 import { getValidationAggregationBuilder } from './options_list_validation_queries';
 import { getSuggestionAggregationBuilder } from './suggestion_queries';
 
@@ -66,6 +66,7 @@ const dslFetchBodySchema = optionsListFetchBodyCommonSchema.extends({
   runPastTimeout: schema.maybe(schema.boolean()),
 });
 
+// TODO: Remove the ES|QL branch of this route once browsers loaded before the client switched to the search service are gone.
 const esqlFetchBodySchema = optionsListFetchBodyCommonSchema.extends({
   kind: schema.literal('esql'),
   esql: schema.string(),

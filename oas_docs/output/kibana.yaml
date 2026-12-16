@@ -957,6 +957,7 @@ paths:
       summary: Get connector types
       tags:
         - connectors
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -1012,6 +1013,7 @@ paths:
       summary: Handle OAuth callback
       tags:
         - connectors
+      x-space-isolated: false
       x-state: Added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -1034,6 +1036,7 @@ paths:
       summary: Get OAuth callback script
       tags:
         - connectors
+      x-space-isolated: false
       x-state: Added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -39320,6 +39323,7 @@ paths:
       summary: Get actions state
       tags:
         - Security Endpoint Management API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -40345,6 +40349,7 @@ paths:
       summary: Initialize the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -40411,6 +40416,7 @@ paths:
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -44271,6 +44277,7 @@ paths:
       summary: Get agent binary download sources
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -44567,6 +44574,7 @@ paths:
       summary: Create an agent binary download source
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -44658,6 +44666,7 @@ paths:
       summary: Delete an agent binary download source
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -44851,6 +44860,7 @@ paths:
       summary: Get an agent binary download source
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -45166,6 +45176,7 @@ paths:
       summary: Update an agent binary download source
       tags:
         - Elastic Agent binary download sources
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -45332,6 +45343,7 @@ paths:
       summary: Get agent policies
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -45428,6 +45440,7 @@ paths:
       summary: Create an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -45552,6 +45565,7 @@ paths:
       summary: Bulk get agent policies
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -45649,6 +45663,7 @@ paths:
       summary: Get an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -45755,6 +45770,7 @@ paths:
       summary: Update an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -45869,6 +45885,7 @@ paths:
       summary: Get auto upgrade agent status
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -45973,6 +45990,7 @@ paths:
       summary: Copy an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -46093,6 +46111,7 @@ paths:
       summary: Download an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -46207,6 +46226,7 @@ paths:
       summary: Get a full agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -46293,6 +46313,7 @@ paths:
       summary: Get outputs for an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -46370,6 +46391,7 @@ paths:
       summary: Delete an agent policy
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -46457,6 +46479,7 @@ paths:
       summary: Get outputs for agent policies
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -46591,6 +46614,7 @@ paths:
       summary: Get an agent status summary
       tags:
         - Elastic Agent status
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -46711,6 +46735,7 @@ paths:
       summary: Get incoming agent data
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -46873,6 +46898,7 @@ paths:
       summary: 'Deprecated: Get managed integrations'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -47225,6 +47251,7 @@ paths:
       summary: 'Deprecated: Create a managed integration'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental; added in 9.3.0
       x-metaTags:
         - content: Kibana
@@ -47323,6 +47350,7 @@ paths:
       summary: 'Deprecated: Bulk upgrade managed integrations'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -47496,6 +47524,7 @@ paths:
       summary: 'Deprecated: Preview a managed integrations upgrade'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -47639,6 +47668,7 @@ paths:
       summary: 'Deprecated: Delete a managed integration'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental; added in 9.3.0
       x-metaTags:
         - content: Kibana
@@ -47755,6 +47785,7 @@ paths:
       summary: 'Deprecated: Get a managed integration'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -48105,6 +48136,7 @@ paths:
       summary: 'Deprecated: Update a managed integration'
       tags:
         - Fleet agentless policies
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -48680,6 +48712,7 @@ paths:
       summary: Get agents
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -48782,6 +48815,7 @@ paths:
       summary: Get agents by action ids
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -48876,6 +48910,7 @@ paths:
       summary: Delete an agent
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -49366,6 +49401,7 @@ paths:
       summary: Get an agent
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -49868,6 +49904,7 @@ paths:
       summary: Update an agent by ID
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -50053,6 +50090,7 @@ paths:
       summary: Create an agent action
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -50122,6 +50160,7 @@ paths:
       summary: Get an agent's effective config
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -50264,6 +50303,7 @@ paths:
       summary: Migrate a single agent
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -50362,6 +50402,7 @@ paths:
       summary: Change agent privilege level
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-state: Experimental; added in 9.3.0
       x-metaTags:
         - content: Kibana
@@ -50456,6 +50497,7 @@ paths:
       summary: Reassign an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -50509,6 +50551,7 @@ paths:
       summary: Remove an OpAMP collector
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -50620,6 +50663,7 @@ paths:
       summary: Request agent diagnostics
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -50737,6 +50781,7 @@ paths:
       summary: Restart an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental; added in 9.6.0
       x-metaTags:
         - content: Kibana
@@ -50810,6 +50855,7 @@ paths:
       summary: Rollback an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental; added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -50884,6 +50930,7 @@ paths:
       summary: Unenroll an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -50981,6 +51028,7 @@ paths:
       summary: Upgrade an agent
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -51093,6 +51141,7 @@ paths:
       summary: Get agent uploads
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -51308,6 +51357,7 @@ paths:
       summary: Get an agent action status
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -51442,6 +51492,7 @@ paths:
       summary: Cancel an agent action
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -51513,6 +51564,7 @@ paths:
       summary: Get available agent versions
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -51670,6 +51722,7 @@ paths:
       summary: Migrate multiple agents
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -51786,6 +51839,7 @@ paths:
       summary: Bulk change agent privilege level
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-state: Experimental; added in 9.3.0
       x-metaTags:
         - content: Kibana
@@ -51905,6 +51959,7 @@ paths:
       summary: Bulk reassign agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -52017,6 +52072,7 @@ paths:
       summary: Bulk remove OpAMP collectors
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -52136,6 +52192,7 @@ paths:
       summary: Bulk request diagnostics from agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -52235,6 +52292,7 @@ paths:
       summary: Bulk restart agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental; added in 9.6.0
       x-metaTags:
         - content: Kibana
@@ -52351,6 +52409,7 @@ paths:
       summary: Bulk rollback agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-state: Experimental; added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -52473,6 +52532,7 @@ paths:
       summary: Bulk unenroll agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -52603,6 +52663,7 @@ paths:
       summary: Bulk update agent tags
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -52731,6 +52792,7 @@ paths:
       summary: Bulk upgrade agents
       tags:
         - Elastic Agent actions
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -52815,6 +52877,7 @@ paths:
       summary: Delete an uploaded file
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -52887,6 +52950,7 @@ paths:
       summary: Get an uploaded file
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -53005,6 +53069,7 @@ paths:
       summary: Get agent setup info
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -53093,6 +53158,7 @@ paths:
       summary: Initiate Fleet setup
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -53178,6 +53244,7 @@ paths:
       summary: Get agent tags
       tags:
         - Elastic Agents
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -57137,6 +57204,7 @@ paths:
       summary: Check if data streams have data
       tags:
         - Data streams
+      x-space-isolated: false
       x-state: Generally available; added in 9.6.0
       x-metaTags:
         - content: Kibana
@@ -57236,6 +57304,7 @@ paths:
       summary: Get enrollment API keys
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -57321,6 +57390,7 @@ paths:
       summary: Create an enrollment API key
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -57408,6 +57478,7 @@ paths:
       summary: Bulk revoke or delete enrollment API keys
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-state: Generally available; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -57508,6 +57579,7 @@ paths:
       summary: Revoke or delete an enrollment API key
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -57592,6 +57664,7 @@ paths:
       summary: Get an enrollment API key
       tags:
         - Fleet enrollment API keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -57754,6 +57827,7 @@ paths:
       summary: Get package categories
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -58032,6 +58106,7 @@ paths:
       summary: Get data streams
       tags:
         - Data streams
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -58125,6 +58200,7 @@ paths:
       summary: Get packages
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -58617,6 +58693,7 @@ paths:
       summary: Get Bulk rollback packages details
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -58695,6 +58772,7 @@ paths:
       summary: Bulk uninstall packages
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -58767,6 +58845,7 @@ paths:
       summary: Get Bulk uninstall packages details
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -58917,6 +58996,7 @@ paths:
       summary: Get Bulk upgrade packages details
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -59099,6 +59179,7 @@ paths:
       summary: Get a package
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -59502,6 +59583,7 @@ paths:
       summary: Get a package
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -59800,6 +59882,7 @@ paths:
       summary: Get a package file
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -59890,6 +59973,7 @@ paths:
       summary: Delete assets for a package
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -59968,6 +60052,7 @@ paths:
       summary: Get package dependencies
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-state: Generally available; added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -60353,6 +60438,7 @@ paths:
       summary: Authorize transforms
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -60433,6 +60519,7 @@ paths:
       summary: Review a pending policy upgrade for a package with deprecations
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-state: Generally available; added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -60574,6 +60661,7 @@ paths:
       summary: Get package stats
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -60695,6 +60783,7 @@ paths:
       summary: Get installed packages
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -60756,6 +60845,7 @@ paths:
       summary: Get a limited package list
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -60862,6 +60952,7 @@ paths:
       summary: Get an inputs template
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -60921,6 +61012,7 @@ paths:
       summary: Get a package signature verification key ID
       tags:
         - Elastic Package Manager (EPM)
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -61131,6 +61223,7 @@ paths:
       summary: Get Fleet Server hosts
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -61468,6 +61561,7 @@ paths:
       summary: Create a Fleet Server host
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -61559,6 +61653,7 @@ paths:
       summary: Delete a Fleet Server host
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -61772,6 +61867,7 @@ paths:
       summary: Get a Fleet Server host
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -62118,6 +62214,7 @@ paths:
       summary: Update a Fleet Server host
       tags:
         - Fleet Server hosts
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -62247,6 +62344,7 @@ paths:
       summary: Check Fleet Server health
       tags:
         - Fleet internals
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -62507,6 +62605,7 @@ paths:
       summary: Receive a provisioning callback
       tags:
         - Fleet IaC provisioner
+      x-space-isolated: false
       x-state: Experimental; added in 9.6.0
       x-metaTags:
         - content: Kibana
@@ -62585,6 +62684,7 @@ paths:
       summary: Get a full K8s agent manifest
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -62690,6 +62790,7 @@ paths:
       summary: Download an agent manifest
       tags:
         - Elastic Agent policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -62762,6 +62863,7 @@ paths:
       summary: Generate a Logstash API key
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -62924,6 +63026,7 @@ paths:
       summary: Get managed integrations
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -63276,6 +63379,7 @@ paths:
       summary: Create a managed integration
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental; added in 9.3.0
       x-metaTags:
         - content: Kibana
@@ -63374,6 +63478,7 @@ paths:
       summary: Bulk upgrade managed integrations
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -63547,6 +63652,7 @@ paths:
       summary: Preview a managed integrations upgrade
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -63690,6 +63796,7 @@ paths:
       summary: Delete a managed integration
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental; added in 9.3.0
       x-metaTags:
         - content: Kibana
@@ -63806,6 +63913,7 @@ paths:
       summary: Get a managed integration
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -64156,6 +64264,7 @@ paths:
       summary: Update a managed integration
       tags:
         - Fleet managed integrations
+      x-space-isolated: false
       x-state: Experimental; added in 9.5.0
       x-metaTags:
         - content: Kibana
@@ -64265,6 +64374,7 @@ paths:
       summary: Rotate a Fleet message signing key pair
       tags:
         - Message Signing Service
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -64365,6 +64475,7 @@ paths:
       summary: Get outputs
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -64484,6 +64595,7 @@ paths:
       summary: Create output
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -64593,6 +64705,7 @@ paths:
       summary: Delete output
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -64696,6 +64809,7 @@ paths:
       summary: Get output
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -64823,6 +64937,7 @@ paths:
       summary: Update output
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -64907,6 +65022,7 @@ paths:
       summary: Get the latest output health
       tags:
         - Fleet outputs
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -65056,6 +65172,7 @@ paths:
       summary: Get package policies
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -65192,6 +65309,7 @@ paths:
       summary: Create a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -65325,6 +65443,7 @@ paths:
       summary: Bulk get package policies
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -65413,6 +65532,7 @@ paths:
       summary: Delete a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -65526,6 +65646,7 @@ paths:
       summary: Get a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -65684,6 +65805,7 @@ paths:
       summary: Update a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -65776,6 +65898,7 @@ paths:
       summary: Bulk delete package policies
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -65858,6 +65981,7 @@ paths:
       summary: Upgrade a package policy
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -66076,6 +66200,7 @@ paths:
       summary: Dry run a package policy upgrade
       tags:
         - Fleet package policies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -66196,6 +66321,7 @@ paths:
       summary: Get proxies
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -66353,6 +66479,7 @@ paths:
       summary: Create a proxy
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -66444,6 +66571,7 @@ paths:
       summary: Delete a proxy
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -66567,6 +66695,7 @@ paths:
       summary: Get a proxy
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -66736,6 +66865,7 @@ paths:
       summary: Update a proxy
       tags:
         - Fleet proxies
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -66915,6 +67045,7 @@ paths:
       summary: Get remote synced integrations status by outputId
       tags:
         - Fleet remote synced integrations
+      x-space-isolated: false
       x-state: Generally available; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -67096,6 +67227,7 @@ paths:
       summary: Get remote synced integrations status
       tags:
         - Fleet remote synced integrations
+      x-space-isolated: false
       x-state: Generally available; added in 9.1.0
       x-metaTags:
         - content: Kibana
@@ -67190,6 +67322,7 @@ paths:
       summary: Create a service token
       tags:
         - Fleet service tokens
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -67357,6 +67490,7 @@ paths:
       summary: Get settings
       tags:
         - Fleet internals
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -67573,6 +67707,7 @@ paths:
       summary: Update settings
       tags:
         - Fleet internals
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -67689,6 +67824,7 @@ paths:
       summary: Initiate Fleet setup
       tags:
         - Fleet internals
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -67956,6 +68092,7 @@ paths:
       summary: Get metadata for latest uninstall tokens
       tags:
         - Fleet uninstall tokens
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -68070,6 +68207,7 @@ paths:
       summary: Rotate an uninstall token
       tags:
         - Fleet uninstall tokens
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -68184,6 +68322,7 @@ paths:
       summary: Get a decrypted uninstall token
       tags:
         - Fleet uninstall tokens
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -71443,6 +71582,7 @@ paths:
       summary: Delete a Logstash pipeline
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71484,6 +71624,7 @@ paths:
       summary: Get a Logstash pipeline
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71547,6 +71688,7 @@ paths:
       summary: Create or update a Logstash pipeline
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71593,6 +71735,7 @@ paths:
       summary: Get all Logstash pipelines
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -72968,6 +73111,7 @@ paths:
       summary: Sync saved objects in the default space
       tags:
         - ml
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -80561,6 +80705,7 @@ paths:
       summary: Get Universal Profiling setup status
       tags:
         - Universal Profiling
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -80592,6 +80737,7 @@ paths:
       summary: Initialize Universal Profiling setup
       tags:
         - Universal Profiling
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -150269,6 +150415,7 @@ paths:
       summary: Get the task manager health
       tags:
         - task manager
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -151377,6 +151524,7 @@ paths:
       summary: Get the upgrade readiness status
       tags:
         - upgrade
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -218202,7 +218350,7 @@ components:
           description: Details about the assignees to assign and unassign. A request can add or remove at most 100 assignees.
         conflicts:
           default: proceed
-          description: How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.
+          description: How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. Unlike `POST /api/detection_engine/signals/status`, which defaults to `abort`, this endpoint defaults to `proceed`.
           enum:
             - abort
             - proceed
@@ -218210,6 +218358,16 @@ components:
         query:
           additionalProperties: true
           description: An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.
+          type: object
+        runtime_mappings:
+          additionalProperties:
+            $ref: '#/components/schemas/Security_Detections_API_RuntimeFieldMapping'
+          description: |-
+            Use this when the query references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script.
+            Kibana sends `type`, `script.source`, and `format` to Elasticsearch as `runtime_mappings` on the update query. Elasticsearch runs the script at query time.
+            When a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert and the update continues.
+            A request can include at most 100 entries. Larger maps are rejected with a 400.
+          maxProperties: 100
           type: object
       required:
         - assignees
