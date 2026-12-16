@@ -68,6 +68,9 @@ describe('requireAllSpaceIds', () => {
 
     expect(await outcome).toEqual(['default', 'space-a']);
     expect(createPointInTimeFinder).toHaveBeenCalledTimes(2);
+    expect(server.logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('search_phase_execution_exception')
+    );
   });
 
   it('fails closed without retrying an error that is not transient', async () => {
@@ -76,9 +79,10 @@ describe('requireAllSpaceIds', () => {
       ['space-a'],
     ]);
 
-    await expect(requireAllSpaceIds(server)).rejects.toThrow(
-      'Could not list spaces: illegal_argument_exception'
-    );
+    const outcome = requireAllSpaceIds(server).catch((error: Error) => error);
+    await jest.runAllTimersAsync();
+
+    expect(await outcome).toEqual(new Error('Could not list spaces: illegal_argument_exception'));
     expect(createPointInTimeFinder).toHaveBeenCalledTimes(1);
   });
 });
