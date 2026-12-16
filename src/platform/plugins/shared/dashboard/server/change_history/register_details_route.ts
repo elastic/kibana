@@ -76,7 +76,7 @@ export const registerChangeDetailsRoute = (router: IRouter<RequestHandlerContext
       const snapshot = await replaceHistoryPanels(
         item.object.snapshot as DashboardState,
         savedObjects.client,
-        `Change history version ${req.params.changeId} of dashboard ${req.params.id}`
+        { dashboardId: req.params.id, changeId: req.params.changeId }
       );
 
       return res.ok({

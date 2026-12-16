@@ -116,7 +116,7 @@ export const getHistorySnapshot = async ({
 export const replaceHistoryPanels = async (
   state: DashboardState,
   savedObjectsClient: SavedObjectsClientContract,
-  logPrefix: string
+  { dashboardId, changeId }: { dashboardId: string; changeId: string }
 ): Promise<DashboardState> => {
   if (!state.panels) return state;
 
@@ -130,7 +130,9 @@ export const replaceHistoryPanels = async (
           });
           return [replacement ?? panel];
         } catch (err) {
-          logger.warn(`${logPrefix}: Unable to replace panel. Error: ${getErrorMessage(err)}`);
+          logger.warn(
+            `Unable to replace a panel of change history version ${changeId} of dashboard ${dashboardId}: ${getErrorMessage(err)}`
+          );
           return [];
         }
       })

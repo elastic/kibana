@@ -70,11 +70,10 @@ export const registerRestoreChangeRoute = (router: IRouter<RequestHandlerContext
       );
       // The browser publishes the response as the dashboard's last saved state without saving
       // again, so it must show the panels as a read does: the snapshot is stored as it was.
-      const body = await replaceHistoryPanels(
-        result.body.data,
-        core.savedObjects.client,
-        `Restore of change history version ${req.params.changeId} of dashboard ${req.params.id}`
-      );
+      const body = await replaceHistoryPanels(result.body.data, core.savedObjects.client, {
+        dashboardId: req.params.id,
+        changeId: req.params.changeId,
+      });
       return res.ok({ body });
     }
   );

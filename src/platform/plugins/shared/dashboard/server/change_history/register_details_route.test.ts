@@ -168,7 +168,7 @@ describe('details route', () => {
 
       await expectSnapshotPanels([legacyPanel, otherPanel], [otherPanel]);
       expect(mockWarn).toHaveBeenCalledWith(
-        'Change history version c2 of dashboard dash-1: Unable to replace panel. Error: read failed'
+        'Unable to replace a panel of change history version c2 of dashboard dash-1: read failed'
       );
     });
   });

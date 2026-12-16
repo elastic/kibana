@@ -464,7 +464,7 @@ describe('replaceHistoryPanels', () => {
   const grid = { x: 0, y: 0, w: 10, h: 10 };
   const sourcePanel = { id: 'panel-1', type: 'source', grid, config: { foo: 'bar' } };
   const otherPanel = { id: 'panel-2', type: 'other', grid, config: { untouched: true } };
-  const logPrefix = 'Change history version 1 of dashboard dash-1';
+  const ids = { dashboardId: 'dash-1', changeId: 'c1' };
 
   const throwingSchema = {
     parse: () => {
@@ -483,11 +483,7 @@ describe('replaceHistoryPanels', () => {
     });
 
   const replace = (panels: unknown[], savedObjectsClient = savedObjectsClientMock.create()) =>
-    replaceHistoryPanels(
-      { title: 'Dashboard', panels } as DashboardState,
-      savedObjectsClient,
-      logPrefix
-    );
+    replaceHistoryPanels({ title: 'Dashboard', panels } as DashboardState, savedObjectsClient, ids);
 
   beforeEach(() => {
     mockGetTransforms.mockReset();
@@ -496,9 +492,7 @@ describe('replaceHistoryPanels', () => {
 
   it('returns a state without panels as it is', async () => {
     const state = { title: 'Dashboard' } as DashboardState;
-    expect(await replaceHistoryPanels(state, savedObjectsClientMock.create(), logPrefix)).toBe(
-      state
-    );
+    expect(await replaceHistoryPanels(state, savedObjectsClientMock.create(), ids)).toBe(state);
   });
 
   it('replaces panels and validates each replacement with its target schema', async () => {
@@ -548,7 +542,7 @@ describe('replaceHistoryPanels', () => {
 
     expect((await replace([sourcePanel, otherPanel])).panels).toEqual([otherPanel]);
     expect(mockWarn).toHaveBeenCalledWith(
-      `${logPrefix}: Unable to replace panel. Error: read failed`
+      'Unable to replace a panel of change history version c1 of dashboard dash-1: read failed'
     );
   });
 
@@ -561,7 +555,7 @@ describe('replaceHistoryPanels', () => {
 
     expect((await replace([sourcePanel])).panels).toEqual([]);
     expect(mockWarn).toHaveBeenCalledWith(
-      `${logPrefix}: Unable to replace panel. Error: schema changed since this version`
+      'Unable to replace a panel of change history version c1 of dashboard dash-1: schema changed since this version'
     );
   });
 
