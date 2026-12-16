@@ -72,6 +72,7 @@ export class NightshiftPlugin implements Plugin<
 
     if (pluginsSetup.agenticInvestigations) {
       this.registerSignificantEventFlyout(pluginsSetup.agenticInvestigations, startServicesPromise);
+      this.registerAutomationFlyout(pluginsSetup.agenticInvestigations, startServicesPromise);
     }
 
     coreSetup.application.register({
@@ -207,6 +208,31 @@ export class NightshiftPlugin implements Plugin<
         this.context.logger
           .get()
           .error(`Failed to register the significant event flyout: ${error}`);
+      });
+  }
+
+  private registerAutomationFlyout(
+    agenticInvestigations: AgenticInvestigationsPublicPluginSetup,
+    startServicesPromise: ReturnType<CoreSetup<NightshiftStartDependencies>['getStartServices']>
+  ) {
+    Promise.all([
+      import('./pages/automations/flyout_host/lazy_automation_flyout'),
+      startServicesPromise,
+    ])
+      .then(([{ registerAutomationFlyout }, [coreStart, pluginsStart]]) => {
+        if (!this.stopped) {
+          registerAutomationFlyout({
+            agenticInvestigations,
+            coreStart,
+            pluginsStart,
+            ensureEbtEvents: this.ensureEbtEvents,
+            canOpen: () =>
+              getNightshiftCapabilities(coreStart.application.capabilities.nightshift).canShow,
+          });
+        }
+      })
+      .catch((error) => {
+        this.context.logger.get().error(`Failed to register the automation flyout: ${error}`);
       });
   }
 

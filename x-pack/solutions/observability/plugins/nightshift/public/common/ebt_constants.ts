@@ -185,6 +185,7 @@ export const NIGHTSHIFT_EBT_ELEMENTS = {
   AUTOMATIONS_FORM: 'automationsForm',
   AUTOMATIONS_LIST: 'automationsList',
   CUSTOM_CONTEXT_FLYOUT: 'nightshiftCustomContextFlyout',
+  AUTOMATION_FLYOUT_DELETE_MODAL: 'nightshiftAutomationFlyoutDeleteModal',
   IMPACTED_SERVICES: 'nightshiftImpactedServices',
   INVESTIGATIONS_LIST: 'nightshiftInvestigationsList',
   KNOWLEDGE_INDICATOR_FLYOUT: 'nightshiftKnowledgeIndicatorFlyout',

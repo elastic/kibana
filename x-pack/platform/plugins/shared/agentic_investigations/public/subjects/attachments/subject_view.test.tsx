@@ -537,6 +537,28 @@ describe('SubjectList', () => {
       expect(navigate).toHaveBeenCalledWith(locator.params);
     });
 
+    it('opens the flyout registered for the locator instead of navigating', async () => {
+      const { services, navigate } = createShare();
+      const ViaFlyout = ({ params, onClose }: { params: object; onClose: () => void }) => (
+        <button type="button" data-test-subj="viaFlyoutStub" onClick={onClose}>
+          {JSON.stringify(params)}
+        </button>
+      );
+      renderList([withVia(alertSubject('a-1'))], {
+        ...services,
+        getViaFlyout: (locatorId) => (locatorId === locator.id ? ViaFlyout : undefined),
+      });
+
+      fireEvent.click(screen.getByTestId('investigationSubjectMore'));
+      fireEvent.click(await screen.findByTestId('investigationSubjectViewAutomation'));
+
+      expect(screen.getByTestId('viaFlyoutStub')).toHaveTextContent(JSON.stringify(locator.params));
+      expect(navigate).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId('viaFlyoutStub'));
+      expect(screen.queryByTestId('viaFlyoutStub')).not.toBeInTheDocument();
+    });
+
     it('puts one more menu on the "N alerts" row when every alert shares the automation', () => {
       const { services } = createShare();
       renderList([alertSubject('a-1'), alertSubject('a-2')].map(withVia), services);

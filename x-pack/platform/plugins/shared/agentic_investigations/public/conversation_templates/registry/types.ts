@@ -25,6 +25,7 @@ export type TemplateStartDependencies = AgenticInvestigationsPublicStartDependen
   agentBuilder: AgentBuilderPluginStart;
   /** The flyout registered for an alert source; the subject rows in a template read it too. */
   getAlertFlyout?: SubjectServices['getAlertFlyout'];
+  getViaFlyout?: SubjectServices['getViaFlyout'];
 };
 
 /** What the connected render props read through `useKibana`. */

@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { isEqual } from 'lodash';
 import { FormattedMessage, FormattedTime } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
@@ -32,6 +33,7 @@ import type {
 import type { InvestigationAttachmentContentProps } from '../../investigation_attachments';
 import { getSubjectDisplayType, getSubjectTitle, type SubjectRowData } from './subject_title';
 import { useAlertsListLink, useSubjectLink, useViaLink } from './subject_link';
+import type { SubjectServices } from './subject_services';
 import { useSubjectFlyout } from './use_subject_flyout';
 import {
   AUTOMATION_LABEL,
@@ -121,8 +123,15 @@ const SubjectOverflowMenu: React.FC<{
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { href: automationHref, onClick: onAutomationClick } = useViaLink(via.locator);
   const automationName = via.label.trim() || AUTOMATION_LABEL;
+  const { getViaFlyout } = useKibana<SubjectServices>().services;
+  const ViaFlyout = via.locator ? getViaFlyout?.(via.locator.id) : undefined;
+  const [isViaFlyoutOpen, setIsViaFlyoutOpen] = useState(false);
 
   const close = () => setIsOpen(false);
+  const closeViaFlyout = () => {
+    setIsViaFlyoutOpen(false);
+    window.requestAnimationFrame(() => menuButtonRef.current?.focus());
+  };
 
   const items = [
     ...(openAction
@@ -144,14 +153,20 @@ const SubjectOverflowMenu: React.FC<{
       key="view-automation"
       icon={<EuiIcon type="workflow" size="m" aria-hidden={true} />}
       layoutAlign="top"
-      disabled={automationHref === undefined && onAutomationClick === undefined}
+      disabled={
+        ViaFlyout === undefined && automationHref === undefined && onAutomationClick === undefined
+      }
       onClick={(event) => {
         close();
+        if (ViaFlyout) {
+          setIsViaFlyoutOpen(true);
+          return;
+        }
         if (onAutomationClick) {
           onAutomationClick(event);
         }
       }}
-      href={automationHref}
+      href={ViaFlyout ? undefined : automationHref}
       data-test-subj="investigationSubjectViewAutomation"
     >
       <span
@@ -238,6 +253,9 @@ const SubjectOverflowMenu: React.FC<{
       >
         <EuiContextMenuPanel items={items} />
       </EuiPopover>
+      {ViaFlyout && via.locator && isViaFlyoutOpen && (
+        <ViaFlyout params={via.locator.params} onClose={closeViaFlyout} />
+      )}
     </span>
   );
 };
