@@ -32,12 +32,17 @@ import {
   verifyEdges,
 } from './utils';
 
-/** Groups that hold the services a strategy couldn't place. */
-const CATCH_ALL_KINDS: ReadonlySet<ServiceMapGroup['kind']> = new Set([
-  'notConnected',
-  'noValue',
-  'noSavedGroup',
-]);
+/** Whether a group holds the services its strategy couldn't place. Every kind needs a flag. */
+const IS_CATCH_ALL_KIND: Readonly<Record<ServiceMapGroup['kind'], boolean>> = {
+  savedGroup: false,
+  attribute: false,
+  calls: false,
+  // services called by many are a real group, scored like the others
+  shared: false,
+  notConnected: true,
+  noValue: true,
+  noSavedGroup: true,
+};
 
 /** How well a strategy's groups read. */
 export interface StrategyScore {
@@ -72,7 +77,7 @@ export function scoreGroupingStrategy({
   const groupOfCovered = new Map<string, number>();
   services.forEach((service, index) => {
     const group = assignment[index];
-    if (!CATCH_ALL_KINDS.has(groups[group].kind)) {
+    if (!IS_CATCH_ALL_KIND[groups[group].kind]) {
       groupOfCovered.set(service, group);
     }
   });
