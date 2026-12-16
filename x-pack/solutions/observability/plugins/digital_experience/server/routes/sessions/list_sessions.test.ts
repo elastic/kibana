@@ -10,7 +10,9 @@ import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { omit } from 'lodash';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../common/apdex';
 import { emptyFrustration } from '../../../common/frustration';
+import { webExperienceQuery } from '../../lib/helpers/experience_rating';
 import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import {
   buildListSessionsRequest,
@@ -358,6 +360,43 @@ describe('buildListSessionsRequest', () => {
     expect(JSON.stringify(request.post_filter)).not.toContain('has_replay');
   });
 
+  it.each(['good', 'tolerating', 'frustrated'] as const)(
+    'filters to the %s sessions at the threshold, and every count with them',
+    (experience) => {
+      const request = buildListSessionsRequest({
+        ...baseParams,
+        apdexThresholdMs: 2000,
+        filters: { experience },
+      });
+      const clause = webExperienceQuery(experience, 2000);
+      expect(request.post_filter).toEqual({ bool: { filter: [clause] } });
+      expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
+      expect(request.aggs?.browsers.filter).toEqual(request.post_filter);
+      expect(JSON.stringify(request.post_filter)).toContain(
+        experience === 'frustrated' ? '8000' : '2000'
+      );
+    }
+  );
+
+  it('rates with the default threshold when none is given', () => {
+    const request = buildListSessionsRequest({ ...baseParams, filters: { experience: 'good' } });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [webExperienceQuery('good', DEFAULT_APDEX_THRESHOLD_MS)] },
+    });
+  });
+
+  it('keeps the rating filter in the KPIs, the previous KPIs and the histogram', () => {
+    const params = { ...baseParams, apdexThresholdMs: 2000, filters: { experience: 'frustrated' as const } };
+    const clause = webExperienceQuery('frustrated', 2000);
+    const { start, end } = baseParams;
+    expect(JSON.stringify(buildPreviousKpisRequest(params, { start, end }).query)).toContain(
+      JSON.stringify(clause)
+    );
+    expect(JSON.stringify(buildSessionsHistogramRequest(params).query)).toContain(
+      JSON.stringify(clause)
+    );
+  });
+
   it('filters to sessions with a frustration signal', () => {
     const request = buildListSessionsRequest({ ...baseParams, filters: { withFrustration: true } });
     expect(request.post_filter).toEqual({
@@ -626,9 +665,71 @@ describe('buildSessionsHistogramRequest', () => {
   });
 });
 
+const T = 3000;
+
 describe('toSessionSummary', () => {
+  const clean: StoredSessionDocument = {
+    session: { id: 's', sampling_rate: 1 },
+    service: { name: 'a' },
+  };
+
+  it('rates a session with one rage click as frustrated (E8)', () => {
+    expect(toSessionSummary({ ...clean, rage_click_count: 1 }, undefined, T).experience).toBe(
+      'frustrated'
+    );
+  });
+
+  it('rates a load p75 of 5 s as tolerating at T = 3 s (E9)', () => {
+    expect(toSessionSummary({ ...clean, load_time: { p75: 5000 } }, undefined, T).experience).toBe(
+      'tolerating'
+    );
+  });
+
+  it('rates a load p75 above 4T as frustrated, and one at T as good', () => {
+    expect(toSessionSummary({ ...clean, load_time: { p75: 12_001 } }, undefined, T).experience).toBe(
+      'frustrated'
+    );
+    expect(toSessionSummary({ ...clean, load_time: { p75: 3000 } }, undefined, T).experience).toBe(
+      'good'
+    );
+  });
+
+  it('rates a clean session, with or without timings, as good (E10)', () => {
+    expect(toSessionSummary(clean, undefined, T).experience).toBe('good');
+    expect(
+      toSessionSummary(
+        {
+          ...clean,
+          load_time: { p75: 1500 },
+          web_vitals: { lcp: 1800, inp: 100, cls: 0.05, fcp: null, ttfb: null },
+        },
+        undefined,
+        T
+      ).experience
+    ).toBe('good');
+  });
+
+  it('rates a failed request or a vital past its good limit as tolerating', () => {
+    expect(
+      toSessionSummary({ ...clean, http_failed_request_count: 1 }, undefined, T).experience
+    ).toBe('tolerating');
+    expect(
+      toSessionSummary(
+        { ...clean, web_vitals: { lcp: 3000, inp: null, cls: null, fcp: null, ttfb: null } },
+        undefined,
+        T
+      ).experience
+    ).toBe('tolerating');
+  });
+
+  it('rates with the threshold it is given', () => {
+    const doc = { ...clean, load_time: { p75: 5000 } };
+    expect(toSessionSummary(doc, undefined, 6000).experience).toBe('good');
+    expect(toSessionSummary(doc, undefined, 1000).experience).toBe('frustrated');
+  });
+
   it('maps a session document to the API shape', () => {
-    expect(toSessionSummary(sessionDoc)).toEqual({
+    expect(toSessionSummary(sessionDoc, undefined, T)).toEqual({
       sessionId: 'abc',
       serviceName: 'checkout-web',
       startTime: '2026-10-20T10:00:00.000Z',
@@ -658,6 +759,7 @@ describe('toSessionSummary', () => {
       userAgent: { browser: 'Chrome', browserVersion: '130', os: 'macOS', device: null },
       geo: { countryIso: 'NL', region: 'North Holland', city: 'Amsterdam' },
       webVitals: { lcp: 1800, inp: null, cls: 0.05, fcp: null, ttfb: null },
+      experience: 'frustrated',
     });
   });
 
@@ -665,7 +767,8 @@ describe('toSessionSummary', () => {
     expect(
       toSessionSummary(
         { ...sessionDoc, kibana_url: 'https://kibana.eu.example.com' },
-        'eu-west:digital-experience-sessions-browser-1-2026.12.07'
+        'eu-west:digital-experience-sessions-browser-1-2026.12.07',
+        T
       )
     ).toEqual(
       expect.objectContaining({ cluster: 'eu-west', kibanaUrl: 'https://kibana.eu.example.com' })
@@ -674,32 +777,40 @@ describe('toSessionSummary', () => {
 
   it("has no cluster for a summary of this cluster's own", () => {
     expect(
-      toSessionSummary(sessionDoc, 'digital-experience-sessions-browser-1-2026.12.07')
+      toSessionSummary(sessionDoc, 'digital-experience-sessions-browser-1-2026.12.07', T)
     ).toEqual(expect.objectContaining({ cluster: null, kibanaUrl: null }));
   });
 
   it('maps the frustration counts', () => {
     expect(
-      toSessionSummary({
-        ...sessionDoc,
-        rage_click_count: 2,
-        dead_click_count: 3,
-        error_click_count: 1,
-        frustration_count: 6,
-      }).frustration
+      toSessionSummary(
+        {
+          ...sessionDoc,
+          rage_click_count: 2,
+          dead_click_count: 3,
+          error_click_count: 1,
+          frustration_count: 6,
+        },
+        undefined,
+        T
+      ).frustration
     ).toEqual({ rageClicks: 2, deadClicks: 3, errorClicks: 1, total: 6 });
   });
 
   it('reads missing frustration counts as 0', () => {
     expect(
-      toSessionSummary({ session: { id: 's', sampling_rate: 1 }, service: { name: 'a' } })
+      toSessionSummary({ session: { id: 's', sampling_rate: 1 }, service: { name: 'a' } }, undefined, T)
         .frustration
     ).toEqual(emptyFrustration());
   });
 
   it('defaults the fields a document lacks', () => {
     expect(
-      toSessionSummary({ session: { id: 'abc', sampling_rate: 1 }, service: { name: 'web' } })
+      toSessionSummary(
+        { session: { id: 'abc', sampling_rate: 1 }, service: { name: 'web' } },
+        undefined,
+        T
+      )
     ).toEqual({
       sessionId: 'abc',
       serviceName: 'web',
@@ -730,30 +841,41 @@ describe('toSessionSummary', () => {
       userAgent: { browser: null, browserVersion: null, os: null, device: null },
       geo: { countryIso: null, region: null, city: null },
       webVitals: { lcp: null, inp: null, cls: null, fcp: null, ttfb: null },
+      experience: 'good',
     });
   });
 
   it('tells a session with a replay from one without, and from one the summary does not say', () => {
-    expect(toSessionSummary({ ...sessionDoc, has_replay: true }).hasReplay).toBe(true);
-    expect(toSessionSummary({ ...sessionDoc, has_replay: false }).hasReplay).toBe(false);
-    expect(toSessionSummary(omit(sessionDoc, 'has_replay')).hasReplay).toBeNull();
+    expect(toSessionSummary({ ...sessionDoc, has_replay: true }, undefined, T).hasReplay).toBe(true);
+    expect(toSessionSummary({ ...sessionDoc, has_replay: false }, undefined, T).hasReplay).toBe(
+      false
+    );
+    expect(toSessionSummary(omit(sessionDoc, 'has_replay'), undefined, T).hasReplay).toBeNull();
   });
 
   it('derives bounced from exactly one page view when the document lacks it', () => {
     const withoutBounced = omit(sessionDoc, 'bounced');
-    expect(toSessionSummary({ ...withoutBounced, page_view_count: 1 }).bounced).toBe(true);
-    expect(toSessionSummary({ ...withoutBounced, page_view_count: 0 }).bounced).toBe(false);
+    expect(toSessionSummary({ ...withoutBounced, page_view_count: 1 }, undefined, T).bounced).toBe(
+      true
+    );
+    expect(toSessionSummary({ ...withoutBounced, page_view_count: 0 }, undefined, T).bounced).toBe(
+      false
+    );
   });
 
   it('maps the pages where problems happened, and the release', () => {
     expect(
-      toSessionSummary({
-        ...sessionDoc,
-        service: { name: 'checkout-web', version: '1.4.0' },
-        js_error_pages: ['/cart'],
-        failed_request_pages: ['/products'],
-        frustration_pages: ['/cart', '/'],
-      })
+      toSessionSummary(
+        {
+          ...sessionDoc,
+          service: { name: 'checkout-web', version: '1.4.0' },
+          js_error_pages: ['/cart'],
+          failed_request_pages: ['/products'],
+          frustration_pages: ['/cart', '/'],
+        },
+        undefined,
+        T
+      )
     ).toEqual(
       expect.objectContaining({
         release: '1.4.0',
@@ -765,7 +887,11 @@ describe('toSessionSummary', () => {
   });
 
   it('treats empty strings as missing', () => {
-    const summary = toSessionSummary({ ...sessionDoc, environment: '', entry_page: '' });
+    const summary = toSessionSummary(
+      { ...sessionDoc, environment: '', entry_page: '' },
+      undefined,
+      T
+    );
     expect(summary.environment).toBeNull();
     expect(summary.entryPage).toBeNull();
   });
@@ -853,7 +979,7 @@ describe('parseListSessionsResponse', () => {
     const parsed = parseListSessionsResponse(response, { page: 2, perPage: 25 }, previous);
 
     expect(parsed).toEqual({
-      sessions: [toSessionSummary(sessionDoc)],
+      sessions: [toSessionSummary(sessionDoc, undefined, T)],
       environments: ['production', 'staging'],
       total: 120,
       page: 2,

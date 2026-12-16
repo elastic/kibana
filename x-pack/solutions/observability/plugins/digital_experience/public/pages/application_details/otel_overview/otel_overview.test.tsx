@@ -231,6 +231,7 @@ const NO_VITAL = { p75Ms: null, sampleCount: 0, ratings: null };
 
 const USAGE_RESPONSE: ApplicationUsageResponse = {
   serviceName: 'shop',
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
   environments: [],
   summariesQuery: null,
   topPages: [
@@ -246,6 +247,7 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
       inpSamples: null,
       clsSamples: null,
       jsErrors: null,
+      apdex: null,
     },
   ],
   breakdowns: {

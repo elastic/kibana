@@ -22,7 +22,7 @@ import { getSessionsUsage } from './sessions_breakdowns';
 import { toUsage } from './to_usage';
 
 type GetOtelUsageParams = ApplicationSearch &
-  Omit<UsageSearchOptions, 'withBreakdowns'> & {
+  Omit<UsageSearchOptions, 'withBreakdowns' | 'apdexThresholdMs'> & {
     /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
     summaries: SummariesReach | null;
     /** The application's saved Apdex target T (`getApdexThreshold`). */

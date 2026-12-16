@@ -358,6 +358,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   VISITED_PAGE_FILTER: 'sessionsVisitedPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
+  EXPERIENCE_FILTER: 'sessionsExperienceFilter',
   BROWSER_FILTER: 'sessionsBrowserFilter',
   OS_FILTER: 'sessionsOsFilter',
   COUNTRY_FILTER: 'sessionsCountryFilter',

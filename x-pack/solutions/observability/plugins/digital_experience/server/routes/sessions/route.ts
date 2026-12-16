@@ -61,6 +61,8 @@ import {
 } from '../../services/sessions/sessions_platforms';
 import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
 import { comparisonFrom } from '../../services/sessions/summaries_reach';
+import { EXPERIENCE_RATINGS } from '../../../common/experience_rating';
+import { getApdexThreshold } from '../../lib/apdex/apdex_thresholds';
 import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { describeError } from '../../lib/helpers/errors';
@@ -490,6 +492,7 @@ const sessionFilterFields = () => ({
   withFrustration: z.stringbool().optional(),
   withReplay: z.stringbool().optional(),
   withoutUser: z.stringbool().optional(),
+  experience: z.enum(EXPERIENCE_RATINGS).optional(),
   frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   visitedPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
@@ -537,6 +540,7 @@ const filterParamsOf = ({
   withFrustration,
   withReplay,
   withoutUser,
+  experience,
   frustrationTarget,
   frustrationPage,
   visitedPage,
@@ -560,6 +564,7 @@ const filterParamsOf = ({
       withFrustration,
       withReplay,
       withoutUser,
+      experience,
       frustrationTarget,
       frustrationPage,
       visitedPage,
@@ -599,13 +604,15 @@ const listRoute = createDigitalExperienceServerRoute({
     logger,
     getSessionsServices,
   }): Promise<SessionListResponse> => {
-    const { elasticsearch } = await context.core;
+    const { elasticsearch, savedObjects } = await context.core;
     const indices = await getIndices(context.core, logger);
     const { sortField, sortDirection, page, perPage, preview, ...filterQuery } = params.query;
     try {
-      const reach = preview
-        ? null
-        : await getSummariesReachFor({ indices, getSessionsServices, logger });
+      // Read on every request, so a changed T applies to past sessions at once.
+      const [reach, apdexThreshold] = await Promise.all([
+        preview ? null : getSummariesReachFor({ indices, getSessionsServices, logger }),
+        getApdexThreshold(savedObjects.client, params.path.serviceName),
+      ]);
       const end = Date.parse(filterQuery.end);
       const summariesFrom =
         reach && Date.parse(filterQuery.start) < reach.until ? comparisonFrom(reach, end) : null;
@@ -615,6 +622,7 @@ const listRoute = createDigitalExperienceServerRoute({
         summariesFrom,
         comparisonLagMs: reach ? Math.max(0, end - reach.until) : 0,
         serviceName: params.path.serviceName,
+        apdexThresholdMs: apdexThreshold.thresholdMs,
         sortField,
         sortDirection,
         page: preview ? 0 : page,
@@ -638,13 +646,15 @@ const histogramRoute = createDigitalExperienceServerRoute({
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionsHistogramResponse> => {
-    const { elasticsearch } = await context.core;
+    const { elasticsearch, savedObjects } = await context.core;
     const indices = await getIndices(context.core, logger);
     try {
+      const apdexThreshold = await getApdexThreshold(savedObjects.client, params.path.serviceName);
       return await getSessionsHistogram(elasticsearch.client.asCurrentUser, {
         ...filterParamsOf(params.query),
         indices,
         serviceName: params.path.serviceName,
+        apdexThresholdMs: apdexThreshold.thresholdMs,
       });
     } catch (error) {
       throw toReadError(error, logger, 'the sessions chart');
@@ -665,11 +675,16 @@ const detailRoute = createDigitalExperienceServerRoute({
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionDetailResponse> => {
-    const { elasticsearch } = await context.core;
+    const { elasticsearch, savedObjects } = await context.core;
     const indices = await getIndices(context.core, logger);
     let session: SessionDetailResponse | null;
     try {
-      session = await getSession(elasticsearch.client.asCurrentUser, { ...params.path, indices });
+      const apdexThreshold = await getApdexThreshold(savedObjects.client, params.path.serviceName);
+      session = await getSession(elasticsearch.client.asCurrentUser, {
+        ...params.path,
+        indices,
+        apdexThresholdMs: apdexThreshold.thresholdMs,
+      });
     } catch (error) {
       throw toReadError(error, logger, `session [${params.path.sessionId}]`);
     }

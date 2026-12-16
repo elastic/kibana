@@ -51,6 +51,7 @@ const SESSION: SessionSummary = {
   userAgent: { browser: 'Chrome', browserVersion: '130', os: 'macOS', device: null },
   geo: { countryIso: 'NL', region: null, city: 'Amsterdam' },
   webVitals: emptyWebVitals(),
+  experience: 'good',
 };
 
 const DEFAULT_COLUMNS = new Set(
@@ -314,8 +315,48 @@ describe('SessionsTable rows', () => {
     );
   });
 
-  it('shows time, issues and replay by default, and the rest on request', () => {
-    expect([...DEFAULT_COLUMNS]).toEqual(['duration', 'issues', 'replay']);
+  it('shows time, experience, issues and replay by default, and the rest on request', () => {
+    expect([...DEFAULT_COLUMNS]).toEqual(['duration', 'experience', 'issues', 'replay']);
+  });
+});
+
+describe('SessionsTable Experience column', () => {
+  it('shows after Time, visible by default, with the web rule and the default T in its header', () => {
+    renderTable();
+
+    const headers = within(screen.getByTestId('digitalExperienceSessionsTable'))
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent);
+    expect(headers.findIndex((text) => text?.startsWith('Experience'))).toBe(
+      headers.findIndex((text) => text?.startsWith('Time')) + 1
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceWebRatingInfo'));
+    expect(screen.getByTestId('digitalExperienceWebRatingInfoContent')).toHaveTextContent(
+      'a page load time (p75) above 3 s'
+    );
+  });
+
+  it.each([
+    ['good', 'Good'],
+    ['tolerating', 'Tolerating'],
+    ['frustrated', 'Frustrated'],
+  ] as const)('shows a %s session as %s', (experience, label) => {
+    renderTable({}, { sessions: [{ ...SESSION, experience }] });
+
+    expect(screen.getByTestId(`digitalExperienceSessionExperience-${experience}`)).toHaveTextContent(
+      label
+    );
+  });
+
+  it('is not sortable', () => {
+    renderTable();
+
+    expect(
+      within(screen.getByTestId('digitalExperienceSessionsTable')).queryByRole('button', {
+        name: /^Experience/,
+      })
+    ).not.toBeInTheDocument();
   });
 });
 

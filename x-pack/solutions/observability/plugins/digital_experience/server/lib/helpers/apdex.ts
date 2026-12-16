@@ -25,7 +25,7 @@ export const apdexAggregation = (field: string, thresholdMs: number) => {
   return {
     range: {
       field,
-      keyed: true,
+      keyed: true as const,
       ranges: [
         { key: 'satisfied', to: satisfiedTo },
         { key: 'tolerating', from: satisfiedTo, to: toleratingTo },

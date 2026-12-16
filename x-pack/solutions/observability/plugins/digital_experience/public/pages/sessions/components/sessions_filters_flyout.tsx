@@ -33,6 +33,7 @@ import { SEARCH_DEBOUNCE_MS } from '../../../hooks/use_debounced_text';
 import { useEqualValue } from '../../../hooks/use_equal_value';
 import { useFilterDraft, type FilterFlyout } from '../../../hooks/use_filter_flyout';
 import type { Formatters } from '../../../hooks/use_formatters';
+import { EXPERIENCE_LABEL, EXPERIENCE_OPTIONS } from '../../../utils/experience_ratings';
 import { DURATION_BUCKETS, type SessionsListUrlQuery } from '../../../utils/sessions_list_query';
 import { useSessionsList } from '../hooks/sessions_list_request';
 import type { SessionsListState } from '../hooks/use_sessions_list_query';
@@ -104,14 +105,25 @@ export function SessionsFiltersFlyout({
   flyout: FilterFlyout;
 }) {
   const [duration, setDuration] = useFilterDraft(state.duration);
+  const [experience, setExperience] = useFilterDraft(state.experience);
   const [withReplay, setWithReplay] = useFilterDraft(state.withReplay);
   const [draft, setDraft] = useFilterDraft(props.filters);
   const id = useGeneratedHtmlId({ prefix: 'sessionsReplay' });
-  const extraDirty = duration !== state.duration || withReplay !== state.withReplay;
+  const extraDirty =
+    duration !== state.duration ||
+    experience !== state.experience ||
+    withReplay !== state.withReplay;
   const patch = facetPatch(draft);
   const dirty = extraDirty || !isEqual(patch, facetPatch(props.filters));
   const tooLong = exceedsFacetLimit(draft);
-  const current = useEqualValue({ ...state, ...patch, duration, withReplay, page: 0 });
+  const current = useEqualValue({
+    ...state,
+    ...patch,
+    duration,
+    experience,
+    withReplay,
+    page: 0,
+  });
   const [settled, setSettled] = useState<SessionsListState>();
   useDebounce(() => setSettled(current), SEARCH_DEBOUNCE_MS, [current]);
   const enabled = !props.flyout.autoApply && dirty && !tooLong && settled === current;
@@ -136,21 +148,33 @@ export function SessionsFiltersFlyout({
       options={preview ? sessionOptions(preview.facets) : props.options}
       isLoading={dirty ? !preview : props.isLoading}
       validationError={tooLong ? FILTERS_TOO_LONG : undefined}
-      onApply={() => onChange({ ...patch, duration, withReplay: withReplay ? 'true' : undefined })}
+      onApply={() =>
+        onChange({
+          ...patch,
+          duration,
+          experience,
+          withReplay: withReplay ? 'true' : undefined,
+        })
+      }
       extra={{
-        draftKey: JSON.stringify([duration, withReplay]),
-        count: Number(Boolean(duration)) + Number(withReplay),
+        draftKey: JSON.stringify([duration, experience, withReplay]),
+        count: Number(Boolean(duration)) + Number(Boolean(experience)) + Number(withReplay),
         isDirty: extraDirty,
         reset: () => {
           setDuration(undefined);
+          setExperience(undefined);
           setWithReplay(false);
         },
         render: (search) => {
           const showDuration = [DURATION_LABEL, ...DURATION_OPTIONS.map(({ label }) => label)].some(
             (label) => label.toLowerCase().includes(search)
           );
+          const showExperience = [
+            EXPERIENCE_LABEL,
+            ...EXPERIENCE_OPTIONS.map(({ label }) => label),
+          ].some((label) => label.toLowerCase().includes(search));
           const showReplay = REPLAY_LABEL.toLowerCase().includes(search);
-          if (!showDuration && !showReplay) return null;
+          if (!showDuration && !showExperience && !showReplay) return null;
           return (
             <>
               {showDuration && (
@@ -169,6 +193,29 @@ export function SessionsFiltersFlyout({
                     {...getEbtProps({
                       action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
                       element: SESSIONS_EBT_ELEMENTS.DURATION_FILTER,
+                    })}
+                  />
+                </EuiFormRow>
+              )}
+              {showExperience && (
+                <EuiFormRow label={EXPERIENCE_LABEL} fullWidth>
+                  <EuiSelect
+                    compressed
+                    fullWidth
+                    value={experience ?? ''}
+                    options={[
+                      { value: '', text: DURATION_OPTIONS[0].label },
+                      ...EXPERIENCE_OPTIONS.map(({ value, label }) => ({ value, text: label })),
+                    ]}
+                    onChange={(event) =>
+                      setExperience(
+                        EXPERIENCE_OPTIONS.find(({ value }) => value === event.target.value)?.value
+                      )
+                    }
+                    data-test-subj="digitalExperienceSessionsFiltersFlyout-experience"
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+                      element: SESSIONS_EBT_ELEMENTS.EXPERIENCE_FILTER,
                     })}
                   />
                 </EuiFormRow>

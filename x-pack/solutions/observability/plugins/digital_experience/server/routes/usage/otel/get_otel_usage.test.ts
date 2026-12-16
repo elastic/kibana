@@ -113,6 +113,7 @@ describe('getOtelUsage', () => {
       serviceName: 'shop',
       start: NOW - 2 * DAY,
       end: NOW - DAY,
+      apdexThreshold: APDEX_THRESHOLD,
       withSegments: true,
       summaries: {
         until: NOW - 2 * MINUTE,

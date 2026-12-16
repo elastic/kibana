@@ -45,10 +45,15 @@ describe('GET /internal/digital_experience/applications/{serviceName}/usage', ()
         core: Promise.resolve({
           elasticsearch: { client: { asCurrentUser: { search: jest.fn() } } },
           savedObjects: { client: {} },
+          featureFlags: { getBooleanValue: async () => true },
         }),
       },
       request: { events: { aborted$: NEVER } },
+      plugins: {},
+      isServerless: false,
+      isUxEnabled: true,
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
     });
 
     expect(getApdexThreshold).toHaveBeenCalledWith({}, 'shop');
