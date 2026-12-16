@@ -41,7 +41,7 @@ import { validateClosingReason } from '../common/validators/validate_closing_rea
 import {
   buildRuntimeMappingsFromFieldTypes,
   mergeAlertQueryRuntimeMappings,
-  MAX_RUNTIME_FIELDS_PER_REQUEST,
+  validateRuntimeFieldsCount,
 } from './alert_query_runtime_mappings';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import {
@@ -193,19 +193,13 @@ export const setSignalsStatusRoute = (
             // and runtime_mappings, but the generated Zod schema doesn't carry
             // that constraint — enforce the combined count here so one request
             // can't schedule unbounded runtime-script work on the
-            // `_update_by_query`. Use the union of keys (a Set) rather than
-            // summing the two counts so a key present in both params is counted
-            // once — the merge step lets passthrough win on collision, so the
-            // effective number of runtime mappings sent to ES is the union size.
-            const runtimeFieldUnion = new Set([
-              ...Object.keys(runtimeFields ?? {}),
-              ...Object.keys(passthroughRuntimeMappings ?? {}),
-            ]);
-            if (runtimeFieldUnion.size > MAX_RUNTIME_FIELDS_PER_REQUEST) {
-              return siemResponse.error({
-                statusCode: 400,
-                body: `runtime_fields and runtime_mappings combined are limited to ${MAX_RUNTIME_FIELDS_PER_REQUEST} entries per request, received ${runtimeFieldUnion.size} unique field names`,
-              });
+            // `_update_by_query`.
+            const runtimeFieldsCountError = validateRuntimeFieldsCount(
+              runtimeFields,
+              passthroughRuntimeMappings
+            );
+            if (runtimeFieldsCountError) {
+              return siemResponse.error({ statusCode: 400, body: runtimeFieldsCountError });
             }
 
             // The schema validates `query` only as an open object (the route

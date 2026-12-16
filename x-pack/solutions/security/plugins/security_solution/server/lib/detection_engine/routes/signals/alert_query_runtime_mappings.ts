@@ -11,6 +11,7 @@ import type {
   RuntimeFieldType,
   RuntimeFieldMapping,
 } from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+import { ALERT_RUNTIME_FIELDS_COUNT_VALIDATION_ERROR } from './translations';
 
 /**
  * The subset of `MappingRuntimeFields` that a route accepts in
@@ -30,6 +31,21 @@ export type AlertQueryRuntimeMappings = Record<string, RuntimeFieldMapping>;
  * not translate `maxProperties`, so the route enforces this constant.
  */
 export const MAX_RUNTIME_FIELDS_PER_REQUEST = 100;
+
+/**
+ * Returns an error message when the inputs name more than
+ * `MAX_RUNTIME_FIELDS_PER_REQUEST` runtime fields, otherwise `undefined`. A
+ * field name that is in two inputs counts one time, because the merge sends
+ * one mapping for it to Elasticsearch.
+ */
+export const validateRuntimeFieldsCount = (
+  ...inputs: Array<Record<string, unknown> | undefined>
+): string | undefined => {
+  const fieldNames = new Set(inputs.flatMap((input) => Object.keys(input ?? {})));
+  if (fieldNames.size > MAX_RUNTIME_FIELDS_PER_REQUEST) {
+    return ALERT_RUNTIME_FIELDS_COUNT_VALIDATION_ERROR(MAX_RUNTIME_FIELDS_PER_REQUEST);
+  }
+};
 
 /**
  * A constant Painless source that reads the value of `fieldName` from

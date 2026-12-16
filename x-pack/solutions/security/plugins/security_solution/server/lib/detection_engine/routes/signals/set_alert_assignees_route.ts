@@ -29,13 +29,10 @@ import {
   validateAlertAssigneesCount,
 } from '../common/validators/validate_alert_arrays';
 import { hasExactlyOneAlertSelector } from '../common/validators/validate_alert_selector';
-import {
-  ALERT_RUNTIME_MAPPINGS_COUNT_VALIDATION_ERROR,
-  ALERT_SELECTOR_VALIDATION_ERROR,
-} from './translations';
+import { ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
 import {
   mergeAlertQueryRuntimeMappings,
-  MAX_RUNTIME_FIELDS_PER_REQUEST,
+  validateRuntimeFieldsCount,
 } from './alert_query_runtime_mappings';
 import {
   updateAlertsAssignees,
@@ -108,18 +105,14 @@ export const setAlertAssigneesRoute = (
         if ('query' in body) {
           // Only the `query` path is restrained. The `ids` path is already public, and a limit
           // there would reject requests that work today.
-          const countError = validateAlertAssigneesCount(assignees);
+          // The schema has `maxProperties: 100` on `runtime_mappings`. The generated Zod schema
+          // does not keep the limit, so the route checks the count. Each entry runs a script on
+          // every alert.
+          const countError =
+            validateAlertAssigneesCount(assignees) ??
+            validateRuntimeFieldsCount(body.runtime_mappings);
           if (countError) {
             return siemResponse.error({ statusCode: 400, body: countError });
-          }
-
-          // The schema has `maxProperties: 100`. The generated Zod schema does not keep the
-          // limit, so the route counts the entries. Each entry runs a script on every alert.
-          if (Object.keys(body.runtime_mappings ?? {}).length > MAX_RUNTIME_FIELDS_PER_REQUEST) {
-            return siemResponse.error({
-              statusCode: 400,
-              body: ALERT_RUNTIME_MAPPINGS_COUNT_VALIDATION_ERROR(MAX_RUNTIME_FIELDS_PER_REQUEST),
-            });
           }
         }
 
