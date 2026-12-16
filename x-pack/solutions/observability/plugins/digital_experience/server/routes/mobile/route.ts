@@ -11,7 +11,11 @@ import { toSources } from '../../../common/indices';
 import { OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFilterOptionsResponse, MobileKpisResponse } from '../../../common/types/mobile';
-import type { MobileNetworkResponse } from '../../../common/types/network';
+import type {
+  MobileNetworkResponse,
+  MobileRequestEnvironmentsResponse,
+  MobileRequestFilterOptionsResponse,
+} from '../../../common/types/network';
 import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -29,10 +33,13 @@ import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileNetwork } from './get_mobile_network';
+import { getMobileRequestEnvironments } from './get_mobile_request_environments';
+import { getMobileRequestFilterOptions } from './get_mobile_request_filter_options';
 import { getMobileReleases } from './get_mobile_releases';
 import {
   mobileFiltersParams,
   mobileSeriesParams,
+  mobileTimeRangeParams,
   toMobilePanelFilters,
   type MobileSeriesSearch,
 } from './mobile_params';
@@ -62,6 +69,12 @@ export const MOBILE_FREEZE_RATES_ENDPOINT =
 
 export const MOBILE_NETWORK_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/network';
+
+export const MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/network/filter_options';
+
+export const MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/network/environments';
 
 type MobileSeriesHandlerResources = DigitalExperienceRouteHandlerResources & {
   params: z.infer<ReturnType<typeof mobileSeriesParams>>;
@@ -190,7 +203,7 @@ const networkRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_NETWORK_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: lazySchema(mobileFiltersParams),
+  params: lazySchema(mobileSeriesParams),
   handler: async ({
     params,
     context,
@@ -198,14 +211,22 @@ const networkRoute = createDigitalExperienceServerRoute({
     logger,
     plugins,
   }): Promise<MobileNetworkResponse> => {
-    const { esClient, indices, serviceName, start, end, environment, kuery } =
-      await toApplicationSearch({ params, context, request, logger });
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
     const [network, isPartial] = await Promise.all([
       getMobileNetwork({
         esClient,
         logger,
         indices: toSources(indices.traces),
-        filters: toMobilePanelFilters(serviceName, params.query.filters, kuery),
+        filters: toMobilePanelFilters(serviceName, params.query.filters),
+        // Run as ES|QL `KQL()` in the user's time zone, as Lens runs the trends'; the route has
+        // already validated it.
+        kuery: params.query.kuery,
+        timeZone: params.query.timeZone,
         start,
         end,
         environment,
@@ -226,8 +247,77 @@ const networkRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/**
+ * The options of the page's filters on the Network tab, from the request spans it counts, with its
+ * KQL query on the span fields.
+ */
+const networkFilterOptionsRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(mobileSeriesParams),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+  }): Promise<MobileRequestFilterOptionsResponse> => {
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
+    return getMobileRequestFilterOptions({
+      esClient,
+      indices: toSources(indices.traces),
+      filters: toMobilePanelFilters(serviceName, params.query.filters),
+      // Run as ES|QL `KQL()` in the user's time zone, as Lens runs the trends'; the route has
+      // already validated it.
+      kuery: params.query.kuery,
+      timeZone: params.query.timeZone,
+      start,
+      end,
+      environment,
+    });
+  },
+});
+
+/**
+ * The environments of the Network tab's picker, over the time range alone, so a filter or KQL change
+ * doesn't read them again.
+ */
+const networkEnvironmentsRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(mobileTimeRangeParams),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+  }): Promise<MobileRequestEnvironmentsResponse> => {
+    const { esClient, indices, serviceName, start, end } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
+    return getMobileRequestEnvironments({
+      esClient,
+      indices: toSources(indices.traces),
+      serviceName,
+      start,
+      end,
+    });
+  },
+});
+
 export const mobileRouteRepository = {
   ...networkRoute,
+  ...networkFilterOptionsRoute,
+  ...networkEnvironmentsRoute,
   ...kpisRoute,
   ...filterOptionsRoute,
   ...releasesRoute,

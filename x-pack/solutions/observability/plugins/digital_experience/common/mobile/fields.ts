@@ -23,7 +23,6 @@ import {
   SESSION_ID,
   STATUS_CODE,
   TELEMETRY_SDK_LANGUAGE,
-  TELEMETRY_SDK_NAME,
   URL_PATH,
 } from '@kbn/apm-types';
 import {
@@ -52,7 +51,6 @@ export const MOBILE_FIELDS = {
   distroName: resourceAttributeField(TELEMETRY_DISTRO_NAME),
   osName: resourceAttributeField(OS_NAME),
   sdkLanguage: TELEMETRY_SDK_LANGUAGE,
-  sdkName: TELEMETRY_SDK_NAME,
   serviceName: SERVICE_NAME,
   /** The release, as the SDKs send it; the build is in `app.build_id`. */
   serviceVersion: SERVICE_VERSION,
@@ -100,9 +98,14 @@ export const MOBILE_FIELDS = {
   carrierName: attributeField('network.carrier.name'),
   /** The span status: `Error` when the operation failed. */
   spanStatus: STATUS_CODE,
-  /** From GeoIP at ingest, on the event or its resource, as the session summaries read it. */
+  /**
+   * From GeoIP at ingest, on the event or its resource, as the session summaries read it: the ECS
+   * names of an Elasticsearch ingest pipeline, then the OTel names of the collector's processor.
+   */
   countryIso: attributeField('client.geo.country_iso_code'),
   resourceCountryIso: resourceAttributeField('client.geo.country_iso_code'),
+  otelCountryIso: attributeField('geo.country.iso_code'),
+  otelResourceCountryIso: resourceAttributeField('geo.country.iso_code'),
   screenName: attributeField(APP_SCREEN_NAME),
   widgetName: attributeField(APP_WIDGET_NAME),
   widgetId: attributeField(APP_WIDGET_ID),

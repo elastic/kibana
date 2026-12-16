@@ -20,7 +20,12 @@ import {
 } from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../common/types/observable';
-import type { CaseWithFieldObservables, ObservableKey, ObservableSortField } from './types';
+import type {
+  CaseWithFieldObservables,
+  ObservableKey,
+  ObservableSortField,
+  ObservableSortValues,
+} from './types';
 
 /** A completed bulk delete with item failures; already-missing objects belong to neither list. */
 export class ObservableBulkDeleteError extends Error {
@@ -95,28 +100,174 @@ const SORT_FIELDS: Readonly<Record<ObservableSortField, string>> = {
   typeKey: observableField('type_key'),
 };
 
-/**
- * Tie-breakers after the requested sort field. A type key and value are unique within a case, a
- * repeat added at the same moment aside, so the sort orders a case's observables. Elasticsearch
- * cannot sort on `_id`.
- */
+/** The indexed tie-breakers; a page boundary inside a remaining tie is resolved by saved-object ID. */
 const TIE_BREAKERS: Readonly<Record<ObservableSortField, ObservableSortField[]>> = {
   createdAt: ['typeKey', 'value'],
-  value: ['typeKey'],
-  typeKey: ['value'],
+  value: ['typeKey', 'createdAt'],
+  typeKey: ['value', 'createdAt'],
 };
 
+/** The fields a sort compares, in order: the requested field, then its tie-breakers. */
+export const getSortFields = (sortField: ObservableSortField): ObservableSortField[] => [
+  sortField,
+  ...TIE_BREAKERS[sortField],
+];
+
+/** Matches exactly one group of equal Elasticsearch sort values, including unindexed keywords. */
+export const sortValueFilters = (
+  sortField: ObservableSortField,
+  values: ObservableSortValues
+): estypes.QueryDslQueryContainer[] =>
+  getSortFields(sortField).map((field, index) => {
+    const name = SORT_FIELDS[field];
+    const value = values[index];
+    return value === null
+      ? { bool: { must_not: { exists: { field: name } } } }
+      : { term: { [name]: value } };
+  });
+
+/**
+ * Sorts the requested field in the requested order and the tie-breakers ascending. A value over the
+ * mapping's `ignore_above` has no sort value and comes last in either order, which
+ * `compareSortValues` mirrors.
+ */
 export const buildSort = (
   sortField: ObservableSortField,
   sortOrder: estypes.SortOrder
-): estypes.SortCombinations[] => [
-  { [SORT_FIELDS[sortField]]: { order: sortOrder } },
-  ...TIE_BREAKERS[sortField].map((tieBreaker) => ({
-    [SORT_FIELDS[tieBreaker]]: { order: 'asc' as const },
-  })),
-];
+): estypes.SortCombinations[] =>
+  getSortFields(sortField).map((field, index) => ({
+    [SORT_FIELDS[field]]: { order: index === 0 ? sortOrder : 'asc', missing: '_last' },
+  }));
 
 export const OLDEST_FIRST = buildSort('createdAt', 'asc');
+
+/**
+ * The sort values of an observable as Elasticsearch returns them for an object of the type: the
+ * created time in epoch milliseconds, keywords as strings. A created time that does not parse
+ * counts as the epoch, so it still has a value to compare and to page after.
+ */
+export const getSortValues = (
+  { createdAt, value, typeKey }: Pick<Observable, 'createdAt' | 'value' | 'typeKey'>,
+  sortField: ObservableSortField
+): ObservableSortValues => {
+  const valueByField: Readonly<Record<ObservableSortField, string | number>> = {
+    createdAt: Number.isNaN(Date.parse(createdAt)) ? 0 : Date.parse(createdAt),
+    value,
+    typeKey,
+  };
+
+  return getSortFields(sortField).map((field) => valueByField[field]);
+};
+
+/**
+ * Whether `values` can be the sort values of `sortField`: a number for the created time, and a
+ * string, or `null` when the value was too long to index, for a keyword.
+ */
+export const isSortValues = (
+  values: unknown,
+  sortField: ObservableSortField
+): values is ObservableSortValues => {
+  const fields = getSortFields(sortField);
+
+  return (
+    Array.isArray(values) &&
+    values.length === fields.length &&
+    values.every((sortValue, index) =>
+      fields[index] === 'createdAt'
+        ? typeof sortValue === 'number' && Number.isFinite(sortValue)
+        : sortValue === null || typeof sortValue === 'string'
+    )
+  );
+};
+
+/**
+ * Simple case mappings JavaScript cannot produce: its lowercase of `İ` is two characters, while
+ * Java's one-character mapping, which Elasticsearch folds with, gives `i`.
+ */
+const SIMPLE_CASE_EXCEPTIONS: Readonly<Record<string, string>> = { '\u0130': 'i' };
+
+/**
+ * The other case of one character as a case-insensitive Elasticsearch query folds it: the
+ * uppercase of a lowercase letter, otherwise the lowercase, and none when that mapping would take
+ * more than one character.
+ */
+const otherCase = (char: string): string | undefined => {
+  const exception = SIMPLE_CASE_EXCEPTIONS[char];
+  if (exception != null) {
+    return exception;
+  }
+
+  const lower = char.toLowerCase();
+  const upper = char.toUpperCase();
+  const other = lower === char && upper !== char ? upper : lower;
+
+  return other !== char && [...other].length === 1 ? other : undefined;
+};
+
+/**
+ * Whether `value` starts with `prefix`, ignoring case the way a `case_insensitive` prefix query
+ * does: each character of the prefix matches itself or its other case. Lowercasing whole strings
+ * would not match, since JavaScript lowercases by context and can expand a character.
+ */
+export const startsWithIgnoringCase = (value: string, prefix: string): boolean => {
+  const valueChars = [...value];
+  const prefixChars = [...prefix];
+
+  return (
+    prefixChars.length <= valueChars.length &&
+    prefixChars.every(
+      (char, index) => valueChars[index] === char || valueChars[index] === otherCase(char)
+    )
+  );
+};
+
+/** Compares keywords by their UTF-8 bytes, the order Elasticsearch sorts them in. */
+const compareKeywords = (a: string, b: string): number =>
+  Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+
+/** ES|QL orders `_id` as a keyword; use the same order when merging ties in memory. */
+export const compareIds = compareKeywords;
+
+/** Compares two sort values ascending, with a missing value last. */
+const compareSortValue = (left: string | number | null, right: string | number | null): number => {
+  if (left === right) {
+    return 0;
+  }
+
+  if (left === null) {
+    return 1;
+  }
+
+  if (right === null) {
+    return -1;
+  }
+
+  return typeof left === 'number' && typeof right === 'number'
+    ? Math.sign(left - right)
+    : compareKeywords(String(left), String(right));
+};
+
+/**
+ * Compares the sort values of two observables in the order `buildSort` asks Elasticsearch for: the
+ * requested field in `sortOrder`, the tie-breakers ascending, and a missing value last either way.
+ */
+export const compareSortValues = (
+  a: ObservableSortValues,
+  b: ObservableSortValues,
+  sortOrder: estypes.SortOrder
+): number => {
+  for (const [index, left] of a.entries()) {
+    const compared = compareSortValue(left, b[index]);
+
+    if (compared !== 0) {
+      // A missing value comes last in either order, so only a comparison of two values reverses.
+      const bothPresent = left !== null && b[index] !== null;
+      return index === 0 && sortOrder === 'desc' && bothPresent ? -compared : compared;
+    }
+  }
+
+  return 0;
+};
 
 /** Matches the observables of the cases that also match every one of `filters`. */
 export const caseObservablesQuery = (

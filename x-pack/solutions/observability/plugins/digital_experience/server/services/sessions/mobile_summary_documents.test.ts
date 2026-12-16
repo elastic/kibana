@@ -174,22 +174,18 @@ describe('toMobileSessionDocuments', () => {
     expect(document.platform).toBe(platform);
   });
 
-  it.each([
-    ['android', 'android'],
-    ['iOS', 'ios'],
-    ['opentelemetry', null],
-  ])(
-    'reads the platform of a session without an OS by its SDK name %s as %s',
-    (sdkName, platform) => {
+  it.each(['android', 'iOS', 'opentelemetry'])(
+    'reads the platform of a session without an OS as unknown, whatever its SDK name %s',
+    (sdkName) => {
       const [document] = toMobileSessionDocuments([
         { ...row, [attributeColumn('os')]: null, sdk_name: sdkName },
       ]);
 
-      expect(document.platform).toBe(platform);
+      expect(document.platform).toBeNull();
     }
   );
 
-  it('prefers the OS to the SDK name for the platform', () => {
+  it('reads the platform from the OS, not the SDK name', () => {
     const [document] = toMobileSessionDocuments([{ ...row, sdk_name: 'android' }]);
 
     expect(document.platform).toBe('ios');

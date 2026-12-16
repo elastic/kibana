@@ -1,5 +1,5 @@
 {
-  "sha1": "45cd090a032783c2af1371ccc2c0932d2ebbd21a",
+  "sha1": "7de9c9964866de513ce71a28be32662aa2466013",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -419,7 +419,7 @@
     {
       "id": "f4dd60ff03d4015-968dc8466c836a9",
       "title": "Indicator match rule creation: create and enable creates and enables an Indicator match rule that generates an alert",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -428,8 +428,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/ui/parallel_tests/indicator_match_rule_creation.spec.ts",
-        "line": 42,
-        "column": 55
+        "line": 43,
+        "column": 53
       }
     },
     {

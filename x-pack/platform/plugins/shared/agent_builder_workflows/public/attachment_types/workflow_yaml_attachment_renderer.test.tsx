@@ -20,15 +20,6 @@ import type { WorkflowsBaseTelemetry } from '@kbn/workflows-management-plugin/pu
 import { createWorkflowYamlAttachmentUiDefinition } from './workflow_yaml_attachment_renderer';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 
-// The preview has its own test; stub it so this suite stays on the canvas wiring.
-jest.mock('./workflow_yaml_canvas_preview', () => ({
-  WorkflowYamlCanvasPreview: ({ yaml, showGraph }: { yaml: string; showGraph: boolean }) => (
-    <pre data-test-subj="workflowYamlCanvasPreview" data-show-graph={String(showGraph)}>
-      {yaml}
-    </pre>
-  ),
-}));
-
 const mockWorkflowApi = createMockWorkflowApi();
 
 const mockAllWorkflowCapabilitiesTrue = createMockWorkflowsCapabilities();
@@ -39,6 +30,14 @@ jest.mock('@kbn/workflows-ui', () => {
     ...actual,
     useWorkflowsApi: jest.fn(() => mockWorkflowApi),
     useWorkflowsCapabilities: jest.fn(() => mockAllWorkflowCapabilitiesTrue),
+    // The preview has its own test in @kbn/workflows-ui; stub it so this suite stays on the canvas wiring.
+    WorkflowPreview: ({
+      yaml,
+      'data-test-subj': dataTestSubj,
+    }: {
+      yaml: string;
+      'data-test-subj'?: string;
+    }) => <pre data-test-subj={dataTestSubj}>{yaml}</pre>,
   };
 });
 
@@ -284,22 +283,6 @@ describe('createWorkflowYamlAttachmentUiDefinition', () => {
       );
 
       expect(getByTestId('workflowYamlCanvasPreview')).toHaveTextContent('name: Test Workflow');
-    });
-
-    it('always enables the graph view', () => {
-      const services = createMockServices();
-      const definition = createWorkflowYamlAttachmentUiDefinition(services);
-
-      const { getByTestId } = render(
-        <>
-          {definition.renderCanvasContent!(
-            { attachment: createAttachment(), isSidebar: false },
-            { registerActionButtons: jest.fn(), updateOrigin: jest.fn(), closeCanvas: jest.fn() }
-          )}
-        </>
-      );
-
-      expect(getByTestId('workflowYamlCanvasPreview')).toHaveAttribute('data-show-graph', 'true');
     });
 
     it('registers Save button for new workflow', () => {
