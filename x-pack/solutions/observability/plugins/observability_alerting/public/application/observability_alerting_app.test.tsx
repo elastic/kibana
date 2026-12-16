@@ -134,9 +134,9 @@ const mockAlertingVTwo = {
       privilegeCheck={privilegeCheck}
     />
   ),
-  ImportsPage: ({ hostApp, privilegeCheck }: AlertingV2PageProps) => (
+  ExternalSourcesPage: ({ hostApp, privilegeCheck }: AlertingV2PageProps) => (
     <Placeholder
-      name={`importsPage:${hostApp?.rules?.app ?? 'none'}`}
+      name={`externalSourcesPage:${hostApp?.rules?.app ?? 'none'}`}
       privilegeCheck={privilegeCheck}
     />
   ),
@@ -478,7 +478,7 @@ describe('ObservabilityAlertingApp', () => {
     },
     {
       path: OBSERVABILITY_ALERTING_EXTERNAL_SOURCES_PATH,
-      testId: `importsPage:${OBSERVABILITY_ALERTING_APP_ID}`,
+      testId: `externalSourcesPage:${OBSERVABILITY_ALERTING_APP_ID}`,
       hasPrivilegeCheck: 'false',
     },
   ])(

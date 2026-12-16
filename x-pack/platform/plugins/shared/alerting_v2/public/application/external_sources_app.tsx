@@ -15,16 +15,16 @@ import { useBreadcrumbs } from '../hooks/use_breadcrumbs';
 import { RequireAlertingPrivilege } from '../components/require_alerting_privilege';
 
 /**
- * Import alerts. Only reachable while the space has the `alerting:v2:experimentalFeatures`
+ * External sources. Only reachable while the space has the `alerting:v2:experimentalFeatures`
  * setting on. The host app is already inaccessible while `alerting:v2:enabled` is off.
  */
-export const ImportsApp = () => {
+export const ExternalSourcesApp = () => {
   // Set here, above the privilege gate, so the interstitial shows the page's breadcrumbs too.
-  useBreadcrumbs('imports_list');
+  useBreadcrumbs('external_sources_list');
   const { path } = useRouteMatch();
   const isEnabled = useAlertingV2ExperimentalFeatures();
-  const pageName = i18n.translate('xpack.alertingV2.importsApp.pageName', {
-    defaultMessage: 'Import alerts',
+  const pageName = i18n.translate('xpack.alertingV2.externalSourcesApp.pageName', {
+    defaultMessage: 'External Sources',
   });
 
   if (!isEnabled) {

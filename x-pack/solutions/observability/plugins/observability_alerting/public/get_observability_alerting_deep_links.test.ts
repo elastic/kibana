@@ -196,7 +196,7 @@ describe('getObservabilityAlertingDeepLinks', () => {
     });
   });
 
-  it('registers no deep link for the Import alerts page, so search and navigation cannot reach it', () => {
+  it('registers no deep link for the External Sources page, so search and navigation cannot reach it', () => {
     // A user who can open the page: Universal Alerts and connector read access.
     const everyCapabilitySet = capabilities({
       actions: { show: true },

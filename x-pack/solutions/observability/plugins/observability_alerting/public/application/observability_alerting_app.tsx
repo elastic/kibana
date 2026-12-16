@@ -156,7 +156,7 @@ export const ObservabilityAlertingApp = ({
     EpisodesPage,
     ActionPoliciesPage,
     ExecutionHistoryPage,
-    ImportsPage,
+    ExternalSourcesPage,
     createAlertingV2HostApp: createHost,
   } = alertingVTwo;
 
@@ -290,7 +290,11 @@ export const ObservabilityAlertingApp = ({
         </Route>
         <Route path={OBSERVABILITY_ALERTING_EXTERNAL_SOURCES_PATH}>
           <EuiPageSection paddingSize="m">
-            <ImportsPage coreStart={coreStart} setBreadcrumbs={setBreadcrumbs} hostApp={hostApp} />
+            <ExternalSourcesPage
+              coreStart={coreStart}
+              setBreadcrumbs={setBreadcrumbs}
+              hostApp={hostApp}
+            />
           </EuiPageSection>
         </Route>
         <Redirect to={OBSERVABILITY_ALERTING_ALERTS_PATH} />

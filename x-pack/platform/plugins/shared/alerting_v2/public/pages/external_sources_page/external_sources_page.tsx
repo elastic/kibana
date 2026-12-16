@@ -13,7 +13,7 @@ import { ExternalSourcesTable } from '../../components/external_sources/external
 import { useFetchExternalSources } from '../../hooks/use_fetch_external_sources';
 
 const EXTERNAL_SOURCES_PAGE_TITLE = i18n.translate('xpack.alertingV2.externalSources.pageTitle', {
-  defaultMessage: 'Import alerts',
+  defaultMessage: 'External Sources',
 });
 
 /** Lists the external sources of the current space. */
