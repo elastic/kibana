@@ -73,6 +73,8 @@ export interface RememberSessionMemoryInput {
   aiIndexIds?: readonly string[];
   content: string;
   attributes?: Readonly<Record<string, string>>;
+  /** When the memory happened, as an ISO 8601 date and time. */
+  occurredAt?: string;
 }
 
 export interface HasSessionMemoriesInput {
@@ -168,13 +170,26 @@ const canWriteBackingIndex = ({ elasticsearch }: Privileges, dest: string): bool
 const toError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
-/** Keeps Elasticsearch reasons and bodies out of logs and audit events of background writes. */
+/** An Elasticsearch exception type, such as `strict_dynamic_mapping_exception`. */
+const ES_ERROR_TYPE_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+
+interface ErrorBody {
+  error?: { type?: string };
+}
+
+const responseErrorType = (error: { body?: ErrorBody }): string | undefined => {
+  const type = error.body?.error?.type;
+  return typeof type === 'string' && ES_ERROR_TYPE_PATTERN.test(type) ? type : undefined;
+};
+
+/** Keeps Elasticsearch reasons and bodies out of logs and audit events of background writes, but keeps the status and exception type. */
 const toSafeWriteError = (error: unknown): Error => {
   const name = error instanceof Error && error.name ? error.name : 'Error';
-  const message =
-    isResponseError(error) && error.statusCode !== undefined
-      ? `${name} (status ${error.statusCode})`
-      : name;
+  let message = name;
+  if (isResponseError(error) && error.statusCode !== undefined) {
+    const type = responseErrorType(error);
+    message = `${name} (status ${error.statusCode}${type ? `, ${type}` : ''})`;
+  }
   return Object.assign(new Error(message), { name });
 };
 
@@ -356,6 +371,7 @@ export const createSessionMemoryClient = (
       aiIndexIds = [],
       content,
       attributes,
+      occurredAt,
     }) {
       const startedAt = Date.now();
       await assertEnabled({ memory: true });
@@ -380,12 +396,16 @@ export const createSessionMemoryClient = (
         });
 
       let scope: SessionMemoryScope;
+      let revised: SessionMemory | undefined;
       try {
         targetUserId = await resolveTargetUser(requestedUserId);
         await assertAiIndicesWritable(uniqueAiIndexIds);
         scope = { space, userId: targetUserId };
-        if (id !== undefined && !(await sessionMemory.get(scope, id))) {
-          throw new SessionMemoryNotFoundError(id);
+        if (id !== undefined) {
+          revised = await sessionMemory.get(scope, id);
+          if (!revised) {
+            throw new SessionMemoryNotFoundError(id);
+          }
         }
       } catch (error) {
         audit({ memoryId: id, error: toError(error) });
@@ -402,6 +422,7 @@ export const createSessionMemoryClient = (
             content,
             aiIndexIds: uniqueAiIndexIds,
             attributes,
+            occurredAt: occurredAt ?? revised?.occurredAt,
           });
           audit({ memoryId });
           analyticsService.reportRemember({

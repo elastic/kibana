@@ -7,10 +7,15 @@
 
 import { renderHook } from '@testing-library/react';
 import { DISCOVER_APP_LOCATOR } from '@kbn/deeplinks-analytics';
+import { LOCAL_INDICES } from '../../common/indices';
+import { useIndices } from './use_indices';
 import { useKibanaServices } from './use_kibana_services';
+import { useProjectRouting } from './use_project_routing';
 import { useTraceDiscoverHref, useTraceHref } from './use_trace_href';
 
+jest.mock('./use_indices');
 jest.mock('./use_kibana_services');
+jest.mock('./use_project_routing');
 
 const TRACE_ID = 'a'.repeat(32);
 const REQUEST = { startTime: '2021-01-18T12:30:00.000Z', durationMs: 1_000 };
@@ -40,9 +45,16 @@ const mockServices = ({
   } as unknown as ReturnType<typeof useKibanaServices>);
 };
 
+const mockCrossProjectSearch = (isCrossProjectSearch: boolean) =>
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch });
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockServices();
+  mockCrossProjectSearch(false);
+  jest.mocked(useProjectRouting).mockReturnValue('_alias:*');
 });
 
 describe('useTraceHref', () => {
@@ -77,6 +89,26 @@ describe('useTraceDiscoverHref', () => {
       },
       timeRange: { from: FROM, to: TO },
     });
+  });
+
+  it("routes the spans to the space's projects under cross-project search, and nowhere else", () => {
+    mockCrossProjectSearch(true);
+    renderHook(() => useTraceDiscoverHref()).result.current(TRACE_ID, REQUEST);
+    expect(getRedirectUrl).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: {
+          esql: `SET project_routing = "_alias:*";\nFROM traces-*.otel-*\n| WHERE trace.id == "${TRACE_ID}"\n| SORT @timestamp ASC`,
+        },
+      })
+    );
+
+    mockCrossProjectSearch(false);
+    renderHook(() => useTraceDiscoverHref()).result.current(TRACE_ID, REQUEST);
+    expect(getRedirectUrl).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        query: { esql: expect.not.stringContaining('project_routing') },
+      })
+    );
   });
 
   it('has no link without a trace or a start, or where Discover is not available', () => {

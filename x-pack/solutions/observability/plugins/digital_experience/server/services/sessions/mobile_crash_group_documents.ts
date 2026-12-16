@@ -92,7 +92,7 @@ export const toMobileCrashGroupDocuments = (
         geo: { country_iso: stringOrNull(session[attributeColumn('countryIso')]) },
         app: { installation_id: stringOrNull(row.installation_id) },
         environment: stringOrNull(row.environment),
-        platform: platformOf(osName, stringOrNull(row.sdk_name)),
+        platform: platformOf(osName),
       },
     ];
   });
