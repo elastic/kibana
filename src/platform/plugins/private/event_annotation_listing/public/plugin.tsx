@@ -7,10 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useEffect } from 'react';
 import type { Plugin, CoreSetup, CoreStart } from '@kbn/core/public';
 import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
-import { Storage } from '@kbn/kibana-utils-browser';
 import type { SavedObjectsManagementPluginStart } from '@kbn/saved-objects-management-plugin/public';
 import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public/types';
@@ -23,20 +21,12 @@ import type { KqlPluginStart } from '@kbn/kql/public';
 import type { TableListTabParentProps } from '@kbn/content-management-tabbed-table-list-view';
 import type { EmbeddableStart } from '@kbn/embeddable-plugin/public';
 import { i18n } from '@kbn/i18n';
-import type { EventAnnotationListingPageServices } from './components/annotation_listing_page';
-import { ANNOTATION_GROUPS_TAB_TITLE, CREATE_ANNOTATION_GROUP_ERROR_TITLE } from './constants';
-
-const ANNOTATION_LANDING_PAGE_TEST_SUBJECT = 'eventAnnotationLandingPage';
-
-const VisualizeLibraryTestSubject = ({
-  setPageDataTestSubject,
-}: Pick<TableListTabParentProps, 'setPageDataTestSubject'>) => {
-  useEffect(() => {
-    setPageDataTestSubject(ANNOTATION_LANDING_PAGE_TEST_SUBJECT);
-  }, [setPageDataTestSubject]);
-
-  return null;
-};
+import {
+  ANNOTATION_GROUPS_TAB_TITLE,
+  ANNOTATION_LANDING_PAGE_TEST_SUBJECT,
+  CREATE_ANNOTATION_GROUP_ERROR_TITLE,
+  EVENT_ANNOTATION_APP_NAME,
+} from './constants';
 
 export interface EventAnnotationListingStartDependencies {
   savedObjectsManagement: SavedObjectsManagementPluginStart;
@@ -70,58 +60,21 @@ export class EventAnnotationListingPlugin implements Plugin<
     core: CoreSetup<EventAnnotationListingStartDependencies>,
     dependencies: SetupDependencies
   ) {
-    const loadListingPage = async () => {
-      const [coreStart, pluginsStart] = await core.getStartServices();
-      const eventAnnotationService = await pluginsStart.eventAnnotation.getService();
-      const ids = await pluginsStart.dataViews.getIds();
-      const dataViews = await Promise.all(ids.map((id) => pluginsStart.dataViews.get(id)));
-
-      const services: EventAnnotationListingPageServices = {
-        core: coreStart,
-        LensEmbeddableComponent: pluginsStart.lens.EmbeddableComponent,
-        embeddable: pluginsStart.embeddable,
-        savedObjectsTagging: pluginsStart.savedObjectsTagging,
-        eventAnnotationService,
-        dataViews,
-        createDataView: pluginsStart.dataViews.create.bind(pluginsStart.dataViews),
-        sessionService: pluginsStart.data.search.session,
-        queryInputServices: {
-          http: coreStart.http,
-          docLinks: coreStart.docLinks,
-          notifications: coreStart.notifications,
-          uiSettings: coreStart.uiSettings,
-          dataViews: pluginsStart.dataViews,
-          kql: pluginsStart.kql,
-          data: pluginsStart.data,
-          storage: new Storage(localStorage),
-        },
-      };
-
-      const { EventAnnotationListingPage } = await import('./components/annotation_listing_page');
-      return { EventAnnotationListingPage, services };
+    const loadTabContent = async (legacyProps?: TableListTabParentProps) => {
+      const { loadAnnotationsTabContent } = await import('./annotations_tab_content');
+      return loadAnnotationsTabContent(core, legacyProps);
     };
 
-    const tab = { id: 'annotations', title: ANNOTATION_GROUPS_TAB_TITLE };
+    const tab = { id: EVENT_ANNOTATION_APP_NAME, title: ANNOTATION_GROUPS_TAB_TITLE };
     dependencies.visualizations.listingViewRegistry.add({
       ...tab,
-      getTableList: async ({ onFetchSuccess, setPageDataTestSubject }: TableListTabParentProps) => {
-        const { EventAnnotationListingPage, services } = await loadListingPage();
-        return (
-          <>
-            <VisualizeLibraryTestSubject setPageDataTestSubject={setPageDataTestSubject} />
-            <EventAnnotationListingPage services={services} onFetchSuccess={onFetchSuccess} />
-          </>
-        );
-      },
+      getTableList: loadTabContent,
     });
 
     const dashboardTab: DashboardListingTab = {
       ...tab,
       pageDataTestSubject: ANNOTATION_LANDING_PAGE_TEST_SUBJECT,
-      load: async () => {
-        const { EventAnnotationListingPage, services } = await loadListingPage();
-        return <EventAnnotationListingPage services={services} />;
-      },
+      load: () => loadTabContent(),
       createAction: {
         order: 2,
         label: i18n.translate('eventAnnotationListing.createAnnotationButtonLabel', {
