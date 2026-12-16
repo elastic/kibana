@@ -1372,6 +1372,40 @@ describe('classifySectionSpans', () => {
     expect(spans).toHaveLength(1);
     expect(spans[0].kind).toBe('ioc');
   });
+
+  test('a heading line that ends in a single carriage return is still a heading', () => {
+    const text = '## Indicators of Compromise\r\nevil.com';
+    expect(classifySectionSpans(text)).toEqual([{ start: 0, end: text.length, kind: 'ioc' }]);
+  });
+
+  test.each<[string, string]>([
+    ['a carriage return then text', '\rx'],
+    ['U+2028', '\u2028'],
+    ['U+2029', '\u2029'],
+    ['two carriage returns', '\r\r'],
+  ])('a heading line with %s after the text is not a heading', (_label, tail) => {
+    const text = `## References\nhttps://elastic.co\n## Indicators of Compromise${tail}\nevil.com`;
+    // The malformed line does not end the References section above it.
+    expect(classifySectionSpans(text)).toEqual([
+      { start: 0, end: text.length, kind: 'references' },
+    ]);
+  });
+
+  test.each<[string, string]>([
+    ['spaces', '  '],
+    ['tabs', '\t\t'],
+  ])('## followed by two or more %s alone still ends the section above', (_label, run) => {
+    const above = '## References\nhttps://elastic.co\n';
+    const spans = classifySectionSpans(`${above}##${run}\nevil.com`);
+    expect(spans).toEqual([{ start: 0, end: above.length, kind: 'references' }]);
+  });
+
+  test('## followed by a single space matches no heading and does not end the section above', () => {
+    const text = '## References\nhttps://elastic.co\n## \nevil.com';
+    expect(classifySectionSpans(text)).toEqual([
+      { start: 0, end: text.length, kind: 'references' },
+    ]);
+  });
 });
 
 // ── Real vendor header classification (header-normalizer validation) ────────────
@@ -2726,6 +2760,19 @@ describe('extract_iocs — long single-line input stays linear', () => {
     const result = extractIocs({ text });
     return { result, elapsedMs: performance.now() - startedAt };
   };
+
+  test.each<[string, string]>([
+    ['a carriage return then text', '\rx'],
+    ['U+2028', '\u2028'],
+    ['U+2029', '\u2029'],
+    ['two carriage returns', '\r\r'],
+    ['U+2028 then text', '\u2028x'],
+    ['U+2029 then text', '\u2029x'],
+  ])('a ## line with a long whitespace run and %s', (_label, tail) => {
+    const { result, elapsedMs } = timedExtract(`##${' '.repeat(200_000)}${tail}`);
+    expect(result.iocs).toEqual([]);
+    expect(elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+  });
 
   test('a run of vers: tokens with no terminator', () => {
     const { result, elapsedMs } = timedExtract('vers:a/'.repeat(20_000));
