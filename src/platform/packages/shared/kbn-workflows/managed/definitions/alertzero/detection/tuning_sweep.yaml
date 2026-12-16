@@ -121,7 +121,7 @@ steps:
     on-failure:
       continue: true
 
-  - name: expire_stale_tuning_proposals
+  - name: abort_stale_tuning_proposals
     type: foreach
     foreach: "${{ steps.list_pending_tuning_proposals.output.proposals | default: consts.no_rows | where_exp: 'proposal', 'consts.tuning_action_workflow_ids contains proposal.actionWorkflowId' }}"
     steps:
@@ -136,7 +136,7 @@ steps:
         on-failure:
           continue: true
 
-      - name: expire_deleted_rule_proposal
+      - name: abort_deleted_rule_proposal
         type: proposals.updateProposal
         if: "${{ steps.fetch_proposal_rule.error != nil and steps.fetch_proposal_rule.error.message contains 'HTTP 404' }}"
         with:
@@ -148,7 +148,7 @@ steps:
         on-failure:
           continue: true
 
-      - name: expire_changed_rule_proposal
+      - name: abort_changed_rule_proposal
         type: proposals.updateProposal
         if: >-
           ${{ steps.fetch_proposal_rule.error == nil

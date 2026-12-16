@@ -936,16 +936,16 @@ describe('detection rule workflows', () => {
         );
       });
 
-      describe('expiring stale tuning proposals', () => {
-        const expireStaleProposalsStep = tuningSteps.find(
-          ({ name }) => name === 'expire_stale_tuning_proposals'
+      describe('aborting stale tuning proposals', () => {
+        const abortStaleProposalsStep = tuningSteps.find(
+          ({ name }) => name === 'abort_stale_tuning_proposals'
         ) as NestedStep & {
           foreach?: string;
         };
         const fetchProposalRuleStep = tuningSteps.find(
           ({ name }) => name === 'fetch_proposal_rule'
         )!;
-        const expireSteps = ['expire_deleted_rule_proposal', 'expire_changed_rule_proposal'].map(
+        const abortSteps = ['abort_deleted_rule_proposal', 'abort_changed_rule_proposal'].map(
           (stepName) => tuningSteps.find(({ name }) => name === stepName)!
         );
 
@@ -966,7 +966,7 @@ describe('detection rule workflows', () => {
             },
           };
 
-          expect(resolveExpression(expireStaleProposalsStep.foreach, context)).toEqual([exception]);
+          expect(resolveExpression(abortStaleProposalsStep.foreach, context)).toEqual([exception]);
         });
 
         it("looks up an exception proposal's rule by rule_id, not id", async () => {
@@ -991,10 +991,10 @@ describe('detection rule workflows', () => {
             'a deleted rule',
             { error: { message: 'HTTP 404: Not Found' } },
             0,
-            ['expire_deleted_rule_proposal'],
+            ['abort_deleted_rule_proposal'],
           ],
           ['a failed rule read', { error: { message: 'HTTP 500: Internal Server Error' } }, 0, []],
-          ['an edited rule', { output: { revision: 1 } }, 0, ['expire_changed_rule_proposal']],
+          ['an edited rule', { output: { revision: 1 } }, 0, ['abort_changed_rule_proposal']],
           ['an unchanged rule', { output: { revision: 0 } }, 0, []],
           ['a proposal without a revision', { output: { revision: 3 } }, undefined, []],
         ])('handles %s', (_, fetchRule, expectedRevision, expected) => {
@@ -1002,13 +1002,13 @@ describe('detection rule workflows', () => {
             foreach: { item: proposal(expectedRevision) },
             steps: { fetch_proposal_rule: fetchRule },
           };
-          const fired = expireSteps.filter((step) => resolveExpression(step.if, context) === true);
+          const fired = abortSteps.filter((step) => resolveExpression(step.if, context) === true);
 
           expect(fired.map(({ name }) => name)).toEqual(expected);
         });
 
         // The deadline has not passed, so `expired` would misreport why it closed.
-        it.each(expireSteps.map((step) => [step.name, step] as const))(
+        it.each(abortSteps.map((step) => [step.name, step] as const))(
           '%s closes a stale proposal as aborted, an input the step accepts',
           (_, { with: stepWith }) => {
             expect(stepWith?.status).toBe('aborted');
@@ -1023,7 +1023,7 @@ describe('detection rule workflows', () => {
           };
           const engine = createWorkflowLiquidEngine();
           const [deleted, changed] = await Promise.all(
-            expireSteps.map((step) => engine.parseAndRender(String(step.with?.rationale), context))
+            abortSteps.map((step) => engine.parseAndRender(String(step.with?.rationale), context))
           );
 
           expect(deleted).toBe(
