@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { FocusEvent, KeyboardEvent, RefObject } from 'react';
+import React, { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { FocusEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { SerializedStyles } from '@emotion/react';
 import { keys, tabularCopyMarkers } from '@elastic/eui';
@@ -30,10 +30,11 @@ import {
   renderDataGridCell,
   renderDataGridCellDetails,
 } from './data_grid_column';
-import { areDataGridCellAddressesEqual, getDataGridNavigationIntent } from './data_grid_navigation';
+import { getDataGridNavigationIntent } from './data_grid_navigation';
 
 interface DataGridCellProps<TRow extends object> {
-  readonly address: DataGridCellAddress;
+  readonly rowId: string;
+  readonly columnId: string;
   readonly row: TRow;
   readonly displayIndex: number;
   readonly column: DataGridColumn<TRow>;
@@ -41,7 +42,7 @@ interface DataGridCellProps<TRow extends object> {
   readonly columnIndex: number;
   readonly rowIds: readonly string[];
   readonly columnIds: readonly string[];
-  readonly activeCell: DataGridCellAddress | null;
+  readonly isActive: boolean;
   readonly isDetailsOpen: boolean;
   readonly cellStyles: SerializedStyles;
   readonly focusCell: (address: DataGridCellAddress) => Promise<DataGridCommandResult>;
@@ -79,8 +80,9 @@ const getWrappedTabStop = (
   return tabStops[(start + step + tabStops.length) % tabStops.length];
 };
 
-export const DataGridCell = <TRow extends object>({
-  address,
+const DataGridCellComponent = <TRow extends object>({
+  rowId,
+  columnId,
   row,
   displayIndex,
   column,
@@ -88,7 +90,7 @@ export const DataGridCell = <TRow extends object>({
   columnIndex,
   rowIds,
   columnIds,
-  activeCell,
+  isActive,
   isDetailsOpen,
   cellStyles,
   focusCell,
@@ -103,9 +105,7 @@ export const DataGridCell = <TRow extends object>({
   detailsEntryHintId,
   activationHintId,
 }: DataGridCellProps<TRow>): React.ReactElement => {
-  const { rowId, columnId } = address;
   const stableAddress = useMemo(() => ({ rowId, columnId }), [columnId, rowId]);
-  const isActive = areDataGridCellAddressesEqual(activeCell, stableAddress);
   const cellRef = useRef<HTMLDivElement | null>(null);
   const detailsPanelRef = useRef<HTMLElement | null>(null);
   // Removing the cell with focus in its details loses that focus, so the details count as the cell's.
@@ -364,3 +364,10 @@ export const DataGridCell = <TRow extends object>({
     </div>
   );
 };
+
+// React's memo types drop a generic component's type parameters, which a plain function type keeps.
+const memoGeneric = <TProps extends object>(
+  component: (props: TProps) => ReactNode
+): ((props: TProps) => ReactNode) => memo<TProps>(component);
+
+export const DataGridCell = memoGeneric(DataGridCellComponent);

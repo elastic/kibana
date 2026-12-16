@@ -588,6 +588,12 @@ export const DataGrid = <TRow extends object>({
               if (!row) {
                 throw new Error(`Cannot render the data grid row at index ${virtualRow.index}.`);
               }
+              // Cells get the active cell and the open details as booleans, so that a change to either
+              // renders only the cells it concerns.
+              const activeColumnId =
+                focus.activeCell?.rowId === row.id ? focus.activeCell.columnId : undefined;
+              const detailsColumnId =
+                detailsCell?.rowId === row.id ? detailsCell.columnId : undefined;
 
               return (
                 <div
@@ -604,11 +610,11 @@ export const DataGrid = <TRow extends object>({
                     if (!column) {
                       throw new Error(`Cannot resolve data grid column "${cell.column.id}".`);
                     }
-                    const address = { rowId: row.id, columnId: column.id };
                     return (
                       <DataGridCell
                         key={cell.id}
-                        address={address}
+                        rowId={row.id}
+                        columnId={column.id}
                         row={row.original}
                         displayIndex={row.getDisplayIndex()}
                         column={column}
@@ -616,8 +622,8 @@ export const DataGrid = <TRow extends object>({
                         columnIndex={columnIndex}
                         rowIds={rowIds}
                         columnIds={columnIds}
-                        activeCell={focus.activeCell}
-                        isDetailsOpen={areDataGridCellAddressesEqual(detailsCell, address)}
+                        isActive={column.id === activeColumnId}
+                        isDetailsOpen={column.id === detailsColumnId}
                         cellStyles={
                           isDataGridControlColumn(column) ? styles.controlCell : styles.cell
                         }
