@@ -108,12 +108,6 @@ export const applyBulkRemoveSource = async ({
     const operations = buildOps({ staleEntities: chunk, sourceType, targetIndex: watchlist.index });
     if (operations.length > 0) {
       const resp = await esClient.bulk({ refresh: 'wait_for', body: operations });
-      // TEMP-DEBUG(310103): remove before merge
-      logger.info(
-        `[WatchlistSync][TEMP] bulk remove sourceType=${sourceType} results=${JSON.stringify(
-          resp.items.map((i) => ({ r: i.update?.result, s: i.update?.status }))
-        )}`
-      );
       const errors = getErrorFromBulkResponse(resp);
       if (errors.length > 0) {
         logger.error(`[WatchlistSync] Bulk remove-source errors: ${errorsMsg(errors)}`);

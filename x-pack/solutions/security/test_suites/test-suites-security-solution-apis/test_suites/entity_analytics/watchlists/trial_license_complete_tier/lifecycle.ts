@@ -14,7 +14,6 @@ const userEuid = (name: string) => `user:${name}@unknown`;
 
 export default ({ getService }: FtrProviderContext) => {
   const supertest = getService('supertest');
-  const log = getService('log');
 
   describe('@ess @serverless @skipInServerlessMKI Watchlist Lifecycle', () => {
     const sourceIndexName = 'watchlist-lifecycle-test-users';
@@ -64,20 +63,8 @@ export default ({ getService }: FtrProviderContext) => {
       await utils.syncWatchlist(watchlistId);
       expect(await utils.queryWatchlistIndex(watchlistId)).toHaveLength(2);
 
-      // TEMP-DEBUG(310103): remove before merge
-      log.warning(
-        `[TEMP] before delete: ${JSON.stringify(await utils.queryWatchlistIndex(watchlistId))}`
-      );
       await deleteWatchlist(watchlistId);
-      const afterDelete = await utils.queryWatchlistIndex(watchlistId);
-      if (afterDelete.length !== 0) {
-        log.warning(`[TEMP] after delete (0s): ${JSON.stringify(afterDelete)}`);
-        await new Promise((resolve) => setTimeout(resolve, 5000));
-        log.warning(
-          `[TEMP] after delete (+5s): ${JSON.stringify(await utils.queryWatchlistIndex(watchlistId))}`
-        );
-      }
-      expect(afterDelete).toHaveLength(0);
+      expect(await utils.queryWatchlistIndex(watchlistId)).toHaveLength(0);
     });
 
     it('should remove the watchlist id from entity.attributes.watchlists when the watchlist is deleted', async () => {
