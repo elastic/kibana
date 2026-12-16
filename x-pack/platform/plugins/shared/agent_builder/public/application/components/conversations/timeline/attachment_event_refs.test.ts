@@ -88,10 +88,15 @@ describe('attachment event refs', () => {
     const events = [
       added({ id: 'e1', execution_id: 'x1', data: { ...execution, attachment_id: 'a1' } }),
       added({ id: 'e2', execution_id: 'x1', data: { ...execution, attachment_id: 'b1' } }),
-      added({
+      createAttachmentUpdatedEvent({
         id: 'e3',
         execution_id: 'x1',
-        data: { ...execution, attachment_id: 'a1', current_version: 2 },
+        data: {
+          ...createAttachmentUpdatedEvent().data,
+          ...execution,
+          format: 2,
+          attachment_id: 'a1',
+        },
       }),
     ];
     const refs = agentRefsByExecutionId(events, new Map()).get('x1');
