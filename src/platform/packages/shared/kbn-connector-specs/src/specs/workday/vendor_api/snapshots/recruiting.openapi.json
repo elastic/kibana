@@ -436,6 +436,22 @@
             "style": "form"
           },
           {
+            "in": "query",
+            "name": "effectiveAsOfDay",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effectiveAsOfMoment",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
             "explode": true,
             "in": "query",
             "name": "jobPosting",
@@ -567,6 +583,22 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/ResourceIdPathValue_jobPostings"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effectiveAsOfDay",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effectiveAsOfMoment",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
             }
           }
         ],

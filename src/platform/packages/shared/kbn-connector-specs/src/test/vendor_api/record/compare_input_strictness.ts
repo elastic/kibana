@@ -246,6 +246,23 @@ const floorGap = (
     : undefined;
 };
 
+/**
+ * The connector's `minLength`, or 1 when its `pattern` refuses the empty string, as an
+ * anchored GUID pattern does: that already keeps it within a vendor's `minLength` of 1.
+ */
+const connectorMinLength = (connector: JsonSchema): number | undefined => {
+  const declared = numberAt(connector, 'minLength');
+  const pattern = stringAt(connector, 'pattern');
+  if (pattern === undefined || (declared !== undefined && declared >= 1)) {
+    return declared;
+  }
+  try {
+    return new RegExp(pattern, 'u').test('') ? declared : 1;
+  } catch {
+    return declared;
+  }
+};
+
 const formatGap = (vendor: JsonSchema, connector: JsonSchema): StrictnessGap | undefined => {
   const wanted = stringAt(vendor, 'format');
   if (wanted === undefined || !CHECKED_FORMATS.has(wanted)) {
@@ -400,7 +417,7 @@ const gapsBetween = (vendor: JsonSchema, connector: JsonSchema): StrictnessGap[]
     patternGap(vendor, connector),
     enumGap(vendor),
     ceilingGap('maxLength', numberAt(vendor, 'maxLength'), numberAt(connector, 'maxLength')),
-    floorGap('minLength', numberAt(vendor, 'minLength'), numberAt(connector, 'minLength')),
+    floorGap('minLength', numberAt(vendor, 'minLength'), connectorMinLength(connector)),
     boundGap('upper', vendor, connector),
     boundGap('lower', vendor, connector),
     ceilingGap('maxItems', numberAt(vendor, 'maxItems'), numberAt(connector, 'maxItems')),

@@ -76,6 +76,11 @@ const TRENDS_SUBTITLE = i18n.translate(
   }
 );
 
+const ESTIMATED_TRENDS_SUBTITLE = i18n.translate(
+  'xpack.digitalExperience.overview.trends.estimateDescription',
+  { defaultMessage: 'Page loads and load times include estimates based on session start times.' }
+);
+
 const PAGE_LOADS_HINT = i18n.translate('xpack.digitalExperience.overview.trends.pageLoadsHint', {
   defaultMessage:
     'Full page loads in each interval of the time range; in-app navigations are not counted. The figure beside the label is the total.',
@@ -293,6 +298,7 @@ export function TrendRow({
  */
 export function OverviewTrends({
   points,
+  trendFromSummaries,
   histogram,
   pageLoads,
   loadTimePercentileMs,
@@ -304,6 +310,7 @@ export function OverviewTrends({
   children,
 }: {
   points: OverviewTrendPoint[];
+  trendFromSummaries?: boolean;
   /** The buckets of the points; `undefined` until the first response. */
   histogram: HistogramBuckets | undefined;
   /** The page loads of the whole range, the sum of the points. */
@@ -360,7 +367,7 @@ export function OverviewTrends({
             <h2>{TRENDS_TITLE}</h2>
           </EuiTitle>
           <EuiText size="xs" color="subdued">
-            {TRENDS_SUBTITLE}
+            {trendFromSummaries ? ESTIMATED_TRENDS_SUBTITLE : TRENDS_SUBTITLE}
           </EuiText>
         </EuiFlexItem>
         {/* Wide enough for the label of the select, which it would otherwise cut short. */}

@@ -8,39 +8,55 @@
 import type { EuiThemeComputed } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
+import { KI_LABEL_MIN_RADIUS_PX, TYPE_LABEL_MIN_RADIUS_PX } from '../constants';
 
 export type LevelId = 'group' | 'type' | 'ki';
-type GroupId = 'fact' | 'entity';
+export type GroupId = 'fact' | 'entity';
 /** Maps to a React Flow node type. */
-export type NodeShape = 'circle' | 'dot';
+export type NodeShape = 'circle' | 'diamond' | 'dot';
 
 interface LevelConfig {
   shape: NodeShape;
+  depth: number;
   /** Whether a click zooms into nodes of this level. */
   isFocusable: boolean;
-  /** Children are drawn above their parent. */
-  zIndex: number;
-  getColor: (euiTheme: EuiThemeComputed) => string;
+  /** Whether the node keeps its label while it is the focused node. */
+  isLabeledWhenFocused: boolean;
+  /** Group and type names are capitalized like the list view; KI titles keep their own casing. */
+  isLabelCapitalized: boolean;
+  /** Opacity while the focus is elsewhere. */
+  dimmedOpacity: number;
+  /** On-screen radius the node needs before its label shows. */
+  labelMinRadiusPx: number;
 }
 
 export const LEVELS: Record<LevelId, LevelConfig> = {
   group: {
     shape: 'circle',
+    depth: 0,
     isFocusable: true,
-    zIndex: 1,
-    getColor: (euiTheme) => euiTheme.colors.backgroundLightAccent,
+    isLabeledWhenFocused: false,
+    isLabelCapitalized: true,
+    dimmedOpacity: 0.3,
+    labelMinRadiusPx: 0,
   },
   type: {
-    shape: 'circle',
+    shape: 'diamond',
+    depth: 1,
     isFocusable: true,
-    zIndex: 2,
-    getColor: (euiTheme) => euiTheme.colors.backgroundLightAccent,
+    isLabeledWhenFocused: true,
+    isLabelCapitalized: true,
+    dimmedOpacity: 0.4,
+    labelMinRadiusPx: TYPE_LABEL_MIN_RADIUS_PX,
   },
   ki: {
     shape: 'dot',
+    depth: 2,
     isFocusable: false,
-    zIndex: 3,
-    getColor: (euiTheme) => euiTheme.colors.backgroundLightDanger,
+    isLabeledWhenFocused: false,
+    isLabelCapitalized: false,
+    dimmedOpacity: 1,
+    labelMinRadiusPx: KI_LABEL_MIN_RADIUS_PX,
   },
 };
 
@@ -70,6 +86,12 @@ export const GROUPS: readonly GroupConfig[] = [
       }),
   },
 ];
+
+/** Shared by a group, its types and their KIs. */
+export const GROUP_COLORS: Record<GroupId, (euiTheme: EuiThemeComputed) => string> = {
+  fact: (euiTheme) => euiTheme.colors.borderStrongPrimary,
+  entity: (euiTheme) => euiTheme.colors.borderStrongAssistance,
+};
 
 export const getGroupForType = (type: string): GroupConfig | undefined =>
   GROUPS.find(({ prefix }) => type.startsWith(prefix));
