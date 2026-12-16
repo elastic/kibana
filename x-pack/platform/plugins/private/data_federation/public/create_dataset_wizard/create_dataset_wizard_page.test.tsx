@@ -11,6 +11,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { createMemoryHistory } from 'history';
 
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import { createHttpFetchError } from '@kbn/core-http-browser-mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { Router } from '@kbn/shared-ux-router';
@@ -135,6 +136,45 @@ describe('CreateDatasetWizardPage', () => {
       </EuiProvider>
     );
     return { ...view, history, add, remove, loadDataSets, reportUiCounter };
+  };
+
+  const renderCloneWizard = (
+    cloneFromDataSet: DataSetWithName,
+    existingDataSetNames: readonly string[] = [cloneFromDataSet.name]
+  ) => {
+    const history = createMemoryHistory({
+      initialEntries: [`/datasets/clone/${cloneFromDataSet.name}`],
+    });
+    const add = jest.fn().mockResolvedValue(undefined);
+    const loadDataSets = jest.fn().mockResolvedValue(undefined);
+    const reportUiCounter = jest.fn();
+    const view = render(
+      <EuiProvider>
+        <I18nProvider>
+          <MockAppHeaderProvider>
+            <Router history={history}>
+              <KibanaContextProvider
+                services={{
+                  docLinks: docLinksMock,
+                  datasetsClient: { add },
+                  dataSourcesClient: { add: jest.fn() },
+                  reportUiCounter,
+                }}
+              >
+                <CreateDatasetWizardPage
+                  dataSources={dataSources}
+                  existingDataSetNames={existingDataSetNames}
+                  loadDataSets={loadDataSets}
+                  loadDataSources={jest.fn().mockResolvedValue(undefined)}
+                  cloneFromDataSet={cloneFromDataSet}
+                />
+              </KibanaContextProvider>
+            </Router>
+          </MockAppHeaderProvider>
+        </I18nProvider>
+      </EuiProvider>
+    );
+    return { ...view, history, add, loadDataSets, reportUiCounter };
   };
 
   it('auto-selects format from resource extension', async () => {
@@ -297,7 +337,8 @@ describe('CreateDatasetWizardPage', () => {
           data_source: 'source-1',
           resource: 's3://bucket/*',
           settings: expect.objectContaining({ format: 'csv' }),
-        })
+        }),
+        { create: true }
       );
       expect(loadDataSets).toHaveBeenCalledTimes(1);
       expect(history.location.pathname).toBe(DATASETS_PATH);
@@ -412,7 +453,8 @@ describe('CreateDatasetWizardPage', () => {
             file_order: 'desc',
             partition_sample_size: '100',
           }),
-        })
+        }),
+        { create: false }
       );
       expect(remove).not.toHaveBeenCalled();
       expect(loadDataSets).toHaveBeenCalledTimes(1);
@@ -445,7 +487,9 @@ describe('CreateDatasetWizardPage', () => {
     await clickNext(getByTestId);
 
     await waitFor(() => {
-      expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: 'logs-dataset' }));
+      expect(add).toHaveBeenCalledWith(expect.objectContaining({ name: 'logs-dataset' }), {
+        create: false,
+      });
     });
     expect(remove).not.toHaveBeenCalled();
   });
@@ -621,7 +665,8 @@ describe('CreateDatasetWizardPage', () => {
             max_field_size: 2048,
             region: 'us-east-1',
           }),
-        })
+        }),
+        { create: false }
       );
       expect(remove).not.toHaveBeenCalled();
       expect(loadDataSets).toHaveBeenCalledTimes(1);
@@ -961,6 +1006,127 @@ describe('CreateDatasetWizardPage', () => {
 
     expect(await waitFor(() => getByTestId('createDatasetWizardDatasetStep'))).toBeInTheDocument();
     expect(queryByTestId('createDatasetWizardAdditionalStep')).toBeNull();
+  });
+
+  describe('clone mode', () => {
+    const sourceDataSet: DataSetWithName = {
+      name: 'logs-dataset',
+      data_source: 'source-1',
+      resource: 's3://bucket/*',
+      description: 'Source description',
+      settings: { format: 'csv', delimiter: ';', target_split_size: '64mb' },
+    };
+
+    it('prefills a new dataset from the source with "-copy" appended to the name and saves it', async () => {
+      const { getByTestId, history, add, reportUiCounter } = renderCloneWizard(sourceDataSet);
+
+      expect(getByTestId('appHeaderTitle')).toHaveTextContent(createDatasetWizardStrings.pageTitle);
+      expect(getByTestId('createDatasetName')).toHaveValue('logs-dataset-copy');
+      expect(getByTestId('createDatasetName')).not.toHaveAttribute('readonly');
+      expect(getByTestId('createDatasetResource')).toHaveValue('s3://bucket/*');
+      expect(getByTestId('createDatasetDescription')).toHaveValue('Source description');
+
+      await clickStep(getByTestId, 'review');
+      expect(await waitFor(() => getByTestId('createDatasetWizardReviewStep'))).toBeInTheDocument();
+      expect(getByTestId('nextButton')).toHaveTextContent(
+        createDatasetWizardStrings.addDatasetButton
+      );
+      await clickNext(getByTestId);
+
+      await waitFor(() => {
+        expect(add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'logs-dataset-copy',
+            data_source: 'source-1',
+            resource: 's3://bucket/*',
+            description: 'Source description',
+            settings: expect.objectContaining({
+              format: 'csv',
+              delimiter: ';',
+              target_split_size: '64mb',
+            }),
+          }),
+          { create: true }
+        );
+        expect(history.location.pathname).toBe(DATASETS_PATH);
+      });
+      expect(reportUiCounter).toHaveBeenCalledWith(['dataset_create', 'dataset_create_csv']);
+    });
+
+    it('keeps an explicit empty file_exclusions from the source when saving the copy', async () => {
+      const { getByTestId, add } = renderCloneWizard({
+        ...sourceDataSet,
+        settings: { format: 'csv', file_exclusions: [] },
+      });
+
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+      await clickNext(getByTestId);
+
+      await waitFor(() => {
+        expect(add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            name: 'logs-dataset-copy',
+            settings: expect.objectContaining({ format: 'csv', file_exclusions: [] }),
+          }),
+          { create: true }
+        );
+      });
+    });
+
+    it('names the rejected dataset when saving reports a name conflict', async () => {
+      const { getByTestId, findByTestId, history, add } = renderCloneWizard(sourceDataSet);
+      add.mockRejectedValue(
+        createHttpFetchError('Conflict', 'Error', undefined, new Response(null, { status: 409 }), {
+          message: 'A dataset named [logs-dataset-copy] already exists.',
+        })
+      );
+
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+      await clickNext(getByTestId);
+
+      const callout = await findByTestId('createDatasetWizardSaveError');
+      expect(callout).toHaveTextContent(
+        createDatasetWizardStrings.saveNameConflict('logs-dataset-copy')
+      );
+      expect(callout).not.toHaveTextContent('[logs-dataset-copy]');
+      expect(history.location.pathname).not.toBe(DATASETS_PATH);
+
+      await clickStep(getByTestId, 'dataset');
+      fireEvent.change(await findByTestId('createDatasetName'), {
+        target: { value: 'logs-dataset-renamed' },
+      });
+      await clickStep(getByTestId, 'review');
+      await waitFor(() => getByTestId('createDatasetWizardReviewStep'));
+
+      const calloutAfterRename = getByTestId('createDatasetWizardSaveError');
+      expect(calloutAfterRename).toHaveTextContent(
+        createDatasetWizardStrings.saveNameConflict('logs-dataset-copy')
+      );
+      expect(calloutAfterRename).not.toHaveTextContent('logs-dataset-renamed');
+    });
+
+    it('validates the copied name against existing dataset names', async () => {
+      const { getByTestId, queryByTestId, add } = renderCloneWizard(sourceDataSet, [
+        'logs-dataset',
+        'logs-dataset-copy',
+      ]);
+
+      await clickNext(getByTestId);
+      expect(queryByTestId('createDatasetWizardAdditionalStep')).toBeNull();
+      expect(getByTestId('createDatasetName')).toHaveAttribute('aria-invalid', 'true');
+
+      fireEvent.change(getByTestId('createDatasetName'), {
+        target: { value: 'logs-dataset-copy-2' },
+      });
+      await waitFor(() => expect(getByTestId('nextButton')).toBeEnabled());
+      await clickNext(getByTestId);
+      expect(
+        await waitFor(() => getByTestId('createDatasetWizardAdditionalStep'))
+      ).toBeInTheDocument();
+      expect(add).not.toHaveBeenCalled();
+    });
   });
 
   describe('create mode step navigation', () => {

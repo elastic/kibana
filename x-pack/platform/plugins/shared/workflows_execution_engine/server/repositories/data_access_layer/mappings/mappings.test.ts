@@ -9,8 +9,8 @@ import type { MappingProperty, MappingTypeMapping } from '@elastic/elasticsearch
 import { WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS } from './step_executions_mappings';
 import { WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS } from './workflow_executions_mappings';
 
-// The workflow index mappings are read by the engine, the inbox
-// provider, telemetry, and any cross-workflow listing. Pinning them
+// The workflow index mappings are read by the engine, telemetry, and
+// any cross-workflow listing. Pinning them
 // at the property-shape level here turns accidental schema drift
 // (e.g. flipping `dynamic: false` off, retyping a keyword as text,
 // or unintentionally dropping a core lifecycle field) into a clear
@@ -36,7 +36,7 @@ describe('WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS', () => {
     // The audit fields are namespaced under `hitl` rather than living
     // at the top level so the step schema stays generic — only
     // HITL-aware steps populate them. Pinning the nested types makes
-    // the contract explicit for downstream readers (inbox query
+    // the contract explicit for downstream readers (execution query
     // service, mapper) and guards against a future "promote one of
     // these to top level" refactor that would silently break queries.
     const hitl = WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS.properties?.hitl as
@@ -138,6 +138,9 @@ describe('ES FLS allowlist cross-repo sync', () => {
       'eventChainDepth',
       'eventChainVisitedWorkflowIds',
       'dispatchEventId',
+      // Not granted ES-side yet: KibanaWorkflowsImplicitPrivilegesProvider needs the same entry
+      // before user-credentialed queries can read it.
+      'executionChain.*',
       'concurrencyGroupKey',
       'version',
       'stepType',
@@ -145,6 +148,10 @@ describe('ES FLS allowlist cross-repo sync', () => {
       'usage.*',
       'stepUsage.*',
       'hitl.*',
+      'inputId',
+      'inputSize',
+      'outputId',
+      'outputSize',
     ].sort();
 
     const derived = [
@@ -193,6 +200,19 @@ describe('WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS', () => {
     // duplicate the envelope here.
     const properties = WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS.properties ?? {};
     expect((properties as Record<string, unknown>).hitl).toBeUndefined();
+  });
+
+  it('indexes the sub-workflow execution chain as keyword subfields', () => {
+    const properties = WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS.properties ?? {};
+    expect(properties.executionChain).toEqual({
+      type: 'object',
+      dynamic: false,
+      properties: {
+        executionId: { type: 'keyword', ignore_above: 1024 },
+        workflowId: { type: 'keyword', ignore_above: 1024 },
+        invocation: { type: 'keyword', ignore_above: 1024 },
+      },
+    });
   });
 
   it('indexes aggregate and per-step token usage fields', () => {

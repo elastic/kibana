@@ -1,5 +1,5 @@
 {
-  "sha1": "5ca65caa2dcf253192de2bac23768891869d55c6",
+  "sha1": "aa404d1912db637b63e79cd8182594c9cd0e9ba4",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -18,7 +18,7 @@
     {
       "id": "8e7d3ac6b5df63c-3916e4686fbd655",
       "title": "Expandable flyout state sync should test flyout url sync",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -27,14 +27,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/alert_details_url_sync.spec.ts",
-        "line": 30,
-        "column": 7
+        "line": 37,
+        "column": 11
       }
     },
     {
       "id": "aa0820952880f6d-a065b8256c500ca",
       "title": "Document flyout v2 — alerts page entry header status badge: closing with a reason updates the badge to closed",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -43,14 +43,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/flyout_v2/document/main/document_flyout.spec.ts",
-        "line": 37,
+        "line": 38,
         "column": 52
       }
     },
     {
       "id": "aa0820952880f6d-70420addcb3a02f",
       "title": "Document flyout v2 — alerts page entry assignees: assigning the current user shows the avatar in the flyout header",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -59,7 +59,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/flyout_v2/document/main/document_flyout.spec.ts",
-        "line": 63,
+        "line": 64,
         "column": 9
       }
     },
@@ -226,7 +226,7 @@
     {
       "id": "cdddb7a0f0e3a88-dad6c846ade180c",
       "title": "Network flyout v2 clicking the source.ip value in the alerts table opens the network flyout v2",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -235,7 +235,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/flyout_v2/network/network_flyout.spec.ts",
-        "line": 35,
+        "line": 36,
         "column": 7
       }
     },

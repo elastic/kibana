@@ -12,13 +12,15 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import { isInternalURL } from '@kbn/std';
 
-import type { AuthenticationProviderOptions } from './base';
+import type { AuthenticationOptions, AuthenticationProviderOptions } from './base';
 import { BaseAuthenticationProvider, ELASTIC_CLOUD_SSO_REALM_NAME } from './base';
 import {
   AUTH_PROVIDER_HINT_QUERY_STRING_PARAMETER,
   AUTH_URL_HASH_QUERY_STRING_PARAMETER,
   NEXT_URL_QUERY_STRING_PARAMETER,
+  SESSION_ERROR_REASON_HEADER,
 } from '../../../common/constants';
+import { LogoutReason } from '../../../common/types';
 import type { AuthenticationInfo } from '../../elasticsearch';
 import { getDetailedErrorMessage, InvalidGrantError } from '../../errors';
 import type { SessionValue } from '../../session_management';
@@ -236,15 +238,23 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
 
   /**
    * Performs SAML request authentication.
+   * During session renewal, ignore the expired token that Core put in the Authorization header.
+   * Use the supplied session and contact Elasticsearch, even on minimal-authentication routes.
+   * The request headers stay unchanged.
    * @param request Request instance.
    * @param [session] Optional session object associated with the provider.
+   * @param [options] Explicit session reauthentication controls.
    */
-  public async authenticate(request: KibanaRequest, session?: SessionValue<ProviderState> | null) {
+  public async authenticate(
+    request: KibanaRequest,
+    session?: SessionValue<ProviderState> | null,
+    options?: AuthenticationOptions
+  ) {
     this.logger.debug(
       `Trying to authenticate user request to ${request.url.pathname}${request.url.search}`
     );
 
-    if (HTTPAuthorizationHeader.parseFromRequest(request) != null) {
+    if (!options?.reauthenticate && HTTPAuthorizationHeader.parseFromRequest(request) != null) {
       this.logger.debug('Cannot authenticate requests with `Authorization` header.');
       return AuthenticationResult.notHandled();
     }
@@ -259,12 +269,12 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
 
     let authenticationResult = AuthenticationResult.notHandled();
     if (session) {
-      authenticationResult = await this.authenticateViaState(request, session);
+      authenticationResult = await this.authenticateViaState(request, session, options);
       if (
         authenticationResult.failed() &&
         Tokens.isAccessTokenExpiredError(authenticationResult.error)
       ) {
-        authenticationResult = await this.authenticateViaRefreshToken(request, session);
+        authenticationResult = await this.authenticateViaRefreshToken(request, session, options);
       }
     }
 
@@ -326,9 +336,9 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
         const redirect = isIdPInitiatedSLORequest
           ? await this.performIdPInitiatedSingleLogout(request, this.realm || state?.realm)
           : state
-          ? await this.performUserInitiatedSingleLogout(state.accessToken!, state.refreshToken!)
-          : // Once Elasticsearch can consume logout response we'll be sending it here. See https://github.com/elastic/elasticsearch/issues/40901
-            null;
+            ? await this.performUserInitiatedSingleLogout(state.accessToken!, state.refreshToken!)
+            : // Once Elasticsearch can consume logout response we'll be sending it here. See https://github.com/elastic/elasticsearch/issues/40901
+              null;
 
         // Having non-null `redirect` field within logout response means that IdP
         // supports SAML Single Logout and we should redirect user to the specified
@@ -619,8 +629,13 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
    * forwarded to Elasticsearch backend.
    * @param request Request instance.
    * @param session Session object associated with the provider.
+   * @param [options] Reauthentication options forwarded to full backend credential validation.
    */
-  private async authenticateViaState(request: KibanaRequest, session: SessionValue<ProviderState>) {
+  private async authenticateViaState(
+    request: KibanaRequest,
+    session: SessionValue<ProviderState>,
+    options?: AuthenticationOptions
+  ) {
     this.logger.debug('Trying to authenticate via state.');
 
     const { accessToken } = session.state;
@@ -634,7 +649,7 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
       : { authorization: new HTTPAuthorizationHeader('Bearer', accessToken).toString() };
 
     try {
-      const user = await this.getUser(request, authHeaders, session);
+      const user = await this.getUser(request, authHeaders, session, options);
 
       this.logger.debug('Request has been authenticated via state.');
       return AuthenticationResult.succeeded(user, { authHeaders });
@@ -652,10 +667,12 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
    * authenticate user with it.
    * @param request Request instance.
    * @param session Session object associated with the provider.
+   * @param [options] Requires a full authentication check after UIAM token renewal.
    */
   private async authenticateViaRefreshToken(
     request: KibanaRequest,
-    session: SessionValue<ProviderState>
+    session: SessionValue<ProviderState>,
+    options?: AuthenticationOptions
   ) {
     this.logger.debug('Trying to refresh access token.');
 
@@ -664,10 +681,11 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
       return AuthenticationResult.notHandled();
     }
 
+    const isUiamSession = this.isUiamToken(session.state.refreshToken);
     let refreshTokenResult: RefreshTokenResult;
 
     try {
-      if (this.isUiamToken(session.state.refreshToken)) {
+      if (isUiamSession) {
         this.logger.debug('SAML provider is in UIAM mode, calling UIAM service to refresh tokens.');
 
         const { accessToken, refreshToken } = await this.options.uiam.refreshSessionTokens(
@@ -677,7 +695,8 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
         const uiamAuthenticatedUser = await this.getUser(
           request,
           this.options.uiam.getAuthenticationHeaders(accessToken)!,
-          session
+          session,
+          options
         );
 
         this.logger.debug('SAML provider successfully refreshed tokens via UIAM service.');
@@ -693,9 +712,7 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
     } catch (err) {
       // When user has neither valid access nor refresh token, the only way to resolve this issue is to get new
       // SAML LoginResponse and exchange it for a new access/refresh token pair. To do that we initiate a new SAML
-      // handshake. Obviously we can't do that for AJAX requests, so we just reply with `400` and clear error message.
-      // There are two reasons for `400` and not `401`: Elasticsearch search responds with `400` so it seems logical
-      // to do the same on Kibana side and `401` would force user to logout and do full SLO if it's supported.
+      // handshake. We can't do that for AJAX requests.
       if (err instanceof InvalidGrantError) {
         if (canStartNewSession(request)) {
           this.logger.warn(
@@ -704,6 +721,17 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
           return this.initiateAuthenticationHandshake(request);
         }
 
+        // A UIAM session that can't be refreshed ends like an expired Kibana session. The 401
+        // invalidates it, and the reason header sends the client to the logged out page with the
+        // current URL, instead of the custom logout URL.
+        if (isUiamSession) {
+          return AuthenticationResult.failed(Boom.unauthorized(err.message), {
+            authResponseHeaders: { [SESSION_ERROR_REASON_HEADER]: LogoutReason.SESSION_EXPIRED },
+          });
+        }
+
+        // ES native tokens keep the session and reply with the `400` that Elasticsearch responds with.
+        // A `401` would make the client log the user out and do a full SLO if it's supported.
         return AuthenticationResult.failed(Boom.badRequest(err.message));
       }
 

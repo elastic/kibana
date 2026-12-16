@@ -11,7 +11,7 @@ import { getVisualizeListItemLinkFn } from './get_visualize_list_item_link';
 import type { ApplicationStart } from '@kbn/core/public';
 import { createHashHistory } from 'history';
 import { FilterStateStore } from '@kbn/es-query';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { GLOBAL_STATE_STORAGE_KEY } from '@kbn/visualizations-common';
 import type { VisualizeUserContent } from '../../utils/to_table_list_view_saved_object';
 

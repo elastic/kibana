@@ -19,6 +19,17 @@ export const isMarkdownFormat = (
 ): format is z.infer<typeof markdownSourceFormatSchema> =>
   markdownSourceFormatSchema.safeParse(format).success;
 
+/**
+ * API references published as one static HTML page, by the vendor whose page it is: rendered by
+ * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`).
+ */
+export const htmlSourceFormatSchema = z.enum(['threatq-html', 'otx-html', 'abuseipdb-html']);
+
+export const isHtmlFormat = (
+  format: string | undefined
+): format is z.infer<typeof htmlSourceFormatSchema> =>
+  htmlSourceFormatSchema.safeParse(format).success;
+
 /** Protocols whose operations go by name, with snapshots of their own format. */
 export const protocolSourceFormatSchema = z.enum(['graphql', 'mcp']);
 
@@ -26,6 +37,14 @@ export const isProtocolFormat = (
   format: string | undefined
 ): format is z.infer<typeof protocolSourceFormatSchema> =>
   protocolSourceFormatSchema.safeParse(format).success;
+
+const patternOf = (pattern: string): RegExp | undefined => {
+  try {
+    return new RegExp(pattern);
+  } catch {
+    return undefined;
+  }
+};
 
 const sourceSchema = z
   .object({
@@ -36,20 +55,78 @@ const sourceSchema = z
     format: z.union([
       z.enum(['openapi', 'swagger', 'discovery', 'smithy']),
       markdownSourceFormatSchema,
+      htmlSourceFormatSchema,
       protocolSourceFormatSchema,
     ]),
     /**
-     * The spec, or for Markdown references, their `llms.txt` index. For GraphQL, a document with
-     * SDL or an introspection result; for MCP, one with a `tools/list` result.
+     * The spec, or for Markdown references, their `llms.txt` index, or for an HTML reference, its
+     * page. For GraphQL, a document with SDL or an introspection result; for MCP, one with a
+     * `tools/list` result.
      */
     url: z.url(),
     /** GraphQL and MCP only: the URLs the connector calls, as the spec's URL can't tell. */
     endpoints: z.array(z.url()).min(1).optional(),
     /**
+     * MCP only: the tool documents the server's tools are assembled from, as URLs absolute or
+     * relative to `url`, for a vendor that publishes a document per tool rather than a
+     * `tools/list` result. Without them, `url` itself serves the tool list.
+     */
+    tools: z.array(z.string().min(1)).min(1).optional(),
+    /**
      * Markdown references only: URL prefixes, absolute or relative to the index, of the pages
      * to fetch, such as the folders of the API groups the connector calls.
      */
     pages: z.array(z.string().min(1)).min(1).optional(),
+    /**
+     * Set when the vendor only serves this spec to a request carrying credentials, so it was
+     * captured once and committed as the snapshot. It is never fetched again: `--refresh` and
+     * `--drift` read the snapshot, and drift reports the source as `captured` rather than
+     * unreachable. It can't have a `latest`, which would need the vendor's newer version fetched.
+     * Refreshing it means capturing it again, by hand, with credentials. Needs a `note` saying
+     * what the capture took.
+     */
+    captured: z.literal(true).optional(),
+    /**
+     * Set when the vendor publishes no way to follow its spec: the URL names a version, a commit
+     * or a dated file, and a newer one lives at another URL. The source is fetched as any other,
+     * so a vendor that removes it still raises an issue. Drift copies the mark into its report, as
+     * `unchanged` can't show a vendor change for such a source. Refreshing
+     * it means moving the URL. Needs a `note` saying why it can't follow the vendor.
+     */
+    pinned: z.literal(true).optional(),
+    /**
+     * Where to learn that the vendor has published a newer version than the one the source's URL
+     * names: a page or API response, and a pattern with one capture group that finds a version in
+     * it and in the URL, such as `/network/(v\d+(?:\.\d+)+)`. `--drift` fetches the page, takes
+     * the highest version it names, and when that is above the URL's, checks the connector against
+     * the newer version.
+     */
+    latest: z
+      .object({
+        url: z.url(),
+        pattern: z.string().min(1),
+        /**
+         * The newer version's URL, where it isn't the source's URL with the version replaced:
+         * Azure App Service, for one, renamed its file. `{version}` stands for the version, and
+         * `{match}` for all the pattern matched around it in the page, for a URL that depends on
+         * more than the version, such as Azure's `stable/` or `preview/` folder.
+         */
+        next: z
+          .string()
+          .refine((next) => next.includes('{version}') || next.includes('{match}'), {
+            message: '"latest.next" needs {version} or {match}',
+          })
+          .optional(),
+        /**
+         * Set when the connector sends the version itself, such as Azure's `api-version` or
+         * GitHub's `X-GitHub-Api-Version`. Moving such a source changes what the connector calls,
+         * so the drift check never moves it: a newer version it passes against gets an issue to
+         * move the source and the version the connector sends together.
+         */
+        sentByConnector: z.literal(true).optional(),
+      })
+      .strict()
+      .optional(),
     /** The spec's `info.version`, when it has one. */
     apiVersion: z.string().optional(),
     /** When the snapshot last changed, as an ISO date-time. */
@@ -66,7 +143,60 @@ const sourceSchema = z
   .refine(({ format, endpoints }) => isProtocolFormat(format) === (endpoints !== undefined), {
     message: 'GraphQL and MCP sources need "endpoints", and other sources have none',
     path: ['endpoints'],
-  });
+  })
+  .refine(({ format, tools }) => tools === undefined || format === 'mcp', {
+    message: '"tools" only applies to MCP sources',
+    path: ['tools'],
+  })
+  .refine(({ captured, note }) => captured === undefined || note !== undefined, {
+    message: 'A captured source needs a "note" saying what capturing it took',
+    path: ['note'],
+  })
+  .refine(({ pinned, note }) => pinned === undefined || note !== undefined, {
+    message: 'A pinned source needs a "note" saying why it can\'t follow the vendor',
+    path: ['note'],
+  })
+  .refine(({ latest }) => latest === undefined || patternOf(latest.pattern) !== undefined, {
+    message: '"latest" needs a pattern that is a valid regular expression',
+    path: ['latest', 'pattern'],
+  })
+  .refine(
+    ({ latest, url }) => {
+      const pattern = latest && patternOf(latest.pattern);
+      return pattern === undefined || pattern.exec(url)?.[1] !== undefined;
+    },
+    {
+      message: '"latest" needs a pattern with a capture group that finds a version in "url"',
+      path: ['latest'],
+    }
+  )
+  .refine(({ pinned, captured }) => pinned === undefined || captured === undefined, {
+    message: 'A source is captured or pinned, not both: a captured one is never fetched',
+    path: ['pinned'],
+  })
+  .refine(({ latest, captured }) => latest === undefined || captured === undefined, {
+    message: 'A captured source has no "latest": it is never fetched, so it is captured again',
+    path: ['latest'],
+  })
+  // A source moved to a URL the pattern can't read the version of would fail this check.
+  .refine(
+    ({ latest, url }) => {
+      const pattern = latest?.next === undefined ? undefined : patternOf(latest.pattern);
+      const [match, version] = pattern?.exec(url) ?? [];
+      return (
+        latest?.next === undefined ||
+        match === undefined ||
+        version === undefined ||
+        pattern?.exec(
+          latest.next.replaceAll('{version}', version).replaceAll('{match}', match)
+        )?.[1] === version
+      );
+    },
+    {
+      message: '"latest.next" needs to give a URL that its pattern finds the version in',
+      path: ['latest', 'next'],
+    }
+  );
 
 const located = { in: z.enum(['query', 'body', 'header']).optional() };
 const size = { sizeParam: z.string().min(1).optional() };
@@ -93,7 +223,7 @@ const paginationSchema = z.discriminatedUnion('style', [
       request: z.object({ ...cursorRequest, ...located }).strict(),
       response: z
         .object({
-          in: z.enum(['body', 'header']).optional(),
+          in: z.enum(['body', 'header', 'last_item']).optional(),
           itemsPath,
           nextPath: z.string().min(1),
           hasMorePath: z.string().optional(),
@@ -102,7 +232,11 @@ const paginationSchema = z.discriminatedUnion('style', [
       end: z.enum(['empty_string', 'null', 'missing']).optional(),
       ...defaultSize,
     })
-    .strict(),
+    .strict()
+    .refine(({ response, end }) => response.in !== 'last_item' || end === undefined, {
+      message: '"end" does not apply to a cursor held in the last item',
+      path: ['end'],
+    }),
   z
     .object({
       style: z.literal('offset'),
@@ -199,11 +333,21 @@ export type ManifestNamedOperation = z.infer<typeof namedOperationSchema>;
 export type ManifestCall = ManifestOperation | ManifestNamedOperation;
 export type ManifestSource = z.infer<typeof sourceSchema>;
 export type MarkdownSourceFormat = z.infer<typeof markdownSourceFormatSchema>;
+export type HtmlSourceFormat = z.infer<typeof htmlSourceFormatSchema>;
 export type ProtocolFormat = z.infer<typeof protocolSourceFormatSchema>;
 export type UnmatchedRequest = z.infer<typeof unmatchedSchema>;
 export type ManifestPagination = NonNullable<ManifestOperation['pagination']>;
 
 export const isNamedCall = (call: ManifestCall): call is ManifestNamedOperation => 'name' in call;
+
+/**
+ * The operations a manifest recorded, for a path several sources describe to stay on the source it
+ * was recorded from. Named operations, which GraphQL and MCP sources record, are matched by name.
+ */
+export const preferredOperationsOf = (manifest?: VendorApiManifest): ManifestOperation[] =>
+  Object.values(manifest?.operations ?? {})
+    .flat()
+    .filter((call): call is ManifestOperation => !isNamedCall(call));
 
 /** A manifest descriptor, as the contract mock takes it; fails to compile if the two diverge. */
 export const toPaginationDescriptor = (

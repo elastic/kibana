@@ -96,7 +96,7 @@ it.each([{ message: 'Investigate the alert' }, { instructions: 'Investigate the 
         {
           workflowRunId: 'exec-1',
           input: { title: 'Alert triage', ...prompt },
-          output: { investigation_id: 'investigation-1' },
+          output: { investigation_id: 'investigation-1', execution_id: 'investigation-run-1' },
         },
       ],
     });
@@ -143,8 +143,10 @@ it.each([{ message: 'Investigate the alert' }, { instructions: 'Investigate the 
           title: 'Alert triage',
           message: 'Investigate the alert',
           investigationId: 'investigation-1',
+          investigationExecutionId: 'investigation-run-1',
           skipReason: null,
           dailyLimit: undefined,
+          runsAsServiceAccount: false,
         },
       ],
       total: 1,
@@ -325,13 +327,13 @@ it('links activation and recovery runs of an alert-only workflow to their own st
             },
           ]
         : stepId === 'follow_up_recovered_alert'
-        ? [
-            {
-              workflowRunId: 'exec-recovered',
-              output: { investigation_id: 'inv-1', execution_id: 'exec-round' },
-            },
-          ]
-        : [],
+          ? [
+              {
+                workflowRunId: 'exec-recovered',
+                output: { investigation_id: 'inv-1', execution_id: 'exec-round' },
+              },
+            ]
+          : [],
   }));
 
   const result = await call('auto-1');
@@ -372,14 +374,14 @@ it('titles a webhook recovery run after its alert, marked as recovered', async (
             },
           ]
         : stepId === 'follow_up_recovered_alert'
-        ? [
-            {
-              workflowRunId: 'exec-recovered',
-              input: { rule_name: 'Disk almost full on web-1' },
-              output: { investigation_id: 'inv-1' },
-            },
-          ]
-        : [],
+          ? [
+              {
+                workflowRunId: 'exec-recovered',
+                input: { rule_name: 'Disk almost full on web-1' },
+                output: { investigation_id: 'inv-1' },
+              },
+            ]
+          : [],
   }));
 
   const result = await call('auto-1');
@@ -535,6 +537,32 @@ it('resolves readable manual executors while retaining their stable identities a
   ]);
   expect(mockBulkGetUserProfiles).toHaveBeenCalledTimes(1);
   expect(mockBulkGetUserProfiles).toHaveBeenCalledWith({ uids: new Set(['u_alice', 'u_bob']) });
+});
+
+it('reports whether each run executed as a service account', async () => {
+  mockGet.mockResolvedValue({ attributes: { workflowId: 'wf-1', runtime: {} } });
+  mockGetWorkflowExecutions.mockResolvedValue({
+    results: [
+      {
+        id: 'sa',
+        status: 'completed',
+        triggeredBy: 'scheduled',
+        effectiveIdentity: { type: 'service_account', id: 'sa-1' },
+      },
+      { id: 'legacy', status: 'completed', triggeredBy: 'scheduled' },
+    ],
+    total: 2,
+    page: 1,
+    size: 20,
+  });
+  mockSearchStepExecutions.mockResolvedValue({ results: [] });
+
+  const result = await call('auto-1');
+
+  expect(result.runs.map(({ runsAsServiceAccount }) => runsAsServiceAccount)).toEqual([
+    true,
+    false,
+  ]);
 });
 
 it.each(['missing', 'failed'])(

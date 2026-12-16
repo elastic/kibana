@@ -32,9 +32,12 @@ const generate = (
     environment: 'test',
     from,
     withSessionId: true,
+    withPageRoute: true,
     includeRawAttribution: false,
     environments: false,
+    geo: false,
     edgeCases: false,
+    backendSpans: false,
     replayRate: 0,
     errorReplayRate: 0,
     replaySize: 'light' as ReplaySize,
@@ -43,6 +46,7 @@ const generate = (
     scale: 1,
     seed: 'digital-experience-replay-test',
     frustration: true,
+    idleRequests: true,
     ...opts,
   }).flatMap((generator) =>
     Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
@@ -282,7 +286,9 @@ describe('digital experience session replay', () => {
       it('keeps typical sessions as they were before the option existed', () => {
         // Taken from the output of the scenario before `sessionLength` was added, with the browser
         // dataset's index names, and before users and frustration signals, which don't change
-        // anything else
+        // anything else. Updated for app versions, diurnal traffic, incidents, the clicks retried
+        // after a failure but not after a slow success, the page routes and the pages they come
+        // with, and the elastic-co-web catalogue app.
         const docs = generate(
           {
             replaySize: 'light',
@@ -300,10 +306,10 @@ describe('digital experience session replay', () => {
           last: Math.max(...times),
           sha: createHash('sha256').update(JSON.stringify(docs)).digest('hex'),
         }).toEqual({
-          count: 6035,
-          first: 1792152000326,
-          last: 1792152599999,
-          sha: 'a118ec96033e232517165d1729767f93b6fd0ef9dbb4de44614e4dccbb63145f',
+          count: 8420,
+          first: 1792152000053,
+          last: 1792152597374,
+          sha: 'b9465dc58971f80ea4992db008b88c50ce9aa98af1e01a9f9f3b23f50340b4a1',
         });
       });
 

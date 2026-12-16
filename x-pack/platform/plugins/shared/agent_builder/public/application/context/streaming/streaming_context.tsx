@@ -13,9 +13,10 @@
  * state lives here so the sidebar can observe it.
  *
  * State:
- *   - `activeStreams`: `Map<conversationId, { type }>`. Each in-flight stream owns one
+ *   - `activeStreams`: `Map<conversationId, { type, streamId }>`. Each in-flight stream owns one
  *     entry. Set synchronously when each mutation kicks off; deleted in the mutation's
- *     `finally`. Multiple entries can coexist — concurrent streams.
+ *     `finally`, and only by the stream whose `streamId` it carries. Multiple entries can
+ *     coexist — concurrent streams.
  *   - `byConversationId`: per-conversation pending message, kept until its saved copy is
  *     fetched or the stream is stopped.
  */
@@ -30,6 +31,7 @@ import React, {
   useState,
 } from 'react';
 import produce from 'immer-v9';
+import { v4 as uuidv4 } from 'uuid';
 import type { ConversationStreamService } from '../../../services/events';
 import { useSendMessageMutation } from './use_send_message_mutation';
 import type { SendMessageVars } from './use_send_message_mutation';
@@ -37,7 +39,7 @@ import { useResumeRoundMutation } from './use_resume_round_mutation';
 import type { ResumeRoundVars } from './use_resume_round_mutation';
 import { useAttachExecutionMutation } from './use_attach_execution_mutation';
 import type { AttachExecutionVars } from './use_attach_execution_mutation';
-import type { ActiveStream, StreamRecord } from './types';
+import type { ActiveStream, StreamRecord, UnsentInput } from './types';
 import type { OptimisticAttachments } from '../../utils/build_optimistic_attachments';
 
 export interface StreamingContextValue {
@@ -48,6 +50,8 @@ export interface StreamingContextValue {
   mutateResumeRound: (vars: ResumeRoundVars) => void;
   mutateAttach: (vars: AttachExecutionVars) => void;
   cancelStream: (conversationId: string) => void;
+  setUnsentInput: (conversationId: string, unsentInput: UnsentInput) => void;
+  clearUnsentInput: (conversationId: string) => void;
   /** Closes this UI's connections locally; the runs keep going on the server. */
   detachAllStreams: () => void;
 }
@@ -73,9 +77,10 @@ export const StreamingProvider = ({
     setActiveStreams((prev) => new Map(prev).set(conversationId, value));
   }, []);
 
-  const clearActiveStream = useCallback((conversationId: string) => {
+  // Only the stream that registered the entry removes it, so one settling late cannot unregister its successor.
+  const clearActiveStream = useCallback((conversationId: string, streamId: string) => {
     setActiveStreams((prev) => {
-      if (!prev.has(conversationId)) return prev;
+      if (prev.get(conversationId)?.streamId !== streamId) return prev;
       const next = new Map(prev);
       next.delete(conversationId);
       return next;
@@ -103,6 +108,24 @@ export const StreamingProvider = ({
         if (draft[conversationId]) {
           delete draft[conversationId].pendingMessage;
           delete draft[conversationId].pendingAttachments;
+        }
+      })
+    );
+  }, []);
+
+  const setUnsentInput = useCallback((conversationId: string, unsentInput: UnsentInput) => {
+    setByConversationId(
+      produce((draft) => {
+        draft[conversationId] = { ...draft[conversationId], unsentInput };
+      })
+    );
+  }, []);
+
+  const clearUnsentInput = useCallback((conversationId: string) => {
+    setByConversationId(
+      produce((draft) => {
+        if (draft[conversationId]) {
+          delete draft[conversationId].unsentInput;
         }
       })
     );
@@ -181,19 +204,23 @@ export const StreamingProvider = ({
   // entry from inside it is too late.
   const mutateSendMessage = useCallback(
     (vars: SendMessageVars) => {
+      const streamId = uuidv4();
       setActiveStream(vars.conversationId, {
         type: 'send',
+        streamId,
       });
-      sendMutate(vars);
+      sendMutate({ ...vars, streamId });
     },
     [setActiveStream, sendMutate]
   );
   const mutateResumeRound = useCallback(
     (vars: ResumeRoundVars) => {
+      const streamId = uuidv4();
       setActiveStream(vars.conversationId, {
         type: 'resume',
+        streamId,
       });
-      resumeMutate(vars);
+      resumeMutate({ ...vars, streamId });
     },
     [setActiveStream, resumeMutate]
   );
@@ -203,10 +230,12 @@ export const StreamingProvider = ({
         return;
       }
       attemptedExecutionIds.current.add(vars.executionId);
+      const streamId = uuidv4();
       setActiveStream(vars.conversationId, {
         type: 'attach',
+        streamId,
       });
-      attachMutate(vars);
+      attachMutate({ ...vars, streamId });
     },
     [setActiveStream, attachMutate]
   );
@@ -220,6 +249,8 @@ export const StreamingProvider = ({
       mutateResumeRound,
       mutateAttach,
       cancelStream,
+      setUnsentInput,
+      clearUnsentInput,
       detachAllStreams,
     }),
     [
@@ -230,6 +261,8 @@ export const StreamingProvider = ({
       mutateResumeRound,
       mutateAttach,
       cancelStream,
+      setUnsentInput,
+      clearUnsentInput,
       detachAllStreams,
     ]
   );

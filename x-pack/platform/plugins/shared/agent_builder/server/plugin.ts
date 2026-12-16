@@ -7,13 +7,17 @@
 
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
+import { AGENT_BUILDER_THREADS_SETTING_ID } from '@kbn/management-settings-ids';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import type { HomeServerPluginSetup } from '@kbn/home-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ConversationUpdatedOptIn } from '@kbn/agent-builder-server';
 import {
   CHAT_ATTACHMENT_IMAGES_FILE_KIND,
+  CHAT_ATTACHMENT_BINARIES_FILE_KIND,
+  SUPPORTED_BINARY_MIME_TYPES,
   SUPPORTED_IMAGE_MIME_TYPES,
+  MAX_BINARY_FILE_KIND_BYTES,
   MAX_IMAGE_BYTES,
 } from '@kbn/agent-builder-common/attachments';
 import { createConversationPublicClient } from './services/conversation/conversation_public_client';
@@ -35,6 +39,7 @@ import {
 import { createStorage as createAgentStorage } from './services/agents/persisted/client/storage';
 import { registerRoutes } from './routes';
 import { agentBuilderSpaceSettingsType } from './saved_objects';
+import { pinnedBaselinesDataStreamDefinition } from './services/eval_baselines/pinned_baselines_data_stream';
 import { registerUISettings } from './ui_settings';
 import { getRunAgentStepDefinition, rerankStepDefinition } from './step_types';
 import type { AgentBuilderHandlerContext } from './request_handler_context';
@@ -46,6 +51,7 @@ import { AnalyticsService } from './telemetry';
 import { registerSampleData } from './register_sample_data';
 import { registerBeforeAgentWorkflowsHook } from './hooks/agent_workflows/register_before_agent_workflows_hook';
 import { registerAfterExecutionWorkflowsHook } from './hooks/agent_workflows/register_after_execution_workflows_hook';
+import { registerSessionEventsHook } from './hooks/session_events/register_session_events_hook';
 import { registerSkillToolsLoaderHook } from './hooks/skills/register_skill_tools_loader_hook';
 import { createRelevantSkillsCycleHook } from './services/execution/run_agent/cycle_hooks/relevant_skills_hook';
 import { registerTaskDefinitions } from './services/execution';
@@ -66,15 +72,12 @@ import { RecommendedEndpointsPoller } from './recommended_endpoints_poller';
 import { registerDeductiveAgent } from './services/execution/run_agent/deductive/register_deductive_agent';
 import { getDeploymentInfo } from './utils/deployment_info';
 
-export class AgentBuilderPlugin
-  implements
-    Plugin<
-      AgentBuilderPluginSetup,
-      AgentBuilderPluginStart,
-      AgentBuilderSetupDependencies,
-      AgentBuilderStartDependencies
-    >
-{
+export class AgentBuilderPlugin implements Plugin<
+  AgentBuilderPluginSetup,
+  AgentBuilderPluginStart,
+  AgentBuilderSetupDependencies,
+  AgentBuilderStartDependencies
+> {
   private logger: Logger;
   private config: AgentBuilderConfig;
   private readonly env: PluginInitializerContext['env'];
@@ -107,6 +110,16 @@ export class AgentBuilderPlugin
       id: CHAT_ATTACHMENT_IMAGES_FILE_KIND,
       allowedMimeTypes: [...SUPPORTED_IMAGE_MIME_TYPES],
       maxSizeBytes: MAX_IMAGE_BYTES,
+      http: {
+        create: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+        download: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+      },
+    });
+
+    setupDeps.files.registerFileKind({
+      id: CHAT_ATTACHMENT_BINARIES_FILE_KIND,
+      allowedMimeTypes: [...SUPPORTED_BINARY_MIME_TYPES],
+      maxSizeBytes: MAX_BINARY_FILE_KIND_BYTES,
       http: {
         create: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
         download: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
@@ -185,6 +198,15 @@ export class AgentBuilderPlugin
 
     coreSetup.savedObjects.registerType(agentBuilderSpaceSettingsType);
 
+    // Pinned regression baselines for eval suites; served through the internal
+    // `/internal/agent_builder/evals/baselines` routes on the evaluations cluster. Only
+    // registered where the evals product runs, so ordinary deployments install no
+    // template for it (the routes are gated the same way). The evals setup contract
+    // reports the configured mode even when the plugin is disabled, so check both.
+    if (setupDeps.evals?.enabled && setupDeps.evals.mode === 'full') {
+      coreSetup.dataStreams.registerDataStream(pinnedBaselinesDataStreamDefinition);
+    }
+
     // Phantom capability: not a registered feature privilege. Used as an admin check
     // (e.g. superuser / wildcard roles get true). Resolved in the switcher via ES hasPrivileges.
     coreSetup.capabilities.registerProvider(() => ({
@@ -234,6 +256,12 @@ export class AgentBuilderPlugin
           throw new Error('Execution service not available — plugin has not started');
         }
         return services.execution;
+      },
+      isThreadsEnabled: async (request) => {
+        const [{ uiSettings, savedObjects }] = await coreSetup.getStartServices();
+        const uiSettingsClient = uiSettings.asScopedToClient(savedObjects.getScopedClient(request));
+
+        return uiSettingsClient.get<boolean>(AGENT_BUILDER_THREADS_SETTING_ID);
       },
     });
 
@@ -286,6 +314,12 @@ export class AgentBuilderPlugin
       workflowsManagement: setupDeps.workflowsManagement,
       logger: this.logger,
       getInternalServices,
+    });
+
+    registerSessionEventsHook(serviceSetups, {
+      logger: this.logger,
+      getInternalServices,
+      getStartServices: coreSetup.getStartServices,
     });
 
     registerSkillToolsLoaderHook(serviceSetups, {
@@ -358,6 +392,9 @@ export class AgentBuilderPlugin
         enableUpdatedTrigger: (optIn) => {
           this.conversationUpdatedOptIns.push(optIn);
         },
+        onConversationDeleted: (listener) => {
+          this.conversationEventBus.onConversationDeleted(listener);
+        },
       },
       callbacks: {
         registerConversationResolver: serviceSetups.callbacks.registerConversationResolver,
@@ -386,8 +423,16 @@ export class AgentBuilderPlugin
       security: securityPlugin,
       isomer,
     } = startDeps;
-    const { elasticsearch, http, security, uiSettings, savedObjects, dataStreams, featureFlags } =
-      coreStart;
+    const {
+      elasticsearch,
+      http,
+      security,
+      userProfile,
+      uiSettings,
+      savedObjects,
+      dataStreams,
+      featureFlags,
+    } = coreStart;
 
     this.cleanupLegacySmlTasks(taskManager).catch((error) => {
       this.logger.warn(`Failed to clean up legacy SML tasks: ${(error as Error).message}`);
@@ -400,6 +445,7 @@ export class AgentBuilderPlugin
     const startServices = this.serviceManager.startServices({
       logger: this.logger.get('services'),
       security,
+      userProfile,
       securityPlugin,
       elasticsearch,
       http,
@@ -422,6 +468,7 @@ export class AgentBuilderPlugin
       }),
       deductiveRegister: this.config.deductive?.register ?? false,
       isomer,
+      contextEngine: startDeps.contextEngine,
       getSmlTypeDefinition: startDeps.agentBuilderSml.getTypeDefinition,
       cloud: this.cloudSetup,
       conversationEventBus: this.conversationEventBus,

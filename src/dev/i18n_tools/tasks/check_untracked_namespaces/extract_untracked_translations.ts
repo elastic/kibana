@@ -35,7 +35,7 @@ const ALWAYS_IGNORED_PATTERNS = [
 ];
 
 export const REGISTRATION_HINT =
-  'Register the module path under a namespace in .i18nrc.json (or x-pack/.i18nrc.json with an xpack. prefix), or add the module path to that file\'s "exclude" list to defer it.';
+  'Register the module path under a namespace in .i18nrc.json (or x-pack/.i18nrc.json with an xpack. prefix), or defer it with a "pathOverrides" entry in that file: { "untrackedCheck": "skip", "reason": "..." }.';
 
 export interface UntrackedExtraction {
   untrackedFilePath: string;

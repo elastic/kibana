@@ -7,7 +7,7 @@
 
 import React from 'react';
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MockedCodeEditor } from '@kbn/code-editor-mock';
 import type { MockedMonacoEditor } from '@kbn/code-editor-mock/monaco_mock';
@@ -25,7 +25,9 @@ jest.mock('@kbn/code-editor', () => {
 jest.mock('../hooks/use_edit_flyout_state');
 jest.mock('../services');
 jest.mock('./esql_data_section', () => ({
-  EsqlDataSection: () => <div data-test-subj="mockEsqlDataSection" />,
+  EsqlDataSection: ({ initialIsOpen }: { initialIsOpen?: boolean }) => (
+    <div data-test-subj="mockEsqlDataSection" data-initial-open={String(Boolean(initialIsOpen))} />
+  ),
 }));
 
 import { useEditFlyoutState } from '../hooks/use_edit_flyout_state';
@@ -51,7 +53,8 @@ const drafts = (...texts: string[]) =>
   }));
 
 const baseFlyoutState = {
-  draftQueries: drafts(),
+  // A panel with no saved query still has one blank draft to type into.
+  draftQueries: drafts(''),
   canAddQuery: false,
   addQuery: jest.fn(),
   removeQuery: jest.fn(),
@@ -91,6 +94,37 @@ beforeEach(() => {
 });
 
 describe('EditCustomContentFlyout', () => {
+  const templateToggle = () =>
+    within(screen.getByTestId('customContentTemplateSection')).getByRole('button', {
+      name: /Template \(HTML\)/,
+    });
+
+  it('starts with both sections open when the panel has no query and no template', () => {
+    render(<EditCustomContentFlyout {...defaultProps} />);
+    expect(templateToggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('mockEsqlDataSection')).toHaveAttribute('data-initial-open', 'true');
+  });
+
+  it('starts with only the template open when the panel has a template and no query', () => {
+    mockUseEditFlyoutState.mockReturnValue({
+      ...baseFlyoutState,
+      draftTemplate: '<p>hi</p>',
+    });
+    render(<EditCustomContentFlyout {...defaultProps} template="<p>hi</p>" />);
+    expect(templateToggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('mockEsqlDataSection')).toHaveAttribute('data-initial-open', 'false');
+  });
+
+  it('starts with the template section collapsed when a query exists', () => {
+    mockUseEditFlyoutState.mockReturnValue({
+      ...baseFlyoutState,
+      draftQueries: drafts('FROM logs'),
+    });
+    render(<EditCustomContentFlyout {...defaultProps} esqlQueries={['FROM logs']} />);
+    expect(templateToggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('mockEsqlDataSection')).toHaveAttribute('data-initial-open', 'true');
+  });
+
   describe('Apply and close', () => {
     it('is disabled when nothing has been edited', () => {
       mockUseEditFlyoutState.mockReturnValue({
@@ -144,9 +178,54 @@ describe('EditCustomContentFlyout', () => {
         isNewPanel: false,
         hasTemplate: true,
         hasEsqlQuery: true,
+        esqlQueryCount: 1,
         templateSizeBytes: '<div></div>'.length,
       });
     });
+
+    it('saves a template of only whitespace as no template', async () => {
+      const onSave = jest.fn();
+      mockUseEditFlyoutState.mockReturnValue({
+        ...baseFlyoutState,
+        draftQueries: drafts('FROM logs'),
+        draftTemplate: '  \n\t ',
+      });
+      render(<EditCustomContentFlyout {...defaultProps} onSave={onSave} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Apply and close' }));
+
+      expect(onSave).toHaveBeenCalledWith(['FROM logs'], undefined);
+      expect(mockTelemetry.trackPanelSaved).toHaveBeenCalledWith(
+        expect.objectContaining({ hasTemplate: false, templateSizeBytes: 0 })
+      );
+    });
+
+    it('is disabled on a panel saved with a template of only whitespace, when nothing was edited', () => {
+      mockUseEditFlyoutState.mockReturnValue({ ...baseFlyoutState, draftTemplate: ' \n ' });
+      render(<EditCustomContentFlyout {...defaultProps} template={' \n '} />);
+      expect(screen.getByRole('button', { name: 'Apply and close' })).toBeDisabled();
+    });
+
+    it('is disabled when the only edit is whitespace in a panel with no template', () => {
+      mockUseEditFlyoutState.mockReturnValue({ ...baseFlyoutState, draftTemplate: '   ' });
+      render(<EditCustomContentFlyout {...defaultProps} />);
+      expect(screen.getByRole('button', { name: 'Apply and close' })).toBeDisabled();
+    });
+  });
+
+  it('reports how many queries a panel is saved with', async () => {
+    mockUseEditFlyoutState.mockReturnValue({
+      ...baseFlyoutState,
+      draftQueries: drafts('FROM logs', 'FROM metrics'),
+      draftTemplate: '<div></div>',
+    });
+    render(<EditCustomContentFlyout {...defaultProps} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Apply and close' }));
+
+    expect(mockTelemetry.trackPanelSaved).toHaveBeenCalledWith(
+      expect.objectContaining({ hasEsqlQuery: true, esqlQueryCount: 2 })
+    );
   });
 
   it('is enabled when a query is added or removed, even if the first is unchanged', () => {
@@ -315,6 +394,20 @@ describe('EditCustomContentFlyout', () => {
 
     it('calls onGenerateWithChat when clicked with an empty template', async () => {
       const onGenerateWithChat = jest.fn();
+      render(<EditCustomContentFlyout {...defaultProps} onGenerateWithChat={onGenerateWithChat} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Generate with chat' }));
+
+      expect(onGenerateWithChat).toHaveBeenCalledWith('', []);
+      expect(mockTelemetry.trackGenerateWithChatClicked).toHaveBeenCalledWith({
+        triggerSource: 'flyout',
+        hasExistingTemplate: false,
+      });
+    });
+
+    it('treats a template of only whitespace as none, so the chat generates a new one', async () => {
+      const onGenerateWithChat = jest.fn();
+      mockUseEditFlyoutState.mockReturnValue({ ...baseFlyoutState, draftTemplate: ' \n ' });
       render(<EditCustomContentFlyout {...defaultProps} onGenerateWithChat={onGenerateWithChat} />);
 
       await userEvent.click(screen.getByRole('button', { name: 'Generate with chat' }));

@@ -1,0 +1,5 @@
+- version: "0.0.1"
+  changes:
+    - description: Test fixture for system monitoring on agent policies with an OTLP data output.
+      type: enhancement
+      link: https://github.com/elastic/kibana/pull/310030

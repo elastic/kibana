@@ -8,8 +8,10 @@
     "common/**/*",
     "public/**/*",
     "server/**/*",
+    "server/**/*.json",
     "scripts/**/*",
-    "test/scout_agent_builder/**/*"
+    "test/scout_agent_builder/**/*",
+    "test/scout_ebt_helpers/**/*"
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
@@ -22,6 +24,7 @@
     "@kbn/core",
     "@kbn/core-http-browser",
     "@kbn/react-query",
+    "@kbn/charts-theme",
     "@kbn/scout",
     "@kbn/logging",
     "@kbn/config-schema",
@@ -86,6 +89,10 @@
     "@kbn/cloud-plugin",
     "@kbn/core-chrome-browser-context-mocks",
     "@kbn/router-utils",
-    "@kbn/test"
+    "@kbn/test",
+    "@kbn/ftr-llm-proxy",
+    "@kbn/dev-cli-errors",
+    "@kbn/context-engine-common",
+    "@kbn/core-http-server-mocks"
   ]
 }

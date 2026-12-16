@@ -34,6 +34,8 @@ import type {
   WorkflowListDto,
   WorkflowStatsDto,
 } from '@kbn/workflows';
+import { computeRetryDelayMs } from '@kbn/workflows';
+import { WORKFLOWS_PAGES_ENABLED_SETTING_ID } from '@kbn/workflows/common/constants';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import type { ManagedWorkflowId } from '@kbn/workflows/managed';
 import type { ManagedFilter } from '@kbn/workflows/server';
@@ -85,15 +87,25 @@ import type {
   WorkflowChangesHistoryResponse,
 } from '../../common/lib/workflow_change_history/types';
 import type { WorkflowLookupItem } from '../../common/lib/workflow_dependents/types';
+import type { WorkflowPageStatus } from '../../common/pages';
 import { getAuthenticatedUser } from '../lib/get_user';
 import { getHistoryForWorkflow } from '../lib/get_workflow_change_history';
+import { getWorkflowPageStatus } from '../lib/get_workflow_page_status';
+import {
+  MANAGED_INSTALL_MAX_RETRIES,
+  MANAGED_INSTALL_RETRY_DELAY,
+  waitUnlessAborted,
+} from '../lib/managed_install_retry';
 import { resolveWorkflowPage } from '../lib/resolve_workflow_page';
 import type { ResolveWorkflowPageResult } from '../lib/resolve_workflow_page';
+import { isTransientEsError } from '../lib/transient_es_errors';
 import {
   type ManagedInstallReadinessResult,
   waitForManagedWorkflowInstallReadiness,
 } from '../lib/wait_for_managed_workflow_install_readiness';
-import type { WorkflowPageRef } from '../pages/page_secret';
+import { WorkflowsElasticsearchUnavailableError } from '../lib/workflows_elasticsearch_unavailable_error';
+import type { WorkflowPageObjectRef } from '../pages/page_secret';
+import type { WorkflowPageDto } from '../pages/types';
 import type { WorkflowPagesClient } from '../pages/workflow_pages_client';
 import type {
   WorkflowPagesService,
@@ -105,12 +117,11 @@ import { WorkflowAccessControlService } from '../services/workflow_access_contro
 import { WorkflowChangeHistoryService } from '../services/workflow_change_history_service';
 import {
   type BulkCreateWorkflowsResult,
+  type CreateWorkflowOptions,
   WorkflowCrudService,
 } from '../services/workflow_crud_service';
 import type {
-  ProcessedWaitForInputFacets,
-  ProcessedWaitForInputFilters,
-  WaitForInputListResult,
+  DescendantExecutionStatusCountsParams,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -138,7 +149,8 @@ export interface SearchExecutionsViewParams {
   startedBefore?: string;
   finishedAfter?: string;
   finishedBefore?: string;
-  collapse?: WorkflowExecutionCollapseField;
+  /** Use `workflowId` for single-page latest-per-workflow lookups. `total` counts executions before collapse. */
+  collapse?: WorkflowExecutionCollapseField | 'workflowId';
   sortField?: string;
   sortOrder?: WorkflowExecutionSortOrder;
   page?: number;
@@ -172,6 +184,8 @@ export interface SearchWorkflowExecutionsParams {
   startedBefore?: string;
   /** Opaque `search_after` sort values from a prior page. */
   searchAfter?: estypes.FieldValue[];
+  /** Leaves out managed executions, for callers without the managed execution read privilege. */
+  excludeManagedExecutions?: boolean;
 }
 
 export class WorkflowsService {
@@ -295,7 +309,7 @@ export class WorkflowsService {
       pagesEnabled: this.pagesService !== undefined,
     });
 
-    const { workflowExecutionsDataClient, stepExecutionsDataClient } =
+    const { workflowExecutionsDataClient, stepExecutionsDataClient, executionsIoDataClient } =
       this.workflowsExecutionEngine.__internalStorage;
     this.workflowExecutionsDataClient = workflowExecutionsDataClient;
 
@@ -304,6 +318,7 @@ export class WorkflowsService {
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
+      executionsIoDataClient,
       workflowEventLoggerService: this.workflowsExecutionEngine.workflowEventLoggerService,
     });
 
@@ -312,6 +327,7 @@ export class WorkflowsService {
       workflowStorage: this.workflowStorage,
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
+      userProfile: coreStart.userProfile,
     });
 
     await this.initializeChangeHistoryService(coreStart);
@@ -320,7 +336,7 @@ export class WorkflowsService {
       core: coreStart,
       encryptedSavedObjects: pluginsStart.encryptedSavedObjects,
       authz: pluginsStart.security?.authz,
-      getSpaceId: (request) => this.plugins.spaces.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       assertWorkflowAccess: async ({ workflowId, spaceId }, operation, request) => {
         const workflow = await this.getWorkflow(workflowId, spaceId);
         if (!workflow) throw new WorkflowNotFoundError(workflowId);
@@ -332,7 +348,7 @@ export class WorkflowsService {
 
     this.crudService = new WorkflowCrudService({
       authz: this.pluginsStart.security?.authz,
-      getSpaceId: (request) => this.plugins.spaces.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       getServiceAccountBindings: () => this.workflowsExecutionEngine.serviceAccountBindings,
       logger: this.logger,
       workflowStorage: this.workflowStorage,
@@ -386,20 +402,51 @@ export class WorkflowsService {
 
   /** Returns the workflow behind a page URL, or why the page must not run. */
   public async resolveWorkflowPage(
-    ref: WorkflowPageRef,
+    page: WorkflowPageObjectRef,
     secret: string
   ): Promise<ResolveWorkflowPageResult> {
     await this.ensureInitialized();
     if (!this.pages) throw new Error('Workflow pages are not set up');
     return resolveWorkflowPage(
       {
-        getWorkflowSource: (id, spaceId) =>
-          this.crudService.getWorkflowDocumentSource(id, spaceId, { includeGlobal: false }),
+        getWorkflowSource: (id, workflowSpaceId) =>
+          this.crudService.getWorkflowDocumentSource(id, workflowSpaceId, { includeGlobal: false }),
         pagesSystemClient: this.pages.getSystemClient(),
         serviceAccountBindings: this.workflowsExecutionEngine.serviceAccountBindings,
       },
-      { ref, secret }
+      { page, secret }
     );
+  }
+
+  /** Lists every reason a page does not serve. The caller must have read the page already. */
+  public async getWorkflowPageStatus(
+    page: WorkflowPageDto,
+    spaceId: string
+  ): Promise<WorkflowPageStatus> {
+    await this.ensureInitialized();
+    if (!this.pages) throw new Error('Workflow pages are not set up');
+    const { canEncrypt } = this.pages;
+    const workflow = await this.crudService.getWorkflowDocumentSource(page.workflowId, spaceId, {
+      includeGlobal: false,
+    });
+    if (!workflow) throw new WorkflowNotFoundError(page.workflowId);
+    return getWorkflowPageStatus(
+      {
+        arePagesEnabled: () => this.arePagesEnabled(),
+        canEncrypt,
+        serviceAccountBindings: this.workflowsExecutionEngine.serviceAccountBindings,
+      },
+      { page, workflow, spaceId }
+    );
+  }
+
+  /** Reads the global page kill switch. Read on every page request, so it needs no restart. */
+  public async arePagesEnabled(): Promise<boolean> {
+    await this.ensureInitialized();
+    const client = this.coreStart.savedObjects.getUnsafeInternalClient();
+    return this.coreStart.uiSettings
+      .globalAsScopedToClient(client)
+      .get<boolean>(WORKFLOWS_PAGES_ENABLED_SETTING_ID);
   }
 
   public async getAccessControl(): Promise<WorkflowAccessControlService> {
@@ -422,7 +469,7 @@ export class WorkflowsService {
 
   public async getDefinitionToStore(
     yaml: string,
-    workflow: { id: string; enabled: boolean },
+    workflow: { id: string; enabled: boolean; managed: boolean },
     spaceId: string,
     request: KibanaRequest
   ): Promise<EsWorkflow['definition'] | null> {
@@ -516,7 +563,7 @@ export class WorkflowsService {
     workflow: CreateWorkflowCommand,
     spaceId: string,
     request: KibanaRequest,
-    options?: { nameFallback?: string }
+    options?: CreateWorkflowOptions
   ): Promise<WorkflowDetailDto> {
     await this.ensureInitialized();
     return this.crudService.createWorkflow(workflow, spaceId, request, options);
@@ -536,10 +583,11 @@ export class WorkflowsService {
     id: string,
     workflow: Partial<EsWorkflow>,
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    options: { isManaged: boolean }
   ): Promise<UpdatedWorkflowResponseDto> {
     await this.ensureInitialized();
-    return this.crudService.updateWorkflow(id, workflow, spaceId, request);
+    return this.crudService.updateWorkflow(id, workflow, spaceId, request, options);
   }
 
   public async restoreWorkflowVersion(
@@ -665,6 +713,14 @@ export class WorkflowsService {
     return this.executionQueryService.getWorkflowExecutionStatuses(executionIds, spaceId);
   }
 
+  public async getDescendantExecutionStatusCounts(
+    params: DescendantExecutionStatusCountsParams,
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    await this.ensureInitialized();
+    return this.executionQueryService.getDescendantExecutionStatusCounts(params, spaceId);
+  }
+
   public async getChildWorkflowExecutions(
     parentExecutionId: string,
     spaceId: string
@@ -705,53 +761,13 @@ export class WorkflowsService {
     return this.executionQueryService.searchExecutionsView(params, spaceId);
   }
 
-  public async listWaitingForInputSteps(
-    spaceId: string,
-    pagination: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } = {}
-  ): Promise<WaitForInputListResult> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listWaitingForInputSteps(spaceId, pagination);
-  }
-
-  public async listProcessedWaitForInputSteps(
-    spaceId: string,
-    options: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } & ProcessedWaitForInputFilters = {}
-  ): Promise<WaitForInputListResult> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listProcessedWaitForInputSteps(spaceId, options);
-  }
-
-  /** Facet buckets for processed wait-for-input rows. */
-  public async listProcessedWaitForInputFacets(
-    spaceId: string,
-    options: {
-      maxBuckets?: number;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } = {}
-  ): Promise<ProcessedWaitForInputFacets> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listProcessedWaitForInputFacets(spaceId, options);
-  }
-
   public async markStepAsResponded(
     stepExecutionId: string,
     executionId: string,
     request: KibanaRequest,
     channel: string | undefined,
-    spaceId: string
+    spaceId: string,
+    options?: { refreshImmediately?: boolean }
   ): Promise<HitlStepClaim | null> {
     await this.ensureInitialized();
     // Resolve responder identity server-side so callers cannot spoof audit metadata.
@@ -760,7 +776,8 @@ export class WorkflowsService {
       stepExecutionId,
       executionId,
       { respondedBy, respondedAt: new Date().toISOString(), channel },
-      spaceId
+      spaceId,
+      options
     );
   }
 
@@ -849,7 +866,7 @@ export class WorkflowsService {
     yaml: string,
     spaceId: string,
     request: KibanaRequest,
-    options: { includeVariableRules: boolean; includeEsqlRules: boolean }
+    options: { includeVariableRules: boolean; includeEsqlRules: boolean; isManaged: boolean }
   ): Promise<ValidateWorkflowResponseDto> {
     await this.ensureInitialized();
     return this.validationService.validateWorkflow(yaml, spaceId, request, options);
@@ -864,10 +881,77 @@ export class WorkflowsService {
     return this.validationService.getWorkflowZodSchema(options, spaceId, request);
   }
 
+  /** A plugin's startup pass: no request, before the plugin calls ready(). */
+  private isStartupOperation(pluginId: string, request?: KibanaRequest): boolean {
+    return !request && !this.managedWorkflowsService.isPluginReady(pluginId);
+  }
+
   /**
-   * Install or update a managed workflow after ES readiness gating.
+   * Runs a managed install, ready() or orphan cleanup once the readiness gate passes. With
+   * `retryTransientErrors`, meant for the startup pass, it runs again with backoff while it fails on
+   * a transient Elasticsearch error, for about 15 s; otherwise it runs once, so a request does not
+   * hang. A transient error that is not retried throws {@link WorkflowsElasticsearchUnavailableError}.
+   * Resolves to `onSkipped()` when the gate skips it, such as when Kibana is stopping.
+   */
+  private async runManagedOperation<T>({
+    operation,
+    retryTransientErrors,
+    run,
+    onSkipped,
+    getTransientError,
+  }: {
+    operation: string;
+    retryTransientErrors: boolean;
+    run: () => Promise<T>;
+    onSkipped: () => T;
+    /** A transient error inside a result that resolved, such as a workflow of a batch that failed. */
+    getTransientError?: (result: T) => Error | undefined;
+  }): Promise<T> {
+    const maxRetries = retryTransientErrors ? MANAGED_INSTALL_MAX_RETRIES : 0;
+    for (let retry = 0; ; retry++) {
+      const readiness = await this.ensureManagedInstallReady(operation);
+      if (!readiness.ready) {
+        return onSkipped();
+      }
+
+      let transientError: Error | undefined;
+      try {
+        const result = await run();
+        transientError = getTransientError?.(result);
+        if (!transientError || retry >= maxRetries) {
+          if (!transientError && retry > 0) {
+            this.logger.info(
+              `Workflows Management: managed ${operation} completed after ${retry + 1} attempts`
+            );
+          }
+          return result;
+        }
+      } catch (error) {
+        if (!(error instanceof Error) || !isTransientEsError(error)) {
+          throw error;
+        }
+        if (retry >= maxRetries) {
+          throw new WorkflowsElasticsearchUnavailableError(error);
+        }
+        transientError = error;
+      }
+
+      const delayMs = computeRetryDelayMs(MANAGED_INSTALL_RETRY_DELAY, retry);
+      this.logger.warn(
+        `Workflows Management: managed ${operation} failed on a transient Elasticsearch error ` +
+          `(attempt ${retry + 1} of ${maxRetries + 1}), retrying in ${delayMs} ms: ${
+            transientError.message
+          }`
+      );
+      await waitUnlessAborted(delayMs, this.stopController.signal);
+    }
+  }
+
+  /**
+   * Install or update a managed workflow after ES readiness gating, retrying transient
+   * Elasticsearch errors at startup (see {@link runManagedOperation}).
    * Best-effort: may no-op when Kibana is stopping or ES is not ready (resolve ≠ persisted).
-   * Gated skips mark the plugin install pass incomplete so ready() will not orphan-delete.
+   * A gated install marks the plugin install pass incomplete so ready() will not orphan-delete.
    */
   public async installManagedWorkflow(
     id: ManagedWorkflowId,
@@ -876,38 +960,46 @@ export class WorkflowsService {
     request?: KibanaRequest
   ): Promise<void> {
     await this.ensureInitialized();
-    const readiness = await this.ensureManagedInstallReady(`install '${id}'`);
-    if (!readiness.ready) {
-      // So ready() cannot treat gated-out installs as orphans and force-delete them.
-      this.managedWorkflowsService.markInstallIncomplete(registeredPluginId);
-      return;
-    }
-    return this.managedWorkflowsService.installManagedWorkflow(
-      id,
-      options,
-      registeredPluginId,
-      request
-    );
+    return this.runManagedOperation({
+      operation: `install '${id}'`,
+      retryTransientErrors: this.isStartupOperation(registeredPluginId, request),
+      run: () =>
+        this.managedWorkflowsService.installManagedWorkflow(
+          id,
+          options,
+          registeredPluginId,
+          request
+        ),
+      onSkipped: () => {
+        this.managedWorkflowsService.markInstallIncomplete(registeredPluginId);
+      },
+    });
   }
 
   /**
-   * Install or update static managed workflows with `_bulk`, after one ES readiness check for the
-   * whole batch. Best-effort like {@link installManagedWorkflow}: a gated batch resolves with no
-   * failures and marks the plugin install pass incomplete.
+   * Install or update static managed workflows with `_bulk`, after an ES readiness check for the
+   * whole batch. At startup, when the batch fails or any of its workflows fails on a transient
+   * Elasticsearch error, the whole batch runs again (see {@link runManagedOperation}); unchanged
+   * workflows cost only its first read. Best-effort like {@link installManagedWorkflow}: a gated
+   * batch resolves with no failures.
    */
   public async bulkInstallManagedWorkflows(
     items: readonly ManagedWorkflowServiceInstallManyItem[],
     registeredPluginId: string
   ): Promise<ManagedWorkflowInstallManyResult> {
     await this.ensureInitialized();
-    const readiness = await this.ensureManagedInstallReady(
-      `install of ${items.length} workflow(s) for plugin '${registeredPluginId}'`
-    );
-    if (!readiness.ready) {
-      this.managedWorkflowsService.markInstallIncomplete(registeredPluginId);
-      return { failed: [] };
-    }
-    return this.managedWorkflowsService.bulkInstallManagedWorkflows(items, registeredPluginId);
+    return this.runManagedOperation({
+      operation: `install of ${items.length} workflow(s) for plugin '${registeredPluginId}'`,
+      retryTransientErrors: this.isStartupOperation(registeredPluginId),
+      run: () =>
+        this.managedWorkflowsService.bulkInstallManagedWorkflows(items, registeredPluginId),
+      onSkipped: () => {
+        this.managedWorkflowsService.markInstallIncomplete(registeredPluginId);
+        return { failed: [] };
+      },
+      getTransientError: ({ failed }) =>
+        failed.find(({ error }) => isTransientEsError(error))?.error,
+    });
   }
 
   public async uninstallManagedWorkflow(
@@ -962,23 +1054,27 @@ export class WorkflowsService {
    * Owner signal that static managed installs for this plugin are finished.
    * Best-effort: may no-op when Kibana is stopping or ES is not ready. When installs
    * were incomplete this boot, destructive orphan cleanup is skipped; dynamic auto
-   * upgrades still run once this call has passed Elasticsearch readiness.
+   * upgrades still run once this call has passed Elasticsearch readiness. Reconciliation runs
+   * again on transient Elasticsearch errors like startup installs (see {@link runManagedOperation}).
    */
   public async pluginReady(pluginId: string): Promise<void> {
     await this.ensureInitialized();
-    const readiness = await this.ensureManagedInstallReady(`ready() for plugin '${pluginId}'`);
-    if (!readiness.ready) {
-      return;
-    }
-    return this.managedWorkflowsService.pluginReady(pluginId);
+    return this.runManagedOperation({
+      operation: `ready() for plugin '${pluginId}'`,
+      retryTransientErrors: this.isStartupOperation(pluginId),
+      run: () => this.managedWorkflowsService.pluginReady(pluginId),
+      onSkipped: () => undefined,
+    });
   }
 
+  /** Startup-only cleanup of orphans of unregistered owners, retried like startup installs. */
   public async cleanupUnregisteredOrphans(registeredOwnerPluginIds: string[]): Promise<void> {
     await this.ensureInitialized();
-    const readiness = await this.ensureManagedInstallReady('global orphan cleanup');
-    if (!readiness.ready) {
-      return;
-    }
-    return this.managedWorkflowsService.cleanupUnregisteredOrphans(registeredOwnerPluginIds);
+    return this.runManagedOperation({
+      operation: 'global orphan cleanup',
+      retryTransientErrors: true,
+      run: () => this.managedWorkflowsService.cleanupUnregisteredOrphans(registeredOwnerPluginIds),
+      onSkipped: () => undefined,
+    });
   }
 }

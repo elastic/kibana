@@ -17,8 +17,10 @@
  *   `<screen> - view appearing` spans, and the `app.launch` and screen spans some apps create
  *   themselves with the bridge's `startSpan()`
  * - `logs-generic.otel-default`: `app.crash`, `app.widget.click` and iOS `device.app.lifecycle`
- *   events, ERROR logs of the bridge's `emitLog()`, and the `exception` span events of failed
- *   HTTP requests
+ *   events, ERROR logs of the bridge's `emitLog()`, the `exception` span events of failed HTTP
+ *   requests, and an `elastic.app.start` per launch (`start.type` cold or warm,
+ *   `elastic.app.start.duration` in ms), the signal proposed for the native SDKs that EDOT React
+ *   Native runs on
  * - every span and log of a session carries its `session.id`, lowercase on Android and uppercase
  *   on iOS, except the `exception` span events, which only link to their span. Neither SDK writes
  *   a React Native marker, a launch span or Android screen spans.
@@ -35,6 +37,11 @@
  * - platform (android | ios | both, default: both): generates sessions of one platform only
  * - withManualSpans (boolean, default: true): set to false to drop the `app.launch` and screen
  *   spans the apps create themselves, which leaves only what the SDKs record on their own
+ * - geo (boolean, default: false): write the country of each installation, as GeoIP enrichment adds
+ *   it at ingest (the SDKs send no location). An installation keeps its country across sessions
+ * - geoFieldNames (ecs | otel, default: ecs): write it as an Elasticsearch ingest pipeline does
+ *   (`attributes.client.geo.*`), or as the `geoip` processor of an OTel Collector does
+ *   (`resource.attributes.geo.*`)
  * - scale (number, default: 1): multiplies the number of sessions per minute of every app
  * - seed (string or number, default: the run's `from` in milliseconds): makes the data
  *   reproducible

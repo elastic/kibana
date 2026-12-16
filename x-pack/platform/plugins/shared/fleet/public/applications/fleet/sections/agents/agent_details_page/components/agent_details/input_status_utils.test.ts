@@ -12,7 +12,7 @@ import type {
 
 import { createPackagePolicyMock } from '../../../../../../../../common/mocks';
 
-import { getInputUnitsByPackage } from './input_status_utils';
+import { getInputUnitsByPackage, InputStatusFormatter } from './input_status_utils';
 
 describe('getInputUnitsByPackage', () => {
   const agentComponents: FleetServerAgentComponent[] = [
@@ -212,4 +212,38 @@ describe('getInputUnitsByPackage', () => {
       message: 'Healthy',
     },
   ] as FleetServerAgentComponentUnit[]);
+});
+
+describe('InputStatusFormatter', () => {
+  it('uses the reported message when present', () => {
+    expect(new InputStatusFormatter('HEALTHY', 'Applied policy').description).toBe(
+      'Applied policy'
+    );
+  });
+
+  it.each([
+    ['STARTING', 'Starting'],
+    ['CONFIGURING', 'Configuring'],
+    ['HEALTHY', 'Healthy'],
+    ['STOPPING', 'Stopping'],
+    ['STOPPED', 'Stopped'],
+  ] as const)(
+    'derives the description from status %s when the message is empty',
+    (status, label) => {
+      expect(new InputStatusFormatter(status, '').description).toBe(label);
+    }
+  );
+
+  it.each(['DEGRADED', 'FAILED'] as const)(
+    'says no error details were reported for status %s when the message is empty',
+    (status) => {
+      expect(new InputStatusFormatter(status, '').description).toBe(
+        'The agent did not report any error details.'
+      );
+    }
+  );
+
+  it('shows "Not available" when no status was reported', () => {
+    expect(new InputStatusFormatter().description).toBe('Not available');
+  });
 });

@@ -15,8 +15,10 @@ import {
   getWorkflowPageSavedObjectId,
   WORKFLOW_PAGE_SAVED_OBJECT_TYPE,
 } from './page_saved_object';
+import { generatePageSecret } from './page_secret';
 import type { WorkflowPageRef } from './page_secret';
 import type { WorkflowPageAuditLog } from './types';
+import type { WorkflowPagesSystemClient } from './workflow_pages_system_client';
 
 type StoredPage = SavedObject<WorkflowPageAttributes> & { namespace?: string };
 
@@ -185,7 +187,7 @@ export const pageDefinition = (pageId?: string) =>
   ({
     triggers: [{ type: 'page', title: 'Report', ...(pageId ? { id: pageId } : {}) }],
     steps: [],
-  } as unknown as WorkflowYaml);
+  }) as unknown as WorkflowYaml;
 
 export const noPageDefinition = {
   triggers: [{ type: 'manual' }],
@@ -199,6 +201,21 @@ export const pageRef: WorkflowPageRef = {
   spaceId: 'default',
   pageId: 'default',
 };
+
+/** Real page secrets, as a page link id carries them. */
+export const PAGE_SECRET = generatePageSecret();
+export const OTHER_PAGE_SECRET = generatePageSecret();
+
+/** Checks a secret against a page, as the public routes do after they decode the link id. */
+export const verifyPage = (
+  client: Pick<WorkflowPagesSystemClient, 'verifyPageSecret'>,
+  ref: WorkflowPageRef,
+  secret: string
+) =>
+  client.verifyPageSecret(
+    { spaceId: ref.spaceId, pageObjectId: getWorkflowPageSavedObjectId(ref) },
+    secret
+  );
 
 export const getStoredPage = (
   store: ReturnType<typeof createFakeStore>,

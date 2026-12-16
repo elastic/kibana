@@ -16,17 +16,23 @@ import {
   useResizeObserver,
 } from '@elastic/eui';
 import { createColumnHelper, metaHelper, tableFeatures, useTable } from '@tanstack/react-table';
-import type { Range, Virtualizer } from '@tanstack/react-virtual';
-import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
+import type { Range } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
 
-import type { DataGridApi } from './data_grid_api';
+import type { DataGridApi, DataGridCellAddress } from './data_grid_api';
 import { useDataGridAnnouncements } from './data_grid_announcements';
 import { DataGridCell } from './data_grid_cell';
+import type { DataGridDetailsBoundary } from './data_grid_cell_details';
 import type { DataGridColumn } from './data_grid_column';
 import { getDataGridColumnValue } from './data_grid_column';
-import { getDataGridNavigationIntent } from './data_grid_navigation';
+import { areDataGridCellAddressesEqual, getDataGridNavigationIntent } from './data_grid_navigation';
+import type { RowVirtualizer } from './data_grid_visible_rows';
+import { endsAboveVisibleRows, getFirstRowInView } from './data_grid_visible_rows';
 import { DEFAULT_DATA_GRID_ROW_HEIGHT, getDataGridStyles } from './data_grid.styles';
+import { useDataGridColumnLayout } from './use_data_grid_column_layout';
 import { useDataGridFocus } from './use_data_grid_focus';
+import type { DataGridScrollAnchor } from './use_data_grid_scroll_anchor';
+import { useDataGridScrollAnchor } from './use_data_grid_scroll_anchor';
 
 interface DataGridColumnMeta {
   readonly ariaLabel?: string;
@@ -45,15 +51,51 @@ export interface DataGridVirtualizationOptions {
   };
 }
 
+/** How the grid's scroll viewport gets its height. */
+export type DataGridViewport =
+  /** Fills the height of its container, which needs a height of its own, up to the screen height. */
+  | { readonly mode: 'fill' }
+  /** Has a fixed height in pixels. */
+  | { readonly mode: 'fixed'; readonly height: number };
+
+const FILL_VIEWPORT: DataGridViewport = { mode: 'fill' };
+
+/** Cell spacing and text size, from EUI tokens. */
+export interface DataGridCellDensity {
+  readonly cellPadding: 's' | 'm' | 'l';
+  readonly fontSize: 's' | 'm';
+}
+
+const DEFAULT_DENSITY: DataGridCellDensity = { cellPadding: 's', fontSize: 's' };
+
+/** Presentation options. Every option is optional and has a default. */
+export interface DataGridAppearance {
+  /** Lines between rows. Defaults to 'horizontal'. */
+  readonly border?: 'horizontal' | 'none';
+  /** Alternate row backgrounds. Defaults to true. */
+  readonly stripes?: boolean;
+  /** Row background on hover. Defaults to 'highlight'. */
+  readonly rowHover?: 'highlight' | 'none';
+  /** Header style. 'hidden' hides it visually but keeps it for assistive technology. Defaults to 'underline'. */
+  readonly header?: 'underline' | 'shade' | 'hidden';
+}
+
+const DEFAULT_APPEARANCE: DataGridAppearance = {};
+
 export interface DataGridProps<TRow extends object> {
   ariaLabel: string;
   columns: ReadonlyArray<DataGridColumn<TRow>>;
   rows: readonly TRow[];
   getRowId: (row: TRow) => string;
-  height: number;
+  viewport?: DataGridViewport;
+  initialScrollAnchor?: DataGridScrollAnchor;
+  onScrollAnchorChange?: (anchor: DataGridScrollAnchor) => void;
   virtualization?: DataGridVirtualizationOptions;
   apiRef?: React.Ref<DataGridApi | null>;
+  density?: DataGridCellDensity;
+  appearance?: DataGridAppearance;
   className?: string;
+  'data-test-subj'?: string;
 }
 
 const assertUniqueIds = (ids: readonly string[], subject: string): void => {
@@ -74,10 +116,15 @@ export const DataGrid = <TRow extends object>({
   columns,
   rows,
   getRowId,
-  height,
+  viewport = FILL_VIEWPORT,
+  initialScrollAnchor,
+  onScrollAnchorChange,
   virtualization,
   apiRef,
+  density = DEFAULT_DENSITY,
+  appearance = DEFAULT_APPEARANCE,
   className,
+  'data-test-subj': dataTestSubj,
 }: DataGridProps<TRow>): React.ReactElement => {
   if (ariaLabel.trim().length === 0) {
     throw new Error('DataGrid requires a non-empty accessible name.');
@@ -91,7 +138,13 @@ export const DataGrid = <TRow extends object>({
   const startTabGuardRef = useRef<HTMLSpanElement>(null);
   const endTabGuardRef = useRef<HTMLSpanElement>(null);
   const [headerRowGroupElement, setHeaderRowGroupElement] = useState<HTMLDivElement | null>(null);
-  const { height: headerHeight } = useResizeObserver(headerRowGroupElement);
+  const { height: headerHeight } = useResizeObserver(headerRowGroupElement, 'height');
+  const {
+    border = 'horizontal',
+    stripes = true,
+    rowHover = 'highlight',
+    header: headerStyle = 'underline',
+  } = appearance;
   const {
     estimatedHeight: estimatedRowHeight = DEFAULT_DATA_GRID_ROW_HEIGHT,
     overscan: rowOverscan = DEFAULT_OVERSCAN,
@@ -144,30 +197,37 @@ export const DataGrid = <TRow extends object>({
     },
     [tableRows]
   );
-  const estimateRowSize = useCallback(() => estimatedRowHeight, [estimatedRowHeight]);
-
-  const rowVirtualizerRef = useRef<Virtualizer<HTMLDivElement, Element> | null>(null);
+  const rowVirtualizerRef = useRef<RowVirtualizer | null>(null);
   const scrollToRow = useCallback((rowIndex: number): boolean => {
     const rowVirtualizer = rowVirtualizerRef.current;
     if (!rowVirtualizer) {
       return false;
     }
     try {
-      const offset = rowVirtualizer.getOffsetForIndex(rowIndex, 'auto')?.[0];
-      if (offset === undefined) {
+      if (rowVirtualizer.getOffsetForIndex(rowIndex, 'auto') === undefined) {
         return false;
       }
-      rowVirtualizer.scrollToOffset(offset);
+      // Scrolling to the index, not to its current offset, keeps the row in view while the rows
+      // before it are measured for the first time and change size.
+      rowVirtualizer.scrollToIndex(rowIndex, { align: 'auto' });
       return true;
     } catch {
       return false;
     }
   }, []);
 
+  const getFirstRowIdInView = useCallback((): string | undefined => {
+    const rowVirtualizer = rowVirtualizerRef.current;
+    const item = rowVirtualizer ? getFirstRowInView(rowVirtualizer) : undefined;
+    return item && rowIds[item.index];
+  }, [rowIds]);
+
   const {
     liveRegion,
     contentEntryHint,
     contentEntryHintId,
+    detailsEntryHint,
+    detailsEntryHintId,
     announceCopySuccess,
     announceCopyFailure,
     announceCommandFailure,
@@ -179,14 +239,17 @@ export const DataGrid = <TRow extends object>({
     columnIds,
     gridRef: scrollContainerRef,
     scrollToRow,
+    getFirstRowIdInView,
     onCommandFailure: announceCommandFailure,
     onRowsBecameEmpty: announceRowsBecameEmpty,
   });
 
   // Keeps the active row rendered while it is scrolled out of the virtual window, so the focused cell,
   // or focused content inside it, never loses DOM focus to virtualization. Rows stay in index order,
-  // which keeps reading and copy order logical.
-  const activeRowIndex = focus.activeCell ? rowIds.indexOf(focus.activeCell.rowId) : -1;
+  // which keeps reading and copy order logical. Before focus first enters the grid, there is nothing
+  // to keep.
+  const activeRowIndex =
+    focus.activeCell && focus.hasEntered ? rowIds.indexOf(focus.activeCell.rowId) : -1;
   const extractRowRange = useCallback(
     (range: Range): number[] => {
       const indexes = defaultRangeExtractor(range);
@@ -197,6 +260,22 @@ export const DataGrid = <TRow extends object>({
     [activeRowIndex]
   );
 
+  const {
+    initialOffset: initialScrollOffset,
+    estimateSize: estimateRowSize,
+    onChange: reportScrollAnchor,
+  } = useDataGridScrollAnchor({
+    rowIds,
+    estimatedRowHeight,
+    initialScrollAnchor,
+    onScrollAnchorChange,
+  });
+
+  const { getResizeHandlers, isColumnResizable, setAvailableWidth } = useDataGridColumnLayout({
+    columns,
+    gridRef: scrollContainerRef,
+  });
+
   const rowVirtualizer = useVirtualizer({
     count: tableRows.length,
     getScrollElement: () => scrollContainerRef.current,
@@ -206,19 +285,64 @@ export const DataGrid = <TRow extends object>({
     rangeExtractor: extractRowRange,
     scrollMargin: headerHeight,
     scrollPaddingStart: headerHeight,
-    initialRect: { width: 0, height },
+    initialOffset: initialScrollOffset,
+    initialRect: { width: 0, height: viewport.mode === 'fixed' ? viewport.height : 0 },
+    observeElementRect: (virtualizer, onRect) =>
+      observeElementRect(virtualizer, (rect) => {
+        setAvailableWidth(rect.width);
+        onRect(rect);
+      }),
+    onChange: reportScrollAnchor,
+    directDomUpdates: true,
   });
+  // Keeps the content still when any row above the visible rows changes size. TanStack's default
+  // rule misses rows under the sticky header, and rows it already measured while the grid scrolls up.
+  rowVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = endsAboveVisibleRows;
   rowVirtualizerRef.current = rowVirtualizer;
   const virtualRows = rowVirtualizer.getVirtualItems();
 
   useImperativeHandle(apiRef, () => focus.api, [focus.api]);
 
+  const [detailsCell, setDetailsCell] = useState<DataGridCellAddress | null>(null);
+  if (detailsCell && !areDataGridCellAddressesEqual(detailsCell, focus.activeCell)) {
+    setDetailsCell(null);
+  }
+
+  // Details stay inside the grid's body, below its sticky header and clear of its scrollbars, and
+  // an expanded actions toolbar stays inside its inline range.
+  const getDetailsBoundary = useCallback((): DataGridDetailsBoundary | undefined => {
+    const gridElement = scrollContainerRef.current;
+    if (!gridElement) {
+      return undefined;
+    }
+    const { top, left } = gridElement.getBoundingClientRect();
+    return {
+      top: top + headerHeight,
+      right: left + gridElement.clientWidth,
+      bottom: top + gridElement.clientHeight,
+      left,
+    };
+  }, [headerHeight]);
+
+  const isHeaderHidden = headerStyle === 'hidden';
+  const headerRowStyles = [
+    styles.headerRow,
+    headerStyle === 'shade' && styles.headerRowShade,
+    (headerStyle === 'underline' || border === 'horizontal') && styles.headerRowUnderline,
+  ];
+  const rowStyles = [
+    styles.row,
+    border === 'horizontal' && styles.rowBorder,
+    stripes && styles.rowStripes,
+    rowHover === 'highlight' && styles.rowHover,
+    stripes && rowHover === 'highlight' && styles.rowStripesHover,
+  ];
+
   const activeRowIsMounted = Boolean(
     focus.activeCell &&
-      virtualRows.some(({ index }) => tableRows[index]?.id === focus.activeCell?.rowId)
+    virtualRows.some(({ index }) => tableRows[index]?.id === focus.activeCell?.rowId)
   );
-  const gridTemplateColumns =
-    columns.length > 0 ? `repeat(${columns.length}, minmax(0, 1fr))` : 'none';
+
   const onGridFocus = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
       if (
@@ -228,7 +352,7 @@ export const DataGrid = <TRow extends object>({
         rowIds.includes(focus.activeCell.rowId) &&
         columnIds.includes(focus.activeCell.columnId)
       ) {
-        void focus.focusCell(focus.activeCell);
+        focus.enterGrid();
       }
     },
     [columnIds, focus, rowIds]
@@ -262,11 +386,7 @@ export const DataGrid = <TRow extends object>({
       if (relatedTarget && scrollContainerRef.current?.contains(relatedTarget)) {
         return;
       }
-      if (focus.activeCell) {
-        void focus.focusCell(focus.activeCell);
-        return;
-      }
-      scrollContainerRef.current?.focus();
+      focus.enterGrid();
     },
     [focus]
   );
@@ -300,20 +420,32 @@ export const DataGrid = <TRow extends object>({
           aria-colcount={columns.length}
           aria-rowcount={headerGroups.length + tableRows.length}
           className={className}
-          css={styles.grid}
-          style={{ blockSize: height, scrollPaddingBlockStart: headerHeight }}
+          data-test-subj={dataTestSubj}
+          css={[
+            styles.grid,
+            viewport.mode === 'fill' && styles.fillViewport,
+            styles.cellPadding[density.cellPadding],
+            styles.fontSize[density.fontSize],
+          ]}
+          style={{
+            blockSize: viewport.mode === 'fixed' ? viewport.height : undefined,
+            scrollPaddingBlockStart: headerHeight,
+          }}
           onFocus={onGridFocus}
           onKeyDownCapture={onGridKeyDownCapture}
           onKeyDown={onGridKeyDown}
         >
-          <div ref={setHeaderRowGroupElement} role="rowgroup" css={styles.headerRowGroup}>
+          <div
+            ref={isHeaderHidden ? undefined : setHeaderRowGroupElement}
+            role="rowgroup"
+            css={isHeaderHidden ? styles.hiddenHeaderRowGroup : styles.headerRowGroup}
+          >
             {headerGroups.map((headerGroup, headerGroupIndex) => (
               <div
                 key={headerGroup.id}
                 role="row"
                 aria-rowindex={headerGroupIndex + 1}
-                css={styles.headerRow}
-                style={{ gridTemplateColumns }}
+                css={headerRowStyles}
               >
                 {headerGroup.headers.map((header, columnIndex) => (
                   <div
@@ -331,17 +463,20 @@ export const DataGrid = <TRow extends object>({
                     {columnIndex === headerGroup.headers.length - 1
                       ? tabularCopyMarkers.hiddenNewline
                       : tabularCopyMarkers.hiddenTab}
+                    {!isHeaderHidden && isColumnResizable(columnIndex) && (
+                      <div
+                        css={styles.resizeHandle}
+                        data-resize-handle={header.column.id}
+                        {...getResizeHandlers(header.column.id)}
+                      />
+                    )}
                   </div>
                 ))}
               </div>
             ))}
           </div>
 
-          <div
-            role="rowgroup"
-            css={styles.virtualCanvas}
-            style={{ blockSize: rowVirtualizer.getTotalSize() }}
-          >
+          <div ref={rowVirtualizer.containerRef} role="rowgroup" css={styles.virtualCanvas}>
             {virtualRows.map((virtualRow) => {
               const row = tableRows[virtualRow.index];
               if (!row) {
@@ -356,11 +491,7 @@ export const DataGrid = <TRow extends object>({
                   aria-rowindex={headerGroups.length + virtualRow.index + 1}
                   data-index={virtualRow.index}
                   data-striped={virtualRow.index % 2 === 1}
-                  css={styles.row}
-                  style={{
-                    gridTemplateColumns,
-                    transform: `translateY(${virtualRow.start - headerHeight}px)`,
-                  }}
+                  css={rowStyles}
                 >
                   {row.getAllCells().map((cell, columnIndex) => {
                     const column = columnsById.get(cell.column.id);
@@ -380,14 +511,19 @@ export const DataGrid = <TRow extends object>({
                         rowIds={rowIds}
                         columnIds={columnIds}
                         activeCell={focus.activeCell}
+                        isDetailsOpen={areDataGridCellAddressesEqual(detailsCell, address)}
                         cellStyles={styles.cell}
                         focusCell={focus.focusCell}
                         registerCell={focus.registerCell}
                         activateFocusedCell={focus.activateFocusedCell}
+                        setDetailsCell={setDetailsCell}
+                        getDetailsBoundary={getDetailsBoundary}
+                        detailsContainerRef={scrollContainerRef}
                         announceCopySuccess={announceCopySuccess}
                         announceCopyFailure={announceCopyFailure}
                         announceCellContentEntered={announceCellContentEntered}
                         contentEntryHintId={contentEntryHintId}
+                        detailsEntryHintId={detailsEntryHintId}
                       />
                     );
                   })}
@@ -400,6 +536,7 @@ export const DataGrid = <TRow extends object>({
       </OverrideCopiedTabularContent>
       {liveRegion}
       {contentEntryHint}
+      {detailsEntryHint}
     </>
   );
 };

@@ -159,6 +159,18 @@ describe('streams unit stats request schema', () => {
     expect(parse({ kind: 'source', id: 's', include })).toBe(false);
   });
 
+  it('accepts the requests series option on a source only, and no other option', () => {
+    const parse = (component: object) =>
+      streamsUnitStatsRequestSchema.safeParse({ components: [component] }).success;
+    const include = { requests_series: true };
+
+    expect(parse({ kind: 'source', id: 's', include })).toBe(true);
+    expect(parse({ kind: 'source', id: 's', include: {} })).toBe(true);
+    expect(parse({ kind: 'source', id: 's', include: { delivery_series: true } })).toBe(false);
+    expect(parse({ kind: 'destination', id: 'es-prod', include })).toBe(false);
+    expect(parse({ kind: 'processor', id: 'p', include })).toBe(false);
+  });
+
   it('treats an empty request and an empty components list as valid', () => {
     expect(streamsUnitStatsRequestSchema.safeParse({}).success).toBe(true);
     expect(streamsUnitStatsRequestSchema.safeParse({ components: [] }).success).toBe(true);
