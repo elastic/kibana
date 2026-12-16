@@ -182,6 +182,71 @@ describe('replayTriage', () => {
     expect(shown).toEqual(['Checkout is down.', 'Checkout is down.']);
   });
 
+  it("keeps each service's strongest role across an event's answers, with the newest confidence", async () => {
+    const answers = [
+      {
+        confidence: 0.9,
+        affected: [
+          ['payments', 'origin'],
+          ['checkout', 'unknown'],
+        ],
+      },
+      {
+        confidence: 0.6,
+        affected: [
+          ['payments', 'affected'],
+          ['checkout', 'affected'],
+        ],
+      },
+    ] as const;
+    let calls = 0;
+    const runner: DetectionTriagerRunner = async (params) => {
+      const [candidate] = params.judgeCase.candidates ?? [];
+      const outcome = await replayStubRunner(params);
+      if (outcome.status !== 'answered') return outcome;
+      const { confidence, affected } = answers[calls];
+      calls += 1;
+      return {
+        ...outcome,
+        answer: {
+          ...outcome.answer,
+          ...(candidate ? { join_event_id: candidate.event.id } : {}),
+          confidence,
+          impact: {
+            affected: affected.map(([name, role]) => ({
+              name,
+              kind: 'service',
+              role,
+              evidence_ids: [],
+            })),
+            gaps: [],
+          },
+        },
+      };
+    };
+    const detected = signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 5 });
+    detected.data.details = { detection_id: 'detection-1' };
+
+    const replay = await run({
+      runner,
+      signals: [detected, signalOf({ title: 'Checkout latency', service: 'checkout' })],
+    });
+
+    expect(replay.events).toHaveLength(1);
+    expect(replay.events[0]).toMatchObject({
+      confidence: 0.6,
+      affected: [
+        { name: 'payments', kind: 'service', role: 'origin' },
+        { name: 'checkout', kind: 'service', role: 'affected' },
+      ],
+      members: [
+        { group_hash: 'hash-Checkout errors', detection_id: 'detection-1' },
+        { group_hash: 'hash-Checkout latency' },
+      ],
+    });
+    expect(replay.events[0].members[1]).not.toHaveProperty('detection_id');
+  });
+
   it('returns nothing for no signals and skips signals that are not breached', async () => {
     expect((await run({ signals: [] })).counts).toMatchObject({ signals: 0, events: 0 });
 
