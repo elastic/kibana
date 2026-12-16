@@ -211,7 +211,8 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
       };
     }
 
-    if (!trace?.queryClient) {
+    const queryClient = trace?.queryClient;
+    if (!queryClient) {
       return {
         scores: [],
         notApplicable: { reason: 'No requester-scoped Elasticsearch client available' },
@@ -219,7 +220,7 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
     }
 
     const checked = await Promise.all(
-      patterns.slice(0, MAX_PATTERNS).map((p) => resolvePattern(trace.queryClient, p))
+      patterns.slice(0, MAX_PATTERNS).map((p) => resolvePattern(queryClient, p))
     );
     const capped: ResolveResult[] = patterns
       .slice(MAX_PATTERNS)

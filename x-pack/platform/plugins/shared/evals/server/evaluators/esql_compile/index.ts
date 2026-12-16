@@ -192,7 +192,8 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
       };
     }
 
-    if (!trace?.queryClient) {
+    const queryClient = trace?.queryClient;
+    if (!queryClient) {
       return {
         scores: [],
         notApplicable: { reason: 'No requester-scoped Elasticsearch client available' },
@@ -214,7 +215,7 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
       parseMs += Date.now() - start;
     }
     const checked = await Promise.all(
-      toVerify.map((q, i) => verifyQuery(trace.queryClient, q, skipSource[i]))
+      toVerify.map((q, i) => verifyQuery(queryClient, q, skipSource[i]))
     );
     const capped: QueryCheckResult[] = queries
       .slice(MAX_QUERIES)
