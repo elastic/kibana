@@ -87,7 +87,7 @@
       "llmTasks",
       "mitreAttack",
       "cps",
-      "searchInferenceEndpoints",
+      "inferenceManagement",
       "esql",
       "alertzero",
       "agenticInvestigations"

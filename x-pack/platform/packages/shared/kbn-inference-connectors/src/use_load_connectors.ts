@@ -21,7 +21,7 @@ const QUERY_KEY = ['kbn-inference-connectors', 'load-connectors'];
 /**
  * Props for {@link useLoadConnectors}.
  *
- * The hook calls an internal HTTP route registered by the `searchInferenceEndpoints` plugin.
+ * The hook calls an internal HTTP route registered by the `inferenceManagement` plugin.
  * Any Kibana plugin that uses this package must load that plugin (it is platform-shared and
  * enabled in standard distributions).
  */
@@ -30,12 +30,12 @@ export interface UseLoadConnectorsProps {
   toasts?: IToasts;
   /**
    * Feature identifier used to scope which inference endpoints are relevant.
-   * Passed to the search_inference_endpoints API to resolve feature-specific endpoints.
+   * Passed to the inference_management API to resolve feature-specific endpoints.
    */
   featureId: string;
   /**
    * @deprecated No longer read by the hook. Default-connector UI settings are now applied
-   * server-side by the search_inference_endpoints connectors route. Kept for call-site
+   * server-side by the inference_management connectors route. Kept for call-site
    * compatibility and will be removed in a follow-up.
    */
   settings?: SettingsStart;

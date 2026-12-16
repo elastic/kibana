@@ -14,7 +14,7 @@ import type { ScoutServerConfig } from '../../../../../types';
  * Scout config for Threat Intel enrichment evals.
  *
  * Extends the tracing config. AlertZero and its runtime deps are on by default
- * in stateful, so `/internal/threat_intel/*` registers. `searchInferenceEndpoints`
+ * in stateful, so `/internal/threat_intel/*` registers. `inferenceManagement`
  * stays on: Agent Builder requires it, AlertZero requires Agent Builder, and
  * the suite pins AlertZero Efficient/Frontier Model Settings to the model under
  * test instead of relying on the genAi default fallback.

@@ -807,7 +807,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       endpoints: Array<{ connectorId: string }> = [],
       feature?: { taskType: string }
     ) => ({
-      searchInferenceEndpoints: {
+      inferenceManagement: {
         features: {
           get: jest.fn().mockReturnValue(feature),
         },
@@ -871,7 +871,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       const serviceManager = {
         internalStart: {
           execution,
-          searchInferenceEndpoints: {
+          inferenceManagement: {
             features: {
               get: jest.fn().mockReturnValue({ taskType: 'chat_completion' }),
             },
@@ -922,7 +922,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       const serviceManager = {
         internalStart: {
           execution,
-          searchInferenceEndpoints: {
+          inferenceManagement: {
             features: {
               get: jest.fn().mockReturnValue({ taskType: 'chat_completion' }),
             },
@@ -964,7 +964,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       const serviceManager = {
         internalStart: {
           execution,
-          searchInferenceEndpoints: {
+          inferenceManagement: {
             features: { get: jest.fn().mockReturnValue(undefined) },
             endpoints: { getForFeature },
           },
@@ -1013,7 +1013,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       );
 
       expect(res.error).toBeUndefined();
-      expect(featureServices.searchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+      expect(featureServices.inferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
         'significant_events_investigation',
         expect.anything(),
         { onlyReturnConfigured: true }
@@ -1177,9 +1177,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
         })
       );
 
-      expect(
-        featureServices.searchInferenceEndpoints.endpoints.getForFeature
-      ).not.toHaveBeenCalled();
+      expect(featureServices.inferenceManagement.endpoints.getForFeature).not.toHaveBeenCalled();
       expect(execution.executeAgent).not.toHaveBeenCalled();
       expect(res.error?.message).toBe(
         'Feature "knowledge_base_embeddings" is not a chat completion feature (task type "text_embedding"). connector-id-by-feature requires a feature with task type "chat_completion".'
@@ -1697,7 +1695,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
     };
 
     const createConfiguredFeatureServices = () => ({
-      searchInferenceEndpoints: {
+      inferenceManagement: {
         features: { get: jest.fn().mockReturnValue({ taskType: 'chat_completion' }) },
         endpoints: {
           getForFeature: jest.fn().mockResolvedValue({

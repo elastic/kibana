@@ -13,7 +13,7 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useFeatureSettingsUrl } from '../watches/components/feature_settings_link';
 import * as i18n from './translations';
 
-/** Stack Management's inference endpoints page, registered by `searchInferenceEndpoints`. */
+/** Stack Management's inference endpoints page, registered by `inferenceManagement`. */
 const INFERENCE_ENDPOINTS_DEEP_LINK_ID: LinkId = 'inference_endpoints';
 
 /**

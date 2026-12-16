@@ -17,7 +17,7 @@ import { ResourceTypes } from '@kbn/product-doc-common';
 
 // Sentinels that mean no default AI connector/model is configured. Either can
 // appear depending on which settings UI last wrote genAiSettings:defaultAIConnector
-// (gen_ai_settings vs search_inference_endpoints "Use AI features" toggle).
+// (gen_ai_settings vs inference_management "Use AI features" toggle).
 const AI_DISABLED_SENTINELS = new Set(['NO_DEFAULT_MODEL', 'NO_DEFAULT_CONNECTOR']);
 
 // Module-level guard: the server's runStartupTasks already handles installation on

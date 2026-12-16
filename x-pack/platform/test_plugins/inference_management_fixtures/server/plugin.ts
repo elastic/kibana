@@ -6,17 +6,17 @@
  */
 
 import type { CoreSetup, Plugin, PluginInitializerContext } from '@kbn/core/server';
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/inference-management/server';
 
 interface SetupDeps {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup;
+  inferenceManagement: InferenceManagementPluginSetup;
 }
 
-export class SearchInferenceEndpointsFixturePlugin implements Plugin {
+export class InferenceManagementFixturePlugin implements Plugin {
   constructor(context: PluginInitializerContext) {}
 
-  setup(core: CoreSetup, { searchInferenceEndpoints }: SetupDeps) {
-    const { register } = searchInferenceEndpoints.features;
+  setup(core: CoreSetup, { inferenceManagement }: SetupDeps) {
+    const { register } = inferenceManagement.features;
 
     register({
       featureId: 'test_inference_parent',

@@ -11,7 +11,7 @@ import {
   ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
 } from '@kbn/alertzero-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import type { HuntModels, HuntModelTier } from '../../../services/watches/hunt/types';
 import {
   HUNT_MODEL_TIERS,
@@ -68,7 +68,7 @@ export interface ResolveHuntModelsOutcome {
  */
 export const resolveHuntModels = async ({
   inference,
-  searchInferenceEndpoints,
+  inferenceManagement,
   telemetryPluginId,
   request,
   uiSettingsClient,
@@ -76,7 +76,7 @@ export const resolveHuntModels = async ({
   tiers = HUNT_MODEL_TIERS,
 }: {
   inference: InferenceServerStart | undefined;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  inferenceManagement?: InferenceManagementPluginStart;
   /** Token-usage `feature_id` for every model this call resolves, rolled up under `alertzero_parent`. */
   telemetryPluginId: string;
   request: KibanaRequest;
@@ -105,7 +105,7 @@ export const resolveHuntModels = async ({
         try {
           const outcome = await resolveScopedModel({
             inference,
-            searchInferenceEndpoints,
+            inferenceManagement,
             featureId: HUNT_MODEL_TIER_FEATURE_IDS[tier],
             request,
             uiSettingsClient,
@@ -135,7 +135,7 @@ export const resolveHuntModels = async ({
   // Empty when the row has no saved model. Callers then stay on the tier they asked for.
   const cyber = await resolveConfiguredScopedModel({
     inference,
-    searchInferenceEndpoints,
+    inferenceManagement,
     featureId: ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
     request,
     logger,

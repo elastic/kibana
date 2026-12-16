@@ -7,7 +7,7 @@
 
 import { defaultInferenceEndpoints } from '@kbn/inference-common';
 import { AIChatExperience } from '@kbn/ai-assistant-common';
-import type { InferenceFeatureConfig } from '@kbn/search-inference-endpoints/server';
+import type { InferenceFeatureConfig } from '@kbn/inference-management/server';
 import {
   SECURITY_INFERENCE_PARENT_FEATURE_ID,
   ELASTIC_AI_ASSISTANT_INFERENCE_FEATURE_ID,

@@ -7,7 +7,7 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import {
   ALERTZERO_BALANCED_INFERENCE_FEATURE_ID,
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -36,15 +36,13 @@ const CATALOG = {
 const NOTHING = { endpoints: [], soEntryFound: false };
 const PICK_GONE = { endpoints: [], soEntryFound: true };
 
-const registry = (
-  byFeature: Record<string, unknown | Error>
-): SearchInferenceEndpointsPluginStart => {
+const registry = (byFeature: Record<string, unknown | Error>): InferenceManagementPluginStart => {
   const getForFeature = jest.fn(async (featureId: string) => {
     const result = byFeature[featureId];
     if (result instanceof Error) throw result;
     return result;
   });
-  return { endpoints: { getForFeature } } as unknown as SearchInferenceEndpointsPluginStart;
+  return { endpoints: { getForFeature } } as unknown as InferenceManagementPluginStart;
 };
 
 const allTiers = (result: unknown | Error): Record<string, unknown | Error> => ({
@@ -75,13 +73,13 @@ const deployment = ({
 });
 
 const states = async (
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined,
+  inferenceManagement: InferenceManagementPluginStart | undefined,
   defaults: { inference: unknown; uiSettingsClient: unknown }
 ) =>
   (
     await evaluateHuntModelTiers({
       ...defaults,
-      searchInferenceEndpoints,
+      inferenceManagement,
       request,
       logger,
     } as never)
@@ -92,17 +90,17 @@ const everyTier = (state: string) => [state, state];
 
 describe('evaluateHuntModelTiers', () => {
   it('reports every tier in tier order, each on its own feature id, from one registry read each', async () => {
-    const searchInferenceEndpoints = registry(allTiers(RECOMMENDED));
+    const inferenceManagement = registry(allTiers(RECOMMENDED));
 
     const tiers = await evaluateHuntModelTiers({
       ...deployment(),
-      searchInferenceEndpoints,
+      inferenceManagement,
       request,
       logger,
     } as never);
 
     expect(tiers.map(({ tier }) => tier)).toEqual(['efficient', 'frontier']);
-    const calls = (searchInferenceEndpoints.endpoints.getForFeature as jest.Mock).mock.calls;
+    const calls = (inferenceManagement.endpoints.getForFeature as jest.Mock).mock.calls;
     expect(calls.map(([featureId]) => featureId).sort()).toEqual(
       [ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID, ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID].sort()
     );
@@ -219,28 +217,25 @@ describe('evaluateHuntModelTiers', () => {
   });
 
   it('treats a failed registry read as an empty list, as Hunt does', async () => {
-    const searchInferenceEndpoints = registry(allTiers(new Error('saved object read failed')));
+    const inferenceManagement = registry(allTiers(new Error('saved object read failed')));
 
-    expect(
-      await states(searchInferenceEndpoints, deployment({ genAiDefault: 'my-default' }))
-    ).toEqual(everyTier('default_fallback'));
-    expect(await states(searchInferenceEndpoints, deployment())).toEqual(everyTier('unavailable'));
+    expect(await states(inferenceManagement, deployment({ genAiDefault: 'my-default' }))).toEqual(
+      everyTier('default_fallback')
+    );
+    expect(await states(inferenceManagement, deployment())).toEqual(everyTier('unavailable'));
     // Worded for a settings-page request, not as though a hunt had fallen through.
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('[hunt:readiness]'));
     expect(logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('falling through'));
   });
 
   it('reads each tier independently', async () => {
-    const searchInferenceEndpoints = registry({
+    const inferenceManagement = registry({
       [ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID]: RECOMMENDED,
       [ALERTZERO_BALANCED_INFERENCE_FEATURE_ID]: NOTHING,
       [ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID]: PICKED,
     });
 
-    expect(await states(searchInferenceEndpoints, deployment())).toEqual([
-      'recommended',
-      'configured',
-    ]);
+    expect(await states(inferenceManagement, deployment())).toEqual(['recommended', 'configured']);
   });
 
   it('falls back to the deployment defaults without the model-tier registry, as Hunt does', async () => {

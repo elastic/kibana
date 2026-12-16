@@ -10,7 +10,7 @@
   "kbn_references": [
     "@kbn/core",
     "@kbn/core-plugins-server",
-    "@kbn/search-inference-endpoints"
+    "@kbn/inference-management"
   ],
   "exclude": [
     "target/**/*"

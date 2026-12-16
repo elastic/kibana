@@ -47,7 +47,7 @@ import { apiVersion, errorMessage, httpStatus, spacePath } from './kibana_api';
  * `DEFAULT_INDEX_KEY` in `security_solution/common/constants.ts`). */
 const DEFAULT_INDEX_SETTING_ID = 'securitySolution:defaultIndex';
 
-/** `search_inference_endpoints` plugin's internal API version — not exported from a package
+/** `inference_management` plugin's internal API version — not exported from a package
  * (the plugin's route constants live in `server/`, not `common/`), so inlined. Not the same
  * plugin as `@kbn/alertzero-common`'s `API_VERSIONS`, so not borrowed from there even though
  * both happen to be `'1'` today. */

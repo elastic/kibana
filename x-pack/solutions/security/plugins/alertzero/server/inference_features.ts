@@ -7,7 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/inference-management/server';
 import {
   ALERTZERO_BALANCED_INFERENCE_FEATURE_ID,
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -21,7 +21,7 @@ import {
 
 /**
  * Registers the AlertZero parent and one child per tier so operators pick each model in Stack
- * Management > Model Settings. No-op when the optional `searchInferenceEndpoints` plugin is
+ * Management > Model Settings. No-op when the optional `inferenceManagement` plugin is
  * unavailable.
  *
  * Call this after the `config.enabled` guard: registration is boot-time and the registry is not
@@ -30,17 +30,17 @@ import {
  * plugin config.
  */
 export const registerAlertZeroInferenceFeatures = (
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup | undefined,
+  inferenceManagement: InferenceManagementPluginSetup | undefined,
   logger: Logger
 ): void => {
-  if (!searchInferenceEndpoints) {
+  if (!inferenceManagement) {
     logger.debug(
-      'searchInferenceEndpoints plugin not available, skipping AlertZero inference feature registration'
+      'inferenceManagement plugin not available, skipping AlertZero inference feature registration'
     );
     return;
   }
 
-  const { register } = searchInferenceEndpoints.features;
+  const { register } = inferenceManagement.features;
 
   // The parent is the section header in the UI and the last rung of the resolution chain, so it
   // recommends nothing of its own: a list here would become the silent default for any tier whose

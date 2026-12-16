@@ -47,8 +47,8 @@ export class ContextEngineAgentBuilderPlugin implements Plugin<
       logger: this.logger,
     });
 
-    if (setupDeps.searchInferenceEndpoints) {
-      registerContextEngineInferenceFeatures(setupDeps.searchInferenceEndpoints);
+    if (setupDeps.inferenceManagement) {
+      registerContextEngineInferenceFeatures(setupDeps.inferenceManagement);
     }
 
     return {};

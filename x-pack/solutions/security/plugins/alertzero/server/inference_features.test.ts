@@ -6,7 +6,7 @@
  */
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/inference-management/server';
 import {
   ALERTZERO_BALANCED_INFERENCE_FEATURE_ID,
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -28,7 +28,7 @@ const GPT_5_6_SOL = '.openai-gpt-5.6-sol-chat_completion';
 const createSetupMock = (result: { ok: boolean; error?: string } = { ok: true }) => {
   const register = jest.fn().mockReturnValue(result);
   return {
-    setup: { features: { register } } as unknown as SearchInferenceEndpointsPluginSetup,
+    setup: { features: { register } } as unknown as InferenceManagementPluginSetup,
     register,
   };
 };
@@ -252,7 +252,7 @@ describe('registerAlertZeroInferenceFeatures', () => {
     registerAlertZeroInferenceFeatures(undefined, logger);
 
     expect(logger.debug).toHaveBeenCalledWith(
-      'searchInferenceEndpoints plugin not available, skipping AlertZero inference feature registration'
+      'inferenceManagement plugin not available, skipping AlertZero inference feature registration'
     );
   });
 
@@ -271,7 +271,7 @@ describe('registerAlertZeroInferenceFeatures', () => {
       .mockReturnValue({ ok: true });
 
     registerAlertZeroInferenceFeatures(
-      { features: { register } } as unknown as SearchInferenceEndpointsPluginSetup,
+      { features: { register } } as unknown as InferenceManagementPluginSetup,
       logger
     );
 

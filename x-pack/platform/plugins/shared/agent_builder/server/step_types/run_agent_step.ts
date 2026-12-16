@@ -34,7 +34,7 @@ import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import {
   normalizeConnectorFeatureIds,
   resolveFeatureIdFromFeatures,
-} from '@kbn/search-inference-endpoints/server';
+} from '@kbn/inference-management/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import pRetry from 'p-retry';
 import { firstValueFrom, tap, toArray } from 'rxjs';
@@ -369,14 +369,14 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
         let effectiveFeatureId: string | undefined;
         const featureIds = normalizeConnectorFeatureIds(connectorIdByFeatureRaw);
         if (featureIds.length > 0) {
-          const { searchInferenceEndpoints } = serviceManager.internalStart ?? {};
-          if (!searchInferenceEndpoints) {
-            throw new Error('searchInferenceEndpoints service is not available');
+          const { inferenceManagement } = serviceManager.internalStart ?? {};
+          if (!inferenceManagement) {
+            throw new Error('inferenceManagement service is not available');
           }
           effectiveFeatureId = await resolveFeatureIdFromFeatures({
             featureIds,
             request,
-            searchInferenceEndpoints,
+            inferenceManagement,
             hasExplicitConnector: effectiveConnectorId !== undefined,
             conflictMessage: CONNECTOR_ID_BY_FEATURE_CONFLICT_MESSAGE_WORKFLOW,
           });

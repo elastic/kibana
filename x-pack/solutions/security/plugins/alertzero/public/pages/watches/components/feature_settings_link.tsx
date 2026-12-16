@@ -12,7 +12,7 @@ import type { LinkId } from '@kbn/deeplinks-management';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import * as settingsI18n from '../settings_translations';
 
-/** Stack Management's "Feature Settings" page, registered by `searchInferenceEndpoints`. */
+/** Stack Management's "Feature Settings" page, registered by `inferenceManagement`. */
 const FEATURE_SETTINGS_DEEP_LINK_ID: LinkId = 'model_settings';
 
 /** URL of Stack Management > Feature Settings. */

@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import type { SearchInferenceEndpointsPluginStart } from '../types';
+import type { InferenceManagementPluginStart } from '../types';
 
 /**
  * Drops blank entries from a `connector-id-by-feature` value. A string and a list
@@ -46,18 +46,18 @@ export const normalizeConnectorFeatureIds = (value: unknown): string[] => {
 export const resolveFeatureIdFromFeatures = async ({
   featureIds,
   request,
-  searchInferenceEndpoints,
+  inferenceManagement,
   hasExplicitConnector,
   conflictMessage,
 }: {
   featureIds: readonly string[];
   request: KibanaRequest;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  inferenceManagement: InferenceManagementPluginStart;
   hasExplicitConnector: boolean;
   conflictMessage: string;
 }): Promise<string | undefined> => {
   for (const featureId of featureIds) {
-    const feature = searchInferenceEndpoints.features.get(featureId);
+    const feature = inferenceManagement.features.get(featureId);
     // Unregistered ids are optional. `features.get` is undefined when the
     // owning plugin is disabled, and treating that as a configured feature
     // conflicts with a standalone `connector-id`.
@@ -71,11 +71,9 @@ export const resolveFeatureIdFromFeatures = async ({
       );
     }
 
-    const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(
-      featureId,
-      request,
-      { onlyReturnConfigured: true }
-    );
+    const { endpoints } = await inferenceManagement.endpoints.getForFeature(featureId, request, {
+      onlyReturnConfigured: true,
+    });
     if (endpoints.length === 0) {
       continue;
     }

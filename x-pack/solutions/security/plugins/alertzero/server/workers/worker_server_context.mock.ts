@@ -26,7 +26,7 @@ export const createWorkerServerContextMock = (
   getConversations: jest.fn(notStarted),
   getProposalsPlugin: jest.fn(notStarted),
   getInference: jest.fn(() => undefined),
-  getSearchInferenceEndpoints: jest.fn(() => undefined),
+  getInferenceManagement: jest.fn(() => undefined),
   getMitreDataClient: jest.fn(() => undefined),
   getFleetAgentService: jest.fn(() => undefined),
   getTaskManager: jest.fn(notStarted),

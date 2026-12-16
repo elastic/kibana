@@ -9,7 +9,7 @@ import type { InferenceConnector } from './connectors/connectors';
 import type { ChatCompleteOptions } from './chat_complete/api';
 
 /**
- * Internal HTTP path for the inference connectors list API (search_inference_endpoints plugin).
+ * Internal HTTP path for the inference connectors list API (inference_management plugin).
  * Kept here so browser clients and the route definition share one source of truth.
  */
 export const INFERENCE_CONNECTORS_INTERNAL_API_PATH =

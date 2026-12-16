@@ -138,7 +138,7 @@ export class AgentBuilderPlugin implements Plugin<
       this.logger.warn('Usage collection plugin not available, telemetry disabled');
     }
 
-    registerInferenceFeatures({ searchInferenceEndpoints: setupDeps.searchInferenceEndpoints });
+    registerInferenceFeatures({ inferenceManagement: setupDeps.inferenceManagement });
 
     // Register server-side EBT events for Agent Builder
     this.analyticsService = new AnalyticsService(
@@ -411,7 +411,7 @@ export class AgentBuilderPlugin implements Plugin<
       spaces,
       actions,
       taskManager,
-      searchInferenceEndpoints,
+      inferenceManagement,
       licensing,
       security: securityPlugin,
       isomer,
@@ -452,7 +452,7 @@ export class AgentBuilderPlugin implements Plugin<
       taskManager,
       trackingService: this.trackingService,
       analyticsService: this.analyticsService,
-      searchInferenceEndpoints,
+      inferenceManagement,
       licensing,
       deploymentInfo: getDeploymentInfo({
         cloud: this.cloudSetup,
@@ -494,7 +494,7 @@ export class AgentBuilderPlugin implements Plugin<
     const modelProviderFactory = createModelProviderFactory({
       inference,
       trackingService: this.trackingService,
-      searchInferenceEndpoints,
+      inferenceManagement,
       logger: this.logger.get('model-provider'),
       spaces,
       security,
@@ -504,7 +504,7 @@ export class AgentBuilderPlugin implements Plugin<
     this.recommendedEndpointsPoller = new RecommendedEndpointsPoller({
       logger: this.logger.get('recommended-endpoints-poller'),
       esClient: elasticsearch.client.asInternalUser,
-      features: searchInferenceEndpoints.features,
+      features: inferenceManagement.features,
     });
     // Intentionally not started: the EIS-derived list is too broad with the current family
     // heuristic, so the static recommended endpoints are used instead.

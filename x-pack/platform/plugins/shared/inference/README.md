@@ -177,13 +177,13 @@ const chatResponse = await inferenceClient.chatComplete({
 });
 ```
 
-The top endpoint is the first one returned by `searchInferenceEndpoints.endpoints.getForFeature`, which applies the default AI connector settings, the admin's model settings for the feature, and the feature's `recommendedEndpoints`. When that endpoint has no configured parameters, it is called without `reasoning`.
+The top endpoint is the first one returned by `inferenceManagement.endpoints.getForFeature`, which applies the default AI connector settings, the admin's model settings for the feature, and the feature's `recommendedEndpoints`. When that endpoint has no configured parameters, it is called without `reasoning`.
 
-- The feature must be registered with `searchInferenceEndpoints` with the `chat_completion` task type.
+- The feature must be registered with `inferenceManagement` with the `chat_completion` task type.
 - `connectorId` and `reasoning` cannot be passed together with `featureId`.
 - `stream: true` and tools work the same way as with `connectorId`.
 - `featureId` is not supported by `getClientWithoutRequest`.
-- The call fails with a request error (400) when the feature is not registered, is not a chat completion feature, or has no endpoint, and with an internal error when the `searchInferenceEndpoints` plugin is disabled.
+- The call fails with a request error (400) when the feature is not registered, is not a chat completion feature, or has no endpoint, and with an internal error when the `inferenceManagement` plugin is disabled.
 
 A server client can also be bound to a feature with `bindTo: { featureId }`. Every `chatComplete`, `output` and `prompt` call on that client then uses the feature's top endpoint, resolved on each call, and the feature's `reasoning` applies even when the call passes its own.
 

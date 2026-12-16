@@ -61,6 +61,7 @@ plugins:
     - image_embeddable
     - index_lifecycle_management
     - index_management
+    - inference_management
     - infra
     - ingest_pipelines
     - interactive_setup
@@ -98,7 +99,6 @@ plugins:
     - search_boost
     - search_getting_started
     - search_homepage
-    - search_inference_endpoints
     - search_query_rules
     - search_synonyms
     - searchprofiler

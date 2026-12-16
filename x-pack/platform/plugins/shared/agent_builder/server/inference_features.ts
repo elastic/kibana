@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/inference-management/server';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import { COMPLETION_TASK_TYPE, DECISION_TASK_TYPE } from '@kbn/inference-common';
 import {
@@ -18,12 +18,12 @@ import {
 } from '@kbn/agent-builder-common/constants';
 
 export const registerInferenceFeatures = ({
-  searchInferenceEndpoints,
+  inferenceManagement,
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup;
+  inferenceManagement: InferenceManagementPluginSetup;
 }) => {
   // parent feature (just the category in the UI)
-  searchInferenceEndpoints.features.register({
+  inferenceManagement.features.register({
     featureId: AGENT_BUILDER_PARENT_INFERENCE_FEATURE_ID,
     featureName: 'Agent Builder',
     featureDescription: 'AI models used for Agent Builder',
@@ -32,7 +32,7 @@ export const registerInferenceFeatures = ({
   });
 
   // main list of model selection for AB
-  searchInferenceEndpoints.features.register({
+  inferenceManagement.features.register({
     parentFeatureId: AGENT_BUILDER_PARENT_INFERENCE_FEATURE_ID,
     featureId: AGENT_BUILDER_INFERENCE_FEATURE_ID,
     featureName: 'Main models',
@@ -42,7 +42,7 @@ export const registerInferenceFeatures = ({
   });
 
   // fast model selection
-  searchInferenceEndpoints.features.register({
+  inferenceManagement.features.register({
     parentFeatureId: AGENT_BUILDER_PARENT_INFERENCE_FEATURE_ID,
     featureId: AGENT_BUILDER_FAST_INFERENCE_FEATURE_ID,
     featureName: 'Fast models',
@@ -52,7 +52,7 @@ export const registerInferenceFeatures = ({
   });
 
   // decision model selection, only listed when experimental features are on
-  searchInferenceEndpoints.features.register({
+  inferenceManagement.features.register({
     parentFeatureId: AGENT_BUILDER_PARENT_INFERENCE_FEATURE_ID,
     featureId: AGENT_BUILDER_DECISION_INFERENCE_FEATURE_ID,
     featureName: 'Decision models',

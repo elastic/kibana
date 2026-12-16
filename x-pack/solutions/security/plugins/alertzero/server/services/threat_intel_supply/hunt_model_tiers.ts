@@ -7,7 +7,7 @@
 
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import type { HuntModelTierState, HuntModelTierStatus } from '@kbn/alertzero-common';
 import {
   HUNT_MODEL_TIERS,
@@ -18,7 +18,7 @@ import type { HuntModelTier } from '../watches/hunt/types';
 
 interface TierDeps {
   inference: InferenceServerStart | undefined;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined;
+  inferenceManagement: InferenceManagementPluginStart | undefined;
   uiSettingsClient: IUiSettingsClient;
   request: KibanaRequest;
   logger: Logger;

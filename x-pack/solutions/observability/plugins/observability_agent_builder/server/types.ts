@@ -27,9 +27,9 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { InferenceServerSetup, InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
-} from '@kbn/search-inference-endpoints/server';
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
+} from '@kbn/inference-management/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ObservabilityAgentBuilderDataRegistry } from './data_registry/data_registry';
 
@@ -47,7 +47,7 @@ export interface ObservabilityAgentBuilderPluginSetupDependencies {
   security: SecurityPluginSetup;
   ml?: MlPluginSetup;
   inference: InferenceServerSetup;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup;
+  inferenceManagement: InferenceManagementPluginSetup;
   cloud?: CloudSetup;
 }
 
@@ -63,7 +63,7 @@ export interface ObservabilityAgentBuilderPluginStartDependencies {
   inference: InferenceServerStart;
   ml?: MlPluginStart;
   spaces?: SpacesPluginStart;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  inferenceManagement: InferenceManagementPluginStart;
 }
 
 export type ObservabilityAgentBuilderCoreSetup = CoreSetup<

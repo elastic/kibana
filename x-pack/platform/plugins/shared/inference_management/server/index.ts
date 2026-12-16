@@ -14,13 +14,13 @@ export {
 } from './lib/resolve_feature_id_from_features';
 
 export async function plugin(initializerContext: PluginInitializerContext) {
-  const { SearchInferenceEndpointsPlugin } = await import('./plugin');
-  return new SearchInferenceEndpointsPlugin(initializerContext);
+  const { InferenceManagementPlugin } = await import('./plugin');
+  return new InferenceManagementPlugin(initializerContext);
 }
 
 export type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
   InferenceFeatureConfig,
   RecommendedEndpoint,
   RecommendedEndpointInput,

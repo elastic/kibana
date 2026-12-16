@@ -37,7 +37,7 @@
     ],
     "optionalPlugins": [
       "cloud",
-      "searchInferenceEndpoints"
+      "inferenceManagement"
     ],
     "requiredBundles": [
       "kibanaReact",

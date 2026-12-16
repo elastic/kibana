@@ -1,11 +1,11 @@
 {
   "type": "plugin",
-  "id": "@kbn/search-inference-endpoints",
+  "id": "@kbn/inference-management",
   "owner": "@elastic/search-ml-ux",
   "group": "platform",
   "visibility": "shared",
   "plugin": {
-    "id": "searchInferenceEndpoints",
+    "id": "inferenceManagement",
     "server": true,
     "browser": true,
     "configPath": [

@@ -6,7 +6,7 @@
  */
 
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
@@ -79,7 +79,7 @@ export interface HuntServices {
    * AlertZero tier. Optional plugin, so hunt routes fall back to the connector
    * chain in `scoped_model.ts` when it is absent.
    */
-  getSearchInferenceEndpoints: () => SearchInferenceEndpointsPluginStart | undefined;
+  getInferenceManagement: () => InferenceManagementPluginStart | undefined;
   /**
    * MITRE data client instance, for the Tier 2 technique catalog (pinned to ATT&CK Enterprise).
    * Undefined when the optional mitreAttack plugin is disabled or its managed source is off,

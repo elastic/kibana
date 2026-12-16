@@ -7,7 +7,7 @@
 
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
 import { ALERTZERO_INFERENCE_PARENT_FEATURE_ID } from '@kbn/alertzero-common';
@@ -73,25 +73,22 @@ const resolveConnectorId = async ({
  * Returns an empty list (rather than throwing) so the caller can decide.
  */
 const resolveFeatureEndpointIds = async ({
-  searchInferenceEndpoints,
+  inferenceManagement,
   featureId,
   request,
   logger,
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined;
+  inferenceManagement: InferenceManagementPluginStart | undefined;
   featureId: string;
   request: KibanaRequest;
   logger: Logger;
 }): Promise<string[]> => {
-  if (!searchInferenceEndpoints) return [];
+  if (!inferenceManagement) return [];
 
   try {
     // An unregistered tier can still resolve the global connector catalog.
-    if (!searchInferenceEndpoints.features.get(featureId)) return [];
-    const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(
-      featureId,
-      request
-    );
+    if (!inferenceManagement.features.get(featureId)) return [];
+    const { endpoints } = await inferenceManagement.endpoints.getForFeature(featureId, request);
     return endpoints.map((endpoint) => endpoint.connectorId).filter(Boolean);
   } catch (err) {
     logger.warn(
@@ -176,7 +173,7 @@ export type ResolveScopedModelOutcome =
  *      `recommendedEndpoints`. Falls through with a `[ti:inference]` warn when the
  *      resolved endpoint is absent on this deployment.
  *   2. `genAi:defaultAIConnector` / `inference.getDefaultConnector`, but ONLY when
- *      the optional `searchInferenceEndpoints` plugin is absent, which is the case
+ *      the optional `inferenceManagement` plugin is absent, which is the case
  *      this hop exists for. Both threat-intel features register with
  *      `ignoreGlobalDefault: true` so the enrich and Diamond stages stay on
  *      different tiers; taking the cluster-wide default here whenever the registry
@@ -189,7 +186,7 @@ export type ResolveScopedModelOutcome =
  */
 export const resolveScopedModel = async ({
   inference,
-  searchInferenceEndpoints,
+  inferenceManagement,
   request,
   uiSettingsClient,
   featureId,
@@ -197,7 +194,7 @@ export const resolveScopedModel = async ({
   logger,
 }: {
   inference: InferenceServerStart | undefined;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined;
+  inferenceManagement: InferenceManagementPluginStart | undefined;
   request: KibanaRequest;
   uiSettingsClient: IUiSettingsClient;
   featureId: string;
@@ -219,7 +216,7 @@ export const resolveScopedModel = async ({
   //    each tried in turn so a registered-but-unusable endpoint does not skip the
   //    alternative the feature registered for exactly this case.
   const featureEndpointIds = await resolveFeatureEndpointIds({
-    searchInferenceEndpoints,
+    inferenceManagement,
     featureId,
     request,
     logger,
@@ -240,7 +237,7 @@ export const resolveScopedModel = async ({
   //    for deployments that do not have the registry at all. When the registry is
   //    installed it is the single source of truth for this feature's model, and
   //    falling back past it would defeat `ignoreGlobalDefault`.
-  if (!searchInferenceEndpoints) {
+  if (!inferenceManagement) {
     const fallbackId = await resolveConnectorId({ inference, request, uiSettingsClient, logger });
     if (fallbackId) {
       const model = await tryBuildScoped(

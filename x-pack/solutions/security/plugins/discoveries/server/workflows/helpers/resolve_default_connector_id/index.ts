@@ -8,7 +8,7 @@
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 
 // Sentinel stored in `genAiSettings:defaultAIConnector` when no default is configured.
 const NO_DEFAULT_CONNECTOR = 'NO_DEFAULT_CONNECTOR';
@@ -28,20 +28,20 @@ const resolveFeatureConnectorId = async ({
   featureId,
   logger,
   request,
-  searchInferenceEndpoints,
+  inferenceManagement,
 }: {
   featureId: string;
   logger: Logger;
   request: KibanaRequest;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  inferenceManagement?: InferenceManagementPluginStart;
 }): Promise<string | null> => {
-  if (searchInferenceEndpoints == null) {
-    logger.debug(() => `searchInferenceEndpoints unavailable, ignoring feature_id ${featureId}`);
+  if (inferenceManagement == null) {
+    logger.debug(() => `inferenceManagement unavailable, ignoring feature_id ${featureId}`);
 
     return null;
   }
 
-  const feature = searchInferenceEndpoints.features.get(featureId);
+  const feature = inferenceManagement.features.get(featureId);
 
   if (feature == null) {
     logger.debug(() => `Feature ${featureId} is not registered, ignoring feature_id`);
@@ -65,7 +65,7 @@ const resolveFeatureConnectorId = async ({
   // recommendations and moves the platform default to the front when none of them are
   // provisioned, so `endpoints[0]` would be an unrelated connector and the list would
   // never come back empty, making the fallback below unreachable.
-  const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(featureId, request, {
+  const { endpoints } = await inferenceManagement.endpoints.getForFeature(featureId, request, {
     onlyReturnConfigured: true,
   });
 
@@ -100,14 +100,14 @@ export const resolveDefaultConnectorId = async ({
   inference,
   logger,
   request,
-  searchInferenceEndpoints,
+  inferenceManagement,
   uiSettingsClient,
 }: {
   featureId?: string | readonly string[];
   inference?: InferenceServerStart;
   logger: Logger;
   request: KibanaRequest;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  inferenceManagement?: InferenceManagementPluginStart;
   uiSettingsClient: IUiSettingsClient;
 }): Promise<string> => {
   const featureIds = Array.isArray(featureId) ? featureId : featureId ? [featureId] : [];
@@ -117,7 +117,7 @@ export const resolveDefaultConnectorId = async ({
       featureId: id,
       logger,
       request,
-      searchInferenceEndpoints,
+      inferenceManagement,
     });
 
     if (featureConnectorId != null) {

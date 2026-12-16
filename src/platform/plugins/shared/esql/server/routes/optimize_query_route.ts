@@ -122,7 +122,7 @@ export const registerOptimizeQueryRoute = (
       const signal = getRequestAbortedSignal(request.events.aborted$);
       try {
         const { queryString, profileContext } = request.body;
-        const [, { inference, searchInferenceEndpoints }] = await getStartServices();
+        const [, { inference, inferenceManagement }] = await getStartServices();
 
         if (!inference) {
           return inferenceUnavailableResponse(response);
@@ -131,7 +131,7 @@ export const registerOptimizeQueryRoute = (
         const chatModel = await getChatModelForRequest({
           inference,
           request,
-          searchInferenceEndpoints,
+          inferenceManagement,
         });
 
         if (!chatModel) {

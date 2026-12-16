@@ -16,7 +16,7 @@ import {
   InferenceTaskErrorCode,
   type InferenceConnector,
 } from '@kbn/inference-common';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import type { ChatEvent, ConverseInput } from '@kbn/agent-builder-common';
 import {
   AgentBuilderErrorCode,
@@ -158,10 +158,9 @@ describe('AgentExecutionService', () => {
   };
 
   const inference = inferenceMock.createStartContract();
-  const getForFeature: jest.MockedFn<
-    SearchInferenceEndpointsPluginStart['endpoints']['getForFeature']
-  > = jest.fn();
-  const searchInferenceEndpoints: SearchInferenceEndpointsPluginStart = {
+  const getForFeature: jest.MockedFn<InferenceManagementPluginStart['endpoints']['getForFeature']> =
+    jest.fn();
+  const inferenceManagement: InferenceManagementPluginStart = {
     features: {
       register: jest.fn(),
       get: jest.fn(),
@@ -198,7 +197,7 @@ describe('AgentExecutionService', () => {
     uiSettings,
     savedObjects,
     meteringService,
-    searchInferenceEndpoints,
+    inferenceManagement,
     callbackDeliveryService,
   });
 
@@ -359,7 +358,7 @@ describe('AgentExecutionService', () => {
         uiSettings,
         savedObjects,
         meteringService,
-        searchInferenceEndpoints,
+        inferenceManagement,
         callbackDeliveryService,
         getSmlTypeDefinition,
       });

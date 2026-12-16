@@ -197,7 +197,7 @@ export function registerInternalAgentRoutes({
       security: AGENT_BUILDER_READ_SECURITY,
     },
     wrapHandler(async (_ctx, request, response) => {
-      const [, { inference, searchInferenceEndpoints }] = await coreSetup.getStartServices();
+      const [, { inference, inferenceManagement }] = await coreSetup.getStartServices();
       const { agents: agentsService } = getInternalServices();
       const registry = await agentsService.getRegistry({ request });
       const agent = await registry.get(request.params.id);
@@ -215,7 +215,7 @@ export function registerInternalAgentRoutes({
               }
               throw error;
             })
-          : await resolveAgentBuilderDefaultEndpoint({ request, searchInferenceEndpoints });
+          : await resolveAgentBuilderDefaultEndpoint({ request, inferenceManagement });
 
       return response.ok<GetAgentModelResponse>({
         body: {

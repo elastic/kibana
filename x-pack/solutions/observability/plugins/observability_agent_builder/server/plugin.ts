@@ -71,12 +71,12 @@ export class ObservabilityAgentBuilderPlugin implements Plugin<
 
     registerServerRoutes({ core, plugins, logger: this.logger, dataRegistry: this.dataRegistry });
 
-    if (plugins.searchInferenceEndpoints) {
-      plugins.searchInferenceEndpoints.features.register(observabilityParentFeature);
+    if (plugins.inferenceManagement) {
+      plugins.inferenceManagement.features.register(observabilityParentFeature);
 
       const failures: string[] = [];
       for (const feature of observabilityAiInsightsInferenceFeatures) {
-        const result = plugins.searchInferenceEndpoints.features.register(feature);
+        const result = plugins.inferenceManagement.features.register(feature);
         if (!result.ok) {
           failures.push(`${feature.featureId}: ${result.error}`);
         }

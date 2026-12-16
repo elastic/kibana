@@ -19,8 +19,8 @@ const listConnectorsRoute = createObservabilityAIAssistantServerRoute({
   handler: async (resources): Promise<InferenceConnector[]> => {
     const { request, plugins, logger } = resources;
 
-    const searchInferenceEndpoints = await plugins.searchInferenceEndpoints.start();
-    const resolved = await searchInferenceEndpoints.endpoints.getForFeature(
+    const inferenceManagement = await plugins.inferenceManagement.start();
+    const resolved = await inferenceManagement.endpoints.getForFeature(
       OBSERVABILITY_AI_ASSISTANT_SUBFEATURE_ID,
       request
     );

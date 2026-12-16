@@ -6,7 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/inference-management/server';
 import { i18n } from '@kbn/i18n';
 import {
   STREAMS_INFERENCE_PARENT_FEATURE_ID,
@@ -16,17 +16,17 @@ import {
 
 /**
  * Registers Streams parent + child suggestion features with the Inference Feature Registry.
- * No-op when the searchInferenceEndpoints plugin is unavailable.
+ * No-op when the inferenceManagement plugin is unavailable.
  */
 export function registerSuggestionsInferenceFeatures(
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup | undefined,
+  inferenceManagement: InferenceManagementPluginSetup | undefined,
   logger: Logger
 ): void {
-  if (!searchInferenceEndpoints) {
+  if (!inferenceManagement) {
     return;
   }
 
-  const { register } = searchInferenceEndpoints.features;
+  const { register } = inferenceManagement.features;
 
   const parentResult = register({
     featureId: STREAMS_INFERENCE_PARENT_FEATURE_ID,

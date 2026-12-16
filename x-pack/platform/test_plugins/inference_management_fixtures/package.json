@@ -1,5 +1,5 @@
 {
-  "name": "@kbn/search-inference-endpoints-fixture-plugin",
+  "name": "@kbn/inference-management-fixture-plugin",
   "version": "1.0.0",
   "kibana": {
     "version": "kibana",

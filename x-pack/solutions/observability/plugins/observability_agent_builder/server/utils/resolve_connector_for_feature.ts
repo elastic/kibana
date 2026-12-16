@@ -8,20 +8,20 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { Logger } from '@kbn/core/server';
 import type { InferenceConnector } from '@kbn/inference-common';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 
 export async function resolveConnectorForFeature({
-  searchInferenceEndpoints,
+  inferenceManagement,
   featureId,
   request,
   logger,
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  inferenceManagement: InferenceManagementPluginStart;
   featureId: string;
   request: KibanaRequest;
   logger: Logger;
 }): Promise<{ connectorId: string; connector: InferenceConnector }> {
-  const resolved = await searchInferenceEndpoints.endpoints.getForFeature(featureId, request);
+  const resolved = await inferenceManagement.endpoints.getForFeature(featureId, request);
   resolved.warnings.forEach((w) => logger.warn(w));
 
   if (resolved.endpoints.length > 0) {

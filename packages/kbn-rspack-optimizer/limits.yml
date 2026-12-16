@@ -103,6 +103,7 @@ pageLoadAssetSize:
   indexLifecycleManagement: 32072
   indexManagement: 583
   inference: 5940
+  inferenceManagement: 4743
   inferenceWorkflows: 1139
   infra: 45553
   ingestPipelines: 534
@@ -176,7 +177,6 @@ pageLoadAssetSize:
   searchBoost: 1580
   searchGettingStarted: 2697
   searchHomepage: 4290
-  searchInferenceEndpoints: 4743
   searchNavigation: 8037
   searchprofiler: 2549
   searchQueryRules: 2461

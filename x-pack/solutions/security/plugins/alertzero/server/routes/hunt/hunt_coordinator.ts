@@ -236,7 +236,7 @@ export const registerHuntCoordinatorRoute = ({
           // scoped by the explicit space filter.
           const esClient = huntEsClient({ getClusterClient, request });
           const reportsEsClient = core.elasticsearch.client.asInternalUser;
-          const { getInference, getSearchInferenceEndpoints, mitreDataClient } = getHuntServices();
+          const { getInference, getInferenceManagement, mitreDataClient } = getHuntServices();
 
           const { patterns: indexPatterns, policySkipped } = await resolveHuntUniverse(
             context,
@@ -268,7 +268,7 @@ export const registerHuntCoordinatorRoute = ({
           // so a `never` run stays `never`.
           const { models, failures } = await resolveHuntModels({
             inference: getInference(),
-            searchInferenceEndpoints: getSearchInferenceEndpoints(),
+            inferenceManagement: getInferenceManagement(),
             request,
             uiSettingsClient: core.uiSettings.client,
             telemetryPluginId: ALERTZERO_HUNT_SWEEP_TELEMETRY_PLUGIN_ID,

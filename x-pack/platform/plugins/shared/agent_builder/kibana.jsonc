@@ -35,7 +35,7 @@
       "unifiedSearch",
       "esUiShared",
       "workflowsExtensions",
-      "searchInferenceEndpoints",
+      "inferenceManagement",
       "files",
       "isomer"
     ],

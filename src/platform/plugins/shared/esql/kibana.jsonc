@@ -14,7 +14,7 @@
       "fieldsMetadata",
       "usageCollection",
       "licensing",
-      "searchInferenceEndpoints",
+      "inferenceManagement",
       "inference"
     ],
     "requiredPlugins": [

@@ -7,7 +7,7 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import { readHuntTier, walkHuntTierConnectors } from './hunt_tier_connectors';
 
 const request = {} as KibanaRequest;
@@ -17,7 +17,7 @@ const featureId = 'alertzero_frontier';
 const registryReturning = (result: unknown) =>
   ({
     endpoints: { getForFeature: jest.fn().mockResolvedValue(result) },
-  }) as unknown as SearchInferenceEndpointsPluginStart;
+  }) as unknown as InferenceManagementPluginStart;
 
 const deployment = ({
   genAiDefault,
@@ -33,12 +33,12 @@ const deployment = ({
 
 describe('readHuntTier', () => {
   it('reports the first endpoint with how the registry got there', async () => {
-    const searchInferenceEndpoints = registryReturning({
+    const inferenceManagement = registryReturning({
       endpoints: [{ connectorId: 'opus', isRecommended: true }, { connectorId: 'other' }],
       soEntryFound: false,
     });
 
-    expect(await readHuntTier({ searchInferenceEndpoints, featureId, request, logger })).toEqual({
+    expect(await readHuntTier({ inferenceManagement, featureId, request, logger })).toEqual({
       connectorId: 'opus',
       soEntryFound: false,
       isRecommended: true,
@@ -46,9 +46,9 @@ describe('readHuntTier', () => {
   });
 
   it('keeps soEntryFound when a saved pick left nothing behind', async () => {
-    const searchInferenceEndpoints = registryReturning({ endpoints: [], soEntryFound: true });
+    const inferenceManagement = registryReturning({ endpoints: [], soEntryFound: true });
 
-    expect(await readHuntTier({ searchInferenceEndpoints, featureId, request, logger })).toEqual({
+    expect(await readHuntTier({ inferenceManagement, featureId, request, logger })).toEqual({
       connectorId: undefined,
       soEntryFound: true,
       isRecommended: false,
@@ -56,11 +56,11 @@ describe('readHuntTier', () => {
   });
 
   it('reads nothing, and warns, when the registry read fails', async () => {
-    const searchInferenceEndpoints = {
+    const inferenceManagement = {
       endpoints: { getForFeature: jest.fn().mockRejectedValue(new Error('so read failed')) },
-    } as unknown as SearchInferenceEndpointsPluginStart;
+    } as unknown as InferenceManagementPluginStart;
 
-    expect(await readHuntTier({ searchInferenceEndpoints, featureId, request, logger })).toEqual({
+    expect(await readHuntTier({ inferenceManagement, featureId, request, logger })).toEqual({
       soEntryFound: false,
       isRecommended: false,
     });
@@ -68,13 +68,13 @@ describe('readHuntTier', () => {
   });
 
   it('words the failure for a readiness report differently from a hunt resolving a model', async () => {
-    const searchInferenceEndpoints = {
+    const inferenceManagement = {
       endpoints: { getForFeature: jest.fn().mockRejectedValue(new Error('so read failed')) },
-    } as unknown as SearchInferenceEndpointsPluginStart;
+    } as unknown as InferenceManagementPluginStart;
     const reportLogger = loggingSystemMock.createLogger();
 
     await readHuntTier({
-      searchInferenceEndpoints,
+      inferenceManagement,
       featureId,
       request,
       logger: reportLogger,
@@ -87,20 +87,20 @@ describe('readHuntTier', () => {
 
   it('reads nothing without the registry', async () => {
     expect(
-      await readHuntTier({ searchInferenceEndpoints: undefined, featureId, request, logger })
+      await readHuntTier({ inferenceManagement: undefined, featureId, request, logger })
     ).toEqual({ soEntryFound: false, isRecommended: false });
   });
 });
 
 describe('walkHuntTierConnectors', () => {
   const walk = (
-    searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined,
+    inferenceManagement: InferenceManagementPluginStart | undefined,
     defaults: ReturnType<typeof deployment>,
     accept: (connector: { connectorId: string }) => Promise<string | undefined>
   ) =>
     walkHuntTierConnectors({
       ...defaults,
-      searchInferenceEndpoints,
+      inferenceManagement,
       featureId,
       request,
       logger,
@@ -109,13 +109,13 @@ describe('walkHuntTierConnectors', () => {
 
   it('offers the tier endpoint, then the genAi default, then the inference default, in that order', async () => {
     const seen: string[] = [];
-    const searchInferenceEndpoints = registryReturning({
+    const inferenceManagement = registryReturning({
       endpoints: [{ connectorId: 'tier-first' }],
       soEntryFound: false,
     });
 
     const result = await walk(
-      searchInferenceEndpoints,
+      inferenceManagement,
       deployment({ genAiDefault: 'genai', inferenceDefault: 'inference' }),
       async ({ connectorId }) => {
         seen.push(connectorId);
@@ -129,13 +129,13 @@ describe('walkHuntTierConnectors', () => {
 
   it('stops at the first accepted candidate and never reads the deployment defaults', async () => {
     const defaults = deployment({ genAiDefault: 'genai' });
-    const searchInferenceEndpoints = registryReturning({
+    const inferenceManagement = registryReturning({
       endpoints: [{ connectorId: 'tier-first', isRecommended: true }],
       soEntryFound: false,
     });
 
     const result = await walk(
-      searchInferenceEndpoints,
+      inferenceManagement,
       defaults,
       async ({ connectorId }) => connectorId
     );
@@ -148,13 +148,13 @@ describe('walkHuntTierConnectors', () => {
   });
 
   it('moves on to the deployment defaults when the tier endpoint is rejected', async () => {
-    const searchInferenceEndpoints = registryReturning({
+    const inferenceManagement = registryReturning({
       endpoints: [{ connectorId: 'tier-first' }],
       soEntryFound: false,
     });
 
     const result = await walk(
-      searchInferenceEndpoints,
+      inferenceManagement,
       deployment({ genAiDefault: 'genai' }),
       async ({ connectorId }) => (connectorId === 'genai' ? connectorId : undefined)
     );
@@ -167,10 +167,10 @@ describe('walkHuntTierConnectors', () => {
   });
 
   it('goes straight to the deployment defaults when the tier list is empty, keeping what the registry said', async () => {
-    const searchInferenceEndpoints = registryReturning({ endpoints: [], soEntryFound: true });
+    const inferenceManagement = registryReturning({ endpoints: [], soEntryFound: true });
 
     const result = await walk(
-      searchInferenceEndpoints,
+      inferenceManagement,
       deployment({ inferenceDefault: 'inference' }),
       async ({ connectorId }) => connectorId
     );

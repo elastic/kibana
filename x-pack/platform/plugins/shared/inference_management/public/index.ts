@@ -7,13 +7,10 @@
 
 import type { PluginInitializerContext } from '@kbn/core/public';
 
-import { SearchInferenceEndpointsPlugin } from './plugin';
+import { InferenceManagementPlugin } from './plugin';
 
 export function plugin(initializerContext: PluginInitializerContext) {
-  return new SearchInferenceEndpointsPlugin(initializerContext);
+  return new InferenceManagementPlugin(initializerContext);
 }
 
-export type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
-} from './types';
+export type { InferenceManagementPluginSetup, InferenceManagementPluginStart } from './types';

@@ -473,11 +473,11 @@ export class Plugin implements ISecuritySolutionPlugin {
       ml: plugins.ml,
     });
 
-    if (plugins.searchInferenceEndpoints) {
+    if (plugins.inferenceManagement) {
       // The `SECURITY_INFERENCE_PARENT_FEATURE_ID` parent is registered by
       // `elastic_assistant`, which `security_solution` depends on (so it sets up
       // first). We only register child features here.
-      plugins.searchInferenceEndpoints.features.register({
+      plugins.inferenceManagement.features.register({
         parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
         featureId: 'entity_ai_highlight_summary',
         featureName: 'Entity AI Highlight Summary',
@@ -487,7 +487,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       });
 
       if (!experimentalFeatures.siemMigrationsDisabled) {
-        plugins.searchInferenceEndpoints.features.register({
+        plugins.inferenceManagement.features.register({
           parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
           featureId: SIEM_MIGRATION_INFERENCE_FEATURE_ID,
           featureName: 'Automatic migration',
@@ -497,7 +497,7 @@ export class Plugin implements ISecuritySolutionPlugin {
         });
       }
 
-      plugins.searchInferenceEndpoints.features.register({
+      plugins.inferenceManagement.features.register({
         parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
         featureId: ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
         featureName: 'Alert AI Summary',
@@ -506,7 +506,7 @@ export class Plugin implements ISecuritySolutionPlugin {
         recommendedEndpoints: [],
       });
 
-      plugins.searchInferenceEndpoints.features.register({
+      plugins.inferenceManagement.features.register({
         parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
         featureId: 'defend_insights',
         featureName: 'Automatic Troubleshooting',
@@ -515,14 +515,14 @@ export class Plugin implements ISecuritySolutionPlugin {
         recommendedEndpoints: [],
       });
 
-      plugins.searchInferenceEndpoints.features.register(
+      plugins.inferenceManagement.features.register(
         getAttackDiscoveryInferenceFeature({
           parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
         })
       );
 
       if (experimentalFeatures.leadGenerationEnabled) {
-        plugins.searchInferenceEndpoints.features.register({
+        plugins.inferenceManagement.features.register({
           parentFeatureId: SECURITY_INFERENCE_PARENT_FEATURE_ID,
           featureId: 'lead_generation',
           featureName: 'Threat Hunting Lead Generation',
@@ -532,7 +532,7 @@ export class Plugin implements ISecuritySolutionPlugin {
         });
       }
 
-      plugins.searchInferenceEndpoints.features.register({
+      plugins.inferenceManagement.features.register({
         parentFeatureId: 'security_search_inference_parent',
         featureId: 'ai_value_report',
         featureName: 'AI Value Report',

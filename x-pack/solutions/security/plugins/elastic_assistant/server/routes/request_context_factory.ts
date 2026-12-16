@@ -111,7 +111,7 @@ export class RequestContextFactory implements IRequestContextFactory {
       },
       llmTasks: startPlugins.llmTasks,
       inference: startPlugins.inference,
-      searchInferenceEndpoints: startPlugins.searchInferenceEndpoints,
+      inferenceManagement: startPlugins.inferenceManagement,
       savedObjectsClient,
       security: startPlugins.security,
       telemetry: core.analytics,

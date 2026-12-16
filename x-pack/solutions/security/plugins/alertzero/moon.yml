@@ -66,7 +66,7 @@ dependsOn:
   - '@kbn/charts-theme'
   - '@kbn/i18n-react'
   - '@kbn/app-menu'
-  - '@kbn/search-inference-endpoints'
+  - '@kbn/inference-management'
   - '@kbn/share-plugin'
   - '@kbn/utility-types'
   - '@kbn/es-query'

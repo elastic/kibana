@@ -17,13 +17,13 @@ import { resolveConnectorId } from './helpers';
 export const getChatModelForRequest = async ({
   inference,
   request,
-  searchInferenceEndpoints,
+  inferenceManagement,
 }: {
   inference: InferenceServerStart;
   request: KibanaRequest;
-  searchInferenceEndpoints?: FastInferenceEndpointsProvider;
+  inferenceManagement?: FastInferenceEndpointsProvider;
 }): Promise<Awaited<ReturnType<InferenceServerStart['getChatModel']>> | undefined> => {
-  const connectorId = await resolveConnectorId({ inference, request, searchInferenceEndpoints });
+  const connectorId = await resolveConnectorId({ inference, request, inferenceManagement });
   return connectorId
     ? inference.getChatModel({ request, connectorId, chatModelOptions: {} })
     : undefined;

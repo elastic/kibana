@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { InferenceFeatureConfig } from '@kbn/search-inference-endpoints/server';
+import type { InferenceFeatureConfig } from '@kbn/inference-management/server';
 import { i18n } from '@kbn/i18n';
 import {
   OBSERVABILITY_AI_ASSISTANT_INFERENCE_PARENT_FEATURE_ID,

@@ -20,7 +20,7 @@ import type {
   ModelCallInfo,
 } from '@kbn/agent-builder-server/runner';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import { getConnectorProvider, getConnectorModel } from '@kbn/inference-common';
 import type {
   BoundInferenceClient,
@@ -47,7 +47,7 @@ export interface CreateModelProviderOpts {
   defaultModel?: ModelSource;
   trackingService?: TrackingService;
   logger: Logger;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  inferenceManagement: InferenceManagementPluginStart;
   telemetryMetadata?: ConnectorTelemetryMetadata;
   maxContentLength?: number;
   reasoningLevel?: ChatCompletionReasoningEffort;
@@ -143,7 +143,7 @@ export const createModelProvider = ({
   request,
   defaultModel,
   trackingService,
-  searchInferenceEndpoints,
+  inferenceManagement,
   logger,
   telemetryMetadata,
   maxContentLength,
@@ -189,8 +189,7 @@ export const createModelProvider = ({
 
     const resolvedConnectorId =
       defaultModel?.connectorId ??
-      (await resolveAgentBuilderDefaultEndpoint({ request, searchInferenceEndpoints }))
-        ?.connectorId;
+      (await resolveAgentBuilderDefaultEndpoint({ request, inferenceManagement }))?.connectorId;
     if (!resolvedConnectorId) {
       throw new Error('No connector available');
     }
@@ -204,7 +203,7 @@ export const createModelProvider = ({
    * dedicated fast endpoint exists (no SO override, no EIS recommended endpoint).
    */
   const getFastModelConnectorId = memoizeAsync(async (): Promise<string | undefined> => {
-    const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(
+    const { endpoints } = await inferenceManagement.endpoints.getForFeature(
       AGENT_BUILDER_FAST_INFERENCE_FEATURE_ID,
       request,
       { onlyReturnConfigured: true }

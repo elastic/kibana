@@ -830,9 +830,9 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       });
     });
 
-    it('registers the inference tiers with the optional searchInferenceEndpoints setup contract', () => {
+    it('registers the inference tiers with the optional inferenceManagement setup contract', () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
-      const searchInferenceEndpoints = { features: { register: jest.fn() } };
+      const inferenceManagement = { features: { register: jest.fn() } };
       const skills = { register: jest.fn() };
 
       plugin.setup(
@@ -853,12 +853,12 @@ describe('AlertZeroPlugin feature-flag gating', () => {
             conversationTemplates: { register: jest.fn() },
             conversations: { enableUpdatedTrigger: jest.fn() },
           },
-          searchInferenceEndpoints,
+          inferenceManagement,
         } as never
       );
 
       expect(registerAlertZeroInferenceFeatures).toHaveBeenCalledWith(
-        searchInferenceEndpoints,
+        inferenceManagement,
         expect.anything()
       );
     });

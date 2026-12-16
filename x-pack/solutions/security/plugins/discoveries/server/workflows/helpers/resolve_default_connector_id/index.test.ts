@@ -8,7 +8,7 @@
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 
 import { resolveDefaultConnectorId } from '.';
 
@@ -34,10 +34,10 @@ describe('resolveDefaultConnectorId', () => {
 
   const mockFeaturesGet = jest.fn();
   const mockGetForFeature = jest.fn();
-  const mockSearchInferenceEndpoints = {
+  const mockInferenceManagement = {
     endpoints: { getForFeature: mockGetForFeature },
     features: { get: mockFeaturesGet },
-  } as unknown as SearchInferenceEndpointsPluginStart;
+  } as unknown as InferenceManagementPluginStart;
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -56,7 +56,7 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 
@@ -69,7 +69,7 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 
@@ -96,7 +96,7 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 
@@ -124,7 +124,7 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 
@@ -137,7 +137,7 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 
@@ -161,7 +161,7 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 
@@ -176,14 +176,14 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 
       expect(mockGetForFeature).not.toHaveBeenCalled();
     });
 
-    it('falls through when the searchInferenceEndpoints plugin is unavailable', async () => {
+    it('falls through when the inferenceManagement plugin is unavailable', async () => {
       const result = await resolveDefaultConnectorId({
         featureId: 'alertzero_frontier',
         inference: mockInference,
@@ -203,7 +203,7 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 
@@ -218,7 +218,7 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 
@@ -236,7 +236,7 @@ describe('resolveDefaultConnectorId', () => {
         inference: mockInference,
         logger: mockLogger,
         request: mockRequest,
-        searchInferenceEndpoints: mockSearchInferenceEndpoints,
+        inferenceManagement: mockInferenceManagement,
         uiSettingsClient: mockUiSettingsClient,
       });
 

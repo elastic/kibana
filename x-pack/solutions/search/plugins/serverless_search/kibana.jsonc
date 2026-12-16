@@ -35,7 +35,7 @@
     "optionalPlugins": [
       "agentBuilder",
       "indexManagement",
-      "searchInferenceEndpoints",
+      "inferenceManagement",
       "workflowsManagement",
     ],
     "requiredBundles": [

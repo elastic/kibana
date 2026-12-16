@@ -8,6 +8,6 @@
 import type { PluginInitializerContext } from '@kbn/core-plugins-server';
 
 export const plugin = async (context: PluginInitializerContext<{}>) => {
-  const { SearchInferenceEndpointsFixturePlugin } = await import('./plugin');
-  return new SearchInferenceEndpointsFixturePlugin(context);
+  const { InferenceManagementFixturePlugin } = await import('./plugin');
+  return new InferenceManagementFixturePlugin(context);
 };

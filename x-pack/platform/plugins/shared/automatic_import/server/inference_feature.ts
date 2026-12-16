@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import type { InferenceFeatureConfig } from '@kbn/search-inference-endpoints/server';
+import type { InferenceFeatureConfig } from '@kbn/inference-management/server';
 import {
   AUTOMATIC_IMPORT_INFERENCE_FEATURE_ID,
   AUTOMATIC_IMPORT_PARENT_INFERENCE_FEATURE_ID,

@@ -1,15 +1,15 @@
 {
   "type": "plugin",
-  "id": "@kbn/search-inference-endpoints-fixture-plugin",
+  "id": "@kbn/inference-management-fixture-plugin",
   "owner": "@elastic/search-ml-ux",
   "group": "platform",
   "visibility": "private",
   "plugin": {
-    "id": "searchInferenceEndpointsFixture",
+    "id": "inferenceManagementFixture",
     "server": true,
     "browser": false,
     "requiredPlugins": [
-      "searchInferenceEndpoints"
+      "inferenceManagement"
     ]
   }
 }

@@ -14,7 +14,7 @@ import type {
   InferenceInferenceEndpointInfo,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { EisInferenceEndpointMetadata } from '@kbn/inference-common';
-import type { InferenceFeatureRegistryStartContract } from '@kbn/search-inference-endpoints/server';
+import type { InferenceFeatureRegistryStartContract } from '@kbn/inference-management/server';
 import {
   AGENT_BUILDER_INFERENCE_FEATURE_ID,
   AGENT_BUILDER_FAST_INFERENCE_FEATURE_ID,

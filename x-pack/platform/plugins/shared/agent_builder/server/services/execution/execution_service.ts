@@ -1074,7 +1074,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
     inferenceFeatureId?: string;
     request: KibanaRequest;
   }): Promise<InferenceConnector | undefined> {
-    const { inference, searchInferenceEndpoints, agentService } = this.deps;
+    const { inference, inferenceManagement, agentService } = this.deps;
     const resolve = async (): Promise<InferenceConnector | undefined> => {
       if (connectorId !== undefined) {
         return inference.getConnectorById(connectorId, request);
@@ -1088,7 +1088,7 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       if (agentInferenceFeatureId !== undefined) {
         return undefined;
       }
-      return resolveAgentBuilderDefaultEndpoint({ request, searchInferenceEndpoints });
+      return resolveAgentBuilderDefaultEndpoint({ request, inferenceManagement });
     };
     // Leaves resolution failures to the runner, which records them against the execution
     return resolve().catch(() => undefined);

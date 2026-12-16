@@ -36,7 +36,7 @@ export const toAIConnector = (connector: ApiInferenceConnector): AIConnector => 
 });
 
 /**
- * Fetches AI connectors for a given feature from the search_inference_endpoints backend
+ * Fetches AI connectors for a given feature from the inference_management backend
  * and maps them to {@link AIConnector}. The backend route applies feature resolution,
  * default-connector UI settings, and recommended-endpoint flagging.
  *

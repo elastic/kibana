@@ -28,13 +28,13 @@ export const aiClassifyStepDefinition = (coreSetup: CoreSetup<InferenceWorkflows
   createServerStepDefinition({
     ...AiClassifyStepCommonDefinition,
     handler: async (context) => {
-      const [, { inference, searchInferenceEndpoints }] = await coreSetup.getStartServices();
+      const [, { inference, inferenceManagement }] = await coreSetup.getStartServices();
 
       const resolvedConnectorId = await resolveConnectorId(
         context.config['connector-id'],
         inference,
         context.contextManager.getFakeRequest(),
-        { featureId: AI_CLASSIFY_FEATURE_ID, searchInferenceEndpoints }
+        { featureId: AI_CLASSIFY_FEATURE_ID, inferenceManagement }
       );
 
       const chatModel = await inference.getChatModel({

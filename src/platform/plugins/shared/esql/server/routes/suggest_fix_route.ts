@@ -57,7 +57,7 @@ export const registerSuggestFixRoute = (
         const { queryString, errorMessage } = request.body;
         const core = await requestHandlerContext.core;
         const client = core.elasticsearch.client.asCurrentUser;
-        const [, { inference, searchInferenceEndpoints }] = await getStartServices();
+        const [, { inference, inferenceManagement }] = await getStartServices();
 
         if (!inference) {
           return inferenceUnavailableResponse(response);
@@ -70,7 +70,7 @@ export const registerSuggestFixRoute = (
         const connectorId = await resolveConnectorId({
           inference,
           request,
-          searchInferenceEndpoints,
+          inferenceManagement,
         });
 
         if (!connectorId) {

@@ -34,7 +34,7 @@ dependsOn:
   - '@kbn/workflows-yaml'
   - '@kbn/agent-builder-plugin'
   - '@kbn/spaces-plugin'
-  - '@kbn/search-inference-endpoints'
+  - '@kbn/inference-management'
   - '@kbn/scout'
   - '@kbn/core-logging-server-mocks'
   - '@kbn/core-http-browser'

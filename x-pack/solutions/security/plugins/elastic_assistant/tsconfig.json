@@ -102,7 +102,7 @@
     "@kbn/management-settings-ids",
     "@kbn/agent-builder-plugin",
     "@kbn/cloud-plugin",
-    "@kbn/search-inference-endpoints",
+    "@kbn/inference-management",
     "@kbn/controls-constants",
     "@kbn/ai-assistant-common",
     "@kbn/discoveries",

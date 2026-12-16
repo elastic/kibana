@@ -7,14 +7,14 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import { ALERTZERO_INFERENCE_PARENT_FEATURE_ID } from '@kbn/alertzero-common';
 import { createGetWorkerBlockingReasons } from './worker_blocking_reasons';
 
 const request = {} as KibanaRequest;
 
-const searchInferenceEndpointsReturning = (getForFeature: jest.Mock) =>
-  ({ endpoints: { getForFeature } }) as unknown as SearchInferenceEndpointsPluginStart;
+const inferenceManagementReturning = (getForFeature: jest.Mock) =>
+  ({ endpoints: { getForFeature } }) as unknown as InferenceManagementPluginStart;
 
 describe('createGetWorkerBlockingReasons', () => {
   it('has no reasons when the parent feature resolves at least one endpoint, in default mode', async () => {
@@ -24,7 +24,7 @@ describe('createGetWorkerBlockingReasons', () => {
       soEntryFound: false,
     });
     const getBlockingReasons = createGetWorkerBlockingReasons(
-      searchInferenceEndpointsReturning(getForFeature),
+      inferenceManagementReturning(getForFeature),
       loggingSystemMock.createLogger()
     );
 
@@ -37,14 +37,14 @@ describe('createGetWorkerBlockingReasons', () => {
       .fn()
       .mockResolvedValue({ endpoints: [], warnings: [], soEntryFound: false });
     const getBlockingReasons = createGetWorkerBlockingReasons(
-      searchInferenceEndpointsReturning(getForFeature),
+      inferenceManagementReturning(getForFeature),
       loggingSystemMock.createLogger()
     );
 
     await expect(getBlockingReasons(request)).resolves.toEqual(['no_model']);
   });
 
-  it('has no reasons when the search inference endpoints plugin is unavailable', async () => {
+  it('has no reasons when the inference management plugin is unavailable', async () => {
     const getBlockingReasons = createGetWorkerBlockingReasons(
       undefined,
       loggingSystemMock.createLogger()
@@ -57,7 +57,7 @@ describe('createGetWorkerBlockingReasons', () => {
     const logger = loggingSystemMock.createLogger();
     const getForFeature = jest.fn().mockRejectedValue(new Error('ui settings down'));
     const getBlockingReasons = createGetWorkerBlockingReasons(
-      searchInferenceEndpointsReturning(getForFeature),
+      inferenceManagementReturning(getForFeature),
       logger
     );
 

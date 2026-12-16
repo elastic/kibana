@@ -93,11 +93,11 @@ export class ObservabilityAIAssistantPlugin implements Plugin<
       },
     });
 
-    plugins.searchInferenceEndpoints.features.register(observabilityParentFeature);
+    plugins.inferenceManagement.features.register(observabilityParentFeature);
 
     const failures: string[] = [];
     for (const feature of observabilityAIAssistantInferenceFeatures) {
-      const result = plugins.searchInferenceEndpoints.features.register(feature);
+      const result = plugins.inferenceManagement.features.register(feature);
       if (!result.ok) {
         failures.push(`${feature.featureId}: ${result.error}`);
       }

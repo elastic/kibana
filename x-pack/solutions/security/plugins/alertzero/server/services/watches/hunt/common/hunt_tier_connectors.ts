@@ -7,7 +7,7 @@
 
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
 
 const NO_DEFAULT_CONNECTOR = 'NO_DEFAULT_CONNECTOR';
@@ -85,22 +85,22 @@ const NOTHING_READ: HuntTierRead = { soEntryFound: false, isRecommended: false }
  * does not log as though a hunt had fallen through.
  */
 export const readHuntTier = async ({
-  searchInferenceEndpoints,
+  inferenceManagement,
   featureId,
   request,
   logger,
   purpose = 'resolve',
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined;
+  inferenceManagement: InferenceManagementPluginStart | undefined;
   featureId: string;
   request: KibanaRequest;
   logger: Logger;
   /** `resolve` when Hunt is picking a model, `report` when the readiness status is describing it. */
   purpose?: 'resolve' | 'report';
 }): Promise<HuntTierRead> => {
-  if (!searchInferenceEndpoints) return NOTHING_READ;
+  if (!inferenceManagement) return NOTHING_READ;
   try {
-    const { endpoints, soEntryFound } = await searchInferenceEndpoints.endpoints.getForFeature(
+    const { endpoints, soEntryFound } = await inferenceManagement.endpoints.getForFeature(
       featureId,
       request
     );
@@ -150,7 +150,7 @@ export interface HuntTierWalk<T> {
  * cannot disagree about which connector a tier would run on.
  */
 export const walkHuntTierConnectors = async <T extends object | string | number | boolean>({
-  searchInferenceEndpoints,
+  inferenceManagement,
   inference,
   uiSettingsClient,
   featureId,
@@ -159,7 +159,7 @@ export const walkHuntTierConnectors = async <T extends object | string | number 
   purpose,
   accept,
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined;
+  inferenceManagement: InferenceManagementPluginStart | undefined;
   inference: InferenceServerStart;
   uiSettingsClient: IUiSettingsClient;
   featureId: string;
@@ -174,7 +174,7 @@ export const walkHuntTierConnectors = async <T extends object | string | number 
   accept: (connector: HuntConnectorCandidate) => Promise<T | undefined | null>;
 }): Promise<HuntTierWalk<T>> => {
   const tier = await readHuntTier({
-    searchInferenceEndpoints,
+    inferenceManagement,
     featureId,
     request,
     logger,

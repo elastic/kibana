@@ -74,7 +74,7 @@ export const registerNLtoESQLRoute = (
         const { nlInstruction, currentQuery, isCompletion } = request.body;
         const core = await requestHandlerContext.core;
         const client = core.elasticsearch.client.asCurrentUser;
-        const [, { inference, searchInferenceEndpoints }] = await getStartServices();
+        const [, { inference, inferenceManagement }] = await getStartServices();
 
         if (!inference) {
           return inferenceUnavailableResponse(response);
@@ -88,7 +88,7 @@ export const registerNLtoESQLRoute = (
         const connectorId = await resolveConnectorId({
           inference,
           request,
-          searchInferenceEndpoints,
+          inferenceManagement,
         });
 
         if (!connectorId) {

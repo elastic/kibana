@@ -29,7 +29,7 @@ export class RunnerFactoryImpl implements RunnerFactory {
       uiSettings,
       hooks,
       savedObjects,
-      searchInferenceEndpoints,
+      inferenceManagement,
       getExecutionService,
       ...otherDeps
     } = this.deps;
@@ -45,7 +45,7 @@ export class RunnerFactoryImpl implements RunnerFactory {
         logger: this.deps.logger.get('modelProvider'),
         inference,
         trackingService,
-        searchInferenceEndpoints,
+        inferenceManagement,
         spaces: this.deps.spaces,
         security: this.deps.security,
         elasticsearch: this.deps.elasticsearch,

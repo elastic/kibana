@@ -79,9 +79,9 @@ export class AutomaticImportPlugin implements Plugin<
 
     plugins.features.registerKibanaFeature(AUTOMATIC_IMPORT_FEATURE);
 
-    if (plugins.searchInferenceEndpoints) {
-      plugins.searchInferenceEndpoints.features.register(automaticImportParentInferenceFeature);
-      plugins.searchInferenceEndpoints.features.register(automaticImportInferenceFeature);
+    if (plugins.inferenceManagement) {
+      plugins.inferenceManagement.features.register(automaticImportParentInferenceFeature);
+      plugins.inferenceManagement.features.register(automaticImportInferenceFeature);
     }
 
     this.automaticImportService = new AutomaticImportService(

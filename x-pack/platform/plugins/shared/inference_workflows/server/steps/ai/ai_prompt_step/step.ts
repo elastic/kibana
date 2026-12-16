@@ -19,8 +19,8 @@ import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import {
   normalizeConnectorFeatureIds,
   resolveFeatureIdFromFeatures,
-  type SearchInferenceEndpointsPluginStart,
-} from '@kbn/search-inference-endpoints/server';
+  type InferenceManagementPluginStart,
+} from '@kbn/inference-management/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   AGGREGATE_BY_REQUIRES_PLUGIN_ID_MESSAGE,
@@ -173,9 +173,9 @@ const completePromptWithTemplate = async ({
 const resolveConfiguredFeatureConnectorId = async (
   featureId: string,
   request: KibanaRequest,
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart
+  inferenceManagement: InferenceManagementPluginStart
 ): Promise<string> => {
-  const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(featureId, request, {
+  const { endpoints } = await inferenceManagement.endpoints.getForFeature(featureId, request, {
     onlyReturnConfigured: true,
   });
   const connectorId = endpoints[0]?.connectorId;
@@ -189,7 +189,7 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
   createServerStepDefinition({
     ...AiPromptStepCommonDefinition,
     handler: async (context) => {
-      const [, { inference, searchInferenceEndpoints }] = await coreSetup.getStartServices();
+      const [, { inference, inferenceManagement }] = await coreSetup.getStartServices();
 
       const featureIds = normalizeConnectorFeatureIds(context.config['connector-id-by-feature']);
       const connectorId = normalizeOptionalConnectorParam(context.config['connector-id']);
@@ -204,7 +204,7 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
       const featureIdFromFeatures = await resolveFeatureIdFromFeatures({
         featureIds,
         request,
-        searchInferenceEndpoints,
+        inferenceManagement,
         hasExplicitConnector: connectorId !== undefined,
         conflictMessage:
           'Cannot specify both connector-id and connector-id-by-feature on an ai.prompt step.',
@@ -213,11 +213,11 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         ? await resolveConfiguredFeatureConnectorId(
             featureIdFromFeatures,
             request,
-            searchInferenceEndpoints
+            inferenceManagement
           )
         : await resolveConnectorId(connectorId, inference, request, {
             featureId: AI_PROMPT_FEATURE_ID,
-            searchInferenceEndpoints,
+            inferenceManagement,
           });
 
       const reasoningLevel = context.config['reasoning-level'];
