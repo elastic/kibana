@@ -631,7 +631,8 @@ export class AuthenticationService {
        */
       getCurrentUser,
 
-      getUiamEphemeralToken: (request) => createUiamEphemeralTokenForRequest(session, uiam, request),
+      getUiamEphemeralToken: (request) =>
+        createUiamEphemeralTokenForRequest(session, uiam, request, getCurrentUser),
     };
   }
 }
@@ -665,8 +666,16 @@ export async function createUiamEphemeralTokenForRequest(
   uiam:
     | Pick<UiamServicePublic, 'exchangeSessionAccessToken' | 'createProvenanceAssertion'>
     | undefined,
-  request: KibanaRequest
+  request: KibanaRequest,
+  getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null
 ): Promise<UiamEphemeralTokenResult> {
+  const user = getCurrentUser(request);
+  // HTTP authentication sets http_authentication_scheme. A session cookie on the same request
+  // must not mint a token for a different user's session. Fake requests have no browser session.
+  if (request.isFakeRequest || !user || user.http_authentication_scheme !== null) {
+    return { status: 'unauthenticated' };
+  }
+
   const result = await readUiamSessionAccessToken(session, request);
   if (result.status !== 'present') {
     return result;
@@ -676,6 +685,9 @@ export async function createUiamEphemeralTokenForRequest(
   }
 
   const token = await uiam.exchangeSessionAccessToken(result.accessToken);
+  if (!isUiamCredential(token) || token === result.accessToken) {
+    throw new Error('UIAM did not return an ephemeral token');
+  }
   return {
     status: 'present',
     token,
