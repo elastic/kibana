@@ -21,7 +21,7 @@ import { DurationUnit } from '../../../domain/models';
 import type { SLODefinition } from '../../../domain/models/slo';
 import { buildBurnRateAgg } from './utils';
 
-export const getGroupBy = (slo: SLODefinition) => {
+const getGroupBy = (slo: SLODefinition) => {
   const groups = [slo.groupBy].flat().filter((group) => !!group);
 
   const groupings =

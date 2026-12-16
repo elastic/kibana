@@ -16,21 +16,22 @@ export const generateSummaryTransform = (
   slo: SLODefinition,
   { isServerless, isCpsAvailable }: { isServerless: boolean; isCpsAvailable: boolean }
 ): TransformPutTransformRequest => {
-  let result: TransformPutTransformRequest;
+  const result = generateForBudgetingMethod(slo);
 
+  return isServerless && isCpsAvailable
+    ? { ...result, source: { ...result.source, project_routing: PROJECT_ROUTING_ORIGIN } }
+    : result;
+};
+
+const generateForBudgetingMethod = (slo: SLODefinition): TransformPutTransformRequest => {
   if (slo.budgetingMethod === 'occurrences') {
-    result = generateSummaryTransformForOccurrences(slo);
-  } else if (slo.budgetingMethod === 'timeslices' && slo.timeWindow.type === 'rolling') {
-    result = generateSummaryTransformForTimeslicesAndRolling(slo);
-  } else if (slo.budgetingMethod === 'timeslices' && slo.timeWindow.type === 'calendarAligned') {
-    result = generateSummaryTransformForTimeslicesAndCalendarAligned(slo);
-  } else {
-    throw new Error('Not supported SLO');
+    return generateSummaryTransformForOccurrences(slo);
   }
-
-  if (isServerless && isCpsAvailable) {
-    result = { ...result, source: { ...result.source, project_routing: PROJECT_ROUTING_ORIGIN } };
+  if (slo.budgetingMethod === 'timeslices' && slo.timeWindow.type === 'rolling') {
+    return generateSummaryTransformForTimeslicesAndRolling(slo);
   }
-
-  return result;
+  if (slo.budgetingMethod === 'timeslices' && slo.timeWindow.type === 'calendarAligned') {
+    return generateSummaryTransformForTimeslicesAndCalendarAligned(slo);
+  }
+  throw new Error('Not supported SLO');
 };
