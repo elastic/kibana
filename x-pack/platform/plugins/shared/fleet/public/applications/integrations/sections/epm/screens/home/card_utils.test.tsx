@@ -9,7 +9,6 @@ import React from 'react';
 
 import { createIntegrationsTestRendererMock } from '../../../../../../mock';
 import type { PackageListItem } from '../../../../types';
-import { ExperimentalFeaturesService } from '../../../../services';
 
 import type { DynamicPagePathValues } from '../../../../constants';
 
@@ -26,10 +25,6 @@ const getHref = (k: string) => k;
 
 describe('Card utils', () => {
   describe('mapToCard', () => {
-    beforeEach(() => {
-      ExperimentalFeaturesService.init({} as any);
-    });
-
     it('should use the installed version if available, without prelease', () => {
       const cardItem = mapToCard({
         item: {
@@ -524,7 +519,7 @@ describe('Card utils', () => {
         expect(cardItem.url).toBe('add_integration_to_policy');
       });
 
-      it('should still route content packages to the overview page', () => {
+      it('should route content packages to the overview page', () => {
         const cardItem = mapToCard({
           item: { id: 'sample_content', name: 'sample_content', version: '1.0.0', type: 'content' },
           addBasePath,
