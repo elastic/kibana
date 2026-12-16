@@ -6,8 +6,8 @@
  */
 
 import { isNonLocalIndexName } from '@kbn/es-query';
-import { SECURITY_EVENT_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
-import type { ChatAttachmentTranslator } from '@kbn/cases-plugin/server';
+import { SECURITY_EVENT_ATTACHMENT_TYPE } from '../../../common/constants';
+import type { ChatAttachmentTranslator } from '../chat_attachment_translator_registry';
 
 const SIGNIFICANT_SECURITY_EVENT_AB_TYPE = 'security.significant_security_event';
 
@@ -27,45 +27,41 @@ interface SsePayload {
 }
 
 /**
- * Translates AlertZero `security.significant_security_event` attachments into Cases alert
- * candidates (`security.alert`) and verified local event attachments (`security.event`).
+ * Translates `security.significant_security_event` attachments into Cases alert candidates
+ * (`security.alert`) and verified local event attachments (`security.event`).
  */
 export const significantSecurityEventChatTranslator: ChatAttachmentTranslator = {
-  id: 'alertzero.significant_security_event',
+  id: 'cases.significant_security_event',
   supportedTypes: [SIGNIFICANT_SECURITY_EVENT_AB_TYPE],
   translate: async (attachments, ctx) => {
     const eventCandidates = new Map<string, { id: string; index: string }>();
 
     for (const attachment of attachments) {
       const payload = attachment.data as SsePayload | undefined;
-      if (!payload || typeof payload !== 'object') {
-        continue;
-      }
-
-      if (Array.isArray(payload.alerts)) {
-        const alertCandidates = [];
-        for (const rawAlert of payload.alerts as SseAlertRef[]) {
-          const id = typeof rawAlert?.alert_id === 'string' ? rawAlert.alert_id.trim() : '';
-          const index = typeof rawAlert?.index === 'string' ? rawAlert.index.trim() : '';
-          if (!id || (index && isNonLocalIndexName(index))) {
-            continue;
+      if (payload && typeof payload === 'object') {
+        if (Array.isArray(payload.alerts)) {
+          const alertCandidates = [];
+          for (const rawAlert of payload.alerts as SseAlertRef[]) {
+            const id = typeof rawAlert?.alert_id === 'string' ? rawAlert.alert_id.trim() : '';
+            const index = typeof rawAlert?.index === 'string' ? rawAlert.index.trim() : '';
+            if (id && (!index || !isNonLocalIndexName(index))) {
+              alertCandidates.push({ id, ...(index ? { index } : {}) });
+            }
           }
-          alertCandidates.push({ id, ...(index ? { index } : {}) });
-        }
-        if (alertCandidates.length > 0) {
-          ctx.addAlertCandidates(alertCandidates);
-        }
-      }
-
-      if (Array.isArray(payload.events)) {
-        for (const rawEvent of payload.events as SseEventRef[]) {
-          const id = typeof rawEvent?.event_id === 'string' ? rawEvent.event_id.trim() : '';
-          const index =
-            typeof rawEvent?.source_index === 'string' ? rawEvent.source_index.trim() : '';
-          if (!id || !index || isNonLocalIndexName(index)) {
-            continue;
+          if (alertCandidates.length > 0) {
+            ctx.addAlertCandidates(alertCandidates);
           }
-          eventCandidates.set(`${index}::${id}`, { id, index });
+        }
+
+        if (Array.isArray(payload.events)) {
+          for (const rawEvent of payload.events as SseEventRef[]) {
+            const id = typeof rawEvent?.event_id === 'string' ? rawEvent.event_id.trim() : '';
+            const index =
+              typeof rawEvent?.source_index === 'string' ? rawEvent.source_index.trim() : '';
+            if (id && index && !isNonLocalIndexName(index)) {
+              eventCandidates.set(`${index}::${id}`, { id, index });
+            }
+          }
         }
       }
     }

@@ -19,15 +19,15 @@ export const ACTIONS_TRANSLATIONS = Object.freeze({
     openInChat: i18n.translate('xpack.agenticInvestigations.baseActions.openInChat', {
       defaultMessage: 'Open in chat',
     }),
-    createCase: i18n.translate('xpack.agenticInvestigations.baseActions.createCase', {
-      defaultMessage: 'Create a case',
+    openEscalation: i18n.translate('xpack.agenticInvestigations.baseActions.openEscalation', {
+      defaultMessage: 'Open an escalation',
     }),
-    addToExistingCase: i18n.translate('xpack.agenticInvestigations.baseActions.addToExistingCase', {
-      defaultMessage: 'Add to existing case',
-    }),
-    addToCase: i18n.translate('xpack.agenticInvestigations.baseActions.addToCase', {
-      defaultMessage: 'Add to case',
-    }),
+    attachToEscalation: i18n.translate(
+      'xpack.agenticInvestigations.baseActions.attachToEscalation',
+      {
+        defaultMessage: 'Attach to an escalation',
+      }
+    ),
     copyLink: i18n.translate('xpack.agenticInvestigations.baseActions.copyLink', {
       defaultMessage: 'Copy link',
     }),

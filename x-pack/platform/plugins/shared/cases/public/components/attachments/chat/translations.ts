@@ -18,7 +18,7 @@ export const ADDED_CHAT = i18n.translate('xpack.cases.attachment.chat.addedChat'
 export const ADDED_INVESTIGATION = i18n.translate(
   'xpack.cases.attachment.chat.addedInvestigation',
   {
-    defaultMessage: 'added AlertZero investigation',
+    defaultMessage: 'added investigation',
   }
 );
 
@@ -29,7 +29,7 @@ export const REMOVED_CHAT = i18n.translate('xpack.cases.attachment.chat.removedC
 export const REMOVED_INVESTIGATION = i18n.translate(
   'xpack.cases.attachment.chat.removedInvestigation',
   {
-    defaultMessage: 'removed AlertZero investigation',
+    defaultMessage: 'removed investigation',
   }
 );
 
@@ -46,7 +46,7 @@ export const UNTITLED_CHAT = i18n.translate('xpack.cases.attachment.chat.untitle
 export const TYPE_BADGE_INVESTIGATION = i18n.translate(
   'xpack.cases.attachment.chat.typeInvestigation',
   {
-    defaultMessage: 'AlertZero investigation',
+    defaultMessage: 'Investigation',
   }
 );
 
@@ -69,13 +69,6 @@ export const DATE_ADDED_COLUMN = i18n.translate(
   }
 );
 
-export const ATTACHED_BY_COLUMN = i18n.translate(
-  'xpack.cases.attachment.chat.table.attachedByColumn',
-  {
-    defaultMessage: 'Attached by',
-  }
-);
-
 export const ACTIONS_COLUMN = i18n.translate('xpack.cases.attachment.chat.table.actionsColumn', {
   defaultMessage: 'Actions',
 });
@@ -91,5 +84,88 @@ export const NO_CHATS = i18n.translate('xpack.cases.attachment.chat.table.empty'
 export const SHOWING_COUNT = (count: number) =>
   i18n.translate('xpack.cases.attachment.chat.table.showingCount', {
     defaultMessage: 'Showing {count, plural, one {# item} other {# items}}',
+    values: { count },
+  });
+
+export const ATTACH_MODAL_TITLE = i18n.translate('xpack.cases.attachChatModal.title', {
+  defaultMessage: 'Attach chat',
+});
+
+export const ATTACH_SEARCH_PLACEHOLDER = i18n.translate(
+  'xpack.cases.attachChatModal.searchPlaceholder',
+  {
+    defaultMessage: 'Search chats...',
+  }
+);
+
+export const ATTACH_NO_CHATS_FOUND = i18n.translate('xpack.cases.attachChatModal.empty', {
+  defaultMessage: 'No chats found.',
+});
+
+export const ATTACH_CHAT_LIST_LABEL = i18n.translate('xpack.cases.attachChatModal.listAriaLabel', {
+  defaultMessage: 'Chats',
+});
+
+export const ATTACH_ACTION = i18n.translate('xpack.cases.attachChatModal.attachAction', {
+  defaultMessage: 'Attach',
+});
+
+export const ATTACHED_ACTION = i18n.translate('xpack.cases.attachChatModal.attachedAction', {
+  defaultMessage: 'Attached',
+});
+
+export const ATTACH_UPDATED_AT_PREFIX = i18n.translate(
+  'xpack.cases.attachChatModal.updatedAtPrefix',
+  {
+    defaultMessage: 'Updated',
+  }
+);
+
+export const ATTACH_FETCH_ERROR_TITLE = i18n.translate(
+  'xpack.cases.attachChatModal.fetchErrorTitle',
+  {
+    defaultMessage: 'Failed to load chats',
+  }
+);
+
+export const ATTACH_SUCCESS_TITLE = (chatTitle: string) =>
+  i18n.translate('xpack.cases.attachChatModal.attachSuccessTitle', {
+    defaultMessage: 'Attached chat "{chatTitle}" to case',
+    values: { chatTitle },
+  });
+
+export const ATTACHMENT_COUNT_ALERTS = (count: number) =>
+  i18n.translate('xpack.cases.attachChatModal.attachmentCount.alerts', {
+    defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
+    values: { count },
+  });
+
+export const ATTACHMENT_COUNT_ATTACKS = (count: number) =>
+  i18n.translate('xpack.cases.attachChatModal.attachmentCount.attacks', {
+    defaultMessage: '{count, plural, one {# attack} other {# attacks}}',
+    values: { count },
+  });
+
+export const ATTACHMENT_COUNT_ENTITIES = (count: number) =>
+  i18n.translate('xpack.cases.attachChatModal.attachmentCount.entities', {
+    defaultMessage: '{count, plural, one {# entity} other {# entities}}',
+    values: { count },
+  });
+
+export const ATTACHMENT_COUNT_EVENTS = (count: number) =>
+  i18n.translate('xpack.cases.attachChatModal.attachmentCount.events', {
+    defaultMessage: '{count, plural, one {# event} other {# events}}',
+    values: { count },
+  });
+
+export const ATTACHMENT_COUNT_DASHBOARDS = (count: number) =>
+  i18n.translate('xpack.cases.attachChatModal.attachmentCount.dashboards', {
+    defaultMessage: '{count, plural, one {# dashboard} other {# dashboards}}',
+    values: { count },
+  });
+
+export const ATTACHMENT_COUNT_DISCOVER_SESSIONS = (count: number) =>
+  i18n.translate('xpack.cases.attachChatModal.attachmentCount.discoverSessions', {
+    defaultMessage: '{count, plural, one {# Discover session} other {# Discover sessions}}',
     values: { count },
   });

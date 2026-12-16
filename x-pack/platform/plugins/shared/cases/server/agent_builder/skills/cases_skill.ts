@@ -86,7 +86,7 @@ You have full read **and write** access to Elastic cases across Security, Observ
     }\` | Retrieves all comments, alerts, and events for a case |
 | \`${
       platformCoreCasesTools.manageAttachments
-    }\` | \`add_comment\`, \`add_alerts\`, \`add_events\`, \`add_attachments\`, \`delete_attachments\` |
+    }\` | \`add_comment\`, \`add_alerts\`, \`add_events\`, \`add_attachments\`, \`attach_chat\`, \`delete_attachments\` |
 | \`${platformCoreCasesTools.observables}\` | \`add\`, \`update\`, \`delete\` (IOCs) |${
       isTemplatesEnabled ? FIND_TEMPLATES_ROW : ''
     }${isTemplatesEnabled ? FIND_TEMPLATES_SECTION : ''}${
@@ -188,6 +188,24 @@ Use \`${
 To remove attachments, use \`delete_attachments\` and pass each attachment's \`id\` from \`${
       platformCoreCasesTools.getAttachments
     }\` as \`ids\`, never its \`attachmentId\` or an alert or event ID. Deletion cannot be undone, so confirm with the user first.
+
+## Transforming an investigation conversation into a new case
+
+When the user asks to turn or transform the current \`investigation\`-templated conversation into a new case:
+
+1. Ensure \`solutionContext\` (\`owner\`) is established first (per the solution context rule above).
+2. Call \`${platformCoreCasesTools.manage}\` with \`mode: "create"\`, \`owner\`, and \`from_current_conversation: true\`.
+   - Do **not** invent or overwrite \`title\`, \`description\`, or \`assignees\` unless the user explicitly asked for custom values — setting \`from_current_conversation: true\` automatically pre-fills the case **title**, **assignees**, and **description** (from the investigation's summary and description) from the conversation, and attaches the conversation chat link plus **all supported attachments** (alerts, attacks, entities, events, dashboards, discover sessions) in one step.
+3. Render the emitted case attachment inline with \`<render_attachment id="ID" />\`.
+
+## Attaching a conversation to an existing case
+
+When the user asks to attach the current conversation (including an \`investigation\`-templated conversation) to an existing case:
+
+1. Ensure \`solutionContext\` (\`owner\`) is established and resolve the target \`case_id\`.
+2. Call \`${platformCoreCasesTools.manageAttachments}\` with \`mode: "attach_chat"\`, \`case_id\`, and \`expansion_mode: "alerts_only"\` (omit \`conversation_id\` to attach the current conversation).
+   - This attaches **only the alerts** from the conversation **plus the chat link itself** — do not attach attacks, entities, events, dashboards, or other non-alert attachments when attaching to an existing case.
+3. Render the emitted case attachment inline with \`<render_attachment id="ID" />\`.
 `,
 
     getRegistryTools: () => [

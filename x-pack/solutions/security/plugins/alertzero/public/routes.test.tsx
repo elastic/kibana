@@ -15,7 +15,11 @@ import { AlertZeroRoutes } from './routes';
 jest.mock('./pages/landing_page', () => ({
   LandingPage: () => <div data-test-subj="landing" />,
 }));
+jest.mock('./pages/escalations', () => ({ EscalationsPage: () => null }));
 jest.mock('./pages/watches/watch_detail', () => ({ WatchDetailPage: () => null }));
+jest.mock('./hooks/use_alertzero_investigations_capabilities', () => ({
+  useAlertZeroInvestigationsCapabilities: () => ({ showEscalations: true }),
+}));
 
 const renderAt = (path: string) => {
   let pathname = path;
@@ -34,7 +38,7 @@ const renderAt = (path: string) => {
 };
 
 describe('AlertZeroRoutes', () => {
-  it.each(['/alerts', '/settings', '/does/not/exist', '/escalations', '/escalations/anything'])(
+  it.each(['/alerts', '/settings', '/does/not/exist', '/escalations/anything'])(
     'redirects %s to the root route',
     (path) => {
       const getPathname = renderAt(path);

@@ -8,7 +8,11 @@
 import { useCallback, useMemo } from 'react';
 import { useAttachEventsEBT } from '../../../analytics/use_attach_events_ebt';
 import { useApplication } from '../../../common/lib/kibana/use_application';
-import { MAX_ASSIGNEES_PER_CASE } from '../../../../common/constants';
+import {
+  COMMENT_ATTACHMENT_TYPE,
+  MAX_ASSIGNEES_PER_CASE,
+  MAX_COMMENT_LENGTH,
+} from '../../../../common/constants';
 import {
   CaseStatuses,
   type CaseAssignees,
@@ -173,12 +177,38 @@ export const useCasesAddToExistingCaseModal = ({
     []
   );
 
+  const addCommentToCase = useCallback(
+    async (caseId: string, caseOwner: string, comment?: string): Promise<boolean> => {
+      const trimmed = comment?.trim();
+      if (!trimmed) {
+        return false;
+      }
+
+      const content =
+        trimmed.length <= MAX_COMMENT_LENGTH ? trimmed : trimmed.slice(0, MAX_COMMENT_LENGTH);
+
+      try {
+        await createAttachments({
+          caseId,
+          caseOwner,
+          attachments: [{ type: COMMENT_ATTACHMENT_TYPE, data: { content } }],
+        });
+        void casesQueryClient.invalidateQueries({ queryKey: casesQueriesKeys.case(caseId) });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [createAttachments]
+  );
+
   const handleOnRowClick = useCallback(
     async (
       theCase: CaseUI | undefined,
       getAttachments: ({ theCase }: { theCase?: CaseUI }) => CaseAttachmentsWithoutOwner,
       options?: {
         assignees?: CaseUserProfiles;
+        comment?: string;
         createCaseFlyout?: Pick<CreateCaseFlyoutProps, 'headerContent' | 'initialValue'>;
       }
     ) => {
@@ -243,6 +273,8 @@ export const useCasesAddToExistingCaseModal = ({
           return;
         }
 
+        await addCommentToCase(theCase.id, theCase.owner, options?.comment);
+
         trackAttachEvents(window.location.pathname, attachments);
 
         onSuccess?.(theCase, false, createdAttachments);
@@ -264,6 +296,7 @@ export const useCasesAddToExistingCaseModal = ({
       createCaseFlyout?.initialValue,
       openCreateNewCaseFlyout,
       mergeAssigneesIntoCase,
+      addCommentToCase,
       startTransaction,
       appId,
       createAttachments,
@@ -282,10 +315,12 @@ export const useCasesAddToExistingCaseModal = ({
     ({
       getAttachments,
       assignees,
+      comment,
       createCaseFlyout: openCreateCaseFlyout,
     }: {
       getAttachments: GetAttachments;
       assignees?: CaseUserProfiles;
+      comment?: string;
       createCaseFlyout?: Pick<CreateCaseFlyoutProps, 'headerContent' | 'initialValue'>;
     }) => {
       dispatch({
@@ -297,6 +332,7 @@ export const useCasesAddToExistingCaseModal = ({
           onRowClick: (theCase?: CaseUI) => {
             handleOnRowClick(theCase, getAttachments, {
               assignees,
+              comment,
               createCaseFlyout: openCreateCaseFlyout,
             });
           },

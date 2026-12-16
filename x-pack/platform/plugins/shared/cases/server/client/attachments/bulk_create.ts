@@ -26,6 +26,7 @@ import { validateUnifiedAttachments } from './validators';
 import { validateMaxUserActions } from '../../common/validators';
 import { emitAttachmentsAddedEvent } from './trigger_utils';
 import { extractAndAddObservables } from './extract_observables';
+import { expandChatAttachmentsOnWrite } from './expand_chat_attachments';
 
 const createAttachments = async (
   args: BulkCreateArgs,
@@ -34,7 +35,7 @@ const createAttachments = async (
   model: CaseCommentModel;
   createdAttachments: AttachmentSavedObjectTransformedV2[];
 }> => {
-  const { attachments, caseId } = args;
+  const { attachments, caseId, chatExpansionMode } = args;
 
   const {
     logger,
@@ -44,9 +45,14 @@ const createAttachments = async (
   } = clientArgs;
 
   try {
-    const decodedAttachments = decodeWithExcessOrThrowZod(
+    const rawDecodedAttachments = decodeWithExcessOrThrowZod(
       BulkCreateUnifiedAttachmentsRequestSchema
     )(attachments);
+    const decodedAttachments = await expandChatAttachmentsOnWrite({
+      attachments: rawDecodedAttachments,
+      clientArgs,
+      expansionMode: chatExpansionMode,
+    });
 
     await validateMaxUserActions({
       caseId,

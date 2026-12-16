@@ -126,11 +126,6 @@ export const ChatAttachmentsTable: React.FC<CommonAttachmentListViewProps> = ({
         'data-test-subj': 'cases-chat-attachments-table-date-added',
         render: (createdAt: string) => <FormattedRelativePreferenceDate value={createdAt} />,
       },
-      {
-        name: i18n.ATTACHED_BY_COLUMN,
-        field: 'createdBy',
-        'data-test-subj': 'cases-chat-attachments-table-created-by',
-      },
     ];
 
     if (permissions.delete) {

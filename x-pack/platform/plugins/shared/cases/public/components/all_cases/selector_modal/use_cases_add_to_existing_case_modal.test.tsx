@@ -23,9 +23,11 @@ import {
   mergeCaseAssignees,
   useCasesAddToExistingCaseModal,
 } from './use_cases_add_to_existing_case_modal';
-import { MAX_ASSIGNEES_PER_CASE } from '../../../../common/constants';
+import { COMMENT_ATTACHMENT_TYPE, MAX_ASSIGNEES_PER_CASE } from '../../../../common/constants';
 import { CasesPatchRequestSchema } from '../../../../common/types/api';
 import { getCase, patchCase } from '../../../containers/api';
+import { casesQueriesKeys } from '../../../containers/constants';
+import { casesQueryClient } from '../../cases_context/query_client';
 import { UnifiedAttachmentTypeRegistry } from '../../../client/attachment_framework/unified_attachment_registry';
 import { useAttachEventsEBT } from '../../../analytics/use_attach_events_ebt';
 import { useCasesAddToNewCaseFlyout } from '../../create/flyout/use_cases_add_to_new_case_flyout';
@@ -714,6 +716,93 @@ describe('use cases add to existing case modal hook', () => {
           assignees: [{ uid: 'u-1' }, { uid: 'u-concurrent' }, { uid: 'u-incoming' }],
         },
       });
+    });
+  });
+
+  describe('adding a comment when attaching to an existing case', () => {
+    const OpenWithComment: React.FC<{ comment?: string }> = ({ comment }) => {
+      const hook = useCasesAddToExistingCaseModal({ onSuccess });
+      return (
+        <button
+          type="button"
+          data-test-subj="open-modal"
+          onClick={() => hook.open({ getAttachments, comment })}
+        />
+      );
+    };
+
+    it('creates a comment attachment and invalidates case queries when attachments are added to an existing case', async () => {
+      const mutateAsync = jest.fn().mockResolvedValue(createdAttachments);
+      useCreateAttachmentsMock.mockReturnValueOnce({ mutateAsync });
+      useCasesToastMock.mockReturnValue({ showSuccessAttach: jest.fn() });
+      const invalidateSpy = jest
+        .spyOn(casesQueryClient, 'invalidateQueries')
+        .mockResolvedValue(undefined);
+
+      AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+        onRowClick({ id: 'case-comment-1', owner: 'cases', version: 'v-1' } as CaseUI);
+        return null;
+      });
+
+      renderWithTestingProviders(<OpenWithComment comment={'### Summary\n\nFindings text'} />);
+      await userEvent.click(screen.getByTestId('open-modal'));
+
+      await waitFor(() => {
+        expect(mutateAsync).toHaveBeenCalledTimes(2);
+      });
+      expect(mutateAsync).toHaveBeenNthCalledWith(1, {
+        caseId: 'case-comment-1',
+        caseOwner: 'cases',
+        attachments: [alertComment],
+      });
+      expect(mutateAsync).toHaveBeenNthCalledWith(2, {
+        caseId: 'case-comment-1',
+        caseOwner: 'cases',
+        attachments: [
+          { type: COMMENT_ATTACHMENT_TYPE, data: { content: '### Summary\n\nFindings text' } },
+        ],
+      });
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: casesQueriesKeys.case('case-comment-1'),
+      });
+      invalidateSpy.mockRestore();
+    });
+
+    it('does not create a comment when all attachments were already on the case', async () => {
+      const mutateAsync = jest.fn().mockResolvedValue([]);
+      useCreateAttachmentsMock.mockReturnValueOnce({ mutateAsync });
+      useCasesToastMock.mockReturnValue({
+        showInfoToast: jest.fn(),
+        showSuccessAttach: jest.fn(),
+      });
+
+      AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+        onRowClick({ id: 'case-comment-2', owner: 'cases', version: 'v-1' } as CaseUI);
+        return null;
+      });
+
+      renderWithTestingProviders(<OpenWithComment comment="Investigation summary" />);
+      await userEvent.click(screen.getByTestId('open-modal'));
+
+      await waitFor(() => {
+        expect(mutateAsync).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('does not add a comment attachment when clicking Create new case from the modal', async () => {
+      AllCasesSelectorModalMock.mockImplementation(({ onRowClick }) => {
+        onRowClick(undefined);
+        return null;
+      });
+
+      renderWithTestingProviders(<OpenWithComment comment="Investigation summary" />);
+      await userEvent.click(screen.getByTestId('open-modal'));
+
+      await waitFor(() => {
+        expect(openCreateNewCaseFlyout).toHaveBeenCalledTimes(1);
+      });
+      const { getAttachments: flyoutGetAttachments } = openCreateNewCaseFlyout.mock.calls[0][0];
+      expect(flyoutGetAttachments('cases')).toEqual([alertComment]);
     });
   });
 });

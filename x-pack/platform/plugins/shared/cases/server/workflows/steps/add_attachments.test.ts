@@ -140,4 +140,34 @@ describe('addAttachmentsStepDefinition', () => {
       pushType: 'automatic',
     });
   });
+
+  it('accepts chat attachments and injects case owner onto bulkCreateAndGetCase', async () => {
+    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = jest.fn().mockResolvedValue({
+      cases: { get },
+      attachments: { bulkCreateAndGetCase },
+    } as unknown as CasesClient);
+    const definition = addAttachmentsStepDefinition(buildRegistry(), getCasesClient)!;
+
+    const chatInput = {
+      case_id: 'case-1',
+      attachments: [{ type: 'chat', attachmentId: 'conv-123' }],
+    };
+
+    expect(definition.inputSchema.safeParse(chatInput).success).toBe(true);
+
+    await definition.handler(createContext(chatInput));
+
+    expect(bulkCreateAndGetCase).toHaveBeenCalledWith({
+      caseId: 'case-1',
+      attachments: [
+        {
+          type: 'chat',
+          attachmentId: 'conv-123',
+          owner: createCaseResponseFixture.owner,
+        },
+      ],
+    });
+  });
 });

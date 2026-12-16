@@ -26,6 +26,10 @@ jest.mock('../../attachments/file/upload_file_modal', () => ({
   UploadFileModal: () => <div data-test-subj="upload-file-modal-mock" />,
 }));
 
+jest.mock('../../attachments/chat/attach_chat_modal_lazy', () => ({
+  AttachChatModalLazy: () => <div data-test-subj="attach-chat-modal-mock" />,
+}));
+
 const mockTrackAttachButtonClicked = jest.fn();
 const mockTrackAttachMenuItemClicked = jest.fn();
 jest.mock('../../../analytics/use_attach_button_ebt', () => ({
@@ -138,6 +142,28 @@ describe('CaseViewAttachButton', () => {
     await user.click(await screen.findByTestId('case-view-attach-button'));
     await user.click(await screen.findByTestId('case-view-attach-menu-saved-object'));
     expect(mockTrackAttachMenuItemClicked).toHaveBeenCalledWith('saved_object');
+  });
+
+  it('shows the Chat option, tracks click, and opens the attach chat modal when attachments flag is on', async () => {
+    getConfigMock.mockReturnValue(getCasesConfig(true));
+    renderWithTestingProviders(
+      <CaseViewAttachButton caseData={basicCase} attachLocation="activity" />
+    );
+    await user.click(await screen.findByTestId('case-view-attach-button'));
+    const chatOption = await screen.findByTestId('case-view-attach-menu-chat');
+    expect(chatOption).toHaveTextContent('Chat');
+    await user.click(chatOption);
+    expect(mockTrackAttachMenuItemClicked).toHaveBeenCalledWith('chat');
+    await screen.findByTestId('attach-chat-modal-mock');
+  });
+
+  it('hides the Chat option when attachments flag is off', async () => {
+    getConfigMock.mockReturnValue(getCasesConfig(false));
+    renderWithTestingProviders(
+      <CaseViewAttachButton caseData={basicCase} attachLocation="activity" />
+    );
+    await user.click(await screen.findByTestId('case-view-attach-button'));
+    expect(screen.queryByTestId('case-view-attach-menu-chat')).not.toBeInTheDocument();
   });
 
   it('does not render without `createComment` permission', () => {

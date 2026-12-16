@@ -7,8 +7,21 @@
 
 import { z } from '@kbn/zod/v4';
 import { platformCoreCasesTools, ToolType } from '@kbn/agent-builder-common';
+import { getAgentFromRunContext } from '@kbn/agent-builder-server';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server/tools';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/server';
 import type { KibanaRequest } from '@kbn/core-http-server';
+import {
+  CHAT_ATTACHMENT_TYPE,
+  MAX_ASSIGNEES_PER_CASE,
+  MAX_ATTACHMENT_ID_LENGTH,
+  MAX_TITLE_LENGTH,
+} from '../../../common/constants';
+import {
+  extractConversationMetadata,
+  formatConversationCaseDescription,
+} from '../../attachment_framework/chat_attachment_translator_registry';
+import { toLegacyCaseResponse } from '../../common/attachments';
 import { createCaseStepCommonDefinition } from '../../../common/workflows/steps/create_case';
 import { updateCaseStepCommonDefinition } from '../../../common/workflows/steps/update_case';
 import { updateCasesStepCommonDefinition } from '../../../common/workflows/steps/update_cases';
@@ -54,7 +67,7 @@ const EXTENDED_FIELDS_MODE = 'set_extended_fields' as const;
 
 const BASE_MODE_DESCRIPTION =
   'Required fields per mode:\n' +
-  '- create: title, owner (+ optional connector_id)\n' +
+  '- create: owner + title (or `from_current_conversation: true` to pre-fill title, description, assignees and attach the chat + all supported attachments from the current conversation) (+ optional connector_id, conversation_id)\n' +
   '- create_from_template: owner, case_template_id\n' +
   '- update: case_id, updates (version auto-resolved)\n' +
   '- update_bulk: cases (array of {case_id, updates, version?}) — use for ≥2 cases\n' +
@@ -95,6 +108,19 @@ const buildManageCasesSchema = (isTemplatesEnabled: boolean) => {
       .string()
       .optional()
       .describe('External connector ID for the case. Optional for create mode.'),
+    from_current_conversation: z
+      .boolean()
+      .optional()
+      .describe(
+        'For create mode: when true, pre-fills title, description (from summary/description), and assignees from the current Agent Builder conversation (e.g. an investigation) and attaches the chat link plus all supported attachments to the new case.'
+      ),
+    conversation_id: z
+      .string()
+      .max(MAX_ATTACHMENT_ID_LENGTH)
+      .optional()
+      .describe(
+        'For create mode: optional conversation ID to transform into a new case (overrides the current conversation when provided).'
+      ),
     // Override tags to clarify it replaces the full tag list (vs tags_to_add which appends):
     tags: createCaseStepCommonDefinition.inputSchema.shape.tags.describe(
       'Tags to set on the case. Used in create mode (replaces entire tag list).'
@@ -106,7 +132,8 @@ type ManageCasesSchema = ReturnType<typeof buildManageCasesSchema>;
 
 export const manageCasesTool = (
   getCasesClientFn: GetCasesClientFn,
-  isTemplatesEnabled: boolean
+  isTemplatesEnabled: boolean,
+  getAgentBuilderStart?: () => Promise<AgentBuilderPluginStart | undefined>
 ): BuiltinToolDefinition<ManageCasesSchema> => {
   const manageCasesSchema = buildManageCasesSchema(isTemplatesEnabled);
   const createStepDef = createCaseStepDefinition(getCasesClientFn);
@@ -146,7 +173,16 @@ export const manageCasesTool = (
     tags: ['cases'],
     excludeFromMcp: true,
     handler: async (args, toolContext) => {
-      const { mode, connector_id, tags_to_add, case_id, assignees, ...rest } = args;
+      const {
+        mode,
+        connector_id,
+        tags_to_add,
+        case_id,
+        assignees,
+        from_current_conversation,
+        conversation_id,
+        ...rest
+      } = args;
 
       const runStep = async () => {
         switch (mode) {
@@ -156,7 +192,96 @@ export const manageCasesTool = (
             if (assignees !== undefined) input.assignees = assignees;
             const config: Record<string, unknown> = {};
             if (connector_id) config['connector-id'] = connector_id;
-            return invokeStepHandler(createStepDef, input, toolContext, config);
+
+            const shouldAttachConversation = Boolean(from_current_conversation || conversation_id);
+            let targetConversationId: string | undefined;
+
+            if (shouldAttachConversation) {
+              const agentEntry =
+                toolContext.runContext != null
+                  ? getAgentFromRunContext(toolContext.runContext)
+                  : undefined;
+              targetConversationId = conversation_id ?? agentEntry?.conversationId;
+              if (!targetConversationId) {
+                throw new Error(
+                  'No active conversation found to create a case from; provide `conversation_id`.'
+                );
+              }
+
+              const agentBuilderStart = await getAgentBuilderStart?.();
+              if (agentBuilderStart) {
+                const conversationsClient = await agentBuilderStart.conversations.getScopedClient({
+                  request: toolContext.request,
+                });
+                const conversation = await conversationsClient.get(targetConversationId);
+                const metadata = extractConversationMetadata(conversation);
+
+                if (
+                  (typeof input.title !== 'string' || input.title.trim().length === 0) &&
+                  conversation.title?.trim()
+                ) {
+                  input.title = conversation.title.trim().slice(0, MAX_TITLE_LENGTH);
+                }
+
+                if (
+                  typeof input.description !== 'string' ||
+                  input.description.trim().length === 0
+                ) {
+                  const formattedDesc = formatConversationCaseDescription({
+                    summary: metadata.summary,
+                    description: metadata.description,
+                  });
+                  if (formattedDesc) {
+                    input.description = formattedDesc;
+                  }
+                }
+
+                if (input.assignees === undefined && metadata.assignees.length > 0) {
+                  input.assignees = metadata.assignees
+                    .slice(0, MAX_ASSIGNEES_PER_CASE)
+                    .map((uid) => ({ uid }));
+                }
+              }
+            }
+
+            const createdResult = await invokeStepHandler(
+              createStepDef,
+              input,
+              toolContext,
+              config
+            );
+
+            if (targetConversationId) {
+              const createdCase = (
+                createdResult.results[0]?.data as
+                  | { case?: { id?: string; owner?: string } }
+                  | undefined
+              )?.case;
+              if (createdCase?.id && createdCase?.owner) {
+                const casesClient = await getCasesClientFn(toolContext.request);
+                const updatedCase = await casesClient.attachments.bulkCreateAndGetCase({
+                  caseId: createdCase.id,
+                  attachments: [
+                    {
+                      type: CHAT_ATTACHMENT_TYPE,
+                      owner: createdCase.owner,
+                      attachmentId: targetConversationId,
+                    },
+                  ],
+                  chatExpansionMode: 'all',
+                });
+                return {
+                  results: [
+                    {
+                      type: 'other' as const,
+                      data: { case: toLegacyCaseResponse(updatedCase) },
+                    },
+                  ],
+                };
+              }
+            }
+
+            return createdResult;
           }
           case 'create_from_template':
             return invokeStepHandler(createFromTemplateStepDef, { ...rest }, toolContext);

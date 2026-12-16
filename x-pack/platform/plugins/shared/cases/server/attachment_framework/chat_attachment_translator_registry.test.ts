@@ -16,8 +16,14 @@ import {
   MAX_BULK_CREATE_ATTACHMENTS,
   SECURITY_ALERT_ATTACHMENT_TYPE,
 } from '../../common/constants';
-import { ChatAttachmentTranslatorRegistry } from './chat_attachment_translator_registry';
-import { platformChatAttachmentsTranslator } from './chat_translators/platform_translators';
+import {
+  ChatAttachmentTranslatorRegistry,
+  formatConversationCaseDescription,
+} from './chat_attachment_translator_registry';
+import {
+  registerPlatformChatAttachmentTranslators,
+  platformChatAttachmentsTranslator,
+} from './chat_translators/platform_translators';
 
 const makeConversation = (
   overrides: Partial<ConversationWithPermissions> = {}
@@ -33,6 +39,7 @@ const makeConversation = (
     rounds: [],
     metadata: {
       summary: 'High-confidence credential dumping investigation.',
+      description: 'LSASS memory read observed on host web-01.',
       assignees: ['u-1', 'u-2', 'u-1'],
     },
     attachments: [],
@@ -57,6 +64,7 @@ describe('ChatAttachmentTranslatorRegistry', () => {
       id: 'conv-1',
       title: 'Suspicious credential access',
       summary: 'High-confidence credential dumping investigation.',
+      description: 'LSASS memory read observed on host web-01.',
       agentId: 'alertzero-agent',
       templateId: 'investigation',
       assignees: ['u-1', 'u-2'],
@@ -285,5 +293,104 @@ describe('ChatAttachmentTranslatorRegistry', () => {
 
     expect(result.attachments).toHaveLength(MAX_BULK_CREATE_ATTACHMENTS);
     expect(result.attachments[0].type).toBe(CHAT_ATTACHMENT_TYPE);
+  });
+
+  it('keeps only the chat link and alerts (stripping sourceAttachmentId) when expansionMode is alerts_only', async () => {
+    const registry = new ChatAttachmentTranslatorRegistry();
+    registerPlatformChatAttachmentTranslators(registry);
+    registry.registerTranslator({
+      id: 'attack-with-alerts',
+      supportedTypes: ['security.attack_discovery'],
+      translate: async (_items, ctx) => {
+        ctx.addAlertCandidates([{ id: 'alert-from-attack', sourceAttachmentId: 'attack-1' }]);
+        return {
+          attachments: [
+            {
+              type: 'security.attack',
+              attachmentId: 'attack-1',
+            },
+          ],
+        };
+      },
+    });
+    const finalizer = jest.fn(async (candidates) => ({
+      attachments: [
+        {
+          type: SECURITY_ALERT_ATTACHMENT_TYPE,
+          attachmentId: candidates.map((c: { id: string }) => c.id),
+          metadata: { index: '.alerts-security.alerts-default' },
+        },
+      ],
+      truncatedCount: 0,
+    }));
+    registry.registerAlertFinalizer(finalizer);
+
+    const result = await registry.translateConversation({
+      ...makeTranslateArgs(
+        makeConversation({
+          attachments: [
+            {
+              id: 'dash-1',
+              type: 'platform.dashboard.dashboard_state',
+              active: true,
+              current_version: 1,
+              versions: [{ version: 1, data: { dashboardId: 'dash-so-1', title: 'Dash' } }],
+            },
+            {
+              id: 'att-attack',
+              type: 'security.attack_discovery',
+              active: true,
+              current_version: 1,
+              versions: [{ version: 1, data: {} }],
+            },
+          ] as never,
+        })
+      ),
+      expansionMode: 'alerts_only',
+    });
+
+    expect(finalizer.mock.calls[0][0]).toEqual([{ id: 'alert-from-attack' }]);
+    expect(result.attachments.map((att) => att.type)).toEqual([
+      CHAT_ATTACHMENT_TYPE,
+      SECURITY_ALERT_ATTACHMENT_TYPE,
+    ]);
+  });
+
+  it('emits only the chat attachment when expansionMode is none', async () => {
+    const registry = new ChatAttachmentTranslatorRegistry();
+    registerPlatformChatAttachmentTranslators(registry);
+
+    const result = await registry.translateConversation({
+      ...makeTranslateArgs(
+        makeConversation({
+          attachments: [
+            {
+              id: 'dash-1',
+              type: 'platform.dashboard.dashboard_state',
+              active: true,
+              versions: [{ version: 1, data: { dashboardId: 'dash-so-1', title: 'Dash' } }],
+            },
+          ] as never,
+        })
+      ),
+      expansionMode: 'none',
+    });
+
+    expect(result.attachments).toHaveLength(1);
+    expect(result.attachments[0].type).toBe(CHAT_ATTACHMENT_TYPE);
+  });
+});
+
+describe('formatConversationCaseDescription', () => {
+  it('combines distinct summary and description, deduplicates equal values, and handles missing fields', () => {
+    expect(
+      formatConversationCaseDescription({ summary: 'Short summary', description: 'Long details' })
+    ).toBe('### Summary\n\nShort summary\n\n### Description\n\nLong details');
+    expect(formatConversationCaseDescription({ summary: 'Same', description: 'Same' })).toBe(
+      'Same'
+    );
+    expect(formatConversationCaseDescription({ summary: 'Only summary' })).toBe('Only summary');
+    expect(formatConversationCaseDescription({ description: 'Only desc' })).toBe('Only desc');
+    expect(formatConversationCaseDescription({ summary: '  ', description: '' })).toBeUndefined();
   });
 });

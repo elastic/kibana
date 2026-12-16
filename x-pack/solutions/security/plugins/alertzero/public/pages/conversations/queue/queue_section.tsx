@@ -30,14 +30,13 @@ export interface QueueSectionProps {
   onOpenChat: (id: Investigation['id']) => void;
   canOpenInvestigationDetails?: boolean;
   getChatHref: (id: Investigation['id']) => string | undefined;
-  canAddToCase?: boolean;
+  canManageEscalations?: boolean;
   /** When true the "Close investigation" action is shown on each card. */
   canCloseInvestigation?: boolean;
   /** Optional: render the assignee picker widget for each non-closed card. */
   renderAssignees: (investigation: Investigation) => React.ReactNode;
   onCopyLink: (id: Investigation['id']) => void;
   renderInFlightStatus?: (investigation: Investigation) => React.ReactNode;
-  renderLinkedCases?: (investigation: Investigation) => React.ReactNode;
 }
 
 export const QueueSection = ({

@@ -31,7 +31,6 @@ import { registerWorkflowExecutionStepDefinitions } from './workflow_execution/s
 import { createImpactStorageClient } from './impact/storage/impact_storage';
 import { createSetImpactTool } from './impact/tools/set_impact_tool';
 import { registerSubjectAttachment, subjectAttachment } from './subjects/attachments';
-import { investigationSubjectChatTranslator } from './cases/investigation_subject_translator';
 import { SubjectsService } from './subjects/services/subjects_service';
 import {
   createSubjectClaimStorageClient,
@@ -99,7 +98,6 @@ export class AgenticInvestigationsPlugin implements Plugin<
       workflowsExtensions,
       agentBuilder,
       workflowsManagement,
-      cases,
     }: AgenticInvestigationsSetupDependencies
   ): AgenticInvestigationsPluginSetup {
     this.workflowsManagement = workflowsManagement?.management;
@@ -134,7 +132,6 @@ export class AgenticInvestigationsPlugin implements Plugin<
       assertCanReadConversation,
       logger: this.logger,
     });
-    cases?.attachmentFramework.registerChatAttachmentTranslator(investigationSubjectChatTranslator);
     registerHypothesesAttachment(agentBuilder, {
       getHypothesesService: () => this.requireHypothesesService(),
       privileges: investigationsPrivileges,

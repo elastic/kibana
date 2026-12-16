@@ -6,11 +6,9 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
-import { QueryClient, QueryClientProvider, useQueryClient } from '@kbn/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
 import { coreMock } from '@kbn/core/public/mocks';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/public/mocks';
-import type { CasesPublicStart } from '@kbn/cases-plugin/public';
 import {
   createFlyoutGroupedAttachmentsRegistry,
   registerAgenticInvestigationTemplateUI,
@@ -20,6 +18,7 @@ import type { ProposalsPublicPluginStart } from '@kbn/proposals-plugin/public';
 import { escalationTemplate } from '../templates/escalation/register';
 import { investigationTemplate } from '../templates/investigation/register';
 import { resetInvestigationsPrivilegesCache } from '../../investigations/hooks/use_can_manage_investigations';
+import { investigationQueryKeys } from '../../investigations/query_keys';
 import { getSharedInvestigationsQueryClient } from '../../shared_query_client';
 import { registerTemplate } from './register_template';
 
@@ -34,19 +33,17 @@ const mockRegisterEscalation = registerEscalationTemplateUI as jest.Mock;
 
 const register = ({
   proposals,
-  cases,
   core = coreMock.createStart(),
   escalationsEnabled = true,
 }: {
   proposals?: ProposalsPublicPluginStart;
-  cases?: CasesPublicStart;
   core?: ReturnType<typeof coreMock.createStart>;
   escalationsEnabled?: boolean;
 } = {}) => {
   const groupedAttachments = createFlyoutGroupedAttachmentsRegistry();
   registerTemplate({
     core,
-    startDeps: { agentBuilder: agentBuilderMocks.createStart(), proposals, cases },
+    startDeps: { agentBuilder: agentBuilderMocks.createStart(), proposals },
     escalationsEnabled,
     groupedAttachments,
     getImpactEntityOpener: () => undefined,
@@ -95,6 +92,7 @@ describe('registerTemplate', () => {
 
     expect(investigation.renderAssignees).toEqual(expect.any(Function));
     expect(investigation.renderStatus).toEqual(expect.any(Function));
+    expect(investigation.renderEscalationModal).toEqual(expect.any(Function));
     expect(investigation.loadDetailsFlyoutContext).toEqual(expect.any(Function));
     expect(escalation.renderAssignees).toEqual(expect.any(Function));
     expect(escalation.renderStatus).toEqual(expect.any(Function));
@@ -102,10 +100,12 @@ describe('registerTemplate', () => {
     expect(escalation.loadDetailsFlyoutContext).toEqual(expect.any(Function));
   });
 
-  it('omits the escalation template when escalations are disabled', async () => {
+  it('offers no escalate action when escalations are disabled', async () => {
     const { investigation, escalation } = register({ escalationsEnabled: false });
 
+    expect(investigation.renderEscalationModal).toBeUndefined();
     const context = await investigation.loadDetailsFlyoutContext();
+    expect(context.useCanOpenEscalation).toBeUndefined();
     expect(context.useTitle).toEqual(expect.any(Function));
     // The investigation's own write actions are unaffected.
     expect(investigation.renderStatus).toEqual(expect.any(Function));
@@ -132,33 +132,50 @@ describe('registerTemplate', () => {
     );
   });
 
-  it('keeps the shared investigations QueryClient active even when CasesContext mounts its own QueryClientProvider', async () => {
-    const casesInternalQueryClient = new QueryClient();
-    const FakeCasesContext: React.FC<{ children?: React.ReactNode }> = ({ children }) =>
-      React.createElement(QueryClientProvider, { client: casesInternalQueryClient }, children);
+  describe('the escalation button without the UI capability', () => {
+    // The investigation flyout's Provider uses the page-wide shared client, so its cache outlives
+    // a test.
+    beforeEach(async () => {
+      (await getSharedInvestigationsQueryClient()).clear();
+    });
 
-    const cases = {
-      ui: {
-        getCasesContext: () => FakeCasesContext,
-      },
-      helpers: {
-        canUseCases: () => ({ all: true, read: true, create: true, createComment: true }),
-      },
-    } as unknown as CasesPublicStart;
-
-    const { investigation } = register({ cases });
-    const { Provider } = await investigation.loadDetailsFlyoutContext();
-    const sharedClient = await getSharedInvestigationsQueryClient();
-
-    let observedClient: QueryClient | undefined;
-    const Probe = () => {
-      observedClient = useQueryClient();
-      return null;
+    const renderButton = async (manageEscalations: boolean) => {
+      const core = coreMock.createStart();
+      core.http.get.mockResolvedValue({
+        investigations: { read: true, manage: true },
+        escalations: { read: manageEscalations, manage: manageEscalations },
+      });
+      const { investigation } = register({ core });
+      // The flyout calls the hook inside the context's provider, as Agent Builder does here.
+      const { Provider, useCanOpenEscalation } = await investigation.loadDetailsFlyoutContext();
+      const EscalationButton = () =>
+        useCanOpenEscalation()
+          ? React.createElement('button', { type: 'button' }, 'Open escalation')
+          : null;
+      render(React.createElement(Provider, null, React.createElement(EscalationButton)));
+      return core;
     };
 
-    render(React.createElement(Provider, null, React.createElement(Probe)));
+    it('shows the button when the probe reports the escalations manage privilege', async () => {
+      const core = await renderButton(true);
 
-    expect(observedClient).toBe(sharedClient);
-    expect(observedClient).not.toBe(casesInternalQueryClient);
+      expect(await screen.findByRole('button', { name: 'Open escalation' })).toBeInTheDocument();
+      expect(core.http.get).toHaveBeenCalledWith('/internal/investigations/_privileges', {
+        version: '1',
+      });
+    });
+
+    it('hides the button when the probe reports no escalations manage privilege', async () => {
+      const core = await renderButton(false);
+      const queryClient = await getSharedInvestigationsQueryClient();
+
+      await waitFor(() =>
+        expect(queryClient.getQueryState(investigationQueryKeys.privileges())?.status).toBe(
+          'success'
+        )
+      );
+      expect(core.http.get).toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Open escalation' })).not.toBeInTheDocument();
+    });
   });
 });

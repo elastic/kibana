@@ -10,7 +10,6 @@ import type { ProposalsPublicPluginStart } from '@kbn/proposals-plugin/public';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { CloudStart } from '@kbn/cloud-plugin/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
-import type { CasesPublicStart } from '@kbn/cases-plugin/public';
 import type { SecurityPluginStart } from '@kbn/security-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
@@ -31,7 +30,6 @@ export interface AlertZeroStartDependencies {
   cloud?: CloudStart;
   agentBuilder?: AgentBuilderPluginStart;
   agenticInvestigations?: AgenticInvestigationsPublicPluginStart;
-  cases?: CasesPublicStart;
   proposals?: ProposalsPublicPluginStart;
   /** Optional; absent in minimal Kibana deployments without X-Pack security. */
   security?: SecurityPluginStart;

@@ -14,6 +14,7 @@ import type {
 } from '@kbn/agent-builder-browser';
 import { getCopyLinkFlyoutAction } from '../components/actions/copy_link_action';
 import { DETAILS_FLYOUT_LABELS } from '../components/details/translations';
+import type { EscalationModalRenderProps } from '../components/modals/investigation_action_modals';
 import type { FlyoutGroupedAttachmentsRegistry } from '../components/grouped_attachments';
 import type {
   EscalationDetailsFlyoutContext,
@@ -55,9 +56,16 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
   name: string;
   icon?: IconType;
   /**
-   * Loads the provider and hooks the caller adds to the details flyout, such as case actions
-   * ("Add to case") and investigation title resolution. Loaded together with the flyout's own
-   * module, the first time a flyout opens.
+   * When provided, the flyout footer offers "Open an escalation" as its primary action and renders
+   * the modal with this. Supplied by the caller so the modal can use Kibana HTTP hooks unavailable
+   * in this package. `loadDetailsFlyoutContext` can hide the action from a user who may not
+   * escalate.
+   */
+  renderEscalationModal?: (props: EscalationModalRenderProps) => React.ReactNode;
+  /**
+   * Loads the provider and hooks the caller adds to the details flyout, such as the privilege
+   * check for "Open an escalation". Loaded together with the flyout's own module, the first time
+   * a flyout opens.
    */
   loadDetailsFlyoutContext?: () => Promise<InvestigationDetailsFlyoutContext>;
   /**
@@ -120,6 +128,7 @@ export const registerAgenticInvestigationTemplateUI = ({
   groupedAttachments,
   name,
   icon,
+  renderEscalationModal,
   loadDetailsFlyoutContext,
   renderProposedActions,
   renderProposedActionsCount,
@@ -188,6 +197,7 @@ export const registerAgenticInvestigationTemplateUI = ({
                 openDetails: true,
                 collapseSidebar: true,
               }),
+            renderEscalationModal,
             context,
           });
         },

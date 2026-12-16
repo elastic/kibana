@@ -32,9 +32,14 @@ export const createAlertZeroNavigationTree = (): NodeDefinition[] => [
     icon: 'productAlertZero',
     badgeType: 'new',
   },
+  {
+    link: alertZeroLink(SecurityPageName.alertZeroEscalations),
+    icon: 'flag',
+    badgeType: 'new',
+  },
 ];
 
-/** AlertZero nodes that follow the Agents entry, or the AlertZero entry without Agents. */
+/** AlertZero nodes that follow the Agents entry, or the Escalations entry without Agents. */
 export const createAlertZeroSecondaryNavigationTree = (): NodeDefinition[] => [
   {
     // Kept a flat entry on purpose: the per-watch, Workers and Skills links are registered as deep

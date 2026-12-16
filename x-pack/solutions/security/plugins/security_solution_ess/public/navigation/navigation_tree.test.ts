@@ -27,7 +27,7 @@ describe('createNavigationTree', () => {
     return services;
   };
 
-  it('places AlertZero at the top, with Watches after it and no Escalations entry', () => {
+  it('places Escalations right under AlertZero, with Watches after them', () => {
     const { body } = createNavigationTree(
       createServices(),
       AIChatExperience.Agent,
@@ -36,11 +36,12 @@ describe('createNavigationTree', () => {
 
     const links = body.map((item) => item.link);
     const alertZeroIndex = links.indexOf(alertZeroLink());
+    const escalationsIndex = links.indexOf(alertZeroLink(SecurityPageName.alertZeroEscalations));
     const watchesIndex = links.indexOf(alertZeroLink(SecurityPageName.alertZeroWatches));
 
     expect(alertZeroIndex).toBe(0);
-    expect(links).not.toContain(alertZeroLink(SecurityPageName.alertZeroEscalations));
-    expect(watchesIndex).toBeGreaterThan(alertZeroIndex);
+    expect(escalationsIndex).toBe(alertZeroIndex + 1);
+    expect(watchesIndex).toBeGreaterThan(escalationsIndex);
   });
 
   it('keeps context engine after Workflows when AlertZero is on in classic chat experience, with no agent builder link', () => {
@@ -65,7 +66,7 @@ describe('createNavigationTree', () => {
     expect(agentBuilderNode).toBeUndefined();
   });
 
-  it('places agent builder between AlertZero and Watches and context engine after Workflows when the chat experience is Agent', () => {
+  it('places agent builder between Escalations and Watches and context engine after Workflows when the chat experience is Agent', () => {
     const { body } = createNavigationTree(
       createServices(),
       AIChatExperience.Agent,
@@ -73,10 +74,10 @@ describe('createNavigationTree', () => {
     ) as NavigationTreeDefinition;
 
     const links = body.map((item) => item.link);
-    const alertZeroIndex = links.indexOf(alertZeroLink());
+    const escalationsIndex = links.indexOf(alertZeroLink(SecurityPageName.alertZeroEscalations));
 
-    expect(links[alertZeroIndex + 1]).toBe('agent_builder');
-    expect(links[alertZeroIndex + 2]).toBe(alertZeroLink(SecurityPageName.alertZeroWatches));
+    expect(links[escalationsIndex + 1]).toBe('agent_builder');
+    expect(links[escalationsIndex + 2]).toBe(alertZeroLink(SecurityPageName.alertZeroWatches));
     expect(links.indexOf('context_engine')).toBeGreaterThan(links.indexOf('discover'));
     expect(body[links.indexOf('context_engine') + 1].id).toBe(SecurityPageName.attackDiscovery);
   });

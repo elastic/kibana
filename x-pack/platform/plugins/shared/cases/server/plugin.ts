@@ -527,6 +527,8 @@ export class CasePlugin implements Plugin<
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       lensEmbeddableFactory: this.lensEmbeddableFactory!,
       unifiedAttachmentTypeRegistry: this.unifiedAttachmentTypeRegistry,
+      chatAttachmentTranslatorRegistry: this.chatAttachmentTranslatorRegistry,
+      agentBuilderStart: plugins.agentBuilder,
       publicBaseUrl: core.http.basePath.publicBaseUrl,
       notifications: plugins.notifications,
       ruleRegistry: plugins.ruleRegistry,

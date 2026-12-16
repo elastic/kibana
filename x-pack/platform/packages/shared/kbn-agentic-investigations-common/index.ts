@@ -94,7 +94,6 @@ export {
   type SeveritySlotRenderProps,
   type RenderLinkedInvestigations,
   type DetailsFlyoutContext,
-  type InvestigationFlyoutCaseActions,
   type InvestigationDetailsFlyoutContext,
   type EscalationDetailsFlyoutContext,
   type LinkedInvestigationsSlotRenderProps,

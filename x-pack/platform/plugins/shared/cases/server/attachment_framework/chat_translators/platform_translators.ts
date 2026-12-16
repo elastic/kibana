@@ -20,6 +20,8 @@ import type {
   SkippedChatAttachment,
   TranslatedCaseAttachment,
 } from '../../../common/types/api/chat_translation';
+import { investigationSubjectChatTranslator } from './investigation_subject_translator';
+import { significantSecurityEventChatTranslator } from './significant_security_event_translator';
 
 const DISCOVER_SESSION_AB_TYPE = 'discover.session';
 const DASHBOARD_STATE_AB_TYPE = 'platform.dashboard.dashboard_state';
@@ -106,4 +108,6 @@ export const registerPlatformChatAttachmentTranslators = (
   registry: ChatAttachmentTranslatorRegistry
 ): void => {
   registry.registerTranslator(platformChatAttachmentsTranslator);
+  registry.registerTranslator(investigationSubjectChatTranslator);
+  registry.registerTranslator(significantSecurityEventChatTranslator);
 };

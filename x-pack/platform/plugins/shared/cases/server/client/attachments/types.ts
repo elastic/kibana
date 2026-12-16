@@ -11,6 +11,7 @@ import type { ReplaySubject } from 'rxjs';
 import type { AttachmentType } from '../../../common';
 import type { UnifiedAttachmentsFindQueryParams } from '../../../common/types/api';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
+import type { ChatExpansionMode } from '../../attachment_framework/chat_attachment_translator_registry';
 
 /**
  * The arguments needed for creating a new attachment to a case.
@@ -38,6 +39,11 @@ export interface BulkCreateArgs {
    * Unified payloads only.
    */
   attachments: UnifiedAttachmentPayload[];
+  /**
+   * Controls server-side expansion of `chat` attachments into supported child attachments.
+   * Defaults to `'all'`.
+   */
+  chatExpansionMode?: ChatExpansionMode;
 }
 
 /**

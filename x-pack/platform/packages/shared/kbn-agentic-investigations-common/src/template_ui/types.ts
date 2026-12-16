@@ -8,7 +8,6 @@
 import type React from 'react';
 import type { Conversation } from '@kbn/agent-builder-common';
 import type { FlyoutGroupedAttachmentsRegistry } from '../components/grouped_attachments';
-import type { Investigation } from '../types';
 
 /**
  * Props passed to the `renderAssignees` render prop.
@@ -171,15 +170,9 @@ export interface DetailsFlyoutContext {
   Provider?: React.ComponentType<{ children: React.ReactNode }>;
 }
 
-export interface InvestigationFlyoutCaseActions {
-  canAddToCase: boolean;
-  isLoading?: boolean;
-  onAddToCase: (investigation: Investigation) => void;
-}
-
 export interface InvestigationDetailsFlyoutContext extends DetailsFlyoutContext {
-  /** Case actions (add to existing case / create new case) shown in the flyout footer. */
-  useCaseActions?: () => InvestigationFlyoutCaseActions;
+  /** Whether the user may open an escalation. Without it, the footer offers one whenever it can. */
+  useCanOpenEscalation?: () => boolean;
   /**
    * Returns the header's title, for example one that names an investigation Agent Builder has not
    * titled yet. Plain text, so the collapsed header can show it in full on hover. Without it, the

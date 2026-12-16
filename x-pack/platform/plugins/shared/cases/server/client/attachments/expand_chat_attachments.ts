@@ -1,0 +1,145 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { CHAT_ATTACHMENT_TYPE, MAX_BULK_CREATE_ATTACHMENTS } from '../../../common/constants';
+import type { ChatAttachmentMetadata } from '../../../common/types/domain/attachment/chat/v2';
+import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
+import type { ChatExpansionMode } from '../../attachment_framework/chat_attachment_translator_registry';
+import type { CasesClientArgs } from '../types';
+
+const getSingleAttachmentKey = (attachment: UnifiedAttachmentPayload): string | null => {
+  if ('attachmentId' in attachment && typeof attachment.attachmentId === 'string') {
+    return `${attachment.type}::${attachment.attachmentId}`;
+  }
+  return null;
+};
+
+const getConversationId = (attachment: UnifiedAttachmentPayload): string | undefined => {
+  if (attachment.type !== CHAT_ATTACHMENT_TYPE || !('attachmentId' in attachment)) {
+    return undefined;
+  }
+  return Array.isArray(attachment.attachmentId)
+    ? attachment.attachmentId[0]
+    : attachment.attachmentId;
+};
+
+/**
+ * Expands `chat` unified attachments server-side on write: enriches missing `chat` metadata
+ * (`title`, `agentId`, `templateId`) from the live Agent Builder conversation and appends
+ * translated supported attachments (controlled by `expansionMode`) that are registered in
+ * `unifiedAttachmentTypeRegistry`.
+ *
+ * Gracefully degrades to the original payloads when Agent Builder is unavailable or when a
+ * conversation cannot be fetched.
+ */
+export const expandChatAttachmentsOnWrite = async ({
+  attachments,
+  clientArgs,
+  expansionMode = 'all',
+}: {
+  attachments: UnifiedAttachmentPayload[];
+  clientArgs: CasesClientArgs;
+  expansionMode?: ChatExpansionMode;
+}): Promise<UnifiedAttachmentPayload[]> => {
+  const hasChatAttachment = attachments.some(
+    (attachment) => attachment.type === CHAT_ATTACHMENT_TYPE
+  );
+  if (!hasChatAttachment) {
+    return attachments;
+  }
+
+  const {
+    agentBuilderStart,
+    chatAttachmentTranslatorRegistry,
+    esClient,
+    logger,
+    request,
+    spaceId,
+    unifiedAttachmentTypeRegistry,
+  } = clientArgs;
+
+  if (!agentBuilderStart || !chatAttachmentTranslatorRegistry || !esClient) {
+    return attachments;
+  }
+
+  const seenSingleKeys = new Set<string>();
+  for (const attachment of attachments) {
+    const key = getSingleAttachmentKey(attachment);
+    if (key) {
+      seenSingleKeys.add(key);
+    }
+  }
+
+  const conversationsClient = await agentBuilderStart.conversations.getScopedClient({ request });
+  const enrichedPrimary: UnifiedAttachmentPayload[] = [];
+  const expandedChildren: UnifiedAttachmentPayload[] = [];
+
+  for (const attachment of attachments) {
+    const conversationId = getConversationId(attachment);
+    if (!conversationId) {
+      enrichedPrimary.push(attachment);
+    } else {
+      try {
+        const conversation = await conversationsClient.get(conversationId);
+        const translated = await chatAttachmentTranslatorRegistry.translateConversation({
+          conversation,
+          request,
+          spaceId,
+          esClient,
+          logger,
+          expansionMode,
+        });
+
+        const translatedChat = translated.attachments.find(
+          (item) => item.type === CHAT_ATTACHMENT_TYPE
+        );
+        const translatedMeta =
+          translatedChat && 'metadata' in translatedChat && translatedChat.metadata
+            ? (translatedChat.metadata as ChatAttachmentMetadata)
+            : undefined;
+        const existingMeta =
+          'metadata' in attachment && attachment.metadata && typeof attachment.metadata === 'object'
+            ? (attachment.metadata as ChatAttachmentMetadata)
+            : undefined;
+        const mergedMeta: ChatAttachmentMetadata = {
+          ...(translatedMeta ?? {}),
+          ...(existingMeta ?? {}),
+        };
+
+        enrichedPrimary.push({
+          ...attachment,
+          ...(Object.keys(mergedMeta).length > 0 ? { metadata: mergedMeta } : {}),
+        } as UnifiedAttachmentPayload);
+
+        for (const item of translated.attachments) {
+          if (item.type !== CHAT_ATTACHMENT_TYPE && unifiedAttachmentTypeRegistry.has(item.type)) {
+            const withOwner = {
+              ...item,
+              owner: attachment.owner,
+            } as UnifiedAttachmentPayload;
+            const singleKey = getSingleAttachmentKey(withOwner);
+            if (!singleKey || !seenSingleKeys.has(singleKey)) {
+              if (singleKey) {
+                seenSingleKeys.add(singleKey);
+              }
+              expandedChildren.push(withOwner);
+            }
+          }
+        }
+      } catch (error) {
+        logger.warn(
+          `Failed to expand chat attachment '${conversationId}' on write: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        enrichedPrimary.push(attachment);
+      }
+    }
+  }
+
+  return [...enrichedPrimary, ...expandedChildren].slice(0, MAX_BULK_CREATE_ATTACHMENTS);
+};

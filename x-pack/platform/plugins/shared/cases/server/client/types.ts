@@ -6,7 +6,13 @@
  */
 
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { SavedObjectsClientContract, Logger, KibanaRequest } from '@kbn/core/server';
+import type {
+  ElasticsearchClient,
+  SavedObjectsClientContract,
+  Logger,
+  KibanaRequest,
+} from '@kbn/core/server';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { LensServerPluginSetup } from '@kbn/lens-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
@@ -29,6 +35,7 @@ import type {
   ObservableService,
 } from '../services';
 import type { UnifiedAttachmentTypeRegistry } from '../attachment_framework/unified_attachment_registry';
+import type { ChatAttachmentTranslatorRegistry } from '../attachment_framework/chat_attachment_translator_registry';
 import type { LicensingService } from '../services/licensing';
 import type { NotificationService } from '../services/notifications/types';
 import type { User } from '../common/types/user';
@@ -63,6 +70,9 @@ export interface CasesClientArgs {
   readonly authorization: PublicMethodsOf<Authorization>;
   readonly actionsClient: PublicMethodsOf<ActionsClient>;
   readonly unifiedAttachmentTypeRegistry: UnifiedAttachmentTypeRegistry;
+  readonly chatAttachmentTranslatorRegistry?: ChatAttachmentTranslatorRegistry;
+  readonly agentBuilderStart?: AgentBuilderPluginStart;
+  readonly esClient?: ElasticsearchClient;
   readonly securityStartPlugin: SecurityPluginStart;
   readonly spaceId: string;
   readonly savedObjectsSerializer: ISavedObjectsSerializer;

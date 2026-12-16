@@ -12,8 +12,10 @@ import {
   CHAT_ATTACHMENT_TYPE,
   MAX_ALERTS_PER_CASE,
   MAX_BULK_CREATE_ATTACHMENTS,
+  MAX_DESCRIPTION_LENGTH,
   MAX_TITLE_LENGTH,
 } from '../../common/constants';
+import { isAlertAttachmentType } from '../../common/utils/attachments/v2_type_guards';
 import {
   MAX_CHAT_AGENT_ID_LENGTH,
   MAX_CHAT_TEMPLATE_ID_LENGTH,
@@ -72,6 +74,8 @@ export interface ChatAttachmentTranslator {
   ) => Promise<ChatTranslatorResult>;
 }
 
+export type ChatExpansionMode = 'all' | 'alerts_only' | 'none';
+
 export interface ChatAlertFinalizerResult {
   attachments: TranslatedCaseAttachment[];
   truncatedCount: number;
@@ -93,9 +97,9 @@ const truncateString = (value: string | undefined, maxLength: number): string | 
   return trimmed.length <= maxLength ? trimmed : trimmed.slice(0, maxLength);
 };
 
-const extractConversationMetadata = (
+export const extractConversationMetadata = (
   conversation: ConversationWithPermissions
-): Pick<TranslatedConversationInfo, 'summary' | 'assignees'> => {
+): Pick<TranslatedConversationInfo, 'summary' | 'description' | 'assignees'> => {
   const metadata =
     conversation.metadata && typeof conversation.metadata === 'object'
       ? (conversation.metadata as Record<string, unknown>)
@@ -117,7 +121,49 @@ const extractConversationMetadata = (
       ? metadata.summary.trim()
       : undefined;
 
-  return { summary, assignees };
+  const description =
+    typeof metadata?.description === 'string' && metadata.description.trim().length > 0
+      ? metadata.description.trim()
+      : undefined;
+
+  return { summary, description, assignees };
+};
+
+/** Combines a conversation's summary and description metadata into Markdown for a case description. */
+export const formatConversationCaseDescription = ({
+  summary,
+  description,
+}: {
+  summary?: string;
+  description?: string;
+}): string | undefined => {
+  const trimmedSummary = summary?.trim() || undefined;
+  const trimmedDescription = description?.trim() || undefined;
+
+  if (!trimmedSummary && !trimmedDescription) {
+    return undefined;
+  }
+
+  const combined =
+    trimmedSummary && trimmedDescription && trimmedSummary !== trimmedDescription
+      ? `### Summary\n\n${trimmedSummary}\n\n### Description\n\n${trimmedDescription}`
+      : (trimmedSummary ?? trimmedDescription ?? '');
+
+  return combined.length <= MAX_DESCRIPTION_LENGTH
+    ? combined
+    : combined.slice(0, MAX_DESCRIPTION_LENGTH);
+};
+
+const stripSourceAttachmentIds = (
+  attachment: TranslatedCaseAttachment
+): TranslatedCaseAttachment => {
+  if (!('sourceAttachmentIds' in attachment) || attachment.sourceAttachmentIds === undefined) {
+    return attachment;
+  }
+  const { sourceAttachmentIds: _removed, ...rest } = attachment as TranslatedCaseAttachment & {
+    sourceAttachmentIds?: unknown;
+  };
+  return rest as TranslatedCaseAttachment;
 };
 
 export class ChatAttachmentTranslatorRegistry {
@@ -140,14 +186,16 @@ export class ChatAttachmentTranslatorRegistry {
     spaceId,
     esClient,
     logger,
+    expansionMode = 'all',
   }: {
     conversation: ConversationWithPermissions;
     request: KibanaRequest;
     spaceId: string;
     esClient: ElasticsearchClient;
     logger: Logger;
+    expansionMode?: ChatExpansionMode;
   }): Promise<TranslateChatAttachmentsResponse> {
-    const { summary, assignees } = extractConversationMetadata(conversation);
+    const { summary, description, assignees } = extractConversationMetadata(conversation);
 
     const chatTitle = truncateString(conversation.title, MAX_TITLE_LENGTH);
     const agentId = truncateString(conversation.agent_id, MAX_CHAT_AGENT_ID_LENGTH);
@@ -164,6 +212,23 @@ export class ChatAttachmentTranslatorRegistry {
       attachmentId: conversation.id,
       ...(Object.keys(chatMetadata).length > 0 ? { metadata: chatMetadata } : {}),
     };
+
+    if (expansionMode === 'none') {
+      return {
+        conversation: {
+          id: conversation.id,
+          title: chatTitle,
+          summary,
+          description,
+          agentId,
+          templateId,
+          assignees,
+        },
+        attachments: [chatAttachment],
+        skipped: [],
+        truncatedAlertsCount: 0,
+      };
+    }
 
     const skipped: SkippedChatAttachment[] = [];
     const itemsByTranslator = new Map<ChatAttachmentTranslator, ChatAttachmentItem[]>();
@@ -201,7 +266,7 @@ export class ChatAttachmentTranslatorRegistry {
     }
 
     const alertCandidates: ChatAlertCandidate[] = [];
-    const translatedAttachments: TranslatedCaseAttachment[] = [chatAttachment];
+    const expandedAttachments: TranslatedCaseAttachment[] = [];
 
     const baseCtx = {
       request,
@@ -221,7 +286,15 @@ export class ChatAttachmentTranslatorRegistry {
     for (const [translator, items] of itemsByTranslator.entries()) {
       try {
         const result = await translator.translate(items, translationCtx);
-        translatedAttachments.push(...result.attachments);
+        if (expansionMode === 'all') {
+          expandedAttachments.push(...result.attachments);
+        } else {
+          expandedAttachments.push(
+            ...result.attachments
+              .filter((att) => isAlertAttachmentType(att.type))
+              .map(stripSourceAttachmentIds)
+          );
+        }
         if (result.skipped?.length) {
           skipped.push(...result.skipped);
         }
@@ -240,11 +313,15 @@ export class ChatAttachmentTranslatorRegistry {
     let truncatedAlertsCount = 0;
     if (alertCandidates.length > 0 && this.alertFinalizer) {
       try {
-        const finalized = await this.alertFinalizer(alertCandidates, {
+        const effectiveCandidates =
+          expansionMode === 'alerts_only'
+            ? alertCandidates.map(({ sourceAttachmentId: _ignored, ...rest }) => rest)
+            : alertCandidates;
+        const finalized = await this.alertFinalizer(effectiveCandidates, {
           ...baseCtx,
           maxAlerts: MAX_ALERTS_PER_CASE,
         });
-        translatedAttachments.push(...finalized.attachments);
+        expandedAttachments.push(...finalized.attachments);
         truncatedAlertsCount = finalized.truncatedCount;
       } catch (error) {
         logger.warn(
@@ -255,13 +332,17 @@ export class ChatAttachmentTranslatorRegistry {
       }
     }
 
-    const boundedAttachments = translatedAttachments.slice(0, MAX_BULK_CREATE_ATTACHMENTS);
+    const boundedAttachments = [chatAttachment, ...expandedAttachments].slice(
+      0,
+      MAX_BULK_CREATE_ATTACHMENTS
+    );
 
     return {
       conversation: {
         id: conversation.id,
         title: chatTitle,
         summary,
+        description,
         agentId,
         templateId,
         assignees,

@@ -32,6 +32,7 @@ export interface TranslatedConversationInfo {
   id: string;
   title?: string;
   summary?: string;
+  description?: string;
   agentId?: string;
   templateId?: string;
   assignees: string[];

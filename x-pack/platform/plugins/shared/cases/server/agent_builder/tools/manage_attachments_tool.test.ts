@@ -209,6 +209,66 @@ describe('manageAttachmentsTool', () => {
     const { results } = result as unknown as { results: Array<{ data: Record<string, unknown> }> };
     expect(results[0].data.attachment_ids).toEqual(['att-1']);
   });
+
+  it('attaches current conversation with alerts_only expansion_mode via attach_chat mode', async () => {
+    const theCase = {
+      id: 'case-existing-1',
+      title: 'Existing Case',
+      description: 'desc',
+      status: 'open',
+      severity: 'medium',
+      owner: 'securitySolution',
+      tags: [],
+      assignees: [],
+      totalAlerts: 1,
+      totalComment: 1,
+      connector: { id: 'none', name: 'none', type: '.none', fields: null },
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: null,
+    };
+    casesClient.cases.get.mockResolvedValue(theCase as never);
+    casesClient.attachments.bulkCreateAndGetCase.mockResolvedValue(theCase as never);
+
+    const attachments = buildMockAttachments();
+    const tool = buildTool(buildRegistry([{ id: 'comment', schema: commentSchema }]), true);
+    const toolContext = {
+      ...buildToolContext(attachments),
+      runContext: {
+        stack: [
+          {
+            type: 'agent',
+            agentId: 'alertzero',
+            agentName: 'AlertZero',
+            conversationId: 'conv-42',
+          },
+        ],
+      },
+    } as unknown as ToolHandlerContext;
+
+    const result = await tool.handler(
+      {
+        mode: 'attach_chat',
+        case_id: 'case-existing-1',
+        expansion_mode: 'alerts_only',
+      } as never,
+      toolContext
+    );
+
+    expect(casesClient.attachments.bulkCreateAndGetCase).toHaveBeenCalledWith({
+      caseId: 'case-existing-1',
+      attachments: [
+        {
+          type: 'chat',
+          owner: 'securitySolution',
+          attachmentId: 'conv-42',
+        },
+      ],
+      chatExpansionMode: 'alerts_only',
+    });
+    expect(attachments.add).toHaveBeenCalledTimes(1);
+    const { results } = result as unknown as { results: Array<{ data: Record<string, unknown> }> };
+    expect(results[0].data.attachment_ids).toEqual(['att-1']);
+  });
 });
 
 // ---------------------------------------------------------------------------

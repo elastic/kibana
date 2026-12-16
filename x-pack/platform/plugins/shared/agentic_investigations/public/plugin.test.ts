@@ -26,29 +26,30 @@ const createPlugin = ({ escalationsEnabled = true }: { escalationsEnabled?: bool
   );
 
 describe('AgenticInvestigationsPublicPlugin conversation template UI registration', () => {
-  it('registers the investigation template UI and its tabs', () => {
+  it('registers the investigation and escalation template UI and their tabs', () => {
     const agentBuilder = agentBuilderMocks.createStart();
 
     createPlugin().start(coreMock.createStart(), { agentBuilder });
 
     const { conversationTemplates } = agentBuilder;
-    expect(conversationTemplates.registerTemplateUIDefinition).toHaveBeenCalledTimes(1);
+    expect(conversationTemplates.registerTemplateUIDefinition).toHaveBeenCalledTimes(2);
     expect(conversationTemplates.registerTemplateUIDefinition).toHaveBeenCalledWith(
       'investigation',
       expect.any(Function)
     );
-    for (const tabId of getInvestigationTabIds('investigation')) {
+    expect(conversationTemplates.registerTemplateUIDefinition).toHaveBeenCalledWith(
+      'escalation',
+      expect.any(Function)
+    );
+    for (const tabId of [
+      ...getInvestigationTabIds('investigation'),
+      ...getEscalationTabIds('escalation'),
+    ]) {
       expect(conversationTemplates.registerTab).toHaveBeenCalledWith(tabId, expect.any(Function));
-    }
-    for (const tabId of getEscalationTabIds('escalation')) {
-      expect(conversationTemplates.registerTab).not.toHaveBeenCalledWith(
-        tabId,
-        expect.any(Function)
-      );
     }
   });
 
-  it('registers the shared investigation template name and icon', () => {
+  it('registers the shared template names and icons', () => {
     const agentBuilder = agentBuilderMocks.createStart();
 
     createPlugin().start(coreMock.createStart(), { agentBuilder });
@@ -63,6 +64,9 @@ describe('AgenticInvestigationsPublicPlugin conversation template UI registratio
     );
     expect(definitions.investigation).toEqual(
       expect.objectContaining({ name: 'Investigation', icon: 'magnifyExclamation' })
+    );
+    expect(definitions.escalation).toEqual(
+      expect.objectContaining({ name: 'Escalation', icon: 'warning' })
     );
   });
 

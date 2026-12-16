@@ -21,8 +21,10 @@ import type { AttachmentSavedObjectTransformedV2 } from '../../common/types/atta
 import type { AddArgs } from './types';
 import { validateUnifiedAttachments } from './validators';
 import { validateMaxUserActions } from '../../common/validators';
+import { CHAT_ATTACHMENT_TYPE } from '../../../common/constants';
 import { extractAndAddObservables } from './extract_observables';
 import { emitAttachmentsAddedEvent } from './trigger_utils';
+import { expandChatAttachmentsOnWrite } from './expand_chat_attachments';
 
 const createAttachment = async (
   addArgs: AddArgs,
@@ -41,7 +43,83 @@ const createAttachment = async (
   } = clientArgs;
 
   try {
-    const query = decodeWithExcessOrThrowZod(UnifiedAttachmentPayloadSchema)(comment);
+    const rawQuery = decodeWithExcessOrThrowZod(UnifiedAttachmentPayloadSchema)(comment);
+    const expandedAttachments =
+      rawQuery.type === CHAT_ATTACHMENT_TYPE
+        ? await expandChatAttachmentsOnWrite({
+            attachments: [rawQuery],
+            clientArgs,
+            expansionMode: 'all',
+          })
+        : [rawQuery];
+
+    if (expandedAttachments.length > 1) {
+      await validateMaxUserActions({
+        caseId,
+        userActionService,
+        userActionsToAdd: expandedAttachments.length,
+      });
+
+      expandedAttachments.forEach((attachment) => {
+        validateUnifiedAttachments({
+          query: attachment,
+          unifiedAttachmentTypeRegistry,
+        });
+      });
+
+      const attachmentsWithIds = expandedAttachments.map((attachment) => ({
+        id: SavedObjectsUtils.generateId(),
+        ...attachment,
+      }));
+      await authorization.ensureAuthorized({
+        operation: Operations.createComment,
+        entities: attachmentsWithIds.map(({ id, owner }) => ({ id, owner })),
+      });
+
+      const model = await CaseCommentModel.create(caseId, clientArgs);
+      const { model: updatedModel, attachments: createdAttachments } = await model.bulkCreate({
+        attachments: attachmentsWithIds,
+      });
+
+      const {
+        attributes: { owner, settings },
+      } = model.savedObject;
+      const createdIds = new Set(createdAttachments.map(({ id }) => id));
+      const idsByType = new Map<string, string[]>();
+      for (const attachment of attachmentsWithIds.filter(({ id }) => createdIds.has(id))) {
+        const ids = idsByType.get(attachment.type) ?? [];
+        ids.push(attachment.id);
+        idsByType.set(attachment.type, ids);
+      }
+      for (const [type, ids] of idsByType) {
+        emitAttachmentsAddedEvent(
+          clientArgs,
+          { id: caseId, owner },
+          ids,
+          type === CHAT_ATTACHMENT_TYPE ? (triggerAttachmentType ?? type) : type
+        );
+      }
+
+      const caseWithObservables = await extractAndAddObservables(
+        caseId,
+        expandedAttachments,
+        { settings, owner },
+        clientArgs
+      );
+
+      const primaryChatId = attachmentsWithIds[0].id;
+      const createdChat =
+        createdAttachments.find(({ id }) => id === primaryChatId) ?? createdAttachments[0];
+
+      return {
+        model: caseWithObservables
+          ? updatedModel.newObjectWithInfo(caseWithObservables)
+          : updatedModel,
+        createdAttachment: createdChat,
+      };
+    }
+
+    const query = expandedAttachments[0];
 
     await validateMaxUserActions({ caseId, userActionService, userActionsToAdd: 1 });
 
