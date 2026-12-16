@@ -175,6 +175,14 @@ describe('Views', () => {
     );
   });
 
+  it('ends a long screen name in an ellipsis, with the full name on hover', () => {
+    const name = 'com.example.app.feature.checkout.payment.PaymentMethodSelectionActivity';
+    renderViews({ views: { ...VIEWS, byUsage: [{ screen: name, loads: 30, users: 4 }] } });
+
+    const [link] = screen.getAllByTitle(name);
+    expect(link).toHaveClass('eui-textTruncate');
+  });
+
   it('shows the tables that loaded, with an error in the one that failed', () => {
     renderViews({ views: { ...VIEWS, byErrors: [], failedTables: ['byErrors'] } });
 

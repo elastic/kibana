@@ -13,6 +13,7 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { toggleFilterValue } from '../../../../../common/filter_values';
 import { MOBILE_VIEWS_MIN_LOADS } from '../../../../../common/mobile/views';
+import { TOP_ROWS } from '../../../../../common/top_rows';
 import type {
   MobileViewCrashes,
   MobileViewErrors,
@@ -80,22 +81,25 @@ const filterLabel = (screen: string, isSelected: boolean) =>
 
 const LOAD_TIME_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.views.loadTimeTooltip', {
   defaultMessage:
-    'Average time from the start of the screen to when it has appeared, Android and iOS together. On iOS it includes the transition animation, and rotating an Android activity counts as a new load. Screens with fewer than {minLoads} loads are not ranked.',
-  values: { minLoads: MOBILE_VIEWS_MIN_LOADS },
+    'Average time from the start of the screen to when it has appeared, Android and iOS together. On iOS it includes the transition animation, and rotating an Android activity counts as a new load. Screens with fewer than {minLoads} loads are not ranked. Shows the top {topRows}; sorting by another column reorders these {topRows} only.',
+  values: { minLoads: MOBILE_VIEWS_MIN_LOADS, topRows: TOP_ROWS },
 });
 
 const USAGE_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.views.usageTooltip', {
   defaultMessage:
-    'The screens with the most loads. Users are the distinct installations that loaded the screen.',
+    'The screens with the most loads. Users are the distinct installations that loaded the screen. Shows the top {topRows}; sorting by another column reorders these {topRows} only.',
+  values: { topRows: TOP_ROWS },
 });
 
 const ERRORS_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.views.errorsTooltip', {
   defaultMessage:
-    'The screens with the most handled errors. The error rate is the errors divided by the loads of the screen.',
+    'The screens with the most handled errors. The error rate is the errors divided by the loads of the screen. Shows the top {topRows}; sorting by another column reorders these {topRows} only.',
+  values: { topRows: TOP_ROWS },
 });
 
 const CRASHES_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.views.crashesTooltip', {
-  defaultMessage: 'The screens the app was on when it crashed.',
+  defaultMessage: 'The screens the app was on when it crashed, the top {topRows}.',
+  values: { topRows: TOP_ROWS },
 });
 
 /** The screen name as a link that toggles the page's screen filter on it. */
@@ -106,6 +110,8 @@ function ScreenLink({ screen }: { screen: string }) {
 
   return (
     <EuiLink
+      className="eui-textTruncate"
+      title={screen}
       onClick={() => setFilter('screen', toggleFilterValue(values, screen, false))}
       aria-label={filterLabel(screen, isSelected)}
       data-test-subj="digitalExperienceMobileViewRow"
@@ -168,7 +174,8 @@ function ViewsTable<TRow extends ViewRow>({
       <PanelHeader title={title} tooltip={tooltip} />
       <EuiInMemoryTable<TRow>
         tableCaption={title}
-        tableLayout="auto"
+        // Fixed, so a long screen name ends in an ellipsis rather than widening the grid
+        tableLayout="fixed"
         items={items}
         error={hasFailed ? TABLE_LOAD_ERROR : undefined}
         itemId="screen"
@@ -237,6 +244,9 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
         defaultMessage: 'Avg. load time',
       }),
       ...metricColumnPreset<MobileViewLoadTime>(),
+      // Wider than the preset, so the header fits with its sort arrow
+      width: '10em',
+      minWidth: '10em',
       sortable: true,
       render: formatDurationMs,
     },
@@ -255,7 +265,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
 
   return (
     <EuiFlexGrid columns={2} gutterSize="m">
-      <EuiFlexItem>
+      <EuiFlexItem css={{ minWidth: 0 }}>
         <ViewsTable
           title={i18n.translate('xpack.digitalExperience.mobile.views.usageTitle', {
             defaultMessage: 'Top views by usage',
@@ -268,7 +278,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           data-test-subj="digitalExperienceMobileViewsByUsage"
         />
       </EuiFlexItem>
-      <EuiFlexItem>
+      <EuiFlexItem css={{ minWidth: 0 }}>
         <ViewsTable
           title={i18n.translate('xpack.digitalExperience.mobile.views.errorsTitle', {
             defaultMessage: 'Top views by errors',
@@ -281,7 +291,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           data-test-subj="digitalExperienceMobileViewsByErrors"
         />
       </EuiFlexItem>
-      <EuiFlexItem>
+      <EuiFlexItem css={{ minWidth: 0 }}>
         <ViewsTable
           title={i18n.translate('xpack.digitalExperience.mobile.views.slowestTitle', {
             defaultMessage: 'Slowest views by load time',
@@ -294,7 +304,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           data-test-subj="digitalExperienceMobileViewsSlowest"
         />
       </EuiFlexItem>
-      <EuiFlexItem>
+      <EuiFlexItem css={{ minWidth: 0 }}>
         <ViewsTable
           title={i18n.translate('xpack.digitalExperience.mobile.views.crashesTitle', {
             defaultMessage: 'Crashes per view',
