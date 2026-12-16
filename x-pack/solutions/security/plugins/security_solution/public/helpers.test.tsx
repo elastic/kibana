@@ -14,7 +14,11 @@ import {
   getField,
   getSubPluginRoutesByCapabilities,
   isDashboardViewPath,
+  isRuleCreationPath,
+  isRuleEditPath,
+  isRuleHealthPath,
   isPageWithAppHeaderPath,
+  isSpaceRulesHealthPath,
   isSubPluginAvailable,
   parseRoute,
 } from './helpers';
@@ -300,13 +304,45 @@ describe('isDashboardViewPath', () => {
   });
 });
 
+describe('isRuleCreationPath', () => {
+  it('returns true for the rule creation path', () => {
+    expect(isRuleCreationPath('/rules/create')).toEqual(true);
+  });
+
+  it.each(['/rules', '/rules/management', '/rules/id/123/edit'])(
+    'returns false for %s',
+    (pathname) => {
+      expect(isRuleCreationPath(pathname)).toEqual(false);
+    }
+  );
+});
+
+describe('isRuleEditPath', () => {
+  it('returns true for the rule editing path', () => {
+    expect(isRuleEditPath('/rules/id/123/edit')).toEqual(true);
+  });
+
+  it.each(['/rules/id/123', '/rules/id/123/alerts', '/rules/create'])(
+    'returns false for %s',
+    (pathname) => {
+      expect(isRuleEditPath(pathname)).toEqual(false);
+    }
+  );
+});
+
 describe('isPageWithAppHeaderPath', () => {
   it.each([
+    ['the Space Rules Health page', '/rules/health'],
+    ['the Space Rules Health page with a trailing slash', '/rules/health/'],
+    ['the Rule Health page', '/rules/id/rule-id/health'],
+    ['the Rule Health page with an encoded rule id', '/rules/id/rule%20id/health'],
     ['the rule changes history page', '/rules/id/rule-id/changes-history'],
     ['the installed rules tab', '/rules/management'],
     ['the rule monitoring tab', '/rules/monitoring'],
     ['the rule updates tab', '/rules/updates'],
     ['the add Elastic rules page', '/rules/add_rules'],
+    ['the rule creation page', '/rules/create'],
+    ['the rule editing page', '/rules/id/rule-id/edit'],
     ['the MITRE coverage page', '/rules_coverage_overview'],
     ['the rule details overview tab', '/rules/id/rule-id/overview'],
     ['the rule details alerts tab', '/rules/id/rule-id/alerts'],
@@ -327,10 +363,12 @@ describe('isPageWithAppHeaderPath', () => {
   });
 
   it.each([
-    ['the rule editing page', '/rules/id/rule-id/edit'],
+    ['the Space Rules Health page with an extra segment', '/rules/health/extra'],
+    ['a path that only starts like Space Rules Health', '/rules/healthcheck'],
+    ['the Rule Health page with an extra segment', '/rules/id/rule-id/health/extra'],
+    ['the Rule Health page with an empty rule id', '/rules/id//health'],
     ['a rule details path without a tab', '/rules/id/rule-id'],
     ['a rule details path with an unknown tab', '/rules/id/rule-id/unknown_tab'],
-    ['the rule creation page', '/rules/create'],
     ['the alerts page', '/alerts'],
     ['the hosts page', '/hosts'],
     ['the dashboards page', '/dashboards'],
@@ -356,4 +394,33 @@ describe('isPageWithAppHeaderPath', () => {
   ])('returns false for %s', (_name, pathname) => {
     expect(isPageWithAppHeaderPath(pathname)).toBe(false);
   });
+});
+
+describe('isSpaceRulesHealthPath', () => {
+  it.each(['/rules/health', '/rules/health/'])('returns true for %s', (pathname) => {
+    expect(isSpaceRulesHealthPath(pathname)).toBe(true);
+  });
+
+  it.each(['/rules/health/extra', '/rules/healthcheck', '/rules/id/rule-id/health'])(
+    'returns false for %s',
+    (pathname) => {
+      expect(isSpaceRulesHealthPath(pathname)).toBe(false);
+    }
+  );
+});
+
+describe('isRuleHealthPath', () => {
+  it.each(['/rules/id/rule-id/health', '/rules/id/rule%20id/health'])(
+    'returns true for %s',
+    (pathname) => {
+      expect(isRuleHealthPath(pathname)).toBe(true);
+    }
+  );
+
+  it.each(['/rules/id//health', '/rules/id/rule-id/health/extra', '/rules/health'])(
+    'returns false for %s',
+    (pathname) => {
+      expect(isRuleHealthPath(pathname)).toBe(false);
+    }
+  );
 });

@@ -121,7 +121,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -383,7 +383,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -750,7 +750,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -25795,7 +25795,7 @@ paths:
 
                           &nbsp;
 
-                          Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
+                          Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
                           - This markdown panel
                           - 2 metrics, showing request count and average response size
                           - A line chart based on an ES|QL query
@@ -26580,7 +26580,7 @@ paths:
 
                               &nbsp;
 
-                              Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
+                              Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
                               - This markdown panel
                               - 2 metrics, showing request count and average response size
                               - A line chart based on an ES|QL query
@@ -27638,7 +27638,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Swap saved object references from one data view to another. Use this endpoint to update dashboards, visualizations, and other saved objects that reference a data view. WARNING: Misuse can break large numbers of saved objects! Use the [`_preview`](https://www.elastic.co/docs/api/doc/kibana/operation/operation-previewswapdataviewsdefault) endpoint to see which saved objects would be affected before making changes.
+        Swap saved object references from one data view to another. Use this endpoint to update dashboards, visualizations, and other saved objects that reference a data view. WARNING: Misuse can break large numbers of saved objects! Use the [`_preview`](https://www.elastic.co/docs/api/kibana/operation/operation-previewswapdataviewsdefault) endpoint to see which saved objects would be affected before making changes.
       operationId: swapDataViewsDefault
       parameters:
         - $ref: '#/components/parameters/Data_views_kbn_xsrf'
@@ -29359,13 +29359,13 @@ paths:
         > info
         > For more information on PagerDuty fields, see [Send a v2 Event](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
 
-        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-findsavedobjects) with `"type": "action"` in the request payload.
+        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/kibana/operation/operation-get-saved-objects-find) with `"type": "action"` in the request payload.
 
         For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-        * [Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+        * [Alerting API](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting)
         * [Alerting and Actions framework](https://www.elastic.co/docs/explore-analyze/alerting)
-        * [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+        * [Connectors API](https://www.elastic.co/docs/api/kibana/group/endpoint-connectors)
       operationId: CreateRule
       requestBody:
         content:
@@ -30581,6 +30581,17 @@ paths:
                     end_date: '2025-03-10T23:59:59.999Z'
                     start_date: '2025-03-01T00:00:00.000Z'
             schema:
+              discriminator:
+                mapping:
+                  delete: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
+                  disable: '#/components/schemas/Security_Detections_API_BulkDisableRules'
+                  duplicate: '#/components/schemas/Security_Detections_API_BulkDuplicateRules'
+                  edit: '#/components/schemas/Security_Detections_API_BulkEditRules'
+                  enable: '#/components/schemas/Security_Detections_API_BulkEnableRules'
+                  export: '#/components/schemas/Security_Detections_API_BulkExportRules'
+                  fill_gaps: '#/components/schemas/Security_Detections_API_BulkManualRuleFillGaps'
+                  run: '#/components/schemas/Security_Detections_API_BulkManualRuleRun'
+                propertyName: action
               oneOf:
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDisableRules'
@@ -52775,15 +52786,19 @@ paths:
 
         Install a package by uploading a .zip or .tar.gz archive (max 100MB).
 
-        Archives that contain Kibana assets requiring additional privileges are subject to a preflight authorization check before the package is installed. Privileges are checked in every space the package will be installed into.
+        Fleet installs the assets of an uploaded package on the caller's behalf, so the caller needs the privileges to write every asset the archive contains. Fleet checks these privileges before it installs anything. Kibana privileges are checked in every space the package will be installed into, and the check also covers the assets of a previous installation that an upgrade replaces.
 
-        The following asset types require the corresponding Kibana API privilege:
+        The following asset types require the corresponding privilege:
 
-        - `security_rule`: `rules-all`
+        - `security_rule`: the `rules-all` Kibana API privilege
         - `security_rule` with type `machine_learning`: `rules-all` and `ml:canCreateJob`
-        - `security_ai_prompt`: `elasticAssistant`
+        - `security_ai_prompt`: the `elasticAssistant` Kibana API privilege
+        - `ml_module`: the `ml:canCreateJob` Kibana API privilege
+        - `ilm_policy`: the `manage_ilm` cluster privilege
+        - `ml_model`: the `manage_ml` cluster privilege
+        - Any other Kibana asset, such as dashboards, visualizations, data views, tags, and osquery objects: write access to its saved object type, which the feature's All privilege grants (for example, Dashboard: All)
 
-        If any required privilege is missing, the request returns 403 and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).<br/><br/>[Required authorization] Route required privileges: integrations-all AND fleet-agent-policies-all.
+        If any required privilege is missing, the request returns 403, the response lists the missing privileges, and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).<br/><br/>[Required authorization] Route required privileges: integrations-all AND fleet-agent-policies-all.
       operationId: post-fleet-epm-packages
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -52890,11 +52905,11 @@ paths:
             'application/gzip; application/zip':
               examples:
                 insufficientPrivilegesExample:
-                  description: Caller lacks a privilege required by a gated asset type in the archive
-                  summary: Missing rules-all privilege
+                  description: Caller lacks privileges required by assets in the archive
+                  summary: Missing privileges
                   value:
                     error: Forbidden
-                    message: Insufficient privileges to upload this package
+                    message: 'Insufficient privileges to upload this package. Missing: write access to "dashboard" saved objects in this space; Elasticsearch cluster privilege "manage_ilm" (to install ILM policies).'
                     statusCode: 403
               schema:
                 additionalProperties: false
@@ -52917,13 +52932,13 @@ paths:
             application/json:
               examples:
                 insufficientPrivilegesExample:
-                  description: Caller lacks a privilege required by a gated asset type in the archive
-                  summary: Missing rules-all privilege
+                  description: Caller lacks privileges required by assets in the archive
+                  summary: Missing privileges
                   value:
                     error: Forbidden
-                    message: Insufficient privileges to upload this package
+                    message: 'Insufficient privileges to upload this package. Missing: write access to "dashboard" saved objects in this space; Elasticsearch cluster privilege "manage_ilm" (to install ILM policies).'
                     statusCode: 403
-          description: Forbidden. The caller lacks a Kibana API privilege required by an asset in the archive. No assets are written.
+          description: Forbidden. The caller lacks a privilege required by an asset in the archive. The response lists the missing privileges. No assets are written.
       summary: Install a package by upload
       tags:
         - Elastic Package Manager (EPM)
@@ -67686,6 +67701,12 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/Security_Osquery_API_SortOrderOrUndefined'
+        - description: Set to `true` to include `effective_policy_ids` for each pack. Reads Fleet integrations, so leave it unset when you do not need it.
+          in: query
+          name: withEffectivePolicyIds
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
@@ -67698,6 +67719,8 @@ paths:
                       - created_at: '2025-02-26T13:37:30.452Z'
                         created_by: elastic
                         description: My pack
+                        effective_policy_ids:
+                          - my_policy_id
                         enabled: true
                         name: my_pack
                         queries:
@@ -67846,6 +67869,12 @@ paths:
           required: true
           schema:
             $ref: '#/components/schemas/Security_Osquery_API_PackId'
+        - description: Set to `true` to include `effective_policy_ids`. Reads Fleet integrations, so leave it unset when you do not need it.
+          in: query
+          name: withEffectivePolicyIds
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
@@ -67858,6 +67887,8 @@ paths:
                       created_at: '2025-02-26T13:37:30.452Z'
                       created_by: elastic
                       description: My pack
+                      effective_policy_ids:
+                        - my_policy_id
                       enabled: true
                       name: my_pack
                       policy_ids:
@@ -152002,6 +152033,8 @@ components:
           type: string
         snoozed_until:
           description: The ISO datetime until which the policy is snoozed. Omitted when the policy is not snoozed.
+          format: date-time
+          maxLength: 64
           type: string
         throttle:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_action_policy_throttle'
@@ -156377,7 +156410,7 @@ components:
                           - type: boolean
                           - items:
                               type: string
-                            maxItems: 100
+                            maxItems: 1000
                             type: array
                           - items:
                               type: number
@@ -156431,7 +156464,7 @@ components:
                     - type: boolean
                     - items:
                         type: string
-                      maxItems: 100
+                      maxItems: 1000
                       type: array
                     - items:
                         type: number
@@ -156505,7 +156538,7 @@ components:
               - type: boolean
               - items:
                   type: string
-                maxItems: 100
+                maxItems: 1000
                 type: array
               - items:
                   type: number
@@ -158083,7 +158116,7 @@ components:
                               - type: boolean
                               - items:
                                   type: string
-                                maxItems: 100
+                                maxItems: 1000
                                 type: array
                               - items:
                                   type: number
@@ -158137,7 +158170,7 @@ components:
                         - type: boolean
                         - items:
                             type: string
-                          maxItems: 100
+                          maxItems: 1000
                           type: array
                         - items:
                             type: number
@@ -158281,7 +158314,7 @@ components:
                   - type: boolean
                   - items:
                       type: string
-                    maxItems: 100
+                    maxItems: 1000
                     type: array
                   - items:
                       type: number
@@ -161765,6 +161798,13 @@ components:
     Kibana_HTTP_APIs_install_kibana_assets_response:
       additionalProperties: false
       properties:
+        installed_space_ids:
+          description: The spaces the Kibana assets were installed into.
+          items:
+            type: string
+          maxItems: 10000
+          type: array
+          x-state: Generally available
         success:
           type: boolean
       required:
@@ -167865,7 +167905,7 @@ components:
                           - type: boolean
                           - items:
                               type: string
-                            maxItems: 100
+                            maxItems: 1000
                             type: array
                           - items:
                               type: number
@@ -167919,7 +167959,7 @@ components:
                     - type: boolean
                     - items:
                         type: string
-                      maxItems: 100
+                      maxItems: 1000
                       type: array
                     - items:
                         type: number
@@ -167997,7 +168037,7 @@ components:
               - type: boolean
               - items:
                   type: string
-                maxItems: 100
+                maxItems: 1000
                 type: array
               - items:
                   type: number
@@ -175436,7 +175476,7 @@ components:
                               - type: boolean
                               - items:
                                   type: string
-                                maxItems: 100
+                                maxItems: 1000
                                 type: array
                               - items:
                                   type: number
@@ -175490,7 +175530,7 @@ components:
                         - type: boolean
                         - items:
                             type: string
-                          maxItems: 100
+                          maxItems: 1000
                           type: array
                         - items:
                             type: number
@@ -175634,7 +175674,7 @@ components:
                   - type: boolean
                   - items:
                       type: string
-                    maxItems: 100
+                    maxItems: 1000
                     type: array
                   - items:
                       type: number
@@ -177150,7 +177190,7 @@ components:
                           - type: boolean
                           - items:
                               type: string
-                            maxItems: 100
+                            maxItems: 1000
                             type: array
                           - items:
                               type: number
@@ -177204,7 +177244,7 @@ components:
                     - type: boolean
                     - items:
                         type: string
-                      maxItems: 100
+                      maxItems: 1000
                       type: array
                     - items:
                         type: number
@@ -177296,7 +177336,7 @@ components:
               - type: boolean
               - items:
                   type: string
-                maxItems: 100
+                maxItems: 1000
                 type: array
               - items:
                   type: number
@@ -193371,12 +193411,28 @@ components:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
-        - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadAlertSuppression'
-    Security_Detections_API_BulkActionEditPayloadAlertSuppression:
-      anyOf:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+      discriminator:
+        mapping:
+          add_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          add_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          add_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          add_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          delete_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+          delete_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          delete_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          delete_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
+          set_alert_suppression_for_threshold: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
+          set_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          set_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          set_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          set_schedule: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
+          set_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_timeline: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
+        propertyName: type
     Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression:
       type: object
       properties:
@@ -205644,6 +205700,29 @@ components:
           required:
             - saved_object_id
             - name
+        warnings:
+          description: Additional agent policies receiving this enabled pack through a shared integration.
+          items:
+            type: object
+            properties:
+              additional_policy_ids:
+                items:
+                  type: string
+                type: array
+              code:
+                enum:
+                  - shared_integration_overdelivery
+                type: string
+              package_policy_id:
+                type: string
+              package_policy_name:
+                type: string
+            required:
+              - code
+              - package_policy_id
+              - package_policy_name
+              - additional_policy_ids
+          type: array
       required:
         - data
     Security_Osquery_API_CreateSavedQueryRequestBody:
@@ -206181,6 +206260,11 @@ components:
               type: string
             description:
               $ref: '#/components/schemas/Security_Osquery_API_PackDescriptionOrUndefined'
+            effective_policy_ids:
+              description: Agent policies that receive this pack through Fleet, including those that share an Osquery Manager integration with a selected agent policy. Returned only when the request sets `withEffectivePolicyIds=true`, and absent when Fleet state is unavailable.
+              items:
+                type: string
+              type: array
             enabled:
               $ref: '#/components/schemas/Security_Osquery_API_EnabledOrUndefined'
             interval:
@@ -206277,6 +206361,11 @@ components:
                 type: string
               description:
                 $ref: '#/components/schemas/Security_Osquery_API_PackDescriptionOrUndefined'
+              effective_policy_ids:
+                description: Agent policies that receive this pack through Fleet, including those that share an Osquery Manager integration with a selected agent policy. Returned only when the request sets `withEffectivePolicyIds=true`, and absent when Fleet state is unavailable.
+                items:
+                  type: string
+                type: array
               enabled:
                 $ref: '#/components/schemas/Security_Osquery_API_EnabledOrUndefined'
               interval:
@@ -207297,6 +207386,29 @@ components:
             version:
               description: The pack version number.
               type: integer
+        warnings:
+          description: Additional agent policies receiving this enabled pack through a shared integration.
+          items:
+            type: object
+            properties:
+              additional_policy_ids:
+                items:
+                  type: string
+                type: array
+              code:
+                enum:
+                  - shared_integration_overdelivery
+                type: string
+              package_policy_id:
+                type: string
+              package_policy_name:
+                type: string
+            required:
+              - code
+              - package_policy_id
+              - package_policy_name
+              - additional_policy_ids
+          type: array
     Security_Osquery_API_UpdateSavedQueryRequestBody:
       example:
         id: updated_my_saved_query_name

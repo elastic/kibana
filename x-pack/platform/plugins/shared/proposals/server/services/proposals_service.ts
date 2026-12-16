@@ -8,7 +8,7 @@
 import { isEqual } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { asyncMapWithLimit } from '@kbn/std';
-import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type { AnalyticsServiceStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { SortCombinations } from '@elastic/elasticsearch/lib/api/types';
 import type { JSONSchema7 } from 'json-schema';
 import {
@@ -62,6 +62,7 @@ import {
   ProposalLookupTruncatedError,
   ProposalNotFoundError,
 } from './errors';
+import { reportProposalDecided } from '../telemetry/proposal_decided_event';
 
 type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
 
@@ -105,6 +106,8 @@ export interface UpdateProposalParams {
 export interface ProposalsServiceDeps {
   storage: ProposalsStorageClient;
   logger: Logger;
+  /** Reports a decision once it is written. */
+  analytics: AnalyticsServiceStart;
   getWorkflowsApi: () => WorkflowsManagementApi;
   getAttachmentsClient: (request: KibanaRequest) => Promise<AttachmentPublicClient>;
 }
@@ -690,6 +693,12 @@ export class ProposalsService {
     const { id: _id, ...document } = updated;
 
     await this.writeDocument(id, document, { seqNo, primaryTerm });
+
+    // The one place a decision is recorded, whichever gate workflow step wrote it. Reported
+    // only after the write landed, so a refused or conflicting decision is never counted.
+    if (params.decision !== undefined) {
+      reportProposalDecided(this.deps.analytics, this.deps.logger, updated);
+    }
 
     return stripRanks(updated);
   }
