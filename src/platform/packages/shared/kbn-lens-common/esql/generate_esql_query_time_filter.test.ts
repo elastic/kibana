@@ -49,4 +49,32 @@ describe('generateEsqlQuery time range WHERE clause', () => {
     expect(result).toMatchObject({ success: true });
     expect(result.success && result.esql).toContain('WHERE order_date >= ?_tstart');
   });
+
+  it('groups a @timestamp date histogram with TBUCKET and no time range params', () => {
+    const dateHistogramColumn = {
+      operationType: 'date_histogram',
+      sourceField: '@timestamp',
+      isBucketed: true,
+      label: '@timestamp',
+      dataType: 'date',
+      params: { interval: 'auto' },
+    } as unknown as GenericIndexPatternColumn;
+
+    const result = generateEsqlQuery(
+      [
+        ['col1', dateHistogramColumn],
+        ['col2', countColumn],
+      ],
+      mockLayer as unknown as FormBasedLayer,
+      { ...mockIndexPattern, timeFieldName: '@timestamp' } as unknown as IndexPattern,
+      mockUiSettings,
+      mockDateRange,
+      new Date('2021-01-02T00:00:00.000Z')
+    );
+
+    expect(result).toMatchObject({ success: true });
+    expect(result.success && result.esql).toBe(
+      'FROM myIndexPattern | STATS COUNT(___records___) BY TBUCKET(75)'
+    );
+  });
 });
