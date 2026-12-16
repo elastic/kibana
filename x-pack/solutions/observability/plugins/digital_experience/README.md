@@ -206,7 +206,7 @@ on serverless and stateful.
   it with the time range. Every Network read (tables, filters, Lens trends and Open in Discover)
   runs it as ES|QL `KQL()` right after `FROM`, on the same span fields; the Overview's and Crashes tab's Open in
   Discover, which read the events rather than the summaries, don't, and their tooltip says so. Create
-  alert applies no tab's query: the alert flyout warns about it, as `toMobileAlertScope` passes it.
+  alert applies no tab's query: the Alerts menu warns about it, as `toMobileAlertScope` passes it.
 - **Mobile filters:** quick filters apply inclusions and exclusions immediately. The panel offers
   search, sorting and selected-only mode. Push mode supports auto-apply; overlay requires Apply.
   Country explains the GeoIP requirement when no session has a country. Remove individual
@@ -360,30 +360,30 @@ on serverless and stateful.
   (`classifyMobileHttpRequests`: the host and path are the SDK's `server.address` and `url.path`,
   else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
   `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
-  span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
-  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields as
-  ES|QL `KQL()` in every read: the routes send the user's time zone (`dateFormat:tz`), which Lens
-  and Discover also run it in, so a date without an offset means the same everywhere. Lens's and
-  Discover's own time filters include the range's end, where the routes' don't: the trends leave
-  out a span at the very end before grouping it per request, as the tables do, while Discover's
-  link can list it. The filters list each value with its requests
-  (`GET .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and
-  country, not its session's last ones. They read the request spans unclassified and count each
-  value's distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping
-  per trace and span id, which made them several times slower than the tables. The environment
-  picker lists the environments of the range's request spans, whatever the filters and KQL query,
-  as on the other tabs, from its own route (`GET .../network/environments`), so a filter or KQL
-  change doesn't read them again. Long ranges read many spans, so once a request has loaded for 3 seconds
-  (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over.
-  The header's Discover link reads the
-  URL's range, every filter and the KQL query; it lists spans, so a span exported twice is listed
-  twice, and leaves out those without a span id. A request whose trace has no backend spans still
-  links to its own span in Discover. Under cross-project search, trace links carry the space's
-  `project_routing`. Reading the spans is
-  interim: once requests are pre-aggregated at ingestion time the queries in `network.ts` change
-  and the response shape doesn't. A remote cluster's sample is
-  enriched there; a miss counts as no backend spans only when every shard and cluster answered, and
-  remote traces open in Discover on their cluster, never in APM.
+  span id are skipped. Only the endpoints parse each request's URL (`URI_PARTS` and the id pattern),
+  the costliest step: the connections and trends skip it. The percentiles are ES|QL's `PERCENTILE`,
+  over the deduped requests. Every page filter applies, and the tab's own KQL query (`networkKuery`)
+  runs on the span fields as ES|QL `KQL()` in every read: the routes send the user's time zone
+  (`dateFormat:tz`), which Lens and Discover also run it in, so a date without an offset means the
+  same everywhere. Lens's and Discover's own time filters include the range's end, where the routes'
+  don't: the trends leave out a span at the very end before grouping it per request, as the tables
+  do, while Discover's link can list it. The filters list each value with its requests (`GET
+  .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and country,
+  not its session's last ones. They read the request spans unclassified and count each value's
+  distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping per
+  trace and span id, which made them several times slower than the tables. The environment picker
+  lists the environments of the range's request spans, whatever the filters and KQL query, as on the
+  other tabs, from its own route (`GET .../network/environments`), so a filter or KQL change doesn't
+  read them again. Long ranges read many spans, so once a request has loaded for 3 seconds
+  (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over. The
+  header's Discover link reads the URL's range, every filter and the KQL query; it lists spans, so a
+  span exported twice is listed twice, and leaves out those without a span id. A request whose trace
+  has no backend spans still links to its own span in Discover. Under cross-project search, trace
+  links carry the space's `project_routing`. Reading the spans is interim: once requests are
+  pre-aggregated at ingestion time the queries in `network.ts` change and the response shape
+  doesn't. A remote cluster's sample is enriched there; a miss counts as no backend spans only when
+  every shard and cluster answered, and remote traces open in Discover on their cluster, never in
+  APM.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
   health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
   ANR, which EDOT Android reports when the main thread doesn't respond within the system's
@@ -560,6 +560,22 @@ read there), and the connected ones with no session summaries. Without the callo
 probe fails), nothing is shown. The status is read only while remote clusters are searched.
 
 ## Pages
+
+### Creating alert rules
+
+On EDOT Browser and mobile applications, choose a template from the **Alerts** header menu
+or use a card's bell to open the Universal Alerting ES|QL form directly. The template supplies
+the application, supported filters, condition, recovery, schedule, tags and routing tags.
+Review the query before saving. A web rule applies the Overview's KQL search on the Overview
+and the Errors tab, as `WHERE KQL(...)` right after the application's conditions, and its
+notification links open the view with the same search. The other tabs don't apply it, so a rule
+from them doesn't either. A mobile search reads the session summaries' fields, which the rule's
+events don't have, so a mobile rule can't apply it. Some filters cannot be applied either, and
+the form warns about them.
+
+**Manage rules** opens the full Universal Alerting Rules list. The application's **Alerts**
+tab shows its own rules and active alerts. Read-only users can follow the link but cannot
+create rules.
 
 ### Applications (`/`)
 

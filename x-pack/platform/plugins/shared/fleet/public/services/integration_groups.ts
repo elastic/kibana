@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 
-import type { PackageSpecIcon } from '../../../../../../../common/types';
+import type { PackageSpecIcon } from '../../common/types';
 
 export interface IntegrationGroup {
   title: string;
@@ -92,4 +92,60 @@ export const INTEGRATION_GROUPS: Record<string, IntegrationGroup> = {
     }),
     icons: [],
   },
+};
+
+/** An allowlisted group with at least two distinct member packages. */
+export interface IntegrationGroupMatch<T> {
+  /** The manifest `group` id, a key of `INTEGRATION_GROUPS`. */
+  id: string;
+  group: IntegrationGroup;
+  /** Every item in the group, in input order, including several items for the same package. */
+  items: T[];
+  /** One item per member package (the first one seen), in input order. */
+  packages: T[];
+  /** The member package named after the group (the ECS package), whose icon represents it. */
+  namedPackage?: T;
+}
+
+/**
+ * Splits packages into integration groups and everything else. This is the single grouping rule
+ * for the catalogue and global search: packages sharing an allowlisted manifest `group` form one
+ * integration when the group has at least two distinct packages; otherwise they stay ungrouped.
+ */
+export const groupIntegrations = <T extends { name: string; group?: string }>(
+  items: readonly T[]
+): { groups: Array<IntegrationGroupMatch<T>>; ungrouped: T[] } => {
+  const byGroup = new Map<string, T[]>();
+  for (const item of items) {
+    if (item.group && INTEGRATION_GROUPS[item.group]) {
+      const groupItems = byGroup.get(item.group) ?? [];
+      groupItems.push(item);
+      byGroup.set(item.group, groupItems);
+    }
+  }
+
+  const groups: Array<IntegrationGroupMatch<T>> = [];
+  const groupedItems = new Set<T>();
+  for (const [id, groupItems] of byGroup) {
+    const packagesByName = new Map<string, T>();
+    for (const item of groupItems) {
+      if (!packagesByName.has(item.name)) {
+        packagesByName.set(item.name, item);
+      }
+    }
+    // A single package (possibly with several policy templates) is not a group.
+    if (packagesByName.size < 2) {
+      continue;
+    }
+    groupItems.forEach((item) => groupedItems.add(item));
+    groups.push({
+      id,
+      group: INTEGRATION_GROUPS[id],
+      items: groupItems,
+      packages: [...packagesByName.values()],
+      namedPackage: packagesByName.get(id),
+    });
+  }
+
+  return { groups, ungrouped: items.filter((item) => !groupedItems.has(item)) };
 };

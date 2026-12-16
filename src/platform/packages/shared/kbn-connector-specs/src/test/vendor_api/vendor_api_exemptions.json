@@ -9,6 +9,11 @@
     "apiType": "no_public_spec",
     "reason": "Cisco publishes no official public machine-readable spec for the on-premises Secure Firewall Management Center REST API. The current spec can only be downloaded from the API Explorer of each appliance, behind the appliance sign-in. The only public copy is a stale 2022 Swagger file kept as a test fixture in CiscoDevNet/FMCAnsible (GPL-3.0), and Cisco states no redistribution terms for the spec."
   },
+  ".cisco_ftd": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Cisco publishes no current machine-readable spec for the Firewall Device Manager REST API v6 (/api/fdm/v6) this connector calls. The developer.cisco.com reference is HTML only, with no download link; the common openapi.json paths there return 404. Each device serves its own spec (/apispec/ngfw.json) only behind a Device Manager sign-in, and it differs per software release. The only public copy is an old Swagger 2.0 file for API v2 in a CiscoDevNet test folder, with no licence statement for redistribution."
+  },
   ".cisco_ise": {
     "category": "permanent",
     "apiType": "no_public_spec",

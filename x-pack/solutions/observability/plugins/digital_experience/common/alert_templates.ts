@@ -394,6 +394,7 @@ export const buildAlertViewUrl = (
   const isMobile = isMobileAlertTemplate(input.templateId);
   const encodedFilters =
     'filters' in input && input.filters ? encodeOverviewFilters(input.filters) : undefined;
+  const kuery = 'kuery' in input ? input.kuery?.trim() : undefined;
   const mobileFilters = mobileFiltersParam.encode({
     ...('osName' in input && input.osName ? { os: [{ value: input.osName, exclude: false }] } : {}),
     ...('release' in input && input.release ? { release: releaseFilter(input.release) } : {}),
@@ -408,6 +409,7 @@ export const buildAlertViewUrl = (
       : {}),
     ...(mobileFilters ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
+    ...(kuery ? { kuery } : {}),
   });
   return addSpaceIdToPath(options?.publicBaseUrl ?? '', options?.spaceId, appPath);
 };
@@ -449,6 +451,7 @@ export const buildAlertGroupViewUrl = ({
     mergedFilters.appVersion = [{ value: groupValues.version, exclude: false }];
   }
   const encodedFilters = isMobile ? undefined : encodeOverviewFilters(mergedFilters);
+  const kuery = !isMobile && typeof parsedQuery.kuery === 'string' ? parsedQuery.kuery : undefined;
   const environment =
     groupValues?.environment ||
     (typeof parsedQuery.environment === 'string' ? parsedQuery.environment : undefined);
@@ -470,6 +473,7 @@ export const buildAlertGroupViewUrl = ({
     ...(environment && environment !== ENVIRONMENT_ALL_VALUE ? { environment } : {}),
     ...(mobileFilters ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters } : {}),
     ...(encodedFilters ? { filters: encodedFilters } : {}),
+    ...(kuery ? { kuery } : {}),
     ...(rangeFrom ? { rangeFrom } : {}),
     ...(rangeTo ? { rangeTo } : {}),
   });
@@ -620,6 +624,10 @@ const defaultRuleName = (
 const truncate = (value: string, maxLength: number): string =>
   value.length <= maxLength ? value : value.slice(0, maxLength);
 
+/** The `WHERE KQL(...)` line of a view's KQL query, right after the rule's base conditions. */
+const kqlLines = (kuery?: string): string[] =>
+  kuery?.trim() ? [`| WHERE KQL(${escapeStringValue(kuery)})`] : [];
+
 const appendGroupEvalAndWhere = (
   lines: string[],
   groupBy: readonly AlertGroupByField[],
@@ -715,6 +723,7 @@ export const buildAlertRuleData = (
         serviceName: input.serviceName,
         environment: input.environment,
       }).join(' AND ')}`,
+      ...kqlLines(input.kuery),
     ];
     appendGroupEvalAndWhere(
       lines,
@@ -749,6 +758,7 @@ export const buildAlertRuleData = (
       NULLIFY_UNMAPPED_FIELDS,
       `FROM ${OTEL_TELEMETRY_LOGS_INDEX}`,
       `| WHERE ${[...appConditions, eventFilter].join(' AND ')}`,
+      ...kqlLines(input.kuery),
     ];
     appendGroupEvalAndWhere(
       lines,
@@ -782,6 +792,7 @@ export const buildAlertRuleData = (
         ...appConditions,
         `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_EXCEPTION)}`,
       ].join(' AND ')}`,
+      ...kqlLines(input.kuery),
     ];
     // Matches the Errors tab identity (elastic/rum-dev#51): the fingerprint of the type and the frames of the stack trace.
     const errorEvals = [
@@ -862,7 +873,12 @@ export const buildAlertRuleData = (
               `COALESCE(${SOURCE_EVENT_NAME_FIELD} != "browser.resource_timing", true)`,
             ]
           : appConditions;
-    const lines = [NULLIFY_UNMAPPED_FIELDS, `FROM ${source}`, `| WHERE ${baseWhere.join(' AND ')}`];
+    const lines = [
+      NULLIFY_UNMAPPED_FIELDS,
+      `FROM ${source}`,
+      `| WHERE ${baseWhere.join(' AND ')}`,
+      ...kqlLines(input.kuery),
+    ];
     // Split the lookback window in half: prior half = baseline ("normal traffic"), current half = live traffic.
     const isCurrentHalfExpr =
       'DATE_DIFF("millisecond", TO_DATETIME(?_tstart), @timestamp) * 2 >= DATE_DIFF("millisecond", TO_DATETIME(?_tstart), TO_DATETIME(?_tend))';
