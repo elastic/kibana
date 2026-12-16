@@ -25,6 +25,8 @@ interface TimeoutOptions {
   timeout?: number;
 }
 
+const DEFAULT_LIBRARY_TIMEOUT = 30_000;
+
 /**
  * Dashboard viewport can be slow to appear on cold CI runs (see https://github.com/elastic/kibana/pull/275767);
  * the default 10s flakes on slower agents. Revisit once the root cause is fixed.
@@ -282,17 +284,23 @@ export class DashboardApp {
   async addPanelFromLibrary(...names: string[]) {
     await this.openLibraryFlyout();
     for (let i = 0; i < names.length; i++) {
-      if (i > 0) {
-        await this.page.testSubj.clearInput('savedObjectFinderSearchInput');
-      }
-      await this.page.testSubj.typeWithDelay('savedObjectFinderSearchInput', names[i]);
-      await this.page.testSubj.click(`savedObjectTitle${names[i].replace(/ /g, '-')}`);
-      await this.page.testSubj.waitForSelector(
-        `embeddablePanelHeading-${names[i].replace(/[- ]/g, '')}`,
-        {
-          state: 'visible',
-        }
+      await this.savedObjectFinderSearchInput.clear();
+      await this.savedObjectFinderSearchInput.type(names[i], { delay: 50 });
+      await expect(this.savedObjectFinderLoadingIndicator).toBeHidden({
+        timeout: DEFAULT_LIBRARY_TIMEOUT,
+      });
+
+      const titleButton = this.page.testSubj.locator(
+        `savedObjectTitle${names[i].replace(/ /g, '-')}`
       );
+      await expect(titleButton).toBeVisible({ timeout: DEFAULT_LIBRARY_TIMEOUT });
+      await titleButton.click();
+
+      // Strip whitespace only: the panel header builds this subject with
+      // `replace(/\s/g, '')`, so titles keep their hyphens.
+      await this.page.testSubj
+        .locator(`embeddablePanelHeading-${names[i].replace(/\s/g, '')}`)
+        .waitFor({ state: 'visible', timeout: DEFAULT_LIBRARY_TIMEOUT });
     }
     await this.closeLibraryFlyout();
   }

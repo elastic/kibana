@@ -31,6 +31,7 @@ import {
 } from '../entity_sources/infra';
 import { watchlistConfigTypeName } from '../management/saved_object/watchlist_config_type';
 import type { StartPlugins } from '../../../../plugin';
+import { installWatchlistIndex } from '../entities/ensure_watchlist_index';
 
 // Bump this when PREBUILT_WATCHLISTS definitions change
 export const PREBUILT_WATCHLISTS_VERSION = 3;
@@ -486,10 +487,18 @@ export const installPrebuiltWatchlists = async ({
     const watchlistClient = new WatchlistConfigClientClass({
       soClient,
       esClient,
-      internalEsClient: esClient,
       namespace,
       logger,
     });
+
+    try {
+      await installWatchlistIndex({ esClient, logger, namespace });
+    } catch (err) {
+      // A failure in one space must not block the remaining spaces.
+      logger.error(
+        `Failed to install watchlist index for namespace '${namespace}': ${err.message}`
+      );
+    }
 
     // Needed as part of the fix for https://github.com/elastic/security-team/issues/21204
     // Previously entity sources had a non deterministic ID leaving the uniqueness check on
