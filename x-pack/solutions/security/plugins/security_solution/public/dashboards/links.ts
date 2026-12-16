@@ -41,3 +41,31 @@ export const dashboardsLinks: LinkItem = {
   links: subLinks,
   skipUrlState: false,
 };
+
+const hideLink = (link: LinkItem): LinkItem => ({
+  ...link,
+  sideNavDisabled: true,
+  globalSearchDisabled: true,
+  globalNavPosition: undefined,
+  ...(link.links ? { links: link.links.map(hideLink) } : {}),
+});
+
+/**
+ * The Dashboards section while Security uses the native Dashboards app. It stays registered but
+ * hidden from every navigation and from global search, so `SecurityRoutePageWrapper` still lets
+ * its routes, and those of the retired Security Views, render their redirects.
+ */
+export const nativeDashboardsLinks: LinkItem = hideLink({
+  ...dashboardsLinks,
+  links: subLinks.filter(({ id }) => id !== SecurityPageName.dataQuality),
+});
+
+/**
+ * Data Quality, which moves out of the Dashboards section to the Launchpad while Security uses
+ * the native Dashboards app. It keeps the capabilities of the Dashboards section, so it stays
+ * unavailable in the tiers without detections.
+ */
+export const launchpadDataQualityLink: LinkItem = {
+  ...ecsDataQualityDashboardLinks,
+  capabilities: dashboardsLinks.capabilities,
+};

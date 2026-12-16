@@ -25,6 +25,7 @@ import { SecurityAppHeader } from '../../common/components/app_header';
 import { useThemes } from '../../common/components/charts/common';
 import { EmptyPrompt } from '../../common/components/empty_prompt';
 import { useGetSecuritySolutionUrl } from '../../common/components/link_to';
+import { useIsNativeDashboardsEnabled } from '../../dashboards/native';
 import { useLocalStorage } from '../../common/components/local_storage';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { APP_ID, DEFAULT_BYTES_FORMAT, DEFAULT_NUMBER_FORMAT } from '../../../common/constants';
@@ -98,12 +99,17 @@ const DataQualityComponent: React.FC = () => {
   );
 
   const getSecuritySolutionUrl = useGetSecuritySolutionUrl();
+  const isNativeDashboardsEnabled = useIsNativeDashboardsEnabled();
+  // Data Quality is no longer part of the Dashboards section with the native Dashboards app
   const back = useMemo(
-    () => ({
-      href: getSecuritySolutionUrl({ deepLinkId: SecurityPageName.dashboards }),
-      label: DASHBOARDS,
-    }),
-    [getSecuritySolutionUrl]
+    () =>
+      isNativeDashboardsEnabled
+        ? undefined
+        : {
+            href: getSecuritySolutionUrl({ deepLinkId: SecurityPageName.dashboards }),
+            label: DASHBOARDS,
+          },
+    [getSecuritySolutionUrl, isNativeDashboardsEnabled]
   );
 
   const dataViewPicker = useMemo(

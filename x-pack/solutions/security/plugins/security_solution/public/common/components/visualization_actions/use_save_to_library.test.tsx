@@ -9,6 +9,7 @@ import { renderHook, act } from '@testing-library/react';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import { useSaveToLibrary } from './use_save_to_library';
 import { useKibana } from '../../lib/kibana';
+import { useIsNativeDashboardsEnabled } from '../../../dashboards/native';
 import { kpiHostMetricLensAttributes } from './lens_attributes/hosts/kpi_host_metric';
 
 jest.mock('../../lib/kibana', () => ({
@@ -24,6 +25,10 @@ jest.mock('./use_redirect_to_dashboard_from_lens', () => ({
 
 jest.mock('../link_to', () => ({
   useGetSecuritySolutionUrl: jest.fn(),
+}));
+
+jest.mock('../../../dashboards/native', () => ({
+  useIsNativeDashboardsEnabled: jest.fn().mockReturnValue(false),
 }));
 
 jest.mock('@kbn/react-kibana-mount', () => ({
@@ -53,6 +58,39 @@ describe('useSaveToLibrary hook', () => {
     });
 
     expect(toMountPoint).toHaveBeenCalled();
+  });
+
+  it('returns to Security after adding to a dashboard', () => {
+    const { result } = renderHook(() =>
+      useSaveToLibrary({ attributes: kpiHostMetricLensAttributes })
+    );
+
+    act(() => {
+      result.current.openSaveVisualizationFlyout();
+    });
+
+    const [[modal]] = (toMountPoint as jest.Mock).mock.calls;
+    expect(modal.props).toEqual(
+      expect.objectContaining({
+        originatingApp: 'securitySolutionUI',
+        getOriginatingPath: expect.any(Function),
+      })
+    );
+  });
+
+  it('stays in the native Dashboards app after adding to a dashboard with native dashboards', () => {
+    (useIsNativeDashboardsEnabled as jest.Mock).mockReturnValueOnce(true);
+    const { result } = renderHook(() =>
+      useSaveToLibrary({ attributes: kpiHostMetricLensAttributes })
+    );
+
+    act(() => {
+      result.current.openSaveVisualizationFlyout();
+    });
+
+    const [[modal]] = (toMountPoint as jest.Mock).mock.calls;
+    expect(modal.props.originatingApp).toBeUndefined();
+    expect(modal.props.getOriginatingPath).toBeUndefined();
   });
 
   it('should disable visualizations if user cannot save', () => {

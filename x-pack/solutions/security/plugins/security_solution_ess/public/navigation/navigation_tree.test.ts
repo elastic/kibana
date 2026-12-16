@@ -12,7 +12,14 @@ import { mockServices } from '../common/__mocks__/services.mock';
 import type { Services } from '../common/services';
 import { SecurityPageName } from '@kbn/deeplinks-security';
 import { alertZeroLink } from '@kbn/security-solution-navigation/links';
+import type { ExperimentalFeatures } from '@kbn/security-solution-plugin/common';
 import { createNavigationTree } from './navigation_tree';
+
+const containsLink = (nodes: NodeDefinition[], link: string): boolean =>
+  nodes.some(
+    (node) =>
+      node.link === link || (node.children !== undefined && containsLink(node.children, link))
+  );
 
 describe('createNavigationTree', () => {
   const createServices = (): Services => {
@@ -143,5 +150,42 @@ describe('createNavigationTree', () => {
     expect(findSecuritySection(footer)?.children).toContainEqual(
       expect.objectContaining({ link: 'management:service_accounts' })
     );
+  });
+
+  describe('Dashboards', () => {
+    const createServicesWithNativeDashboards = (nativeDashboardsEnabled: boolean): Services => ({
+      ...createServices(),
+      experimentalFeatures: { nativeDashboardsEnabled } as ExperimentalFeatures,
+    });
+
+    it('links to the Security Dashboards section, with Data Quality under it, by default', () => {
+      const { body, footer = [] } = createNavigationTree(
+        createServicesWithNativeDashboards(false),
+        AIChatExperience.Agent,
+        false
+      ) as NavigationTreeDefinition;
+
+      expect(containsLink(body, 'securitySolutionUI:dashboards')).toBe(true);
+      expect(containsLink(body, 'securitySolutionUI:data_quality')).toBe(true);
+      expect(containsLink(body, 'dashboards')).toBe(false);
+      expect(containsLink(footer, 'securitySolutionUI:data_quality')).toBe(false);
+    });
+
+    it('links to the native Dashboards app and moves Data Quality to the Launchpad with native dashboards', () => {
+      const { body, footer = [] } = createNavigationTree(
+        createServicesWithNativeDashboards(true),
+        AIChatExperience.Agent,
+        false
+      ) as NavigationTreeDefinition;
+
+      expect(body.find(({ link }) => link === 'dashboards')).toMatchObject({
+        icon: 'productDashboard',
+        badgeType: 'new',
+      });
+      expect(containsLink(body, 'securitySolutionUI:dashboards')).toBe(false);
+      expect(containsLink(body, 'securitySolutionUI:overview')).toBe(false);
+      expect(containsLink(body, 'securitySolutionUI:data_quality')).toBe(false);
+      expect(containsLink(footer, 'securitySolutionUI:data_quality')).toBe(true);
+    });
   });
 });

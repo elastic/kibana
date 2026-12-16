@@ -23,6 +23,8 @@ import { GapRangeValue } from '../../constants';
 import { useKibana } from '../../../../common/lib/kibana';
 import { SecurityPageName, EXCLUDED_GAP_REASONS_KEY } from '../../../../../common/constants';
 import { useGetSecuritySolutionUrl } from '../../../../common/components/link_to';
+import { getSecurityManagedDashboardId } from '../../../../../common/managed_dashboards';
+import { useSecurityDashboardsUrl } from '../../../../dashboards/native';
 import { AllRulesTabs } from '../../../rule_management_ui/components/rules_table/constants';
 import {
   RULE_GAPS_CALLOUT_DASHBOARD,
@@ -37,6 +39,7 @@ export const RuleGapsCallout = () => {
   const { read: canReadSecurity } = useUserPrivileges().siemPrivileges;
   const { docLinks, spaces, uiSettings } = useKibana().services;
   const getSecuritySolutionUrl = useGetSecuritySolutionUrl();
+  const { getDashboardsUrl } = useSecurityDashboardsUrl();
   const excludedReasons = uiSettings?.get<string[]>(EXCLUDED_GAP_REASONS_KEY);
   const { scheduler } = useGapAutoFillSchedulerContext();
   const activeSchedulerId = scheduler?.enabled ? scheduler.id : undefined;
@@ -138,9 +141,9 @@ export const RuleGapsCallout = () => {
             )}
             {canReadSecurity && spaceId && (
               <EuiButtonEmpty
-                href={getSecuritySolutionUrl({
-                  deepLinkId: SecurityPageName.dashboards,
-                  path: `security-detection-rule-monitoring-${spaceId}`,
+                href={getDashboardsUrl({
+                  page: 'view',
+                  dashboardId: getSecurityManagedDashboardId('ruleMonitoring', spaceId),
                 })}
                 color="warning"
                 size="s"

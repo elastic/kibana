@@ -22,6 +22,7 @@ import {
 } from '@kbn/security-solution-side-nav';
 import useObservable from 'react-use/lib/useObservable';
 import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
+import { DASHBOARD_APP_ID } from '@kbn/deeplinks-analytics';
 import { useIsExperimentalFeatureEnabled } from '../../../hooks/use_experimental_features';
 import { useRouteSpy } from '../../../utils/route/use_route_spy';
 import { type GetSecuritySolutionLinkProps, useGetSecuritySolutionLinkProps } from '../../links';
@@ -34,6 +35,7 @@ import { useKibana } from '../../../lib/kibana';
 import { getNavCategories } from './categories';
 import { useParentLinks } from '../../../links/links_hooks';
 import { CLASSIC_LAUNCHPAD_PANEL_LINK_ENTRIES } from '../../../../onboarding/links';
+import { DASHBOARDS } from '../../../../app/translations';
 
 export const EUI_HEADER_HEIGHT = '93px';
 
@@ -95,8 +97,22 @@ const formatLink = (
   };
 };
 
+/**
+ * While Security uses the native Dashboards app, Data Quality moves from the Dashboards section
+ * to the Launchpad, right after SIEM Readiness.
+ */
+const getLaunchpadPanelLinkEntries = (nativeDashboardsEnabled: boolean) =>
+  nativeDashboardsEnabled
+    ? CLASSIC_LAUNCHPAD_PANEL_LINK_ENTRIES.flatMap((entry) =>
+        entry.id === SecurityPageName.siemReadiness
+          ? [entry, { id: SecurityPageName.dataQuality }]
+          : [entry]
+      )
+    : CLASSIC_LAUNCHPAD_PANEL_LINK_ENTRIES;
+
 const useSolutionSideNavItems = (
-  chatExperience: AIChatExperience
+  chatExperience: AIChatExperience,
+  nativeDashboardsEnabled: boolean
 ): SolutionSideNavItem<string>[] | undefined => {
   const navLinks = useNavLinks();
   const getSecuritySolutionLinkProps = useGetSecuritySolutionLinkProps(); // adds href and onClick props
@@ -125,54 +141,55 @@ const useSolutionSideNavItems = (
         SecurityPageName.siemMigrationsWorkflows,
       ].includes(id);
 
-    const { launchpadPanelItems, launchpadCategories } =
-      CLASSIC_LAUNCHPAD_PANEL_LINK_ENTRIES.reduce<{
-        launchpadPanelItems: SolutionSideNavItem[];
-        launchpadCategories: Array<{ type: LinkCategoryType; label?: string; linkIds: string[] }>;
-      }>(
-        (acc, { id: pageId }) => {
-          const source = authorizedNavById.get(pageId);
-          if (source == null) {
-            return acc;
-          }
-
-          const item: SolutionSideNavItem = {
-            id: pageId,
-            label: source.title,
-            ...getSecuritySolutionLinkProps({ deepLinkId: pageId }),
-          };
-
-          acc.launchpadPanelItems.push(item);
-
-          // Initialize categories on first item
-          if (acc.launchpadPanelItems.length === 1) {
-            acc.launchpadCategories = [
-              {
-                type: LinkCategoryType.separator,
-                label: undefined,
-                linkIds: [],
-              },
-              {
-                type: LinkCategoryType.title,
-                label: i18nStrings.launchPad.migrations.title,
-                linkIds: [],
-              },
-            ];
-          }
-
-          // Categorize the item
-          if (acc.launchpadCategories.length > 0) {
-            if (areMigrationLinks(pageId)) {
-              acc.launchpadCategories[1].linkIds.push(pageId);
-            } else {
-              acc.launchpadCategories[0].linkIds.push(pageId);
-            }
-          }
-
+    const { launchpadPanelItems, launchpadCategories } = getLaunchpadPanelLinkEntries(
+      nativeDashboardsEnabled
+    ).reduce<{
+      launchpadPanelItems: SolutionSideNavItem[];
+      launchpadCategories: Array<{ type: LinkCategoryType; label?: string; linkIds: string[] }>;
+    }>(
+      (acc, { id: pageId }) => {
+        const source = authorizedNavById.get(pageId);
+        if (source == null) {
           return acc;
-        },
-        { launchpadPanelItems: [], launchpadCategories: [] }
-      );
+        }
+
+        const item: SolutionSideNavItem = {
+          id: pageId,
+          label: source.title,
+          ...getSecuritySolutionLinkProps({ deepLinkId: pageId }),
+        };
+
+        acc.launchpadPanelItems.push(item);
+
+        // Initialize categories on first item
+        if (acc.launchpadPanelItems.length === 1) {
+          acc.launchpadCategories = [
+            {
+              type: LinkCategoryType.separator,
+              label: undefined,
+              linkIds: [],
+            },
+            {
+              type: LinkCategoryType.title,
+              label: i18nStrings.launchPad.migrations.title,
+              linkIds: [],
+            },
+          ];
+        }
+
+        // Categorize the item
+        if (acc.launchpadCategories.length > 0) {
+          if (areMigrationLinks(pageId)) {
+            acc.launchpadCategories[1].linkIds.push(pageId);
+          } else {
+            acc.launchpadCategories[0].linkIds.push(pageId);
+          }
+        }
+
+        return acc;
+      },
+      { launchpadPanelItems: [], launchpadCategories: [] }
+    );
 
     const launchpad: SolutionSideNavItem | null =
       launchpadPanelItems.length > 0
@@ -202,7 +219,7 @@ const useSolutionSideNavItems = (
       ...(launchpad != null ? [launchpad] : []),
       ...(administrationFooter != null ? [administrationFooter] : []),
     ];
-  }, [navLinks, getSecuritySolutionLinkProps]);
+  }, [navLinks, getSecuritySolutionLinkProps, nativeDashboardsEnabled]);
 
   const sideNavItems = useMemo(() => {
     if (!navLinks?.length) {
@@ -269,6 +286,17 @@ const useSolutionSideNavItems = (
         },
         position: SolutionSideNavItemPosition.top,
       },
+      // The native Dashboards app replaces the Security Dashboards section
+      ...(nativeDashboardsEnabled
+        ? [
+            {
+              id: SecurityPageName.externalLinkDashboards,
+              label: DASHBOARDS,
+              href: application.getUrlForApp(DASHBOARD_APP_ID),
+              position: SolutionSideNavItemPosition.top,
+            },
+          ]
+        : []),
       {
         id: SecurityPageName.externalLinkWorkflows,
         label: 'Workflows',
@@ -289,16 +317,20 @@ const useSolutionSideNavItems = (
     navLinks,
     getSecuritySolutionLinkProps,
     classicFooterItems,
+    nativeDashboardsEnabled,
   ]);
 
   return sideNavItems;
 };
 
-const useSelectedId = (): string => {
+const useSelectedId = (nativeDashboardsEnabled: boolean): string => {
   const [{ pageName }] = useRouteSpy();
   const [rootLinkInfo] = useParentLinks(pageName);
 
-  if (LAUNCHPAD_PAGES.has(pageName)) {
+  if (
+    LAUNCHPAD_PAGES.has(pageName) ||
+    (nativeDashboardsEnabled && pageName === SecurityPageName.dataQuality)
+  ) {
     return SecurityGroupName.launchpad;
   }
 
@@ -333,14 +365,19 @@ export const SecuritySideNav: React.FC = () => {
   const enableAlertsAndAttacksAlignment = useIsExperimentalFeatureEnabled(
     'enableAlertsAndAttacksAlignment'
   );
-  const items = useSolutionSideNavItems(chatExperience);
-  const selectedId = useSelectedId();
+  const nativeDashboardsEnabled = useIsExperimentalFeatureEnabled('nativeDashboardsEnabled');
+  const items = useSolutionSideNavItems(chatExperience, nativeDashboardsEnabled);
+  const selectedId = useSelectedId(nativeDashboardsEnabled);
   const panelTopOffset = usePanelTopOffset();
   const panelBottomOffset = usePanelBottomOffset();
 
   const categories = useMemo(() => {
-    return getNavCategories(chatExperience, enableAlertsAndAttacksAlignment);
-  }, [enableAlertsAndAttacksAlignment, chatExperience]);
+    return getNavCategories(
+      chatExperience,
+      enableAlertsAndAttacksAlignment,
+      nativeDashboardsEnabled
+    );
+  }, [enableAlertsAndAttacksAlignment, chatExperience, nativeDashboardsEnabled]);
 
   if (!items) {
     return <EuiLoadingSpinner size="m" data-test-subj="sideNavLoader" />;

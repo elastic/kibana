@@ -14,6 +14,12 @@ import { useUserPrivileges } from '../../../../common/components/user_privileges
 import { initialUserPrivilegesState } from '../../../../common/components/user_privileges/user_privileges_context';
 
 jest.mock('../../../../common/components/link_to');
+jest.mock('../../../../dashboards/native', () => ({
+  useSecurityDashboardsUrl: () => ({
+    getDashboardsUrl: ({ dashboardId }: { dashboardId: string }) =>
+      `/app/security/dashboards/${dashboardId}`,
+  }),
+}));
 jest.mock('../../api/hooks/use_get_rule_ids_with_gaps');
 jest.mock('../../../../common/components/user_privileges');
 

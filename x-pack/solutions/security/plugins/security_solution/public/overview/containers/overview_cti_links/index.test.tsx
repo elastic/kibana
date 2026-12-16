@@ -19,6 +19,12 @@ jest.mock('../../../common/lib/apm/use_track_http_request', () => ({
     startTracking: jest.fn(() => ({ endTracking: jest.fn() })),
   })),
 }));
+jest.mock('../../../dashboards/native', () => ({
+  useSecurityDashboardsUrl: () => ({
+    getDashboardsUrl: ({ dashboardId }: { dashboardId: string }) =>
+      `/security/dashboards/${dashboardId}`,
+  }),
+}));
 jest.mock('../../../common/components/link_to', () => ({
   useGetSecuritySolutionUrl: jest.fn(() =>
     jest.fn(({ path }: { path: string }) => `/security/dashboards/${path}`)

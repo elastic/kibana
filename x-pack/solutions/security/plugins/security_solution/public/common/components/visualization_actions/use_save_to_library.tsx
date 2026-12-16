@@ -14,6 +14,7 @@ import type { LensAttributes } from './types';
 import { useRedirectToDashboardFromLens } from './use_redirect_to_dashboard_from_lens';
 import { APP_UI_ID, SecurityPageName } from '../../../../common';
 import { useGetSecuritySolutionUrl } from '../link_to';
+import { useIsNativeDashboardsEnabled } from '../../../dashboards/native';
 
 export const useSaveToLibrary = ({
   attributes,
@@ -27,6 +28,7 @@ export const useSaveToLibrary = ({
   const { redirectTo, getEditOrCreateDashboardPath } = useRedirectToDashboardFromLens({
     getSecuritySolutionUrl,
   });
+  const isNativeDashboardsEnabled = useIsNativeDashboardsEnabled();
 
   const openSaveVisualizationFlyout = useCallback(() => {
     const targetDomElement = document.createElement('div');
@@ -35,10 +37,15 @@ export const useSaveToLibrary = ({
         initialInput={{ attributes } as SaveModalContainerProps['initialInput']}
         onSave={() => unmountComponentAtNode(targetDomElement)}
         onClose={() => unmountComponentAtNode(targetDomElement)}
-        originatingApp={APP_UI_ID}
-        getOriginatingPath={(dashboardId) =>
-          `${SecurityPageName.dashboards}/${getEditOrCreateDashboardPath(dashboardId)}`
-        }
+        // While Security uses the native Dashboards app, adding the chart to a dashboard opens
+        // that dashboard in the Dashboards app, and the user stays there.
+        {...(isNativeDashboardsEnabled
+          ? {}
+          : {
+              originatingApp: APP_UI_ID,
+              getOriginatingPath: (dashboardId: string) =>
+                `${SecurityPageName.dashboards}/${getEditOrCreateDashboardPath(dashboardId)}`,
+            })}
         // Type 'string' is not assignable to type 'RedirectToProps | undefined'.
         // @ts-expect-error
         redirectTo={redirectTo}
@@ -47,7 +54,14 @@ export const useSaveToLibrary = ({
     );
 
     mount(targetDomElement);
-  }, [SaveModalComponent, attributes, getEditOrCreateDashboardPath, redirectTo, startServices]);
+  }, [
+    SaveModalComponent,
+    attributes,
+    getEditOrCreateDashboardPath,
+    isNativeDashboardsEnabled,
+    redirectTo,
+    startServices,
+  ]);
 
   const disableVisualizations = useMemo(
     () => !canSaveVisualization || attributes == null,

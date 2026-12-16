@@ -10,8 +10,7 @@ import { useKibana } from '../../../common/lib/kibana';
 import { getDashboardsByTagIds } from '../../../common/containers/dashboards/api';
 import { getTagsByName } from '../../../common/containers/tags/api';
 import { useFetch, REQUEST_NAMES } from '../../../common/hooks/use_fetch';
-import { SecurityPageName } from '../../../../common/constants';
-import { useGetSecuritySolutionUrl } from '../../../common/components/link_to';
+import { useSecurityDashboardsUrl } from '../../../dashboards/native';
 
 export const CTI_TAG_NAME = 'threat intel';
 
@@ -50,7 +49,7 @@ export const useCtiDashboardLinks = ({
   tiDataSources?: TiDataSources[];
 }) => {
   const { dashboards } = useCtiInstalledDashboards();
-  const getSecuritySolutionUrl = useGetSecuritySolutionUrl();
+  const { getDashboardsUrl } = useSecurityDashboardsUrl();
 
   const listItems = useMemo(() => {
     const installedDashboardIds = dashboards?.map(({ id }) => id) ?? [];
@@ -58,10 +57,7 @@ export const useCtiDashboardLinks = ({
     return tiDataSources.map((tiDataSource) => {
       let path = '';
       if (tiDataSource.dashboardId && installedDashboardIds.includes(tiDataSource.dashboardId)) {
-        path = `${getSecuritySolutionUrl({
-          deepLinkId: SecurityPageName.dashboards,
-          path: tiDataSource.dashboardId,
-        })}`;
+        path = getDashboardsUrl({ page: 'view', dashboardId: tiDataSource.dashboardId });
       }
 
       return {
@@ -70,7 +66,7 @@ export const useCtiDashboardLinks = ({
         path,
       };
     });
-  }, [dashboards, tiDataSources, getSecuritySolutionUrl]);
+  }, [dashboards, tiDataSources, getDashboardsUrl]);
 
   return { listItems };
 };
