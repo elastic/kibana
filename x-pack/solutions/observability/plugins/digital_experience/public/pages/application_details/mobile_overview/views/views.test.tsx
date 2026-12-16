@@ -89,12 +89,12 @@ describe('Views', () => {
     ).toBeInTheDocument();
   });
 
-  it('ranks each table by its metric, and sorts by another column on click', () => {
+  it('ranks each table by its metric, and flips the order on a header click', () => {
     renderViews({ views: VIEWS });
     const usage = screen.getByTestId('digitalExperienceMobileViewsByUsage');
 
     expect(screensOf(usage)).toEqual(['Checkout', 'Cart']);
-    fireEvent.click(within(usage).getByRole('button', { name: /Users/ }));
+    fireEvent.click(within(usage).getByRole('button', { name: /Loads/ }));
     expect(screensOf(usage)).toEqual(['Cart', 'Checkout']);
   });
 

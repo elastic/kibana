@@ -65,7 +65,7 @@ export const CRASH_EVENTS = ['app.crash', 'crash'] as const;
 export const EVENT_WIDGET_CLICK = 'app.widget.click';
 /** Taps outside any widget, as EDOT Android records them. */
 export const EVENT_SCREEN_CLICK = 'app.screen.click';
-/** EDOT Android's span of a screen shown. */
+/** The span of a screen shown, proposed to EDOT Android and EDOT iOS. */
 export const SCREEN_LOAD_SPAN = 'elastic.app.screen.load';
 /** One per screen view, when the user leaves it, with its frame counts; see `MOBILE_FIELDS`. */
 export const SCREEN_RENDERING_EVENT = 'elastic.app.screen.rendering';

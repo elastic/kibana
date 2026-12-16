@@ -23,7 +23,10 @@ import type {
   MobileFreezesResponse,
   MobileKpisResponse,
   MobileReleasesResponse,
+  MobileRenderingResponse,
+  MobileViewsResponse,
 } from '../../../../common/types/mobile';
+import type { MobileRequestFilterOptionsResponse } from '../../../../common/types/network';
 import { EXPECTED_CRASH_FINGERPRINTS } from '../../../../common/mobile/crash_fingerprint.test_helpers';
 import {
   deleteMobileSummariesFixture,
@@ -44,6 +47,10 @@ import {
   SUMMARIES_IOS_CRASH_OS_VERSION,
   SUMMARIES_IOS_CRASH_SESSION,
   SUMMARIES_SERVICES,
+  SUMMARIES_VIEWS_APP,
+  SUMMARIES_VIEWS_CART_LOADS,
+  SUMMARIES_VIEWS_CHECKOUT_LOADS,
+  SUMMARIES_VIEWS_SCREEN,
 } from '../../common/fixtures/mobile_data';
 import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -60,7 +67,10 @@ const {
   mobileFreezeRatesPath,
   mobileFreezesPath,
   mobileKpisPath,
+  mobileNetworkFilterOptionsPath,
   mobileReleasesPath,
+  mobileRenderingPath,
+  mobileViewsPath,
   withQuery,
 } = testData;
 
@@ -937,6 +947,113 @@ apiTest.describe(
       expect(response).toHaveStatusCode(200);
       return response.body as ApplicationsResponse;
     };
+
+    const getViewsResponse = async <TResponse>(
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      path: string
+    ) => {
+      const response = await apiClient.get(path, {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as TResponse;
+    };
+
+    apiTest(
+      'ranks the screens and the rendering of their visits from the raw events',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const query = rangeQuery(1);
+
+        const views = await getViewsResponse<MobileViewsResponse>(
+          apiClient,
+          cookieHeader,
+          mobileViewsPath(SUMMARIES_VIEWS_APP, query)
+        );
+        expect(views).toStrictEqual({
+          byUsage: [
+            { screen: SUMMARIES_VIEWS_SCREEN, loads: SUMMARIES_VIEWS_CHECKOUT_LOADS, users: 1 },
+            { screen: 'Cart', loads: SUMMARIES_VIEWS_CART_LOADS, users: 1 },
+          ],
+          byErrors: [
+            {
+              screen: SUMMARIES_VIEWS_SCREEN,
+              errors: 2,
+              loads: SUMMARIES_VIEWS_CHECKOUT_LOADS,
+              errorRate: 2 / SUMMARIES_VIEWS_CHECKOUT_LOADS,
+            },
+          ],
+          // Cart has too few loads to be ranked
+          slowest: [
+            {
+              screen: SUMMARIES_VIEWS_SCREEN,
+              loads: SUMMARIES_VIEWS_CHECKOUT_LOADS,
+              averageLoadTimeMs: 1500,
+            },
+          ],
+          crashes: [{ screen: SUMMARIES_VIEWS_SCREEN, crashes: 1 }],
+        });
+
+        const { points } = await getViewsResponse<MobileRenderingResponse>(
+          apiClient,
+          cookieHeader,
+          mobileRenderingPath(SUMMARIES_VIEWS_APP, query)
+        );
+        // Three visits of 600 frames, 30 of them slow each, and one visit with a frozen frame
+        expect(points.filter(({ visits }) => visits > 0)).toStrictEqual([
+          expect.objectContaining({ visits: 3, frozenVisitRate: 1 / 3, slowFrameRate: 0.05 }),
+        ]);
+      }
+    );
+
+    apiTest(
+      'filters by a screen: the sessions that showed it and the crash groups on it',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const query = rangeQuery(1);
+        const sessionsOn = async (screen: string) =>
+          (
+            await getKpis(
+              apiClient,
+              cookieHeader,
+              { ...query, filters: mobileFilters({ screen: [screen] }) },
+              SUMMARIES_VIEWS_APP
+            )
+          ).sessions.value;
+        const crashGroupsOn = async (filters: string) =>
+          (
+            await getCrashGroups(
+              apiClient,
+              cookieHeader,
+              { ...query, filters },
+              SUMMARIES_VIEWS_APP
+            )
+          ).crashGroups.length;
+
+        const options = await getFilterOptions(apiClient, cookieHeader, query, SUMMARIES_VIEWS_APP);
+        expect(options.screen.map(({ key }) => key).sort()).toStrictEqual([
+          'Cart',
+          SUMMARIES_VIEWS_SCREEN,
+        ]);
+        expect(await sessionsOn(SUMMARIES_VIEWS_SCREEN)).toBe(1);
+        expect(await sessionsOn('Cart')).toBe(1);
+        expect(await crashGroupsOn(mobileFilters({ screen: [SUMMARIES_VIEWS_SCREEN] }))).toBe(1);
+        expect(await crashGroupsOn(mobileFilters({ screen: ['Cart'] }))).toBe(0);
+        expect(await crashGroupsOn(mobileFilters({}, { screen: [SUMMARIES_VIEWS_SCREEN] }))).toBe(
+          0
+        );
+
+        // The Network tab lists the screens of its requests; this app makes none
+        const network = await getViewsResponse<MobileRequestFilterOptionsResponse>(
+          apiClient,
+          cookieHeader,
+          mobileNetworkFilterOptionsPath(SUMMARIES_VIEWS_APP, query)
+        );
+        expect(network.options.screen).toStrictEqual([]);
+      }
+    );
 
     apiTest(
       'lists the mobile application of the last 24 hours from the summaries',

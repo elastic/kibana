@@ -470,6 +470,7 @@ describe('mobile filter options route', () => {
       device: [{ key: 'iPhone15,2', count: 7 }],
       network: [{ key: 'wifi', count: 7 }],
       country: [],
+      screen: [],
     };
     jest.mocked(getMobileSessionFilterOptions).mockResolvedValue(options);
 
@@ -503,6 +504,7 @@ describe('mobile Network filter options route', () => {
       device: [],
       network: [{ key: 'wifi', count: 7 }],
       country: [{ key: 'FR', count: 7 }],
+      screen: [],
     },
   };
 

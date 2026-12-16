@@ -10,7 +10,6 @@ import { test } from '../fixtures';
 import {
   SUMMARIES_TIME_RANGE,
   SUMMARIES_VIEWS_APP,
-  SUMMARIES_VIEWS_CART_LOADS,
   SUMMARIES_VIEWS_CHECKOUT_LOADS,
   SUMMARIES_VIEWS_SCREEN,
 } from '../../common/fixtures/mobile_data';
@@ -58,8 +57,6 @@ test.describe('Digital Experience mobile views', { tag: DIGITAL_EXPERIENCE_TAGS 
       await expect(usage.getByText('Cart')).toBeVisible();
       await expect(errors.getByText(SUMMARIES_VIEWS_SCREEN)).toBeVisible();
       await expect(crashes.getByText(SUMMARIES_VIEWS_SCREEN)).toBeVisible();
-      // Cart has fewer loads than the minimum to be ranked as slow
-      expect(SUMMARIES_VIEWS_CART_LOADS).toBeLessThan(20);
       await expect(slowest.getByText(SUMMARIES_VIEWS_SCREEN)).toBeVisible();
       await expect(slowest.getByText('Cart')).toBeHidden();
     });

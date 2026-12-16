@@ -165,6 +165,7 @@ function ViewsTable<TRow extends ViewRow>({
         rowHeader="screen"
         columns={columns}
         sorting={{ sort: { field: sortField, direction: 'desc' } }}
+        allowNeutralSort={false}
         noItemsMessage={NO_ROWS}
         rowProps={({ screen }) => ({ 'data-test-subj': `${dataTestSubj}Row-${screen}` })}
       />

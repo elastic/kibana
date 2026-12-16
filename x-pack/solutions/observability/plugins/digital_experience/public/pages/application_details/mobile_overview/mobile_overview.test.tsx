@@ -110,6 +110,7 @@ const FILTER_OPTIONS: MobileFilterOptions = {
   device: [{ key: 'iPhone15,2', count: 6 }],
   network: [{ key: 'wifi', count: 10 }],
   country: [{ key: 'ES', count: 3 }],
+  screen: [],
 };
 
 const fetch = jest.fn();

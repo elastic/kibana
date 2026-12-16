@@ -23,6 +23,7 @@ import {
   SESSIONS_TASK_ID,
   type SessionsStatusResponse,
 } from '../../../../common/sessions';
+import { MOBILE_VIEWS_MIN_LOADS } from '../../../../common/mobile/views';
 import { deleteSessionsIndices, deleteSessionsTemplate, removeSessionsTask } from './sessions_data';
 
 const LOGS_INDEX = 'logs-generic.otel-default';
@@ -1432,9 +1433,13 @@ const summariesSpans = (startMs: number) => [
 export const SUMMARIES_VIEWS_APP = 'dx-mobile-summaries-views-app';
 export const SUMMARIES_VIEWS_SCREEN = 'Checkout';
 /** The loads of the busy screen, above the minimum a screen needs to be ranked as slow. */
-export const SUMMARIES_VIEWS_CHECKOUT_LOADS = 25;
-export const SUMMARIES_VIEWS_CART_LOADS = 3;
-const SUMMARIES_VIEWS_SESSIONS = { checkout: 'dx-summaries-views-checkout', cart: 'dx-summaries-views-cart' };
+export const SUMMARIES_VIEWS_CHECKOUT_LOADS = MOBILE_VIEWS_MIN_LOADS + 5;
+/** The loads of the other screen, below that minimum. */
+export const SUMMARIES_VIEWS_CART_LOADS = MOBILE_VIEWS_MIN_LOADS - 1;
+const SUMMARIES_VIEWS_SESSIONS = {
+  checkout: 'dx-summaries-views-checkout',
+  cart: 'dx-summaries-views-cart',
+};
 
 const viewsResource = (installation: string) =>
   summariesResource('android', '2.0.0', installation, SUMMARIES_VIEWS_APP);

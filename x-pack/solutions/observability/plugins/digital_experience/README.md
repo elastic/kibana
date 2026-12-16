@@ -1711,20 +1711,23 @@ installation id is a random id per install that both SDKs send, so it counts ins
 users that needs no opt-in user id.
 
 `screen_names` (a keyword list) holds the distinct `app.screen.name` of the session's events, as
-sent, at most 100 of at most `MAX_SCREEN_NAME_LENGTH` characters. Crash group summaries hold
-`screen_names` too: the crash-time screens of the group's crashes, bounded the same way
-(`screenNamesOf()`).
+sent, the first 100 in alphabetical order of at most `MAX_SCREEN_NAME_LENGTH` characters. Crash
+group summaries hold `screen_names` too: the crash-time screens of the group's crashes, bounded the
+same way (`screenNamesOf()`).
 
 ##### Screens and rendering
 
 The Overview's Views section and its rendering charts read the raw OTel events, not the summaries:
 
-- `elastic.app.screen.load` spans (with `app.screen.name`) give each screen's loads (distinct
+- `elastic.app.screen.load` spans (with `app.screen.name`), proposed to EDOT Android and EDOT iOS
+  like the rendering events, give each screen's loads (distinct
   `span_id`, as a retried export can store a span twice), its users (distinct
   `app.installation.id`) and its average load time; a screen needs `MOBILE_VIEWS_MIN_LOADS` (20)
   loads to rank among the slowest. Handled errors are `exception` events with `app.screen.name`,
   and the error rate is the errors divided by the loads of the screen. Crashes per screen read the
-  crash-time `app.screen.name` of `app.crash` events.
+  crash-time `app.screen.name` of `app.crash` events. Errors and crashes are counted per record, as
+  log records have no id to count them once by, so a retried export counts them twice. An app whose
+  SDK sends no load spans has empty usage and slowest tables, and no error rate.
 - `elastic.app.screen.rendering` events, one per screen visit and proposed to the SDKs, carry
   `elastic.app.screen.frame.count`, `elastic.app.screen.frame.slow.count` (over 16 ms, up to
   700 ms) and `elastic.app.screen.frame.frozen.count` (over 700 ms), the first frame excluded.
