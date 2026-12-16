@@ -189,7 +189,7 @@ const buildPanelCopy = (
         title: getTitle(embeddable),
         dataSourceDescription,
         timeRange,
-        panelSettings: pick(embeddable.serializeState(), PANEL_SETTINGS_KEYS),
+        panelSettings: pick(embeddable.serializeState(), [...PANEL_SETTINGS_KEYS, 'description']),
       })
     : {
         type: VISUALIZATION_ATTACHMENT_TYPE,
