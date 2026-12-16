@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/platform/packages/shared/kbn-evals-common
 dependsOn:
   - '@kbn/core-spaces-common'
+  - '@kbn/eis-model-pricing'
   - '@kbn/zod'
   - '@kbn/zod-helpers'
 tags:

@@ -225,6 +225,8 @@ All routes are internal (`elastic-api-version: 1`). Read routes require the `rea
   | `/internal/evals/evaluators/_validate`            | Report whether a trace carries the evidence each evaluator declares   |
   | `/internal/evals/traces/_resolve_instrumentation` | Probe which instrumentation profiles a trace matches                  |
 
+  Besides the `correctness` and `groundedness` judges, Kibana ships code evaluators that read metrics from the trace: `latency`, `input_tokens`, `output_tokens`, `tool_calls` and `estimated_cost_usd`. `estimated_cost_usd` prices each model's token usage, including cache reads and writes and long-prompt tiers, at Elastic Inference Service list prices. It uses the same query and pricing as the `@kbn/evals` cost evaluator, but prices with the snapshot bundled in `@kbn/eis-model-pricing` rather than the live catalog, so grading makes no outbound request from Kibana. When any model in the trace has no list price, it returns `unavailable` with no score rather than a partial sum, and its explanation names the model. Each score's metadata records the per-model breakdown, the price source and the price table version.
+
 - **Scores** — bulk ingestion of evaluation score documents
 - **Examples** — per-example score history across experiments
 - **Traces** — span retrieval for a given trace ID
@@ -274,7 +276,7 @@ const results = await evals.evaluate?.({
 
 - The round uses the same normalized shape evaluators read from a trace (see [Reading normalized trace evidence](#reading-normalized-trace-evidence)), with up to 200 tool calls. Every evaluator receives it, including the built-in and user-defined judges.
 - `reference_data` (optional) carries everything else the selected evaluators read: ground truth, or other inputs such as a transcript or a decision tree. An evaluator that declares a `referenceDataSchema` receives only what its schema accepts, and a mismatch is refused before any evaluator runs. Content isn't length-capped, so a judge is responsible for keeping its prompt within its model's context window.
-- Evaluators that read the trace itself, such as `latency`, `input_tokens`, `output_tokens` and `tool_calls`, return an `error` result for evidence, without failing the others.
+- Evaluators that read the trace itself, such as `latency`, `input_tokens`, `output_tokens`, `tool_calls` and `estimated_cost_usd`, return an `error` result for evidence, without failing the others.
 - Passing both `subject` and `evidence` throws `EvaluationExecutionError`.
 
 ## Dataset tags and maturity

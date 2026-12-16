@@ -5,6 +5,21 @@
  * 2.0.
  */
 
+import type { ElasticsearchClient } from '@kbn/core/server';
+import {
+  EIS_MODEL_PRICES,
+  getPriceTableVersion,
+  PRICE_SNAPSHOT_DATE,
+} from '@kbn/eis-model-pricing';
+import {
+  buildEstimatedCostQuery,
+  ESTIMATED_COST_CACHE_READ_FIELD,
+  ESTIMATED_COST_CACHE_WRITE_FIELD,
+  parseEstimatedCostUsage,
+  summarizeEstimatedCost,
+  TRACES_INDEX_PATTERN,
+  type EstimatedCostCacheColumns,
+} from '@kbn/evals-common';
 import type { EvaluatorDefinition, EvaluatorResult, TraceAccessor } from '../types';
 import { createTraceAccessor } from '../trace_accessor';
 
@@ -207,5 +222,90 @@ export const toolCallsEvaluatorDef: EvaluatorDefinition = {
       },
       log,
     });
+  },
+};
+
+const ESTIMATED_COST_EVALUATOR_NAME = 'estimated_cost_usd';
+
+// ES|QL rejects a query naming a field no index maps, and these appear only once a provider
+// reported them, so the query only sums the ones the cluster knows about.
+const getCacheColumns = async (
+  esClient: ElasticsearchClient
+): Promise<EstimatedCostCacheColumns> => {
+  const { fields } = await esClient.fieldCaps({
+    index: TRACES_INDEX_PATTERN,
+    fields: [ESTIMATED_COST_CACHE_READ_FIELD, ESTIMATED_COST_CACHE_WRITE_FIELD],
+    allow_no_indices: true,
+    ignore_unavailable: true,
+  });
+
+  return {
+    withCacheReads: Object.hasOwn(fields, ESTIMATED_COST_CACHE_READ_FIELD),
+    withCacheWrites: Object.hasOwn(fields, ESTIMATED_COST_CACHE_WRITE_FIELD),
+  };
+};
+
+let snapshotPriceTableVersion: string | undefined;
+
+/**
+ * Prices with the bundled EIS snapshot rather than the live catalog, so grading never makes an
+ * outbound request from the Kibana server. The version fingerprint matches a live catalog with
+ * the same prices, so costs from both stay comparable.
+ */
+const describeSnapshotPriceSource = () => {
+  snapshotPriceTableVersion ??= getPriceTableVersion(EIS_MODEL_PRICES);
+  return {
+    priceSource: 'snapshot',
+    priceTableVersion: snapshotPriceTableVersion,
+    priceTableDate: PRICE_SNAPSHOT_DATE,
+  };
+};
+
+/**
+ * Shares its query and pricing with the `@kbn/evals` cost evaluator, so a trace scores the same
+ * whether a Kibana suite or an external SDK asks, given the same price table.
+ */
+export const estimatedCostEvaluatorDef: EvaluatorDefinition = {
+  name: ESTIMATED_COST_EVALUATOR_NAME,
+  version: '1.0.0',
+  kind: 'code',
+  origin: 'built_in',
+  direction: 'minimize',
+  description:
+    'Returns the estimated USD cost of the LLM calls in the trace, at Elastic Inference Service list prices.',
+  async evaluate({ trace }) {
+    const { traceId, esClient } = requireTrace(trace, ESTIMATED_COST_EVALUATOR_NAME);
+    const query = buildEstimatedCostQuery(
+      [traceId],
+      await getCacheColumns(esClient),
+      EIS_MODEL_PRICES
+    );
+    const usages = parseEstimatedCostUsage(await esClient.esql.query({ query }), EIS_MODEL_PRICES);
+
+    if (usages.length === 0) {
+      return {
+        scores: [
+          {
+            name: ESTIMATED_COST_EVALUATOR_NAME,
+            label: 'unavailable',
+            explanation: `Trace ${traceId} has no spans that report token usage`,
+          },
+        ],
+      };
+    }
+
+    // A partial sum would understate the cost, so one unpriced model leaves the trace unscored.
+    const { costUsd, explanation } = summarizeEstimatedCost(usages);
+    return {
+      scores: [
+        {
+          name: ESTIMATED_COST_EVALUATOR_NAME,
+          score: costUsd,
+          ...(costUsd === null ? { label: 'unavailable' } : {}),
+          explanation,
+          metadata: { ...describeSnapshotPriceSource(), models: usages },
+        },
+      ],
+    };
   },
 };

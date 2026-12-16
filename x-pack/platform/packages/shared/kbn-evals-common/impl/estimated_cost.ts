@@ -1,0 +1,240 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  estimateCostUsd,
+  getLongContextThresholds,
+  getModelPrice,
+  getRatesEffectiveFrom,
+  getTokenRates,
+  type ModelPriceTable,
+  type TokenRates,
+  type TokenUsage,
+} from '@kbn/eis-model-pricing';
+
+export const ESTIMATED_COST_CACHE_READ_FIELD = 'attributes.gen_ai.usage.cache_read.input_tokens';
+export const ESTIMATED_COST_CACHE_WRITE_FIELD = 'attributes.gen_ai.usage.cache_write.input_tokens';
+
+const UNKNOWN_MODEL = 'unknown';
+
+// Trace ids are interpolated into ES|QL, so only the OpenTelemetry hex form is accepted.
+const TRACE_ID_PATTERN = /^[0-9a-f]{32}$/i;
+
+/** Which cache token fields the cluster maps; ES|QL rejects a query naming an unmapped field. */
+export interface EstimatedCostCacheColumns {
+  withCacheReads: boolean;
+  withCacheWrites: boolean;
+}
+
+/** The part of an ES|QL response the cost query is parsed from. */
+export interface EstimatedCostEsqlTable {
+  columns: ReadonlyArray<{ name: string }>;
+  values: ReadonlyArray<ReadonlyArray<unknown>>;
+}
+
+export interface EstimatedCostModelUsage extends TokenUsage {
+  model: string;
+  promptTier: number;
+  /** False when the provider never reported cache reads, so all input is priced as uncached. */
+  cacheReported: boolean;
+  /** False when the provider never reported cache writes, so they are priced as uncached input. */
+  cacheWriteReported: boolean;
+  costUsd: number | null;
+  unpricedReason?: string;
+  /** The USD per 1M token rates the cost used, so a cost change can be traced to a price change. */
+  rates?: TokenRates;
+  /** When the catalog's current prices for the model took effect. */
+  priceEffectiveFrom?: string;
+}
+
+export interface EstimatedCostSummary {
+  /** `null` when any model is unpriced, since a partial sum would understate the cost. */
+  costUsd: number | null;
+  explanation: string;
+}
+
+/** An ES|QL condition matching any of `traceIds`. */
+const traceIdCondition = (traceIds: readonly string[]): string =>
+  traceIds.length === 1
+    ? `trace.id == "${traceIds[0]}"`
+    : `trace.id IN (${traceIds.map((traceId) => `"${traceId}"`).join(', ')})`;
+
+// Buckets each request by the largest tier boundary its prompt exceeds (0 below all of them).
+// A prompt of exactly the boundary stays in the lower tier, matching the catalog's `<=272K` rows.
+const buildPromptTierExpression = (thresholds: readonly number[]): string =>
+  thresholds.length === 0
+    ? '0'
+    : `CASE(${thresholds
+        .map((threshold) => `prompt_tokens > ${threshold}, ${threshold}`)
+        .join(', ')}, 0)`;
+
+/**
+ * Builds the ES|QL query summing the token usage of `traceIds` by model and prompt-size tier,
+ * with the trace ids each row covers in `trace_ids`.
+ */
+export const buildEstimatedCostQuery = (
+  traceIds: readonly string[],
+  { withCacheReads, withCacheWrites }: EstimatedCostCacheColumns,
+  prices: ModelPriceTable
+): string => {
+  if (traceIds.length === 0 || !traceIds.every((traceId) => TRACE_ID_PATTERN.test(traceId))) {
+    throw new Error('Invalid trace id: must be a 32-character hex string');
+  }
+
+  const promptTierExpression = buildPromptTierExpression(getLongContextThresholds(prices));
+  const cacheStats = [
+    withCacheReads ? `cached_tokens = SUM(TO_LONG(${ESTIMATED_COST_CACHE_READ_FIELD})),` : '',
+    withCacheWrites
+      ? `cache_write_tokens = SUM(TO_LONG(${ESTIMATED_COST_CACHE_WRITE_FIELD})),`
+      : '',
+  ].join('\n');
+
+  // TO_LONG resolves union types (integer vs long across trace index generations); the null
+  // filter must run on the converted column, since a union-typed field can't be referenced
+  // directly. The tracer writes "unknown" as the request model when it has no model id, so that
+  // falls back too.
+  return `FROM traces-*
+        | WHERE ${traceIdCondition(traceIds)}
+        | EVAL prompt_tokens = TO_LONG(attributes.gen_ai.usage.input_tokens)
+        | WHERE prompt_tokens IS NOT NULL
+        | STATS
+        input_tokens = SUM(prompt_tokens),
+        ${cacheStats}
+        output_tokens = SUM(TO_LONG(attributes.gen_ai.usage.output_tokens)),
+        trace_ids = VALUES(trace.id)
+        BY model = CASE(
+          attributes.gen_ai.request.model IS NULL OR attributes.gen_ai.request.model == "${UNKNOWN_MODEL}",
+          attributes.gen_ai.response.model,
+          attributes.gen_ai.request.model
+        ),
+        prompt_tier = ${promptTierExpression}`;
+};
+
+const priceUsage = (
+  usage: TokenUsage,
+  model: string,
+  promptTier: number,
+  prices: ModelPriceTable
+): Pick<EstimatedCostModelUsage, 'costUsd' | 'unpricedReason' | 'rates' | 'priceEffectiveFrom'> => {
+  const price = getModelPrice(model, prices);
+  if (!price) {
+    return { costUsd: null, unpricedReason: 'no EIS list price' };
+  }
+  const rates = getTokenRates(price, promptTier);
+  const effectiveFrom = getRatesEffectiveFrom(price, promptTier);
+  const priced = { rates, ...(effectiveFrom && { priceEffectiveFrom: effectiveFrom }) };
+  // Input includes cache reads and writes, so more of them than input means inconsistent usage data.
+  if (usage.cachedTokens + usage.cacheWriteTokens > usage.inputTokens) {
+    return {
+      ...priced,
+      costUsd: null,
+      unpricedReason: 'cache reads and writes exceed input tokens',
+    };
+  }
+  return { ...priced, costUsd: estimateCostUsd(usage, rates) };
+};
+
+/** Prices each model and prompt tier row returned by {@link buildEstimatedCostQuery}. */
+export const parseEstimatedCostUsage = (
+  { columns, values }: EstimatedCostEsqlTable,
+  prices: ModelPriceTable
+): EstimatedCostModelUsage[] => {
+  const columnIndex = (name: string) => columns.findIndex((col) => col.name === name);
+  const modelIdx = columnIndex('model');
+  const tierIdx = columnIndex('prompt_tier');
+  const inputIdx = columnIndex('input_tokens');
+  // Absent when no span in the cluster ever reported cache reads or writes.
+  const cachedIdx = columnIndex('cached_tokens');
+  const cacheWriteIdx = columnIndex('cache_write_tokens');
+  const outputIdx = columnIndex('output_tokens');
+
+  const valueAt = (row: ReadonlyArray<unknown>, index: number): unknown =>
+    index >= 0 ? (row[index] ?? null) : null;
+  const numberAt = (row: ReadonlyArray<unknown>, index: number): number | null => {
+    const value = valueAt(row, index);
+    return typeof value === 'number' ? value : null;
+  };
+
+  return values.map((row): EstimatedCostModelUsage => {
+    const modelValue = valueAt(row, modelIdx);
+    const model = typeof modelValue === 'string' ? modelValue : UNKNOWN_MODEL;
+    const promptTier = numberAt(row, tierIdx) ?? 0;
+    const cachedTokens = numberAt(row, cachedIdx);
+    const cacheWriteTokens = numberAt(row, cacheWriteIdx);
+    const usage: TokenUsage = {
+      inputTokens: numberAt(row, inputIdx) ?? 0,
+      cachedTokens: cachedTokens ?? 0,
+      cacheWriteTokens: cacheWriteTokens ?? 0,
+      outputTokens: numberAt(row, outputIdx) ?? 0,
+    };
+
+    return {
+      model,
+      promptTier,
+      ...usage,
+      cacheReported: cachedTokens !== null,
+      cacheWriteReported: cacheWriteTokens !== null,
+      ...priceUsage(usage, model, promptTier, prices),
+    };
+  });
+};
+
+/** The rates a cost used, e.g. "at $3 input, $0.3 cached, $3.75 cache write, $15 output per 1M tokens". */
+const describeRates = (
+  { input, cachedInput, cacheWrite, output }: TokenRates,
+  effectiveFrom: string | undefined
+): string => {
+  const parts = [
+    `$${input} input`,
+    ...(cachedInput === null ? [] : [`$${cachedInput} cached`]),
+    ...(cacheWrite === null ? [] : [`$${cacheWrite} cache write`]),
+    `$${output} output`,
+  ];
+  const since = effectiveFrom ? `, prices since ${effectiveFrom}` : '';
+  return `(at ${parts.join(', ')} per 1M tokens${since})`;
+};
+
+const describeModelUsage = ({
+  model,
+  promptTier,
+  inputTokens,
+  cachedTokens,
+  cacheReported,
+  cacheWriteTokens,
+  cacheWriteReported,
+  outputTokens,
+  costUsd,
+  rates,
+  priceEffectiveFrom,
+}: EstimatedCostModelUsage): string => {
+  const label = promptTier > 0 ? `${model} (prompts >${promptTier / 1000}k)` : model;
+  const cacheReads = cacheReported ? `${cachedTokens} cached` : 'cache reads not reported';
+  const cacheWrites = cacheWriteReported
+    ? `${cacheWriteTokens} cache writes`
+    : 'cache writes not reported';
+  const cost = costUsd === null ? 'unpriced' : `$${costUsd.toFixed(4)}`;
+  return `${label}: ${inputTokens} input (${cacheReads}, ${cacheWrites}), ${outputTokens} output tokens = ${cost}${
+    rates ? ` ${describeRates(rates, priceEffectiveFrom)}` : ''
+  }`;
+};
+
+/** Totals the priced usage and explains it per model. */
+export const summarizeEstimatedCost = (
+  usages: readonly EstimatedCostModelUsage[]
+): EstimatedCostSummary => {
+  const unpriced = usages
+    .filter(({ costUsd }) => costUsd === null)
+    .map(({ model, unpricedReason }) => `${model} (${unpricedReason})`);
+  const breakdown = usages.map(describeModelUsage).join('; ');
+
+  return {
+    costUsd:
+      unpriced.length > 0 ? null : usages.reduce((total, { costUsd }) => total + (costUsd ?? 0), 0),
+    explanation:
+      unpriced.length > 0 ? `Could not price ${unpriced.join(', ')}. ${breakdown}` : breakdown,
+  };
+};

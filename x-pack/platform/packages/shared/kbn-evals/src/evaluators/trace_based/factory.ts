@@ -66,12 +66,6 @@ export interface TraceBasedEvaluatorConfig {
   direction: Direction;
 }
 
-/** An ES|QL condition matching any of `traceIds`, which must be validated trace ids. */
-export const traceIdCondition = (traceIds: readonly string[]): string =>
-  traceIds.length === 1
-    ? `trace.id == "${traceIds[0]}"`
-    : `trace.id IN (${traceIds.map((traceId) => `"${traceId}"`).join(', ')})`;
-
 /**
  * The task's main trace and every trace it reported, the main one last, plus what `traceIds`
  * cannot show: how many rounds reported no trace (`output.missingTraceRounds`), and whether the
