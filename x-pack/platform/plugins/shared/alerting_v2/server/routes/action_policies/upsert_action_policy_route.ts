@@ -45,7 +45,7 @@ export class UpsertActionPolicyRoute extends BaseAlertingRoute {
     access: 'public' as const,
     availability: { stability: 'stable', since: '9.6.0' },
     summary: 'Create or replace an action policy',
-    description: `Creates an action policy with the given identifier, or replaces its definition if one already exists. ${ACTION_POLICY_API_KEY_DESCRIPTION}`,
+    description: `Creates an action policy with the given identifier, or replaces its definition if one already exists.\n\n${ACTION_POLICY_API_KEY_DESCRIPTION}`,
     oasOperationObject: upsertActionPolicyOasExamples,
   } as const;
 

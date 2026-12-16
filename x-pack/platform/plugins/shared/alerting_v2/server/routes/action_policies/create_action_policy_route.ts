@@ -43,7 +43,7 @@ export class CreateActionPolicyRoute extends BaseAlertingRoute {
     access: 'public' as const,
     availability: { stability: 'stable', since: '9.6.0' },
     summary: 'Create an action policy',
-    description: `Creates an action policy. You can supply your own \`id\`; if you omit it, Kibana generates one. If an action policy with that \`id\` already exists, the request fails with HTTP 409 and the existing policy is not changed. To create or replace an action policy at a specific ID, use PUT /api/alerting/v2/action_policies/{id}. ${ACTION_POLICY_API_KEY_DESCRIPTION}`,
+    description: `Creates an action policy. You can supply your own \`id\`; if you omit it, Kibana generates one. If an action policy with that \`id\` already exists, the request fails with HTTP 409 and the existing policy is not changed. To create or replace an action policy at a specific ID, use \`PUT /api/alerting/v2/action_policies/{id}\`.\n\n${ACTION_POLICY_API_KEY_DESCRIPTION}`,
     oasOperationObject: createActionPolicyOasExamples,
   } as const;
   static schemas = {

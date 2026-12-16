@@ -49,7 +49,7 @@ export class UpdateActionPolicyRoute extends BaseAlertingRoute {
     access: 'public' as const,
     availability: { stability: 'stable', since: '9.6.0' },
     summary: 'Partially update an action policy.',
-    description: `${ACTION_POLICY_PATCH_SEMANTICS_DESCRIPTION} ${ACTION_POLICY_API_KEY_DESCRIPTION}`,
+    description: `${ACTION_POLICY_PATCH_SEMANTICS_DESCRIPTION}\n\n${ACTION_POLICY_API_KEY_DESCRIPTION}`,
     oasOperationObject: updateActionPolicyOasExamples,
   } as const;
   static schemas = {

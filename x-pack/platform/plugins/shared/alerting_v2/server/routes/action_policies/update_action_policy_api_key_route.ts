@@ -37,7 +37,7 @@ export class UpdateActionPolicyApiKeyRoute extends BaseAlertingRoute {
     access: 'public' as const,
     availability: { stability: 'stable', since: '9.6.0' },
     summary: 'Update an action policy API key',
-    description: `Rotate the API key for an action policy. ${ACTION_POLICY_API_KEY_DESCRIPTION}`,
+    description: `Rotate the API key for an action policy.\n\n${ACTION_POLICY_API_KEY_DESCRIPTION}`,
     oasOperationObject: updateActionPolicyApiKeyOasExamples,
   } as const;
   static schemas = {
