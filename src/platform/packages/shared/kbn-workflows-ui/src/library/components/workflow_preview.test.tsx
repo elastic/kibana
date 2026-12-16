@@ -143,7 +143,9 @@ describe('WorkflowPreview', () => {
         </WorkflowsUiServicesProvider>
       );
 
-      expect(screen.getByTestId('workflowPreview-loading')).toBeInTheDocument();
+      // The loader is delayed, so fast registries never flash it.
+      expect(screen.queryByTestId('workflowPreview-loading')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('workflowPreview-loading')).toBeInTheDocument();
       expect(screen.queryByTestId('mockGraphCanvas')).not.toBeInTheDocument();
 
       await act(async () => resolveReady());

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { EuiFocusTrap, EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
+import { EuiDelayRender, EuiFocusTrap, EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
@@ -238,7 +238,10 @@ export const WorkflowPreview = React.memo<WorkflowPreviewProps>(function Workflo
   if (!isReady) {
     return (
       <div css={[styles.root, styles.loading]} className={className} data-test-subj={dataTestSubj}>
-        <EuiLoadingSpinner size="xl" data-test-subj={`${dataTestSubj}-loading`} />
+        {/* Delayed, so registries that resolve at once never flash a spinner. */}
+        <EuiDelayRender delay={300}>
+          <EuiLoadingSpinner size="xl" data-test-subj={`${dataTestSubj}-loading`} />
+        </EuiDelayRender>
       </div>
     );
   }
