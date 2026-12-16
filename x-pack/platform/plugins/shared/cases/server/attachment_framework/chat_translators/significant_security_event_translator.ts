@@ -7,7 +7,11 @@
 
 import { isNonLocalIndexName } from '@kbn/es-query';
 import { SECURITY_EVENT_ATTACHMENT_TYPE } from '../../../common/constants';
-import type { ChatAttachmentTranslator } from '../chat_attachment_translator_registry';
+import type {
+  ChatAlertCandidate,
+  ChatAttachmentTranslationContext,
+  ChatAttachmentTranslator,
+} from '../chat_attachment_translator_registry';
 
 const SIGNIFICANT_SECURITY_EVENT_AB_TYPE = 'security.significant_security_event';
 
@@ -26,6 +30,87 @@ interface SsePayload {
   events?: unknown;
 }
 
+interface EventCandidate {
+  id: string;
+  index: string;
+}
+
+const extractSseAlertCandidates = (rawAlerts: readonly SseAlertRef[]): ChatAlertCandidate[] => {
+  const candidates: ChatAlertCandidate[] = [];
+  for (const rawAlert of rawAlerts) {
+    const id = typeof rawAlert?.alert_id === 'string' ? rawAlert.alert_id.trim() : '';
+    const index = typeof rawAlert?.index === 'string' ? rawAlert.index.trim() : '';
+    if (id && (!index || !isNonLocalIndexName(index))) {
+      candidates.push({ id, ...(index ? { index } : {}) });
+    }
+  }
+  return candidates;
+};
+
+const collectSseEventCandidates = (
+  rawEvents: readonly SseEventRef[],
+  eventCandidates: Map<string, EventCandidate>
+): void => {
+  for (const rawEvent of rawEvents) {
+    const id = typeof rawEvent?.event_id === 'string' ? rawEvent.event_id.trim() : '';
+    const index = typeof rawEvent?.source_index === 'string' ? rawEvent.source_index.trim() : '';
+    if (id && index && !isNonLocalIndexName(index)) {
+      eventCandidates.set(`${index}::${id}`, { id, index });
+    }
+  }
+};
+
+const groupEventIdsByIndex = (
+  eventCandidates: ReadonlyMap<string, EventCandidate>
+): Map<string, string[]> => {
+  const eventsByIndex = new Map<string, string[]>();
+  for (const { id, index } of eventCandidates.values()) {
+    const ids = eventsByIndex.get(index);
+    if (ids) {
+      ids.push(id);
+    } else {
+      eventsByIndex.set(index, [id]);
+    }
+  }
+  return eventsByIndex;
+};
+
+const verifyLocalEventCandidates = async (
+  eventCandidates: ReadonlyMap<string, EventCandidate>,
+  ctx: ChatAttachmentTranslationContext
+): Promise<{ verifiedIds: string[]; verifiedIndices: string[] }> => {
+  const eventsByIndex = groupEventIdsByIndex(eventCandidates);
+  const verifiedIds: string[] = [];
+  const verifiedIndices: string[] = [];
+
+  for (const [index, ids] of eventsByIndex.entries()) {
+    try {
+      const response = await ctx.esClient.search({
+        index,
+        ignore_unavailable: true,
+        allow_no_indices: true,
+        size: ids.length,
+        _source: false,
+        query: { ids: { values: ids } },
+      });
+      for (const hit of response.hits.hits) {
+        if (hit._id && hit._index && !isNonLocalIndexName(hit._index)) {
+          verifiedIds.push(hit._id);
+          verifiedIndices.push(hit._index);
+        }
+      }
+    } catch (error) {
+      ctx.logger.warn(
+        `Failed to verify SSE events in ${index} for conversation ${ctx.conversationId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
+  return { verifiedIds, verifiedIndices };
+};
+
 /**
  * Translates `security.significant_security_event` attachments into Cases alert candidates
  * (`security.alert`) and verified local event attachments (`security.event`).
@@ -34,34 +119,20 @@ export const significantSecurityEventChatTranslator: ChatAttachmentTranslator = 
   id: 'cases.significant_security_event',
   supportedTypes: [SIGNIFICANT_SECURITY_EVENT_AB_TYPE],
   translate: async (attachments, ctx) => {
-    const eventCandidates = new Map<string, { id: string; index: string }>();
+    const eventCandidates = new Map<string, EventCandidate>();
 
     for (const attachment of attachments) {
       const payload = attachment.data as SsePayload | undefined;
       if (payload && typeof payload === 'object') {
         if (Array.isArray(payload.alerts)) {
-          const alertCandidates = [];
-          for (const rawAlert of payload.alerts as SseAlertRef[]) {
-            const id = typeof rawAlert?.alert_id === 'string' ? rawAlert.alert_id.trim() : '';
-            const index = typeof rawAlert?.index === 'string' ? rawAlert.index.trim() : '';
-            if (id && (!index || !isNonLocalIndexName(index))) {
-              alertCandidates.push({ id, ...(index ? { index } : {}) });
-            }
-          }
+          const alertCandidates = extractSseAlertCandidates(payload.alerts as SseAlertRef[]);
           if (alertCandidates.length > 0) {
             ctx.addAlertCandidates(alertCandidates);
           }
         }
 
         if (Array.isArray(payload.events)) {
-          for (const rawEvent of payload.events as SseEventRef[]) {
-            const id = typeof rawEvent?.event_id === 'string' ? rawEvent.event_id.trim() : '';
-            const index =
-              typeof rawEvent?.source_index === 'string' ? rawEvent.source_index.trim() : '';
-            if (id && index && !isNonLocalIndexName(index)) {
-              eventCandidates.set(`${index}::${id}`, { id, index });
-            }
-          }
+          collectSseEventCandidates(payload.events as SseEventRef[], eventCandidates);
         }
       }
     }
@@ -72,44 +143,7 @@ export const significantSecurityEventChatTranslator: ChatAttachmentTranslator = 
 
     // Verify local event documents exist and are readable by the current user so Cases'
     // `ensureDocumentsExist` check does not fail the entire bulk_create.
-    const eventsByIndex = new Map<string, string[]>();
-    for (const { id, index } of eventCandidates.values()) {
-      const ids = eventsByIndex.get(index);
-      if (ids) {
-        ids.push(id);
-      } else {
-        eventsByIndex.set(index, [id]);
-      }
-    }
-
-    const verifiedIds: string[] = [];
-    const verifiedIndices: string[] = [];
-
-    for (const [index, ids] of eventsByIndex.entries()) {
-      try {
-        const response = await ctx.esClient.search({
-          index,
-          ignore_unavailable: true,
-          allow_no_indices: true,
-          size: ids.length,
-          _source: false,
-          query: { ids: { values: ids } },
-        });
-        for (const hit of response.hits.hits) {
-          if (hit._id && hit._index && !isNonLocalIndexName(hit._index)) {
-            verifiedIds.push(hit._id);
-            verifiedIndices.push(hit._index);
-          }
-        }
-      } catch (error) {
-        ctx.logger.warn(
-          `Failed to verify SSE events in ${index} for conversation ${ctx.conversationId}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-      }
-    }
-
+    const { verifiedIds, verifiedIndices } = await verifyLocalEventCandidates(eventCandidates, ctx);
     if (verifiedIds.length === 0) {
       return { attachments: [] };
     }

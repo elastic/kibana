@@ -138,7 +138,7 @@ const SUPPORTED_ATTACHMENT_CATEGORIES: ReadonlyArray<{
   isDanger?: boolean;
 }> = [
   { category: 'alerts', iconType: 'warning', isDanger: true },
-  { category: 'attacks', iconType: 'securitySignalDetected' },
+  { category: 'attacks', iconType: 'bolt' },
   { category: 'entities', iconType: 'globe' },
   { category: 'events', iconType: 'bell' },
   { category: 'dashboards', iconType: 'dashboardApp' },

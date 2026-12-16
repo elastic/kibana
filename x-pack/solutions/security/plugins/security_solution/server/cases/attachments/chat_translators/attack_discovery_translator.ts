@@ -12,7 +12,11 @@ import {
   type Replacements,
 } from '@kbn/elastic-assistant-common';
 import { SECURITY_ATTACK_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
-import type { ChatAttachmentTranslator } from '@kbn/cases-plugin/server';
+import type {
+  ChatAttachmentItem,
+  ChatAttachmentTranslationContext,
+  ChatAttachmentTranslator,
+} from '@kbn/cases-plugin/server';
 import {
   MAX_ATTACK_DETAILS_MARKDOWN_LENGTH,
   MAX_ATTACK_ENTITY_SUMMARY_MARKDOWN_LENGTH,
@@ -38,6 +42,16 @@ interface AttackDiscoveryAttachmentData {
   replacements?: Replacements;
 }
 
+interface ParsedAttackAttachment {
+  attachmentId: string;
+  data: AttackDiscoveryAttachmentData;
+}
+
+interface ResolvedAttackIndex {
+  index: string;
+  riskScore?: number;
+}
+
 const truncate = (value: string, maxLength: number): string =>
   value.length <= maxLength ? value : value.slice(0, maxLength);
 
@@ -58,6 +72,113 @@ const getAttackIndices = (spaceId: string): string[] => [
   `.adhoc.alerts-security.attack.discovery.alerts-${spaceId}`,
 ];
 
+const parseAttackAttachments = (attachments: readonly ChatAttachmentItem[]) => {
+  const parsedAttacks: ParsedAttackAttachment[] = [];
+  const skipped: Array<{ id: string; type: string; reason: string }> = [];
+
+  for (const attachment of attachments) {
+    const data = attachment.data as Partial<AttackDiscoveryAttachmentData> | undefined;
+    if (!data || typeof data.id !== 'string' || typeof data.title !== 'string') {
+      skipped.push({
+        id: attachment.id,
+        type: attachment.type,
+        reason: 'invalid_attack_payload',
+      });
+    } else {
+      parsedAttacks.push({
+        attachmentId: attachment.id,
+        data: data as AttackDiscoveryAttachmentData,
+      });
+    }
+  }
+
+  return { parsedAttacks, skipped };
+};
+
+const resolveAttackIndices = async (
+  parsedAttacks: readonly ParsedAttackAttachment[],
+  ctx: ChatAttachmentTranslationContext
+): Promise<Map<string, ResolvedAttackIndex>> => {
+  const indexByAttackId = new Map<string, ResolvedAttackIndex>();
+  try {
+    const response = await ctx.esClient.search<Record<string, unknown>>({
+      index: getAttackIndices(ctx.spaceId),
+      ignore_unavailable: true,
+      allow_no_indices: true,
+      size: parsedAttacks.length,
+      _source: ['kibana.alert.risk_score'],
+      query: {
+        ids: { values: parsedAttacks.map(({ data }) => data.id) },
+      },
+    });
+
+    for (const hit of response.hits.hits) {
+      if (hit._id && hit._index && !isNonLocalIndexName(hit._index)) {
+        const kibana = (hit._source?.kibana as { alert?: { risk_score?: unknown } } | undefined)
+          ?.alert;
+        const riskScore = typeof kibana?.risk_score === 'number' ? kibana.risk_score : undefined;
+        indexByAttackId.set(hit._id, { index: hit._index, riskScore });
+      }
+    }
+  } catch (error) {
+    ctx.logger.warn(
+      `Failed to resolve attack discovery indices for conversation ${ctx.conversationId}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+  return indexByAttackId;
+};
+
+const buildAttackMetadata = (
+  data: AttackDiscoveryAttachmentData,
+  resolved: ResolvedAttackIndex,
+  alertCount: number
+): AttackAttachmentMetadata => {
+  const summaryMarkdown = snapshotText(
+    data.summary_markdown,
+    data.replacements,
+    MAX_ATTACK_SUMMARY_MARKDOWN_LENGTH
+  );
+  const detailsMarkdown = snapshotText(
+    data.details_markdown,
+    data.replacements,
+    MAX_ATTACK_DETAILS_MARKDOWN_LENGTH
+  );
+  const entitySummaryMarkdown = snapshotText(
+    data.entity_summary_markdown,
+    data.replacements,
+    MAX_ATTACK_ENTITY_SUMMARY_MARKDOWN_LENGTH
+  );
+
+  return {
+    title: truncate(
+      replaceAnonymizedValuesWithOriginalValues({
+        messageContent: data.title,
+        replacements: data.replacements,
+      }),
+      MAX_ATTACK_TITLE_LENGTH
+    ),
+    alertCount,
+    index: resolved.index,
+    ...(summaryMarkdown != null ? { summaryMarkdown } : {}),
+    ...(detailsMarkdown != null ? { detailsMarkdown } : {}),
+    ...(entitySummaryMarkdown != null ? { entitySummaryMarkdown } : {}),
+    ...(Array.isArray(data.mitre_attack_tactics)
+      ? {
+          mitreAttackTactics: data.mitre_attack_tactics
+            .filter((tactic): tactic is string => typeof tactic === 'string')
+            .slice(0, MAX_ATTACK_MITRE_ATTACK_TACTICS)
+            .map((tactic) => truncate(tactic, MAX_ATTACK_MITRE_ATTACK_TACTIC_LENGTH)),
+        }
+      : {}),
+    ...(typeof data.timestamp === 'string'
+      ? { timestamp: truncate(data.timestamp, MAX_ATTACK_TIMESTAMP_LENGTH) }
+      : {}),
+    ...(resolved.riskScore != null ? { riskScore: resolved.riskScore } : {}),
+  };
+};
+
 export const createAttackDiscoveryChatTranslator = ({
   attackAttachmentsEnabled,
 }: {
@@ -66,60 +187,14 @@ export const createAttackDiscoveryChatTranslator = ({
   id: 'security_solution.attack_discovery',
   supportedTypes: [ATTACK_DISCOVERY_AB_TYPE],
   translate: async (attachments, ctx) => {
-    const parsedAttacks: Array<{ attachmentId: string; data: AttackDiscoveryAttachmentData }> = [];
-    const skipped: Array<{ id: string; type: string; reason: string }> = [];
-
-    for (const attachment of attachments) {
-      const data = attachment.data as Partial<AttackDiscoveryAttachmentData> | undefined;
-      if (!data || typeof data.id !== 'string' || typeof data.title !== 'string') {
-        skipped.push({
-          id: attachment.id,
-          type: attachment.type,
-          reason: 'invalid_attack_payload',
-        });
-      } else {
-        parsedAttacks.push({
-          attachmentId: attachment.id,
-          data: data as AttackDiscoveryAttachmentData,
-        });
-      }
-    }
-
+    const { parsedAttacks, skipped } = parseAttackAttachments(attachments);
     if (parsedAttacks.length === 0) {
       return { attachments: [], skipped };
     }
 
-    const indexByAttackId = new Map<string, { index: string; riskScore?: number }>();
-    if (attackAttachmentsEnabled) {
-      try {
-        const response = await ctx.esClient.search<Record<string, unknown>>({
-          index: getAttackIndices(ctx.spaceId),
-          ignore_unavailable: true,
-          allow_no_indices: true,
-          size: parsedAttacks.length,
-          _source: ['kibana.alert.risk_score'],
-          query: {
-            ids: { values: parsedAttacks.map(({ data }) => data.id) },
-          },
-        });
-
-        for (const hit of response.hits.hits) {
-          if (hit._id && hit._index && !isNonLocalIndexName(hit._index)) {
-            const kibana = (hit._source?.kibana as { alert?: { risk_score?: unknown } } | undefined)
-              ?.alert;
-            const riskScore =
-              typeof kibana?.risk_score === 'number' ? kibana.risk_score : undefined;
-            indexByAttackId.set(hit._id, { index: hit._index, riskScore });
-          }
-        }
-      } catch (error) {
-        ctx.logger.warn(
-          `Failed to resolve attack discovery indices for conversation ${ctx.conversationId}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-      }
-    }
+    const indexByAttackId = attackAttachmentsEnabled
+      ? await resolveAttackIndices(parsedAttacks, ctx)
+      : new Map<string, ResolvedAttackIndex>();
 
     const translated = [];
     const seenAttackIds = new Set<string>();
@@ -139,53 +214,10 @@ export const createAttackDiscoveryChatTranslator = ({
 
       if (shouldAttachAttack && resolved) {
         seenAttackIds.add(data.id);
-        const summaryMarkdown = snapshotText(
-          data.summary_markdown,
-          data.replacements,
-          MAX_ATTACK_SUMMARY_MARKDOWN_LENGTH
-        );
-        const detailsMarkdown = snapshotText(
-          data.details_markdown,
-          data.replacements,
-          MAX_ATTACK_DETAILS_MARKDOWN_LENGTH
-        );
-        const entitySummaryMarkdown = snapshotText(
-          data.entity_summary_markdown,
-          data.replacements,
-          MAX_ATTACK_ENTITY_SUMMARY_MARKDOWN_LENGTH
-        );
-
-        const metadata: AttackAttachmentMetadata = {
-          title: truncate(
-            replaceAnonymizedValuesWithOriginalValues({
-              messageContent: data.title,
-              replacements: data.replacements,
-            }),
-            MAX_ATTACK_TITLE_LENGTH
-          ),
-          alertCount: originalAlertIds.length,
-          index: resolved.index,
-          ...(summaryMarkdown != null ? { summaryMarkdown } : {}),
-          ...(detailsMarkdown != null ? { detailsMarkdown } : {}),
-          ...(entitySummaryMarkdown != null ? { entitySummaryMarkdown } : {}),
-          ...(Array.isArray(data.mitre_attack_tactics)
-            ? {
-                mitreAttackTactics: data.mitre_attack_tactics
-                  .filter((t): t is string => typeof t === 'string')
-                  .slice(0, MAX_ATTACK_MITRE_ATTACK_TACTICS)
-                  .map((t) => truncate(t, MAX_ATTACK_MITRE_ATTACK_TACTIC_LENGTH)),
-              }
-            : {}),
-          ...(typeof data.timestamp === 'string'
-            ? { timestamp: truncate(data.timestamp, MAX_ATTACK_TIMESTAMP_LENGTH) }
-            : {}),
-          ...(resolved.riskScore != null ? { riskScore: resolved.riskScore } : {}),
-        };
-
         translated.push({
           type: SECURITY_ATTACK_ATTACHMENT_TYPE,
           attachmentId: data.id,
-          metadata,
+          metadata: buildAttackMetadata(data, resolved, originalAlertIds.length),
         });
       } else if (!attackAttachmentsEnabled) {
         skipped.push({

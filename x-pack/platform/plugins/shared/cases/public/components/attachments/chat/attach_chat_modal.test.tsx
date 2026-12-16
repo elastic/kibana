@@ -197,7 +197,7 @@ describe('AttachChatModal', () => {
     const attacksBadge = within(card).getByTestId('cases-attach-chat-card-count-attacks');
     expect(attacksBadge).toHaveTextContent('1');
     expect(attacksBadge).toHaveAttribute('aria-label', '1 attack');
-    expect(attacksBadge).toContainHTML('data-euiicon-type="securitySignalDetected"');
+    expect(attacksBadge).toContainHTML('data-euiicon-type="bolt"');
 
     const entitiesBadge = within(card).getByTestId('cases-attach-chat-card-count-entities');
     expect(entitiesBadge).toHaveTextContent('2');

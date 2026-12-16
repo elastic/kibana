@@ -190,44 +190,7 @@ export class CasePlugin implements Plugin<
       })
     );
 
-    if (plugins.taskManager) {
-      if (plugins.usageCollection) {
-        createCasesTelemetry({
-          core,
-          taskManager: plugins.taskManager,
-          usageCollection: plugins.usageCollection,
-          logger: this.logger,
-          kibanaVersion: this.kibanaVersion,
-          templatesConfig: this.caseConfig.templates,
-        });
-      }
-
-      if (this.caseConfig.incrementalId.enabled) {
-        this.incrementalIdTaskManager = new IncrementalIdTaskManager(
-          plugins.taskManager,
-          this.caseConfig.incrementalId,
-          this.logger,
-          plugins.usageCollection,
-          this.caseConfig.analyticsV2.enabled
-            ? this.casesAnalyticsV2Service?.getWriter()
-            : undefined
-        );
-      }
-
-      if (this.caseConfig.templates.enabled) {
-        this.templatesMigrationTaskManager = new TemplatesMigrationTaskManager(
-          plugins.taskManager,
-          this.logger,
-          plugins.usageCollection,
-          // When the existing-case `extended_fields` backfill finishes, ask cases-analytics v2 to run
-          // a one-time full reconciliation. The backfill bumps only the SO-framework `updated_at`,
-          // which analytics-v2's incremental cursor (keyed on `attributes.updated_at`) never sees —
-          // so without this nudge the backfilled `extended_fields` would be permanently absent from
-          // `.cases`. The callback resolves the service at run time and no-ops when v2 is disabled.
-          () => this.casesAnalyticsV2Service?.triggerBackfillReconciliation()
-        );
-      }
-    }
+    this.setupTaskManagers(core, plugins);
 
     const router = core.http.createRouter<CasesRequestHandlerContext>();
     this.usageCounter = plugins.usageCollection?.createUsageCounter(APP_ID);
@@ -385,42 +348,7 @@ export class CasePlugin implements Plugin<
   public start(core: CoreStart, plugins: CasesServerStartDependencies): CasesServerStart {
     this.logger.debug(`Starting Case Workflow`);
 
-    if (plugins.taskManager) {
-      scheduleCasesTelemetryTask(plugins.taskManager, this.logger);
-
-      if (this.caseConfig.incrementalId.enabled) {
-        void this.incrementalIdTaskManager?.setupIncrementIdTask(plugins.taskManager, core);
-      }
-
-      if (this.caseConfig.templates.enabled && this.templatesMigrationTaskManager) {
-        void this.templatesMigrationTaskManager
-          .scheduleMigrationTask(plugins.taskManager, core)
-          .catch((err) =>
-            this.logger.error(
-              `Failed to initialize templates migration task: ${
-                err instanceof Error ? err.message : String(err)
-              }`
-            )
-          );
-      }
-      if (this.caseConfig.analytics.index?.enabled) {
-        const internalSavedObjectsRepository = core.savedObjects.createInternalRepository([
-          CASE_SAVED_OBJECT,
-        ]);
-        const internalSavedObjectsClient = new SavedObjectsClient(internalSavedObjectsRepository);
-        scheduleCAISchedulerTask({
-          taskManager: plugins.taskManager,
-          logger: this.logger,
-        }).catch(() => {}); // it shouldn't reject, but just in case
-        createCasesAnalyticsIndexes({
-          esClient: core.elasticsearch.client.asInternalUser,
-          logger: this.logger,
-          isServerless: this.isServerless,
-          taskManager: plugins.taskManager,
-          savedObjectsClient: internalSavedObjectsClient,
-        }).catch(() => {}); // it shouldn't reject, but just in case
-      }
-    }
+    this.startTaskManagers(core, plugins);
 
     // Cases-as-data v2 start. A no-op when disabled (via the writer/refresher
     // proxies); bootstrap errors are logged inside the service and `void`-ed
@@ -625,6 +553,92 @@ export class CasePlugin implements Plugin<
       };
     };
   };
+
+  private setupTaskManagers(
+    core: CoreSetup<CasesServerStartDependencies>,
+    plugins: CasesServerSetupDependencies
+  ): void {
+    if (!plugins.taskManager) {
+      return;
+    }
+
+    if (plugins.usageCollection) {
+      createCasesTelemetry({
+        core,
+        taskManager: plugins.taskManager,
+        usageCollection: plugins.usageCollection,
+        logger: this.logger,
+        kibanaVersion: this.kibanaVersion,
+        templatesConfig: this.caseConfig.templates,
+      });
+    }
+
+    if (this.caseConfig.incrementalId.enabled) {
+      this.incrementalIdTaskManager = new IncrementalIdTaskManager(
+        plugins.taskManager,
+        this.caseConfig.incrementalId,
+        this.logger,
+        plugins.usageCollection,
+        this.caseConfig.analyticsV2.enabled ? this.casesAnalyticsV2Service?.getWriter() : undefined
+      );
+    }
+
+    if (this.caseConfig.templates.enabled) {
+      this.templatesMigrationTaskManager = new TemplatesMigrationTaskManager(
+        plugins.taskManager,
+        this.logger,
+        plugins.usageCollection,
+        // When the existing-case `extended_fields` backfill finishes, ask cases-analytics v2 to run
+        // a one-time full reconciliation. The backfill bumps only the SO-framework `updated_at`,
+        // which analytics-v2's incremental cursor (keyed on `attributes.updated_at`) never sees —
+        // so without this nudge the backfilled `extended_fields` would be permanently absent from
+        // `.cases`. The callback resolves the service at run time and no-ops when v2 is disabled.
+        () => this.casesAnalyticsV2Service?.triggerBackfillReconciliation()
+      );
+    }
+  }
+
+  private startTaskManagers(core: CoreStart, plugins: CasesServerStartDependencies): void {
+    if (!plugins.taskManager) {
+      return;
+    }
+
+    scheduleCasesTelemetryTask(plugins.taskManager, this.logger);
+
+    if (this.caseConfig.incrementalId.enabled) {
+      void this.incrementalIdTaskManager?.setupIncrementIdTask(plugins.taskManager, core);
+    }
+
+    if (this.caseConfig.templates.enabled && this.templatesMigrationTaskManager) {
+      void this.templatesMigrationTaskManager
+        .scheduleMigrationTask(plugins.taskManager, core)
+        .catch((err) =>
+          this.logger.error(
+            `Failed to initialize templates migration task: ${
+              err instanceof Error ? err.message : String(err)
+            }`
+          )
+        );
+    }
+
+    if (this.caseConfig.analytics.index?.enabled) {
+      const internalSavedObjectsRepository = core.savedObjects.createInternalRepository([
+        CASE_SAVED_OBJECT,
+      ]);
+      const internalSavedObjectsClient = new SavedObjectsClient(internalSavedObjectsRepository);
+      scheduleCAISchedulerTask({
+        taskManager: plugins.taskManager,
+        logger: this.logger,
+      }).catch(() => {}); // it shouldn't reject, but just in case
+      createCasesAnalyticsIndexes({
+        esClient: core.elasticsearch.client.asInternalUser,
+        logger: this.logger,
+        isServerless: this.isServerless,
+        taskManager: plugins.taskManager,
+        savedObjectsClient: internalSavedObjectsClient,
+      }).catch(() => {}); // it shouldn't reject, but just in case
+    }
+  }
 
   private getCasesClientWithRequest =
     (core: CoreStart, clientSource: CasesClientSource) =>

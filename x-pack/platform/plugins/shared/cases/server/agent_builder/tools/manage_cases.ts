@@ -130,6 +130,112 @@ const buildManageCasesSchema = (isTemplatesEnabled: boolean) => {
 
 type ManageCasesSchema = ReturnType<typeof buildManageCasesSchema>;
 
+const resolveTargetConversationId = ({
+  conversationId,
+  fromCurrentConversation,
+  toolContext,
+}: {
+  conversationId?: string;
+  fromCurrentConversation?: boolean;
+  toolContext: Parameters<BuiltinToolDefinition<ManageCasesSchema>['handler']>[1];
+}): string | undefined => {
+  if (!fromCurrentConversation && !conversationId) {
+    return undefined;
+  }
+
+  const agentEntry =
+    toolContext.runContext != null ? getAgentFromRunContext(toolContext.runContext) : undefined;
+  const targetConversationId = conversationId ?? agentEntry?.conversationId;
+  if (!targetConversationId) {
+    throw new Error(
+      'No active conversation found to create a case from; provide `conversation_id`.'
+    );
+  }
+  return targetConversationId;
+};
+
+const prefillCaseInputFromConversation = async ({
+  input,
+  conversationId,
+  request,
+  getAgentBuilderStart,
+}: {
+  input: Record<string, unknown>;
+  conversationId: string;
+  request: KibanaRequest;
+  getAgentBuilderStart?: () => Promise<AgentBuilderPluginStart | undefined>;
+}): Promise<void> => {
+  const agentBuilderStart = await getAgentBuilderStart?.();
+  if (!agentBuilderStart) {
+    return;
+  }
+
+  const conversationsClient = await agentBuilderStart.conversations.getScopedClient({ request });
+  const conversation = await conversationsClient.get(conversationId);
+  const metadata = extractConversationMetadata(conversation);
+
+  if (
+    (typeof input.title !== 'string' || input.title.trim().length === 0) &&
+    conversation.title?.trim()
+  ) {
+    input.title = conversation.title.trim().slice(0, MAX_TITLE_LENGTH);
+  }
+
+  if (typeof input.description !== 'string' || input.description.trim().length === 0) {
+    const formattedDesc = formatConversationCaseDescription({
+      summary: metadata.summary,
+      description: metadata.description,
+    });
+    if (formattedDesc) {
+      input.description = formattedDesc;
+    }
+  }
+
+  if (input.assignees === undefined && metadata.assignees.length > 0) {
+    input.assignees = metadata.assignees.slice(0, MAX_ASSIGNEES_PER_CASE).map((uid) => ({ uid }));
+  }
+};
+
+const attachConversationToCreatedCase = async ({
+  createdResult,
+  conversationId,
+  request,
+  getCasesClientFn,
+}: {
+  createdResult: Awaited<ReturnType<typeof invokeStepHandler>>;
+  conversationId: string;
+  request: KibanaRequest;
+  getCasesClientFn: GetCasesClientFn;
+}) => {
+  const createdCase = (
+    createdResult.results[0]?.data as { case?: { id?: string; owner?: string } } | undefined
+  )?.case;
+  if (!createdCase?.id || !createdCase?.owner) {
+    return createdResult;
+  }
+
+  const casesClient = await getCasesClientFn(request);
+  const updatedCase = await casesClient.attachments.bulkCreateAndGetCase({
+    caseId: createdCase.id,
+    attachments: [
+      {
+        type: CHAT_ATTACHMENT_TYPE,
+        owner: createdCase.owner,
+        attachmentId: conversationId,
+      },
+    ],
+    chatExpansionMode: 'all',
+  });
+  return {
+    results: [
+      {
+        type: 'other' as const,
+        data: { case: toLegacyCaseResponse(updatedCase) },
+      },
+    ],
+  };
+};
+
 export const manageCasesTool = (
   getCasesClientFn: GetCasesClientFn,
   isTemplatesEnabled: boolean,
@@ -184,105 +290,43 @@ export const manageCasesTool = (
         ...rest
       } = args;
 
+      const runCreateMode = async () => {
+        const input: Record<string, unknown> = { ...rest };
+        if (case_id !== undefined) input.case_id = case_id;
+        if (assignees !== undefined) input.assignees = assignees;
+        const config: Record<string, unknown> = {};
+        if (connector_id) config['connector-id'] = connector_id;
+
+        const targetConversationId = resolveTargetConversationId({
+          conversationId: conversation_id,
+          fromCurrentConversation: from_current_conversation,
+          toolContext,
+        });
+
+        if (targetConversationId) {
+          await prefillCaseInputFromConversation({
+            input,
+            conversationId: targetConversationId,
+            request: toolContext.request,
+            getAgentBuilderStart,
+          });
+        }
+
+        const createdResult = await invokeStepHandler(createStepDef, input, toolContext, config);
+        return targetConversationId
+          ? attachConversationToCreatedCase({
+              createdResult,
+              conversationId: targetConversationId,
+              request: toolContext.request,
+              getCasesClientFn,
+            })
+          : createdResult;
+      };
+
       const runStep = async () => {
         switch (mode) {
-          case 'create': {
-            const input: Record<string, unknown> = { ...rest };
-            if (case_id !== undefined) input.case_id = case_id;
-            if (assignees !== undefined) input.assignees = assignees;
-            const config: Record<string, unknown> = {};
-            if (connector_id) config['connector-id'] = connector_id;
-
-            const shouldAttachConversation = Boolean(from_current_conversation || conversation_id);
-            let targetConversationId: string | undefined;
-
-            if (shouldAttachConversation) {
-              const agentEntry =
-                toolContext.runContext != null
-                  ? getAgentFromRunContext(toolContext.runContext)
-                  : undefined;
-              targetConversationId = conversation_id ?? agentEntry?.conversationId;
-              if (!targetConversationId) {
-                throw new Error(
-                  'No active conversation found to create a case from; provide `conversation_id`.'
-                );
-              }
-
-              const agentBuilderStart = await getAgentBuilderStart?.();
-              if (agentBuilderStart) {
-                const conversationsClient = await agentBuilderStart.conversations.getScopedClient({
-                  request: toolContext.request,
-                });
-                const conversation = await conversationsClient.get(targetConversationId);
-                const metadata = extractConversationMetadata(conversation);
-
-                if (
-                  (typeof input.title !== 'string' || input.title.trim().length === 0) &&
-                  conversation.title?.trim()
-                ) {
-                  input.title = conversation.title.trim().slice(0, MAX_TITLE_LENGTH);
-                }
-
-                if (
-                  typeof input.description !== 'string' ||
-                  input.description.trim().length === 0
-                ) {
-                  const formattedDesc = formatConversationCaseDescription({
-                    summary: metadata.summary,
-                    description: metadata.description,
-                  });
-                  if (formattedDesc) {
-                    input.description = formattedDesc;
-                  }
-                }
-
-                if (input.assignees === undefined && metadata.assignees.length > 0) {
-                  input.assignees = metadata.assignees
-                    .slice(0, MAX_ASSIGNEES_PER_CASE)
-                    .map((uid) => ({ uid }));
-                }
-              }
-            }
-
-            const createdResult = await invokeStepHandler(
-              createStepDef,
-              input,
-              toolContext,
-              config
-            );
-
-            if (targetConversationId) {
-              const createdCase = (
-                createdResult.results[0]?.data as
-                  | { case?: { id?: string; owner?: string } }
-                  | undefined
-              )?.case;
-              if (createdCase?.id && createdCase?.owner) {
-                const casesClient = await getCasesClientFn(toolContext.request);
-                const updatedCase = await casesClient.attachments.bulkCreateAndGetCase({
-                  caseId: createdCase.id,
-                  attachments: [
-                    {
-                      type: CHAT_ATTACHMENT_TYPE,
-                      owner: createdCase.owner,
-                      attachmentId: targetConversationId,
-                    },
-                  ],
-                  chatExpansionMode: 'all',
-                });
-                return {
-                  results: [
-                    {
-                      type: 'other' as const,
-                      data: { case: toLegacyCaseResponse(updatedCase) },
-                    },
-                  ],
-                };
-              }
-            }
-
-            return createdResult;
-          }
+          case 'create':
+            return runCreateMode();
           case 'create_from_template':
             return invokeStepHandler(createFromTemplateStepDef, { ...rest }, toolContext);
           case 'update':

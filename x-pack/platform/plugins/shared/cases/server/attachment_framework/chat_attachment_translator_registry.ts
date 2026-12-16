@@ -180,6 +180,124 @@ export class ChatAttachmentTranslatorRegistry {
     this.alertFinalizer = finalizer;
   }
 
+  private partitionConversationAttachments(
+    rawAttachments: NonNullable<ConversationWithPermissions['attachments']>
+  ) {
+    const skipped: SkippedChatAttachment[] = [];
+    const itemsByTranslator = new Map<ChatAttachmentTranslator, ChatAttachmentItem[]>();
+
+    for (const rawAttachment of rawAttachments) {
+      if (rawAttachment.active === false) {
+        skipped.push({ id: rawAttachment.id, type: rawAttachment.type, reason: 'inactive' });
+      } else if ('hidden' in rawAttachment && rawAttachment.hidden === true) {
+        skipped.push({ id: rawAttachment.id, type: rawAttachment.type, reason: 'hidden' });
+      } else if (EXCLUDED_AGENT_BUILDER_ATTACHMENT_TYPES.has(rawAttachment.type)) {
+        skipped.push({ id: rawAttachment.id, type: rawAttachment.type, reason: 'excluded' });
+      } else {
+        const translator = this.translatorsByType.get(rawAttachment.type);
+        if (!translator) {
+          skipped.push({
+            id: rawAttachment.id,
+            type: rawAttachment.type,
+            reason: 'unsupported_type',
+          });
+        } else {
+          const latestVersion = getLatestVersion(rawAttachment);
+          const item: ChatAttachmentItem = {
+            id: rawAttachment.id,
+            type: rawAttachment.type,
+            data: latestVersion?.data,
+          };
+          const existing = itemsByTranslator.get(translator);
+          if (existing) {
+            existing.push(item);
+          } else {
+            itemsByTranslator.set(translator, [item]);
+          }
+        }
+      }
+    }
+
+    return { itemsByTranslator, skipped };
+  }
+
+  private async runTranslators({
+    itemsByTranslator,
+    translationCtx,
+    expansionMode,
+  }: {
+    itemsByTranslator: ReadonlyMap<ChatAttachmentTranslator, ChatAttachmentItem[]>;
+    translationCtx: ChatAttachmentTranslationContext;
+    expansionMode: Exclude<ChatExpansionMode, 'none'>;
+  }): Promise<{
+    expandedAttachments: TranslatedCaseAttachment[];
+    skipped: SkippedChatAttachment[];
+  }> {
+    const expandedAttachments: TranslatedCaseAttachment[] = [];
+    const skipped: SkippedChatAttachment[] = [];
+
+    for (const [translator, items] of itemsByTranslator.entries()) {
+      try {
+        const result = await translator.translate(items, translationCtx);
+        if (expansionMode === 'all') {
+          expandedAttachments.push(...result.attachments);
+        } else {
+          expandedAttachments.push(
+            ...result.attachments
+              .filter((att) => isAlertAttachmentType(att.type))
+              .map(stripSourceAttachmentIds)
+          );
+        }
+        if (result.skipped?.length) {
+          skipped.push(...result.skipped);
+        }
+      } catch (error) {
+        translationCtx.logger.warn(
+          `Chat attachment translator '${translator.id}' failed for conversation ${translationCtx.conversationId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        for (const item of items) {
+          skipped.push({ id: item.id, type: item.type, reason: 'translator_error' });
+        }
+      }
+    }
+
+    return { expandedAttachments, skipped };
+  }
+
+  private async finalizeAlerts({
+    alertCandidates,
+    baseCtx,
+    expansionMode,
+  }: {
+    alertCandidates: readonly ChatAlertCandidate[];
+    baseCtx: Omit<ChatAttachmentTranslationContext, 'addAlertCandidates'>;
+    expansionMode: Exclude<ChatExpansionMode, 'none'>;
+  }): Promise<ChatAlertFinalizerResult> {
+    if (alertCandidates.length === 0 || !this.alertFinalizer) {
+      return { attachments: [], truncatedCount: 0 };
+    }
+
+    try {
+      const effectiveCandidates =
+        expansionMode === 'alerts_only'
+          ? alertCandidates.map(({ sourceAttachmentId: _ignored, ...rest }) => rest)
+          : alertCandidates;
+      return await this.alertFinalizer(effectiveCandidates, {
+        ...baseCtx,
+        maxAlerts: MAX_ALERTS_PER_CASE,
+      });
+    } catch (error) {
+      baseCtx.logger.warn(
+        `Chat alert finalizer failed for conversation ${baseCtx.conversationId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return { attachments: [], truncatedCount: 0 };
+    }
+  }
+
   public async translateConversation({
     conversation,
     request,
@@ -213,61 +331,30 @@ export class ChatAttachmentTranslatorRegistry {
       ...(Object.keys(chatMetadata).length > 0 ? { metadata: chatMetadata } : {}),
     };
 
+    const conversationInfo: TranslatedConversationInfo = {
+      id: conversation.id,
+      title: chatTitle,
+      summary,
+      description,
+      agentId,
+      templateId,
+      assignees,
+    };
+
     if (expansionMode === 'none') {
       return {
-        conversation: {
-          id: conversation.id,
-          title: chatTitle,
-          summary,
-          description,
-          agentId,
-          templateId,
-          assignees,
-        },
+        conversation: conversationInfo,
         attachments: [chatAttachment],
         skipped: [],
         truncatedAlertsCount: 0,
       };
     }
 
-    const skipped: SkippedChatAttachment[] = [];
-    const itemsByTranslator = new Map<ChatAttachmentTranslator, ChatAttachmentItem[]>();
-
-    for (const rawAttachment of conversation.attachments ?? []) {
-      if (rawAttachment.active === false) {
-        skipped.push({ id: rawAttachment.id, type: rawAttachment.type, reason: 'inactive' });
-      } else if ('hidden' in rawAttachment && rawAttachment.hidden === true) {
-        skipped.push({ id: rawAttachment.id, type: rawAttachment.type, reason: 'hidden' });
-      } else if (EXCLUDED_AGENT_BUILDER_ATTACHMENT_TYPES.has(rawAttachment.type)) {
-        skipped.push({ id: rawAttachment.id, type: rawAttachment.type, reason: 'excluded' });
-      } else {
-        const translator = this.translatorsByType.get(rawAttachment.type);
-        if (!translator) {
-          skipped.push({
-            id: rawAttachment.id,
-            type: rawAttachment.type,
-            reason: 'unsupported_type',
-          });
-        } else {
-          const latestVersion = getLatestVersion(rawAttachment);
-          const item: ChatAttachmentItem = {
-            id: rawAttachment.id,
-            type: rawAttachment.type,
-            data: latestVersion?.data,
-          };
-          const existing = itemsByTranslator.get(translator);
-          if (existing) {
-            existing.push(item);
-          } else {
-            itemsByTranslator.set(translator, [item]);
-          }
-        }
-      }
-    }
+    const { itemsByTranslator, skipped } = this.partitionConversationAttachments(
+      conversation.attachments ?? []
+    );
 
     const alertCandidates: ChatAlertCandidate[] = [];
-    const expandedAttachments: TranslatedCaseAttachment[] = [];
-
     const baseCtx = {
       request,
       spaceId,
@@ -276,80 +363,34 @@ export class ChatAttachmentTranslatorRegistry {
       conversationId: conversation.id,
     };
 
-    const translationCtx: ChatAttachmentTranslationContext = {
-      ...baseCtx,
-      addAlertCandidates: (candidates) => {
-        alertCandidates.push(...candidates);
+    const { expandedAttachments, skipped: translatorSkipped } = await this.runTranslators({
+      itemsByTranslator,
+      translationCtx: {
+        ...baseCtx,
+        addAlertCandidates: (candidates) => {
+          alertCandidates.push(...candidates);
+        },
       },
-    };
+      expansionMode,
+    });
 
-    for (const [translator, items] of itemsByTranslator.entries()) {
-      try {
-        const result = await translator.translate(items, translationCtx);
-        if (expansionMode === 'all') {
-          expandedAttachments.push(...result.attachments);
-        } else {
-          expandedAttachments.push(
-            ...result.attachments
-              .filter((att) => isAlertAttachmentType(att.type))
-              .map(stripSourceAttachmentIds)
-          );
-        }
-        if (result.skipped?.length) {
-          skipped.push(...result.skipped);
-        }
-      } catch (error) {
-        logger.warn(
-          `Chat attachment translator '${translator.id}' failed for conversation ${conversation.id}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-        for (const item of items) {
-          skipped.push({ id: item.id, type: item.type, reason: 'translator_error' });
-        }
-      }
-    }
+    const finalizedAlerts = await this.finalizeAlerts({
+      alertCandidates,
+      baseCtx,
+      expansionMode,
+    });
 
-    let truncatedAlertsCount = 0;
-    if (alertCandidates.length > 0 && this.alertFinalizer) {
-      try {
-        const effectiveCandidates =
-          expansionMode === 'alerts_only'
-            ? alertCandidates.map(({ sourceAttachmentId: _ignored, ...rest }) => rest)
-            : alertCandidates;
-        const finalized = await this.alertFinalizer(effectiveCandidates, {
-          ...baseCtx,
-          maxAlerts: MAX_ALERTS_PER_CASE,
-        });
-        expandedAttachments.push(...finalized.attachments);
-        truncatedAlertsCount = finalized.truncatedCount;
-      } catch (error) {
-        logger.warn(
-          `Chat alert finalizer failed for conversation ${conversation.id}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-      }
-    }
-
-    const boundedAttachments = [chatAttachment, ...expandedAttachments].slice(
-      0,
-      MAX_BULK_CREATE_ATTACHMENTS
-    );
+    const boundedAttachments = [
+      chatAttachment,
+      ...expandedAttachments,
+      ...finalizedAlerts.attachments,
+    ].slice(0, MAX_BULK_CREATE_ATTACHMENTS);
 
     return {
-      conversation: {
-        id: conversation.id,
-        title: chatTitle,
-        summary,
-        description,
-        agentId,
-        templateId,
-        assignees,
-      },
+      conversation: conversationInfo,
       attachments: boundedAttachments,
-      skipped,
-      truncatedAlertsCount,
+      skipped: [...skipped, ...translatorSkipped],
+      truncatedAlertsCount: finalizedAlerts.truncatedCount,
     };
   }
 }

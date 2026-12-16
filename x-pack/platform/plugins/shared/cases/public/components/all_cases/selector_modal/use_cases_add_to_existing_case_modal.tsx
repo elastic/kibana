@@ -91,6 +91,21 @@ export type AddToExistingCaseModalProps = Omit<AllCasesSelectorModalProps, 'onRo
 
 export type GetAttachments = ({ theCase }: { theCase?: CaseUI }) => CaseAttachmentsWithoutOwner;
 
+const buildCreateCaseFlyoutInitialValue = (
+  defaultInitialValue: CreateCaseFlyoutProps['initialValue'],
+  optionInitialValue: CreateCaseFlyoutProps['initialValue'],
+  assignees?: CaseUserProfiles
+): CreateCaseFlyoutProps['initialValue'] => {
+  const merged = {
+    ...defaultInitialValue,
+    ...optionInitialValue,
+    ...(assignees && !optionInitialValue?.assignees && !defaultInitialValue?.assignees
+      ? { assignees }
+      : {}),
+  };
+  return Object.keys(merged).length > 0 ? merged : undefined;
+};
+
 export const useCasesAddToExistingCaseModal = ({
   createCaseFlyout,
   successToaster,
@@ -202,6 +217,44 @@ export const useCasesAddToExistingCaseModal = ({
     [createAttachments]
   );
 
+  const notifyNoAttachmentsAdded = useCallback(
+    (theCase: CaseUI, defaultContent?: string) => {
+      casesToasts.showInfoToast(
+        noAttachmentsToaster?.title ?? NO_ATTACHMENTS_ADDED,
+        noAttachmentsToaster?.content ?? defaultContent
+      );
+      onNoAttachmentsAdded?.(theCase);
+    },
+    [casesToasts, noAttachmentsToaster?.content, noAttachmentsToaster?.title, onNoAttachmentsAdded]
+  );
+
+  const openCreateCaseFlyoutForRow = useCallback(
+    (
+      getAttachments: ({ theCase }: { theCase?: CaseUI }) => CaseAttachmentsWithoutOwner,
+      options?: {
+        assignees?: CaseUserProfiles;
+        createCaseFlyout?: Pick<CreateCaseFlyoutProps, 'headerContent' | 'initialValue'>;
+      }
+    ) => {
+      closeModal();
+      openCreateNewCaseFlyout({
+        getAttachments: (owner: string) => getAttachments({ theCase: { owner } as CaseUI }) ?? [],
+        headerContent: options?.createCaseFlyout?.headerContent ?? createCaseFlyout?.headerContent,
+        initialValue: buildCreateCaseFlyoutInitialValue(
+          createCaseFlyout?.initialValue,
+          options?.createCaseFlyout?.initialValue,
+          options?.assignees
+        ),
+      });
+    },
+    [
+      closeModal,
+      createCaseFlyout?.headerContent,
+      createCaseFlyout?.initialValue,
+      openCreateNewCaseFlyout,
+    ]
+  );
+
   const handleOnRowClick = useCallback(
     async (
       theCase: CaseUI | undefined,
@@ -218,39 +271,17 @@ export const useCasesAddToExistingCaseModal = ({
       // of eagerly resolving here, which would lock in an empty array for callers whose
       // getAttachments depends on theCase.owner.
       if (theCase === undefined) {
-        closeModal();
-        const flyoutInitialValue = {
-          ...createCaseFlyout?.initialValue,
-          ...options?.createCaseFlyout?.initialValue,
-          ...(options?.assignees &&
-          !options?.createCaseFlyout?.initialValue?.assignees &&
-          !createCaseFlyout?.initialValue?.assignees
-            ? { assignees: options.assignees }
-            : {}),
-        };
-        openCreateNewCaseFlyout({
-          getAttachments: (owner: string) => getAttachments({ theCase: { owner } as CaseUI }) ?? [],
-          headerContent:
-            options?.createCaseFlyout?.headerContent ?? createCaseFlyout?.headerContent,
-          initialValue: Object.keys(flyoutInitialValue).length > 0 ? flyoutInitialValue : undefined,
-        });
+        openCreateCaseFlyoutForRow(getAttachments, options);
         return;
       }
 
       const attachments = getAttachments?.({ theCase }) ?? [];
-      const handleNoAttachmentsAdded = (defaultContent?: string) => {
-        casesToasts.showInfoToast(
-          noAttachmentsToaster?.title ?? NO_ATTACHMENTS_ADDED,
-          noAttachmentsToaster?.content ?? defaultContent
-        );
-        onNoAttachmentsAdded?.(theCase);
-      };
 
       try {
         // add attachments to the case
-        if (attachments === undefined || attachments.length === 0) {
+        if (attachments.length === 0) {
           await mergeAssigneesIntoCase(theCase.id, options?.assignees);
-          handleNoAttachmentsAdded();
+          notifyNoAttachmentsAdded(theCase);
 
           return;
         }
@@ -268,7 +299,7 @@ export const useCasesAddToExistingCaseModal = ({
         // The server only drops attachments that are already on the case, so creating none of a
         // non-empty payload means all of it was already attached.
         if (createdAttachments.length === 0) {
-          handleNoAttachmentsAdded(ALREADY_ATTACHED_TO_CASE);
+          notifyNoAttachmentsAdded(theCase, ALREADY_ATTACHED_TO_CASE);
 
           return;
         }
@@ -291,23 +322,18 @@ export const useCasesAddToExistingCaseModal = ({
       }
     },
     [
-      closeModal,
-      createCaseFlyout?.headerContent,
-      createCaseFlyout?.initialValue,
-      openCreateNewCaseFlyout,
+      openCreateCaseFlyoutForRow,
       mergeAssigneesIntoCase,
+      notifyNoAttachmentsAdded,
       addCommentToCase,
       startTransaction,
       appId,
       createAttachments,
       trackAttachEvents,
       onSuccess,
-      onNoAttachmentsAdded,
       casesToasts,
       successToaster?.title,
       successToaster?.content,
-      noAttachmentsToaster?.title,
-      noAttachmentsToaster?.content,
     ]
   );
 

@@ -6,9 +6,11 @@
  */
 
 import { CHAT_ATTACHMENT_TYPE, MAX_BULK_CREATE_ATTACHMENTS } from '../../../common/constants';
+import type { TranslatedCaseAttachment } from '../../../common/types/api/chat_translation';
 import type { ChatAttachmentMetadata } from '../../../common/types/domain/attachment/chat/v2';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import type { ChatExpansionMode } from '../../attachment_framework/chat_attachment_translator_registry';
+import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
 import type { CasesClientArgs } from '../types';
 
 const getSingleAttachmentKey = (attachment: UnifiedAttachmentPayload): string | null => {
@@ -25,6 +27,75 @@ const getConversationId = (attachment: UnifiedAttachmentPayload): string | undef
   return Array.isArray(attachment.attachmentId)
     ? attachment.attachmentId[0]
     : attachment.attachmentId;
+};
+
+const collectInitialSingleKeys = (
+  attachments: readonly UnifiedAttachmentPayload[]
+): Set<string> => {
+  const seenSingleKeys = new Set<string>();
+  for (const attachment of attachments) {
+    const key = getSingleAttachmentKey(attachment);
+    if (key) {
+      seenSingleKeys.add(key);
+    }
+  }
+  return seenSingleKeys;
+};
+
+const mergePrimaryChatMetadata = (
+  attachment: UnifiedAttachmentPayload,
+  translatedAttachments: readonly TranslatedCaseAttachment[]
+): UnifiedAttachmentPayload => {
+  const translatedChat = translatedAttachments.find((item) => item.type === CHAT_ATTACHMENT_TYPE);
+  const translatedMeta =
+    translatedChat && 'metadata' in translatedChat && translatedChat.metadata
+      ? (translatedChat.metadata as ChatAttachmentMetadata)
+      : undefined;
+  const existingMeta =
+    'metadata' in attachment && attachment.metadata && typeof attachment.metadata === 'object'
+      ? (attachment.metadata as ChatAttachmentMetadata)
+      : undefined;
+  const mergedMeta: ChatAttachmentMetadata = {
+    ...(translatedMeta ?? {}),
+    ...(existingMeta ?? {}),
+  };
+
+  return {
+    ...attachment,
+    ...(Object.keys(mergedMeta).length > 0 ? { metadata: mergedMeta } : {}),
+  } as UnifiedAttachmentPayload;
+};
+
+const collectExpandedChildren = ({
+  translatedAttachments,
+  owner,
+  unifiedAttachmentTypeRegistry,
+  seenSingleKeys,
+}: {
+  translatedAttachments: readonly TranslatedCaseAttachment[];
+  owner: string;
+  unifiedAttachmentTypeRegistry: UnifiedAttachmentTypeRegistry;
+  seenSingleKeys: Set<string>;
+}): UnifiedAttachmentPayload[] => {
+  const children: UnifiedAttachmentPayload[] = [];
+
+  for (const item of translatedAttachments) {
+    if (item.type !== CHAT_ATTACHMENT_TYPE && unifiedAttachmentTypeRegistry.has(item.type)) {
+      const withOwner = {
+        ...item,
+        owner,
+      } as UnifiedAttachmentPayload;
+      const singleKey = getSingleAttachmentKey(withOwner);
+      if (!singleKey || !seenSingleKeys.has(singleKey)) {
+        if (singleKey) {
+          seenSingleKeys.add(singleKey);
+        }
+        children.push(withOwner);
+      }
+    }
+  }
+
+  return children;
 };
 
 /**
@@ -66,14 +137,7 @@ export const expandChatAttachmentsOnWrite = async ({
     return attachments;
   }
 
-  const seenSingleKeys = new Set<string>();
-  for (const attachment of attachments) {
-    const key = getSingleAttachmentKey(attachment);
-    if (key) {
-      seenSingleKeys.add(key);
-    }
-  }
-
+  const seenSingleKeys = collectInitialSingleKeys(attachments);
   const conversationsClient = await agentBuilderStart.conversations.getScopedClient({ request });
   const enrichedPrimary: UnifiedAttachmentPayload[] = [];
   const expandedChildren: UnifiedAttachmentPayload[] = [];
@@ -94,42 +158,15 @@ export const expandChatAttachmentsOnWrite = async ({
           expansionMode,
         });
 
-        const translatedChat = translated.attachments.find(
-          (item) => item.type === CHAT_ATTACHMENT_TYPE
+        enrichedPrimary.push(mergePrimaryChatMetadata(attachment, translated.attachments));
+        expandedChildren.push(
+          ...collectExpandedChildren({
+            translatedAttachments: translated.attachments,
+            owner: attachment.owner,
+            unifiedAttachmentTypeRegistry,
+            seenSingleKeys,
+          })
         );
-        const translatedMeta =
-          translatedChat && 'metadata' in translatedChat && translatedChat.metadata
-            ? (translatedChat.metadata as ChatAttachmentMetadata)
-            : undefined;
-        const existingMeta =
-          'metadata' in attachment && attachment.metadata && typeof attachment.metadata === 'object'
-            ? (attachment.metadata as ChatAttachmentMetadata)
-            : undefined;
-        const mergedMeta: ChatAttachmentMetadata = {
-          ...(translatedMeta ?? {}),
-          ...(existingMeta ?? {}),
-        };
-
-        enrichedPrimary.push({
-          ...attachment,
-          ...(Object.keys(mergedMeta).length > 0 ? { metadata: mergedMeta } : {}),
-        } as UnifiedAttachmentPayload);
-
-        for (const item of translated.attachments) {
-          if (item.type !== CHAT_ATTACHMENT_TYPE && unifiedAttachmentTypeRegistry.has(item.type)) {
-            const withOwner = {
-              ...item,
-              owner: attachment.owner,
-            } as UnifiedAttachmentPayload;
-            const singleKey = getSingleAttachmentKey(withOwner);
-            if (!singleKey || !seenSingleKeys.has(singleKey)) {
-              if (singleKey) {
-                seenSingleKeys.add(singleKey);
-              }
-              expandedChildren.push(withOwner);
-            }
-          }
-        }
       } catch (error) {
         logger.warn(
           `Failed to expand chat attachment '${conversationId}' on write: ${
