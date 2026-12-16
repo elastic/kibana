@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { Agent as HttpsAgent } from 'https';
+import type { AgentOptions } from 'https';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import fetch from 'node-fetch';
@@ -12,24 +14,72 @@ import { timeoutSignal } from '@kbn/std';
 import { redactUrl, redactUrlIn } from './redact_url';
 import type { RegistryReader } from './types';
 
+export type VerificationMode = 'full' | 'certificate' | 'none';
+
+export interface HttpReaderTlsOptions {
+  /** PEM contents. They replace the default trust store. */
+  certificateAuthorities?: string[];
+  verificationMode?: VerificationMode;
+}
+
 export interface HttpReaderOptions {
   /** Same role as xpack.fleet.registryProxyUrl. */
   proxyUrl?: string;
+  /** For https registries, through the proxy or not. */
+  tls?: HttpReaderTlsOptions;
   timeoutMs: number;
   maxResponseBytes: number;
 }
 
+// The constructor options of HttpsProxyAgent reach the connection to an https proxy only. The
+// connection to the registry takes its TLS options from the request, so they are added to it here.
+class TlsHttpsProxyAgent extends HttpsProxyAgent<string> {
+  constructor(
+    proxyUrl: string,
+    private readonly tlsOptions: AgentOptions | undefined
+  ) {
+    super(proxyUrl, tlsOptions);
+  }
+
+  connect(...[request, options]: Parameters<HttpsProxyAgent<string>['connect']>) {
+    return super.connect(request, { ...options, ...this.tlsOptions });
+  }
+}
+
+// Undefined when the Node defaults apply: the default trust store and full verification.
+const getTlsOptions = ({
+  certificateAuthorities = [],
+  verificationMode = 'full',
+}: HttpReaderTlsOptions = {}): AgentOptions | undefined => {
+  if (certificateAuthorities.length === 0 && verificationMode === 'full') {
+    return undefined;
+  }
+  return {
+    ...(certificateAuthorities.length > 0 && { ca: certificateAuthorities }),
+    rejectUnauthorized: verificationMode !== 'none',
+    // The chain is checked, the host name is not.
+    ...(verificationMode === 'certificate' && { checkServerIdentity: () => undefined }),
+  };
+};
+
 /**
- * The default reader: node-fetch, as Fleet's registry client, through `proxyUrl` when set.
+ * The default reader: node-fetch, as Fleet's registry client, through `proxyUrl` when set, and
+ * with the `tls` options for https registries.
  * Follows no redirect, and bounds the time and size of each response.
  */
 export const createHttpReader = ({
   proxyUrl,
+  tls,
   timeoutMs,
   maxResponseBytes,
 }: HttpReaderOptions): RegistryReader => {
   const httpAgent = proxyUrl ? new HttpProxyAgent(proxyUrl) : undefined;
-  const httpsAgent = proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined;
+  const tlsOptions = getTlsOptions(tls);
+  const httpsAgent = proxyUrl
+    ? new TlsHttpsProxyAgent(proxyUrl, tlsOptions)
+    : tlsOptions
+      ? new HttpsAgent(tlsOptions)
+      : undefined;
 
   const read = async (url: string, signal: AbortSignal): Promise<Buffer> => {
     const response = await fetch(url, {
