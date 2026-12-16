@@ -6,7 +6,7 @@
  */
 
 import React, { useState } from 'react';
-import { EuiButton, EuiCallOut, EuiSpacer } from '@elastic/eui';
+import { EuiButtonEmpty, EuiCallOut, EuiSpacer, EuiTextColor, useEuiTheme } from '@elastic/eui';
 import type { Investigation } from '@kbn/agentic-investigations-common';
 import {
   getInvestigationFailure,
@@ -43,6 +43,7 @@ const FailureCalloutContent: React.FC<{
   failure: InvestigationFailure;
   investigation: Investigation;
 }> = ({ failure, investigation }) => {
+  const { euiTheme } = useEuiTheme();
   const [isClosing, setIsClosing] = useState(false);
   const canManage = useCanManageInvestigations();
   const isFailed = failure === 'failed';
@@ -52,20 +53,28 @@ const FailureCalloutContent: React.FC<{
       <EuiCallOut
         announceOnMount
         color={isFailed ? 'danger' : 'warning'}
-        iconType={isFailed ? 'error' : 'warning'}
-        title={isFailed ? FAILED_CALLOUT_TITLE : INCOMPLETE_CALLOUT_TITLE}
+        iconType={isFailed ? 'errorFill' : 'warningFill'}
+        // One line: the bold title, then the explanation in regular weight.
+        title={
+          <>
+            {isFailed ? FAILED_CALLOUT_TITLE : INCOMPLETE_CALLOUT_TITLE}
+            <EuiTextColor color="subdued" css={{ fontWeight: euiTheme.font.weight.regular }}>
+              {' • '}
+              {isFailed ? FAILED_CALLOUT_BODY : INCOMPLETE_CALLOUT_BODY}
+            </EuiTextColor>
+          </>
+        }
         data-test-subj={`investigationFailureCallout-${failure}`}
       >
-        <p>{isFailed ? FAILED_CALLOUT_BODY : INCOMPLETE_CALLOUT_BODY}</p>
         {canManage && (
-          <EuiButton
+          <EuiButtonEmpty
             size="s"
             color={isFailed ? 'danger' : 'warning'}
             onClick={() => setIsClosing(true)}
             data-test-subj="investigationFailureCalloutClose"
           >
             {FAILED_CALLOUT_CLOSE}
-          </EuiButton>
+          </EuiButtonEmpty>
         )}
       </EuiCallOut>
       <EuiSpacer size="m" />

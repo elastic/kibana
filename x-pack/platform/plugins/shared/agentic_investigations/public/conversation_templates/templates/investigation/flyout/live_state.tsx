@@ -43,13 +43,27 @@ export const InvestigationLiveState: React.FC<LiveStateSlotRenderProps> = ({ con
       )}
       {failure && (
         <EuiFlexItem grow={false}>
-          <EuiText
-            size="xs"
-            color={failure === 'failed' ? 'danger' : 'warning'}
+          <EuiFlexGroup
+            gutterSize="s"
+            alignItems="center"
+            responsive={false}
             data-test-subj={`investigationFailureState-${failure}`}
           >
-            {failure === 'failed' ? FAILED_LABEL : INCOMPLETE_LABEL}
-          </EuiText>
+            <EuiFlexItem grow={false}>
+              <EuiText size="relative" color="subdued" component="span" aria-hidden>
+                •
+              </EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiText
+                size="relative"
+                color={failure === 'failed' ? 'danger' : 'warning'}
+                component="span"
+              >
+                {failure === 'failed' ? FAILED_LABEL : INCOMPLETE_LABEL}
+              </EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </EuiFlexItem>
       )}
     </EuiFlexGroup>

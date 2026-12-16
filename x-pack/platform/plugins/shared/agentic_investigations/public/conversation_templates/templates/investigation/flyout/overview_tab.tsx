@@ -15,7 +15,7 @@ import {
   type OverviewSlotRenderProps,
 } from '@kbn/agentic-investigations-common';
 import type { ImpactEntityTarget } from '@kbn/agentic-investigations-impact';
-import type { Investigation } from '../../../../../common';
+import { getInvestigationFailure, type Investigation } from '../../../../../common';
 import { HypothesisTreeCard } from '../../../../hypotheses/tree/hypothesis_tree_card';
 import { ImpactContent } from '../../../../impact/attachments/impact_view';
 import { SubjectList } from '../../../../subjects/attachments/subject_view';
@@ -150,6 +150,12 @@ export const InvestigationOverview: React.FC<
   const hasSummary = Boolean(investigation.summary?.trim());
   const awaitingFindings =
     (data?.in_progress ?? false) && !impact && !conclusion && (data?.proposals.length ?? 0) === 0;
+
+  // A run that recorded nothing leaves nothing to show but the failure: the trigger and the
+  // proposals belong to an investigation that never ran.
+  if (data && getInvestigationFailure(data) === 'failed') {
+    return <FailureCallout summary={data} investigation={investigation} />;
+  }
 
   return (
     <>

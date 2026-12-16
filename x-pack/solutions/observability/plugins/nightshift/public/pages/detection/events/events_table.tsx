@@ -224,7 +224,12 @@ export const EventsTable = ({
             );
           }
           return (
-            <EuiText size="s" color={state === 'not_started' ? 'subdued' : 'default'}>
+            <EuiText
+              size="s"
+              color={
+                state === 'not_started' ? 'subdued' : state === 'failed' ? 'danger' : 'default'
+              }
+            >
               {label}
             </EuiText>
           );
@@ -238,7 +243,9 @@ export const EventsTable = ({
           // Both open the event; the flyout runs, restarts and reviews investigations.
           const investigationState = getInvestigationState(event);
           const hasInvestigation =
-            investigationState === 'in_progress' || investigationState === 'completed';
+            investigationState === 'in_progress' ||
+            investigationState === 'failed' ||
+            investigationState === 'completed';
           const label = hasInvestigation ? VIEW_INVESTIGATION_LABEL : INVESTIGATE_LABEL;
           return (
             <EuiToolTip content={label} disableScreenReaderOutput>

@@ -19,6 +19,9 @@ import { useInvestigation } from '../../../../investigations/hooks/use_investiga
 import { InvestigationOverview } from './overview_tab';
 
 jest.mock('../../../../investigations/hooks/use_investigation');
+jest.mock('../../../../investigations/hooks/use_can_manage_investigations', () => ({
+  useCanManageInvestigations: () => true,
+}));
 jest.mock('../../../../evidence/evidence_view', () => ({
   EvidenceView: () => <div data-test-subj="evidenceView" />,
 }));
@@ -180,6 +183,24 @@ describe('InvestigationOverview', () => {
     renderOverview();
 
     expect(screen.queryByTestId('investigationHypothesisTreeButton')).not.toBeInTheDocument();
+  });
+
+  it('shows only the failure when the run recorded nothing, and the output under it when it recorded some', () => {
+    const failedRun = { ...investigation, last_run_status: 'failed' as const };
+    mockUseInvestigation.mockReturnValue({
+      data: { ...failedRun, metadata: { status: 'open' }, impact: undefined, subjects: [] },
+    });
+    const { unmount } = renderOverview();
+
+    expect(screen.getByTestId('investigationFailureCallout-failed')).toBeInTheDocument();
+    expect(screen.queryByText('Proposed rows')).not.toBeInTheDocument();
+    unmount();
+
+    mockUseInvestigation.mockReturnValue({ data: failedRun });
+    renderOverview();
+
+    expect(screen.getByTestId('investigationFailureCallout-incomplete')).toBeInTheDocument();
+    expect(screen.getByText('Proposed rows')).toBeInTheDocument();
   });
 
   it('falls back to the conversation when the investigation cannot be read', () => {
