@@ -27,8 +27,8 @@ import {
 } from '../constants';
 import { measureStoredSeries } from '../series_statistics';
 import { compileStoredSeriesCommands, decodeStoredSeries } from '../stored_series';
+import { MINUTE_MS } from '../../../../../common/time';
 
-const MINUTE_MS = 60_000;
 /** Minutes of history seeded before now; more than the window, so the window starts full. */
 const SEEDED_MINUTES = 400;
 /** Minutes seeded after now, so a minute that closes while the test runs does not read as a dip. */

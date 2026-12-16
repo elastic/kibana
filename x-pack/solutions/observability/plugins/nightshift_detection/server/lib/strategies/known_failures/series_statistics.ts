@@ -9,8 +9,7 @@ import { MAD_SCALE } from '../../../utils/stats_utils';
 import { KNOWN_FAILURES_SETTINGS } from './constants';
 import type { KnownFailureChange, KnownFailureMeasurement } from './known_failure_row';
 import type { StoredSeries } from './stored_series';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../../common/time';
 
 /** What one tick measures of a stored series, before it is tied to a rule. */
 export type SeriesMeasurement = Omit<KnownFailureMeasurement, 'rule_id'>;

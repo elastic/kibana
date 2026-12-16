@@ -24,8 +24,8 @@ import {
   decodeStoredSeries,
   type StoredSeries,
 } from './stored_series';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 /** Series measured between two yields to the event loop, so a big space does not stall Kibana. */
 const SERIES_PER_YIELD = 200;
 

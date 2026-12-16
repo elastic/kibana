@@ -25,8 +25,7 @@ import { findRises, type RiseAtMinute } from './rises';
 import { resolveEntity } from './resolve_entity';
 import { toRiseReading, toUnusualMinuteReading } from './to_reading';
 import { findUnusualMinutes, type UnusualMinute } from './unusual_minutes';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../../common/time';
 
 /** What the judgement found for one knowledge indicator. */
 interface JudgedKnownFailure extends MeasuredKnownFailure {

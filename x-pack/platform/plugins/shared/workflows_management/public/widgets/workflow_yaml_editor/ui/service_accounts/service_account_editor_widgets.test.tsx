@@ -293,6 +293,60 @@ describe('ServiceAccountEditorWidgets', () => {
     }
   );
 
+  it('keeps a pending hover when the initial check finds no suggestions to open', async () => {
+    jest.useFakeTimers();
+    const { editor } = setup(true, 'settings:\n  run_as: opaque-id');
+    jest.mocked(editor.hasTextFocus).mockReturnValue(false);
+    await act(async () => {
+      jest.mocked(editor.onMouseMove).mock.calls[0][0](mouseEvent(new monaco.Position(2, 12)));
+      jest.advanceTimersByTime(250);
+    });
+    expect(screen.getByText('This deployment')).toBeInTheDocument();
+  });
+
+  it('cancels a pending hover as soon as the picker starts loading', async () => {
+    jest.useFakeTimers();
+    const { editor, directory } = setup(true, 'settings:\n  run_as: opaque-id');
+    directory.list.mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      jest.mocked(editor.onMouseMove).mock.calls[0][0](mouseEvent(new monaco.Position(2, 12)));
+      jest.advanceTimersByTime(250);
+    });
+    expect(directory.list).toHaveBeenCalled();
+    expect(screen.queryByText('This deployment')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { scrollTop: 0, scrollLeft: 0, showDetails: true },
+    { scrollTop: 20, scrollLeft: 0, showDetails: false },
+    { scrollTop: 0, scrollLeft: 20, showDetails: false },
+  ])(
+    'only cancels a pending hover if the viewport moves (%o)',
+    async ({ scrollTop, scrollLeft, showDetails }) => {
+      jest.useFakeTimers();
+      const { editor } = setup(true, 'settings:\n  run_as: opaque-id');
+      jest.mocked(editor.hasTextFocus).mockReturnValue(false);
+      await act(async () => {
+        jest.advanceTimersByTime(100);
+      });
+      await act(async () => {
+        jest.mocked(editor.onMouseMove).mock.calls[0][0](mouseEvent(new monaco.Position(2, 12)));
+        jest.mocked(editor.onDidScrollChange).mock.calls[0][0]({
+          scrollTop,
+          scrollLeft,
+          scrollWidth: 400,
+          scrollHeight: 120,
+          scrollTopChanged: scrollTop !== 0,
+          scrollLeftChanged: scrollLeft !== 0,
+          scrollWidthChanged: false,
+          scrollHeightChanged: true,
+        });
+        jest.advanceTimersByTime(250);
+      });
+      expect(screen.queryByText('This deployment') !== null).toBe(showDetails);
+    }
+  );
+
   it('shows name and role badges, and clicking inserts only the stable ID', async () => {
     const { editor } = setup();
     const option = await screen.findByRole('option');

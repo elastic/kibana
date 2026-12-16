@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MINUTE_MS } from '../../../../common/time';
 import { KNOWN_FAILURES_SETTINGS } from './constants';
 
 /** A knowledge indicator's normal level over the hour before the newest minutes of a run. */
@@ -40,8 +41,6 @@ export interface KnownFailureMeasurement {
   /** Median of the window's oldest `earlier_minutes`. */
   earlier_median: number;
 }
-
-const MINUTE_MS = 60_000;
 
 /** Where the parts of a run's window start, in epoch milliseconds. */
 export interface RunWindow {

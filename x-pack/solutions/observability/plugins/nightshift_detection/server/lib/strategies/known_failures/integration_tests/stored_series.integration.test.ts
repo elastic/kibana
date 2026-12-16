@@ -17,8 +17,8 @@ import { ManagedRuleReader } from '../../../rules/managed_rule_reader';
 import { KNOWN_FAILURES_SETTINGS, RULE_RUN_SOURCE } from '../constants';
 import { measureStoredSeries } from '../series_statistics';
 import { compileStoredSeriesCommands, decodeStoredSeries } from '../stored_series';
+import { MINUTE_MS } from '../../../../../common/time';
 
-const MINUTE_MS = 60_000;
 const SERIES = 'series-under-test';
 /** The tick's window ends here, so the stored series covers the six hours before it. */
 const END = Date.UTC(2026, 11, 14, 12, 0);

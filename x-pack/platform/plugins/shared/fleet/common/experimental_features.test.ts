@@ -112,17 +112,13 @@ describe('allowedExperimentalValues', () => {
   const legacyExperimentalFeatures = [
     'showExperimentalShipperOptions',
     'useSpaceAwareness',
-    'enableAutomaticAgentUpgrades',
-    'enableSyncIntegrationsOnRemote',
     'enableSSLSecrets',
-    'enabledUpgradeAgentlessDeploymentsTask',
     'enablePackageRollback',
     'enableAutoInstallContentPackages',
     'enableOtelIntegrations',
     'enableAgentStatusAlerting',
     'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
-    'enableFleetPolicyRevisionsCleanupTask',
     'enableFleetOrphanedPolicySweep',
     'enableAgentRollback',
     'disableAgentlessLegacyAPI',
@@ -136,8 +132,6 @@ describe('allowedExperimentalValues', () => {
     'enableResolveDependencies',
     'enableOtelUI',
     'enableIncludeTagsInEvents',
-    'enableIntegrationCollectionTiles',
-    'enableIntegrationTileClickToAdd',
   ];
 
   it('should not have new experimental features, use a Kibana feature flag instead (see dev_docs/feature_flags.md)', () => {

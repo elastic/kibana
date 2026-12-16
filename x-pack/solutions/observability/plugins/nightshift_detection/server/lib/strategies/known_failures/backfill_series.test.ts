@@ -6,8 +6,8 @@
  */
 
 import { findMissingRange } from './backfill_series';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 const START = Date.UTC(2026, 11, 14, 4, 0);
 const END = START + 360 * MINUTE_MS;
 

@@ -17,6 +17,7 @@ project:
   owner: '@elastic/kibana-discover'
   sourceRoot: src/platform/packages/shared/as-code/data-views-transforms
 dependsOn:
+  - '@kbn/core-saved-objects-server'
   - '@kbn/data-views-types'
   - '@kbn/as-code-data-views-schema'
   - '@kbn/utility-types'

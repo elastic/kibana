@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../../common/time';
 
 /**
  * The `CHANGE_POINT` types that move the level for longer than a minute. A `spike` or `dip` lasts

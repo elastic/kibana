@@ -8,8 +8,8 @@
 import { KNOWN_FAILURES_SETTINGS } from './constants';
 import { measureStoredSeries } from './series_statistics';
 import type { StoredSeries } from './stored_series';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 const EVERY = KNOWN_FAILURES_SETTINGS.rule_every_minutes;
 /** Minute 0 of the replay, two hours after the series' first count. */
 const ZERO = Date.UTC(2026, 11, 16, 12, 0);

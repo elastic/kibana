@@ -12,8 +12,8 @@ import type { GeneratorContext } from '../types';
 import { compileCountEvidenceQuery } from './compile_known_failure_query';
 import { KNOWN_FAILURES_COUNTS_SOURCE, MAX_LOGGED_ERROR_LENGTH } from './constants';
 import { MINUTE_COUNTS_FIELD, SERIES_FIELD, type StoredSeries } from './stored_series';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 /** Time a tick spends filling series. The rest wait for the next tick, as warming up. */
 const BACKFILL_BUDGET_MS = 30_000;
 /** Count queries at once, so a wave of new series does not crowd the cluster. */

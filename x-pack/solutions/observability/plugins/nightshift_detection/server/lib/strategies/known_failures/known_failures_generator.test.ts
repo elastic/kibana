@@ -13,8 +13,8 @@ import type { DetectionSignalReading, GeneratorContext } from '../types';
 import { getKnownFailureSeriesKey } from './compile_known_failure_query';
 import { getKnownFailureRuleId } from './known_failure_rule';
 import { KnownFailuresGenerator } from './known_failures_generator';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 const WINDOW = { from: Date.UTC(2026, 10, 20, 10, 0), to: Date.UTC(2026, 10, 20, 10, 5) };
 /** Where the stored series read starts: six hours before the window ends. */
 const START = WINDOW.to - 360 * MINUTE_MS;
