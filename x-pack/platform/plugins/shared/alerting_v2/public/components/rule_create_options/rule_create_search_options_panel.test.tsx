@@ -50,6 +50,14 @@ describe('RuleCreateSearchOptionsPanel', () => {
     expect(screen.queryByTestId('createWithAgentCard')).not.toBeInTheDocument();
   });
 
+  it('renders nothing without write privilege', () => {
+    renderPanel({ canWrite: false });
+
+    expect(screen.queryByTestId('ruleCreateSearchOptionsPanel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ruleCreateShortcutThreshold')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ruleCreateShortcutEsql')).not.toBeInTheDocument();
+  });
+
   it('runs the matching handler for each shortcut', () => {
     renderPanel();
 

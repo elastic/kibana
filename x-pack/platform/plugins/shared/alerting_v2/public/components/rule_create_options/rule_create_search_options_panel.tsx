@@ -18,6 +18,8 @@ export interface RuleCreateSearchOptionsPanelProps {
   onCreateThresholdRule?: () => void;
   /** Omit to hide the sequence shortcut. */
   onBuildSequence?: () => void;
+  /** Without Universal (v2) rule write privilege no shortcut is shown. */
+  canWrite?: boolean;
 }
 
 const getOption = (id: UniversalRuleCreateOptionId) =>
@@ -31,7 +33,12 @@ export const RuleCreateSearchOptionsPanel = ({
   onCreateEsqlRule,
   onCreateThresholdRule,
   onBuildSequence,
+  canWrite = true,
 }: RuleCreateSearchOptionsPanelProps) => {
+  if (!canWrite) {
+    return null;
+  }
+
   const threshold = getOption('threshold');
   const sequence = getOption('sequence');
   const esql = getOption('esql');

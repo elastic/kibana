@@ -13,17 +13,20 @@ import { RuleCreateSearchOptionsPanel } from './rule_create_search_options_panel
 interface RuleCreateSearchOptionsPanelStoryProps {
   hasThresholdShortcut: boolean;
   hasSequenceShortcut: boolean;
+  canWrite: boolean;
 }
 
 const RuleCreateSearchOptionsPanelStory = ({
   hasThresholdShortcut,
   hasSequenceShortcut,
+  canWrite,
 }: RuleCreateSearchOptionsPanelStoryProps) => (
   <div style={{ maxWidth: 600 }}>
     <RuleCreateSearchOptionsPanel
       onCreateEsqlRule={action('create ES|QL rule')}
       onCreateThresholdRule={hasThresholdShortcut ? action('create threshold rule') : undefined}
       onBuildSequence={hasSequenceShortcut ? action('build sequence') : undefined}
+      canWrite={canWrite}
     />
   </div>
 );
@@ -43,6 +46,7 @@ const meta: Meta<typeof RuleCreateSearchOptionsPanelStory> = {
   args: {
     hasThresholdShortcut: true,
     hasSequenceShortcut: true,
+    canWrite: true,
   },
 };
 
@@ -62,4 +66,8 @@ export const WithoutThreshold: Story = {
 
 export const OnlyEsql: Story = {
   args: { hasThresholdShortcut: false, hasSequenceShortcut: false },
+};
+
+export const WithoutWritePrivilege: Story = {
+  args: { canWrite: false },
 };
