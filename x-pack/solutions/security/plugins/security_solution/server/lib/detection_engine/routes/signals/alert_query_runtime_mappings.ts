@@ -116,14 +116,8 @@ export const buildRuntimeMappingsFromFieldTypes = (
 };
 
 /**
- * Merge caller-synthesised (`runtime_fields`) and caller-verbatim
- * (`runtime_mappings`) runtime field inputs into a single
- * `runtime_mappings` object for attachment to the `_update_by_query`.
- *
- * Passthrough entries (from `runtime_mappings`) take precedence on key
- * collision — they carry the full mapping semantics (script, format, …)
- * and the synthesised `_source` reader is the fallback. Nothing sends both
- * today, but the precedence rule ensures correctness if they ever overlap.
+ * Build a `runtime_mappings` object from the caller-verbatim
+ * `runtime_mappings` input for attachment to the `_update_by_query`.
  *
  * `on_script_error: 'continue'` is stamped on every passthrough entry for
  * the same reason it is set on synthesised fields: one alert whose value
@@ -138,16 +132,17 @@ export const buildRuntimeMappingsFromFieldTypes = (
  * client) should drop entries whose script contains unsupported properties
  * rather than relying on server-side rejection.
  *
- * Returns `undefined` when both inputs are empty/missing so callers can
- * pass the result straight to ES without an empty `runtime_mappings: {}`.
+ * Returns `undefined` for an empty/missing input so callers can pass the
+ * result straight to ES without an empty `runtime_mappings: {}`.
  */
-export const mergeAlertQueryRuntimeMappings = (
-  synthesized: estypes.MappingRuntimeFields | undefined,
+export const buildRuntimeMappingsFromPassthrough = (
   passthrough: AlertQueryRuntimeMappings | undefined
 ): estypes.MappingRuntimeFields | undefined => {
-  const passthroughEntries = passthrough ? Object.entries(passthrough) : [];
-  const passthroughMapped: estypes.MappingRuntimeFields = Object.fromEntries(
-    passthroughEntries.map(([name, mapping]) => {
+  if (!passthrough || Object.keys(passthrough).length === 0) {
+    return undefined;
+  }
+  return Object.fromEntries(
+    Object.entries(passthrough).map(([name, mapping]) => {
       const field: estypes.MappingRuntimeField & { on_script_error?: 'fail' | 'continue' } = {
         type: mapping.type as estypes.MappingRuntimeFieldType,
         // on_script_error is only meaningful (and safe to send) when a script is present.
@@ -164,8 +159,29 @@ export const mergeAlertQueryRuntimeMappings = (
       return [name, field];
     })
   );
+};
 
+/**
+ * Merge caller-synthesised (`runtime_fields`) and caller-verbatim
+ * (`runtime_mappings`) runtime field inputs into a single
+ * `runtime_mappings` object for attachment to the `_update_by_query`.
+ *
+ * Passthrough entries (from `runtime_mappings`) take precedence on key
+ * collision — they carry the full mapping semantics (script, format, …)
+ * and the synthesised `_source` reader is the fallback. Nothing sends both
+ * today, but the precedence rule ensures correctness if they ever overlap.
+ *
+ * Returns `undefined` when both inputs are empty/missing so callers can
+ * pass the result straight to ES without an empty `runtime_mappings: {}`.
+ */
+export const mergeAlertQueryRuntimeMappings = (
+  synthesized: estypes.MappingRuntimeFields | undefined,
+  passthrough: AlertQueryRuntimeMappings | undefined
+): estypes.MappingRuntimeFields | undefined => {
   // Merge: passthrough wins on collision.
-  const merged: estypes.MappingRuntimeFields = { ...synthesized, ...passthroughMapped };
+  const merged: estypes.MappingRuntimeFields = {
+    ...synthesized,
+    ...buildRuntimeMappingsFromPassthrough(passthrough),
+  };
   return Object.keys(merged).length > 0 ? merged : undefined;
 };

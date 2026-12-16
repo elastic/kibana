@@ -31,7 +31,7 @@ import {
 import { hasExactlyOneAlertSelector } from '../common/validators/validate_alert_selector';
 import { ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
 import {
-  mergeAlertQueryRuntimeMappings,
+  buildRuntimeMappingsFromPassthrough,
   validateRuntimeFieldsCount,
 } from './alert_query_runtime_mappings';
 import {
@@ -126,7 +126,7 @@ export const setAlertAssigneesRoute = (
                 conflicts: body.conflicts,
                 // The converter sets `on_script_error` to `continue`. It sends only `type`,
                 // `script.source` and `format` to Elasticsearch.
-                runtimeMappings: mergeAlertQueryRuntimeMappings(undefined, body.runtime_mappings),
+                runtimeMappings: buildRuntimeMappingsFromPassthrough(body.runtime_mappings),
               };
 
         const securitySolution = await context.securitySolution;
