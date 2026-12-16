@@ -97,8 +97,15 @@ const securitySolutionScoutApiServiceFactory = (apiClient: ApiClientFixture) => 
     });
   },
   /**
-   * Create an Elastic Endpoint exception list item, and associate it with the Elastic Endpoint exception list.
-   */
+      * Create an Elastic Endpoint exception list item, and associate it with the Elastic Endpoint exception list.
+
+Add tags to the item to set which Elastic Defend integration policies the exception applies to:
+* `policy:all`: The exception applies to all Elastic Defend integration policies.
+* `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
+
+Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must [opt in](https://www.elastic.co/docs/solutions/security/manage-elastic-defend/elastic-endpoint-exceptions#endpoint-exceptions-opt-in) first. Until then, every Endpoint exception applies to all policies.
+
+      */
   async createEndpointListItem<TResponseType extends ScoutResponseType = 'json'>(
     props: CreateEndpointListItemProps,
     options: ScoutApiRequestOptions<TResponseType> = {}
@@ -194,8 +201,15 @@ const securitySolutionScoutApiServiceFactory = (apiClient: ApiClientFixture) => 
     );
   },
   /**
-   * Update an Elastic Endpoint exception list item, specified by the `id` or `item_id` field.
-   */
+      * Update an Elastic Endpoint exception list item, specified by the `id` or `item_id` field.
+
+Add tags to the item to set which Elastic Defend integration policies the exception applies to:
+* `policy:all`: The exception applies to all Elastic Defend integration policies.
+* `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
+
+Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must [opt in](https://www.elastic.co/docs/solutions/security/manage-elastic-defend/elastic-endpoint-exceptions#endpoint-exceptions-opt-in) first. Until then, every Endpoint exception applies to all policies.
+
+      */
   async updateEndpointListItem<TResponseType extends ScoutResponseType = 'json'>(
     props: UpdateEndpointListItemProps,
     options: ScoutApiRequestOptions<TResponseType> = {}

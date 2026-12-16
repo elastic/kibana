@@ -43,8 +43,15 @@ const securitySolutionApiServiceFactory = (supertest: SuperTest.Agent) => ({
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');
   },
   /**
-   * Create an Elastic Endpoint exception list item, and associate it with the Elastic Endpoint exception list.
-   */
+      * Create an Elastic Endpoint exception list item, and associate it with the Elastic Endpoint exception list.
+
+Add tags to the item to set which Elastic Defend integration policies the exception applies to:
+* `policy:all`: The exception applies to all Elastic Defend integration policies.
+* `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
+
+Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must [opt in](https://www.elastic.co/docs/solutions/security/manage-elastic-defend/elastic-endpoint-exceptions#endpoint-exceptions-opt-in) first. Until then, every Endpoint exception applies to all policies.
+
+      */
   createEndpointListItem(props: CreateEndpointListItemProps, kibanaSpace: string = 'default') {
     return supertest
       .post(getRouteUrlForSpace('/api/endpoint_list/items', kibanaSpace))
@@ -87,8 +94,15 @@ const securitySolutionApiServiceFactory = (supertest: SuperTest.Agent) => ({
       .query(props.query);
   },
   /**
-   * Update an Elastic Endpoint exception list item, specified by the `id` or `item_id` field.
-   */
+      * Update an Elastic Endpoint exception list item, specified by the `id` or `item_id` field.
+
+Add tags to the item to set which Elastic Defend integration policies the exception applies to:
+* `policy:all`: The exception applies to all Elastic Defend integration policies.
+* `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
+
+Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must [opt in](https://www.elastic.co/docs/solutions/security/manage-elastic-defend/elastic-endpoint-exceptions#endpoint-exceptions-opt-in) first. Until then, every Endpoint exception applies to all policies.
+
+      */
   updateEndpointListItem(props: UpdateEndpointListItemProps, kibanaSpace: string = 'default') {
     return supertest
       .put(getRouteUrlForSpace('/api/endpoint_list/items', kibanaSpace))

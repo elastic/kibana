@@ -136,7 +136,7 @@
       "patch": {
         "summary": "Update cases",
         "operationId": "updateCaseDefaultSpace",
-        "description": "You must have `all` privileges for the **Cases** feature in the  **Management**, **Observability**, or **Security** section of the Kibana  feature privileges, depending on the owner of the case you're updating.\n",
+        "description": "You must have `all` privileges for the **Cases** feature in the  **Management**, **Observability**, or **Security** section of the Kibana  feature privileges, depending on the owner of the case you're updating.\n\nThe `tags` array replaces all of a case's existing tags. To add a tag, send the current tags with the new one. To remove all tags, send an empty array. To keep the current tags, omit `tags`.\n",
         "tags": [
           "cases"
         ],
@@ -5899,13 +5899,7 @@
                   "$ref": "#/components/schemas/case_status"
                 },
                 "tags": {
-                  "description": "The words and phrases that help categorize the case. The array replaces all of the case's existing tags. To add a tag, send the current tags with the new one. To remove all tags, send an empty array. To keep the current tags, omit this property.\n",
-                  "type": "array",
-                  "maxItems": 200,
-                  "items": {
-                    "type": "string",
-                    "maxLength": 256
-                  }
+                  "$ref": "#/components/schemas/case_tags"
                 },
                 "title": {
                   "$ref": "#/components/schemas/case_title"

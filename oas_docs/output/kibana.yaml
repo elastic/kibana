@@ -21269,6 +21269,8 @@ paths:
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
         You must have `all` privileges for the **Cases** feature in the  **Management**, **Observability**, or **Security** section of the Kibana  feature privileges, depending on the owner of the case you're updating.
+
+        The `tags` array replaces all of a case's existing tags. To add a tag, send the current tags with the new one. To remove all tags, send an empty array. To keep the current tags, omit `tags`.
       operationId: updateCaseDefaultSpace
       parameters:
         - $ref: '#/components/parameters/Cases_kbn_xsrf'
@@ -36404,6 +36406,12 @@ paths:
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
         Create an Elastic Endpoint exception list item, and associate it with the Elastic Endpoint exception list.
+
+        Add tags to the item to set which Elastic Defend integration policies the exception applies to:
+        * `policy:all`: The exception applies to all Elastic Defend integration policies.
+        * `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
+
+        Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must [opt in](https://www.elastic.co/docs/solutions/security/manage-elastic-defend/elastic-endpoint-exceptions#endpoint-exceptions-opt-in) first. Until then, every Endpoint exception applies to all policies.
       operationId: CreateEndpointListItem
       requestBody:
         content:
@@ -36459,7 +36467,7 @@ paths:
                   $ref: '#/components/schemas/Security_Endpoint_Exceptions_API_ExceptionListItemOsTypeArray'
                   default: []
                 tags:
-                  $ref: '#/components/schemas/Security_Endpoint_Exceptions_API_EndpointListItemTags'
+                  $ref: '#/components/schemas/Security_Endpoint_Exceptions_API_ExceptionListItemTags'
                   default: []
                 type:
                   $ref: '#/components/schemas/Security_Endpoint_Exceptions_API_ExceptionListItemType'
@@ -36581,6 +36589,12 @@ paths:
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
         Update an Elastic Endpoint exception list item, specified by the `id` or `item_id` field.
+
+        Add tags to the item to set which Elastic Defend integration policies the exception applies to:
+        * `policy:all`: The exception applies to all Elastic Defend integration policies.
+        * `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
+
+        Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must [opt in](https://www.elastic.co/docs/solutions/security/manage-elastic-defend/elastic-endpoint-exceptions#endpoint-exceptions-opt-in) first. Until then, every Endpoint exception applies to all policies.
       operationId: UpdateEndpointListItem
       requestBody:
         content:
@@ -36628,7 +36642,7 @@ paths:
                   $ref: '#/components/schemas/Security_Endpoint_Exceptions_API_ExceptionListItemOsTypeArray'
                   default: []
                 tags:
-                  $ref: '#/components/schemas/Security_Endpoint_Exceptions_API_EndpointListItemTags'
+                  $ref: '#/components/schemas/Security_Endpoint_Exceptions_API_ExceptionListItemTags'
                 type:
                   $ref: '#/components/schemas/Security_Endpoint_Exceptions_API_ExceptionListItemType'
               required:
@@ -164240,13 +164254,7 @@ components:
               status:
                 $ref: '#/components/schemas/Cases_case_status'
               tags:
-                description: |
-                  The words and phrases that help categorize the case. The array replaces all of the case's existing tags. To add a tag, send the current tags with the new one. To remove all tags, send an empty array. To keep the current tags, omit this property.
-                items:
-                  maxLength: 256
-                  type: string
-                maxItems: 200
-                type: array
+                $ref: '#/components/schemas/Cases_case_tags'
               template:
                 description: |
                   The case template to apply, clear, or leave unchanged. Requires the `xpack.cases.templates.enabled` setting. Omit to keep the current template; set to `null` to clear it; set to `{ id, version }` to switch. Switching is an explicit versioned action: both `id` and `version` are required. If `extended_fields` is also provided in the same request, those values are validated against the new template's fields. Use the get case fields API to see what fields the new template exposes.
@@ -216383,18 +216391,6 @@ components:
           type: object
     Security_Endpoint_Exceptions_API_EndpointListItem:
       $ref: '#/components/schemas/Security_Endpoint_Exceptions_API_ExceptionListItem'
-    Security_Endpoint_Exceptions_API_EndpointListItemTags:
-      description: |
-        Words and phrases that help categorize the exception item. Two kinds of tags also set which Elastic Defend integration policies the exception applies to:
-        * `policy:all`: The exception applies to all Elastic Defend integration policies.
-        * `policy:<policy_id>`: The exception applies only to the Elastic Defend integration policy with this ID. Add one tag for each policy.
-
-        Policy tags take effect only when per-policy Endpoint exceptions are turned on. New deployments have them on. Deployments upgraded from an earlier version must [opt in](https://www.elastic.co/docs/solutions/security/manage-elastic-defend/elastic-endpoint-exceptions#endpoint-exceptions-opt-in) first. Until then, every Endpoint exception applies to all policies.
-      items:
-        format: nonempty
-        minLength: 1
-        type: string
-      type: array
     Security_Endpoint_Exceptions_API_ExceptionList:
       type: object
       properties:
