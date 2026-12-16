@@ -9,7 +9,7 @@ import type { BaseMessage } from '@langchain/core/messages';
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import type {
   AskUserQuestionStep,
-  AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   ConversationRoundStep,
   InjectedContextStep,
   ReasoningStep,
@@ -51,19 +51,22 @@ import { materializeAskUserQuestionToolCall } from './ask_user_question_tool_cal
 import { toModelToolCall } from './dynamic_tool_call';
 import { toolCallKey } from './filestore_substitution';
 import type { ToolCallResultTransformer } from './tool_summarization';
-import type { AttachmentNoticeRenderer } from './attachment_event_presentation';
+import type { NoticeRenderer } from './notice_renderer';
 import {
-  placeRoundAttachmentEvents,
+  placeRoundNoticeEvents,
   type ResumeAnchors,
-  type RoundAttachmentPlacement,
-} from './attachment_placement';
+  type RoundNoticePlacement,
+} from './notice_placement';
 
 export type CurrentRunPhase = 'research' | 'answer';
 
-/** The attachment notices of a step list: where each event goes, and how to render it. */
-export interface StepAttachments {
-  placement: RoundAttachmentPlacement;
-  notices: AttachmentNoticeRenderer;
+/**
+ * The notices of a step list (attachment events and skill loads): where each event goes, and how
+ * to render it.
+ */
+export interface StepNotices {
+  placement: RoundNoticePlacement;
+  renderer: NoticeRenderer;
 }
 
 /** Tool calls whose results render as file references, and how to produce them. */
@@ -85,22 +88,25 @@ export interface CurrentRunRenderOptions {
    */
   range?: { start: number; end?: number };
   substitution?: CurrentRunSubstitution;
-  /** Renders the run's attachment events at their anchors; none rendered when absent. */
-  attachments?: { notices: AttachmentNoticeRenderer; resumeAnchors: ResumeAnchors };
+  /**
+   * Renders the run's notice events (attachment events and skill loads) at their anchors; none
+   * rendered when absent.
+   */
+  notices?: { renderer: NoticeRenderer; resumeAnchors: ResumeAnchors };
 }
 
 /** Internal: what the shared step helpers branch on. Not exported — see the two entry points below. */
 interface HistoryRenderContext {
   type: 'history';
   resultTransformer?: ToolCallResultTransformer;
-  stepAttachments?: StepAttachments;
+  stepNotices?: StepNotices;
 }
 
-interface CurrentRenderContext extends Omit<CurrentRunRenderOptions, 'range' | 'attachments'> {
+interface CurrentRenderContext extends Omit<CurrentRunRenderOptions, 'range' | 'notices'> {
   type: 'current';
   run: CurrentRun;
   range: { start: number; end: number };
-  stepAttachments?: StepAttachments;
+  stepNotices?: StepNotices;
 }
 
 type RenderContext = HistoryRenderContext | CurrentRenderContext;
@@ -304,11 +310,11 @@ const renderImageMessages = async (
   return messages;
 };
 
-const attachmentNotice = (
-  events: AttachmentTimelineEvent[],
-  stepAttachments: StepAttachments | undefined
+const noticeMessages = (
+  events: NoticeTimelineEvent[],
+  stepNotices: StepNotices | undefined
 ): BaseMessage[] => {
-  const notice = stepAttachments?.notices.render(events) ?? '';
+  const notice = stepNotices?.renderer.render(events) ?? '';
   return notice ? [createUserMessage(notice)] : [];
 };
 
@@ -369,12 +375,12 @@ const renderToolCallGroup = async (
   }
 
   const groupEvents = calls.flatMap(
-    (call) => context.stepAttachments?.placement.afterToolCall.get(call.tool_call_id) ?? []
+    (call) => context.stepNotices?.placement.afterToolCall.get(call.tool_call_id) ?? []
   );
   return [
     aiMessage,
     ...toolMessages,
-    ...attachmentNotice(groupEvents, context.stepAttachments),
+    ...noticeMessages(groupEvents, context.stepNotices),
     ...trailing,
   ];
 };
@@ -394,9 +400,9 @@ const renderAnsweredQuestion = (
       tool_calls: [{ id: toolCallId, name: toolName, args, type: 'tool_call' }],
     }),
     createToolResultMessage({ content, toolCallId }),
-    ...attachmentNotice(
-      context.stepAttachments?.placement.afterQuestion.get(step.prompt_id) ?? [],
-      context.stepAttachments
+    ...noticeMessages(
+      context.stepNotices?.placement.afterQuestion.get(step.prompt_id) ?? [],
+      context.stepNotices
     ),
   ];
 };
@@ -498,19 +504,19 @@ const renderSteps = async (
 export const renderHistorySteps = async ({
   steps,
   resultTransformer,
-  attachments,
+  notices,
 }: {
   steps: ConversationRoundStep[];
   resultTransformer?: ToolCallResultTransformer;
-  attachments?: StepAttachments;
+  notices?: StepNotices;
 }): Promise<BaseMessage[]> =>
-  renderSteps(steps, { type: 'history', resultTransformer, stepAttachments: attachments });
+  renderSteps(steps, { type: 'history', resultTransformer, stepNotices: notices });
 
 /** Renders the current run (or the `range` of its steps) to LangChain messages. */
 export const renderCurrentRun = async ({
   run,
   range,
-  attachments,
+  notices,
   ...options
 }: { run: CurrentRun } & CurrentRunRenderOptions): Promise<BaseMessage[]> =>
   renderSteps(run.steps, {
@@ -518,14 +524,14 @@ export const renderCurrentRun = async ({
     run,
     range: { start: range?.start ?? 0, end: range?.end ?? run.steps.length - 1 },
     ...options,
-    ...(attachments
+    ...(notices
       ? {
-          stepAttachments: {
-            notices: attachments.notices,
-            placement: placeRoundAttachmentEvents({
+          stepNotices: {
+            renderer: notices.renderer,
+            placement: placeRoundNoticeEvents({
               steps: run.steps,
-              events: run.attachmentEvents ?? [],
-              resumeAnchors: attachments.resumeAnchors,
+              events: run.noticeEvents ?? [],
+              resumeAnchors: notices.resumeAnchors,
             }),
           },
         }

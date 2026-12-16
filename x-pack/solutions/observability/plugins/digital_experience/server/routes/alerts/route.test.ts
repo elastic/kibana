@@ -23,7 +23,6 @@ import {
   ALERT_RULES_CREATE_ENDPOINT,
   ALERT_RULES_HISTORY_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
-  ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
   ALERT_RULE_DELETE_ENDPOINT,
   ALERT_RULE_SET_ENABLED_ENDPOINT,
@@ -31,12 +30,8 @@ import {
 } from './route';
 
 describe('alertsRouteRepository', () => {
-  it('requires DEX read for status, preview and history, and additional Universal Alerting privileges for rules and active alerts', () => {
-    for (const endpoint of [
-      ALERT_RULES_STATUS_ENDPOINT,
-      ALERT_RULES_PREVIEW_ENDPOINT,
-      ALERT_RULES_HISTORY_ENDPOINT,
-    ] as const) {
+  it('requires DEX read for status and history, and additional Universal Alerting privileges for rules and active alerts', () => {
+    for (const endpoint of [ALERT_RULES_STATUS_ENDPOINT, ALERT_RULES_HISTORY_ENDPOINT] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
         authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
       });
@@ -175,8 +170,8 @@ describe('alertsRouteRepository', () => {
     ).toBe(true);
   });
 
-  it('validates preview payloads for all 6 templates and rejects out-of-bounds inputs', () => {
-    const schema = alertsRouteRepository[ALERT_RULES_PREVIEW_ENDPOINT].params;
+  it('validates create payloads for all 6 templates and rejects out-of-bounds inputs', () => {
+    const schema = alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].params;
 
     for (const body of [
       { templateId: 'web_vital', serviceName: 'otel-shop', vital: 'lcp', groupBy: ['page'] },
@@ -223,7 +218,7 @@ describe('alertsRouteRepository', () => {
         },
       }).success
     ).toBe(false);
-    // Lookback past the preview's longest window
+    // Lookback past the longest window
     expect(
       schema.safeParse({
         body: { templateId: 'web_vital', serviceName: 'otel-shop', lookback: '365d' },
@@ -236,19 +231,16 @@ describe('alertsRouteRepository', () => {
     ).toBe(true);
   });
 
-  it('counts a release in code points for preview and creation, as the mobile filters do', () => {
+  it('counts a release in code points on creation, as the mobile filters do', () => {
     const boundaryRelease = `${'v'.repeat(MAX_RELEASE_LENGTH - 1)}😀`;
     const longRelease = `${'v'.repeat(MAX_RELEASE_LENGTH)}😀`;
+    const parse = (release: string) =>
+      alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].params.safeParse({
+        body: { templateId: 'mobile_crash_free_sessions', serviceName: 'shop-mobile', release },
+      }).success;
 
-    for (const endpoint of [ALERT_RULES_PREVIEW_ENDPOINT, ALERT_RULES_CREATE_ENDPOINT] as const) {
-      const parse = (release: string) =>
-        alertsRouteRepository[endpoint].params.safeParse({
-          body: { templateId: 'mobile_crash_free_sessions', serviceName: 'shop-mobile', release },
-        }).success;
-
-      expect(parse(boundaryRelease)).toBe(true);
-      expect(parse(longRelease)).toBe(false);
-    }
+    expect(parse(boundaryRelease)).toBe(true);
+    expect(parse(longRelease)).toBe(false);
   });
 
   it('returns status from getAlertsServices when feature flag is enabled', async () => {

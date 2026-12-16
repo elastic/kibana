@@ -10,12 +10,14 @@ import { css } from '@emotion/react';
 import {
   EuiBadge,
   EuiCode,
+  EuiCodeBlock,
   EuiCopy,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
   EuiLink,
   EuiSkeletonText,
+  EuiText,
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
@@ -23,16 +25,16 @@ import {
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { getRouterLinkProps } from '@kbn/router-utils';
 import type { CustomCellRenderer } from '@kbn/unified-data-table';
-import { ROWS_HEIGHT_OPTIONS } from '@kbn/unified-data-table';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { FindRulesResponse } from '@kbn/alerting-v2-schemas';
 import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
 import type { AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 import { DURATION_LOWER_BOUND_FIELD } from '@kbn/alerting-v2-common-queries';
-import { parseEpisodeDataJson } from '@kbn/alerting-v2-utils';
+import { getValueByFieldPath, parseEpisodeDataJson } from '@kbn/alerting-v2-utils';
 import type { SnoozeCondition, SnoozeConditionOperator } from '@kbn/response-ops-alerts-apis/types';
 import type { EpisodeActionState, EpisodeStatusGroupAction } from '../types/action';
 import { isNativeV2Rule, isSourceEpisode, type AlertEpisode } from '../queries/episodes_query';
+import { formatGroupingValue, getNonEmptyGroupingFields } from '../utils/episode_grouping_data';
 import { AlertingEpisodeGroupingTags } from './grouping/alerting_episode_grouping_tags';
 import { AlertEpisodeStatusBadges } from './status/status_badges';
 import { TagBadges } from './actions/tags';
@@ -50,21 +52,19 @@ const SHORT_RULE_ID_LENGTH = 7;
 
 const getEpisodeGroupingFromRow = (
   row: CellRendererProps['row'],
-  ruleGroupingFields: readonly string[] = []
+  ruleGroupingFields: readonly string[] = [],
+  dataView?: DataView
 ): { groupingFields: readonly string[]; groupingData: Record<string, unknown> } => {
   const episode = row.flattened as unknown as AlertEpisode;
-
-  if (isSourceEpisode(episode)) {
-    const sourceGrouping = episode.source_grouping ?? {};
-    return {
-      groupingFields: Object.keys(sourceGrouping),
-      groupingData: sourceGrouping,
-    };
-  }
+  const isSource = isSourceEpisode(episode);
+  const groupingData = isSource
+    ? (episode.source_grouping ?? {})
+    : parseEpisodeDataJson(episode.episode_data);
+  const rawFields = isSource ? Object.keys(groupingData) : ruleGroupingFields;
 
   return {
-    groupingFields: ruleGroupingFields,
-    groupingData: parseEpisodeDataJson(episode.episode_data),
+    groupingFields: getNonEmptyGroupingFields(rawFields, groupingData, dataView),
+    groupingData,
   };
 };
 
@@ -154,26 +154,40 @@ export const EpisodeStatusCell = ({ row, columnId }: CellRendererProps) => {
   );
 };
 
-/**
- * Renders the episode duration, marked as a lower bound when the query did not
- * see the episode start because it predates the selected time range.
- */
-export const EpisodeDurationCell = ({ row, columnId, dataView }: CellRendererProps) => {
-  const duration = row.flattened[columnId] as number | null | undefined;
-  if (duration == null) {
-    return <>{EMPTY_VALUE}</>;
+export const formatAlertDuration = (
+  row: CellRendererProps['row'],
+  columnId: string,
+  dataView: DataView
+): string | undefined => {
+  const duration = row.flattened[columnId];
+  if (typeof duration !== 'number') {
+    return undefined;
   }
   const field = dataView.getFieldByName(columnId);
   const formatted = field
     ? dataView.getFormatterForField(field).convertToText(duration)
     : `${duration}`;
+  return row.flattened[DURATION_LOWER_BOUND_FIELD]
+    ? i18n.getDurationLowerBoundLabel(formatted)
+    : formatted;
+};
+
+/**
+ * Renders the episode duration, marked as a lower bound when the query did not
+ * see the episode start because it predates the selected time range.
+ */
+export const EpisodeDurationCell = ({ row, columnId, dataView }: CellRendererProps) => {
+  const formatted = formatAlertDuration(row, columnId, dataView);
+  if (formatted == null) {
+    return <>{EMPTY_VALUE}</>;
+  }
   if (!row.flattened[DURATION_LOWER_BOUND_FIELD]) {
     return <>{formatted}</>;
   }
   return (
     <EuiToolTip content={i18n.DURATION_LOWER_BOUND_TOOLTIP}>
       <span tabIndex={0} data-test-subj="episodeDurationLowerBound">
-        {i18n.getDurationLowerBoundLabel(formatted)}
+        {formatted}
       </span>
     </EuiToolTip>
   );
@@ -245,10 +259,149 @@ export const EpisodeSeverityCell = ({ row }: CellRendererProps) => {
   return <AlertEpisodeSeverityBadge severity={severity} />;
 };
 
+export interface EpisodeGroupingCellProps extends CellRendererProps {
+  rulesCache: Record<string, Rule>;
+  isLoadingRules: boolean;
+  /** Source data views keyed by rule id, used to format grouping values via `fieldFormats`. */
+  sourceDataViewsByRule?: Map<string, DataView>;
+}
+
+export const getAlertGroupingCopyValues = (
+  row: CellRendererProps['row'],
+  rulesCache: Record<string, Rule>,
+  sourceDataViewsByRule?: Map<string, DataView>
+): string[] | undefined => {
+  const rawRuleId = row.flattened['rule.id'];
+  const ruleId = typeof rawRuleId === 'string' ? rawRuleId : undefined;
+  const rule = ruleId && Object.hasOwn(rulesCache, ruleId) ? rulesCache[ruleId] : undefined;
+  const dataView = ruleId ? sourceDataViewsByRule?.get(ruleId) : undefined;
+  const { groupingFields, groupingData } = getEpisodeGroupingFromRow(
+    row,
+    rule?.grouping?.fields ?? [],
+    dataView
+  );
+
+  if (groupingFields.length === 0) {
+    return undefined;
+  }
+
+  return groupingFields.map((field) =>
+    formatGroupingValue(field, getValueByFieldPath(groupingData, field), dataView)
+  );
+};
+
+/** Renders the episode's grouping values in a dedicated column. */
+export const EpisodeGroupingCell = ({
+  row,
+  isDetails,
+  rulesCache,
+  isLoadingRules,
+  sourceDataViewsByRule,
+}: EpisodeGroupingCellProps) => {
+  const episode = row.flattened as unknown as AlertEpisode;
+  const ruleId = row.flattened['rule.id'] as string | undefined;
+  const rule = ruleId ? rulesCache[ruleId] : undefined;
+
+  if (!isSourceEpisode(episode) && isLoadingRules && ruleId && !rule) {
+    return <EuiSkeletonText lines={1} />;
+  }
+
+  const dataView = ruleId ? sourceDataViewsByRule?.get(ruleId) : undefined;
+  const { groupingFields, groupingData } = getEpisodeGroupingFromRow(
+    row,
+    rule?.grouping?.fields ?? [],
+    dataView
+  );
+
+  if (groupingFields.length === 0) {
+    return <>{EMPTY_VALUE}</>;
+  }
+
+  return (
+    <AlertingEpisodeGroupingTags
+      inline={!isDetails}
+      fields={groupingFields}
+      data={groupingData}
+      dataView={dataView}
+      data-test-subj="episodeGroupingCell"
+    />
+  );
+};
+
+interface EpisodeRuleCellDetailsProps {
+  ruleName: React.ReactNode;
+  groupingFields: readonly string[];
+  groupingData: Record<string, unknown>;
+  dataView?: DataView;
+  breachQuery?: string;
+}
+
+const EpisodeRuleCellDetails = ({
+  ruleName,
+  groupingFields,
+  groupingData,
+  dataView,
+  breachQuery,
+}: EpisodeRuleCellDetailsProps) => {
+  const { euiTheme } = useEuiTheme();
+  const hasBreachQuery = Boolean(breachQuery?.trim());
+
+  return (
+    <EuiFlexGroup
+      direction="column"
+      gutterSize="s"
+      responsive={false}
+      css={css`
+        font-family: ${euiTheme.font.family};
+        min-inline-size: 0;
+      `}
+      data-test-subj="episodeRuleCellDetails"
+    >
+      <EuiFlexItem grow={false}>
+        <EuiText size="s">
+          <span data-test-subj="episodeRuleCell">{ruleName}</span>
+        </EuiText>
+      </EuiFlexItem>
+      {groupingFields.length > 0 && (
+        <EuiFlexItem grow={false}>
+          <AlertingEpisodeGroupingTags
+            fields={groupingFields}
+            data={groupingData}
+            dataView={dataView}
+            data-test-subj="episodeRuleCellGroupingTags"
+          />
+        </EuiFlexItem>
+      )}
+      {hasBreachQuery && breachQuery && (
+        <EuiFlexItem grow={false} css={{ minInlineSize: 0 }}>
+          <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued">
+                <strong>{i18n.RULE_CELL_DETAILS_QUERY_LABEL}</strong>
+              </EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false} css={{ minInlineSize: 0 }}>
+              <EuiCodeBlock
+                language="esql"
+                fontSize="s"
+                paddingSize="s"
+                isCopyable
+                overflowHeight={200}
+                data-test-subj="episodeRuleCellBreachQuery"
+              >
+                {breachQuery}
+              </EuiCodeBlock>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      )}
+    </EuiFlexGroup>
+  );
+};
+
 export interface EpisodeRuleCellProps extends CellRendererProps {
   rulesCache: Record<string, Rule>;
   isLoadingRules: boolean;
-  rowHeight: number;
   /** Builds the href of the rule details page for a rule id. Omit when there is no details route. */
   getRuleDetailsHref: (ruleId: string, isSourceRule?: boolean) => string | undefined;
   /**
@@ -256,26 +409,46 @@ export interface EpisodeRuleCellProps extends CellRendererProps {
    * instead of navigating to it. Modified and non-left clicks still follow the link.
    */
   onRuleNameClick?: (ruleId: string, sourceRuleInfo?: { category?: string }) => void;
-  /** Source data views keyed by rule id, used to format grouping values via `fieldFormats`. */
+  /** Source data views keyed by rule id, used to format grouping values in the expanded cell view. */
   sourceDataViewsByRule?: Map<string, DataView>;
 }
 
+const getFallbackRuleDisplayName = (row: CellRendererProps['row']): string | undefined => {
+  const rawEventRuleName = row.flattened['rule.name'];
+  const eventRuleName =
+    typeof rawEventRuleName === 'string' && rawEventRuleName.length > 0
+      ? rawEventRuleName
+      : undefined;
+  const alertData = parseEpisodeDataJson(row.flattened.episode_data);
+  const dataRuleName =
+    typeof alertData.rule_name === 'string' && alertData.rule_name.length > 0
+      ? alertData.rule_name
+      : undefined;
+  return dataRuleName ?? eventRuleName;
+};
+
+export const getAlertRuleCopyValue = (
+  row: CellRendererProps['row'],
+  columnId: string,
+  rulesCache: Record<string, Rule>
+): string | undefined => {
+  const rawRuleId = row.flattened[columnId];
+  const ruleId = typeof rawRuleId === 'string' ? rawRuleId : undefined;
+  const rule = ruleId && Object.hasOwn(rulesCache, ruleId) ? rulesCache[ruleId] : undefined;
+  return rule?.metadata.name || getFallbackRuleDisplayName(row) || ruleId || undefined;
+};
+
 /**
- * Rule name, grouping values and breach query of an episode.
- *
- * Everything is laid out as inline content on purpose. For `lineCount` row heights the data grid
- * clamps the cell wrapper to a number of lines with `-webkit-line-clamp`, which only counts line
- * boxes: block children (a flex column, for instance) fall outside the clamp and get sliced
- * mid-line instead. Inline flow also gives us the priority we want for free, since the clamp cuts
- * from the end: the name and the grouping values keep the lines they need and the query fills
- * whatever is left.
+ * Rule name in the table cell, and rule name + grouping + breach query in the expanded cell view
+ * (`isDetails`). Grouping values live in their own column, see `EpisodeGroupingCell`.
  */
 export const EpisodeRuleCell = ({
   row,
   columnId,
+  isDetails,
+  closePopover,
   rulesCache,
   isLoadingRules,
-  rowHeight,
   getRuleDetailsHref,
   onRuleNameClick,
   sourceDataViewsByRule,
@@ -294,37 +467,29 @@ export const EpisodeRuleCell = ({
   }
 
   if (!rule || !ruleId) {
-    const eventRuleName = row.flattened['rule.name'] as string | undefined;
-    const episodeData = parseEpisodeDataJson(row.flattened.episode_data);
-    const dataRuleName =
-      typeof episodeData.rule_name === 'string' ? episodeData.rule_name : undefined;
-    const displayName = dataRuleName ?? eventRuleName;
+    const displayName = getFallbackRuleDisplayName(row);
 
     if (displayName) {
-      const { groupingFields, groupingData } = getEpisodeGroupingFromRow(row);
-      return (
-        <span data-test-subj="episodeRuleCell">
-          <span css={nameCss}>{displayName}</span>
-          {groupingFields.length > 0 ? (
-            <>
-              {' '}
-              <AlertingEpisodeGroupingTags
-                inline
-                fields={groupingFields}
-                data={groupingData}
-                data-test-subj="episodeRuleCellGroupingTags"
-              />
-            </>
-          ) : null}
-        </span>
-      );
+      const displayNameNode = <span css={nameCss}>{displayName}</span>;
+      if (isDetails) {
+        const { groupingFields, groupingData } = getEpisodeGroupingFromRow(row);
+        return (
+          <EpisodeRuleCellDetails
+            ruleName={displayNameNode}
+            groupingFields={groupingFields}
+            groupingData={groupingData}
+          />
+        );
+      }
+
+      return <span data-test-subj="episodeRuleCell">{displayNameNode}</span>;
     }
 
     if (!ruleId) {
       return <span>{i18n.RULE_CELL_EMPTY_RULE}</span>;
     }
 
-    return (
+    const missingRuleNode = (
       <span
         css={css`
           display: inline-flex;
@@ -385,13 +550,23 @@ export const EpisodeRuleCell = ({
         </EuiCopy>
       </span>
     );
+
+    if (isDetails) {
+      const { groupingFields, groupingData } = getEpisodeGroupingFromRow(row);
+      if (groupingFields.length > 0) {
+        return (
+          <EpisodeRuleCellDetails
+            ruleName={missingRuleNode}
+            groupingFields={groupingFields}
+            groupingData={groupingData}
+          />
+        );
+      }
+    }
+
+    return missingRuleNode;
   }
 
-  const { groupingFields, groupingData } = getEpisodeGroupingFromRow(
-    row,
-    rule.grouping?.fields ?? []
-  );
-  const showQuery = rowHeight !== ROWS_HEIGHT_OPTIONS.single;
   const episode = row.flattened as unknown as AlertEpisode;
   // `source_id` means the row came from a source fetch, not that the rule is classic. Mixed
   // rows (classic alert, native v2 rule) keep the v2 href and flyout.
@@ -404,44 +579,41 @@ export const EpisodeRuleCell = ({
   const nameLinkProps = onRuleNameClick
     ? getRouterLinkProps({
         href: detailsHref,
-        onClick: () => onRuleNameClick(ruleId, sourceRuleInfo),
+        onClick: () => {
+          if (isDetails) {
+            closePopover();
+          }
+          onRuleNameClick(ruleId, sourceRuleInfo);
+        },
       })
     : { href: detailsHref };
 
-  return (
-    <span data-test-subj="episodeRuleCell">
-      {/* eslint-disable-next-line @elastic/eui/require-href-for-link -- source rules may have no details route */}
-      <EuiLink {...nameLinkProps} css={nameCss} data-test-subj="episodeRuleCellNameLink">
-        {rule.metadata.name}
-      </EuiLink>
-      {groupingFields.length > 0 ? (
-        <>
-          {' '}
-          <AlertingEpisodeGroupingTags
-            inline
-            fields={groupingFields}
-            data={groupingData}
-            dataView={sourceDataViewsByRule?.get(ruleId)}
-            data-test-subj="episodeRuleCellGroupingTags"
-          />
-        </>
-      ) : null}
-      {showQuery && rule.query ? (
-        <>
-          <br />
-          <EuiCode
-            transparentBackground
-            css={css`
-              padding: 0;
-              color: ${euiTheme.colors.mediumShade};
-              font-weight: ${euiTheme.font.weight.regular};
-            `}
-            data-test-subj="episodeRuleCellBreachQuery"
-          >
-            {getBreachEsqlQuery(rule.query)}
-          </EuiCode>
-        </>
-      ) : null}
-    </span>
+  const ruleNameLink = (
+    // eslint-disable-next-line @elastic/eui/require-href-for-link -- source rules may have no details route
+    <EuiLink {...nameLinkProps} css={nameCss} data-test-subj="episodeRuleCellNameLink">
+      {rule.metadata.name}
+    </EuiLink>
   );
+
+  if (isDetails) {
+    const dataView = sourceDataViewsByRule?.get(ruleId);
+    const { groupingFields, groupingData } = getEpisodeGroupingFromRow(
+      row,
+      rule.grouping?.fields ?? [],
+      dataView
+    );
+    const breachQuery = rule.query ? getBreachEsqlQuery(rule.query) : undefined;
+
+    return (
+      <EpisodeRuleCellDetails
+        ruleName={ruleNameLink}
+        groupingFields={groupingFields}
+        groupingData={groupingData}
+        dataView={dataView}
+        breachQuery={breachQuery}
+      />
+    );
+  }
+
+  return <span data-test-subj="episodeRuleCell">{ruleNameLink}</span>;
 };
