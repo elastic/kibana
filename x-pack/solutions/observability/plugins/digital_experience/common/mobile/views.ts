@@ -99,12 +99,15 @@ export const mobileSlowestViewsQuery = (
   options: MobileViewsOptions
 ): ComposerQuery => {
   const duration = mobileColumn('spanDuration');
+  const loadDuration = resultColumn('loadDuration');
   return topScreens(
+    // One duration per load first, so a retried export doesn't weigh in the average twice
     screenLoads(filters, options).pipe`WHERE ${duration} >= 0`.pipe`STATS
-      ${loads} = ${loadCount()},
-      ${resultColumn('averageLoadMs')} = AVG(${duration}) / 1000000.0
-      BY ${screen} = ${mobileColumn('screenName')}`
-      .pipe`WHERE ${loads} >= ${MOBILE_VIEWS_MIN_LOADS}`,
+      ${loadDuration} = MAX(${duration})
+      BY ${mobileColumn('spanId')}, ${screen} = ${mobileColumn('screenName')}`.pipe`STATS
+      ${loads} = COUNT(*),
+      ${resultColumn('averageLoadMs')} = AVG(${loadDuration}) / 1000000.0
+      BY ${screen}`.pipe`WHERE ${loads} >= ${MOBILE_VIEWS_MIN_LOADS}`,
     'averageLoadMs'
   );
 };

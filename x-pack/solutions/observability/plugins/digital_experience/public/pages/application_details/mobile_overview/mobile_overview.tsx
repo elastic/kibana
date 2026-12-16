@@ -500,9 +500,13 @@ export function MobileOverview({
               freezeRatesState={freezeRatesState}
             />
             <EuiSpacer size="l" />
-            <Performance appStartsState={appStartsState} renderingState={renderingState} />
+            <Performance
+              appStartsState={appStartsState}
+              renderingState={renderingState}
+              isQueryIgnored={Boolean(kuery)}
+            />
             <EuiSpacer size="l" />
-            <Views viewsState={viewsState} />
+            <Views viewsState={viewsState} isQueryIgnored={Boolean(kuery)} />
           </>
         ))}
     </>

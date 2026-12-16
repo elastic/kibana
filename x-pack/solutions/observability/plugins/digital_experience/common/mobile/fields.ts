@@ -233,6 +233,7 @@ export const RESULT_COLUMNS = {
   loads: 'loads',
   errors: 'errors',
   averageLoadMs: 'average_load_ms',
+  loadDuration: 'load_duration',
   crashes: 'crashes',
   visits: 'visits',
   frozenVisits: 'frozen_visits',

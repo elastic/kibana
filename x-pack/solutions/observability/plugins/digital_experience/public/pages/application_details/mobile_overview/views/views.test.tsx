@@ -42,9 +42,10 @@ const VIEWS: MobileViewsResponse = {
 const mockFilters = (filters: MobileFilters) =>
   jest.mocked(useMobileFilters).mockReturnValue({ filters, setFilter } as never);
 
-const renderViews = (state: Partial<MobileViewsState>) =>
+const renderViews = (state: Partial<MobileViewsState>, isQueryIgnored = false) =>
   render(
     <Views
+      isQueryIgnored={isQueryIgnored}
       viewsState={{
         views: undefined,
         isLoading: false,
@@ -78,6 +79,7 @@ describe('Views', () => {
 
     expect(screen.getByRole('heading', { name: 'Views' })).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceMobileViewsPartialAccess')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobileViewsQueryIgnored')).toBeNull();
     const usage = screen.getByTestId('digitalExperienceMobileViewsByUsage');
     expect(within(usage).getByText('1,200')).toBeInTheDocument();
     const errors = screen.getByTestId('digitalExperienceMobileViewsByErrors');
@@ -131,6 +133,21 @@ describe('Views', () => {
     renderViews({ views: { ...VIEWS, isPartial: true } });
 
     expect(screen.getByTestId('digitalExperienceMobileViewsPartialAccess')).toBeInTheDocument();
+  });
+
+  it("says the Overview's search query doesn't apply to the tables while there is one", () => {
+    renderViews({ views: VIEWS }, true);
+
+    expect(screen.getByTestId('digitalExperienceMobileViewsQueryIgnored')).toBeInTheDocument();
+  });
+
+  it('warns about partial access above the empty state, which may come from it', () => {
+    renderViews({
+      views: { byUsage: [], byErrors: [], slowest: [], crashes: [], isPartial: true },
+    });
+
+    expect(screen.getByTestId('digitalExperienceMobileViewsPartialAccess')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobileViewsEmpty')).toBeInTheDocument();
   });
 
   it('explains how screens are reported when the app sends none', () => {

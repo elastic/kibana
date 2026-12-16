@@ -672,6 +672,8 @@ apiTest.describe(
             { key: 'cell', count: 1 },
           ],
           country: [{ key: SUMMARIES_COUNTRY, count: 1 }],
+          // Only the views app sends screens
+          screen: [],
         });
         // The releases of the iOS crashes, whatever the release filter, and the OS of the 2.0.0 ones
         expect(filterOptions.release).toStrictEqual([{ key: '1.0.0', count: 1 }]);

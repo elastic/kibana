@@ -1719,7 +1719,8 @@ same way (`screenNamesOf()`).
 
 The Overview's Views section and its rendering charts read the raw OTel events, not the summaries.
 Like the Network tab, their routes tell whether the user can read only some of those indices
-(`isPartial`), and the panels then warn that values may be missing:
+(`isPartial`), and the panels then warn that values may be missing. The Overview's KQL query
+filters the session summaries, so it doesn't apply to these panels, which say so while one is set:
 
 - `elastic.app.screen.load` spans (with `app.screen.name`), proposed to EDOT Android and EDOT iOS
   like the rendering events, give each screen's loads (distinct

@@ -1086,6 +1086,8 @@ export const SUMMARIES_EXPECTED = {
       { key: 'cell', count: 1 },
     ],
     country: [{ key: SUMMARIES_COUNTRY, count: 1 }],
+    // Only the views app sends screens
+    screen: [],
   },
   /** Two Android users, one with an ANR; two iOS users and sessions, one hang of 3 s at 250 ms. */
   freezeRates: {

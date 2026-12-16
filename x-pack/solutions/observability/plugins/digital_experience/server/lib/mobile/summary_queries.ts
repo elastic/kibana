@@ -446,6 +446,9 @@ const CARRIED_FIELDS = [
   'environment',
 ] as const;
 
+/** The multi-valued carried fields, which the expanded branch keeps whole rather than the latest. */
+const CARRIED_LISTS = ['screen_names'] as const;
+
 /**
  * Each crash group summary of `source` with its crashes in `range` only: its `count`, `first_time`
  * and `last_time` are theirs, so a range that ends between two crashes of a session counts one.
@@ -468,7 +471,9 @@ const withCrashesIn = (
     'count',
     'first_time',
     'last_time',
-    ...carried,
+    ...CARRIED_FIELDS,
+    ...CARRIED_LISTS,
+    ...metadataFields,
   ].join(', ');
   return source.pipe`EVAL whole = first_time >= TO_DATETIME(${{
     crashes_from: new Date(start).toISOString(),
@@ -479,6 +484,7 @@ const withCrashesIn = (
         'first_time = MIN(times)',
         'range_last = MAX(times)',
         ...carried.map((field) => `${field} = LAST(${field}, times)`),
+        ...CARRIED_LISTS.map((field) => `${field} = VALUES(${field})`),
       ].join(
         ', '
       )} BY \`session.id\`, \`service.name\`, fingerprint, kind | EVAL count = expanded, last_time = range_last | KEEP ${columns})`

@@ -16,6 +16,7 @@ import { crashRateYDomain } from '../crash_rate_domain';
 import { MobileLineChart } from '../mobile_line_chart';
 import { MobileSectionBody } from '../mobile_section';
 import { RawEventsPartialAccessCallout } from '../raw_events_partial_access_callout';
+import { RawEventsQueryCallout } from '../raw_events_query_callout';
 import type { MobileRenderingState } from './use_mobile_rendering';
 
 const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.rendering.loadError', {
@@ -124,32 +125,40 @@ export function RenderingCharts({
 export function Rendering({
   renderingState: { rendering: response, ...state },
   onTimeRangeSelect,
+  isQueryIgnored,
 }: {
   renderingState: MobileRenderingState;
   onTimeRangeSelect: TimeRangeSelect;
+  /** Whether the Overview has a search query, which the charts can't apply to the events. */
+  isQueryIgnored: boolean;
 }) {
   return (
-    <MobileSectionBody
-      state={{ response, ...state }}
-      isEmpty={({ points }) => points.length === 0}
-      emptyMessage={NO_RENDERING_DESCRIPTION}
-      loadErrorTitle={LOAD_ERROR_TITLE}
-      loadingLabel={LOADING_LABEL}
-      testSubjPrefix="digitalExperienceMobileRendering"
-    >
-      {({ points, histogram, isPartial }) => (
-        <>
-          <RawEventsPartialAccessCallout
-            isPartial={isPartial}
-            data-test-subj="digitalExperienceMobileRenderingPartialAccess"
-          />
+    <>
+      <RawEventsQueryCallout
+        isQueryIgnored={isQueryIgnored}
+        data-test-subj="digitalExperienceMobileRenderingQueryIgnored"
+      />
+      {/* Above the empty state too, which may only mean the user can't read the frame data. */}
+      <RawEventsPartialAccessCallout
+        isPartial={!state.error && Boolean(response?.isPartial)}
+        data-test-subj="digitalExperienceMobileRenderingPartialAccess"
+      />
+      <MobileSectionBody
+        state={{ response, ...state }}
+        isEmpty={({ points }) => points.length === 0}
+        emptyMessage={NO_RENDERING_DESCRIPTION}
+        loadErrorTitle={LOAD_ERROR_TITLE}
+        loadingLabel={LOADING_LABEL}
+        testSubjPrefix="digitalExperienceMobileRendering"
+      >
+        {({ points, histogram }) => (
           <RenderingCharts
             points={points}
             histogram={histogram}
             onTimeRangeSelect={onTimeRangeSelect}
           />
-        </>
-      )}
-    </MobileSectionBody>
+        )}
+      </MobileSectionBody>
+    </>
   );
 }

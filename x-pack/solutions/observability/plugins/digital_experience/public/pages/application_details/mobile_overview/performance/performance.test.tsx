@@ -65,6 +65,7 @@ const renderSection = (
         refresh: jest.fn(),
         ...rendering,
       }}
+      isQueryIgnored={true}
     />,
     {
       wrapper: ({ children }) => (
@@ -105,6 +106,7 @@ describe('Performance', () => {
     expect(screen.getByTestId('renderingCharts')).toHaveTextContent('1');
     expect(jest.mocked(Rendering).mock.calls[0][0]).toMatchObject({
       onTimeRangeSelect: setTimeRange,
+      isQueryIgnored: true,
     });
   });
 

@@ -75,6 +75,10 @@ describe('mobile views queries', () => {
   it('ranks the slowest screens by the average load time, from the minimum of loads', () => {
     const query = textOf(mobileSlowestViewsQuery(filters, options));
 
+    // Each load's duration once, then averaged per screen
+    expect(query).toContain(
+      'STATS load_duration = MAX(duration) BY span_id, screen = attributes.app.screen.name | STATS loads = COUNT(*), average_load_ms = AVG(load_duration) / 1000000.0 BY screen'
+    );
     expect(query).toContain(`WHERE loads >= ${MOBILE_VIEWS_MIN_LOADS}`);
     expect(query).toContain('SORT average_load_ms DESC, screen');
   });

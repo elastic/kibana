@@ -618,8 +618,13 @@ describe('withCrashesIn', () => {
       '`network.connection_type`',
       '`geo.country_iso`',
       'environment',
+      'screen_names',
     ]);
     expect(keptOf(cutThrough)).toEqual(keptOf(whole));
+    // A list keeps every crash's screens, which LAST would cut to one of them
+    expect(BasicPrettyPrinter.command(cutThrough[3])).toContain(
+      'screen_names = VALUES(screen_names)'
+    );
   });
 });
 

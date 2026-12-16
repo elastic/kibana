@@ -36,9 +36,12 @@ const LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.performance
 export function Performance({
   appStartsState: { appStarts: response, ...state },
   renderingState,
+  isQueryIgnored,
 }: {
   appStartsState: MobileAppStartsState;
   renderingState: MobileRenderingState;
+  /** Whether the Overview has a search query, which the rendering charts can't apply. */
+  isQueryIgnored: boolean;
 }) {
   const { setTimeRange } = useTimeRange();
 
@@ -68,7 +71,11 @@ export function Performance({
         )}
       </MobileSectionBody>
       <EuiSpacer size="m" />
-      <Rendering renderingState={renderingState} onTimeRangeSelect={setTimeRange} />
+      <Rendering
+        renderingState={renderingState}
+        onTimeRangeSelect={setTimeRange}
+        isQueryIgnored={isQueryIgnored}
+      />
     </MobileSectionFrame>
   );
 }

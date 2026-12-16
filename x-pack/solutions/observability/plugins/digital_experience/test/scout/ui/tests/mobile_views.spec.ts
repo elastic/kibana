@@ -114,6 +114,8 @@ test.describe('Digital Experience mobile views', { tag: DIGITAL_EXPERIENCE_TAGS 
 
       await digitalExperience.mobileCrashesTab.click();
 
+      // The loaded empty list, not the loading one, which has no links either
+      await expect(digitalExperience.mobileCrashesEmpty).toBeVisible();
       await expect(digitalExperience.mobileCrashGroupLinks).toHaveCount(0);
     });
   });

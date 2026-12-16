@@ -29,8 +29,9 @@ import { useMobileFilters } from '../../../../hooks/use_mobile_filters';
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { formatDurationMs } from '../../../../utils/format_duration';
 import { PanelHeader } from '../chart_panel';
-import { MobileSection } from '../mobile_section';
+import { MobileSectionBody, MobileSectionFrame } from '../mobile_section';
 import { RawEventsPartialAccessCallout } from '../raw_events_partial_access_callout';
+import { RawEventsQueryCallout } from '../raw_events_query_callout';
 import type { MobileViewsState } from './use_mobile_views';
 
 const TITLE = i18n.translate('xpack.digitalExperience.mobile.views.title', {
@@ -294,29 +295,33 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
 /** What the application's screens do: its most used, most failing and slowest, and where it crashes. */
 export function Views({
   viewsState: { views: response, ...state },
+  isQueryIgnored,
 }: {
   viewsState: MobileViewsState;
+  /** Whether the Overview has a search query, which the tables can't apply to the events. */
+  isQueryIgnored: boolean;
 }) {
   return (
-    <MobileSection
-      title={TITLE}
-      state={{ response, ...state }}
-      isEmpty={isEmptyViews}
-      emptyMessage={NO_VIEWS_DESCRIPTION}
-      loadErrorTitle={LOAD_ERROR_TITLE}
-      loadingLabel={LOADING_LABEL}
-      data-test-subj="digitalExperienceMobileViews"
-      testSubjPrefix="digitalExperienceMobileViews"
-    >
-      {(views) => (
-        <>
-          <RawEventsPartialAccessCallout
-            isPartial={views.isPartial}
-            data-test-subj="digitalExperienceMobileViewsPartialAccess"
-          />
-          <ViewsTables views={views} />
-        </>
-      )}
-    </MobileSection>
+    <MobileSectionFrame title={TITLE} data-test-subj="digitalExperienceMobileViews">
+      <RawEventsQueryCallout
+        isQueryIgnored={isQueryIgnored}
+        data-test-subj="digitalExperienceMobileViewsQueryIgnored"
+      />
+      {/* Above the empty state too, which may only mean the user can't read the screens. */}
+      <RawEventsPartialAccessCallout
+        isPartial={!state.error && Boolean(response?.isPartial)}
+        data-test-subj="digitalExperienceMobileViewsPartialAccess"
+      />
+      <MobileSectionBody
+        state={{ response, ...state }}
+        isEmpty={isEmptyViews}
+        emptyMessage={NO_VIEWS_DESCRIPTION}
+        loadErrorTitle={LOAD_ERROR_TITLE}
+        loadingLabel={LOADING_LABEL}
+        testSubjPrefix="digitalExperienceMobileViews"
+      >
+        {(views) => <ViewsTables views={views} />}
+      </MobileSectionBody>
+    </MobileSectionFrame>
   );
 }
