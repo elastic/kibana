@@ -8,14 +8,12 @@
 import { ResolvedSimpleSavedObject, SavedObject } from '@kbn/core/public';
 import { buildPath } from '@kbn/core-http-browser';
 import {
-  API_ROUTE_SHAREABLE_ZIP,
   API_ROUTE_TEMPLATES,
   API_ROUTE_WORKPAD,
   API_ROUTE_WORKPAD_ASSETS,
   API_ROUTE_WORKPAD_STRUCTURES,
   DEFAULT_WORKPAD_CSS,
 } from '../../common/lib';
-import type { CanvasRenderedWorkpad } from '../../shareable_runtime/types';
 import { CanvasTemplate, CanvasWorkpad } from '../../types';
 import { coreServices } from './kibana_services';
 
@@ -183,13 +181,6 @@ class CanvasWorkpadService {
   public async updateAssets(id: string, assets: CanvasWorkpad['assets']) {
     return await coreServices.http.put(buildPath(`${API_ROUTE_WORKPAD_ASSETS}/{id}`, { id }), {
       body: JSON.stringify(assets),
-      version: '1',
-    });
-  }
-
-  public async getRuntimeZip(workpad: CanvasRenderedWorkpad): Promise<Blob> {
-    return coreServices.http.post<Blob>(API_ROUTE_SHAREABLE_ZIP, {
-      body: JSON.stringify(workpad),
       version: '1',
     });
   }

@@ -7,22 +7,36 @@
 
 import { useCallback, useMemo } from 'react';
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
+import { isNotFoundError } from '@kbn/securitysolution-t-grid';
 
 import { useEndpointExceptionsCapability } from '../../../../exceptions/hooks/use_endpoint_exceptions_capability';
 import { useUserData } from '../../user_info';
 import { ACTION_ADD_ENDPOINT_EXCEPTION, ACTION_ADD_EXCEPTION } from '../translations';
 import type { AlertTableContextMenuItem } from '../types';
+import { useRule } from '../../../../detection_engine/rule_management/logic/use_rule';
+import { retryUnlessNotFound } from '../../../../detection_engine/rule_management/logic/use_rule_with_fallback';
 
 interface UseExceptionActionProps {
   isEndpointAlert: boolean;
+  /** Saved object id of the rule that generated the alert */
+  ruleId?: string;
   onAddExceptionTypeClick: (type?: ExceptionListTypeEnum) => void;
 }
 
 export const useExceptionActions = ({
   isEndpointAlert,
+  ruleId,
   onAddExceptionTypeClick,
 }: UseExceptionActionProps) => {
   const [{ canUserCRUD, hasIndexWrite }] = useUserData();
+
+  // Same query (and cache entry) the exception flyout uses to load the rule. If the rule was deleted, the
+  // flyout only has the rule data copied into the alert, which has no id to add the exception to.
+  const { error: ruleError } = useRule(ruleId ?? '', false, {
+    refetchOnWindowFocus: false,
+    retry: retryUnlessNotFound,
+  });
+  const isRuleDeleted = isNotFoundError(ruleError);
 
   const handleDetectionExceptionModal = useCallback(() => {
     onAddExceptionTypeClick();
@@ -34,6 +48,7 @@ export const useExceptionActions = ({
 
   const disabledAddEndpointException = !canUserCRUD || !hasIndexWrite || !isEndpointAlert;
   const disabledAddException = !canUserCRUD || !hasIndexWrite;
+  const disabledAddRuleException = disabledAddException || isRuleDeleted;
 
   const exceptionActionItems: AlertTableContextMenuItem[] = useMemo(
     () =>
@@ -50,7 +65,7 @@ export const useExceptionActions = ({
             {
               key: 'add-exception-menu-item',
               'data-test-subj': 'add-exception-menu-item',
-              disabled: disabledAddException,
+              disabled: disabledAddRuleException,
               onClick: handleDetectionExceptionModal,
               name: ACTION_ADD_EXCEPTION,
             },
@@ -58,6 +73,7 @@ export const useExceptionActions = ({
     [
       disabledAddEndpointException,
       disabledAddException,
+      disabledAddRuleException,
       handleDetectionExceptionModal,
       handleEndpointExceptionModal,
     ]
@@ -68,10 +84,12 @@ export const useExceptionActions = ({
 
 export const useAlertExceptionActions = ({
   isEndpointAlert,
+  ruleId,
   onAddExceptionTypeClick,
 }: UseExceptionActionProps) => {
   const { exceptionActionItems } = useExceptionActions({
     isEndpointAlert,
+    ruleId,
     onAddExceptionTypeClick,
   });
 
@@ -82,7 +100,7 @@ export const useAlertExceptionActions = ({
   if (!canWriteEndpointExceptions) {
     return {
       exceptionActionItems: exceptionActionItems.map((item) => {
-        return { ...item, disabled: item.name === ACTION_ADD_ENDPOINT_EXCEPTION };
+        return { ...item, disabled: item.disabled || item.name === ACTION_ADD_ENDPOINT_EXCEPTION };
       }),
     };
   }

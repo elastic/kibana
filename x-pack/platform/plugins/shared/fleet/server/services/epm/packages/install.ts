@@ -13,6 +13,7 @@ import moment from 'moment';
 import { omit } from 'lodash';
 import type {
   ElasticsearchClient,
+  KibanaRequest,
   SavedObject,
   SavedObjectsClientContract,
   Logger,
@@ -71,12 +72,7 @@ import {
 import { dataStreamService, licenseService } from '../..';
 import { appContextService } from '../../app_context';
 import * as Registry from '../registry';
-import {
-  setPackageInfo,
-  generatePackageInfoFromArchiveBuffer,
-  deleteVerificationResult,
-  unpackBufferToAssetsMap,
-} from '../archive';
+import { setPackageInfo, deleteVerificationResult, unpackBufferToAssetsMap } from '../archive';
 import { createArchiveIteratorFromMap } from '../archive/archive_iterator';
 import { toAssetReference } from '../kibana/assets/install';
 import type { ArchiveAsset } from '../kibana/assets/install';
@@ -105,17 +101,16 @@ import { installIndexTemplatesAndPipelines } from './install_index_template_pipe
 import { optimisticallyAddEsAssetReferences } from './es_assets_reference';
 import { setLastUploadInstallCache, getLastUploadInstallCache } from './utils';
 import { removeInstallation } from './remove';
+import { PACKAGES_TO_INSTALL_WITH_STREAMING } from './streaming_packages';
+import {
+  checkUploadPackageAssetPrivileges,
+  parsePackageAndCollectSignals,
+} from './upload_preflight_authz';
 
 export const UPLOAD_RETRY_AFTER_MS = 10000; // 10s
 const MAX_ENSURE_INSTALL_TIME = 60 * 1000;
 const MAX_INSTALL_RETRIES = 5;
 const BASE_RETRY_DELAY_MS = 1000; // 1s
-
-const PACKAGES_TO_INSTALL_WITH_STREAMING = [
-  // The security_detection_engine package contains a large number of assets and
-  // is not suitable for regular installation as it might cause OOM errors.
-  'security_detection_engine',
-];
 
 export async function isPackageInstalled(options: {
   savedObjectsClient: SavedObjectsClientContract;
@@ -430,6 +425,7 @@ interface InstallUploadedArchiveParams {
   contentType: string;
   spaceId: string;
   version?: string;
+  request?: KibanaRequest;
   authorizationHeader?: HTTPAuthorizationHeader | null;
   ignoreMappingUpdateErrors?: boolean;
   skipDataStreamRollover?: boolean;
@@ -784,6 +780,7 @@ async function installPackageByUpload({
   contentType,
   spaceId,
   version,
+  request,
   authorizationHeader,
   ignoreMappingUpdateErrors,
   skipDataStreamRollover,
@@ -794,6 +791,7 @@ async function installPackageByUpload({
 
   // if an error happens during getInstallType, report that we don't know
   let installType: InstallType = 'unknown';
+  let pkgName = 'unknown';
   const installSource = isBundledPackage ? 'bundled' : 'upload';
 
   const timeToWaitString = moment
@@ -815,8 +813,12 @@ async function installPackageByUpload({
         );
       }
     }
-    const { packageInfo } = await generatePackageInfoFromArchiveBuffer(archiveBuffer, contentType);
-    const pkgName = packageInfo.name;
+
+    const { packageInfo, archiveSignals } = await parsePackageAndCollectSignals(
+      archiveBuffer,
+      contentType
+    );
+    pkgName = packageInfo.name;
     const useStreaming = PACKAGES_TO_INSTALL_WITH_STREAMING.includes(pkgName);
 
     // Allow for overriding the version in the manifest for cases where we install
@@ -831,6 +833,21 @@ async function installPackageByUpload({
     });
 
     installType = getInstallType({ pkgVersion, installedPkg });
+
+    if (
+      !isBundledPackage &&
+      request &&
+      !appContextService.getConfig()?.internal?.skipUploadPackageValidation
+    ) {
+      await checkUploadPackageAssetPrivileges({
+        request,
+        archiveSignals,
+        spaceId,
+        pkgName,
+        installation: installedPkg,
+        savedObjectsClient,
+      });
+    }
 
     const { paths, assetsMap, archiveIterator } = await unpackBufferToAssetsMap({
       archiveBuffer,
@@ -978,6 +995,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       archiveBuffer,
       contentType,
       spaceId,
+      request,
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
     } = args;
@@ -988,6 +1006,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       archiveBuffer,
       contentType,
       spaceId,
+      request,
       authorizationHeader,
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
