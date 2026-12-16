@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { transformRegisteredSourceOut } from '../classes/sources/source_registry';
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/public';
 import { i18n } from '@kbn/i18n';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
@@ -48,7 +49,7 @@ export function setupMapEmbeddable(embeddableSetup: EmbeddableSetup) {
     MAP_SAVED_OBJECT_TYPE,
     async (transformDrilldownsOut: DrilldownTransforms['transformOut']) => {
       const { getTransformOut } = await import('./embeddable_module');
-      return getTransformOut(transformDrilldownsOut);
+      return getTransformOut(transformDrilldownsOut, transformRegisteredSourceOut);
     }
   );
 }

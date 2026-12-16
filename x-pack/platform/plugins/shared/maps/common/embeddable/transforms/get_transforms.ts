@@ -7,11 +7,15 @@
 
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { getTransformIn } from './get_transform_in';
+import type { TransformRegisteredSourceOut } from '../../content_management/transform_source_out';
 import { getTransformOut } from './get_transform_out';
 
-export function getTransforms(drilldownTransforms: DrilldownTransforms) {
+export function getTransforms(
+  drilldownTransforms: DrilldownTransforms,
+  transformRegisteredSourceOut: TransformRegisteredSourceOut
+) {
   return {
     transformIn: getTransformIn(drilldownTransforms.transformIn),
-    transformOut: getTransformOut(drilldownTransforms.transformOut),
+    transformOut: getTransformOut(drilldownTransforms.transformOut, transformRegisteredSourceOut),
   };
 }

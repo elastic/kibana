@@ -150,12 +150,12 @@ export const getVectorLayerSchema = () =>
         ESPewPewSourceSchema,
         ESSearchSourceSchema,
         ESQLSourceSchema,
-        ...(getSourceSchemasForLayerTypes([
+        ...getSourceSchemasForLayerTypes([
           LAYER_TYPE.BLENDED_VECTOR,
           LAYER_TYPE.GEOJSON_VECTOR,
           LAYER_TYPE.MVT_VECTOR,
-        ]) as unknown as GenericSourceSchema),
-      ]),
+        ]),
+      ]) as unknown as GenericSourceSchema,
       style: vectorStyleSchema.optional(),
       type: z.union([
         z.literal(LAYER_TYPE.BLENDED_VECTOR),

@@ -16,12 +16,14 @@ import { injectReferences } from '../migrations/references';
 import { mapStateKeys, uiStateKeys } from './stored_map_attributes';
 import type { StoredRefreshInterval } from '../../server/saved_objects/types';
 import { transformLayersOut } from './transform_layers_out';
+import type { TransformRegisteredSourceOut } from './transform_source_out';
 import { transformAdhocDataViewOut } from './adhoc_data_view_transforms';
 import { transformSettingsOut } from './transform_settings_out';
 
 export function transformMapAttributesOut(
   storedMapAttributes: StoredMapAttributes,
-  findReference: (name: string) => SavedObjectReference | undefined
+  findReference: (name: string) => SavedObjectReference | undefined,
+  transformRegisteredSourceOut: TransformRegisteredSourceOut
 ): MapAttributes {
   const { attributes: injectedAttributes } = injectReferences({
     attributes: storedMapAttributes,
@@ -30,17 +32,20 @@ export function transformMapAttributesOut(
   return {
     title: injectedAttributes.title,
     ...(injectedAttributes.description ? { description: injectedAttributes.description } : {}),
-    ...parseLayerListJSON(injectedAttributes.layerListJSON),
+    ...parseLayerListJSON(injectedAttributes.layerListJSON, transformRegisteredSourceOut),
     ...parseMapStateJSON(injectedAttributes.mapStateJSON),
     ...parseUiStateJSON(injectedAttributes.uiStateJSON),
   };
 }
 
-function parseLayerListJSON(layerListJSON?: string) {
+function parseLayerListJSON(
+  layerListJSON: string | undefined,
+  transformRegisteredSourceOut: TransformRegisteredSourceOut
+) {
   if (!layerListJSON) return {};
 
   const layers = parseJSON<StoredLayer[]>([], layerListJSON);
-  return { layers: transformLayersOut(layers) };
+  return { layers: transformLayersOut(layers, transformRegisteredSourceOut) };
 }
 
 function parseMapStateJSON(mapStateJSON?: string) {

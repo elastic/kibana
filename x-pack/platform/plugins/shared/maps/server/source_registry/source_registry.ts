@@ -7,6 +7,7 @@
 
 import type { z } from '@kbn/zod';
 import { LAYER_TYPE } from '../../common/constants';
+import type { TransformRegisteredSourceOut } from '../../common/content_management/transform_source_out';
 import { isMapsOwnedSource } from '../../common/content_management/is_maps_owned_source';
 import type { MaybeLegacyCamelCased } from '../../common/content_management/types';
 
@@ -104,6 +105,11 @@ export function getSourceSchemasForLayerTypes(layerTypes: LayerTypeWithSource[])
     .filter((entry) => entry.layerTypes.some((layerType) => layerTypes.includes(layerType)))
     .map((entry) => entry.schema as z.ZodObject);
 }
+
+export const transformRegisteredSourceOut: TransformRegisteredSourceOut = (source) => {
+  const entry = getSourceByType(source.type);
+  return entry?.transformOut ? entry.transformOut(source) : source;
+};
 
 /**
  * For tests only.

@@ -9,6 +9,7 @@ import { getSavedObjectClient } from '../kibana_server_services';
 import type { MapStats } from './map_stats';
 import { MapStatsCollector } from './map_stats';
 import { findMaps } from './find_maps';
+import { transformRegisteredSourceOut } from '../source_registry/source_registry';
 import { transformMapAttributesOut } from '../../common/content_management/transform_map_attributes_out';
 
 export type MapsUsage = MapStats;
@@ -17,8 +18,10 @@ export async function getMapsTelemetry(): Promise<MapsUsage> {
   const mapStatsCollector = new MapStatsCollector();
   await findMaps(getSavedObjectClient(), (savedObject) => {
     mapStatsCollector.push(
-      transformMapAttributesOut(savedObject.attributes, (targetName: string) =>
-        savedObject.references.find(({ name }) => name === targetName)
+      transformMapAttributesOut(
+        savedObject.attributes,
+        (targetName: string) => savedObject.references.find(({ name }) => name === targetName),
+        transformRegisteredSourceOut
       )
     );
   });

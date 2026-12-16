@@ -30,13 +30,23 @@ import type {
 } from '../../server';
 
 /**
+ * Transforms a registered source. Sources from the source registry are registered
+ * with the server and public source registries, so each environment provides its own implementation.
+ */
+export type TransformRegisteredSourceOut = (source: { type: string; [key: string]: unknown }) => {
+  type: string;
+  [key: string]: unknown;
+};
+
+/**
  * Each key is read from its snake_case spelling first and its camelCase spelling second.
  * Output only contains the keys defined in the source schema, in snake_case.
  * Any other keys in the source are dropped.
  * Sources not owned by maps are returned as provided.
  */
 export function transformSourceOut(
-  source: { type: string; [key: string]: unknown } | undefined
+  source: { type: string; [key: string]: unknown } | undefined,
+  transformRegisteredSourceOut?: TransformRegisteredSourceOut
 ): SourceDescriptor | undefined {
   switch (source?.type) {
     case SOURCE_TYPES.EMS_FILE:
@@ -75,7 +85,9 @@ export function transformSourceOut(
       return transformESTermSourceOut(source as MaybeLegacyCamelCased<ESTermSourceDescriptor>);
     default:
       // sources from source registry
-      return source as SourceDescriptor | undefined;
+      return (
+        source && transformRegisteredSourceOut ? transformRegisteredSourceOut(source) : source
+      ) as SourceDescriptor | undefined;
   }
 }
 

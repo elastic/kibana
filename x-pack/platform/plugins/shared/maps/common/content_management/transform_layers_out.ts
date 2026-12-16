@@ -7,6 +7,7 @@
 
 import { LAYER_TYPE } from '../constants';
 import { transformSourceOut } from './transform_source_out';
+import type { TransformRegisteredSourceOut } from './transform_source_out';
 import {
   transformEMSVectorTileStyleOut,
   transformHeatmapStyleOut,
@@ -33,11 +34,17 @@ interface LayerIn {
  * Any other keys in the layer are dropped.
  * Layers not owned by maps are returned as provided.
  */
-export function transformLayersOut(layers: StoredLayer[]): StoredLayer[] {
-  return layers.map((layer) => transformLayerOut(layer as LayerIn));
+export function transformLayersOut(
+  layers: StoredLayer[],
+  transformRegisteredSourceOut: TransformRegisteredSourceOut
+): StoredLayer[] {
+  return layers.map((layer) => transformLayerOut(layer as LayerIn, transformRegisteredSourceOut));
 }
 
-function transformLayerOut(layer: LayerIn): StoredLayer {
+function transformLayerOut(
+  layer: LayerIn,
+  transformRegisteredSourceOut: TransformRegisteredSourceOut
+): StoredLayer {
   switch (layer.type) {
     case LAYER_TYPE.EMS_VECTOR_TILE:
       return transformEMSVectorTileLayerOut(
@@ -48,11 +55,17 @@ function transformLayerOut(layer: LayerIn): StoredLayer {
     case LAYER_TYPE.LAYER_GROUP:
       return transformLayerGroupOut(layer as MaybeLegacyCamelCased<StoredLayerGroup>);
     case LAYER_TYPE.RASTER_TILE:
-      return transformRasterLayerOut(layer as MaybeLegacyCamelCased<StoredRasterLayer>);
+      return transformRasterLayerOut(
+        layer as MaybeLegacyCamelCased<StoredRasterLayer>,
+        transformRegisteredSourceOut
+      );
     case LAYER_TYPE.BLENDED_VECTOR:
     case LAYER_TYPE.GEOJSON_VECTOR:
     case LAYER_TYPE.MVT_VECTOR:
-      return transformVectorLayerOut(layer as MaybeLegacyCamelCased<StoredVectorLayer>);
+      return transformVectorLayerOut(
+        layer as MaybeLegacyCamelCased<StoredVectorLayer>,
+        transformRegisteredSourceOut
+      );
     default:
       // layers not owned by maps
       return layer as StoredLayer;
@@ -126,26 +139,30 @@ function transformLayerGroupOut(layer: MaybeLegacyCamelCased<StoredLayerGroup>):
 }
 
 function transformRasterLayerOut(
-  layer: MaybeLegacyCamelCased<StoredRasterLayer>
+  layer: MaybeLegacyCamelCased<StoredRasterLayer>,
+  transformRegisteredSourceOut: TransformRegisteredSourceOut
 ): StoredRasterLayer {
   return {
     ...transformBaseLayerOut(layer),
     type: LAYER_TYPE.RASTER_TILE,
     sourceDescriptor: transformSourceOut(
-      layer.sourceDescriptor
+      layer.sourceDescriptor,
+      transformRegisteredSourceOut
     ) as StoredRasterLayer['sourceDescriptor'],
   };
 }
 
 function transformVectorLayerOut(
-  layer: MaybeLegacyCamelCased<StoredVectorLayer>
+  layer: MaybeLegacyCamelCased<StoredVectorLayer>,
+  transformRegisteredSourceOut: TransformRegisteredSourceOut
 ): StoredVectorLayer {
   const disableTooltips = layer.disable_tooltips ?? layer.disableTooltips;
   return {
     ...transformBaseLayerOut(layer),
     type: layer.type!,
     sourceDescriptor: transformSourceOut(
-      layer.sourceDescriptor
+      layer.sourceDescriptor,
+      transformRegisteredSourceOut
     ) as StoredVectorLayer['sourceDescriptor'],
     ...(disableTooltips !== undefined && {
       disable_tooltips: disableTooltips,
@@ -162,6 +179,8 @@ function transformJoinOut(join: MaybeLegacyCamelCased<StoredJoin>): StoredJoin {
   const leftField = join.left_field ?? join.leftField;
   return {
     ...(leftField !== undefined && { left_field: leftField }),
-    ...(join.right && { right: transformSourceOut(join.right) as StoredJoin['right'] }),
+    ...(join.right && {
+      right: transformSourceOut(join.right) as StoredJoin['right'],
+    }),
   } as StoredJoin;
 }

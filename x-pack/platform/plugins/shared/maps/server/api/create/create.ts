@@ -11,6 +11,7 @@ import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { MAP_SAVED_OBJECT_TYPE } from '../../../common';
 import type { StoredMapAttributes } from '../../saved_objects/types';
 import { transformMapAttributesIn } from '../../../common/content_management/transform_map_attributes_in';
+import { transformRegisteredSourceOut } from '../../source_registry/source_registry';
 import { transformMapAttributesOut } from '../../../common/content_management/transform_map_attributes_out';
 import type { MapCreateRequestBody, MapCreateResponseBody } from './types';
 
@@ -31,8 +32,10 @@ export async function create(
   return {
     id: savedObject.id,
     data: {
-      ...transformMapAttributesOut(savedObject.attributes, (targetName) =>
-        references.find(({ name }) => name === targetName)
+      ...transformMapAttributesOut(
+        savedObject.attributes,
+        (targetName) => references.find(({ name }) => name === targetName),
+        transformRegisteredSourceOut
       ),
       ...toAsCodeTags(references),
     },

@@ -19,6 +19,7 @@ import { createBasemapLayerDescriptor } from '../../classes/layers/create_basema
 import type { MapApi } from '../types';
 import { MAP_SAVED_OBJECT_TYPE } from '../../../common/constants';
 import type { MapEmbeddableState } from '../../../common';
+import { transformRegisteredSourceOut } from '../../classes/sources/source_registry';
 import { transformLayersOut } from '../../../common/content_management/transform_layers_out';
 import type { StoredLayer } from '../../../server';
 import type { RenderToolTipContent } from '../../classes/tooltips/tooltip_property';
@@ -46,7 +47,8 @@ export function MapRenderer(props: Props) {
 
   const layers = useMemo(() => {
     const normalizedLayerList = transformLayersOut(
-      props.layerList as unknown as StoredLayer[]
+      props.layerList as unknown as StoredLayer[],
+      transformRegisteredSourceOut
     ) as unknown as LayerDescriptor[];
     const basemapLayer = createBasemapLayerDescriptor();
     return basemapLayer ? [basemapLayer, ...normalizedLayerList] : normalizedLayerList;
