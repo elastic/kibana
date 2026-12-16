@@ -1723,14 +1723,16 @@ Like the Network tab, their routes tell whether the user can read only some of t
 filters the session summaries, so it doesn't apply to these panels, which say so while one is set:
 
 - `elastic.app.screen.load` spans (with `app.screen.name`), proposed to EDOT Android and EDOT iOS
-  like the rendering events, give each screen's loads (distinct
-  `span_id`, as a retried export can store a span twice), its users (distinct
-  `app.installation.id`) and its average load time; a screen needs `MOBILE_VIEWS_MIN_LOADS` (20)
-  loads to rank among the slowest. Handled errors are `exception` events with `app.screen.name`,
-  and the error rate is the errors divided by the loads of the screen. Crashes per screen read the
-  crash-time `app.screen.name` of `app.crash` events. Errors and crashes are counted per record, as
-  log records have no id to count them once by, so a retried export counts them twice. An app whose
-  SDK sends no load spans has empty usage and slowest tables, and no error rate.
+  like the rendering events, give each screen's loads, its users (distinct `app.installation.id`)
+  and its average load time. The queries group by `span_id` first, as a retried export can store a
+  span twice, so every table and the error rate count each load once and exactly, rather than with a
+  `COUNT_DISTINCT` estimate, and each load's duration weighs once in the average; a screen needs
+  `MOBILE_VIEWS_MIN_LOADS` (20) loads to rank among the slowest. Handled errors are `exception`
+  events with `app.screen.name`, and the error rate is the errors divided by the loads of the
+  screen. Crashes per screen read the crash-time `app.screen.name` of `app.crash` events. Errors and
+  crashes are counted per record, as log records have no id to count them once by, so a retried
+  export counts them twice. An app whose SDK sends no load spans has empty usage and slowest tables,
+  and no error rate.
 - `elastic.app.screen.rendering` events, one per screen visit and proposed to the SDKs, carry
   `elastic.app.screen.frame.count`, `elastic.app.screen.frame.slow.count` (over 16 ms, up to
   700 ms) and `elastic.app.screen.frame.frozen.count` (over 700 ms), the first frame excluded.

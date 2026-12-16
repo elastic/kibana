@@ -355,6 +355,20 @@ export function MobileOverview({
   const areSummariesReady =
     summariesStatus === undefined || (summariesStatus.installed && !summariesStatus.rebuilding);
   const { isFiltered, clearFiltersButton } = useMobileFilterState('overview');
+  // Performance holds the rendering charts, which read the raw events like Views.
+  const eventPanels = (
+    <>
+      <Performance
+        appStartsState={appStartsState}
+        renderingState={renderingState}
+        isQueryIgnored={Boolean(kuery)}
+      />
+      <EuiSpacer size="l" />
+      <Views viewsState={viewsState} isQueryIgnored={Boolean(kuery)} />
+    </>
+  );
+  // Only an app that sends nothing has no events either.
+  const showsEventPanels = Boolean(currentKpis?.isPartial) || isFiltered || !areSummariesReady;
   const errorPrompt = error ? (
     <LoadErrorPrompt
       data-test-subj="digitalExperienceMobileKpisError"
@@ -406,8 +420,9 @@ export function MobileOverview({
       )}
       {errorPrompt ??
         (hasNoData ? (
-          // Without full access, the data may be in the indices the user can't read.
-          currentKpis?.isPartial ? (
+          <>
+            {/* Without full access, the data may be in the indices the user can't read. */}
+            {currentKpis?.isPartial ? (
             <MobileUnreadableDataPrompt
               data-test-subj="digitalExperienceMobileUnreadableData"
               title={UNREADABLE_DATA_TITLE}
@@ -438,7 +453,15 @@ export function MobileOverview({
               title={NO_DATA_TITLE}
               body={NO_DATA_BODY}
             />
-          )
+            )}
+            {/* No sessions match, but events may: the panels on them show their own states. */}
+            {showsEventPanels && (
+              <>
+                <EuiSpacer size="l" />
+                {eventPanels}
+              </>
+            )}
+          </>
         ) : (
           <>
             <section aria-labelledby={healthSummaryTitleId}>
@@ -500,13 +523,7 @@ export function MobileOverview({
               freezeRatesState={freezeRatesState}
             />
             <EuiSpacer size="l" />
-            <Performance
-              appStartsState={appStartsState}
-              renderingState={renderingState}
-              isQueryIgnored={Boolean(kuery)}
-            />
-            <EuiSpacer size="l" />
-            <Views viewsState={viewsState} isQueryIgnored={Boolean(kuery)} />
+            {eventPanels}
           </>
         ))}
     </>

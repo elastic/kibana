@@ -234,6 +234,8 @@ export const RESULT_COLUMNS = {
   errors: 'errors',
   averageLoadMs: 'average_load_ms',
   loadDuration: 'load_duration',
+  loadSpan: 'load_span',
+  installation: 'installation',
   crashes: 'crashes',
   visits: 'visits',
   frozenVisits: 'frozen_visits',

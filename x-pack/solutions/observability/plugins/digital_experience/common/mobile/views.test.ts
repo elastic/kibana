@@ -52,11 +52,13 @@ describe('mobile views queries', () => {
     expect(query).toMatch(new RegExp(`LIMIT ${TOP_ROWS}$`));
   });
 
-  it('counts the loads of a screen once per span, and its users by installation', () => {
+  it('counts the loads of a screen exactly once per span, and its users by installation', () => {
     const query = textOf(mobileViewsByUsageQuery(filters, options));
 
-    expect(query).toContain('loads = COUNT_DISTINCT(span_id)');
-    expect(query).toContain('users = COUNT_DISTINCT(resource.attributes.app.installation.id)');
+    // Exact, as the slowest table counts them, not a COUNT_DISTINCT estimate
+    expect(query).toContain(
+      'STATS BY span_id, screen = attributes.app.screen.name, installation = resource.attributes.app.installation.id | STATS loads = COUNT(*), users = COUNT_DISTINCT(installation) BY screen'
+    );
     expect(query).toContain('SORT loads DESC, screen');
   });
 
@@ -65,9 +67,12 @@ describe('mobile views queries', () => {
 
     // Only the errors and the loads are read, not every event on a screen
     expect(query).toMatch(
-      /WHERE event_name == "exception" OR \S+ == "elastic\.app\.screen\.load" \| STATS/
+      /WHERE event_name == "exception" OR \S+ == "elastic\.app\.screen\.load" \| EVAL/
     );
-    expect(query).toContain('errors = COUNT(*) WHERE event_name == "exception"');
+    expect(query).toContain(
+      'STATS errors = COUNT(*) WHERE event_name == "exception" BY screen = attributes.app.screen.name, load_span | STATS errors = SUM(errors), loads = COUNT(load_span) BY screen'
+    );
+    expect(query).not.toContain('COUNT_DISTINCT');
     expect(query).toContain('WHERE errors > 0');
     expect(query).toContain('SORT errors DESC, screen');
   });

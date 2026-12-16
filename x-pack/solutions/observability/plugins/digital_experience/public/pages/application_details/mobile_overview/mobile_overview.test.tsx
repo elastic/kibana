@@ -901,6 +901,21 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobileUnreadableData')).toBeNull();
     expect(screen.queryByTestId('digitalExperienceMobileNoMatches')).toBeNull();
     expect(screen.queryByTestId('digitalExperienceMobileClearFilters')).toBeNull();
+    // An app that sends nothing has no events for the Views and rendering panels either
+    expect(screen.queryByTestId('digitalExperienceMobileViews')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobilePerformance')).toBeNull();
+  });
+
+  it('keeps the panels on the events when no session matches, as when excluding the entry screen', async () => {
+    mockParams({ filters: { screen: [{ value: 'Departures', exclude: true }] } });
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceMobileNoMatches')).toBeInTheDocument();
+    // Every session showed the entry screen, but the events on the other screens still match
+    expect(screen.getByTestId('digitalExperienceMobileViews')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobilePerformance')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull();
   });
 
   it.each([

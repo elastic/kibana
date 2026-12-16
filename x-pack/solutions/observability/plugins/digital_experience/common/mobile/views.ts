@@ -54,9 +54,6 @@ const screenLoads = (filters: MobilePanelFilters, { environment, traces }: Mobil
   onScreens(panelDocuments(filters, traces), environment)
     .pipe`WHERE ${mobileColumn('spanName')} == ${SCREEN_LOAD_SPAN}`;
 
-/** Each load once: the SDKs' retried exports can store a span twice. */
-const loadCount = () => esql.exp`COUNT_DISTINCT(${mobileColumn('spanId')})`;
-
 /** The top rows by `rank`, ties by screen so the same screens make the cut on every read. */
 const topScreens = (query: ComposerQuery, rank: keyof typeof RESULT_COLUMNS): ComposerQuery =>
   query.pipe`SORT ${resultColumn(rank)} DESC, ${screen}`.pipe`LIMIT ${TOP_ROWS}`;
@@ -67,10 +64,13 @@ export const mobileViewsByUsageQuery = (
   options: MobileViewsOptions
 ): ComposerQuery =>
   topScreens(
-    screenLoads(filters, options).pipe`STATS
-      ${loads} = ${loadCount()},
-      ${resultColumn('users')} = COUNT_DISTINCT(${mobileColumn('installationId')})
-      BY ${screen} = ${mobileColumn('screenName')}`,
+    // One row per load first, so each counts once, exactly: retried exports can store a span twice
+    screenLoads(filters, options).pipe`STATS BY ${mobileColumn('spanId')},
+      ${screen} = ${mobileColumn('screenName')},
+      ${resultColumn('installation')} = ${mobileColumn('installationId')}`.pipe`STATS
+      ${loads} = COUNT(*),
+      ${resultColumn('users')} = COUNT_DISTINCT(${resultColumn('installation')})
+      BY ${screen}`,
     'loads'
   );
 
@@ -82,13 +82,18 @@ export const mobileViewsByErrorsQuery = (
   const errors = resultColumn('errors');
   const isError = esql.exp`${mobileColumn('eventName')} == ${EVENT_EXCEPTION}`;
   const isLoad = esql.exp`${mobileColumn('spanName')} == ${SCREEN_LOAD_SPAN}`;
-  // Only the errors and loads, on indexed fields that Lucene filters, not every event on a screen
+  const loadSpan = resultColumn('loadSpan');
+  // Only the errors and loads, on indexed fields that Lucene filters, not every event on a screen.
+  // Each load is one row of the first STATS, so it counts once, as in the usage table.
   return topScreens(
     onScreens(panelDocuments(filters, [...traces, ...logs]), environment)
-      .pipe`WHERE ${isError} OR ${isLoad}`.pipe`STATS
-      ${errors} = COUNT(*) WHERE ${isError},
-      ${loads} = ${loadCount()} WHERE ${isLoad}
-      BY ${screen} = ${mobileColumn('screenName')}`.pipe`WHERE ${errors} > 0`,
+      .pipe`WHERE ${isError} OR ${isLoad}`
+      .pipe`EVAL ${loadSpan} = CASE(${isLoad}, ${mobileColumn('spanId')}, NULL)`.pipe`STATS
+      ${errors} = COUNT(*) WHERE ${isError}
+      BY ${screen} = ${mobileColumn('screenName')}, ${loadSpan}`.pipe`STATS
+      ${errors} = SUM(${errors}),
+      ${loads} = COUNT(${loadSpan})
+      BY ${screen}`.pipe`WHERE ${errors} > 0`,
     'errors'
   );
 };
