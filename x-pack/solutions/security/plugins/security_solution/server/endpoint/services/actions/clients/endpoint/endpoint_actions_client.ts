@@ -19,10 +19,7 @@ import { CustomHttpRequestError } from '../../../../../utils/custom_http_request
 import { getActionRequestExpiration } from '../../utils';
 import { ResponseActionsClientError } from '../errors';
 import { stringify } from '../../../../utils/stringify';
-import {
-  getExportPath,
-  isValidExportPath,
-} from '../../../../../../common/endpoint/service/response_actions/export_providers';
+import { getExportPath } from '../../../../../../common/endpoint/service/response_actions/export_providers';
 import { getExportProviders } from '../../../../../../common/endpoint/models/export_providers';
 import { validateExportProviderSettings } from '../../../../../fleet_integration/handlers/validate_export_providers';
 import { EndpointIntegrationFleetError } from '../../../../../fleet_integration/handlers/errors';
@@ -442,14 +439,6 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     }
 
     const exportPath = getExportPath(actionId);
-
-    // Endpoint rejects an action whose `export_path` breaks the contract format
-    if (!isValidExportPath(exportPath)) {
-      throw new ResponseActionsClientError(
-        `Export path [${exportPath}] generated for action [${actionId}] is not a valid export path`,
-        500
-      );
-    }
 
     // The same (cached) agent policy info `validateRequest()` loaded and the request document records
     const [agentPolicyInfo] = await this.fetchAgentPolicyInfo([agentId]);
