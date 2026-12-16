@@ -71443,6 +71443,7 @@ paths:
       summary: Delete a Logstash pipeline
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71484,6 +71485,7 @@ paths:
       summary: Get a Logstash pipeline
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71547,6 +71549,7 @@ paths:
       summary: Create or update a Logstash pipeline
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71593,6 +71596,7 @@ paths:
       summary: Get all Logstash pipelines
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
