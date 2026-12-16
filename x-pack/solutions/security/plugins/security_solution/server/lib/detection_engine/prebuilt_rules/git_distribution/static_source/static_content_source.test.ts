@@ -133,10 +133,7 @@ describe('createStaticContentSource', () => {
         'main/3.bundle',
       ]);
       expect(changes.filter((change) => change.startsWith('upsert')).sort()).toEqual([
-        'upsert rule-a@1',
-        'upsert rule-a@2',
         'upsert rule-a@2 current',
-        'upsert rule-b@1',
         'upsert rule-b@1 current',
       ]);
       expect(changes[changes.length - 1]).toBe('revoke rule-b@1');
@@ -161,7 +158,23 @@ describe('createStaticContentSource', () => {
       const head = await source.head();
       const changes = summary(await collect(source.diff({ id: feed.commitIds[0], seq: 1 }, head)));
 
-      expect(changes.sort()).toEqual(['upsert rule-a@2', 'upsert rule-a@2 current']);
+      expect(changes).toEqual(['upsert rule-a@2 current']);
+    });
+
+    it('ignores history paths in content bundles', async () => {
+      const feed = buildTestFeed([
+        {
+          files: {
+            ...publication1.files,
+            [historyPath('rule-c', 3)]: ruleFile('rule-c', 3),
+          },
+        },
+      ]);
+      const source = createStaticContentSource(definitionFor(feed), { fetch: feed.fetch });
+      const head = await source.head();
+      const changes = summary(await collect(source.diff(undefined, head)));
+
+      expect(changes.sort()).toEqual(['upsert rule-a@1 current', 'upsert rule-b@1 current']);
     });
 
     it('yields nothing when already at the head', async () => {

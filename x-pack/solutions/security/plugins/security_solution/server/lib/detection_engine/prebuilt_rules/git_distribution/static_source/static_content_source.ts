@@ -173,7 +173,7 @@ export function createStaticContentSource(
       );
     }
 
-    const expected = createExpectationBook();
+    const expected = createExpectationBook({ skipHistory: true });
     const revokes: ContentChange[] = [];
 
     addExpectation(expected, headRef.id, { kind: 'commit', emit: true });

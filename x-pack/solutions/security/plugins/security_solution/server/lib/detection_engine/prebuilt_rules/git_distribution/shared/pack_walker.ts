@@ -21,6 +21,11 @@ export interface ExpectationBook {
   pending: Map<string, Expectation[]>;
   arrived: Set<string>;
   /**
+   * Set for content bundles, which carry current versions only: a `history/` path in one points at
+   * a blob that is there because `current/` has the same bytes, so it is not a change of its own.
+   */
+  skipHistory: boolean;
+  /**
    * Set when the pack comes from a git server, which orders objects for delta compression and not
    * for walking: an object may arrive before the tree that references it, or after another tree
    * referenced it already. Such objects are held back, and kept once seen, so order stops mattering.
@@ -33,10 +38,13 @@ export interface ExpectationBook {
   };
 }
 
-export function createExpectationBook(options: { tolerateOrder?: boolean } = {}): ExpectationBook {
+export function createExpectationBook(
+  options: { tolerateOrder?: boolean; skipHistory?: boolean } = {}
+): ExpectationBook {
   return {
     pending: new Map(),
     arrived: new Set(),
+    skipHistory: options.skipHistory ?? false,
     tolerant: options.tolerateOrder
       ? { orphans: new Map(), seen: new Map(), fresh: [], late: [] }
       : undefined,
@@ -179,7 +187,11 @@ function visitExpectation(
   }
 
   if (expectation.kind === 'blob' && object.type === 'blob') {
-    return expectation.emit ? blobToChange(expectation.layout, object.body) : undefined;
+    if (!expectation.emit || (expected.skipHistory && expectation.layout.kind === 'history')) {
+      return undefined;
+    }
+
+    return blobToChange(expectation.layout, object.body);
   }
 
   throw new GitReaderError(
