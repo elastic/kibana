@@ -66,6 +66,7 @@ const createMocks = ({ spaceId = 'default' }: { spaceId?: string } = {}) => {
       total: 0,
     }),
     findRuleExecutions: jest.fn().mockResolvedValue({ items: [], total: 0, page: 1, perPage: 20 }),
+    findLatestAlertDeletionRun: jest.fn(),
   };
   const actionPolicyClient = {
     getActionPolicies: jest.fn().mockResolvedValue([]),

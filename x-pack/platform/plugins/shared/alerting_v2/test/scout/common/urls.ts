@@ -19,6 +19,9 @@ import {
   RULE_EXECUTIONS_API_PATH,
   RULE_TEMPLATE_API_PATH,
   INTERNAL_EXTERNAL_SOURCE_API_PATH,
+  ALERTS_DELETE_PREVIEW_API_PATH,
+  ALERTS_DELETE_API_PATH,
+  ALERTS_DELETE_LAST_RUN_API_PATH,
 } from './constants';
 
 const toQueryString = (query: Record<string, string | number | string[] | undefined>): string => {
@@ -181,3 +184,14 @@ export const getListExternalSourcesUrl = (
     spaceId
   );
 };
+
+export const getAlertDeletionPreviewUrl = (
+  spaceId: string,
+  query: Record<string, string | number | undefined>
+): string => withSpace(`${ALERTS_DELETE_PREVIEW_API_PATH}?${toQueryString(query)}`, spaceId);
+
+export const getAlertDeletionUrl = (spaceId: string): string =>
+  withSpace(ALERTS_DELETE_API_PATH, spaceId);
+
+export const getAlertDeletionLastRunUrl = (spaceId: string): string =>
+  withSpace(ALERTS_DELETE_LAST_RUN_API_PATH, spaceId);

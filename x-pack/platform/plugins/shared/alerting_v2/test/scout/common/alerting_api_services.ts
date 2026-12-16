@@ -20,6 +20,7 @@ import {
   getAlertActionsApiService,
   getAlertActionsCleanupService,
   getAlertActionsEventsService,
+  getAlertDeletionService,
   getDispatcherApiService,
   getEbtService,
   getMaintenanceWindowsApiService,
@@ -39,6 +40,7 @@ import {
   type AlertActionsApiService,
   type AlertActionsCleanupService,
   type AlertActionsEventsService,
+  type AlertDeletionService,
   type DispatcherApiService,
   type EbtService,
   type MaintenanceWindowsApiService,
@@ -66,6 +68,7 @@ export interface AlertingApiServices {
   alertActionsEvents: AlertActionsEventsService;
   alertActions: AlertActionsApiService;
   alertActionsCleanup: AlertActionsCleanupService;
+  alertDeletion: AlertDeletionService;
   actionPolicies: ActionPoliciesApiService;
   actionPolicySavedObject: ActionPolicySavedObjectService;
   externalSourceSavedObject: ExternalSourceSavedObjectService;
@@ -115,6 +118,7 @@ export const buildAlertingApiServices = ({
     alertActionsEvents: getAlertActionsEventsService({ esClient, log }),
     alertActions: getAlertActionsApiService({ kbnClient, log }),
     alertActionsCleanup: getAlertActionsCleanupService({ esClient, log, taskManager }),
+    alertDeletion: getAlertDeletionService({ esClient, kbnClient, log }),
     actionPolicies: getActionPoliciesApiService({
       kbnClient: withAdminApiKey(kbnClient, requestAuth),
       log,

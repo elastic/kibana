@@ -150,6 +150,20 @@ export const ALERTING_V2_ALERTS_READ_ROLE: KibanaRole = {
   ],
 };
 
+/** Alerts All without the "Alert deletion" sub-feature. */
+export const ALERTING_V2_ALERTS_MINIMAL_ALL_ROLE: KibanaRole = {
+  elasticsearch: NO_ACCESS_ES_PRIVILEGES,
+  kibana: [
+    {
+      base: [],
+      feature: {
+        alerting_v2_alerts: ['minimal_all'],
+      },
+      spaces: ['*'],
+    },
+  ],
+};
+
 export const ALERTING_V2_ALERTS_AND_RULES_READ_ROLE: KibanaRole = {
   elasticsearch: READER_ES_PRIVILEGES,
   kibana: [

@@ -8,9 +8,12 @@
 export const ALERT_DELETION_TASK_TYPE = 'alerting_v2:alert_deletion';
 export const ALERT_DELETION_TASK_TIMEOUT = '5m';
 export const ALERT_DELETION_AUDIT_ACTION = 'alerting_v2_alert_delete';
+export const ALERT_DELETION_SCHEDULE_AUDIT_ACTION = 'alerting_v2_alert_schedule_delete';
 
-export const MIN_THRESHOLD_DAYS = 1;
-export const MAX_THRESHOLD_DAYS = 1095;
+export {
+  ALERT_DELETION_MIN_THRESHOLD_DAYS as MIN_THRESHOLD_DAYS,
+  ALERT_DELETION_MAX_THRESHOLD_DAYS as MAX_THRESHOLD_DAYS,
+} from '@kbn/alerting-v2-schemas';
 
 export const RUN_BUDGET_MS = 60_000;
 export const POLL_INTERVAL_MS = 5_000;

@@ -35,6 +35,13 @@ export const ALERTING_V2_INTERNAL_RULE_MATCH_API_PATH =
 export const ALERTING_V2_INTERNAL_CHANGE_HISTORY_RULES_API_PATH =
   '/internal/alerting/v2/change_history/rules' as const;
 export const ALERTING_V2_INTERNAL_SERIES_API_PATH = '/internal/alerting/v2/series' as const;
+export const ALERTING_V2_INTERNAL_ALERTS_API_PATH = '/internal/alerting/v2/alerts' as const;
+export const ALERTING_V2_INTERNAL_ALERTS_DELETE_PREVIEW_API_PATH =
+  `${ALERTING_V2_INTERNAL_ALERTS_API_PATH}/_delete_preview` as const;
+export const ALERTING_V2_INTERNAL_ALERTS_DELETE_API_PATH =
+  `${ALERTING_V2_INTERNAL_ALERTS_API_PATH}/_delete` as const;
+export const ALERTING_V2_INTERNAL_ALERTS_DELETE_LAST_RUN_API_PATH =
+  `${ALERTING_V2_INTERNAL_ALERTS_API_PATH}/_delete_last_run` as const;
 export const ALERTING_V2_EPISODES_API_PATH = '/api/alerting/v2/alerts' as const;
 export const ALERTING_V2_ACTION_POLICY_API_PATH = '/api/alerting/v2/action_policies' as const;
 export const ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH =

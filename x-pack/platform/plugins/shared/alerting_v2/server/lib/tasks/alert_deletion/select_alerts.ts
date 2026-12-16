@@ -13,6 +13,8 @@ import { RULE_EXECUTION_SOURCE } from '../../rule_executor/build_alert_events';
 import { PAGE_SIZE } from './constants';
 import type { AlertDeletionCleanup } from './task_state';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const ONGOING_STATUSES: ReadonlySet<string> = new Set([
   alertEpisodeStatus.pending,
   alertEpisodeStatus.active,
@@ -38,6 +40,20 @@ export interface AlertsPage {
   /** `null` once every alert in the space has been scanned. */
   nextCursor: string | null;
 }
+
+const toCutoff = (days: number | undefined, now: number): string | null =>
+  days === undefined ? null : new Date(now - days * DAY_MS).toISOString();
+
+export const getCutoffs = (
+  {
+    activeThresholdDays,
+    inactiveThresholdDays,
+  }: { activeThresholdDays?: number; inactiveThresholdDays?: number },
+  now: number
+): AlertDeletionCleanup['cutoffs'] => ({
+  active: toCutoff(activeThresholdDays, now),
+  inactive: toCutoff(inactiveThresholdDays, now),
+});
 
 export const isAlertSelected = (
   {
@@ -141,4 +157,26 @@ export const selectAlertsPage = async ({
     alertIds,
     nextCursor: buckets[buckets.length - 1].key.alert_id,
   };
+};
+
+/** Counts the alerts in the space that a cleanup with these cutoffs would delete. */
+export const countSelectedAlerts = async ({
+  esClient,
+  spaceId,
+  cutoffs,
+  signal,
+}: {
+  esClient: ElasticsearchClient;
+  spaceId: string;
+  cutoffs: AlertDeletionCleanup['cutoffs'];
+  signal: AbortSignal;
+}): Promise<number> => {
+  let count = 0;
+  let cursor: string | null = null;
+  do {
+    const page: AlertsPage = await selectAlertsPage({ esClient, spaceId, cutoffs, cursor, signal });
+    count += page.alertIds.length;
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return count;
 };

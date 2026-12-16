@@ -44,6 +44,7 @@ export {
   ALERTING_V2_RULES_READ_ROLE,
   ALERTING_V2_ALERTS_ALL_ROLE,
   ALERTING_V2_ALERTS_READ_ROLE,
+  ALERTING_V2_ALERTS_MINIMAL_ALL_ROLE,
   ALERTING_V2_ACTION_POLICIES_ALL_ROLE,
   ALERTING_V2_ACTION_POLICIES_READ_ROLE,
   ALERTING_V2_ACTION_POLICIES_READ_AND_WORKFLOW_EXECUTE_ROLE,
@@ -111,6 +112,9 @@ export {
   getRuleTemplateTagsUrl,
   getRuleTemplateUrl,
   getInstallRuleTemplateUrl,
+  getAlertDeletionPreviewUrl,
+  getAlertDeletionUrl,
+  getAlertDeletionLastRunUrl,
 } from '../../urls';
 export {
   ACTION_POLICY_PER_PAGE_MAX,

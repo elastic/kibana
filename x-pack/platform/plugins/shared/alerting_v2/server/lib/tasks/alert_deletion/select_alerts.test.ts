@@ -7,7 +7,12 @@
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
-import { isAlertSelected, selectAlertsPage } from './select_alerts';
+import {
+  countSelectedAlerts,
+  getCutoffs,
+  isAlertSelected,
+  selectAlertsPage,
+} from './select_alerts';
 
 const ACTIVE_CUTOFF = '2026-01-01T00:00:00.000Z';
 const INACTIVE_CUTOFF = '2026-06-01T00:00:00.000Z';
@@ -22,6 +27,24 @@ const bucket = (alertId: string, status: string, firstSeen: number, lastSeen: nu
   first_seen: { value: firstSeen },
   last_seen: { value: lastSeen },
   latest_status: { top: [{ sort: [lastSeen], metrics: { 'alert.status': status } }] },
+});
+
+describe('getCutoffs', () => {
+  const now = Date.parse('2026-01-11T00:00:00.000Z');
+
+  it('subtracts each threshold in days from now', () => {
+    expect(getCutoffs({ activeThresholdDays: 10, inactiveThresholdDays: 1 }, now)).toEqual({
+      active: '2026-01-01T00:00:00.000Z',
+      inactive: '2026-01-10T00:00:00.000Z',
+    });
+  });
+
+  it('returns null for a threshold that is not set', () => {
+    expect(getCutoffs({ inactiveThresholdDays: 1 }, now)).toEqual({
+      active: null,
+      inactive: '2026-01-10T00:00:00.000Z',
+    });
+  });
 });
 
 describe('isAlertSelected', () => {
@@ -171,5 +194,54 @@ describe('selectAlertsPage', () => {
     });
 
     expect(page).toEqual({ alertIds: [], nextCursor: null });
+  });
+});
+
+describe('countSelectedAlerts', () => {
+  const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  const { signal } = new AbortController();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('counts selected alerts across every page', async () => {
+    esClient.search
+      .mockResolvedValueOnce({
+        aggregations: {
+          alerts: {
+            buckets: [
+              bucket('alert-1', 'active', BEFORE_ACTIVE, AFTER_INACTIVE),
+              bucket('alert-2', 'active', BETWEEN, AFTER_INACTIVE),
+            ],
+          },
+        },
+      } as never)
+      .mockResolvedValueOnce({
+        aggregations: {
+          alerts: { buckets: [bucket('alert-3', 'inactive', BEFORE_ACTIVE, BETWEEN)] },
+        },
+      } as never)
+      .mockResolvedValueOnce({ aggregations: { alerts: { buckets: [] } } } as never);
+
+    await expect(
+      countSelectedAlerts({ esClient, spaceId: 'space-a', cutoffs: bothCutoffs, signal })
+    ).resolves.toBe(2);
+
+    expect(esClient.search).toHaveBeenCalledTimes(3);
+    expect(esClient.search.mock.calls[1][0]?.aggs?.alerts.composite?.after).toEqual({
+      alert_id: 'alert-2',
+    });
+    expect(esClient.search.mock.calls[2][0]?.aggs?.alerts.composite?.after).toEqual({
+      alert_id: 'alert-3',
+    });
+  });
+
+  it('returns 0 when the space has no alerts', async () => {
+    esClient.search.mockResolvedValueOnce({} as never);
+
+    await expect(
+      countSelectedAlerts({ esClient, spaceId: 'space-a', cutoffs: bothCutoffs, signal })
+    ).resolves.toBe(0);
   });
 });

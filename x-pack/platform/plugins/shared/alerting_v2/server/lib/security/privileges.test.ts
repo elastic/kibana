@@ -95,6 +95,27 @@ describe('registerFeaturePrivileges', () => {
     expect(alertsFeature.privileges?.read.alerts).toEqual({ read: true });
   });
 
+  it('registers the alert deletion sub-feature on the alerts feature', () => {
+    const alertsFeature = getRegisteredFeature(ALERTING_V2_FEATURES.alerts.id);
+    const [subFeature] = alertsFeature.subFeatures ?? [];
+    const [group] = subFeature.privilegeGroups;
+
+    expect(subFeature.name).toBe('Alert deletion');
+    expect(group.groupType).toBe('mutually_exclusive');
+    expect(group.privileges).toEqual([
+      expect.objectContaining({
+        id: 'alert_deletion_all',
+        includeIn: 'all',
+        api: ['read_alerting-v2-alert-deletion', 'manage_alerting-v2-alert-deletion'],
+      }),
+      expect.objectContaining({
+        id: 'alert_deletion_read',
+        includeIn: 'read',
+        api: ['read_alerting-v2-alert-deletion'],
+      }),
+    ]);
+  });
+
   it('does not set the `alerts` privilege for features that do not request it', () => {
     const rulesFeature = getRegisteredFeature(ALERTING_V2_FEATURES.rules.id);
 
