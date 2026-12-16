@@ -115,6 +115,34 @@ describe('selectTabEmbeddableTab', () => {
     ).not.toThrow();
   });
 
+  it('omits only the inline Data View ID from filters in a by-value panel', async () => {
+    const { getState, runtimeStateManager, services, addNewTab } = await setup();
+    const tabId = 'inline-tab';
+    const query = { match_all: {} };
+
+    await addNewTab({
+      tab: getTabStateMock({
+        id: tabId,
+        initialInternalState: {
+          serializedSearchSource: {
+            index: { id: 'inline-view', title: 'logs-*' },
+            filter: [
+              { meta: { index: 'inline-view' }, query },
+              { meta: { index: 'other-view' }, query },
+            ],
+          },
+        },
+      }),
+    });
+
+    const tab = selectTabEmbeddableTab({ tabId, getState, runtimeStateManager, services });
+
+    expect(tab).toHaveProperty('filters', [
+      { type: 'dsl', dsl: { query } },
+      { type: 'dsl', dsl: { query }, data_view_id: 'other-view' },
+    ]);
+  });
+
   it('builds a public by-value panel tab from an ES|QL tab', async () => {
     const { getState, runtimeStateManager, services } = await setup();
 

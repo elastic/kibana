@@ -51,6 +51,8 @@ import {
   fromStoredSearchAndTable,
   fromStoredCommonTableSettings,
 } from '../session/search_and_table_mapping';
+import { getInlineDataView } from '../session/inline_data_view';
+import { omitInlineDataViewIdFromFilters } from '../session/session_tab_mapping';
 import { toStoredTabTypeState, fromStoredTabTypeState } from '../session/tab_type_state';
 import { isDiscoverSessionEsqlTab } from '../session/type_guards';
 
@@ -247,10 +249,15 @@ export function fromStoredEmbeddableTab(
     // The panel API preserves sample_size for ES|QL as well as Classic tabs.
     ...fromStoredTableSettings(tab),
   };
-  // Saved Metrics settings only apply to an ES|QL tab; other tabs use the default type.
-  return tab.tabTypeState && isDiscoverSessionEsqlTab(apiTab)
-    ? { ...apiTab, ...fromStoredTabTypeState(tab.tabTypeState) }
-    : { ...apiTab, type: DiscoverTabType.Default };
+  if (isDiscoverSessionEsqlTab(apiTab)) {
+    return { ...apiTab, ...fromStoredTabTypeState(tab.tabTypeState) };
+  }
+
+  return {
+    ...apiTab,
+    type: DiscoverTabType.Default,
+    filters: omitInlineDataViewIdFromFilters(apiTab.filters, getInlineDataView(searchSource)?.id),
+  };
 }
 
 export function toStoredTab(apiTab: DiscoverSessionApiTabBase): {
