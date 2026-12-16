@@ -80,7 +80,8 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
   const listResult = useEntityList(type, { enabled: isNearViewport });
   const { data: list, loading, error } = listResult;
   const { truncated } = list;
-  const sourceProblems = listSourceProblems(list);
+  const [detailsSourceProblems, setDetailsSourceProblems] = useState<SourceProblem[]>([]);
+  const sourceProblems = [...listSourceProblems(list), ...detailsSourceProblems];
   const showEntityCount = !error && (!loading || list.rows.length > 0);
   const showWarnings = sourceProblems.length > 0 || list.unsupportedMetrics.length > 0;
 
@@ -133,7 +134,11 @@ export const EntitySection = ({ entityType, onTruncatedChange }: EntitySectionPr
         }
         paddingSize="s"
       >
-        <EntityTable entityType={entityType} listResult={listResult} />
+        <EntityTable
+          entityType={entityType}
+          listResult={listResult}
+          onDetailsSourceProblemsChange={setDetailsSourceProblems}
+        />
       </EuiAccordion>
     </EuiPanel>
   );

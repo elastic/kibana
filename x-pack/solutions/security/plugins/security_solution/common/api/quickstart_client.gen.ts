@@ -59,6 +59,14 @@ import type {
   ReviewRuleUpgradeResponse,
 } from './detection_engine/prebuilt_rules/review_rule_upgrade/review_rule_upgrade_route.gen';
 import type {
+  DeleteGapAutoFillSchedulerResponse,
+  GetGapAutoFillSchedulerResponse,
+  PatchGapAutoFillSchedulerRequestBodyInput,
+  PatchGapAutoFillSchedulerResponse,
+  UpsertGapAutoFillSchedulerRequestBodyInput,
+  UpsertGapAutoFillSchedulerResponse,
+} from './detection_engine/rule_gaps/gap_auto_fill_scheduler/gap_auto_fill_scheduler_route.gen';
+import type {
   PerformRulesBulkActionRequestQueryInput,
   PerformRulesBulkActionRequestBodyInput,
   PerformRulesBulkActionResponse,
@@ -300,8 +308,6 @@ import type {
   UpdateEntitySourceRequestBodyInput,
   UpdateEntitySourceResponse,
 } from './entity_analytics/monitoring/monitoring_entity_source/monitoring_entity_source.gen';
-import type { InstallPrivilegedAccessDetectionPackageResponse } from './entity_analytics/monitoring/privileged_access_detection/install.gen';
-import type { GetPrivilegedAccessDetectionPackageStatusResponse } from './entity_analytics/monitoring/privileged_access_detection/status.gen';
 import type { PrivMonPrivilegesResponse } from './entity_analytics/monitoring/privileges.gen';
 import type {
   SearchPrivilegesIndicesRequestQueryInput,
@@ -1229,6 +1235,26 @@ Delete an entity source configuration.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Delete the gap auto fill scheduler of the current Kibana space and the backfills it scheduled.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async deleteGapAutoFillScheduler() {
+    this.log.info(`${new Date().toISOString()} Calling API DeleteGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<DeleteGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'DELETE',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
    * **Deprecated in 9.4.0.** Deletes the Privilege Monitoring Engine and optionally removes all associated privileged user data.
    */
   async deleteMonitoringEngine(props: DeleteMonitoringEngineProps) {
@@ -2034,6 +2060,29 @@ Get an entity source configuration by ID.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
+    * Retrieve the gap auto fill scheduler of the current Kibana space.
+
+There is at most one gap auto fill scheduler per Kibana space. It periodically schedules
+backfills for execution gaps detected on Security Solution detection rules.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async getGapAutoFillScheduler() {
+    this.log.info(`${new Date().toISOString()} Calling API GetGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<GetGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
     * Returns Security Timeline notes as saved objects.
 
 **Query modes (mutually exclusive branches on the server):**
@@ -2075,23 +2124,6 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
         method: 'GET',
 
         query: props.query,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * Returns the installation and ML module setup status of the privileged access detection package, along with the state of each associated ML job.
-   */
-  async getPrivilegedAccessDetectionPackageStatus() {
-    this.log.info(
-      `${new Date().toISOString()} Calling API GetPrivilegedAccessDetectionPackageStatus`
-    );
-    return this.kbnClient
-      .request<GetPrivilegedAccessDetectionPackageStatusResponse>({
-        path: '/api/entity_analytics/privileged_user_monitoring/pad/status',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'GET',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -2502,7 +2534,7 @@ response reports a result for each one.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async initMonitoringEngine() {
     this.log.info(`${new Date().toISOString()} Calling API InitMonitoringEngine`);
@@ -2590,23 +2622,6 @@ providing you with the most current and effective threat detection capabilities.
         },
         method: 'POST',
         body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
-   * Installs the privileged access detection integration package and sets up the associated ML modules required for the Entity Analytics privileged user monitoring experience.
-   */
-  async installPrivilegedAccessDetectionPackage() {
-    this.log.info(
-      `${new Date().toISOString()} Calling API InstallPrivilegedAccessDetectionPackage`
-    );
-    return this.kbnClient
-      .request<InstallPrivilegedAccessDetectionPackageResponse>({
-        path: '/api/entity_analytics/privileged_user_monitoring/pad/install',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        },
-        method: 'POST',
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -2700,6 +2715,45 @@ Returns a list of all privileged users currently being monitored. Supports optio
           [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
         },
         method: 'GET',
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Update the settings sent in the request body and keep every other setting of the gap auto
+fill scheduler of the current Kibana space as it is. So `{ "enabled": false }` disables a
+customized scheduler without resetting it, and a request that sets one parameter changes
+only that parameter. At least one parameter must be sent. The scheduler must already
+exist: create it with `PUT`.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written back to their Security
+Solution values on every request; sending them, or any other property, including the
+read-only fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async patchGapAutoFillScheduler(props: PatchGapAutoFillSchedulerProps) {
+    this.log.info(`${new Date().toISOString()} Calling API PatchGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<PatchGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'PATCH',
+        body: props.body,
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
@@ -3222,7 +3276,7 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async scheduleMonitoringEngine() {
     this.log.info(`${new Date().toISOString()} Calling API ScheduleMonitoringEngine`);
@@ -3324,6 +3378,8 @@ Search Indices for Privileges Monitoring import.
     * Assign users to detection alerts, and unassign them from alerts.
 > info
 > You cannot add and remove the same assignee in the same request.
+
+Select the alerts with `ids` or with a `query`. Send exactly one of the two.
 
     */
   async setAlertAssignees(props: SetAlertAssigneesProps) {
@@ -3781,6 +3837,9 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
+  /**
+   * Update an index or store entity source. Managed entity sources and entity analytics integration sources are maintained by the system: a request that updates one, or that changes the type of a source to `entity_analytics_integration`, is rejected with a 400 and changes nothing.
+   */
   async updateWatchlistEntitySource(props: UpdateWatchlistEntitySourceProps) {
     this.log.info(`${new Date().toISOString()} Calling API UpdateWatchlistEntitySource`);
     return this.kbnClient
@@ -3909,6 +3968,47 @@ Each row will match up to 10,000 entities.
           [ELASTIC_HTTP_VERSION_HEADER]: '1',
         },
         method: 'POST',
+        body: props.body,
+      })
+      .catch(catchAxiosErrorFormatAndThrow);
+  }
+  /**
+    * Create the gap auto fill scheduler of the current Kibana space, or replace it if it already exists.
+
+The request body is the scheduler's complete configuration: every omitted parameter takes its
+Security Solution default, whether the scheduler is being created or already exists, so
+`{ "enabled": false }` disables the scheduler and resets its other settings to the defaults.
+To change some settings of an existing scheduler and keep the rest, use `PATCH`. Only
+`enabled` is required.
+
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range. Writing the scheduler requires the `Manage rule
+settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
+feature; the `Trigger manual rule runs` privilege is not required.
+
+Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+of retries are managed by the Security Solution and are written to their Security Solution
+values on every request; sending them, or any other property, including the read-only
+fields of a `GET` response, is rejected with `400`.
+
+A request whose write is overtaken by a concurrent request returns `409` instead of the other
+request's state; retrieve the scheduler and retry.
+
+Requires an Enterprise license on Elastic Cloud Hosted and self-managed deployments, or the
+Security Complete tier on Elastic Cloud Serverless. On deployments that do not meet this
+requirement every operation returns `403`.
+
+    */
+  async upsertGapAutoFillScheduler(props: UpsertGapAutoFillSchedulerProps) {
+    this.log.info(`${new Date().toISOString()} Calling API UpsertGapAutoFillScheduler`);
+    return this.kbnClient
+      .request<UpsertGapAutoFillSchedulerResponse>({
+        path: '/api/detection_engine/gap_auto_fill_scheduler',
+        headers: {
+          [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        },
+        method: 'PUT',
         body: props.body,
       })
       .catch(catchAxiosErrorFormatAndThrow);
@@ -4247,6 +4347,9 @@ export interface ListWatchlistEntitySourcesProps {
   query: ListWatchlistEntitySourcesRequestQueryInput;
   params: ListWatchlistEntitySourcesRequestParamsInput;
 }
+export interface PatchGapAutoFillSchedulerProps {
+  body: PatchGapAutoFillSchedulerRequestBodyInput;
+}
 export interface PatchRuleProps {
   body: PatchRuleRequestBodyInput;
 }
@@ -4439,6 +4542,9 @@ export interface UploadWatchlistCsvProps {
 export interface UpsertDashboardMigrationResourcesProps {
   params: UpsertDashboardMigrationResourcesRequestParamsInput;
   body: UpsertDashboardMigrationResourcesRequestBodyInput;
+}
+export interface UpsertGapAutoFillSchedulerProps {
+  body: UpsertGapAutoFillSchedulerRequestBodyInput;
 }
 export interface UpsertRuleMigrationResourcesProps {
   params: UpsertRuleMigrationResourcesRequestParamsInput;

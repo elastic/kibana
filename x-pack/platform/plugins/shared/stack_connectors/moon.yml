@@ -69,6 +69,7 @@ tags:
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
   - jest-unit-tests
   - scout-tests
 fileGroups:
