@@ -46,6 +46,8 @@ const kpis = (values: KpiValues = {}): ApplicationOverviewKpisResponse => {
     jsErrors: compared('jsErrors'),
     failedHttpRequests: compared('failedHttpRequests'),
     requestLatency: compared('requestLatency'),
+    apdex: toComparedValue(null, null),
+    apdexThreshold: { thresholdMs: 3000, isDefault: true },
     discover: {
       sessions: '',
       errorFreeSessions: '',
@@ -58,6 +60,7 @@ const kpis = (values: KpiValues = {}): ApplicationOverviewKpisResponse => {
     counts: {
       sessionsWithErrors: 50,
       loadTimeSamples: 1000,
+      apdexSamples: 0,
       httpRequests: 500,
       failedHttpRequests: 5,
     },

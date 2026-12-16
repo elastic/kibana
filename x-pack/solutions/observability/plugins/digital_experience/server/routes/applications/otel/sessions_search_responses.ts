@@ -6,6 +6,7 @@
  */
 
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
+import type { ApdexAggregation } from '../../../lib/helpers/apdex';
 import type { PercentilesAggregation, TermsAggregation } from '../../../lib/helpers/aggregations';
 import type { SummedVitalBucket } from '../../../lib/helpers/web_vitals';
 
@@ -18,6 +19,8 @@ interface SumAggregation {
 /** One application in `sessionsSearch`. */
 export type SessionsBucket = Record<CoreWebVital, SummedVitalBucket> & {
   key: string;
+  /** The Apdex bands per threshold, keyed `apdex_<T>`. */
+  [apdexKey: `apdex_${number}`]: ApdexAggregation | undefined;
   /** The sessions of the application that started in the time range. */
   startedSessions: { doc_count: number };
   environments: TermsAggregation;

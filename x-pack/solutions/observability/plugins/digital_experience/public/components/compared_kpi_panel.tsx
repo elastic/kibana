@@ -24,7 +24,13 @@ import type { ChangeUnit } from '../utils/compared_value';
 export interface ComparedKpiPanelProps {
   title: string;
   /** How the value is calculated. */
-  tooltip: string;
+  tooltip?: string;
+  /** A richer explanation, e.g. a popover, in place of `tooltip`. */
+  infoAction?: ReactNode;
+  /** A button that edits a setting the value depends on. */
+  editAction?: ReactNode;
+  /** A line under the value, e.g. the setting it is computed with. */
+  footer?: ReactNode;
   /** A button that opens the events behind the value in Discover. */
   discoverAction?: ReactNode;
   /** A button that creates an alert rule from this KPI. */
@@ -79,6 +85,9 @@ const previousPeriodLabel = (previous: string) =>
 export function ComparedKpiPanel({
   title,
   tooltip,
+  infoAction,
+  editAction,
+  footer,
   discoverAction,
   alertAction,
   value,
@@ -98,6 +107,9 @@ export function ComparedKpiPanel({
       data-test-subj={dataTestSubj}
       label={title}
       hint={tooltip}
+      infoAction={infoAction}
+      editAction={editAction}
+      footer={footer}
       discoverAction={discoverAction}
       alertAction={alertAction}
       isLoading={isLoading}

@@ -10,6 +10,7 @@ import type { ComponentProps } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../../common/feature';
 import type { OverviewPercentile } from '../../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../../common/types/overview';
 import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
@@ -59,6 +60,8 @@ const KPIS: ApplicationOverviewKpisResponse = {
   jsErrors: compared(42, 30),
   failedHttpRequests: compared(0.125, 0.1),
   requestLatency: compared(180.4, 200),
+  apdex: compared(0.8, 0.84),
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
   discover: {
     sessions: 'FROM sessions',
     errorFreeSessions: 'FROM errors',
@@ -71,6 +74,7 @@ const KPIS: ApplicationOverviewKpisResponse = {
   counts: {
     sessionsWithErrors: 20,
     loadTimeSamples: 1500,
+    apdexSamples: 1500,
     httpRequests: 400,
     failedHttpRequests: 50,
   },
@@ -83,7 +87,9 @@ const renderKpis = ({
   percentile = 75,
   discoverHrefs = {},
   alertContext,
+  onApdexThresholdSaved = jest.fn(),
 }: {
+  onApdexThresholdSaved?: () => void;
   alertContext?: ComponentProps<typeof OverviewKpis>['alertContext'];
   discoverHrefs?: OverviewDiscoverHrefs;
   kpis?: ApplicationOverviewKpisResponse;
@@ -95,6 +101,8 @@ const renderKpis = ({
     <I18nProvider>
       <EuiProvider>
         <OverviewKpis
+          serviceName="shop"
+          onApdexThresholdSaved={onApdexThresholdSaved}
           kpis={isLoading ? undefined : kpis}
           percentile={percentile}
           discoverHrefs={discoverHrefs}
@@ -106,13 +114,17 @@ const renderKpis = ({
     </I18nProvider>
   );
 
+const mockCapabilities = (canSave: boolean) =>
+  jest.mocked(useKibanaServices).mockReturnValue({
+    uiSettings: createUiSettingsMock(),
+    application: { capabilities: { [DIGITAL_EXPERIENCE_FEATURE_ID]: { save: canSave } } },
+  } as unknown as ReturnType<typeof useKibanaServices>);
+
 const kpi = (name: string) => screen.getByTestId(`digitalExperienceOverview${name}`);
 
 beforeEach(() => {
   mockOpenCreateAlert.mockClear();
-  jest.mocked(useKibanaServices).mockReturnValue({
-    uiSettings: createUiSettingsMock(),
-  } as unknown as ReturnType<typeof useKibanaServices>);
+  mockCapabilities(true);
 });
 
 describe('OverviewKpis', () => {
@@ -174,6 +186,62 @@ describe('OverviewKpis', () => {
     expect(kpi('JsErrors')).toHaveTextContent('42');
     expect(kpi('FailedHttp')).toHaveTextContent('12.5%');
     expect(kpi('RequestLatency')).toHaveTextContent('180 ms');
+  });
+
+  it('shows the Apdex first with two decimals, its change and its target', () => {
+    renderKpis({ isComparing: true });
+
+    const tiles = screen.getByTestId('digitalExperienceOverviewKpis').children;
+    expect(tiles[0]).toContainElement(kpi('Apdex'));
+    expect(kpi('Apdex')).toHaveTextContent('Apdex');
+    expect(screen.getByTestId('digitalExperienceOverviewApdexValue')).toHaveTextContent('0.80');
+    expect(screen.getByTestId('digitalExperienceOverviewApdexChange')).toHaveTextContent('−0.04');
+    expect(screen.getByTestId('digitalExperienceOverviewApdexChange')).toHaveAttribute(
+      'data-color',
+      'danger'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewApdexThreshold')).toHaveTextContent(
+      'T = 3 s (default)'
+    );
+  });
+
+  it('shows a set target without "default" and a dash without a score', () => {
+    renderKpis({
+      kpis: {
+        ...KPIS,
+        apdex: compared(null, null),
+        apdexThreshold: { thresholdMs: 2500, isDefault: false },
+      },
+    });
+
+    expect(screen.getByTestId('digitalExperienceOverviewApdexValue')).toHaveTextContent('—');
+    expect(screen.getByTestId('digitalExperienceOverviewApdexThreshold')).toHaveTextContent(
+      /^T = 2\.5 s$/
+    );
+  });
+
+  it('explains the Apdex with this target in its info popover', () => {
+    renderKpis({
+      kpis: { ...KPIS, apdexThreshold: { thresholdMs: 2000, isDefault: false } },
+    });
+
+    fireEvent.click(screen.getByTestId('digitalExperienceApdexInfo'));
+
+    expect(screen.getByTestId('digitalExperienceApdexInfoContent')).toHaveTextContent(
+      'Satisfied: load time up to 2 s (T)'
+    );
+  });
+
+  it('shows the edit button only with the capability', () => {
+    renderKpis();
+    expect(screen.getByTestId('digitalExperienceOverviewApdexEdit')).toBeInTheDocument();
+  });
+
+  it('hides the edit button without the capability', () => {
+    mockCapabilities(false);
+    renderKpis();
+
+    expect(screen.queryByTestId('digitalExperienceOverviewApdexEdit')).not.toBeInTheDocument();
   });
 
   it('names the percentile the load time is at', () => {

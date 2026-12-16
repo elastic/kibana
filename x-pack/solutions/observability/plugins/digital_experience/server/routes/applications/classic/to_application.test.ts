@@ -35,6 +35,10 @@ describe('toApplication', () => {
     expect(toApplication(bucket(0, 3)).jsErrors).toEqual({ count: 3, perPageLoad: null });
   });
 
+  it('has no Apdex, which only EDOT Browser applications have', () => {
+    expect(toApplication(bucket(10, 0)).apdex).toBeNull();
+  });
+
   it('lists no environments when the application has none', () => {
     expect(toApplication(bucket(1, 0)).environments).toEqual([]);
   });

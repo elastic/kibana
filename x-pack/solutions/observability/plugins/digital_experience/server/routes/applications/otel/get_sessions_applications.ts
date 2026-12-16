@@ -50,7 +50,11 @@ export const getSessionsApplications = async ({
 
   return {
     applications: (aggregations?.inEnvironment.applications.buckets ?? []).map((bucket) =>
-      toSessionsApplication(bucket, p75sByApplication.get(bucket.key))
+      toSessionsApplication(
+        bucket,
+        p75sByApplication.get(bucket.key),
+        searchParams.apdexThresholdOf
+      )
     ),
     environments: withNotDefined(
       bucketKeys(aggregations?.environments),

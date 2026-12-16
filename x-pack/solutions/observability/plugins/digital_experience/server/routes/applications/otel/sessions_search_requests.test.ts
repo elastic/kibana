@@ -10,6 +10,8 @@ import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { getHistogramInterval } from '../../../lib/helpers/time_series';
 import { MAX_APPLICATIONS_PER_SOURCE, MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
 import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
+import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
+import { apdexAggregation } from '../../../lib/helpers/apdex';
 import { sessionsSearch, sessionsVitalsSearch } from './sessions_search_requests';
 
 const START = Date.parse('2021-01-18T12:00:00.000Z');
@@ -26,6 +28,11 @@ interface Aggregation {
   aggs: Record<string, Aggregation>;
 }
 
+const apdexThresholdsOf = (savedThresholdsMs: number[] = []): ApdexThresholdResolver =>
+  Object.assign(() => ({ thresholdMs: 3000, isDefault: true }), { savedThresholdsMs });
+
+const apdexThresholdOf = apdexThresholdsOf();
+
 const aggregationsOf = (environment?: string) =>
   sessionsSearch({
     start: START,
@@ -33,6 +40,7 @@ const aggregationsOf = (environment?: string) =>
     environment,
     indices: LOCAL_INDICES,
     histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+    apdexThresholdOf,
   }).aggs as unknown as Record<string, Aggregation>;
 
 const inEnvironment = (environment?: string) => aggregationsOf(environment).inEnvironment;
@@ -45,6 +53,7 @@ describe('sessionsSearch', () => {
         end: END,
         indices: resolveIndices(['*']),
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+        apdexThresholdOf,
       }).index
     ).toBe('digital-experience-sessions-browser-*,*:digital-experience-sessions-browser-*');
   });
@@ -56,6 +65,7 @@ describe('sessionsSearch', () => {
         end: END,
         indices: LOCAL_INDICES,
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+        apdexThresholdOf,
       })
     ).toMatchObject({
       index: 'digital-experience-sessions-browser-*',
@@ -75,6 +85,7 @@ describe('sessionsSearch', () => {
         end: END,
         indices: LOCAL_INDICES,
         histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+        apdexThresholdOf,
       }).query
     ).toEqual({
       bool: { filter: sessionOverlapFilters(range) },
@@ -101,6 +112,26 @@ describe('sessionsSearch', () => {
       failedHttpRequests: { sum: { field: 'http_failed_request_count' } },
       lastSeen: { max: { field: 'end_time' } },
     });
+  });
+
+  it('buckets the page load times by Apdex band for the default and each saved threshold', () => {
+    const search = sessionsSearch({
+      start: START,
+      end: END,
+      indices: LOCAL_INDICES,
+      histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+      // 3000 is the default too, so it is asked for once.
+      apdexThresholdOf: apdexThresholdsOf([2000, 3000, 2000]),
+    });
+    const { aggs } = (search.aggs as unknown as Record<string, Aggregation>).inEnvironment.aggs
+      .applications;
+
+    expect(Object.keys(aggs).filter((name) => name.startsWith('apdex_'))).toEqual([
+      'apdex_3000',
+      'apdex_2000',
+    ]);
+    expect(aggs.apdex_2000).toEqual(apdexAggregation('load_time.histogram', 2000));
+    expect(aggs.apdex_3000).toEqual(apdexAggregation('load_time.histogram', 3000));
   });
 
   it('counts the sessions of each application that started in the time range', () => {

@@ -47,7 +47,7 @@ const runHandler = ({
     core: Promise.resolve({
       featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
       elasticsearch: { client: { asCurrentUser: {}, asInternalUser: {} } },
-      savedObjects: { client: {} },
+      savedObjects: { client: { find: jest.fn().mockResolvedValue({ saved_objects: [] }) } },
       uiSettings: { client: { get: jest.fn().mockResolvedValue(false) } },
     }),
   };

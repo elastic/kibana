@@ -16,16 +16,19 @@ import {
   EuiHighlight,
   EuiInMemoryTable,
   EuiLink,
+  EuiText,
   EuiToolTip,
 } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
+import { DEFAULT_APDEX_THRESHOLD_MS, formatApdexThreshold } from '../../../../common/apdex';
 import type { VitalRatings } from '../../../../common/types/applications';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
+import { ApdexInfo } from '../../../components/experience_info';
 import { WebVitalValue } from '../../../components/web_vital_badges';
 import { VitalRatingShares } from '../../../components/vital_rating_shares';
 import {
@@ -136,7 +139,11 @@ const PAGE_LOADS_COLUMN = i18n.translate('xpack.digitalExperience.applications.p
   defaultMessage: 'Page loads',
 });
 
-const LCP_COLUMN = i18n.translate('xpack.digitalExperience.applications.lcpColumn', {
+const APDEX_COLUMN = i18n.translate('xpack.digitalExperience.applications.apdexColumn', {
+  defaultMessage: 'Apdex',
+});
+
+const LCP_COLUMN =i18n.translate('xpack.digitalExperience.applications.lcpColumn', {
   defaultMessage: 'LCP (p75)',
 });
 
@@ -318,6 +325,55 @@ export function WebApplicationsTable({
       render: renderCount(formatters),
     };
 
+    // Nulls sort last in either direction: EUI's default comparator pushes them to the end.
+    const apdexColumn: EuiBasicTableColumn<ApplicationRow> = {
+      field: 'apdex.score',
+      name: (
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+          <EuiFlexItem grow={false}>{APDEX_COLUMN}</EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <ApdexInfo thresholdMs={DEFAULT_APDEX_THRESHOLD_MS} isDefault />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ),
+      dataType: 'number',
+      sortable: true,
+      ...metricColumnPreset<ApplicationRow>(),
+      render: (score: number | null, { apdex }: ApplicationRow) =>
+        score === null || !apdex ? (
+          <EmptyCellValue />
+        ) : (
+          <EuiFlexGroup
+            direction="column"
+            gutterSize="none"
+            alignItems="flexEnd"
+            data-test-subj="digitalExperienceApdex"
+          >
+            <EuiFlexItem grow={false}>
+              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+                <EuiFlexItem grow={false}>{score.toFixed(2)}</EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <ApdexInfo thresholdMs={apdex.thresholdMs} isDefault={apdex.isDefault} />
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued">
+                {apdex.isDefault
+                  ? i18n.translate('xpack.digitalExperience.applications.apdexThresholdDefault', {
+                      defaultMessage: 'T = {threshold} (default)',
+                      values: { threshold: formatApdexThreshold(apdex.thresholdMs) },
+                    })
+                  : i18n.translate('xpack.digitalExperience.applications.apdexThreshold', {
+                      defaultMessage: 'T = {threshold}',
+                      values: { threshold: formatApdexThreshold(apdex.thresholdMs) },
+                    })}
+              </EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ),
+    };
+
     const optionalColumns: Record<OptionalColumnId, EuiBasicTableColumn<ApplicationRow>> = {
       errorRate: {
         field: 'jsErrors.perPageLoad',
@@ -390,6 +446,7 @@ export function WebApplicationsTable({
       applicationColumn,
       ingestColumn<ApplicationRow>(ingest),
       pageLoadsColumn,
+      apdexColumn,
       ...OPTIONAL_COLUMN_IDS.filter((id) => visibleColumns.has(id)).map(
         (id) => optionalColumns[id]
       ),

@@ -468,6 +468,13 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
 
   const isDrilldownBroader = DEVICE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
 
+  // The KPIs, the trend and the top pages are all computed with the saved target.
+  const refreshApdex = () => {
+    kpis.refresh();
+    overview.refresh();
+    usage.refresh();
+  };
+
   const refreshAll = () => {
     setLastReloadRequestTime(Date.now());
     overview.refresh();
@@ -530,6 +537,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         <>
           {!kpis.isLoading && <EventsCoverageCallout coverage={kpis.response?.eventsCoverage} />}
           <OverviewKpis
+            serviceName={serviceName}
+            onApdexThresholdSaved={refreshApdex}
             kpis={kpis.isLoading ? undefined : kpis.response}
             percentile={percentile}
             discoverHrefs={discoverHrefs}

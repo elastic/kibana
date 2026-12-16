@@ -1,0 +1,193 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useState } from 'react';
+import type { ReactNode } from 'react';
+import { css } from '@emotion/react';
+import { EuiButtonIcon, EuiLink, EuiPopover, EuiText, EuiToolTip } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
+import { i18n } from '@kbn/i18n';
+import type { ApdexThreshold } from '../../common/apdex';
+import { APDEX_TOLERATING_FACTOR, formatApdexThreshold } from '../../common/apdex';
+import { MOBILE_TOLERATING_COLD_START_MS } from '../../common/experience_rating';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, DIGITAL_EXPERIENCE_EBT_ELEMENTS } from '../ebt_constants';
+
+const contentCss = css({ maxWidth: 360 });
+
+const APDEX_DOCS_URL = 'https://en.wikipedia.org/wiki/Apdex';
+
+const INFO_LABEL = i18n.translate('xpack.digitalExperience.experienceInfo.infoLabel', {
+  defaultMessage: 'How this is calculated',
+});
+
+const InfoPopover = ({
+  testSubj,
+  ebtElement,
+  children,
+}: {
+  testSubj: string;
+  ebtElement: string;
+  children: ReactNode;
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <EuiPopover
+      aria-label={INFO_LABEL}
+      isOpen={isOpen}
+      closePopover={() => setIsOpen(false)}
+      anchorPosition="downCenter"
+      panelPaddingSize="m"
+      button={
+        <EuiToolTip content={INFO_LABEL} disableScreenReaderOutput>
+          <EuiButtonIcon
+            iconType="info"
+            size="xs"
+            color="text"
+            aria-label={INFO_LABEL}
+            data-test-subj={testSubj}
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_EXPLANATION,
+              element: ebtElement,
+            })}
+            onClick={() => setIsOpen((open) => !open)}
+          />
+        </EuiToolTip>
+      }
+    >
+      <EuiText size="s" css={contentCss} data-test-subj={`${testSubj}Content`}>
+        {children}
+      </EuiText>
+    </EuiPopover>
+  );
+};
+
+/** Explains the Apdex score: the formula, the bands with the application's T, and what counts. */
+export const ApdexInfo = ({ thresholdMs, isDefault }: ApdexThreshold) => {
+  const threshold = formatApdexThreshold(thresholdMs);
+  const toleratingLimit = formatApdexThreshold(thresholdMs * APDEX_TOLERATING_FACTOR);
+
+  return (
+    <InfoPopover
+      testSubj="digitalExperienceApdexInfo"
+      ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.APDEX_INFO}
+    >
+      <p>
+        {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFormula', {
+          defaultMessage:
+            'Apdex = (satisfied + tolerating / 2) / page loads, from 0 (all frustrated) to 1 (all satisfied).',
+        })}
+      </p>
+      <ul>
+        <li>
+          {i18n.translate('xpack.digitalExperience.experienceInfo.apdexSatisfied', {
+            defaultMessage: 'Satisfied: load time up to {threshold} (T)',
+            values: { threshold },
+          })}
+        </li>
+        <li>
+          {i18n.translate('xpack.digitalExperience.experienceInfo.apdexTolerating', {
+            defaultMessage: 'Tolerating: above {threshold} and up to {toleratingLimit} (4T)',
+            values: { threshold, toleratingLimit },
+          })}
+        </li>
+        <li>
+          {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFrustrated', {
+            defaultMessage: 'Frustrated: above {toleratingLimit}',
+            values: { toleratingLimit },
+          })}
+        </li>
+      </ul>
+      <p>
+        {isDefault
+          ? i18n.translate('xpack.digitalExperience.experienceInfo.apdexThresholdDefault', {
+              defaultMessage: 'T = {threshold} (default).',
+              values: { threshold },
+            })
+          : i18n.translate('xpack.digitalExperience.experienceInfo.apdexThreshold', {
+              defaultMessage: 'T = {threshold}.',
+              values: { threshold },
+            })}{' '}
+        {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFullPageLoads', {
+          defaultMessage: 'Only full page loads count.',
+        })}
+      </p>
+      <EuiLink
+        href={APDEX_DOCS_URL}
+        target="_blank"
+        external
+        data-test-subj="digitalExperienceApdexDocsLink"
+        {...getEbtProps({
+          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_DOCS,
+          element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.APDEX_DOCS_LINK,
+        })}
+      >
+        {i18n.translate('xpack.digitalExperience.experienceInfo.apdexDocsLink', {
+          defaultMessage: 'About Apdex',
+        })}
+      </EuiLink>
+    </InfoPopover>
+  );
+};
+
+/** The rule that rates a web session, with the application's Apdex threshold. */
+export const WebRatingInfo = ({ thresholdMs }: { thresholdMs: number }) => {
+  const threshold = formatApdexThreshold(thresholdMs);
+  const toleratingLimit = formatApdexThreshold(thresholdMs * APDEX_TOLERATING_FACTOR);
+
+  return (
+    <InfoPopover
+      testSubj="digitalExperienceWebRatingInfo"
+      ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.WEB_RATING_INFO}
+    >
+      <p>
+        {i18n.translate('xpack.digitalExperience.experienceInfo.webFrustrated', {
+          defaultMessage:
+            'Frustrated: a JS error, a rage click or a dead click, a page load time (p75) above {toleratingLimit}, or a poor LCP, INP or CLS.',
+          values: { toleratingLimit },
+        })}
+      </p>
+      <p>
+        {i18n.translate('xpack.digitalExperience.experienceInfo.webTolerating', {
+          defaultMessage:
+            'Tolerating: not frustrated, but a page load time (p75) above {threshold}, a failed HTTP request, or an LCP, INP or CLS that needs improvement.',
+          values: { threshold },
+        })}
+      </p>
+      <p>
+        {i18n.translate('xpack.digitalExperience.experienceInfo.webGood', {
+          defaultMessage: 'Good: everything else, including sessions without timings.',
+        })}
+      </p>
+    </InfoPopover>
+  );
+};
+
+/** The rule that rates a mobile session. */
+export const MobileRatingInfo = () => (
+  <InfoPopover
+    testSubj="digitalExperienceMobileRatingInfo"
+    ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.MOBILE_RATING_INFO}
+  >
+    <p>
+      {i18n.translate('xpack.digitalExperience.experienceInfo.mobileFrustrated', {
+        defaultMessage: 'Frustrated: a crash, a perceived ANR or a hang.',
+      })}
+    </p>
+    <p>
+      {i18n.translate('xpack.digitalExperience.experienceInfo.mobileTolerating', {
+        defaultMessage:
+          'Tolerating: not frustrated, but a handled exception, a failed HTTP request, or an average cold start above {coldStart}.',
+        values: { coldStart: formatApdexThreshold(MOBILE_TOLERATING_COLD_START_MS) },
+      })}
+    </p>
+    <p>
+      {i18n.translate('xpack.digitalExperience.experienceInfo.mobileGood', {
+        defaultMessage: 'Good: everything else.',
+      })}
+    </p>
+  </InfoPopover>
+);

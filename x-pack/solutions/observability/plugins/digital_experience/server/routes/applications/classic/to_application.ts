@@ -24,6 +24,7 @@ export const toApplication = (bucket: ClassicBucket): WebApplicationSummary => {
     pageLoads: { count: bucket.pageLoads.doc_count },
     sessions: null,
     webVitals: toWebVitals(bucket),
+    apdex: null,
     jsErrors: {
       count: bucket.jsErrors.doc_count,
       perPageLoad: ratio(bucket.jsErrors.doc_count, bucket.pageLoads.doc_count),

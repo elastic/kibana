@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { ApplicationApdex } from '../apdex';
+
 /**
  * The data model of an application: `otel` is EDOT data (Browser, Android and iOS), `classic` is
  * the RUM agent's.
@@ -121,6 +123,8 @@ export interface WebApplicationSummary {
    */
   sessions: { count: number } | null;
   webVitals: WebVitals;
+  /** Apdex on the page load time; `null` for Classic RUM, which has none. */
+  apdex: ApplicationApdex | null;
   jsErrors: {
     count: number;
     /** Errors per page load, `null` without page loads. */

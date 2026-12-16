@@ -146,6 +146,16 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SELECT_JOURNEY_NODE: 'selectJourneyNode',
   /** The user zooms a journey in or out, or fits all of it in view. */
   ZOOM_JOURNEY: 'zoomJourney',
+  /** The user opens how a score or a rating is calculated. */
+  VIEW_EXPLANATION: 'viewExplanation',
+  /** The user leaves for an external page that documents a concept, e.g. Apdex. */
+  VIEW_DOCS: 'viewDocs',
+  /** The user opens the form to set the application's Apdex target. */
+  EDIT_APDEX_THRESHOLD: 'editApdexThreshold',
+  /** The user saves the application's Apdex target. */
+  SAVE_APDEX_THRESHOLD: 'saveApdexThreshold',
+  /** The user sets the application's Apdex target back to the default. */
+  RESET_APDEX_THRESHOLD: 'resetApdexThreshold',
 } as const;
 
 /*
@@ -162,6 +172,10 @@ export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   JOURNEY_ZOOM_IN: 'journeyZoomIn',
   JOURNEY_ZOOM_OUT: 'journeyZoomOut',
   JOURNEY_FIT_VIEW: 'journeyFitView',
+  APDEX_INFO: 'apdexInfo',
+  APDEX_DOCS_LINK: 'apdexDocsLink',
+  WEB_RATING_INFO: 'webRatingInfo',
+  MOBILE_RATING_INFO: 'mobileRatingInfo',
 } as const;
 
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {
@@ -256,6 +270,9 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   ALL_FILTERS_RESET: 'overviewAllFiltersReset',
   CLEAR_FILTERS: 'overviewClearFilters',
   PERCENTILE: 'overviewPercentile',
+  APDEX_THRESHOLD_EDIT: 'overviewApdexThresholdEdit',
+  APDEX_THRESHOLD_SAVE: 'overviewApdexThresholdSave',
+  APDEX_THRESHOLD_RESET: 'overviewApdexThresholdReset',
 } as const;
 
 export const FRUSTRATION_EBT_ELEMENTS = {

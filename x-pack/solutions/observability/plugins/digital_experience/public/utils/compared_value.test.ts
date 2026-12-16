@@ -40,6 +40,34 @@ describe('formatChange', () => {
     ).toEqual({ label: '-1.5 pp', direction: -1, isNegligible: false });
   });
 
+  it('is the difference of a score, signed, with two decimals', () => {
+    expect(
+      formatChange({ value: 0.88, previous: 0.84, delta: 0.04 }, 'score', formatters)
+    ).toEqual({ label: '+0.04', direction: 1, isNegligible: false });
+    expect(
+      formatChange({ value: 0.8, previous: 0.84, delta: -0.04 }, 'score', formatters)
+    ).toEqual({ label: '−0.04', direction: -1, isNegligible: false });
+  });
+
+  it('calls a score change under 0.01 negligible, and one that rounds to 0.00 directionless', () => {
+    expect(
+      formatChange({ value: 0.846, previous: 0.84, delta: 0.006 }, 'score', formatters)
+    ).toEqual({ label: '+0.01', direction: 1, isNegligible: true });
+    expect(
+      formatChange({ value: 0.8402, previous: 0.84, delta: 0.0002 }, 'score', formatters)
+    ).toEqual({ label: '0.00', direction: 0, isNegligible: true });
+    expect(
+      formatChange({ value: 0.85, previous: 0.84, delta: 0.01 }, 'score', formatters)
+        ?.isNegligible
+    ).toBe(false);
+  });
+
+  it('has no score change without a previous value', () => {
+    expect(
+      formatChange({ value: 0.8, previous: null, delta: null }, 'score', formatters)
+    ).toBeNull();
+  });
+
   it('rounds the change to one decimal at most', () => {
     expect(
       formatChange({ value: 6453, previous: 6789, delta: -336 }, 'relative', formatters)?.label

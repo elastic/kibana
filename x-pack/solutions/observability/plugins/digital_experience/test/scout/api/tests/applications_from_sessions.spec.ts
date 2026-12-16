@@ -318,6 +318,15 @@ apiTest.describe(
               ttfb: { sampleCount: 0 },
             },
           });
+          // The range aggregation runs on the `histogram` field: the three timed page loads, 1.2 s,
+          // 1.2 s and 2.4 s, are all within the default T of 3 s, and the untimed one doesn't count.
+          expect(application?.apdex).toStrictEqual({
+            score: 1,
+            thresholdMs: 3000,
+            isDefault: true,
+          });
+          expect(application?.apdex?.score).toBeGreaterThanOrEqual(0);
+          expect(application?.apdex?.score).toBeLessThanOrEqual(1);
           expect(application?.webVitals.lcp.p75Ms).toBeGreaterThan(3500);
           expect(application?.webVitals.lcp.p75Ms).toBeLessThanOrEqual(5000);
           expect([...(application?.environments ?? [])].sort()).toStrictEqual([

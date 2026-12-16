@@ -205,7 +205,9 @@ const app = ({
   ttfb = 900 as number | null,
   httpRequests = { count: 8, failedCount: 1 },
   sessions = null as number | null,
+  apdex = null as WebApplicationSummary['apdex'],
 }: Partial<{
+  apdex: WebApplicationSummary['apdex'];
   serviceName: string;
   source: WebApplicationSummary['source'];
   pageLoads: number;
@@ -223,6 +225,7 @@ const app = ({
   environments: [],
   pageLoads: { count: pageLoads },
   sessions: sessions === null ? null : { count: sessions },
+  apdex,
   webVitals: {
     lcp: { p75Ms: lcp, ...vital(lcp) },
     inp: { p75Ms: inp, ...vital(inp) },
@@ -1029,10 +1032,81 @@ describe('ApplicationsListPage', () => {
 
     await screen.findByTestId('digitalExperienceApplicationIngest');
     expect(screen.queryByTestId('digitalExperienceVital-lcp')).not.toBeInTheDocument();
-    // LCP, INP, CLS and failed HTTP; FCP and TTFB are hidden by default.
+    // Apdex (a classic row has none), LCP, INP, CLS and failed HTTP; FCP and TTFB are hidden by default.
     expect(
       within(screen.getByTestId('digitalExperienceApplicationsTable')).getAllByText('—')
-    ).toHaveLength(4);
+    ).toHaveLength(5);
+  });
+
+  describe('Apdex column', () => {
+    const apdexOf = (score: number | null, thresholdMs = 3000, isDefault = true) => ({
+      score,
+      thresholdMs,
+      isDefault,
+    });
+    const apdexCells = () =>
+      screen.getAllByTestId('digitalExperienceApdex').map((cell) => cell.textContent);
+
+    it('shows the score with two decimals and its T, saying when it is the default', async () => {
+      respondWith([
+        app({ serviceName: 'shop-web', source: 'otel', apdex: apdexOf(0.8) }),
+        app({ serviceName: 'strict-web', source: 'otel', apdex: apdexOf(0.5, 2500, false) }),
+      ]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      expect(apdexCells()).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('0.80T = 3 s (default)'),
+          expect.stringContaining('0.50T = 2.5 s'),
+        ])
+      );
+      expect(screen.getByText('T = 2.5 s')).toBeInTheDocument();
+    });
+
+    it('explains the calculation in the column header', async () => {
+      respondWith([app({ source: 'otel', apdex: apdexOf(0.8) })]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      expect(
+        within(screen.getByRole('columnheader', { name: /Apdex/ })).getByTestId(
+          'digitalExperienceApdexInfo'
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('shows a dash without a score, and for a classic row', async () => {
+      respondWith([
+        app({ serviceName: 'no-loads', source: 'otel', apdex: apdexOf(null) }),
+        app({ serviceName: 'classic-app', source: 'classic' }),
+      ]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      expect(screen.queryByTestId('digitalExperienceApdex')).not.toBeInTheDocument();
+    });
+
+    it('sorts the lowest score first, ascending, and the rows without a score last', async () => {
+      respondWith([
+        app({ serviceName: 'high-app', source: 'otel', apdex: apdexOf(0.9) }),
+        app({ serviceName: 'none-app', source: 'otel', apdex: apdexOf(null) }),
+        app({ serviceName: 'low-app', source: 'otel', apdex: apdexOf(0.2) }),
+      ]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      const sortButton = within(
+        screen.getByRole('columnheader', { name: /Apdex/ })
+      ).getByTestId('tableHeaderSortButton');
+      const rowNames = () =>
+        screen.getAllByTestId('digitalExperienceApplicationLink').map((link) => link.textContent);
+
+      fireEvent.click(sortButton);
+      expect(rowNames()).toEqual(['low-app', 'high-app', 'none-app']);
+      fireEvent.click(sortButton);
+      expect(rowNames()).toEqual(['high-app', 'low-app', 'none-app']);
+    });
   });
 
   it('shows the loading state, not the empty prompt, while the request is pending', () => {

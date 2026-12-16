@@ -316,6 +316,8 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
   jsErrors: compared(3, 3),
   failedHttpRequests: compared(0.25, 0.25),
   requestLatency: compared(180, null),
+  apdex: compared(0.8, 0.84),
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
   discover: {
     sessions: 'sessions-query',
     errorFreeSessions: 'error-free-query',
@@ -328,6 +330,7 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
   counts: {
     sessionsWithErrors: 40,
     loadTimeSamples: pageLoads,
+    apdexSamples: pageLoads,
     httpRequests: 8,
     failedHttpRequests: 2,
   },

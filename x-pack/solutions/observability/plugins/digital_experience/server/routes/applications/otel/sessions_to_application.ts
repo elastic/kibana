@@ -5,7 +5,10 @@
  * 2.0.
  */
 
+import { apdexScore } from '../../../../common/apdex';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
+import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
+import { toApdexCounts } from '../../../lib/helpers/apdex';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import type { TimeSeriesPoint, WebApplicationSummary } from '../../../../common/types/applications';
 import {
@@ -23,7 +26,11 @@ import type { SessionsAggregations, SessionsBucket } from './sessions_search_res
  * which has none when the application is missing there.
  */
 export const toSessionsApplication = (
-  {
+  bucket: SessionsBucket,
+  p75s: Partial<Record<CoreWebVital, PercentilesAggregation>> | undefined,
+  apdexThresholdOf: ApdexThresholdResolver
+): WebApplicationSummary => {
+  const {
     key,
     startedSessions,
     environments,
@@ -37,26 +44,33 @@ export const toSessionsApplication = (
     fcp,
     ttfb,
     lastSeen,
-  }: SessionsBucket,
-  p75s?: Partial<Record<CoreWebVital, PercentilesAggregation>>
-): WebApplicationSummary => ({
-  serviceName: key,
-  source: APPLICATION_SOURCE.otel,
-  applicationType: APPLICATION_TYPE.web,
-  environments: bucketKeys(environments),
-  pageLoads: { count: pageLoads.value },
-  sessions: { count: startedSessions.doc_count },
-  webVitals: toWebVitals({
-    lcp: toSummedVitalAggregation(lcp, p75s?.lcp),
-    inp: toSummedVitalAggregation(inp, p75s?.inp),
-    cls: toSummedVitalAggregation(cls, p75s?.cls),
-    fcp: toSummedVitalAggregation(fcp, p75s?.fcp),
-    ttfb: toSummedVitalAggregation(ttfb, p75s?.ttfb),
-  }),
-  jsErrors: { count: jsErrors.value, perPageLoad: ratio(jsErrors.value, pageLoads.value) },
-  httpRequests: toHttpRequests(httpRequests.value, failedHttpRequests.value),
-  lastSeen: toLastSeen(lastSeen.value),
-});
+  } = bucket;
+  const { thresholdMs, isDefault } = apdexThresholdOf(key);
+
+  return {
+    serviceName: key,
+    source: APPLICATION_SOURCE.otel,
+    applicationType: APPLICATION_TYPE.web,
+    environments: bucketKeys(environments),
+    pageLoads: { count: pageLoads.value },
+    sessions: { count: startedSessions.doc_count },
+    webVitals: toWebVitals({
+      lcp: toSummedVitalAggregation(lcp, p75s?.lcp),
+      inp: toSummedVitalAggregation(inp, p75s?.inp),
+      cls: toSummedVitalAggregation(cls, p75s?.cls),
+      fcp: toSummedVitalAggregation(fcp, p75s?.fcp),
+      ttfb: toSummedVitalAggregation(ttfb, p75s?.ttfb),
+    }),
+    apdex: {
+      score: apdexScore(toApdexCounts(bucket[`apdex_${thresholdMs}`])),
+      thresholdMs,
+      isDefault,
+    },
+    jsErrors: { count: jsErrors.value, perPageLoad: ratio(jsErrors.value, pageLoads.value) },
+    httpRequests: toHttpRequests(httpRequests.value, failedHttpRequests.value),
+    lastSeen: toLastSeen(lastSeen.value),
+  };
+};
 
 /** The page loads of the sessions that started in each bucket. */
 export const toSessionsTimeSeries = (

@@ -18,6 +18,7 @@ import { createApmEventClient } from './classic/create_apm_event_client';
 import { getClassicApplications } from './classic/get_classic_applications';
 import { getSessionsApplications } from './otel/get_sessions_applications';
 import { getMobileApplications } from './mobile/get_mobile_applications';
+import { getApdexThresholds } from '../../lib/apdex/apdex_thresholds';
 import { getIndices } from '../../lib/helpers/get_indices';
 import { getMobileComparisonFrom } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
@@ -63,6 +64,8 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
     const internalEsClient = elasticsearch.client.asInternalUser;
     // APMEventClient cancels its own searches; the sessions one and the access checks get this signal.
     const signal = getRequestAbortedSignal(request.events.aborted$);
+
+    const apdexThresholdOf = await getApdexThresholds(savedObjects.client);
 
     const { apmDataAccess } = plugins;
     // Classic RUM is APM data shown with the ux plugin: stateful only, with both plugins enabled, as
@@ -123,6 +126,7 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           environment,
           histogram,
           indices,
+          apdexThresholdOf,
         }),
       getClassicApplications: getClassic,
       getMobileApplications: async () =>

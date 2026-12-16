@@ -34,6 +34,7 @@ const app = (
   environments: [],
   pageLoads: { count: pageLoads },
   sessions: null,
+  apdex: null,
   webVitals: {
     lcp: { p75Ms: null, sampleCount: 0, ratings: null },
     inp: { p75Ms: null, sampleCount: 0, ratings: null },

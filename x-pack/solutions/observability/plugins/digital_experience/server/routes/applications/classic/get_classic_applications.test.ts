@@ -67,6 +67,7 @@ describe('getClassicApplications', () => {
           environments: ['production'],
           pageLoads: { count: 40 },
           sessions: null,
+          apdex: null,
           webVitals: {
             lcp: { p75Ms: 2412.5, sampleCount: 38, ratings: ALL_GOOD },
             inp: { p75Ms: null, sampleCount: 0, ratings: null },

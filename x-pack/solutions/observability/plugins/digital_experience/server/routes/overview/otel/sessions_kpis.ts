@@ -5,18 +5,26 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { DEFAULT_APDEX_THRESHOLD_MS, type ApdexCounts } from '../../../../common/apdex';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewPercentile } from '../../../../common/overview_filters';
 import { runEsql } from '../../../lib/esql';
+import {
+  apdexAggregation,
+  toApdexCounts,
+  type ApdexAggregation,
+} from '../../../lib/helpers/apdex';
+import { otelSearchDefaults } from '../../../lib/otel/queries';
 import {
   crossingEdgesCondition,
   withinEdgeShare,
   type EdgeCount,
 } from '../../../services/sessions/summaries_cover';
-import { OVERVIEW_SESSIONS_KPIS_SPAN_NAME } from '../constants';
+import { OVERVIEW_SESSIONS_APDEX_SPAN_NAME, OVERVIEW_SESSIONS_KPIS_SPAN_NAME } from '../constants';
 import type { KpiCounts } from './kpis_query';
 import { summariesScopeQuery, type SummariesScope } from './summary_filters';
 
@@ -25,6 +33,8 @@ export interface SessionsKpisParams extends SummariesScope {
   percentile: OverviewPercentile;
   /** The index expressions the summaries are read from. */
   indices: DigitalExperienceIndices;
+  /** The application's Apdex target T in milliseconds; the default when left out. */
+  thresholdMs?: number;
 }
 
 /** The counts each sampled session scales up, by the summary field they add up. */
@@ -106,10 +116,49 @@ export const sessionsKpisQuery = ({
   );
 };
 
+/**
+ * The search for the page loads of the sessions that overlap the period by Apdex band, over the
+ * sessions' merged load time histograms. Each timed page load counts once: sessions' sampling does
+ * not weigh them, as Apdex is a ratio of samples from the same sessions.
+ */
+export const sessionsApdexSearch = ({
+  indices,
+  thresholdMs,
+  ...scope
+}: Pick<SessionsKpisParams, 'indices'> &
+  SummariesScope & { thresholdMs: number }): estypes.SearchRequest => ({
+  ...otelSearchDefaults(indices.browserSessions),
+  query: summariesScopeQuery(scope),
+  aggs: { apdex: apdexAggregation('load_time.histogram', thresholdMs) },
+});
+
+/** The Apdex counts of the period from the session summaries; `undefined` when they can't be read. */
+const getSessionPeriodApdex = async (
+  esClient: TracedElasticsearchClient,
+  params: SessionsKpisParams
+): Promise<ApdexCounts | undefined> => {
+  const { thresholdMs = DEFAULT_APDEX_THRESHOLD_MS, ...scope } = params;
+  try {
+    const { aggregations } = await esClient.search(
+      OVERVIEW_SESSIONS_APDEX_SPAN_NAME,
+      sessionsApdexSearch({ ...scope, thresholdMs })
+    );
+    return toApdexCounts(aggregations?.apdex as ApdexAggregation | undefined);
+  } catch (error) {
+    // The KPI route asks for the Overview's privileges, not the read of the summaries.
+    if (isResponseError(error) && error.statusCode === 403) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
 /** The KPIs of one period from the session summaries. */
 export interface SessionsKpisRow {
   /** Every count, scaled up as the events' are. */
   counts: KpiCounts;
+  /** The timed page loads by Apdex band, as recorded. */
+  apdex: ApdexCounts;
   load_time: number | null;
   load_time_samples: number;
   /** The average duration of the HTTP requests that report one, `null` without any. */
@@ -120,7 +169,7 @@ export interface SessionsKpisRow {
   edge_counts: EdgeCount[];
 }
 
-const toRow = (row: SessionsKpisEsqlRow | undefined): SessionsKpisRow => {
+const toRow = (row: SessionsKpisEsqlRow | undefined, apdex: ApdexCounts): SessionsKpisRow => {
   const countOf = (value: number | null | undefined) => Math.round(value ?? 0);
   const timedHttpRequests = row?.timed_http_requests ?? 0;
   return {
@@ -132,6 +181,7 @@ const toRow = (row: SessionsKpisEsqlRow | undefined): SessionsKpisRow => {
       http_requests: countOf(row?.http_requests),
       failed_http_requests: countOf(row?.failed_http_requests),
     },
+    apdex,
     load_time: row?.load_time ?? null,
     load_time_samples: row?.load_time_samples ?? 0,
     request_latency_ms:
@@ -150,16 +200,19 @@ export const getSessionPeriodKpis = async (
   params: SessionsKpisParams
 ): Promise<SessionsKpisRow | undefined> => {
   try {
-    const [row] = await runEsql<SessionsKpisEsqlRow>(
-      esClient,
-      OVERVIEW_SESSIONS_KPIS_SPAN_NAME,
-      sessionsKpisQuery(params),
-      summariesScopeQuery(params)
-    );
-    if (row?.recorded_sessions == null) {
+    const [[row], apdex] = await Promise.all([
+      runEsql<SessionsKpisEsqlRow>(
+        esClient,
+        OVERVIEW_SESSIONS_KPIS_SPAN_NAME,
+        sessionsKpisQuery(params),
+        summariesScopeQuery(params)
+      ),
+      getSessionPeriodApdex(esClient, params),
+    ]);
+    if (row?.recorded_sessions == null || !apdex) {
       return undefined;
     }
-    const result = toRow(row);
+    const result = toRow(row, apdex);
     return withinEdgeShare(result.edge_counts) ? result : undefined;
   } catch (error) {
     // The KPI route asks for the Overview's privileges, not the read of the summaries.

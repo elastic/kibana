@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type { ApdexThreshold } from '../apdex';
 import type { OverviewFilterOptions, OverviewPercentile } from '../overview_filters';
 import type { ComparedValue, HistogramBuckets, WebVitals } from './applications';
 
@@ -107,12 +108,18 @@ export interface ApplicationOverviewKpisResponse {
   failedHttpRequests: ComparedValue;
   /** The average duration of the HTTP requests, in milliseconds. */
   requestLatency: ComparedValue;
+  /** The Apdex of the page loads at `apdexThreshold`, from 0 to 1; `null` without a timed page load. */
+  apdex: ComparedValue;
+  /** The application's Apdex target T, which `apdex` is computed with. */
+  apdexThreshold: ApdexThreshold;
   /** What each tile opens in Discover, for the KPI row and the charts of the same events. */
   discover: OverviewDiscoverQueries;
   /** The current period's counts that the tooltips name. */
   counts: {
     sessionsWithErrors: number;
     loadTimeSamples: number;
+    /** The timed page loads the Apdex is over. */
+    apdexSamples: number;
     httpRequests: number;
     failedHttpRequests: number;
   };

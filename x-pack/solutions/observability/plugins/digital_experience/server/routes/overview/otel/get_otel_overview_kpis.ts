@@ -9,6 +9,12 @@ import type { estypes } from '@elastic/elasticsearch';
 import { isResponseError } from '@kbn/es-errors';
 import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
+import {
+  apdexScore,
+  DEFAULT_APDEX_THRESHOLD_MS,
+  type ApdexCounts,
+  type ApdexThreshold,
+} from '../../../../common/apdex';
 import { toComparedValue } from '../../../../common/compared_value';
 import { getPreviousPeriod } from '../../../../common/mobile/kpis';
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
@@ -40,6 +46,11 @@ import { getSessionsKpis, type SessionsKpisRow } from './sessions_kpis';
 import { canReadSummaries } from './summary_filters';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
+
+const DEFAULT_APDEX_THRESHOLD: ApdexThreshold = {
+  thresholdMs: DEFAULT_APDEX_THRESHOLD_MS,
+  isDefault: true,
+};
 
 /** A ratio, `null` without anything to divide by. */
 const ratioOf = (count: number, total: number): number | null => (total > 0 ? count / total : null);
@@ -80,7 +91,8 @@ const toKpis = (
     js_errors: jsErrors,
     http_requests: httpRequests,
     failed_http_requests: failedHttpRequests,
-  }: KpiCounts
+  }: KpiCounts,
+  apdexCounts: ApdexCounts
 ) => {
   const requestDuration = row?.request_duration ?? null;
   const eventsLatency =
@@ -97,8 +109,17 @@ const toKpis = (
     failedHttpRequests,
     failedHttpRatio: ratioOf(failedHttpRequests, httpRequests),
     requestLatency: row?.request_latency_ms !== undefined ? row.request_latency_ms : eventsLatency,
+    apdex: apdexScore(apdexCounts),
+    apdexSamples: apdexCounts.satisfied + apdexCounts.tolerating + apdexCounts.frustrated,
   };
 };
+
+/** The timed page loads of the events' row by Apdex band; a missing column has none. */
+const eventsApdexCounts = (row: OverviewKpisRow | undefined): ApdexCounts => ({
+  satisfied: row?.apdex_satisfied ?? 0,
+  tolerating: row?.apdex_tolerating ?? 0,
+  frustrated: row?.apdex_frustrated ?? 0,
+});
 
 /** One period's documents of the application, as the KPI query's `filter`. */
 export const periodFilter = (
@@ -187,6 +208,7 @@ const COMPARED_KPIS = [
   'jsErrors',
   'failedHttpRequests',
   'requestLatency',
+  'apdex',
 ] as const;
 
 /**
@@ -208,6 +230,8 @@ const withoutCounts = (
   sessions: toComparedValue(null, null),
   pageLoads: toComparedValue(null, null),
   jsErrors: toComparedValue(null, null),
+  apdex: toComparedValue(null, null),
+  counts: { ...kpis.counts, apdexSamples: 0 },
 });
 
 /** The KPIs of one period, `start` included and `end` not. */
@@ -223,10 +247,13 @@ export const getOtelPeriodKpis = async ({
   end,
   filters = {},
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
+  thresholdMs = DEFAULT_APDEX_THRESHOLD_MS,
   operationName,
   ...application
 }: ApplicationSearch & {
   percentile?: OverviewPercentile;
+  /** The application's Apdex target T in milliseconds. */
+  thresholdMs?: number;
   /** Names the search's span. */
   operationName: string;
 }): Promise<PeriodKpis> => {
@@ -235,7 +262,7 @@ export const getOtelPeriodKpis = async ({
     runEsql<OverviewKpisRow>(
       esClient,
       operationName,
-      overviewKpisQuery(filters, percentile, application.indices),
+      overviewKpisQuery(filters, percentile, application.indices, thresholdMs),
       filter
     ),
     runEsql<OverviewKpiCountsRow>(
@@ -245,7 +272,7 @@ export const getOtelPeriodKpis = async ({
       filter
     ),
   ]);
-  return toKpis(row, extrapolatedCounts(countRows));
+  return toKpis(row, extrapolatedCounts(countRows), eventsApdexCounts(row));
 };
 
 /**
@@ -258,6 +285,7 @@ interface KpisSearch {
   end: number;
   filters: OverviewFilters;
   percentile: OverviewPercentile;
+  thresholdMs: number;
   application: Omit<ApplicationSearch, 'start' | 'end' | 'filters' | 'esClient'>;
   previousPeriod: { start: number; end: number };
   summaries: SummariesReach | null;
@@ -270,10 +298,11 @@ const getEventsKpis = async ({
   end,
   filters,
   percentile,
+  thresholdMs,
   application,
   previousPeriod,
 }: KpisSearch) => {
-  const query = overviewKpisQuery(filters, percentile, application.indices);
+  const query = overviewKpisQuery(filters, percentile, application.indices, thresholdMs);
   const countsQuery = overviewKpiCountsQuery(filters, application.indices);
   const currentFilter = periodFilter(application, start, end);
   const previousFilter = periodFilter(application, previousPeriod.start, previousPeriod.end);
@@ -289,8 +318,12 @@ const getEventsKpis = async ({
     ),
   ]);
   return {
-    current: toKpis(currentRow, extrapolatedCounts(currentCounts)),
-    previous: toKpis(previousRow, extrapolatedCounts(previousCounts)),
+    current: toKpis(currentRow, extrapolatedCounts(currentCounts), eventsApdexCounts(currentRow)),
+    previous: toKpis(
+      previousRow,
+      extrapolatedCounts(previousCounts),
+      eventsApdexCounts(previousRow)
+    ),
   };
 };
 
@@ -301,6 +334,7 @@ const getSummariesKpis = async ({
   end,
   filters,
   percentile,
+  thresholdMs,
   application,
   previousPeriod,
   summaries,
@@ -326,6 +360,7 @@ const getSummariesKpis = async ({
       filters,
       percentile,
       indices: application.indices,
+      thresholdMs,
     },
     compare ? previousPeriod : null
   );
@@ -338,7 +373,8 @@ const getSummariesKpis = async ({
   };
 };
 
-export const toSessionPeriodKpis = (row: SessionsKpisRow): PeriodKpis => toKpis(row, row.counts);
+export const toSessionPeriodKpis = (row: SessionsKpisRow): PeriodKpis =>
+  toKpis(row, row.counts, row.apdex);
 
 export const getOtelOverviewKpis = async ({
   esClient,
@@ -346,11 +382,14 @@ export const getOtelOverviewKpis = async ({
   end,
   filters = {},
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
+  apdexThreshold = DEFAULT_APDEX_THRESHOLD,
   kueryText,
   summaries,
   ...application
 }: ApplicationSearch & {
   percentile?: OverviewPercentile;
+  /** The application's saved Apdex target T (`getApdexThreshold`), read on every request. */
+  apdexThreshold?: ApdexThreshold;
   /** The KQL query as typed, which Discover runs; `application.kuery` is its translation. */
   kueryText?: string;
   /** How far the session summaries reach (`getSummariesReach`); `null` reads the events. */
@@ -363,6 +402,7 @@ export const getOtelOverviewKpis = async ({
     end,
     filters,
     percentile,
+    thresholdMs: apdexThreshold.thresholdMs,
     application,
     previousPeriod,
     summaries,
@@ -371,7 +411,7 @@ export const getOtelOverviewKpis = async ({
     getSummariesKpis(search).then((kpis) => kpis ?? getEventsKpis(search)),
     getEventsCoverage(search),
   ]);
-  const compared = comparePeriodKpis(current, previous, percentile);
+  const compared = comparePeriodKpis(current, previous, percentile, apdexThreshold);
   const covered = eventsCoverage ? withoutPrevious(compared) : compared;
   // No event up to the end of the range: nothing to count, which is not zero.
   const noEvents = eventsCoverage && (eventsCoverage.from === null || eventsCoverage.from >= end);
@@ -391,12 +431,15 @@ export const getOtelOverviewKpis = async ({
 export const comparePeriodKpis = (
   current: PeriodKpis,
   previous: PeriodKpis | null,
-  percentile: OverviewPercentile = DEFAULT_OVERVIEW_PERCENTILE
+  percentile: OverviewPercentile = DEFAULT_OVERVIEW_PERCENTILE,
+  apdexThreshold: ApdexThreshold = DEFAULT_APDEX_THRESHOLD
 ): Omit<ApplicationOverviewKpisResponse, 'discover'> => {
   const compared = (key: keyof PeriodKpis) =>
     toComparedValue(current[key], previous?.[key] ?? null);
   return {
     percentile,
+    apdexThreshold,
+    apdex: compared('apdex'),
     sessions: compared('sessions'),
     errorFreeSessions: compared('errorFreeSessions'),
     pageLoads: compared('pageLoads'),
@@ -407,6 +450,7 @@ export const comparePeriodKpis = (
     counts: {
       sessionsWithErrors: current.sessionsWithErrors,
       loadTimeSamples: current.loadTimeSamples,
+      apdexSamples: current.apdexSamples,
       httpRequests: current.httpRequests,
       failedHttpRequests: current.failedHttpRequests,
     },

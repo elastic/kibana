@@ -6,8 +6,11 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../../common/apdex';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
+import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
+import { apdexAggregation } from '../../../lib/helpers/apdex';
 import { p75Of, sumOf } from '../../../lib/helpers/aggregations';
 import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
@@ -24,9 +27,23 @@ export interface SearchParams {
   histogram: HistogramParams;
   /** The index expressions the summaries are read from. */
   indices: DigitalExperienceIndices;
+  /** The Apdex threshold of each application. */
+  apdexThresholdOf: ApdexThresholdResolver;
 }
 
 const ENVIRONMENT_FIELD = 'environment';
+
+/** The key of the Apdex aggregation for a threshold, under each application bucket. */
+export const apdexAggregationKey = (thresholdMs: number): string => `apdex_${thresholdMs}`;
+
+/** One Apdex aggregation per distinct threshold: the saved ones and the default. */
+const apdexAggregations = ({ savedThresholdsMs }: ApdexThresholdResolver) =>
+  Object.fromEntries(
+    [...new Set([DEFAULT_APDEX_THRESHOLD_MS, ...savedThresholdsMs])].map((thresholdMs) => [
+      apdexAggregationKey(thresholdMs),
+      apdexAggregation('load_time.histogram', thresholdMs),
+    ])
+  );
 
 type SessionsSearchRequest = estypes.SearchRequest & {
   index: string;
@@ -85,6 +102,7 @@ export const sessionsSearch = ({
   environment,
   histogram,
   indices,
+  apdexThresholdOf,
 }: SearchParams): SessionsSearchRequest => {
   const startedInRange: estypes.QueryDslQueryContainer = {
     range: { start_time: { gte: new Date(start).toISOString() } },
@@ -115,6 +133,7 @@ export const sessionsSearch = ({
               cls: summedVitalAggs(CORE_WEB_VITAL.cls),
               fcp: summedVitalAggs(CORE_WEB_VITAL.fcp),
               ttfb: summedVitalAggs(CORE_WEB_VITAL.ttfb),
+              ...apdexAggregations(apdexThresholdOf),
               lastSeen: { max: { field: 'end_time' } },
             },
           },
@@ -148,7 +167,7 @@ export const sessionsVitalsSearch = ({
   end,
   environment,
   indices,
-}: Omit<SearchParams, 'histogram'>): SessionsSearchRequest => ({
+}: Omit<SearchParams, 'histogram' | 'apdexThresholdOf'>): SessionsSearchRequest => ({
   ...overlappingSessions({
     start,
     end,
