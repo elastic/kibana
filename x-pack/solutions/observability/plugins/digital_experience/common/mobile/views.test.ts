@@ -55,7 +55,7 @@ describe('mobile views queries', () => {
   it('counts the loads of a screen once per span, and its users by installation, in one pass', () => {
     const query = textOf(mobileViewsByUsageQuery(filters, options));
 
-    // Exact up to the precision, and not one group per load
+    // At the highest precision, and not one group per load
     expect(query).toContain(
       'STATS loads = COUNT_DISTINCT(span_id, 40000), users = COUNT_DISTINCT(resource.attributes.app.installation.id) BY screen = attributes.app.screen.name'
     );

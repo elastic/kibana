@@ -1729,10 +1729,10 @@ and don't refetch when it changes:
   like the rendering events, give each screen's loads, its users (distinct `app.installation.id`)
   and its average load time. A retried export can store a span twice, so the tables count the loads
   with `COUNT_DISTINCT(span_id)` at its highest precision (40,000), in one pass per screen rather
-  than one group per load, since the Overview reads them on every change: exact below that, and past
-  it the same estimate in every table and the error rate, which count the same spans. A load stored
-  twice weighs twice in the average load time. A screen needs `MOBILE_VIEWS_MIN_LOADS` (20) loads to
-  rank among the slowest. Handled errors are `exception` events with `app.screen.name`, and the
+  than one group per load, since the Overview reads them on every change. It is an estimate, within
+  about 0.2% of the exact count on the synthtrace data, but the same in every table and the error
+  rate, which count the same spans. A load stored twice weighs twice in the average load time. A
+  screen needs `MOBILE_VIEWS_MIN_LOADS` (20) loads to rank among the slowest. Handled errors are `exception` events with `app.screen.name`, and the
   error rate is the errors divided by the loads of the screen. Crashes per screen read the
   crash-time `app.screen.name` of `app.crash` events, the EDOT iOS crashes sent too late left out as
   from every crash count. Errors and crashes are counted per record, as log records have no id to

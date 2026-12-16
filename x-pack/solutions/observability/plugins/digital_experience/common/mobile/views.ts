@@ -20,7 +20,7 @@ import { mobileDocuments } from './documents';
 import { RESULT_COLUMNS, mobileColumn, resultColumn } from './fields';
 import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
 
-/** The highest `COUNT_DISTINCT` precision, under which its count is exact. */
+/** The highest `COUNT_DISTINCT` precision, the closest its estimate gets. */
 const MAX_COUNT_DISTINCT_PRECISION = 40000;
 
 /** Loads a screen needs before it is ranked among the slowest, so a few loads can't rank it. */
@@ -63,9 +63,9 @@ const topScreens = (query: ComposerQuery, rank: keyof typeof RESULT_COLUMNS): Co
   query.pipe`SORT ${resultColumn(rank)} DESC, ${screen}`.pipe`LIMIT ${TOP_ROWS}`;
 
 /**
- * A screen's loads, each once though a retried export can store its span twice: exact up to the
- * highest precision ES|QL takes, and the same estimate past it in every table, which count the same
- * spans. In one pass, rather than one group per load, as the Overview reads it on every change.
+ * A screen's loads, each once though a retried export can store its span twice. An estimate, within
+ * about 0.2% of the exact count, but the same in every table, which count the same spans. In one
+ * pass, rather than one group per load, as the Overview reads it on every change.
  */
 const loadCount = (): ESQLAstExpression =>
   esql.exp`COUNT_DISTINCT(${mobileColumn('spanId')}, ${MAX_COUNT_DISTINCT_PRECISION})`;
