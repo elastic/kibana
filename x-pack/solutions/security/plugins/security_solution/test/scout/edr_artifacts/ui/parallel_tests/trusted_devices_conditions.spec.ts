@@ -76,7 +76,7 @@ spaceTest.describe('Trusted devices — condition builder', { tag: ARTIFACT_LIST
 
   spaceTest(
     'replaces the Username value of a Windows trusted device on edit',
-    async ({ pageObjects, endpointArtifactItems, endpointPolicy }) => {
+    async ({ page, pageObjects, endpointArtifactItems, endpointPolicy }) => {
       const { artifactListPage, policyArtifactsPage, toasts } = pageObjects;
       const name = await endpointArtifactItems.create({
         listId,
@@ -89,8 +89,16 @@ spaceTest.describe('Trusted devices — condition builder', { tag: ARTIFACT_LIST
       await artifactListPage.goto(urlPath);
       await artifactListPage.waitForList(pagePrefix);
       await artifactListPage.openEditByName(pagePrefix, name);
-      // The edit form loads the item after it opens; typing before that is lost.
       const valueInput = policyArtifactsPage.trustedDevicesConditionValueInput(0);
+      await expect(valueInput).toHaveValue(USERNAME);
+      // The card menu put `show=edit&itemId=` in the URL. Reloading drops the
+      // item the page holds in memory, so the flyout fetches it by `itemId`,
+      // as when the edit link is opened directly.
+      await page.reload();
+      await artifactListPage.waitForList(pagePrefix);
+      // The submit button renders only after the fetched item is in the form;
+      // typing before that is lost.
+      await expect(artifactListPage.flyoutSubmit(pagePrefix)).toBeVisible();
       await expect(valueInput).toHaveValue(USERNAME);
 
       await policyArtifactsPage.clearTrustedDevicesConditionValue(0);

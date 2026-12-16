@@ -1,5 +1,5 @@
 {
-  "sha1": "50f3f50f2f0985f566b9e6007eac042cbf27aed4",
+  "sha1": "3c906890bfa9e33e824bf94c9f17c3d0231c51c8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1127,8 +1127,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_devices_conditions.spec.ts",
-        "line": 80,
-        "column": 76
+        "line": 87,
+        "column": 9
       }
     },
     {
