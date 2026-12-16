@@ -556,7 +556,7 @@ describe('EsqlSource', () => {
       (http.post as jest.Mock).mock.calls.map((call) => call[0] as string);
 
     const createHttp = (overrides?: {
-      sourceInfo?: { columns: Array<ESQLSourceInfoColumn> };
+      sourceInfo?: { columns: Array<ESQLSourceInfoColumn>; timeField?: string | null };
       timeField?: string;
       sourceInfoError?: Error;
     }): HttpStart => {
@@ -576,7 +576,36 @@ describe('EsqlSource', () => {
       } as unknown as HttpStart;
     };
 
-    it('resolves time field and LIMIT 0 schema in parallel', async () => {
+    it('resolves the schema and the time field in one request', async () => {
+      const http = createHttp({
+        sourceInfo: {
+          columns: [{ name: 'message', esType: 'keyword' }],
+          timeField: '@timestamp',
+        },
+      });
+
+      const source = await EsqlSource.create({ query: 'FROM logs-http-one-request-*', http });
+
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+      expect(JSON.parse((http.post as jest.Mock).mock.calls[0][1].body).includeTimeField).toBe(
+        true
+      );
+      expect(source.timeFieldName).toBe('@timestamp');
+      expect(source.getColumns()).toEqual([
+        { name: 'message', type: 'string', esType: 'keyword', source: 'index' },
+      ]);
+    });
+
+    it('creates a source without a time field when the schema request finds none', async () => {
+      const http = createHttp({ sourceInfo: { columns: [], timeField: null } });
+
+      const source = await EsqlSource.create({ query: 'FROM logs-http-no-time-*', http });
+
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+      expect(source.timeFieldName).toBeUndefined();
+    });
+
+    it('asks the time field route when the schema request does not answer the time field', async () => {
       const http = createHttp({
         timeField: '@timestamp',
         sourceInfo: {

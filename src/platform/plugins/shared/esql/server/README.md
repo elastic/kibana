@@ -13,7 +13,7 @@ Path constants are defined in `@kbn/esql-types` (`kbn-esql-types/src/constants.t
 | GET | `/internal/esql/autocomplete/timeseries/indices` | Index suggestions for time series (`TS`) queries |
 | GET | `/internal/esql/autocomplete/inference_endpoints/{taskType}` | Inference endpoints for a task type |
 | POST | `/internal/esql/get_timefield` | Time field of the source a query reads from |
-| POST | `/internal/esql/source_info` | Column and source information for a query |
+| POST | `/internal/esql/source_info` | Columns of a query (`DESCRIBE`) and, with `includeTimeField`, its time field |
 | GET | `/internal/esql/datasets` | Available datasets |
 | GET | `/internal/esql/views` | List ES\|QL views |
 | GET, PUT, DELETE | `/internal/esql/views/{name}` | Read, create or update, and delete a view |

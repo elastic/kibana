@@ -507,6 +507,124 @@ describe('ESQL routes', () => {
     });
   });
 
+  describe('source info route', () => {
+    const url = '/internal/esql/source_info';
+    const logsIndex = 'test_source_info_logs';
+    const otherIndex = 'test_source_info_other';
+
+    beforeAll(async () => {
+      const client = testbed.esClient();
+      await client.indices.create({
+        index: logsIndex,
+        mappings: {
+          properties: { '@timestamp': { type: 'date' }, status: { type: 'keyword' } },
+        },
+      });
+      await client.indices.create({
+        index: otherIndex,
+        mappings: { properties: { status: { type: 'long' }, bytes: { type: 'long' } } },
+      });
+    });
+
+    afterAll(async () => {
+      await testbed.esClient().indices.delete({ index: [logsIndex, otherIndex] });
+    });
+
+    it('returns the columns of the query with their metadata', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex}` })
+        .expect(200);
+
+      expect(result.body).toEqual({
+        columns: [
+          {
+            name: '@timestamp',
+            esType: 'date',
+            columnMeta: { role: 'time', field: '@timestamp', origin: 'mapped' },
+          },
+          {
+            name: 'status',
+            esType: 'keyword',
+            columnMeta: { role: 'attribute', field: 'status', origin: 'mapped' },
+          },
+        ],
+      });
+    });
+
+    it('returns the columns a pipeline computes', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex} | STATS total = COUNT(*) BY status` })
+        .expect(200);
+
+      expect(result.body.columns).toEqual([
+        expect.objectContaining({ name: 'total', esType: 'long' }),
+        expect.objectContaining({ name: 'status', esType: 'keyword' }),
+      ]);
+    });
+
+    it('returns the original types of a field the indices map differently', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex}, ${otherIndex}` })
+        .expect(200);
+
+      expect(result.body.columns).toContainEqual(
+        expect.objectContaining({
+          name: 'status',
+          esType: 'unsupported',
+          originalTypes: ['keyword', 'long'],
+        })
+      );
+    });
+
+    it('returns the time field with the schema of a source', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex}`, includeTimeField: true })
+        .expect(200);
+
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    it('returns the time field of the sources when the pipeline drops the column', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({
+          query: `FROM ${logsIndex} | STATS total = COUNT(*) BY status`,
+          includeTimeField: true,
+        })
+        .expect(200);
+
+      expect(result.body.columns.map(({ name }: { name: string }) => name)).toEqual([
+        'total',
+        'status',
+      ]);
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+
+    it('returns null as the time field of a source without @timestamp', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${otherIndex}`, includeTimeField: true })
+        .expect(200);
+
+      expect(result.body.timeField).toBeNull();
+    });
+
+    it('returns the time field next to the error of an invalid pipeline', async () => {
+      const result = await testbed
+        .POST(url)
+        .send({ query: `FROM ${logsIndex} | WHERE`, includeTimeField: true })
+        .expect(200);
+
+      expect(result.body.columns).toEqual([]);
+      expect(result.body.error.statusCode).toBe(400);
+      expect(result.body.timeField).toBe('@timestamp');
+    });
+  });
+
   describe('POST /internal/esql/lookup_index/{indexName}/recreate', () => {
     it('can recreate a lookup index', async () => {
       const indexName = 'test_lookup_index_recreate';

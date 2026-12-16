@@ -43,13 +43,7 @@ export async function getESQLTimeField({
   http?: HttpStart;
   projectRouting?: string;
 }): Promise<string | undefined> {
-  const hasTimeParams = parseTimeFieldFromESQLQuery(query) !== undefined;
-  // Preserve LET and subquery structure: the route checks @timestamp on each index separately.
-  const cacheSegment = hasTimeParams ? query : getSourceCommandQueryFromESQLQuery(query);
-  const cacheKey = JSON.stringify([
-    cacheSegment,
-    getProjectRoutingFromEsqlQuery(query) ?? projectRouting ?? null,
-  ]);
+  const cacheKey = getTimeFieldCacheKey(query, projectRouting);
 
   const cached = timeFieldCache.get(cacheKey);
   if (cached !== undefined) {
@@ -58,7 +52,69 @@ export async function getESQLTimeField({
   if (!http) {
     return undefined;
   }
-  const pendingRequest = http
+  const pendingRequest = requestTimeField({ query, http, projectRouting, cacheKey });
+  timeFieldCache.set(cacheKey, pendingRequest);
+  return pendingRequest;
+}
+
+/**
+ * Lets a request that is sent anyway answer the time field of a query, instead of a request of its own.
+ * `request` resolves to the time field, to `null` for a query without one, or to `undefined` when it
+ * could not tell, in which case the timefield API is asked. Nothing happens when the time field is
+ * cached or requested already.
+ */
+export function shareESQLTimeFieldRequest({
+  query,
+  http,
+  projectRouting,
+  request,
+}: {
+  query: string;
+  http: HttpStart;
+  projectRouting?: string;
+  request: Promise<string | null | undefined>;
+}): void {
+  const cacheKey = getTimeFieldCacheKey(query, projectRouting);
+  if (timeFieldCache.has(cacheKey)) {
+    return;
+  }
+  const askTheApi = () => requestTimeField({ query, http, projectRouting, cacheKey });
+  timeFieldCache.set(
+    cacheKey,
+    request.then(
+      (timeField) => (timeField === undefined ? askTheApi() : (timeField ?? undefined)),
+      askTheApi
+    )
+  );
+}
+
+/** Whether the time field of the query is cached or requested already. */
+export function hasCachedESQLTimeField(query: string, projectRouting?: string): boolean {
+  return timeFieldCache.has(getTimeFieldCacheKey(query, projectRouting));
+}
+
+function getTimeFieldCacheKey(query: string, projectRouting: string | undefined): string {
+  const hasTimeParams = parseTimeFieldFromESQLQuery(query) !== undefined;
+  // Preserve LET and subquery structure: the route checks @timestamp on each index separately.
+  const cacheSegment = hasTimeParams ? query : getSourceCommandQueryFromESQLQuery(query);
+  return JSON.stringify([
+    cacheSegment,
+    getProjectRoutingFromEsqlQuery(query) ?? projectRouting ?? null,
+  ]);
+}
+
+function requestTimeField({
+  query,
+  http,
+  projectRouting,
+  cacheKey,
+}: {
+  query: string;
+  http: HttpStart;
+  projectRouting: string | undefined;
+  cacheKey: string;
+}): Promise<string | undefined> {
+  return http
     .post(TIMEFIELD_ROUTE, { body: JSON.stringify({ query, projectRouting }) })
     .then((response) => (response as { timeField?: string } | undefined)?.timeField)
     .catch((error) => {
@@ -67,6 +123,4 @@ export async function getESQLTimeField({
       timeFieldCache.delete(cacheKey);
       return undefined;
     });
-  timeFieldCache.set(cacheKey, pendingRequest);
-  return pendingRequest;
 }

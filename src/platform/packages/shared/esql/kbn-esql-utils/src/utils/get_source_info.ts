@@ -10,6 +10,7 @@ import type { HttpStart } from '@kbn/core/public';
 import { SOURCE_INFO_ROUTE } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { LRUCache } from 'lru-cache';
+import { hasCachedESQLTimeField, shareESQLTimeFieldRequest } from './get_time_field';
 
 export interface ESQLSourceInfoColumn {
   name: string;
@@ -22,6 +23,8 @@ export interface ESQLSourceInfo {
   columns: ESQLSourceInfoColumn[];
   /** Set when the query failed (e.g. invalid or partial query); the request is not cached. */
   error?: { statusCode: number; message: string };
+  /** Only when asked for: the time field of the query, `null` when it has none. */
+  timeField?: string | null;
 }
 
 /** A shared request, aborted only once every caller waiting on it has aborted. */
@@ -70,6 +73,7 @@ export async function getESQLSourceInfo({
   projectRouting,
   timeRange,
   timeFieldName,
+  includeTimeField,
   esqlVariables,
   signal,
 }: {
@@ -78,6 +82,11 @@ export async function getESQLSourceInfo({
   projectRouting?: string;
   timeRange?: { from: string; to: string };
   timeFieldName?: string;
+  /**
+   * Also resolves the time field of the query in the same request, for `getESQLTimeField` to return.
+   * Ignored when the time field or the schema is cached already.
+   */
+  includeTimeField?: boolean;
   esqlVariables?: ESQLControlVariable[];
   /** Stops waiting; the request itself is aborted once all callers sharing it have aborted. */
   signal?: AbortSignal;
@@ -91,24 +100,35 @@ export async function getESQLSourceInfo({
   let request = sourceInfoCache.get(cacheKey);
   if (!request) {
     const controller = new AbortController();
-    const promise = http
-      .post<ESQLSourceInfo>(SOURCE_INFO_ROUTE, {
-        body: JSON.stringify({
-          query,
-          projectRouting,
-          timeRange,
-          timeFieldName,
-          esqlVariables: cleanVariables,
-        }),
-        signal: controller.signal,
-      })
-      .then((info) => {
-        // Query errors are answered with 200 to keep the console clean; still fail, uncached.
-        if (info.error) {
-          throw new Error(info.error.message);
-        }
-        return info;
+    const asksTimeField =
+      Boolean(includeTimeField) && !hasCachedESQLTimeField(query, projectRouting);
+    const response = http.post<ESQLSourceInfo>(SOURCE_INFO_ROUTE, {
+      body: JSON.stringify({
+        query,
+        projectRouting,
+        timeRange,
+        timeFieldName,
+        ...(asksTimeField && { includeTimeField: true }),
+        esqlVariables: cleanVariables,
+      }),
+      signal: controller.signal,
+    });
+    if (asksTimeField) {
+      // Read from the response itself: it can hold the time field of a query whose schema failed.
+      shareESQLTimeFieldRequest({
+        query,
+        http,
+        projectRouting,
+        request: response.then(({ timeField }) => timeField),
       });
+    }
+    const promise = response.then((info) => {
+      // Query errors are answered with 200 to keep the console clean; still fail, uncached.
+      if (info.error) {
+        throw new Error(info.error.message);
+      }
+      return info;
+    });
     const newRequest: SourceInfoRequest = { promise, controller, waiters: 0, settled: false };
     promise.then(
       () => {

@@ -8,12 +8,13 @@
  */
 
 import type { HttpStart } from '@kbn/core/public';
-import { ESQLVariableType, SOURCE_INFO_ROUTE } from '@kbn/esql-types';
+import { ESQLVariableType, SOURCE_INFO_ROUTE, TIMEFIELD_ROUTE } from '@kbn/esql-types';
 import {
   buildEsqlSourceCacheKey,
   clearESQLSourceInfoCache,
   getESQLSourceInfo,
 } from './get_source_info';
+import { getESQLTimeField } from './get_time_field';
 
 describe('getESQLSourceInfo', () => {
   beforeEach(() => {
@@ -52,6 +53,79 @@ describe('getESQLSourceInfo', () => {
       signal: expect.any(AbortSignal),
     });
     expect(result.columns).toEqual([{ name: 'message', esType: 'keyword' }]);
+  });
+
+  describe('time field', () => {
+    const postedPaths = (http: HttpStart) =>
+      (http.post as jest.Mock).mock.calls.map(([path]) => path);
+    const postedBody = (http: HttpStart, call = 0) =>
+      JSON.parse((http.post as jest.Mock).mock.calls[call][1].body);
+
+    it('asks for the time field with the schema and shares it with getESQLTimeField', async () => {
+      const http = createHttp(() => ({ columns: [], timeField: '@timestamp' }));
+      const query = 'FROM logs-shared-timefield-* | STATS COUNT(*)';
+
+      await getESQLSourceInfo({ query, http, includeTimeField: true });
+
+      expect(postedBody(http).includeTimeField).toBe(true);
+      await expect(getESQLTimeField({ query, http })).resolves.toBe('@timestamp');
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+    });
+
+    it('shares a query without a time field as no time field', async () => {
+      const http = createHttp(() => ({ columns: [], timeField: null }));
+      const query = 'FROM logs-shared-no-timefield-*';
+
+      await getESQLSourceInfo({ query, http, includeTimeField: true });
+
+      await expect(getESQLTimeField({ query, http })).resolves.toBeUndefined();
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+    });
+
+    it('does not ask for a time field that is cached already', async () => {
+      const http = createHttp((path) =>
+        path === TIMEFIELD_ROUTE ? { timeField: '@timestamp' } : { columns: [] }
+      );
+      const query = 'FROM logs-cached-timefield-*';
+      await getESQLTimeField({ query, http });
+
+      await getESQLSourceInfo({ query: `${query} | LIMIT 10`, http, includeTimeField: true });
+
+      expect(postedBody(http, 1)).not.toHaveProperty('includeTimeField');
+    });
+
+    it('takes the time field of a query whose schema failed', async () => {
+      const http = createHttp(() => ({
+        columns: [],
+        error: { statusCode: 400, message: 'mismatched input' },
+        timeField: '@timestamp',
+      }));
+      const query = 'FROM logs-failed-schema-* | WHERE';
+
+      await expect(getESQLSourceInfo({ query, http, includeTimeField: true })).rejects.toThrow(
+        'mismatched input'
+      );
+
+      await expect(getESQLTimeField({ query, http })).resolves.toBe('@timestamp');
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE]);
+    });
+
+    it('asks the time field route when the schema request does not answer it', async () => {
+      const http = createHttp((path) => {
+        if (path === TIMEFIELD_ROUTE) {
+          return { timeField: '@timestamp' };
+        }
+        throw new Error('network error');
+      });
+      const query = 'FROM logs-unanswered-timefield-*';
+
+      await expect(getESQLSourceInfo({ query, http, includeTimeField: true })).rejects.toThrow(
+        'network error'
+      );
+
+      await expect(getESQLTimeField({ query, http })).resolves.toBe('@timestamp');
+      expect(postedPaths(http)).toEqual([SOURCE_INFO_ROUTE, TIMEFIELD_ROUTE]);
+    });
   });
 
   it('strips meta from control variables before posting and caching', async () => {

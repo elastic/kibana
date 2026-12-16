@@ -22,6 +22,7 @@ jest.mock('../metrics', () => ({
 }));
 
 jest.mock('@kbn/esql-utils', () => ({
+  ...jest.requireActual('@kbn/esql-utils'),
   getNamedParams: jest.fn().mockReturnValue([]),
   fixESQLQueryWithVariables: jest.fn((query: string) => query),
   parseTimeFieldFromESQLQuery: jest.fn().mockReturnValue(undefined),
@@ -37,6 +38,28 @@ jest.mock('@kbn/data-plugin/common', () => ({
   getEsQueryConfig: jest.fn().mockReturnValue({}),
 }));
 
+const DESCRIBE_COLUMNS = ['name', 'type', 'role', 'field', 'origin', 'original_types'].map(
+  (name) => ({ name, type: 'keyword' })
+);
+
+const describeResponse = (...rows: Array<Array<string | string[] | null>>) => ({
+  columns: DESCRIBE_COLUMNS,
+  values: rows,
+});
+
+const messageRow = ['message', 'keyword', 'attribute', 'message', 'mapped', null];
+const timestampRow = ['@timestamp', 'date', 'time', '@timestamp', 'mapped', null];
+const messageColumn = {
+  name: 'message',
+  esType: 'keyword',
+  columnMeta: { role: 'attribute', field: 'message', origin: 'mapped' },
+};
+const timestampColumn = {
+  name: '@timestamp',
+  esType: 'date',
+  columnMeta: { role: 'time', field: '@timestamp', origin: 'mapped' },
+};
+
 function buildMocks() {
   const handler = jest.fn();
   const router = {
@@ -45,11 +68,8 @@ function buildMocks() {
     }),
   };
 
-  const errorLogger = { error: jest.fn() };
-  const esqlQuery = jest.fn().mockResolvedValue({
-    columns: [{ name: 'message', type: 'keyword' }],
-    all_columns: undefined,
-  });
+  const errorLogger = { error: jest.fn(), debug: jest.fn() };
+  const esqlQuery = jest.fn().mockResolvedValue(describeResponse(messageRow));
   const core = {
     elasticsearch: {
       client: {
@@ -84,7 +104,10 @@ function buildMocks() {
 }
 
 describe('registerGetSourceInfoRoute', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (parseTimeFieldFromESQLQuery as jest.Mock).mockReset().mockReturnValue(undefined);
+  });
 
   it('registers a POST handler at the correct path', () => {
     const { router, context } = buildMocks();
@@ -95,7 +118,7 @@ describe('registerGetSourceInfoRoute', () => {
     );
   });
 
-  it('appends | LIMIT 0 and forwards project routing', async () => {
+  it('appends | DESCRIBE and forwards project routing', async () => {
     const { router, handler, requestHandlerContext, response, context, esqlQuery } = buildMocks();
     registerGetSourceInfoRoute(router, context);
 
@@ -110,17 +133,133 @@ describe('registerGetSourceInfoRoute', () => {
       response
     );
 
-    expect(esqlQuery).toHaveBeenCalledWith(
-      expect.objectContaining({
-        query: 'FROM logs-*\n| LIMIT 0',
-        project_routing: '_alias:*',
-        time_zone: 'UTC',
-        drop_null_columns: true,
-        settings: { column_metadata: true },
-      })
+    expect(esqlQuery).toHaveBeenCalledWith({
+      query: 'FROM logs-*\n| DESCRIBE',
+      project_routing: '_alias:*',
+      time_zone: 'UTC',
+    });
+    expect(response.ok).toHaveBeenCalledWith({ body: { columns: [messageColumn] } });
+  });
+
+  it('returns the original types of a column with a type conflict', async () => {
+    const { router, handler, requestHandlerContext, response, context, esqlQuery } = buildMocks();
+    esqlQuery.mockResolvedValueOnce(
+      describeResponse(
+        ['agent.id', 'unsupported', 'mixed', 'agent.id', 'mapped', ['keyword', 'text']],
+        ['ip_range', 'unsupported', 'other', 'ip_range', 'mapped', 'ip_range']
+      )
     );
+    registerGetSourceInfoRoute(router, context);
+
+    await handler(requestHandlerContext, { body: { query: 'FROM logs-*' } }, response);
+
     expect(response.ok).toHaveBeenCalledWith({
-      body: { columns: [{ name: 'message', esType: 'keyword' }] },
+      body: {
+        columns: [
+          expect.objectContaining({ name: 'agent.id', originalTypes: ['keyword', 'text'] }),
+          expect.objectContaining({ name: 'ip_range', originalTypes: ['ip_range'] }),
+        ],
+      },
+    });
+  });
+
+  describe('time field', () => {
+    const run = async (
+      body: Record<string, unknown>,
+      setup: (esqlQuery: jest.Mock) => void = () => {}
+    ) => {
+      const mocks = buildMocks();
+      setup(mocks.esqlQuery);
+      registerGetSourceInfoRoute(mocks.router, mocks.context);
+      await mocks.handler(mocks.requestHandlerContext, { body }, mocks.response);
+      return {
+        queries: mocks.esqlQuery.mock.calls.map(([{ query }]) => query),
+        body: mocks.response.ok.mock.calls[0]?.[0].body,
+      };
+    };
+
+    it('is not resolved unless asked for', async () => {
+      const { queries, body } = await run({ query: 'FROM logs-* | STATS COUNT(*)' });
+
+      expect(queries).toEqual(['FROM logs-* | STATS COUNT(*)\n| DESCRIBE']);
+      expect(body).not.toHaveProperty('timeField');
+    });
+
+    it('reads it from the schema of a query that is its source command alone', async () => {
+      const { queries, body } = await run(
+        { query: 'FROM logs-*', includeTimeField: true },
+        (esqlQuery) => esqlQuery.mockResolvedValueOnce(describeResponse(timestampRow, messageRow))
+      );
+
+      expect(queries).toEqual(['FROM logs-*\n| DESCRIBE']);
+      expect(body).toEqual({ columns: [timestampColumn, messageColumn], timeField: '@timestamp' });
+    });
+
+    it('answers null for a source without a time column', async () => {
+      const { queries, body } = await run({ query: 'FROM logs-*', includeTimeField: true });
+
+      expect(queries).toHaveLength(1);
+      expect(body).toEqual({ columns: [messageColumn], timeField: null });
+    });
+
+    it('asks the sources of a query with a pipeline, as its schema can lack the column', async () => {
+      const { queries, body } = await run(
+        { query: 'FROM logs-* | STATS COUNT(*) BY message', includeTimeField: true },
+        (esqlQuery) =>
+          esqlQuery.mockImplementation(async ({ query }: { query: string }) =>
+            describeResponse(query.includes('KEEP @timestamp') ? timestampRow : messageRow)
+          )
+      );
+
+      expect(queries).toEqual([
+        'FROM "logs-*" | KEEP @timestamp | DESCRIBE',
+        'FROM logs-* | STATS COUNT(*) BY message\n| DESCRIBE',
+      ]);
+      expect(body).toEqual({ columns: [messageColumn], timeField: '@timestamp' });
+    });
+
+    it('returns the time field the query names without asking the sources', async () => {
+      (parseTimeFieldFromESQLQuery as jest.Mock).mockReturnValue('event.created');
+
+      const { queries, body } = await run({
+        query: 'FROM logs-* | WHERE event.created >= ?_tstart',
+        includeTimeField: true,
+      });
+
+      expect(queries).toHaveLength(1);
+      expect(body.timeField).toBe('event.created');
+    });
+
+    it('still returns the time field of the sources when the pipeline is invalid', async () => {
+      const { body } = await run(
+        { query: 'FROM logs-* | WHERE', includeTimeField: true },
+        (esqlQuery) =>
+          esqlQuery.mockImplementation(async ({ query }: { query: string }) => {
+            if (query.includes('KEEP @timestamp')) {
+              return describeResponse(timestampRow);
+            }
+            throw Object.assign(new Error('mismatched input'), { meta: { statusCode: 400 } });
+          })
+      );
+
+      expect(body).toEqual({
+        columns: [],
+        error: { statusCode: 400, message: 'mismatched input' },
+        timeField: '@timestamp',
+      });
+    });
+
+    it('leaves the time field out when it needs a schema that failed', async () => {
+      const { body } = await run({ query: 'FROM lo', includeTimeField: true }, (esqlQuery) =>
+        esqlQuery.mockRejectedValueOnce(
+          Object.assign(new Error('Unknown index [lo]'), { meta: { statusCode: 400 } })
+        )
+      );
+
+      expect(body).toEqual({
+        columns: [],
+        error: { statusCode: 400, message: 'Unknown index [lo]' },
+      });
     });
   });
 
@@ -190,7 +329,7 @@ describe('registerGetSourceInfoRoute', () => {
     });
   });
 
-  it('appends LIMIT 0 on a new line so a trailing // comment cannot swallow it', async () => {
+  it('appends DESCRIBE on a new line so a trailing // comment cannot swallow it', async () => {
     const { router, handler, requestHandlerContext, response, context, esqlQuery } = buildMocks();
     registerGetSourceInfoRoute(router, context);
 
@@ -202,7 +341,7 @@ describe('registerGetSourceInfoRoute', () => {
 
     expect(esqlQuery).toHaveBeenCalledWith(
       expect.objectContaining({
-        query: 'FROM logs-* // latest events\n| LIMIT 0',
+        query: 'FROM logs-* // latest events\n| DESCRIBE',
       })
     );
   });
@@ -221,7 +360,7 @@ describe('registerGetSourceInfoRoute', () => {
     expect(esqlQuery).not.toHaveBeenCalled();
   });
 
-  it('logs LIMIT 0 failures and does not return empty columns', async () => {
+  it('logs DESCRIBE failures and does not return empty columns', async () => {
     const { router, handler, requestHandlerContext, response, context, esqlQuery, errorLogger } =
       buildMocks();
     esqlQuery.mockRejectedValueOnce(new Error('esql failed'));
