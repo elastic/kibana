@@ -956,7 +956,12 @@ export const rewrittenColumns = (query: string): ReadonlySet<string> | undefined
         for (const arg of command.args) {
           const assignment = asFunction(arg);
           if (!assignment || assignment.args.length < 2) continue;
-          const target = columnNameOf(assignment.args[assignment.args.length - 1]);
+          // `RENAME old AS new` names the new column last, `RENAME new = old` names it first.
+          const target = columnNameOf(
+            assignment.name === '='
+              ? assignment.args[0]
+              : assignment.args[assignment.args.length - 1]
+          );
           if (target) rewritten.add(target);
         }
         return;

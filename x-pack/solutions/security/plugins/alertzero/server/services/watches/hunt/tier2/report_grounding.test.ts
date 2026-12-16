@@ -1084,6 +1084,11 @@ describe('rewrittenColumns', () => {
     ['an EVAL assignment', 'FROM logs-* | EVAL host.name = "web-host" | LIMIT 5', ['host.name']],
     ['a RENAME target', 'FROM logs-* | RENAME agent.name AS host.name | LIMIT 5', ['host.name']],
     [
+      'a RENAME target in the assignment form',
+      'FROM logs-* | RENAME host.name = agent.name | LIMIT 5',
+      ['host.name'],
+    ],
+    [
       'a STATS aggregation',
       'FROM logs-* | STATS host.name = MAX(host.name) BY user.name',
       ['host.name'],
