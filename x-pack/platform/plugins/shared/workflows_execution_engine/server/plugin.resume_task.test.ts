@@ -6,6 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { KibanaRequest } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
@@ -162,6 +163,92 @@ describe('workflow:resume task runner event fields', () => {
     expect(await runner.run()).toEqual({ runAt: expect.any(Date), state: {} });
     expect(mockResumeWorkflow).not.toHaveBeenCalled();
     expect(mockResolveInterruptedWorkflowResumeTask).not.toHaveBeenCalled();
+  });
+
+  it('defers an immediate resume for a cancelled running execution while its workflow:run task exists', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: 'exec-cancel-active',
+      workflowId: 'wf-1',
+      triggeredBy: 'manual',
+      status: 'running',
+      cancelRequested: true,
+      cancelledAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    taskManagerStart.get.mockResolvedValue({
+      ...taskManagerMock.createTask(),
+      id: 'workflow:exec-cancel-active:manual',
+      status: TaskStatus.Running,
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId('exec-cancel-active'),
+          params: { workflowRunId: 'exec-cancel-active', spaceId: 'default' },
+          attempts: 1,
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+    expect(await runner.run()).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(mockResumeWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('resumes an orphaned cancelled running execution once its initial task is gone and grace elapsed', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: 'exec-cancel-orphan',
+      workflowId: 'wf-1',
+      triggeredBy: 'manual',
+      status: 'running',
+      cancelRequested: true,
+      cancelledAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    taskManagerStart.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId('exec-cancel-orphan'),
+          params: { workflowRunId: 'exec-cancel-orphan', spaceId: 'default' },
+          attempts: 1,
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+    await runner.run();
+    expect(mockResumeWorkflow).toHaveBeenCalledTimes(1);
+  });
+
+  it('resumes an orphaned cancelled scheduled execution when workflow:scheduled is idle past grace', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: 'exec-cancel-sched-orphan',
+      workflowId: 'wf-sched',
+      triggeredBy: 'scheduled',
+      status: 'running',
+      cancelRequested: true,
+      cancelledAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    taskManagerStart.get.mockResolvedValue({
+      ...taskManagerMock.createTask(),
+      id: 'workflow:wf-sched:scheduled',
+      status: TaskStatus.Idle,
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId('exec-cancel-sched-orphan'),
+          params: { workflowRunId: 'exec-cancel-sched-orphan', spaceId: 'default' },
+          attempts: 1,
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+    await runner.run();
+    expect(mockResumeWorkflow).toHaveBeenCalledTimes(1);
   });
 
   it('lets interrupted resume claims reach recovery even when execution is running', async () => {

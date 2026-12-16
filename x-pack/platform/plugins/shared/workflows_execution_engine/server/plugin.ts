@@ -76,6 +76,7 @@ import {
   bulkScheduleRunTasksOrMarkFailed,
   scheduleRunTaskOrMarkFailed,
 } from './lib/schedule_workflow_run_task';
+import { shouldDeferResumeWhileRunning } from './lib/should_defer_resume_while_running';
 import {
   failExecutionMissingIdentity,
   markScheduledExecutionFailedAfterTaskError,
@@ -869,7 +870,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               );
               if (
                 currentExecution?.status === ExecutionStatus.RUNNING &&
-                taskInstance.attempts === 1
+                taskInstance.attempts === 1 &&
+                (await shouldDeferResumeWhileRunning(currentExecution, pluginsStart.taskManager))
               ) {
                 // The initial run can still be executing (including short in-process
                 // waits). Do not load its mutable checkpoint in a second runner.
