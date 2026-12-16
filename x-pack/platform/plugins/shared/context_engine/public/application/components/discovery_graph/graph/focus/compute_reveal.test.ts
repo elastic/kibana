@@ -16,6 +16,7 @@ const HEIGHT = 1000;
 const group: DiscoveryNode = {
   id: 'group:fact',
   level: 'group',
+  groupId: 'fact',
   key: 'fact',
   label: 'Facts',
   cx: 500,
@@ -26,6 +27,7 @@ const group: DiscoveryNode = {
 const type: DiscoveryNode = {
   id: 'type:fact.query',
   level: 'type',
+  groupId: 'fact',
   key: 'fact.query',
   label: 'Query',
   parentId: group.id,
@@ -37,6 +39,7 @@ const type: DiscoveryNode = {
 const siblingType: DiscoveryNode = {
   id: 'type:fact.other',
   level: 'type',
+  groupId: 'fact',
   key: 'fact.other',
   label: 'Other',
   parentId: group.id,
@@ -183,6 +186,7 @@ describe('computeReveal', () => {
     const target: DiscoveryNode = {
       id: 'group:target',
       level: 'group',
+      groupId: 'fact',
       key: 'target',
       label: 'Target',
       cx: 350,
@@ -201,45 +205,47 @@ describe('computeReveal', () => {
   });
 
   describe('circles too small to fill the viewport at MAX_ZOOM', () => {
-    // At MAX_ZOOM on a 1000px pane it fills 10 * 40 / 1000 = 40%. The thresholds scale to enter 38%, exit ~23%.
+    // At MAX_ZOOM it fills 40% of the pane. The thresholds scale to enter 38%, exit ~23%.
+    const MAX_FILL = 0.4;
     const tiny: DiscoveryNode = {
       id: 'group:tiny',
       level: 'group',
+      groupId: 'fact',
       key: 'tiny',
       label: 'Tiny',
       cx: 500,
       cy: 500,
-      r: 5,
+      r: (MAX_FILL * WIDTH) / (2 * MAX_ZOOM),
     };
     const tinyLayout: DiscoveryLayout = { nodes: [tiny], byId: new Map([[tiny.id, tiny]]) };
-    const reveal = (focus: string | undefined, zoom: number): DiscoveryFocus =>
+    const zoomForFill = (fill: number): number => (fill * WIDTH) / (2 * tiny.r);
+    const reveal = (focus: string | undefined, fill: number): DiscoveryFocus =>
       computeReveal({
         layout: tinyLayout,
         focus,
-        viewport: viewportCentredOn(tiny.cx, tiny.cy, zoom),
+        viewport: viewportCentredOn(tiny.cx, tiny.cy, zoomForFill(fill)),
         width: WIDTH,
         height: HEIGHT,
       });
 
     it('enters the circle once it fills as much as the camera allows', () => {
-      expect(reveal(undefined, MAX_ZOOM)).toBe(tiny.id);
+      expect(reveal(undefined, MAX_FILL)).toBe(tiny.id);
     });
 
     it('enters slightly below MAX_ZOOM, within the safety margin', () => {
-      // Zoom 39 fills 39%, just above the 38% enter threshold. Zoom 37 fills 37%, just below it.
-      expect(reveal(undefined, 39)).toBe(tiny.id);
-      expect(reveal(undefined, 37)).toBeUndefined();
+      // 39% is just above the 38% enter threshold. 37% is just below it.
+      expect(reveal(undefined, 0.39)).toBe(tiny.id);
+      expect(reveal(undefined, 0.37)).toBeUndefined();
     });
 
     it('keeps a gap between the enter and exit thresholds', () => {
-      // Zoom 30 fills 30%: below the scaled enter threshold, above the scaled exit threshold.
-      expect(reveal(undefined, 30)).toBeUndefined();
-      expect(reveal(tiny.id, 30)).toBe(tiny.id);
+      // 30% is below the scaled enter threshold, above the scaled exit threshold.
+      expect(reveal(undefined, 0.3)).toBeUndefined();
+      expect(reveal(tiny.id, 0.3)).toBe(tiny.id);
     });
 
     it('leaves the circle once it shrinks below the scaled exit threshold', () => {
-      // Zoom 20 fills 20%.
-      expect(reveal(tiny.id, 20)).toBeUndefined();
+      expect(reveal(tiny.id, 0.2)).toBeUndefined();
     });
   });
 });
