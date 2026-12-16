@@ -2059,11 +2059,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "7f009ceca7cc5843db41e33f6510fb2999b62d233344a5b962a542e7704af459"
+      "sha256": "3b6ab391643ce45f6986a2c90f379e66a75ab90d3960ff305730dd3521263f8d"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "74ca71b23c102896eafc38df8cd2459f615e60efd513a7c7d31fa26095a49754"
+      "sha256": "1ebe366ab839bd1aa39cb668a6ca1f2b721a43b332b79488f451264a5fada373"
     }
   }
 }
