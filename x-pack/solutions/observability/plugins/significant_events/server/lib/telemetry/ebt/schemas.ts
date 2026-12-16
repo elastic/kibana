@@ -317,6 +317,14 @@ const knowledgeIndicatorFeaturesIdentifiedSchema: RootSchema<KnowledgeIndicatorF
           'The state of the features identification task (success, failure, or canceled)',
       },
     },
+    error_code: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Why the iteration did not succeed; set only when state is failure or canceled: agent_did_not_finalize (the agent ended without a successful finalize_features call), invalid_finalize_output (the finalize_features call carried no features array), connector_error (the model connector or its provider returned an HTTP error, such as an auth failure or a rate limit), aborted (the request was cancelled), or internal_error',
+        optional: true,
+      },
+    },
     filters_capped: {
       type: 'boolean',
       _meta: {

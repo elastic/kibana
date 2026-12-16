@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { EuiFlyoutBody } from '@elastic/eui';
+import { EuiFlyoutBody, EuiSpacer } from '@elastic/eui';
 import type { ESQLEditorTelemetryService } from '@kbn/esql-editor';
 import type { TimeRange } from '@kbn/es-query';
 import {
@@ -26,7 +26,7 @@ import { getVariableNamePrefix } from '@kbn/esql-controls-utils';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { monaco } from '@kbn/code-editor';
 import { ValueControlForm } from './value_control_form';
-import { Header, ControlType, VariableName, Footer } from './shared_form_components';
+import { Header, ControlType, VariableName, Footer } from './flyout_sections';
 import { IdentifierControlForm } from './identifier_control_form';
 import {
   updateQueryStringWithVariable,
@@ -254,17 +254,17 @@ export function ESQLControlsFlyout({
     <>
       <Header isInEditMode={isControlInEditMode} ariaLabelledBy={ariaLabelledBy} />
       <EuiFlyoutBody css={flyoutStyles}>
-        <ControlType
-          isDisabled={!isValuesType(variableType)}
-          initialControlFlyoutType={controlFlyoutType}
-          onFlyoutTypeChange={onFlyoutTypeChange}
-        />
-
         <VariableName
           variableName={variableName}
           isControlInEditMode={isControlInEditMode}
           onVariableNameChange={onVariableNameChange}
           esqlVariables={esqlVariables}
+        />
+        <EuiSpacer size="m" />
+        <ControlType
+          isDisabled={!isValuesType(variableType)}
+          initialControlFlyoutType={controlFlyoutType}
+          onFlyoutTypeChange={onFlyoutTypeChange}
         />
         {formBody}
       </EuiFlyoutBody>

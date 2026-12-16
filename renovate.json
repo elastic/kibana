@@ -391,7 +391,7 @@
     },
     {
       "groupName": "markdown-it",
-      "matchDepNames": ["markdown-it", "@types/markdown-it"],
+      "matchDepNames": ["markdown-it"],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:SharedUX"],
@@ -772,6 +772,28 @@
       "enabled": true
     },
     {
+      "groupName": "ConfigCat",
+      "matchDepNames": [
+        "@configcat/sdk",
+        "@openfeature/config-cat-core",
+        "@openfeature/config-cat-provider"
+      ],
+      "reviewers": ["team:kibana-security", "team:kibana-core"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Security", "Team:Core"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "Confidence",
+      "matchDepNames": ["@spotify-confidence/openfeature-server-provider-local"],
+      "reviewers": ["team:kibana-security", "team:kibana-core"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Security", "Team:Core"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "LaunchDarkly GitHub Actions",
       "matchDepNames": ["launchdarkly/find-code-references"],
       "reviewers": ["team:kibana-core"],
@@ -1065,6 +1087,15 @@
       "enabled": true
     },
     {
+      "groupName": "react-jsonschema-form",
+      "matchDepNames": ["@rjsf/core", "@rjsf/utils"],
+      "reviewers": ["team:workflows-eng"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:One Workflow"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "workflow-yaml",
       "matchDepNames": [
         "@hey-api/openapi-ts",
@@ -1259,6 +1290,15 @@
       "enabled": true
     },
     {
+      "groupName": "d3-hierarchy",
+      "matchDepNames": ["d3-hierarchy", "@types/d3-hierarchy"],
+      "reviewers": ["team:context-eng"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "d3 modules",
       "matchDepNames": [
         "@elastic/kibana-d3-color",
@@ -1266,7 +1306,6 @@
         "@types/d3-array",
         "@types/d3-brush",
         "@types/d3-color",
-        "@types/d3-hierarchy",
         "@types/d3-interpolate",
         "@types/d3-scale",
         "@types/d3-selection",
@@ -1274,7 +1313,6 @@
         "d3",
         "d3-array",
         "d3-brush",
-        "d3-hierarchy",
         "d3-interpolate",
         "d3-scale",
         "d3-selection",
@@ -2590,6 +2628,15 @@
     {
       "groupName": "oracledb",
       "matchDepNames": ["oracledb", "@types/oracledb"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "pg",
+      "matchDepNames": ["pg", "@types/pg"],
       "reviewers": ["team:response-ops"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:ResponseOps"],

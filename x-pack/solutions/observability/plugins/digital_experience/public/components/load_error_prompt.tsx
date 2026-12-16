@@ -12,7 +12,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../ebt_constants';
 import { httpErrorMessage } from '../utils/http_error_message';
 
-const RETRY_LABEL = i18n.translate('xpack.digitalExperience.loadError.retryButtonLabel', {
+export const RETRY_LABEL = i18n.translate('xpack.digitalExperience.loadError.retryButtonLabel', {
   defaultMessage: 'Try again',
 });
 

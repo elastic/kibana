@@ -91,6 +91,11 @@ const PendingSaveToolTip: React.FC<{ show: boolean; children: React.ReactElement
     children
   );
 
+// Malformed text (e.g. "1e", "-") makes a number input report value '' with validity.badInput set.
+// Map it to NaN so validation rejects it instead of treating it as an empty (valid) field.
+const parseTimeout = (target: HTMLInputElement): number =>
+  target.validity.badInput ? NaN : target.value ? Number(target.value) : 0;
+
 export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> = ({
   agentPolicy,
   updateAgentPolicy,
@@ -674,12 +679,14 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
             fullWidth
             disabled={disabled || isManagedOrAgentlessPolicy}
             value={agentPolicy.inactivity_timeout || ''}
+            data-test-subj="inactivityTimeoutInput"
             min={0}
-            onChange={(e) => {
-              updateAgentPolicy({
-                inactivity_timeout: e.target.value ? Number(e.target.value) : 0,
-              });
-            }}
+            onChange={(e) => updateAgentPolicy({ inactivity_timeout: parseTimeout(e.target) })}
+            // A number input reports value '' for both malformed text and an empty control, so
+            // React skips onChange when the user clears the malformed text. onInput always fires.
+            onInput={(e) =>
+              updateAgentPolicy({ inactivity_timeout: parseTimeout(e.currentTarget) })
+            }
             isInvalid={Boolean(touchedFields.inactivity_timeout && validation.inactivity_timeout)}
             onBlur={() => setTouchedFields({ ...touchedFields, inactivity_timeout: true })}
           />
@@ -953,12 +960,12 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
             fullWidth
             disabled={disabled || isManagedOrAgentlessPolicy}
             value={agentPolicy.unenroll_timeout || ''}
+            data-test-subj="unenrollTimeoutInput"
             min={0}
-            onChange={(e) => {
-              updateAgentPolicy({
-                unenroll_timeout: e.target.value ? Number(e.target.value) : 0,
-              });
-            }}
+            onChange={(e) => updateAgentPolicy({ unenroll_timeout: parseTimeout(e.target) })}
+            // A number input reports value '' for both malformed text and an empty control, so
+            // React skips onChange when the user clears the malformed text. onInput always fires.
+            onInput={(e) => updateAgentPolicy({ unenroll_timeout: parseTimeout(e.currentTarget) })}
             isInvalid={Boolean(touchedFields.unenroll_timeout && validation.unenroll_timeout)}
             onBlur={() => setTouchedFields({ ...touchedFields, unenroll_timeout: true })}
           />

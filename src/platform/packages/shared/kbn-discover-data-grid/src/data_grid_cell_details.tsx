@@ -11,7 +11,15 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } fro
 import type { KeyboardEvent, MutableRefObject, ReactNode, RefObject } from 'react';
 import { css } from '@emotion/react';
 import type { PopoverAnchorPosition, UseEuiTheme } from '@elastic/eui';
-import { EuiButtonEmpty, EuiPopover, euiFontSize, keys, useEuiMemoizedStyles } from '@elastic/eui';
+import {
+  EuiButtonEmpty,
+  EuiButtonIcon,
+  EuiPopover,
+  EuiToolTip,
+  euiFontSize,
+  keys,
+  useEuiMemoizedStyles,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 import type { DataGridCellAction } from './data_grid_column';
@@ -203,6 +211,9 @@ export const DataGridCellDetails = ({
     }),
     [cellRef, onClose]
   );
+  const closeLabel = i18n.translate('discoverDataGrid.cellDetails.closeAriaLabel', {
+    defaultMessage: 'Close cell details',
+  });
 
   return (
     // Spans the cell's width where the details open, so that the popover opens over the cell.
@@ -236,7 +247,19 @@ export const DataGridCellDetails = ({
           onKeyDown={onKeyDown}
         >
           <div css={styles.body}>
-            <div css={styles.content}>{children}</div>
+            <div css={styles.content}>
+              <div css={styles.children}>{children}</div>
+              <EuiToolTip content={closeLabel} disableScreenReaderOutput repositionOnScroll>
+                <EuiButtonIcon
+                  aria-label={closeLabel}
+                  iconType="cross"
+                  size="xs"
+                  iconSize="s"
+                  color="text"
+                  onClick={closeAndFocusCell}
+                />
+              </EuiToolTip>
+            </div>
             {actions.length > 0 && (
               <div css={styles.footer}>
                 {actions.map(({ id, label, icon, onExecute }) => (
@@ -274,7 +297,14 @@ const getDataGridCellDetailsStyles = (themeContext: UseEuiTheme) => {
       ...euiFontSize(themeContext, 's'),
     }),
     content: css({
+      display: 'flex',
+      alignItems: 'flex-start',
+      gap: euiTheme.size.s,
       padding: euiTheme.size.s,
+    }),
+    children: css({
+      flex: '1 1 auto',
+      minInlineSize: 0,
       overflowWrap: 'anywhere',
     }),
     // Stays at the bottom of the panel while the content scrolls under it.

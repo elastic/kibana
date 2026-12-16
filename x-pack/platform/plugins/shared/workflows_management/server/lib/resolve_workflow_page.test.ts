@@ -8,7 +8,6 @@
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import { resolveWorkflowPage } from './resolve_workflow_page';
 import { pageDefinition, pageRef, WORKFLOW_CREATED_AT } from '../pages/fake_page_store.mock';
-import type { WorkflowPageRef } from '../pages/page_secret';
 import type { WorkflowPageMissReason } from '../pages/types';
 import type { VerifyPageSecretResult } from '../pages/workflow_pages_system_client';
 import type { WorkflowProperties } from '../storage/workflow_storage';
@@ -39,6 +38,7 @@ const setup = (
   const getWorkflowSource = jest.fn(async () => workflow);
   const pagesSystemClient = {
     verifyPageSecret: jest.fn(async (): Promise<VerifyPageSecretResult> => ({
+      ref: pageRef,
       workflowCreatedAt: WORKFLOW_CREATED_AT,
     })),
   };
@@ -61,10 +61,10 @@ const setup = (
       account === null ? null : { id: 'service-account-1', name: 'pages', ...account }
     ),
   };
-  const resolve = (ref: WorkflowPageRef, secret: string) =>
+  const resolve = (spaceId = pageRef.spaceId) =>
     resolveWorkflowPage(
       { getWorkflowSource, pagesSystemClient, serviceAccountBindings },
-      { ref, secret }
+      { page: { spaceId, pageObjectId: 'page-object-1' }, secret: 'the-secret' }
     );
   return { resolve, workflow, getWorkflowSource, pagesSystemClient, serviceAccountBindings };
 };
@@ -73,8 +73,11 @@ describe('resolveWorkflowPage', () => {
   it('returns the workflow when every check passes', async () => {
     const { resolve, workflow, getWorkflowSource, pagesSystemClient } = setup();
 
-    await expect(resolve(pageRef, 'the-secret')).resolves.toEqual({ workflow });
-    expect(pagesSystemClient.verifyPageSecret).toHaveBeenCalledWith(pageRef, 'the-secret');
+    await expect(resolve()).resolves.toEqual({ workflow, ref: pageRef });
+    expect(pagesSystemClient.verifyPageSecret).toHaveBeenCalledWith(
+      { spaceId: pageRef.spaceId, pageObjectId: 'page-object-1' },
+      'the-secret'
+    );
     expect(getWorkflowSource).toHaveBeenCalledWith(pageRef.workflowId, pageRef.spaceId);
   });
 
@@ -84,7 +87,7 @@ describe('resolveWorkflowPage', () => {
       const { resolve, getWorkflowSource, pagesSystemClient, serviceAccountBindings } = setup();
       pagesSystemClient.verifyPageSecret.mockResolvedValue({ reason });
 
-      await expect(resolve(pageRef, 'wrong')).resolves.toEqual({ reason });
+      await expect(resolve()).resolves.toEqual({ reason });
       expect(getWorkflowSource).not.toHaveBeenCalled();
       expect(serviceAccountBindings.getWorkloadBinding).not.toHaveBeenCalled();
     }
@@ -92,9 +95,7 @@ describe('resolveWorkflowPage', () => {
 
   it('returns workflow_not_found when the workflow is missing, deleted, or global', async () => {
     const { resolve } = setup(null);
-    await expect(resolve(pageRef, 'the-secret')).resolves.toEqual({
-      reason: 'workflow_not_found',
-    });
+    await expect(resolve()).resolves.toEqual({ reason: 'workflow_not_found', ref: pageRef });
   });
 
   it.each<[WorkflowPageMissReason, Partial<WorkflowProperties>]>([
@@ -104,15 +105,15 @@ describe('resolveWorkflowPage', () => {
     ['trigger_missing', { definition: boundPageDefinition('other-page') }],
     ['no_service_account', { definition: pageDefinition() }],
     ['workflow_private', { access_control: { access_mode: 'private', entries: [] } }],
-  ])('returns %s with the right secret', async (reason, overrides) => {
+  ])('returns %s and the page with the right secret', async (reason, overrides) => {
     const { resolve } = setup(overrides);
-    await expect(resolve(pageRef, 'the-secret')).resolves.toEqual({ reason });
+    await expect(resolve()).resolves.toEqual({ reason, ref: pageRef });
   });
 
   it('reads the binding of the workflow in its space', async () => {
     const { resolve, serviceAccountBindings } = setup();
 
-    await resolve(pageRef, 'the-secret');
+    await resolve();
 
     expect(serviceAccountBindings.getWorkloadBinding).toHaveBeenCalledWith({
       workloadType: 'workflow',
@@ -138,15 +139,13 @@ describe('resolveWorkflowPage', () => {
     ],
   ])('returns %s when %s', async (reason, _, accountState) => {
     const { resolve } = setup({}, accountState);
-    await expect(resolve(pageRef, 'the-secret')).resolves.toEqual({ reason });
+    await expect(resolve()).resolves.toEqual({ reason, ref: pageRef });
   });
 
   it('never resolves a page in the global space', async () => {
     const { resolve, pagesSystemClient } = setup();
 
-    await expect(
-      resolve({ ...pageRef, spaceId: GLOBAL_WORKFLOW_SPACE_ID }, 'the-secret')
-    ).resolves.toEqual({ reason: 'global_space' });
+    await expect(resolve(GLOBAL_WORKFLOW_SPACE_ID)).resolves.toEqual({ reason: 'global_space' });
     expect(pagesSystemClient.verifyPageSecret).not.toHaveBeenCalled();
   });
 });

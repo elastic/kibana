@@ -175,13 +175,10 @@ export const MAX_COMMENTS_PER_PAGE = 100 as const;
 export const MAX_CASES_PER_PAGE = 100 as const;
 export const MAX_USER_ACTIONS_PER_PAGE = 100 as const;
 /**
- * Upper bound on how many user actions are pulled into memory when performing a
- * free-text `search` over a case's user actions (see `UserActionFinder.findAll`).
- * This keeps the request bounded for cases with very large activity logs; cases
- * with more user actions than this will only be searched over their most recently
- * fetched actions.
+ * Max user actions loaded for a free-text `search`. Matches `MAX_USER_ACTIONS_PER_CASE`
+ * and the finder page size, so a case within the limit is searched in one page.
  */
-export const MAX_USER_ACTIONS_FOR_SEARCH = 5000 as const;
+export const MAX_USER_ACTIONS_FOR_SEARCH = 10000 as const;
 export const MAX_CATEGORY_FILTER_LENGTH = 100 as const;
 export const MAX_TAGS_FILTER_LENGTH = 100 as const;
 export const MAX_ASSIGNEES_FILTER_LENGTH = 100 as const;

@@ -239,7 +239,7 @@ export const renderDataGridCell = <TRow extends object>(
   value: unknown
 ): ReactNode => column[internalColumnDefinition].renderCell(context, value);
 
-const NO_CELL_ACTIONS: readonly DataGridCellAction[] = [];
+export const NO_CELL_ACTIONS: readonly DataGridCellAction[] = [];
 
 export const getDataGridCellActions = <TRow extends object>(
   column: DataGridColumn<TRow>,

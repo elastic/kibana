@@ -188,7 +188,8 @@ only over conversations created in the last day.
 
 ## EBT (Event-Based Telemetry) events
 
-The Agent Builder emits server-side EBT events via `AnalyticsService`. All IDs that could
+The Agent Builder emits server-side EBT events via `AnalyticsService`. The document read
+event and the browser file upload events below say where they are sent from. All IDs that could
 contain user-generated content are normalized before reporting (SHA-256 prefix hashing) to
 protect privacy. Built-in identifiers are kept as-is.
 
@@ -506,6 +507,39 @@ Fired after a successful plugin install (URL or file upload).
 | `plugin_id` | keyword | yes | Normalized plugin ID (`custom-<hash>`). Falls back to `unknown` if empty. |
 | `source_type` | keyword | yes | `url` or `upload`. |
 | `skill_count` | integer | yes | Number of skills bundled with the imported plugin. |
+
+### `agent_builder_document_read`
+
+Fired once per PDF read when a message with a PDF is sent, for success and for every read
+error. Reported by the `agentBuilderPlatform` plugin, which reads the PDF; this plugin registers
+the event type. Also fired with `not_available` when the deployment has no document reader.
+Other errors before the read starts (file too big, damaged file) and reads the user stopped send
+no event.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `outcome` | keyword | yes | `success`, `not_available` (no document reader on this deployment), `no_text` (the read worked but found no text, for example a scanned PDF), `extraction_failed`, `timeout`, or `text_too_long`. |
+| `mime_type` | keyword | yes | e.g. `application/pdf`. |
+| `file_size` | long | yes | Size of the file in bytes. |
+| `duration_ms` | long | no | Time of the text extraction call. Absent when the reader was not called (most `not_available` events). |
+| `text_length` | long | yes | Length of the extracted text. `0` for `not_available`, `no_text`, `extraction_failed` and `timeout`. For `text_too_long`, the real length. |
+
+### File upload events (browser)
+
+Sent from the chat input for images, PDFs and text files. No event carries the file name or
+its content.
+
+| Event | Fields | When |
+|-------|--------|------|
+| `agent_builder_file_added` | `mime_type`, `file_size` | A file is added to the message (paste, drop or file picker). |
+| `agent_builder_file_upload_finished` | `outcome` (`success`, `failed`, `cancelled`), `mime_type`, `file_size`, `reason` (`upload_error`, `invalid_content`, `text_too_long`; only for `failed`) | Once per `file_added`: the upload (image, PDF) or the read (text file) ended. `cancelled`: the user removed the file or left the conversation. |
+| `agent_builder_file_rejected` | `reason` (`invalid_type`, `too_large`, `too_many`, `text_too_long`, `agent_running`), `mime_type`, `file_size` | A file is refused before it is added. `agent_running`: the file was pasted, dropped or picked while the agent answers; one event per attempt, for its first file. |
+
+These events replace `agent_builder_image_upload_succeeded` and
+`agent_builder_image_upload_rejected`, which are no longer sent. For images, filter on an
+`image/*` `mime_type`. Older Kibana versions still send the old events, so split image charts by
+Kibana version. In the old `agent_builder_image_upload_rejected`, `invalid_type` also counts
+other unsupported files (for example a `.docx`).
 
 ### ID normalization scheme
 

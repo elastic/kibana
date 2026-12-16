@@ -16,6 +16,7 @@ export {
   type DataGridVirtualizationOptions,
 } from './src/data_grid';
 export { DATA_GRID_REVEAL } from './src/data_grid.styles';
+export { type DataGridScrollAnchor } from './src/use_data_grid_scroll_anchor';
 export {
   type DataGridApi,
   type DataGridCellAddress,

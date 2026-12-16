@@ -26,7 +26,6 @@ import { buildPolicyBaseIdsWithFallbackKuery } from '../../common/services/versi
 
 interface Props {
   agentPolicies?: AgentPolicy[];
-  from?: 'fleet-policy-list' | 'installed-integrations' | undefined;
   packagePolicyPackage?: PackagePolicyPackage;
   isAgentlessPolicy?: boolean | null;
   children: (deletePackagePoliciesPrompt: DeletePackagePoliciesPrompt) => React.ReactElement;
@@ -41,7 +40,6 @@ type OnSuccessCallback = (packagePoliciesDeleted: string[]) => void;
 
 export const PackagePolicyDeleteProvider: React.FunctionComponent<Props> = ({
   agentPolicies,
-  from,
   children,
   packagePolicyPackage,
   isAgentlessPolicy,

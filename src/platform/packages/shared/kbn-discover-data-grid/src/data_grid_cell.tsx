@@ -18,8 +18,9 @@ import type { DataGridCellAddress, DataGridCommandResult } from './data_grid_api
 import { DataGridCellActions } from './data_grid_cell_actions';
 import type { DataGridDetailsBoundary, DataGridDetailsCloseFocus } from './data_grid_cell_details';
 import { DataGridCellDetails } from './data_grid_cell_details';
-import type { DataGridCellAction, DataGridColumn } from './data_grid_column';
+import type { DataGridColumn } from './data_grid_column';
 import {
+  NO_CELL_ACTIONS,
   getDataGridCellActions,
   getDataGridCellActivation,
   getDataGridCellTextValue,
@@ -67,8 +68,6 @@ interface DataGridCellProps<TRow extends object> {
 
 /** Where focus is, relative to the cell: elsewhere, on the gridcell, or inside its content. */
 type CellFocus = 'outside' | 'cell' | 'content';
-
-const NO_ACTIONS: readonly DataGridCellAction[] = [];
 
 const hasExplicitTextSelection = (): boolean => {
   const selection = window.getSelection();
@@ -122,7 +121,7 @@ export const DataGridCell = <TRow extends object>({
   const cellRef = useRef<HTMLDivElement | null>(null);
   const detailsPanelRef = useRef<HTMLElement | null>(null);
   // Removing the cell with focus in its details loses that focus, so the details count as the cell's.
-  const ref = useCallback(
+  const registerCellElement = useCallback(
     (element: HTMLDivElement | null) => {
       cellRef.current = element;
       registerCell(stableAddress, element, detailsPanelRef.current);
@@ -168,7 +167,7 @@ export const DataGridCell = <TRow extends object>({
   const activate = getDataGridCellActivation(column);
   const showsActions = mayShowActions && (isHovered || cellFocus !== 'outside' || isDetailsOpen);
   const actions = useMemo(
-    () => (showsActions ? getDataGridCellActions(column, cellContext, value) : NO_ACTIONS),
+    () => (showsActions ? getDataGridCellActions(column, cellContext, value) : NO_CELL_ACTIONS),
     [cellContext, column, showsActions, value]
   );
   const hasActionControls = showsActions && (actions.length > 0 || hasDetails);
@@ -288,6 +287,7 @@ export const DataGridCell = <TRow extends object>({
       }
       if (event.key === keys.ENTER || event.key === keys.F2) {
         if (hasActionControls) {
+          // Expands the toolbar synchronously so tabbable() below can find its action buttons.
           flushSync(() => setCellFocus('content'));
         }
         const [firstTabStop] = tabbable(event.currentTarget);
@@ -352,7 +352,7 @@ export const DataGridCell = <TRow extends object>({
 
   return (
     <div
-      ref={ref}
+      ref={registerCellElement}
       role={isDataGridRowHeaderColumn(column) ? 'rowheader' : 'gridcell'}
       tabIndex={isActive ? 0 : -1}
       aria-colindex={columnIndex + 1}

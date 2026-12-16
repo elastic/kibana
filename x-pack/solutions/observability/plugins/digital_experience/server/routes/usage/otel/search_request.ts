@@ -20,12 +20,13 @@ import {
   EVENT_WEB_VITAL,
   FRUSTRATION_EVENTS,
   NAVIGATION_TIMING_LOAD_EVENT_END,
-  OTEL_LOGS_INDEX,
   WEB_VITAL_VALUE,
 } from '../../../../common/otel_data';
 import {
   documentFilters,
   filterFieldOf,
+  PAGE_PATH_FIELD,
+  pagePathRuntimeMapping,
   filterRuntimeMappings,
   pageLoadFilters,
 } from '../../../lib/otel/overview_filters';
@@ -93,11 +94,12 @@ export const usageSearch = ({
   filters = {},
   withSegments = false,
   withBreakdowns = true,
+  indices,
   ...application
 }: ApplicationSearchParams & UsageSearchOptions) => {
   return {
-    ...otelSearchDefaults(OTEL_LOGS_INDEX),
-    runtime_mappings: filterRuntimeMappings(),
+    ...otelSearchDefaults(indices.logs),
+    runtime_mappings: { ...filterRuntimeMappings(), ...pagePathRuntimeMapping() },
     query: {
       bool: {
         filter: [
@@ -210,7 +212,9 @@ export const usageSearch = ({
               },
             },
             pages: {
-              terms: { field: URL_FULL, size: TOP_ROWS * PAGE_CANDIDATES_PER_ROW },
+              // The URL without its query string, so a page spread over many query strings is
+              // ranked as one.
+              terms: { field: PAGE_PATH_FIELD, size: TOP_ROWS * PAGE_CANDIDATES_PER_ROW },
               aggs: frustrationAggs,
             },
           },

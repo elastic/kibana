@@ -45,9 +45,6 @@ export interface KbnDataGridAdapterProps<TRow extends object> {
 
 /**
  * Renders the neutral fields table model with `@kbn/discover-data-grid`.
- *
- * This slice is intentionally incomplete. Scroll restoration is part of the model but is not rendered
- * yet.
  */
 export const KbnDataGridAdapter = <TRow extends object>({
   model,
@@ -60,6 +57,7 @@ export const KbnDataGridAdapter = <TRow extends object>({
     rows,
     appearance: { border, stripes, rowHover, header },
     headerVisibility,
+    scroll: { initialAnchor, onAnchorChange },
   } = model;
   const styles = useMemoCss(componentStyles);
   const apiRef = useRef<DataGridApi | null>(null);
@@ -169,6 +167,8 @@ export const KbnDataGridAdapter = <TRow extends object>({
       rows={rows}
       getRowId={getRowId}
       apiRef={apiRef}
+      initialScrollAnchor={initialAnchor}
+      onScrollAnchorChange={onAnchorChange}
       density={DOC_VIEWER_DENSITY}
       appearance={gridAppearance}
       css={[styles.fieldContent, styles.pinControl]}

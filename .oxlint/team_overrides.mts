@@ -840,6 +840,32 @@ export const teamOverrides: OxlintOverride[] = [
     },
   },
   /**
+   * Defend Workflows overrides
+   */
+  {
+    // Scout tests log in through named `browserAuth` helpers (`loginAsEndpointPolicyManager()`),
+    // not `loginAsSecurityRole('<role>')`. This replaces the `**/*.{ts,tsx}` rule options from
+    // typescript.mts, so its const enum selector is repeated here.
+    files: [
+      'x-pack/solutions/security/plugins/security_solution/test/scout/edr_*/**/*.ts',
+      'x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/**/*.ts',
+    ],
+    rules: {
+      '@kbn/compat/eslint-no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TSEnumDeclaration[const=true]',
+          message: 'Do not use `const` with enum declarations',
+        },
+        {
+          selector: "CallExpression[callee.property.name='loginAsSecurityRole']",
+          message:
+            "Log in with a named browserAuth helper, e.g. `await browserAuth.loginAsEndpointPolicyManager()`, not `loginAsSecurityRole('<role>')`. If the role has no helper yet, add one to the browserAuth fixture in @kbn/scout-security.",
+        },
+      ],
+    },
+  },
+  /**
    * Platform Security Team overrides
    */
   {
