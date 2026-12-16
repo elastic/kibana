@@ -89,9 +89,9 @@ const describeTier2Skip = (
     case 'no_tier2_targets':
       return 'Behavior Hunt was skipped because no index could be chosen for it: the report matched no dataset, IOC Hunt hit no index, and no index in the default data view carries process telemetry.';
     case 'no_data_for_technology':
-      return `Behavior Hunt was skipped because this environment has no data for the technology the report is about${
-        detail ? ` (${detail})` : ''
-      }. IOC Hunt found no match in any index, no dataset matched the report's vendor or product, none of the datasets in the default data view is OT or IoT telemetry, and the dataset-match model named none. To hunt it, onboard its logs, then run a hunt on this report.`;
+      return `Behavior Hunt was skipped: no data for ${
+        detail ?? 'the technology the report is about'
+      }. To hunt it, onboard its logs, then run a hunt on this report.`;
     case 'no_report_text':
       return 'Behavior Hunt was skipped because the report has no body text to derive behaviors from.';
     case 'no_searchable_input':
@@ -327,20 +327,33 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
     ...(result.tier2?.incomplete ?? []),
   ];
   const seen = new Set<string>();
+  const noData = result.has_confirmed_hit
+    ? undefined
+    : gaps.find(({ reason }) => reason === 'no_data_for_technology');
+  const noDataParts =
+    noData && result.completeness === 'incomplete_final'
+      ? /^(.*?)\. Checked: (.*)$/s.exec(noData.detail)
+      : null;
   const lines: string[] = [
-    result.completeness === 'incomplete_retryable'
-      ? result.has_confirmed_hit
-        ? '**Coverage: incomplete, retryable.** The confirmed hit stands, but part of the search did not run for a transient reason, so this run is not a statement about everything the report describes.'
-        : '**Coverage: incomplete, retryable.** Part of the search did not run for a transient reason, so the report is not marked as hunted, stays eligible for a later sweep, and this run is not a statement that the environment is clean.'
-      : result.has_confirmed_hit
-        ? '**Coverage: incomplete.** The confirmed hit stands, but part of the search did not run, and repeating the run is not expected to change that; the report is retired without a full search.'
-        : '**Coverage: incomplete.** Part of the search did not run, and repeating the run is not expected to change that; the report is retired, but this run is not a statement that the environment is clean.',
+    noDataParts
+      ? `**Coverage: incomplete.** Behavior Hunt was skipped because this environment has no data for ${noDataParts[1]}. The report is retired, and this is not a statement that the environment is clean.`
+      : result.completeness === 'incomplete_retryable'
+        ? result.has_confirmed_hit
+          ? '**Coverage: incomplete, retryable.** The confirmed hit stands, but part of the search did not run for a transient reason, so this run is not a statement about everything the report describes.'
+          : '**Coverage: incomplete, retryable.** Part of the search did not run for a transient reason, so the report is not marked as hunted, stays eligible for a later sweep, and this run is not a statement that the environment is clean.'
+        : result.has_confirmed_hit
+          ? '**Coverage: incomplete.** The confirmed hit stands, but part of the search did not run, and repeating the run is not expected to change that; the report is retired without a full search.'
+          : '**Coverage: incomplete.** Part of the search did not run, and repeating the run is not expected to change that; the report is retired, but this run is not a statement that the environment is clean.',
   ];
   for (const gap of gaps) {
     const key = `${gap.reason}:${gap.detail}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    lines.push(`- ${gap.reason.replace(/_/g, ' ')}: ${gap.detail}`);
+    lines.push(
+      noDataParts && gap === noData
+        ? `- Checked: ${noDataParts[2]}`
+        : `- ${gap.reason.replace(/_/g, ' ')}: ${gap.detail}`
+    );
   }
   // Name what a later run will pick up, so an analyst reading a recorded hit knows which part of
   // the report is still unsearched. Only retryable gaps, and only the techniques the run carries

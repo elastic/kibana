@@ -1208,14 +1208,17 @@ describe('a hunt that skipped Behavior Hunt for want of data for the technology'
 
     expect(narrative).toContain('### Hunt Watch found no confirmed hits');
     expect(narrative).toContain('**Coverage: incomplete.**');
-    expect(narrative).toContain(`- no data for technology: ${noDataGap.detail}`);
     expect(narrative).toContain(
-      `Behavior Hunt was skipped because this environment has no data for the technology the report is about (${technology}).`
+      `**Coverage: incomplete.** Behavior Hunt was skipped because this environment has no data for ${technology}. The report is retired, and this is not a statement that the environment is clean.`
     );
     expect(narrative).toContain(
-      "IOC Hunt found no match in any index, no dataset matched the report's vendor or product, none of the datasets in the default data view is OT or IoT telemetry, and the dataset-match model named none."
+      "- Checked: IOC Hunt found no match; no dataset matched the report's vendor or product."
     );
-    expect(narrative).toContain('To hunt it, onboard its logs, then run a hunt on this report.');
+    expect(narrative).toContain(
+      `Behavior Hunt was skipped: no data for ${technology}. To hunt it, onboard its logs, then run a hunt on this report.`
+    );
+    expect(narrative).not.toContain('Part of the search did not run');
+    expect(narrative.match(/no dataset matched/g)).toHaveLength(1);
     expect(narrative).toContain('IOC Hunt found no documents matching those indicators');
   });
 
@@ -1247,7 +1250,7 @@ describe('a hunt that skipped Behavior Hunt for want of data for the technology'
   it('reads without a technology name when the skip detail is absent', () => {
     const narrative = buildHuntNarrative(noData({ tier2_skip_detail: undefined }), ctx);
     expect(narrative).toContain(
-      'Behavior Hunt was skipped because this environment has no data for the technology the report is about.'
+      'Behavior Hunt was skipped: no data for the technology the report is about. To hunt it'
     );
   });
 });
