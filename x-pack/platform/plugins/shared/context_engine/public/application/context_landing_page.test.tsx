@@ -435,5 +435,36 @@ describe('ContextLandingPage', () => {
       expect(screen.getByTestId('contextAiIndexListFooter')).toBeInTheDocument();
       expect(screen.getByTestId('contentListFooter-pagination')).toBeInTheDocument();
     });
+
+    it('returns to the first page when the show managed switch drops the current one', async () => {
+      const core = createCore();
+      core.http.get.mockResolvedValue({
+        ai_indices: [
+          ...Array.from({ length: AI_INDICES_PER_PAGE }, (_, index) =>
+            buildAiIndex({ id: `ai-index-${index}` })
+          ),
+          buildAiIndex({ id: 'elastic', managed: true }),
+        ],
+      });
+
+      renderWithProviders(core);
+      await screen.findAllByTestId('contextAiIndexCard');
+
+      fireEvent.click(screen.getByTestId('contextAiIndexListShowManagedSwitch'));
+      await waitFor(() =>
+        expect(screen.getByTestId('contextAiIndexListCount')).toHaveTextContent(
+          `${AI_INDICES_PER_PAGE + 1} AI Indexes`
+        )
+      );
+
+      fireEvent.click(screen.getByLabelText('Page 2 of 2'));
+      await waitFor(() => expect(screen.getAllByTestId('contextAiIndexCard')).toHaveLength(1));
+
+      fireEvent.click(screen.getByTestId('contextAiIndexListShowManagedSwitch'));
+
+      await waitFor(() =>
+        expect(screen.getAllByTestId('contextAiIndexCard')).toHaveLength(AI_INDICES_PER_PAGE)
+      );
+    });
   });
 });

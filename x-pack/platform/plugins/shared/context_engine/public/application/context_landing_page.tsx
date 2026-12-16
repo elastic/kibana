@@ -7,10 +7,15 @@
 
 import { EuiFlexGroup, EuiFlexItem, EuiSwitch } from '@elastic/eui';
 import type { AppHeaderMenu } from '@kbn/app-header';
-import { ContentList, ContentListFooter, ContentListToolbar } from '@kbn/content-list';
+import {
+  ContentList,
+  ContentListFooter,
+  ContentListToolbar,
+  useContentListPagination,
+} from '@kbn/content-list';
 import { ContentListClientProvider } from '@kbn/content-list-provider-client';
 import { i18n } from '@kbn/i18n';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../common/telemetry';
 import {
   AiIndexCardGrid,
@@ -61,8 +66,18 @@ const ContextLandingPageContent = ({
   const { services } = useKibana();
   const contextEngineLinks = services.docLinks.links.contextEngine;
   const { mode, error } = useAiIndexListMode(isLoading);
+  const { setPageIndex } = useContentListPagination();
 
   useContextEngineBreadcrumbs();
+
+  // Narrowing the list can drop the page the user is on, which would leave the grid blank.
+  const onShowManagedChange = useCallback(
+    (showManaged: boolean) => {
+      setPageIndex(0);
+      onShowManagedAiIndicesChange(showManaged);
+    },
+    [onShowManagedAiIndicesChange, setPageIndex]
+  );
 
   const showCreateInHeader = mode !== 'empty';
 
@@ -116,7 +131,7 @@ const ContextLandingPageContent = ({
                   <EuiSwitch
                     label={showManagedLabel}
                     checked={showManagedAiIndices}
-                    onChange={(event) => onShowManagedAiIndicesChange(event.target.checked)}
+                    onChange={(event) => onShowManagedChange(event.target.checked)}
                     data-test-subj="contextAiIndexListShowManagedSwitch"
                   />
                 </EuiFlexItem>
