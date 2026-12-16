@@ -1,5 +1,5 @@
 {
-  "sha1": "cfb1ab46ef494fac9db09b340abde6450c96c5a5",
+  "sha1": "8f6198a7630147236fccfb2fd700d810d892e3f2",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1081,6 +1081,54 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
         "line": 199,
         "column": 21
+      }
+    },
+    {
+      "id": "6dfdd094749eb05-eeda3bc83c161d1",
+      "title": "Trusted devices — condition builder creates a Windows trusted device with a Username condition",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_devices_conditions.spec.ts",
+        "line": 39,
+        "column": 19
+      }
+    },
+    {
+      "id": "6dfdd094749eb05-0af5ef0e6f0dc11",
+      "title": "Trusted devices — condition builder replaces the Username value of a Windows trusted device on edit",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_devices_conditions.spec.ts",
+        "line": 49,
+        "column": 31
+      }
+    },
+    {
+      "id": "6dfdd094749eb05-deb748f60d9cfb4",
+      "title": "Trusted devices — condition builder deletes a trusted device from the card menu",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_devices_conditions.spec.ts",
+        "line": 87,
+        "column": 9
       }
     },
     {
