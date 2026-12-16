@@ -46,6 +46,7 @@ describe('createThreadStepDefinition', () => {
     const { definition } = buildDefinition();
 
     expect(definition.id).toBe('ai.conversation.create_thread');
+    expect(definition.exposure).toBe('internal');
     expect(typeof definition.handler).toBe('function');
     expect(definition.inputSchema.safeParse(baseInput).success).toBe(true);
   });

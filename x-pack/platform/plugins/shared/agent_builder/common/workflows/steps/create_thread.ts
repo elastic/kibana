@@ -52,6 +52,8 @@ export const createThreadStepCommonDefinition: CommonStepDefinition<
 > = {
   id: CreateThreadStepTypeId,
   category: StepCategory.Ai,
+  // Keeps the editor from suggesting the step until threads are on by default.
+  exposure: 'internal',
   label: i18n.translate('xpack.agentBuilder.workflowSteps.createThread.label', {
     defaultMessage: 'Create thread',
   }),
