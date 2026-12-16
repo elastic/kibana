@@ -19,8 +19,9 @@ jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
 }));
 jest.mock('../../../hooks/use_kibana');
 
+const mockGetWorkflowJsonSchema = jest.fn().mockReturnValue({ jsonSchema: {}, uri: null });
 jest.mock('../../validate_workflow_yaml/model/use_workflow_json_schema', () => ({
-  useWorkflowJsonSchema: () => ({ jsonSchema: {}, uri: null }),
+  useGetWorkflowJsonSchema: () => mockGetWorkflowJsonSchema,
 }));
 
 const mockLeafOption: ActionOption = {
@@ -194,6 +195,15 @@ describe('ActionsMenu', () => {
     renderComponent();
     const searchInput = screen.getByPlaceholderText('Search step, command or # to go to a step');
     expect(searchInput).toBeInTheDocument();
+  });
+
+  it('builds the workflow schema only when Download schema is clicked', () => {
+    mockGetWorkflowJsonSchema.mockClear();
+    renderComponent();
+    expect(mockGetWorkflowJsonSchema).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download schema' }));
+    expect(mockGetWorkflowJsonSchema).toHaveBeenCalledTimes(1);
   });
 
   it('allows text selection in the preview pane', () => {

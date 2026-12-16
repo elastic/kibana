@@ -24108,7 +24108,8 @@ paths:
                                 type: string
                               type: array
                             enabled:
-                              description: Whether the recurring feedback analysis is desired to run.
+                              deprecated: true
+                              description: 'Whether the recurring feedback analysis is desired to run. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                               type: boolean
                             schedule:
                               additionalProperties: false
@@ -24116,7 +24117,8 @@ paths:
                               type: object
                               properties:
                                 interval:
-                                  description: How often to analyze, for example `1h`.
+                                  deprecated: true
+                                  description: 'How often to analyze, for example `1h`. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                                   type: string
                               required:
                                 - interval
@@ -24423,7 +24425,8 @@ paths:
                       maxItems: 9
                       type: array
                     enabled:
-                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.
+                      deprecated: true
+                      description: 'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                       type: boolean
                     schedule:
                       additionalProperties: false
@@ -24433,7 +24436,8 @@ paths:
                       type: object
                       properties:
                         interval:
-                          description: How often to analyze, for example `1h` or `24h`. At least 15 minutes.
+                          deprecated: true
+                          description: 'How often to analyze, for example `1h` or `24h`. At least 15 minutes. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                           maxLength: 16
                           type: string
                       required:
@@ -25308,7 +25312,8 @@ paths:
                           type: string
                         type: array
                       enabled:
-                        description: Whether the recurring feedback analysis is desired to run.
+                        deprecated: true
+                        description: 'Whether the recurring feedback analysis is desired to run. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                         type: boolean
                       schedule:
                         additionalProperties: false
@@ -25316,7 +25321,8 @@ paths:
                         type: object
                         properties:
                           interval:
-                            description: How often to analyze, for example `1h`.
+                            deprecated: true
+                            description: 'How often to analyze, for example `1h`. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                             type: string
                         required:
                           - interval
@@ -25601,7 +25607,8 @@ paths:
                       maxItems: 9
                       type: array
                     enabled:
-                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.
+                      deprecated: true
+                      description: 'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                       type: boolean
                     schedule:
                       additionalProperties: false
@@ -25611,7 +25618,8 @@ paths:
                       type: object
                       properties:
                         interval:
-                          description: How often to analyze, for example `1h` or `24h`. At least 15 minutes.
+                          deprecated: true
+                          description: 'How often to analyze, for example `1h` or `24h`. At least 15 minutes. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                           maxLength: 16
                           type: string
                       required:
@@ -92000,6 +92008,7 @@ paths:
       summary: Get Kibana's current status
       tags:
         - system
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name

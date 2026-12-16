@@ -35,6 +35,9 @@ export const queryKeys = {
     threads: (parentConversationId: string) =>
       ['conversations', 'threads', parentConversationId] as const,
   },
+  attachments: {
+    supportedBinaryTypes: ['attachments', 'binary', 'supported_types'] as const,
+  },
   agentProfiles: {
     all: ['agentProfiles'] as const,
     allLists: ['agentProfiles', 'list'] as const,

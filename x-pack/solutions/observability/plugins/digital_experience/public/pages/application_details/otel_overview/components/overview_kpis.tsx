@@ -9,7 +9,7 @@ import React from 'react';
 import { css } from '@emotion/react';
 import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { OverviewFilters, OverviewPercentile } from '../../../../../common/overview_filters';
+import type { OverviewPercentile } from '../../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../../common/types/overview';
 import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
 import {
@@ -21,7 +21,10 @@ import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { loadTimeLabel, PAGE_LOADS_LABEL, SESSIONS_LABEL } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
-import type { CreateAlertPrefill } from '../../../alerts/create_alert_context';
+import type {
+  CreateAlertPrefill,
+  OverviewAlertContext,
+} from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 
 type Kpi = Exclude<
@@ -186,7 +189,7 @@ const kpiGridCss = (gap: string) =>
 
 const kpiAlertPrefill = (
   kpi: Kpi,
-  context: { serviceName: string; environment?: string; filters?: OverviewFilters }
+  context: OverviewAlertContext
 ): CreateAlertPrefill | undefined => {
   switch (kpi) {
     case 'sessions':
@@ -221,7 +224,7 @@ export function OverviewKpis({
   isComparing: boolean;
   isLoading: boolean;
   /** Current application/filter context for creating alerts directly from KPI tiles. */
-  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  alertContext?: OverviewAlertContext;
 }) {
   const { euiTheme } = useEuiTheme();
   const { formatNumber, formatKpiPercent } = useFormatters();
