@@ -2060,6 +2060,9 @@ importers:
       '@kbn/ecs-data-quality-dashboard-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/security/plugins/ecs_data_quality_dashboard
+      '@kbn/eis-model-pricing':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-eis-model-pricing
       '@kbn/elastic-agent-condition-language':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-elastic-agent-condition-language
@@ -6075,6 +6078,9 @@ importers:
       '@kbn/security-mitre-attack-mocks':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/security-mitre-attack-mocks
+      '@kbn/security-mock-llm-server':
+        specifier: workspace:*
+        version: link:x-pack/solutions/security/packages/kbn-security-mock-llm-server
       '@kbn/security-solution-test-api-clients':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/test-api-clients
@@ -9331,6 +9337,8 @@ importers:
 
   x-pack/platform/packages/shared/kbn-dissect-heuristics: {}
 
+  x-pack/platform/packages/shared/kbn-eis-model-pricing: {}
+
   x-pack/platform/packages/shared/kbn-elastic-agent-condition-language: {}
 
   x-pack/platform/packages/shared/kbn-elastic-apps-common: {}
@@ -10092,6 +10100,8 @@ importers:
   x-pack/solutions/security/packages/kbn-security-evals-matrix: {}
 
   x-pack/solutions/security/packages/kbn-security-evals-workflow-traces: {}
+
+  x-pack/solutions/security/packages/kbn-security-mock-llm-server: {}
 
   x-pack/solutions/security/packages/kbn-securitysolution-alerts-page-url: {}
 
