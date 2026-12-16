@@ -1152,6 +1152,19 @@ describe('reviewOfChange', () => {
     });
   });
 
+  it('needs no review for a shared schema removed without an operation', () => {
+    // Azure moved its schemas into common-types: each removal names no operation, and what an
+    // operation the actions call loses, oasdiff reports against that operation.
+    expect(review('main', change('api-schema-removed'))).toEqual({
+      needsReview: false,
+      actions: [],
+    });
+    expect(review('main', change('api-security-component-removed'))).toEqual({
+      needsReview: true,
+      actions: [],
+    });
+  });
+
   it('verifies response changes by field use only for the callers it was tracked for', () => {
     expect(review('main', change('response-property-type-changed', 'POST /crawl'))).toEqual({
       needsReview: false,
