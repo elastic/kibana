@@ -37595,6 +37595,7 @@ paths:
       summary: Delete an Elastic Endpoint exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -37720,6 +37721,7 @@ paths:
       summary: Get an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -37897,6 +37899,7 @@ paths:
       summary: Create an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -38066,6 +38069,7 @@ paths:
       summary: Update an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -38247,6 +38251,7 @@ paths:
       summary: Get Elastic Endpoint exception list items
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
