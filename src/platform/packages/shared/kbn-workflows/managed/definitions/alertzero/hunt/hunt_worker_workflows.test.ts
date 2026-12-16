@@ -2073,6 +2073,104 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
       );
     });
 
+    describe('when packaging flagged the matches for review', () => {
+      const PACKAGING =
+        'No confirmed hits this run, but 2 matches that nothing ties to the report need review. Packaging prepared 1 proposal for analyst review and launched an approval gate for each.';
+      const flagged = (context: ReturnType<typeof retiredContext>, hit = false) => ({
+        steps: {
+          ...context.steps,
+          hunt: {
+            output: {
+              ...context.steps.hunt.output,
+              ...(hit ? { hit: true, headline: 'Confirmed hit' } : {}),
+            },
+          },
+          package_report: {
+            output: { status: 'packaged', summary: PACKAGING, unconfirmed_matches: 2 },
+          },
+        },
+      });
+
+      it('says they were flagged for review and the Investigation stays open, when they are the only gaps', () => {
+        expect(conclusion(flagged(retiredContext('retired_incomplete', unlinked)))).toBe(
+          [
+            '### Hunt Watch run completed: some matches could not be tied to the report',
+            '- **Report:** `rpt-1`',
+            '- **Hunt:** No confirmed hits.',
+            `- **Packaging:** ${PACKAGING}`,
+            '- **What this means:** no confirmed hits. Every search ran, but some queries matched events that nothing ties to this report, so they are not counted as a hit. They were flagged for review, and the Investigation stays open with an Analyst recommendation that lists them. The report will not be swept again on its own; a manual run targeting this report replays it.',
+            '- **Run:** `exec-1` ([full per-stage detail](https://kibana/exec-1))',
+          ].join('\n')
+        );
+      });
+
+      it('names a confirmed hit beside them in the same branch', () => {
+        const message = conclusion(flagged(retiredContext('retired_incomplete', unlinked), true));
+
+        expect(message).toContain(
+          '### Hunt Watch run completed: some matches could not be tied to the report\n'
+        );
+        expect(message).toContain(
+          '- **What this means:** confirmed hit(s) were packaged. Every search ran, but some queries matched events that nothing ties to this report, so they are not counted as a hit. They were flagged for review, and the Investigation stays open with an Analyst recommendation that lists them.'
+        );
+      });
+
+      it('says they were flagged for review beside a search that did not run', () => {
+        const message = conclusion(
+          flagged(
+            retiredContext('retired_incomplete', [
+              ...unlinked,
+              { reason: 'input_truncated', detail: 'x' },
+            ])
+          )
+        );
+
+        expect(message).toContain(
+          '### Hunt Watch run completed: the report is retired without a full search\n'
+        );
+        expect(message).toContain(
+          '- **What this means:** no confirmed hits, but part of the report could not be searched. Some queries also matched events that nothing ties to this report, so they are not counted as a hit. They were flagged for review, and the Investigation stays open with an Analyst recommendation that lists them. The report will not be swept again on its own; a manual run targeting this report replays it.\n'
+        );
+      });
+
+      it('never says the run does not say whether they are benign', () => {
+        for (const message of [
+          conclusion(flagged(retiredContext('retired_incomplete', unlinked))),
+          conclusion(flagged(retiredContext('retired_incomplete', unlinked), true)),
+        ]) {
+          expect(message).not.toContain('benign');
+        }
+      });
+    });
+
+    it('keeps the message of a run that will be retried as it is, matches included', () => {
+      const context = retiredContext('partial', unlinked);
+      expect(
+        conclusion({
+          steps: {
+            ...context.steps,
+            resolve_run_outcome: { output: { outcome: 'partial' } },
+            package_report: {
+              output: {
+                status: 'packaged',
+                summary: 'Prepared 1 proposal.',
+                unconfirmed_matches: 0,
+              },
+            },
+          },
+        })
+      ).toBe(
+        [
+          '### Hunt Watch run partial: the hunt could not cover everything it was asked to',
+          '- **Report:** `rpt-1`',
+          '- **Hunt:** No confirmed hits. The hunt left a gap a later run could not close.',
+          '- **Packaging:** Prepared 1 proposal.',
+          '- **What this means:** the findings above are real, but part of the search did not run. Whether this report gets hunted again is stated in the hunt reason above. The Investigation closes once every proposal from this run has been decided; a later sweep reopens it if it finds more.',
+          '- **Run:** `exec-1` ([full per-stage detail](https://kibana/exec-1))',
+        ].join('\n')
+      );
+    });
+
     it('does not call the report unsearched when packaging did not complete', () => {
       const context = retiredContext('retired_incomplete', unlinked);
       const message = conclusion({
@@ -2307,6 +2405,105 @@ describe('Hunt Watch packaging summary for a settled no-hit run', () => {
   it('keeps the clean wording for a successful run', () => {
     expect(summary('success')).toBe(
       'No confirmed hits, so packaging closed this Investigation as benign and recorded 3 coverage knowledge items for Detection Watch.'
+    );
+  });
+});
+
+describe('Hunt Watch packaging for a run whose matches need review', () => {
+  const template = (
+    stepIn(packageReportSteps, 'resolve_package_summary')?.with as Record<string, string>
+  ).package_summary;
+  const REVIEW_BULLET = '- **Review Behavior Hunt matches**: recommendation only';
+  const summary = ({
+    hasConfirmedHit,
+    proposalBullets,
+    unconfirmedMatches,
+  }: {
+    hasConfirmedHit: boolean;
+    proposalBullets: string[];
+    unconfirmedMatches?: number;
+  }) =>
+    createWorkflowLiquidEngine()
+      .parseAndRenderSync(template, {
+        inputs: {
+          huntStatus: 'retired_incomplete',
+          hasConfirmedHit,
+          coverageGaps: [{ reason: 'unlinked_to_report', detail: 'x', technique_id: 'T1543.002' }],
+        },
+        steps: {
+          decide_and_package: {
+            output: {
+              status: 'packaged',
+              dismiss: false,
+              dismissHold: 'none',
+              mintSuppression: 'none',
+              converged: [],
+              alreadyOpenCount: 0,
+              proposals: proposalBullets.map((_, index) => ({ proposalId: `p-${index}` })),
+              proposalBullets,
+              omittedProposalCount: 0,
+              coverage: { written: [1, 2, 3], skipped: [] },
+              ...(unconfirmedMatches !== undefined ? { unconfirmedMatches } : {}),
+            },
+          },
+        },
+        variables: { package_status: 'success', dispatch_failed_count: 0 },
+      })
+      .trim();
+
+  it('says there were no confirmed hits and how many matches need review, beside the recommendation', () => {
+    expect(
+      summary({ hasConfirmedHit: false, proposalBullets: [REVIEW_BULLET], unconfirmedMatches: 2 })
+    ).toBe(
+      [
+        'No confirmed hits this run, but 2 matches that nothing ties to the report need review. Packaging prepared 1 proposal for analyst review and launched an approval gate for each; the gate is what creates the Proposal. The Investigation stays open until every gate is decided.',
+        REVIEW_BULLET,
+        '- Recorded 3 coverage knowledge items for Detection Watch.',
+      ].join('\n')
+    );
+  });
+
+  it('counts the matches beside a confirmed hit', () => {
+    expect(
+      summary({
+        hasConfirmedHit: true,
+        proposalBullets: [
+          '- **Isolate host host-a** on `host-a`: runs `isolate` on approval',
+          REVIEW_BULLET,
+        ],
+        unconfirmedMatches: 1,
+      })
+    ).toContain(
+      '1 match that nothing ties to the report needs review. Packaging prepared 2 proposals for analyst review'
+    );
+  });
+
+  it('is unchanged for a confirmed hit with no match', () => {
+    const bullets = ['- **Isolate host host-a** on `host-a`: runs `isolate` on approval'];
+    expect(
+      summary({ hasConfirmedHit: true, proposalBullets: bullets, unconfirmedMatches: 0 })
+    ).toBe(summary({ hasConfirmedHit: true, proposalBullets: bullets }));
+    expect(summary({ hasConfirmedHit: true, proposalBullets: bullets })).toMatch(
+      /^Packaging prepared 1 proposal for analyst review/
+    );
+  });
+
+  it('hands the Worker the count of matches packaging flagged, and 0 when it did not package', () => {
+    const emitted = (stepIn(packageReportSteps, 'emit_result')?.with as Record<string, string>)
+      .unconfirmed_matches;
+
+    expect(
+      evaluateExpression(emitted, {
+        steps: { decide_and_package: { output: { status: 'packaged', unconfirmedMatches: 2 } } },
+      })
+    ).toBe(2);
+    expect(
+      evaluateExpression(emitted, {
+        steps: { decide_and_package: { output: { status: 'run_incomplete', reason: 'x' } } },
+      })
+    ).toBe(0);
+    expect(packageReport.outputs).toEqual(
+      expect.arrayContaining([{ name: 'unconfirmed_matches', type: 'number' }])
     );
   });
 });

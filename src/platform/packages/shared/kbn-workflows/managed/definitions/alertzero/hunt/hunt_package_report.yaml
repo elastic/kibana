@@ -128,6 +128,11 @@ outputs:
   # Worker's run conclusion message.
   - name: summary
     type: string
+  # Behavior Hunt matches that nothing ties to the report, listed on this run's review
+  # recommendation. The Worker's run conclusion says they were flagged for review when this is
+  # above 0.
+  - name: unconfirmed_matches
+    type: number
 consts:
   # Temporary: service accounts have no display name, so the chat would show the raw account
   # id. Remove once they carry one (elastic/security-team#20422).
@@ -380,7 +385,8 @@ steps:
         {% elsif packaged.proposals == empty and coveredCount > 0 -%}
         This run found something mint-worthy, but every proposal it would have raised already exists, so none was created{% if convergedCount > 0 %}: {{ convergedCount }} {% if convergedCount == 1 %}was{% else %}were{% endif %} raised by another Investigation (the journal says where){% endif %}{% if alreadyOpen > 0 %}{% if convergedCount > 0 %} and {% else %}: {% endif %}{{ alreadyOpen }} {% if alreadyOpen == 1 %}is{% else %}are{% endif %} already open on this Investigation{% endif %}{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; also recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% else -%}
-        Packaging prepared {{ packaged.proposals | size }} proposal{% if packaged.proposals.size != 1 %}s{% endif %} for analyst review and launched an approval gate for each; the gate is what creates the Proposal.{% if variables.dispatch_failed_count > 0 %} {{ variables.dispatch_failed_count }} of the approval gates failed to launch.{% else %} The Investigation stays open until every gate is decided.{% endif %}
+        {% assign unconfirmed = packaged.unconfirmedMatches | default: 0 -%}
+        {% if unconfirmed > 0 %}{% if inputs.hasConfirmedHit != true %}No confirmed hits this run, but {% endif %}{{ unconfirmed }} {% if unconfirmed == 1 %}match that nothing ties to the report needs{% else %}matches that nothing ties to the report need{% endif %} review. {% endif %}Packaging prepared {{ packaged.proposals | size }} proposal{% if packaged.proposals.size != 1 %}s{% endif %} for analyst review and launched an approval gate for each; the gate is what creates the Proposal.{% if variables.dispatch_failed_count > 0 %} {{ variables.dispatch_failed_count }} of the approval gates failed to launch.{% else %} The Investigation stays open until every gate is decided.{% endif %}
         {% for bullet in packaged.proposalBullets -%}
           {{ bullet }}
         {% endfor -%}
@@ -432,8 +438,8 @@ steps:
         {%- endif -%}
       coverage_kis_written: "${{ steps.decide_and_package.output.coverage.written | size }}"
       coverage_kis_skipped: "${{ steps.decide_and_package.output.coverage.skipped | size }}"
-      # The hunt's matches that nothing ties to the report: they are no hit, and a run that left
-      # only these still closes the Investigation.
+      # The hunt's matches that nothing ties to the report: they are no hit, and a run that retires
+      # the report with any of them keeps the Investigation open for their review recommendation.
       unlinked_matches: "${{ inputs.coverageGaps | where: 'reason', 'unlinked_to_report' | size }}"
       investigation_id: "{{ inputs.investigationConversationId }}"
 
@@ -445,3 +451,4 @@ steps:
       stage: packaging
       reason: "{{ variables.package_reason }}"
       summary: "{{ variables.package_summary }}"
+      unconfirmed_matches: "${{ steps.decide_and_package.output.unconfirmedMatches | default: 0 }}"
