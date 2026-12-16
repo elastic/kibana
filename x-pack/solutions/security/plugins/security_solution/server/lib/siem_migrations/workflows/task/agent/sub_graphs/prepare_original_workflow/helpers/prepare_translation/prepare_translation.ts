@@ -7,6 +7,7 @@
 
 import { TinesStoryExport } from '../../../../../../../../../../common/siem_migrations/model/vendor/workflows/tines.gen';
 import type { OriginalWorkflow } from '../../../../../../../../../../common/siem_migrations/model/workflow_migration.gen';
+import { collectPages } from '../../../../../../../../../../common/siem_migrations/parsers/tines/parser';
 import type { NodeHelperCreator } from '../../../../../../../common/task/agent/helpers/types';
 import type { TranslationContext } from '../../../../types';
 import {
@@ -63,23 +64,9 @@ export interface PrepareTranslationOutput {
 
 /** The original workflow as every prompt sees it: omit embedded sub-stories and diagram layout. */
 const getPromptStory = (story: TinesStoryExport): string => {
-  const { send_to_stories: _embedded, ...ownStory } = story as TinesStoryExport & {
-    send_to_stories?: unknown;
-  };
+  const { send_to_stories: _embedded, ...ownStory } = story;
   return JSON.stringify(ownStory, (key, value) =>
     DROPPED_KEYS.has(key.toLowerCase()) ? undefined : value
-  );
-};
-
-/** A form or page with at least one field: most exports carry an empty default `form`. */
-const hasPageFields = (story: TinesStoryExport): boolean => {
-  const raw = story as {
-    form?: { fields?: unknown[] };
-    forms?: Array<{ fields?: unknown[] }>;
-    pages?: Array<{ fields?: unknown[] }>;
-  };
-  return [raw.form, ...(raw.forms ?? []), ...(raw.pages ?? [])].some(
-    (page) => (page?.fields?.length ?? 0) > 0
   );
 };
 
@@ -110,6 +97,7 @@ export const getPrepareTranslation: NodeHelperCreator<
     }
     const isCallee =
       (story as { send_to_story_enabled?: unknown }).send_to_story_enabled === true;
+    const hasPageFields = collectPages([story]).pages.some((page) => page.fields.length > 0);
     return {
       prompt_story: promptStory,
       unsupported_reasons: unsupportedReasons,
@@ -119,7 +107,7 @@ export const getPrepareTranslation: NodeHelperCreator<
         additional_instructions: [
           TINES_BATCH_RULES,
           ...(isCallee ? [SEND_TO_STORY_CALLEE_INSTRUCTIONS] : []),
-          ...(hasPageFields(story) ? [PAGES_INSTRUCTIONS] : []),
+          ...(hasPageFields ? [PAGES_INSTRUCTIONS] : []),
           TINES_REFERENCES,
         ].join('\n\n'),
       },

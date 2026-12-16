@@ -92,15 +92,15 @@ describe('resolveSubWorkflows', () => {
   });
 
   it.each([
-    ['embedded in the export', [{ name: 'MISP query', agents: [], links: [] }]],
+    ['embedded in the export', [{ name: 'MISP query', agents: [webhook], links: [] }]],
     [
       'nested inside an embedded sub-story',
       [
         {
           name: 'Enrich',
-          agents: [],
+          agents: [webhook],
           links: [],
-          send_to_stories: [{ name: 'MISP query', agents: [], links: [] }],
+          send_to_stories: [{ name: 'MISP query', agents: [webhook], links: [] }],
         },
       ],
     ],

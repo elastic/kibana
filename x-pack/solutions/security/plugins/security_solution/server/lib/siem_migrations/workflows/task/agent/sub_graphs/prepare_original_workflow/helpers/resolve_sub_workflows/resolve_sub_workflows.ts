@@ -9,6 +9,7 @@ import { toSlugIdentifier } from '@kbn/std';
 import { uniqBy } from 'lodash';
 import { TinesStoryExport } from '../../../../../../../../../../common/siem_migrations/model/vendor/workflows/tines.gen';
 import type { OriginalWorkflow } from '../../../../../../../../../../common/siem_migrations/model/workflow_migration.gen';
+import { collectStories } from '../../../../../../../../../../common/siem_migrations/parsers/tines/parser';
 import { MAX_ES_SEARCH_SIZE } from '../../../../../../../common/data/constants';
 import type { NodeHelperCreator } from '../../../../../../../common/task/agent/helpers/types';
 import type { WorkflowMigrationsDataClient } from '../../../../../../data/workflow_migrations_data_client';
@@ -33,21 +34,6 @@ interface StoryCall {
   /** Narrows the migration's original workflows to candidates for this call. */
   query: object;
 }
-
-/**
- * The names of the exported story itself and of every embedded sub-story, nested ones included
- * (#309800's parser walks them depth-first). Real exports' `send_to_stories` entries carry `name` but no `slug`.
- */
-const extractExportedStoryNames = (story: unknown): string[] => {
-  const { name, send_to_stories: children } = (story ?? {}) as {
-    name?: unknown;
-    send_to_stories?: unknown;
-  };
-  return [
-    ...(typeof name === 'string' ? [name] : []),
-    ...(Array.isArray(children) ? children.flatMap(extractExportedStoryNames) : []),
-  ];
-};
 
 const readStoryCalls = (story: TinesStoryExport): StoryCall[] =>
   story.agents.flatMap((agent): StoryCall[] => {
@@ -107,7 +93,10 @@ export const getResolveSubWorkflows: NodeHelperCreator<
     if (calls.length === 0) {
       return { sub_workflows: [], unsupported_reasons: [] };
     }
-    const exportedNames = extractExportedStoryNames(story);
+    // New uploads store sub-stories separately; older exports can still contain them.
+    const exportedNames = story.send_to_stories?.length
+      ? collectStories(story).map(({ name }) => name)
+      : [story.name];
     const unresolved = calls.filter((call) => !exportedNames.some(call.matches));
     // Search the migration only for calls the export itself doesn't answer.
     const { data } = unresolved.length

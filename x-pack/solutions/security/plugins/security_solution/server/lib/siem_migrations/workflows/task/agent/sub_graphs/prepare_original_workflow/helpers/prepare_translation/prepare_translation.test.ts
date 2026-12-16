@@ -51,8 +51,18 @@ describe('prepareTranslation', () => {
 
   it.each([
     ['an empty default form', { form: { name: 'Form', fields: [] } }, false],
-    ['a form with fields', { form: { name: 'Form', fields: [{ name: 'ip', type: 'SHORT_TEXT' }] } }, true],
-  ])('should add page instructions only for %s with fields', async (_case, extra, expected) => {
+    [
+      'a form with fields',
+      { form: { name: 'Form', fields: [{ name: 'ip', type: 'SHORT_TEXT' }] } },
+      true,
+    ],
+    ['a populated second page', { pages: [{}, { fields: [{ name: 'ip' }] }] }, true],
+    [
+      'fields only on a child story',
+      { send_to_stories: [{ ...parent.send_to_stories[0], form: { fields: [{ name: 'ip' }] } }] },
+      false,
+    ],
+  ])('should scope page instructions to the story for %s', async (_case, extra, expected) => {
     const { translation_context: translationContext } = await prepare({
       original_workflow: stored({ ...parent, ...extra }),
     });
