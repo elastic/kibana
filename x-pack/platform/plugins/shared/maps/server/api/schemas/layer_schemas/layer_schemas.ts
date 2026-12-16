@@ -26,6 +26,13 @@ import {
   ESPewPewSourceSchema,
 } from '../source_schemas/es_agg_source_schemas';
 import { ESQLSourceSchema, ESSearchSourceSchema } from '../source_schemas/es_source_schemas';
+import { getSourceSchemasForLayerTypes } from '../../../source_registry/source_registry';
+
+/**
+ * Source schemas are strict discriminated unions, but registered sources are only known at runtime.
+ * Layer schemas are typed with a generic source so any source type can be typed.
+ */
+type GenericSourceSchema = z.ZodType<{ type: string; [key: string]: unknown }>;
 
 export const attributionSchema = lazySchema(() =>
   z
@@ -109,16 +116,12 @@ export const getRasterLayerSchema = () =>
   layerSchema
     .extend({
       // TODO: rename sourceDescriptor to source once all schema changes are complete
-      sourceDescriptor: z.union([
-        z
-          .object({
-            type: z.string(),
-          })
-          .loose(),
+      sourceDescriptor: z.discriminatedUnion('type', [
         kibanaTilemapSourceSchema,
         WMSSourceSchema,
         XYZTMSSourceSchema,
-      ]),
+        ...getSourceSchemasForLayerTypes([LAYER_TYPE.RASTER_TILE]),
+      ]) as unknown as GenericSourceSchema,
       type: z.literal(LAYER_TYPE.RASTER_TILE),
     })
     .strict();
@@ -139,12 +142,7 @@ export const getVectorLayerSchema = () =>
       }),
       joins: z.array(getJoinSchema()).optional(),
       // TODO: rename sourceDescriptor to source once all schema changes are complete
-      sourceDescriptor: z.union([
-        z
-          .object({
-            type: z.string(),
-          })
-          .loose(),
+      sourceDescriptor: z.discriminatedUnion('type', [
         EMSFileSourceSchema,
         TiledSingleLayerVectorSourceSchema,
         ESGeoGridSourceSchema,
@@ -152,6 +150,11 @@ export const getVectorLayerSchema = () =>
         ESPewPewSourceSchema,
         ESSearchSourceSchema,
         ESQLSourceSchema,
+        ...(getSourceSchemasForLayerTypes([
+          LAYER_TYPE.BLENDED_VECTOR,
+          LAYER_TYPE.GEOJSON_VECTOR,
+          LAYER_TYPE.MVT_VECTOR,
+        ]) as unknown as GenericSourceSchema),
       ]),
       style: vectorStyleSchema.optional(),
       type: z.union([
