@@ -42,6 +42,9 @@ const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 5 * 60_000;
  * case and measure its budget before the judge exists. Reads only. The signals are read as the
  * space's detection service account; the evidence queries run as the calling user, so a case never
  * carries rows the caller can't read.
+ *
+ * TEMPORARY: debugging and measurement tooling with no production caller. The route is removed once
+ * the engine calls the triager.
  */
 @injectable()
 export class JudgeCaseReplayRoute extends BaseEngineRoute {
