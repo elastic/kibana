@@ -88,7 +88,8 @@ describe('EntityInventoryPageFilterControls', () => {
 
   describe('the query of the search bar', () => {
     const lastQuery = () =>
-      mockUseAttributeValues.mock.calls[mockUseAttributeValues.mock.calls.length - 1][0].query;
+      mockUseAttributeValues.mock.calls[mockUseAttributeValues.mock.calls.length - 1][0].searchBar
+        ?.query;
 
     it('narrows the values of the dropdowns', () => {
       renderControls('hosts', "/hosts?_a=(query:(language:kuery,query:'os.type: linux'))");
@@ -100,6 +101,39 @@ describe('EntityInventoryPageFilterControls', () => {
       renderControls('hosts', '/hosts');
 
       expect(lastQuery()).toEqual({ language: 'kuery', query: '' });
+    });
+  });
+
+  describe('the pills of the search bar', () => {
+    const lastPills = () =>
+      mockUseAttributeValues.mock.calls[mockUseAttributeValues.mock.calls.length - 1][0].searchBar
+        ?.filters;
+
+    it('narrow the values of the dropdowns', () => {
+      renderControls(
+        'hosts',
+        '/hosts?_a=(filters:!((meta:(alias:!n,disabled:!f,key:host.name,negate:!f,params:(query:web-1),type:phrase),query:(match_phrase:(host.name:web-1)))))'
+      );
+
+      expect(lastPills()).toEqual([
+        {
+          meta: {
+            alias: null,
+            disabled: false,
+            key: 'host.name',
+            negate: false,
+            params: { query: 'web-1' },
+            type: 'phrase',
+          },
+          query: { match_phrase: { 'host.name': 'web-1' } },
+        },
+      ]);
+    });
+
+    it('are an empty list when the search bar has none', () => {
+      renderControls('hosts', '/hosts');
+
+      expect(lastPills()).toEqual([]);
     });
   });
 

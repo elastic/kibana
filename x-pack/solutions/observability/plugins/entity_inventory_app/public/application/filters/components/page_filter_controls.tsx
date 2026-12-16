@@ -5,14 +5,15 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useEntityInventorySearch } from '../../context/search_context';
 import { EntityInventoryFilterControls } from './entity_inventory_filter_controls';
 import { useEntityTypes } from '../../context/entity_types_context';
 
 export function EntityInventoryPageFilterControls() {
-  const { entityCategory, dateRange, query, filterControls, setFilterControls } =
+  const { entityCategory, dateRange, query, filters, filterControls, setFilterControls } =
     useEntityInventorySearch();
+  const searchBar = useMemo(() => ({ query, filters }), [query, filters]);
   const { data: types, loading, error } = useEntityTypes();
   const pageCategory = entityCategory === 'all' ? undefined : entityCategory;
 
@@ -23,7 +24,7 @@ export function EntityInventoryPageFilterControls() {
       error={error}
       pageCategory={pageCategory}
       timeRange={dateRange}
-      query={query}
+      searchBar={searchBar}
       selection={filterControls}
       onSelectionChange={setFilterControls}
     />

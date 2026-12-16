@@ -9,9 +9,10 @@ import React from 'react';
 import { configure, render, screen, waitFor } from '@testing-library/react';
 import baseUserEvent from '@testing-library/user-event';
 import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
-import type { Query } from '@kbn/es-query';
+import type { Filter } from '@kbn/es-query';
 import { AttributeFilter } from './attribute_filter';
 import { useAttributeValues } from '../hooks/use_attribute_values';
+import type { AttributeValuesParams } from '../hooks/use_attribute_values';
 
 jest.mock('../hooks/use_attribute_values');
 
@@ -35,7 +36,10 @@ const hookResult = (
   ...overrides,
 });
 
-const renderAttributeFilter = (selected: string[] = [], query?: Query) =>
+const renderAttributeFilter = (
+  selected: string[] = [],
+  searchBar?: AttributeValuesParams['searchBar']
+) =>
   render(
     <AttributeFilter
       attribute="os.type"
@@ -43,7 +47,7 @@ const renderAttributeFilter = (selected: string[] = [], query?: Query) =>
       types={['host']}
       filters={{}}
       timeRange={{ from: 'now-15m', to: 'now' }}
-      query={query}
+      searchBar={searchBar}
       selected={selected}
       onChange={jest.fn()}
     />
@@ -74,9 +78,24 @@ describe('AttributeFilter', () => {
     mockUseAttributeValues.mockReturnValue(hookResult());
     const query = { language: 'kuery', query: 'host.name: web*' };
 
-    renderAttributeFilter([], query);
+    renderAttributeFilter([], { query });
 
-    expect(mockUseAttributeValues).toHaveBeenCalledWith(expect.objectContaining({ query }));
+    expect(mockUseAttributeValues).toHaveBeenCalledWith(
+      expect.objectContaining({ searchBar: { query } })
+    );
+  });
+
+  it('asks for the values that match the pills of the search bar', () => {
+    mockUseAttributeValues.mockReturnValue(hookResult());
+    const pills: Filter[] = [
+      { meta: { alias: null, type: 'phrase', key: 'host.name' }, query: { match_phrase: {} } },
+    ];
+
+    renderAttributeFilter([], { filters: pills });
+
+    expect(mockUseAttributeValues).toHaveBeenCalledWith(
+      expect.objectContaining({ searchBar: { filters: pills } })
+    );
   });
 
   it('asks for the values that match the text typed in the search, once the typing pauses', async () => {
