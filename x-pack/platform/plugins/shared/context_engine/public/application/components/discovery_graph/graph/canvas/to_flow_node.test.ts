@@ -13,6 +13,7 @@ import { toFlowNode } from './to_flow_node';
 const groupNode: DiscoveryNode = {
   id: 'group:fact',
   level: 'group',
+  groupId: 'fact',
   key: 'fact',
   label: 'Facts',
   count: 10,
@@ -21,15 +22,30 @@ const groupNode: DiscoveryNode = {
   r: 120,
 };
 
+const typeNode: DiscoveryNode = {
+  id: 'type:fact.query',
+  level: 'type',
+  groupId: 'fact',
+  key: 'fact.query',
+  label: 'Query',
+  count: 4,
+  parentId: 'group:fact',
+  cx: 200,
+  cy: 300,
+  r: 40,
+};
+
 const kiNode: DiscoveryNode = {
   id: 'ki:idx:ki-1',
   level: 'ki',
+  groupId: 'fact',
   key: 'idx:ki-1',
   label: 'KI title',
   parentId: 'type:fact.query',
   cx: 80,
   cy: 90,
   r: 15,
+  dotR: 3,
 };
 
 describe('toFlowNode', () => {
@@ -38,6 +54,8 @@ describe('toFlowNode', () => {
       node: groupNode,
       isContainer: true,
       isSelected: true,
+      isDimmed: false,
+      isLabelVisible: false,
     };
 
     const flow = toFlowNode(rendered);
@@ -49,7 +67,7 @@ describe('toFlowNode', () => {
       position: getBoundingBoxOrigin(groupNode),
       width: diameter,
       height: diameter,
-      zIndex: LEVELS.group.zIndex,
+      zIndex: LEVELS.group.depth,
       focusable: false,
       selectable: false,
       draggable: false,
@@ -57,10 +75,52 @@ describe('toFlowNode', () => {
       selected: true,
       data: {
         level: 'group',
+        groupId: 'fact',
         label: groupNode.label,
         count: groupNode.count,
         r: groupNode.r,
+        dotR: undefined,
         isContainer: true,
+        isDimmed: false,
+        isLabelVisible: false,
+      },
+    });
+  });
+
+  it('maps a type node to a diamond flow node with layout and interaction flags', () => {
+    const rendered: RenderedNode = {
+      node: typeNode,
+      isContainer: false,
+      isSelected: false,
+      isDimmed: true,
+      isLabelVisible: true,
+    };
+
+    const flow = toFlowNode(rendered);
+    const diameter = 2 * typeNode.r;
+
+    expect(flow).toEqual({
+      id: typeNode.id,
+      type: 'diamond',
+      position: getBoundingBoxOrigin(typeNode),
+      width: diameter,
+      height: diameter,
+      zIndex: LEVELS.type.depth,
+      focusable: false,
+      selectable: false,
+      draggable: false,
+      style: { pointerEvents: 'none' },
+      selected: false,
+      data: {
+        level: 'type',
+        groupId: 'fact',
+        label: typeNode.label,
+        count: typeNode.count,
+        r: typeNode.r,
+        dotR: undefined,
+        isContainer: false,
+        isDimmed: true,
+        isLabelVisible: true,
       },
     });
   });
@@ -70,6 +130,8 @@ describe('toFlowNode', () => {
       node: kiNode,
       isContainer: false,
       isSelected: false,
+      isDimmed: false,
+      isLabelVisible: true,
     };
 
     const flow = toFlowNode(rendered);
@@ -78,10 +140,14 @@ describe('toFlowNode', () => {
     expect(flow.selected).toBe(false);
     expect(flow.data).toEqual({
       level: 'ki',
+      groupId: 'fact',
       label: kiNode.label,
       count: undefined,
       r: kiNode.r,
+      dotR: kiNode.dotR,
       isContainer: false,
+      isDimmed: false,
+      isLabelVisible: true,
     });
     expect(flow.position).toEqual(getBoundingBoxOrigin(kiNode));
     expect(flow.width).toBe(2 * kiNode.r);

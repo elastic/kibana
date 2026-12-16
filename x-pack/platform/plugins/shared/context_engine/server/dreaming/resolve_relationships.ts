@@ -7,6 +7,7 @@
 
 import {
   ABOUT_RELATIONSHIP_TYPE,
+  ENTITY_TYPE_PREFIX,
   dreamingTypesOf,
   type AiIndexDreamingConfig,
 } from '../../common/dreaming';
@@ -35,8 +36,14 @@ export interface ResolvedRelationships {
   rejected: ResolvedChangeSet['rejected'];
 }
 
+/** The KI types each end of a relationship type may have; a missing end takes any entity. */
+export interface RelationshipEndTypes {
+  from?: ReadonlySet<string>;
+  to?: ReadonlySet<string>;
+}
+
 export interface ResolveRelationshipsContext {
-  relationshipTypes: ReadonlySet<string>;
+  relationshipTypes: ReadonlyMap<string, RelationshipEndTypes>;
   /** The permissions of each memory of the batch, by id. */
   memoryPermissions: ReadonlyMap<string, KiPermissions | undefined>;
   /** The facts and entities the relationships may link, by id. */
@@ -47,8 +54,18 @@ export interface ResolveRelationshipsContext {
   items?: ReadonlySet<string>;
 }
 
-export const relationshipTypesOf = (config: AiIndexDreamingConfig): ReadonlySet<string> =>
-  new Set(dreamingTypesOf(config).relationships.map(({ type }) => type));
+const kiTypesOf = (entityTypes: string[] | undefined): ReadonlySet<string> | undefined =>
+  entityTypes && new Set(entityTypes.map((type) => `${ENTITY_TYPE_PREFIX}${type}`));
+
+export const relationshipTypesOf = (
+  config: AiIndexDreamingConfig
+): ReadonlyMap<string, RelationshipEndTypes> =>
+  new Map(
+    dreamingTypesOf(config).relationships.map(({ type, from, to }) => [
+      type,
+      { from: kiTypesOf(from), to: kiTypesOf(to) },
+    ])
+  );
 
 const idOf = ({ from, relation, to }: DreamRelationshipChangeSet['relationships'][number]) =>
   relationshipId(relationshipKey(from, relation, to));
@@ -138,6 +155,13 @@ export const resolveRelationships = (
         listed.add(id);
         operations.push({ op: 'delete', id });
         continue;
+      }
+      const { from: fromTypes, to: toTypes } = relationshipTypes.get(relation) ?? {};
+      if (fromTypes && !fromTypes.has(from.type)) {
+        reject(`'${relation}' goes from ${[...fromTypes].join(' or ')}, not ${from.type}`);
+      }
+      if (toTypes && !toTypes.has(to.type)) {
+        reject(`'${relation}' goes to ${[...toTypes].join(' or ')}, not ${to.type}`);
       }
       const description = relationship.description ?? current?.description;
       if (!description) {

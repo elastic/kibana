@@ -1,5 +1,5 @@
 {
-  "sha1": "fa3da88430802959b823e3636b8d8a2db9e1f4d3",
+  "sha1": "32f08b935f3f1d06fff4ced96878690566530c0f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -732,6 +732,272 @@
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_freezes.spec.ts",
         "line": 17,
         "column": 99
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-3e8479757e71548",
+      "title": "Digital Experience mobile network API answers 400 for a range that starts after it ends",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 93,
+        "column": 28
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-6705dfd3fcec255",
+      "title": "Digital Experience mobile network API groups requests by method, host and normalized path, ranked by count",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 106,
+        "column": 56
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-367ed5fbb44ec45",
+      "title": "Digital Experience mobile network API splits the failures by class and rates them over the known outcomes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 125,
+        "column": 12
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-23256916a94a39a",
+      "title": "Digital Experience mobile network API leaves out the requests outside the range",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 138,
+        "column": 15
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-31fd717dc59510e",
+      "title": "Digital Experience mobile network API reads the endpoints with the OTel traces privilege alone",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 148,
+        "column": 9
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-cb65124939d951f",
+      "title": "Digital Experience mobile network API says the read is partial without the OTel traces privilege, even with the summaries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 173,
+        "column": 18
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-e093460ce2b6e5b",
+      "title": "Digital Experience mobile network API says the read is complete with full access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 180,
+        "column": 9
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-4c91e46d40b502d",
+      "title": "Digital Experience mobile network API sums the time spent so a frequent fast endpoint outranks a rare slow one",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 184,
+        "column": 91
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-6c2ef461a8354c0",
+      "title": "Digital Experience mobile network API narrows the endpoints to an OS",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 192,
+        "column": 80
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-d90b44b856eb352",
+      "title": "Digital Experience mobile network API gives a sample request with its trace id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 212,
+        "column": 52
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-2b5cc576a56a2f8",
+      "title": "Digital Experience mobile network API gives a row per connection type and carrier, with no carrier on wifi",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 222,
+        "column": 47
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-8faf7f204ebea40",
+      "title": "Digital Experience mobile network API lists the environments of the range's requests apart from the filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 239,
+        "column": 44
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-95c67fbabf5b0a7",
+      "title": "Digital Experience mobile network API lists the network filter's values with their requests, a selected one keeping the others",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 254,
+        "column": 14
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-286cd84669377e6",
+      "title": "Digital Experience mobile network API narrows the connections to an OS",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 271,
+        "column": 7
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-57cbd3c632b3222",
+      "title": "Digital Experience mobile network API excludes a connection type, keeping the requests that report none",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 280,
+        "column": 13
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-06c680d7e51a057",
+      "title": "Digital Experience mobile network API applies every page filter, such as a device none of the requests come from",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 295,
+        "column": 40
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-6ee9198a0398a8c",
+      "title": "Digital Experience mobile network API narrows the endpoints and connections by the tab's KQL query, on the span fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 302,
+        "column": 25
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-efdadb4409247f2",
+      "title": "Digital Experience mobile network API reads the host and endpoint of requests that send only url.full",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 327,
+        "column": 30
+      }
+    },
+    {
+      "id": "7368c47b5ffc5a8-21620c0b709bcf2",
+      "title": "Digital Experience mobile network API answers no endpoints for an application without HTTP spans",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/api/tests/mobile_network.spec.ts",
+        "line": 329,
+        "column": 74
       }
     },
     {

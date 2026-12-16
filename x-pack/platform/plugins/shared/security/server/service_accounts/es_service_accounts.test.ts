@@ -1572,6 +1572,18 @@ describe('EsServiceAccounts', () => {
       ).resolves.toEqual({ status: 'unknown' });
     });
 
+    it('starts no credential read after the account lookup is cancelled', async () => {
+      const controller = new AbortController();
+      clusterClient.asInternalUser.transport.request.mockImplementationOnce(async () => {
+        controller.abort();
+        return accountEntry();
+      });
+      await expect(
+        serviceAccounts.lookupAccountAsInternalUser(ACCOUNT_ID, { signal: controller.signal })
+      ).resolves.toEqual({ status: 'unknown' });
+      expect(credentialStore.getDecrypted).not.toHaveBeenCalled();
+    });
+
     it('reports unknown when the signal aborts while the credential is being read', async () => {
       const controller = new AbortController();
       clusterClient.asInternalUser.transport.request.mockResolvedValueOnce(accountEntry());

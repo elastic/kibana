@@ -8,7 +8,9 @@
 import { EuiBreadcrumbs, type EuiBreadcrumb } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
+import { kiLabelCapitalizeCss } from '../../ki/shared/ki_type_display';
 import { getFocusPath } from '../graph/focus/focus';
+import { LEVELS } from '../graph/levels';
 import type { DiscoveryFocus, DiscoveryLayout } from '../types';
 
 const rootCrumbLabel = i18n.translate('xpack.contextEngine.discoveryGraph.breadcrumbs.all', {
@@ -33,7 +35,12 @@ export const DiscoveryBreadcrumbs = ({
 }: DiscoveryBreadcrumbsProps): React.ReactElement => {
   const breadcrumbs = useMemo((): EuiBreadcrumb[] => {
     const path = getFocusPath(layout, focus);
-    const labels = [rootCrumbLabel, ...path.map((node) => node.label)];
+    const labels = [
+      rootCrumbLabel,
+      ...path.map(({ level, label }) =>
+        LEVELS[level].isLabelCapitalized ? <span css={kiLabelCapitalizeCss}>{label}</span> : label
+      ),
+    ];
     return labels.map((text, index) => {
       const isLast = index === labels.length - 1;
       return {

@@ -117,13 +117,13 @@ describe('toMobileCrashGroupDocuments', () => {
     expect(document.times).toEqual(['2026-11-10T10:00:00.000Z']);
   });
 
-  it('reads the platform of a group without an OS by its SDK name', () => {
+  it('leaves the platform of a group without an OS unset, whatever its SDK name', () => {
     const [document] = toMobileCrashGroupDocuments(
       [{ ...ROW, os_name: null, sdk_name: 'android' }],
       []
     );
 
-    expect(document.platform).toBe('android');
+    expect(document.platform).toBeNull();
   });
 
   it('keeps hangs and ANRs by their kind', () => {
