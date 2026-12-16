@@ -55,6 +55,25 @@ describe('FileAttachmentPill', () => {
     expect(screen.getByRole('status', { name: 'Uploading invoice.pdf' })).toBeInTheDocument();
   });
 
+  describe('an image that is uploading', () => {
+    it('shows an uploading status with its name and the type from the name', () => {
+      render(<FileAttachmentPill attachmentId="shot.png" name="shot.png" isImage isLoading />);
+
+      expect(screen.getByRole('status', { name: 'Uploading shot.png' })).toBeInTheDocument();
+      expect(screen.getByText('PNG')).toBeInTheDocument();
+    });
+
+    it.each(['photo', 'photo 12.5', 'shot.png.download'])(
+      'shows no type when %s has no short extension',
+      (name) => {
+        render(<FileAttachmentPill attachmentId={name} name={name} isImage isLoading />);
+
+        expect(screen.getByRole('status', { name: `Uploading ${name}` })).toBeInTheDocument();
+        expect(screen.queryByText(/^[A-Z0-9]{1,8}$/)).not.toBeInTheDocument();
+      }
+    );
+  });
+
   it('calls onRemoveAttachment from the remove button', () => {
     const onRemoveAttachment = jest.fn();
     render(

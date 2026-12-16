@@ -26,7 +26,7 @@ export interface UseImageUploadParams {
   addErrorToast: (input: ToastInput) => void;
   messageEditorController: MessageEditorController;
   /** Attachments of the message being answered. They do not count for the names or the limit. */
-  inFlightAttachments?: readonly ConversationAttachment[];
+  inFlightAttachments: readonly ConversationAttachment[];
 }
 
 export interface UseImageUploadResult {
@@ -40,7 +40,7 @@ export interface UseImageUploadResult {
 export const useImageUpload = ({
   addErrorToast,
   messageEditorController,
-  inFlightAttachments = [],
+  inFlightAttachments,
 }: UseImageUploadParams): UseImageUploadResult => {
   const { filesClient } = useAgentBuilderServices();
   const { services } = useKibana();

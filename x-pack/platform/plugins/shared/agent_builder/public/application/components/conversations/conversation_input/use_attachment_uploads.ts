@@ -35,7 +35,7 @@ import { useSupportedBinaryTypes } from '../../../hooks/use_supported_binary_typ
 export interface UseAttachmentUploadsParams {
   addErrorToast: (input: ToastInput) => void;
   messageEditorController: MessageEditorController;
-  inFlightAttachments?: readonly ConversationAttachment[];
+  inFlightAttachments: readonly ConversationAttachment[];
 }
 
 export interface LoadingFile {
@@ -55,7 +55,7 @@ const getAddedFileNames = (attachments: readonly ConversationAttachment[] = []):
 export const useAttachmentUploads = ({
   addErrorToast,
   messageEditorController,
-  inFlightAttachments = [],
+  inFlightAttachments,
 }: UseAttachmentUploadsParams) => {
   const { attachments, removeAttachments } = useConversationContext();
   const { services } = useKibana();

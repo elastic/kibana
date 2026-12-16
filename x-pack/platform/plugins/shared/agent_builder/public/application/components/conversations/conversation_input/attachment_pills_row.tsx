@@ -15,7 +15,7 @@ import { AttachmentGroupPill } from './attachment_group_pill';
 import { getFileAttachmentInfo } from './file_type';
 import type { LoadingFile } from './use_attachment_uploads';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
-import { UploadingImagePill } from './uploading_image_pill';
+import { FileAttachmentPill } from './file_attachment_pill';
 
 export interface AttachmentPillsRowProps {
   attachments: ConversationAttachment[];
@@ -133,10 +133,13 @@ export const AttachmentPillsRow: React.FC<AttachmentPillsRowProps> = ({
       ))}
       {uploadingEntries.map((name) => (
         <EuiFlexItem key={`uploading-${name}`} grow={false} role="listitem">
-          <UploadingImagePill
+          <FileAttachmentPill
+            attachmentId={name}
             name={name}
+            isImage
+            isLoading
             isHighlighted={hoveredAttachmentName === name}
-            onRemove={removable ? () => onRemoveUploadingName?.(name) : undefined}
+            onRemoveAttachment={removable ? () => onRemoveUploadingName?.(name) : undefined}
           />
         </EuiFlexItem>
       ))}
