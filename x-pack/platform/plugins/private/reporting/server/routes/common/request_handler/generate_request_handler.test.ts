@@ -121,6 +121,8 @@ describe('Handle request to generate', () => {
           "attempts": 0,
           "completed_at": undefined,
           "created_by": "testymcgee",
+          "created_by_api_key_id": undefined,
+          "created_by_id": undefined,
           "error": undefined,
           "execution_time_ms": undefined,
           "jobtype": "printable_pdf_v2",

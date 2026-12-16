@@ -100,10 +100,33 @@ export interface AgentlessRumClient {
   /** Whether the current Fleet config has an HTTPS Agentless endpoint and mTLS credentials. */
   isConfigured(): boolean;
   mintToken(): Promise<AgentlessRumToken & { token: string }>;
-  publish(policy: AgentlessRumPolicy, options?: AgentlessRumRequestOptions): Promise<void>;
+  /**
+   * Checks a policy without storing it. Resolves true when Agentless API accepts the policy and
+   * false when it rejects it as invalid. Rejects when Agentless API cannot answer.
+   */
+  validate(policy: AgentlessRumPolicy): Promise<boolean>;
+  /**
+   * Publishes the policy. Resolves with the revision stored by Agentless API when it rejects the
+   * publish with a revision conflict, and with undefined otherwise.
+   */
+  publish(
+    policy: AgentlessRumPolicy,
+    options?: AgentlessRumRequestOptions
+  ): Promise<number | undefined>;
 }
 
-const RUM_API_PATH = '/api/v2/rum';
+const RUM_API_PATH = '/api/extensions/v1/rum-config';
+
+/** Reads the stored revision from a 409 RUM_REVISION_CONFLICT response, if that is what it is. */
+const getRumRevisionConflict = (error: unknown): number | undefined => {
+  if (!axios.isAxiosError(error) || error.response?.status !== 409) {
+    return undefined;
+  }
+  const { code, current_revision: currentRevision } = error.response.data ?? {};
+  return code === 'RUM_REVISION_CONFLICT' && Number.isSafeInteger(currentRevision)
+    ? currentRevision
+    : undefined;
+};
 
 const RUM_NOT_CONFIGURED = 'AGENTLESS_RUM_NOT_CONFIGURED';
 
@@ -219,7 +242,7 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
         const traceId = apm.currentTransaction?.traceparent;
         try {
           const { data, status } = await request(
-            { method: 'POST', url: '/client_tokens' },
+            { method: 'POST', url: '/client-tokens' },
             traceId
           );
           if (status === 201) {
@@ -237,6 +260,25 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
         }
         throw new Error('Failed to mint a RUM token in Agentless API');
       },
+      validate: async (policy) => {
+        const traceId = apm.currentTransaction?.traceparent;
+        try {
+          // Agentless API answers 204 for a valid policy and 400 for an invalid one.
+          const { status } = await request(
+            {
+              method: 'POST',
+              url: '/_validate',
+              data: policy,
+              validateStatus: (code) => code === 204 || code === 400,
+            },
+            traceId
+          );
+          return status === 204;
+        } catch (error) {
+          this.logRumError('Validating the RUM policy', error, traceId);
+        }
+        throw new Error('Failed to validate the RUM policy in Agentless API');
+      },
       publish: async (policy, options) => {
         const traceId = apm.currentTransaction?.traceparent;
         try {
@@ -251,6 +293,16 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
             )
           );
         } catch (error) {
+          const currentRevision = getRumRevisionConflict(error);
+          if (currentRevision !== undefined) {
+            logger.warn(
+              this.withRequestIdMessage(
+                `[Agentless API] Publishing the RUM policy conflicts with stored revision ${currentRevision}`,
+                traceId
+              )
+            );
+            return currentRevision;
+          }
           this.logRumError('Publishing the RUM policy', error, traceId);
         }
         throw new Error('Failed to publish the RUM policy to Agentless API');
@@ -258,8 +310,8 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
     };
   }
 
-  // RUM only needs the mTLS endpoint. It is turned on by xpack.apm.managedRumEnabled, not by
-  // agentless.enabled, which controls Agentless integrations.
+  // RUM only needs the mTLS endpoint. It is turned on by the apm.managedRumEnabled feature
+  // flag, not by agentless.enabled, which controls Agentless integrations.
   private getRumEndpoint() {
     const agentlessConfig = appContextService.getConfig()?.agentless;
     const api = agentlessConfig?.api;

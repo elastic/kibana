@@ -155,10 +155,16 @@ export const getReportingUserIdentity = async ({
   user,
   request,
   esClient,
+  resolveApiKeyOwner: shouldResolveApiKeyOwner = true,
 }: {
   user: ReportingUser;
   request: KibanaRequest;
   esClient: IClusterClient;
+  /**
+   * Whether to look up an API key's creator to include their IDs. Skip it when only checking
+   * ownership, since API keys are matched on their own ID rather than their creator's.
+   */
+  resolveApiKeyOwner?: boolean;
 }): Promise<ReportingUserIdentity> => {
   if (!user) {
     return { ids: [] };
@@ -167,7 +173,7 @@ export const getReportingUserIdentity = async ({
   const apiKey = isApiKeyPrincipal(user) ? getApiKeyContext({ user, request }) : undefined;
 
   let resolveOwner: (() => Promise<ApiKeyOwner | undefined>) | undefined;
-  if (apiKey && !apiKey.isUiam) {
+  if (shouldResolveApiKeyOwner && apiKey && !apiKey.isUiam) {
     const { id } = apiKey;
     if (id !== undefined) {
       resolveOwner = () =>

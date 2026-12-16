@@ -68,14 +68,89 @@ describe('buildServiceGrouping', () => {
       services,
     });
 
-    expect(grouping).toEqual({
-      automatic: 'calls',
-      strategies: [
-        {
-          ...groupServicesByCalls({ services, edges: estate.edges, stats: estate.stats }),
-          passes: true,
-        },
-      ],
+    expect(grouping.automatic).toBe('calls');
+    expect(grouping.strategies.find(({ source }) => source === 'calls')).toEqual({
+      ...groupServicesByCalls({ services, edges: estate.edges, stats: estate.stats }),
+      passes: true,
+    });
+    expect(grouping.strategies.filter(({ passes }) => passes).map(({ source }) => source)).toEqual([
+      'calls',
+    ]);
+  });
+
+  describe('by saved service groups', () => {
+    const estate = syntheticEstate({ teams: 30, servicesPerTeam: 20, sharedServices: 2, seed: 5 });
+    const services = [...estate.services].sort(compareNames);
+    const teamServices = (team: string) =>
+      services.filter((service) => estate.teamOf.get(service) === team);
+    const teamZeroCore = teamServices('team-0').slice(0, 3);
+    const teamZeroRest = teamServices('team-0').slice(3);
+    const teamsZeroAndOne = [...teamServices('team-0'), ...teamServices('team-1')];
+    const savedGroupsOf = (service: string) => [
+      ...(teamsZeroAndOne.includes(service)
+        ? [{ id: 'all-teams-0-1', name: 'All of teams 0 and 1' }]
+        : []),
+      ...(teamZeroCore.includes(service) ? [{ id: 'team-0-core', name: 'Team 0 core' }] : []),
+      ...(service === 'shared-0' ? [{ id: 'platform', name: 'Platform' }] : []),
+    ];
+    const build = (attributes: ServiceGroupingAttributes) =>
+      buildServiceGrouping({ callGraph: callGraphOf(estate), spans: [], services, attributes });
+    const grouping = build(
+      Object.fromEntries(
+        services.map((service) => [
+          service,
+          { savedGroups: savedGroupsOf(service), serviceNamespace: estate.teamOf.get(service) },
+        ])
+      )
+    );
+
+    it('lists the grouping by saved groups after the grouping by calls and before the namespaces', () => {
+      expect(grouping.strategies.map(({ source }) => source)).toEqual([
+        'calls',
+        'savedGroups',
+        'service.namespace',
+        'namePrefix',
+      ]);
+    });
+
+    it('puts each service in the smallest saved group it matches', () => {
+      expect(teamZeroCore).toHaveLength(3);
+      expect(teamZeroRest.length).toBeGreaterThan(0);
+      for (const service of teamZeroCore) {
+        expect(groupOf(grouping, services, 'savedGroups', service)?.id).toBe(
+          'savedGroups:team-0-core'
+        );
+      }
+      for (const service of [...teamZeroRest, ...teamServices('team-1')]) {
+        expect(groupOf(grouping, services, 'savedGroups', service)?.id).toBe(
+          'savedGroups:all-teams-0-1'
+        );
+      }
+    });
+
+    it('puts every service no saved group matches in one group', () => {
+      expect(teamServices('team-9').length).toBeGreaterThan(0);
+      for (const service of [...teamServices('team-9'), 'shared-1']) {
+        expect(groupOf(grouping, services, 'savedGroups', service)?.kind).toBe('noSavedGroup');
+      }
+    });
+
+    it('keeps a service shared by calls in its saved group', () => {
+      expect(groupOf(grouping, services, 'calls', 'shared-0')?.kind).toBe('shared');
+      expect(groupOf(grouping, services, 'savedGroups', 'shared-0')?.id).toBe(
+        'savedGroups:platform'
+      );
+    });
+
+    it('leaves the strategy out when no service matches a saved group', () => {
+      const withoutMatches = build(
+        Object.fromEntries(services.map((service) => [service, { savedGroups: [] }]))
+      );
+
+      expect(withoutMatches.strategies.map(({ source }) => source)).toEqual([
+        'calls',
+        'namePrefix',
+      ]);
     });
   });
 
@@ -184,6 +259,7 @@ describe('buildServiceGrouping', () => {
         'calls',
         'service.namespace',
         'kubernetes.namespace',
+        'namePrefix',
       ]);
       for (const service of [teamTwo, teamThree]) {
         expect(groupOf(grouping, services, 'kubernetes.namespace', service)?.id).toBe(
@@ -215,7 +291,75 @@ describe('buildServiceGrouping', () => {
       expect(onlyKubernetes.strategies.map(({ source }) => source)).toEqual([
         'calls',
         'kubernetes.namespace',
+        'namePrefix',
       ]);
+    });
+  });
+
+  describe('by name prefix', () => {
+    const estate = syntheticEstate({ teams: 30, servicesPerTeam: 20, sharedServices: 2, seed: 5 });
+    const services = [...estate.services].sort(compareNames);
+    const grouping = buildServiceGrouping({
+      callGraph: callGraphOf(estate),
+      spans: [],
+      services,
+      attributes: Object.fromEntries(
+        services.map((service) => [
+          service,
+          { serviceNamespace: estate.teamOf.get(service), kubernetesNamespace: 'k8s' },
+        ])
+      ),
+    });
+    /** The sources of the strategies built for these services, with no calls or attributes. */
+    const sourcesFor = (serviceNames: readonly string[]) =>
+      buildServiceGrouping({
+        callGraph: {},
+        spans: [],
+        services: [...serviceNames].sort(compareNames),
+      }).strategies.map(({ source }) => source);
+    const numbered = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${prefix}${index}`);
+
+    it('lists the grouping by name prefix last', () => {
+      expect(grouping.strategies.map(({ source }) => source).at(-1)).toBe('namePrefix');
+    });
+
+    it('groups services by the prefix of their name, whatever their calls', () => {
+      expect(groupOf(grouping, services, 'calls', 'shared-0')?.kind).toBe('shared');
+      expect(groupOf(grouping, services, 'namePrefix', 'shared-0')?.id).toBe('namePrefix:shared-');
+      const teamService = services.find((service) => estate.teamOf.get(service) === 'team-0');
+      expect(teamService).toBeDefined();
+      expect(groupOf(grouping, services, 'namePrefix', teamService ?? '')?.id).toBe(
+        'namePrefix:svc-'
+      );
+    });
+
+    it('lists the strategy when it finds two groups', () => {
+      const half = SERVICE_GROUPING_MIN_SERVICES / 2;
+
+      expect(sourcesFor([...numbered('alpha-', half), ...numbered('bravo-', half)])).toContain(
+        'namePrefix'
+      );
+    });
+
+    it('leaves the strategy out when a single group holds every service', () => {
+      expect(sourcesFor(numbered('svc-', SERVICE_GROUPING_MIN_SERVICES))).not.toContain(
+        'namePrefix'
+      );
+    });
+
+    it('leaves the strategy out when it finds a single group and services with no prefix', () => {
+      const half = SERVICE_GROUPING_MIN_SERVICES / 2;
+
+      expect(sourcesFor([...numbered('svc-', half), ...numbered('unrelated', half)])).not.toContain(
+        'namePrefix'
+      );
+    });
+
+    it('leaves the strategy out when no service has a prefix', () => {
+      expect(sourcesFor(numbered('unrelated', SERVICE_GROUPING_MIN_SERVICES))).not.toContain(
+        'namePrefix'
+      );
     });
   });
 });

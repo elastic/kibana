@@ -9,8 +9,8 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { compileEvidenceQuery, compileKnownFailureQuery } from '../compile_known_failure_query';
+import { MINUTE_MS } from '../../../../../common/time';
 
-const MINUTE_MS = 60_000;
 /** Minutes of history seeded before now; more than the window, so the window starts full. */
 const SEEDED_MINUTES = 400;
 /** Minutes seeded after now, so a minute that closes while the test runs does not read as a dip. */
@@ -214,11 +214,12 @@ describe('compileKnownFailureQuery against Elasticsearch', () => {
     const { columns, values } = await esClient.esql.query({ query });
 
     expect(columns.map(({ name }) => name)).toEqual(['matches', 'period']);
-    // The empty minute as 0, not left out; 3 is the base level's wobble two minutes ago.
+    // Newest minute first. The empty minute as 0, not left out; 3 is the base level's wobble two
+    // minutes ago.
     expect(values).toEqual([
-      [0, new Date(spikeMinute - MINUTE_MS).toISOString()],
-      [80, new Date(spikeMinute).toISOString()],
       [3, new Date(spikeMinute + MINUTE_MS).toISOString()],
+      [80, new Date(spikeMinute).toISOString()],
+      [0, new Date(spikeMinute - MINUTE_MS).toISOString()],
     ]);
   });
 

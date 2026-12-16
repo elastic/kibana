@@ -20,6 +20,16 @@ const fallbackEntry = (id: string): AiIndexCatalogEntry => {
   return { id, esqlTarget, description };
 };
 
+/** The catalog entries that resolved for the caller: the AI Indices the run can actually use. */
+export const getResolvedAiIndices = (catalog: AiIndexCatalogEntry[]): AiIndexCatalogEntry[] =>
+  catalog.filter(({ esqlTarget }) => esqlTarget !== undefined);
+
+/** The ids of the resolved catalog entries the caller can write memories to. */
+export const getMemoryWritableAiIndexIds = (catalog: AiIndexCatalogEntry[]): string[] =>
+  getResolvedAiIndices(catalog)
+    .filter(({ canWriteMemories }) => canWriteMemories === true)
+    .map(({ id }) => id);
+
 /**
  * Builds the prompt's AI Index catalog. Defaults go through the resolver too, so the prompt agrees
  * with what the caller can list; ids the resolver omits are rendered bare.
@@ -59,8 +69,8 @@ export const resolveAiIndexCatalog = async ({
           id,
           esqlTarget: resolved.esqlTarget,
           description: resolved.description,
-          ...(resolved.memoryEnabled !== undefined
-            ? { memoryEnabled: resolved.memoryEnabled }
+          ...(resolved.canWriteMemories !== undefined
+            ? { canWriteMemories: resolved.canWriteMemories }
             : {}),
         }
       : { id };

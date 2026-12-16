@@ -13,7 +13,7 @@ import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-ser
 import type { ToolResult } from '@kbn/agent-builder-common/tools/tool_result';
 import type { PromptRequest } from '@kbn/agent-builder-common/agents/prompts';
 import type { AgentExecutionMode, InteractivityConfig } from '@kbn/agent-builder-common';
-import type { AgentConfiguration } from '@kbn/agent-builder-common';
+import type { AgentConfiguration, UserIdAndName } from '@kbn/agent-builder-common';
 import type { ExperimentalFeatures } from '../agents/provider';
 import type {
   ToolEventEmitter,
@@ -22,9 +22,11 @@ import type {
   ToolProvider,
   ToolResultStore,
   SkillsStore,
+  SkillLoadRecorder,
   ToolPromptManager,
   ToolStateManager,
   ToolManager,
+  ToolScope,
   RunContext,
 } from '../runner';
 import type { SkillsService } from '../runner/skills_service';
@@ -132,6 +134,11 @@ export interface ToolHandlerContext {
    */
   skillsStore: SkillsStore;
   /**
+   * Where a tool that loads a skill records it. Bound to this tool call: the skills the other
+   * tool calls of the run loaded are not reachable from here.
+   */
+  skillLoads: SkillLoadRecorder;
+  /**
    * Event emitter that can be used to emits custom events
    */
   events: ToolEventEmitter;
@@ -161,6 +168,10 @@ export interface ToolHandlerContext {
    */
   toolManager: ToolManager;
   /**
+   * The tools of the current agent run this tool can call itself (sub tool calls).
+   */
+  toolScope: ToolScope;
+  /**
    * The current execution context, including the agent/tool call stack.
    */
   runContext: RunContext;
@@ -178,6 +189,15 @@ export interface ToolHandlerContext {
    * Undefined for top-level executions or direct tool runs.
    */
   parentExecutionId?: string;
+  /**
+   * The user who started the execution, when `request` carries a bound service account's
+   * credential instead of theirs.
+   */
+  owner?: UserIdAndName;
+  /**
+   * Service account the execution runs as. Absent when it runs with the caller's credentials.
+   */
+  runAs?: string;
   /**
    * The experimental features enabled for the current run.
    */

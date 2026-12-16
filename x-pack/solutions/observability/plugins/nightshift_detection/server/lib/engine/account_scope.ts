@@ -15,11 +15,21 @@ import { asSpaceId } from '@kbn/core-spaces-common';
 import type { NightshiftSourcesServerStart } from '@kbn/nightshift-sources-plugin/server';
 import type { SignificantEventsServerStart } from '@kbn/significant-events-plugin/server';
 import { ActivityLog, DataStreamActivityLog } from '../activity/activity_log';
+import { DependencyMapCache } from '../dependency_map/dependency_map_cache';
+import { DependencyMapReader } from '../dependency_map/dependency_map_reader';
+import { DependencyMap } from '../dependency_map/tokens';
 import { EngineHttpError } from '../errors/engine_http_error';
+import { getTooManySourcesMessage } from '../error_messages';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { getErrorMessage } from '../errors/get_error_message';
 import { DetectionRulesClient } from '../rules/tokens';
-import { DetectionEngineDataClient, KnowledgeIndicators, Sources } from './tokens';
+import {
+  DetectionEngineDataClient,
+  KnowledgeIndicators,
+  ScopeSpaceId,
+  Sources,
+  TopologySnapshots,
+} from './tokens';
 
 /** The catalog is read in one page; a space with more sources than this is refused. */
 const MAX_LISTED_SOURCES = 10_000;
@@ -28,9 +38,10 @@ const MAX_LISTED_SOURCES = 10_000;
 type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
 
 /**
- * Runs a tick or a rule reconciliation in its own scope: it forks the container, binds what is read
- * as the account behind a request, so the services resolved in it know no identity, and releases the
- * scope once the work is done.
+ * Runs work done as the space's account, such as a tick, a rule reconciliation or a read of its
+ * rules, in its own scope: it forks the container, binds what is read as the account behind a
+ * request, so the services resolved in it know no identity, and releases the scope once the work is
+ * done.
  */
 @injectable()
 export class AccountScope {
@@ -98,6 +109,7 @@ export class AccountScope {
     const scope = this.injection.fork();
 
     scope.bind(Request).toConstantValue(accountRequest);
+    scope.bind(ScopeSpaceId).toConstantValue(space);
     // One log per run: its entries carry the run id, and `run` flushes it once the work ends.
     scope.bind(ActivityLog).toConstantValue(
       new DataStreamActivityLog({
@@ -117,6 +129,25 @@ export class AccountScope {
     scope
       .bind(KnowledgeIndicators)
       .toConstantValue(this.significantEvents.getKnowledgeIndicatorReader({ spaceId: space }));
+    scope
+      .bind(TopologySnapshots)
+      .toConstantValue(this.significantEvents.getTopologySnapshotReader({ spaceId: space }));
+    // Built on first use: a tick that never asks for the map does not create a reader.
+    scope
+      .bind(DependencyMap)
+      .toResolvedValue(
+        (cache, sources, topology, activityLog, logger) =>
+          new DependencyMapReader({
+            spaceId,
+            cache,
+            sources,
+            topology,
+            activityLog,
+            logger: logger.get('dependency-map'),
+          }),
+        [DependencyMapCache, Sources, TopologySnapshots, ActivityLog, CoreLogger]
+      )
+      .inSingletonScope();
     try {
       // The rules are the account's: Alerting v2 runs them with its API key.
       scope.bind(DetectionRulesClient).toConstantValue(
@@ -152,10 +183,7 @@ export class AccountScope {
     });
 
     if (total > sources.length) {
-      throw new EngineHttpError(
-        `The space has ${total} sources, more than the ${MAX_LISTED_SOURCES} the engine reads.`,
-        400
-      );
+      throw new EngineHttpError(getTooManySourcesMessage({ total, max: MAX_LISTED_SOURCES }), 400);
     }
 
     return sources;

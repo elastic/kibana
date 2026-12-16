@@ -57,16 +57,14 @@ jest.mock('./execution_functions/handle_post_execution_loop', () => ({
   handlePostExecutionLoop: (...args: unknown[]) => mockHandlePostExecutionLoop(...args),
 }));
 
-const mockFinalizeWorkflowIdentityFailure = jest.fn();
-jest.mock('./execution_functions/finalize_workflow_identity_failure', () => ({
-  finalizeWorkflowIdentityFailure: (...args: unknown[]) =>
-    mockFinalizeWorkflowIdentityFailure(...args),
+const mockFinalizeWorkflowStartFailure = jest.fn();
+jest.mock('./execution_functions/finalize_workflow_start_failure', () => ({
+  finalizeWorkflowStartFailure: (...args: unknown[]) => mockFinalizeWorkflowStartFailure(...args),
 }));
 
-const mockCompleteIdentityFailureCleanup = jest.fn().mockResolvedValue(undefined);
-jest.mock('./execution_functions/complete_identity_failure_cleanup', () => ({
-  completeIdentityFailureCleanup: (...args: unknown[]) =>
-    mockCompleteIdentityFailureCleanup(...args),
+const mockCompleteStartFailureCleanup = jest.fn().mockResolvedValue(undefined);
+jest.mock('./execution_functions/complete_start_failure_cleanup', () => ({
+  completeStartFailureCleanup: (...args: unknown[]) => mockCompleteStartFailureCleanup(...args),
 }));
 
 const mockResumeWorkflow = jest.fn();
@@ -252,10 +250,40 @@ describe('workflow:resume task runner event fields', () => {
     const result = await runner.run();
 
     expect(mockResumeWorkflow).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(result).toEqual({
+      runAt: expect.any(Date),
+      state: {},
+      priority: TaskPriority.Standard,
+    });
     expect((result as { runAt: Date }).runAt.getTime()).toBeGreaterThanOrEqual(
       before + WORKFLOW_PARKED_RUNNER_DELAY_MS
     );
+  });
+
+  it('parks the immediate runner at Standard priority during a fast resume', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-parked-fast';
+    mockResumeWorkflow.mockResolvedValue({});
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId: 'wf-parked',
+      spaceId: 'default',
+      status: 'waiting_for_input',
+      context: { fastResumeUntil: Date.now() + 60_000 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          params: { workflowRunId, spaceId: 'default' },
+          attempts: 1,
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toMatchObject({ priority: TaskPriority.Standard });
   });
 
   it('deletes the immediate runner when the resumed execution is terminal', async () => {
@@ -345,6 +373,54 @@ describe('workflow:resume task runner event fields', () => {
     expect(await runner.run()).toMatchObject({ priority: TaskPriority.Standard });
     expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
       getWorkflowImmediateResumeTaskId('interactive')
+    );
+  });
+
+  it('requests an interactive immediate claim when a fast-resume parent is woken after its child', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      status: 'waiting_for_child',
+      context: { fastResumeUntil: Date.now() + 60_000 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('fast-parent'),
+          params: { workflowRunId: 'fast-parent', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    expect(await runner.run()).toMatchObject({ priority: TaskPriority.UserInteractive });
+    expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+      getWorkflowImmediateResumeTaskId('fast-parent'),
+      { priority: TaskPriority.UserInteractive, requestImmediateClaim: true }
+    );
+  });
+
+  it('stops requesting immediate claims on wake polls once the fast-resume deadline has passed', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      status: 'waiting_for_input',
+      context: { fastResumeUntil: Date.now() - 1 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('reparked-gate'),
+          params: { workflowRunId: 'reparked-gate', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await runner.run();
+
+    expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+      getWorkflowImmediateResumeTaskId('reparked-gate')
     );
   });
 
@@ -444,7 +520,11 @@ describe('workflow:resume task runner event fields', () => {
 
     const result = await runner.run();
 
-    expect(result).toEqual({ runAt: idleTimeoutResumeAt, state: {} });
+    expect(result).toEqual({
+      runAt: idleTimeoutResumeAt,
+      state: {},
+      priority: TaskPriority.Standard,
+    });
     expect(setCustomTaskRunEventFields).not.toHaveBeenCalled();
   });
 
@@ -872,7 +952,7 @@ describe('workflow:resume task runner event fields', () => {
     beforeEach(() => {
       setupPlugin();
       mockGetWorkflowExecutionById.mockResolvedValue(execution);
-      mockFinalizeWorkflowIdentityFailure.mockResolvedValue(failedExecution);
+      mockFinalizeWorkflowStartFailure.mockResolvedValue(failedExecution);
     });
 
     it('fails the execution when the binding is gone', async () => {
@@ -882,14 +962,14 @@ describe('workflow:resume task runner event fields', () => {
 
       await expect(runner.run()).resolves.toBeUndefined();
 
-      expect(mockFinalizeWorkflowIdentityFailure).toHaveBeenCalledWith(
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalledWith(
         expect.objectContaining({
           workflowRunId,
           spaceId: 'default',
           error: { type: 'ServiceAccountExecutionError', message: 'binding removed' },
         })
       );
-      expect(mockCompleteIdentityFailureCleanup).toHaveBeenCalledWith(
+      expect(mockCompleteStartFailureCleanup).toHaveBeenCalledWith(
         failedExecution,
         expect.objectContaining({ workflowRunId, spaceId: 'default' })
       );
@@ -921,7 +1001,7 @@ describe('workflow:resume task runner event fields', () => {
       expect(delayMs).toBeGreaterThanOrEqual(before);
       expect(delayMs).toBeLessThanOrEqual(after);
 
-      expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
       expect(mockResumeWorkflow).not.toHaveBeenCalled();
       expect(setCustomTaskRunEventFields).not.toHaveBeenCalledWith(
         expect.objectContaining({ outcome: expect.anything() })
@@ -941,7 +1021,7 @@ describe('workflow:resume task runner event fields', () => {
           state: { workflowMintRetries: 1, workflowMintDeferredAttempts: 0 },
         })
       );
-      expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
     });
 
     it('still recovers an interrupted run after a deferred retry resets the attempts', async () => {
@@ -992,7 +1072,7 @@ describe('workflow:resume task runner event fields', () => {
 
       await expect(runner.run()).resolves.toBeUndefined();
 
-      expect(mockFinalizeWorkflowIdentityFailure).toHaveBeenCalled();
+      expect(mockFinalizeWorkflowStartFailure).toHaveBeenCalled();
     });
   });
 
@@ -1067,7 +1147,7 @@ describe('workflow:resume task runner event fields', () => {
     );
 
     await expect(runner.run()).rejects.toThrow('run failed');
-    expect(mockFinalizeWorkflowIdentityFailure).not.toHaveBeenCalled();
+    expect(mockFinalizeWorkflowStartFailure).not.toHaveBeenCalled();
   });
 
   it('fails a runAs task whose execution is not bound to a service account', async () => {

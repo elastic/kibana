@@ -13,8 +13,8 @@ import {
   isNightshiftSupportedSpace,
   NIGHTSHIFT_API_PRIVILEGES,
   NIGHTSHIFT_ENABLED_FLAG,
-  NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
 } from '@kbn/nightshift-shared';
+import { getUnsupportedSpaceMessage } from '../../routes/error_messages';
 
 const unavailable = (reason: string): ToolAvailabilityResult => ({ status: 'unavailable', reason });
 
@@ -38,7 +38,7 @@ export const checkSandboxAccess = async ({
   security?: SecurityPluginStart;
 }): Promise<ToolAvailabilityResult> => {
   if (!isNightshiftSupportedSpace(spaceId)) {
-    return unavailable(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE);
+    return unavailable(getUnsupportedSpaceMessage());
   }
   if (
     !featureFlags ||

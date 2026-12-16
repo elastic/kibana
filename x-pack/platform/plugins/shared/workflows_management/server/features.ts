@@ -189,7 +189,7 @@ const workflowSecretManagePrivilege: SubFeaturePrivilegeConfig = {
   // The secrets plugin stores secrets with its internal user, so no saved object access is needed.
   savedObject: { all: [], read: [] },
   api: [WorkflowsManagementApiActions.manageSecrets],
-  ui: [],
+  ui: [WorkflowsManagementUiActions.manageSecrets],
 };
 
 /**

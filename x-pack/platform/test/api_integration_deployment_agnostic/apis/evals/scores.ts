@@ -8,6 +8,7 @@
 import expect from '@kbn/expect';
 import {
   EVALS_SCORES_URL,
+  EVALS_SCORES_REFRESH_URL,
   EVALS_EXPERIMENTS_URL,
   EVALS_EXPERIMENT_URL,
   EVALS_EXPERIMENT_SCORES_URL,
@@ -107,6 +108,50 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       });
 
       await viewerClient.post(EVALS_SCORES_URL).send(body).expect(403);
+    });
+
+    it('makes scores ingested with refresh=false searchable once refreshed', async () => {
+      const noRefreshExperimentId = `${experimentId}-no-refresh`;
+      const body = buildScoresRequestBody({
+        experimentId: noRefreshExperimentId,
+        suiteId,
+        scores: [
+          buildScore({ exampleId: 'example-1', exampleIndex: 0, datasetId, datasetName, score: 1 }),
+        ],
+      });
+
+      const { body: result } = await adminClient
+        .post(EVALS_SCORES_URL)
+        .query({ refresh: 'false' })
+        .send(body)
+        .expect(200);
+
+      expect((result as IngestScoresResponse).ingested).to.eql(1);
+
+      await adminClient.post(EVALS_SCORES_REFRESH_URL).expect(200);
+
+      const path = EVALS_EXPERIMENT_SCORES_URL.replace(
+        '{experimentId}',
+        encodeURIComponent(noRefreshExperimentId)
+      );
+      const { body: scoresBody } = await adminClient.get(path).expect(200);
+      expect((scoresBody as GetEvaluationExperimentScoresResponse).scores).to.have.length(1);
+    });
+
+    it('rejects refreshing scores without manage_evals privileges (viewer)', async () => {
+      await viewerClient.post(EVALS_SCORES_REFRESH_URL).expect(403);
+    });
+
+    it('rejects refresh values other than wait_for and false', async () => {
+      const body = buildScoresRequestBody({
+        experimentId: `${experimentId}-invalid-refresh`,
+        suiteId,
+        scores: [
+          buildScore({ exampleId: 'example-1', exampleIndex: 0, datasetId, datasetName, score: 1 }),
+        ],
+      });
+
+      await adminClient.post(EVALS_SCORES_URL).query({ refresh: 'true' }).send(body).expect(400);
     });
 
     it('surfaces the ingested experiment in the experiments listing (end-to-end)', async () => {

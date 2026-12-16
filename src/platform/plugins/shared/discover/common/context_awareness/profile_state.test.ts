@@ -20,13 +20,21 @@ import { METRICS_STATE_DEF } from './profile_state_definitions/metrics_grid_prof
 import { METRICS_GRID_SAVED_STATE_TRANSFORM } from './profile_state_transforms/metrics_grid_saved_state_transform';
 
 const createMetricsSettings = (dimensions: string[]) => ({
-  ...METRICS_GRID_SETTINGS_DEFAULTS,
+  counterAggregation: METRICS_GRID_SETTINGS_DEFAULTS.counterAggregation,
+  gaugeAggregation: METRICS_GRID_SETTINGS_DEFAULTS.gaugeAggregation,
+  histogramPercentile: METRICS_GRID_SETTINGS_DEFAULTS.histogramPercentile,
+  histogramVisualization: METRICS_GRID_SETTINGS_DEFAULTS.histogramVisualization,
+  searchTerm: METRICS_GRID_SETTINGS_DEFAULTS.searchTerm,
   ...METRICS_GRID_SORT_DEFAULTS,
   dimensions,
 });
 
 const createSavedMetricsSettings = (dimensions: string[]) => ({
-  ...METRICS_GRID_SETTINGS_DEFAULTS,
+  counterAggregation: METRICS_GRID_SETTINGS_DEFAULTS.counterAggregation,
+  gaugeAggregation: METRICS_GRID_SETTINGS_DEFAULTS.gaugeAggregation,
+  histogramPercentile: METRICS_GRID_SETTINGS_DEFAULTS.histogramPercentile,
+  histogramVisualization: METRICS_GRID_SETTINGS_DEFAULTS.histogramVisualization,
+  searchTerm: METRICS_GRID_SETTINGS_DEFAULTS.searchTerm,
   gridSortField: METRICS_GRID_SORT_DEFAULTS.sortField,
   gridSortDirection: METRICS_GRID_SORT_DEFAULTS.sortDirection,
   dimensions,

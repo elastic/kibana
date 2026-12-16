@@ -10,12 +10,14 @@
 import { createHash } from 'crypto';
 import {
   createSeededRandom,
+  edotBrowser,
   edotReactNative,
   MOBILE_PLATFORM,
   MOBILE_PLATFORMS,
   type DeviceProfileId,
   type EdotReactNativeAppModel,
   type EdotReactNativeDocument,
+  type GeoFieldNames,
   type HealthProfileName,
   type MobileHealthProfile,
   type MobilePlatform,
@@ -30,6 +32,7 @@ import {
   getDefaultSeed,
   getTimestamp,
   parseBooleanOption,
+  parseGeoFieldNames,
   parseScale,
   parseSeed,
   randomUuid,
@@ -44,6 +47,8 @@ export interface DigitalExperienceMobileAppVersion {
   share: number;
   /** Crashes only this version has, on top of the app's. */
   crashes?: EdotReactNativeAppModel['crashes'];
+  /** Where only this version blocks its main thread, on top of the app's. */
+  freezes?: EdotReactNativeAppModel['freezes'];
   /** Overrides the app's health profile for this version, e.g. its crash rate or launch time. */
   health?: Partial<Omit<MobileHealthProfile, 'name'>>;
   /**
@@ -75,6 +80,8 @@ export interface DigitalExperienceMobileApp {
   withoutEnvironment?: boolean;
   /** Overrides the default weights of the listed devices only; a weight of 0 leaves one out. */
   deviceWeights?: Partial<Record<DeviceProfileId, number>>;
+  /** Overrides how often the app freezes on the listed devices, as a multiple of its rates. */
+  freezeFactors?: Partial<Record<DeviceProfileId, number>>;
   model: EdotReactNativeAppModel;
   /** Whether the app creates its own `app.launch` and screen spans. */
   manualSpans?: { launch?: boolean; screens?: boolean };
@@ -104,12 +111,25 @@ export interface DigitalExperienceMobileScenarioOpts {
   platform: MobilePlatformOpt;
   /** Write the `app.launch` and screen spans that some apps create themselves. */
   withManualSpans: boolean;
+  /**
+   * Write where GeoIP locates each installation from its client address. The SDKs send no
+   * location: it is added at ingest, so leave it off for data from an endpoint without GeoIP.
+   */
+  geo?: boolean;
+  /**
+   * The names `geo` is written under: `ecs`, as an Elasticsearch ingest pipeline with GeoIP does
+   * (`attributes.client.geo.*`), or `otel`, as the `geoip` processor of an OTel Collector does
+   * (`resource.attributes.geo.*`). Defaults to `ecs`.
+   */
+  geoFieldNames?: GeoFieldNames;
 }
 
 const DEFAULT_MOBILE_SCENARIO_OPTS: Omit<DigitalExperienceMobileScenarioOpts, 'seed'> = {
   scale: 1,
   platform: ALL_MOBILE_PLATFORMS,
   withManualSpans: true,
+  geo: false,
+  geoFieldNames: 'ecs',
 };
 
 const WEATHER_API = 'https://weather-api.example.com';
@@ -444,10 +464,14 @@ const TRAILS_API = 'https://api.trailmap.example.com';
 const RIDES_API = 'https://api.example-rides.com';
 const TRANSIT_API = 'https://api.example-transit.com';
 
+// At the native apps' low ANR rates, the Galaxy A14 crosses Google Play's 8% threshold for a device
+const NATIVE_FREEZE_FACTORS: Partial<Record<DeviceProfileId, number>> = { galaxyA14Android13: 50 };
+
 /**
  * Apps built with the native SDKs, for the proposed signals: no JavaScript runtime, so their
  * crashes are native and every iOS screen has its own title. The newest version of each app crashes
- * more and starts slower than the one before it.
+ * and freezes more, in a new place, and starts slower than the one before it. Their ANR rates are per
+ * screen view, so that a fraction of a percent of the daily users has one, as Google Play expects.
  */
 export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp[] = [
   {
@@ -458,7 +482,7 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         buildNumber: 420,
         share: 0.4,
         rollout: NEWEST_ROLLOUT,
-        health: { crashRate: 0.14, anrRate: 0.08, coldLaunch: { median: 2600, sigma: 0.35 } },
+        health: { crashRate: 0.14, anrRate: 0.00006, coldLaunch: { median: 2600, sigma: 0.35 } },
         crashes: {
           android: [
             {
@@ -467,24 +491,36 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
             },
           ],
         },
+        freezes: {
+          android: [
+            {
+              frames: [
+                'com.example.trailmap.recording.TrackRecorder.flush(TrackRecorder.kt:88)',
+                'com.example.trailmap.recording.RecordingViewModel.stop(RecordingViewModel.kt:54)',
+              ],
+              screen: 'TrailDetail',
+            },
+          ],
+        },
       },
       {
         serviceVersion: '4.1.2',
         buildNumber: 412,
         share: 0.4,
-        health: { crashRate: 0.05, anrRate: 0.02, coldLaunch: { median: 1400, sigma: 0.3 } },
+        health: { crashRate: 0.05, anrRate: 0.000015, coldLaunch: { median: 1400, sigma: 0.3 } },
       },
       {
         serviceVersion: '4.1.0',
         buildNumber: 410,
         share: 0.2,
-        health: { crashRate: 0.06, anrRate: 0.02, coldLaunch: { median: 1500, sigma: 0.3 } },
+        health: { crashRate: 0.06, anrRate: 0.000015, coldLaunch: { median: 1500, sigma: 0.3 } },
       },
     ],
     appId: 'com.example.trailmap',
     health: 'healthy',
     sessionsPerMinute: 4,
     deviceWeights: ANDROID_ONLY,
+    freezeFactors: NATIVE_FREEZE_FACTORS,
     native: true,
     model: {
       screens: [
@@ -534,6 +570,17 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
           },
         ],
       },
+      freezes: {
+        android: [
+          {
+            frames: [
+              'com.example.trailmap.map.TileCache.readTile(TileCache.kt:120)',
+              'com.example.trailmap.map.MapFragment.onResume(MapFragment.kt:73)',
+            ],
+            screen: 'Map',
+          },
+        ],
+      },
     },
   },
   {
@@ -544,20 +591,28 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         buildNumber: 850,
         share: 0.4,
         rollout: NEWEST_ROLLOUT,
-        health: { crashRate: 0.14, hangRate: 0.08, coldLaunch: { median: 2800, sigma: 0.35 } },
+        health: { crashRate: 0.14, hangRate: 0.02, coldLaunch: { median: 2800, sigma: 0.35 } },
         crashes: { ios: [{ type: 'SIGTRAP', message: 'TRAP_BRKPT' }] },
+        freezes: {
+          ios: [
+            {
+              frames: ['PricingCache.recompute()', 'QuoteViewController.viewWillAppear(_:)'],
+              screen: 'Quote',
+            },
+          ],
+        },
       },
       {
         serviceVersion: '8.4.1',
         buildNumber: 841,
         share: 0.4,
-        health: { crashRate: 0.05, hangRate: 0.02, coldLaunch: { median: 1300, sigma: 0.3 } },
+        health: { crashRate: 0.05, hangRate: 0.006, coldLaunch: { median: 1300, sigma: 0.3 } },
       },
       {
         serviceVersion: '8.4.0',
         buildNumber: 840,
         share: 0.2,
-        health: { crashRate: 0.06, hangRate: 0.02, coldLaunch: { median: 1400, sigma: 0.3 } },
+        health: { crashRate: 0.06, hangRate: 0.006, coldLaunch: { median: 1400, sigma: 0.3 } },
       },
     ],
     appId: 'com.example.rides',
@@ -601,6 +656,19 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         },
       ],
       errorLogs: ['Location permission revoked', 'Payment method declined'],
+      freezes: {
+        ios: [
+          {
+            frames: [
+              'RouteRenderer.drawPolyline(_:)',
+              'TripViewController.viewDidLayoutSubviews()',
+            ],
+            screen: 'Trip',
+          },
+        ],
+      },
+      // Reports any main thread block a user can notice, as Apple's hang detection does
+      hangThresholdMs: 250,
     },
   },
   {
@@ -613,8 +681,8 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         rollout: NEWEST_ROLLOUT,
         health: {
           crashRate: 0.12,
-          anrRate: 0.06,
-          hangRate: 0.06,
+          anrRate: 0.00005,
+          hangRate: 0.008,
           coldLaunch: { median: 2400, sigma: 0.35 },
         },
         crashes: {
@@ -623,6 +691,22 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
           ],
           ios: [{ type: 'SIGTRAP', message: 'TRAP_BRKPT' }],
         },
+        freezes: {
+          android: [
+            {
+              frames: [
+                'com.example.transit.departures.DeparturesAdapter.onBindViewHolder(DeparturesAdapter.kt:61)',
+              ],
+              screen: 'Departures',
+            },
+          ],
+          ios: [
+            {
+              frames: ['DateFormatter.string(from:)', 'DeparturesCell.configure(with:)'],
+              screen: 'Departures',
+            },
+          ],
+        },
       },
       {
         serviceVersion: '2.2.1',
@@ -630,8 +714,8 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         share: 0.4,
         health: {
           crashRate: 0.04,
-          anrRate: 0.015,
-          hangRate: 0.015,
+          anrRate: 0.000015,
+          hangRate: 0.002,
           coldLaunch: { median: 1200, sigma: 0.3 },
         },
       },
@@ -641,8 +725,8 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         share: 0.2,
         health: {
           crashRate: 0.05,
-          anrRate: 0.015,
-          hangRate: 0.015,
+          anrRate: 0.000015,
+          hangRate: 0.002,
           coldLaunch: { median: 1300, sigma: 0.3 },
         },
       },
@@ -650,6 +734,7 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
     appId: 'com.example.transit',
     health: 'healthy',
     sessionsPerMinute: 6,
+    freezeFactors: NATIVE_FREEZE_FACTORS,
     native: true,
     model: {
       screens: [
@@ -736,6 +821,10 @@ export const parseDigitalExperienceMobileScenarioOpts = (
       opts?.withManualSpans,
       DEFAULT_MOBILE_SCENARIO_OPTS.withManualSpans
     ),
+    ...(opts?.geo === undefined ? {} : { geo: parseBooleanOption('geo', opts.geo, false) }),
+    ...(opts?.geoFieldNames === undefined
+      ? {}
+      : { geoFieldNames: parseGeoFieldNames(opts.geoFieldNames) }),
   };
 };
 
@@ -743,6 +832,8 @@ const NATIVE_SCENARIO_OPT_KEYS: ReadonlyArray<keyof DigitalExperienceMobileScena
   'scale',
   'seed',
   'platform',
+  'geo',
+  'geoFieldNames',
 ];
 
 /**
@@ -805,14 +896,18 @@ const CELLULAR_NETWORKS: Readonly<Record<MobilePlatform, readonly NetworkConnect
   ],
 };
 
-const withVersionCrashes = (
+const withVersionTemplates = (
   model: EdotReactNativeAppModel,
-  crashes: NonNullable<EdotReactNativeAppModel['crashes']>
+  { crashes = {}, freezes = {} }: Pick<DigitalExperienceMobileAppVersion, 'crashes' | 'freezes'>
 ): EdotReactNativeAppModel => ({
   ...model,
   crashes: {
     android: [...(model.crashes?.android ?? []), ...(crashes.android ?? [])],
     ios: [...(model.crashes?.ios ?? []), ...(crashes.ios ?? [])],
+  },
+  freezes: {
+    android: [...(model.freezes?.android ?? []), ...(freezes.android ?? [])],
+    ios: [...(model.freezes?.ios ?? []), ...(freezes.ios ?? [])],
   },
 });
 
@@ -957,6 +1052,8 @@ const generateSessions = (
     seed,
     platform,
     withManualSpans,
+    geo,
+    geoFieldNames,
     apps,
     proposedSignals,
     appStartEvents,
@@ -968,7 +1065,16 @@ const generateSessions = (
 ): Array<SynthtraceGenerator<EdotReactNativeDocument>> => {
   const platforms: readonly MobilePlatform[] =
     platform === ALL_MOBILE_PLATFORMS ? MOBILE_PLATFORMS : [platform];
-  const runKey = JSON.stringify({ environment, from, scale, seed, platform, withManualSpans });
+  const runKey = JSON.stringify({
+    environment,
+    from,
+    scale,
+    seed,
+    platform,
+    withManualSpans,
+    geo,
+    geoFieldNames,
+  });
   const appDigests = apps.map(digestOf);
 
   return apps.map(
@@ -982,6 +1088,7 @@ const generateSessions = (
         installations: installationCount,
         withoutEnvironment,
         deviceWeights,
+        freezeFactors = {},
         model,
         manualSpans = {},
         native,
@@ -993,7 +1100,7 @@ const generateSessions = (
       }
       const healthProfile = edotReactNative.healthProfiles[health];
       const versionApps = versions.map(
-        ({ serviceVersion, buildNumber, crashes = {}, health: versionHealth }) => ({
+        ({ serviceVersion, buildNumber, crashes, freezes, health: versionHealth }) => ({
           app: edotReactNative.app({
             serviceName,
             serviceVersion,
@@ -1002,7 +1109,7 @@ const generateSessions = (
             environment: withoutEnvironment ? undefined : environment,
             native,
           }),
-          model: withVersionCrashes(model, crashes),
+          model: withVersionTemplates(model, { crashes, freezes }),
           health: proposedSignals
             ? withNativeCaps({ ...healthProfile, ...versionHealth })
             : { ...healthProfile, ...versionHealth },
@@ -1027,7 +1134,14 @@ const generateSessions = (
         const [installationId, deviceId] = Array.from({ length: 2 }, () =>
           randomUuid(installationRandom)
         );
-        return { installationRandom, profile, installationId, deviceId };
+        // The country of an installation, drawn apart from its other draws so that the option
+        // doesn't change them
+        const location = geo
+          ? edotBrowser.pickGeoProfile(
+              createSeededRandom(`${seed}:${serviceName}:installation:${index % installations}:geo`)
+            ).geo
+          : undefined;
+        return { installationRandom, profile, installationId, deviceId, location };
       };
       const versionAt = (index: number, elapsed: number) =>
         pickInstalledVersion(installationOf(index).installationRandom, versions, elapsed);
@@ -1038,7 +1152,7 @@ const generateSessions = (
       // The session at `time` on version `versionIndex`: it starts there with proposed signals, and
       // ends there without
       const createSessionOn = (index: number, time: number, versionIndex: number) => {
-        const { profile, installationId, deviceId } = installationOf(index);
+        const { profile, installationId, deviceId, location } = installationOf(index);
         const { app, model: versionModel, health: versionHealth } = versionApps[versionIndex];
 
         const random = createSeededRandom(`${seed}:${serviceName}:${index}`);
@@ -1066,7 +1180,14 @@ const generateSessions = (
             ? randomUuid(createSeededRandom(`${seed}:${serviceName}:${previousIndex}`))
             : undefined;
         return edotReactNative.session({
-          client: app.client(profile, { installationId, sessionId, deviceId, network }),
+          client: app.client(profile, {
+            installationId,
+            sessionId,
+            deviceId,
+            network,
+            freezeFactor: freezeFactors[profile.id],
+            ...(location ? { geo: location, geoFieldNames } : {}),
+          }),
           app: versionModel,
           health: versionHealth,
           screenViews,

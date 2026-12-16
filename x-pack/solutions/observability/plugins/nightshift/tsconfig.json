@@ -6,6 +6,7 @@
   "include": ["common/**/*", "public/**/*", "scripts/**/*", "server/**/*", "test/scout/**/*"],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/elastic-apps-common",
     "@kbn/actions-types",
     "@kbn/agent-builder-browser",
     "@kbn/agent-builder-common",

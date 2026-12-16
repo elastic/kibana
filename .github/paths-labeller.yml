@@ -26,6 +26,10 @@
     - 'src/plugins/bfetch/**/*.*'
 - 'Team:obs-signals-rum':
     - 'x-pack/solutions/observability/plugins/ux/**/*.*'
+    - 'x-pack/solutions/observability/packages/kbn-session-replay-player/**/*.*'
+    - 'x-pack/solutions/observability/plugins/digital_experience/**/*.*'
+    - 'src/platform/packages/shared/kbn-workflows/managed/definitions/digital_experience/**/*.*'
+    - 'src/platform/packages/shared/kbn-synthtrace/src/**/digital_experience_*'
 - 'Team:obs-signals-traces':
     - 'x-pack/solutions/observability/plugins/apm/**/*.*'
     - 'x-pack/solutions/observability/test/apm_api_integration/**/*.*'
@@ -37,7 +41,6 @@
     - 'x-pack/platform/test/fleet_api_integration/**/*.*'
     - 'x-pack/platform/plugins/shared/streams/**/*.*'
     - 'x-pack/platform/plugins/shared/streams_app/**/*.*'
-    - 'x-pack/platform/plugins/shared/ingest_hub/**/*.*'
     - 'x-pack/platform/plugins/shared/fields_metadata/**/*.*'
     - 'x-pack/solutions/observability/plugins/observability_onboarding/**/*.*'
     - 'src/platform/packages/shared/kbn-grok-ui/**/*.*'

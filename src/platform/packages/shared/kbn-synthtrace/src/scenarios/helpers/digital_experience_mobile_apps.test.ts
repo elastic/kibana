@@ -8,7 +8,13 @@
  */
 
 import {
+  ATTR_ERROR_DURATION,
+  ATTR_ERROR_KIND,
+  ATTR_ERROR_THRESHOLD,
+  ATTR_SCREEN_NAME,
   ATTR_START_TYPE,
+  ERROR_KIND_ANR,
+  ERROR_KIND_HANG,
   EVENT_APP_START,
   START_TYPE_COLD,
   START_TYPE_WARM,
@@ -122,6 +128,56 @@ describe('digital experience mobile apps', () => {
       expect(() =>
         parseDigitalExperienceMobileScenarioOpts({ withManualSpans: 'yes' }, FROM)
       ).toThrow('withManualSpans must be true or false');
+    });
+  });
+
+  describe('geo', () => {
+    const attributesOf = (doc: EdotReactNativeDocument): Record<string, unknown> =>
+      isSpan(doc) ? (doc.attributes ?? {}) : (doc.attributes ?? {});
+    const resourceOf = (doc: EdotReactNativeDocument): Record<string, unknown> =>
+      (isSpan(doc) ? doc.resource.attributes : doc.resource?.attributes) ?? {};
+
+    it('writes no location by default, as the SDKs send none', () => {
+      expect(
+        docs.some(
+          (doc) =>
+            'client.geo.country_iso_code' in attributesOf(doc) ||
+            'geo.country.iso_code' in resourceOf(doc)
+        )
+      ).toBe(false);
+    });
+
+    it('writes the ECS names on the events when asked, and keeps an installation in its country', () => {
+      const located = collect({ geo: true });
+
+      expect(located.some((doc) => 'client.geo.country_iso_code' in attributesOf(doc))).toBe(true);
+      expect(located.some((doc) => 'geo.country.iso_code' in resourceOf(doc))).toBe(false);
+      const countryByInstallation = new Map<unknown, Set<unknown>>();
+      located
+        .filter((doc) => 'client.geo.country_iso_code' in attributesOf(doc))
+        .forEach((doc) => {
+          const installation = resourceOf(doc)['app.installation.id'];
+          const countries = countryByInstallation.get(installation) ?? new Set();
+          countries.add(attributesOf(doc)['client.geo.country_iso_code']);
+          countryByInstallation.set(installation, countries);
+        });
+      expect(Array.from(countryByInstallation.values()).every(({ size }) => size === 1)).toBe(true);
+    });
+
+    it('writes the OTel names on the resource, as a collector geoip processor does', () => {
+      const located = collect({ geo: true, geoFieldNames: 'otel' });
+
+      expect(
+        located.every((doc) => typeof resourceOf(doc)['geo.country.iso_code'] === 'string')
+      ).toBe(true);
+      expect(located.some((doc) => 'client.geo.country_iso_code' in attributesOf(doc))).toBe(false);
+    });
+
+    it('does not change the rest of the data', () => {
+      const withoutGeo = collect({});
+      const withGeo = collect({ geo: true, geoFieldNames: 'otel' });
+
+      expect(withGeo.map((doc) => serviceOf(doc))).toEqual(withoutGeo.map((doc) => serviceOf(doc)));
     });
   });
 
@@ -521,6 +577,68 @@ describe('digital experience mobile apps', () => {
 
       expect(early.length).toBeGreaterThan(0);
       early.forEach(({ sessionId }) => expect(ended).toContain(sessionId));
+    });
+
+    describe('freezes', () => {
+      let freezes: OtelLogDocument[];
+      beforeAll(() => {
+        // Real freeze rates are too low for half an hour to show every template
+        const apps = DIGITAL_EXPERIENCE_NATIVE_APPS.map((nativeApp) => ({
+          ...nativeApp,
+          versions: nativeApp.versions.map((version) => ({
+            ...version,
+            health: { ...version.health, anrRate: 0.05, hangRate: 0.05 },
+          })),
+        }));
+        freezes = logsOf(
+          generateEdotNativeSessions(range, {
+            environment: 'test',
+            from: FROM,
+            scale: 1,
+            platform: 'both',
+            seed: 'digital-experience-native-test',
+            apps,
+          }).flatMap((generator) =>
+            Array.from(generator).flatMap((event): EdotReactNativeDocument[] => event.serialize())
+          )
+        ).filter(({ attributes }) =>
+          [ERROR_KIND_ANR, ERROR_KIND_HANG].includes(String(attributes?.[ATTR_ERROR_KIND]))
+        );
+      });
+      const ofApp = (serviceName: string) =>
+        freezes.filter((doc) => serviceOf(doc) === serviceName);
+
+      it("freezes past each app's threshold", () => {
+        const thresholds = (serviceName: string) =>
+          new Set(ofApp(serviceName).map(({ attributes }) => attributes?.[ATTR_ERROR_THRESHOLD]));
+        expect([...thresholds('trailmap-android')]).toEqual([5_000]);
+        expect([...thresholds('ride-ios')]).toEqual([250]);
+        freezes.forEach(({ attributes }) => {
+          expect(Number(attributes?.[ATTR_ERROR_DURATION])).toBeGreaterThan(
+            Number(attributes?.[ATTR_ERROR_THRESHOLD])
+          );
+        });
+      });
+
+      it("freezes in the newest version's new place only there, on its screen", () => {
+        const inNewPlace = (serviceName: string, frame: string) =>
+          ofApp(serviceName).filter(({ attributes }) =>
+            String(attributes?.['exception.stacktrace']).includes(frame)
+          );
+        const versionOf = (doc: OtelLogDocument) => doc.resource?.attributes?.['service.version'];
+        const trackRecorder = inNewPlace('trailmap-android', 'TrackRecorder.flush');
+        const pricingCache = inNewPlace('ride-ios', 'PricingCache.recompute');
+        expect(trackRecorder.length).toBeGreaterThan(0);
+        expect(pricingCache.length).toBeGreaterThan(0);
+        trackRecorder.forEach((doc) => {
+          expect(versionOf(doc)).toBe('4.2.0');
+          expect(doc.attributes?.[ATTR_SCREEN_NAME]).toBe('TrailDetail');
+        });
+        pricingCache.forEach((doc) => {
+          expect(versionOf(doc)).toBe('8.5.0');
+          expect(doc.attributes?.[ATTR_SCREEN_NAME]).toBe('Quote');
+        });
+      });
     });
 
     it('generates the apps it is given as native apps', () => {

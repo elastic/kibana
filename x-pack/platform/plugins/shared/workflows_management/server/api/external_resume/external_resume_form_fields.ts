@@ -82,7 +82,7 @@ function buildFieldHtml(
         </label>`;
   }
 
-  if (field.enum && field.enum.length > 0) {
+  if (field.enum && field.enum.length > 0 && field.format !== 'password') {
     const options = field.enum
       .map(
         (choice) =>
@@ -144,13 +144,15 @@ function buildFieldHtml(
         </label>`;
   }
 
+  const isPassword = field.format === 'password';
+  const inputAttrs = isPassword ? ' autocomplete="new-password"' : valueAttr;
   return `
       <label class="field" for="${escapeHtml(name)}">
         <span class="field-label">${label}${requiredMarker}</span>
         ${description}
-        <input type="text" id="${escapeHtml(name)}" name="${escapeHtml(
+        <input type="${isPassword ? 'password' : 'text'}" id="${escapeHtml(name)}" name="${escapeHtml(
           name
-        )}"${requiredAttr}${valueAttr} />
+        )}"${requiredAttr}${inputAttrs} />
       </label>`;
 }
 

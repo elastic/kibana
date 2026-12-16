@@ -1,5 +1,5 @@
 {
-  "sha1": "207ccfdd1b8dd27245b7162095df41331fa6bf8f",
+  "sha1": "e70cd776b969099278267fceb59ab67117ea4157",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1214,13 +1214,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings_authz.spec.ts",
-        "line": 25,
-        "column": 5
+        "line": 34,
+        "column": 50
       }
     },
     {
-      "id": "986fa8e48204dfe-1a965caaf717828",
-      "title": "SLO global settings API authorization allows a user with the SLO All privilege in all spaces",
+      "id": "986fa8e48204dfe-44a4d92727a165f",
+      "title": "SLO global settings API authorization rejects updates from a user without the SLI index deletion privilege",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1228,8 +1228,36 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings_authz.spec.ts",
-        "line": 42,
-        "column": 14
+        "line": 58,
+        "column": 43
+      }
+    },
+    {
+      "id": "986fa8e48204dfe-bacffd63af5459a",
+      "title": "SLO global settings API authorization allows a user without the SLI index deletion privilege to update the SLI index rounding",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings_authz.spec.ts",
+        "line": 79,
+        "column": 5
+      }
+    },
+    {
+      "id": "986fa8e48204dfe-01d523f4adcdc0b",
+      "title": "SLO global settings API authorization allows a user with the SLO All privilege in all spaces and the SLI index deletion privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings_authz.spec.ts",
+        "line": 95,
+        "column": 46
       }
     },
     {
@@ -1246,8 +1274,8 @@
       }
     },
     {
-      "id": "15ae5fbd5966132-6b359320281d48a",
-      "title": "SLO global settings API PUT saves the SLI retention and GET returns it",
+      "id": "15ae5fbd5966132-5607a8e32ac0bce",
+      "title": "SLO global settings API PUT saves the SLI retention and GET returns it in another space",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1257,8 +1285,88 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 28,
-        "column": 13
+        "line": 38,
+        "column": 40
+      }
+    },
+    {
+      "id": "15ae5fbd5966132-f071b311af65663",
+      "title": "SLO global settings API PUT saves the SLI index rounding alone and keeps the SLI retention",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
+        "line": 57,
+        "column": 63
+      }
+    },
+    {
+      "id": "15ae5fbd5966132-7006182a908ba73",
+      "title": "SLO global settings API PUT rejects a null SLI index rounding",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
+        "line": 82,
+        "column": 49
+      }
+    },
+    {
+      "id": "15ae5fbd5966132-5a7be73fda3bd01",
+      "title": "SLO global settings API PUT rejects a body without any settings block",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
+        "line": 94,
+        "column": 25
+      }
+    },
+    {
+      "id": "15ae5fbd5966132-103051e06c390c1",
+      "title": "SLO global settings API PUT rejects the SLI index rounding hourly",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
+        "line": 112,
+        "column": 66
+      }
+    },
+    {
+      "id": "15ae5fbd5966132-691dd641a5125d2",
+      "title": "SLO global settings API PUT rejects the SLI index rounding automatic",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
+        "line": 112,
+        "column": 66
       }
     },
     {
@@ -1273,8 +1381,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 67,
-        "column": 47
+        "line": 161,
+        "column": 16
       }
     },
     {
@@ -1289,8 +1397,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 67,
-        "column": 47
+        "line": 161,
+        "column": 16
       }
     },
     {
@@ -1305,8 +1413,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 67,
-        "column": 47
+        "line": 161,
+        "column": 16
       }
     },
     {
@@ -1321,8 +1429,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/api/tests/global_settings/slo_global_settings.spec.ts",
-        "line": 67,
-        "column": 47
+        "line": 161,
+        "column": 16
       }
     },
     {

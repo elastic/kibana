@@ -21,7 +21,7 @@ import {
   toDiscoverSessionApiData,
 } from './session_conversions';
 
-// Coordinates session loading and saving through the HTTP API.
+// Coordinates session loading, saving, and deletion through the HTTP API.
 // Loads convert the API response and return its warnings without showing UI.
 // Internal routes preserve inline Data View IDs; tab restoration fills any missing IDs.
 // Saves convert the session into a create or upsert request, then keep the submitted tabs
@@ -38,9 +38,10 @@ export interface DiscoverSessionService {
     session: SaveDiscoverSessionParams,
     options: SaveDiscoverSessionOptions
   ) => Promise<DiscoverSession | undefined>;
+  delete: (id: string) => Promise<void>;
 }
 
-/** Loads and saves Discover sessions through the HTTP API. */
+/** Loads, saves, and deletes Discover sessions through the HTTP API. */
 export const createDiscoverSessionService = ({
   apiClient,
 }: {
@@ -74,5 +75,6 @@ export const createDiscoverSessionService = ({
         references: getDiscoverSessionReferences(response.data),
       };
     },
+    delete: (id) => apiClient.delete(id),
   };
 };
