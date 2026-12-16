@@ -17,7 +17,7 @@ import type {
 } from '@kbn/core/server';
 import type { Logger, LogMeta } from '@kbn/core/server';
 
-import { type IUsageCounter, UsageCounter } from './usage_counter';
+import { type IUsageCounter, UsageCounter, toCounterMetric } from './usage_counter';
 import type { UsageCounters } from '../../common';
 import type {
   InternalUsageCountersServiceSetup,
@@ -61,9 +61,6 @@ export class UsageCountersService {
   private readonly bufferDurationMs: number;
 
   private readonly counterSets = new Map<string, UsageCounter>();
-  /** Counters created on the fly for unregistered domains: they are unregistered as soon as they are flushed */
-  private readonly ephemeralCounters = new WeakSet<UsageCounter>();
-  private isStoring = false;
   private readonly source$ = new Rx.Subject<UsageCounters.v1.CounterMetric>();
   private readonly counter$ = this.source$.pipe(Rx.multicast(new Rx.Subject()), Rx.refCount());
   private readonly flushCache$ = new Rx.Subject<void>();
@@ -113,14 +110,13 @@ export class UsageCountersService {
     return {
       createUsageCounter: this.createUsageCounter,
       getUsageCounterByDomainId: this.getUsageCounterByDomainId,
-      getOrCreateEphemeralUsageCounter: this.getOrCreateEphemeralUsageCounter,
+      incrementCounter: this.incrementCounter,
     };
   };
 
   public start = ({ savedObjects }: UsageCountersServiceStartDeps): UsageCountersServiceStart => {
     this.stopCaching$.next();
     this.repository = savedObjects.createInternalRepository();
-    this.isStoring = true;
     this.counter$
       .pipe(
         /* buffer source events every ${bufferDurationMs} */
@@ -131,7 +127,6 @@ export class UsageCountersService {
          * using filter will stop cut the pipe short
          */
         Rx.filter((counters) => Array.isArray(counters) && counters.length > 0),
-        Rx.tap((counters) => this.unregisterEphemeralCounters(counters)),
         Rx.map((counters) => Object.values(this.mergeCounters(counters))),
         Rx.takeUntil(this.stop$),
         Rx.concatMap((counters) => this.storeDate$(counters, this.repository!))
@@ -160,7 +155,6 @@ export class UsageCountersService {
   };
 
   public stop = (): UsageCountersServiceStart => {
-    this.isStoring = false;
     this.stop$.next();
     this.stop$.complete();
 
@@ -199,8 +193,7 @@ export class UsageCountersService {
     domainId: string,
     params: CreateUsageCounterParams = {}
   ): IUsageCounter => {
-    const existingCounter = this.counterSets.get(domainId);
-    if (existingCounter && !this.ephemeralCounters.has(existingCounter)) {
+    if (this.counterSets.get(domainId)) {
       throw new Error(`Usage counter set "${domainId}" already exists.`);
     }
 
@@ -217,28 +210,11 @@ export class UsageCountersService {
     return this.counterSets.get(domainId);
   };
 
-  private getOrCreateEphemeralUsageCounter = (domainId: string): IUsageCounter => {
-    const existingCounter = this.counterSets.get(domainId);
-    if (existingCounter) {
-      return existingCounter;
-    }
-
-    const counterSet = new UsageCounter({ domainId, counter$: this.source$ });
-    this.ephemeralCounters.add(counterSet);
-    // Only flushes unregister ephemeral counters, so don't keep them around when nothing is flushed
-    if (this.isStoring) {
-      this.counterSets.set(domainId, counterSet);
-    }
-    return counterSet;
-  };
-
-  private unregisterEphemeralCounters = (counters: UsageCounters.v1.CounterMetric[]) => {
-    for (const domainId of new Set(counters.map((counter) => counter.domainId))) {
-      const registeredCounter = this.counterSets.get(domainId);
-      if (registeredCounter && this.ephemeralCounters.has(registeredCounter)) {
-        this.counterSets.delete(domainId);
-      }
-    }
+  private incrementCounter = (
+    domainId: string,
+    params: UsageCounters.v1.IncrementCounterParams
+  ): void => {
+    this.source$.next(toCounterMetric(domainId, params));
   };
 
   private mergeCounters = (

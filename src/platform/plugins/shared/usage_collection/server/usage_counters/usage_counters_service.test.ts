@@ -246,7 +246,7 @@ describe('UsageCountersService', () => {
     10 * 1000
   );
 
-  describe('ephemeral counters', () => {
+  describe('incrementCounter', () => {
     const setupAndStart = () => {
       const usageCountersService = new UsageCountersService({
         logger,
@@ -267,77 +267,44 @@ describe('UsageCountersService', () => {
       jest.useRealTimers();
     });
 
-    it('unregisters ephemeral counters once their counters are flushed', () => {
+    it('stores the counter without registering its domain', () => {
       const { setup, mockIncrementCounter } = setupAndStart();
 
-      const ephemeralCounter = setup.getOrCreateEphemeralUsageCounter('ephemeral');
-      expect(setup.getOrCreateEphemeralUsageCounter('ephemeral')).toBe(ephemeralCounter);
-      expect(setup.getUsageCounterByDomainId('ephemeral')).toBe(ephemeralCounter);
-
-      ephemeralCounter.incrementCounter({ counterName: 'counterA', source: 'ui' });
+      setup.incrementCounter('unregistered', { counterName: 'counterA', source: 'ui' });
       jest.advanceTimersByTime(bufferDurationMs);
 
       expect(mockIncrementCounter).toHaveBeenCalledTimes(1);
       expect(mockIncrementCounter).toHaveBeenCalledWith(
         'usage-counter',
-        'ephemeral:counterA:count:ui:20210409',
+        'unregistered:counterA:count:ui:20210409',
         [{ fieldName: 'count', incrementBy: 1 }],
         expect.any(Object)
       );
-      expect(setup.getUsageCounterByDomainId('ephemeral')).toBeUndefined();
+      expect(setup.getUsageCounterByDomainId('unregistered')).toBeUndefined();
+      expect(() => setup.createUsageCounter('unregistered')).not.toThrow();
     });
 
-    it('keeps storing increments of an ephemeral counter after it is unregistered', async () => {
+    it('merges the increments with those of a registered counter for the same counter', () => {
       const { setup, mockIncrementCounter } = setupAndStart();
 
-      const ephemeralCounter = setup.getOrCreateEphemeralUsageCounter('ephemeral');
-      ephemeralCounter.incrementCounter({ counterName: 'counterA', source: 'ui' });
-      await jest.advanceTimersByTimeAsync(bufferDurationMs);
-      ephemeralCounter.incrementCounter({ counterName: 'counterA', source: 'ui' });
-      await jest.advanceTimersByTimeAsync(bufferDurationMs);
-
-      expect(mockIncrementCounter).toHaveBeenCalledTimes(2);
-    });
-
-    it('returns registered counters instead of creating ephemeral ones, and never unregisters them', () => {
-      const { setup } = setupAndStart();
-
-      const registeredCounter = setup.createUsageCounter('registered');
-      expect(setup.getOrCreateEphemeralUsageCounter('registered')).toBe(registeredCounter);
-
-      registeredCounter.incrementCounter({ counterName: 'counterA' });
-      jest.advanceTimersByTime(bufferDurationMs);
-
-      expect(setup.getUsageCounterByDomainId('registered')).toBe(registeredCounter);
-    });
-
-    it('lets createUsageCounter replace an ephemeral counter, which is then kept after the flush', () => {
-      const { setup } = setupAndStart();
-
-      const ephemeralCounter = setup.getOrCreateEphemeralUsageCounter('domain');
-      ephemeralCounter.incrementCounter({ counterName: 'counterA', source: 'ui' });
-
-      const registeredCounter = setup.createUsageCounter('domain', { retentionPeriodDays: 10 });
-      expect(registeredCounter).not.toBe(ephemeralCounter);
-      expect(() => setup.createUsageCounter('domain')).toThrowErrorMatchingInlineSnapshot(
-        `"Usage counter set \\"domain\\" already exists."`
-      );
-
-      jest.advanceTimersByTime(bufferDurationMs);
-      expect(setup.getUsageCounterByDomainId('domain')).toBe(registeredCounter);
-    });
-
-    it('does not register ephemeral counters when counters are not being stored', () => {
-      const usageCountersService = new UsageCountersService({
-        logger,
-        retryCount,
-        bufferDurationMs,
+      setup.createUsageCounter('registered').incrementCounter({
+        counterName: 'counterA',
+        source: 'ui',
       });
-      const setup = usageCountersService.setup(coreSetup);
-      usageCountersService.stop();
+      setup.incrementCounter('registered', {
+        counterName: 'counterA',
+        source: 'ui',
+        incrementBy: 2,
+      });
+      jest.advanceTimersByTime(bufferDurationMs);
 
-      setup.getOrCreateEphemeralUsageCounter('ephemeral');
-      expect(setup.getUsageCounterByDomainId('ephemeral')).toBeUndefined();
+      expect(mockIncrementCounter).toHaveBeenCalledTimes(1);
+      expect(mockIncrementCounter).toHaveBeenCalledWith(
+        'usage-counter',
+        'registered:counterA:count:ui:20210409',
+        [{ fieldName: 'count', incrementBy: 3 }],
+        expect.any(Object)
+      );
     });
   });
 

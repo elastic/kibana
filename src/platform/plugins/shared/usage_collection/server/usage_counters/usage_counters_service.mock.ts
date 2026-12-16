@@ -16,7 +16,7 @@ const createSetupContractMock = () => {
   const setupContract: jest.Mocked<InternalUsageCountersServiceSetup> = {
     createUsageCounter: jest.fn(),
     getUsageCounterByDomainId: jest.fn(),
-    getOrCreateEphemeralUsageCounter: jest.fn(),
+    incrementCounter: jest.fn(),
   };
 
   setupContract.createUsageCounter.mockImplementation(
@@ -27,11 +27,6 @@ const createSetupContractMock = () => {
         incrementCounter: jest.fn(),
       }) as unknown as jest.Mocked<UsageCounter>
   );
-  setupContract.getOrCreateEphemeralUsageCounter.mockImplementation(
-    (domainId: string) =>
-      ({ domainId, incrementCounter: jest.fn() }) as unknown as jest.Mocked<UsageCounter>
-  );
-
   return setupContract;
 };
 

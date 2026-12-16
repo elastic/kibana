@@ -50,7 +50,7 @@ export async function storeUiReport(
   return Promise.allSettled([
     // User Agent
     ...userAgents.map(async ({ appName, type, userAgent }) => {
-      usageCounters.getOrCreateEphemeralUsageCounter(appName).incrementCounter({
+      usageCounters.incrementCounter(appName, {
         counterName: truncateToUtf8Bytes(userAgent, MAX_USER_AGENT_COUNTER_NAME_BYTES),
         counterType: type,
         source: 'ui',
@@ -58,7 +58,7 @@ export async function storeUiReport(
     }),
     // UI Counters
     ...uiCounters.map(async ({ appName, eventName, total, type }) => {
-      usageCounters.getOrCreateEphemeralUsageCounter(appName).incrementCounter({
+      usageCounters.incrementCounter(appName, {
         counterName: eventName,
         counterType: type,
         incrementBy: total,

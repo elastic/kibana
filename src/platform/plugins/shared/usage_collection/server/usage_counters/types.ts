@@ -35,10 +35,9 @@ export interface UsageCountersServiceSetup {
 /** @internal Not exposed in the plugin contract */
 export interface InternalUsageCountersServiceSetup extends UsageCountersServiceSetup {
   /**
-   * Returns the registered usage counter for the domainId, or creates one that is unregistered
-   * as soon as its counters are flushed.
+   * Increments a counter under the domainId without registering the domain, e.g. for counters reported from the UI.
    */
-  getOrCreateEphemeralUsageCounter: (domainId: string) => UsageCounter;
+  incrementCounter: (domainId: string, params: UsageCounters.v1.IncrementCounterParams) => void;
 }
 
 export interface UsageCountersSearchParams {

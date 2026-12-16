@@ -22,16 +22,10 @@ import { usageCountersServiceMock } from '../usage_counters/usage_counters_servi
 describe('store_ui_report', () => {
   let repository: ReturnType<typeof savedObjectsRepositoryMock.create>;
   let usageCountersServiceSetup: ReturnType<typeof usageCountersServiceMock.createSetupContract>;
-  let usageCounterMock: ReturnType<
-    typeof usageCountersServiceSetup.getOrCreateEphemeralUsageCounter
-  >;
 
   beforeEach(() => {
     usageCountersServiceSetup = usageCountersServiceMock.createSetupContract();
     repository = savedObjectsRepositoryMock.create();
-    usageCounterMock = usageCountersServiceSetup.getOrCreateEphemeralUsageCounter('test-app-name');
-    usageCountersServiceSetup.getOrCreateEphemeralUsageCounter.mockClear();
-    usageCountersServiceSetup.getOrCreateEphemeralUsageCounter.mockReturnValue(usageCounterMock);
   });
 
   afterEach(() => {
@@ -77,28 +71,16 @@ describe('store_ui_report', () => {
     await storeUiReport(repository, usageCountersServiceSetup, report);
     await new Promise((resolve) => setTimeout(resolve, 4000));
 
+    // UI domains are not registered
     expect(usageCountersServiceSetup.createUsageCounter).not.toHaveBeenCalled();
-    expect(usageCountersServiceSetup.getOrCreateEphemeralUsageCounter.mock.calls)
-      .toMatchInlineSnapshot(`
-      Array [
-        Array [
-          "test-app-name",
-        ],
-        Array [
-          "test-app-name",
-        ],
-        Array [
-          "test-app-name",
-        ],
-      ]
-    `);
     // The deprecated `ui-metric` saved objects are no longer written
     expect(repository.create).not.toHaveBeenCalled();
     expect(repository.incrementCounter).not.toHaveBeenCalled();
 
-    expect((usageCounterMock.incrementCounter as jest.Mock).mock.calls).toMatchInlineSnapshot(`
+    expect(usageCountersServiceSetup.incrementCounter.mock.calls).toMatchInlineSnapshot(`
       Array [
         Array [
+          "test-app-name",
           Object {
             "counterName": "test-user-agent",
             "counterType": "user_agent",
@@ -106,6 +88,7 @@ describe('store_ui_report', () => {
           },
         ],
         Array [
+          "test-app-name",
           Object {
             "counterName": "test-event-name",
             "counterType": "loaded",
@@ -114,6 +97,7 @@ describe('store_ui_report', () => {
           },
         ],
         Array [
+          "test-app-name",
           Object {
             "counterName": "test-event-name",
             "counterType": "click",
@@ -147,7 +131,7 @@ describe('store_ui_report', () => {
       },
     });
 
-    expect(usageCounterMock.incrementCounter).toHaveBeenCalledWith({
+    expect(usageCountersServiceSetup.incrementCounter).toHaveBeenCalledWith('kibana', {
       counterName: 'é'.repeat(MAX_USER_AGENT_COUNTER_NAME_BYTES / 2),
       counterType: METRIC_TYPE.USER_AGENT,
       source: 'ui',
