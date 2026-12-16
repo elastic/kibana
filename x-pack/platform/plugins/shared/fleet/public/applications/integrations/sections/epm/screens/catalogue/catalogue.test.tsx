@@ -187,10 +187,23 @@ describe('Catalogue', () => {
     expect(shownCardIds()).toEqual(['nginx', 'aws-cloudtrail', 'mysql']);
   });
 
-  it('restricts cards to the preset categories', () => {
+  it('restricts cards to the preset category', () => {
+    renderCatalogue({ presetFilters: { categories: ['datastore'] } });
+
+    expect(shownCardIds()).toEqual(['mysql']);
+  });
+
+  it('shows only cards in every preset category, as the browse page does', () => {
+    renderCatalogue({ presetFilters: { categories: ['aws', 'security'] } });
+
+    expect(shownCardIds()).toEqual(['aws-cloudtrail']);
+  });
+
+  it('shows no cards when none is in every preset category', () => {
     renderCatalogue({ presetFilters: { categories: ['security', 'datastore'] } });
 
-    expect(shownCardIds()).toEqual(['aws-cloudtrail', 'mysql']);
+    expect(shownCardIds()).toEqual([]);
+    expect(screen.getByTestId('fleetCatalogueEmpty')).toBeInTheDocument();
   });
 
   it('does not rebuild the search index when the host passes the same preset categories again', () => {

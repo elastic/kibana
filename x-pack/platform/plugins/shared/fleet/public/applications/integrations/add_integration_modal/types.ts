@@ -19,7 +19,7 @@ export interface AddIntegrationModalSelection {
 export interface AddIntegrationModalProps {
   /** Search the catalogue starts with. */
   initialSearch?: string;
-  /** Restricts the catalogue to integrations in at least one of these categories. */
+  /** Restricts the catalogue to integrations in all of these categories. */
   presetFilters?: { categories?: readonly string[] };
   /** Restricts the catalogue to integrations that can be deployed in at least one of these modes. */
   allowedDeploymentModes?: readonly IntegrationDeploymentMode[];
