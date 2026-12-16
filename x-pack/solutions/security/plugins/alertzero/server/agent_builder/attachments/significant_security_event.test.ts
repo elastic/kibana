@@ -8,6 +8,15 @@
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
 import { createSignificantSecurityEventAttachmentType } from './significant_security_event';
 import { formatToText } from './test_utils';
+import {
+  buildSseData,
+  buildUnconfirmedSseData,
+} from '../../services/watches/hunt/common/sse_mapper';
+import {
+  MATCH_EXTRACTION_CONFIDENCE,
+  MATCH_RUN_SHAPES,
+  MATCH_TECHNIQUE_ID,
+} from '../../services/watches/hunt/common/match_run_shapes.fixture';
 
 const validPayload = {
   attachmentLabel: 'Significant Security Event',
@@ -339,10 +348,10 @@ describe('createSignificantSecurityEventAttachmentType', () => {
         'no verdict — executed, no verdict (rows_unclassifiable); this is not evidence the environment is clean'
       );
       expect(value).toContain(
-        'unlinked — executed, matched 2 row(s) in required indices, none tied to this report (unlinked_to_report); this is not a hit and not evidence the environment is clean'
+        '  T1543.002: unlinked, needs review: executed and matched 2 row(s) in required indices, none tied to this report (unlinked_to_report). This is not evidence the environment is clean.'
       );
       expect(value).toContain(
-        'unlinked at the limit — executed, matched at least 25 row(s) in required indices, none tied to this report'
+        '  T1098.004: unlinked at the limit, needs review: executed and matched at least 25 row(s) in required indices, none tied to this report'
       );
       expect(value).toContain('never ran — not executed');
       // Absence is not a verdict: the producer reported no result, which is not "did not run".
@@ -386,6 +395,104 @@ describe('createSignificantSecurityEventAttachmentType', () => {
       expect(value).toContain(
         'Behavior Hunt: behaviors_proposed (truncated by the producer: not the complete set)'
       );
+    });
+  });
+
+  describe('a run with a match', () => {
+    const findingsOf = (result: (typeof MATCH_RUN_SHAPES)[number]['result']) => [
+      ...(result.has_confirmed_hit
+        ? buildSseData(result, 'tr-1', { spaceId: 'default' }).map(({ data }) => ({
+            kind: 'confirmed',
+            data,
+          }))
+        : []),
+      ...buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' }).map(({ data }) => ({
+        kind: 'needs review',
+        data,
+      })),
+    ];
+    const findings = MATCH_RUN_SHAPES.flatMap(({ name, result }) =>
+      findingsOf(result).map(({ kind, data }) => [`the ${kind} finding of ${name}`, data] as const)
+    );
+    const findingsListingTheMatch = findings.filter(([, data]) =>
+      data.hunt_result?.tier2?.behaviors.some(
+        ({ technique_id: techniqueId }) => techniqueId === MATCH_TECHNIQUE_ID
+      )
+    );
+    const matchLines = (text: string): string[] =>
+      text
+        .split('\n')
+        .filter(
+          (line) =>
+            line.startsWith(`  ${MATCH_TECHNIQUE_ID}`) ||
+            line.startsWith(`  technique: ${MATCH_TECHNIQUE_ID}`)
+        );
+
+    it.each(findingsListingTheMatch)(
+      "shows the match's rows as needing review, with no extraction confidence, on %s",
+      async (_name, data) => {
+        const lines = matchLines(await formatToText(attachmentType, formatContext, data));
+        const [behaviorLine] = lines.filter((line) => !line.startsWith('  technique:'));
+
+        expect({
+          behaviorLine,
+          extractionConfidence: lines.filter((line) =>
+            line.includes(String(MATCH_EXTRACTION_CONFIDENCE))
+          ),
+          confidenceOnBehaviorLine: behaviorLine.includes('confidence'),
+        }).toEqual({
+          behaviorLine: expect.stringContaining(
+            'needs review: executed and matched at least 100 row(s) in required indices, none tied to this report'
+          ),
+          extractionConfidence: [],
+          confidenceOnBehaviorLine: false,
+        });
+      }
+    );
+
+    it.each(findings)('never reads as cleared, on %s', async (_name, data) => {
+      const value = await formatToText(attachmentType, formatContext, data);
+
+      expect(value).not.toMatch(/benign|not a hit|no confirmed hit|\(clean\)/i);
+    });
+
+    it('heads a "Needs review" finding as one, with no extraction numbers anywhere', async () => {
+      const [{ result }] = MATCH_RUN_SHAPES;
+      const [entry] = buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
+      const value = await formatToText(attachmentType, formatContext, entry.data);
+
+      expect({
+        lines: value
+          .split('\n')
+          .filter(
+            (line) =>
+              line.startsWith('Finding:') ||
+              line.startsWith('Severity:') ||
+              line.startsWith('Hunt result:') ||
+              line.startsWith('Confirmed by:')
+          ),
+        extraction: /0\.93|critical|risk_score/.test(value),
+      }).toEqual({
+        lines: [
+          'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.',
+          'Severity: low (confidence 0.3)',
+          'Hunt result: needs review (2026-07-30T13:00:00.000Z to 2026-07-30T15:00:00.000Z)',
+          'Confirmed by: nothing yet (needs review)',
+        ],
+        extraction: false,
+      });
+    });
+
+    it("says IOC Hunt's figures are the whole report's and none is tied to the match", async () => {
+      const { result } =
+        MATCH_RUN_SHAPES.find(({ name }) => name.startsWith('a confirmed IOC Hunt hit')) ??
+        MATCH_RUN_SHAPES[0];
+      const [entry] = buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
+      const value = await formatToText(attachmentType, formatContext, entry.data);
+
+      expect(value.split('\n').filter((line) => line.startsWith('IOC Hunt'))).toEqual([
+        'IOC Hunt, for the whole report: environment_hits_found, 3 total hits (1 returned), 1 affected hosts, 0 affected users. None of them is tied to this match.',
+      ]);
     });
   });
 
