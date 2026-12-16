@@ -652,4 +652,9 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+
+  [
+    '.qualys',
+    lazy(() => import(/* webpackChunkName: "connectorIconqualys" */ './specs/qualys/icon')),
+  ],
 ]);
