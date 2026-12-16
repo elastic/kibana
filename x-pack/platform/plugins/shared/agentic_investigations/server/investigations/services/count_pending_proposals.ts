@@ -45,3 +45,47 @@ export const countPendingProposals = async ({
     return undefined;
   }
 };
+
+/**
+ * Pending proposals per conversation and category, in one aggregation. Same availability rules as
+ * {@link countPendingProposals}: undefined when proposals are absent, unreadable or the read fails.
+ */
+export const countPendingProposalsByCategory = async ({
+  proposals,
+  request,
+  conversationIds,
+  categories,
+  size,
+  spaceId,
+  logger,
+}: {
+  proposals: ProposalsPluginStart | undefined;
+  request: KibanaRequest;
+  /** Narrows the count to these conversations. Absent: every conversation in the space. */
+  conversationIds?: string[];
+  categories?: string[];
+  size: number;
+  spaceId: string;
+  logger: Logger;
+}): Promise<Map<string, Record<string, number>> | undefined> => {
+  if (!proposals) {
+    return undefined;
+  }
+  try {
+    await proposals.getProposalPrivileges().assertCanRead(request);
+  } catch {
+    return undefined;
+  }
+  try {
+    return await proposals
+      .getProposalsService()
+      .countPendingByConversationAndCategory({ conversationIds, categories, size }, spaceId);
+  } catch (error) {
+    logger.debug(
+      `Could not count pending proposals by category: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return undefined;
+  }
+};

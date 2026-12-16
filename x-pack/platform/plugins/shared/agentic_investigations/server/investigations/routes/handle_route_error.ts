@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { KibanaResponseFactory, Logger } from '@kbn/core/server';
 import { isAgentBuilderError } from '@kbn/agent-builder-common';
 import { WrongTemplateError } from '../../assignments/assignments_service';
@@ -19,6 +20,13 @@ export const handleInvestigationRouteError = (
   response: KibanaResponseFactory,
   logger: Logger
 ) => {
+  if (Boom.isBoom(error) && error.output.statusCode < 500) {
+    return response.customError({
+      statusCode: error.output.statusCode,
+      body: { message: error.message },
+    });
+  }
+
   if (error instanceof WrongTemplateError) {
     return response.notFound({ body: { message: error.message } });
   }

@@ -47,6 +47,7 @@ import { registerEscalationConversationEvents } from './escalations/conversation
 import { registerInvestigationConversationEvents } from './investigations/conversation_events';
 import { registerEscalationRoutes } from './escalations/routes/register_routes';
 import { AssignmentsService } from './assignments/assignments_service';
+import { InvestigationRetryService } from './investigations/services/investigation_retry_service';
 import { InvestigationStatusService } from './investigations/services/investigation_status_service';
 import { registerInvestigationRoutes } from './investigations/routes/register_routes';
 import { createInvestigationsPrivilegesReader } from './investigations/services/check_investigations_privileges';
@@ -54,6 +55,11 @@ import { deleteInvestigationDataAcrossSpaces } from './investigations/services/d
 import { countPendingProposals } from './investigations/services/count_pending_proposals';
 import { InProgressResolver } from './investigations/services/in_progress';
 import { InvestigationsQueryService } from './investigations/services/investigations_query_service';
+import {
+  INVESTIGATION_QUEUE_VIEW_SAVED_OBJECT_TYPE,
+  investigationQueueViewSavedObjectType,
+} from './investigations/views/saved_object';
+import { InvestigationViewsService } from './investigations/views/views_service';
 import { createInvestigationsClient } from './investigations/services/investigations_client';
 import { createConversationReadCheck } from './investigation_attachments';
 import { createUserResolver } from './services/resolve_user';
@@ -80,7 +86,9 @@ export class AgenticInvestigationsPlugin implements Plugin<
   private escalationsService?: EscalationsService;
   private assignmentsService?: AssignmentsService;
   private investigationStatusService?: InvestigationStatusService;
+  private investigationRetryService?: InvestigationRetryService;
   private investigationsQueryService?: InvestigationsQueryService;
+  private investigationViewsService?: InvestigationViewsService;
   private spaces?: AgenticInvestigationsStartDependencies['spaces'];
   private resolveUser?: ResolveUser;
   private agentBuilder?: AgenticInvestigationsStartDependencies['agentBuilder'];
@@ -102,6 +110,7 @@ export class AgenticInvestigationsPlugin implements Plugin<
   ): AgenticInvestigationsPluginSetup {
     this.workflowsManagement = workflowsManagement?.management;
     registerFeatures({ features, escalationsEnabled: this.escalationsEnabled });
+    coreSetup.savedObjects.registerType(investigationQueueViewSavedObjectType);
 
     registerInvestigationConversationEvents(agentBuilder);
     if (this.escalationsEnabled) {
@@ -200,7 +209,11 @@ export class AgenticInvestigationsPlugin implements Plugin<
       logger: this.logger,
       getAssignmentsService: () => this.requireAssignmentsService(),
       getInvestigationStatusService: () => this.requireInvestigationStatusService(),
+      getInvestigationRetryService: () => this.requireInvestigationRetryService(),
       getInvestigationsQueryService: () => this.requireInvestigationsQueryService(),
+      getViewsService: () => this.requireInvestigationViewsService(),
+      getSpaceId: (request) => this.getSpaceId(request),
+      resolveUser: (request) => this.requireUserResolver()(request),
       privileges: createInvestigationsPrivilegesReader({
         getSecurity: async () => (await coreSetup.getStartServices())[1].security,
         escalationsEnabled: this.escalationsEnabled,
@@ -261,6 +274,24 @@ export class AgenticInvestigationsPlugin implements Plugin<
       logger: this.logger,
     });
 
+    this.investigationViewsService = new InvestigationViewsService({
+      repository: coreStart.savedObjects.createInternalRepository([
+        INVESTIGATION_QUEUE_VIEW_SAVED_OBJECT_TYPE,
+      ]),
+    });
+
+    const inProgress = new InProgressResolver({
+      getWorkflowsManagement: () => this.workflowsManagement,
+      getProposals: () => plugins.proposals,
+      logger: this.logger,
+    });
+    this.investigationRetryService = new InvestigationRetryService({
+      getConversationClient: (request) => this.getConversationClient(request),
+      getWorkflowsManagement: () => this.workflowsManagement,
+      getSpaceId: (request) => this.getSpaceId(request),
+      inProgress,
+    });
+
     this.investigationsQueryService = new InvestigationsQueryService({
       getConversationClient: (request) => this.getConversationClient(request),
       getSpaceId: (request) => this.getSpaceId(request),
@@ -268,11 +299,7 @@ export class AgenticInvestigationsPlugin implements Plugin<
       getSubjectsService: () => this.requireSubjectsService(),
       getHypothesesService: () => this.requireHypothesesService(),
       getProposals: () => plugins.proposals,
-      inProgress: new InProgressResolver({
-        getWorkflowsManagement: () => this.workflowsManagement,
-        getProposals: () => plugins.proposals,
-        logger: this.logger,
-      }),
+      inProgress,
       logger: this.logger,
     });
 
@@ -425,6 +452,15 @@ export class AgenticInvestigationsPlugin implements Plugin<
     return this.hypothesesService;
   }
 
+  private requireInvestigationViewsService(): InvestigationViewsService {
+    if (!this.investigationViewsService) {
+      throw new Error(
+        'Investigation views are not available until the agenticInvestigations plugin has started'
+      );
+    }
+    return this.investigationViewsService;
+  }
+
   private requireInvestigationsQueryService(): InvestigationsQueryService {
     if (!this.investigationsQueryService) {
       throw new Error(
@@ -464,6 +500,15 @@ export class AgenticInvestigationsPlugin implements Plugin<
       );
     }
     return this.investigationStatusService;
+  }
+
+  private requireInvestigationRetryService(): InvestigationRetryService {
+    if (!this.investigationRetryService) {
+      throw new Error(
+        'InvestigationRetryService is not available until the agenticInvestigations plugin has started'
+      );
+    }
+    return this.investigationRetryService;
   }
 
   private getSpaceId(request: KibanaRequest): string {

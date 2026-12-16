@@ -8,8 +8,9 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { ConversationWithoutRoundsWithPermissions } from '@kbn/agent-builder-common';
 import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
-import { isTerminalStatus } from '@kbn/workflows';
+import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
+import type { InvestigationRunStatus } from '../../../common/investigations/investigation';
 
 export type InProgressCandidate = Pick<ConversationWithoutRoundsWithPermissions, 'id' | 'metadata'>;
 
@@ -68,6 +69,53 @@ export class InProgressResolver {
     } catch (error) {
       this.deps.logger.warn(`Could not resolve investigations in progress: ${errorMessage(error)}`);
       return new Set();
+    }
+  }
+
+  /**
+   * Which of the given open investigations have a run that ended without finishing. The latest
+   * workflow execution decides: failed or timed out is `failed`, or `incomplete` when the
+   * investigation already has a summary to show. A cancelled run is a choice, not a failure. Reads
+   * that fail count as no failure.
+   */
+  async findRunStatuses(
+    request: KibanaRequest,
+    spaceId: string,
+    conversations: InProgressCandidate[]
+  ): Promise<Map<string, InvestigationRunStatus>> {
+    const workflowsManagement = this.deps.getWorkflowsManagement();
+    const candidates = conversations
+      .filter(({ metadata }) => metadata?.status !== 'closed')
+      .map(({ id, metadata }) => ({
+        id,
+        latestExecutionId: toWorkflowExecutionIds(metadata).at(-1),
+        hasResults: typeof metadata?.summary === 'string' && metadata.summary.length > 0,
+      }))
+      .filter(
+        (candidate): candidate is typeof candidate & { latestExecutionId: string } =>
+          candidate.latestExecutionId !== undefined
+      );
+    if (!workflowsManagement || candidates.length === 0) {
+      return new Map();
+    }
+    try {
+      const executions = await workflowsManagement.getWorkflowExecutionStatuses(
+        [...new Set(candidates.map(({ latestExecutionId }) => latestExecutionId))],
+        spaceId,
+        { request }
+      );
+      const statusById = new Map(executions.map(({ id, status }) => [id, status]));
+      const result = new Map<string, InvestigationRunStatus>();
+      for (const { id, latestExecutionId, hasResults } of candidates) {
+        const status = statusById.get(latestExecutionId);
+        if (status === ExecutionStatus.FAILED || status === ExecutionStatus.TIMED_OUT) {
+          result.set(id, hasResults ? 'incomplete' : 'failed');
+        }
+      }
+      return result;
+    } catch (error) {
+      this.deps.logger.debug(`Could not read workflow executions: ${errorMessage(error)}`);
+      return new Map();
     }
   }
 

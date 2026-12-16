@@ -18,16 +18,20 @@ import type {
   SubjectVia,
 } from '../subjects/subject';
 import {
+  DEFAULT_INVESTIGATIONS_HISTOGRAM_BUCKETS,
   DEFAULT_INVESTIGATIONS_PAGE_SIZE,
+  INVESTIGATION_ASSIGNEE_NONE,
   INVESTIGATION_METADATA_STATUSES,
   INVESTIGATION_SEVERITIES,
   INVESTIGATION_SEVERITY_NONE,
   INVESTIGATIONS_SORT_FIELDS,
   MAX_INVESTIGATION_CANDIDATES,
+  MAX_INVESTIGATIONS_HISTOGRAM_BUCKETS,
   MAX_INVESTIGATION_FILTER_VALUES,
   MAX_INVESTIGATION_ID_FILTER_VALUES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
 } from './constants';
+import type { INVESTIGATION_RUN_STATUSES } from './constants';
 
 const MAX_ID_LENGTH = 256;
 const MAX_FILTER_TEXT_LENGTH = 256;
@@ -37,6 +41,7 @@ export type InvestigationSeverity = (typeof INVESTIGATION_SEVERITIES)[number];
 export type InvestigationSeverityFilterValue =
   | InvestigationSeverity
   | typeof INVESTIGATION_SEVERITY_NONE;
+export type InvestigationRunStatus = (typeof INVESTIGATION_RUN_STATUSES)[number];
 export type InvestigationMetadataStatus = (typeof INVESTIGATION_METADATA_STATUSES)[number];
 export type InvestigationsSortField = (typeof INVESTIGATIONS_SORT_FIELDS)[number];
 
@@ -72,10 +77,20 @@ export const investigationFiltersSchema = lazySchema(() =>
     in_progress: z
       .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
       .optional(),
+    /** User profile uids, or `none` for investigations nobody is assigned to. */
+    assignee: multiValued(
+      z.union([z.literal(INVESTIGATION_ASSIGNEE_NONE), z.string().min(1).max(MAX_ID_LENGTH)])
+    ),
+    /** True: only investigations with a proposed action awaiting a decision. False: the rest. */
+    has_pending_proposal: z
+      .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+      .optional(),
+    /** Only investigations with a pending proposed action in one of these categories. */
+    proposal_category: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
-    /** Impacted entity id or name, matched exactly. */
-    entity: z.string().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
+    /** Impacted entity ids or names, matched exactly. An investigation about any of them matches. */
+    entity: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
     /** Case-insensitive text matched against the title, summary, and verdict. */
     query: z.string().trim().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
     created_after: isoDateTime({ offset: true }).optional(),
@@ -189,6 +204,11 @@ export interface InvestigationSummary {
    * `workflow_execution_ids` is not in a terminal status.
    */
   in_progress: boolean;
+  /**
+   * How the latest workflow run ended when it did not finish: `failed` with nothing to show for it,
+   * `incomplete` with partial results. Absent otherwise, and for a closed investigation.
+   */
+  run_status?: InvestigationRunStatus;
   subjects: InvestigationSubjectResponse[];
   impact?: InvestigationImpactResponse;
   /**
@@ -196,6 +216,8 @@ export interface InvestigationSummary {
    * the caller may not read proposals.
    */
   pending_proposal_count?: number;
+  /** Pending proposed actions per category. Absent when `pending_proposal_count` is. */
+  pending_proposals_by_category?: Record<string, number>;
 }
 
 /** One investigation, with hypotheses and proposed actions. */
@@ -212,3 +234,48 @@ export interface ListInvestigationsResponse {
 
 /** Filtered investigations per severity. Investigations without a severity are not counted. */
 export type InvestigationSeverityCounts = Record<InvestigationSeverity, number>;
+
+/**
+ * Counts of the filtered investigations per filter value. Each facet counts over the filters
+ * other than its own, so a filter's options show what selecting them would return.
+ */
+export interface InvestigationFacets {
+  total: number;
+  status: { open: number; in_progress: number; closed: number };
+  /** Investigations without a severity are counted under `none`. */
+  severity: Record<InvestigationSeverity | typeof INVESTIGATION_SEVERITY_NONE, number>;
+  /** By user profile uid. Investigations nobody is assigned to are counted under `none`. */
+  assignee: Record<string, number>;
+  /** Pending proposed actions' investigations, by category. */
+  proposal_category: Record<string, number>;
+  has_pending_proposal: { yes: number; no: number };
+  /** By impacted entity name (or id when it has none). */
+  entity: Record<string, number>;
+}
+
+export const investigationsHistogramQuerySchema = lazySchema(() =>
+  investigationFiltersSchema.extend({
+    /** Number of equal-width creation-time buckets between `created_after` and `created_before`. */
+    buckets: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_INVESTIGATIONS_HISTOGRAM_BUCKETS)
+      .default(DEFAULT_INVESTIGATIONS_HISTOGRAM_BUCKETS),
+  })
+);
+export type InvestigationsHistogramQuery = z.output<typeof investigationsHistogramQuerySchema>;
+
+/**
+ * Filtered investigations per creation-time bucket and severity. The range is `created_after` to
+ * `created_before` (default: the span of the matching investigations, ending now). Investigations
+ * without a severity are not counted.
+ */
+export interface InvestigationsHistogram {
+  /** ISO start of the first bucket and end of the last. */
+  from: string;
+  to: string;
+  buckets: Array<{ from: string; to: string; counts: InvestigationSeverityCounts }>;
+  /** Highest single count in any bucket and severity, so a chart can share one scale. */
+  max: number;
+}

@@ -1645,6 +1645,60 @@ export class ProposalsService {
   }
 
   /**
+   * Pending proposals (not superseded, deadline not passed) per conversation and category, in one
+   * aggregation. A proposal without a category is counted under `uncategorized`. Conversations
+   * without any are absent from the map. `categories` and `conversationIds` narrow the proposals
+   * counted; `size` bounds the conversations returned.
+   */
+  async countPendingByConversationAndCategory(
+    {
+      categories,
+      conversationIds,
+      size,
+    }: { categories?: string[]; conversationIds?: string[]; size: number },
+    spaceId: string
+  ): Promise<Map<string, Record<string, number>>> {
+    if (conversationIds?.length === 0) {
+      return new Map();
+    }
+    const response = await this.deps.storage.search({
+      track_total_hits: false,
+      size: 0,
+      query: {
+        bool: {
+          filter: toFilterClauses(
+            {
+              status: 'pending',
+              excludeSuperseded: true,
+              excludeExpired: true,
+              ...(categories && { categories }),
+              ...(conversationIds && { conversationIds }),
+            },
+            spaceId
+          ),
+        },
+      },
+      aggs: {
+        by_conversation: {
+          terms: { field: 'conversationId', size },
+          aggs: {
+            by_category: { terms: { field: 'category', missing: 'uncategorized', size: 100 } },
+          },
+        },
+      },
+    });
+    const buckets = response.aggregations?.by_conversation.buckets ?? [];
+    return new Map(
+      buckets.map((bucket) => [
+        String(bucket.key),
+        Object.fromEntries(
+          bucket.by_category.buckets.map(({ key, doc_count: count }) => [String(key), count])
+        ),
+      ])
+    );
+  }
+
+  /**
    * Proposals matching the filters per conversation, in one aggregation. Conversations without
    * any are absent from the map.
    */

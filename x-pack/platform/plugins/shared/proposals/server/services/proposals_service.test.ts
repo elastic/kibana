@@ -2968,6 +2968,66 @@ describe('ProposalsService', () => {
     });
   });
 
+  describe('countPendingByConversationAndCategory', () => {
+    it('counts pending proposals per conversation and category, narrowed by the filters', async () => {
+      const storage = createStorage();
+      storage.search.mockResolvedValue({
+        hits: { hits: [] },
+        aggregations: {
+          by_conversation: {
+            buckets: [
+              {
+                key: 'conv-1',
+                doc_count: 3,
+                by_category: {
+                  buckets: [
+                    { key: 'respond', doc_count: 2 },
+                    { key: 'uncategorized', doc_count: 1 },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      });
+      const { service } = createService(storage);
+
+      const counts = await service.countPendingByConversationAndCategory(
+        { categories: ['respond'], conversationIds: ['conv-1'], size: 50 },
+        SPACE_ID
+      );
+
+      expect(counts).toEqual(new Map([['conv-1', { respond: 2, uncategorized: 1 }]]));
+      const [searchRequest] = storage.search.mock.calls[0];
+      expect(searchRequest.aggs.by_conversation.terms).toEqual({
+        field: 'conversationId',
+        size: 50,
+      });
+      expect(searchRequest.aggs.by_conversation.aggs.by_category.terms).toMatchObject({
+        field: 'category',
+        missing: 'uncategorized',
+      });
+      expect(searchRequest.query.bool.filter).toEqual(
+        expect.arrayContaining([
+          { term: { spaceId: SPACE_ID } },
+          { term: { status: 'pending' } },
+          { terms: { category: ['respond'] } },
+          { terms: { conversationId: ['conv-1'] } },
+        ])
+      );
+    });
+
+    it('does not search for an empty conversation id list', async () => {
+      const storage = createStorage();
+      const { service } = createService(storage);
+
+      await expect(
+        service.countPendingByConversationAndCategory({ conversationIds: [], size: 10 }, SPACE_ID)
+      ).resolves.toEqual(new Map());
+      expect(storage.search).not.toHaveBeenCalled();
+    });
+  });
+
   describe('countByConversation', () => {
     it('counts the matching proposals per conversation in one aggregation', async () => {
       const storage = createStorage();

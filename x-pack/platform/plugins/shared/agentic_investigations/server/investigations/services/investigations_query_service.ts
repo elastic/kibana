@@ -22,24 +22,29 @@ import { INVESTIGATION_TEMPLATE_ID } from '../../../common/escalations/constants
 import type { InvestigationHypotheses } from '../../../common/hypotheses/hypotheses';
 import type { Impact } from '../../../common/impact/impact';
 import {
+  INVESTIGATION_ASSIGNEE_NONE,
   INVESTIGATION_SEVERITY_NONE,
   MAX_INVESTIGATION_CANDIDATES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
 } from '../../../common/investigations/constants';
 import type {
   Investigation,
+  InvestigationFacets,
+  InvestigationsHistogram,
   InvestigationFilters,
   InvestigationImpactResponse,
   InvestigationMetadata,
   InvestigationProposalSummary,
+  InvestigationRunStatus,
   InvestigationSeverity,
   InvestigationSeverityCounts,
+  InvestigationsHistogramQuery,
   InvestigationSubjectResponse,
   InvestigationSummary,
   ListInvestigationsQuery,
   ListInvestigationsResponse,
 } from '../../../common/investigations/investigation';
-import { countPendingProposals } from './count_pending_proposals';
+import { countPendingProposals, countPendingProposalsByCategory } from './count_pending_proposals';
 import { isInvestigationSeverity } from '../../../common/investigations/severity';
 import { isInvestigationTitlePending } from '../../../common/investigations/title';
 import type {
@@ -113,11 +118,12 @@ export class InvestigationsQueryService {
     }
 
     const spaceId = this.deps.getSpaceId(request);
-    const [subjects, impact, hypotheses, inProgress, proposals] = await Promise.all([
+    const [subjects, impact, hypotheses, inProgress, runStatuses, proposals] = await Promise.all([
       this.deps.getSubjectsService().listByConversationIds([id], spaceId),
       this.deps.getImpactService().findByConversationId(id, spaceId),
       this.deps.getHypothesesService().findByConversationId(id, spaceId),
       this.deps.inProgress.isInProgress(request, spaceId, conversation),
+      this.deps.inProgress.findRunStatuses(request, spaceId, [conversation]),
       this.listProposals(request, id, spaceId),
     ]);
 
@@ -127,6 +133,7 @@ export class InvestigationsQueryService {
       ...toSummary({
         conversation,
         inProgress,
+        runStatus: inProgress ? undefined : runStatuses.get(id),
         subjects: subjects.filter(({ id: docId }) => !removed.has(docId)),
         impact: impact && !removed.has(impact.id) ? impact : undefined,
       }),
@@ -151,7 +158,7 @@ export class InvestigationsQueryService {
       // Recording a worker's execution id updates the investigation, so the ones in progress are
       // among the most recently updated.
       searchSort:
-        sortField === 'severity' || query.in_progress === true
+        sortField === 'severity' || sortField === 'status' || query.in_progress === true
           ? { field: 'updated_at', order: 'desc' }
           : { field: sortField, order: sortOrder },
       compare: compareConversations(sortField, sortOrder),
@@ -193,6 +200,177 @@ export class InvestigationsQueryService {
       }
     }
     return counts;
+  }
+
+  /**
+   * Counts of the filtered investigations per status, severity, assignee and pending proposal
+   * category. Each facet ignores its own filter, so an option shows what selecting it would
+   * return. A facet whose filter is not set shares the base read.
+   */
+  async facets(
+    request: KibanaRequest,
+    filters: InvestigationFilters
+  ): Promise<InvestigationFacets> {
+    const spaceId = this.deps.getSpaceId(request);
+    const client = await this.deps.getConversationClient(request);
+    const read = async (
+      narrowed: InvestigationFilters
+    ): Promise<{ candidates: ConversationSummary[]; inProgressIds?: Set<string> }> =>
+      this.findCandidates({
+        request,
+        client,
+        spaceId,
+        filters: narrowed,
+        searchSort: { field: 'updated_at', order: 'desc' },
+        compare: compareConversations('updated_at', 'desc'),
+      });
+
+    const { status, in_progress: inProgress, severity, assignee } = filters;
+    const {
+      has_pending_proposal: hasPendingProposal,
+      proposal_category: proposalCategory,
+      ...withoutPending
+    } = filters;
+    const without = (keys: Array<keyof InvestigationFilters>): InvestigationFilters => {
+      const copy = { ...filters };
+      for (const key of keys) {
+        delete copy[key];
+      }
+      return copy;
+    };
+
+    const base = await read(filters);
+    const [statusRead, severityRead, assigneeRead, pendingRead, entityRead] = await Promise.all([
+      status !== undefined || inProgress !== undefined
+        ? read(without(['status', 'in_progress']))
+        : base,
+      severity !== undefined ? read(without(['severity'])) : base,
+      assignee !== undefined ? read(without(['assignee'])) : base,
+      hasPendingProposal !== undefined || proposalCategory !== undefined
+        ? read(withoutPending)
+        : base,
+      filters.entity !== undefined ? read(without(['entity'])) : base,
+    ]);
+
+    const statusCounts = { open: 0, in_progress: 0, closed: 0 };
+    const openCandidates = statusRead.candidates.filter(
+      (conversation) => toMetadata(conversation.metadata).status === 'open'
+    );
+    statusCounts.closed = statusRead.candidates.length - openCandidates.length;
+    const inProgressIds =
+      openCandidates.length > 0
+        ? await this.deps.inProgress.findInProgressIds(request, spaceId, openCandidates)
+        : new Set<string>();
+    for (const { id } of openCandidates) {
+      statusCounts[inProgressIds.has(id) ? 'in_progress' : 'open'] += 1;
+    }
+
+    const severityCounts: InvestigationFacets['severity'] = {
+      low: 0,
+      medium: 0,
+      high: 0,
+      critical: 0,
+      [INVESTIGATION_SEVERITY_NONE]: 0,
+    };
+    for (const conversation of severityRead.candidates) {
+      severityCounts[toMetadata(conversation.metadata).severity ?? INVESTIGATION_SEVERITY_NONE] +=
+        1;
+    }
+
+    const assigneeCounts: Record<string, number> = {};
+    for (const conversation of assigneeRead.candidates) {
+      const { assignees } = toMetadata(conversation.metadata);
+      for (const uid of assignees?.length ? assignees : [INVESTIGATION_ASSIGNEE_NONE]) {
+        assigneeCounts[uid] = (assigneeCounts[uid] ?? 0) + 1;
+      }
+    }
+
+    const pendingByCategory = await countPendingProposalsByCategory({
+      proposals: this.deps.getProposals(),
+      request,
+      conversationIds: pendingRead.candidates.map(({ id }) => id),
+      size: MAX_INVESTIGATION_CANDIDATES,
+      spaceId,
+      logger: this.deps.logger,
+    });
+    const categoryCounts: Record<string, number> = {};
+    for (const categories of pendingByCategory?.values() ?? []) {
+      for (const category of Object.keys(categories)) {
+        categoryCounts[category] = (categoryCounts[category] ?? 0) + 1;
+      }
+    }
+    const withPending = pendingByCategory?.size ?? 0;
+
+    const entityCounts: Record<string, number> = {};
+    const impacts = await this.deps.getImpactService().listByConversationIds(
+      entityRead.candidates.map(({ id }) => id),
+      spaceId
+    );
+    for (const { entities } of impacts) {
+      for (const name of new Set((entities ?? []).map((entity) => entity.name ?? entity.id))) {
+        entityCounts[name] = (entityCounts[name] ?? 0) + 1;
+      }
+    }
+
+    return {
+      total: base.candidates.length,
+      status: statusCounts,
+      severity: severityCounts,
+      assignee: assigneeCounts,
+      proposal_category: categoryCounts,
+      has_pending_proposal: {
+        yes: withPending,
+        no: pendingRead.candidates.length - withPending,
+      },
+      entity: entityCounts,
+    };
+  }
+
+  /**
+   * Counts of the filtered investigations per creation-time bucket and severity. The range is
+   * `created_after` to `created_before`; without them it spans the oldest matching investigation
+   * to now. Investigations without a severity are not counted.
+   */
+  async histogram(
+    request: KibanaRequest,
+    { buckets: bucketCount, ...filters }: InvestigationsHistogramQuery
+  ): Promise<InvestigationsHistogram> {
+    const spaceId = this.deps.getSpaceId(request);
+    const client = await this.deps.getConversationClient(request);
+    const { candidates } = await this.findCandidates({
+      request,
+      client,
+      spaceId,
+      filters,
+      searchSort: { field: 'updated_at', order: 'desc' },
+      compare: compareConversations('updated_at', 'desc'),
+    });
+
+    const createdAt = candidates.map(({ created_at: created }) => Date.parse(created));
+    const to = filters.created_before ? Date.parse(filters.created_before) : Date.now();
+    const from = filters.created_after
+      ? Date.parse(filters.created_after)
+      : Math.min(to - 1, ...createdAt);
+    const width = Math.max(1, (to - from) / bucketCount);
+
+    const buckets = Array.from({ length: bucketCount }, (_, index) => ({
+      from: new Date(from + index * width).toISOString(),
+      to: new Date(index === bucketCount - 1 ? to : from + (index + 1) * width).toISOString(),
+      counts: { low: 0, medium: 0, high: 0, critical: 0 } as InvestigationSeverityCounts,
+    }));
+    let max = 0;
+    for (const conversation of candidates) {
+      const { severity } = toMetadata(conversation.metadata);
+      const time = Date.parse(conversation.created_at);
+      if (!severity || time < from || time > to) {
+        continue;
+      }
+      const index = Math.min(bucketCount - 1, Math.floor((time - from) / width));
+      const counts = buckets[index].counts;
+      counts[severity] += 1;
+      max = Math.max(max, counts[severity]);
+    }
+    return { from: new Date(from).toISOString(), to: new Date(to).toISOString(), buckets, max };
   }
 
   /**
@@ -259,7 +437,19 @@ export class InvestigationsQueryService {
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
   }): Promise<{ candidates: ConversationSummary[]; inProgressIds?: Set<string> }> {
-    const candidates = await this.readCandidates({ spaceId, filters, ...rest });
+    const pending = await this.resolvePendingFilter(request, spaceId, filters);
+    if (pending.matchesNothing) {
+      return { candidates: [] };
+    }
+    const found = await this.readCandidates({
+      spaceId,
+      filters,
+      restrictIds: pending.restrictIds,
+      ...rest,
+    });
+    const candidates = pending.excludeIds
+      ? found.filter(({ id }) => !pending.excludeIds!.has(id))
+      : found;
     if (filters.in_progress === undefined) {
       return { candidates };
     }
@@ -275,6 +465,38 @@ export class InvestigationsQueryService {
   }
 
   /**
+   * Turns `has_pending_proposal` and `proposal_category` into a candidate restriction (investigations
+   * that must be among the candidates) or an exclusion (investigations that must not be). When
+   * proposals cannot be read, a filter that needs them matches nothing, and the "none pending"
+   * filter matches everything.
+   */
+  private async resolvePendingFilter(
+    request: KibanaRequest,
+    spaceId: string,
+    filters: InvestigationFilters
+  ): Promise<{ restrictIds?: string[]; excludeIds?: Set<string>; matchesNothing?: boolean }> {
+    const wantsPending = filters.has_pending_proposal === true || filters.proposal_category;
+    const wantsNone = filters.has_pending_proposal === false && !filters.proposal_category;
+    if (!wantsPending && !wantsNone) {
+      return {};
+    }
+    const pending = await countPendingProposalsByCategory({
+      proposals: this.deps.getProposals(),
+      request,
+      categories: filters.proposal_category,
+      size: MAX_INVESTIGATION_CANDIDATE_CONVERSATION_IDS,
+      spaceId,
+      logger: this.deps.logger,
+    });
+    if (!pending) {
+      return wantsPending ? { matchesNothing: true } : {};
+    }
+    return wantsPending
+      ? { restrictIds: [...pending.keys()], matchesNothing: pending.size === 0 }
+      : { excludeIds: new Set(pending.keys()) };
+  }
+
+  /**
    * Every investigation the caller can read that matches the filters other than `in_progress`,
    * capped at {@link MAX_INVESTIGATION_CANDIDATES}, the first ones in `compare` order. The cap
    * applies only after the access check and those filters, so investigations the caller cannot
@@ -284,18 +506,23 @@ export class InvestigationsQueryService {
     client,
     spaceId,
     filters,
+    restrictIds,
     searchSort,
     compare,
   }: {
     client: ConversationPublicClient;
     spaceId: string;
     filters: InvestigationFilters;
+    /** Only these conversations may be candidates. */
+    restrictIds?: string[];
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
   }): Promise<ConversationSummary[]> {
-    const matches = (conversation: ConversationSummary) => matchesFilters(conversation, filters);
+    const entityMatches = await this.findEntityNameMatches(spaceId, filters.query);
+    const matches = (conversation: ConversationSummary) =>
+      matchesFilters(conversation, filters, entityMatches);
 
-    const ids = await this.findCandidateIds(spaceId, filters);
+    const ids = await this.findCandidateIds(spaceId, filters, restrictIds);
     if (ids === undefined) {
       return this.searchCandidates({ client, filters, searchSort, matches });
     }
@@ -345,14 +572,58 @@ export class InvestigationsQueryService {
   }
 
   /**
+   * For each term of the free-text query, the investigations that have an impacted entity whose
+   * name contains it, so a search by entity name finds them. A term the text of an investigation
+   * already matches needs no entry; the text and entity matches are OR-ed per term.
+   */
+  private async findEntityNameMatches(
+    spaceId: string,
+    query: string | undefined
+  ): Promise<Map<string, Set<string>> | undefined> {
+    const terms = query?.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms || terms.length === 0) {
+      return undefined;
+    }
+    const impactDocs = this.deps.getImpactService().getDocumentService();
+    const matches = new Map<string, Set<string>>();
+    await Promise.all(
+      [...new Set(terms)].map(async (term) => {
+        const ids = await impactDocs.searchConversationIds({
+          spaceId,
+          size: MAX_INVESTIGATION_CANDIDATE_CONVERSATION_IDS,
+          filter: [
+            {
+              nested: {
+                path: 'entities',
+                query: {
+                  wildcard: {
+                    'entities.name': { value: `*${escapeWildcard(term)}*`, case_insensitive: true },
+                  },
+                },
+              },
+            },
+          ],
+        });
+        matches.set(term, new Set(ids));
+      })
+    );
+    return matches;
+  }
+
+  /**
    * Candidate ids from the side indexes, intersected. Undefined when no such filter is set, so
    * candidates come from a conversation search instead.
    */
   private async findCandidateIds(
     spaceId: string,
-    filters: InvestigationFilters
+    filters: InvestigationFilters,
+    restrictIds?: string[]
   ): Promise<string[] | undefined> {
     const sets: string[][] = [];
+
+    if (restrictIds) {
+      sets.push(restrictIds);
+    }
 
     if (filters.id) {
       sets.push(filters.id);
@@ -387,8 +658,8 @@ export class InvestigationsQueryService {
                   query: {
                     bool: {
                       should: [
-                        { term: { 'entities.id': filters.entity } },
-                        { term: { 'entities.name': filters.entity } },
+                        { terms: { 'entities.id': filters.entity } },
+                        { terms: { 'entities.name': filters.entity } },
                       ],
                       minimum_should_match: 1,
                     },
@@ -431,7 +702,14 @@ export class InvestigationsQueryService {
       return [];
     }
     const ids = conversations.map(({ id }) => id);
-    const [subjects, impacts, pendingProposalCounts, inProgressIds] = await Promise.all([
+    const [
+      subjects,
+      impacts,
+      pendingProposalCounts,
+      pendingByCategory,
+      inProgressIds,
+      runStatuses,
+    ] = await Promise.all([
       this.deps.getSubjectsService().listByConversationIds(ids, spaceId),
       this.deps.getImpactService().listByConversationIds(ids, spaceId),
       countPendingProposals({
@@ -441,8 +719,17 @@ export class InvestigationsQueryService {
         spaceId,
         logger: this.deps.logger,
       }),
+      countPendingProposalsByCategory({
+        proposals: this.deps.getProposals(),
+        request,
+        conversationIds: ids,
+        size: ids.length,
+        spaceId,
+        logger: this.deps.logger,
+      }),
       resolvedInProgressIds ??
         this.deps.inProgress.findInProgressIds(request, spaceId, conversations),
+      this.deps.inProgress.findRunStatuses(request, spaceId, conversations),
     ]);
     const subjectsByConversation = groupBy(subjects, ({ conversationId }) => conversationId);
     const impactByConversation = new Map(impacts.map((impact) => [impact.conversationId, impact]));
@@ -466,13 +753,20 @@ export class InvestigationsQueryService {
       const summary = toSummary({
         conversation,
         inProgress: inProgressIds.has(conversation.id),
+        runStatus: inProgressIds.has(conversation.id)
+          ? undefined
+          : runStatuses.get(conversation.id),
         subjects: (subjectsByConversation.get(conversation.id) ?? []).filter(
           ({ id }) => !removed.has(id)
         ),
         impact: impact && !removed.has(impact.id) ? impact : undefined,
       });
       return pendingProposalCounts
-        ? { ...summary, pending_proposal_count: pendingProposalCounts.get(conversation.id) ?? 0 }
+        ? {
+            ...summary,
+            pending_proposal_count: pendingProposalCounts.get(conversation.id) ?? 0,
+            pending_proposals_by_category: pendingByCategory?.get(conversation.id) ?? {},
+          }
         : summary;
     });
   }
@@ -626,7 +920,8 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
 
 const matchesFilters = (
   conversation: ConversationSummary,
-  filters: InvestigationFilters
+  filters: InvestigationFilters,
+  entityMatches?: Map<string, Set<string>>
 ): boolean => {
   if (conversation.template_id !== INVESTIGATION_TEMPLATE_ID) {
     return false;
@@ -640,6 +935,15 @@ const matchesFilters = (
     !filters.severity.includes(metadata.severity ?? INVESTIGATION_SEVERITY_NONE)
   ) {
     return false;
+  }
+  if (filters.assignee) {
+    const assignees = metadata.assignees ?? [];
+    const matchesAssignee = filters.assignee.some((wanted) =>
+      wanted === INVESTIGATION_ASSIGNEE_NONE ? assignees.length === 0 : assignees.includes(wanted)
+    );
+    if (!matchesAssignee) {
+      return false;
+    }
   }
   const createdAt = Date.parse(conversation.created_at);
   if (filters.created_after && !(createdAt >= Date.parse(filters.created_after))) {
@@ -664,12 +968,19 @@ const matchesFilters = (
       .join('\n')
       .toLowerCase();
     const terms = filters.query.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!terms.every((term) => text.includes(term))) {
+    // A term matches the text, or the name of an entity the investigation is about.
+    if (
+      !terms.every(
+        (term) => text.includes(term) || entityMatches?.get(term)?.has(conversation.id) === true
+      )
+    ) {
       return false;
     }
   }
   return true;
 };
+
+const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
 
 const compareConversations =
   (field: ListInvestigationsQuery['sort_field'], order: ListInvestigationsQuery['sort_order']) =>
@@ -677,14 +988,28 @@ const compareConversations =
     const primary =
       field === 'severity'
         ? severityRank(a) - severityRank(b)
-        : Date.parse(a[field]) - Date.parse(b[field]);
+        : field === 'status'
+          ? statusRank(a) - statusRank(b)
+          : Date.parse(a[field]) - Date.parse(b[field]);
     const ordered = order === 'asc' ? primary : -primary;
     if (ordered !== 0) {
       return ordered;
     }
+    // Among equal severity or status, the longest-waiting investigation comes first, so the
+    // default severity sort puts the highest-severity, oldest work on top.
+    if (field === 'severity' || field === 'status') {
+      const byAge = Date.parse(a.created_at) - Date.parse(b.created_at);
+      if (byAge !== 0) {
+        return byAge;
+      }
+    }
     // Stable across pages: most recently updated first, then by id.
     return Date.parse(b.updated_at) - Date.parse(a.updated_at) || a.id.localeCompare(b.id);
   };
+
+/** Workflow order: open before closed. "In progress" is derived and not part of the sort. */
+const statusRank = (conversation: ConversationSummary): number =>
+  toMetadata(conversation.metadata).status === 'closed' ? 1 : 0;
 
 const severityRank = (conversation: ConversationSummary): number => {
   const { severity } = toMetadata(conversation.metadata);
@@ -720,6 +1045,7 @@ export const toMetadata = (
 const toSummary = ({
   conversation,
   inProgress,
+  runStatus,
   subjects,
   impact,
 }: {
@@ -728,6 +1054,7 @@ const toSummary = ({
     'id' | 'title' | 'created_at' | 'updated_at' | 'agent_id' | 'metadata'
   >;
   inProgress: boolean;
+  runStatus?: InvestigationRunStatus;
   subjects: InvestigationSubject[];
   impact: Impact | undefined;
 }): InvestigationSummary => ({
@@ -739,6 +1066,7 @@ const toSummary = ({
   agent_id: conversation.agent_id,
   metadata: toMetadata(conversation.metadata),
   in_progress: inProgress,
+  ...(runStatus !== undefined && { run_status: runStatus }),
   subjects: [...subjects]
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map(toSubjectResponse),

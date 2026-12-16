@@ -208,4 +208,44 @@ describe('InProgressResolver', () => {
       )
     ).resolves.toBe(false);
   });
+  describe('findRunStatuses', () => {
+    it('reads the latest run: failed without results, incomplete with a summary', async () => {
+      const { resolver } = setup({
+        statuses: {
+          'exec-old-failed': ExecutionStatus.FAILED,
+          'exec-ok': ExecutionStatus.COMPLETED,
+          'exec-failed': ExecutionStatus.FAILED,
+          'exec-timeout': ExecutionStatus.TIMED_OUT,
+          'exec-cancelled': ExecutionStatus.CANCELLED,
+        },
+      });
+
+      const statuses = await resolver.findRunStatuses(request, SPACE_ID, [
+        investigation('retried-ok', { workflow_execution_ids: ['exec-old-failed', 'exec-ok'] }),
+        investigation('failed', { workflow_execution_ids: ['exec-failed'] }),
+        investigation('partial', { workflow_execution_ids: ['exec-timeout'], summary: 'Found it' }),
+        investigation('cancelled', { workflow_execution_ids: ['exec-cancelled'] }),
+        investigation('closed', { status: 'closed', workflow_execution_ids: ['exec-failed'] }),
+        investigation('no-runs'),
+      ]);
+
+      expect(statuses).toEqual(
+        new Map([
+          ['failed', 'failed'],
+          ['partial', 'incomplete'],
+        ])
+      );
+    });
+
+    it('reports no failures when the executions cannot be read', async () => {
+      const { resolver, getWorkflowExecutionStatuses } = setup();
+      getWorkflowExecutionStatuses.mockRejectedValue(new Error('boom'));
+
+      const statuses = await resolver.findRunStatuses(request, SPACE_ID, [
+        investigation('a', { workflow_execution_ids: ['exec-1'] }),
+      ]);
+
+      expect(statuses.size).toBe(0);
+    });
+  });
 });

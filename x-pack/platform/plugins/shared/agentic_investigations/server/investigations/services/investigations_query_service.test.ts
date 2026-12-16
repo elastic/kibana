@@ -87,6 +87,7 @@ const setup = ({
   impacts = [],
   hypotheses,
   inProgressIds = [],
+  runStatuses = {},
   proposals,
   attachmentHolders = [],
 }: {
@@ -96,6 +97,8 @@ const setup = ({
   impacts?: Impact[];
   hypotheses?: InvestigationHypotheses;
   inProgressIds?: string[];
+  /** Investigation id to the run status the resolver reports for it. */
+  runStatuses?: Record<string, 'failed' | 'incomplete'>;
   proposals?: ProposalsPluginStart;
   /** What a search by attachment id returns: conversations that hold such an attachment. */
   attachmentHolders?: ConversationWithoutRoundsWithPermissions[];
@@ -141,6 +144,14 @@ const setup = ({
     ),
     isInProgress: jest.fn(async (_r: unknown, _s: string, { id }: { id: string }) =>
       inProgressIds.includes(id)
+    ),
+    findRunStatuses: jest.fn(
+      async (_r: unknown, _s: string, conversations: Array<{ id: string }>) =>
+        new Map(
+          conversations
+            .filter(({ id }) => runStatuses[id] !== undefined)
+            .map(({ id }) => [id, runStatuses[id]])
+        )
     ),
   };
   const service = new InvestigationsQueryService({
@@ -502,8 +513,8 @@ describe('InvestigationsQueryService', () => {
               query: {
                 bool: {
                   should: [
-                    { term: { 'entities.id': 'checkout' } },
-                    { term: { 'entities.name': 'checkout' } },
+                    { terms: { 'entities.id': ['checkout'] } },
+                    { terms: { 'entities.name': ['checkout'] } },
                   ],
                   minimum_should_match: 1,
                 },
@@ -513,6 +524,60 @@ describe('InvestigationsQueryService', () => {
         ],
       });
       expect(client.bulkGet).toHaveBeenCalledWith(['conv-2']);
+    });
+
+    it('matches any of several entities', async () => {
+      const { service, impactSearch } = setup({ bulkGetResults: [conversation('conv-1')] });
+      impactSearch.mockResolvedValue(['conv-1']);
+
+      await service.list(request, parseQuery({ entity: ['checkout', 'cart'] }));
+
+      expect(impactSearch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          filter: [
+            {
+              nested: {
+                path: 'entities',
+                query: {
+                  bool: {
+                    should: [
+                      { terms: { 'entities.id': ['checkout', 'cart'] } },
+                      { terms: { 'entities.name': ['checkout', 'cart'] } },
+                    ],
+                    minimum_should_match: 1,
+                  },
+                },
+              },
+            },
+          ],
+        })
+      );
+    });
+
+    it('reports the run status of investigations that are not in progress', async () => {
+      const { service } = setup({
+        searchResults: [conversation('broke'), conversation('partial'), conversation('fine')],
+        runStatuses: { broke: 'failed', partial: 'incomplete' },
+      });
+
+      const response = await service.list(request, parseQuery({}));
+
+      const byId = new Map(response.results.map((result) => [result.id, result.run_status]));
+      expect(byId.get('broke')).toBe('failed');
+      expect(byId.get('partial')).toBe('incomplete');
+      expect(byId.get('fine')).toBeUndefined();
+    });
+
+    it('leaves the run status out while a worker is running again', async () => {
+      const { service } = setup({
+        searchResults: [conversation('retrying')],
+        inProgressIds: ['retrying'],
+        runStatuses: { retrying: 'failed' },
+      });
+
+      const response = await service.list(request, parseQuery({}));
+
+      expect(response.results[0].run_status).toBeUndefined();
     });
 
     it('does not let candidates the caller cannot read take the slots of their own matches', async () => {
@@ -707,6 +772,234 @@ describe('InvestigationsQueryService', () => {
 
       expect(countPendingByConversationIds).not.toHaveBeenCalled();
       expect(results[0]).not.toHaveProperty('pending_proposal_count');
+    });
+
+    describe('assignee, pending proposal and status filters', () => {
+      const withPending = (pending: Record<string, Record<string, number>>) => {
+        const countPendingByConversationAndCategory = jest
+          .fn()
+          .mockResolvedValue(new Map(Object.entries(pending)));
+        const proposals = {
+          getProposalsService: () => ({
+            countPendingByConversationAndCategory,
+            countPendingByConversationIds: jest.fn().mockResolvedValue(new Map()),
+          }),
+          getProposalPrivileges: () => ({ assertCanRead: jest.fn().mockResolvedValue(undefined) }),
+        } as unknown as ProposalsPluginStart;
+        return { proposals, countPendingByConversationAndCategory };
+      };
+
+      it('filters by assignee uid and by none, in memory', async () => {
+        const { service } = setup({
+          searchResults: [
+            conversation('mine', { metadata: { status: 'open', assignees: ['u-1', 'u-2'] } }),
+            conversation('theirs', { metadata: { status: 'open', assignees: ['u-3'] } }),
+            conversation('nobody'),
+          ],
+        });
+
+        const assigned = await service.list(request, parseQuery({ assignee: 'u-2' }));
+        const unassigned = await service.list(request, parseQuery({ assignee: 'none' }));
+        const either = await service.list(request, parseQuery({ assignee: ['u-3', 'none'] }));
+
+        expect(assigned.results.map(({ id }) => id)).toEqual(['mine']);
+        expect(unassigned.results.map(({ id }) => id)).toEqual(['nobody']);
+        expect(either.results.map(({ id }) => id).sort()).toEqual(['nobody', 'theirs']);
+      });
+
+      it('restricts to investigations with a pending proposal in the category', async () => {
+        const { proposals, countPendingByConversationAndCategory } = withPending({
+          'conv-2': { respond: 1 },
+        });
+        const { service, client } = setup({
+          bulkGetResults: [conversation('conv-1'), conversation('conv-2')],
+          proposals,
+        });
+
+        const { results } = await service.list(
+          request,
+          parseQuery({ proposal_category: 'respond' })
+        );
+
+        expect(countPendingByConversationAndCategory).toHaveBeenCalledWith(
+          expect.objectContaining({ categories: ['respond'] }),
+          SPACE_ID
+        );
+        expect(client.bulkGet).toHaveBeenCalledWith(['conv-2']);
+        expect(results.map(({ id }) => id)).toEqual(['conv-2']);
+        expect(results[0].pending_proposals_by_category).toEqual({ respond: 1 });
+      });
+
+      it('excludes investigations with a pending proposal for has_pending_proposal=false', async () => {
+        const { proposals } = withPending({ 'conv-1': { configure: 2 } });
+        const { service } = setup({
+          searchResults: [conversation('conv-1'), conversation('conv-2')],
+          proposals,
+        });
+
+        const none = await service.list(request, parseQuery({ has_pending_proposal: 'false' }));
+
+        expect(none.results.map(({ id }) => id)).toEqual(['conv-2']);
+      });
+
+      it('matches nothing for a pending proposal filter when proposals cannot be read', async () => {
+        const { service } = setup({ searchResults: [conversation('conv-1')] });
+
+        const { results, pagination } = await service.list(
+          request,
+          parseQuery({ has_pending_proposal: 'true' })
+        );
+
+        expect(results).toEqual([]);
+        expect(pagination.total).toBe(0);
+      });
+
+      it('sorts by status, open before closed, and reverses', async () => {
+        const searchResults = [
+          conversation('closed', { metadata: { status: 'closed' } }),
+          conversation('open'),
+        ];
+        const { service } = setup({ searchResults });
+
+        const asc = await service.list(
+          request,
+          parseQuery({ sort_field: 'status', sort_order: 'asc' })
+        );
+        const desc = await service.list(
+          request,
+          parseQuery({ sort_field: 'status', sort_order: 'desc' })
+        );
+
+        expect(asc.results.map(({ id }) => id)).toEqual(['open', 'closed']);
+        expect(desc.results.map(({ id }) => id)).toEqual(['closed', 'open']);
+      });
+    });
+
+    describe('entity name search and histogram', () => {
+      it('matches a term against impacted entity names as well as the text', async () => {
+        const { service, impactSearch } = setup({
+          searchResults: [conversation('conv-1'), conversation('conv-2')],
+        });
+        impactSearch.mockResolvedValue(['conv-2']);
+
+        const { results } = await service.list(request, parseQuery({ query: 'Payment-GW' }));
+
+        expect(results.map(({ id }) => id)).toEqual(['conv-2']);
+        expect(impactSearch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            filter: [
+              {
+                nested: {
+                  path: 'entities',
+                  query: {
+                    wildcard: {
+                      'entities.name': { value: '*payment-gw*', case_insensitive: true },
+                    },
+                  },
+                },
+              },
+            ],
+          })
+        );
+      });
+
+      it('escapes wildcard characters typed into the search', async () => {
+        const { service, impactSearch } = setup({ searchResults: [conversation('conv-1')] });
+
+        await service.list(request, parseQuery({ query: 'a*b?' }));
+
+        expect(
+          impactSearch.mock.calls[0][0].filter[0].nested.query.wildcard['entities.name'].value
+        ).toBe('*a\\*b\\?*');
+      });
+
+      it('counts investigations per creation-time bucket and severity', async () => {
+        const at = (iso: string, severity?: string) =>
+          conversation(`c-${iso}-${severity}`, {
+            created_at: iso,
+            metadata: { status: 'open', ...(severity && { severity }) },
+          });
+        const { service } = setup({
+          searchResults: [
+            at('2026-01-01T00:30:00.000Z', 'critical'),
+            at('2026-01-01T00:40:00.000Z', 'critical'),
+            at('2026-01-01T01:30:00.000Z', 'low'),
+            at('2026-01-01T01:45:00.000Z'),
+          ],
+        });
+
+        const histogram = await service.histogram(request, {
+          ...parseQuery({
+            created_after: '2026-01-01T00:00:00.000Z',
+            created_before: '2026-01-01T02:00:00.000Z',
+          }),
+          buckets: 2,
+        });
+
+        expect(histogram.buckets.map(({ counts }) => counts)).toEqual([
+          { low: 0, medium: 0, high: 0, critical: 2 },
+          { low: 1, medium: 0, high: 0, critical: 0 },
+        ]);
+        expect(histogram.max).toBe(2);
+        expect(histogram.buckets[0]).toMatchObject({
+          from: '2026-01-01T00:00:00.000Z',
+          to: '2026-01-01T01:00:00.000Z',
+        });
+      });
+    });
+
+    describe('facets', () => {
+      it('counts status, severity, assignee and pending categories, ignoring each own filter', async () => {
+        const countPendingByConversationAndCategory = jest.fn(
+          async ({ conversationIds }: { conversationIds?: string[] }) =>
+            new Map(
+              Object.entries({ a: { respond: 1 }, b: { respond: 1, configure: 1 } }).filter(
+                ([id]) => conversationIds?.includes(id) ?? true
+              )
+            )
+        );
+        const proposals = {
+          getProposalsService: () => ({ countPendingByConversationAndCategory }),
+          getProposalPrivileges: () => ({ assertCanRead: jest.fn().mockResolvedValue(undefined) }),
+        } as unknown as ProposalsPluginStart;
+        const { service } = setup({
+          proposals,
+          inProgressIds: ['b'],
+          searchResults: [
+            conversation('a', {
+              metadata: { status: 'open', severity: 'high', assignees: ['u-1'] },
+            }),
+            conversation('b', { metadata: { status: 'open', assignees: ['u-1', 'u-2'] } }),
+            conversation('c', { metadata: { status: 'closed', severity: 'low' } }),
+          ],
+        });
+
+        const facets = await service.facets(request, parseQuery({ severity: 'high' }));
+
+        // Severity ignores its own filter, so every investigation is counted there.
+        expect(facets.severity).toEqual({ low: 1, medium: 0, high: 1, critical: 0, none: 1 });
+        // The other facets count only what the severity filter keeps.
+        expect(facets.total).toBe(1);
+        expect(facets.status).toEqual({ open: 1, in_progress: 0, closed: 0 });
+        expect(facets.assignee).toEqual({ 'u-1': 1 });
+        expect(facets.proposal_category).toEqual({ respond: 1 });
+        expect(facets.has_pending_proposal).toEqual({ yes: 1, no: 0 });
+      });
+
+      it('counts investigations per impacted entity, ignoring the entity filter', async () => {
+        const { service, impactSearch } = setup({
+          searchResults: [conversation('a'), conversation('b')],
+          impacts: [
+            impact('a', { entities: [{ id: 'h-1', name: 'host-1' }, { id: 'u-1' }] }),
+            impact('b', { entities: [{ id: 'h-1', name: 'host-1' }] }),
+          ],
+        });
+        impactSearch.mockResolvedValue(['a']);
+
+        const facets = await service.facets(request, parseQuery({ entity: 'u-1' }));
+
+        expect(facets.entity).toEqual({ 'host-1': 2, 'u-1': 1 });
+      });
     });
 
     it('matches free text against the title, summary, and verdict', async () => {
@@ -972,6 +1265,7 @@ describe('InvestigationsQueryService', () => {
         getProposals: () => undefined,
         inProgress: {
           findInProgressIds: jest.fn().mockResolvedValue(new Set()),
+          findRunStatuses: jest.fn().mockResolvedValue(new Map()),
         } as unknown as InProgressResolver,
         logger: loggerMock.create(),
       });
