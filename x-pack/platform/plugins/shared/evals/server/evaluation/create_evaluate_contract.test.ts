@@ -46,7 +46,7 @@ describe('createEvaluateContract', () => {
 
     expect(getSpaceId).toHaveBeenCalledWith(request);
     expect(getTraceReader).toHaveBeenCalledWith(request);
-    expect(getQueryClient).toHaveBeenCalledWith(request);
+    expect(getQueryClient).toHaveBeenCalledWith(request, 'request-space');
     expect(evaluationService.evaluate).toHaveBeenCalledWith({
       request,
       spaceId: 'request-space',
@@ -58,7 +58,7 @@ describe('createEvaluateContract', () => {
   });
 
   it('uses an explicit space over the request space', async () => {
-    const { evaluate, evaluationService, getSpaceId } = setup();
+    const { evaluate, evaluationService, getSpaceId, getQueryClient } = setup();
 
     await evaluate({
       request,
@@ -68,6 +68,7 @@ describe('createEvaluateContract', () => {
     });
 
     expect(getSpaceId).not.toHaveBeenCalled();
+    expect(getQueryClient).toHaveBeenCalledWith(request, 'payments');
     expect(evaluationService.evaluate).toHaveBeenCalledWith(
       expect.objectContaining({ spaceId: 'payments' })
     );

@@ -70,7 +70,7 @@ export interface RouteDependencies extends SpaceDependencies {
   evaluatorRegistry: EvaluatorRegistry;
   getInferenceStart: () => Promise<InferenceServerStart>;
   /** The requester's own client, routed to the request's space under CPS, for probing user data. */
-  getQueryClient?: (request: KibanaRequest) => Promise<ElasticsearchClient>;
+  getQueryClient?: (request: KibanaRequest, spaceId?: string) => Promise<ElasticsearchClient>;
   getEncryptedSavedObjectsStart: () => Promise<EncryptedSavedObjectsPluginStart>;
   getInternalRemoteConfigsSoClient: () => Promise<SavedObjectsClientContract>;
   getCurrentUsername?: (request: KibanaRequest) => Promise<string | undefined>;

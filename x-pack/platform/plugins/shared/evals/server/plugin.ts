@@ -17,6 +17,7 @@ import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { Logger } from '@kbn/logging';
 import { PLUGIN_ID, PLUGIN_NAME, EVALS_API_PRIVILEGES, EVALS_UI_PRIVILEGES } from '../common';
 import type { EvalsConfig } from './config';
+import { asRoutedClient } from './evaluation/as_routed_client';
 import { createEvaluateContract } from './evaluation/create_evaluate_contract';
 import { createEvaluationService } from './evaluation/evaluation_service';
 import { createEvaluatorRegistry } from './evaluators/registry';
@@ -130,8 +131,8 @@ export class EvalsPlugin
       getSpaceId: (request) =>
         plugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
       getTraceReader: (request) => coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
-      getQueryClient: (request) =>
-        coreStart.elasticsearch.client.asScoped(request, { projectRouting: 'space' }).asCurrentUser,
+      getQueryClient: (request, spaceId) =>
+        asRoutedClient(coreStart.elasticsearch.client, request, spaceId),
     });
 
     if (this.config.mode !== 'full') {
@@ -228,10 +229,9 @@ export class EvalsPlugin
     const getInferenceStart = () =>
       coreSetup.getStartServices().then(([, pluginsStart]) => pluginsStart.inference);
 
-    const getQueryClient = async (request: KibanaRequest) => {
+    const getQueryClient = async (request: KibanaRequest, spaceId?: string) => {
       const [coreStart] = await coreSetup.getStartServices();
-      return coreStart.elasticsearch.client.asScoped(request, { projectRouting: 'space' })
-        .asCurrentUser;
+      return asRoutedClient(coreStart.elasticsearch.client, request, spaceId);
     };
 
     const getSpaceId = async (request: KibanaRequest): Promise<string> => {

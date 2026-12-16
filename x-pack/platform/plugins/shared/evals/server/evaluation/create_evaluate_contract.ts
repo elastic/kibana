@@ -57,7 +57,7 @@ interface EvaluateContractDependencies {
   getSpaceId: (request: KibanaRequest) => string;
   getTraceReader: (request: KibanaRequest) => ElasticsearchClient;
   /** Client the cluster-probing evaluators query with: the caller, routed to their space. */
-  getQueryClient: (request: KibanaRequest) => ElasticsearchClient;
+  getQueryClient: (request: KibanaRequest, spaceId: string) => ElasticsearchClient;
 }
 
 const EvaluateEvidenceInput = lazySchema(() =>
@@ -125,6 +125,6 @@ export const createEvaluateContract =
       subject,
       evaluators,
       traceReader: getTraceReader(request),
-      queryClient: getQueryClient(request),
+      queryClient: getQueryClient(request, spaceId),
     });
   };

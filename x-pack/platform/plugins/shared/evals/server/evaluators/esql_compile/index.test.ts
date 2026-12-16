@@ -41,11 +41,7 @@ const createEsClient = (rejects?: Error) => {
     requestMock.mockResolvedValue({});
   }
   return {
-    esClient: {
-      esql: {
-        query: (params: { query: string }) => requestMock({ body: { query: params.query } }),
-      },
-    } as unknown as ElasticsearchClient,
+    esClient: { esql: { query: requestMock } } as unknown as ElasticsearchClient,
     requestMock,
   };
 };
@@ -109,9 +105,7 @@ describe('esql-compile', () => {
       log,
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
-    expect(requestMock).toHaveBeenCalledWith(
-      expect.objectContaining({ body: { query: 'FROM logs-*\n| LIMIT 5\n| LIMIT 0' } })
-    );
+    expect(requestMock).toHaveBeenCalledWith({ query: 'FROM logs-*\n| LIMIT 5\n| LIMIT 0' });
     expect(result.scores[0].score).toBe(1);
   });
 
@@ -132,11 +126,7 @@ describe('esql-compile', () => {
       round: round('```esql\nFROM logs-*\n| LIMIT 10\n```'),
       log,
     });
-    expect(requestMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: { query: 'FROM logs-*\n| LIMIT 10\n| LIMIT 0' },
-      })
-    );
+    expect(requestMock).toHaveBeenCalledWith({ query: 'FROM logs-*\n| LIMIT 10\n| LIMIT 0' });
   });
 
   it('keeps LIMIT 0 out of a trailing line comment', async () => {
@@ -146,11 +136,9 @@ describe('esql-compile', () => {
       round: round('```esql\nFROM logs-* | WHERE x > 1 // check\n```'),
       log,
     });
-    expect(requestMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: { query: 'FROM logs-* | WHERE x > 1 // check\n| LIMIT 0' },
-      })
-    );
+    expect(requestMock).toHaveBeenCalledWith({
+      query: 'FROM logs-* | WHERE x > 1 // check\n| LIMIT 0',
+    });
   });
 
   it('appends LIMIT 0 when the query has no LIMIT', async () => {
@@ -160,11 +148,7 @@ describe('esql-compile', () => {
       round: round('```esql\nFROM logs-*\n| WHERE x > 1\n```'),
       log,
     });
-    expect(requestMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: { query: 'FROM logs-*\n| WHERE x > 1\n| LIMIT 0' },
-      })
-    );
+    expect(requestMock).toHaveBeenCalledWith({ query: 'FROM logs-*\n| WHERE x > 1\n| LIMIT 0' });
   });
 
   it('fails when ES rejects the query', async () => {
@@ -181,8 +165,8 @@ describe('esql-compile', () => {
 
   it('scores partial failures proportionally', async () => {
     const { esClient, requestMock } = createEsClient();
-    requestMock.mockImplementation(({ body }: { body: { query: string } }) =>
-      body.query.includes('bad-index')
+    requestMock.mockImplementation(({ query }: { query: string }) =>
+      query.includes('bad-index')
         ? Promise.reject(Object.assign(new Error('index not found'), { meta: { statusCode: 400 } }))
         : Promise.resolve({})
     );
@@ -229,11 +213,9 @@ describe('esql-compile', () => {
       log,
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
-    expect(requestMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: { query: 'FROM logs-* | WHERE x > 1\n  | LIMIT 5\n| LIMIT 0' },
-      })
-    );
+    expect(requestMock).toHaveBeenCalledWith({
+      query: 'FROM logs-* | WHERE x > 1\n  | LIMIT 5\n| LIMIT 0',
+    });
   });
 
   it('compiles an inline tool-argument query without the following argument values', async () => {
@@ -247,9 +229,7 @@ describe('esql-compile', () => {
       },
       log,
     });
-    expect(requestMock).toHaveBeenCalledWith(
-      expect.objectContaining({ body: { query: 'FROM logs-* | LIMIT 1\n| LIMIT 0' } })
-    );
+    expect(requestMock).toHaveBeenCalledWith({ query: 'FROM logs-* | LIMIT 1\n| LIMIT 0' });
   });
 
   it('does not penalise non-400/404 Elasticsearch errors', async () => {
@@ -286,7 +266,7 @@ describe('esql-compile', () => {
       log,
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
-    expect(requestMock.mock.calls[0][0].body.query).toBe('FROM logs-* | STATS count()\n| LIMIT 0');
+    expect(requestMock.mock.calls[0][0].query).toBe('FROM logs-* | STATS count()\n| LIMIT 0');
   });
 
   it.each([
@@ -326,7 +306,7 @@ describe('esql-compile', () => {
       log,
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
-    expect(requestMock.mock.calls[0][0].body.query).toBe(`${query}\n| LIMIT 0`);
+    expect(requestMock.mock.calls[0][0].query).toBe(`${query}\n| LIMIT 0`);
   });
 
   it('keeps backticked field names in an untagged fence', async () => {
@@ -337,9 +317,7 @@ describe('esql-compile', () => {
       log,
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
-    expect(requestMock.mock.calls[0][0].body.query).toBe(
-      'FROM logs-*\n| KEEP `host.name`\n| LIMIT 0'
-    );
+    expect(requestMock.mock.calls[0][0].query).toBe('FROM logs-*\n| KEEP `host.name`\n| LIMIT 0');
   });
 
   it.each([
@@ -569,7 +547,7 @@ describe('esql-compile', () => {
         // Each check "takes" 1100 ms: the first two fit the budget check, the rest are skipped.
         expect(requestMock).toHaveBeenCalledTimes(2);
         expect(result.scores[0].metadata).toMatchObject({ queryCount: 2, skippedCount: 3 });
-        expect(requestMock.mock.calls.map((c) => c[0].body.query)).toEqual([
+        expect(requestMock.mock.calls.map((c) => c[0].query)).toEqual([
           'FROM logs-0-* | LIMIT 1\n| LIMIT 0',
           'FROM logs-1-* | LIMIT 1\n| LIMIT 0',
         ]);
@@ -602,11 +580,9 @@ describe('esql-compile', () => {
         trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
         log,
       });
-      expect(requestMock).toHaveBeenCalledWith(
-        expect.objectContaining({
-          body: { query: 'FROM logs-*, metrics-*  | LIMIT 5\n| LIMIT 0' },
-        })
-      );
+      expect(requestMock).toHaveBeenCalledWith({
+        query: 'FROM logs-*, metrics-*  | LIMIT 5\n| LIMIT 0',
+      });
     });
   });
 });

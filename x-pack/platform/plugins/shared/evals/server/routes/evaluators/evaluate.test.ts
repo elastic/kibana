@@ -93,7 +93,8 @@ describe('POST /internal/evals/_evaluate', () => {
   const callerClient = { marker: 'caller' } as unknown as ElasticsearchClient;
   const asScoped = jest.fn().mockReturnValue({ asCurrentUser: callerClient });
   const getQueryClient = jest.fn(
-    async (request: unknown) => asScoped(request, { projectRouting: 'space' }).asCurrentUser
+    async (request: unknown, _spaceId?: string) =>
+      asScoped(request, { projectRouting: 'space' }).asCurrentUser
   );
 
   const buildContext = (
@@ -191,6 +192,7 @@ describe('POST /internal/evals/_evaluate', () => {
 
     expect(response.status).toBe(200);
     expect(getSpaceId).toHaveBeenCalledWith(request);
+    expect(getQueryClient).toHaveBeenCalledWith(request, 'marketing');
     expect(registryAsScoped).toHaveBeenCalledWith({ spaceId: 'marketing' });
   });
 
