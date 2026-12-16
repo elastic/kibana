@@ -147,10 +147,7 @@ import {
   CATALOG_MAX_MANIFEST_ENTRIES,
   CATALOG_REQUEST_WAIT_MS,
   createConnectorCatalogStorage,
-  createCatalogFileReader,
   createContentHashVerifier,
-  CATALOG_MAX_RESPONSE_BYTES,
-  CATALOG_REQUEST_TIMEOUT_MS,
   startConnectorCatalog,
   syncConnectorCatalog,
   type ConnectorCatalogHandle,
@@ -1288,16 +1285,8 @@ export class ActionsPlugin implements Plugin<
               }
               const name = `package ${epr.packageName} from ${packageRegistry.location}`;
               const source = createEprCatalogSource({
-                // The registry is read through the actions network settings: proxy, TLS and
-                // allowedHosts.
-                client: packageRegistry.createClient({
-                  read: createCatalogFileReader({
-                    configurationUtilities: getActionsConfigurationUtilities(this.actionsConfig),
-                    logger,
-                    timeoutMs: CATALOG_REQUEST_TIMEOUT_MS,
-                    maxResponseBytes: CATALOG_MAX_RESPONSE_BYTES,
-                  }),
-                }),
+                // The registry is read with the package registry plugin's own settings.
+                client: packageRegistry.createClient(),
                 packageName: epr.packageName,
                 includePrerelease: epr.includePrerelease,
                 maxUnpackedBytes: epr.maxPackageSize.getValueInBytes(),

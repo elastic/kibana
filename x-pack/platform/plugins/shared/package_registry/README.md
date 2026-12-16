@@ -58,7 +58,7 @@ xpack.packageRegistry.packagesPath: /var/lib/kibana/packages # the folder backen
 
 On serverless, `backend` is always `epr`, and `isAirGapped` and `packagesPath` cannot be set: a project is never air-gapped and has no folder of its own.
 
-`proxyUrl` applies to the default reader only. A consumer can pass its own reader: the connector catalog passes the actions reader, so `xpack.actions.proxyUrl`, `ssl`, `customHostSettings` and `allowedHosts` apply to it.
+`proxyUrl` applies to the default reader only. A consumer can pass its own reader, for example to apply its own network settings.
 
 `gpgKeyPath` defaults to Elastic's public GPG key, committed with this plugin in `server/keys/gpg_key_elasticsearch`. Development checkouts and distributions use the same file. Two guards protect it:
 

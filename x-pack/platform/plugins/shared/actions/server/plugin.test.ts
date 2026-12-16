@@ -957,10 +957,8 @@ describe('Actions Plugin', () => {
           });
           await pluginStart.whenCatalogReady();
 
-          // The registry is read through the actions network settings.
-          expect(packageRegistry.createClient).toHaveBeenCalledWith({
-            read: expect.any(Function),
-          });
+          // The registry is read with the package registry plugin's own settings.
+          expect(packageRegistry.createClient).toHaveBeenCalledWith();
           expect(client.listVersions).toHaveBeenCalledWith('kibana_connector_specs', {
             signal: expect.any(AbortSignal),
             includePrerelease: false,

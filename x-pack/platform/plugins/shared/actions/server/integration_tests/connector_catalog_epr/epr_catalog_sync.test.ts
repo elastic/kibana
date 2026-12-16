@@ -68,7 +68,7 @@ describe('Connector catalog synced from an EPR package', () => {
   let root: Root | undefined;
   let registry: Server;
   let mockApi: Server;
-  // Every registry request must go through xpack.actions.proxyUrl.
+  // Every registry request must go through xpack.packageRegistry.proxyUrl.
   let proxy: RecordingProxy;
   let proxyUrl: string;
   let keyDir: string;
@@ -98,7 +98,6 @@ describe('Connector catalog synced from an EPR package', () => {
       {
         xpack: {
           actions: {
-            proxyUrl,
             catalog: { enabled: true },
             preconfigured: {
               [CONNECTOR_ID]: {
@@ -111,6 +110,7 @@ describe('Connector catalog synced from an EPR package', () => {
           },
           packageRegistry: {
             registryUrl,
+            proxyUrl,
             gpgKeyPath: join(keyDir, 'GPG-KEY-elasticsearch'),
           },
         },
@@ -232,7 +232,7 @@ describe('Connector catalog synced from an EPR package', () => {
       `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.1.0.zip.sig`,
     ];
     expect(registryRequests).toEqual(expect.arrayContaining(firstPackageRequests));
-    // The EPR source reads through the actions network settings, so the proxy saw each request.
+    // The registry plugin reads through its own proxy setting, so the proxy saw each request.
     expect(proxy.requests.map((url) => new URL(url).pathname)).toEqual(
       expect.arrayContaining(firstPackageRequests)
     );

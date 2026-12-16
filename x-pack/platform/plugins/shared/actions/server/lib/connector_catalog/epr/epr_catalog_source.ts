@@ -18,7 +18,7 @@ export const CATALOG_ROOT = 'catalog/';
 export const CATALOG_MANIFEST_PATH = 'manifest.json';
 
 export interface EprCatalogSourceOptions {
-  /** From the package registry plugin, reading through the actions network settings. */
+  /** From the package registry plugin, which reads with its own network settings. */
   client: PackageRegistryClient;
   packageName: string;
   /** Also takes versions with a prerelease tag, such as dev builds (`1.0.0-dev.<timestamp>`). */

@@ -85,9 +85,6 @@ export interface CatalogManifestUpdate {
 /** Throws when the incoming manifest must not be stored. Nothing is written then. */
 export type CheckCatalogManifestUpdate = (update: CatalogManifestUpdate) => void;
 
-/** GETs a catalog file with the actions network settings, and returns its bytes. */
-export type CatalogFileReader = (url: string, options?: CatalogRequestOptions) => Promise<Buffer>;
-
 export interface CatalogSyncResult {
   definitionsCreated: number;
   assetsCreated: number;
