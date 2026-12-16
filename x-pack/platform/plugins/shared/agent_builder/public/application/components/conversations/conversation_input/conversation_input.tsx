@@ -394,7 +394,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const shouldRefuseFiles = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
 
   const {
-    uploadingNames,
+    uploadingPreviews,
     loadingFiles,
     uploadingChipNames,
     isUploading,
@@ -779,7 +779,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
         <EuiFlexItem grow={false}>
           <AttachmentPillsRow
             attachments={visibleAttachments}
-            uploadingNames={uploadingNames}
+            uploadingPreviews={uploadingPreviews}
             onRemoveUploadingName={handleRemoveUploadingImage}
             loadingFiles={loadingFiles}
             onRemoveLoadingFile={handleRemoveLoadingFile}

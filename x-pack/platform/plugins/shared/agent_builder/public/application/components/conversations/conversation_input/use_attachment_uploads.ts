@@ -62,6 +62,7 @@ export const useAttachmentUploads = ({
 
   const {
     uploadingNames,
+    uploadingPreviews,
     handlePasteFile: handlePasteImage,
     handleAfterInput: handleAfterImageInput,
     handleRemoveUploadingImage,
@@ -224,7 +225,7 @@ export const useAttachmentUploads = ({
   );
 
   return {
-    uploadingNames,
+    uploadingPreviews,
     loadingFiles,
     uploadingChipNames,
     isUploading: uploadingNames.size > 0 || loadingFiles.length > 0,

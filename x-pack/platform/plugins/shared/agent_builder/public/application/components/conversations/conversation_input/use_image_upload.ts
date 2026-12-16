@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ToastInput } from '@kbn/core/public';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
@@ -31,6 +31,8 @@ export interface UseImageUploadParams {
 
 export interface UseImageUploadResult {
   uploadingNames: Set<string>;
+  /** A local preview of each image that is uploading, by name. */
+  uploadingPreviews: ReadonlyMap<string, string>;
   handlePasteFile?: (file: File) => string | undefined;
   handleAfterInput: () => void;
   handleRemoveUploadingImage: (name: string) => void;
@@ -46,8 +48,25 @@ export const useImageUpload = ({
   const { services } = useKibana();
   const { attachments, conversationId, upsertAttachments, removeAttachment } =
     useConversationContext();
-  const [uploadingNames, setUploadingNames] = useState<Set<string>>(new Set());
+  const [uploadingPreviews, setUploadingPreviews] = useState<ReadonlyMap<string, string>>(
+    new Map()
+  );
+  const uploadingNames = useMemo(() => new Set(uploadingPreviews.keys()), [uploadingPreviews]);
   const uploadControllers = useRef<Map<string, AbortController>>(new Map());
+  const previewUrls = useRef<Map<string, string>>(new Map());
+
+  const forgetUpload = useCallback((name: string) => {
+    const url = previewUrls.current.get(name);
+    if (url) URL.revokeObjectURL(url);
+    previewUrls.current.delete(name);
+    uploadControllers.current.delete(name);
+    setUploadingPreviews((prev) => {
+      if (!prev.has(name)) return prev;
+      const next = new Map(prev);
+      next.delete(name);
+      return next;
+    });
+  }, []);
 
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
@@ -57,12 +76,17 @@ export const useImageUpload = ({
   // Abort every in-flight upload when navigating away from this conversation
   useEffect(() => {
     const controllers = uploadControllers.current;
+    const urls = previewUrls.current;
     return () => {
       for (const controller of controllers.values()) {
         controller.abort();
       }
+      for (const url of urls.values()) {
+        URL.revokeObjectURL(url);
+      }
       controllers.clear();
-      setUploadingNames(new Set());
+      urls.clear();
+      setUploadingPreviews(new Map());
     };
   }, [conversationId]);
 
@@ -104,8 +128,9 @@ export const useImageUpload = ({
       const name = getUniqueName(file.name || 'image.png', existingImageNames);
       const controller = new AbortController();
       uploadControllers.current.set(name, controller);
-
-      setUploadingNames((prev) => new Set([...prev, name]));
+      const previewUrl = URL.createObjectURL(file);
+      previewUrls.current.set(name, previewUrl);
+      setUploadingPreviews((prev) => new Map(prev).set(name, previewUrl));
       reportFileAdded(services.analytics.reportEvent, file);
       processImageFile({
         file,
@@ -124,27 +149,27 @@ export const useImageUpload = ({
         })
         .finally(() => {
           if (uploadControllers.current.get(name) !== controller) return;
-          uploadControllers.current.delete(name);
-          setUploadingNames((prev) => {
-            const next = new Set(prev);
-            next.delete(name);
-            return next;
-          });
+          forgetUpload(name);
         });
       return name;
     },
-    [upsertAttachments, filesClient, addErrorToast, services.analytics, messageEditorController]
+    [
+      upsertAttachments,
+      filesClient,
+      addErrorToast,
+      services.analytics,
+      messageEditorController,
+      forgetUpload,
+    ]
   );
 
-  const abortUpload = useCallback((name: string) => {
-    uploadControllers.current.get(name)?.abort();
-    uploadControllers.current.delete(name);
-    setUploadingNames((prev) => {
-      const next = new Set(prev);
-      next.delete(name);
-      return next;
-    });
-  }, []);
+  const abortUpload = useCallback(
+    (name: string) => {
+      uploadControllers.current.get(name)?.abort();
+      forgetUpload(name);
+    },
+    [forgetUpload]
+  );
 
   const handleRemoveUploadingImage = useCallback(
     (name: string) => {
@@ -187,22 +212,17 @@ export const useImageUpload = ({
         const name = (attachment.data as { name?: string }).name;
         if (name) {
           messageEditorController.removePlaceholderByName(name, 'image');
-          uploadControllers.current.get(name)?.abort();
-          uploadControllers.current.delete(name);
-          setUploadingNames((prev) => {
-            const next = new Set(prev);
-            next.delete(name);
-            return next;
-          });
+          abortUpload(name);
         }
       }
       if (index !== -1) removeAttachment(index);
     },
-    [removeAttachment, messageEditorController]
+    [removeAttachment, messageEditorController, abortUpload]
   );
 
   return {
     uploadingNames,
+    uploadingPreviews,
     handlePasteFile,
     handleAfterInput,
     handleRemoveUploadingImage,

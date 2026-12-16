@@ -97,7 +97,25 @@ const deleteChips = (result: Rendered, names: string[]) => {
   act(() => result.current.uploads.handleAfterInput());
 };
 
+const mockCreateObjectURL = jest.fn((file: File) => `blob:${file.name}`);
+const mockRevokeObjectURL = jest.fn();
+
+class MockURL extends URL {
+  static createObjectURL = mockCreateObjectURL;
+  static revokeObjectURL = mockRevokeObjectURL;
+}
+
 describe('useAttachmentUploads', () => {
+  const RealURL = global.URL;
+
+  beforeAll(() => {
+    Object.defineProperty(global, 'URL', { value: MockURL, writable: true });
+  });
+
+  afterAll(() => {
+    Object.defineProperty(global, 'URL', { value: RealURL, writable: true });
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     chips.image = [];
@@ -331,7 +349,7 @@ describe('useAttachmentUploads', () => {
       jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
       const { result } = renderUploads();
       paste(result, [createFile('a.png', 'image/png')]);
-      expect(result.current.uploads.uploadingNames).toEqual(new Set(['a.png']));
+      expect([...result.current.uploads.uploadingPreviews.keys()]).toEqual(['a.png']);
       const [{ abortSignal }] = jest.mocked(processImageFile).mock.calls[0];
 
       act(() => result.current.uploads.handleRemoveUploadingImage('a.png'));
@@ -341,7 +359,40 @@ describe('useAttachmentUploads', () => {
         'a.png',
         'image'
       );
-      expect(result.current.uploads.uploadingNames.size).toBe(0);
+      expect(result.current.uploads.uploadingPreviews.size).toBe(0);
+    });
+
+    it('previews an uploading image right after it is pasted and releases the preview when cancelled', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+
+      paste(result, [createFile('a.png', 'image/png')]);
+
+      expect(result.current.uploads.uploadingPreviews.get('a.png')).toBe('blob:a.png');
+
+      act(() => result.current.uploads.handleRemoveUploadingImage('a.png'));
+
+      expect(result.current.uploads.uploadingPreviews.size).toBe(0);
+      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:a.png');
+    });
+
+    it('releases the preview when the upload finishes', async () => {
+      const { result } = renderUploads();
+
+      paste(result, [createFile('a.png', 'image/png')]);
+
+      await waitFor(() => expect(result.current.uploads.uploadingPreviews.size).toBe(0));
+      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:a.png');
+    });
+
+    it('releases the previews on unmount', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result, unmount } = renderUploads();
+      paste(result, [createFile('a.png', 'image/png')]);
+
+      unmount();
+
+      expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:a.png');
     });
 
     it('gives 2 images with the same name their own names and uploads', () => {

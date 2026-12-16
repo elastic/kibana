@@ -84,7 +84,12 @@ describe('AttachmentPillsRow', () => {
   });
 
   it('shows a tile with a status for an image that is uploading', () => {
-    render(<AttachmentPillsRow attachments={[]} uploadingNames={new Set(['shot.png'])} />);
+    render(
+      <AttachmentPillsRow
+        attachments={[]}
+        uploadingPreviews={new Map([['shot.png', 'blob:shot']])}
+      />
+    );
 
     expect(screen.getByRole('status', { name: 'Uploading shot.png' })).toBeInTheDocument();
   });
@@ -94,7 +99,7 @@ describe('AttachmentPillsRow', () => {
     render(
       <AttachmentPillsRow
         attachments={[]}
-        uploadingNames={new Set(['shot.png'])}
+        uploadingPreviews={new Map([['shot.png', 'blob:shot']])}
         removable
         onRemoveUploadingName={onRemoveUploadingName}
       />
@@ -106,7 +111,12 @@ describe('AttachmentPillsRow', () => {
   });
 
   it('has no cancel button on an uploading tile when not removable', () => {
-    render(<AttachmentPillsRow attachments={[]} uploadingNames={new Set(['shot.png'])} />);
+    render(
+      <AttachmentPillsRow
+        attachments={[]}
+        uploadingPreviews={new Map([['shot.png', 'blob:shot']])}
+      />
+    );
 
     expect(screen.queryByRole('button', { name: 'Remove attachment' })).not.toBeInTheDocument();
   });
