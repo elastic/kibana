@@ -153,6 +153,10 @@ export class SeriesLedger {
     return this.concluded.size < this.toDispatch.size;
   }
 
+  public hasConcludedGroups(): boolean {
+    return this.concluded.size > 0;
+  }
+
   public concludedGroups(): ActionGroup[] {
     return [...this.concluded.values()];
   }

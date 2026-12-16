@@ -17,6 +17,7 @@ export type EsqlFormatRequest = Pick<
 export interface EsqlFormatRequestOptions {
   signal: AbortSignal;
   maxResponseSize?: number;
+  requestTimeout?: number;
 }
 
 export interface EsqlRowBatchSource {
