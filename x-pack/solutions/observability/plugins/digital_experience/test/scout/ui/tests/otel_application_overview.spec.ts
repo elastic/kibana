@@ -63,6 +63,55 @@ test.describe(
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
     });
 
+    test('shows the Apdex tile and lets a user with the privilege change its target', async ({
+      browserAuth,
+      kbnClient,
+      pageObjects: { digitalExperience },
+    }) => {
+      // Changing T needs the privilege to edit the settings: the viewer only reads them.
+      await browserAuth.loginAsAdmin();
+      const thresholdPath = `/internal/digital_experience/applications/${testData.OTEL_APPS.shop}/apdex_threshold`;
+      try {
+        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+          ...testData.TIME_RANGE,
+          source: 'otel',
+        });
+
+        await test.step('shows the score with the default target', async () => {
+          await expect(digitalExperience.otelOverviewApdex).toContainText(/\d\.\d{2}/);
+          await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText(
+            'T = 3 s (default)'
+          );
+        });
+
+        await test.step('shows the Apdex of the top pages and a trend', async () => {
+          await expect(digitalExperience.otelOverviewTopPages).toContainText('Apdex');
+          // The page loads of /products are under the default T of 3 s.
+          await expect(digitalExperience.topPageApdexOf('/products')).toHaveText('1.00');
+          await expect(digitalExperience.otelOverviewApdexTrend).toContainText('Apdex');
+        });
+
+        await test.step('names the new target once it is changed to 2 s', async () => {
+          await digitalExperience.apdexThresholdEdit.click();
+          await digitalExperience.apdexThresholdInput.fill('2');
+          await digitalExperience.apdexThresholdSave.click();
+
+          await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText('T = 2 s');
+          await expect(digitalExperience.otelOverviewApdex).toContainText(/\d\.\d{2}/);
+          await expect(digitalExperience.otelOverviewApdexTrend).toContainText('T = 2 s');
+          // 1.2 s is still within 2 s.
+          await expect(digitalExperience.topPageApdexOf('/products')).toHaveText('1.00');
+        });
+      } finally {
+        await kbnClient.request({
+          method: 'PUT',
+          path: thresholdPath,
+          headers: { 'x-elastic-internal-origin': 'kibana' },
+          body: { thresholdMs: null },
+        });
+      }
+    });
+
     test('lists the frustrated elements, linking to the sessions that hit them', async ({
       page,
       pageObjects: { digitalExperience },

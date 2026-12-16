@@ -30,6 +30,29 @@ test.describe(
       await apiServices.core.settings(FLAG_RESET_OVERRIDE);
     });
 
+    test('shows the Apdex of an EDOT Browser application with its default target, and sorts by it', async ({
+      pageObjects: { digitalExperience },
+    }) => {
+      await test.step('shows the score with the default target', async () => {
+        const apdex = digitalExperience.applicationApdex(OTEL_APPS.shop);
+
+        await expect(apdex).toContainText(/\d\.\d{2}/);
+        await expect(apdex).toContainText('T = 3 s (default)');
+      });
+
+      await test.step('sorts by the Apdex column in both directions', async () => {
+        const header = digitalExperience.applicationsApdexHeader;
+
+        await header.getByText('Apdex', { exact: true }).click();
+        await expect(header).toHaveAttribute('aria-sort', 'ascending');
+        await expect(digitalExperience.applicationRow(OTEL_APPS.shop)).toBeVisible();
+
+        await header.getByText('Apdex', { exact: true }).click();
+        await expect(header).toHaveAttribute('aria-sort', 'descending');
+        await expect(digitalExperience.applicationApdex(OTEL_APPS.shop)).toContainText(/\d\.\d{2}/);
+      });
+    });
+
     test('lists the applications of both sources and narrows them with the filters', async ({
       page,
       pageObjects: { digitalExperience },
