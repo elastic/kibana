@@ -20,7 +20,7 @@ import type {
   Logger,
   LoggerFactory,
 } from '@kbn/core/server';
-import type { APIKeysType, UiamOAuthType } from '@kbn/core-security-server';
+import type { APIKeysType, UiamEphemeralTokenResult, UiamOAuthType } from '@kbn/core-security-server';
 import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import type { UserActivityServiceStart } from '@kbn/core-user-activity-server';
 import type { KibanaFeature } from '@kbn/features-plugin/server';
@@ -115,6 +115,11 @@ export interface InternalAuthenticationServiceStart extends AuthenticationServic
   logout: (request: KibanaRequest) => Promise<DeauthenticationResult>;
   acknowledgeAccessAgreement: (request: KibanaRequest) => Promise<void>;
   getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
+  /**
+   * Mints a short-lived UIAM token for the user on this request. The session access token is not
+   * returned. Core exposes this as `security.authc.uiam.getEphemeralToken`.
+   */
+  getUiamEphemeralToken(request: KibanaRequest): Promise<UiamEphemeralTokenResult>;
 }
 
 export class AuthenticationService {
@@ -626,20 +631,7 @@ export class AuthenticationService {
        */
       getCurrentUser,
 
-      getUiamSessionAccessToken: async (request) => {
-        const result = await readUiamSessionAccessToken(session, request);
-        if (result.status !== 'present') {
-          return result;
-        }
-        if (!uiam) {
-          throw new Error('UIAM is not configured, so Kibana cannot sign the session access token');
-        }
-        return {
-          status: 'present',
-          accessToken: result.accessToken,
-          clientAuthentication: uiam.createProvenanceAssertion(result.accessToken),
-        };
-      },
+      getUiamEphemeralToken: (request) => createUiamEphemeralTokenForRequest(session, uiam, request),
     };
   }
 }
@@ -666,4 +658,27 @@ export async function readUiamSessionAccessToken(
   }
 
   return { status: 'present', accessToken };
+}
+
+export async function createUiamEphemeralTokenForRequest(
+  session: PublicMethodsOf<Session>,
+  uiam:
+    | Pick<UiamServicePublic, 'exchangeSessionAccessToken' | 'createProvenanceAssertion'>
+    | undefined,
+  request: KibanaRequest
+): Promise<UiamEphemeralTokenResult> {
+  const result = await readUiamSessionAccessToken(session, request);
+  if (result.status !== 'present') {
+    return result;
+  }
+  if (!uiam) {
+    throw new Error('UIAM is not configured, so Kibana cannot mint an ephemeral token');
+  }
+
+  const token = await uiam.exchangeSessionAccessToken(result.accessToken);
+  return {
+    status: 'present',
+    token,
+    clientAuthentication: uiam.createProvenanceAssertion(token),
+  };
 }

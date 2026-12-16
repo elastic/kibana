@@ -401,6 +401,13 @@ export interface UiamServicePublic {
   exchangeOAuthToken(accessToken: string, spacePrefix: string): Promise<string>;
 
   /**
+   * Exchanges the user's UIAM session access token for a short-lived ephemeral token. The session
+   * token is an internal credential, so the call also sends Kibana's shared secret. The session
+   * token is not returned.
+   */
+  exchangeSessionAccessToken(accessToken: string): Promise<string>;
+
+  /**
    * Revokes a UIAM API key by its ID. Authenticates the call with the request's own UIAM
    * credential and the client authentication that rode in with it, if any.
    * @param request The request on whose behalf the API key is revoked.
@@ -924,6 +931,41 @@ export class UiamService implements UiamServicePublic {
         () => `Failed to exchange OAuth access token: ${getDetailedErrorMessage(err)}`
       );
 
+      throw err;
+    }
+  }
+
+  /**
+   * See {@link UiamServicePublic.exchangeSessionAccessToken}.
+   */
+  async exchangeSessionAccessToken(accessToken: string): Promise<string> {
+    this.#logger.debug('Attempting to exchange a session access token for an ephemeral token.');
+
+    const url = new URL(`${this.#config.url}/uiam/api/v1/authentication/_authenticate`);
+    url.searchParams.set('include_token', 'true');
+
+    try {
+      const response = await UiamService.#parseUiamResponse(
+        await fetch(url.toString(), {
+          method: 'POST',
+          headers: {
+            'User-Agent': this.#userAgentHeader,
+            ...this.getAuthenticationHeaders(accessToken),
+          },
+          // @ts-expect-error Undici `fetch` supports `dispatcher` option, see https://github.com/nodejs/undici/pull/1411.
+          dispatcher: this.#dispatcher,
+        })
+      );
+      if (typeof response?.token !== 'string' || response.token.length === 0) {
+        throw new Error('UIAM did not return an ephemeral token');
+      }
+      return response.token;
+    } catch (err) {
+      this.#logger.error(
+        `Failed to exchange the session access token (HTTP status: ${
+          Boom.isBoom(err) ? err.output.statusCode : 'unavailable'
+        }).`
+      );
       throw err;
     }
   }

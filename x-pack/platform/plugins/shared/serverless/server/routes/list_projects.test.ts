@@ -13,9 +13,8 @@ import { ES_CLIENT_AUTHENTICATION_HEADER } from '@kbn/core-security-server';
 
 import { defineListServerlessProjectsRoute } from './list_projects';
 import type { CloudStart } from '@kbn/cloud-plugin/server';
-import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 
-const ACCESS_TOKEN = 'essu_session_token';
+const EPHEMERAL_TOKEN = 'essu_ephemeral_token';
 const CLIENT_AUTHENTICATION = 'Assertion signed-jwt';
 const CLOUD_BASE_URL = 'https://cloud.elastic.co';
 
@@ -31,34 +30,42 @@ describe('List serverless projects route', () => {
   });
 
   function setup(
-    start: { cloud: CloudStart; security?: SecurityPluginStart } = {
+    start: {
+      cloud: CloudStart;
+      getEphemeralToken?: jest.Mock | null;
+    } = {
       cloud: {
         baseUrl: CLOUD_BASE_URL,
         isCloudEnabled: true,
         isInTrial: () => false,
         trialDaysLeft: () => undefined,
       },
-      security: {
-        authc: {
-          getUiamSessionAccessToken: jest.fn().mockResolvedValue({
-            status: 'present',
-            accessToken: ACCESS_TOKEN,
-            clientAuthentication: CLIENT_AUTHENTICATION,
-          }),
-        },
-      } as unknown as SecurityPluginStart,
+      getEphemeralToken: jest.fn().mockResolvedValue({
+        status: 'present',
+        token: EPHEMERAL_TOKEN,
+        clientAuthentication: CLIENT_AUTHENTICATION,
+      }),
     }
   ) {
     const router = { get: jest.fn() } as unknown as jest.Mocked<IRouter>;
     const logger = loggingSystemMock.create().get();
-    const getStartServices = jest.fn().mockResolvedValue([{}, { cloud: start.cloud }, {}]);
-    const getSecurity = jest.fn().mockResolvedValue(start.security);
+    const getStartServices = jest.fn().mockResolvedValue([
+      {
+        security: {
+          authc: {
+            uiam:
+              start.getEphemeralToken === null ? null : { getEphemeralToken: start.getEphemeralToken },
+          },
+        },
+      },
+      { cloud: start.cloud },
+      {},
+    ]);
 
     defineListServerlessProjectsRoute({
       router,
       logger,
       getStartServices,
-      getSecurity,
     });
 
     const [routeConfig, handler] = router.get.mock.calls.find(
@@ -69,7 +76,7 @@ describe('List serverless projects route', () => {
       logger,
       routeConfig: routeConfig as RouteConfig<any, any, any, 'get'>,
       routeHandler: handler as RequestHandler<any, any, any, any>,
-      getUiamSessionAccessToken: start.security!.authc.getUiamSessionAccessToken as jest.Mock,
+      getEphemeralToken: start.getEphemeralToken as jest.Mock,
     };
   }
 
@@ -95,7 +102,7 @@ describe('List serverless projects route', () => {
     expect(routeConfig.security?.authz).toEqual({
       enabled: false,
       reason:
-        'This route returns only the projects the project API associates with the logged-in user session token',
+        'This route returns only the projects the project API associates with the logged-in user ephemeral token',
     });
   });
 
@@ -106,9 +113,7 @@ describe('List serverless projects route', () => {
         isInTrial: () => false,
         trialDaysLeft: () => undefined,
       },
-      security: {
-        authc: { getUiamSessionAccessToken: jest.fn() },
-      } as unknown as SecurityPluginStart,
+      getEphemeralToken: jest.fn(),
     });
 
     const response = await routeHandler(
@@ -122,9 +127,31 @@ describe('List serverless projects route', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('rejects a request when UIAM is not available', async () => {
+    const { routeHandler } = setup({
+      cloud: {
+        baseUrl: CLOUD_BASE_URL,
+        isCloudEnabled: true,
+        isInTrial: () => false,
+        trialDaysLeft: () => undefined,
+      },
+      getEphemeralToken: null,
+    });
+
+    const response = await routeHandler(
+      {} as any,
+      httpServerMock.createKibanaRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.payload).toEqual({ message: 'UIAM is not available' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('rejects a request with no session', async () => {
-    const { routeHandler, getUiamSessionAccessToken } = setup();
-    getUiamSessionAccessToken.mockResolvedValue({ status: 'unauthenticated' });
+    const { routeHandler, getEphemeralToken } = setup();
+    getEphemeralToken.mockResolvedValue({ status: 'unauthenticated' });
 
     const response = await routeHandler(
       {} as any,
@@ -138,8 +165,8 @@ describe('List serverless projects route', () => {
   });
 
   it('rejects a session that has no UIAM access token', async () => {
-    const { routeHandler, getUiamSessionAccessToken } = setup();
-    getUiamSessionAccessToken.mockResolvedValue({ status: 'missing' });
+    const { routeHandler, getEphemeralToken } = setup();
+    getEphemeralToken.mockResolvedValue({ status: 'missing' });
 
     const response = await routeHandler(
       {} as any,
@@ -152,7 +179,7 @@ describe('List serverless projects route', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('lists every project type with the session token and Kibana provenance assertion', async () => {
+  it('lists every project type with the ephemeral token and Kibana provenance assertion', async () => {
     const { routeHandler } = setup();
     fetchMock.mockImplementation(async (input) => {
       const url = String(input);
@@ -214,7 +241,7 @@ describe('List serverless projects route', () => {
         expect.objectContaining({
           method: 'GET',
           headers: {
-            Authorization: `Bearer ${ACCESS_TOKEN}`,
+            Authorization: `Bearer ${EPHEMERAL_TOKEN}`,
             Accept: 'application/json',
             [ES_CLIENT_AUTHENTICATION_HEADER]: CLIENT_AUTHENTICATION,
           },
@@ -227,7 +254,7 @@ describe('List serverless projects route', () => {
     expect(JSON.stringify(sentHeaders)).not.toContain('shared-secret');
   });
 
-  it('does not include the session token when the project API rejects it', async () => {
+  it('does not include the ephemeral token when the project API rejects it', async () => {
     const { routeHandler, logger } = setup();
     fetchMock.mockResolvedValue(new Response('', { status: 401 }));
 
@@ -238,9 +265,9 @@ describe('List serverless projects route', () => {
     );
 
     expect(response.status).toBe(401);
-    expect(JSON.stringify(response.payload)).not.toContain(ACCESS_TOKEN);
+    expect(JSON.stringify(response.payload)).not.toContain(EPHEMERAL_TOKEN);
     expect(JSON.stringify(response.payload)).not.toContain(CLIENT_AUTHENTICATION);
-    expect(JSON.stringify(logger.error.mock.calls)).not.toContain(ACCESS_TOKEN);
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain(EPHEMERAL_TOKEN);
     expect(JSON.stringify(logger.error.mock.calls)).not.toContain(CLIENT_AUTHENTICATION);
   });
 });

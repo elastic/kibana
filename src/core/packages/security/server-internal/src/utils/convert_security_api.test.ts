@@ -50,6 +50,9 @@ describe('convertSecurityApi', () => {
             isExternalApiKey: jest.fn(),
           },
         },
+        uiam: {
+          getEphemeralToken: jest.fn(),
+        },
       },
       authz: {
         uiam: {
@@ -81,6 +84,7 @@ describe('convertSecurityApi', () => {
     const output = convertSecurityApi(source, workloadTypes, failClosedOls);
     expect(output.authz.uiam).toBe(source.authz.uiam);
     expect(output.authc.apiKeys).toBe(source.authc.apiKeys);
+    expect(output.authc.uiam).toBe(source.authc.uiam);
     expect(output.authc.getRedactedSessionId).toBe(source.authc.getRedactedSessionId);
     expect(output.audit.asScoped).toBe(source.audit.asScoped);
     expect(output.audit.withoutRequest).toBe(source.audit.withoutRequest);

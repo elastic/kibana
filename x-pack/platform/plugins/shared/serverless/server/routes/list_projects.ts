@@ -12,8 +12,6 @@ import type { CoreSetup, Logger } from '@kbn/core/server';
 import type { IRouter } from '@kbn/core-http-server';
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '@kbn/core-security-server';
 
-import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
-
 import type { ServerlessServerStartDependencies } from '../types';
 
 const SERVERLESS_PROJECT_TYPES = [
@@ -38,20 +36,19 @@ const PROJECT_LIST_TIMEOUT_MS = 30_000;
 /**
  * Lists the serverless projects that belong to the user logged into this Kibana.
  *
- * The UIAM session access token is sent as `Authorization: Bearer`, with Kibana's provenance
- * assertion in `X-Client-Authentication`. The `sid` cookie stays on this request. The token and the
- * assertion are not written to the response or the logs.
+ * Core mints a short-lived UIAM token for the logged-in user. That token is sent as
+ * `Authorization: Bearer`, with Kibana's provenance assertion in `X-Client-Authentication`. The
+ * session access token and the `sid` cookie stay on this request. The token and the assertion are
+ * not written to the response or the logs.
  */
 export function defineListServerlessProjectsRoute({
   router,
   logger,
   getStartServices,
-  getSecurity,
 }: {
   router: IRouter;
   logger: Logger;
   getStartServices: CoreSetup<ServerlessServerStartDependencies>['getStartServices'];
-  getSecurity: () => Promise<SecurityPluginStart | undefined>;
 }) {
   router.get(
     {
@@ -60,7 +57,7 @@ export function defineListServerlessProjectsRoute({
         authz: {
           enabled: false,
           reason:
-            'This route returns only the projects the project API associates with the logged-in user session token',
+            'This route returns only the projects the project API associates with the logged-in user ephemeral token',
         },
       },
       validate: false,
@@ -69,21 +66,21 @@ export function defineListServerlessProjectsRoute({
       },
     },
     async (_context, request, response) => {
-      const [, { cloud }] = await getStartServices();
+      const [{ security }, { cloud }] = await getStartServices();
       const cloudBaseUrl = cloud.baseUrl;
       if (!cloudBaseUrl) {
         return response.badRequest({
           body: { message: 'Cloud base URL is not configured' },
         });
       }
-      const security = await getSecurity();
-      if (!security) {
+      const uiam = security.authc.uiam;
+      if (!uiam) {
         return response.badRequest({
-          body: { message: 'Security is not available' },
+          body: { message: 'UIAM is not available' },
         });
       }
 
-      const credential = await security.authc.getUiamSessionAccessToken(request);
+      const credential = await uiam.getEphemeralToken(request);
       if (credential.status === 'unauthenticated') {
         return response.unauthorized({ body: { message: 'A user session is required' } });
       }
@@ -100,7 +97,7 @@ export function defineListServerlessProjectsRoute({
               listProjectsOfType(
                 cloudBaseUrl,
                 type,
-                credential.accessToken,
+                credential.token,
                 credential.clientAuthentication
               )
             )
@@ -144,7 +141,7 @@ async function listProjectsOfType(
   }
 
   if (projectResponse.status === 401) {
-    throw Boom.unauthorized('Project API rejected the session token');
+    throw Boom.unauthorized('Project API rejected the ephemeral token');
   }
 
   if (!projectResponse.ok) {

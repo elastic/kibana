@@ -655,7 +655,6 @@ export class SecurityPlugin implements Plugin<
     return Object.freeze<SecurityPluginStart>({
       authc: {
         getCurrentUser: this.authenticationStart.getCurrentUser,
-        getUiamSessionAccessToken: this.authenticationStart.getUiamSessionAccessToken,
         apiKeys: publicApiKeys,
         systemIdentity: this.authenticationStart.systemIdentity,
       },

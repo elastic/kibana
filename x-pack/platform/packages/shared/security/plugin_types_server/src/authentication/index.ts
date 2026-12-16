@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-export type {
-  AuthenticationServiceStart,
-  SystemIdentity,
-  UiamSessionAccessTokenResult,
-} from './authentication_service';
+export type { AuthenticationServiceStart, SystemIdentity } from './authentication_service';
 export type { ClientAuthentication } from './client_authentication';
 
 export type {

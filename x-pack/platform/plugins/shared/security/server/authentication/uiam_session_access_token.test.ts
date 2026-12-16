@@ -8,7 +8,10 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
-import { readUiamSessionAccessToken } from './authentication_service';
+import {
+  createUiamEphemeralTokenForRequest,
+  readUiamSessionAccessToken,
+} from './authentication_service';
 import type { Session } from '../session_management';
 import { sessionMock } from '../session_management/session.mock';
 
@@ -50,5 +53,44 @@ describe('readUiamSessionAccessToken', () => {
       status: 'present',
       accessToken: 'essu_session_token',
     });
+  });
+});
+
+describe('createUiamEphemeralTokenForRequest', () => {
+  it('mints an ephemeral token and does not return the session access token', async () => {
+    const session = {
+      get: jest.fn().mockResolvedValue({
+        value: sessionMock.createValue({
+          state: { accessToken: 'essu_session_token', refreshToken: 'essu_refresh' },
+        }),
+      }),
+    } as unknown as PublicMethodsOf<Session>;
+    const uiam = {
+      exchangeSessionAccessToken: jest.fn().mockResolvedValue('essu_ephemeral_token'),
+      createProvenanceAssertion: jest.fn().mockReturnValue('Assertion signed-jwt'),
+    };
+
+    await expect(createUiamEphemeralTokenForRequest(session, uiam, request)).resolves.toEqual({
+      status: 'present',
+      token: 'essu_ephemeral_token',
+      clientAuthentication: 'Assertion signed-jwt',
+    });
+    expect(uiam.exchangeSessionAccessToken).toHaveBeenCalledWith('essu_session_token');
+    expect(uiam.createProvenanceAssertion).toHaveBeenCalledWith('essu_ephemeral_token');
+  });
+
+  it('does not call UIAM when the request has no session', async () => {
+    const session = {
+      get: jest.fn().mockResolvedValue({ value: null }),
+    } as unknown as PublicMethodsOf<Session>;
+    const uiam = {
+      exchangeSessionAccessToken: jest.fn(),
+      createProvenanceAssertion: jest.fn(),
+    };
+
+    await expect(createUiamEphemeralTokenForRequest(session, uiam, request)).resolves.toEqual({
+      status: 'unauthenticated',
+    });
+    expect(uiam.exchangeSessionAccessToken).not.toHaveBeenCalled();
   });
 });
