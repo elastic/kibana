@@ -84,6 +84,36 @@ describe('createDetectionTriagerRunner', () => {
     );
   });
 
+  it("reports the run's model usage, summed over its rounds, on the answer and on an invalid one", async () => {
+    const roundComplete = (inputTokens: number, cachedInputTokens?: number) => ({
+      type: ChatEventType.roundComplete,
+      data: {
+        round: {
+          model_usage: {
+            connector_id: 'connector-1',
+            llm_calls: 2,
+            input_tokens: inputTokens,
+            output_tokens: 50,
+            ...(cachedInputTokens === undefined ? {} : { cached_input_tokens: cachedInputTokens }),
+          },
+        },
+      },
+    });
+    const rounds = [roundComplete(1_000, 400), roundComplete(500)];
+    const usage = {
+      llm_calls: 4,
+      input_tokens: 1_500,
+      output_tokens: 100,
+      cached_input_tokens: 400,
+    };
+
+    const answered = await run(setup({ events: [messageComplete(validAnswer), ...rounds] }).runner);
+    const invalid = await run(setup({ events: [messageComplete(), ...rounds] }).runner);
+
+    expect(answered).toMatchObject({ status: 'answered', usage });
+    expect(invalid).toMatchObject({ status: 'invalid', usage });
+  });
+
   it('is refuted when the answer refutes the signal evidence E1 with a cited row', async () => {
     const refuting = {
       ...validAnswer,

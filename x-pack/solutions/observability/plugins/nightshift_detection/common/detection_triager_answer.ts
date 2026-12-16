@@ -6,6 +6,7 @@
  */
 
 import dedent from 'dedent';
+import type { RoundModelUsageStats } from '@kbn/agent-builder-common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
   ASSESSMENT_NOTE_ROLE_RULE,
@@ -178,6 +179,11 @@ export type TriagerAnswer = z.infer<typeof triagerAnswerSchema>;
 export type TriagerVerdict = z.infer<typeof triagerVerdictSchema>;
 export type TriagerSeverity = (typeof TRIAGER_SEVERITIES)[number];
 export type TriagerVerdictValue = (typeof TRIAGER_VERDICTS)[number];
+
+/** What the model calls of triager runs cost, summed from Agent Builder's round usage. */
+export type TriagerModelUsage = Required<
+  Pick<RoundModelUsageStats, 'llm_calls' | 'input_tokens' | 'output_tokens' | 'cached_input_tokens'>
+>;
 
 /** The JSON schema handed to Agent Builder as the run's `outputSchema`. */
 export const getTriagerOutputSchema = (): Record<string, unknown> =>
