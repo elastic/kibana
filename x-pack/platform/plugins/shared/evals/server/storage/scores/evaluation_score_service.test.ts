@@ -541,8 +541,8 @@ describe('computeScoreDocumentId', () => {
   });
 
   it('only encodes the parts that need it', () => {
-    expect(
-      computeScoreDocumentId(buildDocument({ experimentId: 'a::b', exampleId: 'x:y' }))
-    ).toBe('a%3A%3Ab-suite-1-task-model-dataset-1-x:y-correctness-0');
+    expect(computeScoreDocumentId(buildDocument({ experimentId: 'a::b', exampleId: 'x:y' }))).toBe(
+      'a%3A%3Ab-suite-1-task-model-dataset-1-x:y-correctness-0'
+    );
   });
 });
