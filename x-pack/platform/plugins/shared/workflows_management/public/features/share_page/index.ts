@@ -8,3 +8,5 @@
 export { getPageShareStatusView } from './model/page_share_model';
 export { useWorkflowPage } from './model/use_workflow_page';
 export { WorkflowPageShareModal } from './ui/workflow_page_share_modal';
+export { PageShareProvider, usePageShare } from './model/page_share_context';
+export type { PageShareContextValue } from './model/page_share_context';

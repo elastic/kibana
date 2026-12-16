@@ -10,12 +10,16 @@ import {
   EuiButtonIcon,
   EuiConfirmModal,
   EuiEmptyPrompt,
+  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiHorizontalRule,
   EuiIcon,
+  EuiSpacer,
   EuiTab,
   EuiTabs,
   EuiText,
+  EuiTextArea,
   EuiTitle,
   EuiToolTip,
   useEuiTheme,
@@ -48,6 +52,7 @@ import {
 } from '../../../shared/ui/schema_property_builder';
 import { StepIcon } from '../../../shared/ui/step_icons/step_icon';
 import { triggerSchemas } from '../../../trigger_schemas';
+import { usePageShare, WorkflowPageShareModal } from '../../share_page';
 import { isStepFragmentDirty, parseStepFragment } from '../lib/parse_step_fragment';
 import {
   readTriggerEventSettings,
@@ -88,6 +93,28 @@ export interface TriggerConfigPanelProps {
 }
 
 type ParametersMode = 'form' | 'yaml';
+
+/** Triggers whose `inputs` is a JSON Schema the Inputs builder can edit. */
+const hasInputsSchema = (triggerType: string): boolean =>
+  triggerType === 'manual' || triggerType === 'page';
+
+/** Sets a top-level string key on the trigger fragment, or removes it when `removeWhenEmpty`. */
+const writeTriggerString = (
+  fragment: string,
+  key: string,
+  value: string,
+  indent: number,
+  { removeWhenEmpty = false }: { removeWhenEmpty?: boolean } = {}
+): string => {
+  const doc = parseDocument(fragment);
+  if (!isMap(doc.contents)) return fragment;
+  if (removeWhenEmpty && value === '') {
+    doc.contents.delete(key);
+  } else {
+    doc.set(key, value);
+  }
+  return doc.toString({ indent, lineWidth: 0 });
+};
 
 /**
  * Write JSON-Schema-shaped `inputs` onto the trigger fragment.
@@ -175,7 +202,7 @@ export function TriggerConfigPanel({
   useEffect(() => {
     setFragment(initialFragment);
     setParametersMode('form');
-    if (triggerType !== 'manual') {
+    if (!hasInputsSchema(triggerType)) {
       setManualFields([]);
       setInputsJsonDraft('');
       setEditingRawInputs(false);
@@ -203,7 +230,7 @@ export function TriggerConfigPanel({
   }, [fragment]);
 
   const isUnsupportedInputs = useMemo(() => {
-    if (triggerType !== 'manual' || !parsed.js) return false;
+    if (!hasInputsSchema(triggerType) || !parsed.js) return false;
     return parseInputsToSchemaProperties(parsed.js.inputs) === 'unsupported';
   }, [triggerType, parsed.js]);
 
@@ -282,7 +309,7 @@ export function TriggerConfigPanel({
   const setParametersModeAndHydrate = useCallback(
     (nextMode: ParametersMode) => {
       setParametersMode(nextMode);
-      if (nextMode !== 'form' || triggerType !== 'manual') return;
+      if (nextMode !== 'form' || !hasInputsSchema(triggerType)) return;
       // Re-read inputs from YAML when returning from the YAML tab so form
       // state picks up external edits — without doing this on every form
       // keystroke (that remounted accordions and collapsed them).
@@ -326,7 +353,24 @@ export function TriggerConfigPanel({
     defaultMessage: 'Discard changes to this trigger?',
   });
 
-  const showManualInputs = triggerType === 'manual';
+  const showManualInputs = hasInputsSchema(triggerType);
+  const isPage = triggerType === 'page';
+  const pageShare = usePageShare();
+  const draftPageId =
+    typeof parsed.js?.id === 'string' && parsed.js.id !== '' ? parsed.js.id : 'default';
+
+  const handlePageTitleChange = useCallback(
+    (value: string) =>
+      setFragment((current) => writeTriggerString(current, 'title', value, indent)),
+    [indent]
+  );
+  const handlePageDescriptionChange = useCallback(
+    (value: string) =>
+      setFragment((current) =>
+        writeTriggerString(current, 'description', value, indent, { removeWhenEmpty: true })
+      ),
+    [indent]
+  );
   const showScheduledSettings = triggerType === 'scheduled';
   // An event trigger: a connector's event (`github.issues`) or a registered one, which can be
   // narrowed with a KQL condition on the event.
@@ -552,35 +596,56 @@ export function TriggerConfigPanel({
                       })}
                     </EuiText>
                   ) : showManualInputs ? (
-                    <div data-test-subj="workflowTriggerConfigPanelInputs">
-                      {isUnsupportedInputs || editingRawInputs ? (
-                        <FlyoutMonacoFrame height={280} variant="inset">
-                          <CodeEditor
-                            languageId={YAML_LANG_ID}
-                            chromeOverrides={workflowsEditorChromeOverrides}
-                            value={inputsJsonDraft}
-                            onChange={handleInputsJsonChange}
-                            height="100%"
-                            aria-label={i18n.translate(
-                              'workflows.triggerConfigPanel.inputsSchemaAriaLabel',
-                              { defaultMessage: 'Inputs JSON Schema' }
-                            )}
-                            options={{
-                              ...getFlyoutMonacoEditorOptions(euiTheme, { tabSize: indent }),
-                              readOnly,
-                            }}
-                            dataTestSubj="workflowTriggerConfigPanelInputsSchema"
-                          />
-                        </FlyoutMonacoFrame>
-                      ) : (
-                        <SchemaPropertyList
-                          properties={manualFields}
-                          onChange={syncManualFieldsToFragment}
-                          findReferencingSteps={findReferencingSteps}
-                          dataTestSubjPrefix="workflowTriggerConfigInput"
+                    <div css={{ display: 'flex', flexDirection: 'column', gap: euiTheme.size.m }}>
+                      {isPage ? (
+                        <PageShareSection
+                          pageShare={pageShare}
+                          draftPageId={draftPageId}
+                          isDirty={isDirty}
+                        />
+                      ) : null}
+                      {isPage ? (
+                        <PageTriggerSettings
+                          title={typeof parsed.js?.title === 'string' ? parsed.js.title : ''}
+                          description={
+                            typeof parsed.js?.description === 'string' ? parsed.js.description : ''
+                          }
+                          onTitleChange={handlePageTitleChange}
+                          onDescriptionChange={handlePageDescriptionChange}
                           readOnly={readOnly}
                         />
-                      )}
+                      ) : null}
+                      <div data-test-subj="workflowTriggerConfigPanelInputs">
+                        {isUnsupportedInputs || editingRawInputs ? (
+                          <FlyoutMonacoFrame height={280} variant="inset">
+                            <CodeEditor
+                              languageId={YAML_LANG_ID}
+                              chromeOverrides={workflowsEditorChromeOverrides}
+                              value={inputsJsonDraft}
+                              onChange={handleInputsJsonChange}
+                              height="100%"
+                              aria-label={i18n.translate(
+                                'workflows.triggerConfigPanel.inputsSchemaAriaLabel',
+                                { defaultMessage: 'Inputs JSON Schema' }
+                              )}
+                              options={{
+                                ...getFlyoutMonacoEditorOptions(euiTheme, { tabSize: indent }),
+                                readOnly,
+                              }}
+                              dataTestSubj="workflowTriggerConfigPanelInputsSchema"
+                            />
+                          </FlyoutMonacoFrame>
+                        ) : (
+                          <SchemaPropertyList
+                            properties={manualFields}
+                            onChange={syncManualFieldsToFragment}
+                            findReferencingSteps={findReferencingSteps}
+                            dataTestSubjPrefix="workflowTriggerConfigInput"
+                            readOnly={readOnly}
+                            referencePrefix={isPage ? 'page.inputs' : 'inputs'}
+                          />
+                        )}
+                      </div>
                     </div>
                   ) : showScheduledSettings ? (
                     <ScheduledTriggerFields
@@ -767,3 +832,123 @@ export function TriggerConfigPanel({
     </div>
   );
 }
+
+interface PageTriggerSettingsProps {
+  readonly title: string;
+  readonly description: string;
+  readonly onTitleChange: (value: string) => void;
+  readonly onDescriptionChange: (value: string) => void;
+  readonly readOnly: boolean;
+}
+
+/** Title and description the hosted page shows above the form. */
+const PageTriggerSettings = ({
+  title,
+  description,
+  onTitleChange,
+  onDescriptionChange,
+  readOnly,
+}: PageTriggerSettingsProps) => (
+  <>
+    <StepValidatedFormRow
+      label={i18n.translate('workflows.triggerConfigPanel.pageTitleLabel', {
+        defaultMessage: 'Page title',
+      })}
+      isInvalid={title.trim() === ''}
+      error={i18n.translate('workflows.triggerConfigPanel.pageTitleRequired', {
+        defaultMessage: 'A page needs a title.',
+      })}
+      fullWidth
+      display="row"
+    >
+      <EuiFieldText
+        value={title}
+        onChange={(e) => onTitleChange(e.target.value)}
+        readOnly={readOnly}
+        isInvalid={title.trim() === ''}
+        fullWidth
+        compressed
+        data-test-subj="workflowTriggerConfigPageTitle"
+      />
+    </StepValidatedFormRow>
+    <StepValidatedFormRow
+      label={i18n.translate('workflows.triggerConfigPanel.pageDescriptionLabel', {
+        defaultMessage: 'Description',
+      })}
+      description={i18n.translate('workflows.triggerConfigPanel.pageDescriptionHelp', {
+        defaultMessage: 'Shown under the title on the page.',
+      })}
+      isInvalid={false}
+      fullWidth
+      display="row"
+    >
+      <EuiTextArea
+        value={description}
+        onChange={(e) => onDescriptionChange(e.target.value)}
+        readOnly={readOnly}
+        rows={2}
+        fullWidth
+        compressed
+        data-test-subj="workflowTriggerConfigPageDescription"
+      />
+    </StepValidatedFormRow>
+  </>
+);
+
+interface PageShareSectionProps {
+  readonly pageShare: ReturnType<typeof usePageShare>;
+  readonly draftPageId: string;
+  readonly isDirty: boolean;
+}
+
+/**
+ * Sharing lives with the page trigger: the page serves the saved definition, so sharing needs a
+ * saved page trigger with the same id as the draft.
+ */
+const PageShareSection = ({ pageShare, draftPageId, isDirty }: PageShareSectionProps) => {
+  const { isEnabled, workflowId, serviceAccountId, canShare, savedPageId } = pageShare;
+  const isSaved = savedPageId !== undefined && savedPageId === draftPageId;
+  if (!isEnabled || (isSaved && !canShare)) return null;
+
+  return (
+    <div data-test-subj="workflowTriggerConfigPageSharing">
+      <EuiTitle size="xxs">
+        <h3>
+          {i18n.translate('workflows.triggerConfigPanel.pageSharingLabel', {
+            defaultMessage: 'Sharing',
+          })}
+        </h3>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      {!isSaved || !workflowId || !savedPageId ? (
+        <EuiText size="s" color="subdued" data-test-subj="workflowTriggerConfigPageSaveFirst">
+          {i18n.translate('workflows.triggerConfigPanel.pageSharingSaveFirst', {
+            defaultMessage: 'Save the workflow to share this page.',
+          })}
+        </EuiText>
+      ) : (
+        <>
+          {isDirty ? (
+            <>
+              <EuiText size="s" color="subdued">
+                {i18n.translate('workflows.triggerConfigPanel.pageSharingUnsaved', {
+                  defaultMessage:
+                    'The page shows the saved version. Save to publish these changes.',
+                })}
+              </EuiText>
+              <EuiSpacer size="s" />
+            </>
+          ) : null}
+          <WorkflowPageShareModal
+            variant="panel"
+            workflowId={workflowId}
+            pageId={savedPageId}
+            serviceAccountId={serviceAccountId}
+            onClose={() => {}}
+          />
+        </>
+      )}
+      <EuiHorizontalRule margin="m" />
+    </div>
+  );
+};

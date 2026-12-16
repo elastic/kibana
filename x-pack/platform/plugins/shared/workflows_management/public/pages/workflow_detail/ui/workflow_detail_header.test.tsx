@@ -274,26 +274,9 @@ describe('WorkflowDetailHeader', () => {
 
     afterEach(() => jest.restoreAllMocks());
 
-    it('keeps Executions and Share page inline, with History in the overflow, as before the visual editor', async () => {
-      const result = renderWithPage({ execute: true }, true);
-
-      // The header fits two items: a workflow with a page shows Share page next to Executions.
-      expect(result.getByTestId('workflowDetailExecutionsButton')).toBeInTheDocument();
-      expect(result.getByTestId('workflowDetailSharePageButton')).toBeInTheDocument();
-      expect(result.queryByTestId('workflowDetailHistoryButton')).not.toBeInTheDocument();
-
-      await openAppMenuOverflow();
-      expect(result.getByTestId('workflowDetailHistoryButton')).toBeInTheDocument();
-    });
-
-    it('shows Share page when the user can run this workflow', async () => {
+    // Share page lives in the page trigger settings and the YAML editor, not in the header menu.
+    it('does not offer Share page in the header menu', async () => {
       const result = renderWithPage({ execute: true });
-      await openAppMenuOverflow();
-      expect(result.queryAllByText('Share page').length).toBeGreaterThan(0);
-    });
-
-    it('hides Share page when the workflow ACL denies execute', async () => {
-      const result = renderWithPage({ execute: false });
       await openAppMenuOverflow();
       expect(result.queryByText('Share page')).not.toBeInTheDocument();
     });

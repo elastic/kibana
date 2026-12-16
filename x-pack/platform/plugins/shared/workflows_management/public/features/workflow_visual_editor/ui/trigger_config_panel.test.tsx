@@ -45,6 +45,22 @@ jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
   ),
 }));
 
+const mockPageShare = {
+  isEnabled: true,
+  workflowId: 'wf-1' as string | undefined,
+  serviceAccountId: undefined,
+  canShare: false,
+  savedPageId: undefined as string | undefined,
+  status: undefined,
+  openShare: jest.fn(),
+};
+jest.mock('../../share_page', () => ({
+  usePageShare: () => mockPageShare,
+  WorkflowPageShareModal: ({ variant, pageId }: { variant?: string; pageId: string }) => (
+    <div data-test-subj="mockPageShareSettings" data-variant={variant} data-page-id={pageId} />
+  ),
+}));
+
 const renderPanel = (overrides: Partial<React.ComponentProps<typeof TriggerConfigPanel>> = {}) => {
   const onFragmentChange = jest.fn();
   const onClose = jest.fn();
@@ -106,6 +122,49 @@ describe('TriggerConfigPanel', () => {
 
     expect(screen.getAllByTestId(/^workflowTriggerConfigInput-name-/)).toHaveLength(1);
     expect(screen.queryByTestId('workflowTriggerConfigPanelInputsSchema')).not.toBeInTheDocument();
+  });
+
+  describe('page trigger', () => {
+    const pageFragment = 'type: page\nid: default\ntitle: Report a bug\n';
+    afterEach(() => {
+      mockPageShare.canShare = false;
+      mockPageShare.savedPageId = undefined;
+      mockPageShare.isEnabled = true;
+    });
+
+    it('edits the title and the inputs of the page', () => {
+      const { lastFragment } = renderPanel({
+        triggerType: 'page',
+        triggerLabel: 'Page',
+        initialFragment: pageFragment,
+      });
+      expect(screen.getByTestId('workflowTriggerConfigPanelInputs')).toBeInTheDocument();
+      fireEvent.change(screen.getByTestId('workflowTriggerConfigPageTitle'), {
+        target: { value: 'File a ticket' },
+      });
+      expect(lastFragment()).toContain('title: File a ticket');
+    });
+
+    it('asks to save before sharing a page that is not saved', () => {
+      renderPanel({ triggerType: 'page', triggerLabel: 'Page', initialFragment: pageFragment });
+      expect(screen.getByTestId('workflowTriggerConfigPageSaveFirst')).toBeInTheDocument();
+      expect(screen.queryByTestId('mockPageShareSettings')).not.toBeInTheDocument();
+    });
+
+    it('shows the sharing settings inline for a saved page', () => {
+      mockPageShare.canShare = true;
+      mockPageShare.savedPageId = 'default';
+      renderPanel({ triggerType: 'page', triggerLabel: 'Page', initialFragment: pageFragment });
+      const settings = screen.getByTestId('mockPageShareSettings');
+      expect(settings).toHaveAttribute('data-variant', 'panel');
+      expect(settings).toHaveAttribute('data-page-id', 'default');
+    });
+
+    it('hides sharing when workflow pages are off', () => {
+      mockPageShare.isEnabled = false;
+      renderPanel({ triggerType: 'page', triggerLabel: 'Page', initialFragment: pageFragment });
+      expect(screen.queryByTestId('workflowTriggerConfigPageSharing')).not.toBeInTheDocument();
+    });
   });
 
   it('does not render an input builder for alert triggers', () => {

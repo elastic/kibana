@@ -133,6 +133,66 @@ const isScalarUnion = (node: JsonSchema): boolean =>
     );
   });
 
+/** Schema keys the builder reads and writes itself. Any other key is kept as it is. */
+const BUILDER_MANAGED_KEYS: ReadonlySet<string> = new Set([
+  'type',
+  'description',
+  'default',
+  'enum',
+  'examples',
+  'properties',
+  'required',
+  'items',
+]);
+
+const readExtraSchema = (
+  schema: JsonSchema,
+  type: SchemaPropertyType
+): Record<string, unknown> | undefined => {
+  const extra = Object.fromEntries(
+    Object.entries(schema as Record<string, unknown>).filter(
+      // A date's format is how the builder knows its type, so it writes the format itself.
+      ([key]) => !BUILDER_MANAGED_KEYS.has(key) && !(key === 'format' && type === 'date')
+    )
+  );
+  return Object.keys(extra).length > 0 ? extra : undefined;
+};
+
+const LOCAL_REF_RE = /^#\/(\$defs|definitions)\/([^/]+)$/;
+const MAX_REF_DEPTH = 10;
+
+/**
+ * Replaces local `$ref`s (`#/$defs/name`, `#/definitions/name`) with the schema they point to, so
+ * the builder can edit them. Keys next to the `$ref` win over the target's. A `$ref` the function
+ * cannot resolve, or one that nests too deep (a cycle), stays, and the builder falls back to YAML.
+ */
+const inlineLocalRefs = (root: JsonModelSchemaType): JsonModelSchemaType => {
+  const definitions = {
+    ...((root as Record<string, unknown>).definitions as Record<string, unknown> | undefined),
+    ...((root as Record<string, unknown>).$defs as Record<string, unknown> | undefined),
+  };
+  const resolve = (node: unknown, depth: number): unknown => {
+    if (Array.isArray(node)) return node.map((item) => resolve(item, depth));
+    if (!node || typeof node !== 'object') return node;
+    const { $ref, ...rest } = node as Record<string, unknown>;
+    if (typeof $ref === 'string') {
+      const match = LOCAL_REF_RE.exec($ref);
+      const target = match ? definitions[match[2]] : undefined;
+      if (!target || typeof target !== 'object' || depth >= MAX_REF_DEPTH) return node;
+      return resolve({ ...(target as Record<string, unknown>), ...rest }, depth + 1);
+    }
+    return Object.fromEntries(
+      Object.entries(rest).map(([key, value]) => [key, resolve(value, depth)])
+    );
+  };
+  const {
+    $defs: _defs,
+    definitions: _definitions,
+    ...withoutDefinitions
+  } = root as Record<string, unknown>;
+  return resolve(withoutDefinitions, 0) as JsonModelSchemaType;
+};
+
 const parseProperty = (
   name: string,
   schema: JsonSchema,
@@ -190,6 +250,7 @@ const parseProperty = (
     itemType,
     itemProperties,
     itemSchema,
+    extraSchema: readExtraSchema(schema, type),
   };
 };
 
@@ -208,25 +269,45 @@ const BUILDER_KEYWORDS: ReadonlySet<string> = new Set([
 
 const hasValues = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
 
+/**
+ * Keywords that change the shape of a property, which the builder cannot show as a field. A
+ * property keeps any other keyword it does not edit (`title`, `pattern`, ...) as it is.
+ */
+const STRUCTURAL_KEYWORDS: ReadonlySet<string> = new Set([
+  '$ref',
+  'const',
+  'anyOf',
+  'oneOf',
+  'allOf',
+  'not',
+  'if',
+  'then',
+  'else',
+]);
+
 /** True when the node has a keyword the builder does not write, or a value of one it would change. */
-const hasUnwrittenKeyword = (node: JsonSchema): boolean => {
-  if (Object.keys(node).some((keyword) => !BUILDER_KEYWORDS.has(keyword))) return true;
-  // `date` is the only format the builder writes; `date-time` would be rewritten to it.
-  if (node.format !== undefined && node.format !== 'date') return true;
+const hasUnwrittenKeyword = (node: JsonSchema, isRoot: boolean): boolean => {
+  const keywords = Object.keys(node);
+  // The root only writes `type`, `properties` and `required`, so it cannot keep any other keyword.
+  if (isRoot && keywords.some((keyword) => !BUILDER_KEYWORDS.has(keyword))) return true;
+  if (keywords.some((keyword) => STRUCTURAL_KEYWORDS.has(keyword))) return true;
+  // The builder reads `date-time` as a date, and would write it back as `date`.
+  if (node.format === 'date-time') return true;
   // One list of allowed values: `enum` (only those) or `examples` (those, and others).
   return hasValues(node.enum) && hasValues((node as { examples?: unknown }).examples);
 };
 
 /**
- * Returns true when the visual builder can edit the schema and write it back as it is: every
- * keyword is one the builder authors. A schema with any other (`$ref`, `anyOf`, `minLength`,
- * `pattern`, `additionalProperties`, ...) is edited in the YAML, as an edit would drop it.
+ * Returns true when the visual builder can edit the schema and write it back as it is. A property
+ * keeps keywords the builder does not edit (`title`, `pattern`, ...). The root and array items
+ * cannot, and no node can hold a structural keyword (`$ref`, `anyOf`, ...): those are edited in
+ * the YAML, as an edit would drop them. Resolve local `$ref`s first (see `inlineLocalRefs`).
  */
 export const isBuilderEditableSchema = (schema: JsonModelSchemaType | undefined): boolean => {
   if (!schema?.properties) return true;
-  const walk = (node: JsonSchema): boolean => {
+  const walk = (node: JsonSchema, isRoot = false): boolean => {
     if (!node || typeof node !== 'object') return true;
-    if (hasUnwrittenKeyword(node)) return false;
+    if (hasUnwrittenKeyword(node, isRoot)) return false;
     if (node.properties) {
       for (const child of Object.values(node.properties)) {
         if (!walk(child as JsonSchema)) return false;
@@ -240,7 +321,8 @@ export const isBuilderEditableSchema = (schema: JsonModelSchemaType | undefined)
           item &&
           typeof item === 'object' &&
           !isScalarUnion(item as JsonSchema) &&
-          !walk(item as JsonSchema)
+          // The builder writes items from scratch, so they cannot keep other keywords.
+          !walk(item as JsonSchema, true)
         ) {
           return false;
         }
@@ -248,7 +330,7 @@ export const isBuilderEditableSchema = (schema: JsonModelSchemaType | undefined)
     }
     return true;
   };
-  return walk(schema as JsonSchema);
+  return walk(schema as JsonSchema, true);
 };
 
 /** Parse workflow trigger `inputs` (legacy array or JSON Schema) into builder fields. */
@@ -258,9 +340,10 @@ export const parseInputsToSchemaProperties = (
   if (inputs == null) return [];
   const normalized = normalizeFieldsToJsonSchema(inputs);
   if (!normalized) return [];
-  if (!isBuilderEditableSchema(normalized)) return 'unsupported';
-  const required = new Set(normalized.required ?? []);
-  return Object.entries(normalized.properties ?? {}).map(([name, schema]) =>
+  const inlined = inlineLocalRefs(normalized);
+  if (!isBuilderEditableSchema(inlined)) return 'unsupported';
+  const required = new Set(inlined.required ?? []);
+  return Object.entries(inlined.properties ?? {}).map(([name, schema]) =>
     parseProperty(name, schema as JsonSchema, required)
   );
 };
@@ -335,7 +418,7 @@ const propertyToJsonSchema = (field: SchemaPropertyField): JsonSchema => {
     }
   }
 
-  return schema;
+  return field.extraSchema ? ({ ...schema, ...field.extraSchema } as JsonSchema) : schema;
 };
 
 /**
@@ -361,6 +444,14 @@ export const schemaPropertiesToJsonSchema = (
   };
 };
 
+const withoutFormat = (
+  extra: SchemaPropertyField['extraSchema']
+): SchemaPropertyField['extraSchema'] => {
+  if (!extra || !('format' in extra)) return extra;
+  const { format: _format, ...rest } = extra;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+};
+
 /** Clear required/default/allowed values that are incompatible after a type change. */
 export const applyTypeChange = (
   field: SchemaPropertyField,
@@ -381,6 +472,8 @@ export const applyTypeChange = (
         ? (field.itemProperties ?? [])
         : undefined,
     itemSchema: undefined,
+    // A format belongs to the old type (`password` on a string), so it goes with it.
+    extraSchema: withoutFormat(field.extraSchema),
   };
   return next;
 };
