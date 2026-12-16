@@ -287,6 +287,11 @@ export const firewallActions: ConnectorSpec['actions'] = {
         // The parameters belong to the action the rule had; a new action starts without them.
         delete body.action_parameters;
       }
+      if (input.action !== undefined && input.action !== 'skip') {
+        // Cloudflare sets `logging` on every skip rule and refuses it on any other action
+        // ([20018] it can only be used with the skip action), so it goes when skip does.
+        delete body.logging;
+      }
       const response = await ctx.client.patch<CloudflareEnvelope<Ruleset>>(
         `${zonePath(zoneId)}/rulesets/${encodeURIComponent(
           ruleset.result.id

@@ -321,7 +321,7 @@ describe('Cloudflare WAF custom rules', () => {
     );
   });
 
-  it('updateFirewallRule drops the parameters of a replaced action and refuses an unknown rule id', async () => {
+  it('updateFirewallRule drops the parameters and the logging of a replaced skip action and refuses an unknown rule id', async () => {
     client.get.mockResolvedValue(
       envelope({
         id: RULESET,
@@ -330,6 +330,8 @@ describe('Cloudflare WAF custom rules', () => {
             id: RULE,
             action: 'skip',
             action_parameters: { ruleset: 'current' },
+            // Cloudflare sets this on every skip rule, whether or not the caller asked for it.
+            logging: { enabled: true },
             expression: '(ip.src eq 192.0.2.1)',
           },
         ],
@@ -337,6 +339,8 @@ describe('Cloudflare WAF custom rules', () => {
     );
     client.patch.mockResolvedValue(envelope({ id: RULESET }));
     await run('updateFirewallRule', { ruleId: RULE, action: 'log' });
+    // Sending `logging` back with any action but skip is refused with 400 [20018], so a rule that
+    // stops being a skip rule loses it along with the parameters of the action it had.
     expect(client.patch).toHaveBeenCalledWith(
       `${BASE}/zones/${ZONE}/rulesets/${RULESET}/rules/${RULE}`,
       { action: 'log', expression: '(ip.src eq 192.0.2.1)' }
@@ -347,6 +351,35 @@ describe('Cloudflare WAF custom rules', () => {
       `updateFirewallRule: rule ${UNKNOWN_RULE} not found in the zone's WAF custom rules`
     );
     expect(client.patch).toHaveBeenCalledTimes(1);
+  });
+
+  it('updateFirewallRule keeps the logging of a skip rule that stays a skip rule', async () => {
+    client.get.mockResolvedValue(
+      envelope({
+        id: RULESET,
+        rules: [
+          {
+            id: RULE,
+            action: 'skip',
+            action_parameters: { ruleset: 'current' },
+            logging: { enabled: true },
+            expression: '(ip.src eq 192.0.2.1)',
+          },
+        ],
+      })
+    );
+    client.patch.mockResolvedValue(envelope({ id: RULESET }));
+    await run('updateFirewallRule', { ruleId: RULE, description: 'still skipping' });
+    expect(client.patch).toHaveBeenCalledWith(
+      `${BASE}/zones/${ZONE}/rulesets/${RULESET}/rules/${RULE}`,
+      {
+        action: 'skip',
+        action_parameters: { ruleset: 'current' },
+        logging: { enabled: true },
+        expression: '(ip.src eq 192.0.2.1)',
+        description: 'still skipping',
+      }
+    );
   });
 
   it('updateFirewallRule fails when the zone has no custom ruleset', async () => {

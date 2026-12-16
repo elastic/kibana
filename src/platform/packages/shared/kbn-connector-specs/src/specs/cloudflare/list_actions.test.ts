@@ -150,10 +150,12 @@ describe('Cloudflare IP lists', () => {
     );
   });
 
-  it('deleteIpList surfaces the error of an unknown list after one request', async () => {
-    const notFound = Object.assign(new Error('HTTP 404'), { response: { status: 404 } });
-    client.delete.mockRejectedValue(notFound);
-    await expect(run('deleteIpList', { listId: LIST })).rejects.toBe(notFound);
+  it('deleteIpList surfaces a refused delete after one request, without a lookup', async () => {
+    // Cloudflare answers success for a list id it does not know, so a refusal is a real one:
+    // a list a WAF custom rule still references comes back as 400 [10041].
+    const referenced = Object.assign(new Error('HTTP 400'), { response: { status: 400 } });
+    client.delete.mockRejectedValue(referenced);
+    await expect(run('deleteIpList', { listId: LIST })).rejects.toBe(referenced);
     expect(client.delete).toHaveBeenCalledTimes(1);
     expect(client.get).not.toHaveBeenCalled();
   });
