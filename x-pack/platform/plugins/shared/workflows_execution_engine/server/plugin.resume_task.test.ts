@@ -79,12 +79,31 @@ jest.mock('./execution_functions', () => {
 });
 
 const mockGetWorkflowExecutionById = jest.fn();
+const mockUpdateWorkflowExecution = jest.fn();
 jest.mock('./repositories/workflow_execution_repository', () => ({
   WorkflowExecutionRepository: jest.fn().mockImplementation(() => ({
     getWorkflowExecutionById: mockGetWorkflowExecutionById,
+    updateWorkflowExecution: mockUpdateWorkflowExecution,
   })),
 }));
 
+const mockGetStepExecutionsByWorkflowExecution = jest.fn();
+const mockStepBulkUpsert = jest.fn();
+jest.mock('./repositories/step_execution_repository', () => ({
+  StepExecutionRepository: jest.fn().mockImplementation(() => ({
+    getStepExecutionsByWorkflowExecution: mockGetStepExecutionsByWorkflowExecution,
+    bulkUpsert: mockStepBulkUpsert,
+  })),
+}));
+
+const mockPublishFinishedWorkflowExecution = jest.fn();
+jest.mock('./topics/publish_finished_workflow_execution', () => ({
+  publishFinishedWorkflowExecution: (...args: unknown[]) =>
+    mockPublishFinishedWorkflowExecution(...args),
+}));
+
+import { ExecutionStatus } from '@kbn/workflows';
+import { ConcurrencyManager } from './concurrency/concurrency_manager';
 import { toWorkflowIdentityTaskError } from './lib/workflow_identity_task_error';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
 import { WORKFLOW_RESUME_TASK_TYPE, WORKFLOW_RUN_TASK_TYPE } from './workflow_task_manager/types';
@@ -93,6 +112,7 @@ import {
   getWorkflowImmediateResumeTaskId,
   getWorkflowWakeTaskId,
   WORKFLOW_PARKED_RUNNER_DELAY_MS,
+  WorkflowTaskManager,
 } from './workflow_task_manager/workflow_task_manager';
 
 describe('workflow:resume task runner event fields', () => {
@@ -143,6 +163,10 @@ describe('workflow:resume task runner event fields', () => {
     mockResumeWorkflow.mockResolvedValue({});
     mockRunWorkflow.mockResolvedValue({});
     mockGetWorkflowExecutionById.mockResolvedValue(null);
+    mockUpdateWorkflowExecution.mockResolvedValue(undefined);
+    mockGetStepExecutionsByWorkflowExecution.mockResolvedValue([]);
+    mockStepBulkUpsert.mockResolvedValue(undefined);
+    mockPublishFinishedWorkflowExecution.mockResolvedValue(undefined);
   });
 
   it('defers an immediate resume while the initial execution is still running', async () => {
@@ -1227,6 +1251,351 @@ describe('workflow:resume task runner event fields', () => {
       workflow_id: workflowId,
       space_id: spaceId,
       outcome: 'failed',
+    });
+  });
+
+  it('cancel-in-progress drives a displaced taskless running execution to CANCELLED without borrowing incoming credentials', async () => {
+    setupPlugin();
+    const displacedId = 'exec-displaced-taskless';
+    const workflowId = 'wf-concurrency';
+    const spaceId = 'default';
+
+    // In-memory execution store representing a displaced RUNNING execution whose Task Manager task is gone.
+    const storedExecution: Record<string, any> = {
+      id: displacedId,
+      workflowId,
+      spaceId,
+      status: ExecutionStatus.RUNNING,
+      startedAt: '2026-01-01T10:00:00.000Z',
+      stepExecutionIds: ['step-1'],
+      workflowDefinition: {
+        name: 'Concurrency Workflow',
+        settings: {
+          concurrency: {
+            key: 'group-a',
+            strategy: 'cancel-in-progress',
+            max: 1,
+          },
+        },
+      },
+      concurrencyGroupKey: 'group-a',
+    };
+
+    const storedSteps: Array<Record<string, any>> = [
+      { id: 'step-1', status: ExecutionStatus.RUNNING },
+    ];
+
+    const fakeRepo = {
+      getRunningExecutionsByConcurrencyGroup: jest.fn().mockResolvedValue([displacedId]),
+      getWorkflowExecutionsByIds: jest
+        .fn()
+        .mockImplementation(
+          async (ids: string[]) =>
+            new Map(
+              ids.filter((id) => id === displacedId).map((id) => [id, { ...storedExecution }])
+            )
+        ),
+      bulkUpdateWorkflowExecutions: jest
+        .fn()
+        .mockImplementation(async (updates: Array<Record<string, any>>) => {
+          for (const update of updates) {
+            if (update.id === displacedId) {
+              Object.assign(storedExecution, update);
+            }
+          }
+        }),
+    };
+
+    mockGetWorkflowExecutionById.mockImplementation(async (id: string) =>
+      id === displacedId ? { ...storedExecution } : null
+    );
+    mockUpdateWorkflowExecution.mockImplementation(async (update: Record<string, any>) => {
+      if (update.id === displacedId) {
+        Object.assign(storedExecution, update);
+      }
+    });
+    mockGetStepExecutionsByWorkflowExecution.mockImplementation(async () =>
+      storedSteps.map((step) => ({ ...step }))
+    );
+    mockStepBulkUpsert.mockImplementation(async (updates: Array<Record<string, any>>) => {
+      for (const update of updates) {
+        const target = storedSteps.find((step) => step.id === update.id);
+        if (target) {
+          Object.assign(target, update);
+        }
+      }
+    });
+
+    // No idle or active Task Manager tasks exist for the displaced execution.
+    taskManagerStart.fetch.mockResolvedValue({ docs: [] } as any);
+
+    const workflowTaskManager = new WorkflowTaskManager(taskManagerStart);
+    const concurrencyManager = new ConcurrencyManager(workflowTaskManager, fakeRepo as any);
+
+    // 1. Incoming execution collides under cancel-in-progress.
+    const admitted = await concurrencyManager.checkConcurrency(
+      { key: 'group-a', strategy: 'cancel-in-progress', max: 1 },
+      'group-a',
+      'exec-incoming',
+      spaceId
+    );
+    expect(admitted).toBe(true);
+    expect(storedExecution.cancelRequested).toBe(true);
+
+    // 2. A credential-free immediate resume task is scheduled (no runAs, no cloned incoming credentials).
+    expect(taskManagerStart.ensureScheduled).toHaveBeenCalledTimes(1);
+    const [scheduledTask, scheduleOptions] = taskManagerStart.ensureScheduled.mock.calls[0];
+    expect(scheduledTask).toMatchObject({
+      id: getWorkflowImmediateResumeTaskId(displacedId),
+      taskType: WORKFLOW_RESUME_TASK_TYPE,
+      params: { workflowRunId: displacedId, spaceId },
+    });
+    expect(scheduledTask).not.toHaveProperty('runAs');
+    expect(scheduleOptions).toBeUndefined();
+    expect(taskManagerStart.runSoon).toHaveBeenCalledWith(
+      getWorkflowImmediateResumeTaskId(displacedId)
+    );
+
+    // 3. Task Manager runs that scheduled resume task without a fakeRequest (no borrowed credentials).
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: scheduledTask.id,
+          taskType: WORKFLOW_RESUME_TASK_TYPE,
+          params: scheduledTask.params,
+          state: {},
+          attempts: 1,
+          runAt: new Date('2026-01-01T10:00:01Z'),
+          scheduledAt: new Date('2026-01-01T10:00:01Z'),
+          startedAt: new Date('2026-01-01T10:00:01Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await runner.run();
+
+    // 4. Both execution and running step reach CANCELLED (never FAILED / MissingExecutionIdentityError).
+    expect(storedExecution.status).toBe(ExecutionStatus.CANCELLED);
+    expect(storedExecution.finishedAt).toEqual(expect.any(String));
+    expect(storedSteps[0].status).toBe(ExecutionStatus.CANCELLED);
+    expect(storedSteps[0].error).toEqual({
+      type: 'WorkflowCancelled',
+      message: 'Cancelled due to concurrency limit (max: 1)',
+    });
+    expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+    expect(mockPublishFinishedWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ id: displacedId }),
+      expect.objectContaining({ status: ExecutionStatus.CANCELLED })
+    );
+    expect(mockHandlePostExecutionLoop).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowRunId: displacedId, spaceId })
+    );
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: displacedId,
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'cancelled',
+    });
+  });
+
+  it('defers credential-free cancellation while another active execution task is still running', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-live-owner-cancel';
+    const spaceId = 'default';
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId: 'wf-live',
+      spaceId,
+      status: ExecutionStatus.RUNNING,
+      cancelRequested: true,
+    });
+    taskManagerStart.fetch.mockResolvedValue({
+      docs: [{ id: `workflow:${workflowRunId}:manual` }],
+    } as any);
+
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          taskType: WORKFLOW_RESUME_TASK_TYPE,
+          params: { workflowRunId, spaceId },
+          state: {},
+          attempts: 1,
+          runAt: new Date('2026-01-01T10:00:00Z'),
+          scheduledAt: new Date('2026-01-01T10:00:00Z'),
+          startedAt: new Date('2026-01-01T10:00:00Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+      })
+    );
+
+    const result = await runner.run();
+
+    expect(result).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(mockUpdateWorkflowExecution).not.toHaveBeenCalled();
+    expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+  });
+
+  it('keeps credential-free wake task isolated from direct cancellation finalization', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-wake-cancel';
+    const spaceId = 'default';
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId: 'wf-wake',
+      spaceId,
+      status: ExecutionStatus.RUNNING,
+      cancelRequested: true,
+    });
+
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: getWorkflowWakeTaskId(workflowRunId),
+          taskType: WORKFLOW_RESUME_TASK_TYPE,
+          params: { workflowRunId, spaceId },
+          state: {},
+          attempts: 1,
+          runAt: new Date('2026-01-01T10:00:00Z'),
+          scheduledAt: new Date('2026-01-01T10:00:00Z'),
+          startedAt: new Date('2026-01-01T10:00:00Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+      })
+    );
+
+    const result = await runner.run();
+
+    expect(result).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(mockUpdateWorkflowExecution).not.toHaveBeenCalled();
+    expect(taskManagerStart.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: getWorkflowImmediateResumeTaskId(workflowRunId),
+        taskType: WORKFLOW_RESUME_TASK_TYPE,
+      }),
+      undefined
+    );
+    expect(taskManagerStart.runSoon).toHaveBeenCalledWith(
+      getWorkflowImmediateResumeTaskId(workflowRunId)
+    );
+  });
+
+  it('runs cleanup and stamps terminal outcome when credential-free cancel retries on an already-cancelled run', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-already-cancelled';
+    const workflowId = 'wf-already-cancelled';
+    const spaceId = 'default';
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId,
+      spaceId,
+      status: ExecutionStatus.CANCELLED,
+      cancelRequested: true,
+    });
+
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          taskType: WORKFLOW_RESUME_TASK_TYPE,
+          params: { workflowRunId, spaceId },
+          state: {},
+          attempts: 2,
+          runAt: new Date('2026-01-01T10:00:00Z'),
+          scheduledAt: new Date('2026-01-01T10:00:00Z'),
+          startedAt: new Date('2026-01-01T10:00:00Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockUpdateWorkflowExecution).not.toHaveBeenCalled();
+    expect(mockHandlePostExecutionLoop).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowRunId, spaceId })
+    );
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: workflowRunId,
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'cancelled',
+    });
+  });
+
+  it('resolves exhausted retries and runs post-execution cleanup when credential-free cancel fails on the last attempt', async () => {
+    setupPlugin();
+    const workflowRunId = 'exec-exhausted-cancel';
+    const workflowId = 'wf-exhausted-cancel';
+    const spaceId = 'default';
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId,
+      spaceId,
+      status: ExecutionStatus.RUNNING,
+      cancelRequested: true,
+    });
+    taskManagerStart.fetch.mockResolvedValue({ docs: [] } as any);
+    const transientError = new Error('ES write timeout');
+    mockUpdateWorkflowExecution.mockRejectedValue(transientError);
+
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          taskType: WORKFLOW_RESUME_TASK_TYPE,
+          params: { workflowRunId, spaceId },
+          state: {},
+          attempts: 3,
+          runAt: new Date('2026-01-01T10:00:00Z'),
+          scheduledAt: new Date('2026-01-01T10:00:00Z'),
+          startedAt: new Date('2026-01-01T10:00:00Z'),
+          retryAt: null,
+          status: TaskStatus.Running,
+          ownerId: 'kibana-instance-id',
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await expect(runner.run()).rejects.toThrow('ES write timeout');
+
+    expect(mockResolveExhaustedWorkflowRunTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workflowRunId,
+        spaceId,
+        taskAttempts: 3,
+        maxAttempts: 3,
+        error: transientError,
+      })
+    );
+    expect(mockHandlePostExecutionLoop).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowRunId, spaceId })
+    );
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: workflowRunId,
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'interrupted',
     });
   });
 });
