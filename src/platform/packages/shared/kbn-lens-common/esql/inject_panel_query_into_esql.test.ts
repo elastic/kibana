@@ -72,6 +72,31 @@ describe('injectPanelQueryIntoEsql', () => {
     ).toEqual({ success: false, reason: 'panel_query_not_convertible' });
   });
 
+  it.each<[string, string]>([
+    ['a trailing wildcard', 'runtime_*: "web-1"'],
+    ['a wildcard in the middle', 'run*host: "web-1"'],
+    ['a lone wildcard', '*: "web-1"'],
+  ])('rejects a KQL panel query with %s that matches a data view only field', (_, query) => {
+    expect(
+      injectPanelQueryIntoEsql({
+        esql: baseQuery,
+        panelQuery: { query, language: 'kuery' },
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+      })
+    ).toEqual({ success: false, reason: 'panel_query_data_view_only_field_not_supported' });
+  });
+
+  it('injects a KQL panel query whose wildcard field does not match a data view only field', () => {
+    const result = injectPanelQueryIntoEsql({
+      esql: baseQuery,
+      panelQuery: { query: 'host.*: "web-1"', language: 'kuery' },
+      indexPattern: createIndexPattern({ fields: [runtimeField] }),
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.success && result.esql).toContain('KQL(');
+  });
+
   it.each<[string, Query, IndexPatternField]>([
     ['KQL', { query: 'runtime_host : "web-1"', language: 'kuery' }, runtimeField],
     ['Lucene', { query: 'scripted_host:web-1', language: 'lucene' }, scriptedField],

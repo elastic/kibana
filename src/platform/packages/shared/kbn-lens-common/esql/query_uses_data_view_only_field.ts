@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { escapeRegExp } from 'lodash';
 import { getKqlFieldNamesFromExpression, type Query } from '@kbn/es-query';
 
 import type { IndexPattern } from '../types';
@@ -17,12 +18,16 @@ export const isDataViewOnlyField = (indexPattern: IndexPattern, fieldName: strin
   return Boolean(field?.runtime || field?.scripted);
 };
 
-const getDataViewOnlyFieldNames = (indexPattern: IndexPattern): Set<string> =>
-  new Set(
-    indexPattern.fields
-      .filter((field) => isDataViewOnlyField(indexPattern, field.name))
-      .map((field) => field.name)
-  );
+const getDataViewOnlyFieldNames = (indexPattern: IndexPattern): string[] =>
+  indexPattern.fields
+    .filter((field) => isDataViewOnlyField(indexPattern, field.name))
+    .map((field) => field.name);
+
+/** KQL field selectors can contain `*` wildcards, such as `runtime_*`. */
+const selectorMatchesField = (selector: string, fieldName: string): boolean =>
+  selector.includes('*')
+    ? new RegExp(`^${selector.split('*').map(escapeRegExp).join('.*')}$`).test(fieldName)
+    : selector === fieldName;
 
 /** Unparseable KQL yields undefined, which callers treat as "cannot verify". */
 const getKqlFieldNamesOrUndefined = (queryText: string): string[] | undefined => {
@@ -46,16 +51,16 @@ export const queryUsesDataViewOnlyField = (
     return false;
   }
   const dataViewOnlyFieldNames = getDataViewOnlyFieldNames(indexPattern);
-  if (dataViewOnlyFieldNames.size === 0) {
+  if (dataViewOnlyFieldNames.length === 0) {
     return false;
   }
   const queryText = typeof query.query === 'string' ? query.query : JSON.stringify(query.query);
   if (query.language === 'kuery') {
     return (
-      getKqlFieldNamesOrUndefined(queryText)?.some((fieldName) =>
-        dataViewOnlyFieldNames.has(fieldName)
+      getKqlFieldNamesOrUndefined(queryText)?.some((selector) =>
+        dataViewOnlyFieldNames.some((fieldName) => selectorMatchesField(selector, fieldName))
       ) ?? true
     );
   }
-  return [...dataViewOnlyFieldNames].some((fieldName) => queryText.includes(fieldName));
+  return dataViewOnlyFieldNames.some((fieldName) => queryText.includes(fieldName));
 };
