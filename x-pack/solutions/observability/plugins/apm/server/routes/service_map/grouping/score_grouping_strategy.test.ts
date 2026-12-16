@@ -196,8 +196,7 @@ describe('scoreGroupingStrategy', () => {
   });
 
   it('fails a grouping with no calls between covered services', () => {
-    const groupOf = new Map(idle(10, namespace('a')));
-    idle(10, namespace('b'), 'other').forEach(([service, group]) => groupOf.set(service, group));
+    const { groupOf } = teams([2, 2, 2, 2, 2]);
 
     const { passes, metrics } = score({ groupOf, edges: [] });
 
