@@ -618,6 +618,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
   ],
   [
+    '.cisco_ftd',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoFtd" */ './specs/cisco_ftd/icon')),
+  ],
+  [
     '.microsoft_entra_id',
     lazy(
       () =>
@@ -632,6 +636,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIcontenablesc" */ './specs/tenable_sc/icon')),
   ],
   [
+    '.tenable_vm',
+    lazy(() => import(/* webpackChunkName: "connectorIconTenableVm" */ './specs/tenable_vm/icon')),
+  ],
+  [
     '.netskope',
     lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
   ],
@@ -642,5 +650,14 @@ export const ConnectorIconsMap: Map<
   [
     '.cortex_xdr',
     lazy(() => import(/* webpackChunkName: "connectorIconCortexXdr" */ './specs/cortex_xdr/icon')),
+  ],
+  [
+    '.cisco_secure_access',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconciscosecureaccess" */ './specs/cisco_secure_access/icon'
+        )
+    ),
   ],
 ]);

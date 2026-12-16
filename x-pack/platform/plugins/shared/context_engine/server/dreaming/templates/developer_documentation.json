@@ -60,19 +60,43 @@
     "relationships": [
       {
         "type": "operates_on",
-        "description": "An endpoint reads or changes a resource."
+        "description": "An endpoint reads or changes a resource.",
+        "from": [
+          "api_endpoint"
+        ],
+        "to": [
+          "resource"
+        ]
       },
       {
         "type": "requires",
-        "description": "An endpoint needs a credential."
+        "description": "An endpoint needs a credential.",
+        "from": [
+          "api_endpoint"
+        ],
+        "to": [
+          "credential"
+        ]
       },
       {
         "type": "served_by",
-        "description": "An endpoint is served by a component."
+        "description": "An endpoint is served by a component.",
+        "from": [
+          "api_endpoint"
+        ],
+        "to": [
+          "component"
+        ]
       },
       {
         "type": "depends_on",
-        "description": "A component depends on another component."
+        "description": "A component depends on another component.",
+        "from": [
+          "component"
+        ],
+        "to": [
+          "component"
+        ]
       }
     ]
   }

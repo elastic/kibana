@@ -42,7 +42,7 @@ apiTest.describe('Index Lifecycle Management - nodes', { tag: ['@local-stateful-
     const [nodeId] = Object.keys((await esClient.nodes.stats()).nodes);
 
     const response = await apiClient.get(
-      `${API_BASE_PATH}/nodes/${NODE_CUSTOM_ATTRIBUTE}/details`,
+      `${API_BASE_PATH}/nodes/${encodeURIComponent(NODE_CUSTOM_ATTRIBUTE)}/details`,
       { headers: getHeaders(credentials), responseType: 'json' }
     );
 

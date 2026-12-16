@@ -73,7 +73,3 @@ export const openRowActionMenu = (options?: ListRowOptions): Cypress.Chainable =
   getTableRow(options).findByTestSubj('endpointTableRowActions', { log: true }).click();
   return cy.getByTestSubj('tableRowActionsMenuPanel');
 };
-
-export const openConsoleFromEndpointList = (options?: ListRowOptions): Cypress.Chainable => {
-  return openRowActionMenu(options).findByTestSubj('console').click();
-};

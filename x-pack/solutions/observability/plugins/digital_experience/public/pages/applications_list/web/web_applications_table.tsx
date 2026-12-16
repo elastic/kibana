@@ -43,7 +43,7 @@ import type { ApplicationRow } from '../utils/filter_applications';
 import { ApplicationAlerts } from '../components/application_alerts';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
-import { renderLastSeen } from '../components/render_last_seen';
+import { renderLastSeen } from '../../../utils/render_last_seen';
 import {
   applicationColumnPreset,
   metricColumnPreset,
