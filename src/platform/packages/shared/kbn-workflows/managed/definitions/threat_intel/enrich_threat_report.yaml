@@ -140,6 +140,10 @@ steps:
                   assessed_at: "${{ now }}"
                   context_mode: "{{ steps.assess_relevance.output.context.mode }}"
                   context_coverage: "${{ steps.assess_relevance.output.context.coverage }}"
+                # A rejected report was not assessed, so a list from an earlier run must not survive
+                # (the write is a merge-patch).
+                technologies: null
+                technologies_version: null
               lineage:
                 extracted_at: "${{ now }}"
                 extraction_method: enrich_workflow_rejected

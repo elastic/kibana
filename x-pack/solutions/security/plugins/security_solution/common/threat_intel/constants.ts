@@ -163,15 +163,21 @@ export const TECHNOLOGY_KINDS = [
 ] as const;
 export type TechnologyKind = (typeof TECHNOLOGY_KINDS)[number];
 
-/** The kinds that can lead to skipping a hunt: a device with no endpoint agent. Every other kind may sit on a monitored host. */
+/**
+ * The kinds that can lead to skipping a hunt: a device with no endpoint agent. Every other kind may
+ * sit on a monitored host. A reader may skip only on a non-empty list where every entry is one of
+ * these: an empty list means assessed and none named, and `[].every(...)` is true. The kind is the
+ * model's judgment, so treat it as a strong hint, not a fact.
+ */
 export const DEVICE_TECHNOLOGY_KINDS = [
   'network_appliance',
   'ot_ics_device',
 ] as const satisfies readonly TechnologyKind[];
 
 /**
- * Written beside `extracted.technologies`. A report that was not fully read has no `technologies`
- * field at all, so readers decide on the field being present, not on this version.
+ * Written beside `extracted.technologies`. A report that was not fully read has null for both
+ * (or no field on older documents), so readers decide on the list being present, not on this
+ * version.
  */
 export const TECHNOLOGIES_MAPPING_VERSION = 1;
 

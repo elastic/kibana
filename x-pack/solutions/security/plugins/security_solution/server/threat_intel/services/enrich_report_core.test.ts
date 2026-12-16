@@ -120,6 +120,31 @@ describe('reportCoreModelOutputSchema', () => {
       expect(reportCoreModelOutputSchema.parse(withoutTechnologies).technologies).toBeUndefined();
     });
 
+    it('reads a null list as not assessed and a null or missing kind as host_software', () => {
+      expect(
+        reportCoreModelOutputSchema.parse({ ...OUTPUT, technologies: null }).technologies
+      ).toBeNull();
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { ...technology, kind: null },
+          { vendor: 'Acme', product: 'Widget' },
+        ],
+      });
+      expect(parsed.technologies?.map(({ kind }) => kind)).toEqual([
+        'host_software',
+        'host_software',
+      ]);
+    });
+
+    it('drops empty platform strings', () => {
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [{ ...technology, platforms: ['', 'windows', 'windows', ''] }],
+      });
+      expect(parsed.technologies?.[0].platforms).toEqual(['windows']);
+    });
+
     it('maps an unknown or oddly cased kind to host_software instead of failing the parse', () => {
       const parsed = reportCoreModelOutputSchema.parse({
         ...OUTPUT,
@@ -406,13 +431,25 @@ describe('enrichReportCore', () => {
       ]);
     });
 
-    it('drops entries with a blank product and dedupes on vendor and product', async () => {
+    it('dedupes on vendor and product', async () => {
       const result = await run([
-        entry('  ', 'blank', 'host_software'),
         entry('Engineering Studio', 'Engineering Studio'),
         entry(' engineering  studio ', 'Engineering Studio again'),
       ]);
       expect(result.technologies?.map(({ product }) => product)).toEqual(['Engineering Studio']);
+    });
+
+    it('keeps a non-device entry with a blank product, so it still blocks a skip', async () => {
+      const result = await run([
+        entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device'),
+        { ...entry('  ', '', 'host_software'), vendor: 'Microsoft' },
+      ]);
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['ot_ics_device', 'host_software']);
+    });
+
+    it('drops a device with a blank product', async () => {
+      const result = await run([entry('  ', 'the Gizmo PLC', 'ot_ics_device')]);
+      expect(result.technologies).toBeNull();
     });
 
     it('keeps a software entry when an unsupported device entry names the same product first', async () => {
@@ -437,6 +474,29 @@ describe('enrichReportCore', () => {
     it('drops a device whose product is a bare category word', async () => {
       const result = await run([entry('PLC', 'the Gizmo PLC', 'ot_ics_device')]);
       expect(result.technologies).toBeNull();
+    });
+
+    it('drops a device whose product is made only of category words', async () => {
+      const products = ['VPN gateway', 'firewall appliance', 'wireless router', 'industrial controller'];
+      for (const product of products) {
+        const result = await run([entry(product, `the ${product}`, 'network_appliance')], {
+          text: `Attackers abused the ${product} in this campaign.`,
+        });
+        expect(result.technologies).toBeNull();
+      }
+    });
+
+    it('treats a null list from the model as not assessed', async () => {
+      const invoke = jest.fn().mockResolvedValue({
+        raw: { response_metadata: {} },
+        parsed: { ...OUTPUT, technologies: null },
+      });
+      const result = await enrichReportCore(buildModel(invoke), loggingSystemMock.createLogger(), {
+        text: TEXT,
+        iocs,
+      });
+      expect(result.technologies).toBeNull();
+      expect(result.technologies_version).toBeNull();
     });
 
     it('drops a device whose product only matches inside another word of the quote', async () => {

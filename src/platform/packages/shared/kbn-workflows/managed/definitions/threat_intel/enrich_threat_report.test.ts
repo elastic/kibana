@@ -253,6 +253,19 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     );
   });
 
+  it('clears an older technologies list when the gate rejects a report', () => {
+    const step = findStepByName(workflow.steps, 'persist_gate_rejection') as {
+      with?: {
+        body?: {
+          doc?: { extracted?: { technologies?: unknown; technologies_version?: unknown } };
+        };
+      };
+    };
+    const extracted = step.with?.body?.doc?.extracted;
+    expect(extracted?.technologies).toBeNull();
+    expect(extracted?.technologies_version).toBeNull();
+  });
+
   it('gates find_related_reports on enrich_report_core succeeding too', () => {
     // Its query reads steps.enrich_report_core.output.anchor_iocs; without this
     // guard an enrich_report_core error would run the step against undefined.

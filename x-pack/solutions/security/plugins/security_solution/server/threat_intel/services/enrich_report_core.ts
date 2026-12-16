@@ -117,8 +117,8 @@ const normalizeTechnologyKind = (value: string): TechnologyKind => {
 
 const technologySchema = lazySchema(() =>
   z.object({
-    // Everything but `kind` is tolerant: the prompt tells the model not to infer a vendor, so a
-    // null or missing value must not fail the whole core call.
+    // Every field is tolerant: the prompt tells the model not to infer a vendor, so a null or
+    // missing value must not fail the whole core call.
     vendor: z
       .string()
       .nullish()
@@ -127,12 +127,17 @@ const technologySchema = lazySchema(() =>
       .string()
       .nullish()
       .transform((value) => (value ?? '').trim().slice(0, 2_048)),
-    kind: z.string().transform(normalizeTechnologyKind),
+    kind: z
+      .string()
+      .nullish()
+      .transform((value) => normalizeTechnologyKind(value ?? '')),
     platforms: z
       .array(z.string())
       .nullish()
       .transform((values) =>
-        [...new Set((values ?? []).map((value) => value.slice(0, 64)))].slice(0, 10)
+        [
+          ...new Set((values ?? []).map((value) => value.slice(0, 64)).filter(Boolean)),
+        ].slice(0, 10)
       ),
     evidence_quote: z
       .string()
@@ -157,8 +162,8 @@ export const reportCoreModelOutputSchema = lazySchema(() =>
     approved_ioc_candidate_ids: z.array(z.number().int().min(0).max(4_999)),
     behaviors: z.array(behaviorSchema),
     artifacts: z.array(artifactSchema),
-    // Optional so a model that leaves it out reads as not assessed, not as a failed parse.
-    technologies: z.array(technologySchema).optional(),
+    // Nullish so a model that leaves it out or returns null reads as not assessed, not as a failed parse.
+    technologies: z.array(technologySchema).nullish(),
   })
 );
 
@@ -177,13 +182,15 @@ const MIN_PRODUCT_LENGTH = 3;
 const wordsOf = (value: string): string =>
   (value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
 
-// A product that is only a kind of device names nothing, so it cannot back a skip.
+// A product made only of these words names no product, so it cannot back a skip.
 const GENERIC_DEVICE_WORDS = new Set([
   'plc',
   'rtu',
   'hmi',
   'scada',
   'ics',
+  'ot',
+  'iot',
   'router',
   'firewall',
   'switch',
@@ -196,8 +203,23 @@ const GENERIC_DEVICE_WORDS = new Set([
   'sensor',
   'camera',
   'modem',
-  'access point',
+  'access',
+  'point',
+  'wireless',
+  'industrial',
+  'network',
+  'remote',
+  'terminal',
+  'unit',
+  'edge',
+  'smart',
+  'programmable',
+  'logic',
+  'security',
 ]);
+
+const isGenericDeviceName = (productWords: string): boolean =>
+  productWords.split(' ').every((word) => GENERIC_DEVICE_WORDS.has(word));
 
 const isDeviceKind = (kind: TechnologyKind): boolean =>
   DEVICE_TECHNOLOGY_KINDS.some((deviceKind) => deviceKind === kind);
@@ -206,9 +228,10 @@ type ReportTechnologies = NonNullable<ReportCoreModelOutput['technologies']>;
 
 /**
  * Only a device entry can make Hunt skip a report. So device entries must be backed by the report:
- * the quote appears in it and names the product as whole words, and the product is more than a
- * category word. Entries with no product are dropped and repeated vendor and product pairs kept
- * once, preferring a non-device label. Other entries are kept as is. A non-device entry the model leaves out is not caught here:
+ * the quote appears in it and names the product as whole words, and the product is more than
+ * category words. Repeated vendor and product pairs are kept once, preferring a non-device label.
+ * Non-device entries are always kept, even with a blank product, because they can only block a
+ * skip. A non-device entry the model leaves out is not caught here:
  * a reader that skips on "devices only" has to cover that itself.
  */
 const keepSupportedTechnologies = (
@@ -218,19 +241,19 @@ const keepSupportedTechnologies = (
 ): ReportTechnologies => {
   const source = comparableText(`${title ?? ''} ${text}`);
   const isSupported = ({ kind, product, evidence_quote: quote }: ReportTechnologies[number]) => {
+    if (!isDeviceKind(kind)) {
+      return true;
+    }
     const productWords = wordsOf(product);
     if (!productWords) {
       return false;
-    }
-    if (!isDeviceKind(kind)) {
-      return true;
     }
     const comparableQuote = comparableText(quote);
     return (
       comparableQuote.length >= MIN_EVIDENCE_QUOTE_LENGTH &&
       source.includes(comparableQuote) &&
       comparableText(product).length >= MIN_PRODUCT_LENGTH &&
-      !GENERIC_DEVICE_WORDS.has(productWords) &&
+      !isGenericDeviceName(productWords) &&
       ` ${wordsOf(quote)} `.includes(` ${productWords} `)
     );
   };
@@ -250,7 +273,7 @@ const keepSupportedTechnologies = (
   }
   if (kept.length < technologies.length) {
     logger.warn(
-      `enrich_report_core dropped ${technologies.length - kept.length} technologies that are blank, repeated, or device entries the report does not support`
+      `enrich_report_core dropped ${technologies.length - kept.length} technologies that are repeated or device entries the report does not support`
     );
   }
   return kept;
