@@ -33,10 +33,13 @@ const mockPages = (
 };
 
 describe('getExcludedConnectorIds', () => {
-  const setup = ({ enabled = true }: { enabled?: boolean } = {}) => {
+  const setup = ({
+    enabled = true,
+    enforced = true,
+  }: { enabled?: boolean; enforced?: boolean } = {}) => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     const securityService = securityServiceMock.createStart();
-    const scoped = securityServiceMock.createScopedOls();
+    const scoped = { ...securityServiceMock.createScopedOls(), enabled: enforced };
     const ols = securityServiceMock.createOls();
     ols.asScoped.mockReturnValue(scoped);
     securityService.authz.ols = enabled ? ols : null;
@@ -52,6 +55,14 @@ describe('getExcludedConnectorIds', () => {
 
   it('returns no exclusions while object-level security is disabled', async () => {
     const { context, esClient, scoped } = setup({ enabled: false });
+
+    await expect(getExcludedConnectorIds(context, {})).resolves.toBeUndefined();
+    expect(scoped.getReadFilter).not.toHaveBeenCalled();
+    expect(esClient.openPointInTime).not.toHaveBeenCalled();
+  });
+
+  it('returns no exclusions when object-level security is not enforced for the request', async () => {
+    const { context, esClient, scoped } = setup({ enforced: false });
 
     await expect(getExcludedConnectorIds(context, {})).resolves.toBeUndefined();
     expect(scoped.getReadFilter).not.toHaveBeenCalled();

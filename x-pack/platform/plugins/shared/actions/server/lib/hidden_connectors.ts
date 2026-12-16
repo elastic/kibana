@@ -117,7 +117,7 @@ const getHiddenConnectorIds = async ({
  * @param context The Actions client context, with a client that reads as the internal user.
  * @param params.namespaces The spaces of the query. The request's space applies when it's empty.
  * @returns The connector IDs to leave out, or an empty array when nothing is hidden. It's
- *   `undefined` while object-level security is disabled.
+ *   `undefined` while object-level security is disabled or isn't enforced for the request.
  * @throws When the hidden connectors can't be read, so the query never runs unfiltered.
  */
 export const getExcludedConnectorIds = async (
@@ -125,9 +125,10 @@ export const getExcludedConnectorIds = async (
   { namespaces }: { namespaces?: Array<string | undefined> }
 ): Promise<string[] | undefined> => {
   const { esClient, request, securityService, spaceId, spaces } = context;
-  // Object-level security is disabled in configuration when Core provides no OLS service.
+  // Object-level security is disabled in configuration when Core provides no OLS service, and it
+  // isn't enforced for the request when Elasticsearch security is disabled.
   const ols = securityService?.authz.ols?.asScoped(request);
-  if (!ols) {
+  if (!ols?.enabled) {
     return undefined;
   }
 
