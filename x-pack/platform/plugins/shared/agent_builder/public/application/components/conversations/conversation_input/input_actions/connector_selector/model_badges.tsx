@@ -26,6 +26,16 @@ export const isNearingEndOfLife = (metadata: EisInferenceEndpointMetadata | unde
   return eolMs - Date.now() <= NEARING_EOL_WARNING_MS;
 };
 
+/**
+ * Returns false only when the model lists its properties and `multimodal` is not one of them.
+ * Models without this metadata (custom connectors, non-EIS endpoints) are assumed to read images.
+ */
+export const supportsImageInput = (metadata: EisInferenceEndpointMetadata | undefined): boolean => {
+  const properties = metadata?.heuristics?.properties;
+  if (!Array.isArray(properties)) return true;
+  return properties.includes('multimodal');
+};
+
 const nearingEolTooltip = (endOfLifeDate: string): string => {
   const m = moment(endOfLifeDate);
   const formatted = m.isValid() ? m.format('l') : null;

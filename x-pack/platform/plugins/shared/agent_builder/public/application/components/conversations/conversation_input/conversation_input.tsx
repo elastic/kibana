@@ -16,6 +16,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { CHAT_MESSAGE_MAX_LENGTH, STEER_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { AttachmentType, type ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import { i18n } from '@kbn/i18n';
 import type { PropsWithChildren } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -24,7 +25,7 @@ import {
   ConversationInputShell,
   formatAgentBuilderErrorMessage,
 } from '@kbn/agent-builder-browser';
-import { KbnInfoCallout } from '@kbn/ui-callout';
+import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useCurrentUser } from '../../../hooks/use_current_user';
@@ -65,6 +66,8 @@ import { ATTACHMENT_KINDS } from './message_editor/attachment_placeholder';
 import { getFileMimeType, getFilePickerAccept } from './file_type';
 import { reportFileRejected } from './file_events';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useModelSupportsImages } from '../../../hooks/chat/use_model_supports_images';
+import { useConnectorSelection } from '../../../hooks/chat/use_connector_selection';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -223,6 +226,33 @@ const filePasteWhileRunningMessage = i18n.translate(
       "Files can't be sent to a running agent. Wait for it to finish, then attach the file again.",
   }
 );
+
+const imagesNotSupportedTitle = i18n.translate(
+  'xpack.agentBuilder.conversationInput.imagesNotSupported.title',
+  {
+    defaultMessage: "The selected model doesn't support images",
+  }
+);
+const imagesNotSupportedText = i18n.translate(
+  'xpack.agentBuilder.conversationInput.imagesNotSupported.text',
+  {
+    defaultMessage: 'Remove the images or choose a model that supports images to send the message.',
+  }
+);
+// For when the model is set by the agent or the admin, and the picker is locked.
+const imagesNotSupportedRemoveText = i18n.translate(
+  'xpack.agentBuilder.conversationInput.imagesNotSupported.removeText',
+  {
+    defaultMessage: 'Remove the images to send the message.',
+  }
+);
+
+const hasImageAttachment = (attachments: readonly ConversationAttachment[] = []): boolean =>
+  attachments.some((attachment) =>
+    'items' in attachment
+      ? attachment.items.some(({ type }) => type === AttachmentType.image)
+      : attachment.type === AttachmentType.image
+  );
 
 const disabledPlaceholder = (agentId?: string) =>
   i18n.translate('xpack.agentBuilder.conversationInput.textArea.disabledPlaceholder', {
@@ -386,6 +416,12 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   // Never mode posts to the team instead of steering, attachments included. Files cannot reach a
   // running agent, so they are refused from the moment of send, before the run can be steered.
   const shouldRefuseFiles = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
+  // No model runs a post to the team, so it can carry images whatever model is selected.
+  const modelSupportsImages = useModelSupportsImages() || triggerMode === ChatTriggerMode.Never;
+  // Images added before the user switched to a model that cannot read them. During a run they are
+  // the sent ones, and a steer carries text only.
+  const hasImagesModelCannotRead =
+    !modelSupportsImages && !isResponseLoading && hasImageAttachment(attachments);
 
   const {
     uploadingNames,
@@ -402,6 +438,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   } = useAttachmentUploads({
     addErrorToast,
     messageEditorController,
+    modelSupportsImages,
   });
   const refuseFilePaste = (file: File): undefined => {
     addErrorToast(filePasteWhileRunningMessage);
@@ -416,7 +453,9 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
 
   const validateAgentId = useValidateAgentId();
   const isAgentIdValid = validateAgentId(agentId);
-  const { isLoading: isAgentModelLoading } = useAgentModel(agentId);
+  const { isLoading: isAgentModelLoading, isLocked: isModelSetByAgent } = useAgentModel(agentId);
+  const { defaultConnectorOnly } = useConnectorSelection();
+  const canChangeModel = !isModelSetByAgent && !defaultConnectorOnly;
 
   const { agent: agentById, isLoading: isLoadingAgentById } = useAgentBuilderAgentById(
     !isAgentIdValid && isFetched && Boolean(agentId) ? agentId : undefined
@@ -450,7 +489,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isBoundAgentForbidden ||
     isAgentModelLoading ||
     isAwaitingPrompt ||
-    isUploading;
+    isUploading ||
+    hasImagesModelCannotRead;
 
   const placeholder = isAgentDeleted
     ? disabledPlaceholder(agentId)
@@ -778,6 +818,17 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
             removable
             onRemoveAttachment={handleRemoveAttachment}
             hoveredAttachmentName={hoveredAttachmentName}
+          />
+        </EuiFlexItem>
+      )}
+      {hasImagesModelCannotRead && (
+        <EuiFlexItem grow={false}>
+          <KbnWarningCallout
+            announceOnMount
+            size="s"
+            title={imagesNotSupportedTitle}
+            text={canChangeModel ? imagesNotSupportedText : imagesNotSupportedRemoveText}
+            data-test-subj="agentBuilderImagesNotSupportedCallout"
           />
         </EuiFlexItem>
       )}

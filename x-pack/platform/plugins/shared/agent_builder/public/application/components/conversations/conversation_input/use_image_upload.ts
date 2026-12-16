@@ -13,6 +13,7 @@ import type { MessageEditorController } from './message_editor/use_message_edito
 import {
   processImageFile,
   getUniqueName,
+  rejectIfModelCannotReadImages,
   rejectIfTooManyImages,
   rejectInvalidImage,
 } from './upload_image';
@@ -24,6 +25,7 @@ import { useConversationContext } from '../../../context/conversation/conversati
 export interface UseImageUploadParams {
   addErrorToast: (input: ToastInput) => void;
   messageEditorController: MessageEditorController;
+  modelSupportsImages: boolean;
 }
 
 export interface UseImageUploadResult {
@@ -36,6 +38,7 @@ export interface UseImageUploadResult {
 export const useImageUpload = ({
   addErrorToast,
   messageEditorController,
+  modelSupportsImages,
 }: UseImageUploadParams): UseImageUploadResult => {
   const { filesClient } = useAgentBuilderServices();
   const { services } = useKibana();
@@ -62,9 +65,11 @@ export const useImageUpload = ({
   const handlePasteFile = useCallback(
     (file: File): string | undefined => {
       if (!upsertAttachments) return undefined;
+      const { reportEvent } = services.analytics;
       // Refused before the chip is added, so a batch of dropped files stops here.
       if (
-        rejectInvalidImage({ file, addErrorToast, reportEvent: services.analytics.reportEvent })
+        rejectInvalidImage({ file, addErrorToast, reportEvent }) ||
+        rejectIfModelCannotReadImages({ file, modelSupportsImages, addErrorToast, reportEvent })
       ) {
         return undefined;
       }
@@ -123,7 +128,14 @@ export const useImageUpload = ({
         });
       return name;
     },
-    [upsertAttachments, filesClient, addErrorToast, services.analytics, messageEditorController]
+    [
+      upsertAttachments,
+      filesClient,
+      addErrorToast,
+      services.analytics,
+      messageEditorController,
+      modelSupportsImages,
+    ]
   );
 
   const handleAfterInput = useCallback(() => {

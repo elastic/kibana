@@ -40,6 +40,8 @@ import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_servic
 import { ChatTriggerMode } from '../../../../../common/http_api/chat';
 import { useInputDraft } from '../../../hooks/use_input_draft';
 import { useSlashCommands } from './slash_commands/use_slash_commands';
+import { useModelSupportsImages } from '../../../hooks/chat/use_model_supports_images';
+import { useConnectorSelection } from '../../../hooks/chat/use_connector_selection';
 
 jest.mock('./slash_commands/use_slash_commands', () => ({
   useSlashCommands: jest.fn(),
@@ -117,6 +119,12 @@ jest.mock('./use_image_upload', () => {
     }),
   };
 });
+jest.mock('../../../hooks/chat/use_model_supports_images', () => ({
+  useModelSupportsImages: jest.fn(),
+}));
+jest.mock('../../../hooks/chat/use_connector_selection', () => ({
+  useConnectorSelection: jest.fn(),
+}));
 jest.mock('./use_binary_upload', () => ({ useBinaryUpload: jest.fn() }));
 jest.mock('./use_text_file_upload', () => ({ useTextFileUpload: jest.fn() }));
 jest.mock('../../../hooks/use_supported_binary_types', () => ({
@@ -288,6 +296,8 @@ const mockedUseBinaryUpload = jest.mocked(useBinaryUpload);
 const mockedUseTextFileUpload = jest.mocked(useTextFileUpload);
 const mockedUseSupportedBinaryTypes = jest.mocked(useSupportedBinaryTypes);
 const mockedUseSlashCommands = jest.mocked(useSlashCommands);
+const mockedUseModelSupportsImages = jest.mocked(useModelSupportsImages);
+const mockedUseConnectorSelection = jest.mocked(useConnectorSelection);
 
 const submitMessage = jest.fn();
 // Like the real hooks, a started upload or read is in flight at once, before the state shows it.
@@ -375,6 +385,11 @@ describe('ConversationInput', () => {
     mockedUseValidateAgentId.mockReturnValue(((agentId?: string): agentId is string =>
       Boolean(agentId)) as never);
     mockedUseAgentModel.mockReturnValue({ isLoading: false, isLocked: false });
+    mockedUseModelSupportsImages.mockReturnValue(true);
+    mockedUseConnectorSelection.mockReturnValue({
+      selectConnector: jest.fn(),
+      defaultConnectorOnly: false,
+    });
     mockedUseAgentBuilderAgentById.mockReturnValue({ agent: undefined, isLoading: false } as never);
     mockedUseUiPrivileges.mockReturnValue({ invokeBoundAgents: false } as never);
     mockedUseAgentId.mockReturnValue('elastic-ai-agent');
@@ -826,6 +841,140 @@ describe('ConversationInput', () => {
       renderInput(<ConversationInput />);
 
       expect(screen.queryByTestId('agentBoundForbiddenCallout')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(submitMessage).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a model that cannot read images', () => {
+    const givenAttachments = (attachments: unknown[]) =>
+      mockedUseConversationContext.mockReturnValue({
+        attachments,
+        upsertAttachments: jest.fn(),
+        removeAttachment: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+    const image = { type: 'image', data: { file_id: 'file-1', name: 'shot.png' } };
+
+    it('blocks sending and explains why when an image is attached', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      givenAttachments([image]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('agentBuilderImagesNotSupportedCallout')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(submitMessage).not.toHaveBeenCalled();
+    });
+
+    it('suggests another model when the user can pick one', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      givenAttachments([image]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('agentBuilderImagesNotSupportedCallout')).toHaveTextContent(
+        'Remove the images or choose a model that supports images to send the message.'
+      );
+    });
+
+    it('only asks to remove the images when the admin allows the default model only', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      mockedUseConnectorSelection.mockReturnValue({
+        selectConnector: jest.fn(),
+        defaultConnectorOnly: true,
+      });
+      givenAttachments([image]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('agentBuilderImagesNotSupportedCallout')).toHaveTextContent(
+        'Remove the images to send the message.'
+      );
+      expect(screen.getByTestId('agentBuilderImagesNotSupportedCallout')).not.toHaveTextContent(
+        'choose a model'
+      );
+    });
+
+    it('only asks to remove the images when the agent sets its own model', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      mockedUseAgentModel.mockReturnValue({ isLoading: false, isLocked: true });
+      givenAttachments([image]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('agentBuilderImagesNotSupportedCallout')).not.toHaveTextContent(
+        'choose a model'
+      );
+    });
+
+    it('blocks sending when an image is inside an attachment group', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      givenAttachments([{ type: 'group', id: 'g1', label: '2 items', items: [image] }]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('agentBuilderImagesNotSupportedCallout')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(submitMessage).not.toHaveBeenCalled();
+    });
+
+    it('sends a message without images', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      givenAttachments([{ id: 'a1', type: 'text', data: {} }]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('agentBuilderImagesNotSupportedCallout')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(submitMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('posts images to the team when skipping the agent', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      mockedUseConversationId.mockReturnValue('conv-1');
+      mockedUseIsSharedConversation.mockReturnValue(true);
+      givenAttachments([image]);
+
+      renderInput(<ConversationInput />);
+      expect(screen.getByTestId('agentBuilderImagesNotSupportedCallout')).toBeInTheDocument();
+
+      fireEvent.change(screen.getByTestId('mock-trigger-mode-selector'), {
+        target: { value: 'never' },
+      });
+      expect(screen.queryByTestId('agentBuilderImagesNotSupportedCallout')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(sendUserMessage).toHaveBeenCalledWith('hello agent');
+    });
+
+    it('lets the user steer a running agent after the images were sent', () => {
+      mockedUseModelSupportsImages.mockReturnValue(false);
+      mockedUseConversationId.mockReturnValue('conv-1');
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading: true,
+        canCancel: true,
+      } as never);
+      givenAttachments([image]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('agentBuilderImagesNotSupportedCallout')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+      expect(mockSendSteer).toHaveBeenCalledWith('hello agent', {
+        onUnsent: expect.any(Function),
+      });
+    });
+
+    it('sends images to a model that reads them', () => {
+      givenAttachments([image]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.queryByTestId('agentBuilderImagesNotSupportedCallout')).not.toBeInTheDocument();
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
       expect(submitMessage).toHaveBeenCalledTimes(1);
     });
