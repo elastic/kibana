@@ -187,4 +187,47 @@ describe('createHttpReader over https', () => {
     expect(connects).toEqual([`localhost:${port}`]);
     await expect(read({ proxyUrl })(url)).rejects.toThrow(`Failed to read ${url}`);
   });
+
+  it('checks nothing at the registry with verification mode none, through a proxy', async () => {
+    await expect(
+      read({ proxyUrl, tls: { verificationMode: 'none' } })(`https://127.0.0.1:${port}/file`)
+    ).resolves.toEqual(Buffer.from('content'));
+    expect(connects).toEqual([`127.0.0.1:${port}`]);
+  });
+
+  describe('through an https proxy', () => {
+    let httpsProxy: RecordingProxy;
+    let httpsProxyUrl: string;
+
+    beforeAll(async () => {
+      // The proxy holds the same test certificate as the registry.
+      httpsProxy = createRecordingProxy(
+        createHttpsServer({ key: readFileSync(KBN_KEY_PATH), cert: readFileSync(KBN_CERT_PATH) })
+      );
+      httpsProxy.server.on('connect', (request) => connects.push(request.url ?? ''));
+      // The test certificate names localhost, not 127.0.0.1.
+      httpsProxyUrl = (await listen(httpsProxy.server)).replace(
+        'http://127.0.0.1',
+        'https://localhost'
+      );
+    });
+
+    afterAll(async () => {
+      await close(httpsProxy.server);
+    });
+
+    it('checks the proxy against the default trust store, whatever the ssl options are', async () => {
+      const url = `https://localhost:${port}/file`;
+      // The authority that signed the registry is configured, and does not extend to the proxy.
+      await expect(
+        read({ proxyUrl: httpsProxyUrl, tls: { certificateAuthorities: [ca] } })(url)
+      ).rejects.toThrow(`Failed to read ${url}`);
+      // Verification mode none is for the registry, not for the proxy.
+      await expect(
+        read({ proxyUrl: httpsProxyUrl, tls: { verificationMode: 'none' } })(url)
+      ).rejects.toThrow(`Failed to read ${url}`);
+      // Neither request got as far as the proxy's CONNECT.
+      expect(connects).toEqual([]);
+    });
+  });
 });

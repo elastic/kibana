@@ -25,20 +25,22 @@ export interface HttpReaderTlsOptions {
 export interface HttpReaderOptions {
   /** Same role as xpack.fleet.registryProxyUrl. */
   proxyUrl?: string;
-  /** For https registries, through the proxy or not. */
+  /** For https registries, through the proxy or not. Never for the proxy itself. */
   tls?: HttpReaderTlsOptions;
   timeoutMs: number;
   maxResponseBytes: number;
 }
 
-// The constructor options of HttpsProxyAgent reach the connection to an https proxy only. The
-// connection to the registry takes its TLS options from the request, so they are added to it here.
+// The TLS options belong to the connection to the registry. They are not passed to the
+// HttpsProxyAgent constructor, which would apply them to an https proxy instead: a proxy is
+// checked against the default trust store, whatever the registry is. The connection to the registry
+// takes its TLS options from the request, so they are added to it here.
 class TlsHttpsProxyAgent extends HttpsProxyAgent<string> {
   constructor(
     proxyUrl: string,
     private readonly tlsOptions: AgentOptions | undefined
   ) {
-    super(proxyUrl, tlsOptions);
+    super(proxyUrl);
   }
 
   connect(...[request, options]: Parameters<HttpsProxyAgent<string>['connect']>) {
