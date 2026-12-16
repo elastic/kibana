@@ -89,6 +89,32 @@ describe('reportCoreModelOutputSchema', () => {
       expect(parsed.technologies).toEqual([technology]);
     });
 
+    it('tolerates null or missing vendor, platforms and quote inside an entry', () => {
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { vendor: null, product: 'Gizmo PLC', kind: 'host_software' },
+          {
+            product: ' Widget ',
+            kind: 'saas',
+            vendor: ' Acme ',
+            platforms: null,
+            evidence_quote: null,
+          },
+        ],
+      });
+      expect(parsed.technologies).toEqual([
+        {
+          vendor: '',
+          product: 'Gizmo PLC',
+          kind: 'host_software',
+          platforms: [],
+          evidence_quote: '',
+        },
+        { vendor: 'Acme', product: 'Widget', kind: 'saas', platforms: [], evidence_quote: '' },
+      ]);
+    });
+
     it('treats a missing field as not assessed instead of failing the parse', () => {
       const { technologies: _technologies, ...withoutTechnologies } = OUTPUT;
       expect(reportCoreModelOutputSchema.parse(withoutTechnologies).technologies).toBeUndefined();
@@ -332,33 +358,33 @@ describe('enrichReportCore', () => {
       const result = await run([
         entry('Gizmo PLC', 'a product the report never names', 'ot_ics_device'),
       ]);
-      expect(result.technologies).toEqual([]);
+      expect(result.technologies).toBeNull();
     });
 
     it('drops a device whose product is not in the report even when the quote is', async () => {
       const result = await run([
         entry('Fortinet FortiGate', 'Widget Server admin console', 'network_appliance'),
       ]);
-      expect(result.technologies).toEqual([]);
+      expect(result.technologies).toBeNull();
     });
 
     it('drops a device with a quote too short to be evidence', async () => {
       const result = await run([entry('Gizmo PLC', 'PLC', 'ot_ics_device')]);
-      expect(result.technologies).toEqual([]);
+      expect(result.technologies).toBeNull();
     });
 
     it('drops a device whose quote is real but does not name the product', async () => {
       const result = await run([
         entry('Gizmo PLC', 'Attackers exploited the Widget Server admin console', 'ot_ics_device'),
       ]);
-      expect(result.technologies).toEqual([]);
+      expect(result.technologies).toBeNull();
     });
 
     it('drops a device whose product is too short to be evidence', async () => {
       const result = await run([entry('PL', 'the PL controller attacks', 'ot_ics_device')], {
         text: 'The attackers abused the PL controller attacks in the plant.',
       });
-      expect(result.technologies).toEqual([]);
+      expect(result.technologies).toBeNull();
     });
 
     it('filters on the normalized kind, and keeps an unknown kind without needing evidence', async () => {
@@ -380,11 +406,56 @@ describe('enrichReportCore', () => {
       ]);
     });
 
+    it('drops entries with a blank product and dedupes on vendor and product', async () => {
+      const result = await run([
+        entry('  ', 'blank', 'host_software'),
+        entry('Engineering Studio', 'Engineering Studio'),
+        entry(' engineering  studio ', 'Engineering Studio again'),
+      ]);
+      expect(result.technologies?.map(({ product }) => product)).toEqual(['Engineering Studio']);
+    });
+
+    it('drops a device whose product is a bare category word', async () => {
+      const result = await run([entry('PLC', 'the Gizmo PLC', 'ot_ics_device')]);
+      expect(result.technologies).toBeNull();
+    });
+
+    it('drops a device whose product only matches inside another word of the quote', async () => {
+      const result = await run([entry('ASA', 'the casa gateway login', 'network_appliance')], {
+        text: 'Operators reached the casa gateway login page.',
+      });
+      expect(result.technologies).toBeNull();
+    });
+
+    it('returns null, not an empty list, when every entry the model named was dropped', async () => {
+      const result = await run([entry('Gizmo PLC', 'never in the report', 'ot_ics_device')]);
+      expect(result.technologies).toBeNull();
+      expect(result.technologies_version).toBeNull();
+    });
+
+    it('keeps the first twenty after filtering, never keeping a device ahead of a non-device', async () => {
+      const nonDevices = Array.from({ length: 15 }, (_, index) =>
+        entry(`Studio ${index}`, `Studio ${index}`)
+      );
+      const devices = Array.from({ length: 10 }, (_, index) =>
+        entry(`Gizmo PLC ${index}`, `Gizmo PLC ${index}`, 'ot_ics_device')
+      );
+      const text = `${TEXT} ${devices.map(({ product }) => product).join(' ')}`;
+      const mixed = await run([...devices, ...nonDevices], { text });
+      expect(mixed.technologies).toHaveLength(MAX_REPORT_TECHNOLOGIES);
+      expect(mixed.technologies?.filter(({ kind }) => kind === 'host_software')).toHaveLength(15);
+      const manyNonDevices = Array.from({ length: 25 }, (_, index) =>
+        entry(`Tool ${index}`, `Tool ${index}`)
+      );
+      const onlyNonDevices = await run([...devices, ...manyNonDevices], { text });
+      expect(onlyNonDevices.technologies?.some(({ kind }) => kind === 'ot_ics_device')).toBe(false);
+    });
+
     it('stamps technologies_version only when it returns a list', async () => {
       const full = await run([]);
       const degraded = await run([], { degraded: true });
       expect(full.technologies_version).toBe(1);
-      expect(degraded.technologies_version).toBeUndefined();
+      expect(degraded.technologies_version).toBeNull();
     });
 
     it('keeps a non-device entry even when its quote is not in the report, because it can only block a skip', async () => {
@@ -412,12 +483,12 @@ describe('enrichReportCore', () => {
       );
     });
 
-    it('leaves technologies out, as not assessed, when the model saw only part of the report', async () => {
+    it('returns null, as not assessed, when the model saw only part of the report', async () => {
       const result = await run([entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device')], {
         degraded: true,
       });
       expect(result.context.mode).toBe('degraded_context');
-      expect(result.technologies).toBeUndefined();
+      expect(result.technologies).toBeNull();
     });
   });
 

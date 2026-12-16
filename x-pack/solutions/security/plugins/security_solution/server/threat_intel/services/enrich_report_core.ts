@@ -117,13 +117,27 @@ const normalizeTechnologyKind = (value: string): TechnologyKind => {
 
 const technologySchema = lazySchema(() =>
   z.object({
-    vendor: z.string().transform((value) => value.slice(0, 2_048)),
-    product: z.string().transform((value) => value.slice(0, 2_048)),
+    // Everything but `kind` is tolerant: the prompt tells the model not to infer a vendor, so a
+    // null or missing value must not fail the whole core call.
+    vendor: z
+      .string()
+      .nullish()
+      .transform((value) => (value ?? '').trim().slice(0, 2_048)),
+    product: z
+      .string()
+      .nullish()
+      .transform((value) => (value ?? '').trim().slice(0, 2_048)),
     kind: z.string().transform(normalizeTechnologyKind),
     platforms: z
       .array(z.string())
-      .transform((values) => [...new Set(values.map((value) => value.slice(0, 64)))].slice(0, 10)),
-    evidence_quote: z.string().transform((value) => value.slice(0, 1_000)),
+      .nullish()
+      .transform((values) =>
+        [...new Set((values ?? []).map((value) => value.slice(0, 64)))].slice(0, 10)
+      ),
+    evidence_quote: z
+      .string()
+      .nullish()
+      .transform((value) => (value ?? '').slice(0, 1_000)),
   })
 );
 
@@ -160,15 +174,42 @@ const comparableText = (value: string): string =>
 const MIN_EVIDENCE_QUOTE_LENGTH = 6;
 const MIN_PRODUCT_LENGTH = 3;
 
+const wordsOf = (value: string): string =>
+  (value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(' ');
+
+// A product that is only a kind of device names nothing, so it cannot back a skip.
+const GENERIC_DEVICE_WORDS = new Set([
+  'plc',
+  'rtu',
+  'hmi',
+  'scada',
+  'ics',
+  'router',
+  'firewall',
+  'switch',
+  'gateway',
+  'vpn',
+  'appliance',
+  'controller',
+  'device',
+  'server',
+  'sensor',
+  'camera',
+  'modem',
+  'access point',
+]);
+
 const isDeviceKind = (kind: TechnologyKind): boolean =>
   DEVICE_TECHNOLOGY_KINDS.some((deviceKind) => deviceKind === kind);
 
 type ReportTechnologies = NonNullable<ReportCoreModelOutput['technologies']>;
 
 /**
- * Only a device entry can make Hunt skip a report, and a missing non-device entry can only make
- * the list look more like "devices only". So device entries must be backed by the report (the
- * quote and the product both appear in it), and every non-device entry is kept as is.
+ * Only a device entry can make Hunt skip a report. So device entries must be backed by the report:
+ * the quote appears in it and names the product as whole words, and the product is more than a
+ * category word. Entries with no product are dropped and repeated vendor and product pairs kept
+ * once. Other entries are kept as is. A non-device entry the model leaves out is not caught here:
+ * a reader that skips on "devices only" has to cover that itself.
  */
 const keepSupportedTechnologies = (
   technologies: ReportTechnologies,
@@ -176,22 +217,32 @@ const keepSupportedTechnologies = (
   logger: Logger
 ): ReportTechnologies => {
   const source = comparableText(`${title ?? ''} ${text}`);
-  const kept = technologies.filter(({ kind, product, evidence_quote: quote }) => {
+  const seen = new Set<string>();
+  const kept = technologies.filter(({ kind, vendor, product, evidence_quote: quote }) => {
+    const productWords = wordsOf(product);
+    if (!productWords) {
+      return false;
+    }
+    const pair = `${wordsOf(vendor)}|${productWords}`;
+    if (seen.has(pair)) {
+      return false;
+    }
+    seen.add(pair);
     if (!isDeviceKind(kind)) {
       return true;
     }
     const comparableQuote = comparableText(quote);
-    const comparableProduct = comparableText(product);
     return (
       comparableQuote.length >= MIN_EVIDENCE_QUOTE_LENGTH &&
       source.includes(comparableQuote) &&
-      comparableProduct.length >= MIN_PRODUCT_LENGTH &&
-      comparableQuote.includes(comparableProduct)
+      comparableText(product).length >= MIN_PRODUCT_LENGTH &&
+      !GENERIC_DEVICE_WORDS.has(productWords) &&
+      ` ${wordsOf(quote)} `.includes(` ${productWords} `)
     );
   });
   if (kept.length < technologies.length) {
     logger.warn(
-      `enrich_report_core dropped ${technologies.length - kept.length} device technologies that the report does not support`
+      `enrich_report_core dropped ${technologies.length - kept.length} technologies that are blank, repeated, or device entries the report does not support`
     );
   }
   return kept;
@@ -234,7 +285,10 @@ export interface ReportBehavior extends z.infer<typeof behaviorSchema> {
 
 export interface EnrichReportCoreResult
   extends
-    Omit<ReportCoreModelOutput, 'approved_ioc_candidate_ids' | 'severity' | 'behaviors'>,
+    Omit<
+      ReportCoreModelOutput,
+      'approved_ioc_candidate_ids' | 'severity' | 'behaviors' | 'technologies'
+    >,
     AdjudicateIocsResult {
   severity: {
     level: SeverityLevel;
@@ -242,7 +296,8 @@ export interface EnrichReportCoreResult
     rationale?: string;
   };
   behaviors: ReportBehavior[];
-  technologies_version?: number;
+  technologies?: ReportTechnologies | null;
+  technologies_version?: number | null;
   context: Omit<ArticleContext, 'text'>;
   model_id: string;
 }
@@ -579,17 +634,23 @@ export const enrichReportCore = async (
   });
   const { text: _text, ...contextMetadata } = coreCall.context;
   const parsed = coreCall.result.parsed;
-  // The model only read part of the article when the context is degraded, so it cannot say "none
-  // named": leave the field out, which reads as not assessed.
-  const technologies =
+  // `null` means not assessed, and it is written explicitly because the workflow persists with a
+  // merge-patch: an absent key would leave an older list on the document. The model read only
+  // part of the article when the context is degraded, so it cannot say "none named", and a list
+  // whose every entry was dropped is no better than not assessed.
+  const supported =
     parsed.technologies && contextMetadata.mode === 'full'
+      ? keepSupportedTechnologies(parsed.technologies, params, logger)
+      : undefined;
+  const technologies =
+    supported && (supported.length > 0 || parsed.technologies?.length === 0)
       ? capWithWarning(
-          nonDevicesFirst(keepSupportedTechnologies(parsed.technologies, params, logger)),
+          nonDevicesFirst(supported),
           ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
           'technologies',
           logger
         )
-      : undefined;
+      : null;
 
   return {
     categories: parsed.categories,
@@ -618,8 +679,8 @@ export const enrichReportCore = async (
       logger
     ),
     technologies,
-    // Stamped only with a list, so a report that was not fully read has neither field.
-    technologies_version: technologies ? TECHNOLOGIES_MAPPING_VERSION : undefined,
+    // Set only with a list, so a report that was not assessed has null for both.
+    technologies_version: technologies ? TECHNOLOGIES_MAPPING_VERSION : null,
     ...adjudicated,
     context: contextMetadata,
     model_id: model.connector.connectorId,

@@ -225,6 +225,27 @@ describe('threat intel response schemas', () => {
       ).toBeUndefined();
     });
 
+    it('accepts null for both fields, which means not assessed', () => {
+      const payload = {
+        ...enrichReportCorePayload,
+        technologies: null,
+        technologies_version: null,
+      };
+      const validated = enrichReportCoreResponseSchema.validate(payload);
+      expect(validated.technologies).toBeNull();
+      expect(validated.technologies_version).toBeNull();
+    });
+
+    it('rejects a fractional technologies_version', () => {
+      expect(() =>
+        enrichReportCoreResponseSchema.validate({
+          ...enrichReportCorePayload,
+          technologies: [],
+          technologies_version: 1.5,
+        })
+      ).toThrow();
+    });
+
     it('accepts a payload that carries technologies', () => {
       const payload = { ...enrichReportCorePayload, technologies: [technology] };
       expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([technology]);
