@@ -7,6 +7,7 @@
 
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { ActionButton, HeaderBadge } from '@kbn/agent-builder-browser/attachments';
+import { findingMatchStatus } from '@kbn/alertzero-common';
 import { i18n } from '@kbn/i18n';
 import type { AttachmentNavigationDeps } from '../navigation';
 import { buildAlertsLookupEsql, buildEventsLookupEsql } from '../navigation';
@@ -96,6 +97,15 @@ export const basisHeaderBadge = (basis: SseBasis): HeaderBadge => ({
   color: 'hollow',
 });
 
+export const NEEDS_REVIEW_LABEL = i18n.translate(
+  'xpack.alertzero.agentBuilder.attachments.sse.needsReview',
+  { defaultMessage: 'Needs review' }
+);
+
+/** Whether a behavior's query matched rows that nothing ties to the report. */
+export const isMatchRow = ({ execution }: HuntResultBehavior): boolean =>
+  execution?.inconclusive_reason === 'unlinked_to_report';
+
 /** Entity-line chips ordered host → user → service. */
 const ENTITY_FIELD_ORDER = ['host.name', 'user.name', 'service.name'] as const;
 
@@ -107,9 +117,9 @@ const entityFieldRank = (field: string): number => {
 export interface SseEntityLine {
   /** Entities ordered host.name, user.name, then service.name for chip rendering. */
   entities: SseEntityRef[];
-  /** max(unique host names in entities, tier1.counts.affected_hosts). */
+  /** max(unique host names in entities, tier1.counts.affected_hosts), entities alone when it needs review. */
   hostCount: number;
-  /** max(unique user names in entities, tier1.counts.affected_users). */
+  /** max(unique user names in entities, tier1.counts.affected_users), entities alone when it needs review. */
   userCount: number;
 }
 
@@ -126,6 +136,8 @@ export interface SseViewModel {
   /** Display string for the Hypothesis section. */
   hypothesisDisplay: string;
   entityLine: SseEntityLine;
+  /** The hunt confirmed nothing, and a Behavior Hunt query matched rows nothing ties to the report. */
+  needsReview: boolean;
 }
 
 const uniqueNamesForField = (entities: readonly SseEntityRef[], field: string): number =>
@@ -221,19 +233,34 @@ export const toSseViewModel = (parsed: SignificantSecurityEventAttachmentData): 
 
   const eventGroups = groupEventsByDetection(events, detections, huntResult);
 
+  const needsReview = huntResult !== undefined && findingMatchStatus(huntResult) === 'needs_review';
+
   return {
     summary: summary || parsed.title,
     ...(basis ? { basis } : {}),
     detections,
     eventGroups,
     hypothesisDisplay: parsed.hypothesis_tested,
-    entityLine: buildEntityLine(parsed.entities, huntResult?.tier1.counts),
+    // IOC Hunt's counts are the whole report's, so they never size a match's own hosts and users.
+    entityLine: buildEntityLine(
+      parsed.entities,
+      needsReview ? undefined : huntResult?.tier1.counts
+    ),
+    needsReview,
   };
+};
+
+const headerBadgeFor = ({ basis, needsReview }: SseViewModel): HeaderBadge | undefined => {
+  if (basis) {
+    return basisHeaderBadge(basis);
+  }
+  return needsReview ? { label: NEEDS_REVIEW_LABEL, color: 'warning' } : undefined;
 };
 
 /**
  * Chrome title / subtitle / basis badge for an SSE attachment. Severity, status,
- * and confidence stay in the card body; the chrome header only carries basis.
+ * and confidence stay in the card body; the chrome header carries basis, or
+ * "Needs review" on a finding that has none.
  */
 export const buildSignificantSecurityEventHeadline = (
   parsed: SignificantSecurityEventAttachmentData | undefined,
@@ -246,10 +273,12 @@ export const buildSignificantSecurityEventHeadline = (
     ? joinSubtitle(FROM_REPORT_LABEL(parsed.report_id), parsed.capability)
     : joinSubtitle(data?.source_watch, data?.capability);
 
+  const basisBadge = viewModel ? headerBadgeFor(viewModel) : undefined;
+
   return {
     title,
     ...(subtitle ? { subtitle } : {}),
-    ...(viewModel?.basis ? { basisBadge: basisHeaderBadge(viewModel.basis) } : {}),
+    ...(basisBadge ? { basisBadge } : {}),
   };
 };
 
