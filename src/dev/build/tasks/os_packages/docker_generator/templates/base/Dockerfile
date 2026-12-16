@@ -130,8 +130,6 @@ RUN for iter in 1 2 3 4 5; do \
 # Bring in Kibana from the initial stage.
 COPY --from=builder --chown=1000:0 /usr/share/kibana /usr/share/kibana
 COPY --from=builder --chown=0:0 /bin/tini /bin/tini
-# TEST ONLY (do not merge): print the architecture of this stage and of the tini binary (ELF e_machine: b7 00 = aarch64, 3e 00 = x86_64).
-RUN echo "DIAG final-stage arch=$(uname -m) tini-e_machine=$(od -An -tx1 -j18 -N2 /bin/tini || true)"; /bin/tini --version | sed 's/^/DIAG tini-version: /'
 {{#cloud}}
 COPY --from=builder --chown=0:0 /opt /opt
 {{/cloud}}
