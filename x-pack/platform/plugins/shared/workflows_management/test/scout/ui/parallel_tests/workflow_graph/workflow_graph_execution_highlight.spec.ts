@@ -28,12 +28,15 @@ const edgeId = (source: string, target: string): string =>
  * a step whose `if:` guard was false.
  */
 test.describe('Workflow graph execution highlighting', { tag: [...tags.stateful.classic] }, () => {
+  const workflowIdsWithRuns: string[] = [];
+
   test.beforeAll(async ({ scoutSpace }) => {
     await scoutSpace.uiSettings.set({ [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: true });
   });
 
   test.afterAll(async ({ scoutSpace, apiServices }) => {
     await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
+    await Promise.all(workflowIdsWithRuns.map((id) => apiServices.workflows.hardDelete(id)));
     await cleanupWorkflowsAndRules({ scoutSpace, apiServices });
   });
 
@@ -48,6 +51,7 @@ test.describe('Workflow graph execution highlighting', { tag: [...tags.stateful.
       getExecutionHighlightWorkflowYaml('Graph execution highlight'),
     ]);
     const workflowId = created[0].id;
+    workflowIdsWithRuns.push(workflowId);
     const { workflowExecutionId } = await apiServices.workflows.run(workflowId, {});
     await apiServices.workflows.waitForTermination({ workflowExecutionId });
 
@@ -123,6 +127,7 @@ test.describe('Workflow graph execution highlighting', { tag: [...tags.stateful.
       getExecutionFallbackContinueWorkflowYaml('Graph execution fallback and continue'),
     ]);
     const workflowId = created[0].id;
+    workflowIdsWithRuns.push(workflowId);
     const { workflowExecutionId } = await apiServices.workflows.run(workflowId, {});
     await apiServices.workflows.waitForTermination({ workflowExecutionId });
 
