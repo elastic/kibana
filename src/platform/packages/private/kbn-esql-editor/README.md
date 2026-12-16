@@ -9,6 +9,7 @@ The default export is the editor component. All props are documented on `ESQLEdi
 ## Behavior
 
 - `editorIsInline` is for apps that embed the editor outside the unified search bar, such as the inline editing flyout in dashboards. It renders a run button inside the editor unless `hideRunQueryButton` is set.
+- The Recent and Starred query panels wrap the toolbar in narrow editors, keeping the query count, search field, and close button visible.
 - Errors come from the consumer (`errors`, `warning`) and from client-side validation, merged when `mergeExternalMessages` is set.
 - Keyboard shortcuts are registered in `src/custom_editor_commands.ts`:
 

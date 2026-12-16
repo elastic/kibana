@@ -193,7 +193,6 @@ export const EditorFooter = memo(function EditorFooter({
             onClose={() => setIsHistoryOpen(false)}
             containerWidth={measuredContainerWidth}
             height={resizableContainerHeight}
-            isSpaceReduced={isSpaceReduced}
             starredQueriesService={starredQueriesService}
             enableCreateView={enableCreateView}
           />
