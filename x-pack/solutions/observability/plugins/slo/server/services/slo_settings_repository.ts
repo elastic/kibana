@@ -23,6 +23,21 @@ export const DEFAULT_SETTINGS: SLOSettings = {
   staleInstancesCleanupEnabled: false,
 };
 
+/** Decodes the stored SLO settings, falling back to the defaults for missing values. */
+export const toSloSettings = (stored: StoredSLOSettings): SLOSettings => {
+  try {
+    return {
+      useAllRemoteClusters: stored.useAllRemoteClusters,
+      selectedRemoteClusters: stored.selectedRemoteClusters,
+      staleThresholdInHours: stored.staleThresholdInHours ?? DEFAULT_STALE_SLO_THRESHOLD_HOURS,
+      staleInstancesCleanupEnabled: stored.staleInstancesCleanupEnabled === true ? true : false,
+    };
+  } catch {
+    // In case of corrupted saved object, return default settings
+    return DEFAULT_SETTINGS;
+  }
+};
+
 export class DefaultSLOSettingsRepository implements SLOSettingsRepository {
   constructor(private soClient: SavedObjectsClientContract) {}
 
@@ -33,7 +48,7 @@ export class DefaultSLOSettingsRepository implements SLOSettingsRepository {
         sloSettingsObjectId(this.soClient.getCurrentNamespace())
       );
 
-      return this.toSloSettings(response.attributes);
+      return toSloSettings(response.attributes);
     } catch (e) {
       if (SavedObjectsErrorHelpers.isNotFoundError(e)) {
         return DEFAULT_SETTINGS;
@@ -52,21 +67,7 @@ export class DefaultSLOSettingsRepository implements SLOSettingsRepository {
       }
     );
 
-    return this.toSloSettings(response.attributes);
-  }
-
-  private toSloSettings(stored: StoredSLOSettings): SLOSettings {
-    try {
-      return {
-        useAllRemoteClusters: stored.useAllRemoteClusters,
-        selectedRemoteClusters: stored.selectedRemoteClusters,
-        staleThresholdInHours: stored.staleThresholdInHours ?? DEFAULT_STALE_SLO_THRESHOLD_HOURS,
-        staleInstancesCleanupEnabled: stored.staleInstancesCleanupEnabled === true ? true : false,
-      };
-    } catch {
-      // In case of corrupted saved object, return default settings
-      return DEFAULT_SETTINGS;
-    }
+    return toSloSettings(response.attributes);
   }
 
   private toStoredSloSettings(settings: SLOSettings): StoredSLOSettings {

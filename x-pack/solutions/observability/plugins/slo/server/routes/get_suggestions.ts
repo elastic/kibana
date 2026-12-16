@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { GetSLOSuggestions } from '../services/get_slo_suggestions';
+import { SO_SLO_TYPE } from '../saved_objects';
+import { getTagSuggestions } from '../services/get_tag_suggestions';
 import { createSloServerRoute } from './utils/create_slo_server_route';
 import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
@@ -24,7 +25,6 @@ export const getSLOSuggestionsRoute = createSloServerRoute({
       logger,
     });
 
-    const getSLOSuggestions = new GetSLOSuggestions(soClient);
-    return await getSLOSuggestions.execute();
+    return await getTagSuggestions(soClient, SO_SLO_TYPE, 10000);
   },
 });
