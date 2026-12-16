@@ -50,6 +50,7 @@ import {
   AI_INDEX_DREAMING_RUN_PATH,
   AI_INDEX_FEEDBACK_ANALYSIS_PATH,
   AI_INDEX_KI_BY_ID_PATH,
+  AI_INDEX_KI_CONNECTIONS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_RESTORE_PATH,
   AI_INDEX_KI_LIST_PATH,
@@ -402,6 +403,9 @@ describe('ai indices routes', () => {
       params: { aiIndexId: 'a', kiId: 'ki-1' },
       query: { index: kiBackingIndex },
     });
+    await callRoute('GET', AI_INDEX_KI_CONNECTIONS_PATH, {
+      params: { aiIndexId: 'a', kiId: 'ki-1' },
+    });
     await callRoute('PATCH', AI_INDEX_KI_BY_ID_PATH, {
       params: { aiIndexId: 'a', kiId: 'ki-1' },
       body: { ki: { content: 'Updated' } },
@@ -422,7 +426,7 @@ describe('ai indices routes', () => {
     });
 
     expect(response.notFound.mock.calls).toEqual(
-      Array(15).fill([{ body: { message: 'Not Found' } }])
+      Array(16).fill([{ body: { message: 'Not Found' } }])
     );
     expect(aiIndexService.create).not.toHaveBeenCalled();
     expect(aiIndexService.put).not.toHaveBeenCalled();
@@ -460,6 +464,10 @@ describe('ai indices routes', () => {
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
     expect(getRoute('GET', AI_INDEX_KI_BY_ID_PATH).config).toMatchObject({
+      access: 'internal',
+      security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
+    });
+    expect(getRoute('GET', AI_INDEX_KI_CONNECTIONS_PATH).config).toMatchObject({
       access: 'internal',
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
@@ -2200,6 +2208,180 @@ describe('ai indices routes', () => {
       });
 
       expect(response.notFound).toHaveBeenCalled();
+    });
+  });
+
+  describe('GET /internal/context_engine/ai_index/{aiIndexId}/kis/{kiId}/_connections', () => {
+    const relationshipHit = {
+      _id: 'collapsed-relationship-1',
+      _index: kiBackingIndex,
+      inner_hits: {
+        revisions: {
+          hits: {
+            hits: [
+              {
+                _id: 'relationship-1-rev',
+                _index: kiBackingIndex,
+                sort: [1],
+                _source: {
+                  id: 'relationship-1',
+                  title: 'Team Search hosts Kibana',
+                  attributes: {
+                    'relationship.relation': 'hosts',
+                    'memory.key': 'entity-a|hosts|entity-b',
+                  },
+                  references: [
+                    { uri: 'ki://entity-a', relation: 'relates_to' },
+                    { uri: 'ki://entity-b', relation: 'relates_to' },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    it('returns the connections of the KI with their ends as seen in the space', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch.mockResolvedValueOnce({ hits: { hits: [relationshipHit] } }).mockResolvedValueOnce({
+        hits: {
+          hits: [
+            {
+              _id: 'collapsed-entity-b',
+              _index: 'other-backing-index',
+              inner_hits: {
+                revisions: {
+                  hits: {
+                    hits: [
+                      {
+                        _id: 'entity-b-rev',
+                        _index: 'other-backing-index',
+                        sort: [1],
+                        _source: { id: 'entity-b', title: 'Kibana', type: 'entity.product' },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+      });
+
+      await callRoute('GET', AI_INDEX_KI_CONNECTIONS_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'entity-a' },
+      });
+
+      expect(aiIndexService.get).toHaveBeenCalledWith('customer_support', defaultSpaceId);
+      expect(esSearch).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          index: aiIndexItem.dest.value,
+          query: {
+            bool: {
+              filter: [
+                { term: { type: 'memory.relationship' } },
+                { term: { 'references.uri': 'ki://entity-a' } },
+              ],
+            },
+          },
+          collapse: expect.objectContaining({ field: 'id' }),
+        })
+      );
+      expect(esSearch).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ query: { terms: { id: ['entity-b'] } } }),
+        { signal: undefined }
+      );
+      expect(response.ok).toHaveBeenCalledWith({
+        body: {
+          connections: [
+            {
+              relationship: {
+                id: 'relationship-1',
+                index: kiBackingIndex,
+                title: 'Team Search hosts Kibana',
+              },
+              relation: 'hosts',
+              direction: 'outgoing',
+              ki: {
+                id: 'entity-b',
+                index: 'other-backing-index',
+                status: 'active',
+                title: 'Kibana',
+                type: 'entity.product',
+              },
+            },
+          ],
+          truncated: false,
+        },
+      });
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_get', outcome: 'success' }),
+        })
+      );
+    });
+
+    it('returns no connections for a KI nothing links', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch.mockResolvedValue({ hits: { hits: [] } });
+
+      await callRoute('GET', AI_INDEX_KI_CONNECTIONS_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'entity-a' },
+      });
+
+      expect(esSearch).toHaveBeenCalledTimes(1);
+      expect(response.ok).toHaveBeenCalledWith({ body: { connections: [], truncated: false } });
+    });
+
+    it('returns 404 and audits the failure when the AI Index does not exist', async () => {
+      aiIndexService.get.mockRejectedValue(new AiIndexNotFoundError('missing'));
+
+      await callRoute('GET', AI_INDEX_KI_CONNECTIONS_PATH, {
+        params: { aiIndexId: 'missing', kiId: 'entity-a' },
+      });
+
+      expect(response.notFound).toHaveBeenCalled();
+      expect(esSearch).not.toHaveBeenCalled();
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_get', outcome: 'failure' }),
+        })
+      );
+    });
+
+    it('returns the connections with bare ends when looking the ends up fails', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch.mockResolvedValueOnce({ hits: { hits: [relationshipHit] } }).mockRejectedValueOnce(
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 500,
+            body: { error: { type: 'search_phase_execution_exception' } },
+          })
+        )
+      );
+
+      await callRoute('GET', AI_INDEX_KI_CONNECTIONS_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'entity-a' },
+      });
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: {
+          connections: [
+            expect.objectContaining({
+              relation: 'hosts',
+              direction: 'outgoing',
+              ki: { id: 'entity-b' },
+            }),
+          ],
+          truncated: false,
+        },
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining("Could not look up the connected KIs of KI 'entity-a'")
+      );
     });
   });
 
