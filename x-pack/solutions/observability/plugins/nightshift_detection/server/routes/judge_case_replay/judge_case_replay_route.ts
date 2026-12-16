@@ -7,13 +7,26 @@
 
 import { inject, injectable } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import { schema } from '@kbn/config-schema';
 import type { CoreStart, IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
-import { Logger as CoreLogger } from '@kbn/core-di';
+import { Logger as CoreLogger, PluginStart } from '@kbn/core-di';
 import { CoreStart as CoreStartToken, Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { JUDGE_CASE_REPLAY_PATH } from '../../../common/judge_case_replay';
 import type { JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
+import {
+  TRIAGE_REPLAY_MAX_CONNECTOR_ID_LENGTH,
+  TRIAGE_REPLAY_MAX_SIGNALS,
+  triageReplaySignalsSchema,
+} from '../../../common/triage_replay';
+import type { TriageReplayRequest, TriageReplayResponse } from '../../../common/triage_replay';
+import { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
+import { createDetectionTriagerRunner } from '../../agents/detection_triager/detection_triager_runner';
+import { EngineHttpError } from '../../lib/errors/engine_http_error';
+import { replayStubRunner } from '../../lib/triage/replay_stub_runner';
+import { replayTriage } from '../../lib/triage/replay_triage';
 import { memoizeDependencyMap } from '../../lib/dependency_map/memoize_dependency_map';
 import { DependencyMap } from '../../lib/dependency_map/tokens';
 import { AccountScope } from '../../lib/engine/account_scope';
@@ -37,17 +50,25 @@ import { replayJoins } from './replayed_joins';
  */
 const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 5 * 60_000;
 
+interface JudgeCaseReplayBody {
+  triage?: TriageReplayRequest;
+}
+
 /**
  * Builds the judge's case for the newest stored signals of the space and returns it, to read the
  * case and measure its budget before the judge exists. Reads only. The signals are read as the
  * space's detection service account; the evidence queries run as the calling user, so a case never
  * carries rows the caller can't read.
  *
+ * With a `triage` body it instead runs the signals in the body through the triage steps and the
+ * triager, and returns the events they end in. The triager and its tools run as the calling user as
+ * well.
+ *
  * TEMPORARY: debugging and measurement tooling with no production caller. The route is removed once
  * the engine calls the triager.
  */
 @injectable()
-export class JudgeCaseReplayRoute extends BaseEngineRoute {
+export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody> {
   static method = 'post' as const;
   static path = JUDGE_CASE_REPLAY_PATH;
   static security: RouteSecurity = {
@@ -60,15 +81,38 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute {
     description:
       'Builds a new-event case for each of the newest stored signals and returns it with its evidence counts and size. Runs the signals evidence queries as the calling user and writes nothing.',
   };
-  static validate = false as const;
+  static validate = {
+    request: {
+      body: schema.maybe(
+        schema.object({
+          triage: schema.maybe(
+            schema.object({
+              connector_id: schema.maybe(
+                schema.string({ minLength: 1, maxLength: TRIAGE_REPLAY_MAX_CONNECTOR_ID_LENGTH })
+              ),
+              deterministic_accept: schema.maybe(schema.boolean()),
+              // Each signal is checked against the stored-signal schema in the handler, which
+              // names the failing signal; this only bounds the list.
+              signals: schema.arrayOf(schema.object({}, { unknowns: 'allow' }), {
+                maxSize: TRIAGE_REPLAY_MAX_SIGNALS,
+              }),
+            })
+          ),
+        })
+      ),
+    },
+  };
 
   constructor(
     @inject(EngineRouteContext) ctx: EngineRouteContext,
-    @inject(Request) request: KibanaRequest,
+    @inject(Request) request: KibanaRequest<unknown, unknown, JudgeCaseReplayBody>,
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
     @inject(AccountScope) private readonly accountScope: AccountScope,
     @inject(CoreStartToken('elasticsearch'))
     private readonly elasticsearch: CoreStart['elasticsearch'],
+    @inject(PluginStart<AgentBuilderPluginStart>('agentBuilder'))
+    private readonly agentBuilder: AgentBuilderPluginStart,
+    @inject(CaseRunRegistry) private readonly caseRuns: CaseRunRegistry,
     @inject(CoreLogger) private readonly logger: Logger
   ) {
     super(ctx, request);
@@ -80,6 +124,67 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute {
   }
 
   protected async execute(): Promise<IKibanaResponse> {
+    const triage = this.request.body?.triage;
+    return triage ? this.executeTriage(triage) : this.executeStoredReplay();
+  }
+
+  /** Replays the signals in the body through the triage steps and the triager. */
+  private async executeTriage(triage: TriageReplayRequest): Promise<IKibanaResponse> {
+    const parsed = triageReplaySignalsSchema.safeParse(triage.signals);
+    if (!parsed.success) {
+      const [issue] = parsed.error.issues;
+      throw new EngineHttpError(
+        `A signal in the body is not a detection signal (${issue?.path.join('.') ?? 'signals'}): ${issue?.message ?? 'invalid'}.`,
+        400
+      );
+    }
+    const signals = parsed.data;
+
+    return this.runAsAccount<TriageReplayResponse>({
+      account: this.account,
+      fn: ({ accountRequest, spaceId, abortSignal }) =>
+        this.accountScope.run({
+          accountRequest,
+          spaceId,
+          runId: uuidv4(),
+          fn: async (scope) => {
+            // As in the stored replay: the calling user's reader, so a case never carries rows the
+            // caller can't read.
+            const reader = createEvidenceReader({
+              esClient: this.elasticsearch.client.asScoped(this.request).asCurrentUser,
+              abortSignal,
+            });
+            const dependencyMap = memoizeDependencyMap(scope.get(DependencyMap));
+            const { connector_id: connectorId, deterministic_accept: deterministicAccept } = triage;
+            const runner = connectorId
+              ? createDetectionTriagerRunner({
+                  execution: this.agentBuilder.execution,
+                  request: this.request,
+                  registry: this.caseRuns,
+                  reader,
+                  dependencyMap,
+                  connectorId,
+                })
+              : replayStubRunner;
+
+            return {
+              triage: await replayTriage({
+                signals,
+                runner,
+                runnerKind: connectorId ? 'triager' : 'stub',
+                reader,
+                dependencyMap,
+                deterministicAccept,
+                logger: this.logger,
+                abortSignal,
+              }),
+            };
+          },
+        }),
+    });
+  }
+
+  private async executeStoredReplay(): Promise<IKibanaResponse> {
     return this.runAsAccount<JudgeCaseReplayResponse>({
       account: this.account,
       fn: ({ accountRequest, spaceId, abortSignal }) =>
