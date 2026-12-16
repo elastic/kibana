@@ -13,7 +13,9 @@ import type { TriageReplay } from '../../../common/triage_replay';
 import type { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
 import { createDetectionTriagerRunner } from '../../agents/detection_triager/detection_triager_runner';
 import type { DetectionTriagerRunner } from '../../agents/detection_triager/detection_triager_runner';
+import type { QueryLink } from '@kbn/significant-events-schema';
 import type { AccountScope } from '../../lib/engine/account_scope';
+import { KnowledgeIndicators } from '../../lib/engine/tokens';
 import type { DetectionAccountService } from '../../lib/service_account/detection_account';
 import { replayStubRunner } from '../../lib/triage/replay_stub_runner';
 import { replayTriage } from '../../lib/triage/replay_triage';
@@ -54,9 +56,39 @@ const SIGNAL = {
 
 const REPLAY = { runner: 'stub', events: [], counts: { signals: 1 } } as unknown as TriageReplay;
 
+/** The rule-backed query KI behind `DETECTION`'s rule. */
+const KNOWLEDGE_INDICATOR = {
+  source_id: 'source-1',
+  rule_backed: true,
+  rule_id: 'rule-1',
+  query: {
+    id: 'checkout-errors',
+    title: 'Checkout errors',
+    description: 'Checkout logged an error',
+    type: 'match',
+    severity_score: 85,
+    esql: { query: 'FROM $.nightshift.sources.default.checkout | WHERE log.level == "error"' },
+  },
+} as unknown as QueryLink;
+
+const DETECTION = {
+  '@timestamp': '2026-11-13T10:05:00.000Z',
+  detection_id: 'detection-1',
+  rule_uuid: 'rule-1',
+  rule_name: 'Checkout errors',
+  source_id: 'source-1',
+  change_point_type: 'spike',
+  p_value: 0.001,
+  change_point_at: '2026-11-13T10:00:00.000Z',
+};
+
 const createRoute = (body: object) => {
   const response = httpServerMock.createResponseFactory();
   const execution = {} as AgentBuilderPluginStart['execution'];
+  const knowledge = {
+    listQueries: jest.fn(async () => [KNOWLEDGE_INDICATOR]),
+    listFeatures: jest.fn(async () => []),
+  };
   const route = new JudgeCaseReplayRoute(
     {
       response,
@@ -70,16 +102,22 @@ const createRoute = (body: object) => {
     } as unknown as DetectionAccountService,
     {
       run: async ({ fn }: { fn: (scope: object) => unknown }) =>
-        fn({ get: () => ({ edgesOf: jest.fn(), neighborhoodOf: jest.fn() }) }),
+        fn({
+          get: (token: unknown) =>
+            token === KnowledgeIndicators
+              ? knowledge
+              : { edgesOf: jest.fn(), neighborhoodOf: jest.fn() },
+        }),
     } as unknown as AccountScope,
     {
       client: { asScoped: () => ({ asCurrentUser: {} }) },
     } as unknown as CoreStart['elasticsearch'],
     { execution } as AgentBuilderPluginStart,
     {} as CaseRunRegistry,
-    loggingSystemMock.createLogger()
+    loggingSystemMock.createLogger(),
+    undefined
   );
-  return { route, response, execution };
+  return { route, response, execution, knowledge };
 };
 
 describe('JudgeCaseReplayRoute with a triage body', () => {
@@ -133,5 +171,51 @@ describe('JudgeCaseReplayRoute with a triage body', () => {
     expect(replayTriage).toHaveBeenCalledWith(
       expect.objectContaining({ runner, runnerKind: 'triager', deterministicAccept: true })
     );
+  });
+
+  it.each([
+    ['neither', {}],
+    ['both', { signals: [SIGNAL], detections: [DETECTION] }],
+  ])('refuses a body with %s of signals and detections', async (_, triage) => {
+    const { route, response } = createRoute({ triage });
+
+    await route.handle();
+
+    expect(response.customError).toHaveBeenCalledWith({
+      statusCode: 400,
+      body: { message: expect.stringContaining('exactly one of') },
+    });
+    expect(replayTriage).not.toHaveBeenCalled();
+  });
+
+  it('maps detections to signals with their sources queries, and answers the ones it could not map', async () => {
+    const orphan = { ...DETECTION, detection_id: 'detection-2', rule_uuid: 'rule-gone' };
+    const { route, response, knowledge } = createRoute({
+      triage: { detections: [DETECTION, orphan] },
+    });
+
+    await route.handle();
+
+    expect(knowledge.listQueries).toHaveBeenCalledWith({ sourceIds: ['source-1'] });
+    expect(replayTriage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        signals: [
+          expect.objectContaining({
+            data: expect.objectContaining({
+              rule_id: 'rule-1',
+              details: expect.objectContaining({ detection_id: 'detection-1' }),
+            }),
+          }),
+        ],
+      })
+    );
+    expect(response.ok).toHaveBeenCalledWith({
+      body: {
+        unmapped_detections: [
+          { detection_id: 'detection-2', rule_uuid: 'rule-gone', reason: 'rule_not_found' },
+        ],
+        triage: REPLAY,
+      },
+    });
   });
 });

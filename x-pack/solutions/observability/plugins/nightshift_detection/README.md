@@ -70,6 +70,14 @@ adds the engine's own events set.
 - `signals`: at most 200 stored-shape detection signals, or 10 with `connector_id`: the route answers
   only when the replay ends, and each triager call can take up to its 120-second timeout, so a
   longer run would outlast the socket. Send more in batches. A signal that is not one gets a 400.
+- `detections`: instead of `signals`, the same limits: significant-events detections as stored in
+  `.significant_events-detections`, the input Discovery reads, so the triager and Discovery can be
+  compared on the same detections. Each becomes a signal on the rule-backed query its `rule_uuid`
+  names: the query's lines in the change-point bucket (1 minute for a critical rule, else 5) are its
+  evidence, the query's one linked service (else the source) its entity, and the p-value its value.
+  A detection with no such query, no change-point bucket or a query that is not filter-only becomes
+  no signal and is listed in `unmapped_detections` with the reason. A body takes exactly one of
+  `signals` and `detections`.
 - `connector_id`: the model connector the triager runs on. Without it a stub answers every case at
   the severity floor, with every verdict `inconclusive` and no join, so the path runs with no model.
 - `deterministic_accept`: let an accepted candidate join with no triager call (#2075). Off by default,

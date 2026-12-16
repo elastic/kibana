@@ -5,14 +5,17 @@
  * 2.0.
  */
 
-import { inject, injectable } from 'inversify';
+import { inject, injectable, optional } from 'inversify';
+import { uniq } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import { schema } from '@kbn/config-schema';
 import type { TypeOf } from '@kbn/config-schema';
 import type { CoreStart, IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
-import { Logger as CoreLogger, PluginStart } from '@kbn/core-di';
+import { Logger as CoreLogger, PluginSetup, PluginStart } from '@kbn/core-di';
+import type { CPSServerSetup } from '@kbn/cps/server';
+import type { KnowledgeIndicatorReader } from '@kbn/significant-events-plugin/server';
 import { CoreStart as CoreStartToken, Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { JUDGE_CASE_REPLAY_PATH } from '../../../common/judge_case_replay';
@@ -21,9 +24,15 @@ import {
   TRIAGE_REPLAY_MAX_CONNECTOR_ID_LENGTH,
   TRIAGE_REPLAY_MAX_SIGNALS,
   TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR,
+  triageReplayDetectionsSchema,
   triageReplaySignalsSchema,
 } from '../../../common/triage_replay';
-import type { TriageReplayResponse } from '../../../common/triage_replay';
+import type {
+  TriageReplayDetection,
+  TriageReplayResponse,
+  TriageReplayUnmapped,
+} from '../../../common/triage_replay';
+import type { DetectionSignal } from '../../../common/detection_signal';
 import { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
 import {
   createDetectionTriagerRunner,
@@ -35,7 +44,8 @@ import { replayTriage } from '../../lib/triage/replay_triage';
 import { memoizeDependencyMap } from '../../lib/dependency_map/memoize_dependency_map';
 import { DependencyMap } from '../../lib/dependency_map/tokens';
 import { AccountScope } from '../../lib/engine/account_scope';
-import { DetectionEngineSystemClient } from '../../lib/engine/tokens';
+import { DetectionEngineSystemClient, KnowledgeIndicators } from '../../lib/engine/tokens';
+import { detectionsToSignals } from '../../lib/triage/detections_to_signals';
 import { JUDGE_CASE_SETTINGS } from '../../lib/judge_case/constants';
 import { createEvidenceReader } from '../../lib/judge_case/evidence_reader';
 import { replayCases } from '../../lib/judge_case/replay_cases';
@@ -63,11 +73,19 @@ const triageBodySchema = schema.object({
   ),
   // Let an accepted candidate join with no triager call (#2075). Off by default, as in the engine.
   deterministic_accept: schema.maybe(schema.boolean()),
-  // Each signal is checked against the stored-signal schema in the handler, which names the failing
-  // signal; this only bounds the list.
-  signals: schema.arrayOf(schema.object({}, { unknowns: 'allow' }), {
-    maxSize: TRIAGE_REPLAY_MAX_SIGNALS,
-  }),
+  // Exactly one of the two. Each entry is checked against its schema in the handler, which names
+  // the failing one; this only bounds the lists.
+  signals: schema.maybe(
+    schema.arrayOf(schema.object({}, { unknowns: 'allow' }), {
+      maxSize: TRIAGE_REPLAY_MAX_SIGNALS,
+    })
+  ),
+  // Stored significant-events detections, mapped to signals so the triager reads what Discovery does.
+  detections: schema.maybe(
+    schema.arrayOf(schema.object({}, { unknowns: 'allow' }), {
+      maxSize: TRIAGE_REPLAY_MAX_SIGNALS,
+    })
+  ),
 });
 
 type TriageReplayBody = TypeOf<typeof triageBodySchema>;
@@ -75,6 +93,41 @@ type TriageReplayBody = TypeOf<typeof triageBodySchema>;
 interface JudgeCaseReplayBody {
   triage?: TriageReplayBody;
 }
+
+/** What a triage body replays, checked entry by entry. */
+type TriageInput =
+  | { kind: 'signals'; signals: DetectionSignal[] }
+  | { kind: 'detections'; detections: TriageReplayDetection[] };
+
+/** The body's signals or detections, each checked against its schema; a 400 names the failing entry. */
+const parseTriageInput = ({ signals, detections }: TriageReplayBody): TriageInput => {
+  if ((signals === undefined) === (detections === undefined)) {
+    throw new EngineHttpError(
+      'A triage body takes exactly one of `signals` and `detections`.',
+      400
+    );
+  }
+  if (signals !== undefined) {
+    const parsed = triageReplaySignalsSchema.safeParse(signals);
+    if (!parsed.success) {
+      const [issue] = parsed.error.issues;
+      throw new EngineHttpError(
+        `A signal in the body is not a detection signal (${issue?.path.join('.') ?? 'signals'}): ${issue?.message ?? 'invalid'}.`,
+        400
+      );
+    }
+    return { kind: 'signals', signals: parsed.data };
+  }
+  const parsed = triageReplayDetectionsSchema.safeParse(detections);
+  if (!parsed.success) {
+    const [issue] = parsed.error.issues;
+    throw new EngineHttpError(
+      `A detection in the body is not a significant-events detection (${issue?.path.join('.') ?? 'detections'}): ${issue?.message ?? 'invalid'}.`,
+      400
+    );
+  }
+  return { kind: 'detections', detections: parsed.data };
+};
 
 /**
  * Builds the judge's case for the newest stored signals of the space and returns it, to read the
@@ -119,7 +172,10 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody> {
     @inject(PluginStart<AgentBuilderPluginStart>('agentBuilder'))
     private readonly agentBuilder: AgentBuilderPluginStart,
     @inject(CaseRunRegistry) private readonly caseRuns: CaseRunRegistry,
-    @inject(CoreLogger) private readonly logger: Logger
+    @inject(CoreLogger) private readonly logger: Logger,
+    @inject(PluginSetup<CPSServerSetup>('cps'))
+    @optional()
+    private readonly cps: CPSServerSetup | undefined
   ) {
     super(ctx, request);
   }
@@ -136,21 +192,14 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody> {
 
   /** Replays the signals in the body through the triage steps and the triager. */
   private async executeTriage(triage: TriageReplayBody): Promise<IKibanaResponse> {
-    if (triage.connector_id && triage.signals.length > TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR) {
+    const input = parseTriageInput(triage);
+    const inputCount = input.kind === 'signals' ? input.signals.length : input.detections.length;
+    if (triage.connector_id && inputCount > TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR) {
       throw new EngineHttpError(
-        `A triage replay with a connector takes at most ${TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR} signals, so it ends before the socket closes; got ${triage.signals.length}. Send them in batches.`,
+        `A triage replay with a connector takes at most ${TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR} ${input.kind}, so it ends before the socket closes; got ${inputCount}. Send them in batches.`,
         400
       );
     }
-    const parsed = triageReplaySignalsSchema.safeParse(triage.signals);
-    if (!parsed.success) {
-      const [issue] = parsed.error.issues;
-      throw new EngineHttpError(
-        `A signal in the body is not a detection signal (${issue?.path.join('.') ?? 'signals'}): ${issue?.message ?? 'invalid'}.`,
-        400
-      );
-    }
-    const signals = parsed.data;
 
     return this.runAsAccount<TriageReplayResponse>({
       account: this.account,
@@ -178,8 +227,17 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody> {
                   connectorId,
                 })
               : replayStubRunner;
+            const { signals, unmapped } =
+              input.kind === 'signals'
+                ? { signals: input.signals, unmapped: undefined }
+                : await this.mapDetections({
+                    detections: input.detections,
+                    knowledge: scope.get(KnowledgeIndicators),
+                    spaceId,
+                  });
 
             return {
+              ...(unmapped ? { unmapped_detections: unmapped } : {}),
               triage: await replayTriage({
                 signals,
                 runner,
@@ -193,6 +251,30 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody> {
             };
           },
         }),
+    });
+  }
+
+  /** Maps the body's detections to signals with the queries and services of their sources. */
+  private async mapDetections({
+    detections,
+    knowledge,
+    spaceId,
+  }: {
+    detections: TriageReplayDetection[];
+    knowledge: Pick<KnowledgeIndicatorReader, 'listQueries' | 'listFeatures'>;
+    spaceId: string;
+  }): Promise<{ signals: DetectionSignal[]; unmapped: TriageReplayUnmapped[] }> {
+    const sourceIds = uniq(detections.map(({ source_id: sourceId }) => sourceId));
+    const [knowledgeIndicators, features] = await Promise.all([
+      knowledge.listQueries({ sourceIds }),
+      knowledge.listFeatures({ sourceIds, types: ['entity'] }),
+    ]);
+    return detectionsToSignals({
+      detections,
+      knowledgeIndicators,
+      features,
+      spaceId,
+      cpsEnabled: this.cps?.getCpsEnabled() ?? false,
     });
   }
 

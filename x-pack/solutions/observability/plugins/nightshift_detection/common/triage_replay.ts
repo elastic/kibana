@@ -7,6 +7,7 @@
 
 // TEMPORARY (#2080): the triager replay goes away with the engine's own events working set.
 
+import { detectionSchema } from '@kbn/significant-events-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { EvidenceReaderStats } from '../server/lib/judge_case/evidence_reader';
 import { detectionSignalSchema } from './detection_signal';
@@ -28,6 +29,31 @@ export const TRIAGE_REPLAY_MAX_CONNECTOR_ID_LENGTH = 256;
 export const triageReplaySignalsSchema = lazySchema(() =>
   z.array(detectionSignalSchema).max(TRIAGE_REPLAY_MAX_SIGNALS)
 );
+
+/**
+ * The significant-events detections of a replay body, as stored in `.significant_events-detections`
+ * (what Discovery reads), in the order the replay processes them. Without the fields derived at read
+ * time.
+ */
+export const triageReplayDetectionsSchema = lazySchema(() =>
+  z.array(detectionSchema.omit({ processed: true, skip: true })).max(TRIAGE_REPLAY_MAX_SIGNALS)
+);
+
+export type TriageReplayDetection = z.infer<typeof triageReplayDetectionsSchema>[number];
+
+/** A detection of the body that became no signal, and why. */
+export interface TriageReplayUnmapped {
+  detection_id: string;
+  rule_uuid: string;
+  /**
+   * `rule_not_found`: no rule-backed query of the detection's source has its rule id.
+   * `no_change_point`: the change point names no bucket (`stationary`, `non_stationary`).
+   * `query_not_countable`: the query is not filter-only, so its lines can't be read per bucket.
+   * `invalid_signal`: the mapped signal failed the signal schema; `note` says how.
+   */
+  reason: 'rule_not_found' | 'no_change_point' | 'query_not_countable' | 'invalid_signal';
+  note?: string;
+}
 
 /** An event the replay holds, as it ends. */
 export interface TriageReplayEvent {
@@ -120,5 +146,7 @@ export interface TriageReplay {
 
 /** What `_judge_case_replay` answers when the body has a `triage` part. */
 export interface TriageReplayResponse {
+  /** Only for a body with `detections`: the ones that became no signal. */
+  unmapped_detections?: TriageReplayUnmapped[];
   triage: TriageReplay;
 }
