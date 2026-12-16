@@ -81,7 +81,11 @@ export const MOBILE_FILTER_VALUES: MobileFilterValues = {
   country: () =>
     esql.exp`COALESCE(${nonEmpty(mobileColumn('countryIso'))}, ${nonEmpty(
       mobileColumn('resourceCountryIso')
+    )}, ${nonEmpty(mobileColumn('otelCountryIso'))}, ${nonEmpty(
+      mobileColumn('otelResourceCountryIso')
     )})`,
+  // The screen an event happened on, where the summaries keep the screens a session showed.
+  screen: () => mobileColumn('screenName'),
 };
 
 /**

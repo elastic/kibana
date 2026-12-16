@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback } from 'react';
 
 import {
   EuiBadge,
@@ -134,38 +134,46 @@ const OptionsList = ({ options, showShorthand, showExtraActions }: OptionsListPr
   );
 };
 
+/** Tab of the main panel that lists presets or recently used ranges. */
+export type PresetsRecentTabId = 'presets' | 'recent';
+
+interface PresetsRecentTabsProps {
+  /** The selected tab. Presets show instead when there are no recent ranges. */
+  selectedTabId: PresetsRecentTabId;
+  /** Called when the user selects a tab. */
+  onSelectedTabChange: (tabId: PresetsRecentTabId) => void;
+}
+
 /** Tabbed view switching between presets and recently used ranges. */
-const PresetsRecentTabs = () => {
+const PresetsRecentTabs = ({ selectedTabId, onSelectedTabChange }: PresetsRecentTabsProps) => {
   const { presets, recent } = useDateRangePickerContext();
-  const [selectedTabId, setSelectedTabId] = useState<'presets' | 'recent'>('presets');
   const euiThemeContext = useEuiTheme();
   const styles = mainPanelStyles(euiThemeContext);
   const hasRecent = recent.length > 0;
+  const shownTabId = hasRecent ? selectedTabId : 'presets';
 
   return (
     <>
       <EuiTabs size="s" css={styles.tabs}>
         <EuiTab
-          isSelected={selectedTabId === 'presets'}
-          onClick={() => setSelectedTabId('presets')}
+          isSelected={shownTabId === 'presets'}
+          onClick={() => onSelectedTabChange('presets')}
           data-test-subj="dateRangePickerPresetsTab"
         >
           {mainPanelTexts.presetsLabel}
         </EuiTab>
         <EuiTab
-          isSelected={selectedTabId === 'recent'}
+          isSelected={shownTabId === 'recent'}
           disabled={!hasRecent}
-          onClick={() => setSelectedTabId('recent')}
+          onClick={() => onSelectedTabChange('recent')}
           data-test-subj="dateRangePickerRecentTab"
         >
           {mainPanelTexts.recentLabel}
         </EuiTab>
       </EuiTabs>
 
-      {selectedTabId === 'presets' && (
-        <OptionsList options={presets} showShorthand showExtraActions />
-      )}
-      {selectedTabId === 'recent' && <OptionsList options={recent} />}
+      {shownTabId === 'presets' && <OptionsList options={presets} showShorthand showExtraActions />}
+      {shownTabId === 'recent' && <OptionsList options={recent} />}
     </>
   );
 };
@@ -251,7 +259,11 @@ const DocumentationButton = () => {
   );
 };
 
-export function MainPanel() {
+/**
+ * The dialog's root panel: presets and recent ranges, links to the other panels, and settings.
+ * The picker keeps the selected tab, so it stays selected after the panel or dialog closes.
+ */
+export function MainPanel({ selectedTabId, onSelectedTabChange }: PresetsRecentTabsProps) {
   const { onPresetSave, timeRange, applyRange, timeZone, displayText } =
     useDateRangePickerContext();
   const { navigateTo } = useDateRangePickerPanelNavigation();
@@ -276,7 +288,10 @@ export function MainPanel() {
       <PanelBody fill>
         <PanelBodySection spacingSide="none" css={styles.presetsArea}>
           {timeRange.value === '' && <DocumentationButton />}
-          <PresetsRecentTabs />
+          <PresetsRecentTabs
+            selectedTabId={selectedTabId}
+            onSelectedTabChange={onSelectedTabChange}
+          />
         </PanelBodySection>
         <PanelBodySection spacingSide="none" css={styles.bottomSection}>
           <hr css={dividerStyles.root} />

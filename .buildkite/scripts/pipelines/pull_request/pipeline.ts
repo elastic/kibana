@@ -10,7 +10,7 @@
 import { runPreBuild } from './pre_build.ts';
 import { postFrequentCancellationsTip } from './frequent_cancellations_tip.ts';
 import { getEvalTriggerStep } from '../../../pipelines/evals/eval_pipeline.ts';
-import { loadBuildkiteJson } from '../../../pipeline-utils/load_buildkite_json.ts';
+import type { PrSkipRules } from '#pipeline-utils';
 import {
   areChangesSkippable,
   doAnyChangesMatch,
@@ -18,6 +18,7 @@ import {
   getAgentImageConfig,
   emitPipeline,
   getPrChangesCached,
+  getPrSkipRules,
   isScoutTestPath,
   isScoutTestsOnlyDiff,
   registerCancelKeys,
@@ -79,22 +80,20 @@ import {
   scoutEdrRealFleetSteps,
 } from '#pipeline-utils/step-library';
 
-const prConfigs =
-  loadBuildkiteJson<typeof import('../../../pull_requests.json')>('pull_requests.json');
-
-const prConfig = prConfigs.jobs.find((job) => job.pipelineSlug === 'kibana-pull-request');
 const emptyStep = `steps: []`;
 const cancelOnGate = { cancelOnGateFailure: true } as const;
 
-if (!prConfig) {
-  console.error(`'kibana-pull-request' pipeline not found in .buildkite/pull_requests.json`);
+let skipRules: PrSkipRules;
+
+try {
+  skipRules = getPrSkipRules();
+} catch (error) {
+  console.error(error.message);
   process.exit(1);
 }
 
 const GITHUB_PR_LABELS = process.env.GITHUB_PR_LABELS ?? '';
 const ALL_UI_TEST_SUITES = GITHUB_PR_LABELS.includes('ci:all-ui-test-suites');
-const REQUIRED_PATHS = prConfig.always_require_ci_on_changed!.map((r) => new RegExp(r, 'i'));
-const SKIPPABLE_PR_MATCHERS = prConfig.skip_ci_on_only_changed!.map((r) => new RegExp(r, 'i'));
 
 // this covers external dependency changes, which the package graph below cannot see.
 const STORYBOOK_BUILD_CRITICAL_PATHS = [
@@ -154,7 +153,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
       return;
     }
 
-    const skippable = await areChangesSkippable(SKIPPABLE_PR_MATCHERS, REQUIRED_PATHS);
+    const skippable = await areChangesSkippable(skipRules.skippable, skipRules.required);
 
     if (skippable) {
       emitPipeline([emptyStep]);

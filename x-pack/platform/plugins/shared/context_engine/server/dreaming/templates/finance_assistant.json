@@ -63,15 +63,33 @@
     "relationships": [
       {
         "type": "reported_in",
-        "description": "A metric appears in a report."
+        "description": "A metric appears in a report.",
+        "from": [
+          "financial_metric"
+        ],
+        "to": [
+          "report"
+        ]
       },
       {
         "type": "owned_by",
-        "description": "A metric or budget belongs to a department."
+        "description": "A metric belongs to a department.",
+        "from": [
+          "financial_metric"
+        ],
+        "to": [
+          "department"
+        ]
       },
       {
         "type": "covers",
-        "description": "An audit covers a department."
+        "description": "An audit covers a department.",
+        "from": [
+          "audit"
+        ],
+        "to": [
+          "department"
+        ]
       }
     ]
   }

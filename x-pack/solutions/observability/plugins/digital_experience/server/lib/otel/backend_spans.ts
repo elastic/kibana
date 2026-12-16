@@ -7,13 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
-import {
-  PROCESSOR_EVENT,
-  SERVICE_NAME,
-  TELEMETRY_SDK_LANGUAGE,
-  TELEMETRY_SDK_NAME,
-  TRACE_ID,
-} from '@kbn/apm-types';
+import { PROCESSOR_EVENT, SERVICE_NAME, TELEMETRY_SDK_LANGUAGE, TRACE_ID } from '@kbn/apm-types';
 import { ProcessorEvent } from '@kbn/apm-types-shared';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { dateRangeQuery, termQuery, termsQuery } from '@kbn/es-query';
@@ -22,7 +16,6 @@ import {
   BROWSER_SDK_LANGUAGE,
   ELASTIC_DISTRO_NAME,
   MOBILE_OS_NAMES,
-  MOBILE_SDK_NAMES,
   OS_NAME,
   OTEL_TRACES_INDEX,
   TELEMETRY_DISTRO_NAME,
@@ -67,31 +60,15 @@ const eitherField = (resourceField: string, bareField: string, values: readonly 
 });
 
 /**
- * The spans a mobile SDK wrote for the app: its service name, and an older SDK's name or the Elastic
- * distribution on a mobile OS, as `mobileDocuments` tells mobile documents.
+ * The spans a mobile SDK wrote for the app: its service name, and the Elastic distribution on a
+ * mobile OS, as `mobileDocuments` tells mobile documents.
  */
 const mobileSpansOf = (serviceName: string) => ({
   bool: {
     filter: [
       ...termQuery(SERVICE_NAME, serviceName),
-      {
-        bool: {
-          should: [
-            ...termsQuery(TELEMETRY_SDK_NAME, [...MOBILE_SDK_NAMES]),
-            {
-              bool: {
-                filter: [
-                  eitherField(MOBILE_FIELDS.distroName, TELEMETRY_DISTRO_NAME, [
-                    ELASTIC_DISTRO_NAME,
-                  ]),
-                  eitherField(MOBILE_FIELDS.osName, OS_NAME, Object.values(MOBILE_OS_NAMES).flat()),
-                ],
-              },
-            },
-          ],
-          minimum_should_match: 1,
-        },
-      },
+      eitherField(MOBILE_FIELDS.distroName, TELEMETRY_DISTRO_NAME, [ELASTIC_DISTRO_NAME]),
+      eitherField(MOBILE_FIELDS.osName, OS_NAME, Object.values(MOBILE_OS_NAMES).flat()),
     ],
   },
 });
