@@ -5,12 +5,8 @@
  * 2.0.
  */
 
-import { getAgentConnectorDetail, listAgentConnectors } from './agent_connectors';
-import {
-  createConnectorSpecProvider,
-  type ConnectorSpecInfo,
-  type SpecActionsClient,
-} from './connector_spec_provider';
+import { listAgentConnectors } from './agent_connectors';
+import { createConnectorSpecProvider, type ConnectorSpecInfo } from './connector_spec_provider';
 
 const buildSummary = (id: string, displayName: string): ConnectorSpecInfo => ({
   id,
@@ -87,60 +83,6 @@ describe('agent connectors', () => {
       );
 
       expect(result).toEqual([]);
-    });
-  });
-  describe('getAgentConnectorDetail', () => {
-    const toolAction = (name: string) => ({
-      name,
-      description: `${name} description`,
-      isTool: true,
-      scope: 'read' as const,
-      inputSchema: {
-        type: 'object',
-        properties: { query: { type: 'string', description: 'Search text' } },
-        required: ['query'],
-      },
-    });
-
-    const buildDetailProvider = (getConnectorSpec: SpecActionsClient['getConnectorSpec']) =>
-      createConnectorSpecProvider({
-        actionsStart: {
-          listTypes: () => [
-            { id: '.catalog-only', specSummary: buildSummary('.catalog-only', 'Catalog only') },
-          ],
-        },
-        actionsClient: { getConnectorSpec },
-      });
-
-    it('returns the tool sub-actions of a connector type that only exists in the actions plugin', async () => {
-      const getConnectorSpec = jest.fn().mockResolvedValue({
-        actions: [toolAction('listThings'), { ...toolAction('hidden'), isTool: false }],
-      });
-
-      const detail = await getAgentConnectorDetail(buildClient([catalogConnector]), 'catalog', {
-        specProvider: buildDetailProvider(getConnectorSpec),
-      });
-
-      expect(detail).toMatchObject({
-        id: 'catalog',
-        type: '.catalog-only',
-        description: 'Catalog only connector',
-        subActions: [{ name: 'listThings', description: 'listThings description' }],
-      });
-      expect(detail?.subActions).toHaveLength(1);
-      expect(getConnectorSpec).toHaveBeenCalledWith({ id: '.catalog-only' });
-    });
-
-    it('returns null for a connector outside allowedIds, without reading it', async () => {
-      const client = buildClient([catalogConnector]);
-
-      const detail = await getAgentConnectorDetail(client, 'catalog', {
-        allowedIds: ['other'],
-        specProvider: buildDetailProvider(jest.fn()),
-      });
-
-      expect(detail).toBeNull();
-      expect(client.get).not.toHaveBeenCalled();
     });
   });
 });

@@ -107,44 +107,43 @@ describe('AgentBuilderConnectorsTable', () => {
   });
 
   describe('EARS experimental connectors', () => {
-    it('disables an experimental EARS connector, even when its type is not in the in-tree specs', () => {
-      renderTable([earsConnector({ isEarsExperimental: true })]);
+    it.each([
+      [
+        'experimental EARS while experimental is off',
+        earsConnector({ isEarsExperimental: true }),
+        {},
+        true,
+      ],
+      ['non-experimental EARS', earsConnector({ isEarsExperimental: false }), {}, false],
+      ['EARS without experimental flag', earsConnector(), {}, false],
+      [
+        'experimental EARS while experimental is on',
+        earsConnector({ isEarsExperimental: true }),
+        { isEarsExperimentalEnabled: true },
+        false,
+      ],
+      [
+        'non-experimental EARS while EARS is off',
+        earsConnector({ isEarsExperimental: false }),
+        { isEarsEnabled: false },
+        true,
+      ],
+      [
+        'non-EARS connector with experimental flag',
+        makeConnector({ isEarsExperimental: true, config: { authType: 'bearer' } }),
+        {},
+        false,
+      ],
+    ])('handles %s', (_, connector, serviceOverrides, expectedDisabled) => {
+      Object.assign(mockServices, serviceOverrides);
 
-      expect(earsBadge('c1')).toBeInTheDocument();
-    });
+      renderTable([connector]);
 
-    it('does not disable an EARS connector whose type is not experimental', () => {
-      renderTable([earsConnector({ isEarsExperimental: false })]);
-
-      expect(earsBadge('c1')).not.toBeInTheDocument();
-    });
-
-    it('does not disable an EARS connector that has no experimental flag', () => {
-      renderTable([earsConnector()]);
-
-      expect(earsBadge('c1')).not.toBeInTheDocument();
-    });
-
-    it('enables an experimental EARS connector once experimental EARS is on', () => {
-      mockServices.isEarsExperimentalEnabled = true;
-
-      renderTable([earsConnector({ isEarsExperimental: true })]);
-
-      expect(earsBadge('c1')).not.toBeInTheDocument();
-    });
-
-    it('disables every EARS connector while EARS is off', () => {
-      mockServices.isEarsEnabled = false;
-
-      renderTable([earsConnector({ isEarsExperimental: false })]);
-
-      expect(earsBadge('c1')).toBeInTheDocument();
-    });
-
-    it('never disables a connector that does not use EARS', () => {
-      renderTable([makeConnector({ isEarsExperimental: true, config: { authType: 'bearer' } })]);
-
-      expect(earsBadge('c1')).not.toBeInTheDocument();
+      if (expectedDisabled) {
+        expect(earsBadge('c1')).toBeInTheDocument();
+      } else {
+        expect(earsBadge('c1')).not.toBeInTheDocument();
+      }
     });
   });
 

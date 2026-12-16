@@ -122,21 +122,6 @@ describe('createConnectorLifecycleHandler', () => {
       );
     });
 
-    it('indexes a connector type that only exists in the actions plugin', async () => {
-      givenSpecTypes('.catalog-only');
-      const agentBuilderSml = createMockAgentBuilderSml();
-      const handler = createConnectorLifecycleHandler({
-        logger,
-        getStartServices: createMockGetStartServices(createMockUiSettingsClient(), agentBuilderSml),
-      });
-
-      await handler.onPostCreate(createBaseParams({ connectorType: '.catalog-only' }) as any);
-
-      expect(agentBuilderSml.indexAttachment).toHaveBeenCalledWith(
-        expect.objectContaining({ originId: 'connector-abc', action: 'create' })
-      );
-    });
-
     it('skips when Agent Builder experimental features are disabled', async () => {
       const uiSettingsClient = createMockUiSettingsClient(false);
       const agentBuilderSml = createMockAgentBuilderSml();

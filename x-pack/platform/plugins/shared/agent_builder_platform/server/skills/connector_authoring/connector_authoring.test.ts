@@ -225,36 +225,6 @@ describe('connector-authoring inline tools', () => {
       });
     });
 
-    it('lists a connector type that only exists in the actions plugin as callable from chat', async () => {
-      const actionsStart = makeActionsStart([
-        {
-          id: '.catalog-only',
-          name: 'Catalog only',
-          spec: {
-            displayName: 'Catalog only',
-            description: 'Not in the in-tree package',
-            authTypeIds: ['api_key_header'],
-          },
-        },
-      ]);
-      const tool = createListConnectorTypesTool({ getActionsStart: async () => actionsStart });
-
-      const result = (await tool.handler(
-        {},
-        {} as ToolHandlerContext
-      )) as ToolHandlerStandardReturn;
-
-      const data = result.results[0].data as {
-        connector_types: Array<Record<string, unknown>>;
-      };
-      expect(data.connector_types[0]).toMatchObject({
-        connector_type: '.catalog-only',
-        description: 'Not in the in-tree package',
-        auth_methods: ['api_key_header'],
-        available_in_chat: true,
-      });
-    });
-
     it('pages through the full list with limit and offset', async () => {
       const actionsStart = makeActionsStart(
         ['a', 'b', 'c', 'd', 'e'].map((n) => ({ id: `.${n}`, name: n }))

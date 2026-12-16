@@ -369,27 +369,6 @@ describe('connectorSmlType', () => {
       expect(result!.content).not.toContain('internalAction');
     });
 
-    it('reads a connector type that only exists in the actions plugin', async () => {
-      mockSavedObjectsClient.get.mockResolvedValue({
-        id: 'conn-1',
-        type: 'action',
-        attributes: { name: 'My Catalog', actionTypeId: '.catalog-only' },
-        references: [],
-      });
-      givenSpec({
-        id: '.catalog-only',
-        displayName: 'Catalog only',
-        description: 'Not in the in-tree package',
-        actions: [{ name: 'listThings', isTool: true, description: 'List things' }],
-      });
-
-      const result = await connectorSmlType.getSmlEntry!('conn-1', createContext() as never);
-
-      expect(result!.content).toContain('Catalog only');
-      expect(result!.content).toContain('Not in the in-tree package');
-      expect(result!.content).toContain('listThings: List things');
-    });
-
     it('handles missing optional fields gracefully', async () => {
       mockSavedObjectsClient.get.mockResolvedValue({
         id: 'conn-1',

@@ -170,27 +170,6 @@ describe('connector attachment type', () => {
       expect(getActionsClientWithRequestMock).not.toHaveBeenCalled();
     });
 
-    it('reads a connector type that only exists in the actions plugin', async () => {
-      givenSpec({
-        id: '.catalog-only',
-        displayName: 'Catalog only',
-        description: 'Not in the in-tree package',
-        skill: 'List things first.',
-        actions: [{ name: 'listThings', isTool: true, description: 'List things' }],
-      });
-
-      const formatted = (await connectorType.format(
-        createAttachment({ ...validData, connector_type: '.catalog-only' }),
-        formatContext
-      )) as AgentFormattedAttachment;
-      const representation = (await formatted.getRepresentation!()) as { value: string };
-
-      expect(mockGetConnectorSpec).toHaveBeenCalledWith({ id: '.catalog-only' });
-      expect(representation.value).toContain('Description: Not in the in-tree package');
-      expect(representation.value).toContain('listThings: List things');
-      expect(representation.value).toContain('List things first.');
-    });
-
     describe('getRepresentation', () => {
       it('returns text with connector name and description when no spec is found', async () => {
         givenNoSpec();

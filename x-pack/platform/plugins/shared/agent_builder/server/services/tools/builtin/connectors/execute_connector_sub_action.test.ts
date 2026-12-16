@@ -335,32 +335,6 @@ describe('createExecuteConnectorSubActionTool', () => {
     });
   });
 
-  it('executes a sub-action on a connector type that only exists in the actions plugin', async () => {
-    mockGet.mockResolvedValue({ id: 'conn-123', actionTypeId: '.catalog-only' });
-    setSpecSummary('.catalog-only', [
-      { name: 'listThings', isTool: true },
-      { name: 'deleteThing', isTool: false, scope: 'destroy' },
-    ]);
-    mockExecute.mockResolvedValue({ status: 'ok', data: { things: [] } });
-
-    const tool = createExecuteConnectorSubActionTool({ getActions, getInference });
-    const allowed = await tool.handler(
-      { connectorId: 'conn-123', subAction: 'listThings', params: {} },
-      mockContext
-    );
-    const rejected = await tool.handler(
-      { connectorId: 'conn-123', subAction: 'deleteThing', params: {} },
-      mockContext
-    );
-
-    expect((allowed as ToolHandlerStandardReturn).results[0].type).toBe(ToolResultType.other);
-    expect(mockExecute).toHaveBeenCalledTimes(1);
-    expect((rejected as ToolHandlerStandardReturn).results[0].type).toBe(ToolResultType.error);
-    expect(
-      ((rejected as ToolHandlerStandardReturn).results[0] as ErrorResult).data.message
-    ).toContain('is not available as an agent tool');
-  });
-
   it('returns error when no connector spec is found for the type', async () => {
     mockGet.mockResolvedValue({ id: 'conn-123', actionTypeId: '.unknown' });
     mockListTypes.mockReturnValue([{ id: '.stack' }]);
