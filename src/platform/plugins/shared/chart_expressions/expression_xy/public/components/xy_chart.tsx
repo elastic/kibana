@@ -466,7 +466,11 @@ export function XYChart({
     yAxesConfiguration
   );
 
-  const { baseDomain: rawXDomain, extendedDomain: xDomain } = getXDomain(
+  const {
+    baseDomain: rawXDomain,
+    extendedDomain: xDomain,
+    lastBucketEnd,
+  } = getXDomain(
     data.datatableUtilities,
     dataLayers,
     minInterval,
@@ -1098,14 +1102,15 @@ export function XYChart({
               <XyEndzones
                 baseDomain={rawXDomain}
                 extendedDomain={xDomain}
+                {...(lastBucketEnd !== undefined ? { lastBucketEnd } : {})}
                 darkMode={darkMode}
                 histogramMode={dataLayers.every(
                   (layer) =>
                     layer.isHistogram &&
-                    (layer.isStacked || !layer.splitAccessors || !layer.splitAccessors.length) &&
+                    // Only multiple non-stacked bar series render centered outside the domain and need full-bin endzones.
                     (layer.isStacked ||
                       layer.seriesType !== SeriesTypes.BAR ||
-                      !chartHasMoreThanOneBarSeries)
+                      (!layer.splitAccessors?.length && !chartHasMoreThanOneBarSeries))
                 )}
               />
             )}

@@ -28,12 +28,19 @@ export {
   useCommonChartStyles,
   Endzones,
   getAdjustedInterval,
+  getTimeChartXDomain,
   renderEndzoneTooltip,
   Warnings,
   ColorPickerLazy,
   ColorPicker,
   LegendToggleLazy,
   LegendToggle,
+} from './static';
+export type {
+  TimeChartInterval,
+  TimeChartIntervalUnit,
+  TimeChartXDomain,
+  TimeChartXDomainInput,
 } from './static';
 export { lightenColor } from './services/palettes/lighten_color';
 export { decreaseOpacity } from './services/palettes/decrease_opacity';

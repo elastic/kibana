@@ -7,27 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getAdjustedInterval } from '@kbn/charts-plugin/public';
 import type { DatatableUtilitiesService } from '@kbn/data-plugin/common';
 import type { CommonXYDataLayerConfig } from '../../common';
 import { getXDomain } from './x_domain';
 
-const ADJUSTED_INTERVAL = 1618; // arbitrary value returned by the getAdjustedInterval mock
-
-jest.mock('@kbn/charts-plugin/public', () => ({
-  Endzones: () => null,
-  getAdjustedInterval: jest.fn(() => ADJUSTED_INTERVAL),
-}));
-
-const getAdjustedIntervalMock = getAdjustedInterval as jest.MockedFunction<
-  typeof getAdjustedInterval
->;
-
-beforeEach(() => {
-  getAdjustedIntervalMock.mockClear();
-});
-
 interface DateHistogramMeta {
+  interval?: string;
   timeRange?: { from: string; to: string };
   dropPartials?: boolean;
 }
@@ -134,23 +119,36 @@ describe('getXDomain', () => {
         'UTC'
       );
 
-      expect(getAdjustedIntervalMock).not.toHaveBeenCalled();
       expect(extendedDomain).toHaveProperty('minInterval', 1000);
     });
 
-    it('adjusts the interval from the data for calendar units', () => {
-      const { extendedDomain } = getXDomain(
-        datatableUtilities,
-        [createLayer([2000, 5000])],
-        1000 * 60 * 60 * 24, // 1 day in milliseconds
+    it('adjusts the interval and lastBucketEnd for calendar units', () => {
+      const months = ['2026-01-01', '2026-02-01', '2026-03-01'].map((day) =>
+        Date.parse(`${day}T00:00:00.000Z`)
+      );
+      const monthlyUtilities = createDatatableUtilities({
+        interval: '1M',
+        timeRange: { from: '2026-01-01T00:00:00.000Z', to: '2026-03-30T00:00:00.000Z' },
+        dropPartials: false,
+      });
+      const DAY = 24 * 60 * 60 * 1000;
+
+      const { extendedDomain, lastBucketEnd } = getXDomain(
+        monthlyUtilities,
+        [createLayer(months)],
+        30 * DAY,
         true,
         false,
         true,
         'UTC'
       );
 
-      expect(getAdjustedIntervalMock).toHaveBeenCalledTimes(1);
-      expect(extendedDomain).toHaveProperty('minInterval', ADJUSTED_INTERVAL);
+      expect(extendedDomain).toEqual({
+        min: months[0],
+        max: months[2],
+        minInterval: 28 * DAY,
+      });
+      expect(lastBucketEnd).toBe(Date.parse('2026-04-01T00:00:00.000Z'));
     });
   });
 
