@@ -55,6 +55,38 @@ answer. `in_topology` is written by code from the lookups, never by the model.
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
 Bump `DETECTION_TRIAGER_INSTRUCTIONS_VERSION` when they change: it is stored with each answer.
 
+### Replaying signals through the triager
+
+Nothing in the engine calls the triager yet (#2079, #2080), so `POST
+/internal/nightshift/detection/_judge_case_replay` can run it. With a `triage` body it replays the
+signals in the body instead of the stored ones, in the order given, and returns `{ triage }`. It
+reads only, and the triager and its tools run as the calling user. It goes away with #2080, which
+adds the engine's own events set.
+
+```json
+{ "triage": { "connector_id": "my-connector", "deterministic_accept": false, "signals": [] } }
+```
+
+- `signals`: at most 200 stored-shape detection signals. A signal that is not one gets a 400.
+- `connector_id`: the model connector the triager runs on. Without it a stub answers every case at
+  the severity floor, with every verdict `inconclusive` and no join, so the path runs with no model.
+- `deterministic_accept`: let an accepted candidate join with no triager call (#2075). Off by default,
+  as in the engine's settings, so the triager is asked about every candidate.
+
+Per signal: a signal that is not `breached` is skipped; a series an event already holds continues
+that event; otherwise join scoring and `decideJoin` pick the candidates and the triager answers on a
+`new_event` or `join` case (with `omitted_candidates` set when the ask left related events out). An
+answer that joins adds the signal to that event; any other opens an event named by the answer. The
+newest answer that touched an event sets its title, summary and severity. A `refuted` signal opens
+nothing. An `invalid`, `failed` or `case_failed` case is counted `unscored` with its reason and the signal opens
+its own flagged event at the floor: it is never scored. A signal's `role` is ignored, and no event
+is closed or reopened.
+
+The response has `runner` (`stub` when no model ran, else `triager`), `events`, `unscored`, `counts`, `gaps` and the evidence `reader` stats. `gaps`
+says where the dependency map did not explain the replay: `joined_without_topology` lists joins
+whose only relation was the shared source, and `not_in_topology` lists signals that name a node
+the topology lacks. They are reported, not acted on.
+
 ## Managed workflows
 
 `WorkflowInstaller` installs and turns on every workflow listed in `DETECTION_WORKFLOW_IDS`

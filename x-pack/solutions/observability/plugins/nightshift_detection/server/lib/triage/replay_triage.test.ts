@@ -1,0 +1,352 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import type {
+  DependencyEdge,
+  DependencyEdges,
+  IDependencyMap,
+} from '../../../common/dependency_map';
+import type { DetectionSignal } from '../../../common/detection_signal';
+import { MINUTE_MS } from '../../../common/time';
+import type {
+  DetectionTriagerRunner,
+  TriagerOutcome,
+} from '../../agents/detection_triager/detection_triager_runner';
+import { fakeReader, foundRows } from '../../test_utils/triager_case';
+import { replayStubRunner } from './replay_stub_runner';
+import { replayTriage } from './replay_triage';
+
+const NOW = Date.UTC(2026, 11, 8, 12, 0);
+
+const signalOf = ({
+  title,
+  service,
+  entityType = 'service',
+  minutesAgo = 0,
+  status = 'breached',
+}: {
+  title: string;
+  service: string;
+  entityType?: 'service' | 'source';
+  minutesAgo?: number;
+  status?: string;
+}): DetectionSignal =>
+  ({
+    status,
+    group_hash: `hash-${title}`,
+    data: {
+      title,
+      description: `${title}, described.`,
+      strategy: 'known_failures',
+      entity: { type: entityType, name: service },
+      source_id: 'src-1',
+      unit: 'count',
+      importance: 50,
+      evidence_esql: `FROM logs | WHERE title == "${title}"`,
+      details: {},
+      bucket_start: NOW - (minutesAgo + 1) * MINUTE_MS,
+      bucket_end: NOW - minutesAgo * MINUTE_MS,
+    },
+  }) as unknown as DetectionSignal;
+
+const edge = (source: string, target: string): DependencyEdge => ({
+  source,
+  target,
+  kind: 'ki',
+  corroborated: false,
+  observed_at: NOW,
+});
+
+const mapOf = (answers: Record<string, Partial<DependencyEdges>> = {}): IDependencyMap => ({
+  edgesOf: async ({ service }) => ({ edges: [], coverage: 'complete', ...answers[service] }),
+  neighborhoodOf: jest.fn(),
+});
+
+/** The stub's answer with a join to `eventId`, for the cases that offer it. */
+const joining =
+  (eventId: string): DetectionTriagerRunner =>
+  async (params) => {
+    const outcome = await replayStubRunner(params);
+    return outcome.status === 'answered'
+      ? { ...outcome, answer: { ...outcome.answer, join_event_id: eventId, severity: 'high' } }
+      : outcome;
+  };
+
+const run = ({
+  signals,
+  runner = replayStubRunner,
+  dependencyMap = mapOf(),
+  deterministicAccept,
+  abortSignal,
+}: {
+  signals: DetectionSignal[];
+  runner?: DetectionTriagerRunner;
+  dependencyMap?: IDependencyMap;
+  deterministicAccept?: boolean;
+  abortSignal?: AbortSignal;
+}) =>
+  replayTriage({
+    signals,
+    runner,
+    runnerKind: runner === replayStubRunner ? 'stub' : 'triager',
+    reader: fakeReader(foundRows([{ message: 'boom' }])),
+    dependencyMap,
+    deterministicAccept,
+    logger: loggingSystemMock.createLogger(),
+    abortSignal,
+  });
+
+describe('replayTriage', () => {
+  it('opens an event at the floor for a signal with no candidates, asking the stub once', async () => {
+    const runner = jest.fn(replayStubRunner);
+
+    const replay = await run({
+      signals: [signalOf({ title: 'Checkout errors', service: 'checkout' })],
+      runner,
+    });
+
+    expect(runner).toHaveBeenCalledTimes(1);
+    expect(runner.mock.calls[0][0].judgeCase.kind).toBe('new_event');
+    expect(replay.events).toEqual([
+      expect.objectContaining({
+        event_id: 'hash-Checkout errors',
+        title: 'Checkout errors',
+        severity: 'medium',
+        members: [{ group_hash: 'hash-Checkout errors', title: 'Checkout errors' }],
+      }),
+    ]);
+    expect(replay.counts).toMatchObject({ signals: 1, runner_calls: 1, events: 1, unscored: 0 });
+  });
+
+  it('returns nothing for no signals and skips signals that are not breached', async () => {
+    expect((await run({ signals: [] })).counts).toMatchObject({ signals: 0, events: 0 });
+
+    const replay = await run({
+      signals: [
+        signalOf({ title: 'Checkout recovered', service: 'checkout', status: 'recovered' }),
+      ],
+    });
+
+    expect(replay.counts).toMatchObject({ skipped: 1, runner_calls: 0, events: 0 });
+  });
+
+  it('asks the triager about a related signal, joins it, and shows the next signal that event', async () => {
+    const seen: Array<{ kind: string; members: number | undefined }> = [];
+    const runner: DetectionTriagerRunner = async (params) => {
+      const { judgeCase } = params;
+      const [candidate] = judgeCase.candidates ?? [];
+      seen.push({ kind: judgeCase.kind, members: candidate?.event.members.length });
+      return candidate ? joining(candidate.event.id)(params) : replayStubRunner(params);
+    };
+
+    const replay = await run({
+      runner,
+      signals: [
+        signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 10 }),
+        signalOf({ title: 'Checkout latency', service: 'checkout', minutesAgo: 5 }),
+        signalOf({ title: 'Checkout timeouts', service: 'checkout' }),
+      ],
+    });
+
+    expect(seen).toEqual([
+      { kind: 'new_event', members: undefined },
+      { kind: 'join', members: 1 },
+      { kind: 'join', members: 2 },
+    ]);
+    expect(replay.events).toHaveLength(1);
+    expect(replay.events[0]).toMatchObject({ severity: 'high' });
+    expect(replay.events[0].members.map(({ title }) => title)).toEqual([
+      'Checkout errors',
+      'Checkout latency',
+      'Checkout timeouts',
+    ]);
+    expect(replay.counts).toMatchObject({
+      runner_calls: 3,
+      joined: 2,
+      joined_deterministically: 0,
+    });
+  });
+
+  it('lets an accepted candidate join with no triager call when acceptance is on', async () => {
+    const runner = jest.fn(replayStubRunner);
+
+    const replay = await run({
+      deterministicAccept: true,
+      runner,
+      signals: [
+        signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 5 }),
+        signalOf({ title: 'Checkout latency', service: 'checkout' }),
+      ],
+    });
+
+    expect(runner).toHaveBeenCalledTimes(1);
+    expect(replay.events).toHaveLength(1);
+    expect(replay.counts).toMatchObject({
+      runner_calls: 1,
+      joined_deterministically: 1,
+      joined: 0,
+    });
+  });
+
+  it('says in the result whether the stub or a triager answered', async () => {
+    const signals = [signalOf({ title: 'Checkout errors', service: 'checkout' })];
+
+    expect((await run({ signals })).runner).toBe('stub');
+    expect((await run({ signals, runner: joining('none') })).runner).toBe('triager');
+  });
+
+  it('keeps the age of an event when the series that opened it breaches again', async () => {
+    const kinds: string[] = [];
+    const runner: DetectionTriagerRunner = async (params) => {
+      kinds.push(params.judgeCase.kind);
+      return replayStubRunner(params);
+    };
+
+    // The opener is 400 minutes old, past the 6 hour age limit, when its series continues; if
+    // continuing restarted the age, the next signal of the service would be offered the event.
+    const replay = await run({
+      runner,
+      signals: [
+        signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 400 }),
+        signalOf({ title: 'Checkout errors', service: 'checkout' }),
+        signalOf({ title: 'Checkout latency', service: 'checkout' }),
+      ],
+    });
+
+    expect(replay.counts).toMatchObject({ continued: 1, events: 2 });
+    expect(kinds).toStrictEqual(['new_event', 'new_event']);
+  });
+
+  it('stops when the caller is gone, instead of recording an event per signal left', async () => {
+    const runner = jest.fn(replayStubRunner);
+    const controller = new AbortController();
+    controller.abort();
+
+    const replay = await run({
+      runner,
+      abortSignal: controller.signal,
+      signals: [signalOf({ title: 'Checkout errors', service: 'checkout' })],
+    });
+
+    expect(runner).not.toHaveBeenCalled();
+    expect(replay.events).toStrictEqual([]);
+    expect(replay.counts).toMatchObject({ signals: 1, runner_calls: 0, unscored: 0 });
+  });
+
+  it('continues the event of a series it already holds, with no case', async () => {
+    const runner = jest.fn(replayStubRunner);
+    const first = signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 5 });
+
+    const replay = await run({ runner, signals: [first, first] });
+
+    expect(runner).toHaveBeenCalledTimes(1);
+    expect(replay.counts).toMatchObject({ continued: 1, events: 1 });
+  });
+
+  it('tells the triager how many related events the ask left out', async () => {
+    const omitted: Array<number | undefined> = [];
+    const runner: DetectionTriagerRunner = async (params) => {
+      omitted.push(params.judgeCase.omitted_candidates);
+      return replayStubRunner(params);
+    };
+
+    await run({
+      runner,
+      dependencyMap: mapOf({ x: { edges: [edge('x', 'y'), edge('x', 'z')] } }),
+      signals: [
+        signalOf({ title: 'X errors', service: 'x', minutesAgo: 9 }),
+        signalOf({ title: 'Source errors', service: 'src-1', entityType: 'source', minutesAgo: 8 }),
+        signalOf({ title: 'Y errors', service: 'y', minutesAgo: 7 }),
+        signalOf({ title: 'Z errors', service: 'z', minutesAgo: 6 }),
+        signalOf({ title: 'X latency', service: 'x' }),
+      ],
+    });
+
+    // Four candidates (same entity, source-wide, two edges); the ask keeps three.
+    expect(omitted.at(-1)).toBe(1);
+  });
+
+  it('opens no event for a refuted signal and counts it', async () => {
+    const refuted: DetectionTriagerRunner = async (params) => {
+      const outcome = await replayStubRunner(params);
+      return { ...outcome, status: 'refuted' } as TriagerOutcome;
+    };
+
+    const replay = await run({
+      runner: refuted,
+      signals: [signalOf({ title: 'Checkout errors', service: 'checkout' })],
+    });
+
+    expect(replay.events).toEqual([]);
+    expect(replay.counts).toMatchObject({ refuted: 1, unscored: 0, events: 0 });
+  });
+
+  it.each([
+    ['invalid', { status: 'invalid', reason: 'cited unknown evidence', instructions_version: '1' }],
+    ['failed', { status: 'failed', reason: 'timed out' }],
+  ] as const)(
+    'counts the %s answer unscored, keeps the signal in its own flagged event and carries on',
+    async (status, outcome) => {
+      const runner: DetectionTriagerRunner = jest
+        .fn<ReturnType<DetectionTriagerRunner>, Parameters<DetectionTriagerRunner>>()
+        .mockResolvedValueOnce(outcome)
+        .mockImplementation(replayStubRunner);
+
+      const replay = await run({
+        runner,
+        signals: [
+          signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 5 }),
+          signalOf({ title: 'Cart errors', service: 'cart' }),
+        ],
+      });
+
+      expect(replay.unscored).toEqual([
+        {
+          group_hash: 'hash-Checkout errors',
+          title: 'Checkout errors',
+          status,
+          reason: outcome.reason,
+        },
+      ]);
+      expect(replay.events).toHaveLength(2);
+      expect(replay.events[0]).toMatchObject({ severity: 'medium', unscored: outcome.reason });
+      expect(replay.events[1].unscored).toBeUndefined();
+      expect(replay.counts).toMatchObject({ unscored: 1, runner_calls: 2 });
+    }
+  );
+
+  it('reports a join whose only relation was the shared source, and a signal the topology lacks', async () => {
+    const dependencyMap: IDependencyMap = {
+      edgesOf: async ({ service }) => ({
+        edges: [],
+        coverage: 'complete',
+        in_topology: service !== 'ghost',
+      }),
+      neighborhoodOf: jest.fn(),
+    };
+    const runner: DetectionTriagerRunner = async (params) => {
+      const [candidate] = params.judgeCase.candidates ?? [];
+      return candidate ? joining(candidate.event.id)(params) : replayStubRunner(params);
+    };
+
+    const replay = await run({
+      runner,
+      dependencyMap,
+      signals: [
+        signalOf({ title: 'Source errors', service: 'src-1', entityType: 'source', minutesAgo: 5 }),
+        signalOf({ title: 'Source slowdown', service: 'src-1', entityType: 'source' }),
+        signalOf({ title: 'Ghost errors', service: 'ghost' }),
+      ],
+    });
+
+    expect(replay.gaps.joined_without_topology).toEqual([
+      expect.objectContaining({ title: 'Source slowdown', event_id: 'hash-Source errors' }),
+    ]);
+    expect(replay.gaps.not_in_topology.map(({ title }) => title)).toEqual(['Ghost errors']);
+  });
+});
