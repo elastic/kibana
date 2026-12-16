@@ -23,7 +23,10 @@ const list = (items: string[], empty: string) =>
 
 /** Keep table cells on one line and escape column delimiters. */
 const cell = (value: string | null) =>
-  (value ?? '-').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+  (value ?? '-')
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\s*\n\s*/g, ' ');
 
 const getActionVerdict = (rows: FidelityConstruct[]): FidelityVerdict =>
   rows.some((r) => r.verdict === 'untranslatable')

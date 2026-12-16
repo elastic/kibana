@@ -135,12 +135,17 @@ describe('translationResult', () => {
     );
   });
 
-  it('should keep the summary table intact when a name contains a pipe', async () => {
-    const piped = { ...translated, action_name: 'Lookup | enrich' };
-    expect(
-      (await translate({ ...full(), fidelityReport: { constructs: [piped], further_actions: [] } }))
-        .comments[0].message
-    ).toContain('| Lookup \\| enrich |');
+  it.each([
+    ['a pipe', 'Lookup | enrich', String.raw`Lookup \| enrich`],
+    ['a backslash', String.raw`Lookup\enrich`, String.raw`Lookup\\enrich`],
+    ['a backslash before a pipe', String.raw`Lookup\|enrich`, String.raw`Lookup\\\|enrich`],
+    ['a line break', 'Lookup\n  enrich', 'Lookup enrich'],
+  ])('should keep an action name containing %s in one table cell', async (_, name, expected) => {
+    const output = await translate({
+      ...full(),
+      fidelityReport: { constructs: [{ ...translated, action_name: name }], further_actions: [] },
+    });
+    expect(output.comments[0].message).toContain(`| ${expected} | data.set |`);
   });
 
   it.each([
