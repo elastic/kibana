@@ -2103,7 +2103,7 @@ describe('runPackageReport', () => {
         expect(result.proposals[0].comment).not.toContain('match-host-6');
       });
 
-      it('keeps one review recommendation key per Investigation, apart from the Analyst recommendation', async () => {
+      it('keeps one review recommendation key for the same matches on an Investigation, apart from the Analyst recommendation', async () => {
         const matchesOnly = await packaged({ result: MATCHES_ONLY });
         const besideHit = await packaged({
           result: CONFIRMED_PLUS_MATCH,
@@ -2117,6 +2117,58 @@ describe('runPackageReport', () => {
         expect(keyOf(besideHit.proposals, REVIEW_TITLE)).toBe(reviewKey);
         expect(keyOf(besideHit.proposals, 'Analyst recommendation')).toEqual(expect.any(String));
         expect(keyOf(besideHit.proposals, 'Analyst recommendation')).not.toBe(reviewKey);
+      });
+
+      it('opens its own review recommendation when a rerun matches another technique while the first is pending', async () => {
+        const otherMatch = matchBehavior({
+          technique_id: 'T1098.004',
+          technique_name: 'Account Manipulation: SSH Authorized Keys',
+          title: 'Hunt: SSH Authorized Keys (T1098.004)',
+          unlinked_match: { hosts: ['other-match-host'] },
+        });
+        const first = await packaged({ result: MATCHES_ONLY });
+        const pendingKey = first.proposals[0].subjectKey;
+        const pending = {
+          countExistingProposals: async () => 1,
+          resolveProposalSlot: async ({ subjectKey }: WantedProposal): Promise<ProposalSlot> =>
+            subjectKey === pendingKey
+              ? { kind: 'converge', live: liveProposal({ conversationId, title: REVIEW_TITLE }) }
+              : {
+                  kind: 'mint',
+                  proposalId: buildProposalId({ spaceId: 'default', subjectKey, generation: 0 }),
+                },
+          appendAlsoRaisedBy: async () => 'same_investigation' as const,
+        };
+
+        const sameMatches = await packaged({ result: MATCHES_ONLY, overrides: pending });
+        const otherMatches = await packaged({
+          result: withBehaviors(MATCHES_ONLY, [otherMatch, matchBehavior()]),
+          overrides: pending,
+        });
+
+        expect(sameMatches.proposals).toEqual([]);
+        expect(sameMatches.alreadyOpenCount).toBe(1);
+        expect(otherMatches.proposals.map(({ title }) => title)).toEqual([REVIEW_TITLE]);
+        expect(otherMatches.proposals[0].comment).toContain(
+          'Account Manipulation: SSH Authorized Keys (T1098.004): Needs review'
+        );
+        expect(otherMatches.proposals[0].comment).toContain(`${MATCH_LABEL}: Needs review`);
+        expect(otherMatches.expectedProposalCount).toBe(2);
+      });
+
+      it('settles onto the pending review recommendation when a rerun lists the same techniques in another order', async () => {
+        const otherMatch = matchBehavior({
+          technique_id: 'T1098.004',
+          technique_name: 'Account Manipulation: SSH Authorized Keys',
+          title: 'Hunt: SSH Authorized Keys (T1098.004)',
+        });
+        const keyFor = async (behaviors: Array<ReturnType<typeof matchBehavior>>) =>
+          (await packaged({ result: withBehaviors(MATCHES_ONLY, behaviors) })).proposals[0]
+            .subjectKey;
+
+        expect(await keyFor([otherMatch, matchBehavior()])).toBe(
+          await keyFor([matchBehavior(), otherMatch])
+        );
       });
 
       it('opens one new review recommendation on a manual rerun after the first was rejected', async () => {

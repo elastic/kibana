@@ -378,9 +378,18 @@ const buildRecommendationProposal = ({
 /** Its own title, so the queue does not show two items named alike. */
 export const MATCH_REVIEW_TITLE = 'Review Behavior Hunt matches';
 
-/** One per Investigation, apart from the Analyst recommendation, so a rerun settles onto it. */
-const buildMatchReviewSubjectKey = (conversationId: string): string =>
-  uuidv5(`${conversationId}|match_review`, PROPOSAL_SUBJECT_UUID_NAMESPACE);
+/**
+ * One per Investigation and set of matched techniques, apart from the Analyst recommendation. A
+ * rerun that matches the same techniques settles onto the pending one. A rerun that matches others
+ * opens its own, because a pending recommendation's text is never revised and would not list them.
+ */
+const buildMatchReviewSubjectKey = (conversationId: string, matches: UnconfirmedMatch[]): string =>
+  uuidv5(
+    `${conversationId}|match_review|${[...new Set(matches.map(({ techniqueId }) => techniqueId))]
+      .sort()
+      .join(',')}`,
+    PROPOSAL_SUBJECT_UUID_NAMESPACE
+  );
 
 /** The recommendation that lists the matches nothing ties to the report. It proposes no action. */
 export const buildMatchReviewProposal = ({
@@ -390,7 +399,7 @@ export const buildMatchReviewProposal = ({
   conversationId: string;
   matches: UnconfirmedMatch[];
 }): UnresolvedMintPayload => ({
-  subjectKey: buildMatchReviewSubjectKey(conversationId),
+  subjectKey: buildMatchReviewSubjectKey(conversationId, matches),
   conversationId,
   title: MATCH_REVIEW_TITLE,
   comment: buildMatchReviewComment(matches),
