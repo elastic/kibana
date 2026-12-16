@@ -182,11 +182,11 @@ describe('execute_dynamic_tool', () => {
     expect(message).toContain('limit:');
   });
 
-  it('returns an error listing the available dynamic tools for an unknown id', async () => {
+  it('returns an error listing the available dynamic tools for an unknown id, and how a skill makes its tools available', async () => {
     const result = await execute({ tool_id: 'nope', params: {} });
 
     expect(errorMessages(result)).toEqual([
-      "Dynamic tool 'nope' is not available. Available dynamic tools: platform.core.cases.",
+      "Dynamic tool 'nope' is not available. Available dynamic tools: platform.core.cases. If it belongs to a skill, load that skill to make it available.",
     ]);
   });
 
@@ -198,7 +198,7 @@ describe('execute_dynamic_tool', () => {
     const result = await execute({ tool_id: 'nope', params: {} });
 
     expect(errorMessages(result)).toEqual([
-      "Dynamic tool 'nope' is not available. No dynamic tools are available.",
+      "Dynamic tool 'nope' is not available. No dynamic tools are available. If it belongs to a skill, load that skill to make it available.",
     ]);
   });
 

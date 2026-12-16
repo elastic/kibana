@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/security/incidents",
+        "source": "v1"
+      }
+    ],
     "addAlertComment": [
       {
         "method": "post",
@@ -200,7 +218,7 @@
   "sources": {
     "v1": {
       "apiVersion": "v1.0",
-      "fetchedAt": "2026-11-18T13:18:50.360Z",
+      "fetchedAt": "2026-12-11T23:19:02.383Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml"
     }

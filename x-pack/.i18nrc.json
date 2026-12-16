@@ -242,7 +242,6 @@
     ],
     "xpack.elasticConsole": "platform/plugins/shared/elastic_console",
     "xpack.genAiSettings": "platform/plugins/private/gen_ai_settings",
-    "xpack.inbox": "platform/plugins/shared/inbox",
     "xpack.maintenanceWindows": "platform/plugins/shared/maintenance_windows",
     "xpack.responseOps": [
       "platform/packages/shared/response-ops/detections-close-reason",
@@ -270,7 +269,9 @@
       "platform/packages/shared/kbn-streamlang-yaml-editor"
     ]
   },
-  "exclude": ["examples"],
+  "pathOverrides": {
+    "examples": { "untrackedCheck": "skip", "reason": "example plugins, not shipped" }
+  },
   "translations": [
     "@kbn/translations-plugin/translations/zh-CN.json",
     "@kbn/translations-plugin/translations/ja-JP.json",

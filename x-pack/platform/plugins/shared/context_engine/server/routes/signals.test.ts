@@ -70,7 +70,6 @@ describe('signals routes', () => {
 
     registerSignalRoutes({
       router,
-      getSpaces: async () => undefined,
       getFeedbackLoopEnabled: async () => feedbackLoopEnabled,
     });
   });

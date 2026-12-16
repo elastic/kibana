@@ -1,5 +1,5 @@
 {
-  "sha1": "acb746dc0a4e134354cc556bfc8ebe6630bc6e14",
+  "sha1": "c29a255e9bf38a7018220d6b744dfd8941caf6e4",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -42,7 +42,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 966,
+        "line": 969,
         "column": 59
       }
     },
@@ -56,7 +56,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1011,
+        "line": 1014,
         "column": 16
       }
     },
@@ -70,7 +70,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1204,
+        "line": 1208,
         "column": 18
       }
     },
@@ -84,7 +84,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1301,
+        "line": 1305,
         "column": 13
       }
     },
@@ -98,7 +98,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1363,
+        "line": 1367,
         "column": 12
       }
     },
@@ -112,7 +112,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1415,
+        "line": 1419,
         "column": 12
       }
     },
@@ -126,7 +126,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1478,
+        "line": 1482,
         "column": 27
       }
     },
@@ -1313,6 +1313,104 @@
       }
     },
     {
+      "id": "fac1ccc5db181b5-034bafbfd3e009a",
+      "title": "Agent Builder — access to a thread through its parent the owner, a shared user and a stranger read a thread as they read its parent",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_access_api.spec.ts",
+        "line": 269,
+        "column": 14
+      }
+    },
+    {
+      "id": "fac1ccc5db181b5-da66ed10687a2d0",
+      "title": "Agent Builder — access to a thread through its parent a thread reads from thread_started on, in GET and in the sync converse response",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_access_api.spec.ts",
+        "line": 299,
+        "column": 88
+      }
+    },
+    {
+      "id": "fac1ccc5db181b5-5240192aa7aaeae",
+      "title": "Agent Builder — access to a thread through its parent only the parent's owner renames a thread, not its creator in the parent's entries",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_access_api.spec.ts",
+        "line": 337,
+        "column": 24
+      }
+    },
+    {
+      "id": "fac1ccc5db181b5-2204a106718797b",
+      "title": "Agent Builder — access to a thread through its parent a direct delete and an access control write answer bad request to the owner, not found to a stranger",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_access_api.spec.ts",
+        "line": 376,
+        "column": 31
+      }
+    },
+    {
+      "id": "fac1ccc5db181b5-b3261210a650fd2",
+      "title": "Agent Builder — access to a thread through its parent a thread shows its parent's access control and names the parent's owner",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_access_api.spec.ts",
+        "line": 407,
+        "column": 9
+      }
+    },
+    {
+      "id": "fac1ccc5db181b5-d5a89bde2d7979b",
+      "title": "Agent Builder — access to a thread through its parent a thread of a public conversation cannot be steered",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_access_api.spec.ts",
+        "line": 425,
+        "column": 15
+      }
+    },
+    {
+      "id": "fac1ccc5db181b5-0c5f15ea30c303d",
+      "title": "Agent Builder — access to a thread through its parent deleting a parent deletes the threads other users started",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_access_api.spec.ts",
+        "line": 445,
+        "column": 29
+      }
+    },
+    {
       "id": "7f6e5f5e0a18156-fe02a15d851a39b",
       "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads creates an empty thread with the parent history, and records it on the parent",
       "expectedStatus": "passed",
@@ -1324,8 +1422,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 92,
-        "column": 16
+        "line": 84,
+        "column": 50
       }
     },
     {
@@ -1340,8 +1438,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 117,
-        "column": 16
+        "line": 115,
+        "column": 30
       }
     },
     {
@@ -1356,8 +1454,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 133,
-        "column": 18
+        "line": 130,
+        "column": 34
       }
     },
     {
@@ -1372,8 +1470,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 176,
-        "column": 29
+        "line": 173,
+        "column": 11
       }
     },
     {
@@ -1388,8 +1486,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 211,
-        "column": 19
+        "line": 201,
+        "column": 76
       }
     },
     {
@@ -1404,8 +1502,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 236,
-        "column": 40
+        "line": 233,
+        "column": 27
       }
     },
     {
@@ -1420,8 +1518,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 255,
-        "column": 27
+        "line": 246,
+        "column": 30
       }
     },
     {
@@ -1436,8 +1534,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 272,
-        "column": 10
+        "line": 262,
+        "column": 27
       }
     },
     {
@@ -1452,8 +1550,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 290,
-        "column": 27
+        "line": 280,
+        "column": 29
       }
     },
     {
@@ -1468,8 +1566,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 295,
-        "column": 34
+        "line": 291,
+        "column": 13
       }
     },
     {
@@ -1484,8 +1582,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 308,
-        "column": 22
+        "line": 303,
+        "column": 71
       }
     },
     {
@@ -1500,7 +1598,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 318,
+        "line": 308,
         "column": 26
       }
     }
