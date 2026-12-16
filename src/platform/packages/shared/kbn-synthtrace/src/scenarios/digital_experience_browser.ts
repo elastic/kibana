@@ -302,7 +302,7 @@ import {
 
 const ENVIRONMENT = getSynthtraceEnvironment(__filename);
 
-const scenario: Scenario<OtelDocument> = async ({ scenarioOpts, logger, from, to }) => {
+const scenario: Scenario<OtelDocument> = async ({ scenarioOpts, logger, from, to, live }) => {
   const opts = parseDigitalExperienceScenarioOpts(scenarioOpts, from);
   logger.info(`Generating EDOT Browser data with ${JSON.stringify(opts)}; ${SEED_LOG_HINT}`);
 
@@ -311,7 +311,13 @@ const scenario: Scenario<OtelDocument> = async ({ scenarioOpts, logger, from, to
     generate: ({ range, clients: { otelEsClient } }) =>
       withClient(
         otelEsClient,
-        generateEdotBrowserSessions(range, { ...opts, environment: ENVIRONMENT, from, to })
+        generateEdotBrowserSessions(range, {
+          ...opts,
+          environment: ENVIRONMENT,
+          from,
+          // A live run has no end: its `to` is only where it starts streaming
+          to: live ? undefined : to,
+        })
       ),
   };
 };

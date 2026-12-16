@@ -3010,8 +3010,10 @@ export const generateEdotBrowserSessions = (
             const effect = appFlags[flagIndex].effects?.[variant];
             return effect ? [{ key: `${key}=${variant}`, effect }] : [];
           });
-          const spiking =
-            errorSpike !== undefined && errorSpikeAt(seed, serviceName, errorSpike, sessionTime);
+          // Whether the app's error spike is on at `time`, so each visit gets the state of its own
+          const spikingAt = (time: number) =>
+            errorSpike !== undefined && errorSpikeAt(seed, serviceName, errorSpike, time);
+          const spiking = spikingAt(sessionTime);
           const site = siteOf(release, spiking, flagEffects);
           const visitHealth = flagEffects.reduce(
             (flagHealth, { effect }) => withHealthFactors(flagHealth, effect),
@@ -3037,10 +3039,15 @@ export const generateEdotBrowserSessions = (
             views: number,
             { resumed = false, last = false }: { resumed?: boolean; last?: boolean } = {}
           ) => {
-            const visitRelease = releaseAt(Math.min(anchor.end, sessionTime));
+            const visitTime = Math.min(anchor.end, sessionTime);
+            const visitRelease = releaseAt(visitTime);
+            const visitSpiking = spikingAt(visitTime);
             const visitClient = client(options, visitRelease);
             const { events, documents } = edotBrowser.sessionWithDocuments({
-              site: visitRelease === release ? site : siteOf(visitRelease, spiking, flagEffects),
+              site:
+                visitRelease === release && visitSpiking === spiking
+                  ? site
+                  : siteOf(visitRelease, visitSpiking, flagEffects),
               health: visitHealth,
               networkSlowdowns,
               random,

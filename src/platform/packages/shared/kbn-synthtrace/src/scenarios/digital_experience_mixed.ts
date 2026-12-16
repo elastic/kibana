@@ -76,7 +76,13 @@ import {
 
 const ENVIRONMENT = getSynthtraceEnvironment(__filename);
 
-const scenario: Scenario<OtelDocument | ApmFields> = async ({ scenarioOpts, logger, from, to }) => {
+const scenario: Scenario<OtelDocument | ApmFields> = async ({
+  scenarioOpts,
+  logger,
+  from,
+  to,
+  live,
+}) => {
   // The EDOT Browser, EDOT React Native, native EDOT and classic RUM data derive from the same seed
   const opts = parseDigitalExperienceScenarioOpts(scenarioOpts, from);
   logger.info(
@@ -90,7 +96,13 @@ const scenario: Scenario<OtelDocument | ApmFields> = async ({ scenarioOpts, logg
     generate: ({ range, clients: { otelEsClient, apmEsClient } }) => [
       withClient(
         otelEsClient,
-        generateEdotBrowserSessions(range, { ...opts, environment: ENVIRONMENT, from, to })
+        generateEdotBrowserSessions(range, {
+          ...opts,
+          environment: ENVIRONMENT,
+          from,
+          // A live run has no end: its `to` is only where it starts streaming
+          to: live ? undefined : to,
+        })
       ),
       withClient(
         otelEsClient,
