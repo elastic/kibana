@@ -285,4 +285,62 @@ describe('esql-compile', () => {
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['bare line', 'FROM logs-* | KEEP `host.name`, `@timestamp`'],
+    ['multi-line', 'FROM logs-*\n| STATS `count` = COUNT(*)\n| KEEP `count`'],
+  ])('keeps backticked field names in a %s query', async (_label, query) => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round(`Try this:\n${query}\n\nDone.`),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+    expect(requestMock.mock.calls[0][0].body.query).toBe(`${query}\n| LIMIT 0`);
+  });
+
+  it('keeps backticked field names in an untagged fence', async () => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```\nFROM logs-*\n| KEEP `host.name`\n```'),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+    expect(requestMock.mock.calls[0][0].body.query).toBe(
+      'FROM logs-*\n| KEEP `host.name`\n| LIMIT 0'
+    );
+  });
+
+  it.each([
+    'FROM logs-* | WHERE url == "http://x" | LOOKUP JOIN .secret ON x',
+    'FROM logs-* | WHERE a == "/*" | LOOKUP JOIN .secret ON x | WHERE b == "*/"',
+    'FROM logs-* | LOOKUP JOIN .secret ON x',
+  ])('skips %j (hidden join source)', async (query) => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\n' + query + '\n```'),
+      log,
+    });
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'FROM logs-* | EVAL ts = DATE_TRUNC(1 day, @timestamp)',
+    'FROM logs-* | WHERE message LIKE "*from .env*"',
+    'FROM logs-* METADATA _id | LIMIT 1',
+    'FROM logs-*\n| LIMIT 1',
+    'FROM logs-* | WHERE x == "a.b"',
+    'FROM logs-* | LOOKUP JOIN lookup-idx ON x',
+  ])('still sends %j', async (query) => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\n' + query + '\n```'),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
 });

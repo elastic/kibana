@@ -17,14 +17,23 @@ const ESQL_BLOCK_PATTERN = /```(?:esql|ES\|QL|esql-query)\s*\n([\s\S]*?)```/gi;
 const INLINE_ESQL_PATTERN =
   /\bFROM[ \t]+[\w.*, \t-]+(?:\r?\n[ \t]*)?\|[\s\S]*?(?=\n(?![ \t]*\|)|```|$)/g;
 
-const INLINE_CODE_PATTERN = /`([^`\n]+)`/g;
-const SOURCE_COMMAND_PATTERN = /\b(?:FROM|TS|METRICS|JOIN)\s+([^\s|(),]+(?:\s*,\s*[^\s|(),]+)*)/gi;
+// Only spans that open with a source command are queries; other spans (`host.name`) are
+// field names and must stay part of the surrounding query text.
+const INLINE_QUERY_SPAN_PATTERN = /`((?:FROM|TS|METRICS)\b[^`\n]*)`/g;
+const STRING_LITERAL_PATTERN = /"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"/g;
+const SOURCE_COMMAND_PATTERN =
+  /(?:^|\|)\s*(?:(?:FROM|TS|METRICS)|LOOKUP\s+JOIN)\s+([^\s|(),]+(?:\s*,\s*[^\s|(),]+)*)/gi;
 const SAFE_SOURCE_NAME = /^[\w.*-]+$/;
 
 // The client may be the internal user, so queries that read system/hidden indices (or whose
 // sources cannot be parsed confidently, e.g. date math) are not run, as index-resolves does.
 const needsSkipForSources = (query: string): boolean => {
-  const sansComments = query.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '');
+  // Literals are blanked first so `//` or `/*` inside a string cannot hide a source; this is
+  // for parsing only, the query sent to Elasticsearch is unchanged.
+  const sansComments = query
+    .replace(STRING_LITERAL_PATTERN, '""')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, '');
   if (!/^\s*(?:FROM|TS|METRICS|ROW|SHOW)\b/i.test(sansComments)) return true;
   for (const match of sansComments.matchAll(SOURCE_COMMAND_PATTERN)) {
     for (const piece of match[1].split(',')) {
@@ -53,16 +62,16 @@ const extractEsqlQueries = (content: string): string[] => {
   // Fenced queries are already collected; scanning them again would add a variant with a
   // different shape that the Set cannot dedupe.
   const unfenced = content.replace(ESQL_BLOCK_PATTERN, '\n\n');
-  // Inline code spans are matched on their own so the closing backtick and the prose after
-  // it never become part of the query.
+  // Query spans are matched on their own so the closing backtick and the prose after it never
+  // become part of the query; other backticks (field names) are left in place.
   const addInline = (text: string) => {
     for (const match of text.matchAll(INLINE_ESQL_PATTERN)) {
       const q = match[0].trim();
       if (q) queries.add(q);
     }
   };
-  for (const span of unfenced.matchAll(INLINE_CODE_PATTERN)) addInline(span[1]);
-  addInline(unfenced.replace(INLINE_CODE_PATTERN, '\n'));
+  for (const span of unfenced.matchAll(INLINE_QUERY_SPAN_PATTERN)) addInline(span[1]);
+  addInline(unfenced.replace(INLINE_QUERY_SPAN_PATTERN, '\n'));
 
   return Array.from(queries);
 };
@@ -86,7 +95,12 @@ const verifyQuery = async (
 ): Promise<QueryCheckResult> => {
   // On its own line so a trailing `//` comment cannot swallow it.
   if (needsSkipForSources(rawQuery)) {
-    return { query: rawQuery, ok: false, skipped: true, error: 'System/hidden index not checked' };
+    return {
+      query: rawQuery,
+      ok: false,
+      skipped: true,
+      error: 'Source not checked (system/hidden or unparseable)',
+    };
   }
   const query = `${rawQuery}\n| LIMIT 0`;
 
@@ -170,7 +184,7 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
             skippedCount,
             'query was',
             'queries were'
-          )} skipped (Elasticsearch error other than 400/404, or cap)`,
+          )} skipped (system/hidden or unparseable source, Elasticsearch error other than 400/404, or cap)`,
         },
       };
     }
