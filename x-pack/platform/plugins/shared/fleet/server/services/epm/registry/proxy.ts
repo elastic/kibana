@@ -20,59 +20,9 @@ export interface RegistryProxySettings {
 type ProxyAgent = HttpsProxyAgent<string> | HttpProxyAgent<string>;
 type GetProxyAgentParams = RegistryProxySettings & { targetUrl: string };
 
-export function getRegistryProxyUrl(targetUrl?: string): string | undefined {
+export function getRegistryProxyUrl(): string | undefined {
   const proxyUrl = appContextService.getConfig()?.registryProxyUrl;
-  if (proxyUrl) {
-    return proxyUrl;
-  }
-  // THROWAWAY: without an explicit `xpack.fleet.registryProxyUrl`, honor the standard proxy
-  // environment variables (set by the CI egress proxy hook).
-  return targetUrl ? getProxyUrlFromEnv(targetUrl) : undefined;
-}
-
-function isBypassedByNoProxy(target: URL, noProxy: string | undefined): boolean {
-  const host = target.hostname.toLowerCase();
-  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
-    return true;
-  }
-  if (!noProxy) {
-    return false;
-  }
-  return noProxy
-    .split(',')
-    .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean)
-    .some((entry) => {
-      if (entry === '*') {
-        return true;
-      }
-      const [entryHost, entryPort] = entry.split(':');
-      if (entryPort && entryPort !== target.port) {
-        return false;
-      }
-      const domain = entryHost.replace(/^\*?\./, '');
-      return host === domain || host.endsWith(`.${domain}`);
-    });
-}
-
-export function getProxyUrlFromEnv(
-  targetUrl: string,
-  env: NodeJS.ProcessEnv = process.env
-): string | undefined {
-  let target: URL;
-  try {
-    target = new URL(targetUrl);
-  } catch (e) {
-    return undefined;
-  }
-  if (isBypassedByNoProxy(target, env.NO_PROXY ?? env.no_proxy)) {
-    return undefined;
-  }
-  const proxyUrl =
-    target.protocol === 'https:'
-      ? (env.HTTPS_PROXY ?? env.https_proxy)
-      : (env.HTTP_PROXY ?? env.http_proxy);
-  return proxyUrl || undefined;
+  return proxyUrl;
 }
 
 export function getProxyAgent(options: GetProxyAgentParams): ProxyAgent {
