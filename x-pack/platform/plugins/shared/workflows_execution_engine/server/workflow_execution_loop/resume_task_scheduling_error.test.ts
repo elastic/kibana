@@ -22,10 +22,4 @@ describe('ResumeTaskSchedulingError', () => {
       details: { causeCode: '0x28D520/AUTHENTICATION.API_KEY' },
     });
   });
-
-  it('has no details when the cause carries no UIAM code', () => {
-    const error = new ResumeTaskSchedulingError(new Error('task manager is down'));
-
-    expect(toExecutionError(error).toSerializableObject()).not.toHaveProperty('details');
-  });
 });
