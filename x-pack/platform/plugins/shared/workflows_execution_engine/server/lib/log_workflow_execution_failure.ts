@@ -8,11 +8,10 @@
 import apm from 'elastic-apm-node';
 import type { Logger } from '@kbn/core/server';
 import type { EsWorkflowExecution } from '@kbn/workflows';
+import { isUiamErrorCode } from './uiam_error_code';
 import type { FailedStepContext } from '../workflow_context_manager/workflow_execution_state';
 
 const LOG_MESSAGE = 'Workflow execution failed';
-
-const CAUSE_CODE_PATTERN = /^0x[0-9A-F]+\/[A-Z_.]+$/;
 
 const getErrorStatus = (error: EsWorkflowExecution['error']): number | undefined => {
   const status = error?.details?.status;
@@ -21,7 +20,7 @@ const getErrorStatus = (error: EsWorkflowExecution['error']): number | undefined
 
 const getErrorCode = (error: EsWorkflowExecution['error']): string | undefined => {
   const code = error?.details?.causeCode;
-  return typeof code === 'string' && CAUSE_CODE_PATTERN.test(code) ? code : undefined;
+  return isUiamErrorCode(code) ? code : undefined;
 };
 
 /**
@@ -34,9 +33,9 @@ const getErrorCode = (error: EsWorkflowExecution['error']): string | undefined =
  *
  * Workflow ids and step ids are only included for managed (Elastic-authored) workflows; for user
  * workflows they are user-chosen and are left out. Error messages are never included, since
- * messages can embed user data. Only the error type and a few values that cannot hold free text
- * are added: a numeric HTTP status, a boolean retryable flag, and an error code that must match
- * the UIAM code pattern. Anything else in `error.details` is ignored.
+ * messages can embed user data. For managed workflows only, two values that cannot hold free text
+ * are added: the numeric HTTP status of a failed Kibana API call and a known UIAM error code.
+ * Anything else in `error.details` is ignored.
  *
  * Logged at `warn` so user-owned failures do not count as plugin errors in the existing
  * `plugins.workflowsExecutionEngine` ERROR alerts. Filter on the message and `isManaged` /
@@ -56,8 +55,8 @@ export function logWorkflowExecutionFailure({
     ? (execution.originManagedWorkflowId ?? undefined)
     : undefined;
   const failedStepId = isManaged ? failedStepContext?.stepId : undefined;
-  const errorStatus = getErrorStatus(execution.error);
-  const errorCode = getErrorCode(execution.error);
+  const errorStatus = isManaged ? getErrorStatus(execution.error) : undefined;
+  const errorCode = isManaged ? getErrorCode(execution.error) : undefined;
 
   const meta: Record<string, unknown> = {
     workflowRunId: execution.id,
@@ -69,9 +68,6 @@ export function logWorkflowExecutionFailure({
     errorType: execution.error?.type,
     ...(errorStatus !== undefined ? { errorStatus } : {}),
     ...(errorCode !== undefined ? { errorCode } : {}),
-    ...(execution.error?.retryable !== undefined
-      ? { errorRetryable: execution.error.retryable }
-      : {}),
   };
   logger.warn(LOG_MESSAGE, meta);
 

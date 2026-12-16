@@ -19,7 +19,7 @@ describe('ResumeTaskSchedulingError', () => {
     expect(toExecutionError(error).toSerializableObject()).toEqual({
       type: 'ResumeTaskSchedulingError',
       message: expect.stringContaining('Failed to schedule workflow resume task'),
-      details: { causeCode: '0x28D520/AUTHENTICATION.API_KEY' },
+      details: { causeCode: '0x28D520' },
     });
   });
 });

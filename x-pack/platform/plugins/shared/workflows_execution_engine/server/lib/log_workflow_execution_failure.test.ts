@@ -8,7 +8,10 @@
 import apm from 'elastic-apm-node';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EsWorkflowExecution } from '@kbn/workflows';
+import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import { logWorkflowExecutionFailure } from './log_workflow_execution_failure';
+import { toExecutionError } from '../step/errors';
+import { ResumeTaskSchedulingError } from '../workflow_execution_loop/resume_task_scheduling_error';
 
 jest.mock('elastic-apm-node', () => ({
   __esModule: true,
@@ -108,50 +111,85 @@ describe('logWorkflowExecutionFailure', () => {
     expect(setLabel).not.toHaveBeenCalledWith('workflow_failed_step_id', expect.anything());
   });
 
-  it('adds the HTTP status, retryable flag and UIAM code of the error, labeling managed runs', () => {
+  it('logs the HTTP status of a failed Kibana API call, labeling managed runs', () => {
+    const logger = loggingSystemMock.createLogger();
+    const error = toExecutionError(
+      new KibanaApiCallError({
+        status: 400,
+        headers: {},
+        body: { message: 'Continuous KI extraction is disabled' },
+        message: 'HTTP 400: Continuous KI extraction is disabled for stream secret-stream',
+      })
+    ).toSerializableObject();
+
+    logWorkflowExecutionFailure({
+      logger,
+      execution: buildExecution({ managed: true, error }),
+    });
+
+    expect(logger.warn).toHaveBeenCalledWith('Workflow execution failed', {
+      workflowRunId: 'run-1',
+      spaceId: 'default',
+      isManaged: true,
+      workflowId: 'system-nightshift-agent-optimize-bound-default',
+      errorType: 'KibanaApiCallError',
+      errorStatus: 400,
+    });
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('secret-stream');
+    expect(setLabel).toHaveBeenCalledWith('workflow_error_status', 400);
+  });
+
+  it('logs the UIAM code of a failed resume-task schedule, labeling managed runs', () => {
+    const logger = loggingSystemMock.createLogger();
+    const error = toExecutionError(
+      new ResumeTaskSchedulingError(
+        new Error(
+          'Failed to create UIAM API key for task type: workflow:resume: [0x28D520/AUTHENTICATION.API_KEY] Authentication failed (resource: abc)'
+        )
+      )
+    ).toSerializableObject();
+
+    logWorkflowExecutionFailure({
+      logger,
+      execution: buildExecution({ managed: true, error }),
+    });
+
+    expect(logger.warn).toHaveBeenCalledWith('Workflow execution failed', {
+      workflowRunId: 'run-1',
+      spaceId: 'default',
+      isManaged: true,
+      workflowId: 'system-nightshift-agent-optimize-bound-default',
+      errorType: 'ResumeTaskSchedulingError',
+      errorCode: '0x28D520',
+    });
+    expect(setLabel).toHaveBeenCalledWith('workflow_error_code', '0x28D520');
+  });
+
+  it('leaves out the status and code of user workflows and unknown codes', () => {
     const logger = loggingSystemMock.createLogger();
 
+    logWorkflowExecutionFailure({
+      logger,
+      execution: buildExecution({
+        error: {
+          type: 'KibanaApiCallError',
+          message: 'x',
+          details: { status: 400, causeCode: '0x28D520' },
+        },
+      }),
+    });
     logWorkflowExecutionFailure({
       logger,
       execution: buildExecution({
         managed: true,
-        error: {
-          type: 'KibanaApiCallError',
-          message: 'HTTP 400: secret stream name',
-          details: { status: 400, causeCode: '0x28D520/AUTHENTICATION.API_KEY' },
-          retryable: false,
-        },
-      }),
-    });
-
-    expect(logger.warn).toHaveBeenCalledWith(
-      'Workflow execution failed',
-      expect.objectContaining({
-        errorType: 'KibanaApiCallError',
-        errorStatus: 400,
-        errorCode: '0x28D520/AUTHENTICATION.API_KEY',
-        errorRetryable: false,
-      })
-    );
-    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('secret');
-    expect(setLabel).toHaveBeenCalledWith('workflow_error_status', 400);
-    expect(setLabel).toHaveBeenCalledWith('workflow_error_code', '0x28D520/AUTHENTICATION.API_KEY');
-  });
-
-  it('drops a code that does not look like a UIAM code, so free text cannot be logged', () => {
-    const logger = loggingSystemMock.createLogger();
-
-    logWorkflowExecutionFailure({
-      logger,
-      execution: buildExecution({
         error: { type: 'StepError', message: 'x', details: { causeCode: 'user typed this' } },
       }),
     });
 
-    expect(logger.warn).toHaveBeenCalledWith(
-      'Workflow execution failed',
-      expect.not.objectContaining({ errorCode: expect.anything() })
-    );
+    const [userMeta, managedMeta] = logger.warn.mock.calls.map(([, meta]) => meta);
+    expect(userMeta).not.toHaveProperty('errorStatus');
+    expect(userMeta).not.toHaveProperty('errorCode');
+    expect(managedMeta).not.toHaveProperty('errorCode');
   });
 
   it('never logs the error message', () => {
