@@ -27,6 +27,7 @@ export const LayoutGlobalCSS = () => {
     footerHeight,
     headerHeight,
     navigationWidth,
+    secondaryWidth,
     sidebarWidth,
     applicationTopBarHeight,
     applicationBottomBarHeight,
@@ -40,7 +41,7 @@ export const LayoutGlobalCSS = () => {
   const headerAndBannerHeight = bannerHeight + headerHeight;
   const applicationTop = headerAndBannerHeight + applicationMarginTop;
   const applicationBottom = footerHeight + applicationMarginBottom;
-  const applicationRight = applicationMarginRight + sidebarWidth;
+  const applicationRight = applicationMarginRight + secondaryWidth + sidebarWidth;
   const applicationLeft = navigationWidth + applicationMarginLeft;
   const applicationHorizontalOffset = applicationLeft + applicationRight;
   const contentTop = applicationTop + applicationTopBarHeight;

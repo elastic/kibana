@@ -61,6 +61,7 @@ export interface RenderingServiceInternalStart extends IRenderingService {
     renderCoreDeps: RenderingServiceRenderCoreDeps,
     targetDomElement: HTMLDivElement
   ) => void;
+  createWithChrome: (chrome: InternalChromeStart) => IRenderingService;
 }
 
 /**
@@ -83,6 +84,7 @@ export class RenderingService implements IRenderingService {
     const contract = {
       renderCore: this.renderCore.bind(this),
       addContext: this.addContext.bind(this),
+      createWithChrome: this.createWithChrome.bind(this),
     };
     return contract;
   }
@@ -114,35 +116,40 @@ export class RenderingService implements IRenderingService {
     }
   }
 
+  private createContextWrapper(chromeOverride?: InternalChromeStart) {
+    const deps$ = this.contextDeps;
+    return React.memo<{ children: React.ReactNode }>(({ children }) => {
+      /**
+       * The dependencies are captured using BehaviorSubject, because we assume that Kibana plugins' start
+       * methods could be called before the CoreStart services are completely settled internally. If this
+       * assumption is wrong, the available dependencies are given as the initial value to `useObservable`, and
+       * there is no unnecessary re-render.
+       */
+      const deps = useObservable(deps$, deps$.getValue());
+
+      if (!deps) {
+        return <EuiLoadingSpinner size="s" />;
+      }
+
+      return (
+        <KibanaRenderContextProvider
+          analytics={deps.analytics}
+          executionContext={deps.executionContext}
+          i18n={deps.i18n}
+          theme={deps.theme}
+          userProfile={deps.userProfile}
+          authc={deps.authc}
+          coreEnv={deps.coreEnv}
+          chrome={chromeOverride ?? deps.chrome}
+        >
+          {children}
+        </KibanaRenderContextProvider>
+      );
+    });
+  }
+
   // Memoized context wrapper component to prevent recreation on each addContext call
-  private readonly ContextWrapper = React.memo<{ children: React.ReactNode }>(({ children }) => {
-    /**
-     * The dependencies are captured using BehaviorSubject, because we assume that Kibana plugins' start
-     * methods could be called before the CoreStart services are completely settled internally. If this
-     * assumption is wrong, the available dependencies are given as the initial value to `useObservable`, and
-     * there is no unnecessary re-render.
-     */
-    const deps = useObservable(this.contextDeps, this.contextDeps.getValue());
-
-    if (!deps) {
-      return <EuiLoadingSpinner size="s" />;
-    }
-
-    return (
-      <KibanaRenderContextProvider
-        analytics={deps.analytics}
-        executionContext={deps.executionContext}
-        i18n={deps.i18n}
-        theme={deps.theme}
-        userProfile={deps.userProfile}
-        authc={deps.authc}
-        coreEnv={deps.coreEnv}
-        chrome={deps.chrome}
-      >
-        {children}
-      </KibanaRenderContextProvider>
-    );
-  });
+  private readonly ContextWrapper = this.createContextWrapper();
 
   /**
    * @public
@@ -150,5 +157,18 @@ export class RenderingService implements IRenderingService {
   public addContext(element: React.ReactNode): React.ReactElement<string> {
     const { ContextWrapper } = this;
     return <ContextWrapper>{element}</ContextWrapper>;
+  }
+
+  /**
+   * Returns a RenderingService whose `addContext` binds the provided Chrome instance.
+   * @internal
+   */
+  public createWithChrome(chrome: InternalChromeStart): IRenderingService {
+    const PanelContextWrapper = this.createContextWrapper(chrome);
+    return {
+      addContext: (element: React.ReactNode) => (
+        <PanelContextWrapper>{element}</PanelContextWrapper>
+      ),
+    };
   }
 }

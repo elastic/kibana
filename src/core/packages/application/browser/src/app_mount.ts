@@ -32,6 +32,27 @@ export type AppMount<HistoryLocationState = unknown> = (
 export type AppUnmount = () => void;
 
 /** @public */
+export interface AppSecondaryMountParameters<
+  HistoryLocationState = unknown,
+  TChrome = unknown,
+  TRendering = unknown,
+> {
+  element: HTMLElement;
+  history: ScopedHistory<HistoryLocationState>;
+  chrome: TChrome;
+  rendering: TRendering;
+}
+
+/** @public */
+export type AppSecondaryMount<
+  HistoryLocationState = unknown,
+  TChrome = unknown,
+  TRendering = unknown,
+> = (
+  params: AppSecondaryMountParameters<HistoryLocationState, TChrome, TRendering>
+) => AppUnmount | Promise<AppUnmount>;
+
+/** @public */
 export interface AppMountParameters<HistoryLocationState = unknown> {
   /**
    * The container element to render the application into.

@@ -19,7 +19,7 @@ import { createElement } from 'react';
 import { BehaviorSubject, firstValueFrom, Subject } from 'rxjs';
 import { bufferCount, takeUntil } from 'rxjs';
 import { mount, shallow } from 'enzyme';
-import { createBrowserHistory } from 'history';
+import { createBrowserHistory, createMemoryHistory as createHistoryMemory } from 'history';
 
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
@@ -31,6 +31,7 @@ import { ApplicationService } from './application_service';
 import {
   type App,
   type AppDeepLink,
+  type AppSecondaryMountParameters,
   AppStatus,
   type AppUpdater,
   type PublicAppInfo,
@@ -1345,5 +1346,138 @@ describe('#start() getRegisteredAppsInfo()', () => {
 
     const info = getRegisteredAppsInfo().find(({ appId }) => appId === 'management');
     expect(info?.deepLinkIds).toEqual(['transform', 'transform_create']);
+  });
+});
+
+describe('two-panel secondary app (POC)', () => {
+  const realParseAppUrl = jest.requireActual('./utils').parseAppUrl;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    window.sessionStorage.clear();
+    parseAppUrlMock.mockImplementation(realParseAppUrl);
+  });
+
+  afterEach(() => {
+    window.sessionStorage.clear();
+    service?.stop();
+  });
+
+  it('mounts ARC over memory history with basePath createHref, routes agent_builder nav, promotes, opens beside, and restores from sessionStorage', async () => {
+    const http = httpServiceMock.createSetupContract({ basePath: '/abc/s/myspace' });
+    const rootHistory = createHistoryMemory({ initialEntries: ['/app/discover'] });
+    const secondaryMount = jest.fn<() => void, [AppSecondaryMountParameters]>(() => () => {});
+    const chrome = { fake: 'panel-chrome' };
+    const rendering = { fake: 'panel-rendering' };
+
+    const startAppService = async (history = rootHistory) => {
+      const appService = new ApplicationService();
+      const setup = appService.setup({
+        http,
+        analytics: analyticsServiceMock.createAnalyticsServiceSetup(),
+        history,
+        redirectTo: jest.fn(),
+      });
+      setup.register(Symbol('discover'), createApp({ id: 'discover' }));
+      setup.register(Symbol('dashboards'), createApp({ id: 'dashboards' }));
+      setup.register(
+        Symbol('agent_builder'),
+        createApp({
+          id: 'agent_builder',
+          defaultPath: '/agents',
+          secondary: { mount: secondaryMount },
+        })
+      );
+      appService.setSecondaryHostServices({ chrome, rendering });
+      const started = await appService.start({
+        http,
+        overlays: overlayServiceMock.createStartContract(),
+        theme: themeServiceMock.createStartContract(),
+        customBranding: customBrandingServiceMock.createStartContract(),
+        analytics: analyticsServiceMock.createAnalyticsServiceStart(),
+      });
+      return { appService, started };
+    };
+
+    const { appService, started } = await startAppService();
+    service = appService;
+
+    // 1. Open secondary ARC next to Discover and verify ScopedHistory + createHref with basePath & space
+    started.secondary!.open('agent_builder', { path: '/agents?sidebarCollapsed=true' });
+    expect(started.secondary!.isOpen()).toBe(true);
+
+    const wrapper = mount(started.getSecondaryComponent!()!);
+    await Promise.resolve();
+    expect(secondaryMount).toHaveBeenCalledTimes(1);
+    const mountParams = secondaryMount.mock.calls[0][0];
+    expect(mountParams.chrome).toBe(chrome);
+    expect(mountParams.rendering).toBe(rendering);
+    expect(mountParams.history.location.pathname).toBe('/agents');
+    expect(mountParams.history.location.search).toBe('?sidebarCollapsed=true');
+    expect(mountParams.history.createHref({ pathname: '/manage/agents', search: '?a=1' })).toBe(
+      '/abc/s/myspace/app/agent_builder/manage/agents?a=1'
+    );
+
+    // 2. navigateToApp('agent_builder', { path }) routes into the secondary panel, leaving primary URL untouched
+    await started.navigateToApp('agent_builder', {
+      path: '/agents/a1/conversations/c1',
+    });
+    expect(rootHistory.location.pathname).toBe('/app/discover');
+    expect(mountParams.history.location.pathname).toBe('/agents/a1/conversations/c1');
+
+    // 3. Closing and reopening resumes the last secondary conversation in this tab
+    started.secondary!.close();
+    expect(started.secondary!.isOpen()).toBe(false);
+    secondaryMount.mockClear();
+    started.secondary!.open('agent_builder');
+    await Promise.resolve();
+    expect(started.secondary!.isOpen()).toBe(true);
+    expect(secondaryMount.mock.calls[0][0].history.location.pathname).toBe(
+      '/agents/a1/conversations/c1'
+    );
+    expect(secondaryMount.mock.calls[0][0].history.location.search).toBe('?sidebarCollapsed=true');
+
+    // 4. Refresh restores the secondary route from sessionStorage
+    wrapper.unmount();
+    appService.stop();
+    secondaryMount.mockClear();
+
+    const restored = await startAppService(
+      createHistoryMemory({ initialEntries: ['/app/discover'] })
+    );
+    service = restored.appService;
+    expect(restored.started.secondary!.isOpen()).toBe(true);
+    const restoredWrapper = mount(restored.started.getSecondaryComponent!()!);
+    await Promise.resolve();
+    expect(secondaryMount.mock.calls[0][0].history.location.pathname).toBe(
+      '/agents/a1/conversations/c1'
+    );
+    expect(secondaryMount.mock.calls[0][0].history.location.search).toBe('?sidebarCollapsed=true');
+
+    // 5. Left nav Agents link (/app/agent_builder<defaultPath>) promotes ARC to full width
+    await restored.started.navigateToApp('agent_builder', { path: '/agents' });
+    expect(restored.started.secondary!.isOpen()).toBe(false);
+    expect(restored.started.history.location.pathname).toBe(
+      '/app/agent_builder/agents/a1/conversations/c1'
+    );
+
+    // 6. openBeside from primary ARC opens Discover as primary and moves ARC into secondary
+    secondaryMount.mockClear();
+    await restored.started.secondary!.openBeside('/abc/s/myspace/app/discover/saved');
+    expect(restored.started.history.location.pathname).toBe('/app/discover/saved');
+    expect(restored.started.secondary!.isOpen()).toBe(true);
+    await Promise.resolve();
+    expect(secondaryMount.mock.calls[0][0].history.location.pathname).toBe(
+      '/agents/a1/conversations/c1'
+    );
+    expect(secondaryMount.mock.calls[0][0].history.location.search).toBe('?sidebarCollapsed=true');
+
+    // 7. Navigating to another app keeps the secondary panel open; landing primary on ARC closes it
+    await restored.started.navigateToApp('dashboards');
+    expect(restored.started.secondary!.isOpen()).toBe(true);
+    restored.started.history.push('/app/agent_builder');
+    expect(restored.started.secondary!.isOpen()).toBe(false);
+
+    restoredWrapper.unmount();
   });
 });

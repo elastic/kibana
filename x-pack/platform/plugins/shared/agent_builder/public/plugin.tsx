@@ -251,6 +251,22 @@ export class AgentBuilderPlugin implements Plugin<
       const config =
         Object.keys(openOptions).length > 0 ? openOptions : this.conversationActiveConfig;
 
+      if (core.application.secondary) {
+        if (conversationId) {
+          const path = config.agentId
+            ? getConversationPath({
+                conversationId,
+                agentId: config.agentId,
+                collapseSidebar: true,
+              })
+            : `${appPaths.legacy.conversation({ conversationId })}?${searchParamNames.sidebarCollapsed}=true`;
+          core.application.secondary.open(AGENTBUILDER_APP_ID, { path });
+        } else {
+          core.application.secondary.open(AGENTBUILDER_APP_ID);
+        }
+        return { chatRef: { close: core.application.secondary.close } };
+      }
+
       if (conversationId) {
         const storageKey = storageKeys.getLastConversationKey(config.sessionTag, config.agentId);
         window?.localStorage?.setItem(storageKey, JSON.stringify(conversationId));
@@ -453,6 +469,14 @@ export class AgentBuilderPlugin implements Plugin<
         return openSidebarInternal(options);
       },
       toggleChat: (options?: OpenConversationSidebarOptions) => {
+        if (core.application.secondary) {
+          if (core.application.secondary.isOpen()) {
+            core.application.secondary.close();
+          } else {
+            openSidebarInternal(options);
+          }
+          return;
+        }
         if (agentBuilderSidebar.isOpen()) {
           agentBuilderSidebar.close();
           return;

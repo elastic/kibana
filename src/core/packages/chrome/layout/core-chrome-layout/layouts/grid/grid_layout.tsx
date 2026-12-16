@@ -35,6 +35,7 @@ import type { LayoutService, LayoutServiceStartDeps } from '../../layout_service
 import { AppWrapper } from '../../app_containers';
 import { APP_FIXED_VIEWPORT_ID } from '../../app_fixed_viewport';
 import { KibanaGridLayoutGlobalStyles } from './kibana_grid_global_styles';
+import { SecondaryPanel, useSecondaryPanel } from './secondary_panel';
 
 const PROJECT_APPLICATION_MARGIN = 8;
 
@@ -75,6 +76,8 @@ export class GridLayout implements LayoutService {
     const { application, overlays, http, docLinks, customBranding, notifications } = this.deps;
 
     const appComponent = application.getComponent();
+    const secondary = application.secondary;
+    const secondaryComponent = application.getSecondaryComponent?.() ?? null;
     const appBannerComponent = overlays.banners.getComponent();
 
     const componentDeps: ChromeComponentsDeps = {
@@ -94,6 +97,7 @@ export class GridLayout implements LayoutService {
       const footer = useGlobalFooter();
       const sidebarWidth = useSidebarWidth();
       const navigationWidth = useSideNavWidth();
+      const secondaryPanel = useSecondaryPanel(secondary, navigationWidth, sidebarWidth);
 
       // Assign main layout parts first
       let header: ReactNode;
@@ -129,9 +133,22 @@ export class GridLayout implements LayoutService {
         applicationMarginLeft: navigation ? 0 : frameMargin,
         applicationMarginRight: frameMargin,
         applicationMarginBottom: frameMargin,
+        secondaryWidth: secondaryPanel.isOpen ? secondaryPanel.width : 0,
         sidebarWidth,
         navigationWidth,
       };
+
+      const secondarySlot =
+        secondary && secondaryComponent && secondaryPanel.isOpen ? (
+          <SecondaryPanel
+            secondary={secondary}
+            gap={PROJECT_APPLICATION_MARGIN}
+            isResizing={secondaryPanel.isResizing}
+            onResizeStart={secondaryPanel.onResizeStart}
+          >
+            {secondaryComponent}
+          </SecondaryPanel>
+        ) : null;
 
       return (
         <>
@@ -139,6 +156,7 @@ export class GridLayout implements LayoutService {
           <ChromeLayoutConfigProvider value={layoutConfig}>
             <ChromeLayout
               header={header}
+              secondary={secondarySlot}
               sidebar={<Sidebar />}
               footer={footer}
               navigation={navigation}
@@ -147,7 +165,6 @@ export class GridLayout implements LayoutService {
             >
               <>
                 {!chromeVisible && <ChromelessHeader />}
-
                 <div id="globalBannerList">{appBannerComponent}</div>
                 <AppWrapper chromeVisible={chromeVisible}>
                   <div id={APP_FIXED_VIEWPORT_ID} />

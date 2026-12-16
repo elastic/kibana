@@ -15,7 +15,13 @@ export type {
   AppLeaveDefaultAction,
   AppLeaveHandler,
 } from './src/app_leave';
-export type { AppMount, AppMountParameters, AppUnmount } from './src/app_mount';
+export type {
+  AppMount,
+  AppMountParameters,
+  AppSecondaryMount,
+  AppSecondaryMountParameters,
+  AppUnmount,
+} from './src/app_mount';
 export type {
   App,
   AppDeepLink,
@@ -32,5 +38,6 @@ export type {
   ApplicationStart,
   NavigateToAppOptions,
   NavigateToUrlOptions,
+  SecondaryApplicationStart,
 } from './src/contracts';
 export type { ScopedHistory } from './src/scoped_history';

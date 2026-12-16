@@ -13,13 +13,15 @@ import type { Capabilities } from '@kbn/core-capabilities-common';
 import type { App, AppUpdater, PublicAppInfo } from './application';
 
 /** @public */
-export interface ApplicationSetup {
+export interface ApplicationSetup<TChrome = unknown, TRendering = unknown> {
   /**
    * Register an mountable application to the system.
    * @param app - an {@link App}
    * @typeParam HistoryLocationState - shape of the `History` state on {@link AppMountParameters.history}, defaults to `unknown`.
    */
-  register<HistoryLocationState = unknown>(app: App<HistoryLocationState>): void;
+  register<HistoryLocationState = unknown>(
+    app: App<HistoryLocationState, TChrome, TRendering>
+  ): void;
 
   /**
    * Register an application updater that can be used to change the {@link AppUpdatableFields} fields
@@ -163,6 +165,21 @@ export interface ApplicationStart {
    * An observable that emits the current path#hash and each subsequent update using the global history instance
    */
   currentLocation$: Observable<string>;
+
+  /**
+   * Secondary panel controller.
+   */
+  secondary?: SecondaryApplicationStart;
+}
+
+/** @public */
+export interface SecondaryApplicationStart {
+  open(appId: string, options?: { path?: string }): void;
+  close(): void;
+  isOpen(): boolean;
+  isOpen$: Observable<boolean>;
+  promote(): Promise<void>;
+  openBeside(url: string): Promise<void>;
 }
 
 /**

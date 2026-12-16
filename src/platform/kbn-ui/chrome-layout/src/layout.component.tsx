@@ -13,6 +13,7 @@ import { LayoutBanner } from './banner';
 import { LayoutNavigation } from './navigation';
 import { LayoutFooter } from './footer';
 import { LayoutHeader } from './header';
+import { LayoutSecondary } from './secondary/layout_secondary';
 import { LayoutSidebar } from './sidebar';
 
 import { useLayoutStyles } from './layout.styles';
@@ -49,6 +50,10 @@ export const ChromeLayoutComponent = ({ children, ...props }: ChromeLayoutCompon
     <LayoutFooter>{renderSlot(props.footer)}</LayoutFooter>
   ) : null;
 
+  const secondary = layoutState.hasSecondary ? (
+    <LayoutSecondary>{renderSlot(props.secondary)}</LayoutSecondary>
+  ) : null;
+
   const sidebar = layoutState.hasSidebar ? (
     <LayoutSidebar>{renderSlot(props.sidebar)}</LayoutSidebar>
   ) : null;
@@ -76,6 +81,7 @@ export const ChromeLayoutComponent = ({ children, ...props }: ChromeLayoutCompon
       {header}
       {navigation}
       {application}
+      {secondary}
       {footer}
       {sidebar}
     </div>

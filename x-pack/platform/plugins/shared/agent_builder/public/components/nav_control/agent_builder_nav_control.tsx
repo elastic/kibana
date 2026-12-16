@@ -12,7 +12,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { isMac } from '@kbn/shared-ux-utility';
-import type { ChromeStart } from '@kbn/core/public';
+import type { ApplicationStart, ChromeStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart, AgentBuilderStartDependencies } from '../../types';
 import { useUiPrivileges } from '../../application/hooks/use_ui_privileges';
 
@@ -21,23 +21,27 @@ const isSemicolon = (event: KeyboardEvent) => event.code === 'Semicolon' || even
 interface AgentBuilderNavControlServices {
   agentBuilder: AgentBuilderPluginStart;
   aiAssistantManagementSelection: AgentBuilderStartDependencies['aiAssistantManagementSelection'];
+  application: ApplicationStart;
   chrome: ChromeStart;
 }
 
 export function AgentBuilderNavControl() {
   const {
-    services: { agentBuilder, aiAssistantManagementSelection, chrome },
+    services: { agentBuilder, aiAssistantManagementSelection, application, chrome },
   } = useKibana<AgentBuilderNavControlServices>();
 
   const { show: hasShowPrivilege } = useUiPrivileges();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const tooltipRef = useRef<EuiToolTipRef>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(
+    () => application.secondary?.isOpen() ?? false
+  );
   const [tooltipVisible, setTooltipVisible] = useState(true);
   const sidebarApp = chrome.sidebar.getApp('agentBuilder');
 
   useEffect(() => {
-    const sub = sidebarApp.isOpen$().subscribe((isOpen) => {
+    const isOpen$ = application.secondary ? application.secondary.isOpen$ : sidebarApp.isOpen$();
+    const sub = isOpen$.subscribe((isOpen) => {
       setIsSidebarOpen((prev) => {
         if (prev && !isOpen) {
           setTooltipVisible(true);
@@ -50,7 +54,7 @@ export function AgentBuilderNavControl() {
     });
 
     return () => sub.unsubscribe();
-  }, [sidebarApp]);
+  }, [application.secondary, sidebarApp]);
 
   const handleClick = useCallback(() => {
     tooltipRef.current?.hideToolTip();

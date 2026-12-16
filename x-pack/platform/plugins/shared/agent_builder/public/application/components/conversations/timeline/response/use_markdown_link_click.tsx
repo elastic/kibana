@@ -26,19 +26,29 @@ export const useMarkdownLinkClick = (): UseMarkdownLinkClick => {
 
   const handleLinkClick = useCallback(
     (href: string, e: React.MouseEvent<HTMLAnchorElement>) => {
-      const internal = http?.externalUrl?.isInternalUrl(href);
+      const normalizedHref =
+        href.startsWith('/app/') && http?.basePath ? http.basePath.prepend(href) : href;
+      const internal = http?.externalUrl?.isInternalUrl(normalizedHref);
       if (!internal) {
         // External links always show the confirmation modal
         e.preventDefault();
         setPendingExternalUrl(href);
+      } else if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        // Let the browser open modified/middle clicks in a new tab
+        return;
+      } else if (application.secondary) {
+        e.preventDefault();
+        void application.secondary.openBeside(
+          new URL(normalizedHref, window.location.href).toString()
+        );
       } else if (isSidebar) {
         // Internal link in flyout: navigate in current window
         e.preventDefault();
-        application.navigateToUrl(new URL(href, window.location.href).toString());
+        application.navigateToUrl(new URL(normalizedHref, window.location.href).toString());
       }
       // Internal link in full page: target="_blank" handles navigation
     },
-    [isSidebar, http?.externalUrl, application]
+    [isSidebar, http?.externalUrl, http?.basePath, application]
   );
 
   const externalLinkModal = (

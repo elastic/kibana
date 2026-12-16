@@ -150,6 +150,7 @@ export function createPluginStartContext<
       getUrlForApp: deps.application.getUrlForApp,
       isAppRegistered: deps.application.isAppRegistered,
       currentLocation$: deps.application.currentLocation$,
+      secondary: deps.application.secondary,
     },
     customBranding: deps.customBranding,
     docLinks: deps.docLinks,

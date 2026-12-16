@@ -10,7 +10,7 @@
 import type { Observable } from 'rxjs';
 import type { Capabilities } from '@kbn/core-capabilities-common';
 import type { AppCategory } from '@kbn/core-application-common';
-import type { AppMount } from './app_mount';
+import type { AppMount, AppSecondaryMount } from './app_mount';
 
 /**
  * Accessibility status of an application.
@@ -75,7 +75,11 @@ export type AppUpdatableFields = Pick<
 /**
  * @public
  */
-export interface App<HistoryLocationState = unknown> extends AppNavOptions {
+export interface App<
+  HistoryLocationState = unknown,
+  TChrome = unknown,
+  TRendering = unknown,
+> extends AppNavOptions {
   /**
    * The unique identifier of the application.
    *
@@ -179,6 +183,13 @@ export interface App<HistoryLocationState = unknown> extends AppNavOptions {
    * A mount function called when the user navigates to this app's route.
    */
   mount: AppMount<HistoryLocationState>;
+
+  /**
+   * Optional mount point used when the app is mounted in the secondary panel.
+   */
+  secondary?: {
+    mount: AppSecondaryMount<HistoryLocationState, TChrome, TRendering>;
+  };
 
   /**
    * Override the application's routing path from `/app/${id}`.
@@ -317,7 +328,7 @@ export type AppDeepLink<Id extends string = string> = {
  */
 export type PublicAppInfo = Omit<
   App,
-  'mount' | 'updater$' | 'keywords' | 'deepLinks' | 'visibleIn'
+  'mount' | 'secondary' | 'updater$' | 'keywords' | 'deepLinks' | 'visibleIn'
 > & {
   // remove optional on fields populated with default values
   status: AppStatus;

@@ -34,7 +34,8 @@ import type {
 import { CapabilitiesService } from '@kbn/core-capabilities-browser-internal';
 import { AppStatus } from '@kbn/core-application-browser';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-browser';
-import { AppRouter } from './ui';
+import { AppRouter, SecondaryAppContainer, type SecondaryHostServices } from './ui';
+import { createSecondaryController, type SecondaryController } from './secondary_controller';
 import type { InternalApplicationSetup, InternalApplicationStart, Mounter } from './types';
 
 import { getLeaveAction, isConfirmAction } from './application_leave';
@@ -124,6 +125,12 @@ export class ApplicationService {
   private redirectTo?: (url: string) => void;
   private overlayStart$ = new Subject<OverlayStart>();
   private hasCustomBranding$: Observable<boolean> | undefined;
+  private secondaryHostServices?: SecondaryHostServices;
+  private secondaryController?: SecondaryController;
+
+  public setSecondaryHostServices(services: SecondaryHostServices): void {
+    this.secondaryHostServices = services;
+  }
 
   public setup({
     http: { basePath },
@@ -285,41 +292,76 @@ export class ApplicationService {
 
     const appNotFound$ = this.appNotFoundSubject.asObservable().pipe(takeUntil(this.stop$));
 
+    const resolveTargetPath = (appId: string, path?: string, deepLinkId?: string) => {
+      const targetApp = applications$.value.get(appId);
+      let resolved = path;
+      if (deepLinkId && targetApp) {
+        const deepLinkPath = getAppDeepLinkPath(targetApp, appId, deepLinkId);
+        if (deepLinkPath) {
+          resolved = appendAppPath(deepLinkPath, resolved);
+        }
+      }
+      return resolved ?? targetApp?.defaultPath;
+    };
+
     const navigateToApp: InternalApplicationStart['navigateToApp'] = async (
       appId,
-      {
+      options: NavigateToAppOptions = {}
+    ) => {
+      if (await this.secondaryController?.tryRouteAppNavigation(appId, options)) {
+        return;
+      }
+
+      const {
         deepLinkId,
         path,
         state,
         replace = false,
         openInNewTab = false,
         skipAppLeave = false,
-      }: NavigateToAppOptions = {}
-    ) => {
+      } = options;
       const currentAppId = this.currentAppId$.value;
       const navigatingToSameApp = currentAppId === appId;
       const shouldNavigate =
         navigatingToSameApp || skipAppLeave ? true : await this.shouldNavigate(overlays, appId);
 
-      const targetApp = applications$.value.get(appId);
-
       if (shouldNavigate) {
-        if (deepLinkId && targetApp) {
-          const deepLinkPath = getAppDeepLinkPath(targetApp, appId, deepLinkId);
-          if (deepLinkPath) {
-            path = appendAppPath(deepLinkPath, path);
-          }
-        }
-        if (path === undefined) {
-          path = targetApp?.defaultPath;
-        }
+        const resolvedPath = resolveTargetPath(appId, path, deepLinkId);
         if (openInNewTab) {
-          this.openInNewTab!(getAppUrl(availableMounters, appId, path));
+          this.openInNewTab!(getAppUrl(availableMounters, appId, resolvedPath));
         } else {
-          this.navigate!(getAppUrl(availableMounters, appId, path), state, replace);
+          this.navigate!(getAppUrl(availableMounters, appId, resolvedPath), state, replace);
         }
       }
     };
+
+    const navigateToUrl: InternalApplicationStart['navigateToUrl'] = async (
+      url: string,
+      { skipAppLeave = false, forceRedirect = false, state }: NavigateToUrlOptions = {}
+    ) => {
+      const appInfo = parseAppUrl(url, http.basePath, this.apps);
+      if ((forceRedirect || !appInfo) === true) {
+        if (skipAppLeave) {
+          window.removeEventListener('beforeunload', this.onBeforeUnload);
+        }
+        return this.redirectTo!(url);
+      }
+      if (appInfo) {
+        return navigateToApp(appInfo.app, { path: appInfo.path, skipAppLeave, state });
+      }
+    };
+
+    const secondaryController = createSecondaryController({
+      allApps: this.apps,
+      availableApps,
+      basePath: http.basePath,
+      history: this.history,
+      stop$: this.stop$,
+      resolveTargetPath,
+      navigateToApp,
+      navigateToUrl,
+    });
+    this.secondaryController = secondaryController;
 
     this.currentAppId$.subscribe(() => this.refreshCurrentActionMenu());
 
@@ -370,21 +412,8 @@ export class ApplicationService {
         return absolute ? relativeToAbsolute(relUrl) : relUrl;
       },
       navigateToApp,
-      navigateToUrl: async (
-        url: string,
-        { skipAppLeave = false, forceRedirect = false, state }: NavigateToUrlOptions = {}
-      ) => {
-        const appInfo = parseAppUrl(url, http.basePath, this.apps);
-        if ((forceRedirect || !appInfo) === true) {
-          if (skipAppLeave) {
-            window.removeEventListener('beforeunload', this.onBeforeUnload);
-          }
-          return this.redirectTo!(url);
-        }
-        if (appInfo) {
-          return navigateToApp(appInfo.app, { path: appInfo.path, skipAppLeave, state });
-        }
-      },
+      navigateToUrl,
+      secondary: secondaryController.contract,
       getComponent: () => {
         if (!this.history) {
           return null;
@@ -404,6 +433,12 @@ export class ApplicationService {
           />
         );
       },
+      getSecondaryComponent: () => (
+        <SecondaryAppContainer
+          session$={secondaryController.session$}
+          getHostServices={() => this.secondaryHostServices}
+        />
+      ),
     };
   }
 
@@ -474,6 +509,7 @@ export class ApplicationService {
   };
 
   public stop() {
+    this.secondaryController?.stop();
     this.stop$.next();
     this.appNotFoundSubject.complete();
     this.currentAppId$.complete();

@@ -96,6 +96,21 @@ export const registerApp = ({
         plugins: startDependencies,
       });
     },
+    secondary: {
+      async mount({ element, history, chrome, rendering }) {
+        const { mountApp } = await import('./application');
+        const [coreStart, startDependencies] = await core.getStartServices();
+        const services = getServices();
+
+        return mountApp({
+          core: { ...coreStart, chrome, rendering },
+          services: { ...services, usageCollection: undefined },
+          element,
+          history,
+          plugins: startDependencies,
+        });
+      },
+    },
   });
 };
 

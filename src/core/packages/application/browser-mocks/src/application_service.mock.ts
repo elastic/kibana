@@ -30,7 +30,7 @@ import { lazyObject } from '@kbn/lazy-object';
 
 type ApplicationServiceContract = PublicMethodsOf<ApplicationService>;
 
-const createSetupContractMock = (): jest.Mocked<ApplicationSetup> =>
+const createSetupContractMock = (): jest.Mocked<ApplicationSetup<any, any>> =>
   lazyObject({
     register: jest.fn(),
     registerAppUpdater: jest.fn(),
@@ -122,6 +122,7 @@ const createMock = (): jest.Mocked<ApplicationServiceContract> =>
   lazyObject({
     setup: jest.fn().mockReturnValue(createInternalSetupContractMock()),
     start: jest.fn().mockReturnValue(createInternalStartContractMock()),
+    setSecondaryHostServices: jest.fn(),
     stop: jest.fn(),
   });
 
