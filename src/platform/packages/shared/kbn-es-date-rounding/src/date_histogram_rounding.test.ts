@@ -11,6 +11,8 @@ import { toDslDateRounding, toEsqlBucketRounding } from '..';
 
 describe('toDslDateRounding', () => {
   it.each([
+    ['1s', { kind: 'fixed', widthMs: 1_000 }],
+    ['second', { kind: 'fixed', widthMs: 1_000 }],
     ['1m', { kind: 'fixed', widthMs: 60_000 }],
     ['hour', { kind: 'fixed', widthMs: 3_600_000 }],
     ['1d', { kind: 'calendar', unit: 'day', amount: 1 }],
