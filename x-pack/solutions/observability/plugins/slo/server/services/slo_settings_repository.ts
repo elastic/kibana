@@ -23,13 +23,16 @@ export const DEFAULT_SETTINGS: SLOSettings = {
   staleInstancesCleanupEnabled: false,
 };
 
-/** Decodes the stored SLO settings, falling back to the defaults for missing values. */
+/** Decodes the stored SLO settings, falling back to the defaults for missing or invalid values. */
 export const toSloSettings = (stored: StoredSLOSettings): SLOSettings => {
   try {
     return {
       useAllRemoteClusters: stored.useAllRemoteClusters,
       selectedRemoteClusters: stored.selectedRemoteClusters,
-      staleThresholdInHours: stored.staleThresholdInHours ?? DEFAULT_STALE_SLO_THRESHOLD_HOURS,
+      staleThresholdInHours:
+        typeof stored.staleThresholdInHours === 'number'
+          ? stored.staleThresholdInHours
+          : DEFAULT_STALE_SLO_THRESHOLD_HOURS,
       staleInstancesCleanupEnabled: stored.staleInstancesCleanupEnabled === true ? true : false,
     };
   } catch {

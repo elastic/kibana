@@ -34,6 +34,14 @@ describe('toSloSettings', () => {
     ).toBe(DEFAULT_STALE_SLO_THRESHOLD_HOURS);
   });
 
+  it('defaults a non-numeric stale threshold', () => {
+    const corrupted: StoredSLOSettings = JSON.parse(
+      '{"useAllRemoteClusters":false,"selectedRemoteClusters":[],"staleThresholdInHours":"invalid","staleInstancesCleanupEnabled":true}'
+    );
+
+    expect(toSloSettings(corrupted).staleThresholdInHours).toBe(DEFAULT_STALE_SLO_THRESHOLD_HOURS);
+  });
+
   it('disables the stale instances cleanup unless it is explicitly enabled', () => {
     expect(
       toSloSettings(createStoredSettings({ staleInstancesCleanupEnabled: undefined }))
