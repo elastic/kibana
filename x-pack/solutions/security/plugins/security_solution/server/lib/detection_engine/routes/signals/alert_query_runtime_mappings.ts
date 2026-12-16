@@ -22,6 +22,15 @@ import { ALERT_RUNTIME_FIELDS_COUNT_VALIDATION_ERROR } from './translations';
 export type AlertQueryRuntimeMappings = Record<string, RuntimeFieldMapping>;
 
 /**
+ * `runtime_mappings` is a valid top-level field on the `_update_by_query`
+ * request, but it isn't typed on `UpdateByQueryRequest` in the JS client
+ * (yet). This type adds the field, so callers do not suppress a type error.
+ */
+export type UpdateByQueryRequestWithRuntimeMappings = estypes.UpdateByQueryRequest & {
+  runtime_mappings?: estypes.MappingRuntimeFields;
+};
+
+/**
  * Upper bound on `runtime_fields` entries accepted per request. Each entry
  * synthesizes one Painless runtime field that ES evaluates per candidate
  * document of the `_update_by_query`, so the count is capped to keep a

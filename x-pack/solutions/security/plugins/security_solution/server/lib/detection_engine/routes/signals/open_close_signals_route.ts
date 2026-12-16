@@ -42,6 +42,7 @@ import {
   buildRuntimeMappingsFromFieldTypes,
   mergeAlertQueryRuntimeMappings,
   validateRuntimeFieldsCount,
+  type UpdateByQueryRequestWithRuntimeMappings,
 } from './alert_query_runtime_mappings';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import {
@@ -293,11 +294,6 @@ export const setSignalsStatusRoute = (
  * When `runtimeMappings` are provided, they are attached to the `_update_by_query`
  * request alongside the filter. ES evaluates the runtime scripts in the
  * query's filter context against each candidate alert.
- *
- * `runtime_mappings` is a valid top-level field on the `_update_by_query`
- * request, but it isn't typed on
- * `UpdateByQueryRequest` in the JS client (yet). We widen the request type
- * inline rather than suppressing the type error.
  */
 const updateSignalsStatusByQuery = async (
   status: SetAlertsStatusRequestBody['status'],
@@ -312,9 +308,7 @@ const updateSignalsStatusByQuery = async (
 ) => {
   const hasRuntimeMappings = runtimeMappings != null && Object.keys(runtimeMappings).length > 0;
 
-  const request: estypes.UpdateByQueryRequest & {
-    runtime_mappings?: estypes.MappingRuntimeFields;
-  } = {
+  const request: UpdateByQueryRequestWithRuntimeMappings = {
     index,
     conflicts: options.conflicts,
     refresh: true,

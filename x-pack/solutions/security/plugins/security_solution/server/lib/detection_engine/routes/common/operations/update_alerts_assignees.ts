@@ -10,7 +10,6 @@ import type {
   Indices,
   MappingRuntimeFields,
   QueryDslQueryContainer,
-  UpdateByQueryRequest,
 } from '@elastic/elasticsearch/lib/api/types';
 
 import type { SecuritySolutionRequestHandlerContext } from '../../../../../types';
@@ -21,6 +20,7 @@ import {
   auditAlertUpdateResponseFailure,
   type AuditAlertUpdateTarget,
 } from './audit_alert_updates';
+import type { UpdateByQueryRequestWithRuntimeMappings } from '../../signals/alert_query_runtime_mappings';
 
 /** The alerts that a request changes: a list of ids, or a query with its options. */
 export type AlertsAssigneesSelector =
@@ -36,12 +36,6 @@ type UpdateAlertsAssigneesArgs = {
   index: Indices;
   assignees: SetAlertAssigneesRequestBody['assignees'];
 } & AlertsAssigneesSelector;
-
-// `_update_by_query` accepts `runtime_mappings`. The JavaScript client has no type for the
-// field. This type adds it, so the code does not suppress a type error.
-type UpdateByQueryRequestWithRuntimeMappings = UpdateByQueryRequest & {
-  runtime_mappings?: MappingRuntimeFields;
-};
 
 interface SelectorRequestParts {
   target: AuditAlertUpdateTarget;
