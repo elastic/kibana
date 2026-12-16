@@ -25,11 +25,11 @@ import { ES_BIN, ES_PLUGIN_BIN, ES_KEYSTORE_BIN } from './paths';
 import type { DockerOptions, ServerlessOptions } from './utils';
 import {
   extractConfigFiles,
-  getInferenceProxyEsArgs,
   log as defaultLog,
   NativeRealm,
   parseEsLog,
   runDockerContainer,
+  setupInferenceProxy,
   stopDockerContainer,
   runServerlessCluster,
   stopServerlessCluster,
@@ -249,7 +249,7 @@ export class Cluster {
   async start(installPath: string, options: EsClusterExecOptions) {
     // `exec` indents and we wait for our own end condition, so reset the indent level to it's current state after we're done waiting
     await this.log.indent(0, async () => {
-      this.exec(installPath, options);
+      await this.exec(installPath, options);
 
       await Promise.race([
         // wait for native realm to be setup and es to be started
@@ -295,7 +295,7 @@ export class Cluster {
   async run(installPath: string, options: EsClusterExecOptions) {
     // `exec` indents and we wait for our own end condition, so reset the indent level to it's current state after we're done waiting
     await this.log.indent(0, async () => {
-      this.exec(installPath, options);
+      await this.exec(installPath, options);
 
       // log native realm setup errors so they aren't uncaught
       this.setupPromise?.catch((error: Error) => {
@@ -364,7 +364,7 @@ export class Cluster {
    * and "pipe" its stdio to `this.log`. Also create `this.outcome`
    * which will be resolved/rejected when the process exits.
    */
-  private exec(installPath: string, opts: EsClusterExecOptions) {
+  private async exec(installPath: string, opts: EsClusterExecOptions) {
     const {
       skipSecuritySetup = false,
       reportTime = () => {},
@@ -415,7 +415,8 @@ export class Cluster {
     }
 
     // On an egress-restricted CI agent the node can only reach the Elastic Inference Service through the proxy
-    for (const [key, value] of getInferenceProxyEsArgs(esArgs)) {
+    const inferenceProxy = await setupInferenceProxy(esArgs, { log: this.log });
+    for (const [key, value] of inferenceProxy.settings) {
       esArgs.set(key, value);
     }
 
@@ -463,6 +464,13 @@ export class Cluster {
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+
+    const { forwarder: inferenceProxyForwarder } = inferenceProxy;
+    if (inferenceProxyForwarder) {
+      this.process.once('exit', () => {
+        inferenceProxyForwarder.close().catch(() => {});
+      });
+    }
 
     this.setupPromise = Promise.all([
       // parse log output to find http port
