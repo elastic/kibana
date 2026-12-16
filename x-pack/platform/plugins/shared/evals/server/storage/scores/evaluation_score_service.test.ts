@@ -531,13 +531,13 @@ describe('computeScoreDocumentId', () => {
     );
   });
 
-  it('keeps a literal percent-encoded id distinct from the encoded form of the separator', () => {
-    const withSeparator = computeScoreDocumentId(buildDocument({ exampleId: 'a::b' }));
-    const literallyEncoded = computeScoreDocumentId(buildDocument({ exampleId: 'a%3A%3Ab' }));
-
-    expect(withSeparator).toContain('a%3A%3Ab');
-    expect(literallyEncoded).not.toBe(withSeparator);
-    expect(literallyEncoded).not.toContain('::');
+  it('leaves ids that were already valid unchanged, including literal percent-encoding', () => {
+    expect(computeScoreDocumentId(buildDocument({ exampleId: 'a%3Ab' }))).toBe(
+      'exp-1-suite-1-task-model-dataset-1-a%3Ab-correctness-0'
+    );
+    expect(computeScoreDocumentId(buildDocument({ exampleId: 'a%253Ab' }))).toBe(
+      'exp-1-suite-1-task-model-dataset-1-a%253Ab-correctness-0'
+    );
   });
 
   it('only encodes the parts that need it', () => {
