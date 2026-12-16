@@ -9,7 +9,6 @@ import type { AttachmentTimelineEvent } from '@kbn/agent-builder-common';
 import { TimelineEventType } from '@kbn/agent-builder-common';
 import { generateXmlTree, type XmlNode } from '@kbn/agent-builder-genai-utils/tools/utils';
 import { formatDate } from '../prompts/utils/helpers';
-import { attachmentTypeInstructions } from '../prompts/utils/attachments';
 
 type XmlAttributes = NonNullable<XmlNode['attributes']>;
 
@@ -53,43 +52,4 @@ export const formatAttachmentEvent = (event: AttachmentTimelineEvent): string =>
       },
     ],
   });
-};
-
-/** Renders attachment events into notices, giving each type's instructions once per prompt. */
-export interface AttachmentNoticeRenderer {
-  /** The events' blocks, then the instructions of the types not given yet; '' for no events. */
-  render(events: readonly AttachmentTimelineEvent[]): string;
-  /** The instructions of the given types not given yet, marking them given; '' when none. */
-  typeInstructions(types: readonly string[]): string;
-}
-
-export const createAttachmentNoticeRenderer = ({
-  describeType,
-  withTypeInstructions = true,
-}: {
-  describeType: (type: string) => string | undefined;
-  withTypeInstructions?: boolean;
-}): AttachmentNoticeRenderer => {
-  const provided = new Set<string>();
-  const typeInstructions = (types: readonly string[]): string => {
-    if (!withTypeInstructions) {
-      return '';
-    }
-    const fresh = [...new Set(types)].filter((type) => !provided.has(type));
-    fresh.forEach((type) => provided.add(type));
-    return attachmentTypeInstructions(
-      fresh.map((type) => ({ type, description: describeType(type) }))
-    );
-  };
-  return {
-    typeInstructions,
-    render: (events) => {
-      if (events.length === 0) {
-        return '';
-      }
-      const blocks = events.map(formatAttachmentEvent).join('\n');
-      const instructions = typeInstructions(events.map((event) => event.data.attachment_type));
-      return instructions ? `${blocks}\n\n${instructions}` : blocks;
-    },
-  };
 };

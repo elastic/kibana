@@ -35,7 +35,7 @@ import {
   TransformInstallWithCurrentUserPermissionCallout,
 } from '../../../../../../components/transform_install_as_current_user_callout';
 
-import { useCancelAddPackagePolicy } from '../hooks';
+import { useCancelAddPackagePolicy, useOnSaveNavigate } from '../hooks';
 
 import {
   checkIntegrationFipsLooseCompatibility,
@@ -71,7 +71,8 @@ import {
 } from '../../components';
 import { ExperimentalFeaturesService, pkgKeyFromPackageInfo } from '../../../../services';
 
-import type { CreatePackagePolicyParams } from '../types';
+import type { CreatePackagePolicyParams, SavedPolicyResult } from '../types';
+import type { CreatePackagePolicyResult } from '../services/create_package_policy';
 
 import {
   IntegrationBreadcrumb,
@@ -122,7 +123,8 @@ const CustomEuiBottomBar = styled(EuiBottomBar)`
 `;
 
 export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
-  from,
+  mode = 'add',
+  returnTarget,
   queryParamsPolicyId,
   prerelease,
   pkgName,
@@ -214,6 +216,18 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     packageHasAtLeastOneSecret({ packageInfo });
 
   const isAddIntegrationFlyout = !!addIntegrationFlyoutProps;
+
+  const onSaveNavigate = useOnSaveNavigate({ queryParamsPolicyId });
+  const onSaved = useCallback(
+    ({ savedPolicy, isAgentless }: CreatePackagePolicyResult) =>
+      // Agentless policies have no agent to enroll, so open the enrollment status flyout instead
+      onSaveNavigate(savedPolicy, isAgentless ? ['openEnrollmentFlyout'] : []),
+    [onSaveNavigate]
+  );
+  const navigateAddAgent = (policy: SavedPolicyResult) =>
+    onSaveNavigate(policy, ['openEnrollmentFlyout']);
+  const navigateAddAgentHelp = (policy: SavedPolicyResult) =>
+    onSaveNavigate(policy, ['showAddAgentHelp']);
   // Save package policy
   const replaceDefineStepView = useUIExtension(
     packageInfo?.name ?? '',
@@ -229,8 +243,6 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     savedPackagePolicy,
     formState,
     setFormState,
-    navigateAddAgent,
-    navigateAddAgentHelp,
     setHasAgentPolicyError,
     validationResults,
     hasAgentPolicyError,
@@ -264,7 +276,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     newAgentPolicy,
     selectedPolicyTab,
     withSysMonitoring,
-    queryParamsPolicyId,
+    onSaved: isAddIntegrationFlyout ? undefined : onSaved,
+    skipPostSaveModals: isAddIntegrationFlyout,
     integrationToEnable,
     hasFleetAddAgentsPrivileges,
     setNewAgentPolicy,
@@ -376,7 +389,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
   const agentPolicyIds = agentPolicies.map((policy) => policy.id);
 
   const { cancelClickHandler, cancelUrl } = useCancelAddPackagePolicy({
-    from,
+    returnTarget,
     pkgkey: pkgVersion ? `${pkgName}-${pkgVersion}` : pkgName,
     agentPolicyId: agentPolicyIds[0],
   });
@@ -440,7 +453,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
         return;
       }
       setFormState('LOADING');
-      onSubmit({ skipConfirmModal: true })
+      onSubmit()
         .then(() => {
           addIntegrationFlyoutProps?.onSubmitCompleted();
         })
@@ -503,7 +516,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
 
   const layoutProps = useMemo(
     () => ({
-      from,
+      mode,
       cancelUrl,
       onCancel: cancelClickHandler,
       agentPolicies,
@@ -515,7 +528,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       agentPolicies,
       cancelClickHandler,
       cancelUrl,
-      from,
+      mode,
       integrationInfo,
       packageInfo,
       defaultPolicyData,

@@ -250,6 +250,26 @@ describe('toSessionDocuments', () => {
     expect(document.failed_request_pages).toEqual(['/products']);
   });
 
+  it('keeps the page load a router interrupts with an in-app navigation, as the session timeline does', () => {
+    // The span starts the /cart load, the error follows, the router navigates in-app, and then the
+    // load's navigation is logged at DOMContentLoaded
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...cartLoad,
+        pages: [products, cartPage],
+        visit_count: 3,
+        page_view_count: 3,
+        visit_urls: [cartPage, cartPage, products],
+        visit_starts: [cartNavigation, '2026-11-10T10:00:05.300Z', '2026-11-10T10:00:00.000Z'],
+        js_error_times: '2026-11-10T10:00:05.200Z',
+        failed_request_times: '2026-11-10T10:00:05.100Z',
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual(['/cart']);
+    expect(document.failed_request_pages).toEqual(['/cart']);
+  });
+
   it('does not extend the oldest retained visit across a truncated navigation', () => {
     const [document] = toSessionDocuments([
       summaryRow({

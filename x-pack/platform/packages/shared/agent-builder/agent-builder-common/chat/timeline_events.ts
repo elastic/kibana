@@ -120,6 +120,8 @@ export enum TimelineEventType {
   attachmentUpdated = 'attachment_updated',
   attachmentDeleted = 'attachment_deleted',
   attachmentRestored = 'attachment_restored',
+  // Skills
+  skillLoaded = 'skill_loaded',
   // Threads
   threadStarted = 'thread_started',
   threadCreated = 'thread_created',
@@ -470,6 +472,33 @@ export const isCurrentFormatAttachmentEvent = (event: AttachmentTimelineEvent): 
   event.data.format === ATTACHMENT_EVENT_FORMAT;
 
 /**
+ * The agent loaded a skill. Written for every load, also of a skill without tools: the events are
+ * the record of the skills a conversation has loaded. The skill's tools are not stored: they are
+ * derived from the skill as it is when the prompt is built.
+ */
+export interface SkillLoadedEventData {
+  skill_id: string;
+  /** The tool call that loaded the skill: `load_skill`, or a read of its SKILL.md. */
+  tool_call_id: string;
+}
+export type SkillLoadedEvent = BaseTimelineEvent<
+  TimelineEventType.skillLoaded,
+  SkillLoadedEventData
+>;
+
+export const isSkillLoadedEvent = (event: { type: string }): event is SkillLoadedEvent =>
+  event.type === TimelineEventType.skillLoaded;
+
+/**
+ * The events a run renders to the agent as a notice, with the definitions of the dynamic tools
+ * they make available: attachment changes and skill loads.
+ */
+export type NoticeTimelineEvent = AttachmentTimelineEvent | SkillLoadedEvent;
+
+export const isNoticeEvent = (event: { type: string }): event is NoticeTimelineEvent =>
+  isAttachmentEvent(event) || isSkillLoadedEvent(event);
+
+/**
  * Lifecycle bookkeeping written only by the conversation client. Built in (custom types may not
  * reuse the names, the add-events API rejects them) but not timeline events: the round fold, the
  * agent context and the default timeline exclude them by class, whatever their `execution_id`.
@@ -654,6 +683,7 @@ export type TimelineEvent =
   | AttachmentUpdatedEvent
   | AttachmentDeletedEvent
   | AttachmentRestoredEvent
+  | SkillLoadedEvent
   | ThreadStartedEvent
   | ThreadCreatedEvent;
 
@@ -671,6 +701,7 @@ export type TimelineEventInput =
   | BaseTimelineEventInput<TimelineEventType.attachmentUpdated, AttachmentUpdatedEventData>
   | BaseTimelineEventInput<TimelineEventType.attachmentDeleted, AttachmentDeletedEventData>
   | BaseTimelineEventInput<TimelineEventType.attachmentRestored, AttachmentRestoredEventData>
+  | BaseTimelineEventInput<TimelineEventType.skillLoaded, SkillLoadedEventData>
   | BaseTimelineEventInput<TimelineEventType.threadStarted, ThreadStartedEventData>
   | BaseTimelineEventInput<TimelineEventType.threadCreated, ThreadCreatedEventData>;
 

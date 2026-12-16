@@ -6,6 +6,7 @@
  */
 
 import type { FacetBucket } from '../sessions';
+import type { MobileFilterOptions } from './mobile';
 import type { NetworkFilterName } from '../tab_facets';
 
 /** One request of a group, to follow into its trace. */
@@ -67,8 +68,11 @@ export interface MobileEndpoint {
   /** 95th percentile of the duration in milliseconds, `null` without a timed request. */
   p95Ms: number | null;
   avgMs: number | null;
-  /** The sum of the durations in milliseconds: what the endpoint costs the app. */
-  timeSpentMs: number;
+  /**
+   * The sum of the durations in milliseconds: what the endpoint costs the app; `null` without a
+   * timed request, as a missing or negative duration counts as none.
+   */
+  timeSpentMs: number | null;
   clientErrors: number;
   serverErrors: number;
   /** Requests with no status and an error span status. */
@@ -102,6 +106,17 @@ export interface MobileNetworkResponse {
   connections: MobileConnection[];
   /** Whether the user can't read every traces index the tab reads, so requests may be missing. */
   isPartial: boolean;
+}
+
+/** The filter options of a mobile application's Network tab, counted in requests. */
+export interface MobileRequestFilterOptionsResponse {
+  options: MobileFilterOptions;
+}
+
+/** The environments of a mobile application's Network tab picker. */
+export interface MobileRequestEnvironmentsResponse {
+  /** The environments the application's requests were made in over the time range. */
+  environments: string[];
 }
 
 /** The most endpoints the Network tab of a mobile application lists. */
