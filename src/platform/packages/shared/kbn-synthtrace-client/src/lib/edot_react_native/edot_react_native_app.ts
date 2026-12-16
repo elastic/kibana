@@ -125,6 +125,7 @@ export class EdotReactNativeApp {
       ...options,
       slowdown: options.slowdown ?? profile.slowdown,
       freezeFactor: options.freezeFactor ?? profile.freezeFactor,
+      reportsFrames: options.reportsFrames ?? profile.reportsFrames,
     };
     return new CLIENT_CLASSES[profile.platform](
       resourceAttributes,
