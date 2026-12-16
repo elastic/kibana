@@ -143,6 +143,28 @@ export const iocAdjudicationOnlySchema = lazySchema(() =>
   })
 );
 
+const comparableText = (value: string): string =>
+  value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Keeps only technologies whose quote is really in the report, so a guessed product cannot slip in. */
+const keepQuotedTechnologies = (
+  technologies: ReportCoreModelOutput['technologies'],
+  { title, text }: { title?: string; text: string },
+  logger: Logger
+): ReportCoreModelOutput['technologies'] => {
+  const source = comparableText(`${title ?? ''} ${text}`);
+  const kept = technologies.filter(({ evidence_quote: quote }) => {
+    const comparable = comparableText(quote);
+    return comparable.length > 0 && source.includes(comparable);
+  });
+  if (kept.length < technologies.length) {
+    logger.warn(
+      `enrich_report_core dropped ${technologies.length - kept.length} technologies whose evidence quote is not in the report`
+    );
+  }
+  return kept;
+};
+
 const capWithWarning = <T>(values: T[], max: number, field: string, logger: Logger): T[] => {
   if (values.length <= max) {
     return values;
@@ -543,7 +565,7 @@ export const enrichReportCore = async (
       logger
     ),
     technologies: capWithWarning(
-      parsed.technologies,
+      keepQuotedTechnologies(parsed.technologies, params, logger),
       ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
       'technologies',
       logger

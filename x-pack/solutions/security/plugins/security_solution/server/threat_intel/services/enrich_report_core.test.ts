@@ -265,7 +265,10 @@ describe('enrichReportCore', () => {
       parsed: { ...OUTPUT, technologies: [technology] },
     });
     const none = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
-    const params = { text: `The attacker downloaded ${URL}.`, iocs };
+    const params = {
+      text: `The attacker downloaded ${URL}. It targets the SIMATIC S7-1500 PLC.`,
+      iocs,
+    };
 
     const withTech = await enrichReportCore(buildModel(named), logger, params);
     const withoutTech = await enrichReportCore(buildModel(none), logger, params);
@@ -273,6 +276,49 @@ describe('enrichReportCore', () => {
     expect(withTech.technologies).toEqual([technology]);
     expect(withoutTech.technologies).toEqual([]);
     expect(() => enrichReportCoreResponseSchema.validate(withTech)).not.toThrow();
+  });
+
+  describe('technology evidence quotes', () => {
+    const entry = (product: string, evidence_quote: string) => ({
+      vendor: 'Acme',
+      product,
+      kind: 'host_software' as const,
+      platforms: [],
+      evidence_quote,
+    });
+    const run = async (technologies: ReturnType<typeof entry>[], title?: string) => {
+      const invoke = jest
+        .fn()
+        .mockResolvedValue({ raw: { response_metadata: {} }, parsed: { ...OUTPUT, technologies } });
+      return enrichReportCore(buildModel(invoke), loggingSystemMock.createLogger(), {
+        text: 'Attackers exploited the Widget Server admin console. Patch now.',
+        iocs,
+        title,
+      });
+    };
+
+    it('keeps an entry whose quote appears in the text, ignoring case and spacing', async () => {
+      const result = await run([entry('Widget Server', 'the  WIDGET server admin console')]);
+      expect(result.technologies).toHaveLength(1);
+    });
+
+    it('keeps an entry whose quote appears in the report title', async () => {
+      const result = await run([entry('Gadget', 'Critical Gadget Flaw')], 'Critical Gadget Flaw');
+      expect(result.technologies).toHaveLength(1);
+    });
+
+    it('drops an entry whose quote is not in the title or text', async () => {
+      const result = await run([
+        entry('Widget Server', 'Widget Server admin console'),
+        entry('Invented', 'a product the report never names'),
+      ]);
+      expect(result.technologies?.map(({ product }) => product)).toEqual(['Widget Server']);
+    });
+
+    it('drops an entry with an empty quote', async () => {
+      const result = await run([entry('Widget Server', '   ')]);
+      expect(result.technologies).toEqual([]);
+    });
   });
 
   it('caps technologies in model order and logs a warning when it drops any', async () => {
@@ -291,7 +337,10 @@ describe('enrichReportCore', () => {
       },
     });
     const result = await enrichReportCore(buildModel(invoke), warnLogger, {
-      text: `The attacker downloaded ${URL}.`,
+      text: `The attacker downloaded ${URL}. ${Array.from(
+        { length: MAX_REPORT_TECHNOLOGIES + 3 },
+        (_, index) => `product-${index}`
+      ).join(' ')}`,
       iocs,
     });
 
