@@ -14,17 +14,20 @@ import { useUpsellingMessage } from '../../../common/hooks/use_upselling';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { useTimelineClick } from '../../../common/utils/timeline/use_timeline_click';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
+import { useIsTimelineAvailable } from './use_is_timeline_available';
 import { FAILED_TO_RETRIEVE_TIMELINE, TIMELINE_ERROR_TITLE } from './translations';
 
 jest.mock('../../../common/hooks/use_upselling');
 jest.mock('../../../common/components/user_privileges');
 jest.mock('../../../common/utils/timeline/use_timeline_click');
 jest.mock('../../../common/hooks/use_app_toasts');
+jest.mock('./use_is_timeline_available');
 
 const useUpsellingMessageMock = useUpsellingMessage as jest.Mock;
 const useUserPrivilegesMock = useUserPrivileges as jest.Mock;
 const useTimelineClickMock = useTimelineClick as jest.Mock;
 const useAppToastsMock = useAppToasts as jest.Mock;
+const useIsTimelineAvailableMock = useIsTimelineAvailable as jest.Mock;
 
 const baseProps = {
   savedObjectId: 'attachment-so-1',
@@ -42,6 +45,27 @@ describe('TimelineLink', () => {
     useUserPrivilegesMock.mockReturnValue({ timelinePrivileges: { read: true } });
     useTimelineClickMock.mockReturnValue(handleTimelineClick);
     useAppToastsMock.mockReturnValue({ addError });
+    useIsTimelineAvailableMock.mockReturnValue(true);
+  });
+
+  it('renders the title as plain text when the timeline was deleted', () => {
+    useIsTimelineAvailableMock.mockReturnValue(false);
+    render(<TimelineLink {...baseProps} />);
+
+    expect(screen.getByTestId('timeline-user-action-attachment-so-1')).toHaveTextContent(
+      'added timeline My investigation'
+    );
+    expect(screen.queryByTestId('timeline-attachment-link-timeline-id-1')).not.toBeInTheDocument();
+  });
+
+  it('only looks up the timeline when the user can read timelines', () => {
+    useUserPrivilegesMock.mockReturnValue({ timelinePrivileges: { read: false } });
+    render(<TimelineLink {...baseProps} />);
+
+    expect(useIsTimelineAvailableMock).toHaveBeenCalledWith({
+      timelineId: 'timeline-id-1',
+      enabled: false,
+    });
   });
 
   it('renders the title as a link with the expected test subject', () => {

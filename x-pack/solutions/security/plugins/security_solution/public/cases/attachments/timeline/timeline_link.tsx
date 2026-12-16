@@ -11,6 +11,7 @@ import { useUpsellingMessage } from '../../../common/hooks/use_upselling';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 import { useTimelineClick } from '../../../common/utils/timeline/use_timeline_click';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
+import { useIsTimelineAvailable } from './use_is_timeline_available';
 import * as i18n from './translations';
 
 export interface TimelineLinkProps {
@@ -31,6 +32,7 @@ export const TimelineLink: React.FC<TimelineLinkProps> = memo(
     const handleTimelineClick = useTimelineClick();
 
     const isDisabled = !!interactionsUpsellingMessage || !canReadTimelines;
+    const isAvailable = useIsTimelineAvailable({ timelineId, enabled: canReadTimelines });
 
     const onError = useCallback(
       (error: Error, errorTimelineId: string) => {
@@ -48,10 +50,20 @@ export const TimelineLink: React.FC<TimelineLinkProps> = memo(
     }, [handleTimelineClick, isDisabled, onError, timelineId]);
 
     const testSubjSuffix = isDeleted ? '-deleted' : '';
+    const label = isDeleted ? i18n.REMOVED_TIMELINE_LABEL : i18n.ADDED_TIMELINE_LABEL;
+
+    if (!isAvailable) {
+      return (
+        <UserActionTitle
+          label={`${label} ${title}`}
+          dataTestSubj={`timeline-user-action-${savedObjectId}${testSubjSuffix}`}
+        />
+      );
+    }
 
     return (
       <UserActionTitle
-        label={isDeleted ? i18n.REMOVED_TIMELINE_LABEL : i18n.ADDED_TIMELINE_LABEL}
+        label={label}
         link={{
           targetId: timelineId,
           label: title,
