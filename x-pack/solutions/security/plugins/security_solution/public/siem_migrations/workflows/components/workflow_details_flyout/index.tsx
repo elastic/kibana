@@ -50,14 +50,12 @@ export interface WorkflowMigrationDetailsFlyoutProps {
 const TRANSLATION_TAB_ID = 'translation';
 const SUMMARY_TAB_ID = 'summary';
 
-// Both the tab list and the status take their natural height. Only Monaco scrolls.
+// Keep the tabs or translation status above the scrollable content.
 const previewStyles = css`
   height: 100%;
-  &,
-  & > [role='tabpanel'] {
-    display: grid;
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
-  }
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 `;
 
 export const WorkflowMigrationDetailsFlyout = React.memo(function WorkflowMigrationDetailsFlyout({
@@ -76,7 +74,7 @@ export const WorkflowMigrationDetailsFlyout = React.memo(function WorkflowMigrat
         name: i18n.TRANSLATION_TAB_LABEL,
         'data-test-subj': 'tabTranslation',
         content: (
-          <>
+          <div css={previewStyles}>
             <div>
               <EuiSpacer size="m" />
               <StatusBadge
@@ -93,7 +91,7 @@ export const WorkflowMigrationDetailsFlyout = React.memo(function WorkflowMigrat
                 <WorkflowYamlPreview key={migrationWorkflow.id} yaml={workflow.yaml} />
               </div>
             </WorkflowsUiServicesProvider>
-          </>
+          </div>
         ),
       });
     }
@@ -102,9 +100,17 @@ export const WorkflowMigrationDetailsFlyout = React.memo(function WorkflowMigrat
       name: SUMMARY_TAB_LABEL,
       'data-test-subj': 'tabSummary',
       content: (
-        <TabContentPadding>
-          <SummaryTab migrationWorkflow={migrationWorkflow} />
-        </TabContentPadding>
+        <div
+          key={migrationWorkflow.id}
+          className="eui-yScroll"
+          role="region"
+          aria-label={SUMMARY_TAB_LABEL}
+          tabIndex={0}
+        >
+          <TabContentPadding>
+            <SummaryTab migrationWorkflow={migrationWorkflow} />
+          </TabContentPadding>
+        </div>
       ),
     });
     return items;
@@ -158,9 +164,16 @@ export const WorkflowMigrationDetailsFlyout = React.memo(function WorkflowMigrat
           </>
         )}
       </EuiFlyoutHeader>
-      <EuiFlyoutBody css={{ '.euiFlyoutBody__overflowContent': { height: '100%' } }}>
+      <EuiFlyoutBody
+        scrollableTabIndex={-1}
+        css={({ euiTheme }) => ({
+          // Leave room for tabs, status and content even under a long description.
+          minBlockSize: `calc(2 * (var(--euiFlyoutBodyPadding, 0px) + ${euiTheme.size.xxl}) + 1lh)`,
+          '.euiFlyoutBody__overflowContent': { height: '100%' },
+        })}
+      >
         <EuiTabbedContent
-          css={selectedTab.id === TRANSLATION_TAB_ID && previewStyles}
+          css={previewStyles}
           tabs={tabs}
           selectedTab={selectedTab}
           onTabClick={onTabClick}
