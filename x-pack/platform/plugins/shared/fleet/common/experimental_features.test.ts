@@ -112,7 +112,6 @@ describe('allowedExperimentalValues', () => {
   const legacyExperimentalFeatures = [
     'showExperimentalShipperOptions',
     'useSpaceAwareness',
-    'enableAutomaticAgentUpgrades',
     'enableSyncIntegrationsOnRemote',
     'enableSSLSecrets',
     'enabledUpgradeAgentlessDeploymentsTask',

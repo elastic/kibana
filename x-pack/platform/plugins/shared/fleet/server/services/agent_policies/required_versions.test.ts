@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { appContextService } from '..';
 import { AgentPolicyInvalidError, FleetUnauthorizedError } from '../../errors';
 
 import { licenseService } from '..';
@@ -13,25 +12,8 @@ import { licenseService } from '..';
 import { isAutomaticAgentUpgradesAvailable, validateRequiredVersions } from './required_versions';
 
 describe('validateRequiredVersions', () => {
-  it('should throw error if feature flag is disabled', () => {
-    jest
-      .spyOn(appContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableAutomaticAgentUpgrades: false } as any);
-
-    expect(() => {
-      validateRequiredVersions('test policy', [{ version: '9.0.0', percentage: 100 }]);
-    }).toThrow(
-      new AgentPolicyInvalidError(
-        `Policy "test policy" failed validation: required_versions are not allowed when automatic upgrades feature is disabled`
-      )
-    );
-  });
-
-  describe('feature flag enabled', () => {
+  describe('enterprise license', () => {
     beforeEach(() => {
-      jest
-        .spyOn(appContextService, 'getExperimentalFeatures')
-        .mockReturnValue({ enableAutomaticAgentUpgrades: true } as any);
       jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
     });
     afterEach(() => {
@@ -221,13 +203,9 @@ describe('validateRequiredVersions', () => {
 
 describe('isAutomaticAgentUpgradesAvailable', () => {
   it.each([
-    [true, true, true],
-    [false, true, false],
-    [true, false, false],
-  ])('flag %s, enterprise %s -> %s', (flag, isEnterprise, expected) => {
-    jest
-      .spyOn(appContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableAutomaticAgentUpgrades: flag } as any);
+    [true, true],
+    [false, false],
+  ])('enterprise %s -> %s', (isEnterprise, expected) => {
     jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(isEnterprise);
 
     expect(isAutomaticAgentUpgradesAvailable()).toBe(expected);
