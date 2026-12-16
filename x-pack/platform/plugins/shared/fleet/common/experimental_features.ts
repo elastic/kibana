@@ -10,7 +10,6 @@ const _allowedExperimentalValues = {
   useSpaceAwareness: true,
   enableAutomaticAgentUpgrades: true,
   enableSSLSecrets: true,
-  enabledUpgradeAgentlessDeploymentsTask: true,
   enablePackageRollback: true,
   enableAutoInstallContentPackages: true,
   enableOtelIntegrations: true,

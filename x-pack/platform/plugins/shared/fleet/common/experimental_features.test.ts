@@ -114,7 +114,6 @@ describe('allowedExperimentalValues', () => {
     'useSpaceAwareness',
     'enableAutomaticAgentUpgrades',
     'enableSSLSecrets',
-    'enabledUpgradeAgentlessDeploymentsTask',
     'enablePackageRollback',
     'enableAutoInstallContentPackages',
     'enableOtelIntegrations',
