@@ -13,25 +13,26 @@ export interface InfraFailureReason {
   message: string;
 }
 
-type TestRunner = 'scout' | 'ftr';
+export type InfraFailureRunner = 'scout' | 'ftr';
 
 /** `error` is the test error/stack trace, `consoleErrors` the captured browser console errors. */
-type InfraFailureSource = 'error' | 'consoleErrors';
+export type InfraFailureSource = 'error' | 'consoleErrors';
 
-interface InfraFailureRule extends InfraFailureReason {
+export interface InfraFailureRule extends InfraFailureReason {
   /** A rule matches when any of its substrings appears in any of these. */
   sources: readonly InfraFailureSource[];
   /**
    * The runners the rule applies to. `cloud` limits it to Cloud targets, for signals that on a
    * local run may be a Kibana bug caused by the change under test.
    */
-  appliesTo: Partial<Record<TestRunner, 'cloud' | 'always'>>;
+  appliesTo: Partial<Record<InfraFailureRunner, 'cloud' | 'always'>>;
   substrings: readonly string[];
 }
 
 // Failures matching a rule are infrastructure issues rather than real test failures: no GitHub
-// issue is filed, and the rule's message is shown in the failure report instead. First match wins.
-const INFRA_FAILURE_RULES: readonly InfraFailureRule[] = [
+// issue is filed, the rule's message is shown in the failure report instead, and the flaky test
+// report leaves them out of its counts. First match wins.
+export const INFRA_FAILURE_RULES: readonly InfraFailureRule[] = [
   {
     category: 'auth',
     sources: ['error'],
@@ -110,7 +111,7 @@ export const getInfraReason = ({
   failure,
   consoleErrors = '',
 }: {
-  runner: TestRunner;
+  runner: InfraFailureRunner;
   target: string | undefined;
   failure: string;
   consoleErrors?: string;
