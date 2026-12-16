@@ -529,6 +529,13 @@ describe('CalendarPanel', () => {
     });
 
     it('snaps the day of maxDate to the limit', async () => {
+      renderWithLimits({ maxDate }, { maxDate: maxDate.toISOString() });
+      await clickDay(10);
+
+      expect(setText).toHaveBeenLastCalledWith(formatInputDateRange(feb2026(10, 0, 0), maxDate));
+    });
+
+    it('writes an end that sits on maxDate="now" as now', async () => {
       renderWithLimits({ maxDate }, { maxDate: 'now' });
       await clickDay(10);
 
@@ -538,7 +545,7 @@ describe('CalendarPanel', () => {
     });
 
     it('keeps days inside the limits absolute', async () => {
-      renderWithLimits({ minDate, maxDate }, { minDate: 'now-3d', maxDate: 'now' });
+      renderWithLimits({ minDate, maxDate }, { minDate: 'now-3d', maxDate: maxDate.toISOString() });
       await clickDay(8);
 
       expect(setText).toHaveBeenLastCalledWith(

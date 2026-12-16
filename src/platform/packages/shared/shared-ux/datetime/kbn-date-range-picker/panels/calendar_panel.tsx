@@ -24,27 +24,28 @@ import { calendarPanelTexts, mainPanelTexts } from '../translations';
 import { timeRangeToDisplayText } from '../format';
 import { getEndDate, getStartDate, formatAbsoluteDate, formatDateRange } from '../utils';
 import { useDateRangePickerContext } from '../date_range_picker_context';
-import type { ResolvedDateLimits, TimeRangeTransformOptions } from '../types';
+import type { DateString, ResolvedDateLimits, TimeRangeTransformOptions } from '../types';
 
 /**
- * Formats calendar dates as input text at full precision. A date that sits exactly on
- * `minDate` or `maxDate` is written as the limit itself (e.g. `now-3d`), so a relative
- * limit doesn't move past it before the range is applied.
+ * Formats a calendar date as input text at full precision, or as the limit itself (e.g.
+ * `now-3d`) when it sits exactly on a relative limit, so it stays on the limit as the clock
+ * moves, both before and after the range is applied.
  */
+function formatCalendarBound(date: Date, limit?: Date, limitText?: DateString): string {
+  return limitText?.startsWith('now') && limit?.getTime() === date.getTime()
+    ? limitText
+    : formatAbsoluteDate(date, 'ms');
+}
+
+/** Formats calendar dates as input text, writing a bound on a relative limit as the limit. */
 function formatCalendarInputText(
   start: Date,
   end: Date,
   { minDate, maxDate }: ResolvedDateLimits,
   limitTexts: Pick<TimeRangeTransformOptions, 'minDate' | 'maxDate'>
 ): string {
-  const startText =
-    limitTexts.minDate && minDate?.getTime() === start.getTime()
-      ? limitTexts.minDate
-      : formatAbsoluteDate(start, 'ms');
-  const endText =
-    limitTexts.maxDate && maxDate?.getTime() === end.getTime()
-      ? limitTexts.maxDate
-      : formatAbsoluteDate(end, 'ms');
+  const startText = formatCalendarBound(start, minDate, limitTexts.minDate);
+  const endText = formatCalendarBound(end, maxDate, limitTexts.maxDate);
   return `${startText} ${DATE_RANGE_INPUT_DELIMITER} ${endText}`;
 }
 
