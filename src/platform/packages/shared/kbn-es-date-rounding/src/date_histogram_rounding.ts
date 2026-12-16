@@ -14,19 +14,22 @@ export type DateHistogramInterval =
   | { readonly calendar_interval: string }
   | { readonly fixed_interval: string };
 
+const SECOND_MS = 1e3;
 const MINUTE_MS = 6e4;
 const HOUR_MS = 36e5;
 
 const FIXED_UNIT_MS: Readonly<Record<string, number>> = {
   ms: 1,
-  s: 1e3,
+  s: SECOND_MS,
   m: MINUTE_MS,
   h: HOUR_MS,
   d: 864e5,
 };
 
-// Calendar minutes and hours start on local minute and hour boundaries, like fixed widths.
+// Calendar seconds, minutes and hours start on local boundaries of their unit, like fixed widths.
 const CALENDAR_INTERVALS: Readonly<Record<string, DateRounding>> = {
+  '1s': { kind: 'fixed', widthMs: SECOND_MS },
+  second: { kind: 'fixed', widthMs: SECOND_MS },
   '1m': { kind: 'fixed', widthMs: MINUTE_MS },
   minute: { kind: 'fixed', widthMs: MINUTE_MS },
   '1h': { kind: 'fixed', widthMs: HOUR_MS },

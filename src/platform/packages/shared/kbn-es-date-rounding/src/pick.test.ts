@@ -68,6 +68,14 @@ describe('pickDateRounding', () => {
     expectPick(365 * day, 100, '1w');
   });
 
+  it('counts a calendar 1s interval like a fixed one', () => {
+    const range = rangeFor(60_000);
+    const calendarSecond = { expression: '1s', kind: 'calendar', nominalMs: 1_000 } as const;
+
+    expect(fitsInBuckets(calendarSecond, range, 60)).toBe(true);
+    expect(fitsInBuckets(calendarSecond, range, 59)).toBe(false);
+  });
+
   it('rejects 1h for a 100 hour Asia/Kolkata range that spans 101 local hours', () => {
     const kolkata = ianaTimeZone('Asia/Kolkata');
     const range: ZonedDateRange = {
