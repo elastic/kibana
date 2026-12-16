@@ -15,7 +15,6 @@ import { GetHistogramIndicatorAggregation } from '../aggregations';
 import { getElasticsearchQueryOrThrow, getFilterRange, parseIndex } from './common';
 import type { RollupTransformContext } from './transform_generator';
 import {
-  TransformGenerator,
   buildCommonGroupBy,
   buildCommonRuntimeMappings,
   buildIsGoodSliceAgg,
@@ -89,9 +88,3 @@ const buildAggregations = (
     }),
   };
 };
-
-export class HistogramTransformGenerator extends TransformGenerator {
-  public getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    return generateHistogramTransform(slo, this.ctx);
-  }
-}

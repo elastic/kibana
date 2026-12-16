@@ -12,7 +12,6 @@ import { InvalidTransformError } from '../../errors';
 import { getElasticsearchQueryOrThrow, getFilterRange, parseIndex } from './common';
 import type { RollupTransformContext } from './transform_generator';
 import {
-  TransformGenerator,
   buildCommonGroupBy,
   buildCommonRuntimeMappings,
   buildIsGoodSliceAgg,
@@ -73,9 +72,3 @@ const buildAggregations = (slo: SLODefinition, indicator: KQLCustomIndicator) =>
     }),
   };
 };
-
-export class KQLCustomTransformGenerator extends TransformGenerator {
-  public getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    return generateKQLCustomTransform(slo, this.ctx);
-  }
-}

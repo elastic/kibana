@@ -63,10 +63,7 @@ import { SliEmptyIndexCleanupTask } from './services/tasks/sli_empty_index_clean
 import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
-import {
-  createTransformGenerators,
-  RollupTransformGenerator,
-} from './services/transform_generators';
+import { generateRollupTransform } from './services/transform_generators';
 import { DEFAULT_RETRY_OPTIONS, REQUEST_RETRY_OPTIONS } from './utils/retry';
 import type {
   SLOConfig,
@@ -275,14 +272,15 @@ export class SLOPlugin implements Plugin<
           const templateRepository = new DefaultSLOTemplateRepository(soClient);
 
           const transformManager = new TransformManager(
-            new RollupTransformGenerator(
-              createTransformGenerators(
-                spaceId,
-                dataViewsService,
-                this.isServerless,
-                isCpsAvailable
-              )
-            ),
+            {
+              generate: (slo) =>
+                generateRollupTransform(slo, {
+                  spaceId,
+                  dataViewsService,
+                  isServerless: this.isServerless,
+                  isCpsAvailable,
+                }),
+            },
             scopedClusterClient,
             logger,
             { transformType: 'rollup', retryOptions: REQUEST_RETRY_OPTIONS }

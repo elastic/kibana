@@ -15,7 +15,6 @@ import { GetCustomMetricIndicatorAggregation } from '../aggregations';
 import { getElasticsearchQueryOrThrow, getFilterRange, parseIndex } from './common';
 import type { RollupTransformContext } from './transform_generator';
 import {
-  TransformGenerator,
   buildCommonGroupBy,
   buildCommonRuntimeMappings,
   buildIsGoodSliceAgg,
@@ -96,9 +95,3 @@ const buildAggregations = (
     }),
   };
 };
-
-export class MetricCustomTransformGenerator extends TransformGenerator {
-  public getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    return generateMetricCustomTransform(slo, this.ctx);
-  }
-}

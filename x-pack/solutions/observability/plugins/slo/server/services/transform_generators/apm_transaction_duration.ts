@@ -16,7 +16,6 @@ import { InvalidTransformError } from '../../errors';
 import { getElasticsearchQueryOrThrow, getFilterRange, parseIndex } from './common';
 import type { RollupTransformContext } from './transform_generator';
 import {
-  TransformGenerator,
   buildCommonGroupBy,
   buildCommonRuntimeMappings,
   buildIsGoodSliceAgg,
@@ -164,9 +163,3 @@ const buildAggregations = (
     }),
   };
 };
-
-export class ApmTransactionDurationTransformGenerator extends TransformGenerator {
-  public getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    return generateApmTransactionDurationTransform(slo, this.ctx);
-  }
-}

@@ -20,7 +20,6 @@ import { GetTimesliceMetricIndicatorAggregation } from '../aggregations';
 import { getElasticsearchQueryOrThrow, getFilterRange, parseIndex } from './common';
 import type { RollupTransformContext } from './transform_generator';
 import {
-  TransformGenerator,
   buildCommonGroupBy,
   buildCommonRuntimeMappings,
   buildRollupTransform,
@@ -110,9 +109,3 @@ const buildAggregations = (
     },
   };
 };
-
-export class TimesliceMetricTransformGenerator extends TransformGenerator {
-  public getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    return generateTimesliceMetricTransform(slo, this.ctx);
-  }
-}

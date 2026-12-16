@@ -15,7 +15,6 @@ import { InvalidTransformError } from '../../errors';
 import { getElasticsearchQueryOrThrow, getFilterRange } from './common';
 import type { RollupTransformContext } from './transform_generator';
 import {
-  TransformGenerator,
   buildCommonGroupBy,
   buildCommonRuntimeMappings,
   buildIsGoodSliceAgg,
@@ -178,9 +177,3 @@ export const buildParamValues = (
     };
   }, {});
 };
-
-export class SyntheticsAvailabilityTransformGenerator extends TransformGenerator {
-  public getTransformParams(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    return generateSyntheticsAvailabilityTransform(slo, this.ctx);
-  }
-}
