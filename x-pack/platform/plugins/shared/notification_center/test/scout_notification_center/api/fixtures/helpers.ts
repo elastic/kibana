@@ -27,6 +27,8 @@ export interface NotificationDoc {
   title: string;
   severity: Severity;
   space_ids?: string[];
+  /** Target user profile uids. Absent means a system notification that names no user. */
+  profile_uid?: string[];
 }
 
 export const daysAgo = (days: number) =>
