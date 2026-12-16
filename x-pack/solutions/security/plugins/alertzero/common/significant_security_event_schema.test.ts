@@ -445,6 +445,67 @@ describe('significantSecurityEventAttachmentDataSchema', () => {
       const result = significantSecurityEventAttachmentDataSchema.safeParse(preRenamePayload);
       expect(result.success).toBe(false);
     });
+
+    describe("a behavior's unlinked_match", () => {
+      const withUnlinkedMatch = (unlinkedMatch: unknown) => ({
+        ...preRenamePayload,
+        hunt_result: {
+          ...preRenamePayload.hunt_result,
+          tier2: {
+            ...preRenamePayload.hunt_result.tier2,
+            behaviors: [
+              {
+                technique_id: 'T1053.005',
+                tactic_ids: ['TA0003'],
+                confidence: 0.8,
+                title: 'Hunt: Scheduled Task (T1053.005)',
+                execution: {
+                  executed: true,
+                  row_count: 2,
+                  hit: false,
+                  inconclusive_reason: 'unlinked_to_report',
+                },
+                unlinked_match: unlinkedMatch,
+              },
+            ],
+          },
+        },
+      });
+      const oversized = { hosts: ['h'.repeat(513)], users: ['svc-deploy'] };
+
+      it('reads a valid one as stored', () => {
+        const unlinkedMatch = { hosts: ['build-host'], users: ['svc-deploy'] };
+        const result = significantSecurityEventAttachmentReadSchema.parse(
+          withUnlinkedMatch(unlinkedMatch)
+        );
+
+        expect(result.hunt_result?.tier2?.behaviors[0].unlinked_match).toEqual(unlinkedMatch);
+      });
+
+      it('drops an invalid one and keeps the finding', () => {
+        const result = significantSecurityEventAttachmentReadSchema.parse(
+          withUnlinkedMatch(oversized)
+        );
+
+        expect(result.title).toBe(validPayload.title);
+        expect(result.hunt_result?.tier2?.behaviors[0]).toEqual(
+          expect.objectContaining({
+            technique_id: 'T1053.005',
+            execution: expect.objectContaining({ inconclusive_reason: 'unlinked_to_report' }),
+          })
+        );
+        expect(result.hunt_result?.tier2?.behaviors[0]).not.toHaveProperty('unlinked_match');
+      });
+
+      it('rejects an invalid one on write', () => {
+        const write = (unlinkedMatch: unknown) =>
+          significantSecurityEventAttachmentDataSchema.safeParse(withUnlinkedMatch(unlinkedMatch))
+            .success;
+
+        expect(write({ hosts: ['build-host'] })).toBe(true);
+        expect(write(oversized)).toBe(false);
+      });
+    });
   });
 
   it('rejects has_confirmed_hit with clean Tier 1 and no Tier 2 execution hit', () => {
