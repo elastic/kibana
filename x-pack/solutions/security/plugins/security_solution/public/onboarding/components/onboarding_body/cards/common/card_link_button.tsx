@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback } from 'react';
+import { LinkButton } from '@kbn/security-solution-navigation/links';
 import type { OnboardingCardId } from '../../../../constants';
 import { SecuritySolutionLinkButton } from '../../../../../common/components/links';
 import { useOnboardingContext } from '../../../onboarding_context';
@@ -32,3 +33,7 @@ export const withReportCardLinkClick = <T extends { onClick?: React.MouseEventHa
 
 export const CardLinkButton = withReportCardLinkClick(SecuritySolutionLinkButton);
 CardLinkButton.displayName = 'CardLinkButton';
+
+/** A card link button to a page of another Kibana app, set with `app` and `path`. */
+export const CardAppLinkButton = withReportCardLinkClick(LinkButton);
+CardAppLinkButton.displayName = 'CardAppLinkButton';

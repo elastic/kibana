@@ -64,6 +64,14 @@ jest.mock('./flows/init_detection_rule_monitoring', () => ({
   },
 }));
 
+jest.mock('./flows/init_security_dashboards', () => ({
+  initSecurityDashboardsFlow: {
+    id: 'init-security-dashboards' as const,
+    spaceAware: true,
+    runFlow: jest.fn().mockResolvedValue({ status: 'ready' as const, payload: null }),
+  },
+}));
+
 const createMockContext = (): InitializationFlowContext => ({
   requestHandlerContext: {
     securitySolution: Promise.resolve({ getSpaceId: () => 'default' }),

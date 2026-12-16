@@ -7,8 +7,8 @@
 
 import sourceRuleMonitoringDashboard from './dashboard_rule_monitoring.json';
 import sourceKibanaEventLogDataView from './data_view_kibana_event_log.json';
-import sourceManagedTag from './tag_managed.json';
-import sourceSecuritySolutionTag from './tag_security_solution.json';
+import sourceManagedTag from '../../../../../managed_dashboards/assets/tag_managed.json';
+import sourceSecuritySolutionTag from '../../../../../managed_dashboards/assets/tag_security_solution.json';
 
 describe('Assets for rule monitoring', () => {
   describe('Dashboard: "[Elastic Security] Detection rule monitoring"', () => {

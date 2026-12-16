@@ -22,7 +22,9 @@ import {
   INITIALIZATION_FLOW_INIT_ENDPOINT_PROTECTION,
   INITIALIZATION_FLOW_INIT_AI_PROMPTS,
   INITIALIZATION_FLOW_INIT_DETECTION_RULE_MONITORING,
+  INITIALIZATION_FLOW_INIT_SECURITY_DASHBOARDS,
 } from '../../../common/api/initialization';
+import { useIsExperimentalFeatureEnabled } from '../../common/hooks/use_experimental_features';
 import { TopValuesPopover } from '../components/top_values_popover/top_values_popover';
 import { useInitDataViewManager } from '../../data_view_manager/hooks/use_init_data_view_manager';
 import { useRestoreDataViewManagerStateFromURL } from '../../data_view_manager/hooks/use_sync_url_state';
@@ -55,6 +57,7 @@ const HomePageComponent: React.FC<HomePageProps> = ({ children }) => {
   useFlyoutV2RestoreFromUrl(FLYOUT_V2_TIMELINE_URL_PARAM);
   useUpdateBrowserTitle();
   useUpdateExecutionContext();
+  const nativeDashboardsEnabled = useIsExperimentalFeatureEnabled('nativeDashboardsEnabled');
 
   // Initialize dependencies of certain Security Solution areas and features
   useSecuritySolutionInitialization([
@@ -62,6 +65,7 @@ const HomePageComponent: React.FC<HomePageProps> = ({ children }) => {
     INITIALIZATION_FLOW_INIT_ENDPOINT_PROTECTION,
     INITIALIZATION_FLOW_INIT_AI_PROMPTS,
     INITIALIZATION_FLOW_INIT_DETECTION_RULE_MONITORING,
+    ...(nativeDashboardsEnabled ? [INITIALIZATION_FLOW_INIT_SECURITY_DASHBOARDS] : []),
   ]);
 
   return (

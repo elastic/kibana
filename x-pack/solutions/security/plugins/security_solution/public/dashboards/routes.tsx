@@ -12,23 +12,40 @@ import { PluginTemplateWrapper } from '../common/components/plugin_template_wrap
 import { withSecurityRoutePageWrapper } from '../common/components/security_route_page_wrapper';
 import { DashboardContextProvider } from './context/dashboard_context';
 import { DashboardsLandingPage } from './pages/landing_page';
-import { DashboardsViewContainer } from './pages';
+import { DashboardsViewContainer, NativeDashboardsViewRedirect } from './pages';
+import { NativeDashboardRedirect, useIsNativeDashboardsEnabled } from './native';
 
-const DashboardLandingRoutes = () => (
-  <PluginTemplateWrapper>
-    <DashboardContextProvider>
-      <DashboardsLandingPage />
-    </DashboardContextProvider>
-  </PluginTemplateWrapper>
-);
+const DashboardLandingRoutes = () => {
+  const isNativeDashboardsEnabled = useIsNativeDashboardsEnabled();
 
-const DashboardViewRoutes = () => (
-  <PluginTemplateWrapper paddingSize="none">
-    <DashboardContextProvider>
-      <DashboardsViewContainer />
-    </DashboardContextProvider>
-  </PluginTemplateWrapper>
-);
+  if (isNativeDashboardsEnabled) {
+    return <NativeDashboardRedirect target={{ page: 'list' }} />;
+  }
+
+  return (
+    <PluginTemplateWrapper>
+      <DashboardContextProvider>
+        <DashboardsLandingPage />
+      </DashboardContextProvider>
+    </PluginTemplateWrapper>
+  );
+};
+
+const DashboardViewRoutes = () => {
+  const isNativeDashboardsEnabled = useIsNativeDashboardsEnabled();
+
+  if (isNativeDashboardsEnabled) {
+    return <NativeDashboardsViewRedirect />;
+  }
+
+  return (
+    <PluginTemplateWrapper paddingSize="none">
+      <DashboardContextProvider>
+        <DashboardsViewContainer />
+      </DashboardContextProvider>
+    </PluginTemplateWrapper>
+  );
+};
 
 export const routes: SecuritySubPluginRoutes = [
   {

@@ -85,6 +85,7 @@ components:
         - init-endpoint-protection
         - init-ai-prompts
         - init-detection-rule-monitoring
+        - init-security-dashboards
 
     InitializationFlowsResult:
       type: object
@@ -116,6 +117,10 @@ components:
         init-detection-rule-monitoring:
           oneOf:
             - $ref: '#/components/schemas/InstallDetectionEngineRuleMonitoringAssetsReadyResult'
+            - $ref: '#/components/schemas/InitializationFlowErrorResult'
+        init-security-dashboards:
+          oneOf:
+            - $ref: '#/components/schemas/InstallSecurityDashboardsReadyResult'
             - $ref: '#/components/schemas/InitializationFlowErrorResult'
 
     CreateListIndicesReadyResult:
@@ -209,6 +214,34 @@ components:
           type: string
           enum:
             - ready
+
+    InstallSecurityDashboardsReadyResult:
+      type: object
+      required:
+        - status
+        - payload
+      properties:
+        status:
+          type: string
+          enum:
+            - ready
+        payload:
+          type: object
+          required:
+            - install_status
+            - dashboard_ids
+          properties:
+            install_status:
+              type: string
+              description: Whether the managed dashboards were installed, or skipped because the native Dashboards experience is disabled.
+              enum:
+                - installed
+                - skipped
+            dashboard_ids:
+              type: array
+              description: Ids of the managed dashboards installed in the space.
+              items:
+                type: string
 
     InitializationFlowErrorResult:
       type: object

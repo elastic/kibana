@@ -8,6 +8,7 @@
 import { memoize } from 'lodash';
 
 import type { KibanaRequest, Logger, RequestHandlerContext } from '@kbn/core/server';
+import { SavedObjectsClient } from '@kbn/core/server';
 
 import type { BuildFlavor } from '@kbn/config';
 import { MonitoringEntitySourceDataClient } from './lib/entity_analytics/privilege_monitoring/data_sources/monitoring_entity_source_data_client';
@@ -187,6 +188,16 @@ export class RequestContextFactory implements IRequestContextFactory {
           true
         );
       }),
+
+      // Imports as the internal user, so installing Elastic-managed assets doesn't require the
+      // request user to have saved object management privileges. It uses an internal repository
+      // without extensions, as the rule monitoring installer does: a client with the security
+      // extension checks the internal user's privileges when importing into another space.
+      getInternalSavedObjectsImporter: memoize(() =>
+        coreStart.savedObjects.createImporter(
+          new SavedObjectsClient(coreStart.savedObjects.createInternalRepository())
+        )
+      ),
 
       getPrivilegedUserMonitoringApiKeyManager,
 

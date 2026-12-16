@@ -117,6 +117,18 @@ const createStoreWithAlignment = (enableAlertsAndAttacksAlignment: boolean) =>
     },
   });
 
+const createStoreWithNativeDashboards = () =>
+  createMockStore({
+    ...mockGlobalState,
+    app: {
+      ...mockGlobalState.app,
+      enableExperimental: {
+        ...mockGlobalState.app.enableExperimental,
+        nativeDashboardsEnabled: true,
+      },
+    },
+  });
+
 const renderNav = (options?: { store?: ReturnType<typeof createMockStore> }) =>
   render(<SecuritySideNav />, {
     wrapper: ({ children }) => <TestProviders store={options?.store}>{children}</TestProviders>,
@@ -479,5 +491,79 @@ describe('SecuritySideNav', () => {
         ]),
       })
     );
+  });
+
+  describe('with native dashboards', () => {
+    const dashboardsNavLink: NavigationLink = {
+      id: SecurityPageName.dashboards,
+      title: 'Dashboards',
+      disabled: true,
+      links: [{ id: SecurityPageName.overview, title: 'Overview', disabled: true }],
+    };
+    const launchpadWithDataQualityNavLink: NavigationLink = {
+      ...launchpadNavLink,
+      links: [
+        ...(launchpadNavLink.links ?? []),
+        { id: SecurityPageName.dataQuality, title: 'Data Quality' },
+      ],
+    };
+
+    it('replaces the Security Dashboards section with a link to the native Dashboards app', () => {
+      mockUseNavLinks.mockReturnValue([dashboardsNavLink, alertsNavLink]);
+      renderNav({ store: createStoreWithNativeDashboards() });
+
+      const [{ items, categories }] =
+        mockSolutionSideNav.mock.calls[mockSolutionSideNav.mock.calls.length - 1];
+      const ids = items.map(({ id }) => id);
+      expect(ids).toContain(SecurityPageName.externalLinkDashboards);
+      expect(ids).not.toContain(SecurityPageName.dashboards);
+      expect(items.find(({ id }) => id === SecurityPageName.externalLinkDashboards)).toMatchObject({
+        label: 'Dashboards',
+        position: 'top',
+      });
+      expect(categories?.[0].linkIds).toContain(SecurityPageName.externalLinkDashboards);
+      expect(categories?.[0].linkIds).not.toContain(SecurityPageName.dashboards);
+    });
+
+    it('lists Data Quality in the Launchpad, after SIEM Readiness', () => {
+      mockUseNavLinks.mockReturnValue([alertsNavLink, launchpadWithDataQualityNavLink]);
+      renderNav({ store: createStoreWithNativeDashboards() });
+
+      const [{ items }] = mockSolutionSideNav.mock.calls[mockSolutionSideNav.mock.calls.length - 1];
+      const launchpad = items.find(({ id }) => id === SecurityGroupName.launchpad);
+      expect(launchpad?.items?.map(({ id }) => id)).toEqual([
+        SecurityPageName.landing,
+        SecurityPageName.siemReadiness,
+        SecurityPageName.dataQuality,
+      ]);
+    });
+
+    it('selects the Launchpad on the Data Quality page', () => {
+      mockUseRouteSpy.mockReturnValueOnce([{ pageName: SecurityPageName.dataQuality }]);
+      mockUseNavLinks.mockReturnValue([alertsNavLink, launchpadWithDataQualityNavLink]);
+      renderNav({ store: createStoreWithNativeDashboards() });
+
+      expect(mockSolutionSideNav).toHaveBeenCalledWith(
+        expect.objectContaining({ selectedId: SecurityGroupName.launchpad })
+      );
+    });
+  });
+
+  it('does not list Data Quality in the Launchpad without native dashboards', () => {
+    mockUseNavLinks.mockReturnValue([
+      alertsNavLink,
+      {
+        ...launchpadNavLink,
+        links: [
+          ...(launchpadNavLink.links ?? []),
+          { id: SecurityPageName.dataQuality, title: 'Data Quality' },
+        ],
+      },
+    ]);
+    renderNav();
+
+    const [{ items }] = mockSolutionSideNav.mock.calls[mockSolutionSideNav.mock.calls.length - 1];
+    const launchpad = items.find(({ id }) => id === SecurityGroupName.launchpad);
+    expect(launchpad?.items?.map(({ id }) => id)).not.toContain(SecurityPageName.dataQuality);
   });
 });

@@ -47,7 +47,9 @@ export const createNavigationTree = async (
         link: 'discover',
         icon: 'productDiscover',
       },
-      defaultNavigationTree.dashboards(),
+      services.experimentalFeatures.nativeDashboardsEnabled
+        ? defaultNavigationTree.nativeDashboards()
+        : defaultNavigationTree.dashboards(),
       defaultNavigationTree.rules(),
       services.experimentalFeatures.enableAlertsAndAttacksAlignment
         ? defaultNavigationTree.alertDetections()
@@ -109,6 +111,9 @@ export const createNavigationTree = async (
                 link: securityLink(SecurityPageName.siemReadiness),
                 badgeType: 'new',
               },
+              ...(services.experimentalFeatures.nativeDashboardsEnabled
+                ? [defaultNavigationTree.launchpadDataQuality()]
+                : []),
               {
                 // value report
                 id: SecurityPageName.aiValue,

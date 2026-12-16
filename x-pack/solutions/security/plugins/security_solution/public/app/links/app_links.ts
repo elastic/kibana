@@ -27,7 +27,11 @@ import { exploreLinks } from '../../explore/links';
 import { launchPadLinks, onboardingLinks } from '../../onboarding/links';
 import { findingsLinks } from '../../cloud_security_posture/links';
 import type { StartPlugins } from '../../types';
-import { dashboardsLinks } from '../../dashboards/links';
+import {
+  dashboardsLinks,
+  launchpadDataQualityLink,
+  nativeDashboardsLinks,
+} from '../../dashboards/links';
 import { entityAnalyticsLinks } from '../../entity_analytics/links';
 
 export const appLinks: AppLinkItems = Object.freeze([
@@ -68,10 +72,10 @@ export const getFilteredLinks = async (
   );
   const chatExperience: AIChatExperience = await firstValueFrom(chatExperience$);
   const filteredConfigurationsLinks = getConfigurationsLinks(chatExperience);
-  const { enableAlertsAndAttacksAlignment } = experimentalFeatures;
+  const { enableAlertsAndAttacksAlignment, nativeDashboardsEnabled } = experimentalFeatures;
 
   return Object.freeze([
-    dashboardsLinks,
+    nativeDashboardsEnabled ? nativeDashboardsLinks : dashboardsLinks,
     enableAlertsAndAttacksAlignment ? alertDetectionsLinks : alertsLink,
     alertSummaryLink,
     // When the new Attacks page is enabled, we hide the legacy Attack Discovery link from the
@@ -98,7 +102,9 @@ export const getFilteredLinks = async (
     assetInventoryLinks,
     rulesLinks,
     siemMigrationsLinks,
-    launchPadLinks,
+    nativeDashboardsEnabled
+      ? { ...launchPadLinks, links: [...(launchPadLinks.links ?? []), launchpadDataQualityLink] }
+      : launchPadLinks,
     managementFilteredLinks,
   ]);
 };

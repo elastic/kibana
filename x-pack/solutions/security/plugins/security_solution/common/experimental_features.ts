@@ -404,6 +404,14 @@ export const allowedExperimentalValues = Object.freeze({
    * Enables the SIEM Rule Migrations Agent Builder tools.
    */
   siemRuleMigrationsAgentBuilderEnabled: true,
+
+  /**
+   * Replaces the Security Dashboards section with the native Kibana Dashboards app. The
+   * Overview and Detection & Response views become `[Elastic Security]` managed dashboards
+   * installed in each space, the other Security Views are retired or moved, and every
+   * legacy Security dashboards URL redirects to its native counterpart.
+   */
+  nativeDashboardsEnabled: false,
 });
 
 type ExperimentalConfigKeys = Array<keyof ExperimentalFeatures>;

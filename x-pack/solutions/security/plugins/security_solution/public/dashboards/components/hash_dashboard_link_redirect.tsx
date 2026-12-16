@@ -48,7 +48,9 @@ const decodeHashSegment = (value: string): string | undefined => {
   return isSafeHashSegmentId(decoded) ? decoded : undefined;
 };
 
-const getLegacyDashboardMatchFromHash = (hash: string): LegacyDashboardHashMatch | undefined => {
+export const getLegacyDashboardMatchFromHash = (
+  hash: string
+): LegacyDashboardHashMatch | undefined => {
   const match = hash.match(LEGACY_HASH_DASHBOARD_LINK);
   if (!match?.[1]) {
     return undefined;

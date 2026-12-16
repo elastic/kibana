@@ -6,6 +6,10 @@
  */
 
 import { createDashboardsNavigationTree } from './dashboards_navigation_tree';
+import {
+  createLaunchpadDataQualityNavigationNode,
+  createNativeDashboardsNavigationTree,
+} from './native_dashboards_navigation_tree';
 import { createRulesNavigationTree } from './rules_navigation_tree';
 import { createCasesNavigationTree } from './cases_navigation_tree';
 import { createInvestigationsNavigationTree } from './investigations_navigation_tree';
@@ -23,6 +27,8 @@ import {
 export const defaultNavigationTree = {
   alertDetections: createAlertDetectionsNavigationTree,
   dashboards: createDashboardsNavigationTree,
+  nativeDashboards: createNativeDashboardsNavigationTree,
+  launchpadDataQuality: createLaunchpadDataQualityNavigationNode,
   rules: createRulesNavigationTree,
   cases: createCasesNavigationTree,
   investigations: createInvestigationsNavigationTree,

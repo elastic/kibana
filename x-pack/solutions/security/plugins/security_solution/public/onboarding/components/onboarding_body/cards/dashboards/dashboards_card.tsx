@@ -8,11 +8,16 @@
 import React, { useCallback, useMemo } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiLink, EuiSpacer } from '@elastic/eui';
 import { SecurityPageName } from '@kbn/security-solution-navigation';
+import { DASHBOARD_APP_ID } from '@kbn/deeplinks-analytics';
 import { OnboardingCardId } from '../../../../constants';
 import type { OnboardingCardComponent } from '../../../../types';
 import { OnboardingCardContentAssetPanel } from '../common/card_content_asset_panel';
 import { CardCallOut } from '../common/card_callout';
-import { CardLinkButton } from '../common/card_link_button';
+import { CardAppLinkButton, CardLinkButton } from '../common/card_link_button';
+import {
+  getNativeDashboardPath,
+  useIsNativeDashboardsEnabled,
+} from '../../../../../dashboards/native';
 import { CardSubduedText } from '../common/card_subdued_text';
 import * as i18n from './translations';
 import type { CardSelectorListItem } from '../common/card_selector_list';
@@ -30,6 +35,7 @@ export const DashboardsCard: OnboardingCardComponent = ({
   isCardAvailable,
 }) => {
   const { spaceId } = useOnboardingContext();
+  const isNativeDashboardsEnabled = useIsNativeDashboardsEnabled();
 
   const [selectedDashboardId, setSelectedDashboardId] = useStoredSelectedCardItemId(
     'dashboards',
@@ -111,16 +117,30 @@ export const DashboardsCard: OnboardingCardComponent = ({
           )}
         </EuiFlexItem>
         <EuiFlexItem data-test-subj="dashboardsCardButton" grow={false}>
-          <CardLinkButton
-            onClick={() => setComplete(true)}
-            linkId="goToDashboardsButton"
-            cardId={OnboardingCardId.dashboards}
-            deepLinkId={SecurityPageName.dashboards}
-            fill
-            isDisabled={isIntegrationsCardAvailable && !isIntegrationsCardComplete}
-          >
-            {i18n.DASHBOARDS_CARD_GO_TO_DASHBOARDS_BUTTON}
-          </CardLinkButton>
+          {isNativeDashboardsEnabled ? (
+            <CardAppLinkButton
+              onClick={() => setComplete(true)}
+              linkId="goToDashboardsButton"
+              cardId={OnboardingCardId.dashboards}
+              app={DASHBOARD_APP_ID}
+              path={getNativeDashboardPath({ page: 'list' })}
+              fill
+              isDisabled={isIntegrationsCardAvailable && !isIntegrationsCardComplete}
+            >
+              {i18n.DASHBOARDS_CARD_GO_TO_DASHBOARDS_BUTTON}
+            </CardAppLinkButton>
+          ) : (
+            <CardLinkButton
+              onClick={() => setComplete(true)}
+              linkId="goToDashboardsButton"
+              cardId={OnboardingCardId.dashboards}
+              deepLinkId={SecurityPageName.dashboards}
+              fill
+              isDisabled={isIntegrationsCardAvailable && !isIntegrationsCardComplete}
+            >
+              {i18n.DASHBOARDS_CARD_GO_TO_DASHBOARDS_BUTTON}
+            </CardLinkButton>
+          )}
         </EuiFlexItem>
       </EuiFlexGroup>
     </OnboardingCardContentAssetPanel>

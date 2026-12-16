@@ -11,7 +11,8 @@ import { SecurityPageName } from '../../../../../common';
 
 export const getNavCategories = (
   chatExperience: AIChatExperience,
-  enableAlertsAndAttacksAlignment?: boolean
+  enableAlertsAndAttacksAlignment?: boolean,
+  nativeDashboardsEnabled?: boolean
 ): SeparatorLinkCategory[] => {
   const categories: SeparatorLinkCategory[] = [
     {
@@ -19,7 +20,9 @@ export const getNavCategories = (
       linkIds: [
         SecurityPageName.externalLinkAlertZero,
         SecurityPageName.externalLinkDiscover,
-        SecurityPageName.dashboards,
+        nativeDashboardsEnabled
+          ? SecurityPageName.externalLinkDashboards
+          : SecurityPageName.dashboards,
       ],
     },
     {

@@ -6,15 +6,14 @@
  */
 
 import React, { useCallback } from 'react';
-import { EuiHorizontalRule, EuiText } from '@elastic/eui';
+import { EuiHorizontalRule, EuiLink, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { DashboardMigrationDashboard } from '../../../../../common/siem_migrations/model/dashboard_migration.gen';
-import { SecuritySolutionLinkAnchor } from '../../../../common/components/links';
 import {
   MigrationTranslationResult,
   SiemMigrationStatus,
 } from '../../../../../common/siem_migrations/constants';
-import { SecurityPageName } from '../../../../../common';
+import { useSecurityDashboardsUrl } from '../../../../dashboards/native';
 import * as i18n from './translations';
 import type { TableColumn } from './constants';
 import { TableHeader } from '../../../common/components';
@@ -31,6 +30,7 @@ const ActionName = ({
   installDashboard,
   shouldDisableActions: isDisabled,
 }: ActionNameProps) => {
+  const { getDashboardsLinkProps } = useSecurityDashboardsUrl();
   const onInstall = useCallback(() => {
     installDashboard(migrationDashboard);
   }, [installDashboard, migrationDashboard]);
@@ -43,14 +43,18 @@ const ActionName = ({
   // Installed
   if (migrationDashboard.elastic_dashboard?.id) {
     return (
-      <SecuritySolutionLinkAnchor
-        deepLinkId={SecurityPageName.dashboards}
-        path={migrationDashboard.elastic_dashboard.id}
+      <EuiLink
+        // A link can't be disabled, so the disabled action renders as a button
+        {...(isDisabled
+          ? { disabled: true }
+          : getDashboardsLinkProps({
+              page: 'view',
+              dashboardId: migrationDashboard.elastic_dashboard.id,
+            }))}
         data-test-subj="viewDashboard"
-        disabled={isDisabled}
       >
         {i18n.ACTIONS_VIEW_LABEL}
-      </SecuritySolutionLinkAnchor>
+      </EuiLink>
     );
   }
 

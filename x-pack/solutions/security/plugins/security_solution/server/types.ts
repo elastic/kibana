@@ -10,6 +10,7 @@ import type {
   CoreRequestHandlerContext,
   CustomRequestHandlerContext,
   IRouter,
+  ISavedObjectsImporter,
   KibanaRequest,
   Logger,
 } from '@kbn/core/server';
@@ -71,6 +72,7 @@ export interface SecuritySolutionApiRequestHandlerContext {
   getLogger: () => Logger;
   getDataViewsService: () => DataViewsService;
   getInternalDataViewsService: () => Promise<DataViewsService>;
+  getInternalSavedObjectsImporter: () => ISavedObjectsImporter;
   getExceptionListClient: () => ExceptionListClient | null;
   getInternalFleetServices: () => EndpointInternalFleetServicesInterface;
   getRiskScoreDataClient: () => RiskScoreDataClient;

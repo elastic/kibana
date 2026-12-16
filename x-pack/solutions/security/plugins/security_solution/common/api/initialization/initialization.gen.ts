@@ -27,6 +27,7 @@ export const InitializationFlowId = lazySchema(() =>
     'init-endpoint-protection',
     'init-ai-prompts',
     'init-detection-rule-monitoring',
+    'init-security-dashboards',
   ])
 );
 export type InitializationFlowId = z.infer<typeof InitializationFlowId>;
@@ -97,6 +98,31 @@ export type InstallDetectionEngineRuleMonitoringAssetsReadyResult = z.infer<
   typeof InstallDetectionEngineRuleMonitoringAssetsReadyResult
 >;
 
+export const InstallSecurityDashboardsReadyResult = lazySchema(() =>
+  z.object({
+    status: z.literal('ready'),
+    payload: z.object({
+      /**
+       * Whether the managed dashboards were installed, or skipped because the native Dashboards experience is disabled.
+       */
+      install_status: z
+        .enum(['installed', 'skipped'])
+        .describe(
+          'Whether the managed dashboards were installed, or skipped because the native Dashboards experience is disabled.'
+        ),
+      /**
+       * Ids of the managed dashboards installed in the space.
+       */
+      dashboard_ids: z
+        .array(z.string())
+        .describe('Ids of the managed dashboards installed in the space.'),
+    }),
+  })
+);
+export type InstallSecurityDashboardsReadyResult = z.infer<
+  typeof InstallSecurityDashboardsReadyResult
+>;
+
 /**
  * Per-flow results. Only requested flows appear in the response, so all properties are optional. Each flow is either a typed ready result or an error result.
  */
@@ -119,6 +145,9 @@ export const InitializationFlowsResult = lazySchema(() =>
       .optional(),
     'init-detection-rule-monitoring': z
       .union([InstallDetectionEngineRuleMonitoringAssetsReadyResult, InitializationFlowErrorResult])
+      .optional(),
+    'init-security-dashboards': z
+      .union([InstallSecurityDashboardsReadyResult, InitializationFlowErrorResult])
       .optional(),
   })
 );

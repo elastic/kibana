@@ -22,18 +22,35 @@ import { DataQuality } from './pages/data_quality';
 import { DetectionResponse } from './pages/detection_response';
 import { PluginTemplateWrapper } from '../common/components/plugin_template_wrapper';
 import { withSecurityRoutePageWrapper } from '../common/components/security_route_page_wrapper';
+import { ManagedDashboardRedirect, useIsNativeDashboardsEnabled } from '../dashboards/native';
 
-const OverviewRoutes = () => (
-  <PluginTemplateWrapper>
-    <StatefulOverview />
-  </PluginTemplateWrapper>
-);
+const OverviewRoutes = () => {
+  const isNativeDashboardsEnabled = useIsNativeDashboardsEnabled();
 
-const DetectionResponseRoutes = () => (
-  <PluginTemplateWrapper>
-    <DetectionResponse />
-  </PluginTemplateWrapper>
-);
+  if (isNativeDashboardsEnabled) {
+    return <ManagedDashboardRedirect dashboard="overview" />;
+  }
+
+  return (
+    <PluginTemplateWrapper>
+      <StatefulOverview />
+    </PluginTemplateWrapper>
+  );
+};
+
+const DetectionResponseRoutes = () => {
+  const isNativeDashboardsEnabled = useIsNativeDashboardsEnabled();
+
+  if (isNativeDashboardsEnabled) {
+    return <ManagedDashboardRedirect dashboard="detectionResponse" />;
+  }
+
+  return (
+    <PluginTemplateWrapper>
+      <DetectionResponse />
+    </PluginTemplateWrapper>
+  );
+};
 
 const EntityAnalyticsRoutes = () => <Redirect to={ENTITY_ANALYTICS_HOME_PAGE_PATH} />;
 
