@@ -3715,6 +3715,48 @@ describe('extract_iocs — version numbers are not IPs', () => {
     });
   });
 
+  describe('version wording seen in held-out vulnerability records', () => {
+    it.each([
+      [
+        'chained filler before the value',
+        'CVE-2026-22184 zlib versions up to and including 1.3.1.2 include a global buffer overflow.',
+        { '1.3.1.2': VW },
+      ],
+      [
+        'filler chain with a colon',
+        'Affected: version up to and including 1.3.1.2 only.',
+        { '1.3.1.2': VW },
+      ],
+      [
+        'vulnerability record boilerplate after the value',
+        'A security flaw has been discovered in Apeman ID71 218.53.203.117. This vulnerability affects unknown code of the file /system/www/system.ini.',
+        { '218.53.203.117': VW },
+      ],
+      [
+        'record boilerplate with the impacted element wording',
+        'A vulnerability was found in Apeman ID71 218.53.203.117. The impacted element is an unknown function of the file /onvif/device_service.',
+        { '218.53.203.117': VW },
+      ],
+    ])('flags %s', (_name, text, expected) => {
+      expectRow(text, expected, true);
+    });
+
+    it.each([
+      [
+        'an attacker address with no record wording',
+        'The actor logged in from 218.53.203.117. This vulnerability was not used.',
+        { '218.53.203.117': UD },
+      ],
+      [
+        'including without up to or a version word',
+        'Traffic including 45.33.32.156 was blocked.',
+        { '45.33.32.156': UD },
+      ],
+    ])('keeps %s', (_name, text, expected) => {
+      expectRow(text, expected, true);
+    });
+  });
+
   describe('version_wording context windows', () => {
     const IP = '185.220.101.4';
     const H = '## Indicators of Compromise';

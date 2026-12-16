@@ -1160,7 +1160,7 @@ const collectVersionSpans = (text: string): VersionSpans => {
 // Version wording before an occurrence: a version word (not preceded by a letter or digit, so
 // `product_version` counts and `server.` does not), then optionally a closing quote, `:` or `=`,
 // one filler word, and an opening quote or `(`, all on the same line.
-const VERSION_TAIL_SRC = `[ \\t]*(?:["'][ \\t]*)?(?:[:=][ \\t]*)?(?:(?:before|prior to|up to|through|from|between|including|below|above)[ \\t]*)?(?:["'(][ \\t]*)?$`;
+const VERSION_TAIL_SRC = `[ \\t]*(?:["'][ \\t]*)?(?:[:=][ \\t]*)?(?:(?:before|prior to|up to and including|up to|through|from|between|including|below|above)[ \\t]*)?(?:["'(][ \\t]*)?$`;
 const VERSION_WORD_BEFORE = new RegExp(
   `(?<![A-Za-z0-9])(?:versions?|ver\\.)${VERSION_TAIL_SRC}`,
   'i'
@@ -1173,6 +1173,10 @@ const CUE_B_PREV = /[A-Za-z0-9_.\-="'\/]/;
 const CUE_C = /(?:^|(?<=[\s(";,\[|]))[A-Za-z][A-Za-z0-9_+-]*\/$/i;
 const CUE_D =
   /[ \t]+(?:and|or)[ \t]+(?:prior|earlier|later|below|above|older|newer)(?:[ \t]*\r?$|[ \t]*[.,;)]|[ \t]+(?:versions|releases)\b)/imy;
+// Vulnerability-record boilerplate that follows a product name and version: `... in Vendor Product
+// 1.2.3.4. This vulnerability affects ...`.
+const CUE_D_RECORD =
+  /\.[ \t]+(?:This[ \t]+(?:vulnerability|issue|flaw)[ \t]+affects|The[ \t]+(?:impacted|affected)[ \t]+(?:element|component|function|part))\b/iy;
 const CUE_E_JOIN =
   /^(?:[ \t]+(?:and|or)[ \t]+(?:prior|earlier|later|below|above|older|newer))?[ \t]*(?:,[ \t]*(?:and|or)|[,\/\-–]|and|or|through|to)[ \t]*$/i;
 const AFFECTED_PATTERN =
@@ -1213,7 +1217,9 @@ const hasComparisonOperatorCue = (
 /** Cue d: `and earlier`, `or later` and similar directly after the value. */
 const hasTrailingRangeCue = (text: string, quadEnd: number): boolean => {
   CUE_D.lastIndex = quadEnd;
-  return CUE_D.test(text);
+  if (CUE_D.test(text)) return true;
+  CUE_D_RECORD.lastIndex = quadEnd;
+  return CUE_D_RECORD.test(text);
 };
 
 /**
