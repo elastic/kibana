@@ -189,7 +189,8 @@ export function fetchAndValidate$({
           const result = await requestCache.runFetchRequest(
             built.body,
             newAbortController.signal,
-            getOptionsListExecutionContext(api)
+            getOptionsListExecutionContext(api),
+            fetchContext.searchSessionId
           );
           if ('error' in result) {
             const err = (result as OptionsListFailureResponse).error;

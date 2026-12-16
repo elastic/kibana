@@ -1137,6 +1137,7 @@ x-pack/platform/packages/shared/kbn-context-engine-common @elastic/context-eng
 x-pack/platform/packages/shared/kbn-data-forge @elastic/nightshift-sre-agent-team @elastic/obs-signals-logs-team
 x-pack/platform/packages/shared/kbn-data-lifecycle-phases @elastic/kibana-management
 x-pack/platform/packages/shared/kbn-dissect-heuristics @elastic/streams-ui
+x-pack/platform/packages/shared/kbn-eis-model-pricing @elastic/nightshift-context-and-research-team
 x-pack/platform/packages/shared/kbn-elastic-agent-condition-language @elastic/streams-ui
 x-pack/platform/packages/shared/kbn-elastic-apps-common @elastic/nightshift
 x-pack/platform/packages/shared/kbn-elastic-assistant @elastic/security-investigations
@@ -2773,6 +2774,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/cato/** @elastic/work
 src/platform/packages/shared/kbn-connector-specs/src/specs/censys/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_duo/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_fmc/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_ftd/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_ise/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_secure_access/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/crowdstrike2/** @elastic/security-defend-workflows
@@ -2810,6 +2812,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/mattermost/** @elasti
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_defender_xdr/** @elastic/security-defend-workflows
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_defender_for_endpoint/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_entra_id/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_graph/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_sql_server/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_teams/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/misp/** @elastic/workflows-eng

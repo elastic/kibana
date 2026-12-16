@@ -16,12 +16,19 @@ import type { KibanaExecutionContext } from '@kbn/core/public';
 import type { TimeRange } from '@kbn/es-query';
 
 import type {
+  OptionsListDSLFetchBody,
+  OptionsListESQLFetchBody,
   OptionsListFailureResponse,
   OptionsListResponse,
   OptionsListSuccessResponse,
   OptionsListUnifiedFetchBody,
 } from '../../../../common/options_list/types';
-import { coreServices } from '../../../services/kibana_services';
+import {
+  esqlColumnValuesToOptionsListResponse,
+  getESQLSingleColumnValues,
+} from '../../../../common/options_list';
+import { coreServices, dataService } from '../../../services/kibana_services';
+import { getControlsTimezone } from '../../utils';
 
 const REQUEST_CACHE_SIZE = 50; // only store a max of 50 responses
 const REQUEST_CACHE_TTL = 1000 * 60; // time to live = 1 minute
@@ -30,6 +37,42 @@ const optionsListResponseWasFailure = (
   response: OptionsListResponse
 ): response is OptionsListFailureResponse => {
   return (response as OptionsListFailureResponse).error !== undefined;
+};
+
+const fetchDslSuggestions = (
+  request: OptionsListDSLFetchBody,
+  { signal, executionContext }: { signal: AbortSignal, executionContext?: KibanaExecutionContext, }
+): Promise<OptionsListResponse> =>
+  coreServices.http.fetch<OptionsListResponse>('/internal/controls/optionsList/fetch', {
+    version: '1',
+    body: JSON.stringify(request),
+    signal,
+    context: executionContext,
+    method: 'POST',
+  });
+
+const fetchEsqlSuggestions = async (
+  request: OptionsListESQLFetchBody,
+  { signal, sessionId }: { signal: AbortSignal; sessionId?: string }
+): Promise<OptionsListResponse> => {
+  const { esql, timeRange, filter, esqlVariables, projectRouting } = request;
+  const result = await getESQLSingleColumnValues({
+    query: esql,
+    search: dataService.search,
+    signal,
+    timeRange,
+    filter,
+    esqlVariables: esqlVariables ?? [],
+    timezone: getControlsTimezone(),
+    projectRouting,
+    sessionId,
+  });
+
+  if (!getESQLSingleColumnValues.isSuccess(result)) {
+    return { error: result.errors[0] };
+  }
+
+  return esqlColumnValuesToOptionsListResponse(result, request);
 };
 
 export class OptionsListFetchCache {
@@ -114,23 +157,18 @@ export class OptionsListFetchCache {
   public async runFetchRequest(
     request: OptionsListUnifiedFetchBody,
     abortSignal: AbortSignal,
-    executionContext?: KibanaExecutionContext
+    executionContext?: KibanaExecutionContext,
+    searchSessionId?: string
   ): Promise<OptionsListResponse> {
     const requestHash = this.getRequestHash(request);
     if (!request.isReload && this.cache.has(requestHash)) {
       return Promise.resolve(this.cache.get(requestHash)!);
     }
 
-    const result = await coreServices.http.fetch<OptionsListResponse>(
-      `/internal/controls/optionsList/fetch`,
-      {
-        version: '1',
-        body: JSON.stringify(request),
-        signal: abortSignal,
-        context: executionContext,
-        method: 'POST',
-      }
-    );
+    const result =
+      request.kind === 'esql'
+        ? await fetchEsqlSuggestions(request, { signal: abortSignal, sessionId: searchSessionId })
+        : await fetchDslSuggestions(request, { signal: abortSignal, executionContext });
 
     if (!optionsListResponseWasFailure(result)) {
       this.cache.set(requestHash, result);

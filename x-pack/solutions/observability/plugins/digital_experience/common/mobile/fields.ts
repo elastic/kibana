@@ -23,7 +23,6 @@ import {
   SESSION_ID,
   STATUS_CODE,
   TELEMETRY_SDK_LANGUAGE,
-  TELEMETRY_SDK_NAME,
   URL_PATH,
 } from '@kbn/apm-types';
 import {
@@ -52,7 +51,6 @@ export const MOBILE_FIELDS = {
   distroName: resourceAttributeField(TELEMETRY_DISTRO_NAME),
   osName: resourceAttributeField(OS_NAME),
   sdkLanguage: TELEMETRY_SDK_LANGUAGE,
-  sdkName: TELEMETRY_SDK_NAME,
   serviceName: SERVICE_NAME,
   /** The release, as the SDKs send it; the build is in `app.build_id`. */
   serviceVersion: SERVICE_VERSION,

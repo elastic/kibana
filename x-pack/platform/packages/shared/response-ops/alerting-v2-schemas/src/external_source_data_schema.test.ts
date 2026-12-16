@@ -17,7 +17,6 @@ const validCreateData = {
   type: 'datadog',
   kind: 'alert',
   metadata: { name: 'Datadog production', routing_tags: ['team-a'] },
-  connector_id: 'connector-1',
 };
 
 describe('createExternalSourceDataSchema', () => {
@@ -35,13 +34,23 @@ describe('createExternalSourceDataSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('trims the name', () => {
+    const result = createExternalSourceDataSchema.safeParse({
+      ...validCreateData,
+      metadata: { name: '  Datadog production  ' },
+    });
+
+    expect(result.success && result.data.metadata.name).toBe('Datadog production');
+  });
+
   it.each([
     ['routing tags on a signal external source', { ...validCreateData, kind: 'signal' }],
     ['an unknown kind', { ...validCreateData, kind: 'rule' }],
+    ['a connector id', { ...validCreateData, connector_id: 'connector-1' }],
     ['a missing type', { ...validCreateData, type: undefined }],
     ['an unknown type', { ...validCreateData, type: 'pagerduty' }],
-    ['a missing connector id', { kind: 'alert', metadata: { name: 'External source' } }],
     ['an empty name', { ...validCreateData, metadata: { name: '' } }],
+    ['a whitespace-only name', { ...validCreateData, metadata: { name: '   ' } }],
     [
       'an empty tags array',
       { ...validCreateData, metadata: { name: 'External source', tags: [] } },
@@ -60,6 +69,12 @@ describe('updateExternalSourceDataSchema', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it('does not accept a whitespace-only name', () => {
+    expect(updateExternalSourceDataSchema.safeParse({ metadata: { name: '   ' } }).success).toBe(
+      false
+    );
   });
 
   it('does not accept a connector id', () => {
@@ -81,6 +96,7 @@ describe('externalSourceResponseSchema', () => {
   const validResponse = {
     ...validCreateData,
     id: 'external-source-1',
+    connector_id: 'connector-1',
     version: 1,
     created_by: null,
     created_at: '2026-01-01T00:00:00.000Z',

@@ -48,14 +48,15 @@ export const BOUNDARY_TIMESTAMPS = {
 /**
  * Mobile applications as EDOT Android and iOS send them, in miniature: the Elastic distribution
  * (`telemetry.distro.name: elastic`) on a mobile `os.name`, with the upstream `telemetry.sdk.*`.
- * A React Native app on Android, iOS and iPadOS, an Android app, an Android app on an SDK that
- * still sends `telemetry.sdk.name: android` without the distribution, an Android app with sessions
+ * A React Native app on Android, iOS and iPadOS, an Android app, an Android app with sessions
  * on the edges of the periods, an Android app without numeric releases, one whose releases all
  * showed up at once, an iOS app on two-part releases, an Android app with enough sessions in one
  * minute for the release health's error rates, an Android app whose releases beyond the top five
- * have enough sessions together for theirs, a React Native app with ANRs and hangs, and two
- * services that must never show up as mobile: a backend Java service, and EDOT Browser on an
- * iPhone, which is the Elastic distribution on `os.name: iOS` too.
+ * have enough sessions together for theirs, a React Native app with ANRs and hangs, and three
+ * services that must never show up as mobile: a backend Java service, an Android app on an SDK that
+ * still sends `telemetry.sdk.name: android` without the distribution, which nothing selects by its
+ * SDK name any more, and EDOT Browser on an iPhone, which is the Elastic distribution on
+ * `os.name: iOS` too.
  */
 export const MOBILE_APPS = {
   reactNative: 'scout-shop-mobile',
@@ -1128,8 +1129,9 @@ const summariesResource = (
     'service.name': service,
     'service.version': release,
     'app.installation.id': installation,
-    'telemetry.sdk.name': platform === 'ios' ? 'iOS' : 'android',
+    'telemetry.sdk.name': 'opentelemetry',
     'telemetry.sdk.language': platform === 'ios' ? 'swift' : 'java',
+    'telemetry.distro.name': EDOT_MOBILE.distroName,
     'deployment.environment.name': SUMMARIES_ENVIRONMENT,
     'os.name': platform === 'ios' ? 'iOS' : 'Android',
     'os.version': platform === 'ios' ? SUMMARIES_IOS_OS_VERSION : '15',

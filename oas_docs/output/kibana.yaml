@@ -957,6 +957,7 @@ paths:
       summary: Get connector types
       tags:
         - connectors
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -1012,6 +1013,7 @@ paths:
       summary: Handle OAuth callback
       tags:
         - connectors
+      x-space-isolated: false
       x-state: Added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -1034,6 +1036,7 @@ paths:
       summary: Get OAuth callback script
       tags:
         - connectors
+      x-space-isolated: false
       x-state: Added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -24806,7 +24809,8 @@ paths:
                                 type: string
                               type: array
                             enabled:
-                              description: Whether the recurring feedback analysis is desired to run.
+                              deprecated: true
+                              description: 'Whether the recurring feedback analysis is desired to run. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                               type: boolean
                             schedule:
                               additionalProperties: false
@@ -24814,7 +24818,8 @@ paths:
                               type: object
                               properties:
                                 interval:
-                                  description: How often to analyze, for example `1h`.
+                                  deprecated: true
+                                  description: 'How often to analyze, for example `1h`. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                                   type: string
                               required:
                                 - interval
@@ -25121,7 +25126,8 @@ paths:
                       maxItems: 9
                       type: array
                     enabled:
-                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.
+                      deprecated: true
+                      description: 'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                       type: boolean
                     schedule:
                       additionalProperties: false
@@ -25131,7 +25137,8 @@ paths:
                       type: object
                       properties:
                         interval:
-                          description: How often to analyze, for example `1h` or `24h`. At least 15 minutes.
+                          deprecated: true
+                          description: 'How often to analyze, for example `1h` or `24h`. At least 15 minutes. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                           maxLength: 16
                           type: string
                       required:
@@ -26006,7 +26013,8 @@ paths:
                           type: string
                         type: array
                       enabled:
-                        description: Whether the recurring feedback analysis is desired to run.
+                        deprecated: true
+                        description: 'Whether the recurring feedback analysis is desired to run. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                         type: boolean
                       schedule:
                         additionalProperties: false
@@ -26014,7 +26022,8 @@ paths:
                         type: object
                         properties:
                           interval:
-                            description: How often to analyze, for example `1h`.
+                            deprecated: true
+                            description: 'How often to analyze, for example `1h`. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                             type: string
                         required:
                           - interval
@@ -26299,7 +26308,8 @@ paths:
                       maxItems: 9
                       type: array
                     enabled:
-                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.
+                      deprecated: true
+                      description: 'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                       type: boolean
                     schedule:
                       additionalProperties: false
@@ -26309,7 +26319,8 @@ paths:
                       type: object
                       properties:
                         interval:
-                          description: How often to analyze, for example `1h` or `24h`. At least 15 minutes.
+                          deprecated: true
+                          description: 'How often to analyze, for example `1h` or `24h`. At least 15 minutes. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                           maxLength: 16
                           type: string
                       required:
@@ -39312,6 +39323,7 @@ paths:
       summary: Get actions state
       tags:
         - Security Endpoint Management API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -40337,6 +40349,7 @@ paths:
       summary: Initialize the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -40403,6 +40416,7 @@ paths:
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -44071,6 +44085,7 @@ paths:
       summary: Get features
       tags:
         - system
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71434,6 +71449,7 @@ paths:
       summary: Delete a Logstash pipeline
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71475,6 +71491,7 @@ paths:
       summary: Get a Logstash pipeline
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71538,6 +71555,7 @@ paths:
       summary: Create or update a Logstash pipeline
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -71584,6 +71602,7 @@ paths:
       summary: Get all Logstash pipelines
       tags:
         - logstash
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -72959,6 +72978,7 @@ paths:
       summary: Sync saved objects in the default space
       tags:
         - ml
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -80552,6 +80572,7 @@ paths:
       summary: Get Universal Profiling setup status
       tags:
         - Universal Profiling
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -80583,6 +80604,7 @@ paths:
       summary: Initialize Universal Profiling setup
       tags:
         - Universal Profiling
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -96562,6 +96584,7 @@ paths:
       summary: Get Kibana's current status
       tags:
         - system
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -150259,6 +150282,7 @@ paths:
       summary: Get the task manager health
       tags:
         - task manager
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -151367,6 +151391,7 @@ paths:
       summary: Get the upgrade readiness status
       tags:
         - upgrade
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
