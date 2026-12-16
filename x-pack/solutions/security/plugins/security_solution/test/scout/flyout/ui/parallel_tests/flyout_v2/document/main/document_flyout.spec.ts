@@ -15,102 +15,8 @@ import {
   ClosingReasonOption,
   closedAlertsToastText,
   ELASTIC_INTERNAL_ORIGIN_HEADER,
-  type Locator,
-  type ScoutPage,
 } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
-
-const ASSIGNEES_API_PATH = '/api/detection_engine/signals/assignees';
-const ASSIGNEES_APPLY_BUTTON_TEST_SUBJ = 'securitySolutionAssigneesApplyButton';
-const ASSIGNEES_APPLY_PANEL_TEST_SUBJ = 'securitySolutionAssigneesApplyPanel';
-const ASSIGNEES_OUTCOME_TIMEOUT_MS = 10_000;
-const ASSIGNEES_ASSERT_TIMEOUT_MS = 1_000;
-
-// Temporary, for https://github.com/elastic/kibana/issues/306073: records the Apply click's
-// pointer events and the assignees request, so a failing run shows which of the two went wrong.
-const recordAssigneesApply = async (
-  page: ScoutPage
-): Promise<(avatar: Locator) => Promise<string>> => {
-  const startedAt = Date.now();
-  const network: string[] = [];
-  const stamp = () => `+${Date.now() - startedAt}ms`;
-
-  page.on('request', (request) => {
-    if (request.url().includes(ASSIGNEES_API_PATH)) {
-      network.push(`${stamp()} request ${request.method()}`);
-    }
-  });
-  page.on('response', (response) => {
-    if (response.url().includes(ASSIGNEES_API_PATH)) {
-      network.push(`${stamp()} response ${response.status()}`);
-    }
-  });
-  page.on('requestfailed', (request) => {
-    if (request.url().includes(ASSIGNEES_API_PATH)) {
-      network.push(`${stamp()} request failed: ${request.failure()?.errorText ?? 'no reason'}`);
-    }
-  });
-
-  await page.evaluate(
-    ({ buttonSelector, since }) => {
-      const events: string[] = [];
-      const applyTop = () => {
-        const button = document.querySelector(buttonSelector);
-        return button ? Math.round(button.getBoundingClientRect().top) : 'gone';
-      };
-      const nameOf = (target: EventTarget | null) => {
-        if (!(target instanceof Element)) {
-          return 'not an element';
-        }
-        if (target.closest(buttonSelector)) {
-          return 'Apply';
-        }
-        return (
-          target.closest('[data-test-subj]')?.getAttribute('data-test-subj') ??
-          target.tagName.toLowerCase()
-        );
-      };
-
-      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
-        document.addEventListener(
-          type,
-          (event) => {
-            events.push(
-              `+${Date.now() - since}ms ${type} on ${nameOf(event.target)} (Apply top: ${applyTop()})`
-            );
-          },
-          true
-        );
-      }
-
-      Object.assign(window, { assigneesApplyEvents: events });
-    },
-    { buttonSelector: `[data-test-subj="${ASSIGNEES_APPLY_BUTTON_TEST_SUBJ}"]`, since: startedAt }
-  );
-
-  return async (avatar) => {
-    const isAvatarVisible = await avatar
-      .waitFor({ state: 'visible', timeout: ASSIGNEES_OUTCOME_TIMEOUT_MS })
-      .then(
-        () => true,
-        () => false
-      );
-    const { events, isPanelMounted, viewport } = await page.evaluate(
-      (panelSelector) => ({
-        events: (window as Window & { assigneesApplyEvents?: string[] }).assigneesApplyEvents ?? [],
-        isPanelMounted: document.querySelector(panelSelector) !== null,
-        viewport: `${window.innerWidth}x${window.innerHeight}`,
-      }),
-      `[data-test-subj="${ASSIGNEES_APPLY_PANEL_TEST_SUBJ}"]`
-    );
-
-    return [
-      `[assignees apply] avatar visible: ${isAvatarVisible}, panel still mounted: ${isPanelMounted}, viewport: ${viewport}`,
-      `network: ${network.join(' | ') || 'no assignees request'}`,
-      `page: ${events.join(' | ') || 'no pointer events'}`,
-    ].join('\n');
-  };
-};
 
 spaceTest.describe(
   'Document flyout v2 — alerts page entry',
@@ -169,7 +75,14 @@ spaceTest.describe(
 
     spaceTest(
       'assignees: assigning the current user shows the avatar in the flyout header',
-      async ({ pageObjects, page, kbnUrl, log }) => {
+      async ({ browserAuth, pageObjects, page, kbnUrl }) => {
+        // A shared test server keeps the profile of every user that logged in. Log in as a few
+        // more users first, so the assignees list is too long for the popover to open downward.
+        await browserAuth.loginAsAdmin();
+        await browserAuth.loginAsPrivilegedUser();
+        await browserAuth.loginAsViewer();
+        await browserAuth.loginAsPlatformEngineer();
+
         await pageObjects.documentFlyout.openForRule(ruleName);
 
         // Resolve the logged-in user's username to build the right selectable option selector.
@@ -179,8 +92,6 @@ spaceTest.describe(
           headers: ELASTIC_INTERNAL_ORIGIN_HEADER,
         });
         const { username } = await meResponse.json();
-
-        const reportAssigneesApply = await recordAssigneesApply(page);
 
         await pageObjects.documentFlyout.openAssigneesPanel();
 
@@ -193,12 +104,9 @@ spaceTest.describe(
         // The user-visible reaction: the assigned user's avatar appears in the flyout header. The
         // assignees request payload (add/remove ids) is covered server-side in
         // set_alert_assignees_route.test.ts, so we don't re-assert it from the UI.
-        const avatar = pageObjects.documentFlyout.getAssigneeAvatar(username);
-        // Waits for the avatar as long as the assertion used to, so the assertion itself is quick.
-        const applyReport = await reportAssigneesApply(avatar);
-        log.info(applyReport);
-
-        await expect(avatar, applyReport).toBeVisible({ timeout: ASSIGNEES_ASSERT_TIMEOUT_MS });
+        await expect(pageObjects.documentFlyout.getAssigneeAvatar(username)).toBeVisible({
+          timeout: 10_000,
+        });
       }
     );
   }
