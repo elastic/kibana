@@ -18,6 +18,7 @@ import { applyRuleBuilderRegistrations } from '../../rule_builder_registration';
 type CapturedFlyoutOnClose = EuiFlyoutProps['onClose'];
 
 let latestFlyoutOnClose: CapturedFlyoutOnClose | undefined;
+let latestFlyoutMenuProps: EuiFlyoutProps['flyoutMenuProps'];
 
 jest.mock('@elastic/eui', () => {
   const ReactActual = jest.requireActual('react') as typeof import('react');
@@ -28,6 +29,7 @@ jest.mock('@elastic/eui', () => {
     EuiFlyout: ReactActual.forwardRef<HTMLElement, React.ComponentProps<typeof EuiFlyoutActual>>(
       (props, ref) => {
         latestFlyoutOnClose = props.onClose as CapturedFlyoutOnClose;
+        latestFlyoutMenuProps = props.flyoutMenuProps;
         return ReactActual.createElement(EuiFlyoutActual, { ...props, ref });
       }
     ),
@@ -90,6 +92,7 @@ describe('RuleCreateOptionsFlyout', () => {
 
   beforeEach(() => {
     latestFlyoutOnClose = undefined;
+    latestFlyoutMenuProps = undefined;
     jest.clearAllMocks();
     mockCanWrite = true;
     mockUnifiedRuleCreationEnabled = true;
@@ -200,6 +203,47 @@ describe('RuleCreateOptionsFlyout', () => {
       mockUseRuleCreateSearch.mock.calls[0][0].onCreateThresholdRule?.();
 
       expect(onCreateBuilderRule).toHaveBeenCalledWith('threshold');
+    });
+
+    it('shows the title in the body and drops the custom header', () => {
+      renderFlyoutWithSearch();
+
+      expect(screen.getByRole('heading', { level: 2, name: 'Create rule' })).toBeInTheDocument();
+      expect(screen.queryByTestId('ruleCreateOptionsFlyoutUniversalBadge')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ruleCreateOptionsFlyoutCloseButton')).not.toBeInTheDocument();
+    });
+
+    it('lets the EUI menu own maximize', () => {
+      renderFlyoutWithSearch();
+
+      expect(latestFlyoutMenuProps).toEqual({ showMaximizeButton: true });
+    });
+
+    it('names the stacked session and keeps maximize in the EUI menu', () => {
+      render(
+        <I18nProvider>
+          <RuleCreateOptionsFlyout
+            historyKey={Symbol('rulesListCreateRule')}
+            onClose={onClose}
+            onCreateEsqlRule={onCreateEsqlRule}
+            onCreateWithAgent={onCreateWithAgent}
+            onCreateBuilderRule={onCreateBuilderRule}
+            showSearch
+          />
+        </I18nProvider>
+      );
+
+      expect(latestFlyoutMenuProps).toEqual({ title: 'Create rule', showMaximizeButton: true });
+    });
+
+    it('keeps the custom header, without maximize, while the unified rule creation flag is off', () => {
+      mockUnifiedRuleCreationEnabled = false;
+
+      renderFlyoutWithSearch();
+
+      expect(screen.getByTestId('ruleCreateOptionsFlyoutUniversalBadge')).toBeInTheDocument();
+      expect(screen.getByTestId('ruleCreateOptionsFlyoutCloseButton')).toBeInTheDocument();
+      expect(latestFlyoutMenuProps).toBeUndefined();
     });
 
     it('renders the option cards while the unified rule creation flag is off', () => {

@@ -14,6 +14,7 @@ import {
   EuiFlyout,
   EuiFlyoutBody,
   EuiFlyoutHeader,
+  EuiSpacer,
   EuiTitle,
   EuiToolTip,
 } from '@elastic/eui';
@@ -83,12 +84,22 @@ export const RuleCreateOptionsFlyout = ({
 }: RuleCreateOptionsFlyoutProps) => {
   const isStacked = historyKey !== undefined;
   const isUnifiedRuleCreationEnabled = useUnifiedRuleCreationEnabled();
+  const hasSearchLayout = showSearch && isUnifiedRuleCreationEnabled;
   const { flyoutKey, reregister } = useEuiFlyoutReregister();
 
   const onCreateThresholdRule = useMemo(
     () => (onCreateBuilderRule ? () => onCreateBuilderRule('threshold') : undefined),
     [onCreateBuilderRule]
   );
+
+  // Session name for Back/history. EUI hides this title, so the header is what users see.
+  const sessionMenuProps: EuiFlyoutProps['flyoutMenuProps'] = isStacked
+    ? { title: CREATE_RULE_TITLE }
+    : undefined;
+  // In the search layout the menu also owns maximize and close.
+  const flyoutMenuProps: EuiFlyoutProps['flyoutMenuProps'] = hasSearchLayout
+    ? { ...sessionMenuProps, showMaximizeButton: true }
+    : sessionMenuProps;
 
   const handleFlyoutClose: EuiFlyoutProps['onClose'] = useCallback(
     (_event, meta) => {
@@ -127,10 +138,7 @@ export const RuleCreateOptionsFlyout = ({
       minWidth={isStacked ? STACKED_FLYOUT_MIN_WIDTH : undefined}
       session={isStacked ? 'start' : undefined}
       historyKey={historyKey}
-      flyoutMenuProps={
-        // Session name for Back/history. EUI hides this title, so the header is what users see.
-        isStacked ? { title: CREATE_RULE_TITLE } : undefined
-      }
+      flyoutMenuProps={flyoutMenuProps}
       ownFocus
       hideCloseButton={true}
       onClose={handleFlyoutClose}
@@ -138,44 +146,52 @@ export const RuleCreateOptionsFlyout = ({
       data-test-subj="ruleCreateOptionsFlyout"
       data-flyout-key={flyoutKey}
     >
-      <EuiFlyoutHeader hasBorder>
-        <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiTitle size="s" id={FLYOUT_TITLE_ID}>
-                  <h2>{CREATE_RULE_TITLE}</h2>
-                </EuiTitle>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiBadge color="hollow" data-test-subj="ruleCreateOptionsFlyoutUniversalBadge">
-                  {UNIVERSAL_BADGE_LABEL}
-                </EuiBadge>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiToolTip content={CLOSE_LABEL} disableScreenReaderOutput>
-              <EuiButtonIcon
-                iconType="cross"
-                color="text"
-                onClick={onClose}
-                aria-label={CLOSE_LABEL}
-                data-test-subj="ruleCreateOptionsFlyoutCloseButton"
-              />
-            </EuiToolTip>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlyoutHeader>
+      {hasSearchLayout ? null : (
+        <EuiFlyoutHeader hasBorder>
+          <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiTitle size="s" id={FLYOUT_TITLE_ID}>
+                    <h2>{CREATE_RULE_TITLE}</h2>
+                  </EuiTitle>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiBadge color="hollow" data-test-subj="ruleCreateOptionsFlyoutUniversalBadge">
+                    {UNIVERSAL_BADGE_LABEL}
+                  </EuiBadge>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiToolTip content={CLOSE_LABEL} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  iconType="cross"
+                  color="text"
+                  onClick={onClose}
+                  aria-label={CLOSE_LABEL}
+                  data-test-subj="ruleCreateOptionsFlyoutCloseButton"
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiFlyoutHeader>
+      )}
       <EuiFlyoutBody>
-        {showSearch && isUnifiedRuleCreationEnabled ? (
-          <RuleCreateSearchContainer
-            onClose={onClose}
-            onCreateEsqlRule={onCreateEsqlRule}
-            onCreateThresholdRule={onCreateThresholdRule}
-            onBuildSequence={onBuildSequence}
-            onSelectTemplate={onSelectTemplate}
-          />
+        {hasSearchLayout ? (
+          <>
+            <EuiTitle size="s" id={FLYOUT_TITLE_ID}>
+              <h2>{CREATE_RULE_TITLE}</h2>
+            </EuiTitle>
+            <EuiSpacer size="l" />
+            <RuleCreateSearchContainer
+              onClose={onClose}
+              onCreateEsqlRule={onCreateEsqlRule}
+              onCreateThresholdRule={onCreateThresholdRule}
+              onBuildSequence={onBuildSequence}
+              onSelectTemplate={onSelectTemplate}
+            />
+          </>
         ) : (
           <RuleCreateOptionsPanel
             layout="vertical"
