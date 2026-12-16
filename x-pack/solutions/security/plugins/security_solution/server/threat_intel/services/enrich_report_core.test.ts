@@ -594,7 +594,9 @@ describe('enrichReportCore', () => {
 
       expect(invoke).toHaveBeenCalledTimes(2);
       for (const [prompt] of invoke.mock.calls) {
-        expect(String(prompt)).toContain('URLs, domains, file hashes, or email addresses');
+        expect(String(prompt)).toContain(
+          'URLs, domains, file hashes, email addresses, or IP addresses or ranges'
+        );
         expect(String(prompt)).toContain('phishing or');
         expect(String(prompt)).toContain('contact, reporting, support, or press addresses');
         expect(String(prompt)).toContain('victim or recipient addresses');
@@ -621,6 +623,112 @@ describe('enrichReportCore', () => {
       expect(result.iocs[300].tier).toBe('uncertain');
       expect(result.iocs[300].deferred_unreviewed).toBe(true);
       expect(result.anchor_iocs.some((ioc) => ioc.value === 'actor300@evil-corp.com')).toBe(false);
+    });
+  });
+  describe('version-flagged ip candidates', () => {
+    const urlIocs = Array.from({ length: 300 }, (_, index) => ({
+      type: 'url' as const,
+      value: `https://evil.example/payload-${index}`,
+      defanged: `https://evil.example/payload-${index}`,
+      tier: 'discriminating' as const,
+      tier_heuristic: 'discriminating' as const,
+      tier_basis: 'url_path_entropy',
+      context: `C2 fetched https://evil.example/payload-${index}.`,
+    }));
+    const suspect = (value: string, tier: 'discriminating' | 'uncertain'): ExtractedIoc => ({
+      type: 'ip',
+      value,
+      tier,
+      tier_heuristic: tier,
+      tier_basis: 'version_wording',
+      context: `Affected versions include ${value} of the firmware.`,
+    });
+    const suspects = [
+      suspect('185.220.101.4', 'discriminating'),
+      suspect('45.9.148.108', 'uncertain'),
+    ];
+    const text = [...urlIocs, ...suspects].map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
+
+    it('names IP addresses and ranges in both the core and the follow-up adjudication prompts', async () => {
+      const invoke = jest.fn().mockImplementation((prompt: string) =>
+        Promise.resolve({
+          raw: { response_metadata: {} },
+          parsed: String(prompt).includes('taxonomy')
+            ? { ...OUTPUT, approved_ioc_candidate_ids: [0] }
+            : { approved_ioc_candidate_ids: [300] },
+        })
+      );
+
+      await enrichReportCore(buildModel(invoke), logger, {
+        text,
+        iocs: [...urlIocs, ...suspects],
+      });
+
+      expect(invoke).toHaveBeenCalledTimes(2);
+      for (const [prompt] of invoke.mock.calls) {
+        expect(String(prompt)).toContain('flagged as\npossibly a product version number');
+        expect(String(prompt)).toContain('attributes it to the attacker');
+        expect(String(prompt)).toContain('Never approve an IP address or range candidate');
+      }
+    });
+
+    it('leaves a suspect deferred and out of anchors when a follow-up batch fails, keeping its tier', async () => {
+      const invoke = jest.fn().mockImplementation((prompt: string) =>
+        String(prompt).includes('taxonomy')
+          ? Promise.resolve({
+              raw: { response_metadata: {} },
+              parsed: { ...OUTPUT, approved_ioc_candidate_ids: [0] },
+            })
+          : Promise.reject(new Error('model returned an unparseable response'))
+      );
+
+      const result = await enrichReportCore(buildModel(invoke), logger, {
+        text,
+        iocs: [...urlIocs, ...suspects],
+      });
+
+      expect(result.severity.level).toBe('high');
+      expect(result.iocs[300].tier).toBe('discriminating');
+      expect(result.iocs[300].deferred_unreviewed).toBe(true);
+      expect(result.iocs[301].tier).toBe('uncertain');
+      expect(result.iocs[301].deferred_unreviewed).toBe(true);
+      expect(result.anchor_iocs.some((ioc) => ioc.type === 'ip')).toBe(false);
+    });
+
+    it('ends a core-call overflow with every tail suspect reviewed by a follow-up call or deferred', async () => {
+      const overflow = new InferenceTaskError(
+        ChatCompletionErrorCode.ContextLengthExceededError,
+        'context window exceeded',
+        {}
+      );
+      let coreCalls = 0;
+      const invoke = jest.fn().mockImplementation((prompt: string) => {
+        if (String(prompt).includes('taxonomy')) {
+          coreCalls += 1;
+          return coreCalls === 1
+            ? Promise.reject(overflow)
+            : Promise.resolve({
+                raw: { response_metadata: {} },
+                parsed: { ...OUTPUT, approved_ioc_candidate_ids: [0] },
+              });
+        }
+        return Promise.resolve({
+          raw: { response_metadata: {} },
+          parsed: { approved_ioc_candidate_ids: [300] },
+        });
+      });
+
+      const result = await enrichReportCore(buildModel(invoke), logger, {
+        text,
+        iocs: [...urlIocs, ...suspects],
+      });
+
+      for (const ioc of result.iocs.filter((entry) => entry.type === 'ip')) {
+        const reviewed = ioc.tier_basis.startsWith('semantic_');
+        expect(reviewed || ioc.deferred_unreviewed === true).toBe(true);
+      }
+      expect(result.iocs[300].tier_basis).toBe('semantic_indicator:version_wording');
+      expect(result.iocs[301].tier).toBe('reference');
     });
   });
 });

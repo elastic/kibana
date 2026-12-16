@@ -131,7 +131,14 @@ const isSameOrigin = (ioc: ExtractedIoc, articleUrl?: string): boolean => {
   return ioc.type === 'domain' && ioc.value.toLowerCase() === articleHost;
 };
 
-const SEMANTIC_CANDIDATE_TYPES: ReadonlySet<IocType> = new Set(['url', 'domain', 'hash', 'email']);
+const SEMANTIC_CANDIDATE_TYPES: ReadonlySet<IocType> = new Set([
+  'url',
+  'domain',
+  'hash',
+  'email',
+  'ip',
+  'cidr',
+]);
 const isSemanticCandidateType = (type: IocType): boolean => SEMANTIC_CANDIDATE_TYPES.has(type);
 
 /**
@@ -152,12 +159,24 @@ const PROSE_HASH_BASES: ReadonlySet<string> = new Set(['hash_high_entropy']);
  */
 const PROSE_EMAIL_BASES: ReadonlySet<string> = new Set(['uncertain_default']);
 
+/**
+ * IP and CIDR tier bases the extractor flags as possibly a product version number
+ * (`version_wording`). Every other ip or cidr keeps its deterministic tier and is never reviewed
+ * or deferred: a plain address in prose (`uncertain_default`), under an IOC heading, or written
+ * defanged is attributed by its placement.
+ */
+const VERSION_SUSPECT_BASES: ReadonlySet<string> = new Set(['version_wording']);
+
+const isVersionSuspect = (ioc: ExtractedIoc): boolean =>
+  (ioc.type === 'ip' || ioc.type === 'cidr') && VERSION_SUSPECT_BASES.has(ioc.tier_basis);
+
 /** Whether this IOC, at its extract-time tier and basis, is one the model pass judges. */
 const isSemanticCandidate = (ioc: ExtractedIoc): boolean =>
   isSemanticCandidateType(ioc.type) &&
   PROMOTABLE_TIERS.has(ioc.tier) &&
   (ioc.type !== 'hash' || PROSE_HASH_BASES.has(ioc.tier_basis)) &&
-  (ioc.type !== 'email' || PROSE_EMAIL_BASES.has(ioc.tier_basis));
+  (ioc.type !== 'email' || PROSE_EMAIL_BASES.has(ioc.tier_basis)) &&
+  ((ioc.type !== 'ip' && ioc.type !== 'cidr') || VERSION_SUSPECT_BASES.has(ioc.tier_basis));
 
 const tierPriority = (tier: IocTier): number => {
   if (tier === 'discriminating') return 0;
@@ -171,6 +190,13 @@ const tierPriority = (tier: IocTier): number => {
  * the full-source first batch and the batch budget ahead of every url, domain and hash.
  */
 const typePriority = (type: IocType): number => (type === 'email' ? 1 : 0);
+
+/**
+ * Version-flagged ip and cidr values sort after every other candidate, whatever their tier. An
+ * advisory that lists hundreds of versions must not take batch budget from urls, domains,
+ * hashes or emails, so past the budget (or on an overflow) the suspects are the ones deferred.
+ */
+const suspectPriority = (ioc: ExtractedIoc): number => (isVersionSuspect(ioc) ? 1 : 0);
 
 const downgrade = (ioc: ExtractedIoc, basis: string): ExtractedIoc => ({
   ...ioc,
@@ -215,6 +241,7 @@ export const prepareIocAdjudication = (
     })
     .sort(
       (left, right) =>
+        suspectPriority(left.ioc) - suspectPriority(right.ioc) ||
         tierPriority(left.ioc.tier) - tierPriority(right.ioc.tier) ||
         typePriority(left.ioc.type) - typePriority(right.ioc.type) ||
         left.originalIndex - right.originalIndex
@@ -428,7 +455,7 @@ export const reconcileIocAdjudication = (
         );
   }
 
-  // Deferred URL/domain/prose-hash/prose-email candidates keep heuristic tiers in `iocs`, but
+  // Deferred URL/domain/prose-hash/prose-email/version-flagged ip and cidr candidates keep heuristic tiers in `iocs`, but
   // stay out of anchors / promotion until a model pass reviews them. Candidacy is
   // read off the pre-verdict output, since a verdict rewrites the basis. Correlation
   // hash is separate.
