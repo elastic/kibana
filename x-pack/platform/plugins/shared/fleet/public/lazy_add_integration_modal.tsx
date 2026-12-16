@@ -130,5 +130,23 @@ export const createAddIntegrationModalStart = (
   };
   AddIntegrationModal.displayName = 'AddIntegrationModal';
 
-  return { useIsEnabled, Component: AddIntegrationModal };
+  const navigateToSelection: AddIntegrationModalStart['navigateToSelection'] = async (
+    selection,
+    returnTo
+  ) => {
+    try {
+      const { navigateToSelection: navigate } = await import(
+        /* webpackChunkName: "fleet-integrations-app" */ './applications/integrations'
+      );
+      await navigate(services.startServices.application, selection, returnTo);
+    } catch (error) {
+      services.startServices.notifications.toasts.addError(error, {
+        title: i18n.translate('xpack.fleet.addIntegrationModal.navigationErrorTitle', {
+          defaultMessage: 'Unable to open the integration',
+        }),
+      });
+    }
+  };
+
+  return { useIsEnabled, Component: AddIntegrationModal, navigateToSelection };
 };
