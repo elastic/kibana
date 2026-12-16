@@ -6,7 +6,7 @@
  */
 
 import { getAsCodeTagsSchema } from '@kbn/as-code-shared-schemas';
-import { getMapAttributesSchema } from '../schemas';
+import { getMapAttributesSchema } from '../schemas/map_attributes_schema';
 import { getReadResponseBodySchema } from '../read/schemas';
 
 export const getCreateRequestBodySchema = () =>

@@ -8,7 +8,7 @@
 import { z } from '@kbn/zod';
 import { asCodeMetaSchema, getAsCodeTagsSchema } from '@kbn/as-code-shared-schemas';
 import { MAX_SAVED_OBJECT_ID_LENGTH } from '@kbn/core-saved-objects-server';
-import { getMapAttributesSchema } from '../schemas';
+import { getMapAttributesSchema } from '../schemas/map_attributes_schema';
 
 export const getReadResponseBodySchema = () =>
   z
