@@ -37,6 +37,10 @@ export interface NightshiftInferenceFeatureEndpoints {
 /**
  * Returns the existing models configured for a Nightshift step on the Feature settings page, or
  * `undefined` when the step has no registered inference feature.
+ *
+ * Only the connector ids are used: a reasoning effort set for a model on the Feature settings page
+ * is not applied to Nightshift steps yet, because the investigation's `ai.agent` workflow step only
+ * takes a static `reasoning-level`.
  */
 export const getNightshiftConfiguredModels = async ({
   request,
