@@ -323,21 +323,34 @@ describe('MobileApplicationPage', () => {
     expect(useMobileAppStarts).not.toHaveBeenCalled();
   });
 
-  it.each(['overview', 'crashes', 'alerts'] as const)(
-    'scopes the Alerts menu to the %s filters',
-    (tab) => {
-      render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
+  it.each(['overview', 'crashes'] as const)('scopes the Alerts menu to the %s filters', (tab) => {
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
 
-      expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith({
-        serviceName: 'shop-mobile',
-        isMobile: true,
-        environment: 'production',
-        osName: 'Android',
-        release: '1.0.0',
-        hasUnsupportedFilters: false,
-      });
-    }
-  );
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      environment: 'production',
+      osName: 'Android',
+      release: '1.0.0',
+      hasUnsupportedFilters: false,
+    });
+  });
+
+  it("scopes the Alerts tab's menu to the application alone, not to the other tabs' filters or KQL", () => {
+    mockFilters({
+      os: [{ value: 'Android', exclude: false }],
+      country: [{ value: 'ES', exclude: false }],
+    });
+    jest.mocked(useMobileKuery).mockReturnValue({ kuery: 'kind : "crash"', setKuery: jest.fn() });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="alerts" />);
+
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      environment: 'production',
+      hasUnsupportedFilters: false,
+    });
+  });
 
   it("prefills no OS for several, and says the rule leaves out the filters it can't apply", () => {
     mockFilters({

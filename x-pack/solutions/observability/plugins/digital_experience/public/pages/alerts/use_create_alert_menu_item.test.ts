@@ -6,7 +6,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { useAlertingRuleHrefOf } from '../../hooks/use_alerting_rule_href';
+import { useAlertingRulesListHref } from '../../hooks/use_alerting_rule_href';
 import { useCreateAlert } from './create_alert_context';
 import { useCreateAlertMenuItem } from './use_create_alert_menu_item';
 
@@ -35,7 +35,7 @@ describe('useCreateAlertMenuItem', () => {
 
   beforeEach(() => {
     openCreateAlert.mockClear();
-    jest.mocked(useAlertingRuleHrefOf).mockReturnValue(() => '/app/rules');
+    jest.mocked(useAlertingRulesListHref).mockReturnValue('/app/rules');
   });
 
   it('opens a selected web template with the current view scope', () => {
@@ -116,7 +116,7 @@ describe('useCreateAlertMenuItem', () => {
 
   it('omits an empty menu if the rules locator is unavailable', () => {
     mockCanManageRules(false);
-    jest.mocked(useAlertingRuleHrefOf).mockReturnValue(() => undefined);
+    jest.mocked(useAlertingRulesListHref).mockReturnValue(undefined);
     const { result } = renderHook(() => useCreateAlertMenuItem(PREFILL));
     expect(result.current).toBeUndefined();
   });

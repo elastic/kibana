@@ -120,10 +120,11 @@ export function MobileApplicationPage({
   ]
     .filter(Boolean)
     .join(' ');
+  // The Alerts tab shows the application's rules, not the view the filters narrow, so a rule from
+  // there starts from the application alone.
+  const alertScope = tab === 'alerts' ? toMobileAlertScope({}) : toMobileAlertScope(filters, kuery);
   const createAlertMenuItem = useCreateAlertMenuItem(
-    isUnsupportedTab
-      ? undefined
-      : { serviceName, isMobile: true, environment, ...toMobileAlertScope(filters, kuery) }
+    isUnsupportedTab ? undefined : { serviceName, isMobile: true, environment, ...alertScope }
   );
   const createSloMenuItem = useCreateSloMenuItem(
     isUnsupportedTab

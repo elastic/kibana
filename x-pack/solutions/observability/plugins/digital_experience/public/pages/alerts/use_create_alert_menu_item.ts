@@ -16,8 +16,9 @@ import {
   TRAFFIC_DROP_METRICS,
 } from '../../../common/types/alerts';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../ebt_constants';
-import { useAlertingRuleHrefOf } from '../../hooks/use_alerting_rule_href';
+import { useAlertingRulesListHref } from '../../hooks/use_alerting_rule_href';
 import { APPLICATION_TAB_LABELS, PAGE_LOADS_LABEL, SESSIONS_LABEL } from '../../labels';
+import { VITAL_LABELS } from '../../utils/web_vitals';
 import { ALERT_TEMPLATE_LABELS, getFreezeKindLabel } from './alert_template_meta';
 import { useCreateAlert, type CreateAlertPrefill } from './create_alert_context';
 
@@ -71,7 +72,7 @@ const getTemplateItems = (
       id: 'web_vital',
       label: ALERT_TEMPLATE_LABELS.web_vital,
       items: ALERT_WEB_VITALS.map((vital) =>
-        template(vital, vital.toUpperCase(), { ...scope, templateId: 'web_vital', vital })
+        template(vital, VITAL_LABELS[vital], { ...scope, templateId: 'web_vital', vital })
       ),
     },
     template('js_error_rate', ALERT_TEMPLATE_LABELS.js_error_rate, {
@@ -100,12 +101,11 @@ export const useCreateAlertMenuItem = (
   scope: AlertScope | undefined
 ): AppHeaderMenuItem | undefined => {
   const { canReadRules, canManageRules, openCreateAlert } = useCreateAlert();
-  const ruleHrefOf = useAlertingRuleHrefOf();
+  const href = useAlertingRulesListHref();
   if (!scope || !canReadRules) {
     return undefined;
   }
   const items = canManageRules ? getTemplateItems(scope, openCreateAlert) : [];
-  const href = ruleHrefOf();
   if (href) {
     items.push({
       id: 'manageRules',
