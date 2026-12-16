@@ -130,6 +130,41 @@ const assertUniqueIds = (ids: readonly string[], subject: string): void => {
   }
 };
 
+/**
+ * Builds one ordered list of columns, control columns first, for navigation, focus, sizing and
+ * rendering, and the lookups derived from it.
+ */
+const createDataGridColumnModel = <TRow extends object>(
+  columns: ReadonlyArray<DataGridColumn<TRow>>,
+  leadingControlColumns: ReadonlyArray<DataGridControlColumn<TRow>> = []
+) => {
+  const allColumns = [...leadingControlColumns.map(createDataGridControlColumn), ...columns];
+  const columnIds = allColumns.map(({ id }) => id);
+  assertUniqueIds(columnIds, 'column');
+
+  const columnsById = new Map(allColumns.map((column) => [column.id, column] as const));
+  const getColumn = (id: string): DataGridColumn<TRow> => {
+    const column = columnsById.get(id);
+    if (!column) {
+      throw new Error(`Cannot resolve data grid column "${id}".`);
+    }
+    return column;
+  };
+
+  const columnHelper = createColumnHelper<typeof tableFeatureSet, TRow>();
+  const tableColumns = columnHelper.columns(
+    allColumns.map((column) =>
+      columnHelper.accessor((row) => getDataGridColumnValue(column, row), {
+        id: column.id,
+        header: () => column.header,
+        meta: { ariaLabel: column.ariaLabel },
+      })
+    )
+  );
+
+  return { allColumns, columnIds, getColumn, tableColumns };
+};
+
 export const DataGrid = <TRow extends object>({
   ariaLabel,
   columns,
@@ -170,33 +205,10 @@ export const DataGrid = <TRow extends object>({
     overscan: rowOverscan = DEFAULT_OVERSCAN,
   } = virtualization?.rows ?? {};
 
-  // One ordered list of columns, control columns first, for navigation, focus, sizing and rendering.
-  const allColumns = useMemo(() => {
-    const controlColumns = leadingControlColumns?.map(createDataGridControlColumn) ?? [];
-    return [...controlColumns, ...columns];
-  }, [columns, leadingControlColumns]);
-  const columnIds = useMemo(() => {
-    const ids = allColumns.map(({ id }) => id);
-    assertUniqueIds(ids, 'column');
-    return ids;
-  }, [allColumns]);
-  const columnsById = useMemo(
-    () => new Map(allColumns.map((column) => [column.id, column] as const)),
-    [allColumns]
+  const { allColumns, columnIds, getColumn, tableColumns } = useMemo(
+    () => createDataGridColumnModel(columns, leadingControlColumns),
+    [columns, leadingControlColumns]
   );
-
-  const tableColumns = useMemo(() => {
-    const columnHelper = createColumnHelper<typeof tableFeatureSet, TRow>();
-    return columnHelper.columns(
-      allColumns.map((column) =>
-        columnHelper.accessor((row) => getDataGridColumnValue(column, row), {
-          id: column.id,
-          header: () => column.header,
-          meta: { ariaLabel: column.ariaLabel },
-        })
-      )
-    );
-  }, [allColumns]);
 
   const table = useTable({
     features: tableFeatureSet,
@@ -446,12 +458,12 @@ export const DataGrid = <TRow extends object>({
     const copyFocusedCell = (event: ClipboardEvent) => {
       const { clipboardData } = event;
       const address = getFocusedCell();
-      const column = address && columnsById.get(address.columnId);
-      if (!clipboardData || !address || !column || hasExplicitTextSelection()) {
+      if (!clipboardData || !address || hasExplicitTextSelection()) {
         return;
       }
 
       try {
+        const column = getColumn(address.columnId);
         const row = table.getRow(address.rowId);
         const textValue = getDataGridCellTextValue(
           column,
@@ -482,7 +494,7 @@ export const DataGrid = <TRow extends object>({
     announceCopyFailure,
     announceCopyNoValue,
     announceCopySuccess,
-    columnsById,
+    getColumn,
     getFocusedCell,
     table,
   ]);
@@ -527,10 +539,7 @@ export const DataGrid = <TRow extends object>({
                 css={headerRowStyles}
               >
                 {headerGroup.headers.map((header, columnIndex) => {
-                  const column = columnsById.get(header.column.id);
-                  if (!column) {
-                    throw new Error(`Cannot resolve data grid column "${header.column.id}".`);
-                  }
+                  const column = getColumn(header.column.id);
 
                   if (isDataGridControlColumn(column)) {
                     return (
@@ -606,10 +615,7 @@ export const DataGrid = <TRow extends object>({
                   css={rowStyles}
                 >
                   {row.getAllCells().map((cell, columnIndex) => {
-                    const column = columnsById.get(cell.column.id);
-                    if (!column) {
-                      throw new Error(`Cannot resolve data grid column "${cell.column.id}".`);
-                    }
+                    const column = getColumn(cell.column.id);
                     return (
                       <DataGridCell
                         key={cell.id}

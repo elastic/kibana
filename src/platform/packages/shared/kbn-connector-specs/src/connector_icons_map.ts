@@ -630,6 +630,13 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+  [
+    '.microsoft-graph',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconMicrosoftGraph" */ './specs/microsoft_graph/icon')
+    ),
+  ],
   ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
   [
     '.tenable_vm',

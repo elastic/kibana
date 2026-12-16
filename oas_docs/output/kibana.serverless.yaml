@@ -892,6 +892,7 @@ paths:
       summary: Get connector types
       tags:
         - connectors
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -947,6 +948,7 @@ paths:
       summary: Handle OAuth callback
       tags:
         - connectors
+      x-space-isolated: false
       x-state: ''
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -969,6 +971,7 @@ paths:
       summary: Get OAuth callback script
       tags:
         - connectors
+      x-space-isolated: false
       x-state: ''
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -37726,6 +37729,7 @@ paths:
       summary: Get actions state
       tags:
         - Security Endpoint Management API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -38751,6 +38755,7 @@ paths:
       summary: Initialize the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -38817,6 +38822,7 @@ paths:
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -70750,6 +70756,7 @@ paths:
       summary: Sync saved objects in the default space
       tags:
         - ml
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -92008,6 +92015,7 @@ paths:
       summary: Get Kibana's current status
       tags:
         - system
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -145705,6 +145713,7 @@ paths:
       summary: Get the task manager health
       tags:
         - task manager
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -211565,7 +211574,7 @@ components:
           description: Details about the assignees to assign and unassign. A request can add or remove at most 100 assignees.
         conflicts:
           default: proceed
-          description: How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.
+          description: How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. Unlike `POST /api/detection_engine/signals/status`, which defaults to `abort`, this endpoint defaults to `proceed`.
           enum:
             - abort
             - proceed
@@ -211573,6 +211582,16 @@ components:
         query:
           additionalProperties: true
           description: An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.
+          type: object
+        runtime_mappings:
+          additionalProperties:
+            $ref: '#/components/schemas/Security_Detections_API_RuntimeFieldMapping'
+          description: |-
+            Use this when the query references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script.
+            Kibana sends `type`, `script.source`, and `format` to Elasticsearch as `runtime_mappings` on the update query. Elasticsearch runs the script at query time.
+            When a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert and the update continues.
+            A request can include at most 100 entries. Larger maps are rejected with a 400.
+          maxProperties: 100
           type: object
       required:
         - assignees

@@ -16,8 +16,6 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
-  Background,
-  BackgroundVariant,
   Panel,
   ReactFlow,
   useReactFlow,
@@ -31,12 +29,17 @@ import React, { useCallback, useMemo } from 'react';
 import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP_DURATION_MS } from '../../constants';
 import type { DiscoveryFocus, RenderedNode } from '../../types';
 import { LEVELS } from '../levels';
-import { CircleNode } from './circle_node';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
-import { DotNode } from './dot_node';
+import { CircleNode } from './shapes/circle_node';
+import { DiamondNode } from './shapes/diamond_node';
+import { DotNode } from './shapes/dot_node';
 import { toFlowNode, type DiscoveryFlowNode } from './to_flow_node';
+import { useCanvasColors } from './use_canvas_colors';
 import { useIsAtHome } from './use_is_at_home';
-const NODE_TYPES = { circle: CircleNode, dot: DotNode };
+import { useZoomCssVariable } from './use_zoom_css_variable';
+
+const NODE_TYPES = { circle: CircleNode, diamond: DiamondNode, dot: DotNode };
+const GRID_GAP_PX = 20;
 const NO_EDGES: Edge[] = [];
 const ZOOM_OPTIONS = { duration: ZOOM_STEP_DURATION_MS };
 
@@ -53,7 +56,7 @@ const homeLabel = i18n.translate('xpack.contextEngine.discoveryGraph.homeLabel',
   defaultMessage: 'Reset view',
 });
 const canvasAriaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.canvasAriaLabel', {
-  defaultMessage: 'Discovery graph. Select a circle to zoom in.',
+  defaultMessage: 'Discovery graph. Select a group or type to zoom in.',
 });
 
 interface ControlButtonProps {
@@ -73,7 +76,7 @@ const ControlButton = ({ label, ...props }: ControlButtonProps): React.ReactElem
 export interface DiscoveryGraphCanvasProps {
   renderedNodes: readonly RenderedNode[];
   isLoading: boolean;
-  /** Whether a circle is focused, so there is a level to go back to. */
+  /** Whether a node is focused, so there is a level to go back to. */
   canFocusUp: boolean;
   onFocusChange: (focus: DiscoveryFocus) => void;
   /** Zooms out one level. */
@@ -96,9 +99,11 @@ export const DiscoveryGraphCanvas = ({
   onUserMove,
   notices,
 }: DiscoveryGraphCanvasProps): React.ReactElement => {
-  const { colorMode, euiTheme } = useEuiTheme();
+  const { colorMode } = useEuiTheme();
   const { zoomIn, zoomOut, getViewport } = useReactFlow();
   const isAtHome = useIsAtHome();
+  const zoomCssVariableRef = useZoomCssVariable();
+  const canvasColors = useCanvasColors();
 
   // User gestures carry an event; programmatic camera flights (fitView, setViewport) don't.
   const handleMove = useCallback<OnMove>(
@@ -115,7 +120,7 @@ export const DiscoveryGraphCanvas = ({
 
   const handlePaneClick = useCallback(
     (event: React.MouseEvent) => {
-      // Clicks on a circle bubble up to the pane; only clicks on empty space go up a level.
+      // Clicks on a node bubble up to the pane; only clicks on empty space go up a level.
       if (event.target === event.currentTarget) {
         onFocusUp();
       }
@@ -125,7 +130,7 @@ export const DiscoveryGraphCanvas = ({
 
   const flowNodes = useMemo(() => renderedNodes.map((node) => toFlowNode(node)), [renderedNodes]);
 
-  // Zoom into a clicked circle; containers (already on the focus path) and KIs do nothing.
+  // Zoom into a clicked node; containers (already on the focus path) and KIs do nothing.
   const handleNodeClick = useCallback(
     (_event: React.MouseEvent, { id, data }: DiscoveryFlowNode) => {
       if (LEVELS[data.level].isFocusable && !data.isContainer) {
@@ -152,6 +157,7 @@ export const DiscoveryGraphCanvas = ({
         />
       ) : null}
       <ReactFlow
+        ref={zoomCssVariableRef}
         nodes={flowNodes}
         edges={NO_EDGES}
         nodeTypes={NODE_TYPES}
@@ -170,12 +176,13 @@ export const DiscoveryGraphCanvas = ({
         onPaneClick={handlePaneClick}
         onMove={handleMove}
         proOptions={{ hideAttribution: true }}
+        // A static grid, unlike React Flow's `Background`, whose dots shrink out of sight when zoomed out.
+        css={{
+          '--xy-background-color': canvasColors.background,
+          backgroundImage: `radial-gradient(${canvasColors.grid} 1px, transparent 1px)`,
+          backgroundSize: `${GRID_GAP_PX}px ${GRID_GAP_PX}px`,
+        }}
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          bgColor={euiTheme.colors.backgroundBaseSubdued}
-          color={euiTheme.colors.borderBasePlain}
-        />
         <Panel position="top-center">{notices}</Panel>
         <Panel position="bottom-right">
           <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
