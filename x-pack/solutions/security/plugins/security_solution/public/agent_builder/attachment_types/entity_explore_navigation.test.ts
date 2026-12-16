@@ -380,7 +380,11 @@ describe('entity_explore_navigation', () => {
       it('preserves the current query state when on the All entities page', () => {
         const application = buildApplicationMock();
 
-        window.history.replaceState({}, '', `${EA_ALL_ENTITIES_PATH}?watchlistId=wl-123&groupBy=resolution`);
+        window.history.replaceState(
+          {},
+          '',
+          `${EA_ALL_ENTITIES_PATH}?watchlistId=wl-123&groupBy=resolution`
+        );
 
         navigateToEntityAnalyticsWithFlyoutInApp({
           application,
