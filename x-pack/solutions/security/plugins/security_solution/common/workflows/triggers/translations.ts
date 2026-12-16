@@ -199,7 +199,7 @@ export const ALERT_STATUS_CHANGED_TRIGGER_DOCUMENTATION_DETAILS = i18n.translate
   'xpack.securitySolution.workflows.triggers.alertStatusChanged.documentation.details',
   {
     defaultMessage:
-      'Emitted after a batch of detection alerts has their workflow status updated. The payload includes event.alertIds, event.status (new status), event.previousStatuses, and event.truncated (true when more than 10,000 alerts were affected). It also includes event.versionConflicts, the number of alerts that Elasticsearch did not update because the alert version changed.',
+      'Emitted after a batch of detection alerts has their workflow status updated. The payload includes `event.alertIds`, `event.status`, `event.previousStatuses`, `event.truncated`, and `event.versionConflicts`. `event.status` is the new status. `event.truncated` is true when more than 10,000 alerts were affected. `event.versionConflicts` is optional. It is the number of alerts that Elasticsearch skipped because another write changed them first.',
   }
 );
 
@@ -239,7 +239,7 @@ export const ALERT_ASSIGNEES_CHANGED_TRIGGER_DOCUMENTATION_DETAILS = i18n.transl
   'xpack.securitySolution.workflows.triggers.alertAssigneesChanged.documentation.details',
   {
     defaultMessage:
-      'Emitted after assignees are added or removed from a batch of detection alerts. The payload includes event.alertIds, event.assigneesAdded, event.assigneesRemoved, and event.truncated (true when the payload was capped: more than 10,000 alerts were affected, more than the per-operation assignee limit was supplied, or an assignee UID exceeded the maximum allowed length). It also includes event.versionConflicts, the number of alerts that Elasticsearch did not update because the alert version changed.',
+      'Emitted after assignees are added or removed from a batch of detection alerts. The payload includes `event.alertIds`, `event.assigneesAdded`, `event.assigneesRemoved`, `event.truncated`, and `event.versionConflicts`. `event.truncated` is true when the payload was capped. This happens when more than 10,000 alerts were affected, a request supplied more assignees than the per-operation limit, or an assignee UID exceeded the maximum allowed length. `event.versionConflicts` is optional. It is the number of alerts that Elasticsearch skipped because another write changed them first.',
   }
 );
 

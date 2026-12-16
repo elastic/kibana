@@ -57,27 +57,27 @@ export const SetAlertAssigneesByQuery = lazySchema(() =>
         'An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.'
       ),
     /**
-      * Use this field when the query uses a field that the alerts index does not map, for example a data view runtime field with a Painless script.
-Kibana sends `type`, `script.source` and `format` to Elasticsearch as `runtime_mappings` on the assignees query. Elasticsearch runs the script at query time.
-If the entry has a script, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert. The update continues.
-A request can have a maximum of 100 field names. Kibana rejects a request with more.
+      * Use this when the query references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script.
+Kibana sends `type`, `script.source`, and `format` to Elasticsearch as `runtime_mappings` on the update query. Elasticsearch runs the script at query time.
+When a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert and the update continues.
+A request can include at most 100 entries. Larger maps are rejected with a 400.
       */
     runtime_mappings: z
       .object({})
       .catchall(RuntimeFieldMapping)
       .optional()
       .describe(
-        'Use this field when the query uses a field that the alerts index does not map, for example a data view runtime field with a Painless script.\nKibana sends `type`, `script.source` and `format` to Elasticsearch as `runtime_mappings` on the assignees query. Elasticsearch runs the script at query time.\nIf the entry has a script, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert. The update continues.\nA request can have a maximum of 100 field names. Kibana rejects a request with more.'
+        'Use this when the query references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script.\nKibana sends `type`, `script.source`, and `format` to Elasticsearch as `runtime_mappings` on the update query. Elasticsearch runs the script at query time.\nWhen a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert and the update continues.\nA request can include at most 100 entries. Larger maps are rejected with a 400.'
       ),
     /**
-     * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. This route uses `proceed` as the default. The alert status route uses `abort`.
+     * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. Unlike `POST /api/detection_engine/signals/status`, which defaults to `abort`, this endpoint defaults to `proceed`.
      */
     conflicts: z
       .enum(['abort', 'proceed'])
       .optional()
       .default('proceed')
       .describe(
-        'How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. This route uses `proceed` as the default. The alert status route uses `abort`.'
+        'How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. Unlike `POST /api/detection_engine/signals/status`, which defaults to `abort`, this endpoint defaults to `proceed`.'
       ),
   })
 );
