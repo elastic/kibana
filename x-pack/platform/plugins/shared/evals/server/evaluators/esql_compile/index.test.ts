@@ -420,7 +420,7 @@ describe('esql-compile', () => {
     ['3k unary minus run', 'FROM logs-* | EVAL x = ' + '-'.repeat(3000) + '1'],
     ['deep parens', 'FROM logs-* | WHERE ' + '('.repeat(500) + 'x' + ')'.repeat(500)],
     ['many NOTs', 'FROM logs-* | WHERE ' + 'NOT '.repeat(100) + 'x'],
-    ['300+ operators under the cap', 'FROM logs-* | EVAL x = ' + '1+'.repeat(400) + '1'],
+    ['600+ operators under the cap', 'FROM logs-* | EVAL x = ' + '1+'.repeat(700) + '1'],
   ])('skips %s quickly without throwing', async (_label, query) => {
     const { esClient, requestMock } = createEsClient();
     const start = Date.now();
@@ -468,5 +468,62 @@ describe('esql-compile', () => {
       log,
     });
     expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  describe('parse speed', () => {
+    const run = async (queries: string[]) => {
+      const { esClient, requestMock } = createEsClient();
+      const start = Date.now();
+      const result = await esqlCompileEvaluator.evaluate({
+        trace: { traceId, esClient },
+        round: round(queries.map((q) => '```esql\n' + q + '\n```').join('\n')),
+        log,
+      });
+      return { result, requestMock, ms: Date.now() - start };
+    };
+
+    it.each([
+      ['NOT f( x49', 'FROM logs-* | WHERE ' + 'NOT f('.repeat(49) + 'x' + ')'.repeat(49)],
+      ['f(x,  x49', 'FROM logs-* | EVAL y = ' + 'f(x, '.repeat(49) + 'x' + ')'.repeat(49)],
+    ])('skips %s in under 50 ms', async (_label, query) => {
+      const { ms, requestMock } = await run([query]);
+      expect(ms).toBeLessThan(50);
+      expect(requestMock).not.toHaveBeenCalled();
+    });
+
+    it('still sends a realistic depth-6 query', async () => {
+      const query =
+        'FROM logs-*\n| WHERE ((a == 1 AND (b == 2 OR (c == 3 AND (d == 4 OR (e == 5))))))\n| EVAL x = ABS(ROUND(LENGTH(TO_LOWER(host.name))))';
+      const { requestMock } = await run([query]);
+      expect(requestMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips 20 varied depth-10 queries quickly', async () => {
+      const queries = Array.from(
+        { length: 20 },
+        (_, i) => `FROM logs-* | WHERE ${'f('.repeat(10)}x${i}${')'.repeat(10)}`
+      );
+      const { ms, requestMock } = await run(queries);
+      expect(ms).toBeLessThan(1000);
+      expect(requestMock).not.toHaveBeenCalled();
+    });
+
+    it('skips unparsed the queries that come after the parse budget is spent', async () => {
+      let now = 0;
+      const spy = jest.spyOn(Date, 'now').mockImplementation(() => (now += 400));
+      try {
+        const queries = Array.from({ length: 5 }, (_, i) => `FROM logs-${i}-* | LIMIT 1`);
+        const { result, requestMock } = await run(queries);
+        // Each check "takes" 400 ms: the first two fit the budget check, the rest are skipped.
+        expect(requestMock).toHaveBeenCalledTimes(2);
+        expect(result.scores[0].metadata).toMatchObject({ queryCount: 2, skippedCount: 3 });
+        expect(requestMock.mock.calls.map((c) => c[0].body.query)).toEqual([
+          'FROM logs-0-* | LIMIT 1\n| LIMIT 0',
+          'FROM logs-1-* | LIMIT 1\n| LIMIT 0',
+        ]);
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 });

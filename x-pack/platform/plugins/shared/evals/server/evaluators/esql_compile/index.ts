@@ -23,10 +23,24 @@ const INLINE_ESQL_PATTERN =
 const INLINE_QUERY_SPAN_PATTERN = /`((?:FROM|TS|METRICS)\b[^`\n]*)`/g;
 const MAX_QUERY_LENGTH = 2000;
 // The parser is superlinear on long operator runs and deep nesting (seconds, or a stack
-// overflow), so such inputs are skipped before parsing: 50+ chained operators or NOTs, 25+
-// consecutive opening parens, or over 300 operator characters in total.
-const PARSER_HAZARD_PATTERN = /(?:[-+*/]\s*){50,}|(?:\bNOT\s+){50,}|(?:\(\s*){25,}/i;
-const MAX_OPERATOR_CHARS = 300;
+// overflow; ~250 ms at depth 6, ~0.5 s at 10), and it is synchronous, so such inputs are
+// skipped before parsing: 50+ chained operators or NOTs, paren nesting deeper than 6, or
+// over 600 operator characters in total. The rest of one evaluation shares a parse budget.
+const PARSER_HAZARD_PATTERN = /(?:[-+*/]\s*){50,}|(?:\bNOT\s+){50,}/i;
+const MAX_OPERATOR_CHARS = 600;
+const MAX_PAREN_DEPTH = 6;
+const PARSE_BUDGET_MS = 500;
+
+// Parens inside string literals count too: over-skipping is safe.
+const exceedsParenDepth = (query: string): boolean => {
+  let depth = 0;
+  for (let i = 0; i < query.length; i++) {
+    const ch = query.charCodeAt(i);
+    if (ch === 40 && ++depth > MAX_PAREN_DEPTH) return true;
+    if (ch === 41 && depth > 0) depth--;
+  }
+  return false;
+};
 // A dot that starts a name (not `host.name` or `1.5`): used when the parser finds no source.
 const DOT_NAME_PATTERN = /(?:^|[^\w])\.[A-Za-z_*-]/;
 
@@ -49,6 +63,7 @@ const isHiddenSource = (name: string): boolean =>
 // Anything the parser cannot handle safely (size, hazards, exceptions) is skipped.
 const needsSkipForSources = (query: string): boolean => {
   if (query.length > MAX_QUERY_LENGTH || PARSER_HAZARD_PATTERN.test(query)) return true;
+  if (exceedsParenDepth(query)) return true;
   if ((query.match(/[-+*/]/g)?.length ?? 0) > MAX_OPERATOR_CHARS) return true;
   try {
     const { root, errors } = Parser.parse(query);
@@ -104,10 +119,10 @@ interface QueryCheckResult {
  */
 const verifyQuery = async (
   esClient: ElasticsearchClient,
-  rawQuery: string
+  rawQuery: string,
+  skipSource: boolean
 ): Promise<QueryCheckResult> => {
-  // On its own line so a trailing `//` comment cannot swallow it.
-  if (needsSkipForSources(rawQuery)) {
+  if (skipSource) {
     return {
       query: rawQuery,
       ok: false,
@@ -115,6 +130,7 @@ const verifyQuery = async (
       error: 'Source not checked (system/hidden or unparseable)',
     };
   }
+  // On its own line so a trailing `//` comment cannot swallow it.
   const query = `${rawQuery}\n| LIMIT 0`;
 
   try {
@@ -180,8 +196,19 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
       return { scores: [], notApplicable: { reason: 'No Elasticsearch access without a trace' } };
     }
 
+    // Source checks run first and sequentially: parsing is synchronous, so the budget bounds
+    // the time one evaluation can block the event loop. Queries past it are skipped unparsed.
+    let parseMs = 0;
+    const toVerify = queries.slice(0, MAX_QUERIES);
+    const skipSource = toVerify.map((q) => {
+      if (parseMs > PARSE_BUDGET_MS) return true;
+      const start = Date.now();
+      const skip = needsSkipForSources(q);
+      parseMs += Date.now() - start;
+      return skip;
+    });
     const checked = await Promise.all(
-      queries.slice(0, MAX_QUERIES).map((q) => verifyQuery(trace.esClient, q))
+      toVerify.map((q, i) => verifyQuery(trace.esClient, q, skipSource[i]))
     );
     const capped: QueryCheckResult[] = queries
       .slice(MAX_QUERIES)
