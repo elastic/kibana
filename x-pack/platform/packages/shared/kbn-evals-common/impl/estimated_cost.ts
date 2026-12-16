@@ -11,6 +11,7 @@ import {
   getModelPrice,
   getRatesEffectiveFrom,
   getTokenRates,
+  type EisModelPrices,
   type ModelPriceTable,
   type TokenRates,
   type TokenUsage,
@@ -304,3 +305,19 @@ export const summarizeEstimatedCost = (
       unpriced.length > 0 ? `Could not price ${unpriced.join(', ')}. ${breakdown}` : breakdown,
   };
 };
+
+/** Where a cost's prices came from, recorded with every cost so price changes can be told apart. */
+export const describeEstimatedCostPriceSource = (
+  prices: EisModelPrices
+): { priceSource: EisModelPrices['source']; priceTableVersion: string; priceTableDate: string } =>
+  prices.source === 'catalog'
+    ? {
+        priceSource: 'catalog',
+        priceTableVersion: prices.version,
+        priceTableDate: prices.fetchedAt,
+      }
+    : {
+        priceSource: 'snapshot',
+        priceTableVersion: prices.version,
+        priceTableDate: prices.snapshotDate,
+      };

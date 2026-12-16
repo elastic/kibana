@@ -64,6 +64,7 @@ export {
 } from './impl/judge_score_direction';
 export {
   buildEstimatedCostQuery,
+  describeEstimatedCostPriceSource,
   getEstimatedCostColumns,
   parseEstimatedCostUsage,
   summarizeEstimatedCost,

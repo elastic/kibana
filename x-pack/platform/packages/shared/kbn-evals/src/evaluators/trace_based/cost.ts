@@ -14,6 +14,7 @@ import {
 } from '@kbn/eis-model-pricing';
 import {
   buildEstimatedCostQuery,
+  describeEstimatedCostPriceSource,
   getEstimatedCostColumns,
   parseEstimatedCostUsage,
   summarizeEstimatedCost,
@@ -57,20 +58,6 @@ const coversEveryTrace = ({ columns, values }: EsqlResponse, traceIds: readonly 
   const seen = new Set<string>(values.flatMap((row) => row[index] ?? []));
   return traceIds.every((traceId) => seen.has(traceId));
 };
-
-/** Where a cost's prices came from, recorded with every cost so price changes can be told apart. */
-const describePriceSource = (prices: EisModelPrices) =>
-  prices.source === 'catalog'
-    ? {
-        priceSource: 'catalog',
-        priceTableVersion: prices.version,
-        priceTableDate: prices.fetchedAt,
-      }
-    : {
-        priceSource: 'snapshot',
-        priceTableVersion: prices.version,
-        priceTableDate: prices.snapshotDate,
-      };
 
 export function createEstimatedCostEvaluator({
   traceEsClient,
@@ -127,7 +114,7 @@ export function createEstimatedCostEvaluator({
 
         return {
           explanation,
-          metadata: { ...(prices && describePriceSource(prices)), models: usages },
+          metadata: { ...(prices && describeEstimatedCostPriceSource(prices)), models: usages },
         };
       },
     },
