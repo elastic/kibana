@@ -24,6 +24,11 @@ export const triggerTypeLabels = {
   }),
 };
 
+export const triggerTypeIcons = {
+  alertTriggered: 'bell',
+  significantEventRaised: 'significantEvents',
+} as const;
+
 export const slackTriggerLabels: Record<SlackTriggerKind, string> = {
   slack_message: i18n.translate('xpack.nightshift.automations.flyout.slackMessageTrigger', {
     defaultMessage: 'New message in channel',
@@ -61,14 +66,14 @@ export const getTriggerDisplay = (
   if (row.kind === 'schedule') {
     return { label: triggerTypeLabels.scheduled, icon: 'calendar' };
   }
-  return {
-    label: row.kind === 'significant_event' ? significantEventTriggerLabel : alertTriggerLabel,
-    icon: 'logoElastic',
-  };
+  return row.kind === 'significant_event'
+    ? { label: significantEventTriggerLabel, icon: triggerTypeIcons.significantEventRaised }
+    : { label: alertTriggerLabel, icon: triggerTypeIcons.alertTriggered };
 };
 
 export const getTriggerIcon = (label: string): string => {
-  if (label === alertTriggerLabel || label === significantEventTriggerLabel) return 'logoElastic';
+  if (label === alertTriggerLabel) return triggerTypeIcons.alertTriggered;
+  if (label === significantEventTriggerLabel) return triggerTypeIcons.significantEventRaised;
   if (label === triggerTypeLabels.scheduled) return 'calendar';
   return 'logoSlack';
 };

@@ -21,7 +21,11 @@ import {
 } from '../../../../../common/ebt_constants';
 import type { SlackTriggerKind, TriggerFormValues } from '../automation_form_values';
 import { triggerLabels } from './translations';
-import { slackTriggerLabels, triggerTypeLabels } from '../../../utils/trigger_display';
+import {
+  slackTriggerLabels,
+  triggerTypeIcons,
+  triggerTypeLabels,
+} from '../../../utils/trigger_display';
 
 export const TriggerPicker = ({
   button,
@@ -42,12 +46,12 @@ export const TriggerPicker = ({
     {
       label: triggerTypeLabels.alertTriggered,
       kind: 'alert',
-      prepend: <EuiIcon type="logoElastic" aria-hidden={true} />,
+      prepend: <EuiIcon type={triggerTypeIcons.alertTriggered} aria-hidden={true} />,
     },
     {
       label: triggerTypeLabels.significantEventRaised,
       kind: 'significant_event',
-      prepend: <EuiIcon type="logoElastic" aria-hidden={true} />,
+      prepend: <EuiIcon type={triggerTypeIcons.significantEventRaised} aria-hidden={true} />,
     },
     { label: triggerLabels.slack, isGroupLabel: true, css: groupLabelCss },
     ...(Object.keys(slackTriggerLabels) as SlackTriggerKind[]).map((kind) => ({

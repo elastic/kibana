@@ -9,12 +9,11 @@ import { getTriggerDisplay, getTriggerIcon } from './trigger_display';
 
 describe('getTriggerDisplay', () => {
   it('maps each trigger row to its label and icon', () => {
-    expect(getTriggerDisplay({ kind: 'alert' })).toEqual({
-      label: 'Alert',
-      icon: 'logoElastic',
-    });
+    const alert = getTriggerDisplay({ kind: 'alert' });
+    expect(alert).toEqual({ label: 'Alert', icon: 'bell' });
+    expect(getTriggerIcon(alert.label)).toBe(alert.icon);
     const event = getTriggerDisplay({ kind: 'significant_event' });
-    expect(event).toEqual({ label: 'Significant event', icon: 'logoElastic' });
+    expect(event).toEqual({ label: 'Significant event', icon: 'significantEvents' });
     expect(getTriggerIcon(event.label)).toBe(event.icon);
     expect(getTriggerDisplay({ kind: 'schedule', schedulePreset: 'hourly' })).toEqual({
       label: 'Scheduled',
