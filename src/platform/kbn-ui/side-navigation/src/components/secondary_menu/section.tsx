@@ -21,6 +21,16 @@ export interface SecondaryMenuSectionProps {
   id?: string;
   isPaginated?: boolean;
   label?: string;
+  /**
+   * Optional action rendered right-aligned on the section header row (e.g. a
+   * settings cog). Only shown when the section has a header (a `label`).
+   */
+  action?: ReactNode;
+  /**
+   * Horizontal rule under the section. Omitted on the last section either way.
+   * @default true
+   */
+  divider?: boolean;
 }
 
 export const SecondaryMenuSectionComponent = ({
@@ -28,6 +38,8 @@ export const SecondaryMenuSectionComponent = ({
   id,
   isPaginated = false,
   label,
+  action,
+  divider = true,
 }: SecondaryMenuSectionProps): JSX.Element => {
   const euiThemeContext = useEuiTheme();
   const { euiTheme, highContrastMode } = euiThemeContext;
@@ -39,7 +51,8 @@ export const SecondaryMenuSectionComponent = ({
   const secondaryMenuWrapperStyles = css`
     padding: ${euiTheme.size.m};
     position: relative;
-
+    ${divider
+      ? `
     &:not(:last-child) {
       ${
         highContrastMode
@@ -63,6 +76,8 @@ export const SecondaryMenuSectionComponent = ({
       `
       }
     }
+    `
+      : ''}
   `;
 
   const labelStyles = css`
@@ -70,6 +85,20 @@ export const SecondaryMenuSectionComponent = ({
     color: ${euiTheme.colors.textSubdued};
     padding: ${euiTheme.size.xs} ${euiTheme.size.s};
     display: block;
+    min-width: 0;
+  `;
+
+  const headerRowStyles = css`
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: ${euiTheme.size.xs};
+    width: 100%;
+  `;
+
+  const actionStyles = css`
+    margin-left: auto;
+    flex-shrink: 0;
   `;
 
   // Same inline padding as items, so the chevron lines up with item labels.
@@ -86,10 +115,15 @@ export const SecondaryMenuSectionComponent = ({
 
   return (
     <div css={secondaryMenuWrapperStyles} role="group" aria-labelledby={sectionId || undefined}>
-      {label && (
-        <EuiText id={sectionId} css={labelStyles} component="span">
-          {label}
-        </EuiText>
+      {(label || action) && (
+        <div css={headerRowStyles}>
+          {label && (
+            <EuiText id={sectionId} css={labelStyles} component="span">
+              {label}
+            </EuiText>
+          )}
+          {action ? <div css={actionStyles}>{action}</div> : null}
+        </div>
       )}
       <ul css={listStyles} ref={listRef} role="none">
         {visibleItems}

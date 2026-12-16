@@ -37,6 +37,7 @@ import {
   type VisorNlResultHandler,
 } from '@kbn/esql/public';
 import type {
+  DurationRange,
   EuiButtonColor,
   EuiFieldText,
   EuiIconProps,
@@ -216,6 +217,11 @@ export interface QueryBarTopRowProps<QT extends Query | AggregateQuery = Query> 
   dataTestSubj?: string;
   dateRangeFrom?: string;
   dateRangeTo?: string;
+  /**
+   * Override the global `timepicker:quickRanges` shortcuts for this picker only.
+   * When omitted, the uiSetting default is used.
+   */
+  commonlyUsedRanges?: DurationRange[];
   disableAutoFocus?: boolean;
   fillSubmitButton: boolean;
   iconType?: EuiIconProps['type'];
@@ -645,8 +651,22 @@ export const QueryBarTopRow = React.memo(
           }) ?? []
       );
     });
-    const commonlyUsedRanges =
-      props.legacyDatePickerProps?.commonlyUsedRanges ?? uiSettingsCommonlyUsedRanges;
+    const commonlyUsedRangesOverride =
+      props.commonlyUsedRanges && props.commonlyUsedRanges.length > 0
+        ? props.commonlyUsedRanges
+        : props.legacyDatePickerProps?.commonlyUsedRanges;
+    const commonlyUsedRanges = commonlyUsedRangesOverride ?? uiSettingsCommonlyUsedRanges;
+    // A caller-supplied list replaces the shared presets on the new picker too.
+    // Those entries are fixed for this picker, so save and delete stay off and
+    // do not write them into the global preset store.
+    const dateRangePickerPresetList = commonlyUsedRangesOverride
+      ? commonlyUsedRangesOverride.map((range) => ({
+          start: range.start,
+          end: range.end,
+          label: range.label,
+          isEditable: false,
+        }))
+      : dateRangePickerPresets.presets;
 
     // A submit (e.g. a manual Refresh) refetches the data without changing the date range props,
     // so tell the DateRangePicker to re-resolve relative bounds (e.g. `now-15m`) against the new
@@ -1108,10 +1128,14 @@ export const QueryBarTopRow = React.memo(
               compressed
               collapsed={isMobile || isQueryInputFocused}
               showTimeWindowButtons={showTimeWindowButtons}
-              presets={dateRangePickerPresets.presets}
+              presets={dateRangePickerPresetList}
               recent={recentlyUsedRanges}
-              onPresetSave={dateRangePickerPresets.onPresetSave}
-              onPresetDelete={dateRangePickerPresets.onPresetDelete}
+              onPresetSave={
+                commonlyUsedRangesOverride ? undefined : dateRangePickerPresets.onPresetSave
+              }
+              onPresetDelete={
+                commonlyUsedRangesOverride ? undefined : dateRangePickerPresets.onPresetDelete
+              }
               settings={dateRangePickerSettings}
               onSettingsChange={setDateRangePickerSettings}
               autoRefresh={dateRangePickerAutoRefresh}

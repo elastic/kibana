@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { EuiBreakpointSize } from '@elastic/eui';
 import { AppMenuComponent } from './app_menu';
 import type { AppMenuConfig, AppMenuItemType } from '../types';
@@ -286,6 +286,20 @@ describe('AppMenu', () => {
       expect(screen.getByTestId('test-switch')).toBeInTheDocument();
       expect(screen.getByText('Item 1')).toBeInTheDocument();
       expect(screen.getByText('Item 2')).toBeInTheDocument();
+    });
+
+    it('should keep an overflow switch inside the more menu at the wide breakpoint', () => {
+      render(
+        <AppMenuComponent
+          config={{ ...defaultConfig, switch: { ...switchConfig, overflow: true } }}
+        />
+      );
+
+      expect(screen.queryByTestId('test-switch')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId(APP_MENU_TEST_SUBJECTS.overflowButton));
+
+      expect(screen.getByTestId('test-switch')).toBeInTheDocument();
     });
 
     it('should render the switch at a medium application breakpoint', () => {

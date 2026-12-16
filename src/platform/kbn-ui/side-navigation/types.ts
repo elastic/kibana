@@ -37,9 +37,49 @@ export interface SecondaryMenuItem {
    */
   badgeType?: BadgeType;
   /**
+   * (optional) Right-aligned notification count (e.g. active alerts). Values
+   * from 10,000 render as `10k`; above 10,000 as `10k+`. Omit or `0` hides the badge.
+   */
+  notificationCount?: number;
+  /**
+   * (optional) Destination when the notification badge is clicked. When set,
+   * the badge is interactive and does not trigger the parent item's href.
+   */
+  notificationHref?: string;
+  /**
+   * (optional) Inventoried resource total (hollow badge). Shown to the left of
+   * {@link notificationCount} when both are present.
+   */
+  inventoryCount?: number;
+  /**
+   * (optional) Of {@link notificationCount}, how many have an active alert in a
+   * maintenance window. Renders a bell-off mark on the danger badge.
+   */
+  maintenanceCount?: number;
+  /**
    * (optional) Whether the link opens in a new tab.
    */
   isExternal?: boolean;
+}
+
+/**
+ * A named sub-group of items nested inside a secondary menu section.
+ * Renders as an indented label above its own list of items — one extra level
+ * of hierarchy below a section (used e.g. for user-defined "Starred" groups).
+ */
+export interface SecondaryMenuSubGroup {
+  /**
+   * The unique identifier of the sub-group.
+   */
+  id: string;
+  /**
+   * The label to display for the sub-group.
+   */
+  label: string;
+  /**
+   * The items contained in the sub-group.
+   */
+  items: SecondaryMenuItem[];
 }
 
 /**
@@ -52,13 +92,24 @@ export interface SecondaryMenuSection {
    */
   id: string;
   /**
-   * The items contained in the secondary menu section.
+   * The items contained in the secondary menu section. When `subGroups` are
+   * present these render first (ungrouped), above the sub-groups.
    */
   items: SecondaryMenuItem[];
   /**
    * (optional) The label to display for the secondary menu section.
    */
   label?: string;
+  /**
+   * (optional) Named sub-groups rendered below the section's flat items. This is
+   * the one extra level of nesting the panel supports; sub-groups do not nest
+   * further.
+   */
+  subGroups?: SecondaryMenuSubGroup[];
+  /**
+   * (optional) Draw the horizontal rule under this section. Defaults to true.
+   */
+  divider?: boolean;
   /**
    * (optional) Page the items behind "Show more". For dynamic lists; static navigation shows all links.
    */

@@ -85,11 +85,21 @@ export interface AppHeaderTabIconBadge {
   tooltip?: string;
 }
 
+/** Numeric tab count. A bare number stays the subdued notification badge. */
+export interface AppHeaderTabCountBadge {
+  count: number;
+  /**
+   * Notification badge color. Omit it to keep the subdued default.
+   * `accent` matches the entity flyout tab counts.
+   */
+  color?: 'accent' | 'subdued';
+}
+
 /**
  * Tab badge: either a numeric count (rendered as a notification badge) or an icon
  * with an optional tooltip.
  */
-export type AppHeaderTabBadge = number | AppHeaderTabIconBadge;
+export type AppHeaderTabBadge = number | AppHeaderTabCountBadge | AppHeaderTabIconBadge;
 
 export interface AppHeaderTabAction {
   id: string;

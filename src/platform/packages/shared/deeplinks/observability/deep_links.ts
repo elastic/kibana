@@ -111,7 +111,46 @@ export type UptimeLinkId = 'Certificates';
 
 export type ProfilingLinkId = 'stacktraces' | 'flamegraphs' | 'functions';
 
-export type StreamsLinkId = 'overview';
+export type StreamsLinkId =
+  | 'overview'
+  | 'manageEntityTypes'
+  | 'significantEvents'
+  | 'entities'
+  | 'entitiesAll'
+  | 'entitiesHosts'
+  | 'entitiesKubernetes'
+  | 'entitiesDatabases'
+  | 'entitiesServices'
+  | 'entitiesCloud'
+  // Nested Cloud hierarchy (Cloud > provider > service). Kept in sync
+  // with the `cloudEntityDeepLinks` generated in `streams_app/public/plugin.tsx`
+  // and the nested nav in the Observability `navigation_tree.ts`.
+  | 'entitiesCloudAws'
+  | 'entitiesCloudAwsEc2'
+  | 'entitiesCloudAwsLambda'
+  | 'entitiesCloudAwsS3'
+  | 'entitiesCloudGcp'
+  | 'entitiesCloudGcpCompute'
+  | 'entitiesCloudGcpFunctions'
+  | 'entitiesCloudGcpStorage'
+  | 'entitiesCloudAzure'
+  | 'entitiesCloudAzureVm'
+  | 'entitiesCloudAzureFunctions'
+  | 'entitiesCloudAzureBlob'
+  | 'entitiesMiddlewares'
+  | 'entitiesLlms'
+  | 'entitiesOther'
+  // Super-short-term lab: integrations content hub. `integrations` is the
+  // starred Overview; the per-integration detail deep links below are generated
+  // from the installed-integrations registry (kept in sync with
+  // `getIntegrationDeepLinkId` in `@kbn/entity-centric-lab-flyout`).
+  | 'integrations'
+  | 'integrationsAwsEc2'
+  | 'integrationsAwsLambda'
+  | 'integrationsAwsRds'
+  | 'integrationsAzure'
+  | 'integrationsKubernetes'
+  | 'integrationsSomethingElse';
 
 export type NightshiftLinkId = 'detections' | 'knowledge_indicators' | 'rules' | 'sources';
 

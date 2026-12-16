@@ -20,6 +20,18 @@ import { StreamsLayout } from '../components/streams_layout';
 import { RedirectToDefaultLayoutTab } from '../components/streams_layout/redirect_to_default_layout_tab';
 import { IndexInspectPage } from '../components/index_inspect/index_inspect_page';
 import { DEFAULT_INDEX_INSPECT_TAB } from '../components/index_inspect/types';
+import {
+  AllEntitiesView,
+  CategoryEntitiesView,
+  CloudProviderView,
+  CloudServiceView,
+  EntityDetailPage,
+  ManageEntityTypesView,
+  SignificantEventsView,
+  IntegrationsOverviewView,
+  IntegrationGroupOverviewView,
+  IntegrationDetailView,
+} from '../components/entity_centric_lab';
 
 /**
  * Optional time range query params.
@@ -79,6 +91,117 @@ const streamsAppRoutes = {
         element: <StreamsRootRedirect />,
         params: t.partial({
           query: timeRangeQueryParams,
+        }),
+      },
+      /**
+       * Entity-centric lab: prototype management page reachable via the
+       * `streams:manageEntityTypes` deep link. Gated client-side by the
+       * `discover:entityCentricLab` UI setting at the Observability nav layer.
+       */
+      '/manage-entity-types': {
+        element: <ManageEntityTypesView />,
+        params: t.partial({
+          query: t.partial({
+            category: t.string,
+            // Optional pre-selection: when set to a `FakeEntityType.id`,
+            // the page auto-opens the edit flyout for that row. Used by
+            // the entity flyout's cog "Manage entity type" deep-link.
+            edit: t.string,
+          }),
+        }),
+      },
+      /**
+       * Entity-centric lab: prototype landing for `Significant events`,
+       * reachable via the `streams:significantEvents` deep link. Same gating
+       * as `manage-entity-types`.
+       */
+      '/significant-events': {
+        element: <SignificantEventsView />,
+      },
+      /**
+       * Entity-centric lab: prototype "All entities" landing page reachable
+       * via the `streams:entities` / `streams:entitiesAll` deep links. Same
+       * gating as `manage-entity-types`.
+       */
+      '/entities': {
+        element: <AllEntitiesView />,
+      },
+      /**
+       * Entity-centric lab: Cloud provider hierarchy. These two
+       * templates are more specific than `/entities/{category}` so the
+       * router matches them first, mounting `AllEntitiesView` scoped to
+       * a provider (AWS / GCP / Azure) or a single service (EC2, …).
+       */
+      '/entities/cloud/{provider}': {
+        element: <CloudProviderView />,
+        params: t.type({
+          path: t.type({
+            provider: t.string,
+          }),
+        }),
+      },
+      '/entities/cloud/{provider}/{service}': {
+        element: <CloudServiceView />,
+        params: t.type({
+          path: t.type({
+            provider: t.string,
+            service: t.string,
+          }),
+        }),
+      },
+      /**
+       * Entity-centric lab: full-page entity detail (variation-gated via
+       * `v_detail=fullPage`). More specific than `/entities/{category}`
+       * so the `detail` literal segment is matched before the param.
+       */
+      '/entities/detail/{entityName}': {
+        element: <EntityDetailPage />,
+        params: t.type({
+          path: t.type({
+            entityName: t.string,
+          }),
+        }),
+      },
+      /**
+       * Entity-centric lab: per-category sub-pages reachable via the
+       * `streams:entities<Category>` deep links. All categories share
+       * `CategoryEntitiesView`, which validates the path param and mounts
+       * `AllEntitiesView` scoped to that category.
+       */
+      '/entities/{category}': {
+        element: <CategoryEntitiesView />,
+        params: t.type({
+          path: t.type({
+            category: t.string,
+          }),
+        }),
+      },
+      /**
+       * Super-short-term lab: integrations content hub. `/integrations` is the
+       * starred Overview; `/integrations/{id}` is a single integration's detail
+       * page. Reached via the `streams:integrations` deep link and per-item
+       * hrefs from the Observability "Infrastructure" nav panel.
+       */
+      '/integrations': {
+        element: <IntegrationsOverviewView />,
+      },
+      // Per-group overview, auto-linked from the nav once a starred group holds
+      // more than one integration. Declared before `/integrations/{integrationId}`
+      // so the extra `groups` segment is unambiguous.
+      '/integrations/groups/{groupId}': {
+        element: <IntegrationGroupOverviewView />,
+        params: t.type({
+          path: t.type({
+            groupId: t.string,
+          }),
+        }),
+      },
+      '/integrations/{integrationId}': {
+        element: <IntegrationDetailView />,
+        params: t.type({
+          path: t.type({
+            integrationId: t.string,
+          }),
         }),
       },
       /**

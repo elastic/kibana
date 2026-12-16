@@ -27,6 +27,7 @@ import { internalAttachmentRoutes } from './internal/attachments/route';
 import { timeSeriesRoutes } from './internal/streams/time_series/route';
 import { internalSourceRoutes } from './internal/streams/sources/route';
 import { internalDestinationRoutes } from './internal/streams/destinations/route';
+import { entityCentricLabRoutes } from './internal/entity_centric_lab/seed_k8s_data';
 
 export const streamsRouteRepository = {
   // internal APIs
@@ -45,6 +46,7 @@ export const streamsRouteRepository = {
   ...connectorRoutes,
   ...internalAttachmentRoutes,
   ...storageStatsRoutes,
+  ...entityCentricLabRoutes,
   // public APIs
   ...docCountsRoutes,
   ...crudRoutes,

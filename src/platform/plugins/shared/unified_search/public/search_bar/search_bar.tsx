@@ -100,11 +100,11 @@ export interface SearchBarOwnProps<QT extends AggregateQuery | Query = Query> {
   showTimeWindowButtons?: boolean;
   /**
    * Options for the legacy `EuiSuperDatePicker`. They apply whenever the legacy picker is rendered
-   * (`enableDateRangePicker` is `false`, or the new picker feature flag is off) and are ignored by the
-   * new `DateRangePicker`. `minDate` disables the earlier days in the calendar and marks a range whose
-   * start is before it as invalid, so it cannot be applied. Quick ranges, recently used ranges and the
-   * time window buttons are applied directly and are not checked against it. `commonlyUsedRanges`
-   * replaces the quick ranges of the `timepicker:quickRanges` advanced setting.
+   * (`enableDateRangePicker` is `false`, or the new picker feature flag is off). `minDate` disables
+   * the earlier days in the calendar and marks a range whose start is before it as invalid, so it
+   * cannot be applied. Quick ranges, recently used ranges and the time window buttons are applied
+   * directly and are not checked against it. `commonlyUsedRanges` replaces the quick ranges of the
+   * `timepicker:quickRanges` advanced setting on both the legacy picker and the new `DateRangePicker`.
    */
   legacyDatePickerProps?: LegacyDatePickerProps;
   filters?: Filter[];
@@ -118,6 +118,8 @@ export interface SearchBarOwnProps<QT extends AggregateQuery | Query = Query> {
   minRefreshInterval?: number;
   dateRangeFrom?: string;
   dateRangeTo?: string;
+  /** Override commonly-used shortcuts for this SearchBar's date picker only, on both the legacy picker and the new DateRangePicker. */
+  commonlyUsedRanges?: QueryBarTopRowProps['commonlyUsedRanges'];
   // Query bar - should be in SearchBarInjectedDeps
   query?: QT | Query;
   // Show when user has privileges to save. See `canShowSavedQuery(...)` lib.
@@ -835,6 +837,7 @@ export class SearchBarUI<QT extends (Query | AggregateQuery) | Query = Query> ex
           showDatePicker={this.props.showDatePicker}
           dateRangeFrom={this.state.dateRangeFrom}
           dateRangeTo={this.state.dateRangeTo}
+          commonlyUsedRanges={this.props.commonlyUsedRanges}
           isRefreshPaused={this.props.isRefreshPaused}
           refreshInterval={this.props.refreshInterval}
           minRefreshInterval={this.props.minRefreshInterval}
