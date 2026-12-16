@@ -112,7 +112,6 @@ describe('allowedExperimentalValues', () => {
   const legacyExperimentalFeatures = [
     'showExperimentalShipperOptions',
     'useSpaceAwareness',
-    'enableAutomaticAgentUpgrades',
     'enablePackageRollback',
     'enableAutoInstallContentPackages',
     'enableOtelIntegrations',

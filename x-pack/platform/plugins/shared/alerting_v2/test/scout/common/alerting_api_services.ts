@@ -22,6 +22,7 @@ import {
   getAlertActionsEventsService,
   getDispatcherApiService,
   getEbtService,
+  getExecutionHistoryEventsService,
   getExternalSourcesApiService,
   getMaintenanceWindowsApiService,
   getRuleChangesHistoryApiService,
@@ -42,6 +43,7 @@ import {
   type AlertActionsEventsService,
   type DispatcherApiService,
   type EbtService,
+  type ExecutionHistoryEventsService,
   type ExternalSourcesApiService,
   type MaintenanceWindowsApiService,
   type RuleChangesHistoryApiService,
@@ -67,6 +69,7 @@ export interface AlertingApiServices {
   ruleChangesHistory: RuleChangesHistoryApiService;
   ruleEvents: RuleEventsApiService;
   alertActionsEvents: AlertActionsEventsService;
+  executionHistoryEvents: ExecutionHistoryEventsService;
   alertActions: AlertActionsApiService;
   alertActionsCleanup: AlertActionsCleanupService;
   actionPolicies: ActionPoliciesApiService;
@@ -117,6 +120,7 @@ export const buildAlertingApiServices = ({
     ruleChangesHistory: getRuleChangesHistoryApiService({ esClient, log, config }),
     ruleEvents,
     alertActionsEvents: getAlertActionsEventsService({ esClient, log }),
+    executionHistoryEvents: getExecutionHistoryEventsService({ esClient, log }),
     alertActions: getAlertActionsApiService({ kbnClient, log }),
     alertActionsCleanup: getAlertActionsCleanupService({ esClient, log, taskManager }),
     actionPolicies: getActionPoliciesApiService({
