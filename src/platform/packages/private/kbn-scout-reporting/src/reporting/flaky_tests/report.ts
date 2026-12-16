@@ -177,6 +177,27 @@ const findInfraFailures = (
 };
 
 /**
+ * The setups with the builds the test failed in on infrastructure only as clean builds, as the
+ * counts have them: the test ran there without failing itself. The builds of a breakage are left
+ * as they are, like in `findInfraFailures`.
+ */
+const withInfraFailuresAsClean = (
+  setups: readonly SetupBuilds[],
+  infraBuildIds: ReadonlySet<string>,
+  breakageBuildIds: ReadonlySet<string>
+): SetupBuilds[] =>
+  setups.map((setup) => ({
+    ...setup,
+    builds: setup.builds.map((build) => {
+      if (!infraBuildIds.has(build.buildId) || breakageBuildIds.has(build.buildId)) {
+        return build;
+      }
+      const { failedAt, failedDaysAgo, ...clean } = build;
+      return clean;
+    }),
+  }));
+
+/**
  * The per-branch counts without the infra failures: each is a build that no longer counts as
  * failed. It still counts as a build of its branch, or of its pipeline when judged on its own.
  */
@@ -267,7 +288,9 @@ export const checkFlakyTest = (
   }
 
   const lastFailureByScope = new Map(
-    lastFailures(setups).map((lastFailure) => [scopeKey(lastFailure), lastFailure])
+    lastFailures(withInfraFailuresAsClean(setups, infraBuildIds, breakageBuildIds)).map(
+      (lastFailure) => [scopeKey(lastFailure), lastFailure]
+    )
   );
   const fixes = qualifying.map((branch) => {
     const lastFailure = lastFailureByScope.get(scopeKey(branch));

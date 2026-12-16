@@ -385,6 +385,24 @@ describe('checkFlakyTest', () => {
       });
     });
 
+    it('is dropped as fixed with an infra failure since its last failure', () => {
+      // build 140 failed on infrastructure only, among the 50 clean builds
+      const withInfra = `${'.........x'.repeat(10)}${'.'.repeat(39)}x${'.'.repeat(10)}`;
+      expect(
+        checkFlakyTest(
+          [setupBuilds(withInfra)],
+          [branchCounts('main', 150, 11)],
+          strict,
+          after(150),
+          new Set(['build-140'])
+        )
+      ).toEqual({
+        outcome: 'dropped',
+        cause: 'fixed',
+        reason: 'fixed, no failures in the 50 builds on main since 2026-10-05',
+      });
+    });
+
     it('is kept within a day of its last failure', () => {
       expect(checkFlakyTest([setupBuilds(pattern)], counts, strict, after(100, 23))).toEqual({
         outcome: 'none',
