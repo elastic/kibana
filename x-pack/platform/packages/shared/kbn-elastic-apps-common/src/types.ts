@@ -90,12 +90,32 @@ export interface SlackAvailableChannel {
   channel: string;
   /** Channel name, without the leading `#`. */
   displayName: string;
+  requiresJoin?: boolean;
 }
 
 export interface SlackAppAvailableChannelsResponse {
   channels: SlackAvailableChannel[];
+  canAutojoin?: boolean;
   /** True when the Relay stopped listing early, so some channels are missing. */
   truncated: boolean;
+}
+
+export interface SlackChannelRule {
+  pattern: string;
+  /** Join a matching public channel; it is never bound. Needs `canAutojoin`. */
+  autojoin: boolean;
+}
+
+export interface SlackAppChannelRulesResponse {
+  rules: SlackChannelRule[];
+  revision: string;
+  canAutojoin: boolean;
+  unsupported?: true;
+}
+
+export interface SlackAppSaveChannelRulesBody {
+  rules: SlackChannelRule[];
+  revision: string;
 }
 
 /** Response from the per-channel bind route. */

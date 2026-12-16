@@ -27,6 +27,12 @@ jest.mock('../../../../data/relay_apps/use_relay_app_bindings', () => ({
   useUnbindChannel: jest.fn(),
   useUnbindChannels: jest.fn(),
 }));
+jest.mock('./slack_approval_modal', () => ({ SlackApprovalModal: () => null }));
+const mockUseChannelRules = jest.fn();
+jest.mock('../../../../data/relay_apps/use_channel_rules', () => ({
+  useChannelRules: () => mockUseChannelRules(),
+  useSaveChannelRules: () => ({ save: jest.fn(), isLoading: false }),
+}));
 const mockUseFetchAutomations = jest.fn();
 const mockUseAllRelayAppBindings = jest.fn();
 jest.mock('../../../../data/automations/use_automations', () => ({
@@ -57,17 +63,20 @@ const bindChannels = jest.fn().mockResolvedValue([]);
 const refetchChannels = jest.fn();
 
 const availableChannels = (
-  channels: Array<{ channel: string; displayName: string }>,
-  isTruncated = false
+  channels: Array<{ channel: string; displayName: string; requiresJoin?: boolean }>,
+  isTruncated = false,
+  canAutojoin = false
 ) =>
-  mockUseAvailableChannels.mockReturnValue({
-    channels,
+  mockUseAvailableChannels.mockImplementation(({ autojoin } = {}) => ({
+    channels: autojoin ? channels : channels.filter(({ requiresJoin }) => !requiresJoin),
+    canAutojoin,
+    isPreviousList: false,
     isLoading: false,
     isFetching: false,
     isError: false,
     isTruncated,
     refetch: refetchChannels,
-  });
+  }));
 const unbindChannel = jest.fn().mockResolvedValue(undefined);
 const unbindChannels = jest.fn().mockResolvedValue([]);
 
@@ -127,12 +136,23 @@ const enterChannel = (input: HTMLElement, value: string) => {
   fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
 };
 
+const noRules = {
+  rules: [],
+  revision: '',
+  canAutojoin: false,
+  isUnsupported: false,
+  isLoading: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+
 describe('SlackChannelsSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     availableChannels([]);
     mockUseRelayAppConnection.mockReturnValue(connected());
     mockUseFetchAutomations.mockReturnValue({ data: undefined });
+    mockUseChannelRules.mockReturnValue({ ...noRules, isUnsupported: true });
     makeBindings([]);
   });
 
@@ -321,6 +341,13 @@ describe('SlackChannelsSection', () => {
 
     // Empty input keeps the button disabled.
     expect(bindBtn).toBeDisabled();
+    expect(screen.getByTestId('streamsSlackAppAutojoinCheckbox')).toBeDisabled();
+    expect(screen.getByTestId('streamsSlackAppAutojoinUnavailable')).toHaveTextContent(
+      'Invite @Elastic to each channel in Slack instead.'
+    );
+    expect(screen.getByTestId('streamsSlackAppAutojoinUnavailable')).not.toHaveTextContent(
+      /reauthoriz/i
+    );
 
     fireEvent.click(input);
     expect(screen.getByRole('listbox')).toBeInTheDocument();
@@ -373,6 +400,136 @@ describe('SlackChannelsSection', () => {
       { channelId: 'C0OPS00001', label: '#ops' },
       { channelId: 'G0123456789', label: 'G0123456789' },
     ]);
+  });
+
+  it('joins only the channels that need it once opted in, and drops them on opt out', async () => {
+    availableChannels(
+      [
+        { channel: 'C0ALERTS01', displayName: 'alerts' },
+        { channel: 'C0OPEN0001', displayName: 'open', requiresJoin: true },
+      ],
+      false,
+      true
+    );
+    setup();
+
+    const input = await openConnectChannel();
+    const checkbox = screen.getByTestId('streamsSlackAppAutojoinCheckbox');
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(input);
+    expect(screen.queryByRole('option', { name: /#open/ })).not.toBeInTheDocument();
+
+    fireEvent.click(checkbox);
+    fireEvent.click(await screen.findByRole('option', { name: /#open.*Will join/ }));
+    enterChannel(input, 'C0PRIVATE01');
+    enterChannel(input, 'C0ALERTS01');
+    const bindBtn = screen.getByTestId('streamsSlackAppBindChannelButton');
+    expect(bindBtn).toHaveTextContent('Join and connect (3)');
+    const summary = screen.getByTestId('streamsSlackAppAutojoinSummary');
+    expect(summary).toHaveTextContent(
+      'will try to join public channels in this selection of 3 channels'
+    );
+    expect(summary).toHaveTextContent('1 channel isn’t in the list and may be private');
+    expect(screen.getByTestId('streamsSlackAppAutojoinPrivateHelp')).toHaveTextContent(
+      'Private channels require an invitation. Invite @Elastic to the channel in Slack and uncheck this option'
+    );
+
+    fireEvent.click(bindBtn);
+    expect(bindChannels).toHaveBeenCalledWith([
+      { channelId: 'C0OPEN0001', label: '#open', autojoin: true },
+      { channelId: 'C0PRIVATE01', label: 'C0PRIVATE01', autojoin: true },
+      { channelId: 'C0ALERTS01', label: '#alerts' },
+    ]);
+  });
+
+  it('sends autojoin for a pasted ID missing from a cut-short list', async () => {
+    availableChannels([{ channel: 'C0ALERTS01', displayName: 'alerts' }], true, true);
+    setup();
+
+    const input = await openConnectChannel();
+    fireEvent.click(screen.getByTestId('streamsSlackAppAutojoinCheckbox'));
+    enterChannel(input, 'C0UNKNOWN01');
+    expect(screen.getByTestId('streamsSlackAppAutojoinSummary')).toHaveTextContent(
+      'will try to join this channel if it’s public'
+    );
+    fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
+
+    expect(bindChannels).toHaveBeenCalledWith([
+      { channelId: 'C0UNKNOWN01', label: 'C0UNKNOWN01', autojoin: true },
+    ]);
+  });
+
+  it('drops join-only picks on opt out, keeps pasted IDs, and sends no autojoin', async () => {
+    availableChannels(
+      [{ channel: 'C0OPEN0001', displayName: 'open', requiresJoin: true }],
+      false,
+      true
+    );
+    setup();
+
+    const input = await openConnectChannel();
+    const checkbox = screen.getByTestId('streamsSlackAppAutojoinCheckbox');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    fireEvent.click(checkbox);
+    fireEvent.click(input);
+    fireEvent.click(await screen.findByRole('option', { name: /#open.*Will join/ }));
+    enterChannel(input, 'C0PRIVATE01');
+    const bindBtn = screen.getByTestId('streamsSlackAppBindChannelButton');
+    expect(bindBtn).toHaveTextContent('Join and connect (2)');
+
+    fireEvent.click(checkbox);
+    expect(bindBtn).toHaveTextContent('Connect (1)');
+    fireEvent.click(bindBtn);
+    expect(bindChannels).toHaveBeenCalledWith([{ channelId: 'C0PRIVATE01', label: 'C0PRIVATE01' }]);
+  });
+
+  it('explains join failures with invite help, not reauthorization', async () => {
+    availableChannels([]);
+    bindChannels.mockResolvedValueOnce([
+      {
+        channelId: 'C0OPEN0001',
+        label: '#open',
+        failure: { reason: 'channel_not_joinable', message: 'ignored' },
+      },
+      {
+        channelId: 'C0OPEN0002',
+        label: '#other',
+        failure: { reason: 'join_permission_required', message: 'ignored' },
+      },
+    ]);
+    setup();
+
+    const input = await openConnectChannel();
+    enterChannel(input, 'C0OPEN0001');
+    enterChannel(input, 'C0OPEN0002');
+    fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
+
+    const failure = await screen.findByTestId('streamsSlackAppBindFailure');
+    expect(failure).toHaveTextContent('#open: @Elastic can’t join this channel automatically');
+    expect(failure).toHaveTextContent('#other: Automatic joining isn’t permitted');
+    expect(failure).toHaveTextContent('Invite @Elastic to the channel in Slack');
+    expect(failure).toHaveTextContent('uncheck automatic joining');
+    expect(failure).not.toHaveTextContent(/disconnect|reconnect|reauthoriz/i);
+  });
+
+  it('tells the user to contact the owner of the project a channel is connected to', async () => {
+    availableChannels([]);
+    bindChannels.mockResolvedValueOnce([
+      {
+        channelId: 'C0TAKEN001',
+        label: 'C0TAKEN001',
+        failure: { reason: 'channel_taken', message: 'ignored' },
+      },
+    ]);
+    setup();
+
+    const input = await openConnectChannel();
+    enterChannel(input, 'C0TAKEN001');
+    fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
+
+    expect(await screen.findByTestId('streamsSlackAppBindFailure')).toHaveTextContent(
+      'Contact the owner of the connected project'
+    );
   });
 
   it('keeps only the failed channels selected and explains each reason', async () => {
@@ -516,6 +673,8 @@ describe('SlackChannelsSection', () => {
   it('says the channel list could not load, so a failed refresh is not mistaken for no news', async () => {
     mockUseAvailableChannels.mockReturnValue({
       channels: [{ channel: 'C0ALERTS01', displayName: 'alerts' }],
+      canAutojoin: false,
+      isPreviousList: false,
       isLoading: false,
       isFetching: false,
       isError: true,
@@ -528,6 +687,7 @@ describe('SlackChannelsSection', () => {
     expect(screen.getByTestId('streamsSlackAppChannelInputHelp')).toHaveTextContent(
       'Couldn’t load the channel list'
     );
+    expect(screen.queryByTestId('streamsSlackAppAutojoinUnavailable')).not.toBeInTheDocument();
   });
 
   it('shows an Unbind button for a connected channel and opens a confirm modal', async () => {
@@ -830,5 +990,15 @@ describe('SlackChannelsSection', () => {
     mockUseRelayAppConnection.mockReturnValue(connected());
     rerenderSection();
     expect(screen.queryByTestId('streamsSlackAppConnectChannelModal')).not.toBeInTheDocument();
+  });
+
+  it('shows the channel rules only for a connected workspace', () => {
+    mockUseChannelRules.mockReturnValue(noRules);
+    const { rerenderSection } = setup();
+    expect(screen.getByTestId('nightshiftSlackChannelRulesSection')).toBeInTheDocument();
+
+    mockUseRelayAppConnection.mockReturnValue({ ...connected(), status: 'not_connected' });
+    rerenderSection();
+    expect(screen.queryByTestId('nightshiftSlackChannelRulesSection')).not.toBeInTheDocument();
   });
 });

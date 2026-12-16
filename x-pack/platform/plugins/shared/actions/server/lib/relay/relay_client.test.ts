@@ -400,6 +400,35 @@ describe('RelayClient', () => {
       );
     });
 
+    it('requests autojoin and keeps can_autojoin and requires_join only when true', async () => {
+      requestMock.mockResolvedValue({
+        status: 200,
+        data: {
+          channels: [
+            { scope_id: 'C1', display_name: 'a', requires_join: true },
+            { scope_id: 'C2', display_name: 'b', requires_join: false },
+          ],
+          can_autojoin: true,
+        },
+      } as never);
+
+      await expect(
+        createClient().listAvailableChannels('team-A', { autojoin: true })
+      ).resolves.toEqual({
+        channels: [
+          { scope_id: 'C1', display_name: 'a', requires_join: true },
+          { scope_id: 'C2', display_name: 'b' },
+        ],
+        truncated: false,
+        can_autojoin: true,
+      });
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://relay.test/v1/slack/tenants/team-A/channels?status=available&autojoin=true',
+        })
+      );
+    });
+
     it('rejects a response without a channels array', async () => {
       requestMock.mockResolvedValue({ status: 200, data: {} } as never);
 
@@ -606,6 +635,18 @@ describe('RelayClient', () => {
       );
     });
 
+    it.each([
+      [undefined, {}],
+      [{ autojoin: false }, {}],
+      [{ autojoin: true }, { autojoin: true }],
+    ])('sends the body for options %p', async (options, body) => {
+      requestMock.mockResolvedValue({ status: 200, data: { status: 'bound' } } as never);
+
+      await createClient().bind('team-A', 'C123', options);
+
+      expect(requestMock).toHaveBeenCalledWith(expect.objectContaining({ data: body }));
+    });
+
     it('encodes special characters in tenantKey and channelId', async () => {
       requestMock.mockResolvedValue({ status: 200, data: { status: 'bound' } } as never);
 
@@ -689,6 +730,72 @@ describe('RelayClient', () => {
         })
       );
     });
+  });
+
+  describe('channel rules', () => {
+    const wire = {
+      rules: [{ pattern: 'inc-*', autojoin: true }, { pattern: 'ops-*' }],
+      revision: 'r1',
+      can_autojoin: true,
+    };
+    const parsed = {
+      rules: [
+        { pattern: 'inc-*', autojoin: true },
+        { pattern: 'ops-*', autojoin: false },
+      ],
+      revision: 'r1',
+      can_autojoin: true,
+    };
+
+    it('GETs the encoded tenant route and normalizes the body', async () => {
+      requestMock.mockResolvedValue({ status: 200, data: wire } as never);
+
+      await expect(createClient().getChannelRules('team/A')).resolves.toEqual(parsed);
+
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://relay.test/v1/slack/tenants/team%2FA/channel-rules',
+          method: 'get',
+        })
+      );
+    });
+
+    it('PUTs only rules and revision', async () => {
+      requestMock.mockResolvedValue({ status: 200, data: wire } as never);
+
+      await expect(
+        createClient().putChannelRules('team-A', { rules: parsed.rules, revision: 'r0' })
+      ).resolves.toEqual(parsed);
+
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://relay.test/v1/slack/tenants/team-A/channel-rules',
+          method: 'put',
+          data: { rules: parsed.rules, revision: 'r0' },
+        })
+      );
+    });
+
+    it('treats a missing can_autojoin as false', async () => {
+      requestMock.mockResolvedValue({ status: 200, data: { rules: [], revision: '' } } as never);
+
+      await expect(createClient().getChannelRules('team-A')).resolves.toEqual({
+        rules: [],
+        revision: '',
+        can_autojoin: false,
+      });
+    });
+
+    it.each([{}, { rules: [] }, { revision: 'r1' }, { rules: {}, revision: 'r1' }])(
+      'rejects the malformed body %p',
+      async (data) => {
+        requestMock.mockResolvedValue({ status: 200, data } as never);
+
+        await expect(createClient().getChannelRules('team-A')).rejects.toBeInstanceOf(
+          RelayRequestError
+        );
+      }
+    );
   });
 
   describe('trigger', () => {

@@ -7,8 +7,10 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  EuiBadge,
   EuiButton,
   EuiButtonEmpty,
+  EuiCheckbox,
   EuiComboBox,
   type EuiComboBoxOptionOption,
   EuiContext,
@@ -21,6 +23,7 @@ import {
   EuiModalHeader,
   EuiModalHeaderTitle,
   EuiSpacer,
+  EuiText,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -37,7 +40,7 @@ import {
 import { privateChannelLabels } from '../../../../components/ui/channel_label';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 
-const failureCopy = ({ reason, message }: BindFailure): string => {
+export const failureCopy = ({ reason, message }: BindFailure): string => {
   switch (reason) {
     case 'not_a_member':
       return i18n.translate('xpack.nightshift.settings.apps.bindNotMember', {
@@ -48,6 +51,21 @@ const failureCopy = ({ reason, message }: BindFailure): string => {
       return i18n.translate('xpack.nightshift.settings.apps.bindPrivateAccessRequired', {
         defaultMessage:
           'Private channels need private channel access, which applies to the whole Slack workspace and every Elastic deployment connected to it. To allow it, disconnect the workspace and connect it again. A Slack admin may need to approve it, and you will need to reconnect your channels.',
+      });
+    case 'channel_taken':
+      return i18n.translate('xpack.nightshift.settings.apps.bindChannelTaken', {
+        defaultMessage:
+          'This channel is already connected to another project. Contact the owner of the connected project to disconnect it.',
+      });
+    case 'channel_not_joinable':
+      return i18n.translate('xpack.nightshift.settings.apps.bindNotJoinable', {
+        defaultMessage:
+          '@Elastic can’t join this channel automatically, for example because it is private, archived or restricted. Invite @Elastic to the channel in Slack, uncheck automatic joining, then try again.',
+      });
+    case 'join_permission_required':
+      return i18n.translate('xpack.nightshift.settings.apps.bindJoinPermissionRequired', {
+        defaultMessage:
+          'Automatic joining isn’t permitted for this workspace. Invite @Elastic to the channel in Slack, uncheck automatic joining, then try again.',
       });
     default:
       return message;
@@ -139,14 +157,18 @@ interface ConnectChannelModalProps {
  */
 export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModalProps) {
   const { bindAll, isLoading } = useBindChannels();
+  const [autojoinChecked, setAutojoinChecked] = useState(false);
   const {
     channels,
+    canAutojoin,
+    isPreviousList,
     isLoading: isLoadingChannels,
     isFetching: isFetchingChannels,
     isError: isChannelsError,
     isTruncated,
     refetch: refetchChannels,
-  } = useAvailableChannels();
+  } = useAvailableChannels({ autojoin: autojoinChecked });
+  const isAutojoin = autojoinChecked && canAutojoin;
   const { bindings } = useAllRelayAppBindings();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchValue, setSearchValue] = useState('');
@@ -163,6 +185,7 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     staleBindings: typeof bindings;
   }>();
   const titleId = useGeneratedHtmlId();
+  const autojoinId = useGeneratedHtmlId();
 
   const connectedIds = useMemo(
     () =>
@@ -172,12 +195,34 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
       ]),
     [bindings, justConnected]
   );
-  // The available list isn't refetched after a partial Connect, so drop what just connected.
   const channelOptions = useMemo<ChannelOption[]>(
     () =>
-      channels.map(({ channel, displayName }) => ({ label: `#${displayName}`, value: channel })),
-    [channels]
+      channels
+        // The previous list stays on screen while the new one loads; hide join-only rows when opted out.
+        .filter(({ requiresJoin }) => !requiresJoin || isAutojoin)
+        .map(({ channel, displayName, requiresJoin }) => ({
+          label: `#${displayName}`,
+          value: channel,
+          ...(requiresJoin && {
+            append: (
+              <EuiBadge color="hollow">
+                {i18n.translate('xpack.nightshift.settings.apps.slackChannelWillJoin', {
+                  defaultMessage: 'Will join',
+                })}
+              </EuiBadge>
+            ),
+          }),
+        })),
+    [channels, isAutojoin]
   );
+  // Opted in, every channel is sent with autojoin except one the list shows @Elastic is already
+  // in. A pasted ID the list lacks (it may be cut short) might be public, so it is tried too.
+  const needsJoin = (channelId: string): boolean =>
+    isAutojoin &&
+    !channels.some(({ channel, requiresJoin }) => channel === channelId && !requiresJoin);
+  const isListedJoin = (channelId: string): boolean =>
+    channels.some(({ channel, requiresJoin }) => channel === channelId && requiresJoin === true);
+  // The list isn't refetched after a partial Connect, so drop what just connected.
   const options = useMemo(
     () => channelOptions.filter(({ value }) => !connectedIds.has(value)),
     [channelOptions, connectedIds]
@@ -201,7 +246,24 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     !canCreate || selectedIds.includes(typedChannelId)
       ? selected
       : [...selected, optionFor(typedChannelId)];
-  const canBind = !isLoading && !isInvalid && toBind.length > 0;
+  const joinCount = toBind.filter(({ value }) => needsJoin(value)).length;
+  const unlistedCount = toBind.filter(
+    ({ value }) => needsJoin(value) && !isListedJoin(value)
+  ).length;
+  // Join flags come from the autojoin list, so wait for it before sending.
+  const isAwaitingList = autojoinChecked && isPreviousList;
+  const isListSettled = !isLoadingChannels && !isChannelsError;
+  const canBind = !isLoading && !isInvalid && toBind.length > 0 && !isAwaitingList;
+
+  const onAutojoinChange = (checked: boolean) => {
+    setAutojoinChecked(checked);
+    if (checked) return;
+    const joinOnlyIds = channels.flatMap(({ channel, requiresJoin }) =>
+      requiresJoin ? [channel] : []
+    );
+    setSelectedIds((ids) => ids.filter((id) => !joinOnlyIds.includes(id)));
+    setFailures((current) => current.filter(({ channelId }) => !joinOnlyIds.includes(channelId)));
+  };
 
   const onCreateOption = (input: string): boolean => {
     const channelId = parseSlackChannelInput(input);
@@ -213,7 +275,13 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
 
   const onBind = () => {
     if (!canBind) return;
-    bindAll(toBind.map(({ value, label }) => ({ channelId: value, label })))
+    bindAll(
+      toBind.map(({ value, label }) => ({
+        channelId: value,
+        label,
+        ...(needsJoin(value) && { autojoin: true }),
+      }))
+    )
       .then((failed) => {
         if (failed.length === 0) return onConnected();
         const failedIds = failed.map(({ channelId }) => channelId);
@@ -243,6 +311,20 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     if (!isLoading) onClose();
   };
 
+  const autojoinSummary =
+    joinCount === 0
+      ? undefined
+      : unlistedCount > 0
+        ? i18n.translate('xpack.nightshift.settings.apps.slackAutojoinConditionalSummary', {
+            defaultMessage:
+              '@Elastic will try to join {connectCount, plural, one {this channel if it’s public} other {public channels in this selection of # channels}}. {unlistedCount, plural, one {# channel isn’t} other {# channels aren’t}} in the list and may be private.',
+            values: { connectCount: toBind.length, unlistedCount },
+          })
+        : i18n.translate('xpack.nightshift.settings.apps.slackAutojoinSummary', {
+            defaultMessage:
+              '@Elastic will join {joinCount, plural, one {# channel} other {# channels}} and connect {connectCount, plural, one {# channel} other {# channels}}.',
+            values: { joinCount, connectCount: toBind.length },
+          });
   const helpText = isChannelsError
     ? i18n.translate('xpack.nightshift.settings.apps.slackChannelsLoadFailedHelp', {
         defaultMessage:
@@ -253,10 +335,15 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
           defaultMessage:
             'Not seeing your channel? Paste its channel ID or a link copied from Slack. @Elastic posts the ID when you invite it.',
         })
-      : i18n.translate('xpack.nightshift.settings.apps.slackChannelsInputHelp', {
-          defaultMessage:
-            'Search public channels @Elastic was invited to, or paste a channel ID to connect a private one. @Elastic posts the ID when you invite it.',
-        });
+      : isAutojoin
+        ? i18n.translate('xpack.nightshift.settings.apps.slackChannelsAutojoinInputHelp', {
+            defaultMessage:
+              'Search public channels, or paste a channel ID or a link copied from Slack. @Elastic joins public channels it isn’t in yet.',
+          })
+        : i18n.translate('xpack.nightshift.settings.apps.slackChannelsInputHelp', {
+            defaultMessage:
+              'Search public channels @Elastic was invited to, or paste a channel ID to connect a private one. @Elastic posts the ID when you invite it.',
+          });
   const inputError = isTypedConnected
     ? i18n.translate('xpack.nightshift.settings.apps.slackChannelAlreadyConnected', {
         defaultMessage: 'This channel is already connected to this project.',
@@ -270,17 +357,49 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     <EuiModal
       onClose={onCloseUnlessBinding}
       aria-labelledby={titleId}
+      initialFocus={`[id="${titleId}"]`}
       css={modalStyles}
       data-test-subj="streamsSlackAppConnectChannelModal"
     >
       <EuiModalHeader>
-        <EuiModalHeaderTitle id={titleId}>
+        <EuiModalHeaderTitle id={titleId} tabIndex={-1}>
           {i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelsTitle', {
             defaultMessage: 'Connect channels',
           })}
         </EuiModalHeaderTitle>
       </EuiModalHeader>
       <EuiModalBody>
+        <EuiCheckbox
+          id={autojoinId}
+          label={i18n.translate('xpack.nightshift.settings.apps.slackAutojoinLabel', {
+            defaultMessage: 'Automatically join public channels',
+          })}
+          checked={autojoinChecked}
+          disabled={(!canAutojoin && !autojoinChecked) || isLoading}
+          onChange={({ target }) => onAutojoinChange(target.checked)}
+          data-test-subj="streamsSlackAppAutojoinCheckbox"
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_SLACK_AUTOJOIN,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+          })}
+        />
+        {isAutojoin && (
+          <EuiText size="xs" color="subdued" data-test-subj="streamsSlackAppAutojoinPrivateHelp">
+            {i18n.translate('xpack.nightshift.settings.apps.slackAutojoinPrivateHelp', {
+              defaultMessage:
+                'Private channels require an invitation. Invite @Elastic to the channel in Slack and uncheck this option to connect it.',
+            })}
+          </EuiText>
+        )}
+        {isListSettled && !canAutojoin && (
+          <EuiText size="xs" color="subdued" data-test-subj="streamsSlackAppAutojoinUnavailable">
+            {i18n.translate('xpack.nightshift.settings.apps.slackAutojoinUnavailable', {
+              defaultMessage:
+                'Automatic joining isn’t permitted for this workspace. Invite @Elastic to each channel in Slack instead.',
+            })}
+          </EuiText>
+        )}
+        <EuiSpacer size="m" />
         <ChipsWithoutChannelInLabels labels={selected.map(({ label }) => label)}>
           <EuiFormRow
             fullWidth
@@ -312,7 +431,6 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
           >
             <EuiComboBox<string>
               fullWidth
-              autoFocus
               isClearable
               isLoading={isLoadingChannels}
               isInvalid={isInvalid}
@@ -362,6 +480,12 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
             />
           </EuiFormRow>
         </ChipsWithoutChannelInLabels>
+        <EuiSpacer size="s" />
+        {autojoinSummary && (
+          <EuiText size="xs" color="subdued" data-test-subj="streamsSlackAppAutojoinSummary">
+            {autojoinSummary}
+          </EuiText>
+        )}
         {failures.length > 0 && (
           <>
             <EuiSpacer size="m" />
@@ -394,14 +518,19 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
             element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
           })}
         >
-          {toBind.length > 0
-            ? i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelsConfirmCount', {
-                defaultMessage: 'Connect ({count})',
+          {joinCount > 0
+            ? i18n.translate('xpack.nightshift.settings.apps.slackJoinAndConnectConfirmCount', {
+                defaultMessage: 'Join and connect ({count})',
                 values: { count: toBind.length },
               })
-            : i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelConfirm', {
-                defaultMessage: 'Connect',
-              })}
+            : toBind.length > 0
+              ? i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelsConfirmCount', {
+                  defaultMessage: 'Connect ({count})',
+                  values: { count: toBind.length },
+                })
+              : i18n.translate('xpack.nightshift.settings.apps.slackConnectChannelConfirm', {
+                  defaultMessage: 'Connect',
+                })}
         </EuiButton>
       </EuiModalFooter>
     </EuiModal>

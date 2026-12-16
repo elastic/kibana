@@ -98,12 +98,30 @@ export interface RelayBindingsPage {
 export interface RelayAvailableChannel {
   scope_id: string;
   display_name: string;
+  requires_join?: true;
 }
 
 export interface RelayAvailableChannelsPage {
   channels: RelayAvailableChannel[];
+  can_autojoin?: true;
   /** True when the Relay stopped listing early, so some channels are missing. */
   truncated: boolean;
+}
+
+export interface RelayChannelRule {
+  pattern: string;
+  autojoin: boolean;
+}
+
+export interface RelayChannelRules {
+  rules: RelayChannelRule[];
+  revision: string;
+  can_autojoin: boolean;
+}
+
+export interface RelaySaveChannelRulesInput {
+  rules: RelayChannelRule[];
+  revision: string;
 }
 
 /**
@@ -191,11 +209,17 @@ export interface RelayClientContract {
   /** Whether this deployment owns the channel's binding. Only a 404 with reason `not_bound` means no; any other failure throws. */
   isChannelBound(tenantKey: string, channelId: string): Promise<boolean>;
   /** Public channels the bot is in that no deployment has bound. 429 if Slack throttled the listing. */
-  listAvailableChannels(tenantKey: string): Promise<RelayAvailableChannelsPage>;
+  listAvailableChannels(
+    tenantKey: string,
+    options?: { autojoin?: boolean }
+  ): Promise<RelayAvailableChannelsPage>;
   /** Claim an unclaimed channel for this deployment (put-if-absent; 409 if already claimed). */
-  bind(tenantKey: string, channelId: string): Promise<void>;
+  bind(tenantKey: string, channelId: string, options?: { autojoin?: boolean }): Promise<void>;
   /** Release a channel binding owned by this deployment (404 if none; 403 if owned by another). */
   unbindChannel(tenantKey: string, channelId: string): Promise<void>;
+  getChannelRules(tenantKey: string): Promise<RelayChannelRules>;
+  /** Replace the rules (`[]` clears them). 409 if `revision` is stale. */
+  putChannelRules(tenantKey: string, input: RelaySaveChannelRulesInput): Promise<RelayChannelRules>;
   /** Post to a bound channel. `channel` is an id or a connected name. 403 if not bound; 409 if uninstalled; 429 if Slack throttled the lookup. */
   trigger(input: RelayTriggerInput): Promise<RelayTriggerResponse>;
   /** Read a window of a bound public channel. 403 `not_readable` on any denial; 429 if Slack throttled it. */

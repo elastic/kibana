@@ -42,6 +42,8 @@ import { SettingsSection } from '../settings_section';
 import { useRelayAppConnection } from './use_relay_app_connection';
 import { connectChannelsLabel, SlackConnectionBindings } from './slack_connection_bindings';
 import { ConnectChannelModal } from './connect_channel_modal';
+import { ChannelRulesSection } from './channel_rules_section';
+import { SlackApprovalModal } from './slack_approval_modal';
 import { WorkspaceAffectedAutomationsWarning } from './affected_automations';
 
 interface SlackChannelsSectionProps {
@@ -206,6 +208,8 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
           />
         )}
       </SettingsSection>
+      {isConnected && <ChannelRulesSection canEdit={canEdit} />}
+      {isConnected && <SlackApprovalModal canEdit={canEdit} workspace={workspace} />}
       {isConnected && isConnectOpen && (
         <ConnectChannelModal
           onClose={() => setIsConnectOpen(false)}

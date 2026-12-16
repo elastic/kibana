@@ -108,6 +108,13 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(history.location.pathname).toBe('/settings/general'));
   });
 
+  it('keeps the query string when redirecting to the default tab', async () => {
+    const { history } = renderPage('/settings?slackTeamId=T1&slackChannelId=C1');
+
+    await waitFor(() => expect(history.location.pathname).toBe('/settings/general'));
+    expect(history.location.search).toBe('?slackTeamId=T1&slackChannelId=C1');
+  });
+
   it('waits for the Apps flag before validating the tab', () => {
     mockUseAppsEnabled.mockReturnValue(undefined);
 
