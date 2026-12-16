@@ -100,7 +100,7 @@ export const OutputFormRemoteEsSection: React.FunctionComponent<Props> = (props)
       inputs.sslKeyInput.clear();
     } else {
       inputs.serviceTokenSecretInput.setValue('');
-      inputs.sslKeyInput.setValue('');
+      inputs.sslKeySecretInput.setValue('');
     }
     setIsConvertedToSecret({
       ...isConvertedToSecret,
