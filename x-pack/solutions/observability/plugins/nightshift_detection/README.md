@@ -77,12 +77,13 @@ Per signal: a signal that is not `breached` is skipped; a series an event alread
 that event; otherwise join scoring and `decideJoin` pick the candidates and the triager answers on a
 `new_event` or `join` case (with `omitted_candidates` set when the ask left related events out). An
 answer that joins adds the signal to that event; any other opens an event named by the answer. The
-newest answer that touched an event sets its title, summary and severity. A `refuted` signal opens
+newest answer that touched an event sets its title and summary; an event's severity is the highest
+any of its answers gave, so a later, lower answer does not lower it. A `refuted` signal opens
 nothing. An `invalid`, `failed` or `case_failed` case is counted `unscored` with its reason and the signal opens
 its own flagged event at the floor: it is never scored. A signal's `role` is ignored, and no event
 is closed or reopened.
 
-The response has `runner` (`stub` when no model ran, else `triager`), `events`, `unscored`, `counts`, `gaps` and the evidence `reader` stats. `gaps`
+The response has `runner` (`stub` when no model ran, else `triager`), `events`, `unscored`, `decisions`, `counts`, `gaps` and the evidence `reader` stats. `decisions` holds one entry per runner call, in replay order: the candidates the case showed (event, `relation`, `via`), the status, and the join, severity and verdicts of an answered or refuted case, or the reason for an invalid or failed one. A deterministic join makes no runner call and adds no entry. `gaps`
 says where the dependency map did not explain the replay: `joined_without_topology` lists joins
 whose only relation was the shared source, and `not_in_topology` lists signals that name a node
 the topology lacks. They are reported, not acted on.

@@ -11,7 +11,10 @@ import type { Logger } from '@kbn/core/server';
 import type { IDependencyMap } from '../../../common/dependency_map';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { TriagerSeverity } from '../../../common/detection_triager_answer';
-import { TRIAGER_SEVERITY_FLOOR } from '../../../common/detection_triager_answer';
+import {
+  TRIAGER_SEVERITIES,
+  TRIAGER_SEVERITY_FLOOR,
+} from '../../../common/detection_triager_answer';
 import type {
   JoinCandidate,
   JoinDependencies,
@@ -21,6 +24,7 @@ import type {
 import type {
   TriageReplay,
   TriageReplayCounts,
+  TriageReplayDecision,
   TriageReplayEvent,
   TriageReplayGaps,
   TriageReplayRunner,
@@ -54,6 +58,9 @@ interface WorkingEvent {
   signals: DetectionSignal[];
   unscored?: string;
 }
+
+const mostSevere = (current: TriagerSeverity, next: TriagerSeverity): TriagerSeverity =>
+  TRIAGER_SEVERITIES.indexOf(next) > TRIAGER_SEVERITIES.indexOf(current) ? next : current;
 
 const getKiId = ({ data }: DetectionSignal): string | undefined => {
   const { ki_id: kiId } = data.details;
@@ -158,6 +165,7 @@ export const replayTriage = async ({
   };
   const gaps: TriageReplayGaps = { joined_without_topology: [], not_in_topology: [] };
   const unscored: TriageReplayUnscored[] = [];
+  const decisions: TriageReplayDecision[] = [];
   const events: WorkingEvent[] = [];
   const eventOfSeries = new Map<string, WorkingEvent>();
   const decisionSettings = { ...JOIN_DECISION_SETTINGS, deterministic_accept: deterministicAccept };
@@ -294,6 +302,29 @@ export const replayTriage = async ({
 
     counts.runner_calls += 1;
     const outcome = await runner({ judgeCase: built.case, sourceId, signal: abortSignal });
+    const answered =
+      outcome.status === 'answered' || outcome.status === 'refuted' ? outcome.answer : undefined;
+    decisions.push({
+      group_hash: signal.group_hash,
+      title: signal.data.title,
+      kind: built.case.kind === 'join' ? 'join' : 'new_event',
+      candidates: (built.case.candidates ?? []).map(({ event, relation, via }) => ({
+        event_id: event.id,
+        relation,
+        via,
+      })),
+      status: outcome.status,
+      join_event_id: answered?.join_event_id,
+      join_reason: answered?.join_reason,
+      severity: answered?.severity,
+      severity_reason: answered?.severity_reason,
+      verdicts: answered?.verdicts.map(({ evidence_id: evidenceId, verdict, note }) => ({
+        evidence_id: evidenceId,
+        verdict,
+        note,
+      })),
+      reason: 'reason' in outcome ? outcome.reason : undefined,
+    });
     if (outcome.status === 'invalid' || outcome.status === 'failed') {
       markUnscored({ signal, status: outcome.status, reason: outcome.reason });
       continue;
@@ -314,10 +345,10 @@ export const replayTriage = async ({
       continue;
     }
     addMember(joined, signal);
-    // The newest answer that touched the event names it and rates it.
+    // The newest answer names the event; its severity only raises it, so one late weaker answer cannot hide the incident.
     joined.title = answer.title;
     joined.summary = answer.summary;
-    joined.severity = answer.severity;
+    joined.severity = mostSevere(joined.severity, answer.severity);
     counts.joined += 1;
     reportJoin({
       signal,
@@ -331,6 +362,7 @@ export const replayTriage = async ({
     runner: runnerKind,
     events: events.map(toReplayEvent),
     unscored,
+    decisions,
     counts,
     gaps,
     reader: reader.stats(),
