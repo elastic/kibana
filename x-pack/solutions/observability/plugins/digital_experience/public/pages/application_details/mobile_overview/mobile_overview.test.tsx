@@ -931,6 +931,27 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull();
   });
 
+  it.each([
+    ['still loading', { isLoading: true, error: undefined }],
+    ['failed', { isLoading: false, error: new Error('timeout') }],
+  ])('shows the panels, not the setup docs, while the events are %s', async (_, eventsState) => {
+    mockBuiltSummaries();
+    jest
+      .mocked(useMobileViews)
+      .mockReturnValue({ views: undefined, ...eventsState, refresh: jest.fn() });
+    jest
+      .mocked(useMobileRendering)
+      .mockReturnValue({ rendering: undefined, ...eventsState, refresh: jest.fn() });
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    await waitFor(() => expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull());
+    // Their loading and error states show, rather than docs for an app that may send events
+    expect(screen.getByTestId('digitalExperienceMobileViews')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobilePerformance')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileEmpty')).toBeNull();
+  });
+
   it('keeps the panels on the events when no session matches, as when excluding the entry screen', async () => {
     mockParams({ filters: { screen: [{ value: 'Departures', exclude: true }] } });
     fetch.mockResolvedValue({ ...KPIS, hasData: false });

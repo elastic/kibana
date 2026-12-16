@@ -59,7 +59,7 @@ import { Performance } from './performance/performance';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { useMobileRendering } from './performance/use_mobile_rendering';
 import { isEmptyViews, Views } from './views/views';
-import { useMobileViews } from './views/use_mobile_views';
+import { useMobileViews, type MobileViewsState } from './views/use_mobile_views';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileReleases } from './release_health/use_mobile_releases';
 import { Stability } from './stability/stability';
@@ -368,14 +368,19 @@ export function MobileOverview({
     </>
   );
   // No matching sessions doesn't mean no events: the filters, the access or the summaries' own
-  // range can leave the events out of the summaries, so only events of their own hide the panels.
+  // range can leave the events out of the summaries. A panel still loading or failed may have
+  // events too, so the setup docs wait for both panels to come back empty.
   const { views } = viewsState;
   const { rendering } = renderingState;
-  const hasEvents =
+  const isUnsettled = (panel: Pick<MobileViewsState, 'isLoading' | 'error'>) =>
+    panel.isLoading || panel.error !== undefined;
+  const mayHaveEvents =
+    isUnsettled(viewsState) ||
+    isUnsettled(renderingState) ||
     (views !== undefined && !isEmptyViews(views)) ||
     (rendering !== undefined && rendering.points.length > 0);
   const showsEventPanels =
-    Boolean(currentKpis?.isPartial) || isFiltered || !areSummariesReady || hasEvents;
+    Boolean(currentKpis?.isPartial) || isFiltered || !areSummariesReady || mayHaveEvents;
   const errorPrompt = error ? (
     <LoadErrorPrompt
       data-test-subj="digitalExperienceMobileKpisError"
@@ -455,7 +460,7 @@ export function MobileOverview({
                 body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
               />
             ) : // Events without sessions are outside the summaries, which the callout above tells.
-            hasEvents ? null : (
+            mayHaveEvents ? null : (
               <MobileOnboardingPrompt
                 data-test-subj="digitalExperienceMobileEmpty"
                 title={NO_DATA_TITLE}
