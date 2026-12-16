@@ -14,12 +14,15 @@ import {
 import type { PluggableList } from 'unified';
 import { sortedCommandDefinitions } from '../../conversation_input/message_editor/command_menu';
 import { unescapeLinkText } from '../../conversation_input/message_editor/command_badge/command_badge_serializer';
-import { IMAGE_ATTACHMENT_SCHEME } from '../../conversation_input/message_editor/image_placeholder';
+import {
+  ATTACHMENT_KINDS,
+  isPlaceholderKind,
+} from '../../conversation_input/message_editor/attachment_placeholder';
 import {
   createConversationMarkdownComponents,
   esqlLanguagePlugin,
 } from '../response/markdown_plugins';
-import { ImageBadge } from './image_badge';
+import { AttachmentBadge } from './attachment_badge';
 import {
   useUserMessageTextStyles,
   type UserMessageTextStyles,
@@ -36,7 +39,7 @@ export const ALLOWED_LINK_PROTOCOLS = [
   'http:',
   'mailto:',
   ...sortedCommandDefinitions.map((definition) => `${definition.scheme}:`),
-  `${IMAGE_ATTACHMENT_SCHEME}:`,
+  ...ATTACHMENT_KINDS.map((kind) => `${kind}:`),
 ];
 
 export const parseSchemeAndPath = (href: string): { scheme: string; path: string } | undefined => {
@@ -69,7 +72,7 @@ export const escapeCommandBadgeLabels = (text: string): string =>
   );
 
 interface UseUserMessageMarkdownPluginsArgs {
-  onHoverImage?: (name: string | null) => void;
+  onHoverAttachment?: (name: string | null) => void;
   onLinkClick: (href: string, e: React.MouseEvent<HTMLAnchorElement>) => void;
 }
 
@@ -81,7 +84,7 @@ interface UserMessageMarkdownPlugins {
 
 /** Markdown plugins for user messages. Badge links render as badges. */
 export const useUserMessageMarkdownPlugins = ({
-  onHoverImage,
+  onHoverAttachment,
   onLinkClick,
 }: UseUserMessageMarkdownPluginsArgs): UserMessageMarkdownPlugins => {
   const styles = useUserMessageTextStyles();
@@ -106,9 +109,16 @@ export const useUserMessageMarkdownPlugins = ({
         const { href, children } = props;
         const parsed = href ? parseSchemeAndPath(href) : undefined;
 
-        if (parsed?.scheme === IMAGE_ATTACHMENT_SCHEME) {
+        if (parsed && isPlaceholderKind(parsed.scheme)) {
           const name = decodeBadgeName(parsed.path);
-          return <ImageBadge name={name} styles={styles} onHoverImage={onHoverImage} />;
+          return (
+            <AttachmentBadge
+              name={name}
+              iconType={parsed.scheme === 'image' ? 'image' : 'document'}
+              styles={styles}
+              onHoverAttachment={onHoverAttachment}
+            />
+          );
         }
 
         if (parsed && COMMAND_SCHEMES.has(parsed.scheme)) {
@@ -132,7 +142,7 @@ export const useUserMessageMarkdownPlugins = ({
         [rehypeToReactPlugin, rehypeToReactOptions],
       ] as PluggableList,
     };
-  }, [styles, onHoverImage, onLinkClick]);
+  }, [styles, onHoverAttachment, onLinkClick]);
 
   return { parsingPluginList, processingPluginList, styles };
 };

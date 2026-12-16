@@ -15,6 +15,7 @@ import type { AggregateQuery } from '@kbn/es-query';
 import type { ExpressionRendererParams } from '@kbn/expressions-plugin/public';
 import { useExpressionRenderer } from '@kbn/expressions-plugin/public';
 import { i18n } from '@kbn/i18n';
+import type { Adapters } from '@kbn/inspector-plugin/public';
 import {
   apiPublishesSettings,
   getViewModeSubject,
@@ -61,6 +62,7 @@ import { getInspector, getTheme, getUiActions, getUsageCollection } from '../ser
 import { ACTION_CONVERT_TO_LENS } from '../triggers';
 import type { SerializedVis, Vis } from '../vis';
 import { createVisInstance } from './create_vis_instance';
+import { getInitialInspectorAdapters } from './get_initial_inspector_adapters';
 import { getExpressionRendererProps } from './get_expression_renderer_props';
 import { saveToLibrary } from './save_to_library';
 import { deserializeState, serializeState } from './state';
@@ -195,7 +197,9 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       ? parentApi.executionContext
       : undefined;
 
-    const inspectorAdapters$ = new BehaviorSubject<Record<string, unknown>>({});
+    const inspectorAdapters$ = new BehaviorSubject<Adapters>(
+      getInitialInspectorAdapters(initialVisInstance.type)
+    );
 
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
 
@@ -503,10 +507,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
                   await getUiActions().executeTriggerActions(triggerId, context);
                 }
               },
-              onData: (_, inspectorAdapters) => {
-                inspectorAdapters$.next(
-                  typeof inspectorAdapters === 'function' ? inspectorAdapters() : inspectorAdapters
-                );
+              onData: () => {
                 dataLoading$.next(false);
               },
             });
@@ -527,6 +528,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
         const domNode = useRef<HTMLDivElement>(null);
         const { error, isLoading } = useExpressionRenderer(domNode, {
           ...expressionParams,
+          inspectorAdapters: inspectorAdapters$.getValue(),
           abortController,
         });
         const errorTextStyle = useErrorTextStyle();

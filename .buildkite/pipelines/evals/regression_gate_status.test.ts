@@ -32,7 +32,7 @@ describe('toConnectorId', () => {
     expect(toConnectorId('eis/anthropic-claude-5.5-sonnet')).toBe(
       'eis-anthropic-claude-5-5-sonnet'
     );
-    expect(toConnectorId('openrouter/openai/gpt-5.4')).toBe('openrouter-openai-gpt-5-4');
+    expect(toConnectorId('llm-gateway/openai/gpt-5.4')).toBe('llm-gateway-openai-gpt-5-4');
     expect(toConnectorId('my-connector')).toBe('my-connector');
   });
 });

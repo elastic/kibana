@@ -6,10 +6,10 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { JsonValue } from '@kbn/utility-types';
 import type {
   EsWorkflowExecution,
   EsWorkflowStepExecution,
+  SerializedError,
   StackFrame,
   WorkflowStepTokenUsage,
   WorkflowTokenUsage,
@@ -18,6 +18,8 @@ import { isTerminalStatus } from '@kbn/workflows';
 import { areParallelBranchesCompatible, getParallelBranchScopes } from './parallel_branch_scope';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import type { SecretScrubber } from '../secrets/secret_scrubber';
+import { SecretScrubbingError } from '../secrets/secret_scrubber';
 import { sumTokenUsage } from '../utils';
 
 /** Context for the step that failed during this run; used to build workflow_execution_failed event. */
@@ -29,16 +31,14 @@ export interface FailedStepContext {
 
 /**
  * Step-execution metadata held by `WorkflowExecutionState`. Excludes
- * `input` / `output` — those live in the `stepIo` map and are merged in only
- * at flush time.
+ * `input` / `output`, which are stored on the executions IO stream.
  */
 export type StepExecutionMetadata = Omit<EsWorkflowStepExecution, 'input' | 'output'>;
 
 /**
  * Narrow shape required by `createStep`: `id` is mandatory at creation time;
  * `stepId` is expected but historically allowed to be undefined. `input` /
- * `output` are deliberately rejected — IO writes go through `setStepIo`, never
- * through `upsertStep`.
+ * `output` are rejected — payloads are stored by `StepIoService`.
  */
 type CreateStepInput = Omit<Partial<EsWorkflowStepExecution>, 'input' | 'output'> &
   Pick<EsWorkflowStepExecution, 'id'>;
@@ -46,13 +46,10 @@ type CreateStepInput = Omit<Partial<EsWorkflowStepExecution>, 'input' | 'output'
 /**
  * In-memory step/workflow document store with deferred ES persistence.
  *
- * Owns step *metadata* (status, scopeStack, error, indices, etc.), the
- * workflow-level document, and step IO (input/output). Step IO is written via
- * `setStepIo` / `getStepIo` and flushed together with metadata changes by
- * `flushStepChanges`.
+ * Owns step metadata (status, scopeStack, error, indices) and the workflow
+ * document. Step input and output are stored by `StepIoService`.
  *
  * The dependency direction is: state → workflowExecutionRepository + stepExecutionRepository.
- * `StepIoService` calls state (not the reverse).
  */
 export class WorkflowExecutionState {
   private stepExecutions: Map<string, StepExecutionMetadata> = new Map();
@@ -61,13 +58,6 @@ export class WorkflowExecutionState {
   private stepDocumentsChanges: Map<string, Partial<StepExecutionMetadata>> = new Map();
 
   private lastFailedStepContext: FailedStepContext | undefined = undefined;
-
-  /** Live IO for all steps — includes in-flight writes and resume-loaded inputs. */
-  private stepIo = new Map<string, { input?: JsonValue; output?: JsonValue | null }>();
-  /** Pending IO changes waiting for the next `flushStepChanges` call. */
-  private pendingStepIo = new Map<string, { input?: JsonValue; output?: JsonValue | null }>();
-  /** Finished steps whose persisted input is not in `stepIo`; see `isInputEvicted`. */
-  private evictedInputIds = new Set<string>();
 
   /**
    * Maps step IDs to their execution IDs in chronological order. Enables
@@ -78,7 +68,8 @@ export class WorkflowExecutionState {
 
   /** Execution IDs of `data.set` steps in creation order. Avoids scanning every execution. */
   private dataSetExecutionIds = new Set<string>();
-  private stepIoVersion = 0;
+
+  private secretScrubber: SecretScrubber | undefined;
 
   constructor(
     initialWorkflowExecution: EsWorkflowExecution,
@@ -87,6 +78,10 @@ export class WorkflowExecutionState {
     private logger?: Logger
   ) {
     this.workflowExecution = initialWorkflowExecution;
+  }
+
+  public setSecretScrubber(secretScrubber?: SecretScrubber): void {
+    this.secretScrubber = secretScrubber;
   }
 
   public getWorkflowExecution(): EsWorkflowExecution {
@@ -121,7 +116,8 @@ export class WorkflowExecutionState {
     return this.lastFailedStepContext;
   }
 
-  public updateWorkflowExecution(workflowExecution: Partial<EsWorkflowExecution>): void {
+  public updateWorkflowExecution(update: Partial<EsWorkflowExecution>): EsWorkflowExecution {
+    const workflowExecution = this.scrubWorkflowUpdate(update);
     this.workflowExecution = {
       ...this.workflowExecution,
       ...workflowExecution,
@@ -130,6 +126,76 @@ export class WorkflowExecutionState {
       ...(this.workflowDocumentChanges || {}),
       ...workflowExecution,
     };
+    return this.workflowExecution;
+  }
+
+  /**
+   * Removes secret values from workflow execution fields that may carry step-derived text or
+   * payloads (`error`, `cancellationReason`, `context.output`). An uncheckable `context.output`
+   * throws `SecretScrubbingError`, preventing it from being stored.
+   */
+  private scrubWorkflowUpdate(update: Partial<EsWorkflowExecution>): Partial<EsWorkflowExecution> {
+    if (!this.secretScrubber) {
+      return update;
+    }
+    const { error, cancellationReason, context } = update;
+    return {
+      ...update,
+      ...(error ? { error: this.scrubError(error) } : {}),
+      ...(cancellationReason !== undefined
+        ? { cancellationReason: this.secretScrubber.scrubText(cancellationReason) }
+        : {}),
+      ...(context && 'output' in context
+        ? { context: { ...context, output: this.secretScrubber.scrub(context.output) } }
+        : {}),
+    };
+  }
+
+  /**
+   * A step's `error`, and its `state`, which a step may fill with the error it caught, reach
+   * a stored document without passing through step IO. A `state` that cannot be checked throws
+   * `SecretScrubbingError`, so the step fails and the state is never stored.
+   */
+  private scrubStepUpdate(update: Partial<StepExecutionMetadata>): Partial<StepExecutionMetadata> {
+    const { error, state } = update;
+    return {
+      ...update,
+      ...(error ? { error: this.scrubError(error) } : {}),
+      ...(state && this.secretScrubber ? { state: this.secretScrubber.scrubRecord(state) } : {}),
+    };
+  }
+
+  /**
+   * The error of a step or of the execution, without the secret values of the run. When it cannot
+   * be checked, its scrubbed type is kept (falling back to `'Error'`) and its message is replaced
+   * by the reason.
+   */
+  private scrubError(error: SerializedError): SerializedError {
+    if (!this.secretScrubber) {
+      return error;
+    }
+    try {
+      return this.secretScrubber.scrubError(error);
+    } catch (scrubbingError) {
+      if (!(scrubbingError instanceof SecretScrubbingError)) {
+        throw scrubbingError;
+      }
+      return {
+        type: this.scrubErrorType(error.type),
+        message: scrubbingError.message,
+      };
+    }
+  }
+
+  private scrubErrorType(type: string): string {
+    try {
+      return this.secretScrubber ? this.secretScrubber.scrubText(type) : type;
+    } catch (scrubbingError) {
+      if (!(scrubbingError instanceof SecretScrubbingError)) {
+        throw scrubbingError;
+      }
+      return 'Error';
+    }
   }
 
   /**
@@ -178,11 +244,6 @@ export class WorkflowExecutionState {
     return this.dataSetExecutionIds.size;
   }
 
-  /** Monotonic counter bumped on every `setStepIo`; lets callers memoise IO-derived aggregates. */
-  public getStepIoVersion(): number {
-    return this.stepIoVersion;
-  }
-
   /**
    * Retrieves all executions for a workflow step in chronological order.
    */
@@ -226,101 +287,22 @@ export class WorkflowExecutionState {
     return undefined;
   }
 
-  // ----- IO access ----------------------------------------------------------
-
-  /**
-   * Writes step IO (input and/or output) into the live map and queues it for
-   * the next `flushStepChanges`. Called by `StepIoService.write`.
-   */
-  public setStepIo(
-    stepExecutionId: string,
-    io: { input?: JsonValue; output?: JsonValue | null }
-  ): void {
-    this.stepIoVersion++;
-    if (io.input !== undefined) this.evictedInputIds.delete(stepExecutionId);
-    const existing = this.stepIo.get(stepExecutionId) ?? {};
-    this.stepIo.set(stepExecutionId, { ...existing, ...io });
-    const existingPending = this.pendingStepIo.get(stepExecutionId) ?? {};
-    this.pendingStepIo.set(stepExecutionId, { ...existingPending, ...io });
-  }
-
-  /**
-   * Reads a step's input or output from the live map.
-   * Returns `undefined` when the value has not been set or was cleared.
-   */
-  public getStepIo(
-    stepExecutionId: string,
-    type: 'input' | 'output'
-  ): JsonValue | null | undefined {
-    return this.stepIo.get(stepExecutionId)?.[type];
-  }
-
-  /** How many step executions still hold an `output` in the live map. */
-  public countLiveOutputs(): number {
-    let count = 0;
-    for (const io of this.stepIo.values()) {
-      if (io.output !== undefined) {
-        count += 1;
-      }
-    }
-    return count;
-  }
-
-  /**
-   * Whether this step's input was dropped from the live map after flush (or skipped
-   * at resume) and must be re-fetched from Elasticsearch to be read.
-   */
-  public isInputEvicted(stepExecutionId: string): boolean {
-    return this.evictedInputIds.has(stepExecutionId);
-  }
-
-  /**
-   * Drops flushed IO from the live map for each ID, freeing memory. The `output` is
-   * always dropped. The `input` is kept only while the step is still running, so
-   * foreach context re-evaluation across loop iterations keeps working; once the step
-   * is finished its input is dropped too and re-fetched on demand by `StepIoService`.
-   * Outputs of `data.set` steps are kept: they are small variable maps that every later
-   * node reads through `variables`, so dropping them would force a refetch per node run.
-   */
-  public clearFlushedOutputs(ids: ReadonlyArray<string>): void {
-    for (const id of ids) {
-      const io = this.stepIo.get(id);
-      if (io) {
-        const keepInput = io.input !== undefined && !this.isStepFinished(id);
-        const keepOutput = io.output !== undefined && this.dataSetExecutionIds.has(id);
-        if (io.input !== undefined && !keepInput) this.evictedInputIds.add(id);
-        if (keepInput || keepOutput) {
-          this.stepIo.set(id, {
-            ...(keepInput ? { input: io.input } : {}),
-            ...(keepOutput ? { output: io.output } : {}),
-          });
-        } else {
-          this.stepIo.delete(id);
-        }
-      }
-    }
-  }
-
-  private isStepFinished(stepExecutionId: string): boolean {
-    const status = this.stepExecutions.get(stepExecutionId)?.status;
-    return status !== undefined && isTerminalStatus(status);
-  }
-
   // ----- ES persistence primitives -----------------------------------------
 
   /**
-   * Records a step-metadata change. `input` / `output` are *not* permitted
-   * here — those flow through `setStepIo`. The compile-time `Omit` already
-   * excludes them; this runtime guard catches stray callers that bypass typing
-   * via casts.
+   * Records a step-metadata change. `input` / `output` are not permitted:
+   * payloads are stored on the executions IO stream. The compile-time `Omit`
+   * already excludes them; this runtime guard catches stray callers that
+   * bypass typing via casts.
    */
-  public upsertStep(step: Partial<StepExecutionMetadata>): void {
+  public upsertStep(update: Partial<StepExecutionMetadata>): void {
+    const step = this.scrubStepUpdate(update);
     if (!step.id) {
       throw new Error('WorkflowExecutionState: Step execution must have an ID to be upserted');
     }
     if ('input' in step || 'output' in step) {
       throw new Error(
-        'WorkflowExecutionState: input/output writes must go through setStepIo, not upsertStep'
+        'WorkflowExecutionState: input and output are stored on the executions IO stream, not the step document'
       );
     }
 
@@ -415,53 +397,34 @@ export class WorkflowExecutionState {
   }
 
   /**
-   * Flushes pending step-metadata and IO changes to Elasticsearch in a single
-   * `bulkUpsert`. After the write is confirmed, clears output from the live
-   * IO map to free memory (inputs of still-running steps are kept for ongoing loop re-evaluation).
+   * Flushes pending step-metadata changes to Elasticsearch in one `bulkUpsert`.
    */
   public async flushStepChanges(): Promise<void> {
     const metadataChanges = this.drainPendingStepChanges();
-    const ioChanges = this.pendingStepIo;
-    this.pendingStepIo = new Map();
-
-    if (!metadataChanges.size && !ioChanges.size) {
+    if (!metadataChanges.size) {
       return;
     }
 
-    const allIds = new Set([...metadataChanges.keys(), ...ioChanges.keys()]);
     const updates: Array<Partial<EsWorkflowStepExecution>> = [];
-    for (const id of allIds) {
-      updates.push({
-        ...metadataChanges.get(id),
-        ...ioChanges.get(id),
-        id,
-      });
+    for (const [id, changes] of metadataChanges) {
+      updates.push({ ...changes, id });
     }
 
     try {
       await this.stepExecutionRepository.bulkUpsert(updates);
     } catch (error) {
-      this.requeueStepChanges(metadataChanges, ioChanges);
+      this.requeueStepChanges(metadataChanges);
       throw error;
     }
-    // Skip outputs rewritten while the bulk write was in flight; the next flush persists them.
-    // Metadata-only ids are included so inputs drop once a step's terminal status is flushed.
-    this.clearFlushedOutputs([...allIds].filter((id) => !this.pendingStepIo.has(id)));
   }
 
   /**
-   * Puts changes from a failed flush back in the pending maps. Changes recorded while the
+   * Puts changes from a failed flush back in the pending map. Changes recorded while the
    * write was in flight are newer, so they win over the restored ones.
    */
-  private requeueStepChanges(
-    metadataChanges: Map<string, Partial<StepExecutionMetadata>>,
-    ioChanges: Map<string, { input?: JsonValue; output?: JsonValue | null }>
-  ): void {
+  private requeueStepChanges(metadataChanges: Map<string, Partial<StepExecutionMetadata>>): void {
     for (const [id, changes] of metadataChanges) {
       this.stepDocumentsChanges.set(id, { ...changes, ...this.stepDocumentsChanges.get(id) });
-    }
-    for (const [id, io] of ioChanges) {
-      this.pendingStepIo.set(id, { ...io, ...this.pendingStepIo.get(id) });
     }
   }
 
@@ -481,10 +444,7 @@ export class WorkflowExecutionState {
 
   /**
    * Loads step execution documents from ES at resume time. Fetches all fields
-   * except `output` (on-demand rehydration handles outputs via `StepIoService`).
-   * Inputs of unfinished steps are loaded into the live IO map but NOT into the
-   * pending map — they are already persisted in ES. Finished steps' inputs are
-   * fetched on demand by `StepIoService`.
+   * except `output`. Payloads are read from the executions IO stream by `StepIoService`.
    */
   public async load(): Promise<void> {
     const stepExecutionIds = this.getWorkflowExecutionStepExecutionIds();
@@ -502,16 +462,6 @@ export class WorkflowExecutionState {
 
     const metadata: StepExecutionMetadata[] = [];
     for (const doc of docs) {
-      if (doc.input !== undefined) {
-        // Only running steps (e.g. an active foreach) need their input resident.
-        const finished = doc.status !== undefined && isTerminalStatus(doc.status);
-        if (finished) {
-          this.evictedInputIds.add(doc.id);
-        } else {
-          const existing = this.stepIo.get(doc.id) ?? {};
-          this.stepIo.set(doc.id, { ...existing, input: doc.input });
-        }
-      }
       const { input: _input, output: _output, ...meta } = doc;
       metadata.push(meta as StepExecutionMetadata);
     }

@@ -10,6 +10,7 @@
 import path from 'path';
 import { ErrorReporter } from '../../utils';
 import type { I18nConfig } from '../../types';
+import { getUntrackedCheckSkips } from '../verify_rc_files/i18n_config';
 import {
   extractUntrackedMessages,
   getIgnorePatternsForRoot,
@@ -22,11 +23,13 @@ const fixtureRoot = path.resolve(__dirname, '..', '..', '__fixtures__', 'untrack
 
 const config: I18nConfig = {
   paths: { registered: [path.join(fixtureRoot, 'registered')] },
-  exclude: [path.join(fixtureRoot, 'excluded')],
+  pathOverrides: {
+    [path.join(fixtureRoot, 'excluded')]: { untrackedCheck: 'skip', reason: 'fixture' },
+  },
   translations: [],
 };
 
-const ignoredDirs = [...Object.values(config.paths).flat(), ...config.exclude];
+const ignoredDirs = [...Object.values(config.paths).flat(), ...getUntrackedCheckSkips(config)];
 
 const collectExtractions = async (rootPath: string, dirs: string[]) => {
   const extractions = [];

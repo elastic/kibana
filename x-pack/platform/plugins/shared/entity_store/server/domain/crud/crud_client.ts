@@ -22,6 +22,7 @@ import type { Entity } from '../../../common/domain/definitions/entity.gen';
 import type { EntityType } from '../../../common';
 import { hashEuid, getEuidFromObject } from '../../../common/domain/euid';
 import { getBuiltInEntityDefinition } from '../../../common/domain/definitions/registry';
+import { withContentHashGuard } from '../../../common/domain/entity_content_hash';
 import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
 import {
   BadCRUDRequestError,
@@ -113,6 +114,7 @@ export interface ListEntityRiskInputsResult {
    */
   entities: EntityRiskInput[];
   nextSearchAfter?: SortResults;
+  took: number;
 }
 
 export type ListEntitiesBatchParams = SearchEntitiesV2Params;
@@ -458,7 +460,7 @@ export class CRUDClient {
       const { result } = await this.esClient.update({
         index: await this.latestIndexName(),
         id: hashEuid(valid.id),
-        doc: valid.doc,
+        doc: withContentHashGuard(entityType, this.namespace, valid.doc),
         retry_on_conflict: RETRY_ON_CONFLICT,
         refresh: 'wait_for',
       });
@@ -507,7 +509,7 @@ export class CRUDClient {
       const hashedId = hashEuid(valid.id);
       operations.push(
         { update: { _id: hashedId, retry_on_conflict: RETRY_ON_CONFLICT } },
-        { doc: valid.doc }
+        { doc: withContentHashGuard(entityType, this.namespace, valid.doc) }
       );
       emitTargets.push({ entityId: valid.id, hashedId, entityType, doc: valid.doc });
     }
@@ -801,7 +803,7 @@ export class CRUDClient {
       }
     }
 
-    return { entities, nextSearchAfter: hits[hits.length - 1]?.sort };
+    return { entities, nextSearchAfter: hits[hits.length - 1]?.sort, took: resp.took };
   }
 
   // Runs several page-mode queries as one ES `_msearch` request instead of N

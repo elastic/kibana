@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 
 const storages = {
   local: new Storage(localStorage),
