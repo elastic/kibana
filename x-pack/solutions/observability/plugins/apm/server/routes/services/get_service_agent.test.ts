@@ -10,6 +10,7 @@ import {
   AGENT_NAME,
   SERVICE_ENVIRONMENT,
   SERVICE_NAME,
+  SERVICE_RUNTIME_NAME,
   TELEMETRY_SDK_NAME,
   TELEMETRY_SDK_LANGUAGE,
   TELEMETRY_DISTRO_NAME,
@@ -92,7 +93,7 @@ function getSearchOptions(search: SearchMock, callIndex = 0) {
   return search.mock.calls[callIndex]?.[2];
 }
 
-// The SDK's runtime metrics, which the fallback search reads when the range has no attributable document.
+// SDK metrics can carry identity and runtime metadata that the primary search cannot find.
 const edotDotnetSdkMetric = {
   [TELEMETRY_SDK_NAME]: ['opentelemetry'],
   [TELEMETRY_SDK_LANGUAGE]: ['dotnet'],
@@ -103,12 +104,15 @@ const edotDotnetSdkMetric = {
 
 describe('getServiceAgent', () => {
   it('synthesizes the agent name from telemetry SDK fields for native OTel services', async () => {
-    const search: SearchMock = jest.fn().mockResolvedValueOnce(
-      hitResponse({
-        [TELEMETRY_SDK_NAME]: ['opentelemetry'],
-        [TELEMETRY_SDK_LANGUAGE]: ['java'],
-      })
-    );
+    const search: SearchMock = jest
+      .fn()
+      .mockResolvedValueOnce(
+        hitResponse({
+          [TELEMETRY_SDK_NAME]: ['opentelemetry'],
+          [TELEMETRY_SDK_LANGUAGE]: ['java'],
+        })
+      )
+      .mockResolvedValueOnce(emptyResponse());
     const apmEventClient = { search } as unknown as APMEventClient;
 
     const result = await getServiceAgent({ ...baseParams, apmEventClient });
@@ -139,7 +143,8 @@ describe('getServiceAgent', () => {
           { [AGENT_NAME]: ['opentelemetry/python/elastic'] },
           telemetrySdkAggregations({ name: 'opentelemetry', language: 'python' })
         )
-      );
+      )
+      .mockResolvedValueOnce(emptyResponse());
     const apmEventClient = { search } as unknown as APMEventClient;
 
     const result = await getServiceAgent({ ...baseParams, apmEventClient });
@@ -258,10 +263,15 @@ describe('getServiceAgent', () => {
     ]);
   });
 
-  it('does not run the fallback search when the range has an attributable document', async () => {
+  it('does not run the fallback search when the sampled document has an agent and runtime version', async () => {
     const search: SearchMock = jest
       .fn()
-      .mockResolvedValueOnce(hitResponse({ [AGENT_NAME]: ['opentelemetry/dotnet/elastic'] }));
+      .mockResolvedValueOnce(
+        hitResponse({
+          [AGENT_NAME]: ['opentelemetry/dotnet/elastic'],
+          [PROCESS_RUNTIME_VERSION]: ['4.8.1'],
+        })
+      );
     const apmEventClient = { search } as unknown as APMEventClient;
 
     const result = await getServiceAgent({ ...baseParams, apmEventClient });
@@ -308,6 +318,7 @@ describe('getServiceAgent', () => {
 
       expect(result.runtimeVersion).toBe('10.0.1');
       expect(result.runtimeName).toBeUndefined();
+      expect(search).toHaveBeenCalledTimes(1);
     });
 
     it('ignores the range runtime when the sampled document is from a classic APM agent', async () => {
@@ -327,7 +338,73 @@ describe('getServiceAgent', () => {
       expect(search).toHaveBeenCalledTimes(1);
     });
 
-    it('leaves the runtime unset, without another search, when no document in the range has one', async () => {
+    it.each(['opentelemetry/dotnet/elastic', 'otlp/dotnet'])(
+      'reads missing runtime metadata from SDK metrics without replacing the resolved agent %s',
+      async (agentName) => {
+        const search: SearchMock = jest
+          .fn()
+          .mockResolvedValueOnce(
+            hitResponse(
+              { [AGENT_NAME]: [agentName] },
+              telemetrySdkAggregations({ language: 'dotnet' })
+            )
+          )
+          .mockResolvedValueOnce(hitResponse(edotDotnetSdkMetric));
+        const apmEventClient = { search } as unknown as APMEventClient;
+
+        const result = await getServiceAgent({ ...baseParams, apmEventClient });
+
+        expect(result).toEqual({
+          agentName,
+          telemetrySdkLanguage: 'dotnet',
+          runtimeName: '.NET Framework',
+          runtimeVersion: '4.8.1',
+        });
+        expect(result.telemetrySdkName).toBeUndefined();
+        expect(search).toHaveBeenCalledTimes(2);
+        expect(getSearchOptions(search, 1)).toEqual({ skipProcessorEventFilter: true });
+      }
+    );
+
+    it('preserves the sampled runtime name when SDK metrics supply the missing version', async () => {
+      const search: SearchMock = jest
+        .fn()
+        .mockResolvedValueOnce(
+          hitResponse({
+            [AGENT_NAME]: ['opentelemetry/dotnet/elastic'],
+            [SERVICE_RUNTIME_NAME]: ['CLR'],
+          })
+        )
+        .mockResolvedValueOnce(hitResponse(edotDotnetSdkMetric));
+      const apmEventClient = { search } as unknown as APMEventClient;
+
+      const result = await getServiceAgent({ ...baseParams, apmEventClient });
+
+      expect(result.runtimeName).toBe('CLR');
+      expect(result.runtimeVersion).toBe('4.8.1');
+    });
+
+    it('does not use SDK runtime metadata from a different language', async () => {
+      const search: SearchMock = jest
+        .fn()
+        .mockResolvedValueOnce(hitResponse({ [AGENT_NAME]: ['opentelemetry/java/elastic'] }))
+        .mockResolvedValueOnce(hitResponse(edotDotnetSdkMetric));
+      const apmEventClient = { search } as unknown as APMEventClient;
+
+      const result = await getServiceAgent({ ...baseParams, apmEventClient });
+
+      expect(result.agentName).toBe('opentelemetry/java/elastic');
+      expect(result.runtimeName).toBeUndefined();
+      expect(result.runtimeVersion).toBeUndefined();
+    });
+
+    it.each([
+      emptyResponse(),
+      hitResponse({
+        [TELEMETRY_SDK_NAME]: ['opentelemetry'],
+        [TELEMETRY_SDK_LANGUAGE]: ['dotnet'],
+      }),
+    ])('leaves the runtime unset when neither search finds a version: %j', async (sdkResponse) => {
       const search: SearchMock = jest
         .fn()
         .mockResolvedValueOnce(
@@ -335,14 +412,18 @@ describe('getServiceAgent', () => {
             { [AGENT_NAME]: ['opentelemetry/dotnet/elastic'] },
             telemetrySdkAggregations({ name: 'opentelemetry', language: 'dotnet' })
           )
-        );
+        )
+        .mockResolvedValueOnce(sdkResponse);
       const apmEventClient = { search } as unknown as APMEventClient;
 
       const result = await getServiceAgent({ ...baseParams, apmEventClient });
 
       expect(result.agentName).toBe('opentelemetry/dotnet/elastic');
+      expect(result.telemetrySdkName).toBe('opentelemetry');
+      expect(result.telemetrySdkLanguage).toBe('dotnet');
+      expect(result.runtimeName).toBeUndefined();
       expect(result.runtimeVersion).toBeUndefined();
-      expect(search).toHaveBeenCalledTimes(1);
+      expect(search).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -370,13 +451,16 @@ describe('getServiceAgent', () => {
     }
   );
 
-  it('does not run the fallback when range aggregations complete the SDK identity', async () => {
+  it('does not run the fallback when range aggregations complete the SDK identity and runtime', async () => {
     const search: SearchMock = jest
       .fn()
       .mockResolvedValueOnce(
         hitResponse(
           { [TELEMETRY_SDK_LANGUAGE]: ['dotnet'] },
-          telemetrySdkAggregations({ name: 'opentelemetry' })
+          telemetrySdkAggregations({
+            name: 'opentelemetry',
+            runtime: { name: '.NET Framework', version: '4.8.1' },
+          })
         )
       );
     const apmEventClient = { search } as unknown as APMEventClient;

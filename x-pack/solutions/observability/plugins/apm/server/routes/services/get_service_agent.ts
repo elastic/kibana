@@ -9,7 +9,7 @@ import { rangeQuery } from '@kbn/observability-plugin/server';
 import { ProcessorEvent } from '@kbn/observability-plugin/common';
 import { accessKnownApmEventFields } from '@kbn/apm-data-access-plugin/server/utils';
 import type { ServiceAgentResponse } from '@kbn/apm-api-shared';
-import { isOpenTelemetryAgentName } from '@kbn/elastic-agent-utils';
+import { getSdkNameAndLanguage, isOpenTelemetryAgentName } from '@kbn/elastic-agent-utils';
 import { asMutableArray } from '../../../common/utils/as_mutable_array';
 import {
   AGENT_NAME,
@@ -74,8 +74,7 @@ const otelSdkFields = asMutableArray([
 type OtelSdkField = (typeof otelSdkFields)[number];
 
 /**
- * When the range has no document with a real agent name (e.g. an idle OTel service, where only
- * `unknown` summaries remain), reads the identity from the SDK's own metrics. They have no
+ * Reads missing agent identity or runtime metadata from the SDK's own metrics, which have no
  * `processor.event`, so the processor event filter is skipped.
  */
 const getOtelSdkServiceAgent = async ({
@@ -273,19 +272,27 @@ export async function getServiceAgent(params: ServiceAgentParams): Promise<Servi
     hitAgentName ??
     getOtelAgentName({ sdkName: telemetrySdkName, sdkLanguage: telemetrySdkLanguage });
 
-  if (!agentName) {
-    const otelSdkServiceAgent = await getOtelSdkServiceAgent(params);
-    if (otelSdkServiceAgent.agentName) {
-      return otelSdkServiceAgent;
-    }
+  const otelSdkServiceAgent =
+    !agentName || (!runtimeVersion && isOpenTelemetryAgentName(agentName))
+      ? await getOtelSdkServiceAgent(params)
+      : undefined;
+
+  if (!agentName && otelSdkServiceAgent?.agentName) {
+    return otelSdkServiceAgent;
   }
+
+  const agentLanguage = agentName ? getSdkNameAndLanguage(agentName).language : undefined;
+  const otelSdkRuntime =
+    !agentLanguage || agentLanguage === otelSdkServiceAgent?.telemetrySdkLanguage
+      ? otelSdkServiceAgent
+      : undefined;
 
   return {
     agentName,
     telemetrySdkName,
     telemetrySdkLanguage,
-    runtimeName: event[SERVICE_RUNTIME_NAME] ?? rangeRuntimeName,
-    runtimeVersion,
+    runtimeName: event[SERVICE_RUNTIME_NAME] ?? rangeRuntimeName ?? otelSdkRuntime?.runtimeName,
+    runtimeVersion: runtimeVersion ?? otelSdkRuntime?.runtimeVersion,
     serverlessType,
   };
 }
