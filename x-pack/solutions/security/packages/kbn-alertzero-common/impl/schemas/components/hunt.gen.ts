@@ -320,6 +320,36 @@ export const HuntForThreatHit = lazySchema(() =>
 );
 export type HuntForThreatHit = z.infer<typeof HuntForThreatHit>;
 
+export const HuntUnlinkedMatch = lazySchema(() =>
+  z.object({
+    /**
+     * Distinct `host.name` values from the matched rows.
+     */
+    hosts: z
+      .array(z.string().min(1).max(512))
+      .max(20)
+      .optional()
+      .describe('Distinct `host.name` values from the matched rows.'),
+    /**
+     * Distinct `user.name` values from the matched rows.
+     */
+    users: z
+      .array(z.string().min(1).max(512))
+      .max(20)
+      .optional()
+      .describe('Distinct `user.name` values from the matched rows.'),
+    /**
+     * The first matched rows as Discover refs.
+     */
+    hits: z
+      .array(HuntForThreatHit)
+      .max(10)
+      .optional()
+      .describe('The first matched rows as Discover refs.'),
+  })
+);
+export type HuntUnlinkedMatch = z.infer<typeof HuntUnlinkedMatch>;
+
 /**
  * Per-IOC hit counts from Tier 1's filters aggregation. Optional host, user and time span fields come from sub-aggregations when measured, or stay absent when derived later from the sampled hits.
  */

@@ -22,6 +22,7 @@ import {
   HuntIncompleteReason,
   HostOrigin,
   HuntForThreatHit,
+  HuntUnlinkedMatch,
   HuntIncompleteness,
   HuntCompleteness,
 } from '../components/hunt.gen';
@@ -207,6 +208,7 @@ export const HuntCoordinatorResult = lazySchema(() =>
               .describe(
                 'Required-index execute rows as Discover refs (`id` + `index` + optional `timestamp`). Same shape as IOC Hunt `hits[]`. Consumed by the SSE mapper into `events[]` / `alerts[]`.'
               ),
+            unlinked_match: HuntUnlinkedMatch.optional(),
           })
         ),
         indexed_behaviors: z.array(

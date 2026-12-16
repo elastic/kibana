@@ -192,6 +192,8 @@ paths:
                             `events[]` / `alerts[]`.
                           items:
                             $ref: '../components/hunt.schema.yaml#/components/schemas/HuntForThreatHit'
+                        unlinked_match:
+                          $ref: '../components/hunt.schema.yaml#/components/schemas/HuntUnlinkedMatch'
                   indexed_behaviors:
                     type: array
                     items:

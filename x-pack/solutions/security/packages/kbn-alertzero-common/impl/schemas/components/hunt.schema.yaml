@@ -345,6 +345,36 @@ components:
             field:
               type: string
 
+    # The rows of a Behavior Hunt match: a query that matched rows, none of them tied to the report.
+    # Detail only. Whether a behavior is a match, its row count and its row limit come from its
+    # `execution`, so a match without this is still a match. The finding stores it with these
+    # bounds, so the hunt drops one outside them rather than fail the stored result.
+    HuntUnlinkedMatch:
+      type: object
+      properties:
+        hosts:
+          type: array
+          maxItems: 20
+          description: Distinct `host.name` values from the matched rows.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 512
+        users:
+          type: array
+          maxItems: 20
+          description: Distinct `user.name` values from the matched rows.
+          items:
+            type: string
+            minLength: 1
+            maxLength: 512
+        hits:
+          type: array
+          maxItems: 10
+          description: The first matched rows as Discover refs.
+          items:
+            $ref: '#/components/schemas/HuntForThreatHit'
+
     HuntForThreatPerIoc:
       type: object
       required: [type, value, field, count]

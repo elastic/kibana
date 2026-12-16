@@ -6,7 +6,12 @@
  */
 
 import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
-import { HuntIncompleteReason, HuntIoc, HuntIocType } from '../components/hunt.gen';
+import {
+  HuntIncompleteReason,
+  HuntIoc,
+  HuntIocType,
+  HuntUnlinkedMatch,
+} from '../components/hunt.gen';
 
 /**
  * `hunt_result` payload the hunt writes onto a Significant Security Event attachment.
@@ -218,6 +223,7 @@ const huntResultTier2BehaviorSchema = lazySchema(() =>
     affected_users: z.array(z.string().min(1).max(512)).max(20).optional(),
     affected_hosts_truncated: z.boolean().optional(),
     affected_users_truncated: z.boolean().optional(),
+    unlinked_match: HuntUnlinkedMatch.optional(),
   })
 );
 

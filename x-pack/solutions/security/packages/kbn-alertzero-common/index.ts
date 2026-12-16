@@ -178,6 +178,7 @@ export {
   HuntIncompleteReason,
   HuntIoc,
   HuntIocType,
+  HuntUnlinkedMatch,
   HUNT_EVIDENCE_FIELD_KEYS,
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
   HUNT_EVIDENCE_FIELD_VALUE_MAX,

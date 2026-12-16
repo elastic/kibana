@@ -13,6 +13,7 @@ import {
   CandidatesRequestBody,
   GetWatchResponse,
   HuntBehaviorRequestBody,
+  HuntBehaviorResponse,
   HuntCoordinatorResult,
   ListWatchesResponse,
   UpdateWorkerRequestBody,
@@ -221,5 +222,81 @@ describe('HuntCoordinatorResult excluded_report_iocs', () => {
         ],
       }).success
     ).toBe(true);
+  });
+
+  // Both route results carry a behavior's unlinked_match with the bounds the finding stores, so
+  // the hunt drops one outside them before the stored result is validated whole.
+  describe("a behavior's unlinked_match", () => {
+    const unlinkedMatch = {
+      hosts: ['build-host'],
+      users: ['svc-deploy'],
+      hits: [{ id: 'doc-1', index: 'logs-endpoint.events.process-default', fields: {} }],
+    };
+    const tier2With = (match: unknown) => ({
+      status: 'behaviors_proposed' as const,
+      behaviors: [
+        {
+          technique_id: 'T1053.005',
+          evidence_quote: 'a scheduled task',
+          llm_confidence: 0.8,
+          confidence: 0.8,
+          technique_name: 'Scheduled Task',
+          reference: 'https://attack.mitre.org/techniques/T1053/005/',
+          tactic_ids: ['TA0003'],
+          validated_esql: 'FROM logs-* | WHERE true',
+          title: 'Hunt: Scheduled Task (T1053.005)',
+          severity: 'medium' as const,
+          risk_score: 47,
+          execution: {
+            executed: true,
+            row_count: 1,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report' as const,
+          },
+          unlinked_match: match,
+        },
+      ],
+      indexed_behaviors: [],
+      next_step: 'none',
+      has_hit: false,
+    });
+    const routeResults = [
+      [
+        'hunt coordinator',
+        (match: unknown) => {
+          const parsed = HuntCoordinatorResult.safeParse({
+            ...baseResult,
+            tier2: { ...tier2With(match), tier: 2 },
+          });
+          return { success: parsed.success, behavior: parsed.data?.tier2?.behaviors[0] };
+        },
+      ],
+      [
+        'Behavior Hunt',
+        (match: unknown) => {
+          const parsed = HuntBehaviorResponse.safeParse(tier2With(match));
+          return { success: parsed.success, behavior: parsed.data?.behaviors[0] };
+        },
+      ],
+    ] as const;
+
+    it.each(routeResults)('keeps it on the %s result', (_route, parse) => {
+      expect(parse(unlinkedMatch).behavior?.unlinked_match).toEqual(unlinkedMatch);
+    });
+
+    it.each(routeResults)(
+      'rejects a host name over 512 characters on the %s result',
+      (_route, parse) => {
+        expect(parse({ hosts: ['h'.repeat(513)] }).success).toBe(false);
+      }
+    );
+
+    it.each(routeResults)('rejects more than 10 rows on the %s result', (_route, parse) => {
+      expect(
+        parse({
+          hits: Array.from({ length: 11 }, (_, i) => ({ id: `doc-${i}`, index: 'logs-x' })),
+        }).success
+      ).toBe(false);
+    });
   });
 });
