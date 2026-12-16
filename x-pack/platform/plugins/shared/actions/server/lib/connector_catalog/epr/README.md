@@ -47,8 +47,8 @@ xpack.actions.catalog.epr.includePrerelease: false   # also sync versions such a
 # Registry and key, shared with other consumers of the package registry plugin:
 xpack.packageRegistry.registryUrl: https://epr.elastic.co
 xpack.packageRegistry.gpgKeyPath: /path/to/GPG-KEY-elasticsearch
-# Proxy, TLS and allowed hosts come from the actions settings, for example:
-xpack.actions.proxyUrl: http://proxy.internal:3128
+# The proxy for registry requests is a package registry setting, not an actions one:
+xpack.packageRegistry.proxyUrl: http://proxy.internal:3128
 ```
 
 `xpack.packageRegistry.gpgKeyPath` defaults to Elastic's public key, committed with the package registry plugin; see its README.
