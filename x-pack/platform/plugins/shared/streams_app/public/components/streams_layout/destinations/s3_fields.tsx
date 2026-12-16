@@ -9,6 +9,7 @@ import React from 'react';
 import { useController } from 'react-hook-form';
 import type { EuiSuperSelectOption } from '@elastic/eui';
 import {
+  EuiButtonGroup,
   EuiFieldPassword,
   EuiFieldText,
   EuiFlexGroup,
@@ -23,14 +24,16 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getDestinationTypeIcon, getDestinationTypeLabel } from './destination_type_config';
+import { S3RoleTrustPanel } from './s3_role_trust_panel';
+import { useS3RoleTrust } from './use_s3_role_arn_auth';
 import type {
   DestinationCreationFormData,
   DestinationType,
-  S3DestinationFormData,
+  S3AuthMethod,
   S3FieldsErrors,
 } from './types';
 
-type S3Field = keyof S3DestinationFormData;
+type S3Field = 'region' | 'bucket' | 'prefix' | 'accessKeyId' | 'secretAccessKey' | 'roleArn';
 
 interface S3FieldsProps {
   errors: S3FieldsErrors;
@@ -79,7 +82,7 @@ interface S3FieldDefinition {
   testSubject: string;
 }
 
-const FIELDS: readonly S3FieldDefinition[] = [
+const LOCATION_FIELDS: readonly S3FieldDefinition[] = [
   {
     field: 'region',
     label: i18n.translate('xpack.streams.destinations.s3RegionLabel', {
@@ -119,6 +122,9 @@ const FIELDS: readonly S3FieldDefinition[] = [
     optional: true,
     testSubject: 'streamsCreateDestinationS3Prefix',
   },
+];
+
+const KEY_FIELDS: readonly S3FieldDefinition[] = [
   {
     field: 'accessKeyId',
     label: i18n.translate('xpack.streams.destinations.s3AccessKeyIdLabel', {
@@ -144,6 +150,48 @@ const FIELDS: readonly S3FieldDefinition[] = [
           })
         : undefined,
     testSubject: 'streamsCreateDestinationS3SecretAccessKey',
+  },
+];
+
+const ROLE_ARN_ERROR_MESSAGES: Record<NonNullable<S3FieldsErrors['roleArn']>, string> = {
+  required: i18n.translate('xpack.streams.destinations.s3RoleArnRequiredErrorMessage', {
+    defaultMessage: 'Enter a role ARN.',
+  }),
+  invalid: i18n.translate('xpack.streams.destinations.s3RoleArnInvalidErrorMessage', {
+    defaultMessage: 'Enter an IAM role ARN, such as arn:aws:iam::123456789012:role/name.',
+  }),
+};
+
+const ROLE_ARN_FIELD: S3FieldDefinition = {
+  field: 'roleArn',
+  label: i18n.translate('xpack.streams.destinations.s3RoleArnLabel', {
+    defaultMessage: 'Role ARN',
+  }),
+  helpText: i18n.translate('xpack.streams.destinations.s3RoleArnHelpDescription', {
+    defaultMessage:
+      'The IAM role the collector assumes to write objects, with a web identity token from the Workload Identity Issuer. No key is stored.',
+  }),
+  placeholder: 'arn:aws:iam::123456789012:role/name',
+  getErrorMessage: ({ roleArn }) => (roleArn ? ROLE_ARN_ERROR_MESSAGES[roleArn] : undefined),
+  testSubject: 'streamsCreateDestinationS3RoleArn',
+};
+
+const AUTH_METHOD_LEGEND = i18n.translate('xpack.streams.destinations.s3AuthMethodLegend', {
+  defaultMessage: 'Authentication',
+});
+
+const AUTH_METHOD_OPTIONS: Array<{ id: S3AuthMethod; label: string }> = [
+  {
+    id: 'role_arn',
+    label: i18n.translate('xpack.streams.destinations.s3AuthMethodRoleArn', {
+      defaultMessage: 'Role ARN',
+    }),
+  },
+  {
+    id: 'access_keys',
+    label: i18n.translate('xpack.streams.destinations.s3AuthMethodAccessKeys', {
+      defaultMessage: 'Access keys',
+    }),
   },
 ];
 
@@ -201,8 +249,71 @@ const S3FieldRow = ({
   );
 };
 
+const S3FieldRows = ({
+  definitions,
+  errors,
+  disabled,
+}: S3FieldsProps & { definitions: readonly S3FieldDefinition[] }) => (
+  <>
+    {definitions.map((definition) => (
+      <S3FieldRow
+        key={definition.field}
+        definition={definition}
+        errors={errors}
+        disabled={disabled}
+      />
+    ))}
+  </>
+);
+
+/** The Role ARN field and its trust values, which are fetched only while these fields are on screen. */
+const S3RoleArnFields = ({ errors, disabled }: S3FieldsProps) => {
+  const trust = useS3RoleTrust();
+  const {
+    field: { value: roleArn },
+  } = useController<DestinationCreationFormData, 's3.roleArn'>({ name: 's3.roleArn' });
+  return (
+    <>
+      <S3FieldRow definition={ROLE_ARN_FIELD} errors={errors} disabled={disabled} />
+      {trust && <S3RoleTrustPanel trust={trust} roleArn={roleArn ?? ''} />}
+    </>
+  );
+};
+
+/** Role ARN or access keys. Both keep what was typed, only the selected one is validated and saved. */
+const S3AuthFields = ({ errors, disabled }: S3FieldsProps) => {
+  const {
+    field: { value: authMethod, onChange },
+  } = useController<DestinationCreationFormData, 's3.authMethod'>({ name: 's3.authMethod' });
+  return (
+    <>
+      <EuiFormRow fullWidth>
+        <EuiButtonGroup
+          legend={AUTH_METHOD_LEGEND}
+          options={AUTH_METHOD_OPTIONS}
+          idSelected={authMethod ?? 'access_keys'}
+          onChange={(id) => onChange(id as S3AuthMethod)}
+          isDisabled={disabled}
+          buttonSize="compressed"
+          isFullWidth
+          data-test-subj="streamsCreateDestinationS3AuthMethod"
+        />
+      </EuiFormRow>
+      {authMethod === 'role_arn' ? (
+        <S3RoleArnFields errors={errors} disabled={disabled} />
+      ) : (
+        <S3FieldRows definitions={KEY_FIELDS} errors={errors} disabled={disabled} />
+      )}
+    </>
+  );
+};
+
 /** Fields for an Amazon S3 destination (`s3.schema.yaml`). */
-export const S3Fields = ({ errors, disabled }: S3FieldsProps) => (
+export const S3Fields = ({
+  errors,
+  disabled,
+  s3RoleArnAuthEnabled = false,
+}: S3FieldsProps & { s3RoleArnAuthEnabled?: boolean }) => (
   <>
     <EuiSuperSelect
       fullWidth
@@ -215,14 +326,12 @@ export const S3Fields = ({ errors, disabled }: S3FieldsProps) => (
     />
     <EuiSpacer size="s" />
     <EuiPanel color="subdued" hasShadow={false} paddingSize="m">
-      {FIELDS.map((definition) => (
-        <S3FieldRow
-          key={definition.field}
-          definition={definition}
-          errors={errors}
-          disabled={disabled}
-        />
-      ))}
+      <S3FieldRows definitions={LOCATION_FIELDS} errors={errors} disabled={disabled} />
+      {s3RoleArnAuthEnabled ? (
+        <S3AuthFields errors={errors} disabled={disabled} />
+      ) : (
+        <S3FieldRows definitions={KEY_FIELDS} errors={errors} disabled={disabled} />
+      )}
     </EuiPanel>
   </>
 );

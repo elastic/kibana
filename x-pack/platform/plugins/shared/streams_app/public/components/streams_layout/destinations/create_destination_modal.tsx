@@ -137,9 +137,14 @@ interface CreateDestinationModalProps {
     | 'isCreateFailed'
   >;
   onClose: () => void;
+  s3RoleArnAuthEnabled?: boolean;
 }
 
-export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinationModalProps) => {
+export const CreateDestinationModal = ({
+  destinations,
+  onClose,
+  s3RoleArnAuthEnabled = false,
+}: CreateDestinationModalProps) => {
   const {
     createDestination,
     changeDestinationForm,
@@ -184,6 +189,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
     unitDefinition: reservedUnitDefinition,
     mapUnitDefinition: unitDefinition,
     reservedIds,
+    s3RoleArnAuthEnabled,
   });
   const { watch } = methods;
   // The warning accepts the form it was shown for. Any edit means the next Create checks again.
@@ -365,6 +371,7 @@ export const CreateDestinationModal = ({ destinations, onClose }: CreateDestinat
                     storageKind,
                     errors: formErrors,
                     disabled: isBusy,
+                    s3RoleArnAuthEnabled,
                   }),
                   {
                     title: i18n.translate(

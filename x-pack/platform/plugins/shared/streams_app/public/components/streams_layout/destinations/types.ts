@@ -78,6 +78,8 @@ export interface S3DestinationViewModel extends DestinationViewModelBase {
   bucket: string;
   region: string;
   prefix?: string;
+  /** Set for a destination that assumes a role instead of using access keys. */
+  roleArn?: string;
 }
 
 /** The API key is never read into the view model. */
@@ -134,12 +136,17 @@ export interface RemoteElasticsearchDestinationFormData extends Pick<
   apiKey: string;
 }
 
+export type S3AuthMethod = 'role_arn' | 'access_keys';
+
 export interface S3DestinationFormData {
   region: string;
   bucket: string;
   prefix: string;
   accessKeyId: string;
   secretAccessKey: string;
+  /** Only the form with the role ARN flag on sets it. Unset is access keys, as with the flag off. */
+  authMethod?: S3AuthMethod;
+  roleArn?: string;
 }
 
 export interface DestinationCreationFormData {
@@ -176,6 +183,7 @@ export interface DestinationCreationFormErrors {
   bucket?: S3BucketValidationError;
   accessKeyId?: 'required';
   secretAccessKey?: 'required';
+  roleArn?: 'required' | 'invalid';
 }
 
 export type DestinationCreationFormField = keyof DestinationCreationFormErrors;
@@ -187,7 +195,7 @@ export type RemoteElasticsearchConnectionErrors = Pick<
 
 export type S3FieldsErrors = Pick<
   DestinationCreationFormErrors,
-  'region' | 'bucket' | 'accessKeyId' | 'secretAccessKey'
+  'region' | 'bucket' | 'accessKeyId' | 'secretAccessKey' | 'roleArn'
 >;
 
 const EMPTY_OTEL_NAME: OtelDataStreamName = { dataset: '', namespace: 'default' };
@@ -238,4 +246,10 @@ export const EMPTY_DESTINATION_CREATION_FORM: DestinationCreationFormData = {
   elasticsearch: EMPTY_ELASTICSEARCH_DESTINATION_FORM,
   remoteElasticsearch: EMPTY_REMOTE_ELASTICSEARCH_DESTINATION_FORM,
   s3: EMPTY_S3_DESTINATION_FORM,
+};
+
+/** The empty form with the role ARN flag on, where Role ARN is the default. */
+export const EMPTY_ROLE_ARN_DESTINATION_CREATION_FORM: DestinationCreationFormData = {
+  ...EMPTY_DESTINATION_CREATION_FORM,
+  s3: { ...EMPTY_S3_DESTINATION_FORM, authMethod: 'role_arn', roleArn: '' },
 };

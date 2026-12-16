@@ -28,6 +28,7 @@ import type { UnitConfigHooks } from '../lib/unit_config/types';
 import type { InvalidateApiKeysAsInternalUser } from '../lib/unit_config/unit_api_keys';
 import type { ComponentCatalogueService } from '../lib/component_catalogue/component_catalogue_service';
 import type { PreviewServiceClient } from '../lib/unit_preview/preview_service_client';
+import type { ResolveTargetId } from '../lib/unit_config/distributor_target_id';
 
 export type GetScopedClients = (params: {
   request: KibanaRequest;
@@ -65,6 +66,7 @@ export interface RouteDependencies {
   unitConfigHooks: UnitConfigHooks;
   componentCatalogue: ComponentCatalogueService;
   unitPreview: PreviewServiceClient;
+  resolveTargetId: ResolveTargetId;
 }
 
 export type StreamsRouteHandlerResources = RouteDependencies & DefaultRouteHandlerResources;
