@@ -9,8 +9,8 @@
 
 import { act } from '@testing-library/react';
 import { coreMock } from '@kbn/core/public/mocks';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import * as kibanaUtils from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import * as kibanaUtils from '@kbn/kibana-utils-browser';
 
 import { mountApp } from './dashboard_router';
 import type { DashboardMountContextProps } from './types';
