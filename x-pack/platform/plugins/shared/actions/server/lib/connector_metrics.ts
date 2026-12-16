@@ -114,6 +114,17 @@ const REPORTED_ERROR_NAMES = new Set([
   'TypeError',
 ]);
 
+/**
+ * Failure classes whose `error.failure_class` (and `error.status_code`) already say why the
+ * call failed; the thrown error's name adds series without adding information, so it is left off.
+ */
+const CLASSES_WITHOUT_ERROR_NAME = new Set<ConnectorExecuteFailureClass>([
+  'vendor_4xx',
+  'vendor_5xx',
+  'network',
+  'denied',
+]);
+
 const NO_AUTH_TYPE = 'none';
 /** Sub-action reported for connectors that have a single operation and no sub-actions. */
 export const DEFAULT_SUB_ACTION = 'default';
@@ -261,7 +272,7 @@ export const recordConnectorExecute = ({
           ),
         }
       : {}),
-    ...(errorType && errorName
+    ...(errorType && errorName && !(failureClass && CLASSES_WITHOUT_ERROR_NAME.has(failureClass))
       ? { 'error.name': toBoundedLabel(errorName, REPORTED_ERROR_NAMES.has(errorName)) }
       : {}),
   });

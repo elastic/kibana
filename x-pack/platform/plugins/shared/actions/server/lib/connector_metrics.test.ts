@@ -267,6 +267,30 @@ describe('connector metrics', () => {
       );
     });
 
+    it.each(['vendor_4xx', 'vendor_5xx', 'network', 'denied'] as const)(
+      'leaves the error name off a %s failure',
+      (failureClass) => {
+        recordConnectorExecute({
+          connectorType: '.slack',
+          specBased: true,
+          origin: 'saved_object',
+          errorType: 'other',
+          errorSource: 'user',
+          failureClass,
+          errorName: 'AxiosError',
+        });
+
+        expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+          1,
+          expect.objectContaining({ 'error.failure_class': failureClass })
+        );
+        expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+          1,
+          expect.not.objectContaining({ 'error.name': expect.anything() })
+        );
+      }
+    );
+
     it('reports an error name outside the allowlist as unknown', () => {
       recordConnectorExecute({
         connectorType: '.slack',

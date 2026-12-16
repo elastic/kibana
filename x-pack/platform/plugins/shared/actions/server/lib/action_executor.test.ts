@@ -2143,8 +2143,12 @@ describe('Connector metrics', () => {
       expect.objectContaining({
         'error.failure_class': 'vendor_4xx',
         'error.status_code': '429',
-        'error.name': 'AxiosError',
       })
+    );
+    // The class already says why; the name would only add series.
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.not.objectContaining({ 'error.name': expect.anything() })
     );
 
     // Telemetry only: these must not reach the `_execute` response, Agent Builder or Workflows.
