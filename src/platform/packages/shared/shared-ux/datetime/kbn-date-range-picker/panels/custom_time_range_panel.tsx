@@ -463,10 +463,10 @@ export function CustomTimeRangePanel() {
     (e: FormEvent) => {
       e.preventDefault();
       hasAppliedRef.current = true;
-      if (saveAsPreset && onPresetSave) {
+      const { isInvalid } = applyRange(undefined, inputText);
+      if (saveAsPreset && onPresetSave && !isInvalid) {
         onPresetSave({ start: startDateString, end: endDateString, label: inputText });
       }
-      applyRange(undefined, inputText);
     },
     [applyRange, saveAsPreset, onPresetSave, startDateString, endDateString, inputText]
   );

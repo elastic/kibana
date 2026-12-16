@@ -174,10 +174,8 @@ export function CalendarPanel() {
     // context, which applies the resolved range from `text`. This preserves any
     // manual time edits made after selecting days in the calendar, instead of
     // re-flooring the range to 00:00:00 / 23:59:59.
-    applyRange();
-
-    const { startDate, endDate } = timeRange;
-    if (onPresetSave && saveAsPreset && startDate && endDate) {
+    const { startDate, endDate, isInvalid } = applyRange();
+    if (onPresetSave && saveAsPreset && !isInvalid && startDate && endDate) {
       const start = startDate.toISOString();
       const end = endDate.toISOString();
 
@@ -201,7 +199,7 @@ export function CalendarPanel() {
         ),
       });
     }
-  }, [applyRange, onPresetSave, saveAsPreset, timeRange, timePrecision, transformOptions]);
+  }, [applyRange, onPresetSave, saveAsPreset, timePrecision, transformOptions]);
 
   const applyButton = (
     <EuiButton

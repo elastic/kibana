@@ -61,7 +61,7 @@ interface OptionsListProps {
 
 /** Renders a list of time range options as selectable `PanelListItem` entries. */
 const OptionsList = ({ options, showShorthand, showExtraActions }: OptionsListProps) => {
-  const { applyRange, onPresetDelete, transformOptions } = useDateRangePickerContext();
+  const { applySelectableRange, onPresetDelete, transformOptions } = useDateRangePickerContext();
   const euiThemeContext = useEuiTheme();
   const styles = mainPanelStyles(euiThemeContext);
   const hasDateLimits = Boolean(transformOptions.minDate || transformOptions.maxDate);
@@ -74,12 +74,12 @@ const OptionsList = ({ options, showShorthand, showExtraActions }: OptionsListPr
 
   const handleSelect = useCallback(
     (option: TimeRangeBoundsOption) => {
-      applyRange(
+      applySelectableRange(
         { start: option.start, end: option.end },
         getOptionInputText(option, transformOptions)
       );
     },
-    [applyRange, transformOptions]
+    [applySelectableRange, transformOptions]
   );
 
   return (
@@ -264,8 +264,8 @@ export function MainPanel() {
     // "Feb 3 → Feb 10"). It is display-only: `getOptionInputText` and `prettifyValue`
     // re-derive editable input from `start`/`end`, so the label never has to round-trip
     // as input text — which keeps the idle button and the saved preset consistent.
-    onPresetSave({ start: timeRange.start, end: timeRange.end, label: displayText });
-    applyRange();
+    const { start, end, isInvalid } = applyRange();
+    if (!isInvalid) onPresetSave({ start, end, label: displayText });
   }, [onPresetSave, applyRange, timeRange, displayText]);
 
   const styles = mainPanelStyles(euiThemeContext);

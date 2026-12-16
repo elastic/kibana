@@ -60,7 +60,7 @@ const BUTTON_ID_NEXT = 'next';
 export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig }) {
   const {
     timeRange,
-    applyRange,
+    applySelectableRange,
     compressed,
     disabled,
     disabledTooltip,
@@ -92,7 +92,7 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
     timeRange.end,
     timeRange.startDate,
     timeRange.endDate,
-    applyRange,
+    applySelectableRange,
     { zoomFactor, minDate, maxDate }
   );
 
@@ -261,7 +261,7 @@ function useTimeWindow(
   end: string,
   startDate: Date | null,
   endDate: Date | null,
-  apply: (range: { start: string; end: string }, textOverride?: string) => void,
+  apply: (range: { start: string; end: string }, inputText: string) => void,
   options: { zoomFactor: number | string; minDate?: Date; maxDate?: Date }
 ) {
   // Prefer pre-parsed dates when available to avoid passing non-standard date

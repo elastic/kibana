@@ -122,6 +122,10 @@ describe('TimeWindowButtons', () => {
   });
 
   describe('date limits', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
     it('disables the steps that would start before minDate, and says why', () => {
       renderPicker({ defaultValue: '-2d to now', minDate: 'now-2d' });
 
@@ -152,6 +156,22 @@ describe('TimeWindowButtons', () => {
 
       expect(screen.getByTestId('dateRangePickerPreviousButton')).toBeEnabled();
     });
+
+    it('rechecks the limit when a previously enabled step is clicked', () => {
+      jest.useFakeTimers().setSystemTime(new Date('2025-01-01T10:59:00Z'));
+      const { onChange } = renderPicker({
+        defaultValue: '2025-01-01T10:00:00.000Z to 2025-01-01T11:00:00.000Z',
+        minDate: 'now-2h',
+      });
+      const previous = screen.getByTestId('dateRangePickerPreviousButton');
+      expect(previous).toBeEnabled();
+
+      jest.setSystemTime(new Date('2025-01-01T11:01:00Z'));
+      fireEvent.click(previous);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(previous).toBeDisabled();
+    });
+
   });
 
   describe('readOnly prop', () => {

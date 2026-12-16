@@ -109,7 +109,7 @@ describe('CalendarPanel', () => {
   /** Click a day by its number in the February 2026 calendar. */
   const clickDay = (day: number) => user.click(screen.getByRole('button', { name: String(day) }));
 
-  const applyRange = jest.fn();
+  const applyRange = jest.fn(() => mockUseDateRangePickerContext().timeRange);
   const onPresetSave = jest.fn();
   const setText = jest.fn((newText: string) => {
     const parsed = textToTimeRange(newText);
