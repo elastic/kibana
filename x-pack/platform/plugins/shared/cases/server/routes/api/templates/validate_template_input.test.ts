@@ -93,6 +93,25 @@ describe('rejectUnknownKeys', () => {
     }
   });
 
+  it('accepts the documented example definition', () => {
+    const definition = yamlStringify({
+      name: 'Security incident',
+      severity: 'high',
+      tags: ['security'],
+      fields: [
+        {
+          name: 'priority',
+          label: 'Priority',
+          type: 'keyword',
+          control: 'SELECT_BASIC',
+          metadata: { options: ['low', 'medium', 'high'], default: 'medium' },
+        },
+        { $ref: 'risk_score' },
+      ],
+    });
+    expect(validateTemplateStructure(definition, options)).toEqual({ valid: true });
+  });
+
   it('accepts a definition with only known keys', () => {
     const result = validateTemplateDefinition(buildDefinition(['risk_score']), options);
     expect(result.valid).toBe(true);
