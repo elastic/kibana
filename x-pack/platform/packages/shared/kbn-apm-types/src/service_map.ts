@@ -172,7 +172,7 @@ export interface ServiceGroupingMetrics {
   balance: number;
   /** Groups that aren't catch-alls. */
   groupCount: number;
-  /** The largest group's share of the covered services. */
+  /** The largest group's share of the map's services, catch-alls aside. */
   largestGroupShare: number;
   /** Share of the covered services alone in their group. */
   singletonShare: number;

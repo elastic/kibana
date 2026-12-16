@@ -105,7 +105,7 @@ export function scoreGroupingStrategy({
   const modularity = computeGroupingModularity({ groups: groupForCalls, edges: callsOfCovered });
   const balance = computeGroupingBalance({ sizes, covered });
   const largest = sizes.reduce((max, size) => Math.max(max, size), 0);
-  const largestGroupShare = largest / covered;
+  const largestGroupShare = largest / services.length;
   const singletonShare = sizes.filter((size) => size === 1).length / covered;
 
   const passes =

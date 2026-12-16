@@ -70,7 +70,7 @@ export const READABLE_MAX_GROUPS = 67;
 /**
  * No group found from calls or name prefix should hold more than this share of the services on the
  * map, shared and not connected included. Scoring also fails a strategy whose largest group holds
- * more than this share of the services it covers.
+ * more than this share of the services on the map, whatever the strategy.
  */
 export const READABLE_MAX_LARGEST_GROUP_SHARE = 0.4;
 /** A group with at least this share of its calls inside it is self-contained. */

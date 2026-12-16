@@ -10,7 +10,7 @@ import type {
   ServiceGroupingPartition,
   ServiceMapGroup,
 } from '@kbn/apm-types';
-import { NOT_CONNECTED_GROUP_ID, SHARED_GROUP_ID } from './constants';
+import { NOT_CONNECTED_GROUP_ID, READABLE_MAX_GROUPS, SHARED_GROUP_ID } from './constants';
 import { findNotConnected } from './find_not_connected';
 import { findSharedServices } from './find_shared_services';
 import { inferGroupsFromCalls } from './infer_groups_from_calls';
@@ -47,6 +47,8 @@ export function groupServicesByCalls({
     services: connected,
     edges: edgesBetween({ edges: restEdges, services: new Set(connected) }),
     mapServiceCount: services.length,
+    // the shared group is drawn, and scored, next to the inferred ones
+    maxGroupCount: shared.size > 0 ? READABLE_MAX_GROUPS - 1 : READABLE_MAX_GROUPS,
   });
   const first = firstServiceByGroup({ groups: inferred });
   const busiest = busiestServiceByGroup({ groups: inferred, stats });

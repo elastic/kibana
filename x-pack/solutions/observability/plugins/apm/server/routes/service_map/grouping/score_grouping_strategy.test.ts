@@ -104,7 +104,7 @@ describe('scoreGroupingStrategy', () => {
       expect.objectContaining({
         coverage: 14 / 17,
         groupCount: 7,
-        largestGroupShare: 2 / 14,
+        largestGroupShare: 2 / 17,
         singletonShare: 0,
       })
     );
@@ -162,15 +162,15 @@ describe('scoreGroupingStrategy', () => {
     );
   });
 
-  it('divides the largest group and the singletons by the covered services, not the whole map', () => {
+  it("divides the largest group by the map's services and the singletons by the covered ones", () => {
     const { groupOf, edges } = teams([4, 2, 2, 1, 1]);
     idle(10, noValue).forEach(([service, group]) => groupOf.set(service, group));
 
     const { metrics } = score({ groupOf, edges });
 
     expect(metrics.coverage).toBe(0.5);
-    expect(metrics.largestGroupShare).toBe(0.4);
-    expect(metrics.singletonShare).toBe(0.2);
+    expect(metrics.largestGroupShare).toBe(4 / 20);
+    expect(metrics.singletonShare).toBe(2 / 10);
   });
 
   it('takes a share off the score for every doubling below 7 groups', () => {
@@ -185,13 +185,13 @@ describe('scoreGroupingStrategy', () => {
     expect(total).toBeCloseTo(expectedScore(metrics, Math.log2(51 / 50)), 10);
   });
 
-  it('lowers the score with coverage, the other measures unchanged', () => {
+  it("lowers the score with coverage, the score's other measures unchanged", () => {
     const full = score(teams([2, 2, 2, 2, 2, 2, 2]));
     const partial = teams([2, 2, 2, 2, 2, 2, 2]);
     idle(6, noValue).forEach(([service, group]) => partial.groupOf.set(service, group));
     const { score: partialScore, metrics } = score(partial);
 
-    expect(metrics).toEqual({ ...full.metrics, coverage: 0.7 });
+    expect(metrics).toEqual({ ...full.metrics, coverage: 0.7, largestGroupShare: 2 / 20 });
     expect(full.score - partialScore).toBeCloseTo(0.2 * 0.3, 10);
   });
 
@@ -249,9 +249,14 @@ describe('scoreGroupingStrategy', () => {
       expect(score(teams(Array.from({ length: 68 }, () => 2))).passes).toBe(false);
     });
 
-    it('allows a largest group of at most 40% of the covered services', () => {
+    it("allows a largest group of at most 40% of the map's services", () => {
       expect(score(teams([8, 3, 3, 3, 3])).passes).toBe(true);
       expect(score(teams([9, 3, 3, 3, 3])).passes).toBe(false);
+
+      // 10 of the 22 covered services, but 40% of the map with the catch-all's 3
+      const withCatchAll = teams([10, 3, 3, 3, 3]);
+      idle(3, noValue).forEach(([service, group]) => withCatchAll.groupOf.set(service, group));
+      expect(score(withCatchAll).passes).toBe(true);
     });
 
     it('allows at most 30% of the covered services alone in a group', () => {
