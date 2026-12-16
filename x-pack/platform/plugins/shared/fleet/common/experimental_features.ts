@@ -12,7 +12,6 @@ const _allowedExperimentalValues = {
   enableSyncIntegrationsOnRemote: true,
   enableSSLSecrets: true,
   enabledUpgradeAgentlessDeploymentsTask: true,
-  enablePackageRollback: true,
   enableAutoInstallContentPackages: true,
   enableOtelIntegrations: true,
   enableAgentStatusAlerting: true,

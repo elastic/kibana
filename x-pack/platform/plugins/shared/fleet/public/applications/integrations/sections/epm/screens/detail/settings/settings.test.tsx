@@ -69,9 +69,6 @@ jest.mock('../hooks', () => ({
 }));
 
 jest.mock('../../../../../services', () => ({
-  ExperimentalFeaturesService: {
-    get: jest.fn().mockReturnValue({ enablePackageRollback: true }),
-  },
   isAgentlessPoliciesUIEnabled: jest.fn().mockReturnValue(true),
 }));
 
