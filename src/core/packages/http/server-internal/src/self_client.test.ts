@@ -483,6 +483,57 @@ describe('InternalHttpSelfScopedClient', () => {
     expect(request.url).toBe('http://localhost:5601/base/s/my-space/api/status');
   });
 
+  describe('with selfHttp.url', () => {
+    const getSelfUrlConfig = () =>
+      jest.fn().mockReturnValue({
+        ssl: { enabled: false, requestCert: false },
+        selfHttp: {
+          url: 'https://kibana.internal.example.com/base',
+          ssl: { verificationMode: 'full' },
+        },
+      } as HttpConfig);
+
+    it('calls selfHttp.url instead of publicBaseUrl', async () => {
+      const { log, self } = createClient({ getHttpConfig: getSelfUrlConfig() });
+
+      await self.asScoped(createRequest()).fetch('/api/status', { query: { foo: 'bar' } });
+
+      const request = (global.fetch as jest.Mock).mock.calls[0][0] as Request;
+      expect(request.url).toBe(
+        'https://kibana.internal.example.com/base/s/my-space/api/status?foo=bar'
+      );
+      expect(log.debug).toHaveBeenCalledWith(expect.any(Function), {
+        labels: expect.objectContaining({ self_http_target_mode: 'public' }),
+      });
+    });
+
+    it('calls selfHttp.url when publicBaseUrl is absent', async () => {
+      const { self } = createClient({ publicBaseUrl: null, getHttpConfig: getSelfUrlConfig() });
+
+      await self.asScoped(createRequest()).fetch('/api/status');
+
+      const request = (global.fetch as jest.Mock).mock.calls[0][0] as Request;
+      expect(request.url).toBe('https://kibana.internal.example.com/base/s/my-space/api/status');
+    });
+
+    it('still uses the local listener when a call explicitly targets local', async () => {
+      const { self } = createClient({ getHttpConfig: getSelfUrlConfig() });
+
+      await self.asScoped(createRequest()).fetch('/api/status', { target: 'local' });
+
+      const request = (global.fetch as jest.Mock).mock.calls[0][0] as Request;
+      expect(request.url).toBe('http://localhost:5601/base/s/my-space/api/status');
+    });
+
+    it('rejects paths that resolve to another origin', async () => {
+      const { self } = createClient({ getHttpConfig: getSelfUrlConfig() });
+
+      await expect(
+        self.asScoped(createRequest()).fetch('https://kibana.example.com/api/status')
+      ).rejects.toThrow('Invalid self HTTP path');
+    });
+  });
+
   it('rejects full URLs and caller-provided protected headers', async () => {
     const { self } = createClient();
     const scoped = self.asScoped(createRequest());

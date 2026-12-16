@@ -397,7 +397,12 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
 
   private getEffectiveTarget(target?: 'local'): 'local' | 'public' {
     if (target === 'local') return 'local';
-    return this.params.target === 'auto' && this.params.basePath.publicBaseUrl ? 'public' : 'local';
+    return this.params.target === 'auto' && this.getSelfTargetUrl() ? 'public' : 'local';
+  }
+
+  /** The URL for calls that do not use the local listener: `selfHttp.url`, else `publicBaseUrl`. */
+  private getSelfTargetUrl(): string | undefined {
+    return this.params.getHttpConfig().selfHttp.url ?? this.params.basePath.publicBaseUrl;
   }
 
   private getRequestBasePath(): string {
@@ -408,8 +413,9 @@ class InternalHttpSelfScopedClient implements HttpSelfScopedClient {
   }
 
   private getBaseUrl(target?: 'local'): URL {
-    if (this.getEffectiveTarget(target) === 'public' && this.params.basePath.publicBaseUrl) {
-      return new URL(this.params.basePath.publicBaseUrl);
+    const selfTargetUrl = this.getSelfTargetUrl();
+    if (this.getEffectiveTarget(target) === 'public' && selfTargetUrl) {
+      return new URL(selfTargetUrl);
     }
 
     const serverInfo = this.params.getServerInfo();

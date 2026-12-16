@@ -77,6 +77,8 @@ const configSchema = schema.object(
     autoListen: schema.boolean({ defaultValue: true }),
     publicBaseUrl: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
     selfHttp: schema.object({
+      // Address for self calls when it should differ from publicBaseUrl, e.g. an in-cluster name.
+      url: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
       target: schema.oneOf([schema.literal('auto'), schema.literal('local')], {
         defaultValue: 'auto' as const,
       }),
@@ -334,11 +336,28 @@ const configSchema = schema.object(
         }
       }
 
+      const parsedSelfUrl = rawConfig.selfHttp.url && url.parse(rawConfig.selfHttp.url);
+      if (parsedSelfUrl) {
+        if (rawConfig.selfHttp.target !== 'auto') {
+          return '[selfHttp.url] can only be used when [selfHttp.target] is [auto]';
+        }
+        if (parsedSelfUrl.query || parsedSelfUrl.hash || parsedSelfUrl.auth) {
+          return `[selfHttp.url] may only contain a protocol, host, port, and pathname`;
+        }
+        if (parsedSelfUrl.path !== (rawConfig.basePath ?? '/')) {
+          return `[selfHttp.url] must contain the [basePath]: ${parsedSelfUrl.path} !== ${rawConfig.basePath}`;
+        }
+      }
+
+      // The URL that self calls use when they do not go to the local listener.
+      const parsedSelfTargetUrl = parsedSelfUrl || parsedUrl;
       if (
         rawConfig.selfHttp.ssl.certificateAuthorities !== undefined &&
-        (rawConfig.selfHttp.target !== 'auto' || !parsedUrl || parsedUrl.protocol !== 'https:')
+        (rawConfig.selfHttp.target !== 'auto' ||
+          !parsedSelfTargetUrl ||
+          parsedSelfTargetUrl.protocol !== 'https:')
       ) {
-        return '[selfHttp.ssl.certificateAuthorities] can only be used when [selfHttp.target] is [auto] and [publicBaseUrl] uses HTTPS';
+        return '[selfHttp.ssl.certificateAuthorities] can only be used when [selfHttp.target] is [auto] and [selfHttp.url] or [publicBaseUrl] uses HTTPS';
       }
 
       if (!rawConfig.compression.enabled && rawConfig.compression.referrerWhitelist) {
@@ -513,6 +532,7 @@ export class HttpConfig implements IHttpConfig {
   public basePath?: string;
   public publicBaseUrl?: string;
   public selfHttp: {
+    url?: string;
     target: 'auto' | 'local';
     maxRedirects: number;
     ssl: {
@@ -585,6 +605,7 @@ export class HttpConfig implements IHttpConfig {
     this.basePath = rawHttpConfig.basePath;
     this.publicBaseUrl = rawHttpConfig.publicBaseUrl;
     this.selfHttp = {
+      url: rawHttpConfig.selfHttp.url,
       target: rawHttpConfig.selfHttp.target,
       maxRedirects: rawHttpConfig.selfHttp.maxRedirects,
       ssl: {
