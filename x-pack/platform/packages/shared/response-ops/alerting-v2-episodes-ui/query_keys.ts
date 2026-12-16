@@ -93,9 +93,17 @@ export const queryKeys = {
     spaceId: string,
     timeRange?: { from: string; to: string } | null,
     additionalSourceId?: string,
-    queryV2Source?: boolean
+    queryV2Source?: boolean,
+    search?: string
   ) =>
-    [...queryKeys.tagOptionsAll(), spaceId, timeRange, additionalSourceId, queryV2Source] as const,
+    [
+      ...queryKeys.tagOptionsAll(),
+      spaceId,
+      timeRange,
+      additionalSourceId,
+      queryV2Source,
+      ...(search ? [search] : []),
+    ] as const,
   connectorSourcesAll: () => [...queryKeys.all, 'connector-sources'] as const,
   connectorSources: (
     spaceId: string,

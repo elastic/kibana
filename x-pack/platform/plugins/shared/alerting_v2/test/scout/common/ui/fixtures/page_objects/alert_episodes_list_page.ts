@@ -91,4 +91,15 @@ export class AlertEpisodesListPage {
   tagFilterOption(tag: string): Locator {
     return this.page.testSubj.locator(`episodesFilterBar-tags-popover-option-${tag}`);
   }
+
+  /** Searches the tags filter for `tag` and selects it once the option shows up. */
+  async selectTagFilterOption(tag: string): Promise<void> {
+    await this.searchTagsFilter(tag);
+    await this.tagFilterOption(tag).click();
+  }
+
+  async closeTagsFilter(): Promise<void> {
+    await this.page.keyboard.press('Escape');
+    await this.tagsFilterSearch.waitFor({ state: 'hidden' });
+  }
 }
