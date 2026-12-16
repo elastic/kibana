@@ -36,7 +36,7 @@ import { OnboardingUnavailableError } from './errors';
 import {
   ensureLocalElasticsearchConnector,
   findConnector,
-  LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID,
+  isLocalElasticsearchConnector,
   resolveLocalElasticsearchUrl,
 } from './local_elasticsearch_connector';
 import { parseSuggestions } from './parse_suggestions';
@@ -307,10 +307,10 @@ export const createOnboardingClient = ({
           const attachedConnectors = await Promise.all(
             currentConnectorIds.map((id) => findConnector(actionsClient, id))
           );
-          const hasElasticsearchConnector = attachedConnectors.some(
-            (connector) => connector?.actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID
+          const hasLocalConnector = attachedConnectors.some(
+            (connector) => connector && isLocalElasticsearchConnector(connector, spaceId)
           );
-          if (hasElasticsearchConnector) return;
+          if (hasLocalConnector) return;
 
           const { connectorId, created } = await ensureLocalElasticsearchConnector({
             esClient: elasticsearch.client.asScoped(request).asCurrentUser,

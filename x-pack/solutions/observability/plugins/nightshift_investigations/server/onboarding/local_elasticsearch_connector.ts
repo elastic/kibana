@@ -136,6 +136,14 @@ export const findConnector = async (
   }
 };
 
+export const isLocalElasticsearchConnector = (
+  { id, name, actionTypeId }: { id: string; name: string; actionTypeId: string },
+  spaceId: string
+): boolean =>
+  id === getLocalElasticsearchConnectorId(spaceId) ||
+  (actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID &&
+    name === LOCAL_ELASTICSEARCH_CONNECTOR_NAME);
+
 export const ensureLocalElasticsearchConnector = async ({
   esClient,
   actionsClient,

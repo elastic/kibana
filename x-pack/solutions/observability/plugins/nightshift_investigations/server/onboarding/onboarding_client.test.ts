@@ -48,7 +48,7 @@ const setup = ({
   /** The agent's connector list as read back after `ensure`. */
   agentConnectorIds?: string[];
   /** The connectors the actions client lists. */
-  connectors?: Array<{ id: string; actionTypeId: string }>;
+  connectors?: Array<{ id: string; actionTypeId: string; name?: string }>;
   withAgentBuilder?: boolean;
   /** Whether Agent Builder exposes its execution service. */
   withExecutionService?: boolean;
@@ -217,15 +217,29 @@ describe('createOnboardingClient', () => {
     });
   });
 
-  it('does not create another connector when a deleted connector is attached next to an Elasticsearch one', async () => {
+  it('does not create another connector when a deleted connector is attached next to a local one', async () => {
     const { client, actionsClient, esClient, request } = setup({
       agentConnectorIds: ['deleted-slack', 'old-local-es'],
-      connectors: [{ id: 'old-local-es', actionTypeId: '.elasticsearch' }],
+      connectors: [
+        { id: 'old-local-es', actionTypeId: '.elasticsearch', name: 'Local Elasticsearch' },
+      ],
     });
 
     expect(await client.enable(request)).toEqual({ agent_installed: true });
     expect(esClient.security.createApiKey).not.toHaveBeenCalled();
     expect(actionsClient.create).not.toHaveBeenCalled();
+  });
+
+  it('still adds the local connector when the agent only has another Elasticsearch connector', async () => {
+    const { client, registry, request } = setup({
+      agentConnectorIds: ['remote-es'],
+      connectors: [{ id: 'remote-es', actionTypeId: '.elasticsearch', name: 'Remote cluster' }],
+    });
+
+    expect(await client.enable(request)).toEqual({ agent_installed: true });
+    expect(registry.update).toHaveBeenCalledWith('nightshift.investigation', {
+      configuration: { connector_ids: ['remote-es', LOCAL_ES_ID] },
+    });
   });
 
   it('keeps a connector it reused when it cannot be added to the agent', async () => {
