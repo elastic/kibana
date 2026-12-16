@@ -52,7 +52,6 @@ export const requestEndpointFieldsSearch = async (
   indexPatterns: DataViewsServerPluginStart
 ): Promise<IndexFieldsStrategyResponse> => {
   const isTAAdvancedModeFeatureFlagEnabled = context.experimentalFeatures.trustedAppsAdvancedMode;
-  const ccsEnabled = await context.isCcsEnabled();
   let parsedRequest = parseRequest(request);
 
   if (
@@ -99,6 +98,7 @@ export const requestEndpointFieldsSearch = async (
     return requestIndexFieldSearch(parsedRequest, deps, beatFields, indexPatterns, true);
   }
 
+  const ccsEnabled = await context.isCcsEnabled();
   const ccsIndexPattern = prefixIndexPatternsWithCcs(parsedRequest.indices[0], ccsEnabled);
 
   parsedRequest = {

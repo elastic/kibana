@@ -103,7 +103,6 @@ export const getEndpointSuggestionsRequestHandler = (
     try {
       const config = await firstValueFrom(config$);
       const { savedObjects, elasticsearch } = await context.core;
-      const ccsEnabled = await endpointContext.service.isCcsEnabled();
       const securitySolutionContext = await context.securitySolution;
       const spaceId = securitySolutionContext.getSpaceId();
       let fullFilters: QueryDslQueryContainer[] = filters
@@ -158,7 +157,7 @@ export const getEndpointSuggestionsRequestHandler = (
               buildIndexNameWithNamespace(baseIndexPattern, namespace, { preserveWildcard: true })
             )
             .join(','),
-          ccsEnabled
+          await endpointContext.service.isCcsEnabled()
         );
 
         if (indexPattern) {
