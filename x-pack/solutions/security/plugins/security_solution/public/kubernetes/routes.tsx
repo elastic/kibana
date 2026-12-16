@@ -14,9 +14,16 @@ import type { SecuritySubPluginRoutes } from '../app/types';
 import { SecurityPageName } from '../app/types';
 import { KUBERNETES_PATH, APP_PATH } from '../../common/constants';
 import { PluginTemplateWrapper } from '../common/components/plugin_template_wrapper';
+import { NativeDashboardRedirect, useIsNativeDashboardsEnabled } from '../dashboards/native';
 
 const KubernetesRoutesGuard = () => {
   const isKubernetesEnabled = useIsExperimentalFeatureEnabled('kubernetesEnabled');
+  const isNativeDashboardsEnabled = useIsNativeDashboardsEnabled();
+
+  // The Kubernetes view is retired with the Security Dashboards section
+  if (isNativeDashboardsEnabled) {
+    return <NativeDashboardRedirect target={{ page: 'list' }} />;
+  }
 
   if (!isKubernetesEnabled) {
     return <Redirect to={APP_PATH} />;
