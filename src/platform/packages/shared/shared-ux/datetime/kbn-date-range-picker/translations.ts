@@ -78,6 +78,10 @@ export const timeWindowButtonsTexts = {
     'sharedUXPackages.dateRangePicker.timeWindowButtons.cannotZoomInFurther',
     { defaultMessage: 'Cannot zoom in any further' }
   ),
+  zoomInOutOfRange: i18n.translate(
+    'sharedUXPackages.dateRangePicker.timeWindowButtons.zoomInOutOfRange',
+    { defaultMessage: 'The zoomed-in time window is outside the allowed time range' }
+  ),
 };
 
 export const inputControlTexts = {

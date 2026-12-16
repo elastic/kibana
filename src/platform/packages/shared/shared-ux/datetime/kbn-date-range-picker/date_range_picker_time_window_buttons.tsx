@@ -86,6 +86,7 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
     isPreviousOutOfRange,
     isNextOutOfRange,
     isZoomOutOutOfRange,
+    isZoomInOutOfRange,
     durationText,
   } = useTimeWindow(
     timeRange.start,
@@ -159,14 +160,16 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
         label: translations.zoomInLabel,
         title: '',
         iconType: 'magnifyPlus',
-        isDisabled: isDisabled || isInvalid || isWindowDurationZero,
+        isDisabled: isDisabled || isInvalid || isWindowDurationZero || isZoomInOutOfRange,
         toolTipContent:
           disabledReason ??
           (isInvalid
             ? translations.cannotZoomInInvalid
             : isWindowDurationZero
               ? translations.cannotZoomInFurther
-              : translations.zoomInTooltip),
+              : isZoomInOutOfRange
+                ? translations.zoomInOutOfRange
+                : translations.zoomInTooltip),
         'data-test-subj': 'dateRangePickerZoomInButton',
       });
     }
@@ -200,6 +203,7 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
     isPreviousOutOfRange,
     isNextOutOfRange,
     isZoomOutOutOfRange,
+    isZoomInOutOfRange,
     durationText,
     disabledReason,
   ]);
@@ -269,7 +273,7 @@ function useTimeWindow(
   // which triggers deprecation warnings for non-ISO/non-RFC2822 formats.
   const min = startDate ? moment(startDate) : dateMath.parse(start);
   const max = endDate ? moment(endDate) : dateMath.parse(end, { roundUp: true });
-  const isInvalid = !min || !min.isValid() || !max || !max.isValid();
+  const isInvalid = !min || !min.isValid() || !max || !max.isValid() || max.isBefore(min);
   const windowDuration = isInvalid ? -1 : max.diff(min);
   const isWindowDurationZero = windowDuration === 0;
   const durationText = isInvalid ? '' : durationToDisplayFullText(min.toDate(), max.toDate());
@@ -356,6 +360,7 @@ function useTimeWindow(
     isPreviousOutOfRange: crossesDateLimits(windows?.previous),
     isNextOutOfRange: crossesDateLimits(windows?.next),
     isZoomOutOutOfRange: crossesDateLimits(windows?.zoomOut),
+    isZoomInOutOfRange: crossesDateLimits(windows?.zoomIn),
     durationText,
   };
 }

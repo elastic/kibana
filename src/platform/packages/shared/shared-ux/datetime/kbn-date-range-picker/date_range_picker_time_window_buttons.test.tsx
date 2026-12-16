@@ -172,6 +172,36 @@ describe('TimeWindowButtons', () => {
       expect(previous).toBeDisabled();
     });
 
+    it('disables Zoom In if the smaller window would still be outside the limits', () => {
+      const { onChange } = renderPicker({
+        defaultValue: '2025-01-01T00:00:00.000Z to 2025-01-05T00:00:00.000Z',
+        minDate: '2025-01-03T00:00:00.000Z',
+        showTimeWindowButtons: { showZoomIn: true },
+      });
+
+      const zoomIn = screen.getByTestId('dateRangePickerZoomInButton');
+      expect(zoomIn).toBeDisabled();
+      fireEvent.click(zoomIn);
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('allows Zoom In when the smaller window lands inside the limits', () => {
+      const minDate = '2025-01-02T00:00:00.000Z';
+      const maxDate = '2025-01-04T00:00:00.000Z';
+      const { onChange } = renderPicker({
+        defaultValue: '2025-01-01T00:00:00.000Z to 2025-01-05T00:00:00.000Z',
+        minDate,
+        maxDate,
+        showTimeWindowButtons: { showZoomIn: true },
+      });
+
+      const zoomIn = screen.getByTestId('dateRangePickerZoomInButton');
+      expect(zoomIn).toBeEnabled();
+      fireEvent.click(zoomIn);
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ start: minDate, end: maxDate, isInvalid: false })
+      );
+    });
   });
 
   describe('readOnly prop', () => {
