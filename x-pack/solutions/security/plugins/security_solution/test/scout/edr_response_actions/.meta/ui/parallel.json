@@ -1,5 +1,5 @@
 {
-  "sha1": "6b15f3d4def549c5d977ddce1188bb144f664ef3",
+  "sha1": "11f0845d0b19e5afacb7b20c70887c0d36ad3584",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -93,6 +93,19 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_t1_t2_analyst.spec.ts",
         "line": 39,
         "column": 22
+      }
+    },
+    {
+      "id": "477eb13381b1b15-ee7bc4427c9ce1b",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as threat_intelligence_analyst does not offer Respond in the row actions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_threat_intelligence_analyst.spec.ts",
+        "line": 29,
+        "column": 9
       }
     },
     {
@@ -283,6 +296,19 @@
       }
     },
     {
+      "id": "76c09ac1c3aafef-a0fa68732a3d56e",
+      "title": "Response console help panel on Security Complete with Endpoint Complete as endpoint_operations_analyst lists every response action in the help panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_help_panel_endpoint_operations_analyst.spec.ts",
+        "line": 52,
+        "column": 73
+      }
+    },
+    {
       "id": "f87866283308f32-88a279627c5464a",
       "title": "Response console help panel on Security Complete with Endpoint Complete as soc_manager lists every response action in the help panel",
       "expectedStatus": "passed",
@@ -293,6 +319,19 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_help_panel_soc_manager.spec.ts",
         "line": 52,
         "column": 73
+      }
+    },
+    {
+      "id": "839146df5a1e06b-34bfd1ceb2a9ffc",
+      "title": "Response console help panel on Security Complete with Endpoint Complete as t3_analyst lists the granted response actions and not execute in the help panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_help_panel_t3_analyst.spec.ts",
+        "line": 52,
+        "column": 7
       }
     }
   ]

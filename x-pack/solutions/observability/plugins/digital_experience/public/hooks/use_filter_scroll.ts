@@ -8,7 +8,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { SavedViewScope } from '../../common/saved_views';
 
-export type FilterFlyoutTab = SavedViewScope | 'scorecard';
+/** A toolbar without saved views: the mobile Network tab's, whose KQL query views don't keep yet. */
+export type UnsavedViewTab = 'mobileNetwork';
+
+export type FilterFlyoutTab = SavedViewScope | 'scorecard' | UnsavedViewTab;
 
 /** Restore the unfiltered list's position even when its options arrive after the flyout opens. */
 export const useFilterScroll = (tab: FilterFlyoutTab, searching: boolean) => {

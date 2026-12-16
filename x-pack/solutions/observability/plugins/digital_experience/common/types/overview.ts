@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { OverviewFilterOptions, OverviewPercentile } from '../overview_filters';
 import type { ComparedValue, HistogramBuckets, WebVitals } from './applications';
 
@@ -36,8 +37,15 @@ export interface ApplicationOverview {
   webVitals: WebVitals;
   /** The same buckets over the whole time range; empty ones included. */
   trend: OverviewTrendPoint[];
+  /** Some or all buckets assign page loads to the start of their session. */
+  trendFromSummaries?: boolean;
   /** The buckets of the trend. */
   trendHistogram: HistogramBuckets;
+}
+
+export interface ApplicationTrendSourceResponse {
+  /** Lens supplies the time range. A null scope selects events instead of session summaries. */
+  summariesQuery: estypes.QueryDslQueryContainer | null;
 }
 
 export interface ApplicationOverviewResponse {
@@ -108,6 +116,14 @@ export interface ApplicationOverviewKpisResponse {
     httpRequests: number;
     failedHttpRequests: number;
   };
+  /**
+   * Present when a page filter or a KQL query made the request read events, though the session
+   * summaries reach the time range, and the events do not: they were kept from `from`, or not at
+   * all (`null`). Without a previous value or delta, as the period before the events has none, and
+   * when `from` is not before the end of the range, or `null`, the sessions, page loads and JS
+   * errors are `null` too, not zero.
+   */
+  eventsCoverage?: { from: number | null };
 }
 
 /** A page that sessions started on, and how those sessions went. */
