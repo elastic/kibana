@@ -598,10 +598,12 @@ describe('InvestigationsQueryService', () => {
       const response = await service.list(request, parseQuery({ per_page: 2 }));
 
       expect(inProgress.findRunStates).toHaveBeenCalledTimes(1);
-      expect(inProgress.findRunStates).toHaveBeenCalledWith(request, SPACE_ID, [
-        expect.objectContaining({ id: 'newest' }),
-        expect.objectContaining({ id: 'busy' }),
-      ]);
+      expect(inProgress.findRunStates).toHaveBeenCalledWith(
+        request,
+        SPACE_ID,
+        [expect.objectContaining({ id: 'newest' }), expect.objectContaining({ id: 'busy' })],
+        { includeDetails: false }
+      );
       expect(response.results.map(({ id, in_progress: busy }) => ({ id, busy }))).toEqual([
         { id: 'newest', busy: false },
         { id: 'busy', busy: true },
@@ -623,8 +625,8 @@ describe('InvestigationsQueryService', () => {
         parseQuery({ in_progress: 'true', per_page: 1 })
       );
 
-      // The page reuses the state the filter resolved instead of resolving it again. The filter
-      // reads no run details; the page adds them for its own investigations.
+      // The page reuses the state the filter resolved instead of resolving it again. Nothing here
+      // reads run details: they have titles, so no run's starting title is needed.
       expect(inProgress.findRunStates).toHaveBeenCalledTimes(1);
       expect(inProgress.findRunStates).toHaveBeenCalledWith(
         request,
@@ -636,8 +638,7 @@ describe('InvestigationsQueryService', () => {
         ],
         { includeDetails: false }
       );
-      expect(inProgress.addRunDetails).toHaveBeenCalledTimes(1);
-      expect([...inProgress.addRunDetails.mock.calls[0][2].keys()]).toEqual(['busy-new']);
+      expect(inProgress.addRunDetails).not.toHaveBeenCalled();
       expect(response.pagination.total).toBe(2);
       expect(response.results.map(({ id, in_progress: busy }) => ({ id, busy }))).toEqual([
         { id: 'busy-new', busy: true },
@@ -653,7 +654,10 @@ describe('InvestigationsQueryService', () => {
       const seed = () =>
         setup({
           searchResults: [
-            conversation('failed', { created_at: '2026-01-03T00:00:00.000Z' }),
+            conversation('failed', {
+              created_at: '2026-01-03T00:00:00.000Z',
+              title: DEFAULT_CONVERSATION_TITLE,
+            }),
             conversation('fine', { created_at: '2026-01-02T00:00:00.000Z' }),
             conversation('busy', { created_at: '2026-01-01T00:00:00.000Z' }),
           ],
@@ -682,6 +686,21 @@ describe('InvestigationsQueryService', () => {
           { includeDetails: false }
         );
         expect([...inProgress.addRunDetails.mock.calls[0][2].keys()]).toEqual(['failed']);
+      });
+
+      it('reads the details of a failed run only for an investigation without a title yet', async () => {
+        const { service, inProgress } = setup({
+          searchResults: [
+            conversation('untitled', { title: DEFAULT_CONVERSATION_TITLE }),
+            conversation('titled'),
+          ],
+          unsuccessfulRuns: { untitled: failedRun, titled: failedRun },
+        });
+
+        const response = await service.list(request, parseQuery({ failed: 'true' }));
+
+        expect([...inProgress.addRunDetails.mock.calls[0][2].keys()]).toEqual(['untitled']);
+        expect(response.results.map(({ id }) => id).sort()).toEqual(['titled', 'untitled']);
       });
 
       it('leaves them out for failed=false', async () => {

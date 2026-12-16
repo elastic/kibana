@@ -427,6 +427,30 @@ export class InvestigationsQueryService {
     );
   }
 
+  /**
+   * The run states with the details of the runs of investigations that have no title yet: the
+   * title the run started with stands in for it. A listing never needs the details of the others,
+   * and reading them costs one execution read each, which adds up when many runs fail at once.
+   */
+  private async addTitleRunDetails(
+    request: KibanaRequest,
+    spaceId: string,
+    conversations: ConversationSummary[],
+    states: Map<string, RunState>
+  ): Promise<Map<string, RunState>> {
+    const untitled = new Map(
+      conversations.flatMap(({ id, title }) => {
+        const state = states.get(id);
+        return state && isInvestigationTitlePending(title) ? [[id, state] as const] : [];
+      })
+    );
+    if (untitled.size === 0) {
+      return states;
+    }
+    const detailed = await this.deps.inProgress.addRunDetails(request, spaceId, untitled);
+    return new Map([...states, ...detailed]);
+  }
+
   private async hydrate({
     request,
     client,
@@ -455,18 +479,12 @@ export class InvestigationsQueryService {
         spaceId,
         logger: this.deps.logger,
       }),
-      resolvedRunStates
-        ? this.deps.inProgress.addRunDetails(
-            request,
-            spaceId,
-            new Map(
-              ids.flatMap((id) => {
-                const state = resolvedRunStates.get(id);
-                return state ? [[id, state] as const] : [];
-              })
-            )
-          )
-        : this.deps.inProgress.findRunStates(request, spaceId, conversations),
+      (resolvedRunStates
+        ? Promise.resolve(resolvedRunStates)
+        : this.deps.inProgress.findRunStates(request, spaceId, conversations, {
+            includeDetails: false,
+          })
+      ).then((states) => this.addTitleRunDetails(request, spaceId, conversations, states)),
     ]);
     const subjectsByConversation = groupBy(subjects, ({ conversationId }) => conversationId);
     const impactByConversation = new Map(impacts.map((impact) => [impact.conversationId, impact]));
