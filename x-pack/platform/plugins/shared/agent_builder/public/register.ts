@@ -98,6 +98,12 @@ export const registerApp = ({
     },
     secondary: {
       async mount({ element, history, chrome, rendering }) {
+        const params = new URLSearchParams(history.location.search);
+        if (!params.has('sidebarCollapsed')) {
+          params.set('sidebarCollapsed', 'true');
+          history.replace({ ...history.location, search: params.toString() });
+        }
+
         const { mountApp } = await import('./application');
         const [coreStart, startDependencies] = await core.getStartServices();
         const services = getServices();

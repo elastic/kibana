@@ -352,14 +352,12 @@ export class ApplicationService {
     };
 
     const secondaryController = createSecondaryController({
-      allApps: this.apps,
       availableApps,
       basePath: http.basePath,
       history: this.history,
       stop$: this.stop$,
       resolveTargetPath,
       navigateToApp,
-      navigateToUrl,
     });
     this.secondaryController = secondaryController;
 

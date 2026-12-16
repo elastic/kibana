@@ -179,7 +179,6 @@ export interface SecondaryApplicationStart {
   isOpen(): boolean;
   isOpen$: Observable<boolean>;
   promote(): Promise<void>;
-  openBeside(url: string): Promise<void>;
 }
 
 /**

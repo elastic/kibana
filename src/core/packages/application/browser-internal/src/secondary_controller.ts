@@ -17,10 +17,9 @@ import type {
 import type { HttpStart } from '@kbn/core-http-browser';
 import { CoreScopedHistory } from './scoped_history';
 import type { SecondarySession } from './ui';
-import { appendAppPath, parseAppUrl } from './utils';
+import { appendAppPath } from './utils';
 
 const TWO_PANEL_SESSION_KEY = 'twoPanel:poc:secondary';
-const SECONDARY_APP_ID = 'agent_builder';
 
 interface SavedSecondaryState {
   appId: string;
@@ -57,23 +56,13 @@ const getRelativeAppPath = (location: Location<unknown>, appRoute: string): stri
   return `${relPath}${location.search}${location.hash}`;
 };
 
-const withCollapsedSidebar = (path: string): string => {
-  const url = new URL(path || '/', 'http://kibana.local');
-  if (!url.searchParams.has('sidebarCollapsed')) {
-    url.searchParams.set('sidebarCollapsed', 'true');
-  }
-  return `${url.pathname}${url.search}${url.hash}`;
-};
-
 export interface SecondaryControllerDeps {
-  allApps: Map<string, App<any>>;
   availableApps: Map<string, App<any>>;
   basePath: HttpStart['basePath'];
   history?: History<any>;
   stop$: Observable<void>;
   resolveTargetPath: (appId: string, path?: string, deepLinkId?: string) => string | undefined;
   navigateToApp: (appId: string, options?: NavigateToAppOptions) => Promise<void>;
-  navigateToUrl: (url: string) => Promise<void>;
 }
 
 export interface SecondaryController {
@@ -84,14 +73,12 @@ export interface SecondaryController {
 }
 
 export function createSecondaryController({
-  allApps,
   availableApps,
   basePath,
   history,
   stop$,
   resolveTargetPath,
   navigateToApp,
-  navigateToUrl,
 }: SecondaryControllerDeps): SecondaryController {
   const session$ = new BehaviorSubject<SecondarySession | null>(null);
   const storageKey = `${TWO_PANEL_SESSION_KEY}:${basePath.get()}`;
@@ -150,7 +137,7 @@ export function createSecondaryController({
 
     const saved = readSavedSecondary(storageKey);
     const savedPath = saved?.appId === appId ? saved.path : undefined;
-    const initialPath = withCollapsedSidebar(options?.path ?? savedPath ?? app.defaultPath ?? '');
+    const initialPath = options?.path ?? savedPath ?? app.defaultPath ?? '';
     const initialEntry = appendAppPath(appRoute, initialPath);
     const memoryHistory = createMemoryHistory<any>({ initialEntries: [initialEntry] });
     // Memory history has no basename; prepend basePath so hrefs match browser history
@@ -176,36 +163,6 @@ export function createSecondaryController({
       scopedHistory,
       unlisten,
     });
-  };
-
-  const openBeside = async (url: string) => {
-    const appInfo = parseAppUrl(url, basePath, allApps);
-    if (!appInfo) {
-      await navigateToUrl(url);
-      return;
-    }
-    if (appInfo.app === SECONDARY_APP_ID) {
-      await navigateToApp(appInfo.app, { path: appInfo.path });
-      return;
-    }
-
-    const wasArcPrimary =
-      history !== undefined &&
-      findAppIdForPathname(history.location.pathname, availableApps) === SECONDARY_APP_ID;
-    const arcRoute = availableApps.get(SECONDARY_APP_ID)?.appRoute || `/app/${SECONDARY_APP_ID}`;
-    const arcPath = wasArcPrimary
-      ? withCollapsedSidebar(getRelativeAppPath(history.location, arcRoute))
-      : undefined;
-
-    await navigateToApp(appInfo.app, { path: appInfo.path });
-
-    if (
-      arcPath !== undefined &&
-      history !== undefined &&
-      findAppIdForPathname(history.location.pathname, availableApps) !== SECONDARY_APP_ID
-    ) {
-      open(SECONDARY_APP_ID, { path: arcPath });
-    }
   };
 
   const tryRouteAppNavigation = async (
@@ -272,7 +229,6 @@ export function createSecondaryController({
         takeUntil(stop$)
       ),
       promote,
-      openBeside,
     },
     session$,
     tryRouteAppNavigation,

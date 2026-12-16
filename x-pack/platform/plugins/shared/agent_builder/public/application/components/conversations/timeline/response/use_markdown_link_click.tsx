@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useState } from 'react';
+import { AGENTBUILDER_APP_ID } from '../../../../../../common/features';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { useConversationContext } from '../../../../context/conversation/conversation_context';
 import { ExternalLinkModal } from './external_link_modal';
@@ -19,7 +20,7 @@ interface UseMarkdownLinkClick {
 export const useMarkdownLinkClick = (): UseMarkdownLinkClick => {
   const { isEmbeddedContext: isSidebar } = useConversationContext();
   const {
-    services: { http, application },
+    services: { http, application, appParams },
   } = useKibana();
 
   const [pendingExternalUrl, setPendingExternalUrl] = useState<string | null>(null);
@@ -36,11 +37,16 @@ export const useMarkdownLinkClick = (): UseMarkdownLinkClick => {
       } else if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
         // Let the browser open modified/middle clicks in a new tab
         return;
-      } else if (application.secondary) {
+      } else if (application.secondary && !isSidebar) {
         e.preventDefault();
-        void application.secondary.openBeside(
-          new URL(normalizedHref, window.location.href).toString()
-        );
+        const targetUrl = new URL(normalizedHref, window.location.href).toString();
+        const loc = !application.secondary.isOpen() ? appParams?.history?.location : undefined;
+        const dockingPath = loc ? `${loc.pathname}${loc.search}${loc.hash}` : undefined;
+        void application.navigateToUrl(targetUrl).then(() => {
+          if (dockingPath !== undefined) {
+            application.secondary?.open(AGENTBUILDER_APP_ID, { path: dockingPath });
+          }
+        });
       } else if (isSidebar) {
         // Internal link in flyout: navigate in current window
         e.preventDefault();
@@ -48,7 +54,7 @@ export const useMarkdownLinkClick = (): UseMarkdownLinkClick => {
       }
       // Internal link in full page: target="_blank" handles navigation
     },
-    [isSidebar, http?.externalUrl, http?.basePath, application]
+    [isSidebar, http?.externalUrl, http?.basePath, application, appParams?.history]
   );
 
   const externalLinkModal = (

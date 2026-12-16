@@ -1435,7 +1435,6 @@ describe('two-panel secondary app (POC)', () => {
     expect(secondaryMount.mock.calls[0][0].history.location.pathname).toBe(
       '/agents/a1/conversations/c1'
     );
-    expect(secondaryMount.mock.calls[0][0].history.location.search).toBe('?sidebarCollapsed=true');
 
     // 4. Refresh restores the secondary route from sessionStorage
     wrapper.unmount();
@@ -1452,7 +1451,6 @@ describe('two-panel secondary app (POC)', () => {
     expect(secondaryMount.mock.calls[0][0].history.location.pathname).toBe(
       '/agents/a1/conversations/c1'
     );
-    expect(secondaryMount.mock.calls[0][0].history.location.search).toBe('?sidebarCollapsed=true');
 
     // 5. Left nav Agents link (/app/agent_builder<defaultPath>) promotes ARC to full width
     await restored.started.navigateToApp('agent_builder', { path: '/agents' });
@@ -1461,16 +1459,16 @@ describe('two-panel secondary app (POC)', () => {
       '/app/agent_builder/agents/a1/conversations/c1'
     );
 
-    // 6. openBeside from primary ARC opens Discover as primary and moves ARC into secondary
+    // 6. Navigating primary away from ARC and docking ARC in secondary works via navigateToUrl + open
     secondaryMount.mockClear();
-    await restored.started.secondary!.openBeside('/abc/s/myspace/app/discover/saved');
+    await restored.started.navigateToUrl('/abc/s/myspace/app/discover/saved');
+    restored.started.secondary!.open('agent_builder', { path: '/agents/a1/conversations/c1' });
     expect(restored.started.history.location.pathname).toBe('/app/discover/saved');
     expect(restored.started.secondary!.isOpen()).toBe(true);
     await Promise.resolve();
     expect(secondaryMount.mock.calls[0][0].history.location.pathname).toBe(
       '/agents/a1/conversations/c1'
     );
-    expect(secondaryMount.mock.calls[0][0].history.location.search).toBe('?sidebarCollapsed=true');
 
     // 7. Navigating to another app keeps the secondary panel open; landing primary on ARC closes it
     await restored.started.navigateToApp('dashboards');
