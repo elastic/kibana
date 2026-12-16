@@ -33,7 +33,6 @@ export const createAttachmentListTool = (): InternalBuiltinToolDefinition<
   tags: ['attachment'],
   excludeFromMcp: true,
   handler: async ({ include_deleted: includeDeleted }, { attachments: attachmentManager }) => {
-    // A thread also lists its parent's attachments, which are read-only.
     const attachments = includeDeleted
       ? attachmentManager.getAll({ includeParentConversation: true })
       : attachmentManager.getActive({ includeParentConversation: true });

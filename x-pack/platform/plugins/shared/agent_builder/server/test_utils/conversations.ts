@@ -68,6 +68,7 @@ export const createConversationClientMock = (): ConversationClientMock => {
     create: jest.fn(),
     createThread: jest.fn(),
     listThreads: jest.fn(),
+    getParentConversation: jest.fn(),
     update: jest.fn(),
     appendEvents: jest.fn(),
     addCustomEvents: jest.fn(),

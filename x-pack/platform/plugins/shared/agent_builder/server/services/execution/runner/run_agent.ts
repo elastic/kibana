@@ -25,7 +25,6 @@ import {
   createFilesystemServices,
   resolveDeploymentContext,
   createSubAgentExecutor,
-  getRunConversationClient,
 } from './utils';
 import { createPluginsService } from './utils/plugins';
 import { createConnectorSkillsService } from './utils/connector_skills_service';
@@ -77,11 +76,10 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
   const toolRegistry = await toolsService.getRegistry({ request });
   const agentRegistry = await manager.deps.agentsService.getRegistry({ request });
   const { owner, runAs, conversationService } = manager.deps;
-  const conversationClient = await getRunConversationClient({
-    conversationService,
+  const conversationClient = await conversationService.getScopedClientAsUser({
     request,
-    owner,
-    runAs,
+    user: owner && { ...owner, isAdmin: false },
+    runAs: runAs?.serviceAccountId,
   });
   const deployment = await resolveDeploymentContext({
     deploymentInfo,

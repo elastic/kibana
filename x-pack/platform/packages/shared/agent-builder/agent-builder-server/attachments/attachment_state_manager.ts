@@ -115,10 +115,7 @@ export type AttachmentChange = AttachmentChangeKind & {
  * Provides CRUD operations with version tracking.
  */
 export interface AttachmentStateManager {
-  /**
-   * Get an attachment by ID. Returns the version data directly (no resolve). In a thread, also
-   * finds the parent conversation's attachments.
-   */
+  /** Get an attachment by ID. Returns the version data directly (no resolve). */
   get(
     id: string,
     options?: {
@@ -132,7 +129,7 @@ export interface AttachmentStateManager {
   getActive(options?: AttachmentReadOptions): VersionedAttachment[];
   /** Get all attachments (including deleted) */
   getAll(options?: AttachmentReadOptions): VersionedAttachment[];
-  /** Get diff between two versions of an attachment. In a thread, also of the parent's. */
+  /** Get diff between two versions of an attachment */
   getDiff(id: string, fromVersion: number, toVersion: number): AttachmentDiff | undefined;
 
   /** Add a new attachment. If only `origin` is provided (no `data`), resolves content via the type's resolve(). */
@@ -171,7 +168,7 @@ export interface AttachmentStateManager {
   /** Discard recorded mutations without returning them (e.g. after replaying legacy history). */
   clearChanges(): void;
 
-  /** Resolve attachment references to their actual data. In a thread, also the parent's. */
+  /** Resolve attachment references to their actual data */
   resolveRefs(refs: AttachmentVersionRef[]): ResolvedAttachmentRef[];
   /** Get total estimated tokens for all active attachments */
   getTotalTokenEstimate(): number;
@@ -182,10 +179,7 @@ export interface AttachmentStateManager {
 }
 
 export interface AttachmentReadOptions {
-  /**
-   * In a thread, also reads the parent conversation's attachments the thread has no attachment of
-   * its own for. They are read-only and must never be saved with the thread's.
-   */
+  /** In a thread, also reads the parent conversation's attachments, which must never be saved with the thread's. */
   includeParentConversation?: boolean;
 }
 
@@ -195,10 +189,6 @@ export interface CreateAttachmentStateManagerOptions {
    * Used to validate attachment data before storing it into conversation state.
    */
   getTypeDefinition: (type: string) => AttachmentTypeDefinition | undefined;
-  /**
-   * The attachments of a thread's parent conversation. They can be read by ID, but are never
-   * listed with the thread's own, changed or written back with them.
-   */
   parentConversationAttachments?: VersionedAttachment[];
 }
 

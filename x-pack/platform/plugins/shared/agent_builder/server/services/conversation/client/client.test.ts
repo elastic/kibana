@@ -49,6 +49,7 @@ import type {
 import type { AgentRegistry } from '../../agents/agent_registry';
 import { CONVERSATION_BULK_GET_MAX_IDS } from '../../../../common/constants';
 import { createRound } from '../../../test_utils';
+import { createEmptyConversation } from '../../../test_utils/conversations';
 import { completedRoundTimeline, pausedRoundTimeline } from '../../../test_utils/timeline';
 import { buildPinnedFilter } from '../access_control/query';
 import { createClient, type ConversationClient } from './client';
@@ -720,6 +721,35 @@ describe('ConversationClient', () => {
       ).rejects.toThrow(parentWriteError);
 
       expect(mockEsClient.delete).toHaveBeenCalledWith({ id: THREAD_ID });
+    });
+  });
+
+  describe('getParentConversation', () => {
+    const thread = createEmptyConversation({
+      id: 'thread-1',
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+    });
+
+    it('reads the parent of a thread', async () => {
+      mockGetDocumentResponse(createConversationDocument({ id: 'parent-1' }));
+
+      await expect(client.getParentConversation(thread)).resolves.toMatchObject({
+        id: 'parent-1',
+      });
+    });
+
+    it('resolves to nothing when the parent is gone or not accessible', async () => {
+      mockGetDocumentNotFound();
+
+      await expect(client.getParentConversation(thread)).resolves.toBeUndefined();
+    });
+
+    it.each([
+      ['a conversation that is not a thread', createEmptyConversation({ id: 'conversation-1' })],
+      ['no conversation', undefined],
+    ])('reads nothing for %s', async (_, conversation) => {
+      await expect(client.getParentConversation(conversation)).resolves.toBeUndefined();
+      expect(mockRawEsClient.get).not.toHaveBeenCalled();
     });
   });
 

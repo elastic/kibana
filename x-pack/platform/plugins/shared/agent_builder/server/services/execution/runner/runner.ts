@@ -85,9 +85,7 @@ import {
   createSkillLoadLog,
   createSubAgentExecutor,
   createToolManager,
-  getRunConversationClient,
 } from './utils';
-import { getParentConversation } from '../utils/conversations';
 import { createPromptManager, getAgentPromptStorageState } from './utils/prompts';
 import { runInternalTool, runTool } from './run_tool';
 import { runAgent } from './run_agent';
@@ -342,17 +340,15 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     const skillsStore = createSkillsStore({ skills: [] });
     const skillLoads = createSkillLoadLog();
 
-    const parentConversation = isThread(conversation)
-      ? await getParentConversation({
-          conversation,
-          conversationClient: await getRunConversationClient({
-            conversationService: runnerDeps.conversationService,
-            request,
-            owner,
-            runAs,
-          }),
+    const conversationClient = isThread(conversation)
+      ? await runnerDeps.conversationService.getScopedClientAsUser({
+          request,
+          user: owner && { ...owner, isAdmin: false },
+          runAs: runAs?.serviceAccountId,
         })
       : undefined;
+
+    const parentConversation = await conversationClient?.getParentConversation(conversation);
 
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,

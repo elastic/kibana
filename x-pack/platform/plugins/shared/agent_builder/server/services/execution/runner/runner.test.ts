@@ -39,11 +39,7 @@ import {
 import { createAgentHandler } from '../run_agent/create_handler';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { getToolResultId } from '@kbn/agent-builder-server/tools/utils';
-import {
-  ConversationParentRelation,
-  HookLifecycle,
-  createConversationNotFoundError,
-} from '@kbn/agent-builder-common';
+import { ConversationParentRelation, HookLifecycle } from '@kbn/agent-builder-common';
 import type { AutoApprovedApi, Conversation, InteractivityConfig } from '@kbn/agent-builder-common';
 import {
   AGENT_BUILDER_BASH_SUPPORT_SETTING_ID,
@@ -398,7 +394,7 @@ describe('AgentBuilder runner', () => {
         runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
 
         const conversationService = createConversationServiceMock();
-        conversationService.getScopedClient.mockResolvedValue(conversationClient);
+        conversationService.getScopedClientAsUser.mockResolvedValue(conversationClient);
 
         await createRunner({ ...runnerDeps, conversationService }).runAgent({
           agentId: 'test-tool',
@@ -413,22 +409,17 @@ describe('AgentBuilder runner', () => {
 
       it('is read so the thread reads its attachments without holding them', async () => {
         const conversationClient = createConversationClientMock();
-        conversationClient.get.mockResolvedValue(parentConversation);
+        conversationClient.getParentConversation.mockResolvedValue(parentConversation);
 
         const { attachmentStateManager } = await runWith(thread, conversationClient);
 
-        expect(conversationClient.get).toHaveBeenCalledWith('parent-conversation');
+        expect(conversationClient.getParentConversation).toHaveBeenCalledWith(thread);
         expect(attachmentStateManager.get('parent-1')?.data.data).toBe('parent notes');
         expect(attachmentStateManager.getAll()).toEqual([]);
       });
 
       it('does not stop the run when it is gone', async () => {
-        const conversationClient = createConversationClientMock();
-        conversationClient.get.mockRejectedValue(
-          createConversationNotFoundError({ conversationId: 'parent-conversation' })
-        );
-
-        const { attachmentStateManager } = await runWith(thread, conversationClient);
+        const { attachmentStateManager } = await runWith(thread);
 
         expect(attachmentStateManager.get('parent-1')).toBeUndefined();
       });
@@ -438,7 +429,7 @@ describe('AgentBuilder runner', () => {
           createEmptyConversation({ id: 'conversation-1' })
         );
 
-        expect(conversationClient.get).not.toHaveBeenCalled();
+        expect(conversationClient.getParentConversation).not.toHaveBeenCalled();
       });
     });
 

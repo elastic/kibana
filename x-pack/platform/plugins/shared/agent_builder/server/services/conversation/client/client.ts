@@ -227,6 +227,9 @@ export interface ConversationClient {
     options: ConversationWriteOptions
   ): Promise<ConversationWithPermissions>;
   listThreads(parentConversationId: string): Promise<ListThreadsResponse>;
+  getParentConversation(
+    conversation?: Conversation
+  ): Promise<ConversationWithPermissions | undefined>;
   update(
     conversation: ConversationUpdateRequest,
     options: ConversationWriteOptions & {
@@ -2017,6 +2020,24 @@ class ConversationClientImpl implements ConversationClient {
     }
 
     return response as Document;
+  }
+
+  async getParentConversation(
+    conversation?: Conversation
+  ): Promise<ConversationWithPermissions | undefined> {
+    if (!isThread(conversation)) {
+      return undefined;
+    }
+
+    try {
+      return await this.get(conversation.parent_conversation.id);
+    } catch (error) {
+      if (isConversationNotFoundError(error)) {
+        return undefined;
+      }
+
+      throw error;
+    }
   }
 
   async listThreads(parentConversationId: string): Promise<ListThreadsResponse> {
