@@ -22,6 +22,7 @@ import type {
 
 export type { InferenceServerClient, InferenceServerSetup, InferenceServerStart };
 export type { InferenceEndpoint } from './util/get_inference_endpoints';
+export type { TokenBudgetScope, TokenBudgetStatus } from './token_budget';
 
 export {
   naturalLanguageToEsql,

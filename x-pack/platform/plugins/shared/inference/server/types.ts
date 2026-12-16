@@ -40,6 +40,7 @@ import type {
 import type { AiAnonymizationSettingsPluginSetup } from '@kbn/ai-anonymization-settings-plugin/server';
 import type { GetConnectorListFilter } from './util/get_connector_list';
 import type { InferenceEndpoint } from './util/get_inference_endpoints';
+import type { TokenBudgetScope, TokenBudgetStatus } from './token_budget';
 
 /* eslint-disable @typescript-eslint/no-empty-interface*/
 
@@ -332,6 +333,16 @@ export interface InferenceServerStart {
    * @throws Error if the endpoint does not exist
    */
   getInferenceEndpointById: (inferenceId: string) => Promise<InferenceEndpoint>;
+
+  /**
+   * Returns today's usage of the daily token budgets that apply to a feature in the request's
+   * space, so that background work can skip a run before it starts instead of failing halfway.
+   * Returns an empty list when no budget applies or when usage cannot be measured.
+   */
+  getTokenBudgetStatus: (
+    request: KibanaRequest,
+    scope: TokenBudgetScope
+  ) => Promise<TokenBudgetStatus[]>;
 
   /**
    * Installs the managed inference token usage dashboard (and its data view) into

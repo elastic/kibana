@@ -11,7 +11,7 @@ import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import type { TokenUsageContext, TokenUsageDocument } from './types';
 import { mapTokenCountToDocument } from './types';
 
-const DATA_STREAM_NAME = '.kibana-inference-token-usage';
+export const DATA_STREAM_NAME = '.kibana-inference-token-usage';
 const INDEX_TEMPLATE_NAME = '.kibana-inference-token-usage-template';
 
 const INDEX_TEMPLATE = {
@@ -63,9 +63,14 @@ export class TokenUsageLogger {
   private esClient?: ElasticsearchClient;
   private logger: Logger;
   private dataStreamReady = false;
+  private readonly onDocumentWritten?: (document: TokenUsageDocument) => void;
 
-  constructor(logger: Logger) {
+  constructor(
+    logger: Logger,
+    { onDocumentWritten }: { onDocumentWritten?: (document: TokenUsageDocument) => void } = {}
+  ) {
     this.logger = logger.get('token_usage');
+    this.onDocumentWritten = onDocumentWritten;
   }
 
   setEsClient(esClient: ElasticsearchClient) {
@@ -94,6 +99,7 @@ export class TokenUsageLogger {
       await this.ensureDataStream();
       const document = mapTokenCountToDocument({ tokens, model, context });
       await this.writeDocument(document);
+      this.onDocumentWritten?.(document);
       this.logger.debug(
         () => `Successfully logged token usage for connector ${context.connectorId}`
       );

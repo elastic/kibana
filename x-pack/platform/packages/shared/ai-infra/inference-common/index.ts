@@ -137,15 +137,19 @@ export {
   type InferenceTaskRequestError,
   type InferenceTaskAbortedError,
   type InferenceTaskProviderError,
+  type InferenceTaskTokenBudgetExceededError,
+  type InferenceTokenBudgetExceededMeta,
   createInferenceInternalError,
   createInferenceRequestError,
   createInferenceRequestAbortedError,
   createInferenceProviderError,
+  createInferenceTokenBudgetExceededError,
   isInferenceError,
   isInferenceInternalError,
   isInferenceRequestError,
   isInferenceRequestAbortedError,
   isInferenceProviderError,
+  isInferenceTokenBudgetExceededError,
 } from './src/errors';
 
 export { Tokenizer, generateFakeToolCallId, ShortIdTable } from './src/utils';
