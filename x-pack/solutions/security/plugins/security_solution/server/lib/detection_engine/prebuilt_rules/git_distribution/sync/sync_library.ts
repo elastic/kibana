@@ -11,6 +11,7 @@ import { createBatchWriter } from './batch_writer';
 import type { ContentSource, FeedLinks, Revision } from '../content_source';
 import type { LibraryDefinition } from '../library_definition';
 import type { LibrarySyncStateStore } from './sync_state';
+import type { TransferStats } from '../shared/transfer_stats';
 
 export interface SyncDeps {
   savedObjectsClient: AssetsWriteClient;
@@ -37,6 +38,8 @@ export interface SyncStats {
   sourceBytes: number;
   /** Saved objects bulk requests made to write the changes. */
   writeRequests: number;
+  /** The same source transfer split by where it was read from: the bundles, the git repo. */
+  bySource: TransferStats['bySource'];
 }
 
 /**
@@ -117,23 +120,34 @@ export async function syncLibrary(
   });
 }
 
-function collectStats(source: ContentSource, startedAt: number, writeRequests: number): SyncStats {
-  const { requests, bytes } = source.stats();
+export function collectStats(
+  source: ContentSource,
+  startedAt: number,
+  writeRequests: number
+): SyncStats {
+  const { requests, bytes, bySource } = source.stats();
 
   return {
     durationMs: Math.round(performance.now() - startedAt),
     sourceRequests: requests,
     sourceBytes: bytes,
     writeRequests,
+    bySource,
   };
 }
 
 export function formatStats(stats: SyncStats): string {
-  const { durationMs, sourceRequests, sourceBytes, writeRequests } = stats;
+  const { durationMs, sourceRequests, sourceBytes, writeRequests, bySource } = stats;
+  const breakdown = Object.entries(bySource)
+    .map(
+      ([kind, { requests, bytes }]) =>
+        `${kind === 'repo' ? 'git repo' : 'git bundles'}: ${requests} requests, ${formatBytes(bytes)}`
+    )
+    .join('; ');
 
   return `${durationMs} ms, ${sourceRequests} source requests, ${formatBytes(
     sourceBytes
-  )} downloaded, ${writeRequests} write requests`;
+  )} downloaded${breakdown ? ` (${breakdown})` : ''}, ${writeRequests} write requests`;
 }
 
 function formatBytes(bytes: number): string {

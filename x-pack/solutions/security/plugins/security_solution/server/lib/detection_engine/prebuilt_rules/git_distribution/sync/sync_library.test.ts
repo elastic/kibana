@@ -41,7 +41,13 @@ function setup(state: LibrarySyncState | undefined, changes: ContentChange[]) {
     diff: jest.fn().mockImplementation(async function* () {
       yield* changes;
     }),
-    stats: jest.fn().mockReturnValue({ requests: 3, bytes: 2048 }),
+    stats: jest
+      .fn()
+      .mockReturnValue({
+        requests: 3,
+        bytes: 2048,
+        bySource: { bundles: { requests: 3, bytes: 2048 } },
+      }),
   };
   const withLock = jest.fn(async (_id: string, callback: () => Promise<unknown>) => callback());
 
@@ -86,7 +92,12 @@ describe('syncLibrary', () => {
       status: 'synced',
       upserted: 2,
       deleted: 1,
-      stats: { sourceRequests: 3, sourceBytes: 2048, writeRequests: 2 },
+      stats: {
+        sourceRequests: 3,
+        sourceBytes: 2048,
+        writeRequests: 2,
+        bySource: { bundles: { requests: 3, bytes: 2048 } },
+      },
     });
 
     expect(withLock).toHaveBeenCalledWith('prebuilt-rules-sync:elastic', expect.any(Function));

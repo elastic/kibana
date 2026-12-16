@@ -66,7 +66,7 @@ export function createRepoContentSource(
 ): ContentSource {
   const { channel, url, objectFormat } = definition.transport;
   const base = url.replace(/\/+$/, '');
-  const tracker = createTransferTracker(deps.fetch);
+  const tracker = createTransferTracker('repo', deps.fetch);
   const doFetch = tracker.fetch;
   const policy = deps.policy ?? createRepoPolicy(objectFormat);
   const now = deps.now ?? (() => new Date());

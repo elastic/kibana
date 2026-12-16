@@ -48,7 +48,7 @@ export function createStaticContentSource(
 ): ContentSource {
   const { channel } = definition.transport;
   const base = `${definition.transport.url.replace(/\/+$/, '')}/${encodeURIComponent(channel)}/`;
-  const tracker = createTransferTracker(deps.fetch);
+  const tracker = createTransferTracker('bundles', deps.fetch);
   const doFetch = tracker.fetch;
   const policy = deps.policy ?? STRICT_STATIC_POLICY;
   const now = deps.now ?? (() => new Date());

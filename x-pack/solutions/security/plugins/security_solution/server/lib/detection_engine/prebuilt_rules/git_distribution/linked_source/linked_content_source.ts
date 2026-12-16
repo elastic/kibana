@@ -9,6 +9,7 @@ import type { ContentChange, ContentSource, FeedLinks, Revision } from '../conte
 import type { LibraryDefinition } from '../library_definition';
 import { createRepoContentSource } from '../repo_source/repo_content_source';
 import { isAllowedRepoUrl } from '../shared/verified_tag';
+import type { SourceKind, Transfer, TransferStats } from '../shared/transfer_stats';
 import { createStaticContentSource } from '../static_source/static_content_source';
 
 export interface LinkedContentSourceDeps {
@@ -61,17 +62,25 @@ export function createLinkedContentSource(
     diff: (from, to) => diff(from, to),
 
     stats: () => {
-      let requests = 0;
-      let bytes = 0;
+      const total: TransferStats = { requests: 0, bytes: 0, bySource: {} };
 
       for (const source of created.values()) {
-        const stats = source.stats();
+        const { requests, bytes, bySource } = source.stats();
 
-        requests += stats.requests;
-        bytes += stats.bytes;
+        total.requests += requests;
+        total.bytes += bytes;
+
+        for (const [kind, transfer] of Object.entries(bySource) as Array<[SourceKind, Transfer]>) {
+          const known = total.bySource[kind] ?? { requests: 0, bytes: 0 };
+
+          total.bySource[kind] = {
+            requests: known.requests + transfer.requests,
+            bytes: known.bytes + transfer.bytes,
+          };
+        }
       }
 
-      return { requests, bytes };
+      return total;
     },
   };
 

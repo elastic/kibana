@@ -37,7 +37,13 @@ describe('backfillVersions', () => {
       diff: jest.fn().mockImplementation(async function* () {
         yield* changes;
       }),
-      stats: jest.fn().mockReturnValue({ requests: 3, bytes: 2048 }),
+      stats: jest
+        .fn()
+        .mockReturnValue({
+          requests: 3,
+          bytes: 2048,
+          bySource: { bundles: { requests: 3, bytes: 2048 } },
+        }),
     };
 
     savedObjectsClient.bulkCreate.mockImplementation(async (objects) => ({

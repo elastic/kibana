@@ -11,7 +11,7 @@ import type { LibraryDefinition } from '../library_definition';
 import type { AssetsWriteClient } from './batch_writer';
 import { createBatchWriter } from './batch_writer';
 import type { SyncStats } from './sync_library';
-import { formatStats } from './sync_library';
+import { collectStats, formatStats } from './sync_library';
 
 export interface RuleVersionRef {
   ruleId: string;
@@ -63,13 +63,7 @@ export async function backfillVersions(
 
     const unresolved = wanted.filter((ref) => remaining.has(toKey(ref)));
 
-    const { requests, bytes } = source.stats();
-    const stats: SyncStats = {
-      durationMs: Math.round(performance.now() - startedAt),
-      sourceRequests: requests,
-      sourceBytes: bytes,
-      writeRequests: writer.requests,
-    };
+    const stats = collectStats(source, startedAt, writer.requests);
 
     deps.logger.debug(
       `Backfilled ${writer.upserted} versions of library "${definition.id}", ${unresolved.length} not in the library (${formatStats(stats)})`
