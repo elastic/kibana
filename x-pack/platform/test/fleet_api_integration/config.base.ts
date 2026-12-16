@@ -96,7 +96,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
           enableFleetPolicyRevisionsCleanupTask: false,
           enableSloTemplates: true,
           enableVersionSpecificPolicies: true,
-          enableOpAMP: true,
           installIntegrationsKnowledge: false,
           // Keep the legacy agentless APIs enabled here so the base suite exercises legacy behavior;
           // config.agentless_legacy_disabled.ts overrides this to true for the rejection tests.
