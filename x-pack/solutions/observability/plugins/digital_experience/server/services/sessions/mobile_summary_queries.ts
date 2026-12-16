@@ -59,6 +59,7 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import {
+  CLEANED_PREFIX,
   ESQL_MAX_ROWS,
   HTTP_REQUEST_EVALS,
   RAW_PREFIX,
@@ -114,6 +115,7 @@ const ATTRIBUTE_RANK = `attribute_rank = CASE(is_crash, @timestamp - 100 years, 
 const {
   seenEvals: SEEN_EVALS,
   stats: ATTRIBUTE_STATS,
+  cleanedEvals: CLEANED_EVALS,
   evals: ATTRIBUTE_EVALS,
 } = attributeQueryParts(
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
@@ -302,8 +304,9 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
 | EVAL event_time = CASE(is_crash, ${CRASH_TIME}, @timestamp)
 | STATS ${renderStats(MOBILE_SESSION_STATS, '        ')}
   BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = TO_LOWER(${SOURCE_SESSION_ID_FIELD})
+| EVAL ${CLEANED_EVALS.join(',\n       ')}
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
-| DROP ${RAW_PREFIX}*
+| DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
 });

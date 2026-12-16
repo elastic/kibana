@@ -26,8 +26,11 @@ import { appPaths } from '../utils/app_paths';
  * `isCreatingConversation` is true while that request is in flight, so the input can hold submits.
  */
 export interface SubmitMessageOptions {
-  /** Handles a rejection before streaming; return true to suppress the default toast. */
-  onRejected?: (error: unknown) => boolean;
+  /**
+   * Handles a rejection before streaming; return true to suppress the default toast.
+   * `sentTo` is the conversation the message went to: a new chat creates it first.
+   */
+  onRejected?: (error: unknown, sentTo: { conversationId: string }) => boolean;
 }
 
 export const useSubmitMessage = () => {
@@ -52,8 +55,12 @@ export const useSubmitMessage = () => {
 
   const submitMessage = useCallback(
     async (message: string, { onRejected }: SubmitMessageOptions = {}) => {
+      const rejectionHandlerFor = (sentTo: string) =>
+        onRejected
+          ? { onRejected: (error: unknown) => onRejected(error, { conversationId: sentTo }) }
+          : {};
       if (conversationId) {
-        sendMessage({ message, conversationId, ...(onRejected ? { onRejected } : {}) });
+        sendMessage({ message, conversationId, ...rejectionHandlerFor(conversationId) });
         return;
       }
       if (!agentId) {
@@ -67,7 +74,7 @@ export const useSubmitMessage = () => {
         return;
       }
 
-      sendMessage({ message, conversationId: created.id });
+      sendMessage({ message, conversationId: created.id, ...rejectionHandlerFor(created.id) });
 
       if (isEmbeddedContext) {
         setConversationId?.(created.id);

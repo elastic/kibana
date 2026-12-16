@@ -53,7 +53,7 @@ Dynamic tools are not in your tool list: their definitions appear in the convers
   tags: [],
   configuration: {},
   readonly: false,
-  experimental: true,
+  experimental: false,
   getSchema: () => schema,
   execute: async ({ toolParams, toolCallId, onEvent, source, abortSignal }) => {
     // The provider already validated the outer shape; this only narrows the type.
@@ -128,7 +128,10 @@ const unavailableToolMessage = ({
     available.length > 0
       ? `Available dynamic tools: ${available.join(', ')}.`
       : 'No dynamic tools are available.';
-  return `Dynamic tool '${toolId}' is not available. ${hint}`;
+  // A skill's tools are available only once the skill is loaded in this conversation: also a
+  // skill loaded before skill loads were recorded as events, which has to be loaded again.
+  const skillHint = 'If it belongs to a skill, load that skill to make it available.';
+  return `Dynamic tool '${toolId}' is not available. ${hint} ${skillHint}`;
 };
 
 /** Same wording as the provider-side validation of native tool calls. */

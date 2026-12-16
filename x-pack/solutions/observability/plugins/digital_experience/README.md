@@ -360,30 +360,30 @@ on serverless and stateful.
   (`classifyMobileHttpRequests`: the host and path are the SDK's `server.address` and `url.path`,
   else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
   `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
-  span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
-  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields as
-  ES|QL `KQL()` in every read: the routes send the user's time zone (`dateFormat:tz`), which Lens
-  and Discover also run it in, so a date without an offset means the same everywhere. Lens's and
-  Discover's own time filters include the range's end, where the routes' don't: the trends leave
-  out a span at the very end before grouping it per request, as the tables do, while Discover's
-  link can list it. The filters list each value with its requests
-  (`GET .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and
-  country, not its session's last ones. They read the request spans unclassified and count each
-  value's distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping
-  per trace and span id, which made them several times slower than the tables. The environment
-  picker lists the environments of the range's request spans, whatever the filters and KQL query,
-  as on the other tabs, from its own route (`GET .../network/environments`), so a filter or KQL
-  change doesn't read them again. Long ranges read many spans, so once a request has loaded for 3 seconds
-  (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over.
-  The header's Discover link reads the
-  URL's range, every filter and the KQL query; it lists spans, so a span exported twice is listed
-  twice, and leaves out those without a span id. A request whose trace has no backend spans still
-  links to its own span in Discover. Under cross-project search, trace links carry the space's
-  `project_routing`. Reading the spans is
-  interim: once requests are pre-aggregated at ingestion time the queries in `network.ts` change
-  and the response shape doesn't. A remote cluster's sample is
-  enriched there; a miss counts as no backend spans only when every shard and cluster answered, and
-  remote traces open in Discover on their cluster, never in APM.
+  span id are skipped. Only the endpoints parse each request's URL (`URI_PARTS` and the id pattern),
+  the costliest step: the connections and trends skip it. The percentiles are ES|QL's `PERCENTILE`,
+  over the deduped requests. Every page filter applies, and the tab's own KQL query (`networkKuery`)
+  runs on the span fields as ES|QL `KQL()` in every read: the routes send the user's time zone
+  (`dateFormat:tz`), which Lens and Discover also run it in, so a date without an offset means the
+  same everywhere. Lens's and Discover's own time filters include the range's end, where the routes'
+  don't: the trends leave out a span at the very end before grouping it per request, as the tables
+  do, while Discover's link can list it. The filters list each value with its requests (`GET
+  .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and country,
+  not its session's last ones. They read the request spans unclassified and count each value's
+  distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping per
+  trace and span id, which made them several times slower than the tables. The environment picker
+  lists the environments of the range's request spans, whatever the filters and KQL query, as on the
+  other tabs, from its own route (`GET .../network/environments`), so a filter or KQL change doesn't
+  read them again. Long ranges read many spans, so once a request has loaded for 3 seconds
+  (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over. The
+  header's Discover link reads the URL's range, every filter and the KQL query; it lists spans, so a
+  span exported twice is listed twice, and leaves out those without a span id. A request whose trace
+  has no backend spans still links to its own span in Discover. Under cross-project search, trace
+  links carry the space's `project_routing`. Reading the spans is interim: once requests are
+  pre-aggregated at ingestion time the queries in `network.ts` change and the response shape
+  doesn't. A remote cluster's sample is enriched there; a miss counts as no backend spans only when
+  every shard and cluster answered, and remote traces open in Discover on their cluster, never in
+  APM.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
   health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
   ANR, which EDOT Android reports when the main thread doesn't respond within the system's
@@ -1633,9 +1633,10 @@ FROM traces-*.otel-*, logs-*.otel-*
         pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
-| EVAL attribute_<name> = COALESCE(<cleaned raw_<field>>, ...)
+| EVAL c_raw_<field> = <cleaned raw_<field>>, ...
+| EVAL attribute_<name> = COALESCE(c_raw_<field>, ...)
 | EVAL <vital and load time count> = COALESCE(<count>, 0), ...
-| DROP raw_*
+| DROP raw_*, c_raw_*
 ```
 
 - **The journey is its own branch.** Grouping every aggregation by page URL as well was the main
@@ -1651,16 +1652,23 @@ FROM traces-*.otel-*, logs-*.otel-*
   compare a number instead of the vital's name.
 - **Attributes are cleaned once per session.** The query keeps the raw fields of each group's
   latest event and cleans them (trimmed, `""` and `"null"` as missing) after the last stage:
-  cleaning every event's fields first took about 40% of the query. Coalescing a group's fields per
-  event, before the aggregation, would save another 5% to 9% but isn't equivalent: a blank value
-  in a higher-priority field would win over a real value in a lower one, and then be cleaned to
-  null.
+  cleaning every event's fields first took about 40% of the query. Each raw field is cleaned into
+  its own `c_raw_*` column before `COALESCE` so `COALESCE` sees only plain columns and runs
+  ES|QL's eager evaluator on the final coordinator driver. Coalescing a group's fields per event,
+  before the aggregation, would save another 5% to 9% but isn't equivalent: a blank value in a
+  higher-priority field would win over a real value in a lower one, and then be cleaned to null.
 - `FORK` needs Elasticsearch 9.4 or later, where its branches have no implicit `LIMIT 1000`.
 
 On 5,000 sessions of synthtrace data, the `FORK` version takes 10% to 27% less time and 5% to 15%
 less data-node CPU than aggregating per page URL first, depending on the segment layout, with
 identical rows ([#306059](https://github.com/elastic/kibana/issues/306059)), and the vitals branch
-another 19% to 32%. The measurements behind the task's design, where the time goes, and what was
+another 19% to 32%. Cleaning raw attribute columns before `COALESCE` saved another 18% to 22% wall
+time on the 3.4M-event synthtrace dataset (final coordinator driver CPU from 150 to 56 ms at
+3,170 ids and 238 to 91 ms at 5,000 ids). On synthetic datasets with other attribute mixes it
+ranged from no change to 80% faster and was never slower: the gain follows how many attributes
+are only partly populated across the sessions of a batch, and is nil when every session has its
+value on the same candidate or every earlier candidate is blank. It hasn't been measured on
+production data. The measurements behind the task's design, where the time goes, and what was
 tried and dropped are in
 [`server/services/sessions/query_performance.md`](server/services/sessions/query_performance.md),
 with how to check a change: run the old and new query on the same session ids and compare every
