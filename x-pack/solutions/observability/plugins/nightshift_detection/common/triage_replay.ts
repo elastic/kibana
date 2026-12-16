@@ -15,6 +15,12 @@ import type { TriagerSeverity } from './detection_triager_answer';
 /** The most signals one replay takes; each one can cost a model call. */
 export const TRIAGE_REPLAY_MAX_SIGNALS = 200;
 
+/**
+ * The most signals a replay with a model takes. The route answers only at the end, and each
+ * triager call can take up to its timeout, so a longer run would outlast the socket.
+ */
+export const TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR = 10;
+
 /** Longest connector id the body takes. */
 export const TRIAGE_REPLAY_MAX_CONNECTOR_ID_LENGTH = 256;
 
@@ -22,20 +28,6 @@ export const TRIAGE_REPLAY_MAX_CONNECTOR_ID_LENGTH = 256;
 export const triageReplaySignalsSchema = lazySchema(() =>
   z.array(detectionSignalSchema).max(TRIAGE_REPLAY_MAX_SIGNALS)
 );
-
-/**
- * The optional `triage` part of the `_judge_case_replay` body. Without `connector_id` a stub
- * answers every case at the severity floor, so the path runs without a model.
- */
-export interface TriageReplayRequest {
-  connector_id?: string;
-  /**
-   * Let an accepted candidate join with no triager call (#2075). Off by default, as in the engine's
-   * settings, so the triager is asked about every candidate.
-   */
-  deterministic_accept?: boolean;
-  signals: unknown[];
-}
 
 /** An event the replay holds, as it ends. */
 export interface TriageReplayEvent {
@@ -49,7 +41,7 @@ export interface TriageReplayEvent {
   unscored?: string;
 }
 
-/** A signal whose case ended `invalid` or `failed`: counted, never scored. */
+/** A signal whose case ended `invalid` or `failed`, or could not be built (`case_failed`): counted, never scored. */
 export interface TriageReplayUnscored {
   group_hash: string;
   title: string;

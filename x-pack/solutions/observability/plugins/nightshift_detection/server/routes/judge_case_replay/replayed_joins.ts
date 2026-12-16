@@ -21,7 +21,6 @@ import type {
   JoinEvent,
   JoinScoring,
   JoinSettings,
-  JoinSignal,
 } from '../../../common/join_candidates';
 import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { JOIN_DECISION_SETTINGS, JOIN_SETTINGS } from '../../lib/triage/joins/constants';
@@ -29,6 +28,7 @@ import { decideJoin } from '../../lib/triage/joins/decide_join';
 import { readJoinDependencies } from '../../lib/triage/joins/read_join_dependencies';
 import { scoreJoinCandidates } from '../../lib/triage/joins/score_join_candidates';
 import type { NodesByGroup } from '../../lib/triage/joins/resolve_nodes';
+import { toJoinMember, toJoinSignal } from '../../lib/triage/joins/to_join_inputs';
 
 /**
  * The same relations with no window, no age limit and no fan-in cap, to tell "outside its window"
@@ -51,28 +51,11 @@ const UNLIMITED_SETTINGS: JoinSettings = {
 const isBreachedInSource = (signal: DetectionSignal): boolean =>
   signal.status === 'breached' && Boolean(signal.data.source_id);
 
-const toJoinSignal = (
-  { data, group_hash: groupHash }: DetectionSignal,
-  nodes: NodesByGroup
-): JoinSignal => ({
-  source_id: data.source_id ?? '',
-  entity: data.entity,
-  nodes: nodes.get(groupHash) ?? [],
-  bucket_end: data.bucket_end,
-});
-
 /** The signal as an open event of one member, last seen in its own bucket. */
 const toJoinEvent = (signal: DetectionSignal, nodes: NodesByGroup): JoinEvent => ({
   event_id: signal.group_hash,
   created_at: signal.data.bucket_end,
-  members: [
-    {
-      source_id: signal.data.source_id ?? '',
-      entity: signal.data.entity,
-      nodes: nodes.get(signal.group_hash) ?? [],
-      last_seen: signal.data.bucket_end,
-    },
-  ],
+  members: [toJoinMember(signal, nodes)],
 });
 
 const getOutcome = ({

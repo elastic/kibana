@@ -9,6 +9,7 @@ import { inject, injectable } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import { schema } from '@kbn/config-schema';
+import type { TypeOf } from '@kbn/config-schema';
 import type { CoreStart, IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { Logger as CoreLogger, PluginStart } from '@kbn/core-di';
@@ -19,11 +20,15 @@ import type { JudgeCaseReplayResponse } from '../../../common/judge_case_replay'
 import {
   TRIAGE_REPLAY_MAX_CONNECTOR_ID_LENGTH,
   TRIAGE_REPLAY_MAX_SIGNALS,
+  TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR,
   triageReplaySignalsSchema,
 } from '../../../common/triage_replay';
-import type { TriageReplayRequest, TriageReplayResponse } from '../../../common/triage_replay';
+import type { TriageReplayResponse } from '../../../common/triage_replay';
 import { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
-import { createDetectionTriagerRunner } from '../../agents/detection_triager/detection_triager_runner';
+import {
+  createDetectionTriagerRunner,
+  DETECTION_TRIAGER_TIMEOUT_MS,
+} from '../../agents/detection_triager/detection_triager_runner';
 import { EngineHttpError } from '../../lib/errors/engine_http_error';
 import { replayStubRunner } from '../../lib/triage/replay_stub_runner';
 import { replayTriage } from '../../lib/triage/replay_triage';
@@ -45,14 +50,30 @@ import { getReplayedIdentity } from './replayed_identity';
 import { replayJoins } from './replayed_joins';
 
 /**
- * A replay reads the evidence of every series one after another, and a triage replay runs the
- * triager once per signal in order (about 30 seconds a case), which outlasts Kibana's default
- * socket idle timeout (120 seconds), so the route sets its own.
+ * The route answers only when the replay ends, so the socket is idle the whole run. A triage replay
+ * with a model runs one triager call per signal in order, each up to its own timeout, so the limit
+ * covers the most signals such a replay takes at that timeout, with room for reading evidence.
  */
-const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 15 * 60_000;
+const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS =
+  TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR * DETECTION_TRIAGER_TIMEOUT_MS + 5 * 60_000;
+
+const triageBodySchema = schema.object({
+  connector_id: schema.maybe(
+    schema.string({ minLength: 1, maxLength: TRIAGE_REPLAY_MAX_CONNECTOR_ID_LENGTH })
+  ),
+  // Let an accepted candidate join with no triager call (#2075). Off by default, as in the engine.
+  deterministic_accept: schema.maybe(schema.boolean()),
+  // Each signal is checked against the stored-signal schema in the handler, which names the failing
+  // signal; this only bounds the list.
+  signals: schema.arrayOf(schema.object({}, { unknowns: 'allow' }), {
+    maxSize: TRIAGE_REPLAY_MAX_SIGNALS,
+  }),
+});
+
+type TriageReplayBody = TypeOf<typeof triageBodySchema>;
 
 interface JudgeCaseReplayBody {
-  triage?: TriageReplayRequest;
+  triage?: TriageReplayBody;
 }
 
 /**
@@ -80,27 +101,11 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody> {
     timeout: { idleSocket: JUDGE_CASE_REPLAY_IDLE_SOCKET_MS },
     summary: 'Replay the newest stored signals of this space through the judge case',
     description:
-      'Builds a new-event case for each of the newest stored signals and returns it with its evidence counts and size. Runs the signals evidence queries as the calling user and writes nothing.',
+      'Builds a new-event case for each of the newest stored signals and returns it with its evidence counts and size. Runs the signals evidence queries as the calling user and writes nothing. With a `triage` body, replays the signals in the body through the detection triager (or a stub without `connector_id`) and returns the events they end in.',
   };
   static validate = {
     request: {
-      body: schema.maybe(
-        schema.object({
-          triage: schema.maybe(
-            schema.object({
-              connector_id: schema.maybe(
-                schema.string({ minLength: 1, maxLength: TRIAGE_REPLAY_MAX_CONNECTOR_ID_LENGTH })
-              ),
-              deterministic_accept: schema.maybe(schema.boolean()),
-              // Each signal is checked against the stored-signal schema in the handler, which
-              // names the failing signal; this only bounds the list.
-              signals: schema.arrayOf(schema.object({}, { unknowns: 'allow' }), {
-                maxSize: TRIAGE_REPLAY_MAX_SIGNALS,
-              }),
-            })
-          ),
-        })
-      ),
+      body: schema.maybe(schema.object({ triage: schema.maybe(triageBodySchema) })),
     },
   };
 
@@ -125,7 +130,13 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody> {
   }
 
   /** Replays the signals in the body through the triage steps and the triager. */
-  private async executeTriage(triage: TriageReplayRequest): Promise<IKibanaResponse> {
+  private async executeTriage(triage: TriageReplayBody): Promise<IKibanaResponse> {
+    if (triage.connector_id && triage.signals.length > TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR) {
+      throw new EngineHttpError(
+        `A triage replay with a connector takes at most ${TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR} signals, so it ends before the socket closes; got ${triage.signals.length}. Send them in batches.`,
+        400
+      );
+    }
     const parsed = triageReplaySignalsSchema.safeParse(triage.signals);
     if (!parsed.success) {
       const [issue] = parsed.error.issues;

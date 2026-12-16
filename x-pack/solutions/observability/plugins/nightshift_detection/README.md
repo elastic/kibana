@@ -67,7 +67,9 @@ adds the engine's own events set.
 { "triage": { "connector_id": "my-connector", "deterministic_accept": false, "signals": [] } }
 ```
 
-- `signals`: at most 200 stored-shape detection signals. A signal that is not one gets a 400.
+- `signals`: at most 200 stored-shape detection signals, or 10 with `connector_id`: the route answers
+  only when the replay ends, and each triager call can take up to its 120-second timeout, so a
+  longer run would outlast the socket. Send more in batches. A signal that is not one gets a 400.
 - `connector_id`: the model connector the triager runs on. Without it a stub answers every case at
   the severity floor, with every verdict `inconclusive` and no join, so the path runs with no model.
 - `deterministic_accept`: let an accepted candidate join with no triager call (#2075). Off by default,
