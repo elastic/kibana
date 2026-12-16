@@ -12,7 +12,7 @@
   "ignorePaths": ["**/__fixtures__/**", "**/fixtures/**", ".github/workflows/*.lock.yml"],
   "enabledManagers": ["npm", "github-actions", "custom.regex", "devcontainer"],
   "npm": {
-    "managerFilePatterns": ["/^deps\\.pnpm-workspace\\.yaml$/"]
+    "fileMatch": ["^deps\\.pnpm-workspace\\.yaml$"]
   },
   "baseBranches": ["main", "9.5", "9.4", "8.19"],
   "labels": ["release_note:skip", "backport:all-open"],
