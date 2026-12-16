@@ -38,6 +38,7 @@ import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import {
   apiCanBePinned,
   apiHasParentApi,
+  apiHasSections,
   apiHasSerializableState,
   apiHasType,
   apiHasUniqueId,
@@ -124,11 +125,18 @@ const describeDataViews = (embeddable: unknown): string => {
     : '';
 };
 
-/** The query, filters and ES|QL variables of the page the panel is shown on. */
+/** The query, filters and ES|QL variables of the page that apply to the panel. */
 const getPageContext = (embeddable: unknown): VisualizationContext => {
   const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
+  const panelId = apiHasUniqueId(embeddable) ? embeddable.uuid : undefined;
+  const sectionId = panelId && apiHasSections(parent) ? parent.getPanelSection(panelId) : undefined;
+  // As when the dashboard fetches: skip the panel's own filters and other sections' controls.
+  const appliesToPanel = ({ meta }: { meta?: { controlledBy?: string; group?: string } }) =>
+    meta?.controlledBy !== panelId && (!meta?.group || meta.group === sectionId);
   const esqlVariables = apiPublishesESQLVariables(parent)
-    ? (parent.esqlVariables$.getValue() ?? []).map(({ key, value, type }) => ({ key, value, type }))
+    ? (parent.esqlVariables$.getValue() ?? [])
+        .filter(appliesToPanel)
+        .map(({ key, value, type }) => ({ key, value, type }))
     : [];
   if (!apiPublishesUnifiedSearch(parent)) {
     return esqlVariables.length ? { esql_variables: esqlVariables } : {};
@@ -137,7 +145,10 @@ const getPageContext = (embeddable: unknown): VisualizationContext => {
   const query = isOfQueryType(parentQuery) ? toAsCodeQuery(parentQuery) : undefined;
   // Drop the pinned state so fromStoredFilters keeps pinned filters.
   const filters = fromStoredFilters(
-    parent.filters$.getValue()?.map(({ $state, ...storedFilter }) => storedFilter)
+    parent.filters$
+      .getValue()
+      ?.filter(appliesToPanel)
+      .map(({ $state, ...storedFilter }) => storedFilter)
   );
   return {
     ...(query?.expression && { query }),
