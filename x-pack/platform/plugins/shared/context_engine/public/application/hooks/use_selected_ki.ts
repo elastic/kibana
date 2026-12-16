@@ -13,6 +13,7 @@ import {
   CONTEXT_ENGINE_PATHS,
   KI_DOC_QUERY_PARAM,
   getAiIndexKnowledgeDocumentsPath,
+  getKnowledgeDocumentGraphLocation,
   getKnowledgeDocumentLocation,
 } from '../paths';
 
@@ -28,11 +29,26 @@ export interface SelectKiOptions {
 
 type KiLinkProps = ReturnType<typeof reactRouterNavigate>;
 
+interface RouterLocation {
+  pathname: string;
+  search: string;
+}
+
+const toRouterLocation = ({
+  path,
+  params,
+}: {
+  path: string;
+  params: Record<string, string>;
+}): RouterLocation => ({ pathname: path, search: `?${new URLSearchParams(params)}` });
+
 interface UseSelectedKiResult {
   selectedKi: SelectedKi | undefined;
   selectKi: (ki: Pick<KiListItem, 'id' | 'index'>, options?: SelectKiOptions) => void;
   /** `href` and `onClick` for a link that selects the KI, like `selectKi`. */
   getKiLinkProps: (ki: Pick<KiListItem, 'id' | 'index'>) => KiLinkProps;
+  /** `href` and `onClick` for a link that opens the KI selected in the Graph view. */
+  getKiGraphLinkProps: (ki: Pick<KiListItem, 'id' | 'index'>) => KiLinkProps;
   /** Closes the open document (replaces the history entry). */
   clearSelectedKi: () => void;
 }
@@ -62,12 +78,10 @@ export const useSelectedKi = (): UseSelectedKiResult => {
     return { kiId, index: indexParam };
   }, [indexParam, search]);
 
+  // A fresh query: the document is the only page state in the URL.
   const kiLocation = useCallback(
-    ({ id, index }: Pick<KiListItem, 'id' | 'index'>) => {
-      // A fresh query: the document is the only page state in the URL.
-      const { path, params } = getKnowledgeDocumentLocation(aiIndexId, { id, index });
-      return { pathname: path, search: `?${new URLSearchParams(params)}` };
-    },
+    ({ id, index }: Pick<KiListItem, 'id' | 'index'>): RouterLocation =>
+      toRouterLocation(getKnowledgeDocumentLocation(aiIndexId, { id, index })),
     [aiIndexId]
   );
 
@@ -88,9 +102,18 @@ export const useSelectedKi = (): UseSelectedKiResult => {
     [history, kiLocation]
   );
 
+  const getKiGraphLinkProps = useCallback(
+    ({ id, index }: Pick<KiListItem, 'id' | 'index'>) =>
+      reactRouterNavigate(
+        history,
+        toRouterLocation(getKnowledgeDocumentGraphLocation(aiIndexId, { id, index }))
+      ),
+    [aiIndexId, history]
+  );
+
   const clearSelectedKi = useCallback(() => {
     history.replace({ pathname: getAiIndexKnowledgeDocumentsPath(aiIndexId), search: '' });
   }, [aiIndexId, history]);
 
-  return { selectedKi, selectKi, getKiLinkProps, clearSelectedKi };
+  return { selectedKi, selectKi, getKiLinkProps, getKiGraphLinkProps, clearSelectedKi };
 };

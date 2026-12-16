@@ -57,3 +57,12 @@ export const getKnowledgeDocumentLocation = (
       : getAiIndexKnowledgeDocumentsPath(aiIndexId),
   params: { [KI_DOC_QUERY_PARAM]: id },
 });
+
+/** Like `getKnowledgeDocumentLocation`, but opens the Graph view with the document selected. */
+export const getKnowledgeDocumentGraphLocation = (
+  aiIndexId: string,
+  ki: { id: string; index: string }
+): { path: string; params: Record<string, string> } => {
+  const { path, params } = getKnowledgeDocumentLocation(aiIndexId, ki);
+  return { path, params: { ...params, [KI_VIEW_MODE_QUERY_PARAM]: KI_GRAPH_VIEW_MODE } };
+};

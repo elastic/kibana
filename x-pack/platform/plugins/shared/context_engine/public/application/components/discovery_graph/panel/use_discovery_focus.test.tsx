@@ -11,7 +11,7 @@ import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/drea
 import { CAMERA_DURATION_MS, ZOOM_ENTER_RATIO } from '../constants';
 import { getNodeId } from '../helpers';
 import { packTypeLayout } from '../graph/layout/pack_layout';
-import type { DiscoveryNode } from '../types';
+import type { DiscoveryLayout, DiscoveryNode } from '../types';
 import { useDiscoveryFocus } from './use_discovery_focus';
 
 const VIEWPORT_WIDTH = 1000;
@@ -19,6 +19,7 @@ const VIEWPORT_HEIGHT = 1000;
 
 const mockFlyToFocus = jest.fn();
 const mockGetState = jest.fn(() => ({ width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT }));
+let mockViewportInitialized = true;
 
 jest.mock('../graph/canvas/use_camera', () => ({
   useDiscoveryCamera: () => ({
@@ -30,6 +31,7 @@ jest.mock('@xyflow/react', () => ({
   useStoreApi: () => ({
     getState: mockGetState,
   }),
+  useReactFlow: () => ({ viewportInitialized: mockViewportInitialized }),
 }));
 
 const layout = packTypeLayout([
@@ -42,10 +44,19 @@ const factGroupId = getNodeId('group', 'fact');
 const factQueryTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}query`);
 const factPolicyTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}policy`);
 
-const renderFocusHook = (currentLayout = layout) =>
-  renderHook(({ layout: hookLayout }) => useDiscoveryFocus(hookLayout), {
-    initialProps: { layout: currentLayout },
-  });
+interface FocusHookProps {
+  layout: DiscoveryLayout;
+  initialFocus?: string;
+}
+
+const renderFocusHook = (currentLayout = layout, initialFocus?: string) => {
+  const initialProps: FocusHookProps = { layout: currentLayout, initialFocus };
+  return renderHook(
+    ({ layout: hookLayout, initialFocus: hookInitialFocus }: FocusHookProps) =>
+      useDiscoveryFocus(hookLayout, hookInitialFocus),
+    { initialProps }
+  );
+};
 
 const viewportCentredOn = (x: number, y: number, zoom: number): Viewport => ({
   x: VIEWPORT_WIDTH / 2 - x * zoom,
@@ -65,6 +76,7 @@ describe('useDiscoveryFocus', () => {
     mockFlyToFocus.mockClear();
     mockGetState.mockClear();
     mockGetState.mockReturnValue({ width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT });
+    mockViewportInitialized = true;
   });
 
   afterEach(() => {
@@ -320,5 +332,103 @@ describe('useDiscoveryFocus', () => {
     unmount();
 
     expect(jest.getTimerCount()).toBe(0);
+  });
+
+  describe('initialFocus', () => {
+    it('starts with no focus and no flight by default', () => {
+      const { result } = renderFocusHook();
+
+      expect(result.current.focus).toBeUndefined();
+      expect(mockFlyToFocus).not.toHaveBeenCalled();
+    });
+
+    it('starts focused on the node and flies there once the viewport exists', () => {
+      mockViewportInitialized = false;
+      const { result, rerender } = renderFocusHook(layout, factQueryTypeId);
+
+      expect(result.current.focus).toBe(factQueryTypeId);
+      expect(mockFlyToFocus).not.toHaveBeenCalled();
+
+      mockViewportInitialized = true;
+      rerender({ layout, initialFocus: factQueryTypeId });
+
+      expect(mockFlyToFocus).toHaveBeenCalledTimes(1);
+      expect(mockFlyToFocus).toHaveBeenCalledWith(factQueryTypeId);
+
+      rerender({ layout, initialFocus: factQueryTypeId });
+
+      expect(mockFlyToFocus).toHaveBeenCalledTimes(1);
+    });
+
+    it('flies on mount when the viewport already exists', () => {
+      const { result } = renderFocusHook(layout, factQueryTypeId);
+
+      expect(result.current.focus).toBe(factQueryTypeId);
+      expect(mockFlyToFocus).toHaveBeenCalledTimes(1);
+      expect(mockFlyToFocus).toHaveBeenCalledWith(factQueryTypeId);
+    });
+
+    it('ignores a node that is not in the layout', () => {
+      const { result } = renderFocusHook(layout, getNodeId('type', `${FACT_TYPE_PREFIX}missing`));
+
+      expect(result.current.focus).toBeUndefined();
+      expect(mockFlyToFocus).not.toHaveBeenCalled();
+    });
+
+    it('treats focusUp from the initial focus as a zoom out to its parent', () => {
+      const { result } = renderFocusHook(layout, factQueryTypeId);
+      mockFlyToFocus.mockClear();
+
+      act(() => {
+        result.current.focusUp();
+      });
+
+      expect(mockFlyToFocus).toHaveBeenCalledWith(factGroupId);
+
+      act(() => {
+        jest.advanceTimersByTime(CAMERA_DURATION_MS);
+      });
+
+      expect(result.current.focus).toBe(factGroupId);
+    });
+
+    it('refocuses once when initialFocus changes after mount', () => {
+      const { result, rerender } = renderFocusHook(layout, factQueryTypeId);
+      mockFlyToFocus.mockClear();
+
+      rerender({ layout, initialFocus: factPolicyTypeId });
+
+      expect(result.current.focus).toBe(factPolicyTypeId);
+      expect(mockFlyToFocus).toHaveBeenCalledTimes(1);
+      expect(mockFlyToFocus).toHaveBeenCalledWith(factPolicyTypeId);
+
+      rerender({ layout, initialFocus: factPolicyTypeId });
+
+      expect(mockFlyToFocus).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the focus alone when initialFocus changes to a node outside the layout', () => {
+      const { result, rerender } = renderFocusHook(layout, factQueryTypeId);
+      mockFlyToFocus.mockClear();
+
+      rerender({ layout, initialFocus: getNodeId('type', `${FACT_TYPE_PREFIX}missing`) });
+
+      expect(result.current.focus).toBe(factQueryTypeId);
+      expect(mockFlyToFocus).not.toHaveBeenCalled();
+    });
+
+    it('keeps a later user focus when initialFocus is cleared', () => {
+      const { result, rerender } = renderFocusHook(layout, factQueryTypeId);
+
+      act(() => {
+        result.current.goToFocus(factPolicyTypeId);
+      });
+      mockFlyToFocus.mockClear();
+
+      rerender({ layout, initialFocus: undefined });
+
+      expect(result.current.focus).toBe(factPolicyTypeId);
+      expect(mockFlyToFocus).not.toHaveBeenCalled();
+    });
   });
 });

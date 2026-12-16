@@ -46,6 +46,13 @@ export interface KiNode extends BaseDiscoveryNode {
 
 export type DiscoveryNode = GroupNode | TypeNode | KiNode;
 
+/** A Knowledge document deep-linked into the graph: its type is focused and its dot is selected. */
+export interface DiscoverySelectedKi {
+  typeNodeId: string;
+  /** The KI node `key`, as built by `getKiKey`. */
+  key: string;
+}
+
 export interface DiscoveryLayout {
   /** Groups and types, flat. KIs are packed on demand and are not part of the layout. */
   nodes: readonly DiscoveryNode[];
