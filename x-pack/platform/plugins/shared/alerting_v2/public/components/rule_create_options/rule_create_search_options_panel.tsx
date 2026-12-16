@@ -6,9 +6,18 @@
  */
 
 import React from 'react';
-import { EuiButton, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
+import {
+  EuiButtonEmpty,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiPanel,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
 import {
   UNIVERSAL_RULE_CREATE_OPTIONS,
+  type UniversalRuleCreateOption,
   type UniversalRuleCreateOptionId,
 } from './universal_rule_create_options';
 
@@ -24,6 +33,31 @@ export interface RuleCreateSearchOptionsPanelProps {
 
 const getOption = (id: UniversalRuleCreateOptionId) =>
   UNIVERSAL_RULE_CREATE_OPTIONS.find((option) => option.id === id);
+
+interface ShortcutProps {
+  readonly option: UniversalRuleCreateOption;
+  readonly onClick: () => void;
+  readonly 'data-test-subj': string;
+}
+
+const Shortcut = ({
+  option: { iconType, title },
+  onClick,
+  'data-test-subj': dataTestSubj,
+}: ShortcutProps) => (
+  <EuiPanel element="button" paddingSize="s" onClick={onClick} data-test-subj={dataTestSubj}>
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+      <EuiFlexItem grow={false}>
+        <EuiIcon type={iconType} aria-hidden={true} />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiText size="s">
+          <strong>{title}</strong>
+        </EuiText>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  </EuiPanel>
+);
 
 /**
  * Options shown below the create rule search: builder shortcuts and the ES|QL link.
@@ -50,28 +84,20 @@ export const RuleCreateSearchOptionsPanel = ({
         <EuiFlexGroup gutterSize="s" responsive={false} wrap>
           {threshold && onCreateThresholdRule ? (
             <EuiFlexItem grow={false}>
-              <EuiButton
-                color="text"
-                size="s"
-                iconType={threshold.iconType}
+              <Shortcut
+                option={threshold}
                 onClick={onCreateThresholdRule}
                 data-test-subj="ruleCreateShortcutThreshold"
-              >
-                {threshold.title}
-              </EuiButton>
+              />
             </EuiFlexItem>
           ) : null}
           {sequence && onBuildSequence ? (
             <EuiFlexItem grow={false}>
-              <EuiButton
-                color="text"
-                size="s"
-                iconType={sequence.iconType}
+              <Shortcut
+                option={sequence}
                 onClick={onBuildSequence}
                 data-test-subj="ruleCreateShortcutSequence"
-              >
-                {sequence.title}
-              </EuiButton>
+              />
             </EuiFlexItem>
           ) : null}
         </EuiFlexGroup>

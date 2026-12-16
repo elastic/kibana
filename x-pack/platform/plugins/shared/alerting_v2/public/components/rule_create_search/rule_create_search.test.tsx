@@ -53,6 +53,13 @@ describe('RuleCreateSearch', () => {
     jest.clearAllMocks();
   });
 
+  it('shows the question as a label and a hint as the input placeholder', () => {
+    renderSearch();
+
+    expect(screen.getByTestId('ruleCreateSearchLabel')).toBeVisible();
+    expect(screen.getByTestId('ruleCreateSearchInput')).toHaveAttribute('placeholder');
+  });
+
   it('keeps the dropdown closed until the user types', () => {
     renderSearch();
 

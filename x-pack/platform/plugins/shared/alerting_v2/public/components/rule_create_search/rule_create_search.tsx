@@ -17,6 +17,7 @@ import {
   EuiLoadingSpinner,
   EuiScreenReaderOnly,
   EuiSelectable,
+  EuiSpacer,
   EuiText,
   useEuiScrollBar,
   useEuiTheme,
@@ -31,6 +32,10 @@ import type { RuleCreateSearchSections } from './types';
 
 const SEARCH_LABEL = i18n.translate('xpack.alertingV2.ruleCreateSearch.searchLabel', {
   defaultMessage: 'What do you want to measure?',
+});
+
+const SEARCH_PLACEHOLDER = i18n.translate('xpack.alertingV2.ruleCreateSearch.searchPlaceholder', {
+  defaultMessage: 'Search builder, templates or describe a rule',
 });
 
 const AGENT_FOOTER_TEXT = i18n.translate('xpack.alertingV2.ruleCreateSearch.agentFooterText', {
@@ -168,87 +173,95 @@ export const RuleCreateSearch = ({
   };
 
   return (
-    <EuiSelectable<{ data: RuleCreateSearchOptionData }>
-      aria-label={SEARCH_LABEL}
-      options={options}
-      onChange={handleOptionChange}
-      onActiveOptionChange={(option) => setHasActiveOption(option != null)}
-      renderOption={renderOption}
-      singleSelection={true}
-      isPreFiltered={{ highlightSearch: false }}
-      searchable={true}
-      searchProps={{
-        value,
-        onChange: handleSearchChange,
-        onKeyDown: handleSearchKeyDown,
-        onFocus: () => setIsDismissed(false),
-        onClick: () => setIsDismissed(false),
-        isClearable: true,
-        fullWidth: true,
-        'aria-label': SEARCH_LABEL,
-        'aria-describedby': onSendToAgent ? agentHintId : undefined,
-        'data-test-subj': 'ruleCreateSearchInput',
-      }}
-      listProps={{ isVirtualized: false, showIcons: false, bordered: false, textWrap: 'wrap' }}
-      emptyMessage={NO_RESULTS_MESSAGE}
-      noMatchesMessage={NO_RESULTS_MESSAGE}
-      data-test-subj="ruleCreateSearch"
-    >
-      {(list, search) => (
-        <>
-          {onSendToAgent ? (
-            <EuiScreenReaderOnly>
-              <span id={agentHintId}>{SEND_TO_AGENT_HINT}</span>
-            </EuiScreenReaderOnly>
-          ) : null}
-          <EuiInputPopover
-            input={search ?? <></>}
-            isOpen={isOpen}
-            closePopover={() => setIsDismissed(true)}
-            fullWidth={true}
-            disableFocusTrap={true}
-            panelPaddingSize="s"
-            data-test-subj="ruleCreateSearchDropdown"
-          >
-            <div
-              css={css`
-                ${scrollBarStyles}
-                max-height: 400px;
-                overflow-y: auto;
-              `}
-            >
-              {list}
-            </div>
+    <>
+      <EuiText size="m" color="default" data-test-subj="ruleCreateSearchLabel">
+        <strong>{SEARCH_LABEL}</strong>
+      </EuiText>
+      <EuiSpacer size="s" />
+      <EuiSelectable<{ data: RuleCreateSearchOptionData }>
+        aria-label={SEARCH_LABEL}
+        options={options}
+        onChange={handleOptionChange}
+        onActiveOptionChange={(option) => setHasActiveOption(option != null)}
+        renderOption={renderOption}
+        singleSelection={true}
+        isPreFiltered={{ highlightSearch: false }}
+        searchable={true}
+        searchProps={{
+          value,
+          onChange: handleSearchChange,
+          onKeyDown: handleSearchKeyDown,
+          onFocus: () => setIsDismissed(false),
+          onClick: () => setIsDismissed(false),
+          isClearable: true,
+          fullWidth: true,
+          compressed: false,
+          placeholder: SEARCH_PLACEHOLDER,
+          'aria-label': SEARCH_LABEL,
+          'aria-describedby': onSendToAgent ? agentHintId : undefined,
+          'data-test-subj': 'ruleCreateSearchInput',
+        }}
+        listProps={{ isVirtualized: false, showIcons: false, bordered: false, textWrap: 'wrap' }}
+        emptyMessage={NO_RESULTS_MESSAGE}
+        noMatchesMessage={NO_RESULTS_MESSAGE}
+        data-test-subj="ruleCreateSearch"
+      >
+        {(list, search) => (
+          <>
             {onSendToAgent ? (
-              <>
-                <EuiHorizontalRule margin="s" />
-                <EuiFlexGroup
-                  alignItems="center"
-                  justifyContent="spaceBetween"
-                  gutterSize="s"
-                  responsive={false}
-                >
-                  <EuiFlexItem grow={false}>
-                    <EuiText size="s" color="subdued">
-                      {AGENT_FOOTER_TEXT}
-                    </EuiText>
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <AiButtonEmpty
-                      iconType="productAgent"
-                      size="s"
-                      onClick={sendToAgent}
-                      data-test-subj="ruleCreateSearchSendToAgent"
-                    >
-                      {SEND_TO_AGENT_LABEL}
-                    </AiButtonEmpty>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              </>
+              <EuiScreenReaderOnly>
+                <span id={agentHintId}>{SEND_TO_AGENT_HINT}</span>
+              </EuiScreenReaderOnly>
             ) : null}
-          </EuiInputPopover>
-        </>
-      )}
-    </EuiSelectable>
+            <EuiInputPopover
+              input={search ?? <></>}
+              isOpen={isOpen}
+              closePopover={() => setIsDismissed(true)}
+              fullWidth={true}
+              disableFocusTrap={true}
+              panelPaddingSize="s"
+              data-test-subj="ruleCreateSearchDropdown"
+            >
+              <div
+                css={css`
+                  ${scrollBarStyles}
+                  max-height: 400px;
+                  overflow-y: auto;
+                `}
+              >
+                {list}
+              </div>
+              {onSendToAgent ? (
+                <>
+                  <EuiHorizontalRule margin="s" />
+                  <EuiFlexGroup
+                    alignItems="center"
+                    justifyContent="spaceBetween"
+                    gutterSize="s"
+                    responsive={false}
+                  >
+                    <EuiFlexItem grow={false}>
+                      <EuiText size="s" color="subdued">
+                        {AGENT_FOOTER_TEXT}
+                      </EuiText>
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false}>
+                      <AiButtonEmpty
+                        iconType="productAgent"
+                        size="s"
+                        onClick={sendToAgent}
+                        data-test-subj="ruleCreateSearchSendToAgent"
+                      >
+                        {SEND_TO_AGENT_LABEL}
+                      </AiButtonEmpty>
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                </>
+              ) : null}
+            </EuiInputPopover>
+          </>
+        )}
+      </EuiSelectable>
+    </>
   );
 };
