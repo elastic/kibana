@@ -17,8 +17,6 @@ export const ALERT_RULES_STATUS_ENDPOINT =
   'GET /internal/digital_experience/alerts/status' as const;
 export const ALERT_RULES_LIST_ENDPOINT = 'GET /internal/digital_experience/alerts' as const;
 export const ALERT_RULES_CREATE_ENDPOINT = 'POST /internal/digital_experience/alerts' as const;
-export const ALERT_RULES_PREVIEW_ENDPOINT =
-  'POST /internal/digital_experience/alerts/preview' as const;
 export const ALERT_RULES_HISTORY_ENDPOINT =
   'GET /internal/digital_experience/alerts/history' as const;
 export const ALERT_RULES_ACTIVE_ENDPOINT =
@@ -57,14 +55,11 @@ export type MobileFreezeKind = (typeof MOBILE_FREEZE_KINDS)[number];
 export const ALERT_LOOKBACKS = ['5m', '15m', '30m', '1h', '6h', '12h', '24h'] as const;
 export type AlertLookback = (typeof ALERT_LOOKBACKS)[number];
 
-export const isAlertLookback = (value: string): value is AlertLookback =>
-  (ALERT_LOOKBACKS as readonly string[]).includes(value);
-
 export const DEFAULT_ALERT_EVERY = '5m' as const;
 export const DEFAULT_ALERT_LOOKBACK: AlertLookback = '15m';
 export const TRAFFIC_DROP_DEFAULT_LOOKBACK: AlertLookback = '30m';
-/** The longest window a preview evaluates, as it runs the rule's query as the user. */
-export const MAX_ALERT_PREVIEW_LOOKBACK = '24h' as const;
+/** The longest lookback a rule built from a template takes. */
+export const MAX_ALERT_LOOKBACK = '24h' as const;
 
 const DURATION_UNIT_MS: Readonly<Record<string, number>> = {
   s: 1000,
@@ -220,26 +215,6 @@ export const getAlertTemplateComparison = (
   templateId: AlertTemplateId
 ): AlertThresholdComparison =>
   templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
-
-export interface AlertPreviewRow {
-  application: string;
-  groupValues: Record<string, string>;
-  value: number | null;
-  samples: number;
-  breaching: boolean;
-  sampleSessionIds: string[];
-}
-
-export interface AlertRulePreviewResponse {
-  query: string;
-  threshold: number;
-  minSamples: number;
-  lookback: string;
-  rangeFrom: string;
-  rangeTo: string;
-  comparison: AlertThresholdComparison;
-  rows: AlertPreviewRow[];
-}
 
 export type AlertHistorySignal = 'lcp' | 'inp' | 'js' | 'traffic' | 'crash' | 'anr' | 'hang';
 
