@@ -57,6 +57,23 @@ export interface TriageReplayUnscored {
   reason: string;
 }
 
+/** One runner call: what the case offered and what came back, so a replay can be read case by case. */
+export interface TriageReplayDecision {
+  group_hash: string;
+  title: string;
+  kind: 'new_event' | 'join';
+  /** The candidates the case showed, in case order. */
+  candidates: Array<{ event_id: string; relation: string; via: string }>;
+  status: 'answered' | 'refuted' | 'invalid' | 'failed';
+  join_event_id?: string;
+  join_reason?: string;
+  severity?: TriagerSeverity;
+  severity_reason?: string;
+  verdicts?: Array<{ evidence_id: string; verdict: string; note: string }>;
+  /** Why an `invalid` or `failed` case was not scored. */
+  reason?: string;
+}
+
 export interface TriageReplayCounts {
   /** Signals in the body. */
   signals: number;
@@ -101,6 +118,8 @@ export interface TriageReplay {
   runner: TriageReplayRunner;
   events: TriageReplayEvent[];
   unscored: TriageReplayUnscored[];
+  /** One entry per runner call, in replay order. */
+  decisions: TriageReplayDecision[];
   counts: TriageReplayCounts;
   gaps: TriageReplayGaps;
   /** The evidence reader's counts for the whole replay; its query cap is shared by every case. */
