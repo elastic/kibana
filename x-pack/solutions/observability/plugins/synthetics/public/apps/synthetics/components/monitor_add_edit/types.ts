@@ -51,7 +51,7 @@ export type FormConfig = MonitorFields & {
   authType: HttpAuthMethod;
   ['schedule.number']: string;
   ['schedule.unit']: string;
-  ['schedule.cron']?: string;
+  ['schedule.cron']?: string | null;
   ['schedule.timezone']?: string;
   ['source.inline']: string;
   [AlertConfigKey.STATUS_ENABLED]: boolean;

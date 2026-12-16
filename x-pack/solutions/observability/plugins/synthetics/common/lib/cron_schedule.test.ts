@@ -10,6 +10,7 @@ import {
   cronToUtcCron,
   getCronScheduleError,
   getNextCronRuns,
+  isValidTimezone,
   normalizeCron,
 } from './cron_schedule';
 
@@ -26,8 +27,8 @@ describe('cron_schedule', () => {
       '0 9 * * *',
       '30 9 * * 1-5',
       '0,30 8-18/2 * * *',
-      '0 0 1,15 * *',
-      '0 0 29 2 *',
+      '0 9 * * 1',
+      '0 9 1-31/7 * *',
     ])('accepts %s', (cron) => {
       expect(getCronScheduleError(utc(cron))).toBeUndefined();
     });
@@ -58,6 +59,31 @@ describe('cron_schedule', () => {
 
     it('rejects an expression that never runs', () => {
       expect(getCronScheduleError(utc('0 0 31 2 *'))).toContain('never runs');
+    });
+
+    it.each(['0 0 1,15 * *', '0 9 1 * *', '0 0 29 2 *', '0 9 * 1 *'])(
+      'rejects %s, which leaves more than 7 days between runs',
+      (cron) => {
+        expect(getCronScheduleError(utc(cron))).toContain('more than 7 days');
+      }
+    );
+
+    describe('around DST', () => {
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      // 18:00 and 19:00 New York are 22:00 and 23:00 UTC in summer, but 23:00 and 00:00 the next
+      // UTC day in winter, which a single UTC expression with a day of week cannot express.
+      it.each(['2026-04-15T12:00:00Z', '2026-07-01T12:00:00Z', '2026-12-01T12:00:00Z'])(
+        'checks the standard and the summer offset when validating on %s',
+        (now) => {
+          jest.useFakeTimers({ now: new Date(now) });
+          expect(getCronScheduleError(newYork('0 18,19 * * 1-5'))).toContain(
+            'cannot run in America/New_York'
+          );
+        }
+      );
     });
 
     it('rejects expressions that cannot be expressed in UTC for the time zone', () => {
@@ -178,13 +204,24 @@ describe('cron_schedule', () => {
       ['0 * * * *', 60],
       ['0 9 * * *', 1440],
       ['0 9 * * 1', 10080],
-      ['0 9 1,15 * *', 14 * 1440],
-    ])('derives the shortest gap of %s', (cron, minutes) => {
+      ['0 9,17 * * *', 16 * 60],
+      ['0 9 * * 1-5', 3 * 1440],
+      ['0 9 * * 0,6', 6 * 1440],
+      ['*/20 9-17 * * *', 15 * 60 + 20], // 17:40 to 09:00
+    ])('derives the longest gap of %s', (cron, minutes) => {
       expect(cronToInterval(utc(cron), WINTER)).toEqual({ number: String(minutes), unit: 'm' });
     });
 
     it('is not changed by the time zone', () => {
       expect(cronToInterval(kolkata('0 9 * * *'), WINTER)).toEqual({ number: '1440', unit: 'm' });
+    });
+  });
+
+  describe('isValidTimezone', () => {
+    it('accepts IANA time zones in any casing and rejects unknown ones', () => {
+      expect(isValidTimezone('Asia/Kolkata')).toBe(true);
+      expect(isValidTimezone('asia/KOLKATA')).toBe(true);
+      expect(isValidTimezone('Mars/Base')).toBe(false);
     });
   });
 

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { ScheduleUnit } from '../runtime_types/monitor_management/monitor_configs';
 
 /**
@@ -30,17 +31,46 @@ export interface CronSchedule {
 }
 
 interface CronFieldSpec {
-  name: string;
+  getName: () => string;
   min: number;
   max: number;
 }
 
 const FIELD_SPECS: readonly CronFieldSpec[] = [
-  { name: 'minute', min: 0, max: 59 },
-  { name: 'hour', min: 0, max: 23 },
-  { name: 'day of month', min: 1, max: 31 },
-  { name: 'month', min: 1, max: 12 },
-  { name: 'day of week', min: 0, max: 6 },
+  {
+    getName: () =>
+      i18n.translate('xpack.synthetics.cronSchedule.field.minute', { defaultMessage: 'minute' }),
+    min: 0,
+    max: 59,
+  },
+  {
+    getName: () =>
+      i18n.translate('xpack.synthetics.cronSchedule.field.hour', { defaultMessage: 'hour' }),
+    min: 0,
+    max: 23,
+  },
+  {
+    getName: () =>
+      i18n.translate('xpack.synthetics.cronSchedule.field.dayOfMonth', {
+        defaultMessage: 'day of month',
+      }),
+    min: 1,
+    max: 31,
+  },
+  {
+    getName: () =>
+      i18n.translate('xpack.synthetics.cronSchedule.field.month', { defaultMessage: 'month' }),
+    min: 1,
+    max: 12,
+  },
+  {
+    getName: () =>
+      i18n.translate('xpack.synthetics.cronSchedule.field.dayOfWeek', {
+        defaultMessage: 'day of week',
+      }),
+    min: 0,
+    max: 6,
+  },
 ];
 
 interface ParsedCron {
@@ -59,31 +89,46 @@ const MS_PER_MINUTE = 60 * 1000;
 const MINUTES_PER_DAY = 24 * 60;
 // Enough to reach a 29th of February from any date, and to see a few runs of a yearly schedule.
 const MAX_SEARCH_DAYS = 366 * 8;
-const INTERVAL_SAMPLE_RUNS = 12;
+/** Cron schedules have to run at least once in this many minutes, see `getLongestGapMinutes`. */
+export const MAX_CRON_GAP_MINUTES = 7 * 24 * 60;
 const FIELD_PART = /^(\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/;
 
 const isFull = (values: number[], index: number): boolean =>
   values.length === FIELD_SPECS[index].max - FIELD_SPECS[index].min + 1;
 
-const parseField = (text: string, { name, min, max }: CronFieldSpec): Result<number[]> => {
+const parseField = (text: string, { getName, min, max }: CronFieldSpec): Result<number[]> => {
   const values = new Set<number>();
   for (const part of text.split(',')) {
     const match = FIELD_PART.exec(part);
     if (!match) {
       return {
-        error: `Invalid ${name} field "${text}". Use numbers, "*", ranges (1-5), steps (*/5) and lists (1,15).`,
+        error: i18n.translate('xpack.synthetics.cronSchedule.error.invalidField', {
+          defaultMessage:
+            'Invalid {name} field "{text}". Use numbers, "*", ranges (1-5), steps (*/5) and lists (1,15).',
+          values: { name: getName(), text },
+        }),
       };
     }
     const [, base, rawStart, rawEnd, rawStep] = match;
     const isWildcard = base === '*';
     if (rawStep !== undefined && !isWildcard && rawEnd === undefined) {
-      return { error: `Invalid ${name} field "${text}". A step needs "*" or a range, like */5.` };
+      return {
+        error: i18n.translate('xpack.synthetics.cronSchedule.error.stepNeedsRange', {
+          defaultMessage: 'Invalid {name} field "{text}". A step needs "*" or a range, like */5.',
+          values: { name: getName(), text },
+        }),
+      };
     }
     const start = isWildcard ? min : Number(rawStart);
     const end = isWildcard ? max : rawEnd === undefined ? start : Number(rawEnd);
     const step = rawStep === undefined ? 1 : Number(rawStep);
     if (start < min || end > max || start > end || step < 1) {
-      return { error: `The ${name} field "${text}" must be within ${min}-${max}.` };
+      return {
+        error: i18n.translate('xpack.synthetics.cronSchedule.error.outOfRange', {
+          defaultMessage: 'The {name} field "{text}" must be within {min}-{max}.',
+          values: { name: getName(), text, min, max },
+        }),
+      };
     }
     for (let value = start; value <= end; value += step) {
       values.add(value);
@@ -96,8 +141,10 @@ const parseCron = (cron: string): Result<ParsedCron> => {
   const fields = cron.trim().split(/\s+/);
   if (fields.length !== FIELD_SPECS.length) {
     return {
-      error:
-        'A cron expression has 5 fields: minute, hour, day of month, month and day of week, for example "0 9 * * 1-5".',
+      error: i18n.translate('xpack.synthetics.cronSchedule.error.fieldCount', {
+        defaultMessage:
+          'A cron expression has 5 fields: minute, hour, day of month, month and day of week, for example "0 9 * * 1-5".',
+      }),
     };
   }
   const parsed: number[][] = [];
@@ -111,8 +158,10 @@ const parseCron = (cron: string): Result<ParsedCron> => {
   const [minutes, hours, daysOfMonth, months, daysOfWeek] = parsed;
   if (!isFull(daysOfMonth, 2) && !isFull(daysOfWeek, 4)) {
     return {
-      error:
-        'Restrict either the day of month or the day of week, not both. Cron engines disagree on what both means.',
+      error: i18n.translate('xpack.synthetics.cronSchedule.error.bothDays', {
+        defaultMessage:
+          'Restrict either the day of month or the day of week, not both. Cron engines disagree on what both means.',
+      }),
     };
   }
   return { value: { minutes, hours, daysOfMonth, months, daysOfWeek, text: fields } };
@@ -123,23 +172,31 @@ const formatSet = (values: number[], index: number): string =>
 
 const unique = (values: number[]): number[] => [...new Set(values)].sort((a, b) => a - b);
 
+// Keyed by the canonical zone name only. Intl accepts any casing of a zone, so caching the raw
+// string would let one zone fill the cache with spellings.
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 const getFormatter = (timezone: string): Intl.DateTimeFormat => {
-  let formatter = formatters.get(timezone);
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone,
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-    });
-    formatters.set(timezone, formatter);
+  const cached = formatters.get(timezone);
+  if (cached) {
+    return cached;
   }
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+  });
+  const canonical = formatter.resolvedOptions().timeZone;
+  const existing = formatters.get(canonical);
+  if (existing) {
+    return existing;
+  }
+  formatters.set(canonical, formatter);
   return formatter;
 };
 
@@ -186,20 +243,26 @@ const zonedTimeToUtcMs = (
   return naive - getUtcOffsetMinutes(timezone, firstGuess) * MS_PER_MINUTE;
 };
 
-const UNSUPPORTED_IN_TIMEZONE = (timezone: string) =>
-  `This cron expression cannot run in ${timezone}. Heartbeat evaluates cron in UTC, so outside UTC the minute and hour fields must be fixed times such as "30 9 * * 1-5", or every hour such as "*/15 * * * *".`;
+const getUnsupportedInTimezoneError = (timezone: string): string =>
+  i18n.translate('xpack.synthetics.cronSchedule.error.unsupportedInTimezone', {
+    defaultMessage:
+      'This cron expression cannot run in {timezone}. Heartbeat evaluates cron in UTC, so outside UTC the minute and hour fields must be fixed times such as "30 9 * * 1-5", or every hour such as "*/15 * * * *".',
+    values: { timezone },
+  });
+
+const getOffsetMinutes = (timezone: string, atMs: number): number =>
+  timezone === DEFAULT_CRON_TIMEZONE ? 0 : getUtcOffsetMinutes(timezone, atMs);
 
 /**
  * Rewrites a cron expression written in `timezone` to the UTC cron expression that runs at the same
- * instants, using the UTC offset at `atMs`.
+ * instants while the time zone is `offset` minutes ahead of UTC.
  */
-const convertToUtc = (parsed: ParsedCron, timezone: string, atMs: number): Result<string> => {
-  const offset = timezone === DEFAULT_CRON_TIMEZONE ? 0 : getUtcOffsetMinutes(timezone, atMs);
+const convertToUtc = (parsed: ParsedCron, timezone: string, offset: number): Result<string> => {
   if (offset === 0) {
     return { value: parsed.text.join(' ') };
   }
   const { minutes, hours, daysOfMonth, months, daysOfWeek, text } = parsed;
-  const unsupported = { error: UNSUPPORTED_IN_TIMEZONE(timezone) };
+  const unsupported = { error: getUnsupportedInTimezoneError(timezone) };
   const monthFieldsFull = isFull(daysOfMonth, 2) && isFull(months, 3);
   // When every day runs, a time that moves to the previous or next UTC day does not change the days.
   const everyDay = monthFieldsFull && isFull(daysOfWeek, 4);
@@ -253,30 +316,98 @@ const convertToUtc = (parsed: ParsedCron, timezone: string, atMs: number): Resul
   };
 };
 
-const SEASON_CHECK_MS = 183 * 24 * 60 * MS_PER_MINUTE;
+const MONTHS_PER_YEAR = 12;
+
+/** The UTC offsets `timezone` uses over the coming year, sampled monthly. Each DST period lasts longer. */
+const getOffsetsOverAYear = (timezone: string, fromMs: number): number[] => {
+  const { year, month } = getLocalParts(timezone, fromMs);
+  const samples = [fromMs];
+  for (let index = 1; index <= MONTHS_PER_YEAR; index++) {
+    samples.push(Date.UTC(year, month + index, 15));
+  }
+  return unique(samples.map((atMs) => getOffsetMinutes(timezone, atMs)));
+};
+
+/**
+ * The longest gap between two runs, in minutes, ignoring DST. The times within a day are the same on
+ * every day that runs, so it is either a gap within a day, or the gap between the last run of one
+ * run day and the first run of the next. Returns `undefined` when the schedule never runs.
+ */
+const getLongestGapMinutes = (
+  parsed: ParsedCron,
+  timezone: string,
+  fromMs: number
+): number | undefined => {
+  const { minutes, hours, daysOfMonth, months, daysOfWeek } = parsed;
+  const times = hours.flatMap((hour) => minutes.map((minute) => hour * 60 + minute));
+  const span = times[times.length - 1] - times[0];
+  let longest = 0;
+  for (let index = 1; index < times.length; index++) {
+    longest = Math.max(longest, times[index] - times[index - 1]);
+  }
+  const monthSet = new Set(months);
+  const dayOfMonthSet = new Set(daysOfMonth);
+  const dayOfWeekSet = new Set(daysOfWeek);
+  const today = getLocalParts(timezone, fromMs);
+  let previousRunDay: number | undefined;
+  let runDays = 0;
+  for (let dayOffset = 0; dayOffset < MAX_SEARCH_DAYS; dayOffset++) {
+    const date = new Date(Date.UTC(today.year, today.month, today.day + dayOffset));
+    if (
+      !monthSet.has(date.getUTCMonth() + 1) ||
+      !dayOfMonthSet.has(date.getUTCDate()) ||
+      !dayOfWeekSet.has(date.getUTCDay())
+    ) {
+      continue;
+    }
+    runDays++;
+    if (previousRunDay !== undefined) {
+      longest = Math.max(longest, (dayOffset - previousRunDay) * MINUTES_PER_DAY - span);
+    }
+    previousRunDay = dayOffset;
+  }
+  if (runDays === 0) {
+    return undefined;
+  }
+  // A single run day in the whole search, such as a 29th of February in a century year.
+  return runDays === 1 ? MAX_SEARCH_DAYS * MINUTES_PER_DAY : longest;
+};
 
 /** Returns a message describing what is wrong with the schedule, or `undefined` when it is valid. */
 export const getCronScheduleError = ({ cron, timezone }: CronSchedule): string | undefined => {
   if (!isValidTimezone(timezone)) {
-    return `Unknown time zone "${timezone}". Use an IANA time zone such as "Asia/Kolkata" or "UTC".`;
+    return i18n.translate('xpack.synthetics.cronSchedule.error.unknownTimezone', {
+      defaultMessage:
+        'Unknown time zone "{timezone}". Use an IANA time zone such as "Asia/Kolkata" or "UTC".',
+      values: { timezone },
+    });
   }
   const parsed = parseCron(cron);
   if (parsed.error !== undefined) {
     return parsed.error;
   }
-  // The UTC offset changes with DST, so the expression has to convert in both halves of the year.
+  // The UTC offset changes with DST, so the expression has to convert at every offset of the year.
   const now = Date.now();
-  for (const atMs of [now, now + SEASON_CHECK_MS]) {
-    const converted = convertToUtc(parsed.value, timezone, atMs);
+  for (const offset of getOffsetsOverAYear(timezone, now)) {
+    const converted = convertToUtc(parsed.value, timezone, offset);
     if (converted.error !== undefined) {
       return converted.error;
     }
   }
-  // Only a day of month or a month can rule out every date, for example the 31st of February.
-  const { daysOfMonth, months } = parsed.value;
-  const mayNeverRun = !isFull(daysOfMonth, 2) || !isFull(months, 3);
-  if (mayNeverRun && getNextCronRuns({ cron, timezone }, now, 1).length === 0) {
-    return 'This cron expression never runs, for example because the day does not exist in that month.';
+  const longestGap = getLongestGapMinutes(parsed.value, timezone, now);
+  if (longestGap === undefined) {
+    return i18n.translate('xpack.synthetics.cronSchedule.error.neverRuns', {
+      defaultMessage:
+        'This cron expression never runs, for example because the day does not exist in that month.',
+    });
+  }
+  // Alerting and the overview treat a monitor as missing after about one cadence without a run, and
+  // look back that far for its last run, so the cadence is bounded like interval schedules are.
+  if (longestGap > MAX_CRON_GAP_MINUTES) {
+    return i18n.translate('xpack.synthetics.cronSchedule.error.tooSparse', {
+      defaultMessage:
+        'This cron expression leaves more than 7 days between runs. A cron schedule has to run at least once a week.',
+    });
   }
   return undefined;
 };
@@ -296,7 +427,9 @@ export const cronToUtcCron = (
 ): string => {
   const parsed = parseCron(cron);
   const converted =
-    parsed.error === undefined ? convertToUtc(parsed.value, timezone, atMs) : parsed;
+    parsed.error === undefined
+      ? convertToUtc(parsed.value, timezone, getOffsetMinutes(timezone, atMs))
+      : parsed;
   if (converted.error !== undefined) {
     throw new Error(converted.error);
   }
@@ -348,18 +481,19 @@ export const getNextCronRuns = (
 
 /**
  * The cadence of the schedule, kept in `schedule.number`/`unit` for code that reads intervals: the
- * shortest gap between the next planned runs, in minutes. It is measured on the UTC expression, so
- * DST does not change it.
+ * longest gap between runs, in minutes, so a quiet period such as a weekend is not taken for a
+ * missed run. DST does not change it.
  */
 export const cronToInterval = (
-  schedule: CronSchedule,
+  { cron, timezone }: CronSchedule,
   atMs: number = Date.now()
 ): { number: string; unit: ScheduleUnit } => {
-  const utcSchedule = { cron: cronToUtcCron(schedule, atMs), timezone: DEFAULT_CRON_TIMEZONE };
-  const runs = getNextCronRuns(utcSchedule, atMs, INTERVAL_SAMPLE_RUNS);
-  const gaps = runs.slice(1).map((run, index) => run - runs[index]);
-  const minutes = gaps.length ? Math.max(1, Math.round(Math.min(...gaps) / MS_PER_MINUTE)) : 1440;
-  return { number: String(minutes), unit: ScheduleUnit.MINUTES };
+  const parsed = parseCron(cron);
+  const longestGap =
+    parsed.error === undefined && isValidTimezone(timezone)
+      ? getLongestGapMinutes(parsed.value, timezone, atMs)
+      : undefined;
+  return { number: String(Math.max(1, longestGap ?? MINUTES_PER_DAY)), unit: ScheduleUnit.MINUTES };
 };
 
 /** Collapses repeated whitespace, so the same schedule is always stored the same way. */

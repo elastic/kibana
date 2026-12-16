@@ -28,6 +28,25 @@ export const formatInZone = (ms: number, timeZone: string, timeStyle: 'short' | 
     hourCycle: 'h23',
   }).format(new Date(ms));
 
+/** A planned run time in the schedule time zone, followed by the same time in UTC. */
+export const formatRunTime = (
+  ms: number,
+  timezone: string,
+  timeStyle: 'short' | 'medium'
+): string => {
+  const utcTime = formatInZone(ms, DEFAULT_CRON_TIMEZONE, timeStyle);
+  if (timezone === DEFAULT_CRON_TIMEZONE) {
+    return i18n.translate('xpack.synthetics.cronSchedule.runTimeUtc', {
+      defaultMessage: '{utcTime} UTC',
+      values: { utcTime },
+    });
+  }
+  return i18n.translate('xpack.synthetics.cronSchedule.runTimeWithUtc', {
+    defaultMessage: '{localTime} ({utcTime} UTC)',
+    values: { localTime: formatInZone(ms, timezone, timeStyle), utcTime },
+  });
+};
+
 /** The next planned run, shown in the schedule time zone and in UTC. */
 export const NextPlannedRun = ({ schedule }: { schedule: CronSchedule }) => {
   if (getCronScheduleError(schedule)) {
@@ -39,10 +58,7 @@ export const NextPlannedRun = ({ schedule }: { schedule: CronSchedule }) => {
   }
   return (
     <span data-test-subj="syntheticsNextPlannedRun">
-      {formatInZone(next, schedule.timezone, 'medium')}
-      {schedule.timezone !== DEFAULT_CRON_TIMEZONE
-        ? ` (${formatInZone(next, DEFAULT_CRON_TIMEZONE, 'medium')} UTC)`
-        : ' UTC'}
+      {formatRunTime(next, schedule.timezone, 'medium')}
     </span>
   );
 };

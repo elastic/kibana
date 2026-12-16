@@ -8,6 +8,7 @@
 import React from 'react';
 import { fireEvent } from '@testing-library/react';
 import moment from 'moment-timezone';
+import { useController, useForm } from 'react-hook-form';
 import { render } from '../../../utils/testing/rtl_helpers';
 import { getCronScheduleError } from '../../../../../../common/lib/cron_schedule';
 import { CRON_PRESETS, CronScheduleField, CronTimezoneField } from './cron_schedule_field';
@@ -28,11 +29,25 @@ describe('<CronScheduleField />', () => {
     expect(onChange).toHaveBeenCalledWith('*/5 * * * *');
   });
 
-  it('turns off by clearing the schedule', () => {
+  it('turns off with null', () => {
     const { getByTestId } = render(<CronScheduleField cron="*/5 * * * *" onChange={onChange} />);
 
     fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
-    expect(onChange).toHaveBeenCalledWith(undefined);
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
+  it('stays off when a saved cron schedule is turned off in the form', () => {
+    // The form falls back to the saved value for `undefined`, so turning off has to use `null`.
+    const FormField = () => {
+      const { control } = useForm({ defaultValues: { schedule: { cron: '0 9 * * 1-5' } } });
+      const { field } = useController({ control, name: 'schedule.cron' });
+      return <CronScheduleField cron={field.value} onChange={field.onChange} />;
+    };
+    const { getByTestId, queryByTestId } = render(<FormField />);
+
+    fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
+    expect(getByTestId('syntheticsCronScheduleSwitch')).toHaveAttribute('aria-checked', 'false');
+    expect(queryByTestId('syntheticsCronScheduleExpression')).not.toBeInTheDocument();
   });
 
   it('picks a preset', () => {

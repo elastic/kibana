@@ -16,7 +16,7 @@ import {
   getCronScheduleError,
   getNextCronRuns,
 } from '../../../../../../common/lib/cron_schedule';
-import { formatInZone } from '../../common/components/cron_schedule_summary';
+import { formatRunTime } from '../../common/components/cron_schedule_summary';
 
 const CUSTOM_PRESET = 'custom';
 
@@ -112,11 +112,15 @@ const DEFAULT_CRON = '*/5 * * * *';
 const TIMEZONES = moment.tz.names();
 
 export interface CronScheduleFieldProps {
-  /** `undefined` when the monitor runs on an interval. */
-  cron?: string;
+  /** `null` or `undefined` when the monitor runs on an interval. */
+  cron?: string | null;
   /** The time zone the expression is written in, it is edited by `CronTimezoneField`. */
   timezone?: string;
-  onChange: (cron: string | undefined) => void;
+  /**
+   * Called with `null` when the switch is turned off. `undefined` would not work: the form falls
+   * back to the saved value for `undefined`, which turns a saved cron schedule back on.
+   */
+  onChange: (cron: string | null) => void;
   isDisabled?: boolean;
 }
 
@@ -142,7 +146,7 @@ export const CronScheduleField = ({
         })}
         checked={enabled}
         disabled={isDisabled}
-        onChange={(event) => onChange(event.target.checked ? DEFAULT_CRON : undefined)}
+        onChange={(event) => onChange(event.target.checked ? DEFAULT_CRON : null)}
       />
       {enabled && (
         <>
@@ -198,7 +202,7 @@ export const CronScheduleField = ({
 };
 
 export interface CronTimezoneFieldProps {
-  cron?: string;
+  cron?: string | null;
   timezone?: string;
   onChange: (timezone: string) => void;
   isDisabled?: boolean;
@@ -252,11 +256,7 @@ export const CronTimezoneField = ({
               values: {
                 utcCron,
                 runs: upcomingRuns
-                  .map((ms) =>
-                    selectedTimezone === DEFAULT_CRON_TIMEZONE
-                      ? `${formatInZone(ms, DEFAULT_CRON_TIMEZONE, 'short')} UTC`
-                      : `${formatInZone(ms, selectedTimezone, 'short')} (${formatInZone(ms, DEFAULT_CRON_TIMEZONE, 'short')} UTC)`
-                  )
+                  .map((ms) => formatRunTime(ms, selectedTimezone, 'short'))
                   .join(' · '),
               },
             })}
