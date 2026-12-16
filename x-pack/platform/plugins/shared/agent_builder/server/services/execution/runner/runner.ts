@@ -340,15 +340,17 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     const skillsStore = createSkillsStore({ skills: [] });
     const skillLoads = createSkillLoadLog();
 
-    const conversationClient = isThread(conversation)
-      ? await runnerDeps.conversationService.getScopedClientAsUser({
-          request,
-          user: owner && { ...owner, isAdmin: false },
-          runAs: runAs?.serviceAccountId,
-        })
-      : undefined;
+    let parentConversation: Conversation | undefined;
 
-    const parentConversation = await conversationClient?.getParentConversation(conversation);
+    if (isThread(conversation)) {
+      const conversationClient = await runnerDeps.conversationService.getScopedClientAsUser({
+        request,
+        user: owner && { ...owner, isAdmin: false },
+        runAs: runAs?.serviceAccountId,
+      });
+
+      parentConversation = await conversationClient.getParentConversation(conversation);
+    }
 
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,

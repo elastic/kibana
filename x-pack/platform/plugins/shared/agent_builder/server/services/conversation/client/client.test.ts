@@ -744,11 +744,10 @@ describe('ConversationClient', () => {
       await expect(client.getParentConversation(thread)).resolves.toBeUndefined();
     });
 
-    it.each([
-      ['a conversation that is not a thread', createEmptyConversation({ id: 'conversation-1' })],
-      ['no conversation', undefined],
-    ])('reads nothing for %s', async (_, conversation) => {
-      await expect(client.getParentConversation(conversation)).resolves.toBeUndefined();
+    it('reads nothing for a conversation that is not a thread', async () => {
+      await expect(
+        client.getParentConversation(createEmptyConversation({ id: 'conversation-1' }))
+      ).resolves.toBeUndefined();
       expect(mockRawEsClient.get).not.toHaveBeenCalled();
     });
   });

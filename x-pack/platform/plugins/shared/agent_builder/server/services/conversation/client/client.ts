@@ -228,7 +228,7 @@ export interface ConversationClient {
   ): Promise<ConversationWithPermissions>;
   listThreads(parentConversationId: string): Promise<ListThreadsResponse>;
   getParentConversation(
-    conversation?: Conversation
+    conversation: Conversation
   ): Promise<ConversationWithPermissions | undefined>;
   update(
     conversation: ConversationUpdateRequest,
@@ -2023,7 +2023,7 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async getParentConversation(
-    conversation?: Conversation
+    conversation: Conversation
   ): Promise<ConversationWithPermissions | undefined> {
     if (!isThread(conversation)) {
       return undefined;

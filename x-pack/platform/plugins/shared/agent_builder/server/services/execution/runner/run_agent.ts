@@ -75,6 +75,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
   const spaceId = getCurrentSpaceId({ request });
   const toolRegistry = await toolsService.getRegistry({ request });
   const agentRegistry = await manager.deps.agentsService.getRegistry({ request });
+  // Under a bound service account's credential the conversation still belongs to the caller.
   const { owner, runAs, conversationService } = manager.deps;
   const conversationClient = await conversationService.getScopedClientAsUser({
     request,
