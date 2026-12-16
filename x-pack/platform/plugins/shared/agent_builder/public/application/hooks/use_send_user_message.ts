@@ -7,6 +7,7 @@
 
 import { useMutation, useQueryClient } from '@kbn/react-query';
 import { useConversationContext } from '../context/conversation/conversation_context';
+import { invalidateParentThreads } from '../context/conversation/use_conversation_actions';
 import { useConversationId } from '../context/conversation/use_conversation_id';
 import { flattenAttachments } from '../context/conversation/flatten_attachments';
 import { queryKeys } from '../query_keys';
@@ -20,12 +21,14 @@ import { ChatTriggerMode } from '../../../common/http_api/chat';
  */
 export const useSendUserMessage = () => {
   const conversationId = useConversationId();
-  const { attachments, resetAttachments } = useConversationContext();
+  const { attachments, removeAttachments } = useConversationContext();
   const { chatService } = useAgentBuilderServices();
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationKey: mutationKeys.sendUserMessage(conversationId),
+    // Remembers what was sent, so attachments added while the post runs stay in the composer.
+    onMutate: () => ({ sentAttachments: attachments ?? [] }),
     mutationFn: (message: string) => {
       if (!conversationId) {
         return Promise.reject(new Error('Cannot send a user message without a conversation id'));
@@ -37,10 +40,11 @@ export const useSendUserMessage = () => {
         triggerMode: ChatTriggerMode.Never,
       });
     },
-    onSuccess: (conversation) => {
+    onSuccess: (conversation, _message, context) => {
       queryClient.setQueryData(queryKeys.conversations.byId(conversation.id), conversation);
-      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
-      resetAttachments?.();
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
+      invalidateParentThreads(queryClient, conversation);
+      removeAttachments?.(context?.sentAttachments ?? []);
     },
   });
 };

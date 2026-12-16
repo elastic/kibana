@@ -315,6 +315,32 @@ describe('Querybar Menu component', () => {
     });
   });
 
+  it('pins all the filters except the ES|QL ones, as the other apps do not apply them', async () => {
+    // the panel is still in its transition, which has no pointer events
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const onFiltersUpdated = jest.fn();
+    const esqlFilterMock = {
+      ...filtersMock[0],
+      meta: { ...filtersMock[0].meta, kind: 'esql' as const },
+    } as Filter;
+    const newProps: QueryBarMenuProps = {
+      ...props,
+      openQueryBarMenu: true,
+      showFilterBar: true,
+      filters: [...filtersMock, esqlFilterMock],
+      onFiltersUpdated,
+    };
+
+    render(wrapQueryBarMenuComponentInContext(newProps, 'kuery'));
+    await user.click(screen.getByTestId('filter-sets-applyToAllFilters'));
+    await user.click(await screen.findByTestId('filter-sets-pinAllFilters'));
+
+    expect(onFiltersUpdated).toHaveBeenCalledTimes(1);
+    const [pinned, esql] = onFiltersUpdated.mock.calls[0][0] as Filter[];
+    expect(pinned.$state?.store).toBe('globalState');
+    expect(esql).toBe(esqlFilterMock);
+  });
+
   it('should hide pinning filter panel options', async () => {
     const user = userEvent.setup();
     const newProps: QueryBarMenuProps = {

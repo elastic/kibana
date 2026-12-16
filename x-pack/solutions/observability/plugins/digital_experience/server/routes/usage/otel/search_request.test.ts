@@ -5,13 +5,19 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { FRUSTRATION_EVENTS } from '../../../../common/otel_data';
 import { usageSearch } from './search_request';
 
 /** The runtime field of the page filter, which reads the route of a page and then its URL. */
 const PAGE_FIELD = 'digital_experience_filter_pageUrl';
 
-const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+const PARAMS = {
+  indices: LOCAL_INDICES,
+  serviceName: 'shop',
+  start: 1000,
+  end: 2000,
+};
 const SEGMENT_PARAMS = { ...PARAMS, withSegments: true };
 
 const inEnvironment = (request: ReturnType<typeof usageSearch>) => {
@@ -191,7 +197,8 @@ describe('usageSearch', () => {
           },
         },
         pages: {
-          terms: { field: 'url.full', size: 30 },
+          // The URL without its query string, so a page's query strings are one row
+          terms: { field: 'digital_experience_page_path', size: 30 },
           aggs: { byType, sessions },
         },
       },
@@ -217,6 +224,7 @@ describe('usageSearch with filters', () => {
       'digital_experience_filter_country',
       'digital_experience_filter_appVersion',
       'digital_experience_filter_pageUrl',
+      'digital_experience_page_path',
     ]);
   });
 

@@ -12,15 +12,22 @@ import { of } from 'rxjs';
 // Real session storage and real `useSessionStorage` on purpose: these tests are about what the
 // mounted persistence hooks do to storage while the app is torn down.
 
-jest.mock('../../..', () => {
-  const passthrough = ({ children }: { children: React.ReactNode }) => children;
-  return {
-    sendGetCloudOnboardingDeployment: jest.fn(),
-    FleetStatusProvider: passthrough,
-    FlyoutContextProvider: passthrough,
-    KibanaVersionContext: { Provider: passthrough },
-  };
-});
+jest.mock('../../../hooks/use_request/cloud_onboarding_deployment', () => ({
+  ...jest.requireActual('../../../hooks/use_request/cloud_onboarding_deployment'),
+  sendGetCloudOnboardingDeployment: jest.fn(),
+}));
+jest.mock('../../../hooks/use_fleet_status', () => ({
+  ...jest.requireActual('../../../hooks/use_fleet_status'),
+  FleetStatusProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock('../../../hooks/use_flyout_context', () => ({
+  ...jest.requireActual('../../../hooks/use_flyout_context'),
+  FlyoutContextProvider: ({ children }: { children: React.ReactNode }) => children,
+}));
+jest.mock('../../../hooks/use_kibana_version', () => ({
+  ...jest.requireActual('../../../hooks/use_kibana_version'),
+  KibanaVersionContext: { Provider: ({ children }: { children: React.ReactNode }) => children },
+}));
 
 jest.mock('../onboarding_flow_context', () => ({
   OnboardingFlowProvider: ({ children }: { children: React.ReactNode }) => children,

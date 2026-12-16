@@ -7,7 +7,7 @@
 
 import { expect } from '@playwright/test';
 import pMap from 'p-map';
-import { tags } from '@kbn/evals';
+import { createEstimatedCostEvaluator, tags } from '@kbn/evals';
 import type { EvalConnector, EvaluationDataset, EvalsClient, Evaluator } from '@kbn/evals';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { ToolingLog } from '@kbn/tooling-log';
@@ -28,7 +28,7 @@ import {
   saveConnectorSetOnInvestigator,
   saveConnectorsOnInvestigator,
 } from './connector_sets';
-import { createInvestigationJudges } from './judges';
+import { createInvestigationJudges } from './investigation_judges';
 import { createOrcaEvaluators } from './orca/evaluators';
 import { addOrcaReport, assertOrcaReportsWritten } from './orca/report';
 import { assertOrcaRubricsCover, loadOrcaRubrics } from './orca/rubrics';
@@ -163,12 +163,14 @@ export const registerInvestigationEvaluation = ({
         // Every task's events must have a rubric, or the task would silently go unscored.
         const orcaRubrics = orca ? await loadOrcaRubrics() : undefined;
         if (orcaRubrics) assertOrcaRubricsCover(selectedExamples, orcaRubrics);
-        const judges = createInvestigationJudges(judgeDeps);
+        const judges = await createInvestigationJudges(judgeDeps);
         const evaluators = [
           ...judges,
           ...(orcaRubrics ? createOrcaEvaluators(judgeDeps, { rubrics: orcaRubrics }) : []),
           executionSuccessEvaluator,
           ...efficiencyEvaluators,
+          // Prices every round's trace (`traceIds`) at EIS list prices, cache writes included.
+          createEstimatedCostEvaluator({ traceEsClient, log }),
           ...extraEvaluators(judgeDeps),
         ].filter(({ name: evaluatorName }) => !excludeEvaluators.includes(evaluatorName));
         const evaluatorsByName = new Map(evaluators.map((each) => [each.name, each]));

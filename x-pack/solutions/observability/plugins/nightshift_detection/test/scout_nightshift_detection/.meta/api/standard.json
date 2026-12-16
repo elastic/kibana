@@ -1,5 +1,5 @@
 {
-  "sha1": "5d83da215a4bae4ead98b6a4cb02d6801c84e8ec",
+  "sha1": "f3d722d753390d6f6f862c2a610b22e04922cb2a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -149,102 +149,6 @@
       }
     },
     {
-      "id": "8c0602b839595d2-fbbf0c8cfc21aae",
-      "title": "POST /internal/nightshift/detection/_judge_case_replay accepts an omitted body",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/judge_case_replay.spec.ts",
-        "line": 36,
-        "column": 23
-      }
-    },
-    {
-      "id": "8c0602b839595d2-9b97d7b4defbe89",
-      "title": "POST /internal/nightshift/detection/_judge_case_replay accepts a limit of 1",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/judge_case_replay.spec.ts",
-        "line": 47,
-        "column": 18
-      }
-    },
-    {
-      "id": "8c0602b839595d2-f9559e797a1be5b",
-      "title": "POST /internal/nightshift/detection/_judge_case_replay accepts a limit of 8",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/judge_case_replay.spec.ts",
-        "line": 47,
-        "column": 18
-      }
-    },
-    {
-      "id": "8c0602b839595d2-298adfd3834230f",
-      "title": "POST /internal/nightshift/detection/_judge_case_replay rejects a limit of 0",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/judge_case_replay.spec.ts",
-        "line": 59,
-        "column": 19
-      }
-    },
-    {
-      "id": "8c0602b839595d2-bd6260894282226",
-      "title": "POST /internal/nightshift/detection/_judge_case_replay rejects a limit of 9",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/judge_case_replay.spec.ts",
-        "line": 59,
-        "column": 19
-      }
-    },
-    {
-      "id": "8c0602b839595d2-bd2e3e6b0178ab5",
-      "title": "POST /internal/nightshift/detection/_judge_case_replay rejects a limit of 2.5",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/judge_case_replay.spec.ts",
-        "line": 59,
-        "column": 19
-      }
-    },
-    {
       "id": "0d71ea9d8ce7c23-44db3bd16ada2c7",
       "title": "POST /internal/nightshift/detection/_reconcile the space setup installs and turns on the reconcile workflow",
       "expectedStatus": "passed",
@@ -338,6 +242,22 @@
         "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/strategies.spec.ts",
         "line": 95,
         "column": 13
+      }
+    },
+    {
+      "id": "0fd0f3f4ab6873f-30a66df09e703e0",
+      "title": "POST /internal/nightshift/detection/_tick in a space without the detection account is refused and leaves a refused run summary",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/nightshift_detection/test/scout_nightshift_detection/api/tests/tick_refused.spec.ts",
+        "line": 31,
+        "column": 8
       }
     },
     {

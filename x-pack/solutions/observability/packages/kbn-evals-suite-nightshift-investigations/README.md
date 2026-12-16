@@ -8,6 +8,8 @@ conversation and full agent trace. `NIGHTSHIFT_DATASETS` selects the other evals
 [Customer-0 stored datasets](#customer-0-stored-datasets) and the
 [ORCA benchmark](#orca-benchmark), each on its own Scout server.
 
+The [shared investigation judge registry](../kbn-nightshift-investigation-evaluators/README.md) lists the judges available to the runtime and the offline investigation suite.
+
 Investigation evals grade each run with five RCA judges and an `execution_success` score. A run
 that ends without a conclusion scores 0 there but doesn't fail the eval on its own; the eval fails
 when fewer than 80% of runs complete.
@@ -381,7 +383,7 @@ NIGHTSHIFT_DATASETS=recovery \
 ```
 
 The cases carry no reference answers, so the reference-based RCA judges skip them. The recovery
-judges (`causal_checklist`, `root_cause_evidence` and `evidence_families`) share their prompts with
+judges (`causal_checklist`, `root_cause_evidence` and `evidence_families`) share their assessments with
 the online evals and run on every case, next to execution success and tool-call health.
 
 #### Production replay
@@ -550,8 +552,13 @@ a captured cluster transcript.
 A code evaluator checks that the submit includes a traversal for each tree it names, that the visit
 path is non-empty and resolves on the submitted tree, that a causal path is present only when the
 investigator response confirms a cause and those edges carry ✅, and that declared `merged_nodes`
-agree with the tree before the run and the tree after it. An LLM judge scores whether those merges
-and paths match the investigation. A run passes when its reinforce step finishes with a code score
+agree with the tree before the run and the tree after it. Whether the run wrote and reinforced a tree comes
+from its stored head: the run wrote it, and reinforced an edge after it started. So a tree the run
+never wrote fails, a rejected submit does not count, and a later submit without a causal path does
+not undo an earlier one. Paths are read from the last submit that walked the tree, and a merge or
+causal path from an earlier submit is checked against the submitted tree too. An LLM judge scores
+whether those merges and paths match the investigation. It gets every submit, keyed by tree id
+when the round touched several trees. A run passes when its reinforce step finishes with a code score
 of 1, and the spec fails when fewer than 75% of runs pass: one miss in four replays passes, two
 fail. A replay that throws is a failed run rather than a failed experiment. A failed rollback
 also fails the spec outright once the scores are recorded, since it leaves trees for later
@@ -665,7 +672,9 @@ in mind until the copy excludes each case's own investigations.
 ## Connector probes
 
 `NIGHTSHIFT_DATASETS=connector-probe` asks the hidden **Nightshift Assistant** agent
-(`nightshift.assistant`) each question in one `POST /api/agent_builder/converse` call. The
+(`nightshift.assistant`) each question in one `POST /api/agent_builder/converse/async` call. The
+streaming route's keep-alives let a slow model finish instead of hitting the client's 300 s wait
+for the synchronous route's response; `within_time_budget` scores the slowness. The
 assistant has the investigator's tools, connectors, Wiki and Semantic Memory hooks, but a short
 direct-answer prompt that reads the workspace `.md` files only when needed, and no decision trees,
 so a probe takes a few model turns instead of a full investigation. Use it to iterate quickly on
@@ -1136,7 +1145,8 @@ ships as `tests/check_prediction.py`. This eval does the same in two steps.
 
 **report.md.** After an ORCA investigation finishes, the model under test (the agent's connector,
 not the judge) makes one more call that turns the investigation into ORCA's four-section report:
-Summary, Timeline, 5 Whys and Remediation. It reads the question, the recorded verdict, summary,
+Summary, Timeline, 5 Whys and Remediation. The call is streamed, so a model that takes longer than
+Kibana's 120 s idle-socket timeout still finishes it. It reads the question, the recorded verdict, summary,
 hypotheses with their evidence, impact, and the tool calls with their results. Its instructions
 are the `## Instructions` section of the tasks' `instruction.md`, identical in all 755, in
 [`orca_instructions.text`](evals/investigation/orca/report_prompt/orca_instructions.text). The

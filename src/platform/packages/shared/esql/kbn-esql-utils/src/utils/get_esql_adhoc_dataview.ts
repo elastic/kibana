@@ -13,7 +13,7 @@ import {
   type EsqlDatasetsResult,
   type ESQLSourceResult,
   DATASETS_ROUTE,
-  SOURCES_AUTOCOMPLETE_ROUTE,
+  SOURCES_AUTOCOMPLETE_PATHS,
 } from '@kbn/esql-types';
 import { getIndexPatternFromESQLQuery } from './get_index_pattern_from_query';
 import { getESQLTimeField } from './get_time_field';
@@ -148,8 +148,10 @@ export async function getESQLAdHocDataview({
  */
 export async function getIndexForESQLQuery(deps: { http: HttpStart }): Promise<string | null> {
   const fetchIndices = async (scope: 'local' | 'remote') => {
-    const response = await deps.http.get(`${SOURCES_AUTOCOMPLETE_ROUTE}${scope}`).catch(() => []);
-    return (response as ESQLSourceResult[]).filter((source) => !source.hidden);
+    const response = await deps.http
+      .get<ESQLSourceResult[]>(SOURCES_AUTOCOMPLETE_PATHS[scope])
+      .catch(() => []);
+    return response.filter((source) => !source.hidden);
   };
 
   const fetchDatasets = () =>

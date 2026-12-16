@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v3.0/healthcheck/connectivity",
+        "source": "vision_one"
+      }
+    ],
     "addAlertNote": [
       {
         "method": "post",
@@ -217,7 +224,7 @@
   "sources": {
     "vision_one": {
       "apiVersion": "v3.0",
-      "fetchedAt": "2026-11-25T02:45:54.136Z",
+      "fetchedAt": "2026-12-03T14:58:19.423Z",
       "format": "openapi",
       "url": "https://automation.trendmicro.com/sp-api-open-v3.0.json"
     }

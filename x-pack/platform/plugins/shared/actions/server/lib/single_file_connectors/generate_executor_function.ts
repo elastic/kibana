@@ -28,12 +28,18 @@ import { getErrorSource, isUserError } from '@kbn/task-manager-plugin/server/tas
 import type { ExecutorParams } from '../../sub_action_framework/types';
 import type {
   ActionTypeExecutorOptions as ConnectorTypeExecutorOptions,
-  ActionTypeExecutorResult as ConnectorTypeExecutorResult,
+  ActionTypeExecutorRawResult as ConnectorTypeExecutorRawResult,
 } from '../../types';
 import type { GetAxiosInstanceWithAuthFn, GetCredentialFn } from '../get_axios_instance';
 import type { LeasePool } from '../lease_pool';
 import { buildClientLeaseKey } from './build_client_lease_key';
 import { AllowlistDeniedError } from './connector_network_errors';
+import {
+  classifyConnectorFailure,
+  getHttpStatus,
+  getVendorStatus,
+} from './classify_connector_failure';
+import { createSessionCache } from './create_session_cache';
 
 type RecordUnknown = Record<string, unknown>;
 interface FetchOptions {
@@ -73,11 +79,6 @@ const getResponseSizeHeaderBytes = ({
   error: unknown;
   headerName: string;
 }): number | undefined => getFinitePositiveNumber(getErrorHeaderValue({ error, headerName }));
-
-const getHttpStatus = (error: unknown): number | undefined => {
-  const status = (error as AxiosLikeError | undefined)?.response?.status;
-  return typeof status === 'number' ? status : undefined;
-};
 
 // A time in the past means the service can be called again now. Dates beyond the JS range are
 // dropped: they would make `retry.toISOString()` throw downstream.
@@ -162,9 +163,12 @@ export const generateExecutorFunction = ({
   platform,
   clientTypes = defaultClientTypes,
   getJwtSigner,
+  declaredTokenUrls = {},
 }: {
   connectorTypeId?: string;
   actions: ConnectorSpec['actions'];
+  /** The spec's declared token URLs, by auth type id, from `getDeclaredTokenUrls`. */
+  declaredTokenUrls?: Readonly<Record<string, readonly string[]>>;
   getJwtSigner?: (connectorId: string) => ActionContext['signJwt'];
   getAxiosInstanceWithAuth: GetAxiosInstanceWithAuthFn;
   getCredential: GetCredentialFn;
@@ -176,7 +180,7 @@ export const generateExecutorFunction = ({
 }) =>
   async function (
     execOptions: ConnectorTypeExecutorOptions<RecordUnknown, RecordUnknown, RecordUnknown>
-  ): Promise<ConnectorTypeExecutorResult<unknown>> {
+  ): Promise<ConnectorTypeExecutorRawResult<unknown>> {
     const {
       actionId: connectorId,
       config,
@@ -194,6 +198,15 @@ export const generateExecutorFunction = ({
       fetchOptions?: FetchOptions;
     };
 
+    // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
+    // (isRelayAuth) read this same secrets.authType, so the two cannot disagree: the discriminated
+    // union makes authType mandatory on saved connectors and buildConnector sets it on the
+    // in-memory one. We read the auth type from `secrets` rather than the connector's persisted
+    // `authMode`, which is inferred once when the connector is created and so can be absent (no
+    // `authType` field, an auth type unknown at creation time, or an in-memory connector) and
+    // would then fall back to `shared`.
+    const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
+
     const axiosInstance = await getAxiosInstanceWithAuth({
       connectorId,
       connectorTypeId,
@@ -205,6 +218,9 @@ export const generateExecutorFunction = ({
       profileUid,
       ...(fetchOptions?.max_content_length
         ? { maxContentLength: fetchOptions.max_content_length }
+        : {}),
+      ...(declaredTokenUrls[authTypeId]
+        ? { declaredTokenUrls: declaredTokenUrls[authTypeId] }
         : {}),
     });
 
@@ -244,14 +260,7 @@ export const generateExecutorFunction = ({
       );
     };
 
-    // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
-    // (isRelayAuth) read this same secrets.authType, so the two cannot disagree: the discriminated
-    // union makes authType mandatory on saved connectors and buildConnector sets it on the
-    // in-memory one. We read the auth type from `secrets` rather than the connector's persisted
-    // `authMode`, which is inferred once when the connector is created and so can be absent (no
-    // `authType` field, an auth type unknown at creation time, or an in-memory connector) and
-    // would then fall back to `shared`.
-    const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
+    const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
     const getClient = async (id: string): Promise<unknown> => {
       const clientType = clientTypes[id];
       if (!clientType) {
@@ -260,7 +269,6 @@ export const generateExecutorFunction = ({
       // The lease key uses this derived mode, not the persisted `authMode`: a per-user credential
       // leased under a `shared` identity would serve one user's warm client, and its captured
       // credential accessor, to every other user.
-      const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
 
       if (derivedAuthMode === 'per-user' && authMode !== 'per-user') {
         throw createTaskRunError(
@@ -318,7 +326,15 @@ export const generateExecutorFunction = ({
       }
     };
 
-    const actionContext = {
+    const sessionCache =
+      connectorId &&
+      connectorTokenClient &&
+      authMode !== 'per-user' &&
+      derivedAuthMode !== 'per-user'
+        ? createSessionCache({ connectorId, connectorTokenClient, logger })
+        : undefined;
+
+    const actionContext: ActionContext = {
       log: logger,
       client: axiosInstance,
       secrets,
@@ -326,6 +342,7 @@ export const generateExecutorFunction = ({
       getClient: getClient as ActionContext['getClient'],
       relay: authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined,
       signJwt: getJwtSigner?.(connectorId),
+      sessionCache,
     };
 
     try {
@@ -349,11 +366,21 @@ export const generateExecutorFunction = ({
       });
       const errorMeta = getErrorMeta({ error, contentLengthBytes });
       const retryDate = getRetryDate(error);
+      const vendorStatusCode = getVendorStatus(error);
+      // Splits a `handler` failure that crashed on the data (a TypeError on a field that
+      // wasn't there) from one the connector raised deliberately. Kept separate from the
+      // public `errorName`, which callers branch on and which carries its own `errorMeta`.
+      const failureErrorName = error instanceof Error ? error.name : undefined;
       logger.error(`error on ${connectorId} event: ${errorMessage}`);
       return {
         status: 'error',
         message: errorMessage,
         actionId: connectorId,
+        failure: {
+          class: classifyConnectorFailure(error),
+          ...(vendorStatusCode !== undefined ? { statusCode: vendorStatusCode } : {}),
+          ...(failureErrorName ? { errorName: failureErrorName } : {}),
+        },
         ...(errorMeta ? { errorMeta } : {}),
         ...(errorSource === TaskErrorSource.USER
           ? { retry: false, errorSource: TaskErrorSource.USER }

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { stripZeroWidthSpaces } from '../utils';
 import type { TextMatch, ActiveCommand, CommandDefinition } from './types';
 
 /**
@@ -23,6 +24,9 @@ const INACTIVE_RESULT: TextMatch = {
   isActive: false,
   activeCommand: null,
 };
+
+const isOnlyWhitespaceOrZeroWidth = (text: string): boolean =>
+  stripZeroWidthSpaces(text).trim().length === 0;
 
 /**
  * Given the text preceding the cursor, finds the command whose trigger
@@ -54,6 +58,7 @@ export const matchCommand = (
       best = {
         command,
         commandStartOffset: lastIndex,
+        isAtStart: isOnlyWhitespaceOrZeroWidth(textBeforeCursor.slice(0, lastIndex)),
         query: textBeforeCursor.substring(lastIndex + sequence.length),
       };
     }

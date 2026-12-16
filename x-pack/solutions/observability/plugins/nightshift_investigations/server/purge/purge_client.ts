@@ -13,6 +13,7 @@ import { WIKI_AI_INDEX_DEST } from '../../common/wiki';
 import { DECISION_TREE_AI_INDEX_DEST } from '../../common/decision_trees';
 import { MEMORY_INDEX } from '../../common/memory';
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../common';
+import { ALERT_OUTCOME_TRACKING_INDEX } from '../alert_outcomes/types';
 import {
   emptyPurgeCounts,
   MAX_PURGE_INVESTIGATIONS,
@@ -115,17 +116,50 @@ export const createKnowledgePurgeClient = ({
     };
   };
 
+  const deleteAlertOutcomeTracking = async (
+    since: string,
+    deletedInvestigationIds: readonly string[]
+  ): Promise<void> => {
+    try {
+      const should: QueryDslQueryContainer[] = [{ range: { created_at: { gte: since } } }];
+      if (deletedInvestigationIds.length > 0) {
+        should.push({ terms: { investigation_id: [...deletedInvestigationIds] } });
+      }
+      await esClient.deleteByQuery(
+        {
+          index: ALERT_OUTCOME_TRACKING_INDEX,
+          query: {
+            bool: {
+              filter: [{ term: { space_id: spaceId } }],
+              should,
+              minimum_should_match: 1,
+            },
+          },
+          refresh: true,
+          conflicts: 'proceed',
+        },
+        { signal }
+      );
+    } catch (error) {
+      if (isIndexNotFound(error)) return;
+      throw error;
+    }
+  };
+
   const deleteInvestigations = async (since: string): Promise<number> => {
     const conversations = await getConversations();
     if (!conversations) return 0;
     const { investigations } = await findInvestigations(since);
-    let deleted = 0;
+    const deletedIds: string[] = [];
     for (const { id } of investigations) {
+      signal?.throwIfAborted();
       if (await conversations.delete(id)) {
-        deleted++;
+        deletedIds.push(id);
       }
     }
-    return deleted;
+    signal?.throwIfAborted();
+    await deleteAlertOutcomeTracking(since, deletedIds);
+    return deletedIds.length;
   };
 
   return {
@@ -157,6 +191,8 @@ export const createKnowledgePurgeClient = ({
       /** One failing store must not keep the others poisoned, so each scope is isolated. */
       const run = async (scope: KnowledgePurgeScope, purgeScope: () => Promise<number>) => {
         try {
+          // A timed-out purge stops here instead of starting the next scope.
+          signal?.throwIfAborted();
           deleted[scope] = await purgeScope();
         } catch (error) {
           failures.push({ scope, message: (error as Error).message });
