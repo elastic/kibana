@@ -16,7 +16,10 @@ import {
   EXPORT_PROVIDER_SERVICE_URL_MAX_LENGTH,
   MAX_EXPORT_PROVIDERS_PER_POLICY,
 } from '../../../../../../common/endpoint/service/response_actions/export_providers';
-import type { ExportProviderType } from '../../../../../../common/endpoint/types';
+import type {
+  ExportProviderKeyUnusableReason,
+  ExportProviderType,
+} from '../../../../../../common/endpoint/types';
 
 export const STORAGE_PROVIDERS_TAB_LABEL = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.tabLabel',
@@ -110,6 +113,46 @@ export const KEY_MISSING_TOOLTIP = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.keyMissingTooltip',
   { defaultMessage: 'Exports to this provider fail until you add a key' }
 );
+
+/** Key column label for a stored key that exports can't use */
+export const KEY_UNUSABLE_LABEL = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.keyStatus.unusableLabel',
+  { defaultMessage: 'Not usable' }
+);
+
+/** Why a stored key can't be used; the key column's tooltip and the flyout's callout */
+export const KEY_UNUSABLE_REASON_MESSAGES: Readonly<
+  Record<ExportProviderKeyUnusableReason, string>
+> = {
+  other_policy: i18n.translate(
+    'xpack.securitySolution.endpoint.policy.storageProviders.keyStatus.otherPolicyDescription',
+    {
+      defaultMessage:
+        'This key was saved for another Elastic Defend policy, for example the one this agent policy was copied from. Exports to this provider fail until you replace the key.',
+    }
+  ),
+  key_not_found: i18n.translate(
+    'xpack.securitySolution.endpoint.policy.storageProviders.keyStatus.keyNotFoundDescription',
+    {
+      defaultMessage:
+        'The saved key no longer exists, for example after a Fleet package rollback. Exports to this provider fail until you replace the key.',
+    }
+  ),
+  other_destination: i18n.translate(
+    'xpack.securitySolution.endpoint.policy.storageProviders.keyStatus.otherDestinationDescription',
+    {
+      defaultMessage:
+        'This key was saved for a different storage account, container or service URL. Exports to this provider fail until you replace the key.',
+    }
+  ),
+  encryption_unavailable: i18n.translate(
+    'xpack.securitySolution.endpoint.policy.storageProviders.keyStatus.encryptionUnavailableDescription',
+    {
+      defaultMessage:
+        "Kibana can't use saved keys because encryption for saved objects isn't set up. Exports to this provider fail until it is.",
+    }
+  ),
+};
 
 /**
  * Shown in the delete modal and next to the flyout's Replace key button: removing a key from Kibana

@@ -28,7 +28,7 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { isEqual } from 'lodash';
 import type { ExportProviderFieldName } from '../../../../../../common/endpoint/service/response_actions/export_providers';
 import {
@@ -40,6 +40,7 @@ import {
 import type {
   ExportProvider,
   ExportProviderCredentials,
+  ExportProviderKeyStatusItem,
   ExportProviderType,
 } from '../../../../../../common/endpoint/types';
 import {
@@ -62,6 +63,7 @@ import {
   getAccountKeyErrorMessage,
   getFieldErrorMessage,
   KEY_REVOCATION_NOTICE,
+  KEY_UNUSABLE_REASON_MESSAGES,
   NAME_CHANGED_WARNING,
   NAME_FIELD_HELP_TEXT,
   NAME_FIELD_LABEL,
@@ -173,6 +175,8 @@ export interface StorageProviderFlyoutProps {
    * entered key.
    */
   isKeyOnlyRetry?: boolean;
+  /** Whether the edited provider's stored key can be used; undefined while unknown */
+  keyStatus?: ExportProviderKeyStatusItem;
   onSave: (input: StorageProviderSaveInput) => void;
   onClose: () => void;
 }
@@ -190,6 +194,7 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
     errorMessage,
     keyErrorMessage,
     isKeyOnlyRetry = false,
+    keyStatus,
     onSave,
     onClose,
   }) => {
@@ -207,6 +212,12 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
 
     const fieldsDisabled = isSaving || isKeyOnlyRetry;
     const hasKeyReference = isEdit && Boolean(provider?.credentials);
+    const keyUnusableReason =
+      hasKeyReference && keyStatus?.status === 'unusable' ? keyStatus.reason : undefined;
+    // An unusable key has to be replaced, so the key input shows right away. Not when encryption
+    // isn't available: the key route can't save one then either
+    const isKeyReplaceRequired =
+      keyUnusableReason !== undefined && keyUnusableReason !== 'encryption_unavailable';
     const updatedProvider = useMemo(() => toExportProvider(values), [values]);
     // The account, container and service URL are where exports to this name go. Changing one also
     // redirects exports that haven't reached a host yet (the warnings below) and makes the key
@@ -221,7 +232,11 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
       !isKeyOnlyRetry &&
       getExportProviderKeyDestinationMismatch(provider, updatedProvider) !== undefined;
     const showKeyInput =
-      isKeyOnlyRetry || !hasKeyReference || isReplacingKey || isDestinationChanged;
+      isKeyOnlyRetry ||
+      !hasKeyReference ||
+      isReplacingKey ||
+      isDestinationChanged ||
+      isKeyReplaceRequired;
     const trimmedAccountKey = accountKeyInput.trim();
     const hasKeyEntered = showKeyInput && trimmedAccountKey !== '';
 
@@ -463,6 +478,16 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
                 data-test-subj="storageProviderFlyout-credentialTypeSelect"
               />
             </EuiFormRow>
+            {keyUnusableReason && (
+              <>
+                <KbnWarningCallout
+                  size="s"
+                  title={KEY_UNUSABLE_REASON_MESSAGES[keyUnusableReason]}
+                  data-test-subj="storageProviderFlyout-keyUnusable"
+                />
+                <EuiSpacer size="s" />
+              </>
+            )}
             {showKeyInput ? (
               <EuiFormRow
                 label={ACCOUNT_KEY_FIELD_LABEL}

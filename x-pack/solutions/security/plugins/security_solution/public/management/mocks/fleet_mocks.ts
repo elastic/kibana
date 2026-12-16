@@ -38,8 +38,12 @@ import type {
 } from '../pages/policy/types';
 import { FleetAgentPolicyGenerator } from '../../../common/endpoint/data_generators/fleet_agent_policy_generator';
 import { FleetPackagePolicyGenerator } from '../../../common/endpoint/data_generators/fleet_package_policy_generator';
-import { EXPORT_PROVIDER_KEY_ROUTE } from '../../../common/endpoint/constants';
+import {
+  EXPORT_PROVIDER_KEY_ROUTE,
+  EXPORT_PROVIDER_KEY_STATUS_ROUTE,
+} from '../../../common/endpoint/constants';
 import type { SetExportProviderKeyResponse } from '../../../common/api/endpoint';
+import type { ExportProviderKeyStatusResponse } from '../../../common/endpoint/types';
 
 interface KqlArgumentType {
   type: string;
@@ -463,6 +467,25 @@ export const setExportProviderKeyHttpMock =
       handler: () => ({
         item: new FleetPackagePolicyGenerator('seed').generateEndpointPackagePolicy(),
       }),
+    },
+  ]);
+
+export type ExportProviderKeyStatusHttpMockInterface = ResponseProvidersInterface<{
+  getExportProviderKeyStatus: (
+    options: HttpFetchOptionsWithPath
+  ) => ExportProviderKeyStatusResponse;
+}>;
+/**
+ * Returns no items by default (the key column then shows each reference as stored); tests override
+ * the response with the statuses they expect
+ */
+export const exportProviderKeyStatusHttpMock =
+  httpHandlerMockFactory<ExportProviderKeyStatusHttpMockInterface>([
+    {
+      id: 'getExportProviderKeyStatus',
+      path: EXPORT_PROVIDER_KEY_STATUS_ROUTE,
+      method: 'get',
+      handler: () => ({ items: [] }),
     },
   ]);
 

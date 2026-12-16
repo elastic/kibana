@@ -5,12 +5,10 @@
  * 2.0.
  */
 
-import { capitalize } from 'lodash';
 import type { AuditEvent, AuditLogger, Logger, RequestHandler } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
 import { PackagePolicyNotFoundError } from '@kbn/fleet-plugin/server/errors';
-import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import type {
   SetExportProviderKeyRequestBody,
   SetExportProviderKeyRequestParams,
@@ -28,6 +26,11 @@ import type {
   ExportProviderAccountKeyReference,
   PolicyData,
 } from '../../../../common/endpoint/types';
+import {
+  createPolicyNotFoundError,
+  ensureExportProvidersAllowed,
+  getEndpointPackagePolicyInSpace,
+} from './export_provider_route_helpers';
 import type {
   SecuritySolutionPluginRouter,
   SecuritySolutionRequestHandlerContext,
@@ -48,9 +51,6 @@ import { isApiPassThroughError } from '../../../fleet_integration/handlers/error
 /** Same text used for the version precondition and for a conflict raised during the update itself. */
 const POLICY_CHANGED_MESSAGE =
   'The policy changed since you opened it; reload and enter the key again';
-
-const createPolicyNotFoundError = (packagePolicyId: string): NotFoundError =>
-  new NotFoundError(`Elastic Defend policy [${packagePolicyId}] not found`);
 
 const createKeySetSuccessAuditEvent = ({
   providerId,
@@ -169,27 +169,7 @@ export const getSetExportProviderKeyHandler = (
           `Setting the storage account key of export provider [id=${providerId}] in Elastic Defend policy [id=${packagePolicyId}]`
       );
 
-      const licenseService = endpointAppContextServices.getLicenseService();
-
-      if (!licenseService.isAtLeast('enterprise')) {
-        throw new CustomHttpRequestError(
-          `${capitalize(
-            licenseService.getLicenseInformation()?.type || 'current'
-          )} license does not support this action. Please upgrade your license.`,
-          403
-        );
-      }
-
-      if (
-        !endpointAppContextServices
-          .getProductFeaturesService()
-          .isEnabled(ProductFeatureSecurityKey.endpointResponseActions)
-      ) {
-        throw new CustomHttpRequestError(
-          'To configure export providers, you must add Endpoint Complete to your project.',
-          403
-        );
-      }
+      ensureExportProvidersAllowed(endpointAppContextServices);
 
       const keyClient = endpointAppContextServices.getExportProviderKeyClient();
 
@@ -203,39 +183,7 @@ export const getSetExportProviderKeyHandler = (
       const spaceId = (await context.securitySolution).getSpaceId();
       const fleetServices = endpointAppContextServices.getInternalFleetServices(spaceId);
 
-      let packagePolicy: PackagePolicy | null;
-
-      try {
-        packagePolicy = await fleetServices.packagePolicy.get(
-          fleetServices.getSoClient(),
-          packagePolicyId
-        );
-      } catch (error) {
-        if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
-          throw createPolicyNotFoundError(packagePolicyId);
-        }
-
-        throw error;
-      }
-
-      if (!packagePolicy || packagePolicy.package?.name !== 'endpoint') {
-        throw createPolicyNotFoundError(packagePolicyId);
-      }
-
-      try {
-        // With Fleet space awareness on, package policies belong to spaces and this rejects one
-        // outside the request's space. With it off, the legacy package policy type is
-        // space-agnostic: there are no per-space policies, so there is nothing to filter.
-        await fleetServices.ensureInCurrentSpace({ integrationPolicyIds: [packagePolicyId] });
-      } catch (error) {
-        if (error instanceof NotFoundError) {
-          throw createPolicyNotFoundError(packagePolicyId);
-        }
-
-        throw error;
-      }
-
-      const policy = packagePolicy as PolicyData;
+      const policy = await getEndpointPackagePolicyInSpace(fleetServices, packagePolicyId);
 
       if (policy.is_managed) {
         throw new CustomHttpRequestError(

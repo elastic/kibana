@@ -53,6 +53,7 @@ export default function endpointAPIIntegrationTests(providerContext: FtrProvider
 
     loadTestFile(require.resolve('./datastream_index_creation'));
     loadTestFile(require.resolve('./export_providers'));
+    loadTestFile(require.resolve('./export_provider_key_status'));
     loadTestFile(require.resolve('./export_providers_dispatch'));
   });
 }

@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { EXPORT_PROVIDER_TYPES } from '../service/response_actions/export_providers';
+import type {
+  EXPORT_PROVIDER_TYPES,
+  ExportProviderKeyDestinationField,
+} from '../service/response_actions/export_providers';
 
 export type ExportProviderType = (typeof EXPORT_PROVIDER_TYPES)[number];
 
@@ -64,4 +67,30 @@ export interface ExportProviderSummary {
 /** Response of the internal `EXPORT_PROVIDERS_ROUTE` API. */
 export interface ExportProvidersApiResponse {
   data: ExportProviderSummary[];
+}
+
+/**
+ * `stored`: an export can use the key. `missing`: the provider has no key reference. `unusable`:
+ * it has one, but an export would refuse the key.
+ */
+export type ExportProviderKeyStatus = 'stored' | 'missing' | 'unusable';
+
+export type ExportProviderKeyUnusableReason =
+  | 'encryption_unavailable'
+  | 'key_not_found'
+  | 'other_policy'
+  | 'other_destination';
+
+export interface ExportProviderKeyStatusItem {
+  provider_id: string;
+  status: ExportProviderKeyStatus;
+  /** Only when `status` is `unusable` */
+  reason?: ExportProviderKeyUnusableReason;
+  /** Only when `reason` is `other_destination` */
+  destination_field?: ExportProviderKeyDestinationField;
+}
+
+/** Response of the internal `EXPORT_PROVIDER_KEY_STATUS_ROUTE` API: one item per provider, in order */
+export interface ExportProviderKeyStatusResponse {
+  items: ExportProviderKeyStatusItem[];
 }

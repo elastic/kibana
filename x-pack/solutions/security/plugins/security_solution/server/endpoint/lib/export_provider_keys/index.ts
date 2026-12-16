@@ -10,3 +10,4 @@ export type * from './types';
 export * from './saved_objects';
 export * from './export_provider_key_client';
 export * from './cleanup_task';
+export * from './get_export_provider_key_status';
