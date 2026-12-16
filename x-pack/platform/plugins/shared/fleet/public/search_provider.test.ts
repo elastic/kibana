@@ -706,21 +706,15 @@ describe('Package search provider', () => {
 
         const find = async ({
           onboardingEnabled = true,
-          collectionTilesEnabled = true,
           search,
           maxResults = 100,
           items = packages,
         }: {
           onboardingEnabled?: boolean;
-          collectionTilesEnabled?: boolean;
           search: { term?: string; types?: string[] };
           maxResults?: number;
           items?: GetPackagesResponse['items'];
         }) => {
-          ExperimentalFeaturesService.init({
-            ...allowedExperimentalValues,
-            enableIntegrationCollectionTiles: collectionTilesEnabled,
-          });
           const start = coreMock.createStart();
           (start.featureFlags.getBooleanValue$ as jest.Mock).mockReturnValue(of(onboardingEnabled));
           (start.application.getUrlForApp as jest.Mock).mockImplementation(
@@ -828,20 +822,29 @@ describe('Package search provider', () => {
             ]);
           });
 
+          test('a search for a member title without its punctuation finds the collection', async () => {
+            const results = await find({
+              search: { term: 'iis opentelemetry' },
+              items: [
+                makePackage('iis_otel_input', 'IIS (OpenTelemetry)', { group: 'iis' }),
+                makePackage('iis', 'IIS (ECS)', { group: 'iis' }),
+              ],
+            });
+
+            expect(results).toEqual([
+              expect.objectContaining({
+                id: 'collection:iis',
+                meta: expect.objectContaining({
+                  description: 'IIS (OpenTelemetry) is part of the IIS collection',
+                }),
+              }),
+            ]);
+          });
+
           test('a group with a single package stays a regular result', async () => {
             const results = await find({ search: { term: 'redis' } });
 
             expect(ids(results)).toEqual(['redis']);
-          });
-
-          test('collection tiles disabled: keeps one result per package', async () => {
-            const results = await find({
-              collectionTilesEnabled: false,
-              search: { term: 'nginx' },
-            });
-
-            // `nginx_ingress_controller` is `individual_policies`: it is listed by its templates
-            expect(ids(results)).toEqual(['nginx', 'access', 'error']);
           });
         });
 
@@ -850,15 +853,6 @@ describe('Package search provider', () => {
             const results = await find({ search: { term: 'opentelemetry assets' } });
 
             expect(ids(results)).toEqual(['collection:docker']);
-          });
-
-          test('are left out when collection tiles are disabled', async () => {
-            const results = await find({
-              collectionTilesEnabled: false,
-              search: { term: 'opentelemetry assets' },
-            });
-
-            expect(ids(results)).toEqual([]);
           });
 
           test('in a group still count as collection members', async () => {

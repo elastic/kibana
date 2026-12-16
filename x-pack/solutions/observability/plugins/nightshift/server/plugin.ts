@@ -5,8 +5,17 @@
  * 2.0.
  */
 
-import type { CoreSetup, Plugin, PluginInitializerContext } from '@kbn/core/server';
+import { filter, take, type Subscription } from 'rxjs';
+import type {
+  CoreSetup,
+  CoreStart,
+  Logger,
+  Plugin,
+  PluginInitializerContext,
+} from '@kbn/core/server';
+import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import { registerNightshiftFeature } from './register_feature';
+import { registerNightshiftInferenceFeatures } from './register_inference_features';
 import type {
   NightshiftServerSetup,
   NightshiftServerSetupDependencies,
@@ -20,7 +29,12 @@ export class NightshiftServerPlugin implements Plugin<
   NightshiftServerSetupDependencies,
   NightshiftServerStartDependencies
 > {
-  constructor(_context: PluginInitializerContext) {}
+  private readonly logger: Logger;
+  private inferenceFeaturesSubscription?: Subscription;
+
+  constructor(context: PluginInitializerContext) {
+    this.logger = context.logger.get();
+  }
 
   public setup(
     _core: CoreSetup<NightshiftServerStartDependencies, NightshiftServerStart>,
@@ -30,9 +44,21 @@ export class NightshiftServerPlugin implements Plugin<
     return {};
   }
 
-  public start(): NightshiftServerStart {
+  public start(core: CoreStart, plugins: NightshiftServerStartDependencies): NightshiftServerStart {
+    const { searchInferenceEndpoints } = plugins;
+    if (searchInferenceEndpoints) {
+      // The Feature settings page lists the Nightshift models once Nightshift is enabled.
+      this.inferenceFeaturesSubscription = core.featureFlags
+        .getBooleanValue$(NIGHTSHIFT_ENABLED_FLAG, false)
+        .pipe(filter(Boolean), take(1))
+        .subscribe(() =>
+          registerNightshiftInferenceFeatures(searchInferenceEndpoints.features, this.logger)
+        );
+    }
     return {};
   }
 
-  public stop() {}
+  public stop() {
+    this.inferenceFeaturesSubscription?.unsubscribe();
+  }
 }

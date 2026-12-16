@@ -53,8 +53,8 @@ export const OutputFormRemoteEsSection: React.FunctionComponent<Props> = (props)
     kibanaAPIKey: false,
     sslKey: false,
   });
-  const { enableSyncIntegrationsOnRemote, enableSSLSecrets } = ExperimentalFeaturesService.get();
-  const enableSyncIntegrations = enableSyncIntegrationsOnRemote && licenseService.isEnterprise();
+  const { enableSSLSecrets } = ExperimentalFeaturesService.get();
+  const enableSyncIntegrations = licenseService.isEnterprise();
 
   const [isRemoteClusterInstructionsOpen, setIsRemoteClusterInstructionsOpen] =
     React.useState(false);
