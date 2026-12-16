@@ -8,6 +8,7 @@
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { AlertDocumentsTooLargeError } from '@kbn/workflows-management-plugin/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
+import { ESQL_COLUMNS_FIELD } from '@kbn/workflows/managed';
 import { TM_DELAY_LIMIT_MS } from '../../alert_triage/constants';
 import { LOADED_ALERT_FIELDS } from '../../alert_triage/loaded_alert_fields';
 import {
@@ -227,7 +228,7 @@ describe('triage load alerts step', () => {
     expect(loadAlertDocuments).toHaveBeenCalledWith({
       request,
       alerts: { ids: ['a-1', 'a-2'], index: '.alerts-security.alerts-team-a' },
-      sourceIncludes: LOADED_ALERT_FIELDS,
+      sourceIncludes: [...LOADED_ALERT_FIELDS, ESQL_COLUMNS_FIELD],
       maxBytes: 9 * 1024 * 1024,
     });
     expect(output).toEqual({
@@ -250,10 +251,8 @@ describe('triage load alerts step', () => {
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('without their ES|QL columns'));
     expect(loadAlertDocuments).toHaveBeenCalledTimes(2);
-    expect(loadAlertDocuments.mock.calls[0][0].sourceIncludes).toContain('Esql.*');
-    const { sourceIncludes } = loadAlertDocuments.mock.calls[1][0];
-    expect(sourceIncludes).not.toContain('Esql.*');
-    expect(sourceIncludes).toEqual(LOADED_ALERT_FIELDS.filter((field) => field !== 'Esql.*'));
+    expect(loadAlertDocuments.mock.calls[0][0].sourceIncludes).toContain(ESQL_COLUMNS_FIELD);
+    expect(loadAlertDocuments.mock.calls[1][0].sourceIncludes).toEqual(LOADED_ALERT_FIELDS);
     expect(output).toEqual({
       alerts: [{ _id: 'a-1', _index: 'idx' }],
       missing_alert_ids: [],

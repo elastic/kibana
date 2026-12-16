@@ -11,8 +11,8 @@
  * The fields of a caller alert that the Alert Triage classification workflow reads, in its prompt and outside it.
  * A Worker loads only these, so a field the workflow starts to read must be added here:
  * `alert_analysis_caller_fields.test.ts` fails until it is. `_id` and `_index` are not listed.
- * `Esql.*` is the one subtree: an ES|QL rule names its columns itself, so they cannot be listed. The
- * prompt caps how many it shows and how long each value is.
+ * The `Esql.*` columns of an ES|QL alert are not here: a rule names them itself, so they cannot be
+ * listed, and they are the one unbounded part of an alert. `ESQL_COLUMNS_FIELD` asks for them.
  */
 export const ALERT_ANALYSIS_FIELDS = [
   '@timestamp',
@@ -69,5 +69,7 @@ export const ALERT_ANALYSIS_FIELDS = [
   'aws.cloudtrail.user_identity.arn',
   'azure.auditlogs.properties.initiated_by.user.user_principal_name',
   'gcp.audit.authentication_info.principal_email',
-  'Esql.*',
 ] as const;
+
+/** The `_source` include pattern for the columns an ES|QL rule names, which the prompt caps. */
+export const ESQL_COLUMNS_FIELD = 'Esql.*';

@@ -9,10 +9,9 @@ import { ALERT_ANALYSIS_FIELDS } from '@kbn/workflows/managed';
 import { PATTERN_KEY_FIELDS } from './pattern_key';
 
 /**
- * What `triage.loadAlerts` fetches of each alert: the fields Alert Analysis reads, the pattern keys,
+ * What `loadAlertsByIds` fetches of each alert: the fields Alert Analysis reads, the pattern keys,
  * the proposal text and the entity ids. Leaf paths only, so a large object such as `process.args`
- * never travels. The exception is the `Esql.*` columns of an ES|QL alert, which only the analysis
- * prompt shows.
+ * never travels.
  */
 export const LOADED_ALERT_FIELDS: readonly string[] = [
   ...new Set([
@@ -24,11 +23,3 @@ export const LOADED_ALERT_FIELDS: readonly string[] = [
     'process.executable',
   ]),
 ];
-
-/**
- * What `loadAlertsByIds` fetches, and what `triage.loadAlerts` falls back to when a batch is over
- * its byte budget.
- */
-export const LOADED_ALERT_FIELDS_WITHOUT_ESQL: readonly string[] = LOADED_ALERT_FIELDS.filter(
-  (field) => field !== 'Esql.*'
-);

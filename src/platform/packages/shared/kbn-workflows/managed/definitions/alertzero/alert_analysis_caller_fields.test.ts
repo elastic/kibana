@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { ALERT_ANALYSIS_FIELDS } from './alert_analysis_caller_fields';
+import { ALERT_ANALYSIS_FIELDS, ESQL_COLUMNS_FIELD } from './alert_analysis_caller_fields';
 import FLOOR_ALERT_ANALYSIS_YAML from './floor_alert_analysis.yaml';
 
 // Ends on a word character so the full stop of a comment sentence is not read as part of a path.
@@ -61,7 +61,7 @@ describe('ALERT_ANALYSIS_FIELDS', () => {
 
   it('lists every field the Alert Triage classification workflow reads off a caller alert', () => {
     const isListed = (path: string): boolean =>
-      (ALERT_ANALYSIS_FIELDS as readonly string[]).some(
+      [...ALERT_ANALYSIS_FIELDS, ESQL_COLUMNS_FIELD].some(
         (field) =>
           field === path ||
           (field.endsWith('.*') &&
@@ -72,10 +72,5 @@ describe('ALERT_ANALYSIS_FIELDS', () => {
     // Add the field to ALERT_ANALYSIS_FIELDS in alert_analysis_caller_fields.ts, or the Worker
     // loads alerts without it and the prompt silently loses it.
     expect(missing).toEqual([]);
-  });
-
-  // ES|QL rules keep their evidence in columns the rule names, so they cannot be listed one by one.
-  it('loads the ES|QL columns of an alert', () => {
-    expect(ALERT_ANALYSIS_FIELDS).toContain('Esql.*');
   });
 });

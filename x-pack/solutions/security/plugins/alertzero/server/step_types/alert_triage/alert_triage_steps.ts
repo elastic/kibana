@@ -9,6 +9,7 @@ import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { AlertDocumentsTooLargeError } from '@kbn/workflows-management-plugin/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
+import { ESQL_COLUMNS_FIELD } from '@kbn/workflows/managed';
 import { ExecutionError } from '@kbn/workflows/server';
 import {
   triageHeadroomStepCommonDefinition,
@@ -17,10 +18,7 @@ import {
   triageRetagProposalAlertsStepCommonDefinition,
   triageTagPatternKeysStepCommonDefinition,
 } from '../../../common/step_types/alert_triage';
-import {
-  LOADED_ALERT_FIELDS,
-  LOADED_ALERT_FIELDS_WITHOUT_ESQL,
-} from '../../alert_triage/loaded_alert_fields';
+import { LOADED_ALERT_FIELDS } from '../../alert_triage/loaded_alert_fields';
 import { TAG_CHUNK_SIZE } from '../../alert_triage/constants';
 import { readHeadroom } from '../../alert_triage/headroom';
 import { planKeyTags } from '../../alert_triage/key_tags';
@@ -186,14 +184,17 @@ export const getTriageLoadAlertsStepDefinition = ({
           });
         // The ES|QL columns are the only unbounded part of the load, so a batch over the budget
         // is retried without them rather than failed and tagged for good.
-        const { alerts, missingIds, esqlOmitted } = await load(LOADED_ALERT_FIELDS)
+        const { alerts, missingIds, esqlOmitted } = await load([
+          ...LOADED_ALERT_FIELDS,
+          ESQL_COLUMNS_FIELD,
+        ])
           .then((loaded) => ({ ...loaded, esqlOmitted: false }))
           .catch(async (error) => {
             if (!(error instanceof AlertDocumentsTooLargeError)) throw error;
             logger.warn(
               `Loaded ${input.alert_ids.length} triage alerts over the ${error.limitBytes} byte limit; loading them again without their ES|QL columns`
             );
-            const loaded = await load(LOADED_ALERT_FIELDS_WITHOUT_ESQL);
+            const loaded = await load(LOADED_ALERT_FIELDS);
             return { ...loaded, esqlOmitted: true };
           });
         return { output: { alerts, missing_alert_ids: missingIds, esql_omitted: esqlOmitted } };
