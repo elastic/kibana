@@ -103,7 +103,7 @@ apiTest.describe(
           model = startScriptedModel({
             proxy,
             log,
-            structuredAnswer: { response: QUERY_PROPOSAL },
+            pickStructuredAnswer: () => ({ response: QUERY_PROPOSAL }),
           });
           serviceAccountId = await createWorkerServiceAccount({ ...space, workerId: WORKER_ID });
           const rule = await seedRuleWithFalsePositives({
