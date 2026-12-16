@@ -8,41 +8,33 @@
  */
 
 import type { Query } from '@kbn/es-query';
-import { convertQueryToESQLExpression, injectWhereClauseAfterSourceCommand } from '@kbn/esql-utils';
+import { convertQueryToESQLExpression } from '@kbn/esql-utils';
 
 import type { IndexPattern } from '../types';
 import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
 import { queryUsesDataViewOnlyField } from './query_uses_data_view_only_field';
 
-export type InjectPanelQueryIntoEsqlResult =
-  | { success: true; esql: string }
-  | {
-      success: false;
-      reason: Extract<
-        EsqlConversionFailureReason,
-        'panel_query_not_convertible' | 'panel_query_data_view_only_field_not_supported'
-      >;
-    };
+type PanelQueryConditionResult =
+  | { success: true; condition?: string }
+  | { success: false; reason: EsqlConversionFailureReason };
 
-const isBlank = (panelQuery: Query | undefined): boolean =>
-  typeof panelQuery?.query === 'string' ? !panelQuery.query.trim() : !panelQuery?.query;
+const isBlank = (panelQuery: Query): boolean =>
+  typeof panelQuery.query === 'string' ? !panelQuery.query.trim() : !panelQuery.query;
 
 /**
- * Inlines a chart-scoped KQL/Lucene query as a `WHERE` after the source command.
- * An empty query is a no-op; a non-empty one that cannot be inlined fails so
- * conversion can block instead of silently changing results.
+ * Converts a chart-scoped KQL/Lucene query to an ES|QL `WHERE` condition. An empty query
+ * succeeds without a condition; a query that cannot be converted fails so conversion
+ * blocks instead of silently changing results.
  */
-export const injectPanelQueryIntoEsql = ({
-  esql,
+export const getPanelQueryCondition = ({
   panelQuery,
   indexPattern,
 }: {
-  esql: string;
   panelQuery: Query | undefined;
   indexPattern: IndexPattern;
-}): InjectPanelQueryIntoEsqlResult => {
-  if (isBlank(panelQuery)) {
-    return { success: true, esql };
+}): PanelQueryConditionResult => {
+  if (!panelQuery || isBlank(panelQuery)) {
+    return { success: true };
   }
 
   const condition = convertQueryToESQLExpression(panelQuery);
@@ -53,5 +45,5 @@ export const injectPanelQueryIntoEsql = ({
     return { success: false, reason: 'panel_query_data_view_only_field_not_supported' };
   }
 
-  return { success: true, esql: injectWhereClauseAfterSourceCommand(esql, condition) };
+  return { success: true, condition };
 };

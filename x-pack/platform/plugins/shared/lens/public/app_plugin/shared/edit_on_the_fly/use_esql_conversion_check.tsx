@@ -29,7 +29,7 @@ import {
   generateEsqlQuery,
   getChartScopedFilterQuery,
   getFailureTooltipText,
-  injectPanelQueryIntoEsql,
+  getPanelQueryCondition,
   isEsqlQuerySuccess,
   type EsqlConversionFailureReason,
   type ColumnRoles,
@@ -247,6 +247,14 @@ export const useEsqlConversionCheck = (
 
       const indexPattern = framePublicAPI.dataViews.indexPatterns[layer.indexPatternId];
 
+      const panelCondition = getPanelQueryCondition({ panelQuery, indexPattern });
+      if (!panelCondition.success) {
+        convertibleLayers.push(
+          makeNonConvertibleLayer(layerId, layerTypes.DATA, panelCondition.reason)
+        );
+        continue;
+      }
+
       let esqlLayer;
       try {
         esqlLayer = generateEsqlQuery(
@@ -256,7 +264,8 @@ export const useEsqlConversionCheck = (
           coreStart.uiSettings,
           framePublicAPI.dateRange,
           startDependencies.data.nowProvider.get(),
-          columnRoles
+          columnRoles,
+          panelCondition.condition
         );
       } catch (e) {
         convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, 'unknown'));
@@ -268,22 +277,12 @@ export const useEsqlConversionCheck = (
         continue;
       }
 
-      const inlined = injectPanelQueryIntoEsql({
-        esql: esqlLayer.esql,
-        panelQuery,
-        indexPattern,
-      });
-      if (!inlined.success) {
-        convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, inlined.reason));
-        continue;
-      }
-
       convertibleLayers.push({
         id: layerId,
         icon: 'layers',
         name: getConvertibleLayerName(layerId),
         type: layerTypes.DATA,
-        query: inlined.esql,
+        query: esqlLayer.esql,
         isConvertibleToEsql: true,
         conversionData: {
           esAggsIdMap: esqlLayer.esAggsIdMap,
@@ -449,6 +448,11 @@ function tryConvertTrendlineLayer(
       col.operationType !== 'static_value'
   );
 
+  const panelCondition = getPanelQueryCondition({ panelQuery, indexPattern });
+  if (!panelCondition.success) {
+    return { success: false, reason: panelCondition.reason };
+  }
+
   try {
     const esqlLayer = generateEsqlQuery(
       esAggEntries,
@@ -457,19 +461,11 @@ function tryConvertTrendlineLayer(
       coreStart.uiSettings,
       framePublicAPI.dateRange,
       startDependencies.data.nowProvider.get(),
-      columnRoles
+      columnRoles,
+      panelCondition.condition
     );
     if (!isEsqlQuerySuccess(esqlLayer)) {
       return { success: false, reason: esqlLayer?.reason };
-    }
-
-    const inlined = injectPanelQueryIntoEsql({
-      esql: esqlLayer.esql,
-      panelQuery,
-      indexPattern,
-    });
-    if (!inlined.success) {
-      return { success: false, reason: inlined.reason };
     }
 
     return {
@@ -479,7 +475,7 @@ function tryConvertTrendlineLayer(
         icon: 'layers',
         name: 'Trendline',
         type: layerTypes.DATA,
-        query: inlined.esql,
+        query: esqlLayer.esql,
         isConvertibleToEsql: true,
         conversionData: {
           esAggsIdMap: esqlLayer.esAggsIdMap,
