@@ -1,5 +1,5 @@
 {
-  "sha1": "4669bf18eff2f567c1adb1db5f8d6daedb15b3a4",
+  "sha1": "cfdf84fd5ae7e484de6b4e430e92b64d6bf4b097",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -260,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/project_defaults.spec.ts",
-        "line": 109,
-        "column": 15
+        "line": 123,
+        "column": 24
       }
     },
     {
@@ -273,8 +273,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/project_defaults.spec.ts",
-        "line": 153,
-        "column": 13
+        "line": 166,
+        "column": 11
       }
     },
     {

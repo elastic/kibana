@@ -86,15 +86,21 @@ apiTest.describe('Search boost project defaults', { tag: ['@local-serverless-vec
   );
 
   apiTest('changes only default rules', async ({ apiClient }) => {
-    for (const name of [testData.patternRule, `${testData.namespace}-missing`]) {
-      const response = await apiClient.put(getDefaultRuleProfilePath(name), {
+    const changeProfile = (name: string) =>
+      apiClient.put(getDefaultRuleProfilePath(name), {
         headers: manageHeaders,
         body: { boost_profile: testData.indicesProfile },
         responseType: 'json',
       });
-      expect(response).toHaveStatusCode(404);
-      expect(response.body.message).toBe(`Boost rule [${name}] not found`);
-    }
+
+    const missingName = `${testData.namespace}-missing`;
+    const missing = await changeProfile(missingName);
+    expect(missing).toHaveStatusCode(404);
+    expect(missing.body.message).toBe(`Boost rule [${missingName}] not found`);
+
+    const custom = await changeProfile(testData.patternRule);
+    expect(custom).toHaveStatusCode(400);
+    expect(custom.body.message).toBe(`Boost rule [${testData.patternRule}] is not a default rule`);
   });
 
   apiTest('passes on what Elasticsearch rejects', async ({ apiClient }) => {

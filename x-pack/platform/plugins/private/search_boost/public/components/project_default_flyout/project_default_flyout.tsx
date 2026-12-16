@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -47,6 +47,7 @@ import {
 } from '../../translations';
 import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
+import { useCreateProfileButton } from '../use_create_profile_button';
 import {
   BOOST_PROFILE_LABEL,
   CREATE_PROFILE_LINK,
@@ -169,27 +170,11 @@ export const ProjectDefaultFlyoutContent = ({
     }
   }, [selectedName, isSelectionOffered, onSelectProfile]);
 
-  const createProfileButtonRef = useRef<HTMLButtonElement>(null);
-  const [profileCreationCount, setProfileCreationCount] = useState(0);
-
-  // After the profile form closes, which can hide this content until the next render.
-  useEffect(() => {
-    if (profileCreationCount > 0) {
-      createProfileButtonRef.current?.focus();
-    }
-  }, [profileCreationCount]);
-
-  const createProfile = async () => {
-    const createdProfileName = await onCreateProfile();
-    if (createdProfileName) {
-      setSelection((current) => ({
-        ...current,
-        option: 'custom',
-        customProfileName: createdProfileName,
-      }));
-    }
-    setProfileCreationCount((count) => count + 1);
-  };
+  const { buttonRef: createProfileButtonRef, createProfile } = useCreateProfileButton(
+    onCreateProfile,
+    (profileName) =>
+      setSelection((current) => ({ ...current, option: 'custom', customProfileName: profileName }))
+  );
 
   const customProfileSelect = (
     <EuiSuperSelect

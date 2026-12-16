@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import type { EuiThemeComputed } from '@elastic/eui';
 import {
   EuiButton,
@@ -41,6 +41,7 @@ import { validateIndexPattern, validateName } from '../../../common/validation';
 import { CANCEL_BUTTON_LABEL, SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
 import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
+import { useCreateProfileButton } from '../use_create_profile_button';
 import { getUsage, withStorageSizes } from '../usage';
 import { IndexPatternField } from './index_pattern_field';
 import { PriorityField, parsePriority } from './priority_field';
@@ -154,8 +155,6 @@ export const RuleFlyoutContent = ({
   onClose,
 }: RuleFlyoutContentProps) => {
   const { euiTheme } = useEuiTheme();
-  const createProfileButtonRef = useRef<HTMLButtonElement>(null);
-  const [profileCreationCount, setProfileCreationCount] = useState(0);
   // The rule's type also comes from the rules list, in case its profile is gone.
   const lockedType = rule
     ? (profiles.find(({ name }) => name === rule.boost_profile)?.type ??
@@ -243,13 +242,6 @@ export const RuleFlyoutContent = ({
     }
   }, [isNameTaken, isSaving, rule, setError]);
 
-  // After the profile form closes, which can hide this content until the next render.
-  useEffect(() => {
-    if (profileCreationCount > 0) {
-      createProfileButtonRef.current?.focus();
-    }
-  }, [profileCreationCount]);
-
   const selectedProfile = profiles.find(({ name }) => name === profileField.value);
   const type = selectedProfile?.type;
 
@@ -284,18 +276,14 @@ export const RuleFlyoutContent = ({
   const exactMatches = matchedTargets.filter(({ matchType }) => matchType === 'exact');
   const { storageSizeInBytes } = getUsage(exactMatches);
 
-  const createProfile = async () => {
+  const { buttonRef: createProfileButtonRef, createProfile } = useCreateProfileButton(() => {
     const ruleName = rule?.name ?? nameField.value.trim();
-    const createdProfileName = await onCreateProfile({
+    return onCreateProfile({
       type: lockedType ?? type,
       isRuleTypeLocked: lockedType !== undefined,
       ruleName: ruleName || undefined,
     });
-    if (createdProfileName) {
-      profileField.onChange(createdProfileName);
-    }
-    setProfileCreationCount((count) => count + 1);
-  };
+  }, profileField.onChange);
 
   const save = ({ name, profileName, indexPattern, priority }: RuleFormValues) =>
     onSave({

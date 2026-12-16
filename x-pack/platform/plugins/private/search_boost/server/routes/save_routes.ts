@@ -20,6 +20,7 @@ import {
   RULE_API_ROUTE,
 } from '../../common/api_paths';
 import { PROFILES_API_PATH, RULES_API_PATH } from '../../common/constants';
+import { isDefaultRule } from '../../common/rules';
 import type { BoostProfileInput, SaveBoostResponse, SaveErrorAttributes } from '../../common/types';
 import {
   MAX_INDEX_PATTERN_LENGTH,
@@ -212,9 +213,14 @@ export const registerSaveRoutes = (router: IRouter) => {
       const { name } = request.params;
       try {
         const rules = await getBoostRules(client.asCurrentUser);
-        const rule = rules.find((item) => item.name === name && item.is_builtin);
+        const rule = rules.find((item) => item.name === name);
         if (!rule) {
           return response.notFound(ruleNotFound(name));
+        }
+        if (!isDefaultRule(rule)) {
+          return response.badRequest({
+            body: { message: `Boost rule [${name}] is not a default rule` },
+          });
         }
         // Elasticsearch takes the whole rule and rejects any change but the profile.
         await putBoostRule(client.asCurrentUser, {

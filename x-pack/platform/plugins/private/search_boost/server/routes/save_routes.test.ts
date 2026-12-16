@@ -96,12 +96,24 @@ describe('PUT the profile of a default rule', () => {
     ]);
   });
 
-  it('answers not found for a rule that is not a default rule', async () => {
+  it('answers not found for a rule that does not exist', async () => {
+    const { saveProfile, putRequests } = setup();
+
+    const response = await saveProfile('missing', 'archive-cheap');
+
+    expect(response.status).toBe(404);
+    expect(putRequests).toEqual([]);
+  });
+
+  it('answers bad request for a rule that is not a default rule', async () => {
     const { saveProfile, putRequests } = setup();
 
     const response = await saveProfile(CUSTOM_RULE.name, 'archive-cheap');
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(400);
+    expect(response.payload).toEqual({
+      message: `Boost rule [${CUSTOM_RULE.name}] is not a default rule`,
+    });
     expect(putRequests).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 {
-  "sha1": "afb02955070d0c3ca84602b95379dbb964e431cf",
+  "sha1": "22e69b210302179245c7a937666f87ec8e1988fe",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -338,8 +338,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_project_defaults.spec.ts",
-        "line": 41,
-        "column": 95
+        "line": 62,
+        "column": 20
       }
     },
     {
@@ -351,8 +351,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_project_defaults.spec.ts",
-        "line": 54,
-        "column": 18
+        "line": 75,
+        "column": 15
       }
     },
     {
@@ -364,8 +364,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_project_defaults.spec.ts",
-        "line": 68,
-        "column": 50
+        "line": 88,
+        "column": 66
       }
     },
     {
@@ -377,8 +377,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_project_defaults.spec.ts",
-        "line": 76,
-        "column": 14
+        "line": 99,
+        "column": 12
       }
     },
     {
