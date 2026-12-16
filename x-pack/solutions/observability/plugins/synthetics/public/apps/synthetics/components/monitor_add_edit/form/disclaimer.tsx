@@ -10,50 +10,69 @@ import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { EuiCallOut, EuiLink, EuiSpacer, EuiText } from '@elastic/eui';
-import { useFormContext } from 'react-hook-form';
-import type { MonitorServiceLocation } from '../types';
+import { useFormContext, useWatch } from 'react-hook-form';
+import type { FormConfig, MonitorServiceLocation } from '../types';
 import { ConfigKey } from '../types';
 import { useSyntheticsSettingsContext } from '../../../contexts';
 
-export const Disclaimer: React.FC = () => {
+interface DisclaimerProps {
+  readOnly: boolean;
+  savedLocations?: readonly MonitorServiceLocation[];
+}
+
+export const Disclaimer = ({ readOnly, savedLocations = [] }: DisclaimerProps) => {
   const { isServerless } = useSyntheticsSettingsContext();
   const { docLinks } = useKibana<Pick<CoreStart, 'docLinks'>>().services;
   const billingDocsUrl = isServerless
     ? docLinks.links.cloud.syntheticsBillingDimensions.serverless
     : docLinks.links.cloud.syntheticsBillingDimensions.cloudHosted;
-  const { watch } = useFormContext();
-  const [locations]: [locations: MonitorServiceLocation[]] = watch([ConfigKey.LOCATIONS]);
+  const { control } = useFormContext<FormConfig>();
+  const locations = useWatch({ control, name: ConfigKey.LOCATIONS }) ?? [];
+  const managedLocations = locations.filter((location) => location.isServiceManaged);
 
-  const includesServiceLocation = locations.find((location) => location.isServiceManaged === true);
+  if (managedLocations.length === 0) {
+    return null;
+  }
 
-  return includesServiceLocation ? (
+  const savedLocationIds = new Set(savedLocations.map(({ id }) => id));
+  const showBillingWarning =
+    !readOnly && managedLocations.some(({ id }) => !savedLocationIds.has(id));
+
+  return (
     <>
       <EuiSpacer size="m" />
-      <EuiCallOut
-        announceOnMount
-        color="warning"
-        size="s"
-        title={i18n.translate('xpack.synthetics.monitorConfig.locations.billingWarningTitle', {
-          defaultMessage: 'Elastic managed locations may incur additional charges',
-        })}
-      >
-        <p>
-          {i18n.translate('xpack.synthetics.monitorConfig.locations.billingWarningDescription', {
-            defaultMessage:
-              'Lightweight monitors have region-based charges. Adding a monitor in an additional region can increase your bill. Browser monitors are charged per test run.',
-          })}{' '}
-          <EuiLink
-            data-test-subj="syntheticsDisclaimerViewSyntheticsBillingDetailsLink"
-            href={billingDocsUrl}
-            target="_blank"
-          >
-            {i18n.translate('xpack.synthetics.monitorConfig.locations.billingDetailsLink', {
-              defaultMessage: 'View Synthetics billing details',
+      {showBillingWarning && (
+        <>
+          <EuiCallOut
+            announceOnMount
+            color="warning"
+            size="s"
+            title={i18n.translate('xpack.synthetics.monitorConfig.locations.billingWarningTitle', {
+              defaultMessage: 'Elastic managed locations may incur additional charges',
             })}
-          </EuiLink>
-        </p>
-      </EuiCallOut>
-      <EuiSpacer size="m" />
+          >
+            <p>
+              {i18n.translate(
+                'xpack.synthetics.monitorConfig.locations.billingWarningDescription',
+                {
+                  defaultMessage:
+                    'Lightweight monitors have region-based charges. Adding a monitor in an additional region can increase your bill. Browser monitors are charged per test run.',
+                }
+              )}{' '}
+              <EuiLink
+                data-test-subj="syntheticsDisclaimerViewSyntheticsBillingDetailsLink"
+                href={billingDocsUrl}
+                target="_blank"
+              >
+                {i18n.translate('xpack.synthetics.monitorConfig.locations.billingDetailsLink', {
+                  defaultMessage: 'View Synthetics billing details',
+                })}
+              </EuiLink>
+            </p>
+          </EuiCallOut>
+          <EuiSpacer size="m" />
+        </>
+      )}
       <EuiText size="xs" color="subdued">
         <p>
           {i18n.translate('xpack.synthetics.monitorConfig.locations.disclaimer', {
@@ -63,5 +82,5 @@ export const Disclaimer: React.FC = () => {
         </p>
       </EuiText>
     </>
-  ) : null;
+  );
 };

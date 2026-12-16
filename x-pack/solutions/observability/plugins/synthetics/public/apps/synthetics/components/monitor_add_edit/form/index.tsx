@@ -11,9 +11,10 @@ import { EuiForm, EuiSpacer } from '@elastic/eui';
 import { FormProvider } from 'react-hook-form';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { SpacesContextProps } from '@kbn/spaces-plugin/public';
+import { useCanEditSynthetics } from '../../../../../hooks/use_capabilities';
 import { useFormWrapped } from '../../../../../hooks/use_form_wrapped';
 import type { SyntheticsMonitor } from '../types';
-import { FormMonitorType } from '../types';
+import { ConfigKey, FormMonitorType } from '../types';
 import { getDefaultFormFields, formatDefaultFormValues } from './defaults';
 import { ActionBar } from './submit';
 import { Disclaimer } from './disclaimer';
@@ -24,10 +25,18 @@ export const MonitorForm: FC<
   PropsWithChildren<{
     defaultValues?: SyntheticsMonitor;
     space?: string;
+    isEditFlow?: boolean;
     readOnly?: boolean;
     canUsePublicLocations?: boolean;
   }>
-> = ({ children, defaultValues, space, readOnly = false, canUsePublicLocations }) => {
+> = ({
+  children,
+  defaultValues,
+  space,
+  isEditFlow = false,
+  readOnly = false,
+  canUsePublicLocations,
+}) => {
   const methods = useFormWrapped({
     mode: 'onSubmit',
     reValidateMode: 'onSubmit',
@@ -38,6 +47,7 @@ export const MonitorForm: FC<
   });
 
   const { spaces: spacesApi } = useKibana<ClientPluginsStart>().services;
+  const canEditSynthetics = useCanEditSynthetics();
 
   const ContextWrapper = useMemo(
     () =>
@@ -60,7 +70,10 @@ export const MonitorForm: FC<
           noValidate
         >
           {children}
-          <Disclaimer />
+          <Disclaimer
+            readOnly={readOnly || !canEditSynthetics}
+            savedLocations={isEditFlow ? defaultValues?.[ConfigKey.LOCATIONS] : undefined}
+          />
           <EuiSpacer />
           <ActionBar readOnly={readOnly} canUsePublicLocations={canUsePublicLocations} />
         </EuiForm>
