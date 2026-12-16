@@ -29,11 +29,14 @@ const isBlank = (panelQuery: Query): boolean =>
 export const getPanelQueryCondition = ({
   panelQuery,
   indexPattern,
+  ignoreGlobalFilters,
 }: {
   panelQuery: Query | undefined;
   indexPattern: IndexPattern;
+  /** A layer that ignores global filters never applied the panel query. */
+  ignoreGlobalFilters?: boolean;
 }): PanelQueryConditionResult => {
-  if (!panelQuery || isBlank(panelQuery)) {
+  if (ignoreGlobalFilters || !panelQuery || isBlank(panelQuery)) {
     return { success: true };
   }
 

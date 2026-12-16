@@ -251,7 +251,11 @@ export const useEsqlConversionCheck = (
         continue;
       }
 
-      const panelCondition = getPanelQueryCondition({ panelQuery, indexPattern });
+      const panelCondition = getPanelQueryCondition({
+        panelQuery,
+        indexPattern,
+        ignoreGlobalFilters: layer.ignoreGlobalFilters,
+      });
       if (!panelCondition.success) {
         convertibleLayers.push(
           makeNonConvertibleLayer(layerId, layerTypes.DATA, panelCondition.reason)
@@ -454,7 +458,11 @@ function tryConvertTrendlineLayer(
 
   if (!indexPattern) return { success: false };
 
-  const panelCondition = getPanelQueryCondition({ panelQuery, indexPattern });
+  const panelCondition = getPanelQueryCondition({
+    panelQuery,
+    indexPattern,
+    ignoreGlobalFilters: layer.ignoreGlobalFilters,
+  });
   if (!panelCondition.success) {
     return { success: false, reason: panelCondition.reason };
   }

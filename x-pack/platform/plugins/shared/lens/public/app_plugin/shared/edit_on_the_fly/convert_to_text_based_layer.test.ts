@@ -239,6 +239,26 @@ describe('convertFormBasedToTextBasedLayer', () => {
     });
   });
 
+  it('keeps ignoring global filters on the converted layer', () => {
+    const formBasedState = {
+      ...mockFormBasedState,
+      layers: { [layerId]: { ...mockFormBasedLayer, ignoreGlobalFilters: true } },
+    } as unknown as FormBasedPrivateState;
+
+    const result = convertFormBasedToTextBasedLayer({
+      layersToConvert: defaultConvertibleLayers,
+      attributes: mockAttributes,
+      visualizationState: mockVisualizationState,
+      datasourceStates: { formBased: { state: formBasedState, isLoading: false } },
+      framePublicAPI: createFrameAPI(),
+    });
+
+    const [convertedLayer] = Object.values(
+      (result?.state.datasourceStates.textBased as TextBasedPersistedState).layers
+    );
+    expect(convertedLayer.ignoreGlobalFilters).toBe(true);
+  });
+
   it('clears the chart-scoped query and keeps panel filter pills after conversion', () => {
     const panelFilters = [
       {
