@@ -179,6 +179,10 @@ describe('buildAlertRuleData schema and ES|QL validation', () => {
     );
     expect(query).toContain('sessions = SUM(recorded)');
     expect(query).not.toContain('SUM(recorded / session_rate)');
+    // Sessions that only sent spans, resource timings or web vitals measure neither count.
+    expect(query).toContain(
+      'AND (event_name == "exception" OR event_name == "browser.navigation_timing")'
+    );
     expect(query).toContain('js_errors = ROUND(SUM(errors / session_rate))');
     expect(query).toContain('page_loads = ROUND(SUM(loads / session_rate))');
   });

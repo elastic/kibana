@@ -140,8 +140,14 @@ apiTest.describe(
           serviceName,
           metric: 'js_error_rate',
         });
-        const pageLoads = (version: string, age: number, exceptions: number) =>
-          release(version, age, 50, 1000, 'js').flatMap((event, i) => {
+        const pageLoads = (
+          version: string,
+          age: number,
+          exceptions: number,
+          sessions = 50,
+          environment = 'js'
+        ) =>
+          release(version, age, sessions, 1000, environment).flatMap((event, i) => {
             const page = { ...event, event_name: 'browser.navigation_timing' };
             return i < exceptions ? [page, { ...event, event_name: 'exception' }] : [page];
           });
@@ -153,6 +159,22 @@ apiTest.describe(
             current_value: 0.12,
             value: 0.2,
           }),
+        ]);
+
+        // Sessions that only sent web vitals measure neither errors nor page loads.
+        const noise = async () =>
+          (await run(getBreachEsqlQuery(errors.query))).filter(
+            ({ environment }) => environment === 'js-noise'
+          );
+        await ingest(
+          ...pageLoads('1', 8, 5, 50, 'js-noise'),
+          ...pageLoads('2', 4, 1, 1, 'js-noise'),
+          ...release('2', 3, 49, 1000, 'js-noise')
+        );
+        expect(await noise()).toStrictEqual([]);
+        await ingest(...pageLoads('2', 2, 5, 49, 'js-noise'));
+        expect(await noise()).toStrictEqual([
+          expect.objectContaining({ current_version: '2', samples: 50, value: 0.2 }),
         ]);
 
         // Five recorded sessions at a 10% rate stand for 50, but give a p75 of five.

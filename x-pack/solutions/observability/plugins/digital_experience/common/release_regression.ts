@@ -43,7 +43,8 @@ const recent = '@timestamp > TO_DATETIME(?_tend) - 24 hours';
 
 // Only the first sighting needs historical documents. The other branch can push down the 24h filter.
 // `sessions` counts the recorded sessions behind each value, not the sessions they stand for under
-// sampling: a p75 over a handful of sampled sessions must not pass a floor of 50.
+// sampling: a p75 over a handful of sampled sessions must not pass a floor of 50. For JS errors
+// they are the sessions that sent an exception or a page load, as other events measure nothing.
 const releaseStats = (metric: ReleaseRegressionMetric): string[] => {
   const firstSeen = `  (STATS first_seen = MIN(@timestamp) BY ${dimensions})`;
   const merge = `| STATS first_ms = TO_LONG(MIN(first_seen)), session_count = MAX(sessions), metric_value = MAX(measured) BY ${dimensions}`;
@@ -62,7 +63,7 @@ const releaseStats = (metric: ReleaseRegressionMetric): string[] => {
   return [
     '| FORK',
     firstSeen,
-    `  (WHERE ${recent}`,
+    `  (WHERE ${recent} AND (${SOURCE_EVENT_NAME_FIELD} == "${EVENT_EXCEPTION}" OR ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_NAVIGATION_TIMING}")`,
     `   | EVAL ${sessionId}, ${sessionRateEval()}`,
     `   | STATS recorded = COUNT_DISTINCT(session_id), errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_EXCEPTION}", loads = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_NAVIGATION_TIMING}" BY ${dimensions}, session_rate`,
     `   | STATS sessions = SUM(recorded), js_errors = ROUND(SUM(errors / session_rate)), page_loads = ROUND(SUM(loads / session_rate)) BY ${dimensions}`,
