@@ -251,7 +251,7 @@ export class EntityStoreDataClient {
 
     // Immediately defer the initialization to the next tick. This way we don't block on the init preflight checks
     const run = <T>(fn: () => Promise<T>) =>
-      new Promise<T>((resolve) => setTimeout(() => fn().then(resolve), 0));
+      new Promise<T>((resolve, reject) => setTimeout(() => fn().then(resolve, reject), 0));
 
     const { experimentalFeatures } = this.options;
     const enabledEntityTypes = getEnabledStoreEntityTypes(experimentalFeatures);
@@ -951,10 +951,14 @@ export class EntityStoreDataClient {
   };
 
   private getEntityStoreSourceRequiredIndicesPrivileges(securitySolutionIndices: string[]) {
-    return securitySolutionIndices.reduce<Record<string, string[]>>((acc, index) => {
-      acc[index] = ENTITY_STORE_SOURCE_REQUIRED_ES_INDEX_PRIVILEGES;
-      return acc;
-    }, {});
+    // Patterns starting with `-` are data view exclusions. They only narrow the source set, and
+    // Elasticsearch would check them as literal index names, so they must not be required.
+    return securitySolutionIndices
+      .filter((index) => !index.startsWith('-'))
+      .reduce<Record<string, string[]>>((acc, index) => {
+        acc[index] = ENTITY_STORE_SOURCE_REQUIRED_ES_INDEX_PRIVILEGES;
+        return acc;
+      }, {});
   }
 
   private log(

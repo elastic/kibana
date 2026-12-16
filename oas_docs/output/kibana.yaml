@@ -9936,9 +9936,9 @@ paths:
 
         For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-        * [Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+        * [Alerting API](https://www.elastic.co/docs/api/kibana/v8/group/endpoint-alerting)
         * [Alerting and Actions framework](https://www.elastic.co/guide/en/kibana/current/alerting-getting-started.html)
-        * [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+        * [Connectors API](https://www.elastic.co/docs/api/kibana/v8/group/endpoint-connectors)
       operationId: CreateRule
       requestBody:
         content:
@@ -12124,7 +12124,7 @@ paths:
         > info
         > Rule actions and connectors are included in the exported file, but sensitive information about the connector (such as authentication credentials) is not included. You must re-add missing connector details after importing detection rules.
 
-        > You can use Kibana’s [Saved Objects](https://www.elastic.co/guide/en/kibana/current/managing-saved-objects.html) UI (Stack Management → Kibana → Saved Objects) or the Saved Objects APIs (experimental) to [export](https://www.elastic.co/docs/api/doc/kibana/operation/operation-exportsavedobjectsdefault) and [import](https://www.elastic.co/docs/api/doc/kibana/operation/operation-importsavedobjectsdefault) any necessary connectors before importing detection rules.
+        > You can use Kibana’s [Saved Objects](https://www.elastic.co/guide/en/kibana/current/managing-saved-objects.html) UI (Stack Management → Kibana → Saved Objects) or the Saved Objects APIs (experimental) to [export](https://www.elastic.co/docs/api/kibana/v8/operation/operation-exportsavedobjectsdefault) and [import](https://www.elastic.co/docs/api/kibana/v8/operation/operation-importsavedobjectsdefault) any necessary connectors before importing detection rules.
 
         > Similarly, any value lists used for rule exceptions are not included in rule exports or imports. Use the [Manage value lists](https://www.elastic.co/guide/en/security/current/value-lists-exceptions.html#manage-value-lists) UI (Rules → Detection rules (SIEM) → Manage value lists) to export and import value lists separately.
       operationId: ExportRules
@@ -12393,7 +12393,7 @@ paths:
         > info
         > Rule actions and connectors are included in the exported file, but sensitive information about the connector (such as authentication credentials) is not included. You must re-add missing connector details after importing detection rules.
 
-        > You can use Kibana’s [Saved Objects](https://www.elastic.co/guide/en/kibana/current/managing-saved-objects.html) UI (Stack Management → Kibana → Saved Objects) or the Saved Objects APIs (experimental) to [export](https://www.elastic.co/docs/api/doc/kibana/operation/operation-exportsavedobjectsdefault) and [import](https://www.elastic.co/docs/api/doc/kibana/operation/operation-importsavedobjectsdefault) any necessary connectors before importing detection rules.
+        > You can use Kibana’s [Saved Objects](https://www.elastic.co/guide/en/kibana/current/managing-saved-objects.html) UI (Stack Management → Kibana → Saved Objects) or the Saved Objects APIs (experimental) to [export](https://www.elastic.co/docs/api/kibana/v8/operation/operation-exportsavedobjectsdefault) and [import](https://www.elastic.co/docs/api/kibana/v8/operation/operation-importsavedobjectsdefault) any necessary connectors before importing detection rules.
 
         > Similarly, any value lists used for rule exceptions are not included in rule exports or imports. Use the [Manage value lists](https://www.elastic.co/guide/en/security/current/value-lists-exceptions.html#manage-value-lists) UI (Rules → Detection rules (SIEM) → Manage value lists) to export and import value lists separately.
       operationId: ImportRules
@@ -19073,6 +19073,22 @@ paths:
         <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/fleet/epm/packages</span></div>
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Install a package by uploading a .zip or .tar.gz archive (max 100MB).
+
+        Fleet installs the assets of an uploaded package on the caller's behalf, so the caller needs the privileges to write every asset the archive contains. Fleet checks these privileges before it installs anything. Kibana privileges are checked in every space the package will be installed into, and the check also covers the assets of a previous installation that an upgrade replaces.
+
+        The following asset types require the corresponding privilege:
+
+        - `security_rule`: write access to the Security feature (the `all` or `minimal_all` privilege level, granted through the current Security feature or the deprecated legacy one)
+        - `security_rule` with type `machine_learning`: the same Security write access and `ml:canCreateJob`
+        - `security_ai_prompt`: the `elasticAssistant` Kibana API privilege
+        - `ml_module`: the `ml:canCreateJob` Kibana API privilege
+        - `ilm_policy`: the `manage_ilm` cluster privilege
+        - `ml_model`: the `manage_ml` cluster privilege
+        - Any other Kibana asset, such as dashboards, visualizations, data views, tags, and osquery objects: write access to its saved object type, which the feature's All privilege grants (for example, Dashboard: All)
+
+        If any required privilege is missing, the request returns 403, the response lists the missing privileges, and no assets are written. To learn more, refer to [Upload an integration to Kibana](https://www.elastic.co/docs/extend/integrations/upload-new-integration).
       operationId: install-package-by-upload
       parameters:
         - $ref: '#/components/parameters/Fleet_kbn_xsrf'
@@ -19132,6 +19148,8 @@ paths:
                   - items
           description: OK
         '400':
+          $ref: '#/components/responses/Fleet_error'
+        '403':
           $ref: '#/components/responses/Fleet_error'
         '429':
           $ref: '#/components/responses/Fleet_error'

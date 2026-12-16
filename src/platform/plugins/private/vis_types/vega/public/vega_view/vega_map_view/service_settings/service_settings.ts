@@ -34,6 +34,7 @@ export class ServiceSettings implements IServiceSettings {
       html: false,
       linkify: true,
     });
+    markdownIt.linkify.set({ fuzzyLink: true, urlAuth: true });
 
     // TMS Options
     this.tmsOptionsFromConfig = _.assign({}, this._tilemapsConfig.options, {

@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { ToolingLog } from '@kbn/tooling-log';
+import type { ToolingLog } from '@kbn/tooling-log';
+import type { CloudSessionCache } from './cloud_session_cache';
 
 export interface CloudSamlSessionParams {
   hostname: string;
@@ -16,6 +17,9 @@ export interface CloudSamlSessionParams {
   email: string;
   password: string;
   log: ToolingLog;
+  /** Disk cache for the Cloud session, the session is not reused when it is not set. */
+  sessionCache?: CloudSessionCache;
+  cloudLoginRetryBudgetMs?: number;
 }
 
 export interface LocalSamlSessionParams {
@@ -43,6 +47,9 @@ export interface CreateSamlSessionParams {
   email: string;
   password: string;
   log: ToolingLog;
+  retryBudgetMs?: number;
+  /** Time (epoch milliseconds) up to which a rate limited request is repeated, wins over 'retryBudgetMs'. */
+  deadline?: number;
 }
 
 export interface SAMLResponseValueParams {
@@ -51,6 +58,8 @@ export interface SAMLResponseValueParams {
   email: string;
   kbnHost: string;
   log: ToolingLog;
+  /** Time (epoch milliseconds) up to which a rate limited request is repeated. */
+  deadline?: number;
 }
 
 export interface SAMLCallbackParams {
@@ -75,11 +84,6 @@ export interface UserProfile {
   email: string;
   enabled: boolean;
   elastic_cloud_user: boolean;
-}
-
-export interface RetryParams {
-  attemptsCount: number;
-  attemptDelay: number;
 }
 
 export interface GetSessionByRole {

@@ -15,9 +15,17 @@ import {
 } from '@kbn/scout-reporting';
 import { SCOUT_SERVERS_ROOT } from '@kbn/scout-info';
 import { ScoutPlaywrightOptions, ScoutTestOptions, VALID_CONFIG_MARKER } from '../types';
+import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../../common/constants';
 import { getBrowserEnvWithoutProxy } from '../utils/browser_env';
 
 const DEFAULT_CI_RETRIES = 1;
+
+/**
+ * Cloud SAML auth hits a real service and is slower than the local mock. The test body keeps its
+ * default 60 s and the Cloud login gets its own retry budget on top, so a login waiting out a rate
+ * limit does not use up the time of the test or hook that triggered it.
+ */
+const CLOUD_TEST_TIMEOUT_MS = 60_000 + CLOUD_LOGIN_RETRY_BUDGET_MS;
 
 const isBuildkiteStepRetry = (): boolean => {
   const retryCount = Number.parseInt(process.env.BUILDKITE_RETRY_COUNT ?? '', 10);
@@ -62,10 +70,12 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     },
     {
       name: 'ech',
+      timeout: CLOUD_TEST_TIMEOUT_MS,
       use: { ...devices['Desktop Chrome'], configName: 'cloud_ech' },
     },
     {
       name: 'mki',
+      timeout: CLOUD_TEST_TIMEOUT_MS,
       use: { ...devices['Desktop Chrome'], configName: 'cloud_mki' },
     },
   ];

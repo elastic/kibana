@@ -203,6 +203,7 @@ export const TakeActionDropdown = memo(
     );
     const { exceptionActionItems } = useAlertExceptionActions({
       isEndpointAlert: isAlertSourceEndpoint,
+      ruleId: alertSummaryData.ruleId,
       onAddExceptionTypeClick: handleOnAddExceptionTypeClick,
     });
 
@@ -392,6 +393,7 @@ export const TakeActionDropdown = memo(
         closePopover={closePopoverHandler}
         panelPaddingSize="none"
         anchorPosition="downLeft"
+        panelStyle={{ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' }}
         repositionOnScroll
       >
         <EuiContextMenu

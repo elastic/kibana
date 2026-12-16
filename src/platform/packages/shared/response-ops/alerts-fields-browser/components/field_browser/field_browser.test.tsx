@@ -32,6 +32,25 @@ describe('FieldsBrowser', () => {
     expect(result.getByTestId('show-field-browser')).toBeInTheDocument();
   });
 
+  it('should not list the `_source` field, since a column for it can never show values', async () => {
+    const result = renderComponent({
+      browserFields: {
+        base: {
+          fields: {
+            _id: { name: '_id', type: 'string' },
+            _source: { name: '_source', type: '_source' },
+          },
+        },
+      },
+    });
+
+    result.getByTestId('show-field-browser').click();
+    await waitFor(() => {
+      expect(result.getByTestId('field-_id-checkbox')).toBeInTheDocument();
+    });
+    expect(result.queryByTestId('field-_source-checkbox')).toBeNull();
+  });
+
   describe('toggleShow', () => {
     it('should NOT render the fields browser until the Fields button is clicked', () => {
       const result = renderComponent();

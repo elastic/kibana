@@ -108,7 +108,16 @@ export const ConfirmDeployAgentPolicyModal: React.FunctionComponent<{
             some of your agents. As a result of this action, Fleet will deploy updates to all agents
             that use these policies."
               values={{
-                policyNames: <b>{agentPolicies.map((policy) => policy.name).join(', ')}</b>,
+                policyNames: (
+                  <b>
+                    {[
+                      ...new Set([
+                        ...agentPolicies.map((policy) => policy.name),
+                        ...agentPoliciesToRemove,
+                      ]),
+                    ].join(', ')}
+                  </b>
+                ),
               }}
             />
           </div>

@@ -55,6 +55,41 @@ describe('TakeActionButton', () => {
     expect(getByTestId('alert-tags-context-menu-item')).toBeInTheDocument();
   });
 
+  it('should cap the popover panel height and let it scroll so no items are clipped on short viewports (e.g. 400% zoom)', () => {
+    (useAlertsPrivileges as jest.Mock).mockReturnValue({ hasIndexWrite: true });
+    (useKibana as jest.Mock).mockReturnValue({
+      services: {
+        cases: {
+          ...mockCasesContract(),
+          helpers: {
+            canUseCases: jest.fn().mockReturnValue({
+              read: true,
+              createComment: true,
+            }),
+            getRuleIdFromEvent: jest.fn(),
+          },
+        },
+      },
+    });
+    (useAIForSOCDetailsContext as jest.Mock).mockReturnValue({
+      dataAsNestedObject: {
+        _id: '_id',
+        _index: '_index',
+        event: { kind: ['signal'] },
+        kibana: { alert: { workflow_tags: [] } },
+      },
+    });
+
+    const { getByTestId } = render(<TakeActionButton />);
+
+    getByTestId(TAKE_ACTION_BUTTON_TEST_ID).click();
+
+    // Without a bounded, scrollable panel the first items can be positioned above the viewport
+    // top and cannot be reached (WCAG 1.4.10 Reflow).
+    const panel = document.querySelector('[data-popover-panel]') as HTMLElement;
+    expect(panel).toHaveStyle({ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' });
+  });
+
   it('should not show cases actions if user is not authorized', () => {
     (useAlertsPrivileges as jest.Mock).mockReturnValue({ hasIndexWrite: true });
     (useKibana as jest.Mock).mockReturnValue({
