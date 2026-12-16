@@ -211,12 +211,15 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
       };
     }
 
-    if (!trace) {
-      return { scores: [], notApplicable: { reason: 'No Elasticsearch access without a trace' } };
+    if (!trace?.queryClient) {
+      return {
+        scores: [],
+        notApplicable: { reason: 'No requester-scoped Elasticsearch client available' },
+      };
     }
 
     const checked = await Promise.all(
-      patterns.slice(0, MAX_PATTERNS).map((p) => resolvePattern(trace.esClient, p))
+      patterns.slice(0, MAX_PATTERNS).map((p) => resolvePattern(trace.queryClient, p))
     );
     const capped: ResolveResult[] = patterns
       .slice(MAX_PATTERNS)

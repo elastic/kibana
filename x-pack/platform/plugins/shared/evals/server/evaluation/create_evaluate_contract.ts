@@ -118,5 +118,7 @@ export const createEvaluateContract =
       subject,
       evaluators,
       traceReader: getTraceReader(request),
+      // The reader here is already the caller's scoped client.
+      queryClient: getTraceReader(request),
     });
   };

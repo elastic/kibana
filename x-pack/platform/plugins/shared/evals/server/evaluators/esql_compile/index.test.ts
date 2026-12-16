@@ -12,6 +12,15 @@ import type { EvidenceRound } from '../evidence/types';
 import type { EvaluatorContext } from '../types';
 
 const traceId = 'trace-1';
+// Fails the test if a cluster check reaches for the trace reader instead of the caller client.
+const traceReaderMock = new Proxy(
+  {},
+  {
+    get: () => {
+      throw new Error('trace reader must not be used for cluster checks');
+    },
+  }
+) as unknown as ElasticsearchClient;
 const log = { warn: jest.fn(), debug: jest.fn() } as unknown as EvaluatorContext['log'];
 
 const round = (message: string): EvidenceRound => ({
@@ -45,11 +54,22 @@ describe('esql-compile', () => {
     stopParseWorker();
   });
 
+  it('is not applicable, and makes no call, when the trace has no caller client', async () => {
+    const { esClient, requestMock } = createEsClient();
+    const result = await esqlCompileEvaluator.evaluate({
+      round: round('```esql\nFROM logs-* | LIMIT 1\n```'),
+      trace: { traceId, esClient },
+      log,
+    });
+    expect(result.notApplicable).toBeDefined();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
   it('passes when no ES|QL is present', async () => {
     const { esClient } = createEsClient();
     await expect(
       esqlCompileEvaluator.evaluate({
-        trace: { traceId, esClient },
+        trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
         round: round('No queries here'),
         log,
       })
@@ -73,14 +93,14 @@ describe('esql-compile', () => {
       })
     ).resolves.toEqual({
       scores: [],
-      notApplicable: { reason: 'No Elasticsearch access without a trace' },
+      notApplicable: { reason: 'No requester-scoped Elasticsearch client available' },
     });
   });
 
   it('compiles a fenced query with a pipe once, without a fence-polluted inline copy', async () => {
     const { esClient, requestMock } = createEsClient();
     const result = await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('Run this:\n```esql\nFROM logs-*\n| LIMIT 5\n```\nDone.'),
       log,
     });
@@ -94,7 +114,7 @@ describe('esql-compile', () => {
   it('still compiles an inline query that sits next to a fenced one', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-*\n| LIMIT 5\n```\nAlso FROM metrics-* | STATS count()'),
       log,
     });
@@ -104,7 +124,7 @@ describe('esql-compile', () => {
   it('appends LIMIT 0 even after an existing LIMIT', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-*\n| LIMIT 10\n```'),
       log,
     });
@@ -120,7 +140,7 @@ describe('esql-compile', () => {
   it('keeps LIMIT 0 out of a trailing line comment', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-* | WHERE x > 1 // check\n```'),
       log,
     });
@@ -134,7 +154,7 @@ describe('esql-compile', () => {
   it('appends LIMIT 0 when the query has no LIMIT', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-*\n| WHERE x > 1\n```'),
       log,
     });
@@ -149,7 +169,7 @@ describe('esql-compile', () => {
   it('fails when ES rejects the query', async () => {
     const { esClient } = createEsClient(new Error('Unknown column [foo]'));
     const result = await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-*\n| EVAL bad = foo\n```'),
       log,
     });
@@ -166,7 +186,7 @@ describe('esql-compile', () => {
         : Promise.resolve({})
     );
     const result = await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-*\n```\n```esql\nFROM bad-index-xyz\n```'),
       log,
     });
@@ -177,7 +197,7 @@ describe('esql-compile', () => {
   it('ignores ES|QL that appears only in a tool result', async () => {
     const { esClient, requestMock } = createEsClient();
     const result = await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: {
         input: { message: 'query' },
         steps: [{ tool_id: 'x', arguments: {}, result: '```esql\nFROM logs-*\n| LIMIT 1\n```' }],
@@ -192,7 +212,7 @@ describe('esql-compile', () => {
   it('does not read prose "from" followed by a markdown table as a query', async () => {
     const { esClient, requestMock } = createEsClient();
     const result = await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('Data from last week\n\n| host | count |\n| a | 1 |'),
       log,
     });
@@ -203,7 +223,7 @@ describe('esql-compile', () => {
   it('stops an inline query at the next line that does not continue with a pipe', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('FROM logs-* | WHERE x > 1\n  | LIMIT 5\nThis returns rows.'),
       log,
     });
@@ -218,7 +238,7 @@ describe('esql-compile', () => {
   it('compiles an inline tool-argument query without the following argument values', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: {
         input: { message: 'query' },
         steps: [{ tool_id: 'x', arguments: { query: 'FROM logs-* | LIMIT 1', note: 'tagged' } }],
@@ -237,7 +257,7 @@ describe('esql-compile', () => {
       Object.assign(new Error('forbidden'), { meta: { statusCode: 403 } })
     );
     const result = await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-*\n```'),
       log,
     });
@@ -249,7 +269,7 @@ describe('esql-compile', () => {
     const { esClient, requestMock } = createEsClient();
     const blocks = Array.from({ length: 25 }, (_, i) => `\`\`\`esql\nFROM logs-${i}\n\`\`\``);
     const result = await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round(blocks.join('\n')),
       log,
     });
@@ -260,7 +280,7 @@ describe('esql-compile', () => {
   it('does not include the closing backtick or trailing prose of an inline query', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('Run `FROM logs-* | STATS count()` to see totals'),
       log,
     });
@@ -276,7 +296,7 @@ describe('esql-compile', () => {
   ])('skips %j without sending it to Elasticsearch', async (query) => {
     const { esClient, requestMock } = createEsClient();
     const result = await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\n' + query + '\n```'),
       log,
     });
@@ -287,7 +307,7 @@ describe('esql-compile', () => {
   it('still sends a query with wildcard and remote-prefixed sources', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM remote:logs-*, metrics-* | LIMIT 5\n```'),
       log,
     });
@@ -300,7 +320,7 @@ describe('esql-compile', () => {
   ])('keeps backticked field names in a %s query', async (_label, query) => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round(`Try this:\n${query}\n\nDone.`),
       log,
     });
@@ -311,7 +331,7 @@ describe('esql-compile', () => {
   it('keeps backticked field names in an untagged fence', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```\nFROM logs-*\n| KEEP `host.name`\n```'),
       log,
     });
@@ -328,7 +348,7 @@ describe('esql-compile', () => {
   ])('skips %j (hidden join source)', async (query) => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\n' + query + '\n```'),
       log,
     });
@@ -345,7 +365,7 @@ describe('esql-compile', () => {
   ])('still sends %j', async (query) => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\n' + query + '\n```'),
       log,
     });
@@ -361,7 +381,7 @@ describe('esql-compile', () => {
   ])('skips %j (hidden source the parser or fallback finds)', async (query) => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\n' + query + '\n```'),
       log,
     });
@@ -371,7 +391,7 @@ describe('esql-compile', () => {
   it('sends a quoted source name and a query the parser rejects when no dot-name appears', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM "logs-*" | LIMIT 1\n```\n```esql\nFROM logs-* | WHERE\n```'),
       log,
     });
@@ -381,7 +401,7 @@ describe('esql-compile', () => {
   it('skips queries over the length cap', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-* | WHERE x == "' + 'a'.repeat(10_000) + '"\n```'),
       log,
     });
@@ -392,7 +412,7 @@ describe('esql-compile', () => {
     const { esClient } = createEsClient();
     const start = Date.now();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-* | WHERE x == ' + '"\\'.repeat(100000) + '\n```'),
       log,
     });
@@ -404,7 +424,7 @@ describe('esql-compile', () => {
     async (from) => {
       const { esClient, requestMock } = createEsClient();
       await esqlCompileEvaluator.evaluate({
-        trace: { traceId, esClient },
+        trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
         round: round('```esql\n' + from + ' | LIMIT 1\n```'),
         log,
       });
@@ -415,7 +435,7 @@ describe('esql-compile', () => {
   it('sends a quoted comma list of visible sources', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM "logs-*,metrics-*" | LIMIT 1\n```'),
       log,
     });
@@ -433,7 +453,7 @@ describe('esql-compile', () => {
     const { esClient, requestMock } = createEsClient();
     const start = Date.now();
     const result = await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\n' + query + '\n```'),
       log,
     });
@@ -451,7 +471,7 @@ describe('esql-compile', () => {
     expect(query.length).toBeLessThan(2000);
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\n' + query + '\n```'),
       log,
     });
@@ -461,7 +481,7 @@ describe('esql-compile', () => {
   it('sends a broken query whose partial tree shows only visible sources', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM logs-* | WHERE file.extension == ".exe" |\n```'),
       log,
     });
@@ -471,7 +491,7 @@ describe('esql-compile', () => {
   it('skips a broken query that reads a hidden source', async () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('```esql\nFROM .kibana | WHERE\n```'),
       log,
     });
@@ -483,7 +503,7 @@ describe('esql-compile', () => {
       const { esClient, requestMock } = createEsClient();
       const start = Date.now();
       const result = await esqlCompileEvaluator.evaluate({
-        trace: { traceId, esClient },
+        trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
         round: round(queries.map((q) => '```esql\n' + q + '\n```').join('\n')),
         log,
       });

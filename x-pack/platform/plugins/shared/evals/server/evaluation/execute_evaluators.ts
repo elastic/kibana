@@ -84,6 +84,8 @@ interface TraceSubjectOptions extends ExecuteEvaluatorsBaseOptions {
    * explanation can quote back whatever it was shown.
    */
   traceReader: ElasticsearchClient;
+  /** Client for evaluators that probe the cluster; must carry the requester's privileges. */
+  queryClient?: ElasticsearchClient;
   evidence?: never;
 }
 
@@ -92,6 +94,7 @@ interface InMemoryEvidenceOptions extends ExecuteEvaluatorsBaseOptions {
   evidence: InMemoryEvidence;
   subject?: never;
   traceReader?: never;
+  queryClient?: never;
 }
 
 export type ExecuteEvaluatorsOptions = TraceSubjectOptions | InMemoryEvidenceOptions;
@@ -148,7 +151,7 @@ export const executeEvaluators = async (
     ({ referenceData } = options.evidence);
     readRound = async () => ({ round });
   } else {
-    const { subject, traceReader } = options;
+    const { subject, traceReader, queryClient } = options;
     const [{ trace_id: traceId, reference_data: traceReferenceData }] = subject.traces;
     if (!isValidTraceId(traceId)) {
       throw new EvaluationExecutionError(
@@ -157,7 +160,7 @@ export const executeEvaluators = async (
       );
     }
     referenceData = traceReferenceData;
-    const traceAccessor = createTraceAccessor({ traceId, esClient: traceReader });
+    const traceAccessor = createTraceAccessor({ traceId, esClient: traceReader, queryClient });
     readRound = async () => ({
       round: await readRoundFromTrace({ traceAccessor, subject, logger }),
       traceAccessor,

@@ -92,6 +92,7 @@ export const registerTestEvaluatorRoute = ({
                 // would let `manage_evals` alone pull back trace content the caller has no
                 // Elasticsearch privileges for.
                 traceReader: coreContext.elasticsearch.client.asCurrentUser,
+                queryClient: coreContext.elasticsearch.client.asCurrentUser,
               })
           );
           const testResult: TestEvaluatorResponse['result'] = {

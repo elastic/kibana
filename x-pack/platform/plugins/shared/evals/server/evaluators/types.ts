@@ -15,6 +15,11 @@ import type { EvidenceRound } from './evidence/types';
 export interface TraceAccessor {
   traceId: string;
   esClient: ElasticsearchClient;
+  /**
+   * The requesting user's client. Checks that run agent-written queries or patterns against
+   * the cluster use only this one, never `esClient`; absent means they do not apply.
+   */
+  queryClient?: ElasticsearchClient;
 }
 
 export interface EvaluatorContext<ReferenceData = Record<string, unknown>> {

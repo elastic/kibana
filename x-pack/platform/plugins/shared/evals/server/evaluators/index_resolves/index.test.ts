@@ -11,6 +11,15 @@ import type { EvidenceRound } from '../evidence/types';
 import type { EvaluatorContext } from '../types';
 
 const traceId = 'trace-1';
+// Fails the test if a cluster check reaches for the trace reader instead of the caller client.
+const traceReaderMock = new Proxy(
+  {},
+  {
+    get: () => {
+      throw new Error('trace reader must not be used for cluster checks');
+    },
+  }
+) as unknown as ElasticsearchClient;
 const log = { warn: jest.fn(), debug: jest.fn() } as unknown as EvaluatorContext['log'];
 
 const round = (message: string): EvidenceRound => ({
@@ -34,7 +43,7 @@ describe('skill-index-resolves', () => {
     const { esClient } = createEsClient();
     await expect(
       indexResolvesEvaluator.evaluate({
-        trace: { traceId, esClient },
+        trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
         round: round('Nothing to see'),
         log,
       })
@@ -58,14 +67,25 @@ describe('skill-index-resolves', () => {
       })
     ).resolves.toEqual({
       scores: [],
-      notApplicable: { reason: 'No Elasticsearch access without a trace' },
+      notApplicable: { reason: 'No requester-scoped Elasticsearch client available' },
     });
+  });
+
+  it('is not applicable, and makes no call, when the trace has no caller client', async () => {
+    const { esClient, resolveIndexMock } = createEsClient();
+    const result = await indexResolvesEvaluator.evaluate({
+      round: round('Query FROM logs-endpoint.events.process-* returns rows'),
+      trace: { traceId, esClient },
+      log,
+    });
+    expect(result.notApplicable).toBeDefined();
+    expect(resolveIndexMock).not.toHaveBeenCalled();
   });
 
   it('resolves FROM-clause patterns via resolveIndex', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('Query FROM logs-endpoint.events.process-* returns rows'),
       log,
     });
@@ -77,7 +97,7 @@ describe('skill-index-resolves', () => {
   it('resolves a FROM-clause pattern that has no recognisable index shape', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('Run FROM my-index | LIMIT 5'),
       log,
     });
@@ -87,7 +107,7 @@ describe('skill-index-resolves', () => {
   it('fails when the only referenced pattern resolves to nothing', async () => {
     const { esClient } = createEsClient(async () => ({ indices: [] }));
     const result = await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('Query FROM logs-endpoint.events.process-* returns rows'),
       log,
     });
@@ -102,7 +122,7 @@ describe('skill-index-resolves', () => {
       indices: name === 'missing-*' ? [] : [{}],
     }));
     const result = await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round(
         'FROM a-*, b-*, c-*, d-*, e-*, f-*, g-*, h-*, i-*, missing-*\n| LIMIT 1 on those'
       ),
@@ -117,7 +137,7 @@ describe('skill-index-resolves', () => {
     async (token) => {
       const { esClient, resolveIndexMock } = createEsClient();
       await indexResolvesEvaluator.evaluate({
-        trace: { traceId, esClient },
+        trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
         round: round(`This is a ${token} thing, see ${token}`),
         log,
       });
@@ -128,7 +148,7 @@ describe('skill-index-resolves', () => {
   it('does not read prose "from <word>" at the end of a line as a FROM clause', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('The idea comes from well-known.\nNext line.'),
       log,
     });
@@ -147,7 +167,7 @@ describe('skill-index-resolves', () => {
   ])('does not resolve the backticked non-index token %j', async (token) => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round(`Check \`${token}\` on the host`),
       log,
     });
@@ -157,7 +177,7 @@ describe('skill-index-resolves', () => {
   it('does not resolve an uppercase backticked token', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('Use `Logs-Foo-*` here'),
       log,
     });
@@ -169,7 +189,7 @@ describe('skill-index-resolves', () => {
       throw Object.assign(new Error('nf'), { meta: { statusCode: 404 } });
     });
     const result = await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('FROM logs-foo-*\n| LIMIT 1'),
       log,
     });
@@ -179,7 +199,7 @@ describe('skill-index-resolves', () => {
   it('does not treat a hyphenated word at the end of a sentence as an index', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('The skill is well-known. Edit file.txt and skill-pii.'),
       log,
     });
@@ -209,7 +229,7 @@ describe('skill-index-resolves', () => {
   ])('extracts a pattern from %s', async (_label, text, expected) => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round(text),
       log,
     });
@@ -219,7 +239,7 @@ describe('skill-index-resolves', () => {
   it('ignores patterns found only in tool results', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     const result = await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: {
         input: { message: 'query' },
         steps: [{ tool_id: 'x', arguments: {}, result: 'FROM logs-foo-*\n| LIMIT 1' }],
@@ -234,7 +254,7 @@ describe('skill-index-resolves', () => {
   it('resolves patterns in tool-call arguments', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: {
         input: { message: 'query' },
         steps: [{ tool_id: 'x', arguments: { query: 'FROM logs-foo-* | LIMIT 1' } }],
@@ -248,7 +268,7 @@ describe('skill-index-resolves', () => {
   it('resolves a non-wildcard index in a multi-line tool-call query', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: {
         input: { message: 'query' },
         steps: [{ tool_id: 'x', arguments: '{"query":"FROM my-index\\n| LIMIT 1"}' }],
@@ -268,7 +288,7 @@ describe('skill-index-resolves', () => {
   ])('does not treat the backticked field path %s as an index', async (field) => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round(`Group by ${field} to count`),
       log,
     });
@@ -278,7 +298,7 @@ describe('skill-index-resolves', () => {
   it('does not resolve a backticked system index', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('Search `.alerts-security.alerts-default` for it'),
       log,
     });
@@ -295,7 +315,7 @@ describe('skill-index-resolves', () => {
   ])('does not treat backticked %s as an index pattern', async (token) => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round(`Use ${token} here`),
       log,
     });
@@ -307,7 +327,7 @@ describe('skill-index-resolves', () => {
       throw Object.assign(new Error('forbidden'), { meta: { statusCode: 403 } });
     });
     const result = await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('FROM logs-foo-*\n| LIMIT 1'),
       log,
     });
@@ -322,7 +342,7 @@ describe('skill-index-resolves', () => {
       });
     });
     const result = await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('FROM logs-foo-*\n| LIMIT 1'),
       log,
     });
@@ -332,7 +352,7 @@ describe('skill-index-resolves', () => {
   it('resolves with expand_wildcards open and skips dot-prefixed patterns', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     const result = await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round('FROM logs-foo-*, .alerts-security*\n| LIMIT 1'),
       log,
     });
@@ -346,7 +366,7 @@ describe('skill-index-resolves', () => {
     const { esClient, resolveIndexMock } = createEsClient();
     const from = Array.from({ length: 25 }, (_, i) => `logs-a${i}-*`).join(', ');
     await indexResolvesEvaluator.evaluate({
-      trace: { traceId, esClient },
+      trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
       round: round(`FROM ${from}\n| LIMIT 1`),
       log,
     });

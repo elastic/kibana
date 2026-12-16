@@ -65,6 +65,9 @@ export const registerEvaluateRoute = ({
             // its own change. Only persisted evaluators run here, so the prompt is not
             // caller-controlled the way it is on `_test`.
             traceReader: coreContext.elasticsearch.client.asInternalUser,
+            // Agent-written queries and patterns run as the caller (for a workflow run, the
+            // API key identity on its fake request), never as the internal user.
+            queryClient: coreContext.elasticsearch.client.asCurrentUser,
           });
 
           return response.ok({ body: { results } });

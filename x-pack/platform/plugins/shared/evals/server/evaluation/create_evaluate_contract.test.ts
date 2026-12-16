@@ -44,6 +44,7 @@ describe('createEvaluateContract', () => {
       subject: { mode: 'single-turn', traces: [{ trace_id: TRACE_ID }] },
       evaluators: [{ name: 'groundedness', connector_id: 'judge-connector' }],
       traceReader,
+      queryClient: traceReader,
     });
   });
 
