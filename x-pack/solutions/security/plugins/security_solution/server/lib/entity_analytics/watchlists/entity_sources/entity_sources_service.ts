@@ -312,9 +312,7 @@ export const createEntitySourcesService = ({
       if (isAborted(abortSignal, 'stopping orphaned entity cleanup')) break;
       const staleEntities = await findEntitiesBySource(meta, sourceId, abortSignal);
       // TEMP-DEBUG(310103): remove before merge
-      logger.info(
-        `[WatchlistSync][TEMP] source=${sourceId} staleEntities=${staleEntities.length}`
-      );
+      logger.info(`[WatchlistSync][TEMP] source=${sourceId} staleEntities=${staleEntities.length}`);
       if (staleEntities.length === 0) {
         // No entities for this orphaned source
       } else {
