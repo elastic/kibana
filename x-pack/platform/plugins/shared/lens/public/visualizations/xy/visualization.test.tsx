@@ -56,6 +56,7 @@ import {
   isByReferenceAnnotationsLayer,
 } from './visualization_helpers';
 import type { DataViewsServicePublic } from '@kbn/data-views-plugin/public';
+import { createXYOverlayProviderRegistry } from '../../xy_overlay_providers';
 import { LAYER_SETTINGS_IGNORE_GLOBAL_FILTERS } from '../../user_messages_ids';
 import { KbnPalette } from '@kbn/palettes';
 import { DEFAULT_COLOR_MAPPING_CONFIG } from '@kbn/coloring';
@@ -115,6 +116,7 @@ const xyVisualization = getXyVisualization({
   data: dataPluginMock.createStartContract(),
   unifiedSearch: unifiedSearchPluginMock.createStartContract(),
   dataViewsService: {} as DataViewsServicePublic,
+  xyOverlayProviderRegistry: createXYOverlayProviderRegistry(),
 });
 
 describe('xy_visualization', () => {

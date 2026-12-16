@@ -907,6 +907,11 @@ export interface DatasourcePublicAPI {
    */
   getSourceId: () => string | undefined;
   /**
+   * Retrieve the query this layer reads its data from, for the datasources built on one.
+   * Form-based layers have no such query and return undefined.
+   */
+  getSourceQuery: () => AggregateQuery | undefined;
+  /**
    * Returns true if this is a text based language datasource
    */
   isTextBasedLanguage: () => boolean;

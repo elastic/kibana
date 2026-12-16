@@ -11,8 +11,10 @@ import {
   type LensXYOverlayProvider,
   type LensXYOverlayLayer,
   type LensXYOverlayMatchContext,
+  type LensXYOverlayProviderConfiguration,
   type LensXYOverlayProvidersConfig,
   type MinimalLensAttributes,
+  type XYVisualizationState,
 } from '@kbn/lens-common';
 import { toError, type XYOverlayProviderFailure } from './run_active_providers';
 
@@ -20,6 +22,11 @@ export interface ActiveXYOverlayProvider {
   readonly provider: LensXYOverlayProvider;
   readonly layer: LensXYOverlayLayer;
 }
+
+/** A provider offering a switch in the configuration flyout of the charts it matches. */
+export type ConfigurableOverlayProvider = LensXYOverlayProvider & {
+  configuration: LensXYOverlayProviderConfiguration;
+};
 
 /** Only XY charts render overlays, so providers are never evaluated on other visualizations. */
 const OVERLAY_VISUALIZATION_TYPE = 'lnsXY';
@@ -43,9 +50,27 @@ export const getXYOverlayMatchContext = ({
   return { layers, executionContext };
 };
 
+interface PersistedOverlayProvidersConfigAttributes {
+  readonly visualizationType?: string | null;
+  readonly state?: { readonly visualization?: unknown };
+}
+
+/** The switches saved in the chart from its configuration flyout. */
+export const getPersistedOverlayProvidersConfig = (
+  attributes: PersistedOverlayProvidersConfigAttributes
+): LensXYOverlayProvidersConfig | undefined => {
+  if (attributes.visualizationType !== OVERLAY_VISUALIZATION_TYPE) {
+    return undefined;
+  }
+  return (attributes.state?.visualization as XYVisualizationState | undefined)?.overlayProviders;
+};
+
 interface ResolveActiveProvidersParams {
   readonly providers: readonly LensXYOverlayProvider[];
   readonly context: LensXYOverlayMatchContext;
+  /** Switches saved in the chart. */
+  readonly persistedConfig?: LensXYOverlayProvidersConfig;
+  /** Switches set by the host rendering the chart. */
   readonly runtimeConfig?: LensXYOverlayProvidersConfig;
 }
 
@@ -59,13 +84,14 @@ export interface ResolvedXYOverlayProviders {
 export const resolveActiveProviders = ({
   providers,
   context,
+  persistedConfig,
   runtimeConfig,
 }: ResolveActiveProvidersParams): ResolvedXYOverlayProviders => {
   const activeProviders: ActiveXYOverlayProvider[] = [];
   const failures: XYOverlayProviderFailure[] = [];
 
   for (const provider of providers) {
-    if (runtimeConfig?.[provider.id] === false) {
+    if (persistedConfig?.[provider.id] === false || runtimeConfig?.[provider.id] === false) {
       continue;
     }
     for (const layer of context.layers) {
@@ -81,3 +107,21 @@ export const resolveActiveProviders = ({
 
   return { activeProviders, failures };
 };
+
+/** Returns every provider offering a switch for a chart made of these layers, in registration order. */
+export const resolveConfigurableProviders = (
+  providers: readonly LensXYOverlayProvider[],
+  layers: readonly LensXYOverlayLayer[]
+): ConfigurableOverlayProvider[] =>
+  providers.filter((provider): provider is ConfigurableOverlayProvider => {
+    const { configuration } = provider;
+    if (!configuration) {
+      return false;
+    }
+    try {
+      return layers.some((layer) => configuration.isConfigurable(layer));
+    } catch {
+      // A rule that throws drops the provider, as it does when the chart is rendered.
+      return false;
+    }
+  });

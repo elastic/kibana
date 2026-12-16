@@ -17,9 +17,11 @@ import {
 import {
   createXYOverlayProviderRegistry,
   dispatchOverlayPointClick,
+  getPersistedOverlayProvidersConfig,
   getXYOverlayMatchContext,
   MAX_XY_OVERLAY_POINTS,
   resolveActiveProviders,
+  resolveConfigurableProviders,
   runActiveProviders,
 } from '.';
 
@@ -156,6 +158,31 @@ describe('Lens XY overlay providers', () => {
       ).toEqual({ activeProviders: [], failures: [] });
     });
 
+    it('turns a provider off when the chart has its switch saved off', () => {
+      const context = getContext({ metrics: TS_QUERY });
+
+      expect(
+        resolveActiveProviders({
+          providers,
+          context,
+          persistedConfig: { 'observability.exemplars': false },
+        })
+      ).toEqual({ activeProviders: [], failures: [] });
+    });
+
+    it('keeps a provider off when only one of the two switches is off', () => {
+      const context = getContext({ metrics: TS_QUERY });
+
+      expect(
+        resolveActiveProviders({
+          providers,
+          context,
+          persistedConfig: { 'observability.exemplars': true },
+          runtimeConfig: { 'observability.exemplars': false },
+        })
+      ).toEqual({ activeProviders: [], failures: [] });
+    });
+
     it('skips a throwing rule and reports it as a failure', () => {
       const throwing = createExemplarsOverlayProvider({
         isApplicable: () => {
@@ -171,6 +198,77 @@ describe('Lens XY overlay providers', () => {
           { providerId: 'observability.exemplars', layerId: 'a', error: new Error('boom') },
         ],
       });
+    });
+  });
+
+  describe('resolveConfigurableProviders', () => {
+    const layers = [{ layerId: 'metrics', esql: TS_QUERY }];
+    const configuration = {
+      label: 'Exemplars',
+      isConfigurable: ({ esql }: LensXYOverlayLayer) => queryHasStatsCommand(esql),
+    };
+
+    it('keeps the providers offering a switch for the chart', () => {
+      const providers = [createExemplarsOverlayProvider({ configuration })];
+
+      expect(resolveConfigurableProviders(providers, layers)).toEqual(providers);
+    });
+
+    it('skips a provider that offers no switch', () => {
+      expect(resolveConfigurableProviders([createExemplarsOverlayProvider()], layers)).toEqual([]);
+    });
+
+    it('skips a provider whose rule says no', () => {
+      const providers = [createExemplarsOverlayProvider({ configuration })];
+
+      expect(
+        resolveConfigurableProviders(providers, [
+          { layerId: 'logs', esql: 'FROM logs-* | LIMIT 10' },
+        ])
+      ).toEqual([]);
+    });
+
+    it('skips a provider whose rule throws', () => {
+      const providers = [
+        createExemplarsOverlayProvider({
+          configuration: {
+            ...configuration,
+            isConfigurable: () => {
+              throw new Error('boom');
+            },
+          },
+        }),
+      ];
+
+      expect(resolveConfigurableProviders(providers, layers)).toEqual([]);
+    });
+  });
+
+  describe('getPersistedOverlayProvidersConfig', () => {
+    const overlayProviders = { 'observability.exemplars': false };
+
+    it('reads the switches saved in an XY chart', () => {
+      expect(
+        getPersistedOverlayProvidersConfig({
+          visualizationType: 'lnsXY',
+          state: { visualization: { overlayProviders } },
+        })
+      ).toEqual(overlayProviders);
+    });
+
+    it('ignores charts that cannot render overlays', () => {
+      expect(
+        getPersistedOverlayProvidersConfig({
+          visualizationType: 'lnsMetric',
+          state: { visualization: { overlayProviders } },
+        })
+      ).toBeUndefined();
+    });
+
+    it('returns undefined when the chart has no switch saved', () => {
+      expect(
+        getPersistedOverlayProvidersConfig({ visualizationType: 'lnsXY', state: {} })
+      ).toBeUndefined();
     });
   });
 

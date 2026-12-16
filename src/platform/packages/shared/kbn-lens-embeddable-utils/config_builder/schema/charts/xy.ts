@@ -339,6 +339,10 @@ const visXyStylingOverlaysSchema = lazySchema(() =>
         .strict()
         .optional()
         .meta({ description: 'Current time marker configuration' }),
+      providers: z.record(z.string(), z.boolean()).optional().meta({
+        description:
+          'Switches for the overlays other plugins draw on the chart, keyed by overlay provider id. False hides an overlay, true leaves the decision to the plugin',
+      }),
     })
     .strict()
     .optional()
