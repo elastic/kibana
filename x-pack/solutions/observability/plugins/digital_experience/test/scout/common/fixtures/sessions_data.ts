@@ -133,6 +133,10 @@ const summaryOf = (
       : 0,
     frustration_targets: isFrustrated ? [FRUSTRATED_TARGET] : [],
     frustration_pages: isFrustrated ? [journey[1]] : [],
+    // The pages the journey marks: a session's errors on its second page, its failed request on
+    // its first.
+    js_error_pages: errorCount > 0 ? [journey[1]] : [],
+    failed_request_pages: index % 4 === 0 ? [journey[0]] : [],
     bounced: false,
     entry_page: journey[0],
     exit_page: journey[journey.length - 1],

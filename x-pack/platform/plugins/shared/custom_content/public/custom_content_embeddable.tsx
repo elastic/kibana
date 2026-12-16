@@ -72,6 +72,7 @@ import {
 } from '@kbn/custom-content-common';
 import {
   CustomContentComponent,
+  type CustomContentInteraction,
   type CustomContentRendererServices,
 } from '@kbn/custom-content-renderer';
 import { EsqlSource } from '@kbn/data-source';
@@ -80,6 +81,7 @@ import { getSourceCommandQueryFromESQLQuery } from '@kbn/esql-utils';
 import { getEsqlDiscoverParams } from '@kbn/esql-controls-utils';
 import { css } from '@emotion/react';
 import { compact, uniqBy } from 'lodash';
+import { runInteraction } from './run_interaction';
 import { getServices } from './services';
 import { readContextQueries } from '../common/panel_context_queries';
 import { getTelemetry } from './telemetry';
@@ -173,7 +175,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
 > = {
   type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   buildEmbeddable: async ({ initialState, finalizeApi, parentApi, uuid }) => {
-    const { core, search, nowProvider, agentBuilder } = getServices();
+    const { core, search, nowProvider, agentBuilder, uiActions, filterManager } = getServices();
     const rendererServices: CustomContentRendererServices = {
       http: core.http,
       uiSettings: core.uiSettings,
@@ -322,7 +324,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         if (!esql || otherQueries.length) return;
         const { filters, query, timeRange, isApproximate } = currentFetchContext();
         return {
-          ...getEsqlDiscoverParams({ esql, query, filters, parentApi }),
+          ...(await getEsqlDiscoverParams({ esql, query, filters, parentApi })),
           timeRange,
           esqlApproximation: Boolean(isApproximate),
         };
@@ -601,6 +603,16 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           return () => sub.unsubscribe();
         }, []);
 
+        // What a click on the panel's content may do is a closed list (see `run_interaction.ts`).
+        const handleInteraction = useCallback((interaction: CustomContentInteraction) => {
+          runInteraction(interaction, {
+            dataSources: dataSources$.getValue(),
+            filterManager,
+            uiActions,
+            embeddable: api,
+          });
+        }, []);
+
         const handleLoadingChange = useCallback((isLoading: boolean) => {
           isComponentLoading$.next(isLoading);
         }, []);
@@ -662,6 +674,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               isInteractive={viewMode !== 'non-interactive'}
               minHeight={0}
               requestAdapter={requestAdapter}
+              onInteraction={handleInteraction}
               onLoadingChange={handleLoadingChange}
               setApproximationApplied={setApproximationApplied}
               onGenerateWithChat={handleGenerateWithChat}

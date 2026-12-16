@@ -19,7 +19,6 @@ import {
   getAlertRulesStatus,
   listActiveAlerts,
   listAlertRules,
-  previewAlertRule,
   setAlertRuleEnabled,
   type AlertsServices,
 } from './alerts_service';
@@ -174,6 +173,25 @@ describe('alerts_service', () => {
       serviceName: 'docs-web',
     });
   });
+
+  it.each([1000, 1001])(
+    'reports truncation before filtering %i rules by application',
+    async (total) => {
+      const other = makeRuleResponse('other', {
+        metadata: { name: 'Other', tags: [], routing_tags: [] },
+      });
+      const findRules = jest.fn().mockResolvedValue({ items: Array(100).fill(other), total });
+      const result = await listAlertRules({
+        services: makeServices({ findRules }),
+        request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(),
+        serviceName: 'shop',
+      });
+      expect(findRules).toHaveBeenCalledTimes(10);
+      expect(result.rules).toEqual([]);
+      expect(result.truncated).toBe(total > 1000);
+    }
+  );
 
   it('creates a plain ES|QL rule with the Digital Experience tag and absolute view URL', async () => {
     const createdRule = makeRuleResponse('rule-new');
@@ -347,70 +365,22 @@ describe('alerts_service', () => {
     expect(deleteRule).not.toHaveBeenCalled();
   });
 
-  it('previews recent group values against threshold and flags breaching groups', async () => {
-    const esClient = {
-      esql: {
-        query: jest.fn().mockResolvedValue({
-          columns: [
-            { name: 'application' },
-            { name: 'page' },
-            { name: 'value' },
-            { name: 'samples' },
-            { name: 'sample_sessions' },
-          ],
-          values: [
-            ['otel-shop', '/checkout', 5200, 12, ['sess-1', 'sess-2']],
-            ['otel-shop', '/home', 1800, 30, null],
-            ['otel-shop', '/beta', 6000, 2, 'sess-3'],
-          ],
-        }),
-      },
-    } as unknown as ElasticsearchClient;
+  it('rejects a rule before creating it if the scoped query is too long to save', async () => {
+    const createRule = jest.fn();
+    const pageUrl = Array.from({ length: 6 }, (_, index) => ({
+      value: `/${index}`.padEnd(1000, 'x'),
+      exclude: false,
+    }));
 
-    const preview = await previewAlertRule({
-      esClient,
-      request: makeRequest('obs'),
-      input: {
-        templateId: 'web_vital',
-        serviceName: 'otel-shop',
-        vital: 'lcp',
-        threshold: 4000,
-        minSamples: 5,
-        groupBy: ['page'],
-      },
-      now: new Date('2026-12-07T12:15:00.000Z'),
-    });
-
-    expect(preview.comparison).toBe('gt');
-    expect(preview.rangeFrom).toBe('2026-12-07T12:00:00.000Z');
-    expect(preview.rangeTo).toBe('2026-12-07T12:15:00.000Z');
-    expect(preview.query).toContain('WHERE samples >= 5 AND value > 4000');
-    expect(preview.rows).toEqual([
-      {
-        application: 'otel-shop',
-        groupValues: { page: '/checkout' },
-        value: 5200,
-        samples: 12,
-        breaching: true,
-        sampleSessionIds: ['sess-1', 'sess-2'],
-      },
-      {
-        application: 'otel-shop',
-        groupValues: { page: '/home' },
-        value: 1800,
-        samples: 30,
-        breaching: false,
-        sampleSessionIds: [],
-      },
-      {
-        application: 'otel-shop',
-        groupValues: { page: '/beta' },
-        value: 6000,
-        samples: 2,
-        breaching: false,
-        sampleSessionIds: ['sess-3'],
-      },
-    ]);
+    await expect(
+      createAlertRule({
+        services: makeServices({ createRule }),
+        request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(),
+        input: { templateId: 'error_group_spike', serviceName: 'shop', filters: { pageUrl } },
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 400 } });
+    expect(createRule).not.toHaveBeenCalled();
   });
 
   it('lists active alerts with group-scoped view URLs, sample sessions, replay flags, and per-app counts', async () => {
