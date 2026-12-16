@@ -27,11 +27,11 @@ const matchesAllTokens = (queryTokens: string[], text: string): boolean => {
 
 /**
  * Whether a search term matches a text, either as a substring or token by token, so
- * "nginx opentelemetry" matches "Nginx (OpenTelemetry)".
+ * "nginx opentelemetry" matches "Nginx (OpenTelemetry)". The term must already be lowercase.
  */
 export const matchesSearchTerm = (term: string, text: string): boolean => {
   const lowerText = text.toLowerCase();
-  if (lowerText.includes(term.toLowerCase())) {
+  if (lowerText.includes(term)) {
     return true;
   }
   const queryTokens = tokenize(term);
