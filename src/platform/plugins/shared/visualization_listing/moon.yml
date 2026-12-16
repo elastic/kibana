@@ -18,13 +18,13 @@ project:
   sourceRoot: src/platform/plugins/shared/visualization_listing
 dependsOn:
   - '@kbn/core'
+  - '@kbn/content-list'
+  - '@kbn/content-list-common'
+  - '@kbn/content-list-provider'
+  - '@kbn/content-list-provider-client'
   - '@kbn/i18n'
-  - '@kbn/i18n-react'
+  - '@kbn/test-jest-helpers'
   - '@kbn/visualizations-plugin'
-  - '@kbn/content-management-table-list-view-table'
-  - '@kbn/content-management-tabbed-table-list-view'
-  - '@kbn/content-management-content-editor'
-  - '@kbn/content-management-utils'
   - '@kbn/saved-objects-tagging-oss-plugin'
   - '@kbn/dashboard-plugin'
   - '@kbn/visualization-listing-components'
@@ -35,6 +35,7 @@ tags:
   - prod
   - group-platform
   - shared
+  - jest-unit-tests
 fileGroups:
   src:
     - public/**/*

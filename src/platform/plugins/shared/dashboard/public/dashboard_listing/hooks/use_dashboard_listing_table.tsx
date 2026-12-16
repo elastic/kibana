@@ -27,6 +27,7 @@ import type { ViewMode } from '@kbn/presentation-publishing';
 import { asyncMap } from '@kbn/std';
 import { PAGINATION_MAX_SIZE } from '@kbn/as-code-shared-schemas';
 import type { ContentListItem, ContentListItemConfig } from '@kbn/content-list';
+import type { SavedObjectAccessControl } from '@kbn/core-saved-objects-common';
 import { DASHBOARD_SAVED_OBJECT_TYPE } from '../../../common/constants';
 import { contentEditorFlyoutStrings } from '../../dashboard_app/_dashboard_app_strings';
 import { dashboardClient, findService, hasLibraryItemWithTitle } from '../../dashboard_client';
@@ -49,13 +50,13 @@ import {
 } from '../_dashboard_listing_strings';
 import { confirmCreateWithUnsaved } from '../confirm_overlays';
 import { DashboardListingEmptyPrompt } from '../dashboard_listing_empty_prompt';
-import type { DashboardSavedObjectUserContent } from '../types';
 import { getDashboardBackupService } from '../../services/dashboard_api_services';
 
-type DashboardActionPermissions = Pick<
-  DashboardSavedObjectUserContent,
-  'managed' | 'canManageAccessControl' | 'accessMode'
->;
+interface DashboardActionPermissions {
+  managed?: boolean;
+  canManageAccessControl?: boolean;
+  accessMode?: SavedObjectAccessControl['accessMode'];
+}
 
 interface UseDashboardListingTableReturnType {
   contentListProviderProps: ContentListClientProviderProps;
@@ -246,7 +247,7 @@ export const useDashboardListingTable = ({
               return {
                 type: 'dashboard',
                 id,
-                updatedAt: meta.updated_at,
+                updatedAt: meta.updated_at ?? '',
                 createdAt: meta.created_at,
                 createdBy: meta.created_by,
                 updatedBy: meta.updated_by,
@@ -259,7 +260,7 @@ export const useDashboardListingTable = ({
                 },
                 canManageAccessControl,
                 accessMode: data?.access_control?.access_mode,
-              } as DashboardSavedObjectUserContent;
+              };
             }),
           };
         });

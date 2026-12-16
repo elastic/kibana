@@ -59,7 +59,6 @@
     "@kbn/core-saved-objects-server",
     "@kbn/core-saved-objects-utils-server",
     "@kbn/core-saved-objects-api-server",
-    "@kbn/content-management-tabbed-table-list-view",
     "@kbn/shared-ux-prompt-not-found",
     "@kbn/content-management-content-editor",
     "@kbn/serverless",
@@ -67,7 +66,6 @@
     "@kbn/react-kibana-mount",
     "@kbn/logging",
     "@kbn/presentation-publishing",
-    "@kbn/content-management-table-list-view-common",
     "@kbn/shared-ux-utility",
     "@kbn/shared-ux-ai-components",
     "@kbn/ui-ai-components",
@@ -142,6 +140,7 @@
     "@kbn/content-list-page",
     "@kbn/shared-ux-error-boundary",
     "@kbn/content-list",
+    "@kbn/content-list-common",
     "@kbn/content-list-provider-client",
     "@kbn/kibana-utils-common",
     "@kbn/kibana-utils-browser"

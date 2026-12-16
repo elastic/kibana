@@ -11,7 +11,6 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useParams, useHistory } from 'react-router-dom';
 import { i18n } from '@kbn/i18n';
 
-import type { TableListTabParentProps } from '@kbn/content-management-tabbed-table-list-view';
 import { I18nProvider } from '@kbn/i18n-react';
 import { useExecutionContext } from '@kbn/kibana-react-plugin/public';
 import { QueryClientProvider } from '@kbn/react-query';
@@ -25,7 +24,7 @@ import { KibanaSectionErrorBoundary } from '@kbn/shared-ux-error-boundary';
 import { coreServices } from '../services/kibana_services';
 import { dashboardQueryClient } from '../services/dashboard_query_client';
 import { DASHBOARD_APP_ID, LANDING_PAGE_PATH } from '../../common/page_bundle_constants';
-import { getDashboardListingTabs, toContentListPageTabs } from './get_dashboard_listing_tabs';
+import { getDashboardsTab } from './get_dashboards_tab';
 import type { DashboardListingProps } from './types';
 import { openImportDashboardJsonFlyout } from './import_json/open_import_dashboard_json_flyout';
 import { importDashboardJsonStrings } from './import_json/_import_dashboard_json_strings';
@@ -53,33 +52,30 @@ export const DashboardListing = ({
   const history = useHistory();
   const { activeTab: activeTabParam } = useParams<{ activeTab?: string }>();
 
-  const [refreshListBouncer, setRefreshListBouncer] = useState(false);
-  const [pageDataTestSubject, setPageDataTestSubject] = useState<string>();
+  const [importRefreshSignal, setImportRefreshSignal] = useState(false);
+  const registeredTabs = useMemo(() => getTabs?.() ?? [], [getTabs]);
 
-  const tabs = useMemo(
+  const dashboardsTab = useMemo(
     () =>
-      getDashboardListingTabs({
+      getDashboardsTab({
         goToDashboard,
         getDashboardUrl,
         useSessionStorageIntegration,
         initialFilter,
-        getTabs,
-        refreshListBouncer,
+        importRefreshSignal,
       }),
     [
       goToDashboard,
       getDashboardUrl,
       useSessionStorageIntegration,
       initialFilter,
-      getTabs,
-      refreshListBouncer,
+      importRefreshSignal,
     ]
   );
-
+  const tabs = useMemo(() => [dashboardsTab, ...registeredTabs], [dashboardsTab, registeredTabs]);
   // Must resolve to an existing tab: `ActiveTab` throws on an unknown id
-  const activeTabId = useMemo(() => {
-    return tabs.find((tab) => tab.id === activeTabParam)?.id ?? DASHBOARD_APP_ID;
-  }, [tabs, activeTabParam]);
+  const activeTab = tabs.find((tab) => tab.id === activeTabParam) ?? dashboardsTab;
+  const { id: activeTabId, title: activeTabTitle, pageDataTestSubject } = activeTab;
 
   const changeActiveTab = useCallback(
     (tabId: string) => {
@@ -99,8 +95,6 @@ export const DashboardListing = ({
     [tabs, activeTabId, changeActiveTab]
   );
 
-  const activeTabTitle = tabs.find((tab) => tab.id === activeTabId)?.title;
-
   const getBreadcrumbs = useCallback(
     (appId: string): EmbeddableEditorBreadcrumb[] => {
       const dashboardBreadcrumb = {
@@ -110,7 +104,7 @@ export const DashboardListing = ({
         }),
       };
 
-      if (!activeTabTitle || activeTabId === DASHBOARD_APP_ID) {
+      if (activeTabId === DASHBOARD_APP_ID) {
         return [dashboardBreadcrumb];
       }
 
@@ -127,42 +121,19 @@ export const DashboardListing = ({
     [activeTabId, activeTabTitle]
   );
 
-  const tabParentProps = useMemo<TableListTabParentProps>(
-    () => ({
-      getBreadcrumbs,
-      showCreateButton: false,
-      onFetchSuccess: () => undefined,
-      setPageDataTestSubject,
-    }),
-    [getBreadcrumbs]
-  );
-
   const contentTabs = useMemo(
-    () =>
-      toContentListPageTabs(tabs, {
-        goToDashboard,
-        getDashboardUrl,
-        useSessionStorageIntegration,
-        initialFilter,
-        refreshListBouncer,
-        parentProps: tabParentProps,
-      }),
-    [
-      tabs,
-      goToDashboard,
-      getDashboardUrl,
-      useSessionStorageIntegration,
-      initialFilter,
-      refreshListBouncer,
-      tabParentProps,
-    ]
+    () => [
+      dashboardsTab,
+      ...registeredTabs.map(({ id, load }) => ({ id, load: () => load({ getBreadcrumbs }) })),
+    ],
+    [dashboardsTab, registeredTabs, getBreadcrumbs]
   );
 
   const onImportSuccess = useCallback(
     (id: string, title: string) => {
       // Only refresh the Dashboards table: importing a dashboard should not affect other registered tabs.
       if (activeTabId === DASHBOARD_APP_ID) {
-        setRefreshListBouncer((b) => !b);
+        setImportRefreshSignal((signal) => !signal);
       }
       coreServices.notifications.toasts.addSuccess(
         importDashboardJsonStrings.getSuccessToast(title)
@@ -184,18 +155,20 @@ export const DashboardListing = ({
 
   const appMenu = useMemo<AppMenuConfig | undefined>(() => {
     const { createNew } = getDashboardCapabilities();
-    const secondaryCreateActions = getTabs
-      ? getTabs()
-          .filter((tab) => Boolean(tab.createAction))
-          .map((tab) => ({
-            id: `create_${tab.id}`,
-            order: tab.createAction!.order,
-            label: tab.createAction!.label,
-            iconType: tab.createAction!.iconType,
-            testId: `create_${tab.id}_button`,
-            run: () => tab.createAction!.create(`#${LANDING_PAGE_PATH}/${tab.id}`),
-          }))
-      : [];
+    const secondaryCreateActions = registeredTabs.flatMap(({ id, createAction }) =>
+      createAction
+        ? [
+            {
+              id: `create_${id}`,
+              order: createAction.order,
+              label: createAction.label,
+              iconType: createAction.iconType,
+              testId: `create_${id}_button`,
+              run: () => createAction.create(`#${LANDING_PAGE_PATH}/${id}`),
+            },
+          ]
+        : []
+    );
 
     return {
       primaryActionItem: createNew
@@ -242,9 +215,7 @@ export const DashboardListing = ({
           ]
         : [],
     };
-  }, [onImportSuccess, createDashboardAction, getTabs]);
-
-  const sectionLabel = activeTabTitle ?? dashboardListingTitle;
+  }, [onImportSuccess, createDashboardAction, registeredTabs]);
 
   return (
     <I18nProvider>
@@ -252,8 +223,8 @@ export const DashboardListing = ({
         {children}
         <AppHeader title={dashboardListingTitle} tabs={headerTabs} menu={appMenu} />
         <KibanaContentListPage data-test-subj={pageDataTestSubject}>
-          <KibanaContentListPage.Section aria-label={sectionLabel}>
-            <KibanaSectionErrorBoundary key={activeTabId} sectionName={sectionLabel}>
+          <KibanaContentListPage.Section aria-label={activeTabTitle}>
+            <KibanaSectionErrorBoundary key={activeTabId} sectionName={activeTabTitle}>
               <KibanaContentListPage.ActiveTab tabs={contentTabs} activeTabId={activeTabId} />
             </KibanaSectionErrorBoundary>
           </KibanaContentListPage.Section>

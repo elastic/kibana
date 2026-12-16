@@ -118,9 +118,9 @@ test('supplies tab props when rendering the dashboards tab', () => {
     getDashboardUrl,
     initialFilter: 'my-filter',
     useSessionStorageIntegration: true,
-    refreshListBouncer: false,
+    importRefreshSignal: false,
   });
-  expect(element.props.parentProps.showCreateButton).toBe(false);
+  expect(screen.getByTestId('dashboardLandingPage')).toBeInTheDocument();
 });
 
 test('works without getTabs (for embedded use cases)', () => {
@@ -142,7 +142,7 @@ test('works without getTabs (for embedded use cases)', () => {
 
 test('reads activeTab from URL path param when tab exists', () => {
   renderDashboardListing(
-    { getTabs: () => [{ id: 'custom-tab', title: 'Custom Tab', getTableList: jest.fn() }] },
+    { getTabs: () => [{ id: 'custom-tab', title: 'Custom Tab', load: jest.fn() }] },
     { initialEntries: ['/list/custom-tab'] }
   );
 
@@ -155,7 +155,7 @@ test('appends additional tabs to the content and header tabs', () => {
   const tab: DashboardListingTab = {
     id: 'annotations',
     title: 'Annotations',
-    getTableList: jest.fn(),
+    load: jest.fn(),
   };
 
   renderDashboardListing({ getTabs: () => [tab] });
@@ -172,43 +172,39 @@ test('appends additional tabs to the content and header tabs', () => {
   });
 });
 
-test('supplies legacy parent props when loading a registered tab', async () => {
-  const getTableList = jest.fn();
-
-  renderDashboardListing({
-    getTabs: () => [{ id: 'annotations', title: 'Annotations', getTableList }],
-  });
+test('supplies editor breadcrumbs and uses the active tab page selector', async () => {
+  const loadTab = jest.fn();
+  renderDashboardListing(
+    {
+      getTabs: () => [
+        {
+          id: 'visualizations',
+          title: 'Visualizations',
+          load: loadTab,
+          pageDataTestSubject: 'visualizationLandingPage',
+        },
+      ],
+    },
+    { initialEntries: ['/list/visualizations'] }
+  );
 
   const tab = mockActiveTab.mock.calls[0][0].tabs[1];
+  await tab.load?.();
 
-  const load = tab.load;
-
-  expect(load).toBeDefined();
-
-  await act(async () => {
-    await load?.();
-  });
-
-  expect(getTableList).toHaveBeenCalledTimes(1);
-
-  const parentProps = getTableList.mock.calls[0][0];
-
-  expect(parentProps.showCreateButton).toBe(false);
-  expect(parentProps.getBreadcrumbs?.('dashboard')?.[0].text).toBe('Dashboards');
-  expect(parentProps.onFetchSuccess()).toBeUndefined();
-
-  act(() => {
-    parentProps.setPageDataTestSubject('registeredTabLandingPage');
-  });
-
-  expect(screen.getByTestId('registeredTabLandingPage')).toBeInTheDocument();
+  const { getBreadcrumbs } = loadTab.mock.calls[0][0];
+  expect(getBreadcrumbs('dashboards').map(({ text }: { text: string }) => text)).toEqual([
+    'Dashboards',
+    'Visualizations',
+  ]);
+  expect(screen.getByTestId('visualizationLandingPage')).toBeInTheDocument();
+  expect(screen.queryByTestId('dashboardLandingPage')).not.toBeInTheDocument();
 });
 
 test('changeActiveTab updates route to show new tab', async () => {
   const mockTab: DashboardListingTab = {
     id: 'custom-tab',
     title: 'Custom Tab',
-    getTableList: jest.fn(),
+    load: jest.fn(),
   };
 
   renderDashboardListing({ getTabs: () => [mockTab] });
@@ -269,7 +265,7 @@ describe('dashboard import', () => {
     const initialActiveTabProps = mockActiveTab.mock.calls[mockActiveTab.mock.calls.length - 1][0];
 
     expect(initialActiveTabProps.tabs[0].render?.()).toMatchObject({
-      props: { refreshListBouncer: false },
+      props: { importRefreshSignal: false },
     });
 
     const appHeaderProps = mockAppHeader.mock.calls[mockAppHeader.mock.calls.length - 1][0];
@@ -290,7 +286,7 @@ describe('dashboard import', () => {
     const updatedActiveTabProps = mockActiveTab.mock.calls[mockActiveTab.mock.calls.length - 1][0];
 
     expect(updatedActiveTabProps.tabs[0].render?.()).toMatchObject({
-      props: { refreshListBouncer: true },
+      props: { importRefreshSignal: true },
     });
   });
 
@@ -301,7 +297,7 @@ describe('dashboard import', () => {
           {
             id: 'annotations',
             title: 'Annotations',
-            getTableList: jest.fn(),
+            load: jest.fn(),
           },
         ],
       },
