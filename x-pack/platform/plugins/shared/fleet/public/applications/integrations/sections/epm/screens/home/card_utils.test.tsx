@@ -355,13 +355,7 @@ describe('Card utils', () => {
       });
     });
 
-    describe('when enableIntegrationTileClickToAdd is enabled', () => {
-      beforeEach(() => {
-        ExperimentalFeaturesService.init({
-          enableIntegrationTileClickToAdd: true,
-        } as any);
-      });
-
+    describe('card url', () => {
       it('should route to the overview page when the user cannot add integrations', () => {
         const cardItem = mapToCard({
           item: {
@@ -533,133 +527,6 @@ describe('Card utils', () => {
       it('should still route content packages to the overview page', () => {
         const cardItem = mapToCard({
           item: { id: 'sample_content', name: 'sample_content', version: '1.0.0', type: 'content' },
-          addBasePath,
-          getHref,
-        } as any);
-
-        expect(cardItem.url).toBe('integration_details_overview');
-      });
-    });
-
-    describe('when enableIntegrationTileClickToAdd is disabled', () => {
-      it('should route integration packages to the overview page', () => {
-        const cardItem = mapToCard({
-          item: { id: 'okta', name: 'okta', version: '1.0.0', type: 'integration' },
-          addBasePath,
-          getHref,
-        } as any);
-
-        expect(cardItem.url).toBe('integration_details_overview');
-      });
-
-      it('should route input packages to the overview page', () => {
-        const cardItem = mapToCard({
-          item: {
-            id: 'nginx_otel_input',
-            name: 'nginx_otel_input',
-            version: '1.0.0',
-            type: 'input',
-          },
-          addBasePath,
-          getHref,
-        } as any);
-
-        expect(cardItem.url).toBe('integration_details_overview');
-      });
-
-      it('should route content packages to the overview page', () => {
-        const cardItem = mapToCard({
-          item: { id: 'sample_content', name: 'sample_content', version: '1.0.0', type: 'content' },
-          addBasePath,
-          getHref,
-        } as any);
-
-        expect(cardItem.url).toBe('integration_details_overview');
-      });
-
-      it('should route integration packages with data streams to the overview page', () => {
-        const cardItem = mapToCard({
-          item: {
-            id: 'okta',
-            name: 'okta',
-            version: '1.0.0',
-            type: 'integration',
-            data_streams: [{ type: 'logs' }],
-          },
-          addBasePath,
-          getHref,
-        } as any);
-
-        expect(cardItem.url).toBe('integration_details_overview');
-      });
-
-      it('should route integration packages with policy templates and no data streams to the overview page', () => {
-        const cardItem = mapToCard({
-          item: {
-            id: 'apm',
-            name: 'apm',
-            version: '1.0.0',
-            type: 'integration',
-            policy_templates: [{ name: 'apmserver' }],
-          },
-          addBasePath,
-          getHref,
-        } as any);
-
-        expect(cardItem.url).toBe('integration_details_overview');
-      });
-
-      it('should route integration packages without data streams or policy templates to the overview page', () => {
-        const cardItem = mapToCard({
-          item: { id: 'corelight', name: 'corelight', version: '1.0.0', type: 'integration' },
-          addBasePath,
-          getHref,
-        } as any);
-
-        expect(cardItem.url).toBe('integration_details_overview');
-      });
-
-      it('should route supabase to the overview page', () => {
-        const cardItem = mapToCard({
-          item: {
-            id: 'supabase',
-            name: 'supabase',
-            version: '1.0.0',
-            type: 'integration',
-            data_streams: [{ type: 'metrics' }],
-          },
-          addBasePath,
-          getHref,
-        } as any);
-
-        expect(cardItem.url).toBe('integration_details_overview');
-      });
-
-      it('should route uploaded packages to the overview page', () => {
-        const cardItem = mapToCard({
-          item: {
-            id: 'my_upload',
-            name: 'my_upload',
-            version: '1.0.0',
-            type: 'integration',
-            data_streams: [{ type: 'logs' }],
-            installationInfo: { version: '1.0.0', install_source: 'upload' },
-          },
-          addBasePath,
-          getHref,
-        } as any);
-
-        expect(cardItem.url).toBe('integration_details_overview');
-      });
-
-      it('should route uploaded packages with only saved object attributes to the overview page', () => {
-        const cardItem = mapToCard({
-          item: {
-            id: 'my_upload',
-            name: 'my_upload',
-            version: '1.0.0',
-            installationInfo: { version: '1.0.0', install_source: 'upload' },
-          },
           addBasePath,
           getHref,
         } as any);
