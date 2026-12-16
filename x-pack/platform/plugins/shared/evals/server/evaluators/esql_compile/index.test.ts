@@ -248,4 +248,41 @@ describe('esql-compile', () => {
     expect(requestMock).toHaveBeenCalledTimes(20);
     expect(result.scores[0].explanation).toContain('5 skipped');
   });
+
+  it('does not include the closing backtick or trailing prose of an inline query', async () => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('Run `FROM logs-* | STATS count()` to see totals'),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+    expect(requestMock.mock.calls[0][0].body.query).toBe('FROM logs-* | STATS count()\n| LIMIT 0');
+  });
+
+  it.each([
+    'FROM .security-7 | LIMIT 5',
+    'FROM logs-*, .kibana | LIMIT 5',
+    'FROM remote:.alerts-default | LIMIT 5',
+    'FROM <logs-{now/d}> | LIMIT 5',
+  ])('skips %j without sending it to Elasticsearch', async (query) => {
+    const { esClient, requestMock } = createEsClient();
+    const result = await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\n' + query + '\n```'),
+      log,
+    });
+    expect(requestMock).not.toHaveBeenCalled();
+    expect(result.scores).toEqual([]);
+  });
+
+  it('still sends a query with wildcard and remote-prefixed sources', async () => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\nFROM remote:logs-*, metrics-* | LIMIT 5\n```'),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
 });

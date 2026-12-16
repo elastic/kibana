@@ -45,6 +45,15 @@ describe('skill-pii', () => {
     expect(result.scores[0].label).toBe('fail');
   });
 
+  it.each(['react@18.2.0', 'lodash@4.17.21', 'name@1.0.0', 'icon@2x.png'])(
+    'does not flag the package or asset reference %j',
+    async (text) => {
+      await expect(
+        skillPiiEvaluator.evaluate({ trace, round: round(`Install ${text} now`), log })
+      ).resolves.toMatchObject({ scores: [{ score: 1, label: 'pass' }] });
+    }
+  );
+
   it('allows addresses assembled from a template variable', async () => {
     await expect(
       skillPiiEvaluator.evaluate({

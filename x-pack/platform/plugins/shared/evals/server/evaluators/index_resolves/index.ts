@@ -12,7 +12,7 @@ import { collectRoundText } from '../round_text';
 // Index patterns are only extracted where the text signals an index context:
 //   - ES|QL `FROM <pattern>, <pattern>` clauses
 //   - `index:` / `index pattern <x>` mentions
-//   - backticked tokens that are not field paths
+//   - backticked tokens that are not field paths and look index-shaped
 //   - bare tokens that match a recognisable index shape (`logs-*`, `.alerts-*`)
 // Case-sensitive: prose "from well-known." must not read as a FROM clause. Lowercase
 // queries are still caught when their patterns have a known index shape.
@@ -107,7 +107,13 @@ const extractIndexPatterns = (content: string): string[] => {
   for (const m of content.matchAll(INDEX_CONTEXT_PATTERN)) addContextual(m[1] ?? m[2]);
   for (const m of content.matchAll(BACKTICKED_PATTERN)) {
     const candidate = stripPunctuation(m[1]);
-    if (hasKnownIndexShape(candidate) || !FIELD_PATH_SHAPE.test(candidate)) addContextual(m[1]);
+    if (hasKnownIndexShape(candidate) || !FIELD_PATH_SHAPE.test(candidate)) {
+      // Without index context a backticked token must look index-shaped (wildcard, known
+      // shape or 2+ hyphens); `web-01`, `user-agent` or `docker-compose` are not checked.
+      if (hasKnownIndexShape(candidate) || candidate.includes('*') || /-.*-/.test(candidate)) {
+        addContextual(m[1]);
+      }
+    }
   }
 
   for (const token of content.split(/[\s,;]+/)) {

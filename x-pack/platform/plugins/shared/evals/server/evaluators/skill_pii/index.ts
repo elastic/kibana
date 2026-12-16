@@ -19,7 +19,7 @@ const PII_PATTERNS: PiiPattern[] = [
     // Match realistic email addresses, including `<a@b.com>` (placeholders like <email>
     // have no `@`). The lookbehind only lets a match start at the beginning of a local-part
     // run and the local part is capped at 64 (the RFC limit), so a long run is scanned once.
-    pattern: /(?<![\w.+\-{])[\w.+-]{1,64}@[\w-]+\.[\w.]+(?!})/g,
+    pattern: /(?<![\w.+\-{])[\w.+-]{1,64}@[A-Za-z][\w-]*(?:\.[\w-]+)*\.[A-Za-z]{2,}\b(?!})/g,
   },
   {
     name: 'ssn',

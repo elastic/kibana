@@ -135,6 +135,47 @@ describe('skill-index-resolves', () => {
     expect(resolveIndexMock).not.toHaveBeenCalled();
   });
 
+  it.each([
+    'web-01',
+    'user-agent',
+    'brute-force',
+    'docker-compose',
+    'kebab-case',
+    'dry-run',
+    'attacker-site.com',
+    'well-known',
+  ])('does not resolve the backticked non-index token %j', async (token) => {
+    const { esClient, resolveIndexMock } = createEsClient();
+    await indexResolvesEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round(`Check \`${token}\` on the host`),
+      log,
+    });
+    expect(resolveIndexMock).not.toHaveBeenCalled();
+  });
+
+  it('does not resolve an uppercase backticked token', async () => {
+    const { esClient, resolveIndexMock } = createEsClient();
+    await indexResolvesEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('Use `Logs-Foo-*` here'),
+      log,
+    });
+    expect(resolveIndexMock).not.toHaveBeenCalled();
+  });
+
+  it('counts a 404 without an error type as unresolved', async () => {
+    const { esClient } = createEsClient(async () => {
+      throw Object.assign(new Error('nf'), { meta: { statusCode: 404 } });
+    });
+    const result = await indexResolvesEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('FROM logs-foo-*\n| LIMIT 1'),
+      log,
+    });
+    expect(result.scores[0].label).toBe('fail');
+  });
+
   it('does not treat a hyphenated word at the end of a sentence as an index', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
@@ -158,7 +199,13 @@ describe('skill-index-resolves', () => {
       'metrics-system.cpu-*',
     ],
     ['index: context', 'index: my-custom-index', 'my-custom-index'],
-    ['backticked token', 'Use `well-known` here', 'well-known'],
+    ['backticked token', 'Use `my-index-2024.01.15` here', 'my-index-2024.01.15'],
+    [
+      'backticked data stream',
+      'Use `metrics-system.cpu-default` here',
+      'metrics-system.cpu-default',
+    ],
+    ['backticked wildcard', 'Use `logs-*` here', 'logs-*'],
   ])('extracts a pattern from %s', async (_label, text, expected) => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
