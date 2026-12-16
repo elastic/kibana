@@ -251,4 +251,30 @@ apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_TAG },
       expect(afterwards).toHaveStatusCode(404);
     }
   );
+
+  apiTest(
+    'authorization: should replace an existing external source for a user without connector privileges',
+    async ({ apiClient, apiServices, samlAuth }) => {
+      const seeded = await apiServices.alertingV2.externalSources.create(
+        buildCreateExternalSourceData({ id: 'scout-external-source-upsert-replace-no-connectors' })
+      );
+      const { cookieHeader } = await samlAuth.asInteractiveUser(ALERTING_V2_ALERTS_ALL_ROLE);
+
+      const response = await apiClient.put(
+        getExternalSourceUrl('scout-external-source-upsert-replace-no-connectors'),
+        {
+          headers: { ...cookieHeader, ...testData.COMMON_HEADERS },
+          body: { ...buildPutData(), metadata: { name: 'Replaced without connector privileges' } },
+        }
+      );
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body).toMatchObject({
+        id: 'scout-external-source-upsert-replace-no-connectors',
+        metadata: { name: 'Replaced without connector privileges' },
+        connector_id: seeded.connector_id,
+        version: 2,
+      });
+    }
+  );
 });
