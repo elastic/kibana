@@ -176,7 +176,7 @@ export const setSignalsStatusRoute = (
                 changingIds,
                 changingStatuses,
                 logger,
-                { versionConflicts: body.version_conflicts }
+                body.version_conflicts
               );
             }
 
