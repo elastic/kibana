@@ -1,0 +1,77 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/Query",
+        "source": "swis"
+      }
+    ],
+    "acknowledgeAlert": [
+      {
+        "method": "post",
+        "path": "/Invoke/Orion.AlertActive/Acknowledge",
+        "source": "swis"
+      },
+      {
+        "method": "post",
+        "path": "/Query",
+        "source": "swis"
+      }
+    ],
+    "getAlert": [
+      {
+        "method": "post",
+        "path": "/Query",
+        "source": "swis"
+      }
+    ],
+    "getNode": [
+      {
+        "method": "post",
+        "path": "/Query",
+        "source": "swis"
+      },
+      {
+        "method": "get",
+        "path": "/{uri}",
+        "source": "swis"
+      }
+    ],
+    "listActiveAlerts": [
+      {
+        "method": "post",
+        "path": "/Query",
+        "source": "swis"
+      }
+    ],
+    "query": [
+      {
+        "method": "post",
+        "path": "/Query",
+        "source": "swis"
+      }
+    ],
+    "searchNodes": [
+      {
+        "method": "post",
+        "path": "/Query",
+        "source": "swis"
+      }
+    ]
+  },
+  "sources": {
+    "swis": {
+      "apiVersion": "3.0.0",
+      "fetchedAt": "2026-12-16T10:59:45.286Z",
+      "format": "swagger",
+      "latest": {
+        "pattern": "OrionSDK/(\\d{4}\\.\\d+(?:\\.\\d+)?)/",
+        "url": "https://solarwinds.github.io/OrionSDK/"
+      },
+      "note": "SolarWinds publishes the SWIS spec once per SolarWinds Platform release, at /OrionSDK/<release>/swagger.json, with no URL for the latest. The OrionSDK index page links every release.",
+      "pinned": true,
+      "url": "https://solarwinds.github.io/OrionSDK/2026.2/swagger.json"
+    }
+  }
+}

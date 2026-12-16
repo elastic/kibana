@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import { KI_LABEL_MIN_RADIUS_PX, TYPE_LABEL_MIN_RADIUS_PX } from '../constants';
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
-import { getGroupForType, GROUPS } from './levels';
+import { getGroupForType, GROUPS, LEVELS } from './levels';
 
 describe('getGroupForType', () => {
   it('maps fact types to the fact group', () => {
@@ -27,5 +28,13 @@ describe('GROUPS', () => {
     for (const group of GROUPS) {
       expect(group.getLabel().length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('LEVELS', () => {
+  it('assigns labelMinRadiusPx per level', () => {
+    expect(LEVELS.group.labelMinRadiusPx).toBe(0);
+    expect(LEVELS.type.labelMinRadiusPx).toBe(TYPE_LABEL_MIN_RADIUS_PX);
+    expect(LEVELS.ki.labelMinRadiusPx).toBe(KI_LABEL_MIN_RADIUS_PX);
   });
 });
