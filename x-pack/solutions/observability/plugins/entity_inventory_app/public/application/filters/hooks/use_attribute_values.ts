@@ -9,8 +9,10 @@ import { useMemo } from 'react';
 import type { Query, TimeRange } from '@kbn/es-query';
 import type { QueryFunctionContext } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
+import { getEsQueryConfig } from '@kbn/data-service';
 import { useKibana } from '../../../hooks/use_kibana';
 import { toAbsoluteTimeRange } from '../../utils/to_absolute_time_range';
+import { buildDocumentFilter } from '../../utils/build_document_filter';
 import { normalizeSearchBarQuery } from '../../utils/normalize_search_bar_query';
 import {
   ATTRIBUTE_VALUES_QUERY_KEY,
@@ -50,12 +52,18 @@ export const useAttributeValues = ({
   query,
 }: AttributeValuesParams) => {
   const {
-    services: { inventoryApi },
+    services: { inventoryApi, uiSettings },
   } = useKibana();
 
   const searchText = search.trim().toLowerCase();
-  const searchBarQuery = normalizeSearchBarQuery(query);
-  const documentFilter = searchBarQuery ? { query: searchBarQuery } : undefined;
+  const documentFilter = useMemo(
+    () =>
+      buildDocumentFilter({
+        query: normalizeSearchBarQuery(query),
+        esQueryConfig: getEsQueryConfig(uiSettings),
+      }),
+    [query, uiSettings]
+  );
 
   const valuesQuery = (text: string) => ({
     queryKey: [

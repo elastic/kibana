@@ -9,6 +9,7 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { UI_SETTINGS } from '@kbn/data-service';
 import type { AttributeValuesResponse } from '@kbn/entity-inventory-plugin/common';
 import { TIMINGS_FIXTURE } from '../../performance_overlay/__fixtures__/list_diagnostics';
 import { createFixtureEntityInventoryApiClient } from '../../../__fixtures__/inventory_client';
@@ -432,7 +433,24 @@ describe('useAttributeValues', () => {
       const { result } = render({ ...params, query });
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-      expect(lastBody().documentFilter).toEqual({ query });
+      expect(lastBody().documentFilter).toEqual({ bool: expect.any(Object) });
+      expect(JSON.stringify(lastBody().documentFilter)).toContain('host.name');
+      expect(JSON.stringify(lastBody().documentFilter)).toContain('web');
+    });
+
+    it('builds the clause with the leading wildcard setting of the user', async () => {
+      (services.uiSettings.get as jest.Mock).mockImplementation(
+        (key: string) => key === UI_SETTINGS.QUERY_ALLOW_LEADING_WILDCARDS
+      );
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({
+        ...params,
+        query: { language: 'kuery', query: 'host.name: *web' },
+      });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(JSON.stringify(lastBody().documentFilter)).toContain('*web');
     });
 
     it('sends no query when there is none', async () => {
@@ -452,9 +470,8 @@ describe('useAttributeValues', () => {
       rerender({ ...params, query: { ...kql, query: 'host.name: db*' } });
 
       await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(2));
-      expect(lastBody().documentFilter).toEqual({
-        query: { language: 'kuery', query: 'host.name: db*' },
-      });
+      expect(JSON.stringify(lastBody().documentFilter)).toContain('db');
+      expect(JSON.stringify(lastBody().documentFilter)).not.toContain('web');
     });
 
     it('does not load the values again for the same query with other spaces around it', async () => {
@@ -495,7 +512,10 @@ describe('useAttributeValues', () => {
       const { result } = render({ ...params, search: 'lin', query: kql });
       await waitFor(() => expect(result.current.values).toEqual(['linux']));
 
-      expect(lastBody()).toMatchObject({ search: 'lin', documentFilter: { query: kql } });
+      expect(lastBody()).toMatchObject({
+        search: 'lin',
+        documentFilter: { bool: expect.any(Object) },
+      });
     });
   });
 

@@ -327,44 +327,19 @@ apiTest.describe(
       expect(response.body.message).toContain('not a suggested filter');
     });
 
-    apiTest('narrows the values by a KQL query of the search bar', async ({ apiClient }) => {
+    apiTest('narrows the values by a document filter', async ({ apiClient }) => {
+      const deployment = (name: string) => ({
+        bool: { filter: [{ match_phrase: { 'kubernetes.deployment.name': name } }] },
+      });
       const matching = await postValues(apiClient, {
         ...BASE,
         attribute: NAMESPACE,
-        documentFilter: {
-          query: { language: 'kuery', query: 'kubernetes.deployment.name: ingress' },
-        },
+        documentFilter: deployment('ingress'),
       });
       const nonMatching = await postValues(apiClient, {
         ...BASE,
         attribute: NAMESPACE,
-        documentFilter: {
-          query: { language: 'kuery', query: 'kubernetes.deployment.name: no-such-deployment' },
-        },
-      });
-
-      expect(matching).toHaveStatusCode(200);
-      expect(matching.body.values).toStrictEqual(['platform']);
-      expect(matching.body.errors).toStrictEqual([]);
-      expect(nonMatching).toHaveStatusCode(200);
-      expect(nonMatching.body.values).toStrictEqual([]);
-      expect(nonMatching.body.errors).toStrictEqual([]);
-    });
-
-    apiTest('narrows the values by a Lucene query of the search bar', async ({ apiClient }) => {
-      const matching = await postValues(apiClient, {
-        ...BASE,
-        attribute: NAMESPACE,
-        documentFilter: {
-          query: { language: 'lucene', query: 'kubernetes.deployment.name:ingress' },
-        },
-      });
-      const nonMatching = await postValues(apiClient, {
-        ...BASE,
-        attribute: NAMESPACE,
-        documentFilter: {
-          query: { language: 'lucene', query: 'kubernetes.deployment.name:no-such-deployment' },
-        },
+        documentFilter: deployment('no-such-deployment'),
       });
 
       expect(matching).toHaveStatusCode(200);
@@ -376,14 +351,14 @@ apiTest.describe(
     });
 
     apiTest(
-      'reports a selected value that the query of the search bar leaves out',
+      'reports a selected value that the document filter leaves out',
       async ({ apiClient }) => {
         const response = await postValues(apiClient, {
           ...BASE,
           attribute: NAMESPACE,
           selected: ['checkout', 'platform'],
           documentFilter: {
-            query: { language: 'kuery', query: 'kubernetes.deployment.name: ingress' },
+            bool: { filter: [{ match_phrase: { 'kubernetes.deployment.name': 'ingress' } }] },
           },
         });
 
@@ -394,18 +369,35 @@ apiTest.describe(
       }
     );
 
-    apiTest('rejects a KQL query that cannot be parsed with 400', async ({ apiClient }) => {
-      const response = await postValues(apiClient, {
-        ...BASE,
-        attribute: NAMESPACE,
-        documentFilter: {
-          query: { language: 'kuery', query: 'kubernetes.deployment.name: (' },
-        },
-      });
+    apiTest(
+      'leaves out the documents that a must_not clause matches',
+      async ({ apiClient }) => {
+        const response = await postValues(apiClient, {
+          ...BASE,
+          attribute: NAMESPACE,
+          documentFilter: {
+            bool: {
+              must_not: [
+                {
+                  bool: {
+                    should: [
+                      { match_phrase: { 'kubernetes.deployment.name': 'ingress' } },
+                      { match_phrase: { 'k8s.deployment.name': 'ingress' } },
+                    ],
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+            },
+          },
+        });
 
-      expect(response).toHaveStatusCode(400);
-      expect(response.body.message).toContain('not valid KQL');
-    });
+        expect(response).toHaveStatusCode(200);
+        expect(response.body.values).toContain('checkout');
+        expect(response.body.values).not.toContain('platform');
+        expect(response.body.errors).toStrictEqual([]);
+      }
+    );
 
     apiTest('answers 404 for a type with no entity definition', async ({ apiClient }) => {
       const response = await postValues(apiClient, {
@@ -466,11 +458,11 @@ apiTest.describe(
       }
     );
 
-    apiTest('rejects documentFilter in the body with 400', async ({ apiClient }) => {
+    apiTest('rejects a document filter that is not one clause with 400', async ({ apiClient }) => {
       const response = await postValues(apiClient, {
         ...BASE,
         attribute: CLUSTER,
-        documentFilter: { bool: {} },
+        documentFilter: { match_all: {}, term: { 'kubernetes.namespace': 'checkout' } },
       });
 
       expect(response).toHaveStatusCode(400);

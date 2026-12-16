@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/config-schema'
   - '@kbn/entity-store'
-  - '@kbn/es-query'
   - '@kbn/es-types'
   - '@kbn/i18n'
   - '@kbn/logging-mocks'

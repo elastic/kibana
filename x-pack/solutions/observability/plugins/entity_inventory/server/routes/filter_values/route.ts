@@ -19,12 +19,11 @@ import {
 } from '../utils/request_params';
 import { typeNameSchema } from '../utils/type_name_schema';
 import { createAbortSignal } from '../utils/create_abort_signal';
-import { toDocumentFilterDsl } from '../utils/document_filter_dsl';
+import { documentFilterParam } from '../utils/document_filter_param';
 
 // Bounds on the size of a request, not design limits.
 const MAX_TYPES = 32;
 const MAX_FILTERS = 16;
-const MAX_QUERY_LENGTH = 2048;
 
 const textParam = lazySchema(() => z.string().min(1).max(MAX_FILTER_VALUE_LENGTH));
 // An attribute is a column name: an identity field or attribute, as long as a field path.
@@ -49,18 +48,7 @@ export const filterValuesRoute = createEntityInventoryServerRoute({
           to: instantParam,
           limit: listLimitParam,
           search: z.string().trim().max(MAX_FILTER_VALUE_LENGTH).optional(),
-          documentFilter: z
-            .object({
-              query: z
-                .object({
-                  language: z.enum(['kuery', 'lucene']),
-                  query: z.string().max(MAX_QUERY_LENGTH),
-                })
-                .strict()
-                .optional(),
-            })
-            .strict()
-            .optional(),
+          documentFilter: documentFilterParam,
         })
         .strict()
         .refine(isFromEarlierThanTo, dateRangeRefinement),
@@ -70,7 +58,7 @@ export const filterValuesRoute = createEntityInventoryServerRoute({
     access: 'internal',
     summary: 'List the values of a filter',
     description:
-      'Returns the distinct values a dropdown can offer for an attribute that the types in scope suggest as a filter, narrowed by the other filters, with the selected values that are no longer offered. With a search text, only the values that contain it are returned, ignoring the case, and no selected value is reported as no longer offered. With a document filter, only the values of the documents that match its query are returned, and a selected value that no document matches is reported as no longer offered.',
+      'Returns the distinct values a dropdown can offer for an attribute that the types in scope suggest as a filter, narrowed by the other filters, with the selected values that are no longer offered. With a search text, only the values that contain it are returned, ignoring the case, and no selected value is reported as no longer offered. With a document filter, a clause of query DSL, only the values of the documents that match it are returned, and a selected value that no document matches is reported as no longer offered.',
   },
   security: INTERIM_AUTHZ,
   handler: async ({ request, params, getInventoryService }): Promise<AttributeValuesResponse> => {
@@ -84,7 +72,7 @@ export const filterValuesRoute = createEntityInventoryServerRoute({
       window: { from: body.from, to: body.to },
       limit: body.limit,
       search: body.search,
-      filter: body.documentFilter && toDocumentFilterDsl(body.documentFilter),
+      filter: body.documentFilter,
       signal: createAbortSignal(request.events.aborted$),
     });
   },
