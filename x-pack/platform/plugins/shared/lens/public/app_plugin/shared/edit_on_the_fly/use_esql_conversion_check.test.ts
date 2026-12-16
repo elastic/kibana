@@ -276,6 +276,28 @@ describe('useEsqlConversionCheck', () => {
     expect(convertFormBasedToTextBasedLayer).not.toHaveBeenCalled();
   });
 
+  it('disables conversion instead of throwing when a layer data view is missing and the panel has a query', () => {
+    const attributes = attributesWithState({
+      query: { query: 'extension : "css"', language: 'kuery' },
+      filters: [],
+    });
+    const services = {
+      ...hookServices,
+      framePublicAPI: {
+        ...framePublicAPI,
+        dataViews: { indexPatterns: {} },
+      } as unknown as FramePublicAPI,
+    };
+
+    const { result } = renderHook(() =>
+      useEsqlConversionCheck(true, { ...hookParams, attributes }, services)
+    );
+
+    expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
+    expect(result.current.convertToEsqlButtonTooltip).toBe(getFailureTooltipText('unknown'));
+    expect(generateEsqlQueryMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     [
       'an annotation library group',

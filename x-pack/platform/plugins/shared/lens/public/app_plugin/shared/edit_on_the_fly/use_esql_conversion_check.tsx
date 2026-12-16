@@ -246,6 +246,10 @@ export const useEsqlConversionCheck = (
       );
 
       const indexPattern = framePublicAPI.dataViews.indexPatterns[layer.indexPatternId];
+      if (!indexPattern) {
+        convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, 'unknown'));
+        continue;
+      }
 
       const panelCondition = getPanelQueryCondition({ panelQuery, indexPattern });
       if (!panelCondition.success) {
@@ -447,6 +451,8 @@ function tryConvertTrendlineLayer(
         operationDefinitionMap[col.operationType]?.input === 'managedReference') &&
       col.operationType !== 'static_value'
   );
+
+  if (!indexPattern) return { success: false };
 
   const panelCondition = getPanelQueryCondition({ panelQuery, indexPattern });
   if (!panelCondition.success) {
