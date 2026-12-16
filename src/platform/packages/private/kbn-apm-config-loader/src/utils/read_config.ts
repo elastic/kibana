@@ -33,27 +33,53 @@ function replaceEnvVarRefs(val: string) {
   });
 }
 
-function merge(target: Record<string, any>, value: any, key?: string) {
+export interface GetConfigFromFilesOptions {
+  expandEnvVars?: boolean;
+}
+
+const isServerlessConfig = (parsedYamls: readonly unknown[]): boolean => {
+  let serverless: unknown;
+  for (const yaml of parsedYamls) {
+    if (
+      typeof yaml === 'object' &&
+      yaml !== null &&
+      isPlainObject(yaml) &&
+      Object.prototype.hasOwnProperty.call(yaml, 'serverless') &&
+      'serverless' in yaml
+    ) {
+      serverless = yaml.serverless;
+    }
+  }
+  return Boolean(serverless);
+};
+
+function merge(target: Record<string, any>, value: any, expandEnvVars: boolean, key?: string) {
   if ((isPlainObject(value) || Array.isArray(value)) && Object.keys(value).length > 0) {
     for (const [subKey, subVal] of Object.entries(value)) {
-      merge(target, subVal, key ? `${key}.${subKey}` : subKey);
+      merge(target, subVal, expandEnvVars, key ? `${key}.${subKey}` : subKey);
     }
   } else if (key !== undefined) {
-    set(target, key, typeof value === 'string' ? replaceEnvVarRefs(value) : value);
+    set(
+      target,
+      key,
+      typeof value === 'string' && expandEnvVars ? replaceEnvVarRefs(value) : value
+    );
   }
 
   return target;
 }
 
 /** @internal */
-export const getConfigFromFiles = (configFiles: readonly string[]): Record<string, any> => {
+export const getConfigFromFiles = (
+  configFiles: readonly string[],
+  options?: GetConfigFromFilesOptions
+): Record<string, any> => {
+  const parsedYamls = configFiles.map(readYaml).filter((yaml) => yaml != null);
+  const expandEnvVars = options?.expandEnvVars ?? !isServerlessConfig(parsedYamls);
   let mergedYaml: Record<string, any> = {};
 
-  for (const configFile of configFiles) {
-    const yaml = readYaml(configFile);
-    if (yaml !== null) {
-      mergedYaml = merge(mergedYaml, yaml);
-    }
+  for (const yaml of parsedYamls) {
+    mergedYaml = merge(mergedYaml, yaml, expandEnvVars);
   }
 
   return ensureDeepObject(mergedYaml);

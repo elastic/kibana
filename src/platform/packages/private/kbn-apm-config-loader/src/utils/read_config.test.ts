@@ -7,7 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { relative, resolve } from 'path';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, relative, resolve } from 'path';
 import { getConfigFromFiles } from './read_config';
 
 const fixtureFile = (name: string) => resolve(__dirname, '..', '__fixtures__', name);
@@ -72,5 +74,101 @@ describe('different cwd()', () => {
     const relativePath = relative(resolve(__dirname, '..', '..'), fixtureFile('one.yml'));
     const config = getConfigFromFiles([relativePath]);
     expect(config).toStrictEqual({});
+  });
+});
+
+describe('serverless environment variable expansion', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'kbn-apm-read-config-'));
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+    delete process.env.KBN_SERVERLESS_TEST_SECRET;
+  });
+
+  const writeTempYaml = (name: string, content: string) => {
+    const filePath = join(tempDir, name);
+    writeFileSync(filePath, content, 'utf8');
+    return filePath;
+  };
+
+  test('does not expand unset or set environment variables when serverless is enabled in yaml', () => {
+    process.env.KBN_SERVERLESS_TEST_SECRET = 'top-secret';
+    const file = writeTempYaml(
+      'kibana.yml',
+      [
+        'serverless: es',
+        'xpack.cloud.serverless.project_name: "curl${IFS}oob"',
+        'elastic.apm.globalLabels:',
+        '  project_name: "pre-${KBN_SERVERLESS_TEST_SECRET}-post"',
+      ].join('\n')
+    );
+
+    const config = getConfigFromFiles([file]);
+
+    expect(config).toEqual({
+      serverless: 'es',
+      xpack: {
+        cloud: {
+          serverless: {
+            project_name: 'curl${IFS}oob',
+          },
+        },
+      },
+      elastic: {
+        apm: {
+          globalLabels: {
+            project_name: 'pre-${KBN_SERVERLESS_TEST_SECRET}-post',
+          },
+        },
+      },
+    });
+  });
+
+  test('does not expand environment variables when expandEnvVars is false', () => {
+    process.env.KBN_SERVERLESS_TEST_SECRET = 'top-secret';
+    const file = writeTempYaml(
+      'kibana.yml',
+      [
+        'xpack.cloud.serverless.project_name: "curl${IFS}oob"',
+        'elastic.apm.globalLabels:',
+        '  project_name: "${KBN_SERVERLESS_TEST_SECRET}"',
+      ].join('\n')
+    );
+
+    const config = getConfigFromFiles([file], { expandEnvVars: false });
+
+    expect(config).toEqual({
+      xpack: {
+        cloud: {
+          serverless: {
+            project_name: 'curl${IFS}oob',
+          },
+        },
+      },
+      elastic: {
+        apm: {
+          globalLabels: {
+            project_name: '${KBN_SERVERLESS_TEST_SECRET}',
+          },
+        },
+      },
+    });
+  });
+
+  test('still expands environment variables when a later file sets serverless to false', () => {
+    process.env.KBN_SERVERLESS_TEST_SECRET = 'expanded-val';
+    const baseFile = writeTempYaml('base.yml', 'serverless: es\nvalue: "${KBN_SERVERLESS_TEST_SECRET}"\n');
+    const overrideFile = writeTempYaml('override.yml', 'serverless: false\n');
+
+    const config = getConfigFromFiles([baseFile, overrideFile]);
+
+    expect(config).toEqual({
+      serverless: false,
+      value: 'expanded-val',
+    });
   });
 });

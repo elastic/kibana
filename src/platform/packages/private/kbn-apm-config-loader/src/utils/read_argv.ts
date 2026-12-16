@@ -72,3 +72,27 @@ export const getAllArgKeysValueWithPrefix = (
     getArgValue(argv, flag),
   ]);
 };
+
+export const isServerlessArgv = (argv: string[]): boolean => {
+  const normalizedArgv = normalizeArgFormat(argv);
+  let isServerless = false;
+
+  for (let i = 0; i < normalizedArgv.length; i++) {
+    const arg = normalizedArgv[i];
+    if (arg === '--no-serverless') {
+      isServerless = false;
+    } else if (arg === '--serverless') {
+      const nextArg = normalizedArgv[i + 1];
+      const hasValue =
+        nextArg !== undefined && !/^--\w+/.test(nextArg) && !/^-\w$/.test(nextArg);
+      if (hasValue) {
+        isServerless = nextArg !== 'false' && nextArg !== '';
+        i++;
+      } else {
+        isServerless = true;
+      }
+    }
+  }
+
+  return isServerless;
+};

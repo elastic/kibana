@@ -66,6 +66,16 @@ test('re-reads multiple configs when reloading', () => {
   expect(mockGetConfigFromFiles).toHaveBeenLastCalledWith([configFile, anotherConfigFile]);
 });
 
+test('passes expandEnvVars option on load and reload', () => {
+  const configService = new RawConfigService([configFile], undefined, { expandEnvVars: false });
+
+  configService.loadConfig();
+  expect(mockGetConfigFromFiles).toHaveBeenLastCalledWith([configFile], { expandEnvVars: false });
+
+  configService.reloadConfig();
+  expect(mockGetConfigFromFiles).toHaveBeenLastCalledWith([configFile], { expandEnvVars: false });
+});
+
 test('returns config at path as observable', async () => {
   mockGetConfigFromFiles.mockImplementation(() => ({ key: 'value' }));
 

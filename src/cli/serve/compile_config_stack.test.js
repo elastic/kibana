@@ -71,6 +71,7 @@ describe('compileConfigStack', () => {
     }).map(toFileNames);
 
     expect(configList).toEqual(['serverless.yml', 'serverless.oblt.yml', 'kibana.yml']);
+    expect(getConfigFromFiles).toHaveBeenCalledWith(expect.any(Array), { expandEnvVars: false });
   });
 
   it('prefers --config options over default', async () => {

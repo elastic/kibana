@@ -13,9 +13,12 @@ import { ReplaySubject } from 'rxjs';
 import { map } from 'rxjs';
 import typeDetect from 'type-detect';
 
+import type { GetConfigFromFilesOptions } from './read_config';
 import { getConfigFromFiles } from './read_config';
 
 export type RawConfigAdapter = (rawConfig: Record<string, any>) => Record<string, any>;
+
+export type RawConfigServiceOptions = GetConfigFromFilesOptions;
 
 export type RawConfigurationProvider = Pick<RawConfigService, 'getConfig$'>;
 
@@ -32,7 +35,8 @@ export class RawConfigService {
 
   constructor(
     public readonly configFiles: readonly string[],
-    configAdapter: RawConfigAdapter = (rawConfig) => rawConfig
+    configAdapter: RawConfigAdapter = (rawConfig) => rawConfig,
+    private readonly options?: RawConfigServiceOptions
   ) {
     this.config$ = this.rawConfigFromFile$.pipe(
       map((rawConfig) => {
@@ -50,7 +54,11 @@ export class RawConfigService {
    * Read the initial Kibana config.
    */
   public loadConfig() {
-    this.rawConfigFromFile$.next(getConfigFromFiles(this.configFiles));
+    this.rawConfigFromFile$.next(
+      this.options !== undefined
+        ? getConfigFromFiles(this.configFiles, this.options)
+        : getConfigFromFiles(this.configFiles)
+    );
   }
 
   public stop() {
