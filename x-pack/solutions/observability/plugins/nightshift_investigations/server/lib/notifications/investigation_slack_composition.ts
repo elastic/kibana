@@ -14,6 +14,7 @@ import type { JsonObject } from '@kbn/utility-types';
 import type { Severity } from '@kbn/significant-events-schema';
 import type { NotificationPhase } from './notification_routing';
 import type { NotifiableInvestigation } from './notification_delivery';
+import { timeTagsToText } from './time_tags_to_text';
 
 export type SlackBlock = JsonObject & { type: string };
 
@@ -121,8 +122,8 @@ const findingsOf = ({ summary, verdict, impact }: NotifiableInvestigation): Find
           tail: affected,
         }
       : affected
-      ? { label: 'Impact', lead: affected, detail: '' }
-      : undefined,
+        ? { label: 'Impact', lead: affected, detail: '' }
+        : undefined,
     concluded && { label: 'Conclusion', lead: concluded.lead, detail: concluded.rest },
   ];
   // A lead another finding already states moves into its details, so no sentence is lost.
@@ -196,9 +197,36 @@ const hypothesesNodes = (
   return [markdown(serializeMarkdown([md.paragraph(md.strong('Hypotheses')), ...items]))];
 };
 
+const proposalsNodes = (
+  recommendations: NonNullable<NotifiableInvestigation['recommendations']>
+): ComponentsNode[] => {
+  if (recommendations.length === 0) {
+    return [];
+  }
+  const items = recommendations.map(({ title, impact, confidence }) => {
+    const levels = [
+      impact && `${capitalize(impact)} impact`,
+      confidence && `${capitalize(confidence)} confidence`,
+    ].filter(Boolean);
+    return md.paragraph(
+      md.strong(clampSlackText(oneLine(title), MAX_CANDIDATE_LENGTH)),
+      ...(levels.length > 0 ? [' ', md.emphasis(`(${levels.join(' · ')})`)] : [])
+    );
+  });
+  return [
+    markdown(
+      serializeMarkdown([
+        md.paragraph(md.strong('Proposed actions')),
+        md.list(items, { ordered: true }),
+      ])
+    ),
+  ];
+};
+
 const detailsSection = (
   findings: Finding[],
-  hypotheses: NotifiableInvestigation['hypotheses']
+  hypotheses: NotifiableInvestigation['hypotheses'],
+  recommendations: NotifiableInvestigation['recommendations']
 ): ComponentsNode[] => {
   const groups: ComponentsNode[][] = [
     ...findings
@@ -217,6 +245,7 @@ const detailsSection = (
         ];
       }),
     hypothesesNodes(hypotheses ?? []),
+    proposalsNodes(recommendations ?? []),
   ].filter((group) => group.length > 0);
   return groups.length > 0
     ? [
@@ -248,6 +277,21 @@ const openInvestigation = (url: string): ComponentsNode => ({
   type: 'actions',
   buttons: [{ label: 'View Full Investigation', url, primary: true }],
 });
+
+// The recorder writes times as `<time>` tags, which Slack would show as raw markup.
+const withReadableTimes = (investigation: NotifiableInvestigation): NotifiableInvestigation => {
+  const { summary, verdict, impact, hypotheses } = investigation;
+  return {
+    ...investigation,
+    summary: summary && timeTagsToText(summary),
+    verdict: verdict && timeTagsToText(verdict),
+    impact: impact && { ...impact, summary: impact.summary && timeTagsToText(impact.summary) },
+    hypotheses: hypotheses?.map((hypothesis) => ({
+      ...hypothesis,
+      reason: hypothesis.reason && timeTagsToText(hypothesis.reason),
+    })),
+  };
+};
 
 const timedOutLabel = (): string =>
   i18n.translate('xpack.nightshiftInvestigations.notifications.timedOutLabel', {
@@ -289,7 +333,8 @@ export const buildInvestigationSlackComposition = ({
     ];
   }
 
-  const findings = findingsOf(investigation);
+  const readable = withReadableTimes(investigation);
+  const findings = findingsOf(readable);
 
   return [
     title,
@@ -298,7 +343,7 @@ export const buildInvestigationSlackComposition = ({
       automation
     ),
     ...leadNodes(findings),
-    ...detailsSection(findings, investigation.hypotheses),
+    ...detailsSection(findings, readable.hypotheses, readable.recommendations),
     openInvestigation(url),
   ];
 };

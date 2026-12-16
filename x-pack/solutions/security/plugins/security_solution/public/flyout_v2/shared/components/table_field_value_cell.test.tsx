@@ -8,7 +8,7 @@
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import type { FieldSpec } from '@kbn/data-plugin/common';
-import { DocumentDetailsContext } from '../../../flyout/document_details/shared/context';
+import { DocumentDetailsContext } from '../context/document_details_context';
 import type { EventFieldsData } from '../../../common/components/event_details/types';
 import { TableFieldValueCell } from './table_field_value_cell';
 import { TestProviders } from '../../../common/mock';
@@ -194,6 +194,30 @@ describe('TableFieldValueCell', () => {
       hostIpValues.forEach((value) => {
         expect(screen.getByText(value)).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('values with leading or trailing whitespace', () => {
+    // Whitespace is part of the value (it matters when building exceptions from a selection), so the
+    // cell must not let the browser collapse it.
+    it('should preserve whitespace so the trailing space is rendered and selectable', () => {
+      render(
+        <TestProviders>
+          <DocumentDetailsContext.Provider value={panelContextValue}>
+            <TableFieldValueCell
+              scopeId={scopeId}
+              data={{ ...hostIpData, field: 'process.command_line', type: 'string' }}
+              eventId={eventId}
+              values={['"C:\\PROGRAMM\\test" ']}
+              ruleId="ruleId"
+            />
+          </DocumentDetailsContext.Provider>
+        </TestProviders>
+      );
+
+      expect(screen.getByTestId('event-field-process.command_line')).toHaveStyle(
+        'white-space: pre-wrap'
+      );
     });
   });
 

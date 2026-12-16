@@ -41,15 +41,14 @@ const CLASSIC_ALERT_RULE_TYPE_IDS = Array.from(
 const OVERVIEW_TAB_ID = 'overview';
 const FIELDS_TAB_ID = 'fields';
 
-/** Groups this flyout's history entries, the way the alerting v2 episode flyout groups its own. */
-const FLYOUT_HISTORY_KEY = Symbol('investigationSubjectAlertDetails');
-
 export interface ClassicAlertDetailsFlyoutProps {
   /** `kibana.alert.uuid`. */
   alertId: string;
   /** The alert's details page; rendered as the footer action when the alert has one. */
   detailsHref?: string;
   onClose: () => void;
+  /** The EUI history group that this flyout joins. */
+  historyKey: symbol;
   services: { http: HttpStart; application?: ApplicationStart };
 }
 
@@ -85,13 +84,14 @@ const overviewItems = (alert: ClassicAlertFields) => [
 /**
  * A classic alert's fields in a flyout, so a subject opens in place of the investigation panel
  * instead of navigating away. Alerting v2 episodes use the shared episode flyout; both render
- * through `FlyoutTemplate` in the same flyout session, so they take the same place and the
- * investigation comes back when the alert closes.
+ * through `FlyoutTemplate` in the conversation details history group. Back returns to the
+ * investigation. The close button closes the whole group.
  */
 export const ClassicAlertDetailsFlyout = ({
   alertId,
   detailsHref,
   onClose,
+  historyKey,
   services,
 }: ClassicAlertDetailsFlyoutProps) => {
   const [selectedTabId, setSelectedTabId] = useState(OVERVIEW_TAB_ID);
@@ -158,7 +158,7 @@ export const ClassicAlertDetailsFlyout = ({
       ownFocus={false}
       resizable
       session="start"
-      historyKey={FLYOUT_HISTORY_KEY}
+      historyKey={historyKey}
       size="m"
       onClose={onClose}
       flyoutMenuProps={{ title: i18n.ALERT_FLYOUT_TITLE }}

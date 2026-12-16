@@ -10,15 +10,18 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import { MAX_STREAMS_UNIT_STATS_COMPONENTS, type StreamsUnit } from '@kbn/streams-schema';
 import { isEsqlUnknownIndexError } from '@kbn/storage-adapter';
+import { chunk } from 'lodash';
 import { StatusError } from '../streams/errors/status_error';
 import { toEsqlRequest } from '../streams/helpers/esql';
 import {
   ESQL_MAX_ROWS,
+  STATS_COLUMN,
   UNIT_METRICS_STREAM,
   UNIT_STATS_DEFAULT_WINDOW_MS,
   UNIT_STATS_REQUEST_TIMEOUT_MS,
 } from './constants';
 import { getDestinationAuthFailures, getNoAuthFailures } from './destination_auth_failures';
+import { getDestinationDeliverySeries } from './destination_delivery_series';
 import { toSearchError } from './errors/search_errors';
 import { mostActionableFailure, STATS_ERROR_CODE, UnitStatsError } from './errors/unit_stats_error';
 import { toRows, type EsqlRow } from './mappers/esql_rows';
@@ -28,15 +31,30 @@ import {
   noDestinationStats,
   withAuthFailures,
 } from './mappers/map_destination_stats_result';
+import { withDeliverySeries } from './mappers/map_delivery_series';
 import { mapProcessorStatsRows, noProcessorStats } from './mappers/map_processor_stats_result';
-import { mapSourceStatsRows, noSourceStats } from './mappers/map_source_stats_result';
+import {
+  mapSourceRequestRows,
+  mapSourceRequestSeries,
+  mapSourceStatsRows,
+  noSourceRequestSeries,
+  noSourceRequests,
+  noSourceStats,
+} from './mappers/map_source_stats_result';
+import { readHeartbeatLastSeen, toUnitLiveness } from './mappers/map_unit_liveness';
+import { buildDestinationCollectionsQuery } from './query_builders/build_destination_collections_query';
 import {
   buildDestinationRateQuery,
   buildDestinationSumsQuery,
 } from './query_builders/build_destination_stats_queries';
 import { buildProcessorSumsQuery } from './query_builders/build_processor_stats_queries';
-import { buildSourceRateQuery } from './query_builders/build_source_stats_queries';
+import {
+  buildSourceRateQuery,
+  buildSourceRequestSeriesQuery,
+  buildSourceRequestsQuery,
+} from './query_builders/build_source_stats_queries';
 import { buildStreamProbeQuery } from './query_builders/build_stream_probe_query';
+import { buildUnitHeartbeatQuery } from './query_builders/build_unit_heartbeat_query';
 import type { StatsQueryBaseParams } from './query_builders/filters';
 import {
   defaultResults,
@@ -47,6 +65,12 @@ import {
   type SourceQueryRef,
 } from './query_refs';
 import { getSeriesBucketMs } from './utils/series_bucket';
+
+/** A data stream or index a destination wrote to, and the documents that stayed in it. */
+export interface DestinationCollection {
+  name: string;
+  documents: number;
+}
 
 /** The results of one kind, and the error when its queries failed. */
 interface KindOutcome<TResult> {
@@ -110,6 +134,94 @@ export class UnitStatsClient {
       components: { destinations, processors, sources },
       meta: { window, ...(configHash ? { config_hash: configHash } : {}) },
     };
+  }
+
+  /**
+   * The collections (data streams or indices) each destination wrote documents to in the window,
+   * with the documents that stayed in each, see `buildDestinationCollectionsQuery`. A destination
+   * that wrote nothing, or a unit that has not reported yet, has an empty list. A failure throws as
+   * a `UnitStatsError`.
+   */
+  async getDestinationCollections({
+    unitId,
+    destinationIds,
+    window,
+  }: {
+    unitId: string;
+    destinationIds: string[];
+    window: StatsQueryBaseParams['window'];
+  }): Promise<Record<string, DestinationCollection[]>> {
+    const what = 'destination collections';
+    const collections: Record<string, DestinationCollection[]> = Object.fromEntries(
+      destinationIds.map((id) => [id, []])
+    );
+    if (destinationIds.length === 0) return collections;
+
+    try {
+      if (!(await this.doesUnitMetricsStreamExist())) return collections;
+
+      const rowGroups = await Promise.all(
+        chunk(destinationIds, MAX_STREAMS_UNIT_STATS_COMPONENTS).map((ids) =>
+          this.runQuery(buildDestinationCollectionsQuery({ unitId, window, ids }))
+        )
+      );
+      for (const rows of rowGroups) {
+        if (rows.length >= ESQL_MAX_ROWS) {
+          this.dependencies.logger.warn(
+            `Unit stats ${what} for unit [${unitId}] reached the ${ESQL_MAX_ROWS} row limit, so some collections are missing`
+          );
+        }
+        for (const {
+          [STATS_COLUMN.id]: id,
+          [STATS_COLUMN.collection]: name,
+          [STATS_COLUMN.documents]: documents,
+        } of rows) {
+          if (
+            typeof id === 'string' &&
+            typeof name === 'string' &&
+            typeof documents === 'number' &&
+            Object.hasOwn(collections, id)
+          ) {
+            collections[id].push({ name, documents });
+          }
+        }
+      }
+
+      return collections;
+    } catch (error) {
+      const failure = toSearchError(error, what);
+      this.logFailure(failure, { unitId, what });
+      throw failure;
+    }
+  }
+
+  /**
+   * Whether the unit is up, from its newest heartbeat and when the unit was first published, read relative
+   * to now. A unit that has not reported yet has no stream, so it has no heartbeat and the query
+   * is skipped. A failure throws as a `UnitStatsError`.
+   */
+  async getUnitLiveness({
+    unitId,
+    firstPublishedAt,
+    now = new Date(),
+  }: {
+    unitId: string;
+    firstPublishedAt: string | undefined;
+    now?: Date;
+  }): Promise<StreamsUnit.HealthResponse['liveness']> {
+    const what = 'unit heartbeat';
+
+    try {
+      const lastSeen = (await this.doesUnitMetricsStreamExist())
+        ? readHeartbeatLastSeen(await this.runQuery(buildUnitHeartbeatQuery({ unitId, now })))
+        : null;
+
+      return toUnitLiveness({ lastSeen, firstPublishedAt, now });
+    } catch (error) {
+      const failure = toSearchError(error, what);
+      this.logFailure(failure, { unitId, what });
+      throw failure;
+    }
   }
 
   /** Every destination, processor and source in the unit, as long as one request can name them all. */
@@ -178,7 +290,7 @@ export class UnitStatsClient {
         ? this.getDestinationStats({ baseParams, destinations, bucketMs })
         : undefined,
       processors.length > 0 ? this.getProcessorStats({ baseParams, processors }) : undefined,
-      sources.length > 0 ? this.getSourceStats({ baseParams, sources }) : undefined,
+      sources.length > 0 ? this.getSourceStats({ baseParams, sources, bucketMs }) : undefined,
     ]);
   }
 
@@ -261,35 +373,60 @@ export class UnitStatsClient {
 
       // The failed rate of each parent result decides which destinations to ask about their auth
       // failures. A destination type whose queries fail is logged once, and its destinations keep
-      // their other stats, with the error beside them and no failure rates.
-      const { failures, failedGroups } = await getDestinationAuthFailures({
-        runQuery: (query) => this.runQuery(query),
-        baseParams,
-        destinations,
-        parentResults: results,
-      });
-      const failureErrors = Object.fromEntries(
-        failedGroups.flatMap(({ types, ids: failedIds, error }) => {
-          const failedWhat = `destination ${types.join(', ')} authentication and authorization`;
+      // their other stats, with the error beside them and no failure rates. The delivery series is
+      // for the destinations that ask for it, and does not depend on the rest, so it runs beside.
+      const [authFailures, deliverySeries] = await Promise.all([
+        getDestinationAuthFailures({
+          runQuery: (query) => this.runQuery(query),
+          baseParams,
+          destinations,
+          parentResults: results,
+        }),
+        getDestinationDeliverySeries({
+          runQuery: (query) => this.runQuery(query),
+          baseParams,
+          destinations: destinations.filter(({ include }) => include?.delivery_series),
+          bucketMs,
+        }),
+      ]);
+      const { failures } = authFailures;
+      const { series } = deliverySeries;
+      const toGroupErrors = (
+        groups: Array<{ types: string[]; ids: string[]; error: unknown }>,
+        about: string
+      ) =>
+        groups.flatMap(({ types, ids: failedIds, error }) => {
+          const failedWhat = `destination ${types.join(', ')} ${about}`;
           const failure = toSearchError(error, failedWhat);
           this.logFailure(failure, { unitId: baseParams.unitId, what: failedWhat });
 
-          return failedIds.map((id) => [id, failure.toStatsError()]);
-        })
-      );
+          return failedIds.map((id) => [id, failure.toStatsError()] as const);
+        });
+      // A destination has one error, and the later entry wins, so the one about the failures comes
+      // last: it is the one that hides rates.
+      const failureErrors = Object.fromEntries([
+        ...toGroupErrors(deliverySeries.failedGroups, 'delivery series'),
+        ...toGroupErrors(authFailures.failedGroups, 'authentication and authorization'),
+      ]);
 
       return {
         results: Object.fromEntries(
-          destinations.map(({ id, type }) => [
-            id,
-            {
-              ...withAuthFailures(
-                results[id],
-                Object.hasOwn(failures, id) ? failures[id] : getNoAuthFailures(type)
-              ),
-              ...(Object.hasOwn(failureErrors, id) ? { error: failureErrors[id] } : {}),
-            },
-          ])
+          destinations.map(({ id, type }) => {
+            const withFailures = withAuthFailures(
+              results[id],
+              Object.hasOwn(failures, id) ? failures[id] : getNoAuthFailures(type)
+            );
+
+            return [
+              id,
+              {
+                ...(Object.hasOwn(series, id)
+                  ? withDeliverySeries(withFailures, series[id])
+                  : withFailures),
+                ...(Object.hasOwn(failureErrors, id) ? { error: failureErrors[id] } : {}),
+              },
+            ];
+          })
         ),
       };
     } catch (error) {
@@ -339,31 +476,87 @@ export class UnitStatsClient {
     }
   }
 
+  /** A failed query keeps the others' results. A rate error wins over a series error. */
   private async getSourceStats({
     baseParams,
     sources,
+    bucketMs,
   }: {
     baseParams: StatsQueryBaseParams;
     sources: SourceQueryRef[];
+    bucketMs: number;
   }): Promise<KindOutcome<StreamsUnit.StatsSourceResult>> {
-    const what = 'source stats';
     const ids = sources.map(({ id }) => id);
+    const seriesIds = sources.flatMap(({ id, include }) => (include?.requests_series ? [id] : []));
 
-    try {
-      const rows = await this.runQuery(buildSourceRateQuery({ ...baseParams, ids }));
-      const mapped = mapSourceStatsRows({ rows });
+    const [accepted, requests, series] = await Promise.allSettled([
+      this.runQuery(buildSourceRateQuery({ ...baseParams, ids })),
+      this.runQuery(buildSourceRequestsQuery({ ...baseParams, ids })),
+      seriesIds.length > 0
+        ? this.runQuery(buildSourceRequestSeriesQuery({ ...baseParams, ids: seriesIds, bucketMs }))
+        : Promise.resolve<EsqlRow[]>([]),
+    ]);
+    const acceptedFailure = this.toQueryFailure(accepted, 'source accepted rate', baseParams);
+    const requestsFailure = this.toQueryFailure(requests, 'source requests', baseParams);
+    const seriesFailure = this.toQueryFailure(series, 'source requests series', baseParams);
 
-      return {
-        results: Object.fromEntries(
-          ids.map((id) => [id, Object.hasOwn(mapped, id) ? mapped[id] : noSourceStats()])
-        ),
-      };
-    } catch (error) {
-      const failure = toSearchError(error, what);
-      this.logFailure(failure, { unitId: baseParams.unitId, what });
-
-      return this.componentKindFailure({ refs: sources, failure, noData: noSourceStats });
+    if (acceptedFailure && requestsFailure) {
+      return this.componentKindFailure({
+        refs: sources,
+        failure: mostActionableFailure([acceptedFailure, requestsFailure]),
+        noData: noSourceStats,
+      });
     }
+
+    const acceptedById =
+      accepted.status === 'fulfilled' ? mapSourceStatsRows({ rows: accepted.value }) : {};
+    const requestsById =
+      requests.status === 'fulfilled'
+        ? mapSourceRequestRows({ rows: requests.value, windowEnd: baseParams.window.end })
+        : {};
+    const seriesById =
+      series.status === 'fulfilled' ? mapSourceRequestSeries({ rows: series.value, bucketMs }) : {};
+    const rateError = (acceptedFailure ?? requestsFailure)?.toStatsError();
+    const seriesError = seriesFailure?.toStatsError();
+
+    // An id is user-defined, so `constructor` must not be read from `Object.prototype`.
+    return {
+      results: Object.fromEntries(
+        ids.map((id) => {
+          const asksForSeries = seriesIds.includes(id);
+          const sourceRequests = Object.hasOwn(requestsById, id)
+            ? requestsById[id]
+            : noSourceRequests();
+          const result: StreamsUnit.StatsSourceResult = {
+            ...(Object.hasOwn(acceptedById, id) ? acceptedById[id] : noSourceStats()),
+            requests:
+              asksForSeries && !seriesFailure
+                ? {
+                    ...sourceRequests,
+                    series: Object.hasOwn(seriesById, id)
+                      ? seriesById[id]
+                      : noSourceRequestSeries(bucketMs),
+                  }
+                : sourceRequests,
+          };
+          const error = rateError ?? (asksForSeries ? seriesError : undefined);
+
+          return [id, error ? { ...result, error } : result];
+        })
+      ),
+    };
+  }
+
+  private toQueryFailure(
+    outcome: PromiseSettledResult<unknown>,
+    what: string,
+    { unitId }: StatsQueryBaseParams
+  ): UnitStatsError | undefined {
+    if (outcome.status === 'fulfilled') return undefined;
+
+    const failure = toSearchError(outcome.reason, what);
+    this.logFailure(failure, { unitId, what });
+    return failure;
   }
 
   /** The same error on every component of a kind, each with no data. */

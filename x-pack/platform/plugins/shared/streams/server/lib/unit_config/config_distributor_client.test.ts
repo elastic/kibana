@@ -9,7 +9,10 @@ import { createHash } from 'crypto';
 import YAML from 'yaml';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { createConfigDistributorClient } from './config_distributor_client';
+import {
+  createConfigDistributorClient,
+  isPublishRejectedByDistributor,
+} from './config_distributor_client';
 import type { UnitCredential } from './types';
 
 const unit: StreamsUnit.Configuration = {
@@ -59,6 +62,44 @@ const okFetch = () =>
     status: 200,
     text: async () => '',
   });
+
+describe('isPublishRejectedByDistributor', () => {
+  const publishError = async (fetchImpl: jest.Mock): Promise<unknown> => {
+    const { publish } = createConfigDistributorClient({
+      config: { url: 'https://distributor.example:8443', ssl: {} },
+      logger: loggerMock.create(),
+      fetchImpl,
+    });
+    return publish({ unitId: 'default', unit, credentials: [] }).then(
+      () => undefined,
+      (error: unknown) => error
+    );
+  };
+  const answering = (status: number) =>
+    jest.fn().mockResolvedValue({ ok: false, status, text: async () => 'nope' });
+
+  it('is true for a 4xx the distributor answered', async () => {
+    expect(isPublishRejectedByDistributor(await publishError(answering(400)))).toBe(true);
+  });
+
+  it.each([
+    ['a 401 certificate rejection', answering(401)],
+    ['a 500', answering(500)],
+    ['no response', jest.fn().mockRejectedValue(new Error('socket hang up'))],
+    [
+      'a timeout',
+      jest.fn().mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' })),
+    ],
+  ])('is false for %s', async (_, fetchImpl) => {
+    const error = await publishError(fetchImpl);
+    expect(error).toMatchObject({ statusCode: 502 });
+    expect(isPublishRejectedByDistributor(error)).toBe(false);
+  });
+
+  it('is false for an error that is not a StatusError', () => {
+    expect(isPublishRejectedByDistributor(new Error('serialization failed'))).toBe(false);
+  });
+});
 
 describe('createConfigDistributorClient', () => {
   it('answers 503 quietly without calling the distributor when the URL is not configured', async () => {
@@ -247,7 +288,7 @@ describe('createConfigDistributorClient', () => {
     );
   });
 
-  it('accepts a valid unit that includes warning diagnostics', async () => {
+  it('returns the warning diagnostics of a valid unit', async () => {
     const fetchImpl = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -265,6 +306,7 @@ describe('createConfigDistributorClient', () => {
     });
 
     await expect(validate({ unit, credentials: [] })).resolves.toEqual({
+      diagnostics: [{ severity: 'warning', code: 'unused_field', message: 'field is unused' }],
       compiled_config: 'receivers: {}',
     });
   });
@@ -519,6 +561,36 @@ describe('createConfigDistributorClient', () => {
       await expect(
         createClient(fetchImpl).validateComponent({ kind: 'processor', component })
       ).resolves.toEqual({ valid: false, diagnostics });
+    });
+
+    it('keeps the details of a diagnostic and drops ones that are not named values', async () => {
+      const diagnostic = {
+        severity: 'error',
+        code: 'E028_INVALID_CONFIG_TYPE',
+        message: 'action is not one of the allowed values',
+      };
+      const details = { got: 'delete', allowed: ['upsert', 'update', 'insert'], limit: 3 };
+      const fetchImpl = jest.fn().mockResolvedValue({
+        ok: false,
+        status: 400,
+        text: async () =>
+          JSON.stringify({
+            valid: false,
+            diagnostics: [
+              { ...diagnostic, details },
+              { ...diagnostic, details: {} },
+              { ...diagnostic, details: ['delete'] },
+              { ...diagnostic, details: 'delete' },
+            ],
+          }),
+      });
+
+      await expect(
+        createClient(fetchImpl).validateComponent({ kind: 'processor', component })
+      ).resolves.toEqual({
+        valid: false,
+        diagnostics: [{ ...diagnostic, details }, diagnostic, diagnostic, diagnostic],
+      });
     });
 
     it('answers 502 when the distributor has no component validation route', async () => {

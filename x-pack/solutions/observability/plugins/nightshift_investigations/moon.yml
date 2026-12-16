@@ -17,10 +17,12 @@ project:
   owner: '@elastic/nightshift'
   sourceRoot: x-pack/solutions/observability/plugins/nightshift_investigations
 dependsOn:
+  - '@kbn/elastic-apps-common'
   - '@kbn/dev-cli-runner'
   - '@kbn/share-plugin'
   - '@kbn/deeplinks-observability'
   - '@kbn/nightshift-decision-trees'
+  - '@kbn/nightshift-investigation-evaluators'
   - '@kbn/config'
   - '@kbn/config-schema'
   - '@kbn/core'
@@ -92,13 +94,17 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/evals'
   - '@kbn/dev-cli-errors'
+  - '@kbn/dev-utils'
   - '@kbn/repo-info'
   - '@kbn/setup-node-env'
+  - '@kbn/user-profile-components'
 tags:
   - plugin
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests
@@ -111,4 +117,8 @@ fileGroups:
     - scripts/**/*
     - test/scout*/**/*
     - '!target/**/*'
+  default:
+    - '**/*'
+    - '!AGENTS.md'
+    - '!.agents/skills/**/*'
 tasks: {}

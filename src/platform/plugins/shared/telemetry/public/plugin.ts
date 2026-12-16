@@ -109,12 +109,12 @@ export interface TelemetryPluginStart {
 }
 
 interface TelemetryPluginSetupDependencies {
-  screenshotMode: ScreenshotModePluginSetup;
+  screenshotMode?: ScreenshotModePluginSetup;
   home?: HomePublicPluginSetup;
 }
 
 interface TelemetryPluginStartDependencies {
-  screenshotMode: ScreenshotModePluginStart;
+  screenshotMode?: ScreenshotModePluginStart;
 }
 
 declare global {
@@ -157,15 +157,12 @@ function getTelemetryConstants(docLinks: DocLinksStart): TelemetryConstants {
   };
 }
 
-export class TelemetryPlugin
-  implements
-    Plugin<
-      TelemetryPluginSetup,
-      TelemetryPluginStart,
-      TelemetryPluginSetupDependencies,
-      TelemetryPluginStartDependencies
-    >
-{
+export class TelemetryPlugin implements Plugin<
+  TelemetryPluginSetup,
+  TelemetryPluginStart,
+  TelemetryPluginSetupDependencies,
+  TelemetryPluginStartDependencies
+> {
   private readonly currentKibanaVersion: string;
   private readonly config: TelemetryPluginConfig;
   private readonly telemetryLabels$: BehaviorSubject<TelemetryConfigLabels>;
@@ -359,8 +356,8 @@ export class TelemetryPlugin
    * @param screenshotMode {@link ScreenshotModePluginSetup}
    * @internal
    */
-  private shouldSkipTelemetry(screenshotMode: ScreenshotModePluginSetup): boolean {
-    return screenshotMode.isScreenshotMode() || isSyntheticsMonitor();
+  private shouldSkipTelemetry(screenshotMode?: ScreenshotModePluginSetup): boolean {
+    return screenshotMode?.isScreenshotMode() === true || isSyntheticsMonitor();
   }
 
   private getTelemetryServicePublicApis(): TelemetryServicePublicApis {

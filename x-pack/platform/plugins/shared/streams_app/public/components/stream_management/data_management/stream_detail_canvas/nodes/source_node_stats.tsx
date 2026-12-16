@@ -11,6 +11,12 @@ import { EuiHealth, EuiText, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { formatEventsRate } from '../../../../../services/unit_stats_client/format_stats';
 import { useSourceStats } from '../../../../unit_stats/state_management/use_stats_manager';
+import {
+  getSourceAuthFailure,
+  hasSourceAuthFailures,
+} from '../../../../streams_layout/sources/source_failures';
+import { AuthFailuresBadge } from './auth_failures_badge';
+import { getStatNumberStyles } from './node_card_styles';
 import { getSourceFlowStatus } from './source_stats_status';
 import { StatsProblemIcon } from './stats_problem_icon';
 
@@ -20,15 +26,21 @@ interface SourceNodeStatsProps {
 
 /**
  * The footer of a source node: `Live` and the rate of the items it accepts, or `Waiting for
- * data...` when it has none. It is its own component, so a stats update re-renders only this row,
- * and never the node or the graph. It always reserves its row, so the card does not change size
- * when the first result arrives. Until then, and when the stats could not be loaded, it shows no
- * status, so a load or a failure never claims that the source is waiting.
+ * data...` when it has none, and an auth failures badge when requests fail authentication or
+ * authorization. It is its own component, so a stats update re-renders only this row, and never the
+ * node or the graph. It always reserves its row, so the card does not change size when the first
+ * result arrives. Until then, and when the stats could not be loaded, it shows no status, so a load
+ * or a failure never claims that the source is waiting.
  */
 export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
   const { euiTheme } = useEuiTheme();
   const entry = useSourceStats(sourceId);
   const status = getSourceFlowStatus(entry);
+  const failed = entry?.stats?.requests.failed;
+  const hasFailures =
+    (status === 'live' || status === 'rejecting') &&
+    failed !== undefined &&
+    hasSourceAuthFailures(failed);
 
   return (
     <div
@@ -49,7 +61,12 @@ export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
               defaultMessage: 'Live',
             })}
           </EuiHealth>
-          <EuiText size="xs" data-test-subj="streamsCanvasSourceRate">
+          <EuiText
+            size="xs"
+            color="subdued"
+            css={getStatNumberStyles(euiTheme)}
+            data-test-subj="streamsCanvasSourceRate"
+          >
             {formatEventsRate(entry?.stats?.acceptedRate ?? null)}
           </EuiText>
         </>
@@ -61,7 +78,13 @@ export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
           })}
         </EuiHealth>
       )}
-      {entry?.status === 'stale' && status !== 'unknown' && (
+      {hasFailures && (
+        <AuthFailuresBadge
+          failure={getSourceAuthFailure(failed)}
+          dataTestSubj="streamsCanvasSourceFailures"
+        />
+      )}
+      {entry?.status === 'stale' && entry.stats !== undefined && (
         <StatsProblemIcon problem="stale" dataTestSubj="streamsCanvasSourceStale" />
       )}
       {entry?.status === 'error' && entry.error && (
@@ -69,6 +92,13 @@ export function SourceNodeStats({ sourceId }: SourceNodeStatsProps) {
           problem="error"
           reason={entry.error.reason}
           dataTestSubj="streamsCanvasSourceError"
+        />
+      )}
+      {entry?.status === 'ready' && entry.error && (
+        <StatsProblemIcon
+          problem="partial"
+          reason={entry.error.reason}
+          dataTestSubj="streamsCanvasSourcePartial"
         />
       )}
     </div>

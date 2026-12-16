@@ -79,7 +79,7 @@ describe('useSubmitMessage', () => {
 
     expect(create).toHaveBeenCalledWith({ agentId: 'agent-1' });
     expect(queryClient.getQueryData(queryKeys.conversations.byId('conv-1'))).toEqual(created);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
     expect(sendMessage).toHaveBeenCalledWith({ message: 'hello', conversationId: 'conv-1' });
     expect(navigateToAgentBuilderUrl).toHaveBeenCalledWith(
       expect.stringContaining('/agents/agent-1/conversations/conv-1')
@@ -124,6 +124,40 @@ describe('useSubmitMessage', () => {
     expect(create).not.toHaveBeenCalled();
     expect(sendMessage).toHaveBeenCalledWith({ message: 'hello', conversationId: 'existing' });
     expect(navigateToAgentBuilderUrl).not.toHaveBeenCalled();
+  });
+
+  it('tells the rejection handler which conversation an existing-conversation send went to', async () => {
+    setState({ conversationId: 'existing' });
+    const onRejected = jest.fn().mockReturnValue(true);
+    const { result } = renderHook(() => useSubmitMessage(), { wrapper });
+    const error = new Error('refused');
+
+    await act(() => result.current.submitMessage('hello', { onRejected }));
+
+    expect(sendMessage).toHaveBeenCalledWith({
+      message: 'hello',
+      conversationId: 'existing',
+      onRejected: expect.any(Function),
+    });
+    expect(sendMessage.mock.calls[0][0].onRejected(error)).toBe(true);
+    expect(onRejected).toHaveBeenCalledWith(error, { conversationId: 'existing' });
+  });
+
+  it('tells the rejection handler about the conversation a new chat just created', async () => {
+    setState({});
+    const onRejected = jest.fn().mockReturnValue(false);
+    const { result } = renderHook(() => useSubmitMessage(), { wrapper });
+    const error = new Error('refused');
+
+    await act(() => result.current.submitMessage('hello', { onRejected }));
+
+    expect(sendMessage).toHaveBeenCalledWith({
+      message: 'hello',
+      conversationId: 'conv-1',
+      onRejected: expect.any(Function),
+    });
+    expect(sendMessage.mock.calls[0][0].onRejected(error)).toBe(false);
+    expect(onRejected).toHaveBeenCalledWith(error, { conversationId: 'conv-1' });
   });
 
   it('shows an error and sends nothing when the conversation cannot be created', async () => {

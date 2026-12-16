@@ -18,8 +18,10 @@ import {
   AUTH_PROVIDER_HINT_QUERY_STRING_PARAMETER,
   AUTH_URL_HASH_QUERY_STRING_PARAMETER,
   ES_CLIENT_AUTHENTICATION_HEADER,
+  SESSION_ERROR_REASON_HEADER,
 } from '../../../common/constants';
 import { mockAuthenticatedUser } from '../../../common/model/authenticated_user.mock';
+import { LogoutReason } from '../../../common/types';
 import { InvalidGrantError } from '../../errors';
 import { securityMock } from '../../mocks';
 import { sessionMock } from '../../session_management/session.mock';
@@ -71,7 +73,7 @@ describe('SAMLAuthenticationProvider', () => {
             state: {
               requestIdMap: {
                 [mockSAMLSet1.requestId]: {
-                  redirectURL: '/test-base-path/some-path#some-app',
+                  redirectURL: '/mock-server-basepath/some-path#some-app',
                 },
               },
               realm: 'test-realm',
@@ -79,7 +81,7 @@ describe('SAMLAuthenticationProvider', () => {
           })
         )
       ).resolves.toEqual(
-        AuthenticationResult.redirectTo('/test-base-path/some-path#some-app', {
+        AuthenticationResult.redirectTo('/mock-server-basepath/some-path#some-app', {
           userProfileGrant: { type: 'accessToken', accessToken: 'some-token' },
           state: {
             accessToken: 'some-token',
@@ -99,6 +101,47 @@ describe('SAMLAuthenticationProvider', () => {
           realm: 'test-realm',
         },
       });
+    });
+
+    it('gets token and redirects user to the base path URL if requested URL is not a Kibana internal URL.', async () => {
+      const request = httpServerMock.createKibanaRequest();
+
+      mockOptions.client.asInternalUser.transport.request.mockResolvedValue({
+        access_token: 'some-token',
+        refresh_token: 'some-refresh-token',
+        realm: 'test-realm',
+        authentication: mockUser,
+        in_response_to: mockSAMLSet1.requestId,
+      });
+
+      await expect(
+        provider.login(
+          request,
+          { type: SAMLLogin.LoginWithSAMLResponse, samlResponse: mockSAMLSet1.samlResponse },
+          sessionMock.createValue({
+            state: {
+              requestIdMap: {
+                [mockSAMLSet1.requestId]: { redirectURL: 'https://some-host/some-path' },
+              },
+              realm: 'test-realm',
+            },
+          })
+        )
+      ).resolves.toEqual(
+        AuthenticationResult.redirectTo('/mock-server-basepath/', {
+          userProfileGrant: { type: 'accessToken', accessToken: 'some-token' },
+          state: {
+            accessToken: 'some-token',
+            refreshToken: 'some-refresh-token',
+            realm: 'test-realm',
+          },
+          user: mockUser,
+        })
+      );
+
+      expect(mockOptions.logger.warn).toHaveBeenCalledWith(
+        'Redirect URL is not a valid Kibana internal URL, using base path instead.'
+      );
     });
 
     it('gets token and redirects user to the requested URL if SAML Response is valid ignoring Relay State.', async () => {
@@ -126,14 +169,16 @@ describe('SAMLAuthenticationProvider', () => {
           sessionMock.createValue({
             state: {
               requestIdMap: {
-                [mockSAMLSet1.requestId]: { redirectURL: '/test-base-path/some-path#some-app' },
+                [mockSAMLSet1.requestId]: {
+                  redirectURL: '/mock-server-basepath/some-path#some-app',
+                },
               },
               realm: 'test-realm',
             },
           })
         )
       ).resolves.toEqual(
-        AuthenticationResult.redirectTo('/test-base-path/some-path#some-app', {
+        AuthenticationResult.redirectTo('/mock-server-basepath/some-path#some-app', {
           userProfileGrant: { type: 'accessToken', accessToken: 'some-token' },
           state: {
             accessToken: 'some-token',
@@ -355,7 +400,7 @@ describe('SAMLAuthenticationProvider', () => {
           sessionMock.createValue({
             state: {
               requestIdMap: {
-                [mockSAMLSet1.requestId]: { redirectURL: '/test-base-path/some-path' },
+                [mockSAMLSet1.requestId]: { redirectURL: '/mock-server-basepath/some-path' },
               },
               realm: 'test-realm',
             },
@@ -410,7 +455,7 @@ describe('SAMLAuthenticationProvider', () => {
             })
           )
         ).resolves.toEqual(
-          AuthenticationResult.redirectTo('/path25', {
+          AuthenticationResult.redirectTo('/mock-server-basepath/path25', {
             user: mockUser,
             userProfileGrant: { type: 'accessToken', accessToken: 'some-token' },
             state: {
@@ -435,7 +480,7 @@ describe('SAMLAuthenticationProvider', () => {
         const newRequestId = '_mock_request_id_51';
         const requestIdMapResult = { ...requestIdMap };
         delete requestIdMapResult[mockSamlResponses.set1.requestId];
-        requestIdMapResult[newRequestId] = { redirectURL: '/path51' };
+        requestIdMapResult[newRequestId] = { redirectURL: '/mock-server-basepath/path51' };
 
         mockOptions.client.asInternalUser.transport.request.mockResolvedValue({
           id: newRequestId,
@@ -448,7 +493,7 @@ describe('SAMLAuthenticationProvider', () => {
             request,
             {
               type: SAMLLogin.LoginInitiatedByUser,
-              redirectURL: '/path51',
+              redirectURL: '/mock-server-basepath/path51',
             },
             sessionMock.createValue({ state: { requestIdMap } })
           )
@@ -962,7 +1007,7 @@ describe('SAMLAuthenticationProvider', () => {
         await expect(
           provider.login(request, {
             type: SAMLLogin.LoginInitiatedByUser,
-            redirectURL: '/test-base-path/some-path#some-fragment',
+            redirectURL: '/mock-server-basepath/some-path#some-fragment',
           })
         ).resolves.toEqual(
           AuthenticationResult.redirectTo(
@@ -970,7 +1015,9 @@ describe('SAMLAuthenticationProvider', () => {
             {
               state: {
                 requestIdMap: {
-                  'some-request-id': { redirectURL: '/test-base-path/some-path#some-fragment' },
+                  'some-request-id': {
+                    redirectURL: '/mock-server-basepath/some-path#some-fragment',
+                  },
                 },
                 realm: 'test-realm',
               },
@@ -1004,7 +1051,7 @@ describe('SAMLAuthenticationProvider', () => {
             request,
             {
               type: SAMLLogin.LoginInitiatedByUser,
-              redirectURL: '/test-base-path/some-path#some-fragment',
+              redirectURL: '/mock-server-basepath/some-path#some-fragment',
             },
             null
           )
@@ -1014,7 +1061,9 @@ describe('SAMLAuthenticationProvider', () => {
             {
               state: {
                 requestIdMap: {
-                  'some-request-id': { redirectURL: '/test-base-path/some-path#some-fragment' },
+                  'some-request-id': {
+                    redirectURL: '/mock-server-basepath/some-path#some-fragment',
+                  },
                 },
                 realm: 'test-realm',
               },
@@ -1054,7 +1103,7 @@ describe('SAMLAuthenticationProvider', () => {
             request,
             {
               type: SAMLLogin.LoginInitiatedByUser,
-              redirectURL: '/test-base-path/some-path#some-fragment',
+              redirectURL: '/mock-server-basepath/some-path#some-fragment',
             },
             sessionMock.createValue({ state: { realm: 'test-realm' } })
           )
@@ -1064,7 +1113,9 @@ describe('SAMLAuthenticationProvider', () => {
             {
               state: {
                 requestIdMap: {
-                  'some-request-id': { redirectURL: '/test-base-path/some-path#some-fragment' },
+                  'some-request-id': {
+                    redirectURL: '/mock-server-basepath/some-path#some-fragment',
+                  },
                 },
                 realm: 'test-realm',
               },
@@ -1091,7 +1142,7 @@ describe('SAMLAuthenticationProvider', () => {
         await expect(
           provider.login(request, {
             type: SAMLLogin.LoginInitiatedByUser,
-            redirectURL: '/test-base-path/some-path#some-fragment',
+            redirectURL: '/mock-server-basepath/some-path#some-fragment',
           })
         ).resolves.toEqual(AuthenticationResult.failed(failureReason));
 
@@ -1108,7 +1159,7 @@ describe('SAMLAuthenticationProvider', () => {
     describe('Secure cookie flag (isHttps)', () => {
       const buildLoginAttempt = () => ({
         type: SAMLLogin.LoginInitiatedByUser as const,
-        redirectURL: '/test-base-path/some-path#some-fragment',
+        redirectURL: '/mock-server-basepath/some-path#some-fragment',
       });
 
       const overridePublicBaseUrl = (
@@ -1279,6 +1330,73 @@ describe('SAMLAuthenticationProvider', () => {
         body: {
           acs: 'https://test-hostname:1234/mock-server-basepath/api/security/saml/callback',
         },
+      });
+    });
+
+    describe('URL hash fragment validation', () => {
+      const idpRedirect = 'https://idp-host/path/login?SAMLRequest=some%20request%20';
+      const handshakeResult = (redirectURL: string) =>
+        AuthenticationResult.redirectTo(idpRedirect, {
+          state: { requestIdMap: { 'some-request-id': { redirectURL } } },
+          stateCookieOptions: { sameSite: 'None', isSecure: true },
+        });
+
+      beforeEach(() => {
+        mockOptions.client.asInternalUser.transport.request.mockResolvedValue({
+          id: 'some-request-id',
+          redirect: idpRedirect,
+        });
+      });
+
+      it('initiates SAML handshake if URL hash fragment is empty.', async () => {
+        mockOptions.getRequestOriginalURL.mockReturnValue('/mock-server-basepath/s/foo/some-path');
+
+        const request = httpServerMock.createKibanaRequest({
+          path: '/s/foo/some-path',
+          query: { [AUTH_URL_HASH_QUERY_STRING_PARAMETER]: '' },
+        });
+        await expect(provider.authenticate(request)).resolves.toEqual(
+          handshakeResult('/mock-server-basepath/s/foo/some-path')
+        );
+
+        expect(mockOptions.logger.warn).not.toHaveBeenCalled();
+      });
+
+      it.each(['some-fragment', '/some-path'])(
+        'initiates SAML handshake without URL hash fragment if it does not start with `#` (%j).',
+        async (urlHash) => {
+          mockOptions.getRequestOriginalURL.mockReturnValue(
+            '/mock-server-basepath/s/foo/some-path'
+          );
+
+          const request = httpServerMock.createKibanaRequest({
+            path: '/s/foo/some-path',
+            query: { [AUTH_URL_HASH_QUERY_STRING_PARAMETER]: urlHash },
+          });
+          await expect(provider.authenticate(request)).resolves.toEqual(
+            handshakeResult('/mock-server-basepath/s/foo/some-path')
+          );
+
+          expect(mockOptions.logger.warn).toHaveBeenCalledWith(
+            '"auth_url_hash" is not a URL hash fragment and will be ignored.'
+          );
+        }
+      );
+
+      it('initiates SAML handshake with the base path URL if original URL is not a Kibana internal URL.', async () => {
+        mockOptions.getRequestOriginalURL.mockReturnValue('https://some-host/some-path');
+
+        const request = httpServerMock.createKibanaRequest({
+          path: '/some-path',
+          query: { [AUTH_URL_HASH_QUERY_STRING_PARAMETER]: '#some-fragment' },
+        });
+        await expect(provider.authenticate(request)).resolves.toEqual(
+          handshakeResult('/mock-server-basepath/')
+        );
+
+        expect(mockOptions.logger.warn).toHaveBeenCalledWith(
+          'Redirect URL is not a valid Kibana internal URL, using base path instead.'
+        );
       });
     });
 
@@ -1905,14 +2023,16 @@ describe('SAMLAuthenticationProvider', () => {
             sessionMock.createValue({
               state: {
                 requestIdMap: {
-                  [mockSAMLSet1.requestId]: { redirectURL: '/test-base-path/some-path#some-app' },
+                  [mockSAMLSet1.requestId]: {
+                    redirectURL: '/mock-server-basepath/some-path#some-app',
+                  },
                 },
                 realm: ELASTIC_CLOUD_SSO_REALM_NAME,
               },
             })
           )
         ).resolves.toEqual(
-          AuthenticationResult.redirectTo('/test-base-path/some-path#some-app', {
+          AuthenticationResult.redirectTo('/mock-server-basepath/some-path#some-app', {
             userProfileGrant: {
               type: 'uiamAccessToken',
               accessToken: 'essu_dev_some-token',
@@ -2098,7 +2218,9 @@ describe('SAMLAuthenticationProvider', () => {
           new errors.ResponseError(securityMock.createApiResponse({ statusCode: 401, body: {} }))
         );
 
-        const refreshFailureReason = new Boom.Boom('Authentication failed');
+        const refreshFailureReason = Boom.unauthorized(
+          '[0x0E0AA3/AUTHENTICATION.TOKEN] Client authentication failed'
+        );
         mockOptions.uiam?.refreshSessionTokens.mockRejectedValue(refreshFailureReason);
 
         await expect(provider.authenticate(request, sessionValue)).resolves.toEqual(
@@ -2116,6 +2238,81 @@ describe('SAMLAuthenticationProvider', () => {
 
         expect(request.headers).not.toHaveProperty('authorization');
         expect(request.headers).not.toHaveProperty(ES_CLIENT_AUTHENTICATION_HEADER);
+      });
+
+      describe('when the session can no longer be refreshed', () => {
+        const sessionValue = sessionMock.createValue({
+          state: {
+            accessToken: 'essu_dev_expired-token',
+            refreshToken: 'essu_dev_expired-refresh-token',
+            realm: 'cloud-saml-kibana',
+          },
+        });
+        const sessionExpiredResult = AuthenticationResult.failed(
+          Boom.unauthorized(InvalidGrantError.expiredOrInvalidRefreshToken().message),
+          { authResponseHeaders: { [SESSION_ERROR_REASON_HEADER]: LogoutReason.SESSION_EXPIRED } }
+        );
+
+        beforeEach(() => {
+          mockScopedClusterClient.asCurrentUser.security.authenticate.mockRejectedValue(
+            new errors.ResponseError(securityMock.createApiResponse({ statusCode: 401, body: {} }))
+          );
+          mockOptions.uiam?.refreshSessionTokens.mockRejectedValue(
+            InvalidGrantError.expiredOrInvalidRefreshToken()
+          );
+        });
+
+        it('re-captures URL and re-initiates the handshake for non-AJAX requests.', async () => {
+          mockOptions.getRequestOriginalURL.mockReturnValue(
+            '/mock-server-basepath/s/foo/some-path?auth_provider_hint=cloud-saml-kibana'
+          );
+          const request = httpServerMock.createKibanaRequest({
+            path: '/s/foo/some-path',
+            headers: {},
+          });
+
+          await expect(provider.authenticate(request, sessionValue)).resolves.toEqual(
+            AuthenticationResult.redirectTo(
+              '/mock-server-basepath/internal/security/capture-url?next=%2Fmock-server-basepath%2Fs%2Ffoo%2Fsome-path%3Fauth_provider_hint%3Dcloud-saml-kibana',
+              { state: null }
+            )
+          );
+
+          expect(mockOptions.getRequestOriginalURL).toHaveBeenCalledWith(request, [
+            [AUTH_PROVIDER_HINT_QUERY_STRING_PARAMETER, ELASTIC_CLOUD_SSO_REALM_NAME],
+          ]);
+          expect(mockOptions.uiam?.refreshSessionTokens).toHaveBeenCalledTimes(1);
+          expect(mockOptions.uiam?.refreshSessionTokens).toHaveBeenCalledWith(
+            sessionValue.state.refreshToken
+          );
+          expect(mockOptions.tokens.refresh).not.toHaveBeenCalled();
+        });
+
+        it('fails as an expired session for AJAX requests.', async () => {
+          const request = httpServerMock.createKibanaRequest({ headers: { 'kbn-xsrf': 'xsrf' } });
+
+          await expect(provider.authenticate(request, sessionValue)).resolves.toEqual(
+            sessionExpiredResult
+          );
+
+          expect(mockOptions.getRequestOriginalURL).not.toHaveBeenCalled();
+          expect(mockOptions.uiam?.refreshSessionTokens).toHaveBeenCalledTimes(1);
+        });
+
+        it('fails as an expired session for non-AJAX requests with optional authentication.', async () => {
+          const request = httpServerMock.createKibanaRequest({
+            routeAuthRequired: 'optional',
+            headers: {},
+          });
+          expect(request.route.options.authRequired).toBe('optional');
+
+          await expect(provider.authenticate(request, sessionValue)).resolves.toEqual(
+            sessionExpiredResult
+          );
+
+          expect(mockOptions.getRequestOriginalURL).not.toHaveBeenCalled();
+          expect(mockOptions.uiam?.refreshSessionTokens).toHaveBeenCalledTimes(1);
+        });
       });
     });
   });
@@ -2154,14 +2351,16 @@ describe('SAMLAuthenticationProvider', () => {
             sessionMock.createValue({
               state: {
                 requestIdMap: {
-                  [mockSAMLSet1.requestId]: { redirectURL: '/test-base-path/some-path#some-app' },
+                  [mockSAMLSet1.requestId]: {
+                    redirectURL: '/mock-server-basepath/some-path#some-app',
+                  },
                 },
                 realm: ELASTIC_CLOUD_SSO_REALM_NAME,
               },
             })
           )
         ).resolves.toEqual(
-          AuthenticationResult.redirectTo('/test-base-path/some-path#some-app', {
+          AuthenticationResult.redirectTo('/mock-server-basepath/some-path#some-app', {
             userProfileGrant: { type: 'accessToken', accessToken: 'x_essu_dev_some-token' },
             state: {
               accessToken: 'x_essu_dev_some-token',

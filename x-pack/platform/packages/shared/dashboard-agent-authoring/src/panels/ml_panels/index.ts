@@ -22,8 +22,8 @@ import { defineReferencedConfigPanelKind } from '../panel_kind';
  *
  * Three panel types are supported: anomaly charts (`ml_anomaly_charts`),
  * anomaly swim lane (`ml_anomaly_swimlane`), and single metric viewer
- * (`ml_single_metric_viewer`). All use `source: 'config'` — the agent supplies
- * the embeddable state directly. There is no `source: 'request'` resolver for
+ * (`ml_single_metric_viewer`). All are config kinds — the agent supplies
+ * the embeddable state directly. There is no server-side resolver for
  * ML panels; the agent derives job IDs and parameters from prior tool calls or
  * conversation context. Their config schemas stay out of the tool schema: the
  * agent reads them from a skill reference, and planning validates the config.
@@ -66,7 +66,7 @@ export const anomalyChartsPanelKind = defineReferencedConfigPanelKind({
   schemaAlwaysRegistered: true,
   label: 'anomaly charts',
   guidance:
-    'Anomaly charts panel configuration. Provide job_ids obtained from prior ML tool results or conversation context. On an existing panel, fully replaces its config.',
+    'Anomaly charts panel configuration. Provide job_ids obtained from prior ML tool results or conversation context. On an existing panel, replaces its config.',
   configSchema: anomalyChartsPanelConfigSchema,
   toEmbeddableConfig: (config) => {
     const { severity_threshold: severityThreshold, ...rest } = config;
@@ -95,7 +95,7 @@ export const anomalySwimlanePanelKind = defineReferencedConfigPanelKind({
   schemaAlwaysRegistered: true,
   label: 'anomaly swim lane',
   guidance:
-    'Anomaly swim lane configuration. Use swimlane_type "overall" for a cross-job summary, or "viewBy" with a view_by field to break out by entity. On an existing panel, fully replaces its config.',
+    'Anomaly swim lane configuration. Use swimlane_type "overall" for a cross-job summary, or "viewBy" with a view_by field to break out by entity. On an existing panel, replaces its config.',
   configSchema: anomalySwimlaneConfigSchema,
 });
 
@@ -117,6 +117,6 @@ export const singleMetricViewerPanelKind = defineReferencedConfigPanelKind({
   schemaAlwaysRegistered: true,
   label: 'single metric viewer',
   guidance:
-    'Single metric viewer configuration. job_ids must contain exactly one job ID. Set selected_entities only when the job has partition/by/over fields and the user wants a specific entity. On an existing panel, fully replaces its config.',
+    'Single metric viewer configuration. job_ids must contain exactly one job ID. Set selected_entities only when the job has partition/by/over fields and the user wants a specific entity. On an existing panel, replaces its config.',
   configSchema: singleMetricViewerConfigSchema,
 });

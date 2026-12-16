@@ -8,6 +8,7 @@
  */
 
 export {
+  CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
   CONTEXT_DEFAULT_SIZE_SETTING,
   CONTEXT_STEP_SETTING,
   CONTEXT_TIE_BREAKER_FIELDS_SETTING,
@@ -19,6 +20,7 @@ export {
   FIELDS_LIMIT_SETTING,
   HIDE_ANNOUNCEMENTS,
   IS_ESQL_DEFAULT_FEATURE_FLAG_KEY,
+  KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY,
   MAX_DOC_FIELDS_DISPLAYED,
   MAX_RENDERED_FIELD_VALUE_LENGTH,
   MODIFY_COLUMNS_ON_SWITCH,
@@ -36,6 +38,7 @@ export {
   buildDataTableRecordList,
   convertValueToString,
   convertSourceToString,
+  serializeCell,
   createLogsContextService,
   createApmContextService,
   fieldConstants,
@@ -122,7 +125,11 @@ export type {
   SimpleAggregation,
   LogDocument,
   ObservabilityIndexes,
+  CopyValueOptions,
 } from './src';
+
+export { apiPublishesDiscoverParams } from './src/publishes_discover_params';
+export type { PanelDiscoverParams, PublishesDiscoverParams } from './src/publishes_discover_params';
 
 export * from './src/types';
 

@@ -9,12 +9,12 @@ import { coreMock } from '@kbn/core/public/mocks';
 import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_KI_BY_ID_PATH,
-  AI_INDEX_KI_GROUPS_PATH,
   AI_INDEX_KI_LIST_PATH,
+  AI_INDEX_KI_TYPE_COUNTS_PATH,
 } from '../../../common/constants';
 import { KI_STATUSES } from '../../../common/ki_lifecycle_status';
 import type { GetKiResponse, ListKisResponse } from '../../../common/http_api/knowledge_indicators';
-import { getKi, listKiGroups, listKis } from './knowledge_indicators';
+import { getKi, listKiTypeCounts, listKis } from './knowledge_indicators';
 
 const emptyListKisResponse: ListKisResponse = {
   kis: [],
@@ -117,47 +117,55 @@ describe('listKis', () => {
   });
 });
 
-describe('listKiGroups', () => {
-  const GROUPS_ARGS = {
-    aiIndexId: 'support',
-    maxGroups: 10,
-    previewSize: 50,
-    status: ['active' as const],
-    sort: 'updated' as const,
-  };
-
-  it('sends exclude_types when given', async () => {
+describe('listKiTypeCounts', () => {
+  it('sends types when given', async () => {
     const http = coreMock.createStart().http;
-    http.get.mockResolvedValue({ total: 0, total_other: 0, groups: [] });
+    http.get.mockResolvedValue({ types: [], truncated: false });
 
-    await listKiGroups(http, { ...GROUPS_ARGS, excludeTypes: ['faq', 'policy'] });
+    await listKiTypeCounts(http, {
+      aiIndexId: 'support',
+      types: ['fact.*', 'entity.*'],
+    });
 
     expect(http.get).toHaveBeenCalledWith(
-      AI_INDEX_KI_GROUPS_PATH.replace('{aiIndexId}', 'support'),
+      AI_INDEX_KI_TYPE_COUNTS_PATH.replace('{aiIndexId}', 'support'),
       {
         version: AI_INDEX_INTERNAL_API_VERSION,
-        query: {
-          max_groups: 10,
-          exclude_types: ['faq', 'policy'],
-          preview_size: 50,
-          status: ['active'],
-          sort: 'updated',
-        },
+        query: { types: ['fact.*', 'entity.*'] },
       }
     );
   });
 
-  it('leaves exclude_types out when it is empty', async () => {
+  it('leaves types out when it is empty', async () => {
     const http = coreMock.createStart().http;
-    http.get.mockResolvedValue({ total: 0, total_other: 0, groups: [] });
+    http.get.mockResolvedValue({ types: [], truncated: false });
 
-    await listKiGroups(http, { ...GROUPS_ARGS, excludeTypes: [] });
+    await listKiTypeCounts(http, { aiIndexId: 'support', types: [] });
 
     expect(http.get).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
-        query: expect.not.objectContaining({ exclude_types: expect.anything() }),
+        query: expect.not.objectContaining({ types: expect.anything() }),
       })
+    );
+  });
+
+  it('sends the status and search filters when given', async () => {
+    const http = coreMock.createStart().http;
+    http.get.mockResolvedValue({ types: [], truncated: false });
+
+    await listKiTypeCounts(http, {
+      aiIndexId: 'support',
+      status: ['active', 'expired'],
+      query: 'cluster',
+    });
+
+    expect(http.get).toHaveBeenCalledWith(
+      AI_INDEX_KI_TYPE_COUNTS_PATH.replace('{aiIndexId}', 'support'),
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        query: { status: ['active', 'expired'], query: 'cluster' },
+      }
     );
   });
 });

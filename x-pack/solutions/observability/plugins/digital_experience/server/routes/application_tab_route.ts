@@ -7,17 +7,25 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { lazySchema, z } from '@kbn/zod/v4';
-import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { estypes } from '@elastic/elasticsearch';
+import { getRequestAbortedSignal } from './get_request_aborted_signal';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../common/feature';
-import type { OverviewSearchParams, OverviewFilters } from '../../common/overview_filters';
+import type { OverviewFilters } from '../../common/overview_filters';
+import type { DigitalExperienceIndices } from '../../common/indices';
+import type { TabFacets } from '../../common/tab_facets';
 import { readOverviewFilters } from '../../common/overview_filters_param';
-import { MAX_SERVICE_NAME_LENGTH } from '../lib/constants';
 import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
+import { getIndices } from '../lib/helpers/get_indices';
 import { kueryToQuery } from '../lib/helpers/kuery';
 import type { DigitalExperienceRouteHandlerResources } from './create_digital_experience_server_route';
-import { documentFilteredTimeRangeQuery, filteredTimeRangeQuery, timeRangeQuery } from './params';
+import {
+  documentFilteredTimeRangeQuery,
+  errorsTimeRangeQuery,
+  filteredTimeRangeQuery,
+  networkTimeRangeQuery,
+  serviceNameParam,
+} from './params';
 
 // The routes of one application's tabs (e.g. its errors) share the Overview route's params and
 // privileges.
@@ -31,8 +39,11 @@ export interface ApplicationSearchParams {
   environment?: string;
   /** Only the data of the selected browser, OS, device and country, and the page loads of the page. */
   filters?: OverviewFilters;
+  facets?: TabFacets;
   /** Only the documents this query (the Overview's KQL, as a query) matches. */
   kuery?: estypes.QueryDslQueryContainer;
+  /** The index expressions the searches read: this cluster's and the selected remote clusters'. */
+  indices: DigitalExperienceIndices;
 }
 
 /** A tab's search params and the client that runs its searches. */
@@ -45,12 +56,12 @@ export const APPLICATION_TAB_ROUTE_SECURITY = {
   authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read, APM_API_PRIVILEGE] },
 };
 
-export const applicationTabRouteParams = lazySchema(() => {
+export const networkApplicationTabRouteParams = lazySchema(() => {
   return z.object({
     path: z.object({
-      serviceName: z.string().min(1).max(MAX_SERVICE_NAME_LENGTH),
+      serviceName: serviceNameParam(),
     }),
-    query: timeRangeQuery(),
+    query: networkTimeRangeQuery(),
   });
 });
 
@@ -58,21 +69,25 @@ export const applicationTabRouteParams = lazySchema(() => {
 export const filteredApplicationTabRouteParams = lazySchema(() => {
   return z.object({
     path: z.object({
-      serviceName: z.string().min(1).max(MAX_SERVICE_NAME_LENGTH),
+      serviceName: serviceNameParam(),
     }),
     query: filteredTimeRangeQuery(),
   });
 });
 
-/** The params of a tab's route whose data has no page URL: the filters but the page. */
+/** The params of a tab's route whose data has no URL: the filters but the URL text. */
 export const documentFilteredApplicationTabRouteParams = lazySchema(() => {
   return z.object({
     path: z.object({
-      serviceName: z.string().min(1).max(MAX_SERVICE_NAME_LENGTH),
+      serviceName: serviceNameParam(),
     }),
     query: documentFilteredTimeRangeQuery(),
   });
 });
+
+export const errorsApplicationTabRouteParams = lazySchema(() =>
+  documentFilteredApplicationTabRouteParams.extend({ query: errorsTimeRangeQuery() })
+);
 
 /**
  * The search params of a tab's route, the ISO range as epoch milliseconds, and the current user's
@@ -87,15 +102,13 @@ export const toApplicationSearch = async ({
   logger,
   request,
 }: Pick<DigitalExperienceRouteHandlerResources, 'context' | 'logger'> & {
-  // The filters are those of `filteredApplicationTabRouteParams` (or the errors' variant); the network route has none.
-  params: {
-    path: z.infer<typeof applicationTabRouteParams>['path'];
-    query: z.infer<typeof applicationTabRouteParams>['query'] & OverviewSearchParams;
-  };
+  params: z.infer<typeof filteredApplicationTabRouteParams>;
   request: Pick<KibanaRequest, 'events'>;
 }): Promise<ApplicationSearch> => {
   const { elasticsearch } = await context.core;
+  const indices = await getIndices(context.core, logger);
   return {
+    indices,
     serviceName,
     start: Date.parse(start),
     end: Date.parse(end),

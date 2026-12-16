@@ -38,6 +38,10 @@ An empty panel renders `CustomContentEmptyPrompt` ("Create your custom panel") w
 
 See [Agent builder integration](#agent-builder-integration) below.
 
+### Explore in Discover
+
+The panel implements `PublishesDiscoverParams` from `@kbn/discover-utils`, so Discover's own **Explore in Discover** action (`ACTION_OPEN_IN_DISCOVER`, the one Lens charts use) shows in its menu and as a quick action on the panel. It opens a new Discover tab named after the panel. `canOpenInDiscover$` is true when the panel has exactly one query: Discover opens one query, so a panel with several is left out, as Lens does for charts with several data layers. `getDiscoverParams` hands Discover the query with what the panel fetched with (its time range, including the time slider, its section's filters, the KQL bar and fast mode) and the dashboard's controls. The KQL bar and filters become a `WHERE` after the source command (`getEsqlDiscoverParams` in `@kbn/esql-controls-utils`; filters ES|QL cannot express are dropped).
+
 ## Rendering paths
 
 `use_custom_content_html.ts` picks one of these on every render cycle:
@@ -56,14 +60,14 @@ template + esqlQuery
 
 All paths bypass the LLM entirely at render time. Template generation happens once at creation or edit time, not on every render.
 
-The resulting HTML is rendered in an `<iframe sandbox="" srcDoc={...}>`. "Run Preview" from the flyout pushes HTML through a separate `previewHtml$` subject that takes precedence over the saved template, so users can see a draft without saving it; it is cleared when the flyout closes or when a non-reload fetch arrives.
+The resulting HTML is rendered in an `<iframe srcDoc={...}>` whose `sandbox` is `CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY` (user-initiated top navigation, never scripts), with `allow-same-origin` added (`CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN`) only for a host that listens to clicks, which is the dashboard panel and not the chat card. The preview, and a panel in a non-interactive view, use `sandbox=""`. "Run Preview" from the flyout pushes HTML through a separate `previewHtml$` subject that takes precedence over the saved template, so users can see a draft without saving it; it is cleared when the flyout closes or when a non-reload fetch arrives.
 
 ### Unified search
 
 The embeddable subscribes to `fetch$` and republishes `timeRange`, `query`, `filters`, `isApproximate`, and `projectRouting` so ES|QL results respect the dashboard's time picker, KQL bar, filter pills, and approximation setting. It also publishes:
 
 - `usesEsql$` — whether the panel currently has a query.
-- `dataSources$` — an ad-hoc data view derived from the ES|QL query (`getESQLAdHocDataview`), which is what gives the KQL bar and filter builder field suggestions for this panel.
+- `dataSources$` — the source of the dataset each ES|QL query reads, one per distinct dataset. It gives the KQL bar and filter builder field suggestions for this panel and tells the dashboard whether to offer its time picker. It is a plain source, not a data view.
 
 ### Theming
 
@@ -97,6 +101,31 @@ Templates use [LiquidJS](https://liquidjs.com/) syntax. `fill_template.ts` expos
 Aggregation and sorting are not available in the template — it receives `rows` as the ES|QL query returned them, so grouping belongs in `STATS ... BY ...` upstream.
 
 JavaScript is explicitly blocked — the iframe sandbox, a strict CSP, and `DOMPurify` all independently prevent script execution.
+
+### Click to filter
+
+An element of the template can add a filter to the dashboard when it is clicked. The template only declares what it wants, with inert attributes on a `<button>`. Only a button is read: a `<div>` or `<span>` cannot be used with the keyboard, and an `<a>` loses the attributes:
+
+```html
+<button data-cc-action="filter" data-cc-field="host" data-cc-value="{{ row["host"].value }}">
+  {{ row["host"].value }}
+</button>
+```
+
+- `data-cc-action` is `filter`, the only action there is.
+- `data-cc-field` is a column the panel's queries returned, and it has to be a plain, filterable field of the data the panel reads (a column that is renamed, computed or aggregated is not one, and the click does nothing).
+- `data-cc-value` is the value, written from the row. For a number field it must be a plain number, in any notation Liquid prints (`12.5`, `1e-7`), and for a boolean field `true` or `false`. The platform's own conversion (`getConvertedValueForField`) types it, so that clicking a value that already has a filter changes that filter instead of adding another.
+- `data-cc-op` is `is` (the default) or `is_not`. Clicking a value that already has a filter sets that filter to the operator of the button (and turns it on again if it was off) instead of adding another one: an `is_not` button after an `is` one changes the pill, and clicking the same button twice changes nothing. It is not a toggle.
+
+Write every attribute value that holds data in double quotes, as in the example. Escaping cannot protect an unquoted value, which ends at its first space: `data-cc-value={{ x }}` would filter on `New` for `New York`. That is true of `{{ }}` in any attribute, not only of these.
+
+Kibana does the rest: the renderer's click listener (`readInteraction`, in `@kbn/custom-content-renderer`) validates the request, and the plugin (`runInteraction`) builds the filter with `generateFilters`, as Discover does, and applies it through the `ON_APPLY_FILTER` trigger, so it shows as an ordinary filter pill that the viewer can remove. It is an app filter like any other: clicking does not save anything, but if someone with edit rights saves the dashboard while it is there, it is saved with the dashboard.
+
+A request that is not valid is dropped without a message: an unknown action, a column the queries did not return, an empty or oversized value, an unknown operator, or a click that did not come from the user.
+
+An action is a new member of `CustomContentInteraction`, a parser in `PARSERS` (`interactions.ts`) and a case in `runInteraction` (`run_interaction.ts`); the compiler refuses to build until all three exist.
+
+The template generator is told to add this only when the request asks for it (`INTERACTION_GUIDANCE` in `custom_content_resolver.ts`).
 
 ## Edit flyout
 
@@ -136,7 +165,7 @@ This is why the tool's schema, `customContentPanelUpdateSchema` (`@kbn/custom-co
 
 Only panels the user explicitly sent to chat via "Refine with chat" have a context attachment. Asking a fresh conversation to update some other custom content panel therefore misses, even though the panel is visible on the dashboard.
 
-That is recoverable rather than fatal: the dashboard attachment is added automatically for a new conversation (`dashboard_app_integration.ts`), and `generate_dashboard` edits a panel listed by id in `panels` with `source: "request"`, `renderer: "custom_content"` content, needing no context attachment at all. Both the tool description and the not-found error therefore name `platform.dashboard.generate_dashboard` as the route to take, alongside the ids that *are* attached. Without that the agent dead-ends and invents its own remediation — in practice, asking the user to click the panel, which attaches nothing.
+That is recoverable rather than fatal: the dashboard attachment is added automatically for a new conversation (`dashboard_app_integration.ts`), and `generate_dashboard` edits a panel listed by id in `panels` with `type: "custom_content"` content, needing no context attachment at all. Both the tool description and the not-found error therefore name `platform.dashboard.generate_dashboard` as the route to take, alongside the ids that *are* attached. Without that the agent dead-ends and invents its own remediation — in practice, asking the user to click the panel, which attaches nothing.
 
 Two consequences worth knowing. The fallback applies the change through `api.setState(...)`, a whole-dashboard state replace, rather than the targeted `template$`/`esqlQuery$` update the attachment route uses. And the tool id is inlined as a string constant rather than imported from `@kbn/agent-builder-dashboards-common`, to avoid a plugin dependency for prompt copy — it needs keeping in sync with `dashboardTools.generateDashboard`.
 
@@ -150,7 +179,7 @@ Because each round's card is pinned to the version that round produced, clicking
 
 ### 2. Agent-driven dashboard creation and editing
 
-The dashboard generation tool in `agent_builder_dashboards` treats custom content as a generated panel, like Lens and Vega: `source: "request"` with `renderer: "custom_content"` (schemas in `.../dashboard-agent-authoring/src/panels/custom_content/index.ts`). The agent supplies `query` (what to display, or what to change) and `dataQueries` or `removeAllQueries` (one of them is required when adding a panel); it never supplies `template`. The server builds the panel in `.../resolvers/custom_content_panel_resolver.ts`, a thin adapter on the custom content builder (see below), in the same parallel phase as the tool's other generated panels.
+The dashboard generation tool in `agent_builder_dashboards` treats custom content as a generated panel, like Lens and Vega: `type: "custom_content"` (schemas in `.../dashboard-agent-authoring/src/panels/custom_content/index.ts`). The agent supplies `query` (what to display, or what to change) and `dataQueries` or `removeAllQueries` (one of them is required when adding a panel); it never supplies `template`. The server builds the panel in `.../resolvers/custom_content_panel_resolver.ts`, a thin adapter on the custom content builder (see below), in the same parallel phase as the tool's other generated panels.
 
 A static panel has no query: a new panel must say which kind it is (there is no default). `removeAllQueries: true` is static, so a banner never gets a stray `ROW` query, and omitting both is a validation error, so a panel that should show data can't silently be generated with no data and invented numbers. With `dataQueries` the server generates a query for each entry from its `description` (and `index`). On an edit, omitting `dataQueries` keeps the current queries, an entry with a `description` regenerates the query at its position from the stored one, `{}` keeps it, and `removeAllQueries: true` removes every query. The visualization tool (`create_visualization` with `target.type: "custom_content"`) uses the same vocabulary.
 
@@ -202,6 +231,14 @@ Callers already surface this: the dashboard generation tool records a failure an
 
 ## Security
 
-Templates are rendered inside a sandboxed `<iframe sandbox="">` with a strict CSP meta tag (`default-src 'none'; style-src 'unsafe-inline'`). JavaScript cannot execute inside a rendered panel regardless of template content, and the CSP blocks all outbound network requests, so external scripts, fonts, and images cannot load either. `DOMPurify` sanitizes the HTML before injection as an additional layer and strips `<a>` tags.
+Templates are rendered inside a sandboxed `<iframe>` with a strict CSP meta tag (`default-src 'none'; style-src 'unsafe-inline'`). JavaScript cannot execute inside a rendered panel regardless of template content, and the CSP blocks all outbound network requests, so external scripts, fonts, and images cannot load either. `DOMPurify` sanitizes the HTML before injection as an additional layer, and links are rewritten to point only at the Dashboards and Discover apps.
+
+The sandbox is `allow-top-navigation-by-user-activation`, with `allow-same-origin` added only for a panel that listens to clicks: the host passes `onInteraction` and the template has an element with `data-cc-action`. The chat card renders model output and listens to nothing, and a panel with nothing to click has no use for it, so neither gets the origin of Kibana. `allow-same-origin` is safe only because `allow-scripts` is absent, which the browser enforces whatever the content holds. Never add `allow-scripts` next to it: together they let the content remove its own sandbox. The host is the only code that touches the frame's document, and it reads attributes as text through prototype methods, so the content cannot replace what it calls.
+
+In a panel that listens to clicks (see above), the sanitizer removes form controls (`<form>`, `<input>`, `<textarea>`, `<select>`, `<label>`), keeping their text; the chat card, and any panel without a click-to-filter button, keep them, so CSS-only tabs (radio inputs with labels) work there. A panel that mixes tabs with click to filter loses its tabs. A browser clicks a button for the user when they click a `<label>` that points at it, or press Enter in a form, and those clicks are trusted, so `isTrusted` alone cannot tell them from a click on the button. For an expandable section use `<details>` with a `<summary>`. The host is the only code that touches the frame's document, and it reads attributes as text through prototype methods, so the content cannot replace what it calls.
+
+Only `{{ }}` HTML-escapes a value in liquidjs. The `raw` filter and the `echo` and `cycle` tags write one as markup, so a generated template that uses them is rejected when it is validated server-side. The renderer covers a panel saved through the API or made before: the filter returns the value for `{{ }}` to escape, and `echo` (also inside a `liquid` block) and `cycle` are wrapped (`registerEscapedTags`) so that whatever they write, or return for the renderer to write, is escaped with the same filter `{{ }}` uses. A saved panel that uses `cycle` for alternating rows keeps rendering, and so does one that only writes text with `echo`; one that writes markup of its own (`echo '<div>'`, `cycle '<b>', '</b>'`) now shows it as text, because the engine cannot tell the author's literal from data. The wrapper relies on how liquidjs writes and escapes, so the tests compare each form with `{{ }}` for the same values: a liquidjs upgrade that changed either would fail them.
+
+Even so, data cannot create an interaction: the renderer renames `data-cc-action`, `-field`, `-value` and `-op` to `data-cc-<token>-action` and so on in the author's template (nothing else that starts with `data-cc-`, such as a column called that), before the data is filled in, with a random token made once for each panel that is shown, and the reader accepts only the renamed attributes. A value that reached the page as markup, by whatever path, carries the plain name and is ignored. The token stays the same across refetches, so the frame does not reload on every refresh.
 
 LLM-generated templates are validated server-side before storage — any output matching `CUSTOM_CONTENT_SCRIPT_PATTERN` or exceeding `CUSTOM_CONTENT_MAX_TEMPLATE_BYTES` is rejected. Prompt, query, and template lengths are bounded by the schemas in `@kbn/custom-content-common`, and the LiquidJS renderer is configured with render, parse, and memory limits.

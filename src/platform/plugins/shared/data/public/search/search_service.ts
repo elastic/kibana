@@ -246,7 +246,8 @@ export class SearchService implements Plugin<ISearchSetup, ISearchStart> {
       {
         getEsQueryConfig: async () => getEsQueryConfig(uiSettings),
         getRequestPreference: () => getEsPreference(uiSettings.get.bind(uiSettings)),
-        getLocale: () => i18n.getLocale(),
+        // Read lazily: the CPS manager is only set once the plugin has started
+        getProjectRouting: (override) => this.cpsManager?.getProjectRouting(override),
       }
     );
 
@@ -281,11 +282,12 @@ export class SearchService implements Plugin<ISearchSetup, ISearchStart> {
             ? options.inspector?.adapter
             : new RequestAdapter();
           if (!options.inspector?.adapter) {
+            const { isCached, ...json } = response;
             const requestResponder = requestAdapter.start(requestName, {
               id: request.id,
             });
             requestResponder.json(request.body);
-            requestResponder.ok({ json: response });
+            requestResponder.ok({ json, isCached });
           }
 
           handleWarnings({

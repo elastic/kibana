@@ -15,6 +15,7 @@ import {
   branchCountsWithout,
   describeBreakage,
   findBreakages,
+  unrecoveredDaysByScope,
   type Breakage,
   type SetupBuilds,
 } from './breakages';
@@ -145,9 +146,9 @@ const breakagesReason = (breakages: readonly Breakage[]): string => {
 
 /**
  * Checks the history of a flaky test, its builds in every setup where it failed, for what the
- * build counts miss. A breakage, failed builds in a row too many to be chance, has one cause
- * rather than being flakiness: a test in one up to its latest build is broken right now, and one
- * that clears the thresholds only with its past breakages is not flaky. A test that stopped
+ * build counts miss. A breakage, builds in a row failing every attempt too many to be chance, has
+ * one cause rather than being flakiness: a test in one up to its latest build is broken right now,
+ * and one that clears the thresholds only with its past breakages is not flaky. A test that stopped
  * failing on every branch it qualifies on, for long enough to tell, is fixed. All three are
  * dropped; any other test with breakages is kept, counted without them.
  */
@@ -403,9 +404,17 @@ const buildReport = async (
   const leftOut = new Set<string>();
   const dropped: Record<DropCause, number> = { broken: 0, breakages: 0, fixed: 0 };
   const keptWithBreakages = new Map<string, Extract<FlakyTestCheck, { outcome: 'kept' }>>();
+  // Per test checked for breakages, the days no retry rescued, by `scopeKey`
+  const unrecoveredDays = new Map<string, Map<string, number[]>>();
   if (flakyRows.length > 0) {
     startedAt = performance.now();
     const { byTest, truncated } = await fetchSetupBuilds(es, scope, flakyRows);
+    const unchecked = new Set(truncated);
+    for (const row of flakyRows) {
+      if (!unchecked.has(row.testId)) {
+        unrecoveredDays.set(row.testId, unrecoveredDaysByScope(byTest.get(row.testId) ?? []));
+      }
+    }
     if (truncated.length > 0) {
       log.warning(
         `Setup builds query hit the ${ESQL_ROW_LIMIT} row limit; ` +
@@ -435,8 +444,8 @@ const buildReport = async (
     }
     const unchanged = flakyRows.length - leftOut.size - keptWithBreakages.size;
     log.info(
-      `Checked ${flakyRows.length} flaky tests for breakages (failed builds in a row, too many ` +
-        `to be chance) and fixes in ${elapsed(startedAt)}: ` +
+      `Checked ${flakyRows.length} flaky tests for breakages (builds in a row failing every ` +
+        `attempt, too many to be chance) and fixes in ${elapsed(startedAt)}: ` +
         `dropped ${leftOut.size} from the report (${dropped.broken} broken right now, ` +
         `${dropped.breakages} flaky only because of their breakages, ` +
         `${dropped.fixed} fixed: no failures in enough builds since their last one); ` +
@@ -501,10 +510,18 @@ const buildReport = async (
     ]);
   }
 
+  const withUnrecoveredDays = (testId: string): FlakyTestBranchStats[] => {
+    const rows = branchStats.get(testId) ?? [];
+    const days = unrecoveredDays.get(testId);
+    return days
+      ? rows.map((row) => ({ ...row, unrecoveredDaysAgo: days.get(scopeKey(row)) ?? [] }))
+      : rows;
+  };
+
   const decorate = (entry: AggregatedEntry): FlakyTestEntry => ({
     ...entry,
     latestRun: latestRunAcrossBranches(branchStats.get(entry.testId)),
-    byBranch: branchStats.get(entry.testId) ?? [],
+    byBranch: withUnrecoveredDays(entry.testId),
     byTarget: targetStats.get(entry.testId) ?? [],
     sampleFailures: samples.get(entry.testId) ?? [],
     errors: errors.get(entry.testId) ?? [],

@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Compares the connectors' committed vendor_api artifacts with the vendors' latest specs
-# (`node scripts/connector_vendor_api --drift`), files or updates a GitHub issue per connector
-# that needs one and closes those of connectors healthy again (`--surface`), and refreshes the
-# artifacts of connectors with only non-breaking changes in a single bot PR.
+# Compares the connectors' committed vendor_api artifacts with the vendors' latest specs, and with
+# the newer versions their vendors name (`node scripts/connector_vendor_api --drift`), files or
+# updates a GitHub issue per connector that needs one and closes those of connectors healthy
+# again (`--surface`), and refreshes the artifacts of connectors with only non-breaking changes in
+# a single bot PR, which also moves sources to a newer version the connector passes against,
+# unless the connector sends that version itself (such as Azure's api-version): those get an
+# issue, as moving them changes what the connector calls.
+#
+# It also uploads a coverage report (`--coverage`) describing every connector in the repo, so
+# what the drift check covers can be read against what exists.
 #
 # CONNECTOR_VENDOR_API_CONNECTOR checks one connector (a metadata.id) instead of all of them.
 # CONNECTOR_VENDOR_API_GITHUB_REPO selects the mode:
@@ -24,6 +30,7 @@ TARGET_REPO="${CONNECTOR_VENDOR_API_GITHUB_REPO:-}"
 REPORT_DIR="target/connector_vendor_api"
 REPORT_PATH="$REPORT_DIR/drift.json"
 SUMMARY_PATH="$REPORT_DIR/drift_summary.json"
+COVERAGE_PATH="$REPORT_DIR/coverage.json"
 SPECS_DIR="src/platform/packages/shared/kbn-connector-specs/src/specs"
 REFRESH_BRANCH="connector-vendor-api-refresh"
 REFRESH_TITLE="[Connector validation] Refresh vendor API artifacts"
@@ -43,17 +50,50 @@ else
   DRY_RUN_ARGS=()
 fi
 
+# The agent image's oasdiff (1.11.10, also used by @kbn/api-contracts) reports a change once per
+# path through a recursive schema, which runs to over 50 MB for PostHog and SharePoint Online, and
+# it classifies some changes more leniently (a new response enum value is only a warning). The
+# check was built with 1.37.0, so the step installs that release. OASDIFF_BIN overrides it.
+OASDIFF_RELEASE="1.37.0"
+OASDIFF_SHA256="eac87307d31d08c36800c58a409c247f1c5db37fbb72e2544402f22a87cbca3c"
+if [[ -z "${OASDIFF_BIN:-}" ]]; then
+  echo "--- Install oasdiff $OASDIFF_RELEASE"
+  oasdiff_dir="$(mktemp -d)"
+  # The step runs on amd64 agents (n2-standard-4)
+  curl --retry 8 -fsSL -o "$oasdiff_dir/oasdiff.tar.gz" \
+    "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_RELEASE}/oasdiff_${OASDIFF_RELEASE}_linux_amd64.tar.gz"
+  echo "$OASDIFF_SHA256  $oasdiff_dir/oasdiff.tar.gz" | sha256sum -c -
+  tar -xzf "$oasdiff_dir/oasdiff.tar.gz" -C "$oasdiff_dir" oasdiff
+  OASDIFF_BIN="$oasdiff_dir/oasdiff"
+fi
+export OASDIFF_BIN
+
 # Without oasdiff every changed spec is unclassified, and gets an issue
-export OASDIFF_BIN="${OASDIFF_BIN:-oasdiff}"
 if ! command -v "$OASDIFF_BIN" > /dev/null; then
-  echo "oasdiff ($OASDIFF_BIN) is not installed on this agent"
+  echo "oasdiff ($OASDIFF_BIN) is not available"
   exit 1
 fi
+OASDIFF_VERSION="$("$OASDIFF_BIN" --version 2>&1 | head -n 1)"
+echo "Using $OASDIFF_VERSION"
 
 echo "--- Bootstrap Kibana"
 # The step only runs Node scripts; skip building the dev-mode shared webpack bundles
 export KBN_BOOTSTRAP_NO_PREBUILT=true
 .buildkite/scripts/bootstrap.sh
+
+# The check loads every source's full vendor spec, and one Microsoft Graph connector alone peaks
+# at about 5.5 GB, above the 4 GB CI sets for every job. The agent has 16 GB. The last
+# --max-old-space-size wins, so this overrides the CI default without dropping other options.
+export NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=8192"
+
+# Coverage reads the committed artifacts only: no vendor is fetched and no spec is loaded, so
+# it costs seconds and cannot fail on a vendor being down. It runs before the drift check so
+# the report is uploaded even when that fails, as it did in the runs that ran out of heap and
+# left the build with no artifacts at all. It describes every connector in the repo, including
+# the ones the drift check never looks at, which is what makes it a coverage denominator.
+echo "--- Report connector coverage"
+node scripts/connector_vendor_api --coverage --json --report "$COVERAGE_PATH"
+buildkite-agent artifact upload "$COVERAGE_PATH"
 
 echo "+++ Detect vendor API drift"
 drift_args=(--drift --report "$REPORT_PATH")
@@ -89,15 +129,29 @@ refresh_pr=""
 mapfile -t refresh_connectors < <(jq -r '.refresh[]' "$SUMMARY_PATH")
 if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
   echo "+++ Refresh the artifacts of ${refresh_connectors[*]}"
+  # Connectors whose move to a newer version failed, though the description lists it
+  failed_moves=()
   # Each refresh is staged, so a failing one is undone without undoing the others
   for connector in "${refresh_connectors[@]}"; do
-    if node scripts/connector_vendor_api --connector "$connector" --refresh; then
+    # `--source name=url` for each source moving to a newer version the connector passes against
+    mapfile -t move_args < <(jq -r --arg connector "$connector" \
+      '.adopt[$connector] // {} | to_entries[] | "--source", "\(.key)=\(.value)"' "$SUMMARY_PATH")
+    if node scripts/connector_vendor_api --connector "$connector" --refresh ${move_args[@]+"${move_args[@]}"}; then
       git add -- "$SPECS_DIR"
     else
-      echo "Refreshing $connector failed, leaving it out of the PR"
       git checkout -- "$SPECS_DIR"
       git clean -fdq -- "$SPECS_DIR"
       exit_code=1
+      # A connector that failed to move to a newer version still refreshes the version it has
+      if [[ ${#move_args[@]} -gt 0 ]] && node scripts/connector_vendor_api --connector "$connector" --refresh; then
+        echo "Moving $connector to the newer version failed; the PR refreshes its current version instead"
+        failed_moves+=("$connector")
+        git add -- "$SPECS_DIR"
+      else
+        echo "Refreshing $connector failed, leaving it out of the PR"
+        git checkout -- "$SPECS_DIR"
+        git clean -fdq -- "$SPECS_DIR"
+      fi
     fi
   done
 
@@ -114,15 +168,26 @@ if [[ ${#refresh_connectors[@]} -gt 0 ]]; then
     git config --global user.name kibanamachine
     git config --global user.email '42973632+kibanamachine@users.noreply.github.com'
     jq -r '.refreshPrBody' "$SUMMARY_PATH" > "$REPORT_DIR/refresh_pr_body.md"
+    # The description was written before the refresh, so it lists these moves as done
+    if [[ ${#failed_moves[@]} -gt 0 ]]; then
+      {
+        echo
+        echo "> [!WARNING]"
+        echo "> Moving these connectors to the newer version listed above failed, so this PR only refreshes the version they have: $(printf '`%s` ' "${failed_moves[@]}"). See the build log: $BUILDKITE_BUILD_URL"
+      } >> "$REPORT_DIR/refresh_pr_body.md"
+    fi
 
     # One bot PR, rebuilt from main on every run
     git checkout -B "$REFRESH_BRANCH"
     git commit -m "$REFRESH_TITLE" -m "Generated by the connector vendor API drift pipeline: $BUILDKITE_BUILD_URL"
     git push --force origin "$REFRESH_BRANCH"
 
-    refresh_pr="$(gh pr list --repo "$GITHUB_REPO" --head "$REFRESH_BRANCH" --state open --json url -q '.[0].url')"
-    if [[ -n "$refresh_pr" ]]; then
-      gh pr edit "$refresh_pr" --body-file "$REPORT_DIR/refresh_pr_body.md"
+    open_pr_number="$(gh pr list --repo "$GITHUB_REPO" --head "$REFRESH_BRANCH" --state open --json number -q '.[0].number')"
+    if [[ -n "$open_pr_number" ]]; then
+      # Through the REST API: `gh pr edit` also queries the token's org membership, which needs
+      # the read:org scope the kibanamachine token doesn't have
+      refresh_pr="$(gh api --method PATCH "repos/$GITHUB_REPO/pulls/$open_pr_number" \
+        -F "body=@$REPORT_DIR/refresh_pr_body.md" -q '.html_url')"
     else
       refresh_pr="$(gh pr create \
         --repo "$GITHUB_REPO" \
@@ -155,7 +220,7 @@ if [[ "$exit_code" != "0" ]]; then
   style="error"
 fi
 {
-  echo "Vendor API drift in \`${GITHUB_REPO}\` (${MODE}):"
+  echo "Vendor API drift in \`${GITHUB_REPO}\` (${MODE}, ${OASDIFF_VERSION}):"
   echo
   jq -r '.actions[]
     | "- `\(.connector)`: \(.action)"
@@ -165,6 +230,8 @@ fi
     echo
     echo "Refresh PR: $refresh_pr"
   fi
+  # Recorded, exempt and unrecorded connectors, and tracked and total actions per connector
+  jq -r '.coverageAnnotation // empty | "\n" + .' "$SUMMARY_PATH"
   echo
   echo "Report: <a href=\"artifact://${REPORT_PATH}\">${REPORT_PATH}</a>"
 } | buildkite-agent annotate --style "$style" --context connector-vendor-api-drift

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import moment from 'moment';
+import moment from 'moment-timezone';
 import { i18n } from '@kbn/i18n';
 import { ALERT_GROUPING, ALERT_REASON } from '@kbn/rule-data-utils';
 import type { SyntheticsMonitorStatusRuleParams as StatusRuleParams } from '@kbn/response-ops-rule-params/synthetics_monitor_status';

@@ -69,7 +69,6 @@
     "@kbn/ingest-pipelines-plugin",
     "@kbn/io-ts-utils",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/language-documentation",
     "@kbn/licensing-plugin",
     "@kbn/logging",
@@ -116,6 +115,8 @@
     "@kbn/utility-types",
     "@kbn/xstate-utils",
     "@kbn/zod",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ]
 }

@@ -6,28 +6,9 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import moment from 'moment';
-import { calculateAuto } from '@kbn/calculate-auto';
 import type { HistogramInterval, TimeSeriesPoint } from '../../../common/types/applications';
 
-/** About this many buckets over the time range, rounded to a readable interval. */
-const TARGET_BUCKETS = 50;
-
-const CALENDAR_UNITS: ReadonlyArray<HistogramInterval['unit']> = ['d', 'w', 'M', 'y'];
-
-/** A calendar day, week, month or year when the auto interval is exactly one, seconds below. */
-export const getHistogramInterval = (start: number, end: number): HistogramInterval => {
-  const interval = calculateAuto.near(TARGET_BUCKETS, moment.duration(end - start));
-  const calendarUnit = CALENDAR_UNITS.find(
-    (unit) => interval?.asMilliseconds() === moment.duration(1, unit).asMilliseconds()
-  );
-
-  if (calendarUnit) {
-    return { value: 1, unit: calendarUnit };
-  }
-
-  return { value: Math.max(Math.round(interval?.asSeconds() ?? 0), 1), unit: 's' };
-};
+export { getHistogramInterval } from '../../../common/histogram';
 
 /** The buckets of a request's date histograms, built once per request for every search. */
 export interface HistogramParams {

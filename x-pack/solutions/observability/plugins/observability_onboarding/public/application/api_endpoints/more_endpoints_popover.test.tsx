@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { waitForEuiPopoverClose, waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverClose, waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ApiEndpointId } from '../../../common/api_endpoints';
 import { MoreEndpointsPopover } from './more_endpoints_popover';
@@ -22,14 +22,14 @@ const vendors = [
     cardTitle: 'Supabase',
     fieldLabel: 'Supabase logs endpoint',
     logo: 'supabase' as const,
-    url: 'https://otlp.example.com:443/inputs/supabase/_default_/v1/logs',
+    url: 'https://otlp.example.com:443/sources/supabase/_default_/v1/logs',
   },
   {
     id: ApiEndpointId.Vercel,
     cardTitle: 'Vercel',
     fieldLabel: 'Vercel endpoint',
     logo: 'vercel_black' as const,
-    url: 'https://otlp.example.com:443/inputs/vercel/_default_',
+    url: 'https://otlp.example.com:443/sources/vercel/_default_',
   },
 ];
 
