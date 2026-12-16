@@ -16,12 +16,22 @@ export interface IsomerPluginStart {
 }
 
 const createRuntime = async (): Promise<KibanaIsomerRuntime> => {
-  const [{ createKibanaIsomerRuntime }, { componentsPack }, { chartsPack }] = await Promise.all([
+  const [
+    { createKibanaIsomerRuntime },
+    { componentsPack },
+    { chartsPack },
+    { MAX_INPUT_VALUES, MAX_INPUT_CHARACTERS },
+  ] = await Promise.all([
     import('@kbn/isomer'),
     import('@kbn/isomer-components'),
     import('@elastic/isomer-primitives-charts'),
+    import('@elastic/isomer-sdk'),
   ]);
-  return createKibanaIsomerRuntime({ packs: [componentsPack, chartsPack] });
+  return createKibanaIsomerRuntime({
+    packs: [componentsPack, chartsPack],
+    // The charts pack raises the budget for dashboards; every consumer of this runtime keeps the SDK's.
+    inputBudget: { values: MAX_INPUT_VALUES, characters: MAX_INPUT_CHARACTERS },
+  });
 };
 
 export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart> {

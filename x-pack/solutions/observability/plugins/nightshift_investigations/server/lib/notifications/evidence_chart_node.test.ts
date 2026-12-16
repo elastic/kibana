@@ -5,18 +5,14 @@
  * 2.0.
  */
 
-import { chartsPack } from '@elastic/isomer-primitives-charts';
 import type { XyChartNode } from '@elastic/isomer-primitives-charts/schema';
-import { createKibanaIsomerRuntime } from '@kbn/isomer';
-import { componentsPack } from '@kbn/isomer-components';
 import type { EvidenceChart } from '@kbn/agentic-investigations-plugin/common';
 import {
   MAX_EVIDENCE_CHART_POINTS,
   MAX_EVIDENCE_CHART_SERIES,
 } from '@kbn/agentic-investigations-plugin/common';
 import { evidenceChartToXyChart } from './evidence_chart_node';
-
-const runtime = createKibanaIsomerRuntime({ packs: [componentsPack, chartsPack] });
+import { testIsomerRuntime as runtime } from './notification_routing.mock';
 
 const errorRate = (overrides: Partial<EvidenceChart> = {}): EvidenceChart => ({
   type: 'line',

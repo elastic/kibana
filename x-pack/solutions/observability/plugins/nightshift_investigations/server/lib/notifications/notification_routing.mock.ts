@@ -17,13 +17,18 @@ import {
 } from '@kbn/agent-builder-common';
 import type { AttachmentPublicClient, ConversationPublicClient } from '@kbn/agent-builder-server';
 import { chartsPack } from '@elastic/isomer-primitives-charts';
+import { MAX_INPUT_CHARACTERS, MAX_INPUT_VALUES } from '@elastic/isomer-sdk';
 import { createKibanaIsomerRuntime } from '@kbn/isomer';
 import { componentsPack } from '@kbn/isomer-components';
 import { notificationRoutingAttachment } from './notification_routing';
 import type { StoredNotificationRouting } from './notification_routing';
 import { NotificationRoutingClient } from './notification_routing_client';
 
-export const testIsomerRuntime = createKibanaIsomerRuntime({ packs: [componentsPack, chartsPack] });
+// Matches the `isomer` plugin's runtime, budget included.
+export const testIsomerRuntime = createKibanaIsomerRuntime({
+  packs: [componentsPack, chartsPack],
+  inputBudget: { values: MAX_INPUT_VALUES, characters: MAX_INPUT_CHARACTERS },
+});
 
 export const getTestIsomerRuntime = async () => testIsomerRuntime;
 
