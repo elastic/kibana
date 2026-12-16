@@ -2293,6 +2293,9 @@ describe('SAMLAuthenticationProvider', () => {
             realm: ELASTIC_CLOUD_SSO_REALM_NAME,
             userProfileActivation,
           });
+          expect(mockOptions.logger.debug).not.toHaveBeenCalledWith(
+            expect.stringContaining('The user profile will be activated')
+          );
         });
 
         it('does not return user profile grant if only the order of the roles has changed.', async () => {
@@ -2372,6 +2375,24 @@ describe('SAMLAuthenticationProvider', () => {
             userDataHash: userProfileActivation.userDataHash,
             activatedAt: now + 24 * hour,
           });
+          expect(mockOptions.logger.debug).toHaveBeenCalledWith(
+            'The user profile will be activated because the last user profile activation is too old.'
+          );
+        });
+
+        it('returns user profile grant if the last activation is dated in the future.', async () => {
+          jest.mocked(Date.now).mockReturnValue(now - 1);
+
+          const result = await refresh();
+
+          expect(result.userProfileGrant).toBeDefined();
+          expect(result.state).toHaveProperty('userProfileActivation', {
+            userDataHash: userProfileActivation.userDataHash,
+            activatedAt: now - 1,
+          });
+          expect(mockOptions.logger.debug).toHaveBeenCalledWith(
+            'The user profile will be activated because the last user profile activation is dated in the future.'
+          );
         });
       });
 
