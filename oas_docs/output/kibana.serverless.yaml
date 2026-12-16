@@ -2782,6 +2782,11 @@ paths:
                           results:
                             - created_at: '2025-09-20T09:10:11.000Z'
                               id: 5d0c1a52-7e0f-4f0e-9c1f-3a1d2b4c6e90
+                              permissions:
+                                delete: false
+                                feedback: true
+                                rename: true
+                                update_access_control: false
                               read: true
                               status: completed
                               title: Why is the disk full?
@@ -24103,7 +24108,8 @@ paths:
                                 type: string
                               type: array
                             enabled:
-                              description: Whether the recurring feedback analysis is desired to run.
+                              deprecated: true
+                              description: 'Whether the recurring feedback analysis is desired to run. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                               type: boolean
                             schedule:
                               additionalProperties: false
@@ -24111,7 +24117,8 @@ paths:
                               type: object
                               properties:
                                 interval:
-                                  description: How often to analyze, for example `1h`.
+                                  deprecated: true
+                                  description: 'How often to analyze, for example `1h`. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                                   type: string
                               required:
                                 - interval
@@ -24418,7 +24425,8 @@ paths:
                       maxItems: 9
                       type: array
                     enabled:
-                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.
+                      deprecated: true
+                      description: 'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                       type: boolean
                     schedule:
                       additionalProperties: false
@@ -24428,7 +24436,8 @@ paths:
                       type: object
                       properties:
                         interval:
-                          description: How often to analyze, for example `1h` or `24h`. At least 15 minutes.
+                          deprecated: true
+                          description: 'How often to analyze, for example `1h` or `24h`. At least 15 minutes. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                           maxLength: 16
                           type: string
                       required:
@@ -25303,7 +25312,8 @@ paths:
                           type: string
                         type: array
                       enabled:
-                        description: Whether the recurring feedback analysis is desired to run.
+                        deprecated: true
+                        description: 'Whether the recurring feedback analysis is desired to run. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                         type: boolean
                       schedule:
                         additionalProperties: false
@@ -25311,7 +25321,8 @@ paths:
                         type: object
                         properties:
                           interval:
-                            description: How often to analyze, for example `1h`.
+                            deprecated: true
+                            description: 'How often to analyze, for example `1h`. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                             type: string
                         required:
                           - interval
@@ -25596,7 +25607,8 @@ paths:
                       maxItems: 9
                       type: array
                     enabled:
-                      description: Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.
+                      deprecated: true
+                      description: 'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                       type: boolean
                     schedule:
                       additionalProperties: false
@@ -25606,7 +25618,8 @@ paths:
                       type: object
                       properties:
                         interval:
-                          description: How often to analyze, for example `1h` or `24h`. At least 15 minutes.
+                          deprecated: true
+                          description: 'How often to analyze, for example `1h` or `24h`. At least 15 minutes. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.'
                           maxLength: 16
                           type: string
                       required:
@@ -26663,7 +26676,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full.
+        Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full, except that an omitted `occurred_at` keeps the date of the memory it revises.
 
         Returns 202 with the memory id and writes the memory in the background, because semantic indexing runs inside the write. The memory becomes searchable after the background write completes and Elasticsearch refreshes, so revising a memory immediately after creating it can return 404 until the write is visible.
 
@@ -26700,9 +26713,10 @@ paths:
                   attributes:
                     incident: INC-4211
                   content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                  occurred_at: '2026-11-16T09:58:00.000Z'
                   session_id: 8f3c2a1e
               reviseRequestExample:
-                description: Example request that replaces an existing session memory by passing its `id`
+                description: Example request that replaces an existing session memory by passing its `id`. Pass `occurred_at` again to set the date, or omit it to keep the date of the memory it revises
                 summary: Revise an existing session memory
                 value:
                   ai_index_ids:
@@ -26711,6 +26725,7 @@ paths:
                     incident: INC-4211
                   content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy; mitigated by raising max_connections to 200.
                   id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                  occurred_at: '2026-11-16T09:58:00.000Z'
                   session_id: 8f3c2a1e
             schema:
               additionalProperties: false
@@ -26736,9 +26751,13 @@ paths:
                   minLength: 1
                   type: string
                 id:
-                  description: The id of an existing memory to revise. The revision replaces the memory in full and returns 404 if the memory does not exist, was forgotten, or belongs to another user or space. Omit this field to generate a new id.
+                  description: The id of an existing memory to revise. The revision replaces the memory in full, except that an omitted `occurred_at` keeps the date of the memory it revises. It returns 404 if the memory does not exist, was forgotten, or belongs to another user or space. Omit this field to generate a new id.
                   maxLength: 256
                   minLength: 1
+                  type: string
+                occurred_at:
+                  description: When the memory happened, as an ISO 8601 date and time with an offset or `Z`, such as `2026-11-16T09:58:00.000Z`. A date and time without one is read in the time zone of the Kibana server. Set it when you import a memory from the past, so dreaming works out relative dates in it, such as "yesterday", from this date and not from the save time. If you omit it, the memory counts as having happened when it was saved, and a revision keeps the date of the memory it revises. A revision can set or replace the date but cannot clear it.
+                  maxLength: 64
                   type: string
                 session_id:
                   description: The session the memory comes from.
@@ -26913,7 +26932,8 @@ paths:
                 "session_id": "8f3c2a1e",
                 "ai_index_ids": ["ops-memory"],
                 "content": "checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.",
-                "attributes": { "incident": "INC-4211" }
+                "attributes": { "incident": "INC-4211" },
+                "occurred_at": "2026-11-16T09:58:00.000Z"
               }'
         - lang: Console
           source: |
@@ -26922,7 +26942,8 @@ paths:
               "session_id": "8f3c2a1e",
               "ai_index_ids": ["ops-memory"],
               "content": "checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.",
-              "attributes": { "incident": "INC-4211" }
+              "attributes": { "incident": "INC-4211" },
+              "occurred_at": "2026-11-16T09:58:00.000Z"
             }
       x-state: Experimental
       x-metaTags:

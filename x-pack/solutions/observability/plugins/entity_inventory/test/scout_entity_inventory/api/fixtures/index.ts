@@ -74,6 +74,8 @@ export const apiTest = baseApiTest.extend<{}, { seedK8sDeployments: void }>({
 
 export { cleanEntityAlerts, planEntityAlerts, seedEntityAlerts } from './alerts';
 export type { PlannedEntityAlerts } from './alerts';
+export { buildDisabledRule, cleanV2Alerts, planV2Alerts, seedV2Alerts } from './v2_alerts';
+export type { PlannedV2Alerts, PlannedV2Rule } from './v2_alerts';
 export {
   FILTER_VALUES_PATH,
   INTERNAL_HEADERS,

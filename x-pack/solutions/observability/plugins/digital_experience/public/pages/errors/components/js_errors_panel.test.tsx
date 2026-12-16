@@ -63,7 +63,12 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => {
 const renderPanel = (
   errors = ERRORS,
   isLoading = false,
-  compact: { maxRows?: number; viewAllHref?: string; histogramRange?: typeof HISTOGRAM_RANGE } = {}
+  compact: {
+    maxRows?: number;
+    viewAllHref?: string;
+    histogramRange?: typeof HISTOGRAM_RANGE;
+    sessionJsErrors?: number;
+  } = {}
 ) => {
   return render(<JsErrorsPanel errors={errors} isLoading={isLoading} {...compact} />, {
     wrapper: Wrapper,
@@ -232,7 +237,41 @@ describe('JsErrorsPanel', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Top JS errors' })).toBeInTheDocument();
     expect(screen.getAllByTestId('digitalExperienceError')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'TypeError' })).toBeInTheDocument();
-    expect(screen.getByTestId('digitalExperienceErrorsViewAll')).toHaveAttribute('href', '/errors');
+    expect(screen.getByText(/Grouped by type and stack trace/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View all errors' })).toHaveAttribute(
+      'href',
+      '/errors'
+    );
+  });
+
+  it('keeps the default compact empty state without a session total', () => {
+    renderPanel([], false, { maxRows: 5 });
+
+    expect(screen.getByTestId('digitalExperienceErrorsPanelEmpty')).toHaveTextContent(
+      'No JS errors in this time range.'
+    );
+  });
+
+  it('distinguishes recorded exceptions from the groups and link based on events', () => {
+    renderPanel(ERRORS, false, { maxRows: 1, viewAllHref: '/errors', sessionJsErrors: 42 });
+
+    expect(screen.getByText(/42 exceptions in session summaries/)).toHaveTextContent(
+      /available events/
+    );
+    expect(screen.getByTestId('digitalExperienceErrorsViewAll')).toHaveTextContent(
+      'View error groups'
+    );
+    expect(screen.getAllByTestId('digitalExperienceError')).toHaveLength(1);
+    expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  it('shows the exception total when there are no error events to group', () => {
+    renderPanel([], false, { maxRows: 5, sessionJsErrors: 1 });
+
+    expect(screen.getByText(/1 exception in session summaries/)).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceErrorsPanelEmpty')).toHaveTextContent(
+      'No JS error groups in the available events.'
+    );
   });
 
   it('shows a spinner while loading', () => {
