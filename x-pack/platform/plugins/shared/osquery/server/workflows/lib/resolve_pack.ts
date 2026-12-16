@@ -185,24 +185,22 @@ const resolvePrebuiltPackId = async (
 };
 
 /**
- * Finds the pack (`pack`, `pack_id` or `prebuilt_pack`) in the workflow's space and checks it
- * before anything is dispatched: no enabled query has `{{…}}` placeholders (the live-query route
- * would send them to the agents literally, as it has no alert to fill them from) and at least one
- * query is enabled. Disabled queries are skipped by the route, so they are skipped here. A
- * disabled pack still runs: `enabled` only affects Fleet scheduling.
+ * Finds the pack in the workflow's space and checks it before anything is dispatched: no enabled
+ * query has `{{…}}` placeholders (the live-query route would send them to the agents literally,
+ * as it has no alert to fill them from) and at least one query is enabled. Disabled queries are
+ * skipped by the route, so they are skipped here. A disabled pack still runs: `enabled` only
+ * affects Fleet scheduling.
  */
 export const resolvePack = async (
   contextManager: KibanaApiCaller,
-  input: { pack?: string; pack_id?: string; prebuilt_pack?: string }
+  input: { pack?: string; prebuilt_pack?: string }
 ): Promise<ResolvedPack> => {
   const packId =
     input.pack !== undefined
       ? await resolvePackIdByName(contextManager, input.pack)
-      : input.pack_id !== undefined
-        ? input.pack_id
-        : await resolvePrebuiltPackId(contextManager, input.prebuilt_pack as string);
-  // Messages name the pack the way the workflow does.
-  const label = input.pack ?? input.pack_id ?? (input.prebuilt_pack as string);
+      : await resolvePrebuiltPackId(contextManager, input.prebuilt_pack as string);
+  // Messages name the pack the way the workflow does, not by its saved-object id.
+  const label = input.pack ?? (input.prebuilt_pack as string);
 
   const encodedPackId = encodePackPathId(packId);
   let queries: NonNullable<NonNullable<ReadPackResponse['data']>['queries']>;

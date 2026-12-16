@@ -34,9 +34,6 @@ describe('runPackInputSchema', () => {
 
   it.each([
     { pack: 'abc', prebuilt_pack: 'forensic-persistence' },
-    { pack: 'abc', pack_id: 'pack-so-id' },
-    { pack_id: 'pack-so-id', prebuilt_pack: 'forensic-persistence' },
-    { pack: 'abc', pack_id: 'pack-so-id', prebuilt_pack: 'forensic-persistence' },
     {},
   ])('rejects invalid pack selection %j', (selection) => {
     const result = runPackInputSchema.safeParse({ ...selection, ...target });
@@ -47,36 +44,8 @@ describe('runPackInputSchema', () => {
     ]);
   });
 
-  it('accepts pack_id with one targeting mode', () => {
-    expect(runPackInputSchema.safeParse({ pack_id: 'abc', ...target }).success).toBe(true);
-  });
-
-  it('accepts a templated pack_id', () => {
-    expect(
-      runPackInputSchema.safeParse({ pack_id: '{{ inputs.pack_id }}', ...target }).success
-    ).toBe(true);
-  });
-
-  it('rejects empty pack_id', () => {
-    const result = runPackInputSchema.safeParse({ pack_id: '', ...target });
-
-    expect(result.success).toBe(false);
-    expect(result.error?.issues).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: 'too_small', path: ['pack_id'] })])
-    );
-  });
-
-  it.each([
-    ['   ', 'pack_id cannot be blank'],
-    ['a/b', 'pack_id cannot contain "/" or "\\"'],
-    ['a\\b', 'pack_id cannot contain "/" or "\\"'],
-  ])('rejects pack_id %j', (packId, message) => {
-    const result = runPackInputSchema.safeParse({ pack_id: packId, ...target });
-
-    expect(result.success).toBe(false);
-    expect(result.error?.issues).toEqual([
-      expect.objectContaining({ code: 'invalid_format', path: ['pack_id'], message }),
-    ]);
+  it('rejects the old pack_id key', () => {
+    expect(runPackInputSchema.safeParse({ pack_id: 'abc', ...target }).success).toBe(false);
   });
 
   it('rejects empty pack and prebuilt_pack', () => {

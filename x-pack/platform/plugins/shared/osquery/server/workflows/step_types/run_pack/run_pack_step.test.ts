@@ -276,13 +276,6 @@ describe('osquery.runPack step', () => {
         ],
         ['neither pack nor prebuilt_pack', {}, { pack: undefined }, 'INVALID_INPUT'],
         ['an unknown key (alert_ids)', {}, { pack: 'My pack', alert_ids: ['a'] }, 'INVALID_INPUT'],
-        ['a pack_id that renders blank', {}, { pack: undefined, pack_id: '  ' }, 'INVALID_INPUT'],
-        [
-          'a pack_id that renders with a slash',
-          {},
-          { pack: undefined, pack_id: 'a/b' },
-          'INVALID_INPUT',
-        ],
         [
           'an unknown pack name',
           { [FIND_PACKS]: () => ({ total: 0, data: [] }) },

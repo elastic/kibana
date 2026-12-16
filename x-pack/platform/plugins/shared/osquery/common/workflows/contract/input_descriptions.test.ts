@@ -9,7 +9,6 @@ import { z } from '@kbn/zod/v4';
 import {
   EXACTLY_ONE_PACK_MESSAGE,
   PACK_DESCRIPTION,
-  PACK_ID_DESCRIPTION,
   PREBUILT_PACK_DESCRIPTION,
   runPackInputSchema,
   runPackStepCommonDefinition,
@@ -88,13 +87,12 @@ describe('runPackInputSchema', () => {
   describe('pack descriptions', () => {
     it.each([
       ['pack', PACK_DESCRIPTION],
-      ['pack_id', PACK_ID_DESCRIPTION],
       ['prebuilt_pack', PREBUILT_PACK_DESCRIPTION],
     ])('describes %s with its exported description', (field, description) => {
       expect(descriptionOf(properties?.[field])).toBe(description);
     });
 
-    it.each(['pack', 'pack_id', 'prebuilt_pack'])(
+    it.each(['pack', 'prebuilt_pack'])(
       'tells %s that exactly one pack input must be set',
       (field) => {
         expect(descriptionOf(properties?.[field])).toContain(EXACTLY_ONE_PACK_MESSAGE);
@@ -105,7 +103,7 @@ describe('runPackInputSchema', () => {
   describe('documentation', () => {
     const { documentation } = runPackStepCommonDefinition;
 
-    it.each(['`pack`', '`pack_id`', '`prebuilt_pack`'])('names the %s input', (input) => {
+    it.each(['`pack`', '`prebuilt_pack`'])('names the %s input', (input) => {
       expect(documentation?.details).toContain(input);
     });
 
@@ -115,10 +113,9 @@ describe('runPackInputSchema', () => {
       );
     });
 
-    it('includes an example selecting a pack by saved-object id', () => {
-      expect(documentation?.examples).toEqual(
-        expect.arrayContaining([expect.stringContaining('pack_id: "{{ inputs.pack_id }}"')])
-      );
+    it('says that pack is a name, not a saved-object id', () => {
+      expect(PACK_DESCRIPTION).toContain('not its saved-object id');
+      expect(documentation?.details).toContain('not its saved-object id');
     });
   });
 });
