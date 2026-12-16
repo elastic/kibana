@@ -53,7 +53,11 @@ const fetchDslSuggestions = (
 
 const fetchEsqlSuggestions = async (
   request: OptionsListESQLFetchBody,
-  { signal, sessionId }: { signal: AbortSignal; sessionId?: string }
+  {
+    signal,
+    sessionId,
+    executionContext,
+  }: { signal: AbortSignal; sessionId?: string; executionContext?: KibanaExecutionContext }
 ): Promise<OptionsListResponse> => {
   const { esql, timeRange, filter, esqlVariables, projectRouting } = request;
   const result = await getESQLSingleColumnValues({
@@ -66,6 +70,7 @@ const fetchEsqlSuggestions = async (
     timezone: getControlsTimezone(),
     projectRouting,
     sessionId,
+    executionContext,
   });
 
   if (!getESQLSingleColumnValues.isSuccess(result)) {
@@ -167,7 +172,11 @@ export class OptionsListFetchCache {
 
     const result =
       request.kind === 'esql'
-        ? await fetchEsqlSuggestions(request, { signal: abortSignal, sessionId: searchSessionId })
+        ? await fetchEsqlSuggestions(request, {
+            signal: abortSignal,
+            sessionId: searchSessionId,
+            executionContext,
+          })
         : await fetchDslSuggestions(request, { signal: abortSignal, executionContext });
 
     if (!optionsListResponseWasFailure(result)) {

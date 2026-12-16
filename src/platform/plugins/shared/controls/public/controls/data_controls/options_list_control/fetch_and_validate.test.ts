@@ -15,8 +15,10 @@ import type {
   OptionsListSortingType,
 } from '@kbn/controls-schemas';
 
-import { dataService } from '../../../services/kibana_services';
+import { coreServices, dataService } from '../../../services/kibana_services';
 import { setStubKibanaServices } from '../../../services/mocks';
+import type { FilterableField, FilterableSource } from '@kbn/data-source';
+
 import type { ValuesSourceFetchPlan } from '../types';
 import { fetchAndValidate$ } from './fetch_and_validate';
 
@@ -299,22 +301,31 @@ describe('fetchAndValidate$ ES|QL filter wiring', () => {
 });
 
 describe('fetchAndValidate$ execution context', () => {
-  let fetchSpy: jest.SpyInstance;
+  let httpFetchSpy: jest.SpyInstance;
 
   beforeAll(() => {
     setStubKibanaServices();
   });
 
   beforeEach(() => {
-    fetchSpy = jest.spyOn(coreServices.http, 'fetch').mockResolvedValue({
+    httpFetchSpy = jest.spyOn(coreServices.http, 'fetch').mockResolvedValue({
       suggestions: [],
       totalCardinality: 0,
     });
   });
 
   afterEach(() => {
-    fetchSpy.mockRestore();
+    httpFetchSpy.mockRestore();
   });
+
+  const dslDataSource: FilterableSource = {
+    id: 'data-view-id',
+    title: 'logs-*',
+    fields: [],
+    getFieldByName: () => undefined,
+    isTimeBased: () => false,
+  };
+  const dslField: FilterableField = { name: 'host', type: 'string', toSpec: () => ({}) as any };
 
   /** Runs one fetch and returns the `context` option that was passed to `http.fetch`. */
   const getFetchContext = async ({
@@ -330,6 +341,10 @@ describe('fetchAndValidate$ execution context', () => {
       filters$: new BehaviorSubject<unknown>([]),
       parentQuery$: new BehaviorSubject<unknown>(undefined),
     });
+    // the execution context is only sent by the DSL route, so give the control a DSL plan with a usable field
+    api.valuesSourceFetchPlan$.next({ fetchMode: 'dsl' });
+    api.dataSources$.next([dslDataSource]);
+    api.field$.next(dslField);
     api.parentApi.executionContext = parentExecutionContext;
     api.title$ = new BehaviorSubject<string | undefined>(title);
     api.defaultTitle$ = new BehaviorSubject<string | undefined>(defaultTitle);
@@ -346,7 +361,8 @@ describe('fetchAndValidate$ execution context', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     subscription.unsubscribe();
 
-    return fetchSpy.mock.calls[0][1].context;
+    expect(httpFetchSpy).toHaveBeenCalledTimes(1);
+    return httpFetchSpy.mock.calls[0][1].context;
   };
 
   const controlContext = (description: string) => ({
@@ -385,5 +401,37 @@ describe('fetchAndValidate$ execution context', () => {
     { case: 'an empty string', title: undefined, defaultTitle: undefined, expected: '' },
   ])('uses $case as the description', async ({ title, defaultTitle, expected }) => {
     expect(await getFetchContext({ title, defaultTitle })).toEqual(controlContext(expected));
+  });
+
+  it('sends the same context with ES|QL searches', async () => {
+    const esqlSpy = jest.spyOn(dataService.search, 'esql').mockResolvedValue({
+      rawResponse: { columns: [{ name: 'host', type: 'keyword' }], values: [] },
+    } as any);
+    const parentExecutionContext = { type: 'dashboard', name: 'dashboards', id: 'dash-1' };
+    const api = buildApi({
+      filters$: new BehaviorSubject<unknown>([]),
+      parentQuery$: new BehaviorSubject<unknown>(undefined),
+    });
+    api.parentApi.executionContext = parentExecutionContext;
+    api.title$ = new BehaviorSubject<string | undefined>('My control');
+
+    const { suggestions$ } = fetchAndValidate$({
+      api,
+      requestSize$: new BehaviorSubject<number>(10) as any,
+      runPastTimeout$: new BehaviorSubject<boolean>(false) as any,
+      selectedOptions$: new BehaviorSubject<unknown[]>([]) as any,
+      searchTechnique$: new BehaviorSubject<'wildcard' | 'prefix' | 'exact'>('wildcard') as any,
+      sort$: new BehaviorSubject<unknown>({ by: '_count', direction: 'desc' }) as any,
+    });
+    const subscription = suggestions$.subscribe(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    subscription.unsubscribe();
+
+    expect(esqlSpy).toHaveBeenCalledTimes(1);
+    expect(esqlSpy.mock.calls[0][1]?.executionContext).toEqual({
+      ...parentExecutionContext,
+      child: controlContext('My control'),
+    });
+    esqlSpy.mockRestore();
   });
 });
