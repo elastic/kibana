@@ -519,8 +519,13 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     });
 
     if (!credentials) {
+      // The key route refuses managed policies, so the Storage providers tab can't help there
+      const keyAdvice = policy.is_managed
+        ? "The Elastic Defend policy is managed by an external orchestration solution, so its storage account keys can't be set in Kibana"
+        : 'Set the key on the Storage providers tab of the Elastic Defend policy';
+
       return {
-        error: `Export provider [${exportProviderId}] has no usable storage account key. Set the key on the Storage providers tab of the Elastic Defend policy`,
+        error: `Export provider [${exportProviderId}] has no usable storage account key. ${keyAdvice}`,
       };
     }
 

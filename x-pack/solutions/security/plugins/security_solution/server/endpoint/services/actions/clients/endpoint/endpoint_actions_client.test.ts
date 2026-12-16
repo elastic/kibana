@@ -500,6 +500,27 @@ describe('EndpointActionsClient', () => {
         ).toBe(false);
       });
 
+      it("says the key can't be set in Kibana when a managed policy's provider has no usable account key, dispatching nor writing anything", async () => {
+        const { packagePolicy } = setupExportProviderPolicy(PROVIDER, { hasAccountKey: false });
+
+        packagePolicy.is_managed = true;
+
+        await expect(callWithExport()).rejects.toMatchObject({
+          statusCode: 400,
+          message: `Export provider [${PROVIDER.id}] has no usable storage account key. The Elastic Defend policy is managed by an external orchestration solution, so its storage account keys can't be set in Kibana`,
+        });
+
+        const fleetActionsClient =
+          await classConstructorOptions.endpointService.getFleetActionsClient();
+
+        expect(fleetActionsClient.create as jest.Mock).not.toHaveBeenCalled();
+        expect(
+          (classConstructorOptions.esClient.index as jest.Mock).mock.calls.some(
+            ([request]) => request.index === ENDPOINT_ACTIONS_INDEX
+          )
+        ).toBe(false);
+      });
+
       it('rejects with a 400 and the exact message when encryption is unavailable, without calling `getAccountKey`', async () => {
         const { exportProviderKeyClient } = setupExportProviderPolicy(PROVIDER);
 
