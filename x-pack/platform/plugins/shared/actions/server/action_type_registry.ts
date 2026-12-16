@@ -35,14 +35,15 @@ import { SpecVersionUnavailableError } from './lib/errors';
 import { serializeSpecSummary } from './specs_client/lib/serialize_spec_summary';
 import { isSandboxCapableConnectorType } from './application/connector/lib/is_sandbox_capable_connector';
 
-const findDefaultSpecVersion = (specs: Map<string, ConnectorSpec>): string | undefined => {
-  const latestV1 = findSpecVersion(specs, DEFAULT_CONNECTOR_SPEC_VERSION);
+const findDefaultSpecVersion = (versions: Iterable<string>): string | undefined => {
+  const versionList = Array.from(versions);
+  const latestV1 = findSpecVersion(versionList, DEFAULT_CONNECTOR_SPEC_VERSION);
   if (latestV1) {
     return latestV1;
   }
 
   let highest: { version: string; major: number; minor: number } | undefined;
-  for (const version of specs.keys()) {
+  for (const version of versionList) {
     const parsed = parseSpecVersion(version);
     if (parsed?.minor === undefined) {
       continue;
@@ -57,6 +58,37 @@ const findDefaultSpecVersion = (specs: Map<string, ConnectorSpec>): string | und
   }
   return highest?.version;
 };
+
+interface VersionedSummaryMetadata {
+  name: ActionType['name'];
+  description: ActionType['description'];
+  minimumLicenseRequired: ActionType['minimumLicenseRequired'];
+  supportedFeatureIds: ActionType['supportedFeatureIds'];
+  isExperimental: ActionType['isExperimental'];
+  source: ActionType['source'];
+}
+
+type RegistryEntry =
+  | {
+      kind: 'plain';
+      actionType: ActionType;
+    }
+  | {
+      kind: 'versioned';
+      /** Display metadata kept from the first registered version. Undefined when only unbuildable marks exist. */
+      metadata?: VersionedSummaryMetadata;
+      versions: Map<string, ActionType>;
+      unbuildable: Set<string>;
+    };
+
+const extractSummaryMetadata = (actionType: ActionType): VersionedSummaryMetadata => ({
+  name: actionType.name,
+  description: actionType.description,
+  minimumLicenseRequired: actionType.minimumLicenseRequired,
+  supportedFeatureIds: actionType.supportedFeatureIds,
+  isExperimental: actionType.isExperimental,
+  source: actionType.source,
+});
 
 export interface ActionTypeRegistryOpts {
   licensing: LicensingPluginSetup;
@@ -75,9 +107,7 @@ interface ListOpts {
 
 export class ActionTypeRegistry {
   private readonly taskManager: TaskManagerSetupContract;
-  private readonly actionTypes: Map<string, ActionType> = new Map();
-  private readonly actionTypeVersions: Map<string, Map<string, ActionType>> = new Map();
-  private readonly unbuildableSpecVersions: Map<string, Set<string>> = new Map();
+  private readonly entries: Map<string, RegistryEntry> = new Map();
   private readonly taskRunnerFactory: TaskRunnerFactory;
   private readonly actionsConfigUtils: ActionsConfigurationUtilities;
   private readonly licenseState: ILicenseState;
@@ -93,11 +123,31 @@ export class ActionTypeRegistry {
     this.licensing = constructorParams.licensing;
   }
 
+  private getSummaryActionType(id: string): ActionType | undefined {
+    const entry = this.entries.get(id);
+    if (!entry) {
+      return undefined;
+    }
+    if (entry.kind === 'plain') {
+      return entry.actionType;
+    }
+    if (entry.versions.size === 0) {
+      return undefined;
+    }
+    const defaultVersion = findDefaultSpecVersion(entry.versions.keys());
+    const defaultType = defaultVersion ? entry.versions.get(defaultVersion) : undefined;
+    if (!defaultType) {
+      return undefined;
+    }
+    return entry.metadata ? { ...defaultType, ...entry.metadata } : defaultType;
+  }
+
   /**
    * Returns if the action type registry has the given action type registered
    */
   public has(id: string) {
-    return this.actionTypes.has(id);
+    const entry = this.entries.get(id);
+    return entry !== undefined && (entry.kind === 'plain' || entry.versions.size > 0);
   }
 
   /**
@@ -155,19 +205,19 @@ export class ActionTypeRegistry {
    * Returns true if the action type is a system action type
    */
   public isSystemActionType = (actionTypeId: string): boolean =>
-    Boolean(this.actionTypes.get(actionTypeId)?.isSystemActionType);
+    Boolean(this.getSummaryActionType(actionTypeId)?.isSystemActionType);
 
   /**
    * Returns true if the action type is defined by a connector spec
    */
   public isSpecActionType = (actionTypeId: string): boolean =>
-    this.actionTypes.get(actionTypeId)?.source === ACTION_TYPE_SOURCES.spec;
+    this.getSummaryActionType(actionTypeId)?.source === ACTION_TYPE_SOURCES.spec;
 
   /**
    * Returns true if the connector type has a sub-feature type defined
    */
   public hasSubFeature = (actionTypeId: string): boolean =>
-    Boolean(this.actionTypes.get(actionTypeId)?.subFeature);
+    Boolean(this.getSummaryActionType(actionTypeId)?.subFeature);
 
   /**
    * Returns the kibana privileges
@@ -177,7 +227,7 @@ export class ActionTypeRegistry {
     params?: Params,
     source?: ActionExecutionSourceType
   ): string[] {
-    const actionType = this.actionTypes.get(actionTypeId);
+    const actionType = this.getSummaryActionType(actionTypeId);
 
     if (!actionType?.isSystemActionType && !actionType?.subFeature) {
       return [];
@@ -186,7 +236,7 @@ export class ActionTypeRegistry {
   }
 
   /**
-   * Registers an action type or adds spec versions to an existing spec-backed type.
+   * Registers a plain action type.
    */
   public register<
     Config extends ActionTypeConfig = ActionTypeConfig,
@@ -194,17 +244,7 @@ export class ActionTypeRegistry {
     Params extends ActionTypeParams = ActionTypeParams,
     ExecutorResultData = void,
   >(actionType: ActionType<Config, Secrets, Params, ExecutorResultData>) {
-    const registeredActionType = this.actionTypes.get(actionType.id);
-    const hasVersionedSpecs =
-      registeredActionType?.specs !== undefined && registeredActionType?.specs?.size > 0;
-
-    const { specs } = actionType;
-
-    // A versioned type owns its versions via `registerNewVersion` and is never overwritten by `register`.
-    if (
-      registeredActionType &&
-      (this.actionTypeVersions.has(actionType.id) || !hasVersionedSpecs || !specs?.size)
-    ) {
+    if (this.has(actionType.id)) {
       throw new Error(
         i18n.translate(
           'xpack.actions.actionTypeRegistry.register.duplicateActionTypeErrorMessage',
@@ -218,23 +258,6 @@ export class ActionTypeRegistry {
       );
     }
 
-    if (registeredActionType && specs) {
-      for (const version of specs.keys()) {
-        if (registeredActionType.specs?.has(version)) {
-          throw new Error(
-            i18n.translate(
-              'xpack.actions.actionTypeRegistry.register.duplicateSpecVersionErrorMessage',
-              {
-                defaultMessage:
-                  'Skipping catalog connector "{id}" version "{version}": type is already registered.',
-                values: { id: actionType.id, version },
-              }
-            )
-          );
-        }
-      }
-    }
-
     const typedActionType = actionType as unknown as ActionType;
     this.validateActionType(typedActionType);
 
@@ -246,15 +269,8 @@ export class ActionTypeRegistry {
     // Runs before any state change, so a throw here leaves the type unregistered.
     this.registerLicenseUsage(typedActionType);
 
-    this.actionTypes.set(actionType.id, {
-      ...actionType,
-      ...(specs && { specs: new Map([...(registeredActionType?.specs ?? []), ...specs]) }),
-    } as unknown as ActionType);
-
-    // Skip task type registration for new connectors without execute/params or for already registered connectors
-    if (!registeredActionType) {
-      this.registerTaskDefinition(typedActionType, maxAttempts);
-    }
+    this.entries.set(actionType.id, { kind: 'plain', actionType: { ...typedActionType } });
+    this.registerTaskDefinition(typedActionType, maxAttempts);
   }
 
   /**
@@ -275,8 +291,8 @@ export class ActionTypeRegistry {
       throw new Error(`Spec version "${version}" of connector type "${id}" is not "major.minor".`);
     }
 
-    const existingVersions = this.actionTypeVersions.get(id);
-    if (this.actionTypes.has(id) && !existingVersions) {
+    const existingEntry = this.entries.get(id);
+    if (existingEntry?.kind === 'plain') {
       throw new Error(
         i18n.translate(
           'xpack.actions.actionTypeRegistry.register.duplicateActionTypeErrorMessage',
@@ -288,12 +304,12 @@ export class ActionTypeRegistry {
       );
     }
 
-    if (existingVersions?.has(version)) {
+    if (existingEntry?.versions.has(version)) {
       return;
     }
 
-    if (existingVersions) {
-      for (const existing of existingVersions.values()) {
+    if (existingEntry && existingEntry.versions.size > 0) {
+      for (const existing of existingEntry.versions.values()) {
         if (
           Boolean(existing.executor) !== Boolean(actionType.executor) ||
           Boolean(existing.validate.params) !== Boolean(actionType.validate.params)
@@ -308,7 +324,7 @@ export class ActionTypeRegistry {
     const typedActionType = actionType as unknown as ActionType;
     this.validateActionType(typedActionType);
 
-    if (!existingVersions) {
+    if (!existingEntry || existingEntry.versions.size === 0) {
       const maxAttempts = this.actionsConfigUtils.getMaxAttempts({
         actionTypeId: id,
         actionTypeMaxAttempts: actionType.maxAttempts,
@@ -317,45 +333,42 @@ export class ActionTypeRegistry {
       // Runs before any state change, so a throw here leaves the type unregistered.
       this.registerLicenseUsage(typedActionType);
 
-      const specs = new Map<string, ConnectorSpec>([[version, actionType.spec]]);
-      const versionEntry = { ...typedActionType, specs };
-      this.actionTypeVersions.set(id, new Map([[version, versionEntry]]));
-      this.actionTypes.set(id, versionEntry);
+      const unbuildable = existingEntry?.unbuildable ?? new Set<string>();
+      this.entries.set(id, {
+        kind: 'versioned',
+        metadata: extractSummaryMetadata(typedActionType),
+        versions: new Map([[version, { ...typedActionType }]]),
+        unbuildable,
+      });
       this.registerTaskDefinition(typedActionType, maxAttempts);
       return;
     }
 
-    const existingSummary = this.actionTypes.get(id)!;
-    const specs = existingSummary.specs!;
-    specs.set(version, actionType.spec);
-    existingVersions.set(version, { ...typedActionType, specs });
-
-    const defaultVersion = findDefaultSpecVersion(specs) ?? version;
-    const defaultType = existingVersions.get(defaultVersion)!;
-    this.actionTypes.set(id, {
-      ...defaultType,
-      name: existingSummary.name,
-      description: existingSummary.description,
-      minimumLicenseRequired: existingSummary.minimumLicenseRequired,
-      supportedFeatureIds: existingSummary.supportedFeatureIds,
-      isExperimental: existingSummary.isExperimental,
-      source: existingSummary.source,
-      specs,
-    });
+    existingEntry.versions.set(version, { ...typedActionType });
   }
 
   /**
    * Returns true when the id was registered through `registerNewVersion`.
    */
   public isVersioned(id: string): boolean {
-    return this.actionTypeVersions.has(id);
+    const entry = this.entries.get(id);
+    return entry?.kind === 'versioned' && entry.versions.size > 0;
   }
 
   /**
    * Returns true when the given spec version of a versioned type is loaded.
    */
   public hasVersion(id: string, version: string): boolean {
-    return this.actionTypeVersions.get(id)?.has(version) ?? false;
+    const entry = this.entries.get(id);
+    return entry?.kind === 'versioned' && entry.versions.has(version);
+  }
+
+  /**
+   * Returns the loaded spec versions of a versioned type, or an empty array for plain or unknown ids.
+   */
+  public getVersions(id: string): readonly string[] {
+    const entry = this.entries.get(id);
+    return entry?.kind === 'versioned' ? Array.from(entry.versions.keys()) : [];
   }
 
   /**
@@ -363,12 +376,18 @@ export class ActionTypeRegistry {
    * A built version registered via `registerNewVersion` always wins over a mark.
    */
   public markUnbuildableVersion(id: string, version: string): void {
-    let marked = this.unbuildableSpecVersions.get(id);
-    if (!marked) {
-      marked = new Set();
-      this.unbuildableSpecVersions.set(id, marked);
+    const existingEntry = this.entries.get(id);
+    if (!existingEntry) {
+      this.entries.set(id, {
+        kind: 'versioned',
+        versions: new Map(),
+        unbuildable: new Set([version]),
+      });
+      return;
     }
-    marked.add(version);
+    if (existingEntry.kind === 'versioned') {
+      existingEntry.unbuildable.add(version);
+    }
   }
 
   /**
@@ -386,8 +405,9 @@ export class ActionTypeRegistry {
     version?: string,
     options?: { requireMajorOne?: boolean }
   ): ActionType<Config, Secrets, Params, ExecutorResultData> {
-    if (!this.has(id)) {
-      if (version !== undefined && this.unbuildableSpecVersions.get(id)?.has(version)) {
+    const entry = this.entries.get(id);
+    if (!this.has(id) || !entry) {
+      if (version !== undefined && entry?.kind === 'versioned' && entry.unbuildable.has(version)) {
         throw new SpecVersionUnavailableError({
           reason: 'cannot_build',
           actionTypeId: id,
@@ -402,10 +422,8 @@ export class ActionTypeRegistry {
       );
     }
 
-    const registered = this.actionTypes.get(id)!;
-    const versions = this.actionTypeVersions.get(id);
-    if (!versions) {
-      return registered as ActionType<Config, Secrets, Params, ExecutorResultData>;
+    if (entry.kind === 'plain') {
+      return entry.actionType as ActionType<Config, Secrets, Params, ExecutorResultData>;
     }
 
     if (version !== undefined) {
@@ -416,20 +434,19 @@ export class ActionTypeRegistry {
           specVersion: version,
         });
       }
-      const matched = versions.get(version);
+      const matched = entry.versions.get(version);
       if (matched) {
         return matched as ActionType<Config, Secrets, Params, ExecutorResultData>;
       }
-      const isUnbuildable = this.unbuildableSpecVersions.get(id)?.has(version) ?? false;
       throw new SpecVersionUnavailableError({
-        reason: isUnbuildable ? 'cannot_build' : 'not_loaded',
+        reason: entry.unbuildable.has(version) ? 'cannot_build' : 'not_loaded',
         actionTypeId: id,
         specVersion: version,
       });
     }
 
     if (options?.requireMajorOne) {
-      const latestV1 = findSpecVersion(registered.specs, DEFAULT_CONNECTOR_SPEC_VERSION);
+      const latestV1 = findSpecVersion(entry.versions.keys(), DEFAULT_CONNECTOR_SPEC_VERSION);
       if (!latestV1) {
         throw new SpecVersionUnavailableError({
           reason: 'not_loaded',
@@ -437,10 +454,20 @@ export class ActionTypeRegistry {
           specVersion: DEFAULT_CONNECTOR_SPEC_VERSION,
         });
       }
-      return versions.get(latestV1)! as ActionType<Config, Secrets, Params, ExecutorResultData>;
+      return entry.versions.get(latestV1)! as ActionType<
+        Config,
+        Secrets,
+        Params,
+        ExecutorResultData
+      >;
     }
 
-    return registered as ActionType<Config, Secrets, Params, ExecutorResultData>;
+    return this.getSummaryActionType(id)! as ActionType<
+      Config,
+      Secrets,
+      Params,
+      ExecutorResultData
+    >;
   }
 
   private registerLicenseUsage(actionType: ActionType): void {
@@ -525,7 +552,11 @@ export class ActionTypeRegistry {
   public list(
     { featureId, exposeValidation, sandboxCapableOnly }: ListOpts = { exposeValidation: false }
   ): CommonActionType[] {
-    return Array.from(this.actionTypes)
+    return Array.from(this.entries.keys())
+      .flatMap((actionTypeId) => {
+        const actionType = this.getSummaryActionType(actionTypeId);
+        return actionType ? [[actionTypeId, actionType] as const] : [];
+      })
       .filter(([_, actionType]) => {
         return featureId ? actionType.supportedFeatureIds.includes(featureId) : true;
       })
@@ -574,30 +605,37 @@ export class ActionTypeRegistry {
   }
 
   isDeprecated(actionTypeId: string): boolean {
-    return Boolean(this.actionTypes.get(actionTypeId)?.isDeprecated);
+    return Boolean(this.getSummaryActionType(actionTypeId)?.isDeprecated);
   }
 
   /**
-   * Returns a requested spec version, or the legacy spec / first registered version if omitted.
+   * Returns a requested spec version, or the default / legacy spec if omitted.
    */
   public getSpec(id: string, version?: string): ConnectorSpec | undefined {
-    const actionType = this.actionTypes.get(id);
     if (version !== undefined) {
-      return actionType?.specs?.get(version);
+      const entry = this.entries.get(id);
+      return entry?.kind === 'versioned' ? entry.versions.get(version)?.spec : undefined;
     }
 
-    return actionType?.spec;
+    return this.getSummaryActionType(id)?.spec;
   }
 
   /**
    * The spec served when no version is requested: the default version's spec when the catalog is
-   * enabled and the type has versioned specs, otherwise the legacy spec. Matches `getConnectorSpec`.
+   * enabled and the type is versioned, otherwise the plain type's spec. Matches `getConnectorSpec`.
    */
   private getDefaultSpec(id: string): ConnectorSpec | undefined {
-    const actionType = this.actionTypes.get(id);
-    const version = this.actionsConfigUtils.isCatalogEnabled()
-      ? findSpecVersion(actionType?.specs, DEFAULT_CONNECTOR_SPEC_VERSION)
-      : undefined;
-    return version ? actionType?.specs?.get(version) : actionType?.spec;
+    const entry = this.entries.get(id);
+    if (!entry) {
+      return undefined;
+    }
+    if (entry.kind === 'plain') {
+      return entry.actionType.spec;
+    }
+    if (!this.actionsConfigUtils.isCatalogEnabled()) {
+      return undefined;
+    }
+    const version = findSpecVersion(entry.versions.keys(), DEFAULT_CONNECTOR_SPEC_VERSION);
+    return version ? entry.versions.get(version)?.spec : undefined;
   }
 }

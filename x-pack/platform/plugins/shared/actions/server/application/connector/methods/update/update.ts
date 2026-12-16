@@ -232,14 +232,15 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
   const configurationUtilities = context.actionTypeRegistry.getUtils();
 
   const pinnedMajor =
-    configurationUtilities.isCatalogEnabled() && registeredActionType.specs
+    configurationUtilities.isCatalogEnabled() &&
+    context.actionTypeRegistry.isVersioned(actionTypeId)
       ? parseSpecVersion(attributes.specVersion ?? '')?.major
       : undefined;
   const { resolvedSpecVersion, actionTypeForValidation } = configurationUtilities.isCatalogEnabled()
     ? resolveConnectorSpecVersion({
-        actionType: registeredActionType,
+        actionTypeRegistry: context.actionTypeRegistry,
+        actionTypeId,
         specVersion: requestedSpecVersion ?? pinnedMajor?.toString(),
-        configurationUtilities,
       })
     : { resolvedSpecVersion: undefined, actionTypeForValidation: registeredActionType };
   // With outbound off, spec config fields are optional and secrets can be omitted.

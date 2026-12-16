@@ -164,18 +164,29 @@ describe('getConnectorSpecAsJsonSchema', () => {
       test: { enabled: false, handler: jest.fn() },
     };
 
-    beforeEach(() => {
-      actionTypeRegistry.get.mockReturnValue(
+    const wireVersionedSpecs = (
+      versions: Map<string, ConnectorSpec>,
+      fallbackSpec?: ConnectorSpec
+    ) => {
+      actionTypeRegistry.isVersioned.mockReturnValue(versions.size > 0);
+      actionTypeRegistry.getVersions.mockReturnValue(Array.from(versions.keys()));
+      actionTypeRegistry.get.mockImplementation((_id, version) =>
         getConnectorType({
           id: catalogOnly.metadata.id,
-          spec: catalogOnly,
-          specs: new Map([
-            ['2.0', secondSpec],
-            ['1.9', secondSpec],
-            ['1.10', firstSpec],
-            ['1.3', firstSpec],
-          ]),
+          spec: version !== undefined ? versions.get(version) : fallbackSpec,
         })
+      );
+    };
+
+    beforeEach(() => {
+      wireVersionedSpecs(
+        new Map([
+          ['2.0', secondSpec],
+          ['1.9', secondSpec],
+          ['1.10', firstSpec],
+          ['1.3', firstSpec],
+        ]),
+        catalogOnly
       );
     });
 
@@ -213,12 +224,7 @@ describe('getConnectorSpecAsJsonSchema', () => {
     );
 
     it.each(['2', '2.0'])('serves a versioned-only spec for selector %s', async (specVersion) => {
-      actionTypeRegistry.get.mockReturnValue(
-        getConnectorType({
-          id: catalogOnly.metadata.id,
-          specs: new Map([['2.0', secondSpec]]),
-        })
-      );
+      wireVersionedSpecs(new Map([['2.0', secondSpec]]));
       actionTypeRegistry.getSpec.mockReturnValue(undefined);
 
       const result = await getConnectorSpecAsJsonSchema({
@@ -250,13 +256,7 @@ describe('getConnectorSpecAsJsonSchema', () => {
     );
 
     it('serves the legacy spec without a version when the catalog is disabled', async () => {
-      actionTypeRegistry.get.mockReturnValue(
-        getConnectorType({
-          id: catalogOnly.metadata.id,
-          spec: catalogOnly,
-          specs: new Map([['2.0', firstSpec]]),
-        })
-      );
+      wireVersionedSpecs(new Map([['2.0', firstSpec]]), catalogOnly);
       const result = await getConnectorSpecAsJsonSchema({
         context: createContext(),
         id: catalogOnly.metadata.id,
@@ -275,14 +275,9 @@ describe('getConnectorSpecAsJsonSchema', () => {
       expect(result.metadata.specVersion).toBeUndefined();
     });
 
-    describe.each([
-      { name: 'no versioned specs', specs: undefined },
-      { name: 'an empty versioned specs map', specs: new Map<string, ConnectorSpec>() },
-    ])('when the catalog is enabled but the type has $name', ({ specs }) => {
+    describe('when the catalog is enabled but the type is not versioned', () => {
       beforeEach(() => {
-        actionTypeRegistry.get.mockReturnValue(
-          getConnectorType({ id: catalogOnly.metadata.id, spec: catalogOnly, specs })
-        );
+        wireVersionedSpecs(new Map(), catalogOnly);
       });
 
       it.each([undefined, '1'])(

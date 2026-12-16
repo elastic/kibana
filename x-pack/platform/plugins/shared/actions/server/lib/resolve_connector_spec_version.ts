@@ -9,10 +9,7 @@ import Boom from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { CONNECTOR_SPEC_VERSION_MAX_LENGTH } from '../../common';
-import type { ActionsConfigurationUtilities } from '../actions_config';
-import type { ActionType } from '../types';
-import { generateConfigSchema } from './single_file_connectors/generate_config_schema';
-import { generateSecretsSchema } from './single_file_connectors/generate_secrets_schema';
+import type { ActionType, ActionTypeRegistryContract } from '../types';
 
 /** Major version selector used when a request does not specify one. */
 export const DEFAULT_CONNECTOR_SPEC_VERSION = '1';
@@ -50,16 +47,21 @@ export const parseSpecVersion = (value: string): { major: number; minor?: number
  * latest registered minor of a major ("1"). Undefined when the selector is invalid or matches nothing.
  */
 export const findSpecVersion = (
-  specs: Map<string, ConnectorSpec> | undefined,
+  versions: Iterable<string> | undefined,
   requestedVersion: string
 ): string | undefined => {
   const { major, minor } = parseSpecVersion(requestedVersion) ?? {};
-  if (major === undefined) return undefined;
-  if (minor !== undefined) return specs?.has(requestedVersion) ? requestedVersion : undefined;
+  if (major === undefined || !versions) return undefined;
 
   let resolvedSpecVersion: string | undefined;
   let latestMinor: number | undefined;
-  for (const version of specs?.keys() ?? []) {
+  for (const version of versions) {
+    if (minor !== undefined) {
+      if (version === requestedVersion) {
+        return version;
+      }
+      continue;
+    }
     const candidate = parseSpecVersion(version);
     if (candidate?.minor === undefined || candidate.major !== major) {
       continue;
@@ -76,23 +78,23 @@ export const isExactSpecVersion = (value: string): boolean =>
   parseSpecVersion(value)?.minor !== undefined;
 
 export const resolveConnectorSpecVersion = ({
-  actionType,
+  actionTypeRegistry,
+  actionTypeId,
   specVersion,
-  configurationUtilities,
 }: {
-  actionType: ActionType;
+  actionTypeRegistry: Pick<ActionTypeRegistryContract, 'get' | 'getVersions'>;
+  actionTypeId: string;
   specVersion?: string;
-  configurationUtilities: ActionsConfigurationUtilities;
 }): {
   resolvedSpecVersion: string | undefined;
   actionTypeForValidation: ActionType;
   selectedSpec?: ConnectorSpec;
 } => {
-  const { id: actionTypeId } = actionType;
-  const { specs } = actionType;
+  const registeredActionType = actionTypeRegistry.get(actionTypeId);
+  const versions = actionTypeRegistry.getVersions(actionTypeId) ?? [];
 
-  if (specVersion === undefined && specs === undefined) {
-    return { resolvedSpecVersion: undefined, actionTypeForValidation: actionType };
+  if (specVersion === undefined && versions.length === 0) {
+    return { resolvedSpecVersion: undefined, actionTypeForValidation: registeredActionType };
   }
 
   const requestedVersion = specVersion ?? DEFAULT_CONNECTOR_SPEC_VERSION;
@@ -108,21 +110,16 @@ export const resolveConnectorSpecVersion = ({
     );
   }
 
-  const resolvedSpecVersion = findSpecVersion(specs, requestedVersion);
-
-  const selectedSpec = resolvedSpecVersion ? specs?.get(resolvedSpecVersion) : undefined;
-  if (!selectedSpec) {
+  const resolvedSpecVersion = findSpecVersion(versions, requestedVersion);
+  if (!resolvedSpecVersion) {
     throw createUnknownSpecVersionError(requestedVersion, actionTypeId);
   }
 
-  const actionTypeForValidation = {
-    ...actionType,
-    validate: {
-      ...actionType.validate,
-      config: generateConfigSchema(selectedSpec.schema, Object.keys(selectedSpec.actions ?? {})),
-      secrets: generateSecretsSchema(selectedSpec.auth, configurationUtilities),
-    },
-  };
+  const actionTypeForValidation = actionTypeRegistry.get(actionTypeId, resolvedSpecVersion);
 
-  return { resolvedSpecVersion, actionTypeForValidation, selectedSpec };
+  return {
+    resolvedSpecVersion,
+    actionTypeForValidation,
+    selectedSpec: actionTypeForValidation.spec,
+  };
 };
