@@ -35,6 +35,10 @@ describe('response action step schemas', () => {
       expect(confirm.safeParse({ endpoint_ids: [] }).success).toBe(false);
       expect(confirm.safeParse({ endpoint_ids: ids(250) }).success).toBe(true);
       expect(confirm.safeParse({ endpoint_ids: ids(251) }).success).toBe(false);
+      const single = buildResponseActionStepCommonInputSchema('confirm', { maxEndpointIds: 1 });
+      expect(single.safeParse({ endpoint_ids: ['a'] }).success).toBe(true);
+      expect(single.safeParse({ endpoint_ids: ['a', 'b'] }).success).toBe(false);
+      expect(single.shape.endpoint_ids.description).toContain('Exactly one ID');
       expect(confirm.safeParse({ endpoint_ids: ['a'.repeat(256)] }).success).toBe(true);
       expect(confirm.safeParse({ endpoint_ids: ['a'.repeat(257)] }).success).toBe(false);
     });

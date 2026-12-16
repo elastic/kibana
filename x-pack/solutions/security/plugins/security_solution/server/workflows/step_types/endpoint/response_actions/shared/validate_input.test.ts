@@ -16,7 +16,7 @@ const inputSchema = buildResponseActionStepCommonInputSchema('confirm').extend({
 const options = { inputSchema, kind: 'confirm' as const, stepId: 'test' };
 const input = { endpoint_ids: ['a'], pid: '42' };
 
-describe('request parameters seam', () => {
+describe('validateResponseActionInput request parameters', () => {
   it('should map parsed data into parameters', () => {
     const toParameters = jest.fn(({ pid }: z.infer<typeof inputSchema>) => ({ pid }));
     expect(validateResponseActionInput(input, { ...options, toParameters })).toMatchObject({

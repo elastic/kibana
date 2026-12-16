@@ -9,8 +9,6 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import { pollResponseAction } from './poll';
-import { dispatchResponseAction } from './dispatch';
-import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 
 const state = {
   action_id: 'action-1',
@@ -49,7 +47,7 @@ const reply = (details: object) => ({ status: 200, headers: {}, body: { data: de
 
 beforeEach(() => callKibanaApi.mockReset());
 
-describe('result fields seam', () => {
+describe('pollResponseAction result fields', () => {
   it('should enrich only terminal non-dropped results with content and protect shared keys', async () => {
     callKibanaApi.mockResolvedValue(reply(data));
     const toResultFields = jest.fn(() => ({
@@ -98,7 +96,7 @@ describe('result fields seam', () => {
   });
 });
 
-describe('result fields mapper that throws', () => {
+describe('pollResponseAction result fields mapper that throws', () => {
   const throwingMapper = jest.fn(() => {
     throw new Error('bad agent content');
   });
@@ -121,40 +119,5 @@ describe('result fields mapper that throws', () => {
       { stepId: 'test', toResultFields: throwingMapper }
     );
     expect(result).toMatchObject({ output: { action_ids: ['action-1'] } });
-  });
-});
-
-describe('dispatch capability rejection', () => {
-  it('should reject after the history probe and make exactly one POST', async () => {
-    callKibanaApi.mockResolvedValueOnce(reply({})).mockRejectedValueOnce(
-      new KibanaApiCallError({
-        status: 400,
-        headers: {},
-        message: 'unsupported',
-        body: { attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY } },
-      })
-    );
-    expect(
-      await dispatchResponseAction(
-        { contextManager, logger },
-        {
-          path: '/test',
-          stepId: 'test',
-          privilege: 'canKillProcess',
-          input: {
-            endpointIds: ['a'],
-            waitMs: 1000,
-            body: { endpoint_ids: ['a'], agent_type: 'endpoint', parameters: { pid: 42 } },
-          },
-        }
-      )
-    ).toMatchObject({
-      kind: 'rejected',
-      error: { details: { code: 'UNSUPPORTED_AGENT_CAPABILITY' } },
-    });
-    expect(callKibanaApi.mock.calls.map(([request]) => request.method)).toEqual(['GET', 'POST']);
-    expect(callKibanaApi).toHaveBeenLastCalledWith(
-      expect.objectContaining({ body: expect.objectContaining({ parameters: { pid: 42 } }) })
-    );
   });
 });

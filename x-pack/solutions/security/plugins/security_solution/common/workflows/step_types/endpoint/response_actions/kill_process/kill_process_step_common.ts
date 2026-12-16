@@ -17,12 +17,13 @@ import {
   buildProcessTargetInputShape,
   buildProcessResultFieldsShape,
   refineExactlyOneProcessTarget,
-  refinePidTargetsOneHost,
 } from '../process_target';
 
 export const KillProcessStepId = 'security.killProcess' as const;
 export const killProcessInputSchema = lazySchema(() =>
-  buildResponseActionStepCommonInputSchema('confirm')
+  // One host only: a pid or an entity_id identifies a process on a single host. To act on several hosts,
+  // run the step once per host with that host's process target.
+  buildResponseActionStepCommonInputSchema('confirm', { maxEndpointIds: 1 })
     .extend({
       ...buildProcessTargetInputShape(),
       kill_descendants: z
@@ -32,10 +33,7 @@ export const killProcessInputSchema = lazySchema(() =>
     })
     // A `superRefine` is not part of the generated JSON Schema, so the workflow editor does not flag a missing
     // or doubled target live. The server rejects it on save and on run.
-    .superRefine((input, ctx) => {
-      refineExactlyOneProcessTarget(input, ctx);
-      refinePidTargetsOneHost(input, ctx);
-    })
+    .superRefine(refineExactlyOneProcessTarget)
 );
 export const killProcessOutputSchema = lazySchema(() =>
   buildResponseActionStepOutputSchemaWithResultFields(buildProcessResultFieldsShape())
@@ -53,7 +51,7 @@ export const killProcessStepCommonDefinition: BaseStepDefinition<
     defaultMessage: 'Kill process (Elastic Defend)',
   }),
   description: i18n.translate('xpack.securitySolution.workflows.steps.killProcess.description', {
-    defaultMessage: 'Kill a process on Elastic Defend hosts and wait for each host to confirm.',
+    defaultMessage: 'Kill a process on one Elastic Defend host and wait for the host to confirm.',
   }),
   inputSchema: killProcessInputSchema,
   outputSchema: killProcessOutputSchema,
@@ -62,13 +60,13 @@ export const killProcessStepCommonDefinition: BaseStepDefinition<
       'xpack.securitySolution.workflows.steps.killProcess.documentation.details',
       {
         defaultMessage:
-          'The step sends one kill-process action for endpoint_ids and waits up to wait_timeout (default 15m, max 1h).\n\n' +
-          'Set exactly one of pid or entity_id. A pid identifies a process on one host only, so pid with several endpoint_ids is rejected: use entity_id.\n\n' +
-          'kill_descendants also kills child processes, needs Elastic Defend 9.6 or later on every host. If any host does not support it, the request is rejected with UNSUPPORTED_AGENT_CAPABILITY and no action is created.\n\n' +
-          'After the request is accepted, the step never fails. The outcome is in status (success/partial/failed/timed_out) and error_code. Each result has pid, entity_id and command when the host reports them. These fields are missing when the final status read fails.\n\n' +
+          'The step sends one kill-process action to one host and waits up to wait_timeout (default 15m, max 1h). endpoint_ids takes exactly one ID, because a pid or an entity_id identifies a process on a single host. To kill processes on several hosts, run the step once per host, for example in a foreach, with the process target of that host.\n\n' +
+          'Set exactly one of pid or entity_id.\n\n' +
+          'kill_descendants also kills child processes, needs Elastic Defend 9.6 or later on the host. If the host does not support it, the request is rejected with UNSUPPORTED_AGENT_CAPABILITY and no action is created.\n\n' +
+          'After the request is accepted, the step never fails. The outcome is in status (success/failed/timed_out) and error_code. The result has pid, entity_id and command when the host reports them. These fields are missing when the final status read fails.\n\n' +
           "The step isn't idempotent: every run creates a new action. on-failure.retry sends it again, and a step-level timeout fails the step while the action keeps running, so don't use either on this step. To prevent overlapping runs, use the workflow's settings.concurrency. If Kibana restarts while the request is in flight, the resumed run can also send a second kill-process action.\n\n" +
           "The run's user needs Security (Read), Process Operations (All) and Response Actions History (Read) on an Enterprise license. The route enforces Security access, Process Operations and the license. The history probe checks Response Actions History access before dispatch: without it, the step returns MISSING_PRIVILEGE and no action is created. After an in-Kibana waitForApproval, the approver is that user, unless the workflow runs as a service account. If history access is lost after the action is sent, the process may already be killed and the step returns failed with STATUS_UNREADABLE_FORBIDDEN.\n\n" +
-          'Unknown endpoint_ids are skipped and listed in dropped_endpoint_ids. If none is known, or if any belongs to another space, the request is rejected with AGENTS_NOT_IN_SPACE and no action is created.\n\n' +
+          'If the endpoint ID is unknown or belongs to another space, the request is rejected with AGENTS_NOT_IN_SPACE and no action is created.\n\n' +
           "ACTION_NOT_VISIBLE and STATUS_UNREADABLE_FORBIDDEN mean the action was created, so the process may already be killed even though the step can't read its status. DISPATCH_UNCONFIRMED means the step couldn't confirm the request, so the action may have been sent and the process may already be killed, even if it is missing from Response Actions history. Check the process on the host before sending it again.",
       }
     ),

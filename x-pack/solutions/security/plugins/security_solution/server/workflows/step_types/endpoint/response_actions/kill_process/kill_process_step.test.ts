@@ -36,8 +36,7 @@ describe('kill process step', () => {
   let definition: ReturnType<typeof createKillProcessStepDefinition>;
   let context: StepHandlerContext<typeof killProcessInputSchema>;
   const callKibanaApi = jest.fn();
-  // Two hosts need an entity_id: a pid is accepted with one endpoint_id only.
-  const initialInput = { endpoint_ids: ['a', 'b'], entity_id: 'ent-1' };
+  const initialInput = { endpoint_ids: ['a'], pid: 1234 };
   const posts = () =>
     callKibanaApi.mock.calls.filter(
       ([request]) => request.method === 'POST' && request.path === KILL_PROCESS_ROUTE
@@ -65,7 +64,7 @@ describe('kill process step', () => {
     callKibanaApi
       .mockReset()
       .mockImplementation(async ({ method }) =>
-        method === 'POST' ? reply({ id: 'action-1', agents: ['a', 'b'] }) : reply({})
+        method === 'POST' ? reply({ id: 'action-1', agents: ['a'] }) : reply({})
       );
     definition = createKillProcessStepDefinition();
     context = {
@@ -88,18 +87,17 @@ describe('kill process step', () => {
   afterEach(() => jest.useRealTimers());
 
   it.each([
-    [['a'], { pid: 1234 }, { pid: 1234 }],
+    [{ pid: 1234 }, { pid: 1234 }],
     [
-      ['a', 'b'],
       { entity_id: 'ent-1', kill_descendants: true },
       { entity_id: 'ent-1', kill_descendants: true },
     ],
-    [['a'], { pid: 5, kill_descendants: false }, { pid: 5 }],
-    [['a'], { pid: '1234' }, { pid: 1234 }],
-  ])('sends exactly one kill request to %j for %j', async (endpointIds, target, parameters) => {
+    [{ pid: 5, kill_descendants: false }, { pid: 5 }],
+    [{ pid: '1234' }, { pid: 1234 }],
+  ])('sends exactly one kill request for %j', async (target, parameters) => {
     const state = await (async () => {
       const result = await start({
-        endpoint_ids: endpointIds,
+        endpoint_ids: ['a'],
         comment: 'c',
         alert_ids: ['alert'],
         case_ids: ['case'],
@@ -115,7 +113,7 @@ describe('kill process step', () => {
           path: KILL_PROCESS_ROUTE,
           headers: { 'elastic-api-version': '2023-10-31' },
           body: {
-            endpoint_ids: endpointIds,
+            endpoint_ids: ['a'],
             agent_type: 'endpoint',
             comment: 'c',
             alert_ids: ['alert'],
@@ -155,16 +153,18 @@ describe('kill process step', () => {
     }
   );
 
-  it('rejects a pid with several endpoint_ids before making requests', async () => {
-    expect(await start({ endpoint_ids: ['a', 'b'], pid: 12 })).toMatchObject({
-      error: {
-        details: { code: 'INVALID_INPUT' },
-        message:
-          'Invalid input: pid: pid identifies a process on one host only. With several endpoint_ids, use entity_id.',
-      },
-    });
-    expect(callKibanaApi).not.toHaveBeenCalled();
-  });
+  it.each([{ pid: 12 }, { entity_id: 'ent-1' }])(
+    'rejects more than one endpoint id with %j before making requests',
+    async (target) => {
+      expect(await start({ endpoint_ids: ['a', 'b'], ...target })).toMatchObject({
+        error: {
+          details: { code: 'INVALID_INPUT' },
+          message: expect.stringMatching(/^Invalid input: endpoint_ids: /),
+        },
+      });
+      expect(callKibanaApi).not.toHaveBeenCalled();
+    }
+  );
 
   it('rejects a 16-digit pid string that is not a safe integer before making requests', async () => {
     expect(await start({ endpoint_ids: ['a'], pid: '9999999999999999' })).toMatchObject({
@@ -226,16 +226,13 @@ describe('kill process step', () => {
     expect(posts()).toHaveLength(1);
   });
 
-  it('adds only reported process fields to terminal per-host results', async () => {
+  it('adds only reported process fields to the terminal result', async () => {
     const state = await startDispatched();
     callKibanaApi.mockResolvedValueOnce(
       reply({
-        agents: ['a', 'b'],
+        agents: ['a'],
         agentType: 'endpoint',
-        agentState: {
-          a: { isCompleted: true, wasSuccessful: true },
-          b: { isCompleted: true, wasSuccessful: true },
-        },
+        agentState: { a: { isCompleted: true, wasSuccessful: true } },
         outputs: {
           a: {
             content: { code: 'ok', pid: 42, entity_id: 'e-42', command: '/bin/x', descendants: [] },
@@ -254,51 +251,45 @@ describe('kill process step', () => {
         entity_id: 'e-42',
         command: '/bin/x',
       },
-      { endpoint_id: 'b', agent_type: 'endpoint', status: 'success' },
     ]);
     expect(posts()).toHaveLength(1);
   });
 
-  it('reports partial when one host confirms and the other fails, with process fields only where reported', async () => {
+  it('reports failed without process fields when the host does not find the process', async () => {
     const state = await startDispatched();
     callKibanaApi.mockResolvedValueOnce(
       reply({
-        agents: ['a', 'b'],
+        agents: ['a'],
         agentType: 'endpoint',
         agentState: {
-          a: { isCompleted: true, wasSuccessful: true },
-          b: { isCompleted: true, wasSuccessful: false, errors: ['process not found'] },
+          a: { isCompleted: true, wasSuccessful: false, errors: ['process not found'] },
         },
-        outputs: { a: { content: { code: 'ok', pid: 1234, entity_id: 'e-1' } } },
       })
     );
     const result = await poll(state);
-    expect(result).toMatchObject({ output: { status: 'partial' } });
+    expect(result).toMatchObject({ output: { status: 'failed' } });
     expect(result?.output?.results).toEqual([
-      { endpoint_id: 'a', agent_type: 'endpoint', status: 'success', pid: 1234, entity_id: 'e-1' },
-      expect.objectContaining({ endpoint_id: 'b', status: 'failed' }),
+      expect.objectContaining({ endpoint_id: 'a', status: 'failed' }),
     ]);
+    expect(result?.output?.results[0]).not.toHaveProperty('pid');
     expect(posts()).toHaveLength(1);
   });
 
-  it('returns timed_out without a second POST when hosts are still pending at the deadline', async () => {
+  it('returns timed_out without a second POST when the host is still pending at the deadline', async () => {
     const state = await startDispatched();
     jest.setSystemTime(Date.parse(state.deadline_at) + 1);
     callKibanaApi.mockResolvedValueOnce(
       reply({
-        agents: ['a', 'b'],
+        agents: ['a'],
         agentType: 'endpoint',
-        agentState: { a: { isCompleted: false }, b: { isCompleted: false } },
+        agentState: { a: { isCompleted: false } },
       })
     );
     expect(await poll(state)).toMatchObject({
       output: {
         status: 'timed_out',
         action_ids: ['action-1'],
-        results: [
-          expect.objectContaining({ endpoint_id: 'a', status: 'pending' }),
-          expect.objectContaining({ endpoint_id: 'b', status: 'pending' }),
-        ],
+        results: [expect.objectContaining({ endpoint_id: 'a', status: 'pending' })],
       },
     });
     expect(posts()).toHaveLength(1);

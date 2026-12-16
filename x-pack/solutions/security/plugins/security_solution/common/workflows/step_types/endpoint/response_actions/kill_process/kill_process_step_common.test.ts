@@ -27,7 +27,7 @@ describe('kill_process_step_common', () => {
     expect(killProcessStepCommonDefinition.inputSchema).toBe(killProcessInputSchema);
     expect(killProcessStepCommonDefinition.outputSchema).toBe(killProcessOutputSchema);
     expect(killProcessStepCommonDefinition.description).toBe(
-      'Kill a process on Elastic Defend hosts and wait for each host to confirm.'
+      'Kill a process on one Elastic Defend host and wait for the host to confirm.'
     );
     expect(killProcessStepCommonDefinition.description.length).toBeLessThanOrEqual(100);
     expect(Object.keys(killProcessInputSchema.shape)).toEqual([
@@ -68,22 +68,17 @@ describe('kill_process_step_common', () => {
 
   it.each([
     { endpoint_ids: ['a', 'b'], pid: 12 },
-    { endpoint_ids: ['a', 'b'], pid: '12' },
-    // Duplicates are not collapsed: the rule counts the ids as written.
-    { endpoint_ids: ['a', 'a'], pid: 12 },
-  ])('rejects a pid with several endpoint_ids %j', (input) => {
+    { endpoint_ids: ['a', 'b'], entity_id: 'abc' },
+    // Duplicates are not collapsed: the limit counts the ids as written.
+    { endpoint_ids: ['a', 'a'], entity_id: 'abc' },
+  ])('rejects more than one endpoint id %j', (input) => {
     expect(killProcessInputSchema.safeParse(input).error?.issues).toEqual([
-      expect.objectContaining({
-        path: ['pid'],
-        message:
-          'pid identifies a process on one host only. With several endpoint_ids, use entity_id.',
-      }),
+      expect.objectContaining({ path: ['endpoint_ids'], code: 'too_big' }),
     ]);
   });
 
-  it('accepts an entity_id with several endpoint_ids', () => {
-    const input = { endpoint_ids: ['a', 'b'], entity_id: 'abc' };
-    expect(killProcessInputSchema.parse(input)).toEqual(input);
+  it('describes endpoint_ids as exactly one ID', () => {
+    expect(killProcessInputSchema.shape.endpoint_ids.description).toContain('Exactly one ID');
   });
 
   it.each([{ pid: 12 }, { pid: '1234' }, { entity_id: 'abc', kill_descendants: true }])(
@@ -141,13 +136,14 @@ describe('kill_process_step_common', () => {
       'wait_timeout',
       'default 15m, max 1h',
       'Set exactly one of pid or entity_id',
-      'use entity_id',
+      'endpoint_ids takes exactly one ID',
+      'run the step once per host',
       'also kills child processes',
-      'Elastic Defend 9.6 or later on every host',
+      'Elastic Defend 9.6 or later on the host',
       'UNSUPPORTED_AGENT_CAPABILITY',
       'no action is created',
       'After the request is accepted, the step never fails',
-      'success/partial/failed/timed_out',
+      'success/failed/timed_out',
       'error_code',
       "isn't idempotent",
       'every run creates a new action',
@@ -164,7 +160,7 @@ describe('kill_process_step_common', () => {
       'pid, entity_id and command',
       'missing when the final status read fails',
       'AGENTS_NOT_IN_SPACE',
-      'dropped_endpoint_ids',
+      'unknown or belongs to another space',
       'DISPATCH_UNCONFIRMED',
       'ACTION_NOT_VISIBLE',
       'STATUS_UNREADABLE_FORBIDDEN',

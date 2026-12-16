@@ -10,11 +10,12 @@ import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys'
 import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { isolateHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
+import { KillProcessStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/kill_process/kill_process_step_common';
 import { releaseHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/release_host/release_host_step_common';
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';
 
 const ISOLATE = isolateHostStepCommonDefinition.id;
-const KILL = 'security.killProcess';
+const KILL = KillProcessStepId;
 const RELEASE = releaseHostStepCommonDefinition.id;
 
 describe('register_response_action_steps (public)', () => {
