@@ -168,6 +168,12 @@ describe('DeleteSLOInstances', () => {
     `);
   });
 
+  it('does not delete anything without instances', async () => {
+    await deleteSLOInstances.execute({ list: [] });
+
+    expect(mockEsClient.deleteByQuery).not.toHaveBeenCalled();
+  });
+
   it('does not delete any rollup data when every instance excludes the rollup data', async () => {
     await deleteSLOInstances.execute({
       list: [

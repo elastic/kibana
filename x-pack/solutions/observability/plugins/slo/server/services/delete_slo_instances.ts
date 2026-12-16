@@ -25,6 +25,11 @@ export class DeleteSLOInstances {
       throw new IllegalArgumentError("Cannot delete an SLO instance '*'");
     }
 
+    // A bool query without any clause matches every document
+    if (params.list.length === 0) {
+      return;
+    }
+
     await Promise.all([this.deleteRollupData(params.list), this.deleteSummaryData(params.list)]);
   }
 
