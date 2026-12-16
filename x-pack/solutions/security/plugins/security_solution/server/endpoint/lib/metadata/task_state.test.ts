@@ -46,6 +46,7 @@ describe('check transform task state', () => {
         reinstallAttempts: 2,
         driftReinstallAttempts: 0,
       });
+      expect(result.driftReinstallRunAt).toBeUndefined();
     });
 
     it(`shouldn't overwrite properties when running the up migration`, () => {
@@ -53,6 +54,7 @@ describe('check transform task state', () => {
         restartAttempts: { foo: 1 },
         reinstallAttempts: 2,
         driftReinstallAttempts: 3,
+        driftReinstallRunAt: '2026-01-01T00:00:00.000Z',
       };
       const result = v2.up(cloneDeep(state));
       expect(result).toEqual(state);

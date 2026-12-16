@@ -29,16 +29,20 @@ export const stateSchemaByVersion = {
   },
   2: {
     // Counts the reinstalls fixing a united transform source drift apart from `reinstallAttempts`
-    // (missing transforms), so one cannot exhaust the other
+    // (missing transforms), so one cannot exhaust the other. `driftReinstallRunAt` is the earliest
+    // time (ISO string) the next drift reinstall may run, so the drift backoff never delays the rest
+    // of the task
     up: (state: Record<string, unknown>) => ({
       restartAttempts: state.restartAttempts || {},
       reinstallAttempts: state.reinstallAttempts || 0,
       driftReinstallAttempts: state.driftReinstallAttempts || 0,
+      driftReinstallRunAt: state.driftReinstallRunAt as string | undefined,
     }),
     schema: schema.object({
       restartAttempts: schema.recordOf(schema.string(), schema.number()),
       reinstallAttempts: schema.number(),
       driftReinstallAttempts: schema.number(),
+      driftReinstallRunAt: schema.maybe(schema.string()),
     }),
   },
 };

@@ -186,6 +186,16 @@ describe('check metadata transforms task', () => {
         },
       }) as unknown as TransportResult<TransformGetTransformStatsResponse>;
 
+    const buildHealthyStatsResponse = () =>
+      ({
+        body: {
+          transforms: [
+            { id: goodTransformId, state: TRANSFORM_STATES.STARTED },
+            { id: failedTransformId, state: TRANSFORM_STATES.STARTED },
+          ],
+        },
+      }) as unknown as TransportResult<TransformGetTransformStatsResponse>;
+
     it('should not run if task is outdated', async () => {
       const result = await runTask({ ...MOCK_TASK_INSTANCE, id: 'old-id' });
 
@@ -670,6 +680,8 @@ describe('check metadata transforms task', () => {
           })
         );
 
+        esClient.transform.getTransformStats.mockResponse(buildHealthyStatsResponse().body);
+
         const taskResponse = (await runTask()) as RunResult;
 
         expect(esClient.transform.getTransform).toHaveBeenCalledWith({
@@ -677,10 +689,11 @@ describe('check metadata transforms task', () => {
         });
         expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
         expect(reinstallEsAssetsSpy).toHaveBeenCalledWith(packageInfo, transformPaths);
-        expect(esClient.transform.getTransformStats).not.toHaveBeenCalled();
         expect(esClient.transform.stopTransform).not.toHaveBeenCalled();
         expect(esClient.transform.startTransform).not.toHaveBeenCalled();
         expect(taskResponse?.state.driftReinstallAttempts).toEqual(0);
+        expect(taskResponse?.state.driftReinstallRunAt).toBeUndefined();
+        // a successful reinstall returns to the regular interval
         expect(taskResponse?.runAt).toBeUndefined();
         expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).info).toContainEqual([
           expect.stringContaining('reads remote clusters but no Elastic Defend policy'),
@@ -723,6 +736,7 @@ describe('check metadata transforms task', () => {
           })
         );
         isPackageUsingRemoteOutputMock.mockResolvedValue(true);
+        esClient.transform.getTransformStats.mockResponse(buildHealthyStatsResponse().body);
 
         await runTask();
 
@@ -896,6 +910,85 @@ describe('check metadata transforms task', () => {
         expect(taskResponse?.state.driftReinstallAttempts).toEqual(6);
       });
 
+      it('should not check the source and keep the state when the transform stats cannot be fetched', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        esClient.transform.getTransformStats.mockRejectedValue(new Error('stats unavailable'));
+        const state = {
+          reinstallAttempts: 1,
+          driftReinstallAttempts: 2,
+          driftReinstallRunAt: new Date(0).toISOString(),
+          restartAttempts: { [failedTransformId]: 1 },
+        };
+
+        const taskResponse = (await runTask({ ...MOCK_TASK_INSTANCE, state })) as RunResult;
+
+        expect(esClient.transform.getTransform).not.toHaveBeenCalled();
+        expect(isPackageUsingRemoteOutputMock).not.toHaveBeenCalled();
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(taskResponse).toEqual({ state });
+      });
+
+      it('should clear a pending reinstall once the drift is gone', async () => {
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 0,
+            driftReinstallAttempts: 2,
+            driftReinstallRunAt: new Date(Date.now() + 60 * 60000).toISOString(),
+            restartAttempts: {},
+          },
+        })) as RunResult;
+
+        expect(taskResponse?.state.driftReinstallAttempts).toEqual(0);
+        expect(taskResponse?.state.driftReinstallRunAt).toBeUndefined();
+      });
+
+      it('should keep a pending reinstall when the source cannot be checked', async () => {
+        esClient.transform.getTransform.mockRejectedValue(
+          new errors.ResponseError({ statusCode: 500, body: {} } as DiagnosticResult)
+        );
+        const driftReinstallRunAt = new Date(Date.now() + 60 * 60000).toISOString();
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 0,
+            driftReinstallAttempts: 2,
+            driftReinstallRunAt,
+            restartAttempts: {},
+          },
+        })) as RunResult;
+
+        expect(taskResponse?.state.driftReinstallAttempts).toEqual(2);
+        expect(taskResponse?.state.driftReinstallRunAt).toEqual(driftReinstallRunAt);
+      });
+
+      it('should not schedule the next run in the past when a passed reinstall time cannot be acted on', async () => {
+        esClient.transform.getTransformStats.mockResponse(buildHealthyStatsResponse().body);
+        esClient.transform.getTransform.mockRejectedValue(
+          new errors.ResponseError({ statusCode: 500, body: {} } as DiagnosticResult)
+        );
+        const driftReinstallRunAt = new Date(0).toISOString();
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 0,
+            driftReinstallAttempts: 2,
+            driftReinstallRunAt,
+            restartAttempts: {},
+          },
+        })) as RunResult;
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(taskResponse?.state.driftReinstallRunAt).toEqual(driftReinstallRunAt);
+        expect(taskResponse?.runAt).toBeUndefined();
+      });
+
       it('should log an error and run the health checks when the united transform cannot be fetched', async () => {
         esClient.transform.getTransform.mockRejectedValue(
           new errors.ResponseError({ statusCode: 500, body: {} } as DiagnosticResult)
@@ -937,25 +1030,163 @@ describe('check metadata transforms task', () => {
           reinstallEsAssetsSpy.mockRejectedValue(new Error('reinstall failed'));
         });
 
+        const expectRunAtAround = (runAt: unknown, expected: number) => {
+          const time =
+            runAt instanceof Date || typeof runAt === 'string' ? new Date(runAt).getTime() : NaN;
+          expect(time).toBeGreaterThanOrEqual(expected);
+          // we don't have the exact timestamp it uses so give a buffer
+          expect(time).toBeLessThanOrEqual(expected + 1000);
+        };
+
         it('should track attempts and back off', async () => {
-          const taskStartedAt = new Date();
+          esClient.transform.getTransformStats.mockResponse(buildHealthyStatsResponse().body);
+          let taskStartedAt = Date.now();
           let taskResponse = (await runTask()) as RunResult;
 
           expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
           expect(taskResponse?.state.driftReinstallAttempts).toEqual(1);
-          const expectedRunAt = taskStartedAt.getTime() + BASE_NEXT_ATTEMPT_DELAY * 60000;
-          expect(taskResponse?.runAt?.getTime()).toBeGreaterThanOrEqual(expectedRunAt);
-          // we don't have the exact timestamp it uses so give a buffer
-          expect(taskResponse?.runAt?.getTime()).toBeLessThanOrEqual(expectedRunAt + 1000);
+          let expectedRunAt = taskStartedAt + BASE_NEXT_ATTEMPT_DELAY * 60000;
+          expectRunAtAround(taskResponse?.state.driftReinstallRunAt, expectedRunAt);
+          // the 5 minute backoff is earlier than the regular interval, so the next run moves forward
+          expectRunAtAround(taskResponse?.runAt, expectedRunAt);
           expect(esClient.transform.stopTransform).not.toHaveBeenCalled();
 
+          // the backoff has passed
+          const passedState = {
+            ...taskResponse.state,
+            driftReinstallRunAt: new Date(0).toISOString(),
+          };
+          taskStartedAt = Date.now();
           taskResponse = (await runTask({
             ...MOCK_TASK_INSTANCE,
-            state: taskResponse.state,
+            state: passedState,
           })) as RunResult;
 
           expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(2);
           expect(taskResponse?.state.driftReinstallAttempts).toEqual(2);
+          expectedRunAt = taskStartedAt + BASE_NEXT_ATTEMPT_DELAY ** 2 * 60000;
+          expectRunAtAround(taskResponse?.state.driftReinstallRunAt, expectedRunAt);
+          expectRunAtAround(taskResponse?.runAt, expectedRunAt);
+        });
+
+        it('should restart failed transforms and keep their restart attempts in the same run', async () => {
+          const taskResponse = (await runTask({
+            ...MOCK_TASK_INSTANCE,
+            state: {
+              reinstallAttempts: 0,
+              driftReinstallAttempts: 0,
+              restartAttempts: { [goodTransformId]: 3, [failedTransformId]: 2 },
+            },
+          })) as RunResult;
+
+          expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(1);
+          expectRestartAttempted();
+          expect(taskResponse?.state.restartAttempts).toEqual({
+            // a healthy transform keeps its count, the restarted one starts over
+            [goodTransformId]: 3,
+            [failedTransformId]: 0,
+          });
+        });
+
+        it('should restart failed transforms when the reinstall cannot even fetch the package', async () => {
+          (
+            mockEndpointAppContext.service.getInternalFleetServices()
+              .packages as jest.Mocked<PackageClient>
+          ).getPackage.mockRejectedValue(new Error('registry unavailable'));
+
+          const taskResponse = (await runTask({
+            ...MOCK_TASK_INSTANCE,
+            state: {
+              reinstallAttempts: 0,
+              driftReinstallAttempts: 0,
+              restartAttempts: { [goodTransformId]: 4 },
+            },
+          })) as RunResult;
+
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(1);
+          expectRestartAttempted();
+          expect(taskResponse?.state.restartAttempts).toEqual({
+            [goodTransformId]: 4,
+            [failedTransformId]: 0,
+          });
+        });
+
+        it('should not reinstall before the backoff has passed and retry after it', async () => {
+          const getPackageSpy = jest.mocked(
+            mockEndpointAppContext.service.getInternalFleetServices().packages.getPackage
+          );
+          esClient.transform.getTransformStats.mockResponse(buildHealthyStatsResponse().body);
+          const pendingRunAt = new Date(Date.now() + 60 * 60000).toISOString();
+
+          let taskResponse = (await runTask({
+            ...MOCK_TASK_INSTANCE,
+            state: {
+              reinstallAttempts: 0,
+              driftReinstallAttempts: 2,
+              driftReinstallRunAt: pendingRunAt,
+              restartAttempts: {},
+            },
+          })) as RunResult;
+
+          expect(getPackageSpy).not.toHaveBeenCalled();
+          expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(2);
+          expect(taskResponse?.state.driftReinstallRunAt).toEqual(pendingRunAt);
+          // the pending reinstall is earlier than the regular interval
+          expect(taskResponse?.runAt).toEqual(new Date(pendingRunAt));
+
+          const taskStartedAt = Date.now();
+          taskResponse = (await runTask({
+            ...MOCK_TASK_INSTANCE,
+            state: {
+              ...taskResponse.state,
+              driftReinstallRunAt: new Date(taskStartedAt - 1000).toISOString(),
+            },
+          })) as RunResult;
+
+          expect(getPackageSpy).toHaveBeenCalledTimes(1);
+          expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(3);
+          expectRunAtAround(
+            taskResponse?.state.driftReinstallRunAt,
+            taskStartedAt + BASE_NEXT_ATTEMPT_DELAY ** 3 * 60000
+          );
+        });
+
+        it('should not delay the regular interval with a backoff longer than it', async () => {
+          esClient.transform.getTransformStats.mockResponse(buildHealthyStatsResponse().body);
+          const taskStartedAt = Date.now();
+
+          const taskResponse = (await runTask({
+            ...MOCK_TASK_INSTANCE,
+            state: { reinstallAttempts: 0, driftReinstallAttempts: 3, restartAttempts: {} },
+          })) as RunResult;
+
+          expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(4);
+          expectRunAtAround(
+            taskResponse?.state.driftReinstallRunAt,
+            taskStartedAt + BASE_NEXT_ATTEMPT_DELAY ** 4 * 60000
+          );
+          expect(taskResponse?.runAt).toBeUndefined();
+        });
+
+        it('should keep a restart backoff earlier than a pending reinstall', async () => {
+          esClient.transform.stopTransform.mockRejectedValueOnce({});
+          const taskStartedAt = Date.now();
+
+          const taskResponse = (await runTask({
+            ...MOCK_TASK_INSTANCE,
+            state: { reinstallAttempts: 0, driftReinstallAttempts: 2, restartAttempts: {} },
+          })) as RunResult;
+
+          expect(taskResponse?.state.driftReinstallAttempts).toEqual(3);
+          expect(taskResponse?.state.restartAttempts).toEqual(
+            expect.objectContaining({ [failedTransformId]: 1 })
+          );
+          // the 5 minute restart backoff wins over the 125 minute drift backoff
+          expectRunAtAround(taskResponse?.runAt, taskStartedAt + BASE_NEXT_ATTEMPT_DELAY * 60000);
         });
 
         it('should stop reinstalling once the attempts are exhausted and run the health checks', async () => {
