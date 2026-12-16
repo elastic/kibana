@@ -6,7 +6,8 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { errors } from '@elastic/elasticsearch';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import moment from 'moment';
 
 import type { CommonAlertFieldsLatest } from '@kbn/rule-registry-plugin/common/schemas';
@@ -30,14 +31,50 @@ import { SIGNALS_TEMPLATE_VERSION } from '../../routes/index/get_signals_templat
 import { getEsqlRuleParams } from '../../rule_schema/mocks';
 import { esqlExecutor } from './esql';
 import { getDataTierFilter } from '../utils/get_data_tier_filter';
+import { getIsAlertSuppressionActive } from '../utils/get_is_alert_suppression_active';
 import { getSharedParamsMock } from '../__mocks__/shared_params';
 import type { PersistenceExecutorOptionsMock } from '@kbn/rule-registry-plugin/server/utils/create_persistence_rule_type_wrapper.mock';
 import { createPersistenceExecutorOptionsMock } from '@kbn/rule-registry-plugin/server/utils/create_persistence_rule_type_wrapper.mock';
 import { getMvExpandFields } from '@kbn/securitysolution-utils';
 import { SERVER_APP_ID } from '../../../../../common/constants';
+import { docLinksServiceMock } from '@kbn/core/server/mocks';
+import { allowedExperimentalValues } from '../../../../../common/experimental_features';
+import { createSecurityRuleTypeWrapper } from '../create_security_rule_type_wrapper';
+import { createRuleTypeMocks } from '../__mocks__/rule_type';
+import { createMockConfig } from '../../routes/__mocks__';
+import { createMockTelemetryEventsSender } from '../../../telemetry/__mocks__';
+import { ruleExecutionLogMock } from '../../rule_monitoring/mocks';
+import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
+import { createEsqlAlertType } from './create_esql_alert_type';
 
 jest.mock('../../routes/index/get_index_version');
+
+// The gap notice is logged by the rule type wrapper, so the rule type is driven through the real
+// wrapper below; these mocks let the wrapper reach the executor without a real cluster.
+jest.mock('@kbn/data-views-plugin/server', () => ({
+  ...jest.requireActual('@kbn/data-views-plugin/server'),
+  IndexPatternsFetcher: jest.fn().mockImplementation(() => ({
+    getIndexPatternMatches: jest.fn().mockResolvedValue({ matchedIndexPatterns: ['some-index'] }),
+  })),
+}));
+jest.mock('../utils/utils', () => ({
+  ...jest.requireActual('../utils/utils'),
+  getExceptions: () => [],
+  hasTimestampFields: jest.fn(async () => ({ foundNoIndices: false, warningMessage: undefined })),
+  checkForFrozenIndices: jest.fn(async () => []),
+}));
+jest.mock('@kbn/alerting-plugin/server', () => ({
+  ...jest.requireActual('@kbn/alerting-plugin/server'),
+  shouldCreateAlertsInAllSpaces: jest.fn().mockReturnValue(false),
+}));
+jest.mock('../utils/get_list_client', () => ({
+  getListClient: jest.fn().mockReturnValue({ listClient: jest.fn(), exceptionsClient: jest.fn() }),
+}));
 jest.mock('../utils/get_data_tier_filter', () => ({ getDataTierFilter: jest.fn() }));
+jest.mock('../utils/get_is_alert_suppression_active', () => ({
+  ...jest.requireActual('../utils/get_is_alert_suppression_active'),
+  getIsAlertSuppressionActive: jest.fn(),
+}));
 jest.mock('./utils/validate_esql_query', () => ({
   validateEsqlQuery: jest.fn().mockResolvedValue(true),
 }));
@@ -47,6 +84,7 @@ jest.mock('@kbn/securitysolution-utils', () => ({
 }));
 
 const getDataTierFilterMock = getDataTierFilter as jest.Mock;
+const getIsAlertSuppressionActiveMock = getIsAlertSuppressionActive as jest.Mock;
 
 describe('esqlExecutor', () => {
   let ruleServices: PersistenceExecutorOptionsMock;
@@ -135,6 +173,48 @@ describe('esqlExecutor', () => {
 
       expect(result).not.toHaveProperty('userError');
       expect(result).toHaveProperty('errors', ['Unknown Error']);
+    });
+
+    it.each([
+      // Thrown by the Alerting Framework's scoped cluster client when Task Manager cancels the run
+      'ES|QL search has been aborted due to cancelled execution',
+      // Thrown by performEsqlRequest when it notices the cancellation between two poll requests
+      'Rule execution cancelled due to timeout',
+      // ES client TimeoutError when the search outlives the rule timeout
+      'Request timed out',
+    ])(
+      'should return result with user error equal true when the search fails with "%s"',
+      async (message) => {
+        (
+          ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
+        ).mockRejectedValue(new Error(message));
+
+        const result = await esqlExecutor(mockedArguments);
+
+        expect(result).toHaveProperty('userError', true);
+        expect(result).toHaveProperty('success', false);
+        expect(result).toHaveProperty('errors', [message]);
+        expect(sharedParams.ruleExecutionLogger.error).toHaveBeenCalledWith(
+          `Error while performing ES|QL search: ${message}`
+        );
+      }
+    );
+
+    it('should return an actionable user error when the response is too large', async () => {
+      (
+        ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
+      ).mockRejectedValue(
+        new errors.RequestAbortedError(
+          'The content length (104864532) is bigger than the maximum allowed string (104857600)'
+        )
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(result).toHaveProperty('userError', true);
+      expect(result.errors).toEqual([
+        expect.stringContaining('The ES|QL query returned a response that is too large to process'),
+      ]);
     });
   });
 
@@ -239,28 +319,28 @@ describe('esqlExecutor', () => {
     });
   });
 
-  describe('shard failures', () => {
-    const commonAlertFields: CommonAlertFieldsLatest = {
-      [ALERT_RULE_PARAMETERS]: {},
-      [ALERT_RULE_CATEGORY]: 'ES|QL Rule',
-      [ALERT_RULE_CONSUMER]: SERVER_APP_ID,
-      [ALERT_RULE_EXECUTION_UUID]: '97e8f53a-4971-4935-bb54-9b8f86930cc7',
-      [ALERT_RULE_NAME]: 'rule-name',
-      [ALERT_RULE_PRODUCER]: 'siem',
-      [ALERT_RULE_REVISION]: 0,
-      [ALERT_RULE_TYPE_ID]: 'siem.esqlRule',
-      [ALERT_RULE_UUID]: '2e051244-b3c6-4779-a241-e1b4f0beceb9',
-      [SPACE_IDS]: ['default'],
-      [ALERT_RULE_TAGS]: [],
-      [TIMESTAMP]: '2020-04-20T21:27:45+0000',
-    };
-    const emptySearchResponse: estypes.SearchResponse = {
-      took: 0,
-      timed_out: false,
-      _shards: { total: 1, successful: 1, failed: 0 },
-      hits: { hits: [] },
-    };
+  const commonAlertFields: CommonAlertFieldsLatest = {
+    [ALERT_RULE_PARAMETERS]: {},
+    [ALERT_RULE_CATEGORY]: 'ES|QL Rule',
+    [ALERT_RULE_CONSUMER]: SERVER_APP_ID,
+    [ALERT_RULE_EXECUTION_UUID]: '97e8f53a-4971-4935-bb54-9b8f86930cc7',
+    [ALERT_RULE_NAME]: 'rule-name',
+    [ALERT_RULE_PRODUCER]: 'siem',
+    [ALERT_RULE_REVISION]: 0,
+    [ALERT_RULE_TYPE_ID]: 'siem.esqlRule',
+    [ALERT_RULE_UUID]: '2e051244-b3c6-4779-a241-e1b4f0beceb9',
+    [SPACE_IDS]: ['default'],
+    [ALERT_RULE_TAGS]: [],
+    [TIMESTAMP]: '2020-04-20T21:27:45+0000',
+  };
+  const emptySearchResponse: estypes.SearchResponse = {
+    took: 0,
+    timed_out: false,
+    _shards: { total: 1, successful: 1, failed: 0 },
+    hits: { hits: [] },
+  };
 
+  describe('shard failures', () => {
     it('should add a warning and still create alerts when a non-aggregating query returns partial results', async () => {
       const shardFailure: estypes.EsqlEsqlShardFailure = {
         shard: 0,
@@ -325,6 +405,185 @@ describe('esqlExecutor', () => {
     });
   });
 
+  describe('reserved metadata columns', () => {
+    const mockEsqlResult = (columns: Array<{ name: string; type: string }>, values: string[][]) => {
+      (
+        ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
+      ).mockResolvedValue({ id: 'QUERY-ID', is_running: false, columns, values });
+      ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(emptySearchResponse);
+      ruleServices.alertWithPersistence.mockResolvedValue({
+        createdAlerts: [
+          {
+            _id: 'alert-1',
+            _index: '.internal.alerts-security.alerts-default-000001',
+            ...commonAlertFields,
+          },
+        ],
+        errors: {},
+        alertsWereTruncated: false,
+      });
+    };
+
+    it('should not copy reserved metadata columns into the alerts and should add a warning', async () => {
+      mockEsqlResult(
+        [
+          { name: '_id', type: 'keyword' },
+          { name: '_source', type: '_source' },
+          { name: '_ignored', type: 'keyword' },
+          { name: 'host.name', type: 'keyword' },
+        ],
+        [['doc-1', '{"host":{"name":"host-1"}}', 'host.name', 'host-1']]
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      const [alertDocument] = ruleServices.alertWithPersistence.mock.calls[0][0];
+      expect(alertDocument._source).not.toHaveProperty('_source');
+      expect(alertDocument._source).not.toHaveProperty('_ignored');
+      expect(alertDocument._source).toMatchObject({ 'host.name': 'host-1' });
+      expect(result.success).toBe(true);
+      expect(result.errors).toEqual([]);
+      expect(result.createdSignalsCount).toBe(1);
+      expect(result.warningMessages).toEqual([
+        expect.stringContaining('metadata column(s) _source, _ignored'),
+      ]);
+    });
+
+    it('should not add a warning when the query does not return reserved metadata columns', async () => {
+      mockEsqlResult(
+        [
+          { name: '_id', type: 'keyword' },
+          { name: 'host.name', type: 'keyword' },
+        ],
+        [['doc-1', 'host-1']]
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(result.warningMessages).toEqual([]);
+      expect(result.success).toBe(true);
+    });
+
+    it('should create one alert per row when the expanded field is a reserved metadata column', async () => {
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({
+          query: 'from auditbeat* metadata _id, _ignored | mv_expand _ignored',
+        }),
+      });
+      (getMvExpandFields as jest.Mock).mockReturnValue(['_ignored']);
+      mockEsqlResult(
+        [
+          { name: '_id', type: 'keyword' },
+          { name: '_ignored', type: 'keyword' },
+        ],
+        [
+          ['doc-1', 'host.name'],
+          ['doc-1', 'agent.name'],
+        ]
+      );
+
+      await esqlExecutor(mockedArguments);
+
+      const alertDocuments = ruleServices.alertWithPersistence.mock.calls[0][0];
+      expect(alertDocuments).toHaveLength(2);
+      alertDocuments.forEach((alertDocument) =>
+        expect(alertDocument._source).not.toHaveProperty('_ignored')
+      );
+    });
+
+    it('should not store reserved metadata columns in alerts created without suppression for events missing a suppression field', async () => {
+      getIsAlertSuppressionActiveMock.mockResolvedValueOnce(true);
+      mockedArguments.sharedParams = getSharedParamsMock({
+        ruleParams: getEsqlRuleParams({
+          alertSuppression: { groupBy: ['host.name'], missingFieldsStrategy: 'doNotSuppress' },
+        }),
+      });
+      mockEsqlResult(
+        [
+          { name: '_id', type: 'keyword' },
+          { name: '_source', type: '_source' },
+          { name: 'agent.name', type: 'keyword' },
+        ],
+        [['doc-1', '{"agent":{"name":"test-1"}}', 'test-1']]
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      // only the suppression branch of the executor logs the number of suppressed alerts
+      expect(mockedArguments.sharedParams.ruleExecutionLogger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('Alerts suppressed')
+      );
+      const [alertDocument] = ruleServices.alertWithPersistence.mock.calls[0][0];
+      expect(alertDocument._source).not.toHaveProperty('_source');
+      expect(alertDocument._source).toMatchObject({ 'agent.name': 'test-1' });
+      expect(result.warningMessages).toEqual([
+        expect.stringContaining('metadata column(s) _source'),
+      ]);
+    });
+
+    describe('when the search needs more than one iteration', () => {
+      const firstPage = {
+        id: 'QUERY-ID',
+        is_running: false,
+        columns: [
+          { name: '_id', type: 'keyword' },
+          { name: '_source', type: '_source' },
+        ],
+        values: [
+          ['doc-1', '{"a":1}'],
+          ['doc-2', '{"a":2}'],
+        ],
+      };
+
+      beforeEach(() => {
+        // a page with maxSignals + 1 rows makes the executor request another one
+        mockedArguments.sharedParams = getSharedParamsMock({
+          ruleParams: getEsqlRuleParams({ maxSignals: 1 }),
+        });
+        ruleServices.scopedClusterClient.asCurrentUser.search.mockResponse(emptySearchResponse);
+        ruleServices.alertWithPersistence.mockResolvedValue({
+          createdAlerts: [],
+          errors: {},
+          alertsWereTruncated: false,
+        });
+      });
+
+      it('should add a single warning with the columns removed in all iterations', async () => {
+        (ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock)
+          .mockResolvedValueOnce(firstPage)
+          .mockResolvedValueOnce({
+            id: 'QUERY-ID-2',
+            is_running: false,
+            columns: [
+              { name: '_id', type: 'keyword' },
+              { name: '_ignored', type: 'keyword' },
+            ],
+            values: [['doc-3', 'host.name']],
+          });
+
+        const result = await esqlExecutor(mockedArguments);
+
+        expect(result.warningMessages).toEqual([
+          expect.stringContaining('metadata column(s) _source, _ignored'),
+        ]);
+      });
+
+      it('should keep the warning when a later iteration fails', async () => {
+        (ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock)
+          .mockResolvedValueOnce(firstPage)
+          .mockRejectedValueOnce(new Error('Error while performing ES|QL search: boom'));
+
+        const result = await esqlExecutor(mockedArguments);
+
+        expect(result.success).toBe(false);
+        expect(result.errors).toEqual([expect.stringContaining('boom')]);
+        expect(result.warningMessages).toEqual([
+          expect.stringContaining('metadata column(s) _source'),
+        ]);
+      });
+    });
+  });
+
   it('should handle scheduleNotificationResponseActionsService call', async () => {
     (
       ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
@@ -342,5 +601,66 @@ describe('esqlExecutor', () => {
       signalsCount: result.createdSignalsCount,
       responseActions: params.responseActions,
     });
+  });
+});
+
+describe('esql rule type gap notice', () => {
+  const mocks = createRuleTypeMocks();
+  const { dependencies, executor, services } = mocks;
+  const { actions, alerting, lists, logger, ruleDataClient } = dependencies;
+  const mockedStatusLogger = ruleExecutionLogMock.forExecutors.create();
+
+  const securityRuleTypeWrapper = createSecurityRuleTypeWrapper({
+    actions,
+    docLinks: docLinksServiceMock.createSetupContract(),
+    lists,
+    logger,
+    config: createMockConfig(),
+    ruleDataClient,
+    ruleExecutionLoggerFactory: () => Promise.resolve(mockedStatusLogger),
+    version: '8.3',
+    experimentalFeatures: allowedExperimentalValues,
+    publicBaseUrl: 'http://somekibanabaseurl.com',
+    alerting,
+    eventsTelemetry: createMockTelemetryEventsSender(true),
+    licensing: licensingMock.createSetup(),
+    scheduleNotificationResponseActionsService: () => null,
+    endpointAppContextService: createMockEndpointAppContextService(),
+    getEntityStore: jest.fn().mockResolvedValue({
+      createCRUDClient: jest.fn().mockReturnValue({ listEntities: jest.fn() }),
+    }),
+    getRulesAuthz: jest.fn().mockResolvedValue({}),
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    alerting.registerType(securityRuleTypeWrapper(createEsqlAlertType()));
+    services.scopedClusterClient.asCurrentUser.search.mockResolvedValue({
+      hits: { hits: [], total: { relation: 'eq', value: 0 } },
+      took: 0,
+      timed_out: false,
+      _shards: { failed: 0, skipped: 0, successful: 1, total: 1 },
+    });
+    services.scopedClusterClient.asCurrentUser.esql.asyncQuery.mockResolvedValue({
+      id: 'esql-query-id',
+      is_running: false,
+      columns: [],
+      values: [],
+    });
+  });
+
+  it('logs the gap notice as a warning so the run is a partial failure, not a failed execution', async () => {
+    await executor({
+      params: getEsqlRuleParams(),
+      previousStartedAt: new Date(Date.now() - 60 * 60 * 1000),
+    });
+
+    const gapNoticeMatcher = expect.stringContaining(
+      'were not queried between this rule execution and the last execution'
+    );
+    expect(mockedStatusLogger.warn).toHaveBeenCalledWith(gapNoticeMatcher);
+    // The run must complete without any error, or the execution would be failed regardless of
+    // how the notice is logged.
+    expect(mockedStatusLogger.error).not.toHaveBeenCalled();
   });
 });

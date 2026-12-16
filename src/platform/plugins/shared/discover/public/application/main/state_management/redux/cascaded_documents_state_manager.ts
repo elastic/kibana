@@ -24,9 +24,9 @@ export const createCascadedDocumentsStateManager = ({
   },
   getCascadedDocuments(nodeId) {
     const currentTab = selectTab(internalState.getState(), tabId);
-    return currentTab.cascadedDocumentsState.cascadedDocumentsMap[nodeId];
+    return currentTab.cascadedDocumentsState.cascadedDocumentsMap[nodeId]?.records;
   },
-  setCascadedDocuments(nodeId, records) {
+  setCascadedDocuments(nodeId, records, skippedAggregateFilters = []) {
     const currentTab = selectTab(internalState.getState(), tabId);
     const cascadedDocumentsState = currentTab.cascadedDocumentsState;
     internalState.dispatch(
@@ -36,7 +36,7 @@ export const createCascadedDocumentsStateManager = ({
           ...cascadedDocumentsState,
           cascadedDocumentsMap: {
             ...cascadedDocumentsState.cascadedDocumentsMap,
-            [nodeId]: records,
+            [nodeId]: { records, skippedAggregateFilters },
           },
         },
       })

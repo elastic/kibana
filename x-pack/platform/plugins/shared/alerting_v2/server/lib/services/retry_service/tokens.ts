@@ -6,6 +6,12 @@
  */
 
 import { createToken } from '@kbn/core-di';
-import type { IRetryService } from './alerting_retry_service';
+import type { IRetryService } from './types';
 
+/** Retries with the short budget for Elasticsearch calls a request or a task run waits on. */
 export const RetryServiceToken = createToken<IRetryService>('alerting_v2.RetryService');
+
+/** Retries with the long budget for resource initialization at startup. */
+export const StartupRetryServiceToken = createToken<IRetryService>(
+  'alerting_v2.StartupRetryService'
+);

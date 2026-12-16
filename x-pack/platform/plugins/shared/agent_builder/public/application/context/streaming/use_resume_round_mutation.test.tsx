@@ -38,11 +38,13 @@ jest.mock('../../hooks/use_kibana', () => ({
 }));
 
 const conversationId = 'conv-1';
+const streamId = 'stream-1';
 const vars = {
   prompts: {},
   conversationId,
   agentId: 'agent-1',
   promptRequestedEventId: 'round-1::execution_terminated',
+  streamId,
 };
 const terminated = createExecutionTerminatedEvent({ execution_id: 'round-1::execution::1' });
 
@@ -73,7 +75,7 @@ const setup = () => {
 };
 
 const chunk = (text: string): ChatEvent =>
-  ({ type: ChatEventType.messageChunk, data: { message_id: 'm', text_chunk: text } } as ChatEvent);
+  ({ type: ChatEventType.messageChunk, data: { message_id: 'm', text_chunk: text } }) as ChatEvent;
 
 const messageOf = (events: TimelineDisplayEvent[]): string | undefined =>
   events.find(
@@ -122,7 +124,7 @@ describe('useResumeRoundMutation', () => {
         conversationStreamService.getSnapshot(conversationId).map(({ id, type }) => ({ id, type }))
       ).toEqual([{ id: 'pending::prompt_response', type: 'prompt_response' }])
     );
-    expect(bindings.clearActiveStream).toHaveBeenCalledWith(conversationId);
+    expect(bindings.clearActiveStream).toHaveBeenCalledWith(conversationId, streamId);
   });
 
   it('keeps the live events when nobody is looking at the conversation before the resume starts', async () => {
@@ -162,6 +164,33 @@ describe('useResumeRoundMutation', () => {
     await waitFor(() => expect(conversationStreamService.getSnapshot(conversationId)).toEqual([]));
   });
 
+  it('skips the release when the connection is closed locally: no refetch, no server abort', async () => {
+    const { bindings, source, result } = setup();
+
+    act(() => result.current.mutate(vars));
+    await waitFor(() => expect(mockResume).toHaveBeenCalled());
+    act(() => {
+      source.next(
+        createExecutionStartedEvent({
+          id: 'round-1::execution::1::execution_started',
+          execution_id: 'round-1::execution::1',
+          trigger_event_id: 'round-1::prompt_response::1',
+        }) as ChatEvent
+      );
+    });
+    act(() => {
+      result.current.detachAll();
+      // The aborted fetch rejects, as core http does once the signal fires.
+      source.error(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }));
+    });
+
+    await waitFor(() =>
+      expect(bindings.clearActiveStream).toHaveBeenCalledWith(conversationId, streamId)
+    );
+    expect(mockGet).not.toHaveBeenCalled();
+    expect(mockAbort).not.toHaveBeenCalled();
+  });
+
   it('ends a stream that errors like a completed one: refetch, then release', async () => {
     const { bindings, source, result } = setup();
     mockGet.mockResolvedValue({ id: conversationId, rounds: [], events: [] });
@@ -171,6 +200,6 @@ describe('useResumeRoundMutation', () => {
     act(() => source.error(new Error('boom')));
 
     await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(1));
-    expect(bindings.clearActiveStream).toHaveBeenCalledWith(conversationId);
+    expect(bindings.clearActiveStream).toHaveBeenCalledWith(conversationId, streamId);
   });
 });

@@ -181,6 +181,14 @@ export const getEuiContextMapping = (): EuiTokensObject => {
       defaultMessage: 'Select a color',
       description: 'ARIA label for the color picker button',
     }),
+    'euiColorPicker.openButtonLabel': i18n.translate('core.euiColorPicker.openButtonLabel', {
+      defaultMessage: 'Open color selection dialog',
+      description: 'ARIA label for the button that opens the color selection dialog',
+    }),
+    'euiColorPicker.closeButtonLabel': i18n.translate('core.euiColorPicker.closeButtonLabel', {
+      defaultMessage: 'Close color selection dialog',
+      description: 'ARIA label for the button that closes the color selection dialog',
+    }),
     'euiColorPicker.colorLabel': i18n.translate('core.euiColorPicker.colorLabel', {
       defaultMessage: 'Color value',
     }),
@@ -1905,6 +1913,16 @@ export const getEuiContextMapping = (): EuiTokensObject => {
     ),
     'euiKeyboardShortcuts.copyTitle': i18n.translate('core.euiKeyboardShortcuts.copyTitle', {
       defaultMessage: 'C',
+    }),
+    'euiFlyoutMenu.maximize': i18n.translate('core.euiFlyoutMenu.maximize', {
+      defaultMessage: 'Maximize',
+    }),
+    'euiFlyoutMenu.restore': i18n.translate('core.euiFlyoutMenu.restore', {
+      defaultMessage: 'Restore',
+    }),
+    'euiExpression.invalid': i18n.translate('core.euiExpression.invalid', {
+      defaultMessage: 'Invalid expression',
+      description: 'Screen reader label for the warning icon shown on an invalid EuiExpression',
     }),
   };
 };

@@ -14,9 +14,11 @@ import {
   createDestinationsMachineImplementations,
   destinationsStateMachine,
   type DestinationsActorRef,
+  type DestinationsTimeDeps,
 } from './destinations_state_machine';
 import {
   createDefaultUnit,
+  isKibanaErrorResponse,
   type Unit,
   type UnitRepository,
 } from '../../../../services/unit_repository';
@@ -32,7 +34,7 @@ export interface DestinationsTablePagination {
   pageSize: number;
 }
 
-export interface DestinationsTableStateInput {
+export interface DestinationsTableStateInput extends DestinationsTimeDeps {
   unitDefinition?: Unit;
   toasts: CoreStart['notifications']['toasts'];
   apiKeyGenerationDeps: DestinationApiKeyGenerationDeps;
@@ -185,6 +187,7 @@ export const destinationsTableStateMachine = setup({
           unitDefinition: context.unitDefinition,
           message: getFormattedError(event.error).message,
           intent: context.pendingIntent,
+          outcomeUnknown: !isKibanaErrorResponse(event.error),
         };
       }
     ),
@@ -246,6 +249,8 @@ export const destinationsTableStateMachine = setup({
           createDestinationsMachineImplementations({
             toasts: input.toasts,
             apiKeyGenerationDeps: input.apiKeyGenerationDeps,
+            timeState: input.timeState,
+            timeState$: input.timeState$,
           })
         ),
         {

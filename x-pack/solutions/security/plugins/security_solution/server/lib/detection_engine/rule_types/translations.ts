@@ -71,6 +71,13 @@ export const ESQL_SHARD_FAILURE_MESSAGE = (shardFailuresMessage: string) =>
     },
   });
 
+export const ESQL_RESPONSE_TOO_LARGE = (errorMessage: string) =>
+  i18n.translate('xpack.securitySolution.detectionEngine.esqlRuleType.esqlResponseTooLarge', {
+    defaultMessage:
+      'The ES|QL query returned a response that is too large to process. Narrow the query with filters, use KEEP or DROP to return fewer fields, or use a smaller time range. Error: {errorMessage}',
+    values: { errorMessage },
+  });
+
 export const FIND_THRESHOLD_BUCKETS_DESCRIPTION = (afterBucket?: string) =>
   afterBucket
     ? i18n.translate(

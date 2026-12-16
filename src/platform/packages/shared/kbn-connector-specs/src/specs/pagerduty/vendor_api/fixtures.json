@@ -1,0 +1,13 @@
+{
+  "callTool": {
+    "input": {
+      "name": "browse_users",
+      "arguments": {
+        "request": {
+          "action": "list",
+          "limit": 1
+        }
+      }
+    }
+  }
+}

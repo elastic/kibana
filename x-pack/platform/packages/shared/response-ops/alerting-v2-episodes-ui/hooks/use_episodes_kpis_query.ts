@@ -20,6 +20,7 @@ import { executeEsqlQuery } from '../utils/execute_esql_query';
 import {
   EMPTY_SOURCE_ERRORS,
   fetchFromV2AndSource,
+  resolveEpisodeSourceQueries,
   type EpisodeSourceError,
 } from '../utils/fetch_from_sources';
 import { buildAlertEventsTimeRangeFilter } from '../utils/build_alert_events_time_range_filter';
@@ -29,7 +30,6 @@ import {
 } from '../context/episode_data_source_context';
 import { mergeKpis } from '../utils/merge_kpis';
 import { queryKeys } from '../query_keys';
-import { useToastSourceErrors } from './use_toast_source_errors';
 
 export interface EpisodesKpisData {
   alertsCount: number;
@@ -70,7 +70,9 @@ export interface UseEpisodesKpisQueryResult {
   data: EpisodesKpisData | undefined;
   isLoading: boolean;
   isError: boolean;
+  error: Error | undefined;
   sourceErrors: EpisodeSourceError[];
+  refetch: () => void;
 }
 
 export const useEpisodesKpisQuery = ({
@@ -95,6 +97,7 @@ export const useEpisodesKpisQuery = ({
     data,
     isLoading: isKpisLoading,
     error,
+    refetch,
   } = useQuery<EpisodesKpisQueryData, Error>({
     queryKey: queryKeys.kpis(
       spaceId,
@@ -106,6 +109,11 @@ export const useEpisodesKpisQuery = ({
     ),
     queryFn: async ({ signal }) => {
       const timeRangeFilter = buildAlertEventsTimeRangeFilter(timeRange);
+      const sourceQueries = resolveEpisodeSourceQueries({
+        sources: filterState?.sources,
+        queryV2Source,
+        additionalSource: additionalEpisodesDataSource,
+      });
       const { v2, additional, errors } = await fetchFromV2AndSource({
         v2: () =>
           executeEsqlQuery<EpisodesKpisRow>({
@@ -118,10 +126,10 @@ export const useEpisodesKpisQuery = ({
             },
             abortSignal: signal,
           }),
-        source: additionalEpisodesDataSource,
+        source: sourceQueries.additionalSource,
         fromSource: (source) =>
           source.fetchKpis?.({ services, filterState, timeRange, abortSignal: signal }),
-        queryV2Source,
+        queryV2Source: sourceQueries.queryV2Source,
       });
 
       return {
@@ -136,7 +144,6 @@ export const useEpisodesKpisQuery = ({
   });
 
   const sourceErrors = data?.sourceErrors ?? EMPTY_SOURCE_ERRORS;
-  useToastSourceErrors(sourceErrors, services.notifications?.toasts, 'kpis');
 
   const row = data?.row;
   return {
@@ -152,6 +159,8 @@ export const useEpisodesKpisQuery = ({
       : undefined,
     isLoading: isCurrentUserLoading || isKpisLoading,
     isError: !!error,
+    error: error ?? undefined,
     sourceErrors,
+    refetch,
   };
 };

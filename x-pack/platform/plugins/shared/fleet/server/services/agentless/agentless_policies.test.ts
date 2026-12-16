@@ -16,6 +16,7 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { createAppContextStartContractMock, createPackagePolicyServiceMock } from '../../mocks';
 import { assertSecretIdsReusable, deleteSecretsIfNotReferenced } from '../secrets';
 import { getInstallation, getPackageInfo } from '../epm/packages';
+import { getPackagePoliciesUpgradeBreakingChanges } from '../epm/packages/breaking_changes';
 import { appContextService, cloudConnectorService } from '..';
 import { agentPolicyService } from '../agent_policy';
 import { agentlessAgentService } from '../agents/agentless_agent';
@@ -23,6 +24,10 @@ import { agentlessAgentService } from '../agents/agentless_agent';
 import { AgentlessPoliciesServiceImpl } from './agentless_policies';
 
 jest.mock('../epm/packages/get');
+jest.mock('../epm/packages/breaking_changes', () => ({
+  ...jest.requireActual('../epm/packages/breaking_changes'),
+  getPackagePoliciesUpgradeBreakingChanges: jest.fn(),
+}));
 
 jest.mock('../agent_policy');
 jest.mock('../secrets', () => ({
@@ -49,6 +54,27 @@ const buildAgentlessPackagePolicy = (overrides: Record<string, any> = {}): any =
   updated_by: 'system',
   ...overrides,
 });
+
+// An input type on the AGENTLESS_DISABLED_INPUTS blocklist, which packages can still allow for
+// agentless through the input's `deployment_modes` in the manifest.
+const buildAwsS3Input = (): any => ({
+  type: 'aws-s3',
+  policy_template: 'cloudtrail',
+  enabled: true,
+  streams: [
+    {
+      enabled: true,
+      data_stream: { type: 'logs', dataset: 'aws.cloudtrail' },
+    },
+  ],
+});
+
+const expectedAwsS3Inputs = {
+  'cloudtrail-aws-s3': expect.objectContaining({
+    enabled: true,
+    streams: { 'aws.cloudtrail': expect.objectContaining({ enabled: true }) },
+  }),
+};
 
 describe('AgentlessPoliciesService', () => {
   describe('createAgentlessPolicy', () => {
@@ -97,7 +123,7 @@ describe('AgentlessPoliciesService', () => {
           updated_by: 'system',
         };
       });
-      jest.mocked(agentPolicyService.delete).mockImplementationOnce(async () => ({} as any));
+      jest.mocked(agentPolicyService.delete).mockImplementationOnce(async () => ({}) as any);
 
       jest.mocked(getPackageInfo).mockImplementation(async ({ pkgName, pkgVersion }) => {
         if (pkgName === 'agentless_integration') {
@@ -421,7 +447,7 @@ describe('AgentlessPoliciesService', () => {
                 deployment_modes: { agentless: { enabled: true, resources: {} } },
               },
             ],
-          } as any)
+          }) as any
       );
     });
 
@@ -443,7 +469,16 @@ describe('AgentlessPoliciesService', () => {
                 secret_access_key: { isSecretRef: true, id: 'sibling-secret' },
               },
               inputs: {
-                'a-input': { vars: { token: { isSecretRef: true, ids: ['multi-1', 'multi-2'] } } },
+                'a-input': {
+                  vars: {
+                    token: { isSecretRef: true, ids: ['multi-1', 'multi-2'] },
+                    headers: {
+                      isSecretRef: true,
+                      ids: ['yaml-1', 'yaml-2'],
+                      yaml: '{"A":"$co.elastic.secret{yaml-1}","B":"$co.elastic.secret{yaml-2}"}',
+                    },
+                  },
+                },
               },
             })
           )
@@ -454,6 +489,8 @@ describe('AgentlessPoliciesService', () => {
           'multi-1',
           'multi-2',
           'sibling-secret',
+          'yaml-1',
+          'yaml-2',
         ]);
       });
 
@@ -1118,7 +1155,7 @@ describe('AgentlessPoliciesService', () => {
       jest.resetAllMocks();
       packagePolicyService = createPackagePolicyServiceMock();
 
-      jest.mocked(agentPolicyService.delete).mockImplementationOnce(async () => ({} as any));
+      jest.mocked(agentPolicyService.delete).mockImplementationOnce(async () => ({}) as any);
     });
 
     it('should delete an existing agentless policy', async () => {
@@ -1683,6 +1720,34 @@ describe('AgentlessPoliciesService', () => {
       expect(result).not.toHaveProperty('supports_agentless');
     });
 
+    it('should return the cloud onboarding instance that manages the policy, if any', async () => {
+      packagePolicyService.get.mockResolvedValueOnce(
+        buildAgentlessPackagePolicy({ onboarding_deployment_id: 'deploy-1' })
+      );
+      expect(await createService().getAgentlessPolicy('agentless-policy-id')).toHaveProperty(
+        'onboarding_deployment_id',
+        'deploy-1'
+      );
+
+      // A policy the instance no longer manages has a cleared (null) value, which is left out.
+      packagePolicyService.get.mockResolvedValueOnce(
+        buildAgentlessPackagePolicy({ onboarding_deployment_id: null })
+      );
+      expect(await createService().getAgentlessPolicy('agentless-policy-id')).not.toHaveProperty(
+        'onboarding_deployment_id'
+      );
+    });
+
+    it('should return the stored enabled state of inputs on the agentless blocklist', async () => {
+      packagePolicyService.get.mockResolvedValueOnce(
+        buildAgentlessPackagePolicy({ inputs: [buildAwsS3Input()] })
+      );
+
+      const result = await createService().getAgentlessPolicy('agentless-policy-id');
+
+      expect(result?.inputs).toEqual(expectedAwsS3Inputs);
+    });
+
     it('should return null when the package policy is not agentless', async () => {
       packagePolicyService.get.mockResolvedValueOnce(
         buildAgentlessPackagePolicy({ supports_agentless: false })
@@ -1759,6 +1824,19 @@ describe('AgentlessPoliciesService', () => {
       expect(result).toEqual(expect.objectContaining({ total: 1, page: 1, perPage: 20 }));
     });
 
+    it('should return the stored enabled state of inputs on the agentless blocklist', async () => {
+      packagePolicyService.list.mockResolvedValueOnce({
+        items: [buildAgentlessPackagePolicy({ inputs: [buildAwsS3Input()] })],
+        total: 1,
+        page: 1,
+        perPage: 20,
+      });
+
+      const result = await createService().listAgentlessPolicies();
+
+      expect(result.items[0].inputs).toEqual(expectedAwsS3Inputs);
+    });
+
     it('should apply the default paging and sorting contract', async () => {
       await createService().listAgentlessPolicies();
 
@@ -1810,6 +1888,83 @@ describe('AgentlessPoliciesService', () => {
     beforeEach(() => {
       jest.resetAllMocks();
       packagePolicyService = createPackagePolicyServiceMock();
+      jest.mocked(getPackagePoliciesUpgradeBreakingChanges).mockResolvedValue([]);
+    });
+
+    describe('breaking changes', () => {
+      const breakingChanges = [
+        {
+          version: '2.0.0',
+          changes: [
+            {
+              description: 'Removed the foo input.',
+              link: 'https://github.com/elastic/integrations/pull/1',
+              type: 'breaking-change' as any,
+            },
+          ],
+        },
+      ];
+
+      beforeEach(() => {
+        jest.mocked(getInstallation).mockResolvedValue({ version: '2.0.0' } as any);
+        packagePolicyService.getByIDs.mockResolvedValue([
+          buildAgentlessPackagePolicy({ id: 'a' }),
+          buildAgentlessPackagePolicy({ id: 'b' }),
+        ]);
+        packagePolicyService.bulkUpgrade.mockResolvedValue([{ id: 'b', name: 'B', success: true }]);
+      });
+
+      it('should report policies with unacknowledged breaking changes as per-policy failures and upgrade the others', async () => {
+        jest.mocked(getPackagePoliciesUpgradeBreakingChanges).mockResolvedValue([
+          {
+            packagePolicy: buildAgentlessPackagePolicy({ id: 'a', name: 'A' }),
+            toVersion: '2.0.0',
+            breakingChanges,
+          },
+        ]);
+
+        const result = await createService().bulkUpgradeAgentlessPolicies(['a', 'b']);
+
+        expect(packagePolicyService.bulkUpgrade).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          ['b'],
+          expect.objectContaining({})
+        );
+        expect(result).toEqual([
+          {
+            id: 'a',
+            name: 'A',
+            success: false,
+            statusCode: 400,
+            body: {
+              message: expect.stringContaining(
+                'Package policy a: Upgrading test_agentless from 1.0.0 to 2.0.0 includes breaking changes'
+              ),
+            },
+          },
+          { id: 'b', name: 'B', success: true },
+        ]);
+      });
+
+      it('should not check breaking changes when acknowledged', async () => {
+        packagePolicyService.bulkUpgrade.mockResolvedValue([
+          { id: 'a', name: 'A', success: true },
+          { id: 'b', name: 'B', success: true },
+        ]);
+
+        await createService().bulkUpgradeAgentlessPolicies(['a', 'b'], undefined, {
+          acknowledgeBreakingChanges: true,
+        });
+
+        expect(getPackagePoliciesUpgradeBreakingChanges).not.toHaveBeenCalled();
+        expect(packagePolicyService.bulkUpgrade).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          ['a', 'b'],
+          expect.objectContaining({})
+        );
+      });
     });
 
     it('should upgrade each agentless policy and let the engine schedule the deploy', async () => {
@@ -2084,6 +2239,28 @@ describe('AgentlessPoliciesService', () => {
       expect(result[0].proposedPolicy).not.toHaveProperty('revision');
     });
 
+    it('should keep inputs on the agentless blocklist enabled in the proposed policy', async () => {
+      packagePolicyService.getByIDs.mockResolvedValue([buildAgentlessPackagePolicy({ id: 'a' })]);
+      packagePolicyService.getUpgradeDryRunDiff.mockResolvedValue({
+        name: 'Test Agentless Policy',
+        hasErrors: false,
+        diff: [
+          buildAgentlessPackagePolicy({ id: 'a', inputs: [buildAwsS3Input()] }),
+          {
+            name: 'Test Agentless Policy',
+            namespace: 'default',
+            package: { name: 'test_agentless', title: 'Test Agentless', version: '2.0.0' },
+            inputs: [buildAwsS3Input()],
+            vars: {},
+          },
+        ],
+      } as any);
+
+      const result = await createService().getAgentlessPolicyUpgradeDryRunDiff(['a']);
+
+      expect(result[0].proposedPolicy?.inputs).toEqual(expectedAwsS3Inputs);
+    });
+
     it('should surface migration errors and mark the item as having errors', async () => {
       packagePolicyService.getByIDs.mockResolvedValue([buildAgentlessPackagePolicy({ id: 'a' })]);
       packagePolicyService.getUpgradeDryRunDiff.mockResolvedValue({
@@ -2279,7 +2456,7 @@ describe('AgentlessPoliciesService', () => {
             ],
           },
         ],
-      } as any);
+      }) as any;
 
     beforeEach(() => {
       const cloudSetup = cloudMock.createSetup();
@@ -2336,7 +2513,7 @@ describe('AgentlessPoliciesService', () => {
         };
       });
 
-      jest.mocked(agentPolicyService.delete).mockImplementation(async () => ({} as any));
+      jest.mocked(agentPolicyService.delete).mockImplementation(async () => ({}) as any);
     });
 
     it('should create agentless policy with AWS cloud connector', async () => {

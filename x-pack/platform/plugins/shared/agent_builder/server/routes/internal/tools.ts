@@ -6,6 +6,7 @@
  */
 
 import { schema } from '@kbn/config-schema';
+import { createConnectorSpecProvider } from '@kbn/agent-builder-server';
 import { listSearchSources } from '@kbn/agent-builder-genai-utils';
 import { CONNECTOR_ID as MCP_CONNECTOR_ID } from '@kbn/connector-schemas/mcp/constants';
 import type { ListToolsResponse } from '@kbn/mcp-client';
@@ -32,8 +33,6 @@ import type {
   ListMcpToolsResponse,
   GetConnectorResponse,
   ListMcpToolsHealthResponse,
-  McpToolHealthState,
-  McpToolHealthStatus,
   ValidateNamespaceResponse,
   BulkDeleteConnectorResult,
   BulkDeleteConnectorsResponse,
@@ -42,6 +41,7 @@ import { OAUTH_STATUS } from '../../../common/http_api/tools';
 import { internalApiPath } from '../../../common/constants';
 import { AGENT_BUILDER_READ_SECURITY, TOOLS_WRITE_SECURITY } from '../route_security';
 import { getToolTypeInfo, bulkCreateMcpTools } from '../../services/tools/utils';
+import { getMcpToolsHealth, getNotMcpConnectorMessage } from '../../services/tools/tool_types/mcp';
 import { toConnectorItem } from '../utils';
 
 const PER_USER_AUTH_MODE = 'per-user';
@@ -152,6 +152,7 @@ export function registerInternalToolsRoutes({
           namespace: schema.maybe(schema.string()),
           tags: schema.arrayOf(schema.string(), { defaultValue: [] }),
           skip_existing: schema.boolean({ defaultValue: true }),
+          include_metadata: schema.maybe(schema.boolean()),
         }),
       },
       options: { access: 'internal' },
@@ -164,6 +165,7 @@ export function registerInternalToolsRoutes({
         namespace,
         tags,
         skip_existing: skipExisting,
+        include_metadata: includeMetadata,
       } = request.body;
       const { tools: toolService, auditLogService } = getInternalServices();
       const [, { actions }] = await coreSetup.getStartServices();
@@ -178,6 +180,7 @@ export function registerInternalToolsRoutes({
         namespace,
         tags,
         skipExisting,
+        includeMetadata,
       });
 
       auditLogService.logBulkCreateMcpToolResults(request, { results });
@@ -537,9 +540,13 @@ export function registerInternalToolsRoutes({
         oauthConnectorIds
       );
 
+      const specProvider = createConnectorSpecProvider({
+        actionsStart: pluginsStart.actions,
+      });
       const connectors: ConnectorItem[] = filteredConnectors.map((connector) => {
         const isOAuth = connector.authMode === PER_USER_AUTH_MODE;
         return toConnectorItem(connector, {
+          specProvider,
           oauthStatus: isOAuth
             ? authorizedConnectorIds.has(connector.id)
               ? OAUTH_STATUS.AUTHORIZED
@@ -588,7 +595,12 @@ export function registerInternalToolsRoutes({
 
       return response.ok<GetConnectorResponse>({
         body: {
-          connector: toConnectorItem(connector, { oauthStatus }),
+          connector: toConnectorItem(connector, {
+            specProvider: createConnectorSpecProvider({
+              actionsStart: pluginsStart.actions,
+            }),
+            oauthStatus,
+          }),
         },
       });
     })
@@ -655,7 +667,7 @@ export function registerInternalToolsRoutes({
       if (connector.actionTypeId !== MCP_CONNECTOR_ID) {
         return response.badRequest({
           body: {
-            message: `Connector '${connectorId}' is not an MCP connector. Expected type '${MCP_CONNECTOR_ID}', got '${connector.actionTypeId}'`,
+            message: getNotMcpConnectorMessage(connectorId, connector.actionTypeId),
           },
         });
       }
@@ -713,94 +725,7 @@ export function registerInternalToolsRoutes({
       }
 
       const healthStates = await healthClient.listBySpace();
-      const healthByToolId = new Map(
-        healthStates.map((healthState) => [healthState.toolId, healthState])
-      );
-
-      const connectorIds = [...new Set(mcpTools.map((tool) => tool.configuration.connector_id))];
-
-      const connectorResults = await Promise.allSettled(
-        connectorIds.map(async (connectorId) => {
-          const connector = await actionsClient.get({ id: connectorId });
-          const executeResult = (await actionsClient.execute({
-            actionId: connectorId,
-            params: { subAction: 'listTools' },
-          })) as ActionTypeExecutorResult<ListToolsResponse>;
-
-          return {
-            connectorId,
-            connector,
-            mcpServerTools: executeResult.status === 'ok' ? executeResult.data?.tools ?? [] : [],
-            listToolsError: executeResult.status === 'error' ? executeResult.message : undefined,
-          };
-        })
-      );
-
-      const connectorDataMap = new Map<
-        string,
-        {
-          exists: boolean;
-          mcpServerTools: string[];
-          listToolsError?: string;
-        }
-      >();
-
-      for (let i = 0; i < connectorIds.length; i++) {
-        const connectorId = connectorIds[i];
-        const result = connectorResults[i];
-
-        if (result.status === 'fulfilled') {
-          connectorDataMap.set(connectorId, {
-            exists: true,
-            mcpServerTools: result.value.mcpServerTools.map((mcpServerTool) => mcpServerTool.name),
-            listToolsError: result.value.listToolsError,
-          });
-        } else {
-          connectorDataMap.set(connectorId, {
-            exists: false,
-            mcpServerTools: [],
-          });
-        }
-      }
-
-      const results: McpToolHealthState[] = mcpTools.map((tool) => {
-        const toolConnectorId = tool.configuration.connector_id;
-        const mcpToolName = tool.configuration.tool_name;
-        const connectorData = connectorDataMap.get(toolConnectorId);
-        const toolHealth = healthByToolId.get(tool.id);
-
-        let status: McpToolHealthStatus = 'healthy';
-        let errorMessage: string | undefined;
-
-        // Check connector exists
-        if (!connectorData?.exists) {
-          status = 'connector_not_found';
-          errorMessage = `Connector '${toolConnectorId}' not found`;
-        }
-        // Check if listing MCP tools failed
-        else if (connectorData.listToolsError) {
-          status = 'list_tools_failed';
-          errorMessage = connectorData.listToolsError;
-        }
-        // Check if the specific MCP tool exists on the server
-        else if (!connectorData.mcpServerTools.includes(mcpToolName)) {
-          status = 'tool_not_found';
-          errorMessage = `Tool '${mcpToolName}' not found on MCP server`;
-        }
-        // Check if the tool has failed health checks
-        else if (toolHealth && toolHealth.status !== 'healthy') {
-          status = 'tool_unhealthy';
-          errorMessage = toolHealth.errorMessage;
-        }
-
-        return {
-          toolId: tool.id,
-          connectorId: toolConnectorId,
-          mcpToolName,
-          status,
-          errorMessage,
-        };
-      });
+      const results = await getMcpToolsHealth({ actionsClient, mcpTools, healthStates });
 
       return response.ok<ListMcpToolsHealthResponse>({
         body: { results },

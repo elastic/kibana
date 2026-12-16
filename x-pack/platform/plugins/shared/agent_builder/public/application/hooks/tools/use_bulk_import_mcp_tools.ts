@@ -16,6 +16,7 @@ export interface BulkImportMcpToolsOptions {
   namespace?: string;
   tags?: string[];
   skipExisting?: boolean;
+  includeMetadata?: boolean;
 }
 
 export const useBulkImportMcpTools = () => {
@@ -29,6 +30,7 @@ export const useBulkImportMcpTools = () => {
       namespace,
       tags,
       skipExisting,
+      includeMetadata,
     }: BulkImportMcpToolsOptions): Promise<BulkCreateMcpToolsResponse> => {
       return toolsService.bulkCreateMcpTools({
         connectorId,
@@ -36,6 +38,7 @@ export const useBulkImportMcpTools = () => {
         namespace,
         tags,
         skipExisting,
+        includeMetadata,
       });
     },
     onSuccess: () => {

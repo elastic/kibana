@@ -41,51 +41,6 @@ test.describe('Snapshot & Restore — accessibility', { tag: tags.stateful.class
     await kbnClient.savedObjects.cleanStandardList();
   });
 
-  test('empty state: all tabs have no a11y violations', async ({
-    page,
-    browserAuth,
-    pageObjects,
-    config,
-  }) => {
-    // On ECH every deployment ships with the managed `found-snapshots` repository, so Snapshot &
-    // Restore always has a repository and the empty-state UI (registerRepositoryButton) never
-    // renders. The test is skipped on Cloud; it still exercises the empty-state a11y locally where
-    // no default repository exists.
-    test.skip(
-      config.isCloud === true,
-      'On ECH the managed `found-snapshots` repository always exists, so the empty-state UI is never rendered.'
-    );
-
-    const { snapshotRestore } = pageObjects;
-
-    await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/data/snapshot_restore');
-    await snapshotRestore.waitForSnapshotsTab();
-
-    await test.step('snapshots tab (empty)', async () => {
-      const { violations } = await page.checkA11y({ include: A11Y_SELECTORS });
-      expect(violations).toStrictEqual([]);
-    });
-
-    await test.step('repositories tab (empty)', async () => {
-      await snapshotRestore.navToRepositories();
-      const { violations } = await page.checkA11y({ include: A11Y_SELECTORS });
-      expect(violations).toStrictEqual([]);
-    });
-
-    await test.step('policies tab (empty)', async () => {
-      await snapshotRestore.navToPolicies();
-      const { violations } = await page.checkA11y({ include: A11Y_SELECTORS });
-      expect(violations).toStrictEqual([]);
-    });
-
-    await test.step('restore status tab (empty)', async () => {
-      await snapshotRestore.navToRestoreStatus();
-      const { violations } = await page.checkA11y({ include: A11Y_SELECTORS });
-      expect(violations).toStrictEqual([]);
-    });
-  });
-
   test('table views with data: snapshots and repositories have no a11y violations', async ({
     page,
     browserAuth,
@@ -103,8 +58,7 @@ test.describe('Snapshot & Restore — accessibility', { tag: tags.stateful.class
       wait_for_completion: true,
     });
     await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/data/snapshot_restore');
-    await snapshotRestore.waitForSnapshotsTab({ state: 'hasSnapshots' });
+    await snapshotRestore.goto({ state: 'hasSnapshots' });
 
     await test.step('snapshots table with data', async () => {
       const { violations } = await page.checkA11y({ include: A11Y_SELECTORS });
@@ -134,10 +88,9 @@ test.describe('Snapshot & Restore — accessibility', { tag: tags.stateful.class
     policyName = `testpolicy-${Date.now()}`;
 
     await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/data/snapshot_restore');
     // The wizard only needs a repository to select; the snapshot count is irrelevant (and non-zero
     // on ECH, where the managed `found-snapshots` repository always holds SLM snapshots).
-    await snapshotRestore.waitForSnapshotsTab({ state: 'loaded' });
+    await snapshotRestore.goto({ state: 'loaded' });
     await snapshotRestore.navToPolicies();
 
     await test.step('page one', async () => {

@@ -5,6 +5,7 @@
   "cases-sub-case",
   "csp_rule",
   "data_connector",
+  "digital-experience-sessions-api-key",
   "endpoint:user-artifact",
   "entity-definition",
   "entity-discovery-api-key",
@@ -31,5 +32,6 @@
   "timelion-sheet",
   "tsvb-validation-telemetry",
   "ui-counter",
+  "ui-metric",
   "upgrade-assistant-telemetry"
 ]

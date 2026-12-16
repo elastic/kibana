@@ -37,7 +37,8 @@ import { BrowserToolExecutor } from '../../services/browser_tool_executor';
 import { createConversationActions } from '../conversation/use_conversation_actions';
 import type { ConversationStreamService } from '../../../services/events';
 import { releaseLocalContent } from './release_local_content';
-import { isStreamCancelled, requestAbort, type StreamHandle } from './stream_handle';
+import { isDetached, isStreamCancelled, requestAbort, type StreamHandle } from './stream_handle';
+import type { StreamOwner } from './types';
 import { isDisconnectError } from '../../../services/chat/reattach_on_disconnect';
 
 const SCREEN_CONTEXT_ATTACHMENT_ID = 'screen-context';
@@ -52,8 +53,13 @@ export interface SendMessageVars {
   connectorId?: string;
   attachments?: ConversationAttachment[];
   conversationAttachments?: VersionedAttachment[];
-  resetAttachments?: () => void;
+  removeAttachments?: (attachments: readonly ConversationAttachment[]) => void;
   browserApiTools?: Array<BrowserApiToolDefinition<any>>;
+  /**
+   * Called when the server rejects the request before any event arrives. Returning true means
+   * the caller dealt with it and no toast is shown.
+   */
+  onRejected?: (error: unknown) => boolean;
 }
 
 export interface SendMessageMutationBindings {
@@ -64,7 +70,7 @@ export interface SendMessageMutationBindings {
     attachments?: OptimisticAttachments
   ) => void;
   clearPendingMessage: (conversationId: string) => void;
-  clearActiveStream: (conversationId: string) => void;
+  clearActiveStream: (conversationId: string, streamId: string) => void;
   markStreamStarted: (conversationId: string) => void;
 }
 
@@ -157,7 +163,7 @@ export const useSendMessageMutation = ({
 
   const { mutate, isLoading } = useMutation({
     mutationKey: mutationKeys.sendMessage,
-    mutationFn: async (vars: SendMessageVars) => {
+    mutationFn: async (vars: SendMessageVars & StreamOwner) => {
       const streamActions = createConversationActions({
         conversationId: vars.conversationId,
         queryClient,
@@ -189,6 +195,7 @@ export const useSendMessageMutation = ({
       let timelineExecutionId: string | undefined;
       let triggerEventId: string | undefined;
       let streamEventArrived = false;
+      let isRejected = false;
 
       try {
         const browserApiToolsMetadata = vars.browserApiTools?.map(toToolMetadata);
@@ -237,14 +244,27 @@ export const useSendMessageMutation = ({
           browserToolExecutor,
           isAborted: () => isStreamCancelled(handle),
         }).catch((error: unknown) => {
-          if (!streamEventArrived && isRequestRejectedError(error)) {
-            addErrorToast({ title: formatAgentBuilderErrorMessage(error) });
+          if (streamEventArrived || !isRequestRejectedError(error)) {
+            return;
           }
+          isRejected = true;
+          if (vars.onRejected?.(error)) {
+            return;
+          }
+          addErrorToast({ title: formatAgentBuilderErrorMessage(error) });
         });
 
-        // The message and its attachments are persisted whether the run completed or was stopped, so reset the composer.
-        vars.resetAttachments?.();
-        clearActiveStream(vars.conversationId);
+        if (isDetached(handle)) {
+          return;
+        }
+
+        // The message and its attachments are persisted whether the run completed or was stopped.
+        // Only the sent attachments leave the composer; ones added during the answer stay.
+        // A refused send persisted nothing, so its attachments stay for the user to send again.
+        if (!isRejected) {
+          vars.removeAttachments?.(vars.attachments ?? []);
+        }
+        clearActiveStream(vars.conversationId, vars.streamId);
         await releaseLocalContent({
           refetch: streamActions.refetchConversation,
           triggerEventId,
@@ -257,7 +277,7 @@ export const useSendMessageMutation = ({
             ),
         });
       } finally {
-        clearActiveStream(vars.conversationId);
+        clearActiveStream(vars.conversationId, vars.streamId);
         if (controllersRef.current.get(vars.conversationId)?.controller === controller) {
           controllersRef.current.delete(vars.conversationId);
         }
@@ -266,26 +286,28 @@ export const useSendMessageMutation = ({
   });
 
   const cancel = useCallback(
-    (conversationId: string) => {
+    (conversationId: string): string | undefined => {
       const handle = controllersRef.current.get(conversationId);
-      if (handle) {
-        requestAbort(handle, chatService);
+      if (!handle) {
+        return undefined;
       }
+      requestAbort(handle, chatService);
+      return handle.executionId;
     },
     [chatService]
   );
 
-  const cancelAll = useCallback(() => {
-    for (const { controller, executionId } of controllersRef.current.values()) {
-      chatService.abort(executionId).catch(() => {});
+  /** Closes every connection locally; the runs keep going on the server. */
+  const detachAll = useCallback(() => {
+    for (const { controller } of controllersRef.current.values()) {
       controller.abort();
     }
-  }, [chatService]);
+  }, []);
 
   return {
     mutate,
     isLoading,
     cancel,
-    cancelAll,
+    detachAll,
   };
 };

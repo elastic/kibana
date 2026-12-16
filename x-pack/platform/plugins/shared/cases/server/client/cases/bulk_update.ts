@@ -42,11 +42,13 @@ import {
 } from '../../../common/constants';
 import type { Owner } from '../../../common/constants/types';
 import { Operations } from '../../authorization';
+import { assertCanStoreExtractObservables } from '../../common/assert_can_store_extract_observables';
 import { createCaseError, isSOError } from '../../common/error';
 import {
   createAlertUpdateStatusRequest,
   createAttackUpdateStatusRequest,
   flattenCaseSavedObject,
+  mergeObservablesPreview,
 } from '../../common/utils';
 import {
   isAlertAttachmentType,
@@ -122,6 +124,27 @@ function throwIfUpdateOwner(requests: UpdateRequestWithOriginalCase[]) {
 
 const isCloseCaseUserAction = ({ parameters: { attributes } }: UserActionEvent): boolean =>
   attributes.type === UserActionTypes.status && attributes.payload.status === CaseStatuses.closed;
+
+/**
+ * Throws an error if any of the requests change `extractObservables` to true for an owner that
+ * cannot auto-extract observables. A request that keeps an already stored true is accepted, so
+ * routine edits of old cases still work.
+ */
+function throwIfExtractObservablesChangedToTrue(requests: UpdateRequestWithOriginalCase[]) {
+  requests.forEach(({ updateReq, originalCase }) => {
+    const requestedValue = updateReq.settings?.extractObservables;
+    const storedValue = originalCase.attributes.settings.extractObservables;
+
+    // `settings` is an object, so a change to another setting (for example `syncAlerts`) keeps the
+    // whole object in the request, including an unchanged `extractObservables: true`.
+    if (requestedValue === true && storedValue !== true) {
+      assertCanStoreExtractObservables({
+        owner: originalCase.attributes.owner,
+        extractObservables: requestedValue,
+      });
+    }
+  });
+}
 
 /**
  * Throws an error if any of the requests attempt to create a number of user actions that would put
@@ -589,6 +612,7 @@ export const bulkUpdate = async (
       attachmentService,
       templatesService,
       fieldDefinitionsService,
+      observableService,
     },
     user,
     logger,
@@ -683,6 +707,7 @@ export const bulkUpdate = async (
     const hasPlatinumLicense = await licensingService.isAtLeastPlatinum();
 
     throwIfUpdateOwner(casesToUpdate);
+    throwIfExtractObservablesChangedToTrue(casesToUpdate);
     throwIfUpdateAssigneesWithoutValidLicense(casesToUpdate, hasPlatinumLicense);
 
     // Validate close reasons
@@ -760,7 +785,7 @@ export const bulkUpdate = async (
         // a cached miss from an absent prefetch and avoids a redundant getTemplate call.
         const prefetchedTemplate =
           template != null && template.id
-            ? (await prefetchedTemplates.get(`${template.id}@${template.version}`)) ?? null
+            ? ((await prefetchedTemplates.get(`${template.id}@${template.version}`)) ?? null)
             : undefined;
         return validateTemplateInRequest({
           updateReq,
@@ -906,7 +931,7 @@ export const bulkUpdate = async (
         requestedStatus: updateReq.status,
         originalStatus: originalCase.attributes.status,
         finalExtendedFields,
-        templateFields: templateKey != null ? templateFieldsByKey.get(templateKey) ?? [] : [],
+        templateFields: templateKey != null ? (templateFieldsByKey.get(templateKey) ?? []) : [],
         globalFields: globalFieldsByOwner.get(originalCase.attributes.owner) ?? [],
       });
     });
@@ -1004,9 +1029,18 @@ export const bulkUpdate = async (
       syncedAlertCountCountByCaseId,
     });
 
-    const commentsMap = await attachmentService.getter.getCaseAttatchmentStats({
-      caseIds,
-    });
+    const [commentsMap, observablesPreviews] = await Promise.all([
+      attachmentService.getter.getCaseAttatchmentStats({
+        caseIds,
+      }),
+      observableService.getter.getPreviews(
+        casesToUpdate.map(({ originalCase }) => ({
+          id: originalCase.id,
+          observables: originalCase.attributes.observables,
+        })),
+        { ignoreErrors: true }
+      ),
+    ]);
 
     const returnUpdatedCase = updatedCases.saved_objects.reduce<CasesPatchResponse>(
       (flattenCases, updatedCase) => {
@@ -1028,12 +1062,15 @@ export const bulkUpdate = async (
 
         const syncedAlertCount = syncedAlertCountCountByCaseId.get(updatedCase.id) ?? 0;
         const updatedCaseWithStats: CaseWithUpdateSummary = {
-          ...flattenCaseSavedObject({
-            savedObject: mergeOriginalSOWithUpdatedSO(originalCase, updatedCase),
-            totalComment,
-            totalAlerts,
-            totalEvents,
-          }),
+          ...mergeObservablesPreview(
+            flattenCaseSavedObject({
+              savedObject: mergeOriginalSOWithUpdatedSO(originalCase, updatedCase),
+              totalComment,
+              totalAlerts,
+              totalEvents,
+            }),
+            observablesPreviews.get(updatedCase.id)
+          ),
           ...(syncedAlertCount > 0 ? { updateSummary: { syncedAlertCount } } : {}),
         };
 
@@ -1307,13 +1344,13 @@ const createPatchCasesPayload = async ({
           const templateId =
             updateReq.template === null
               ? null
-              : updateReq.template?.id ?? originalCase.attributes.template?.id;
+              : (updateReq.template?.id ?? originalCase.attributes.template?.id);
           // Pin to the explicitly requested (or stored) version so post-pairing validation
           // uses the same template definition that was validated pre-pairing.
           const templateVersion =
             updateReq.template === null
               ? undefined
-              : updateReq.template?.version ?? originalCase.attributes.template?.version;
+              : (updateReq.template?.version ?? originalCase.attributes.template?.version);
           // Validate only what this request touched (written keys + keys pairing derived): the
           // merged map intentionally retains keys from other template versions, which a pinned
           // definition would otherwise reject as unknown. The full map is still passed so field

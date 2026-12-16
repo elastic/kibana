@@ -16,6 +16,8 @@ export {
   PROPOSALS_INDEX_NAME,
   PROPOSALS_INTERNAL_URL,
   PROPOSAL_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_WINDOW_MS,
   PROPOSAL_CATEGORY_TODO,
   PROPOSAL_UNCATEGORIZED,
   PROPOSALS_RESUME_CHANNEL,
@@ -34,6 +36,16 @@ export {
 export { ACTION_WORKFLOW_TAG, actionMetadataSchema } from '@kbn/workflows';
 export type { ActionMetadata } from '@kbn/workflows';
 
+export type {
+  ActionApprovalPolicy,
+  ActionCategory,
+  ActionCatalogEntry,
+  ActionImpact,
+  ActionSubjectKind,
+  JsonSchema,
+  ListActionsResponse,
+} from './src/action_catalog';
+
 export {
   approveProposalRequestSchema,
   boundedActionInput,
@@ -41,8 +53,10 @@ export {
   dismissProposalRequestSchema,
   dismissReasonSchema,
   isAwaitingDecision,
+  isGatelessProposal,
   isTodoProposal,
   isExpired,
+  isAborted,
   isProposalSettling,
   isAwaitingRetry,
   isTerminal,
@@ -58,12 +72,14 @@ export {
   proposalCategorySchema,
   proposalConfidenceSchema,
   proposalDecisionSchema,
+  proposalGateSchema,
   proposalImpactSchema,
   proposalOriginSchema,
   proposalSchema,
   proposalChartsSummaryQuerySchema,
   proposalStatusSchema,
   proposalUserSchema,
+  undecidedEndStatus,
 } from './src/proposal';
 
 export type {
@@ -79,6 +95,7 @@ export type {
   ProposalDecision,
   ProposalDecisionMode,
   ProposalFilters,
+  ProposalGate,
   ProposalImpact,
   ProposalOrigin,
   ProposalChartsSummaryBucket,

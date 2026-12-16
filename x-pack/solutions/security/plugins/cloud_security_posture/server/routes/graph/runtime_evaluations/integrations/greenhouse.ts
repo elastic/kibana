@@ -5,17 +5,14 @@
  * 2.0.
  */
 
-/* eslint-disable prettier/prettier */
- 
-
-import type { IntegrationEvaluations } from "../types";
+import type { IntegrationEvaluations } from '../types';
 
 export const greenhouseEvaluations = {
-  integration: "greenhouse",
+  integration: 'greenhouse',
   evaluations: [
     {
-      id: "detection_flags",
-      section: "Detection flags (mandatory \u2014 run first)",
+      id: 'detection_flags',
+      section: 'Detection flags (mandatory \u2014 run first)',
       esql: `| EVAL
   actor_exists = user.id IS NOT NULL OR user.email IS NOT NULL OR user.full_name IS NOT NULL
     OR host.ip IS NOT NULL,
@@ -26,8 +23,8 @@ export const greenhouseEvaluations = {
   action_exists = event.action IS NOT NULL`,
     },
     {
-      id: "actor",
-      section: "Combined ES|QL \u2014 actor fields",
+      id: 'actor',
+      section: 'Combined ES|QL \u2014 actor fields',
       esql: `| EVAL
   user.name = CASE(
     user.name IS NOT NULL, user.name,
@@ -41,8 +38,8 @@ export const greenhouseEvaluations = {
   )`,
     },
     {
-      id: "event_action",
-      section: "Combined ES|QL \u2014 event action",
+      id: 'event_action',
+      section: 'Combined ES|QL \u2014 event action',
       esql: `| EVAL
   event.action = CASE(
     event.action IS NOT NULL, event.action,
@@ -51,8 +48,8 @@ export const greenhouseEvaluations = {
   )`,
     },
     {
-      id: "target",
-      section: "Combined ES|QL \u2014 target fields",
+      id: 'target',
+      section: 'Combined ES|QL \u2014 target fields',
       esql: `| EVAL
   user.target.id = CASE(
     user.target.id IS NOT NULL, user.target.id,
@@ -71,7 +68,7 @@ export const greenhouseEvaluations = {
   ),
   entity.target.name = CASE(
     entity.target.name IS NOT NULL, entity.target.name,
-    data_stream.dataset == "greenhouse.audit" AND greenhouse.audit.event.meta.name IS NOT NULL, TO_STRING(greenhouse.audit.event.meta.name),
+    data_stream.dataset == "greenhouse.audit" AND COALESCE(greenhouse.audit.event.meta.name, FIELD_EXTRACT(greenhouse.audit.event.meta, "name")) IS NOT NULL, COALESCE(greenhouse.audit.event.meta.name, FIELD_EXTRACT(greenhouse.audit.event.meta, "name")),
     data_stream.dataset == "greenhouse.audit" AND greenhouse.audit.event.target_type IS NOT NULL AND greenhouse.audit.event.target_id IS NULL, greenhouse.audit.event.target_type,
     null
   ),

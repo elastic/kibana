@@ -27,8 +27,10 @@ import {
   EventActorType,
   TimelineEventType,
   isRequestAbortedError,
+  serviceAccountUserId,
   type ChatAgentEvent,
   type ChatEvent,
+  type ConversationRoundAuthor,
   type RoundCompleteEvent,
   type RoundInterruptedEvent,
   type RoundStartedEvent,
@@ -42,14 +44,27 @@ import type {
   ConversationAgentExecution,
   StoredConversationExecutionParams,
 } from '@kbn/agent-builder-server';
-import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import {
+  elasticsearchServiceMock,
+  httpServerMock,
+  loggingSystemMock,
+  securityServiceMock,
+} from '@kbn/core/server/mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
+import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { UserAttributes } from '@kbn/inference-tracing';
 import { collectAndWriteEvents, handleAgentExecution, setUserAttributes } from './execution_runner';
 import {
+  createAgentsServiceStartMock,
   createConversationClientMock,
   createEmptyConversation,
+  createMockedAgentRegistry,
+  createMockedInternalAgent,
   createRound,
 } from '../../test_utils';
+import { resolveServices as actualResolveServices } from './utils/resolve_services';
 import { pausedAndResumedRoundTimeline } from '../../test_utils/timeline';
 import { loadTracingPrivacySettings, withConverseSpan } from '../../tracing';
 import { executeAgent$, generateTitle, resolveServices } from './utils';
@@ -126,16 +141,25 @@ const createTelemetryMocks = () => ({
 });
 type TelemetryMocks = ReturnType<typeof createTelemetryMocks>;
 
+const createUserProfileMock = () => {
+  const userProfile = userProfileServiceMock.createStart();
+  userProfile.bulkGet.mockResolvedValue([]);
+  return userProfile;
+};
+
 const createDeps = ({
   conversationClient,
   telemetry = createTelemetryMocks(),
   analyticsService,
+  userProfile = createUserProfileMock(),
 }: {
   conversationClient: ReturnType<typeof createConversationClientMock>;
   telemetry?: TelemetryMocks;
   analyticsService?: { reportRoundComplete?: jest.Mock; reportRoundError?: jest.Mock };
+  userProfile?: ReturnType<typeof createUserProfileMock>;
 }) =>
   ({
+    userProfile,
     logger: loggingSystemMock.createLogger(),
     runAgent: jest.fn(),
     agentService: {
@@ -154,7 +178,7 @@ const createDeps = ({
     savedObjects: {
       getScopedClient: jest.fn().mockReturnValue({}),
     },
-  } as never);
+  }) as never;
 
 /**
  * Factories for the two `ChatAgentEvent`s that show up in every persistence-flow test.
@@ -172,14 +196,14 @@ const makeRoundStartedEvent = (
       started_at: '2024-01-01T00:00:00.000Z',
       ...overrides,
     },
-  } as RoundStartedEvent);
+  }) as RoundStartedEvent;
 
 const makeRoundCompleteEvent = (roundId: string = 'round-1'): RoundCompleteEvent =>
   ({
     type: ChatEventType.roundComplete,
     // The END append is scoped to the started round, so the completed round must carry its id.
     data: { round: createRound({ id: roundId }) },
-  } as RoundCompleteEvent);
+  }) as RoundCompleteEvent;
 
 const mockAgentStream = (
   events: ChatAgentEvent[],
@@ -209,7 +233,7 @@ const stubResolveServices = (
 ): void => {
   resolveServicesMock.mockResolvedValue({
     conversationClient,
-    selectedConnectorId: 'connector-1',
+    defaultModel: { connectorId: 'connector-1' },
     modelProvider: createModelProviderMock(),
   } as never);
 };
@@ -292,12 +316,9 @@ describe('handleAgentExecution', () => {
     );
   });
 
-  it('runs a standalone execution with the reasoning level returned by resolveServices', async () => {
-    resolveServicesMock.mockResolvedValue({
-      selectedConnectorId: 'connector-1',
-      modelProvider: createModelProviderMock(),
-      reasoningLevel: 'high',
-    } as never);
+  it('forwards the caller reasoningLevel to the agent run unchanged', async () => {
+    const conversationClient = createConversationClientMock();
+    stubResolveServices(conversationClient);
     executeAgentMock.mockReturnValue(
       of({
         type: ChatEventType.messageComplete,
@@ -315,57 +336,157 @@ describe('handleAgentExecution', () => {
           reasoningLevel: 'low',
         },
       } as never,
-      deps: createDeps({ conversationClient: createConversationClientMock() }),
+      deps: createDeps({ conversationClient }),
+      request: { headers: {} } as never,
+      abortSignal: new AbortController().signal,
+    });
+    await lastValueFrom(events$.pipe(toArray()));
+
+    expect(resolveServicesMock).toHaveBeenCalledTimes(1);
+    expect(resolveServicesMock.mock.calls[0][0]).not.toHaveProperty('reasoningLevel');
+    expect(executeAgentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ reasoningLevel: 'low' })
+    );
+  });
+
+  it('passes the resolved defaultModel to the agent run', async () => {
+    const conversationClient = createConversationClientMock();
+    resolveServicesMock.mockResolvedValue({
+      defaultModel: { featureId: 'my_feature' },
+      modelProvider: createModelProviderMock(),
+    } as never);
+    executeAgentMock.mockReturnValue(
+      of({
+        type: ChatEventType.messageComplete,
+        data: { message_id: 'm-1', message_content: '' },
+      } as ChatAgentEvent)
+    );
+
+    const events$ = await handleAgentExecution({
+      execution: {
+        executionId: 'execution-1',
+        executionMode: AgentExecutionMode.standalone,
+        agentId: 'test-agent',
+        agentParams: {
+          nextInput: { message: 'summarize' },
+          connectorId: 'connector-1',
+          inferenceFeatureId: 'my_feature',
+        },
+      } as never,
+      deps: createDeps({ conversationClient }),
       request: { headers: {} } as never,
       abortSignal: new AbortController().signal,
     });
     await lastValueFrom(events$.pipe(toArray()));
 
     expect(resolveServicesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ agentId: 'test-agent', reasoningLevel: 'low' })
+      expect.objectContaining({
+        agentId: 'test-agent',
+        connectorId: 'connector-1',
+        inferenceFeatureId: 'my_feature',
+      })
     );
     expect(executeAgentMock).toHaveBeenCalledWith(
-      expect.objectContaining({ reasoningLevel: 'high' })
+      expect.objectContaining({ defaultModel: { featureId: 'my_feature' } })
     );
+    expect(executeAgentMock.mock.calls[0][0]).not.toHaveProperty('defaultConnectorId');
   });
 
-  it('runs a conversation execution with the reasoning level returned by resolveServices', async () => {
+  it('passes the resolved defaultModel to a conversation run', async () => {
     const conversation = createEmptyConversation({
       id: 'conversation-1',
-      title: 'Existing conversation',
       agent_id: 'test-agent',
+      user: { id: 'owner-id', username: 'owner' },
     });
     const conversationClient = createConversationClientMock();
     conversationClient.get.mockResolvedValue(conversation);
-    conversationClient.update.mockResolvedValue(conversation);
+    conversationClient.replaceRoundEvents.mockResolvedValue(conversation);
     resolveServicesMock.mockResolvedValue({
-      selectedConnectorId: 'connector-1',
+      defaultModel: { featureId: 'my_feature' },
       modelProvider: createModelProviderMock(),
-      reasoningLevel: 'high',
     } as never);
-    executeAgentMock.mockReturnValue(
-      of({
-        type: ChatEventType.roundComplete,
-        data: { round: createRound({}) },
-      } as RoundCompleteEvent)
-    );
+    mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
 
     const events$ = await runHandle({
-      agentParams: {
-        agentId: 'test-agent',
-        nextInput: { message: 'Hello' },
-        reasoningLevel: 'low',
-      },
+      agentParams: { inferenceFeatureId: 'my_feature' },
       conversationClient,
     });
     await lastValueFrom(events$.pipe(toArray()));
 
     expect(resolveServicesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ agentId: 'test-agent', reasoningLevel: 'low' })
+      expect.objectContaining({ inferenceFeatureId: 'my_feature' })
     );
     expect(executeAgentMock).toHaveBeenCalledWith(
-      expect.objectContaining({ reasoningLevel: 'high' })
+      expect.objectContaining({ defaultModel: { featureId: 'my_feature' } })
     );
+  });
+
+  describe('model source of a stored execution', () => {
+    afterEach(() => {
+      resolveServicesMock.mockReset();
+    });
+
+    // Runs the real `resolveServices` against a stored record, so the source handed to the run is
+    // the one derived from `agent_params`, not a stub.
+    const runStoredStandaloneExecution = async (agentParams: Record<string, unknown>) => {
+      const agentRegistry = createMockedAgentRegistry();
+      agentRegistry.get.mockResolvedValue(createMockedInternalAgent({ id: 'test-agent' }));
+      const agentService = createAgentsServiceStartMock();
+      agentService.getRegistry.mockResolvedValue(agentRegistry);
+      const getForFeature: jest.MockedFn<
+        SearchInferenceEndpointsPluginStart['endpoints']['getForFeature']
+      > = jest.fn();
+      resolveServicesMock.mockImplementation(actualResolveServices);
+      executeAgentMock.mockReturnValue(
+        of({
+          type: ChatEventType.messageComplete,
+          data: { message_id: 'm-1', message_content: '' },
+        } as ChatAgentEvent)
+      );
+
+      const events$ = await handleAgentExecution({
+        execution: {
+          executionId: 'execution-1',
+          executionMode: AgentExecutionMode.standalone,
+          agentId: 'test-agent',
+          agentParams: { nextInput: { message: 'summarize' }, ...agentParams },
+        } as never,
+        deps: {
+          ...(createDeps({ conversationClient: createConversationClientMock() }) as object),
+          agentService,
+          inference: inferenceMock.createStartContract(),
+          searchInferenceEndpoints: { endpoints: { getForFeature } },
+          security: securityServiceMock.createStart(),
+          elasticsearch: elasticsearchServiceMock.createStart(),
+        } as never,
+        request: httpServerMock.createKibanaRequest(),
+        abortSignal: new AbortController().signal,
+      });
+      await lastValueFrom(events$.pipe(toArray()));
+      return { getForFeature };
+    };
+
+    it('runs a stored execution without inferenceFeatureId on the connector path', async () => {
+      const { getForFeature } = await runStoredStandaloneExecution({
+        connectorId: 'connector-1',
+      });
+
+      expect(executeAgentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultModel: { connectorId: 'connector-1' } })
+      );
+      expect(getForFeature).not.toHaveBeenCalled();
+    });
+
+    it('runs a stored execution carrying inferenceFeatureId on the feature path', async () => {
+      const { getForFeature } = await runStoredStandaloneExecution({
+        inferenceFeatureId: 'my_feature',
+      });
+
+      expect(executeAgentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ defaultModel: { featureId: 'my_feature' } })
+      );
+      expect(getForFeature).not.toHaveBeenCalled();
+    });
   });
 
   it('loads tracing privacy settings from the request-scoped saved objects client', async () => {
@@ -385,7 +506,7 @@ describe('handleAgentExecution', () => {
       } as RoundCompleteEvent)
     );
 
-    const request = { headers: {} } as never;
+    const request = httpServerMock.createKibanaRequest({ spaceId: asSpaceId('marketing') });
     const soClient = { id: 'so-marketing' };
     const uiSettingsClient = { id: 'ui-marketing' };
     const privacySettings = {
@@ -409,10 +530,6 @@ describe('handleAgentExecution', () => {
       getScopedClient;
     (deps as { uiSettings: { asScopedToClient: jest.Mock } }).uiSettings.asScopedToClient =
       asScopedToClient;
-    (deps as { spaces: { spacesService: { getSpaceId: jest.Mock } } }).spaces = {
-      spacesService: { getSpaceId: jest.fn().mockReturnValue('marketing') },
-    };
-
     const events$ = await handleAgentExecution({
       execution: {
         executionId: 'execution-1',
@@ -472,7 +589,7 @@ describe('handleAgentExecution', () => {
     executeAgentMock.mockReturnValue(of(roundCompleteEvent));
     resolveServicesMock.mockResolvedValue({
       conversationClient,
-      selectedConnectorId: 'connector-1',
+      defaultModel: { connectorId: 'connector-1' },
       modelProvider: createModelProviderMock(),
     } as never);
 
@@ -699,6 +816,36 @@ describe('handleAgentExecution', () => {
       expect(generateTitleMock).not.toHaveBeenCalled();
     });
 
+    it('generates a title for a stored thread without a title', async () => {
+      const conversation = createEmptyConversation({
+        id: 'conversation-1',
+        agent_id: 'test-agent',
+        title: '',
+      });
+      const conversationClient = createConversationClientMock();
+      conversationClient.get.mockResolvedValue(conversation);
+      conversationClient.appendEvents.mockImplementation(async (request) => ({
+        ...conversation,
+        schema_version: 1,
+        events: request.events,
+      }));
+      conversationClient.replaceRoundEvents.mockImplementation(async (request) => ({
+        ...conversation,
+        schema_version: 1,
+        events: request.events,
+      }));
+      mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
+      stubResolveServices(conversationClient);
+
+      const events$ = await runHandle({
+        agentParams: { agentId: 'test-agent', nextInput: { message: 'Summarize' } },
+        conversationClient,
+      });
+      await lastValueFrom(events$.pipe(toArray()));
+
+      expect(generateTitleMock).toHaveBeenCalled();
+    });
+
     it('marks a one-shot run as storing nothing, but not as read-only', async () => {
       const conversationClient = createConversationClientMock();
       mockAgentStream([makeRoundStartedEvent(), makeRoundCompleteEvent()]);
@@ -766,7 +913,7 @@ describe('handleAgentExecution', () => {
       executeAgentMock.mockReturnValue(of(roundCompleteEvent));
       resolveServicesMock.mockResolvedValue({
         conversationClient,
-        selectedConnectorId: 'connector-1',
+        defaultModel: { connectorId: 'connector-1' },
         modelProvider: createModelProviderMock(),
       } as never);
 
@@ -883,7 +1030,7 @@ describe('handleAgentExecution', () => {
       );
       resolveServicesMock.mockResolvedValue({
         ...(exposeConversationClient ? { conversationClient } : {}),
-        selectedConnectorId: 'connector-1',
+        defaultModel: { connectorId: 'connector-1' },
         modelProvider: createModelProviderMock(),
       } as never);
 
@@ -970,7 +1117,7 @@ describe('handleAgentExecution', () => {
       );
       resolveServicesMock.mockResolvedValue({
         conversationClient,
-        selectedConnectorId: 'connector-1',
+        defaultModel: { connectorId: 'connector-1' },
         modelProvider: createModelProviderMock(),
       } as never);
 
@@ -1064,6 +1211,181 @@ describe('handleAgentExecution', () => {
       // The placeholder owner is nobody, and no write will ever resolve one.
       expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(UserAttributes.UserId, 'unknown');
       expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(UserAttributes.UserName, 'unknown');
+    });
+
+    describe('user profile', () => {
+      const author = { id: 'author-id', username: '1234567890' };
+
+      const runWithProfile = async ({
+        roundAuthor = author,
+        agentParams = {},
+        includeUserData = true,
+      }: {
+        roundAuthor?: ConversationRoundAuthor;
+        agentParams?: Record<string, unknown>;
+        includeUserData?: boolean;
+      } = {}) => {
+        loadTracingPrivacySettingsMock.mockResolvedValueOnce({
+          enabled: true,
+          includeUserPrompts: true,
+          includeLlmResponses: true,
+          includeToolDetails: true,
+          includeSystemPrompt: true,
+          includeRealNames: true,
+          includeRealIds: true,
+          includeUserData,
+        });
+
+        const conversation = createEmptyConversation({
+          id: 'conversation-1',
+          agent_id: 'test-agent',
+          user: { id: 'owner-id', username: 'owner' },
+        });
+        const conversationClient = createConversationClientMock();
+        conversationClient.get.mockResolvedValue(conversation);
+        conversationClient.update.mockResolvedValue(conversation);
+        conversationClient.getAuthor.mockReturnValue(roundAuthor);
+
+        const userProfile = createUserProfileMock();
+        userProfile.bulkGet.mockResolvedValue([
+          {
+            uid: 'author-id',
+            enabled: true,
+            user: {
+              username: '1234567890',
+              email: 'jane.doe@example.com',
+              full_name: 'Jane Doe',
+            },
+            data: {},
+          },
+        ]);
+
+        executeAgentMock.mockReturnValue(
+          of({
+            type: ChatEventType.roundComplete,
+            data: { round: createRound({}) },
+          } as RoundCompleteEvent)
+        );
+        stubResolveServices(conversationClient);
+
+        const events$ = await handleAgentExecution({
+          execution: {
+            executionId: 'execution-1',
+            executionMode: AgentExecutionMode.conversation,
+            owner: author,
+            agentParams: {
+              agentId: 'test-agent',
+              conversationId: 'conversation-1',
+              roundId: 'round-1',
+              conversationOperation: 'UPDATE',
+              receivedAt: '2024-01-01T00:00:00.000Z',
+              nextInput: { message: 'Hello' },
+              ...agentParams,
+            },
+          } as never,
+          deps: createDeps({ conversationClient, userProfile }),
+          request: { headers: {} } as never,
+          abortSignal: new AbortController().signal,
+        });
+        await lastValueFrom(events$.pipe(toArray()));
+
+        return { userProfile };
+      };
+
+      it('sets the email and full name of the traced user on the span', async () => {
+        const { userProfile } = await runWithProfile();
+
+        expect(userProfile.bulkGet).toHaveBeenCalledWith({ uids: new Set(['author-id']) });
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserEmail,
+          'jane.doe@example.com'
+        );
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
+      });
+
+      it('does not read the profile when user data is left out of traces', async () => {
+        const { userProfile } = await runWithProfile({ includeUserData: false });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserEmail,
+          expect.anything()
+        );
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          expect.anything()
+        );
+      });
+
+      it('does not read a profile for an external author', async () => {
+        const externalAuthor = { id: 'U123', username: 'jane.slack' };
+
+        const { userProfile } = await runWithProfile({
+          roundAuthor: externalAuthor,
+          agentParams: {
+            origin: {
+              type: ConversationOriginType.Slack,
+              external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
+              author: externalAuthor,
+            },
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserId, 'U123');
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserEmail,
+          expect.anything()
+        );
+      });
+
+      it('sets the full name an external author carries on the span', async () => {
+        const externalAuthor = { id: 'U123', username: 'jane.slack', full_name: 'Jane Slack' };
+
+        const { userProfile } = await runWithProfile({
+          roundAuthor: externalAuthor,
+          agentParams: {
+            origin: {
+              type: ConversationOriginType.Slack,
+              external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
+              author: externalAuthor,
+            },
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Jane Slack'
+        );
+      });
+
+      it('sets the full name a service account author carries on the span', async () => {
+        const { userProfile } = await runWithProfile({
+          roundAuthor: {
+            id: serviceAccountUserId('account-1'),
+            username: 'account-1',
+            type: 'service_account',
+            full_name: 'Nightly triage',
+          },
+        });
+
+        expect(userProfile.bulkGet).not.toHaveBeenCalled();
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Nightly triage'
+        );
+      });
+
+      it('prefers the full name of the user profile over the one the author carries', async () => {
+        await runWithProfile({ roundAuthor: { ...author, full_name: 'Author Name' } });
+
+        expect(mockSpanSetAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
+        expect(mockSpanSetAttribute).not.toHaveBeenCalledWith(
+          UserAttributes.UserFullName,
+          'Author Name'
+        );
+      });
     });
   });
 
@@ -2298,6 +2620,24 @@ describe('setUserAttributes', () => {
     expect(span.setAttribute).toHaveBeenCalledWith(UserAttributes.UserName, 'jane');
   });
 
+  it('sets user.email and user.full_name when they are present', () => {
+    const span = { setAttribute: jest.fn() } as unknown as Span;
+
+    setUserAttributes(span, {
+      id: 'profile-1',
+      username: '1234567890',
+      email: 'jane.doe@example.com',
+      fullName: 'Jane Doe',
+    });
+
+    expect(span.setAttribute).toHaveBeenCalledTimes(4);
+    expect(span.setAttribute).toHaveBeenCalledWith(
+      UserAttributes.UserEmail,
+      'jane.doe@example.com'
+    );
+    expect(span.setAttribute).toHaveBeenCalledWith(UserAttributes.UserFullName, 'Jane Doe');
+  });
+
   it('is a no-op when span is undefined', () => {
     expect(() => setUserAttributes(undefined, { id: 'profile-1', username: 'jane' })).not.toThrow();
   });
@@ -2334,5 +2674,142 @@ describe('collectAndWriteEvents', () => {
     ).resolves.toBeUndefined();
 
     expect(executionClient.appendEvents).toHaveBeenCalledWith('execution-1', [event]);
+  });
+
+  it('writes the adjacent text chunks of a batch as a single chunk', async () => {
+    const executionClient = createExecutionClient();
+    const chunk = (text: string): ChatEvent => ({
+      type: ChatEventType.messageChunk,
+      data: { message_id: 'message-1', text_chunk: text },
+    });
+
+    await collectAndWriteEvents({
+      events$: of(chunk('Hel'), chunk('lo '), chunk('world'), event),
+      execution: execution as never,
+      executionClient: executionClient as never,
+      logger: loggingSystemMock.createLogger(),
+    });
+
+    expect(executionClient.appendEvents.mock.calls).toEqual([
+      [
+        'execution-1',
+        [
+          { type: 'message_chunk', data: { message_id: 'message-1', text_chunk: 'Hello world' } },
+          event,
+        ],
+      ],
+    ]);
+  });
+
+  describe('when a write is slower than the batch interval', () => {
+    const conversationUpdated = (title: string): ChatEvent => ({
+      type: ChatEventType.conversationUpdated,
+      data: {
+        conversation_id: 'conversation-1',
+        title,
+        access_control: { access_mode: ConversationAccessControlMode.Public, entries: [] },
+      },
+    });
+    const first = conversationUpdated('first');
+    const second = conversationUpdated('second');
+    const third = conversationUpdated('third');
+
+    /** Stands in for the execution document: a batch lands once its write, of the given duration, ends. */
+    const createSlowExecutionClient = (durations: number[]) => {
+      const landed: ChatEvent[][] = [];
+      let inFlight = 0;
+      let maxInFlight = 0;
+      let writes = 0;
+      const appendEvents = async (_executionId: string, batch: ChatEvent[]) => {
+        const duration = durations[writes++] ?? 0;
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, duration));
+        inFlight--;
+        landed.push(batch);
+      };
+      return { appendEvents, landed, getMaxInFlight: () => maxInFlight };
+    };
+
+    /** The first write takes 1s; `second` and `third` are emitted, and the stream ends, while it runs. */
+    const runWithSlowFirstWrite = async () => {
+      const executionClient = createSlowExecutionClient([1000, 10, 10]);
+      const source$ = new Subject<ChatEvent>();
+      const landedWhenResolved = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger: loggingSystemMock.createLogger(),
+      }).then(() => executionClient.landed.flat());
+
+      source$.next(first);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(second);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(third);
+      source$.complete();
+      await jest.advanceTimersByTimeAsync(2000);
+
+      return { executionClient, landedWhenResolved };
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('keeps a single write in flight', async () => {
+      const { executionClient } = await runWithSlowFirstWrite();
+
+      expect(executionClient.getMaxInFlight()).toBe(1);
+    });
+
+    it('writes the events emitted meanwhile as the next batch, in emission order', async () => {
+      const { executionClient } = await runWithSlowFirstWrite();
+
+      expect(executionClient.landed).toEqual([[first], [second, third]]);
+    });
+
+    it('resolves only once every batch has landed', async () => {
+      const { landedWhenResolved } = await runWithSlowFirstWrite();
+
+      expect(await landedWhenResolved).toEqual([first, second, third]);
+    });
+
+    it('keeps writing the later batches after a write failed', async () => {
+      const executionClient = {
+        appendEvents: jest
+          .fn()
+          .mockRejectedValueOnce(new Error('version conflict'))
+          .mockResolvedValue(undefined),
+      };
+      const logger = loggingSystemMock.createLogger();
+      const source$ = new Subject<ChatEvent>();
+      const promise = collectAndWriteEvents({
+        events$: source$,
+        execution: execution as never,
+        executionClient: executionClient as never,
+        logger,
+      });
+
+      source$.next(first);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(second);
+      await jest.advanceTimersByTimeAsync(300);
+      source$.next(third);
+      source$.complete();
+
+      await expect(promise).resolves.toBeUndefined();
+      expect(executionClient.appendEvents.mock.calls).toEqual([
+        ['execution-1', [first]],
+        ['execution-1', [second]],
+        ['execution-1', [third]],
+      ]);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('version conflict'));
+    });
   });
 });

@@ -10,6 +10,7 @@ import {
   ConversationRoundStepType,
   EventActorType,
   TimelineEventType,
+  TimelineTriggerType,
   isAttachmentEvent,
 } from '@kbn/agent-builder-common';
 import {
@@ -147,7 +148,7 @@ describe('executionSteps', () => {
         actor: agentActor,
         execution_id: 'exec-sched',
         data: { sequence, step: { type: ConversationRoundStepType.reasoning, reasoning } },
-      } as unknown as TimelineEvent);
+      }) as unknown as TimelineEvent;
 
     expect(executionSteps([started, step(1, 'second'), step(0, 'first'), terminated])).toEqual([
       { type: ConversationRoundStepType.reasoning, reasoning: 'first' },
@@ -213,6 +214,25 @@ describe('groupTimelineRounds', () => {
 
     expect(isAwaitingPrompt(round)).toBe(true);
     expect(roundResponse(round)).toEqual({ message: '' });
+  });
+
+  it('keeps the stored agent message of a completed agent-triggered round through normalization', () => {
+    const [trigger, ...rest] = completedRoundEvents('r1');
+    const agentMessage = {
+      ...trigger,
+      type: TimelineEventType.agentMessage,
+      actor: agentActor,
+    } as TimelineEvent;
+
+    const normalized = eventsForContext(eventsNativeConversation([agentMessage, ...rest]));
+    const [round] = groupTimelineRounds(normalized);
+
+    expect(round.userMessage).toEqual(agentMessage);
+    expect(normalized.find((event) => event.id === 'r1::execution_started')).toMatchObject({
+      data: { trigger_type: TimelineTriggerType.agentMessage },
+    });
+    expect(normalized.filter((event) => event.id === agentMessage.id)).toHaveLength(1);
+    expect(standaloneUserMessages(normalized)).toEqual([]);
   });
 });
 

@@ -6,8 +6,12 @@
  */
 
 import { useCallback } from 'react';
+import { ATTACHMENT_KINDS } from '../components/conversations/conversation_input/message_editor/attachment_placeholder';
 
-const IMAGE_LINK_RE = /\[[^\]]*\]\(image:\/\/[^)]*\)/g;
+const ATTACHMENT_LINK_RE = new RegExp(
+  `\\[[^\\]]*\\]\\((?:${ATTACHMENT_KINDS.join('|')}):\\/\\/[^)]*\\)`,
+  'g'
+);
 
 const buildKey = (
   spaceId: string,
@@ -70,7 +74,7 @@ export const useInputDraft = ({
   const saveDraft = useCallback(
     (content: string) => {
       if (!key) return;
-      const stripped = content.replace(IMAGE_LINK_RE, '');
+      const stripped = content.replace(ATTACHMENT_LINK_RE, '');
       if (stripped.trim()) {
         writeToStorage(key, stripped);
       } else {
@@ -84,5 +88,26 @@ export const useInputDraft = ({
     if (key) removeFromStorage(key);
   }, [key]);
 
-  return { draft, saveDraft, clearDraft };
+  /** Keeps an unsent message for another conversation's composer, unless a draft already waits there. */
+  const keepUnsentFor = useCallback(
+    (
+      target: { agentId: string | undefined; conversationId: string | undefined },
+      content: string
+    ) => {
+      if (!username || !target.agentId) return;
+      const targetKey = buildKey(
+        spaceId,
+        sessionTag ?? 'default',
+        username,
+        target.agentId,
+        target.conversationId
+      );
+      if (getFromStorage(targetKey)) return;
+      // The attachment data is not kept with the draft, so its link would restore a phantom placeholder.
+      writeToStorage(targetKey, content.replace(ATTACHMENT_LINK_RE, ''));
+    },
+    [spaceId, sessionTag, username]
+  );
+
+  return { draft, saveDraft, clearDraft, keepUnsentFor };
 };

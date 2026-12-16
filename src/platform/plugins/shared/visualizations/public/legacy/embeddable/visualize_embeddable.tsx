@@ -35,20 +35,21 @@ import type { RenderMode } from '@kbn/expressions-plugin/common';
 import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/public';
 import { mapAndFlattenFilters } from '@kbn/data-plugin/public';
 import { isChartSizeEvent } from '@kbn/chart-expressions-common';
-import type { StartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { StartServicesGetter } from '@kbn/kibana-utils-browser';
 import { css } from '@emotion/react';
+import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import {
-  VISUALIZE_EMBEDDABLE_TYPE,
   VisualizationError,
   visContainerStyle,
   visualizeClassName,
-} from '@kbn/visualizations-common';
+} from '@kbn/visualizations-components';
 import { isFallbackDataView } from '../../visualize_app/utils';
 import { VisualizationMissedSavedObjectError } from '../../components/visualization_missed_saved_object_error';
 import type { SerializedVis, Vis } from '../../vis';
 import { getApplication, getExpressions, getUiActions } from '../../services';
 import { VIS_EVENT_TO_TRIGGER } from '../../embeddable/events';
 import { getSavedVisualization } from '../../utils/saved_visualize_utils';
+import { getInitialInspectorAdapters } from '../../embeddable/get_initial_inspector_adapters';
 import type { VisSavedObject } from '../../types';
 import { toExpressionAst } from '../../embeddable/to_ast';
 import type { AttributeService } from './attribute_service';
@@ -136,7 +137,7 @@ export class VisualizeEmbeddable extends Embeddable<VisualizeInput, VisualizeOut
   public readonly type = VISUALIZE_EMBEDDABLE_TYPE;
   private abortController?: AbortController;
   private readonly deps: VisualizeEmbeddableDeps;
-  private readonly inspectorAdapters?: Adapters;
+  private readonly inspectorAdapters: Adapters;
   private attributeService?: AttributeService;
   private expressionVariables: Record<string, unknown> | undefined;
   private readonly expressionVariablesSubject = new ReplaySubject<
@@ -192,12 +193,7 @@ export class VisualizeEmbeddable extends Embeddable<VisualizeInput, VisualizeOut
       })
     );
 
-    const inspectorAdapters = this.vis.type.inspectorAdapters;
-
-    if (inspectorAdapters) {
-      this.inspectorAdapters =
-        typeof inspectorAdapters === 'function' ? inspectorAdapters() : inspectorAdapters;
-    }
+    this.inspectorAdapters = getInitialInspectorAdapters(this.vis.type);
   }
 
   public reportsEmbeddableLoad() {

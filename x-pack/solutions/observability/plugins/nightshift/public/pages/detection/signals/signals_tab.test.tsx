@@ -28,6 +28,9 @@ jest.mock('../../../components/entities/detection/detection_details_flyout', () 
     <div data-test-subj="detectionDetailsFlyoutStub">{detection.rule_name}</div>
   ),
 }));
+jest.mock('../../../components/ui/time_range_picker', () => ({
+  NightshiftTimeRangePicker: () => <div data-test-subj="detectionTimeRangePickerStub" />,
+}));
 jest.mock('../../../data/detections/use_detection_by_id');
 jest.mock('../../../data/detections/use_detections_list');
 jest.mock('../../../data/sources/use_sources_by_id', () => ({
@@ -116,6 +119,19 @@ describe('SignalsTab', () => {
       entityIds: ['service-a'],
       unassignedEntities: true,
     });
+  });
+
+  it('lets the rule link click reach window so click telemetry fires', () => {
+    const windowClick = jest.fn();
+    window.addEventListener('click', windowClick);
+    const history = renderTab();
+    const entriesBefore = history.length;
+
+    fireEvent.click(screen.getByTestId(`nightshiftSignalRule-${signal.detection_id}`));
+    window.removeEventListener('click', windowClick);
+
+    expect(windowClick).toHaveBeenCalledTimes(1);
+    expect(history.length).toBe(entriesBefore + 1);
   });
 
   it('opens a deep-linked signal outside the current page from the by-id query', () => {

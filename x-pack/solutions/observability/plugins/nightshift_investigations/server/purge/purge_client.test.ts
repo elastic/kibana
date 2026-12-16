@@ -9,7 +9,7 @@ import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mo
 import { errors } from '@elastic/elasticsearch';
 import type { ConversationPublicClient } from '@kbn/agent-builder-server';
 import { MEMORY_INDEX } from '../../common/memory';
-import { CORTEX_AI_INDEX_DEST } from '../../common/cortex';
+import { WIKI_AI_INDEX_DEST } from '../../common/wiki';
 import { DECISION_TREE_AI_INDEX_DEST } from '../../common/decision_trees';
 import { createKnowledgePurgeClient } from './purge_client';
 
@@ -32,9 +32,11 @@ const indexNotFound = () =>
 const setup = ({
   conversations,
   deleteConversation,
+  signal,
 }: {
   conversations?: Array<ReturnType<typeof conversation>>;
   deleteConversation?: jest.Mock;
+  signal?: AbortSignal;
 } = {}) => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
@@ -44,6 +46,7 @@ const setup = ({
     esClient,
     logger,
     spaceId: 'marketing',
+    signal,
     getConversations: async () =>
       conversations === undefined
         ? undefined
@@ -68,7 +71,7 @@ describe('createKnowledgePurgeClient', () => {
         since: SINCE,
         counts: {
           memory_pages: 3,
-          cortex_pages: 3,
+          wiki_pages: 3,
           decision_trees: 3,
           investigations: 1,
         },
@@ -79,7 +82,7 @@ describe('createKnowledgePurgeClient', () => {
       });
 
       // Every store is filtered by space and by the cutoff, so another space is never counted.
-      for (const index of [MEMORY_INDEX, CORTEX_AI_INDEX_DEST, DECISION_TREE_AI_INDEX_DEST]) {
+      for (const index of [MEMORY_INDEX, WIKI_AI_INDEX_DEST, DECISION_TREE_AI_INDEX_DEST]) {
         expect(esClient.count).toHaveBeenCalledWith(
           {
             index,
@@ -105,7 +108,7 @@ describe('createKnowledgePurgeClient', () => {
 
       expect(preview.counts).toEqual({
         memory_pages: 0,
-        cortex_pages: 0,
+        wiki_pages: 0,
         decision_trees: 0,
         investigations: 0,
       });
@@ -136,16 +139,32 @@ describe('createKnowledgePurgeClient', () => {
         since: SINCE,
         deleted: {
           memory_pages: 2,
-          cortex_pages: 2,
+          wiki_pages: 2,
           decision_trees: 2,
           investigations: 1,
         },
         failures: [],
       });
 
-      // Only the conversation written after the cutoff is removed.
+      // Only the conversation written after the cutoff is removed, along with its tracking records.
       expect(remove).toHaveBeenCalledTimes(1);
       expect(remove).toHaveBeenCalledWith('inv-new');
+      expect(esClient.deleteByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: '.kibana-nightshift-alert-outcomes',
+          query: {
+            bool: {
+              filter: [{ term: { space_id: 'marketing' } }],
+              should: [
+                { range: { created_at: { gte: SINCE } } },
+                { terms: { investigation_id: ['inv-new'] } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
+        }),
+        expect.anything()
+      );
     });
 
     it('purges the other stores when one of them fails', async () => {
@@ -161,7 +180,7 @@ describe('createKnowledgePurgeClient', () => {
 
       expect(result.deleted).toEqual({
         memory_pages: 0,
-        cortex_pages: 1,
+        wiki_pages: 1,
         decision_trees: 1,
         investigations: 0,
       });
@@ -181,6 +200,53 @@ describe('createKnowledgePurgeClient', () => {
       const result = await client.purge(SINCE);
 
       expect(result.deleted.investigations).toBe(1);
+    });
+
+    it('skips every later scope once the run is aborted during an earlier one', async () => {
+      const controller = new AbortController();
+      const deleteConversation = jest.fn().mockResolvedValue(true);
+      const { client, esClient } = setup({
+        conversations: [conversation('inv-a', '2026-01-11T00:00:00.000Z')],
+        deleteConversation,
+        signal: controller.signal,
+      });
+      esClient.deleteByQuery.mockImplementationOnce(async () => {
+        controller.abort();
+        return { deleted: 2 } as never;
+      });
+
+      const result = await client.purge(SINCE);
+
+      expect(esClient.deleteByQuery).toHaveBeenCalledTimes(1);
+      expect(deleteConversation).not.toHaveBeenCalled();
+      expect(result.deleted.memory_pages).toBe(2);
+      expect(result.failures.map(({ scope }) => scope)).toEqual([
+        'wiki_pages',
+        'decision_trees',
+        'investigations',
+      ]);
+    });
+
+    it('stops deleting investigations once the run is aborted and reports the scope as failed', async () => {
+      const controller = new AbortController();
+      const deleteConversation = jest.fn().mockImplementation(async () => {
+        controller.abort();
+        return true;
+      });
+      const { client, esClient } = setup({
+        conversations: [
+          conversation('inv-a', '2026-01-11T00:00:00.000Z'),
+          conversation('inv-b', '2026-01-12T00:00:00.000Z'),
+        ],
+        deleteConversation,
+        signal: controller.signal,
+      });
+      esClient.deleteByQuery.mockResolvedValue({ deleted: 0 } as never);
+
+      const result = await client.purge(SINCE);
+
+      expect(deleteConversation).toHaveBeenCalledTimes(1);
+      expect(result.failures.map(({ scope }) => scope)).toEqual(['investigations']);
     });
   });
 });

@@ -6,23 +6,74 @@
  */
 
 import { useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
+import { pick } from 'lodash';
+import qs from 'query-string';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../common/feature';
+import type { OverviewFilters } from '../../common/overview_filters';
+import { encodeOverviewFilters, readOverviewFilters } from '../../common/overview_filters_param';
+import { decodeSessionFacets } from '../../common/session_facets';
+import { APPLICATION_TYPE } from '../../common/application_source';
+import { MOBILE_FILTERS_URL_PARAM } from '../../common/mobile/mobile_filters';
 import type { ApplicationSource } from '../../common/types/applications';
-import type { SessionsListUrlQuery } from '../pages/sessions/utils/sessions_list_query';
+import { SHARED_FILTER_NAMES } from '../utils/overview_filters_query';
+import type { SessionDetailFocus } from '../utils/session_detail_focus';
+import { sessionsListQueryRt, type SessionsListUrlQuery } from '../utils/sessions_list_query';
+import { SCORECARD_TIME_RANGE } from '../pages/reports/report_templates';
+import { useDigitalExperienceParams } from './use_digital_experience_params';
+import { useSharedFilters } from './use_shared_filters';
 import { useDigitalExperienceRouter } from './use_digital_experience_router';
 import { useKibanaServices } from './use_kibana_services';
 import { useListQuery } from './use_list_query';
 
+/** The Overview's own params in the URL besides its filters: the KQL query and percentile. */
+const OVERVIEW_QUERY_KEYS = ['kuery', 'percentile'] as const;
+
+const sessionsFiltersOf = (search: string): OverviewFilters => {
+  const query = pick(qs.parse(search), [...SHARED_FILTER_NAMES, 'facets']);
+  return sessionsListQueryRt.is(query) ? pick(decodeSessionFacets(query), SHARED_FILTER_NAMES) : {};
+};
+
 export interface ApplicationLinks {
   overviewHref: string;
+  /** The Overview's path in the app's router, for an in-app redirect. */
+  overviewPath: string;
+  errorsHref: string;
+  networkHref: string;
+  reportsHref: string;
+  /**
+   * The frustration dashboard, in the selected time range and environment, with the Overview's
+   * filters and query, which it doesn't apply but its back link restores.
+   */
+  frustrationHref: string;
+  /** The versions dashboard, in the selected time range and environment. */
+  versionsHref: string;
+  /**
+   * The Errors tab narrowed to one app version, in the selected time range and environment, with
+   * the group open when `errorGroup` is given. The other filters stay; a selected app version
+   * is replaced.
+   */
+  versionErrorsHref: (
+    version: string,
+    errorGroup?: string,
+    options?: {
+      /** False leaves out the Overview's filters and query, for a view that ignores them. */
+      keepFilters?: boolean;
+    }
+  ) => string;
+  crashesHref: string;
+  alertsHref: string;
+  scorecardReportHref: string;
   sessionsHref: (sessionsQuery?: SessionsListUrlQuery) => string;
-  sessionHref: (sessionId: string, sessionsQuery?: SessionsListUrlQuery) => string;
+  /** `focus` asks the session's page to bring that part into view. */
+  sessionHref: (
+    sessionId: string,
+    sessionsQuery?: SessionsListUrlQuery,
+    focus?: SessionDetailFocus
+  ) => string;
 }
 
-/**
- * Links to an application's pages. They keep the applications list's query, so its breadcrumb
- * leads back to the same list, and the sessions list's state where given.
- */
+/** Links between application pages keep the list query and the filters the pages share. */
 export const useApplicationLinks = (
   serviceName: string,
   source: ApplicationSource
@@ -30,27 +81,118 @@ export const useApplicationLinks = (
   const { application } = useKibanaServices();
   const router = useDigitalExperienceRouter();
   const listQuery = useListQuery();
+  const withSharedFilters = useSharedFilters();
+  const { query: urlQuery } = useDigitalExperienceParams('/');
+  // Every page using these links is an application's, so the route has validated these already.
+  const {
+    query: { mobileFilters, compare, crashKind, crashesKuery, networkKuery },
+  } = useDigitalExperienceParams('/{serviceName}');
+  const { search } = useLocation();
 
   return useMemo(() => {
     const toHref = (path: string) =>
       application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, { path });
-    const query = { ...listQuery, source };
+    // The tabs of the Overview's family keep all of its filters and query, so they narrow the
+    // errors, and they are still there on the way back.
+    // On the Sessions tab there are no Overview filters, but the ones it shares carry back.
+    const filters = urlQuery.filters ?? encodeOverviewFilters(sessionsFiltersOf(search));
+    const tabQuery = {
+      ...listQuery,
+      ...pick(urlQuery, OVERVIEW_QUERY_KEYS),
+      ...(filters ? { filters } : {}),
+      // Compare, so it is still on back on the Overview after another tab.
+      compare,
+      // The mobile page's filters, its crash kind and its Crashes and Network tabs' queries; the list's
+      // `applicationType` gives it the mobile page.
+      ...(listQuery.applicationType === APPLICATION_TYPE.mobile
+        ? { [MOBILE_FILTERS_URL_PARAM]: mobileFilters, crashKind, crashesKuery, networkKuery }
+        : {}),
+      source,
+    };
+    const baseQuery = { ...listQuery, compare, source };
+    const overviewPath = router.link('/{serviceName}', {
+      path: { serviceName },
+      query: tabQuery,
+    });
     return {
-      overviewHref: toHref(router.link('/{serviceName}', { path: { serviceName }, query })),
-      sessionsHref: (sessionsQuery = {}) =>
+      overviewHref: toHref(overviewPath),
+      overviewPath,
+      errorsHref: toHref(
+        router.link('/{serviceName}/errors', { path: { serviceName }, query: tabQuery })
+      ),
+      networkHref: toHref(
+        router.link('/{serviceName}/network', { path: { serviceName }, query: tabQuery })
+      ),
+      reportsHref: toHref(
+        router.link('/{serviceName}/reports', { path: { serviceName }, query: baseQuery })
+      ),
+      frustrationHref: toHref(
+        router.link('/{serviceName}/frustration', { path: { serviceName }, query: tabQuery })
+      ),
+      versionsHref: toHref(
+        router.link('/{serviceName}/versions', { path: { serviceName }, query: tabQuery })
+      ),
+      versionErrorsHref: (version, errorGroup, { keepFilters = true } = {}) => {
+        const { kuery, ...unfiltered } = tabQuery;
+        return toHref(
+          router.link('/{serviceName}/errors', {
+            path: { serviceName },
+            query: {
+              ...(keepFilters ? tabQuery : unfiltered),
+              filters: encodeOverviewFilters({
+                ...(keepFilters ? readOverviewFilters(tabQuery.filters) : {}),
+                appVersion: [{ value: version, exclude: false }],
+              }),
+              ...(errorGroup ? { errorGroup } : {}),
+            },
+          })
+        );
+      },
+      crashesHref: toHref(
+        router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
+      ),
+      alertsHref: toHref(
+        router.link('/{serviceName}/alerts', { path: { serviceName }, query: tabQuery })
+      ),
+      scorecardReportHref: toHref(
+        router.link('/{serviceName}/reports/scorecard', {
+          path: { serviceName },
+          // A week, not whatever the picker holds, usually the last 15 minutes.
+          query: { ...baseQuery, ...SCORECARD_TIME_RANGE },
+        })
+      ),
+      sessionsHref: (sessionsQuery) =>
         toHref(
           router.link('/{serviceName}/sessions', {
             path: { serviceName },
-            query: { ...query, ...sessionsQuery },
+            query: { ...baseQuery, ...withSharedFilters(sessionsQuery) },
           })
         ),
-      sessionHref: (sessionId, sessionsQuery = {}) =>
+      sessionHref: (sessionId, sessionsQuery, focus) =>
         toHref(
           router.link('/{serviceName}/sessions/{sessionId}', {
             path: { serviceName, sessionId },
-            query: { ...query, ...sessionsQuery },
+            query: {
+              ...baseQuery,
+              ...withSharedFilters(sessionsQuery),
+              ...(focus ? { focus } : {}),
+            },
           })
         ),
     };
-  }, [application, router, listQuery, serviceName, source]);
+  }, [
+    application,
+    router,
+    listQuery,
+    withSharedFilters,
+    urlQuery,
+    search,
+    serviceName,
+    source,
+    mobileFilters,
+    compare,
+    crashKind,
+    crashesKuery,
+    networkKuery,
+  ]);
 };

@@ -7,31 +7,21 @@
 
 import { coreMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { of } from 'rxjs';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import {
-  consumeRunQuota,
-  createRunQuotaInternalRepository,
-  dayKey,
-  releaseRunQuota,
-} from './lib/run_quotas';
-import { knowledgeIndicatorsDataStream } from './lib/knowledge_indicators';
+  knowledgeIndicatorsDataStream,
+  KnowledgeIndicatorService,
+  TopologySnapshotClient,
+} from './lib/knowledge_indicators';
 import { detectionsDataStream } from './lib/significant_events/detections';
-import type { SignificantEventsPluginSetupDependencies } from './types';
+import type {
+  SignificantEventsPluginSetupDependencies,
+  SignificantEventsPluginStartDependencies,
+} from './types';
 import { SignificantEventsPlugin } from './plugin';
 
-jest.mock('./lib/run_quotas', () => ({
-  consumeRunQuota: jest.fn(),
-  createRunQuotaInternalRepository: jest.fn(),
-  releaseRunQuota: jest.fn(),
-  dayKey: jest.fn(),
-  resolveDailyWindow: jest.fn(),
-}));
-
 jest.mock('./routes', () => ({ significantEventsRouteRepository: {} }));
-
-const consumeRunQuotaMock = jest.mocked(consumeRunQuota);
-const releaseRunQuotaMock = jest.mocked(releaseRunQuota);
-const createRunQuotaInternalRepositoryMock = jest.mocked(createRunQuotaInternalRepository);
-const dayKeyMock = jest.mocked(dayKey);
 
 const createPlugin = () => new SignificantEventsPlugin(coreMock.createPluginInitializerContext());
 
@@ -42,11 +32,9 @@ const createCoreSetup = () => {
 };
 
 const createSetupDeps = ({
-  registerInvestigationQuota,
   onSourceChange = jest.fn(),
   workflowsExtensions,
 }: {
-  registerInvestigationQuota?: jest.Mock;
   onSourceChange?: jest.Mock;
   workflowsExtensions?: {
     registerStepDefinition: jest.Mock;
@@ -56,19 +44,16 @@ const createSetupDeps = ({
 } = {}) =>
   ({
     nightshiftSources: { onSourceChange },
-    ...(registerInvestigationQuota
-      ? { nightshiftInvestigations: { registerInvestigationQuota } }
-      : {}),
+    elasticApps: { registerProvider: jest.fn() },
     ...(workflowsExtensions ? { workflowsExtensions } : {}),
-  } as unknown as SignificantEventsPluginSetupDependencies);
+  }) as unknown as SignificantEventsPluginSetupDependencies;
 
 describe('SignificantEventsPlugin setup', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    consumeRunQuotaMock.mockResolvedValue({ allowed: true });
   });
 
-  it('supports the investigations plugin being absent', () => {
+  it('sets up without the investigations plugin', () => {
     const plugin = createPlugin();
 
     expect(() => plugin.setup(createCoreSetup(), createSetupDeps())).not.toThrow();
@@ -105,58 +90,50 @@ describe('SignificantEventsPlugin setup', () => {
       core.dataStreams.registerDataStream.mock.calls.map(([definition]) => definition)
     ).toEqual([detectionsDataStream, knowledgeIndicatorsDataStream]);
   });
+});
 
-  it('registers a callback without accessing start services', () => {
-    const registerInvestigationQuota = jest.fn();
-    const plugin = createPlugin();
+describe('SignificantEventsPlugin start contract', () => {
+  const createStartDeps = () =>
+    ({
+      licensing: {
+        license$: of({}),
+        getLicense: jest.fn().mockResolvedValue({ getFeature: () => ({ isEnabled: false }) }),
+      },
+    }) as unknown as SignificantEventsPluginStartDependencies;
 
-    plugin.setup(createCoreSetup(), createSetupDeps({ registerInvestigationQuota }));
-
-    expect(registerInvestigationQuota).toHaveBeenCalledWith(expect.any(Function));
-    expect(createRunQuotaInternalRepositoryMock).not.toHaveBeenCalled();
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
-  it('reports unavailable start services when the callback is invoked too early', async () => {
-    const registerInvestigationQuota = jest.fn();
+  it('gives a topology snapshot client that reads the space as the internal user', async () => {
+    const reader = {
+      search: jest.fn().mockResolvedValue({ hits: [], total: 0 }),
+    } as unknown as ReturnType<KnowledgeIndicatorService['getReader']>;
+    const getReader = jest
+      .spyOn(KnowledgeIndicatorService.prototype, 'getReader')
+      .mockReturnValue(reader);
     const plugin = createPlugin();
-    plugin.setup(createCoreSetup(), createSetupDeps({ registerInvestigationQuota }));
-    const [callback] = registerInvestigationQuota.mock.calls[0];
+    plugin.setup(createCoreSetup(), createSetupDeps());
+    const coreStart = coreMock.createStart();
 
-    await expect(callback()).rejects.toThrow('Significant Events start services are unavailable');
-    expect(createRunQuotaInternalRepositoryMock).not.toHaveBeenCalled();
+    const { getTopologySnapshotReader } = plugin.start(coreStart, createStartDeps());
+    const client = getTopologySnapshotReader({ spaceId: asSpaceId('space-1') });
+
+    expect(client).toBeInstanceOf(TopologySnapshotClient);
+    expect(getReader).toHaveBeenCalledWith({
+      esClient: coreStart.elasticsearch.client.asInternalUser,
+      space: 'space-1',
+    });
   });
 
-  it('consumes the investigation quota with the existing internal repository when invoked', async () => {
-    const registerInvestigationQuota = jest.fn();
-    const internalRepository = {} as ReturnType<typeof createRunQuotaInternalRepository>;
-    createRunQuotaInternalRepositoryMock.mockReturnValue(internalRepository);
-    dayKeyMock.mockReturnValueOnce('2026-10-29').mockReturnValueOnce('2026-10-30');
+  it('refuses a topology snapshot client before the plugin is set up', () => {
     const plugin = createPlugin();
-    plugin.setup(createCoreSetup(), createSetupDeps({ registerInvestigationQuota }));
-    const server = plugin.server;
-    if (!server) {
-      throw new Error('Expected Significant Events server');
-    }
-    server.core = coreMock.createStart();
-    const [callback] = registerInvestigationQuota.mock.calls[0];
 
-    const result = await callback();
+    const { getTopologySnapshotReader } = plugin.start(coreMock.createStart(), createStartDeps());
 
-    expect(result).toEqual({ allowed: true, release: expect.any(Function) });
-    expect(createRunQuotaInternalRepositoryMock).toHaveBeenCalledWith(server);
-    expect(consumeRunQuotaMock).toHaveBeenCalledWith({
-      internalRepository,
-      group: 'investigation',
-      date: '2026-10-29',
-    });
-
-    await result.release();
-
-    expect(releaseRunQuotaMock).toHaveBeenCalledWith({
-      internalRepository,
-      group: 'investigation',
-      date: '2026-10-29',
-    });
+    expect(() => getTopologySnapshotReader({ spaceId: asSpaceId('default') })).toThrow(
+      'Knowledge indicators are read only after the plugin is set up'
+    );
   });
 });
 

@@ -84,6 +84,13 @@ export const RULE_CELL_RULE_ID_COPIED = i18n.translate(
   }
 );
 
+export const RULE_CELL_DETAILS_QUERY_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.ruleCell.detailsQueryLabel',
+  {
+    defaultMessage: 'Query',
+  }
+);
+
 export const SUPPRESSED_BY_MAINTENANCE_WINDOW = i18n.translate(
   'xpack.alertingV2EpisodesUi.suppressedCell.suppressedByMWBadge',
   {
@@ -104,9 +111,14 @@ export const EPISODES_HISTOGRAM_QUERY_ERROR = i18n.translate(
   { defaultMessage: 'Failed to load histogram data.' }
 );
 
-export const EPISODES_HISTOGRAM_RETRY = i18n.translate(
-  'xpack.alertingV2EpisodesUi.episodesHistogram.retry',
+export const EPISODES_FETCH_ERROR_RETRY = i18n.translate(
+  'xpack.alertingV2EpisodesUi.fetchError.retry',
   { defaultMessage: 'Retry' }
+);
+
+export const EPISODES_LIST_FETCH_ERROR = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodesList.fetchError',
+  { defaultMessage: 'Unable to load alerts' }
 );
 
 /** --- Episodes KPIs --- */
@@ -156,10 +168,6 @@ export const EPISODES_KPIS_ERROR_TITLE = i18n.translate(
     defaultMessage: 'Unable to load alert statistics',
   }
 );
-
-export const EPISODES_KPIS_ERROR = i18n.translate('xpack.alertingV2EpisodesUi.episodesKpis.error', {
-  defaultMessage: 'An error occurred while fetching the alert statistics. Try refreshing the page.',
-});
 
 /** --- Classic alert details flyout --- */
 export const CLASSIC_ALERT_DETAILS_CLOSE = i18n.translate(
@@ -266,3 +274,79 @@ export const CLASSIC_ALERT_DETAILS_TITLE = i18n.translate(
     defaultMessage: 'Classic rule alert',
   }
 );
+
+/** --- Episodes table --- */
+export const EPISODES_LIST_TABLE_ARIA_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.tableAriaLabel',
+  {
+    defaultMessage: 'Alerts table',
+  }
+);
+
+export const EPISODES_LIST_COLUMN_ALERT_TAGS = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.columns.tags',
+  {
+    defaultMessage: 'Alert tags',
+  }
+);
+
+export const EPISODES_LIST_COLUMN_RULE_TAGS = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.columns.ruleTags',
+  {
+    defaultMessage: 'Rule tags',
+  }
+);
+
+export const EPISODES_LIST_COLUMN_ASSIGNEES = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.columns.assignees',
+  {
+    defaultMessage: 'Assignee',
+  }
+);
+
+export const EPISODES_LIST_COLUMN_SOURCE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.columns.source',
+  {
+    defaultMessage: 'Source',
+  }
+);
+
+export const EPISODES_LIST_COLUMN_SUPPRESSED = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.columns.suppressed',
+  {
+    defaultMessage: 'Suppressed',
+  }
+);
+
+export const EPISODES_LIST_COLUMN_REASON = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.columns.reason',
+  {
+    defaultMessage: 'Reason',
+  }
+);
+
+export const EPISODES_LIST_COLUMN_GROUPING = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.columns.grouping',
+  {
+    defaultMessage: 'Grouping',
+  }
+);
+
+export const EPISODES_LIST_ITEM_COUNT = (count: number) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.episodes.itemCount', {
+    defaultMessage: 'Showing {count, plural, one {# alert} other {# alerts}}',
+    values: { count },
+  });
+
+export const EPISODES_LIST_ITEM_COUNT_CAPPED = (count: number) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.episodes.itemCountCapped', {
+    defaultMessage: 'Showing first {count} alerts',
+    values: { count },
+  });
+
+export const EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP = (count: number) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.episodes.itemCountCappedTooltip', {
+    defaultMessage:
+      'The table loads at most {count} alerts. Narrow the time range or filters to find others.',
+    values: { count },
+  });

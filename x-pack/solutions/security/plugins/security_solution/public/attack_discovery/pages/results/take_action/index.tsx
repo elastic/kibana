@@ -211,17 +211,23 @@ const TakeActionComponent: React.FC<Props> = ({
   const attackCaseAttachments = useAttackCaseAttachments(attacksToAttach);
 
   const onAddToCaseSuccess = useCallback(
-    (theCase: CaseUI) => {
+    (theCase: CaseUI, _isNewCase: boolean, createdAttachments?: CaseUI['comments']) => {
       // Not raised while building the payload, which the case selector does on every render.
-      attackCaseAttachments?.onAttached(theCase);
+      attackCaseAttachments?.onAttached(theCase, createdAttachments);
       refetchFindAttackDiscoveries?.();
     },
     [attackCaseAttachments, refetchFindAttackDiscoveries]
   );
 
+  const onNoAttachmentsAdded = useCallback(
+    (theCase: CaseUI) => attackCaseAttachments?.onAttached(theCase),
+    [attackCaseAttachments]
+  );
+
   const { disabled: addToCaseDisabled, onAddToCase } = useAddToCase({
     canUserCreateAndReadCases,
     onSuccess: onAddToCaseSuccess,
+    onNoAttachmentsAdded,
     title: attackDiscoveries.map((discovery) => discovery.title).join(', '),
   });
 
@@ -406,16 +412,16 @@ const TakeActionComponent: React.FC<Props> = ({
             ]
           : []
         : isAssistantVisible
-        ? [
-            {
-              'data-test-subj': 'viewInAiAssistant',
-              disabled: viewInAiAssistantDisabled,
-              key: ATTACK_DISCOVERY_ACTION_IDS.viewInAiAssistant,
-              name: i18n.VIEW_IN_AI_ASSISTANT,
-              onClick: onViewInAiAssistant,
-            },
-          ]
-        : []
+          ? [
+              {
+                'data-test-subj': 'viewInAiAssistant',
+                disabled: viewInAiAssistantDisabled,
+                key: ATTACK_DISCOVERY_ACTION_IDS.viewInAiAssistant,
+                name: i18n.VIEW_IN_AI_ASSISTANT,
+                onClick: onViewInAiAssistant,
+              },
+            ]
+          : []
       : [];
 
     const datasetItems =

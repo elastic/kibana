@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { buildRequestPreviewCodeContent } from './utils';
+import { buildRequestPreviewCodeContent, recalcColumnWidths } from './utils';
 
 describe('buildRequestPreviewCodeContent()', () => {
   it('returns only method and url when body is not provided', () => {
@@ -47,5 +47,43 @@ describe('buildRequestPreviewCodeContent()', () => {
     "step1"
   ]
 }`);
+  });
+});
+
+describe('recalcColumnWidths()', () => {
+  const visibleColumns = ['a', 'b', 'c'];
+
+  it('sets the width of the resized column', () => {
+    expect(
+      recalcColumnWidths({ columnId: 'a', width: 120, prevWidths: {}, visibleColumns })
+    ).toEqual({ a: 120 });
+  });
+
+  it('removes the width of a column that is reset', () => {
+    expect(
+      recalcColumnWidths({
+        columnId: 'a',
+        width: undefined,
+        prevWidths: { a: 120, b: 80 },
+        visibleColumns,
+      })
+    ).toEqual({ b: 80 });
+  });
+
+  it('leaves the last visible column without a width when every column has one', () => {
+    expect(
+      recalcColumnWidths({
+        columnId: 'c',
+        width: 200,
+        prevWidths: { a: 120, b: 80 },
+        visibleColumns,
+      })
+    ).toEqual({ a: 120, b: 80 });
+  });
+
+  it('does not change the widths it was given', () => {
+    const prevWidths = { a: 120 };
+    recalcColumnWidths({ columnId: 'b', width: 80, prevWidths, visibleColumns });
+    expect(prevWidths).toEqual({ a: 120 });
   });
 });

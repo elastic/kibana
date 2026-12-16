@@ -13,17 +13,13 @@ import { EuiInMemoryTable, useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { dataTableSelectors, tableDefaults } from '@kbn/securitysolution-data-table';
 import type { BrowserFields } from '@kbn/securitysolution-timeline-common';
-import type { TimelineEventsDetailsItem } from '@kbn/timelines-plugin/common';
+import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import type { FieldSpec } from '@kbn/data-plugin/common';
 import { getCategory } from '@kbn/response-ops-alerts-fields-browser/helpers';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldValue } from '@kbn/discover-utils';
 import { EVENT_KIND } from '@kbn/rule-data-utils';
-import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
-import {
-  TABLE_TAB_CONTENT_TEST_ID,
-  TABLE_TAB_SEARCH_INPUT_TEST_ID,
-} from '../../../../flyout/document_details/right/tabs/test_ids';
+import { TABLE_TAB_CONTENT_TEST_ID, TABLE_TAB_SEARCH_INPUT_TEST_ID } from './test_ids';
 import { getAllFieldsByName } from '../../../../common/containers/source';
 import { useDeepEqualSelector } from '../../../../common/hooks/use_selector';
 import { timelineDefaults } from '../../../../timelines/store/defaults';
@@ -31,7 +27,6 @@ import { timelineSelectors } from '../../../../timelines/store';
 import { getSourcererScopeId, isInTableScope, isTimelineScope } from '../../../../helpers';
 import { getTableItems } from '../utils/table_tab_utils';
 import { TableTabSettingButton } from '../components/table_tab_setting_button';
-import { useEntityFromStore } from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
 import { useKibana } from '../../../../common/lib/kibana';
 import { FLYOUT_STORAGE_KEYS } from '../constants/local_storage';
 import { getTableTabColumns } from '../utils/table_tab_columns';
@@ -40,6 +35,7 @@ import { getTimelineEventsDetailsFromRecord } from '../utils/get_timeline_events
 import { useRuleWithFallback } from '../../../../detection_engine/rule_management/logic/use_rule_with_fallback';
 import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browser_fields';
 import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
+import { useSecurityDefaultDataView } from '../../../../data_view_manager/hooks/use_security_default_data_view';
 import type { CellActionRenderer } from '../../../shared/components/cell_actions';
 import type { OpenFlyoutLinkRenderer } from '../../../shared/components/open_flyout_link';
 import { EventKind } from '../constants/event_kinds';
@@ -160,6 +156,7 @@ export const TableTab = memo(
 
     const { dataView } = useDataView(getSourcererScopeId(scopeId));
     const browserFields = useBrowserFields(dataView);
+    const formatDataView = useSecurityDefaultDataView();
 
     const isAlert = useMemo(
       () => (getFieldValue(hit, EVENT_KIND) as string) === EventKind.signal,
@@ -179,63 +176,6 @@ export const TableTab = memo(
       () => rule?.investigation_fields?.field_names ?? [],
       [rule?.investigation_fields?.field_names]
     );
-
-    const euidApi = useEntityStoreEuidApi();
-    const hostDocumentIdentityFields = useMemo(
-      () =>
-        euidApi?.euid.getEntityIdentifiersFromDocument(
-          euidApi.getBuiltInEntityDefinition('host'),
-          hit.flattened
-        ) ?? null,
-      [euidApi, hit.flattened]
-    );
-    const userDocumentIdentityFields = useMemo(
-      () =>
-        euidApi?.euid.getEntityIdentifiersFromDocument(
-          euidApi.getBuiltInEntityDefinition('user'),
-          hit.flattened
-        ) ?? null,
-      [euidApi, hit.flattened]
-    );
-    const isHostEntity = hostDocumentIdentityFields != null;
-    const hostEuidFromDocument = useMemo(
-      () =>
-        euidApi?.euid.getEuidFromObject(euidApi.getBuiltInEntityDefinition('host'), hit.flattened),
-      [euidApi, hit.flattened]
-    );
-    const userEuidFromDocument = useMemo(
-      () =>
-        euidApi?.euid.getEuidFromObject(euidApi.getBuiltInEntityDefinition('user'), hit.flattened),
-      [euidApi, hit.flattened]
-    );
-    const hostEntityFromStore = useEntityFromStore({
-      entityId: hostEuidFromDocument,
-      identityFields: hostDocumentIdentityFields ?? undefined,
-      entityType: 'host',
-      skip: !isHostEntity,
-    });
-    const userEntityFromStore = useEntityFromStore({
-      entityId: userEuidFromDocument,
-      identityFields: userDocumentIdentityFields ?? undefined,
-      entityType: 'user',
-      skip: isHostEntity,
-    });
-    const entityId = useMemo(() => {
-      if (isHostEntity) {
-        return (
-          hostEntityFromStore.entityRecord?.entity?.id ?? hostDocumentIdentityFields?.['entity.id']
-        );
-      }
-      return (
-        userEntityFromStore.entityRecord?.entity?.id ?? userDocumentIdentityFields?.['entity.id']
-      );
-    }, [
-      isHostEntity,
-      hostDocumentIdentityFields,
-      userDocumentIdentityFields,
-      hostEntityFromStore.entityRecord,
-      userEntityFromStore.entityRecord,
-    ]);
 
     const highlightedFieldsResult = useHighlightedFields({
       hit,
@@ -375,14 +315,13 @@ export const TableTab = memo(
           getLinkValue,
           ruleId,
           onTogglePinned,
-          entityId,
           renderCellActions,
           hit,
           renderFlyoutLink,
+          formatDataView,
         }),
       [
         browserFields,
-        entityId,
         eventId,
         scopeId,
         getLinkValue,
@@ -391,6 +330,7 @@ export const TableTab = memo(
         renderCellActions,
         hit,
         renderFlyoutLink,
+        formatDataView,
       ]
     );
 

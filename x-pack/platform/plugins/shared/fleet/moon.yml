@@ -19,6 +19,9 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/tracing-utils'
+  - '@kbn/core-elasticsearch-server-utils'
+  - '@kbn/shared-ux-utility'
+  - '@kbn/react-kibana-context-styled'
   - '@kbn/licensing-plugin'
   - '@kbn/data-plugin'
   - '@kbn/encrypted-saved-objects-plugin'
@@ -31,7 +34,6 @@ dependsOn:
   - '@kbn/kibana-react-plugin'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/logs-shared-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/unified-search-plugin'
   - '@kbn/storybook'
   - '@kbn/share-plugin'
@@ -120,7 +122,7 @@ dependsOn:
   - '@kbn/core-spaces-common'
   - '@kbn/setup-node-env'
   - '@kbn/react-query'
-  - '@kbn/fs'
+  - '@kbn/content-sanitization'
   - '@kbn/kql'
   - '@kbn/scout'
   - '@kbn/es'
@@ -139,6 +141,9 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/core-http-browser'
   - '@kbn/core-feature-flags-server'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/security-plugin-types-server'
 tags:
   - plugin
   - prod
@@ -162,5 +167,6 @@ fileGroups:
     - test/scout_fi_agentless/**/*
     - test/scout_iac_provisioner/**/*
     - test/scout_fleet_real_agent/**/*
+    - test/scout_fleet_add_integration_modal/**/*
     - '!target/**/*'
 tasks: {}

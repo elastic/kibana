@@ -21,7 +21,7 @@ import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
-import { DEFAULT_SPACE_ID, type SpaceId } from '@kbn/core-spaces-common';
+import type { SpaceId } from '@kbn/core-spaces-common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type {
   KibanaRequest,
@@ -154,7 +154,7 @@ export const LEGACY_EVENT_LOG_ACTIONS = {
 export interface AlertingServerSetup {
   registerConnectorAdapter<
     RuleActionParams extends ConnectorAdapterParams = ConnectorAdapterParams,
-    ConnectorParams extends ConnectorAdapterParams = ConnectorAdapterParams
+    ConnectorParams extends ConnectorAdapterParams = ConnectorAdapterParams,
   >(
     adapter: ConnectorAdapter<RuleActionParams, ConnectorParams>
   ): void;
@@ -166,7 +166,7 @@ export interface AlertingServerSetup {
     InstanceContext extends AlertInstanceContext = AlertInstanceContext,
     ActionGroupIds extends string = never,
     RecoveryActionGroupId extends string = never,
-    AlertData extends RuleAlertData = never
+    AlertData extends RuleAlertData = never,
   >(
     ruleType: RuleType<
       Params,
@@ -532,7 +532,7 @@ export class AlertingPlugin {
       },
       registerConnectorAdapter: <
         RuleActionParams extends ConnectorAdapterParams = ConnectorAdapterParams,
-        ConnectorParams extends ConnectorAdapterParams = ConnectorAdapterParams
+        ConnectorParams extends ConnectorAdapterParams = ConnectorAdapterParams,
       >(
         adapter: ConnectorAdapter<RuleActionParams, ConnectorParams>
       ) => {
@@ -546,7 +546,7 @@ export class AlertingPlugin {
         InstanceContext extends AlertInstanceContext = never,
         ActionGroupIds extends string = never,
         RecoveryActionGroupId extends string = never,
-        AlertData extends RuleAlertData = never
+        AlertData extends RuleAlertData = never,
       >(
         ruleType: RuleType<
           Params,
@@ -707,7 +707,7 @@ export class AlertingPlugin {
         return plugins.spaces?.spacesService.createSpacesClient(request).get(spaceId);
       },
       getSpaceId(request: KibanaRequest) {
-        return plugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+        return request.spaceId;
       },
       features: plugins.features,
     });
@@ -732,7 +732,7 @@ export class AlertingPlugin {
       encryptedSavedObjectsClient,
       spaceIdToNamespace: (spaceId?: string) => spaceIdToNamespace(plugins.spaces, spaceId),
       getSpaceId(request: KibanaRequest) {
-        return plugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+        return request.spaceId;
       },
       actions: plugins.actions,
       eventLog: plugins.eventLog,

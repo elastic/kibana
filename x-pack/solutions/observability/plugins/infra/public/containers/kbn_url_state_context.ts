@@ -6,7 +6,7 @@
  */
 
 import type { IToasts } from '@kbn/core-notifications-browser';
-import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage, withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import createContainer from 'constate';
 import type { History } from 'history';
 import { useState } from 'react';

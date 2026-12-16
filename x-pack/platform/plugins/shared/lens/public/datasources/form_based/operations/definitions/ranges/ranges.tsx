@@ -35,7 +35,7 @@ export type UpdateParamsFnType = <K extends keyof RangeColumnParams>(
   value: RangeColumnParams[K]
 ) => void;
 
-export const isRangeWithin = (range: RangeType): boolean => range.from <= range.to;
+const isRangeWithin = (range: RangeType): boolean => range.from <= range.to;
 const isFullRange = (range: RangeTypeLens): range is FullRangeTypeLens =>
   isValidNumber(range.from) && isValidNumber(range.to);
 export const isValidRange = (range: RangeTypeLens): boolean => {
@@ -112,9 +112,9 @@ export const rangeOperation: OperationDefinition<
 
     return Boolean(
       newField &&
-        newField.type === 'number' &&
-        newField.aggregatable &&
-        (!newField.aggregationRestrictions || newField.aggregationRestrictions.range)
+      newField.type === 'number' &&
+      newField.aggregatable &&
+      (!newField.aggregationRestrictions || newField.aggregationRestrictions.range)
     );
   },
   onFieldChange: (oldColumn, field) => {
