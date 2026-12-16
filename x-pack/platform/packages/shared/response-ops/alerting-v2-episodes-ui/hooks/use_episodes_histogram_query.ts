@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react';
 import dateMath from '@kbn/datemath';
-import { useQuery } from '@kbn/react-query';
+import { useQuery, useQueryClient } from '@kbn/react-query';
 import type { TimeRange } from '@kbn/es-query';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
@@ -31,6 +31,7 @@ import {
   useAdditionalEpisodesDataSource,
   useQueryV2Source,
 } from '../context/episode_data_source_context';
+import { fetchTagRuleIds } from '../utils/fetch_tag_rule_ids';
 import {
   clampBucketInterval,
   countEpisodesByBreakdown,
@@ -94,6 +95,7 @@ export const useEpisodesHistogramQuery = ({
   const additionalEpisodesDataSource = useAdditionalEpisodesDataSource();
   const queryV2Source = useQueryV2Source();
   const spaceId = useSpaceId(services.spaces);
+  const queryClient = useQueryClient();
 
   const {
     data: queryResult,
@@ -120,17 +122,26 @@ export const useEpisodesHistogramQuery = ({
         additionalSource: additionalEpisodesDataSource,
       });
       const { v2, additional, errors } = await fetchFromV2AndSource({
-        v2: () =>
-          executeEsqlQuery<HistogramEpisodeRow>({
+        v2: async () => {
+          const tagRuleIds = await fetchTagRuleIds({
+            queryClient,
+            spaceId,
+            tags: filterState?.tags,
+            http: services.http,
+          });
+          return executeEsqlQuery<HistogramEpisodeRow>({
             expressions: services.expressions,
-            query: buildEpisodesHistogramQuery(spaceId, filterState, breakdownField).print('basic'),
+            query: buildEpisodesHistogramQuery(spaceId, filterState, breakdownField, {
+              tagRuleIds,
+            }).print('basic'),
             input: {
               type: 'kibana_context' as const,
               esqlVariables: [],
               ...(timeRangeFilter ? { filters: [timeRangeFilter] } : {}),
             },
             abortSignal: signal,
-          }),
+          });
+        },
         source: sourceQueries.additionalSource,
         fromSource: (source) =>
           source.fetchHistogram?.({

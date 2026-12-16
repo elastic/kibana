@@ -53,7 +53,7 @@ export class AlertEpisodesListPage {
     this.histogramPanel = this.page.testSubj.locator('episodesHistogramPanel');
     this.histogramChart = this.page.testSubj.locator('unifiedHistogramChart');
     this.tagsFilterButton = this.page.testSubj.locator('episodesFilterBar-tags-button');
-    this.tagsFilterSearch = this.page.getByPlaceholder('Search alert tags…');
+    this.tagsFilterSearch = this.page.getByPlaceholder('Search alert and rule tags…');
     this.searchInput = this.page.testSubj.locator('episodesFilterBar-search');
     this.openInDiscoverRowControl = this.page.testSubj.locator(
       `unifiedDataTable_rowControl_${OPEN_IN_DISCOVER_EPISODE_ACTION_ID}`

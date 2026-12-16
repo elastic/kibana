@@ -51,7 +51,7 @@ describe('TagFilter', () => {
   describe('rendering', () => {
     it('renders the filter button with correct label', () => {
       render(<AlertEpisodesTagFilter {...defaultProps} />);
-      expect(screen.getByText('Alert tags')).toBeInTheDocument();
+      expect(screen.getByText('Tags')).toBeInTheDocument();
     });
 
     it('shows hasActiveFilters when tags are selected', () => {
