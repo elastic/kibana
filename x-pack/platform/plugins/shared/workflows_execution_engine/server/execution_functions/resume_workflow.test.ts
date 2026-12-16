@@ -287,7 +287,8 @@ describe('resumeWorkflow', () => {
             ...nonFailedRuntimeMethods(),
             resume,
             saveState,
-            getCurrentNode: () => (execution.currentNodeId ? { id: execution.currentNodeId } : null),
+            getCurrentNode: () =>
+              execution.currentNodeId ? { id: execution.currentNodeId } : null,
             getWorkflowExecution: () => execution,
           },
           workflowExecutionCursor: { stop: cursorStop },
