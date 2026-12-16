@@ -187,7 +187,7 @@
           "q1, q3"
         ]
       },
-      "expected_name": "groundedness (1 turn 13055c17)"
+      "expected_name": "groundedness (1 turn cd6e4c87)"
     },
     {
       "description": "more than five chosen turns are named by count and hash",
@@ -205,7 +205,7 @@
         ],
         "combine": "min"
       },
-      "expected_name": "groundedness (7 turns d8032a23, lowest)"
+      "expected_name": "groundedness (7 turns 07db7e67, lowest)"
     },
     {
       "description": "a name longer than the scores stream accepts is an error",
@@ -220,6 +220,30 @@
       "evaluator_name": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "sub_score": "faithfulness_breakdown",
       "expected_error": "over the 256 the scores stream accepts"
+    },
+    {
+      "description": "turn ids that only differ in where a newline falls get different names",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "a\nb",
+          "c"
+        ]
+      },
+      "expected_name": "groundedness (2 turns e0b2660d)"
+    },
+    {
+      "description": "the same characters split differently across turn ids",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "a",
+          "b\nc"
+        ]
+      },
+      "expected_name": "groundedness (2 turns 0aff840d)"
     }
   ]
 }

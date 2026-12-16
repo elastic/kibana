@@ -16,11 +16,18 @@ const MAX_READABLE_TURNS = 5;
 const MAX_READABLE_TURNS_LENGTH = 64;
 const READABLE_TURN_ID = /^[A-Za-z0-9_.:-]+$/;
 
-/** djb2 over UTF-8, modulo 2^32, as 8 hex characters. Simple enough to reproduce in every client. */
+/**
+ * djb2 modulo 2^32, as 8 hex characters, over each id's UTF-8 bytes prefixed with their length
+ * and a colon (`2:q1`), so no two lists encode the same. Simple enough to reproduce in every client.
+ */
 const hashTurnIds = (turnIds: string[]): string => {
+  const encoder = new TextEncoder();
   let hash = 5381;
-  for (const byte of new TextEncoder().encode(turnIds.join('\n'))) {
-    hash = (hash * 33 + byte) % 4294967296;
+  for (const id of turnIds) {
+    const bytes = encoder.encode(id);
+    for (const byte of [...encoder.encode(`${bytes.length}:`), ...bytes]) {
+      hash = (hash * 33 + byte) % 4294967296;
+    }
   }
   return hash.toString(16).padStart(8, '0');
 };
