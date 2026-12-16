@@ -34,7 +34,8 @@ import { installAssistantAgent } from '../lib/install_assistant_agent';
 import { installInvestigationAgent } from '../lib/install_investigation_agent';
 import { OnboardingUnavailableError } from './errors';
 import {
-  createLocalElasticsearchConnector,
+  ensureLocalElasticsearchConnector,
+  findConnector,
   LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID,
   resolveLocalElasticsearchUrl,
 } from './local_elasticsearch_connector';
@@ -296,22 +297,22 @@ export const createOnboardingClient = ({
         }
         // The connector has a fixed id per space and its read-only API key is named after that id,
         // so deleting the connector invalidates the key. Under a lock, a failed attach deletes the
-        // connector it created, so none is left with a live key. A lookup that fails means an
-        // attached connector is gone, so the local one is created again.
+        // connector it created, so none is left with a live key. A connector that no longer
+        // exists is skipped, so the local one is created again.
         await withConnectorLock(lockManager, spaceId, async () => {
           const registry = await agentBuilder.agents.getRegistry({ request });
           const agent = await registry.get(NIGHTSHIFT_INVESTIGATION_AGENT_ID);
           const currentConnectorIds = agent.configuration.connector_ids ?? [];
           const actionsClient = await actions.getActionsClientWithRequest(request);
-          const attachedConnectors = await actionsClient
-            .getBulk({ ids: currentConnectorIds })
-            .catch(() => []);
+          const attachedConnectors = await Promise.all(
+            currentConnectorIds.map((id) => findConnector(actionsClient, id))
+          );
           const hasElasticsearchConnector = attachedConnectors.some(
-            ({ actionTypeId }) => actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID
+            (connector) => connector?.actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID
           );
           if (hasElasticsearchConnector) return;
 
-          const connectorId = await createLocalElasticsearchConnector({
+          const { connectorId, created } = await ensureLocalElasticsearchConnector({
             esClient: elasticsearch.client.asScoped(request).asCurrentUser,
             actionsClient,
             spaceId,
@@ -325,6 +326,7 @@ export const createOnboardingClient = ({
               });
             }
           } catch (error) {
+            if (!created) throw error;
             try {
               await actionsClient.delete({ id: connectorId });
             } catch (deleteError) {

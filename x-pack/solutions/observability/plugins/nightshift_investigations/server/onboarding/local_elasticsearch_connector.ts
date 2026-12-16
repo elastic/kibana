@@ -124,7 +124,19 @@ const createReadOnlyApiKey = async (
   }
 };
 
-export const createLocalElasticsearchConnector = async ({
+export const findConnector = async (
+  actionsClient: Pick<ActionsClient, 'get'>,
+  id: string
+): Promise<Awaited<ReturnType<ActionsClient['get']>> | undefined> => {
+  try {
+    return await actionsClient.get({ id });
+  } catch (error) {
+    if (isBoom(error, 404)) return undefined;
+    throw error;
+  }
+};
+
+export const ensureLocalElasticsearchConnector = async ({
   esClient,
   actionsClient,
   spaceId,
@@ -132,15 +144,17 @@ export const createLocalElasticsearchConnector = async ({
   logger,
 }: {
   esClient: ElasticsearchClient;
-  actionsClient: Pick<ActionsClient, 'create'>;
+  actionsClient: Pick<ActionsClient, 'create' | 'get'>;
   spaceId: string;
   url: string;
   logger: Logger;
-}): Promise<string> => {
+}): Promise<{ connectorId: string; created: boolean }> => {
   const connectorId = getLocalElasticsearchConnectorId(spaceId);
+  if (await findConnector(actionsClient, connectorId)) return { connectorId, created: false };
+
   const apiKey = await createReadOnlyApiKey(esClient, spaceId, connectorId);
   try {
-    const connector = await actionsClient.create({
+    await actionsClient.create({
       options: { id: connectorId },
       action: {
         actionTypeId: LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID,
@@ -149,7 +163,7 @@ export const createLocalElasticsearchConnector = async ({
         secrets: { authType: 'api_key_header', Authorization: `ApiKey ${apiKey.encoded}` },
       },
     });
-    return connector.id;
+    return { connectorId, created: true };
   } catch (error) {
     try {
       await esClient.security.invalidateApiKey({ ids: [apiKey.id] });
@@ -158,7 +172,7 @@ export const createLocalElasticsearchConnector = async ({
         `Could not invalidate API key "${apiKey.id}": ${(invalidateError as Error).message}`
       );
     }
-    if (isBoom(error, 409)) return connectorId;
+    if (isBoom(error, 409)) return { connectorId, created: false };
     throw error;
   }
 };
