@@ -359,6 +359,32 @@ describe('significantSecurityEventAttachmentDataSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  // A finding that needs review names its technique here, never in corroborated_technique_id.
+  describe('unconfirmed_technique_id', () => {
+    const unconfirmed = { ...validPayload, unconfirmed_technique_id: 'T1543.002' };
+
+    it.each([
+      ['write', significantSecurityEventAttachmentDataSchema],
+      ['read', significantSecurityEventAttachmentReadSchema],
+    ])('survives a parse of the %s schema', (_name, schema) => {
+      const parsed = schema.parse(unconfirmed);
+
+      expect({
+        unconfirmed: parsed.unconfirmed_technique_id,
+        corroborated: parsed.corroborated_technique_id,
+      }).toEqual({ unconfirmed: 'T1543.002', corroborated: undefined });
+    });
+
+    it('rejects one longer than a technique id can be', () => {
+      expect(
+        significantSecurityEventAttachmentDataSchema.safeParse({
+          ...validPayload,
+          unconfirmed_technique_id: 'T'.repeat(33),
+        }).success
+      ).toBe(false);
+    });
+  });
+
   // The strict schema's parse failure mode is to skip the attachment, so a persisted payload
   // that predates a rename would silently vanish from packaging and render as an empty card.
   describe('significantSecurityEventAttachmentReadSchema', () => {
