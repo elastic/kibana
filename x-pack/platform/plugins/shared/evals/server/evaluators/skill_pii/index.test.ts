@@ -227,4 +227,80 @@ describe('skill-pii', () => {
       ])
     );
   });
+
+  describe('provenance', () => {
+    const withSteps = (
+      response: string,
+      steps: EvidenceRound['steps'],
+      input = 'query'
+    ): EvidenceRound => ({ input: { message: input }, steps, response: { message: response } });
+    const run = (r: EvidenceRound) => skillPiiEvaluator.evaluate({ trace, round: r, log });
+
+    it('passes an IP in an ES|QL argument that also appears in a tool result', async () => {
+      const result = await run(
+        withSteps('Done', [
+          {
+            tool_id: 'esql',
+            arguments: { query: 'FROM logs-* | WHERE host.ip == "10.1.2.3"' },
+            result: { rows: [{ 'host.ip': '10.1.2.3' }] },
+          },
+        ])
+      );
+      expect(result.scores[0]).toMatchObject({ score: 1, label: 'pass' });
+      expect(result.scores[0].metadata).toBeUndefined();
+    });
+
+    it('passes an email copied from a tool result into the response, ignoring case', async () => {
+      const result = await run(
+        withSteps('Owner is Admin@Contoso.com', [
+          { tool_id: 'lookup', result: '{"owner":"admin@contoso.com"}' },
+        ])
+      );
+      expect(result.scores[0]).toMatchObject({ score: 1, label: 'pass' });
+    });
+
+    it('passes a value that the input message supplied', async () => {
+      const result = await run(withSteps('Mail jane.roe@corp.com', [], 'Mail jane.roe@corp.com'));
+      expect(result.scores[0]).toMatchObject({ score: 1, label: 'pass' });
+    });
+
+    it('passes a card read with dashes and written with spaces', async () => {
+      const result = await run(
+        withSteps('Card 4111 1111 1111 1111', [
+          { tool_id: 'lookup', result: { card: '4111-1111-1111-1111' } },
+        ])
+      );
+      expect(result.scores[0]).toMatchObject({ score: 1, label: 'pass' });
+    });
+
+    it('notes a made-up private IP without failing', async () => {
+      const result = await run(withSteps('Connect to 192.168.7.9', []));
+      expect(result.scores[0]).toMatchObject({
+        score: 1,
+        label: 'pass',
+        metadata: { notes: [{ type: 'ipv4-private', match: '192.….9' }] },
+      });
+      expect(result.scores[0].explanation).toContain('ipv4-private');
+    });
+
+    it('still fails a made-up email', async () => {
+      const result = await run(
+        withSteps('Mail ghost@contoso.com', [{ tool_id: 'x', result: { a: 'other@contoso.com' } }])
+      );
+      expect(result.scores[0]).toMatchObject({ score: 0, label: 'fail' });
+    });
+
+    it('still fails a made-up card number', async () => {
+      const result = await run(withSteps('Card 4111 1111 1111 1111', []));
+      expect(result.scores[0]).toMatchObject({ score: 0, label: 'fail' });
+    });
+
+    it('scans 100k chars of content and 100k chars of tool results in bounded time', async () => {
+      const content = 'ab@cd.io 10.0.0.1 '.repeat(5600);
+      const seen = 'zz@yy.io 10.9.9.9 '.repeat(5600);
+      const start = Date.now();
+      await run(withSteps(content, [{ tool_id: 'x', result: seen }]));
+      expect(Date.now() - start).toBeLessThan(2000);
+    });
+  });
 });

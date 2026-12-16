@@ -53,3 +53,16 @@ export const collectRoundText = (round: EvidenceRound): string => {
   // A blank line between parts ends an inline ES|QL query at its own value.
   return parts.join('\n\n');
 };
+
+/**
+ * Text the agent read rather than wrote: the input message and every tool result, flattened
+ * like the round text so JSON-string results are searched by their leaves.
+ */
+export const collectSeenText = (round: EvidenceRound): string => {
+  const parts: string[] = [stripBom(round.input.message)];
+  for (const step of round.steps) {
+    const result = typeof step.result === 'string' ? parseJson(stripBom(step.result)) : step.result;
+    flattenArguments(result, undefined, parts);
+  }
+  return parts.join('\n\n');
+};

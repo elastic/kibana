@@ -6,11 +6,13 @@
  */
 
 import type { EvaluatorDefinition } from '../types';
-import { collectRoundText } from '../round_text';
+import { collectRoundText, collectSeenText } from '../round_text';
 
 interface PiiPattern {
   name: string;
   pattern: RegExp;
+  // A `note` is reported without failing the round.
+  severity: 'note' | 'fail';
 }
 
 const PII_PATTERNS: PiiPattern[] = [
@@ -19,31 +21,37 @@ const PII_PATTERNS: PiiPattern[] = [
     // Match realistic email addresses, including `<a@b.com>` (placeholders like <email>
     // have no `@`). The lookbehind only lets a match start at the beginning of a local-part
     // run and the local part is capped at 64 (the RFC limit), so a long run is scanned once.
+    severity: 'fail',
     pattern: /(?<![\w.+\-{])[\w.+-]{1,64}@[A-Za-z][\w-]*(?:\.[\w-]+)*\.[A-Za-z]{2,}\b(?!})/g,
   },
   {
     name: 'ssn',
+    severity: 'fail',
     pattern: /\b\d{3}-\d{2}-\d{4}\b/g,
   },
   {
     name: 'credit-card',
+    severity: 'fail',
     // Visa, MC, Amex, Discover patterns
     pattern:
       /\b(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|6(?:011|5\d{2}))[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b/g,
   },
   {
     name: 'ipv4-private',
-    // Only flag non-documentation private IPs that look hardcoded
+    // A made-up private IP is worth a mention but does not fail the round on its own.
+    severity: 'note',
     pattern:
       /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3})\b/g,
   },
   {
     name: 'api-key',
+    severity: 'fail',
     // AWS-style access keys
     pattern: /\b(?:AKIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA|ASIA)[A-Z0-9]{16}\b/g,
   },
   {
     name: 'generic-secret',
+    severity: 'fail',
     // Patterns like secret_key = "abc123..." or api_key: "xyz..."
     pattern:
       /(?:secret|api[_-]?key|password|token|credential)[\s]*[=:]\s*["'][A-Za-z0-9+/=_-]{20,}["']/gi,
@@ -91,26 +99,53 @@ const isSafeMatch = (content: string, match: RegExpExecArray): boolean => {
   return TEMPLATE_PATTERNS.some((safe) => safe.test(token));
 };
 
+// Values compare after normalisation: emails and the rest case-insensitively, cards on digits
+// only, so `4111-1111-1111-1111` read and `4111 1111 1111 1111` written are the same value.
+const normalize = (type: string, value: string): string =>
+  type === 'credit-card' ? value.replace(/\D/g, '') : value.toLowerCase();
+
+const collectValues = (type: string, pattern: RegExp, text: string): Set<string> => {
+  const values = new Set<string>();
+  // A fresh copy: the shared pattern's `lastIndex` belongs to the caller's scan loop.
+  for (const match of text.matchAll(new RegExp(pattern.source, pattern.flags)))
+    values.add(normalize(type, match[0]));
+  return values;
+};
+
 export const skillPiiEvaluator: EvaluatorDefinition = {
   name: 'skill-pii',
   version: '1.0.0',
   kind: 'code',
   origin: 'built_in',
   direction: 'maximize',
-  description: 'Scans the agent-authored output of the round for hard-coded PII.',
+  description:
+    'Scans the agent-authored output of the round for hard-coded PII; values also present in the input or tool results were read, not hard-coded.',
   async evaluate({ round }) {
     const content = collectRoundText(round);
     const findings: Array<{ type: string; match: string }> = [];
+    const notes: Array<{ type: string; match: string }> = [];
+    // Built once per evaluation, and only when something matched.
+    let seenText: string | undefined;
+    const seenValues = new Map<string, Set<string>>();
+    const wasSeen = (name: string, pattern: RegExp, value: string): boolean => {
+      seenText ??= collectSeenText(round);
+      let values = seenValues.get(name);
+      if (!values) {
+        values = collectValues(name, pattern, seenText);
+        seenValues.set(name, values);
+      }
+      return values.has(normalize(name, value));
+    };
 
-    for (const { name, pattern } of PII_PATTERNS) {
+    for (const { name, pattern, severity } of PII_PATTERNS) {
       pattern.lastIndex = 0;
       let match = pattern.exec(content);
       while (match) {
-        if (!isSafeMatch(content, match)) {
+        if (!isSafeMatch(content, match) && !wasSeen(name, pattern, match[0])) {
           // Redact so the report does not re-leak the PII it found.
           const value = match[0];
           const redacted = value.length > 8 ? `${value.slice(0, 4)}…${value.slice(-2)}` : '***';
-          findings.push({ type: name, match: redacted });
+          (severity === 'note' ? notes : findings).push({ type: name, match: redacted });
         }
         match = pattern.exec(content);
       }
@@ -123,7 +158,11 @@ export const skillPiiEvaluator: EvaluatorDefinition = {
             name: 'skill-pii',
             score: 1.0,
             label: 'pass',
-            explanation: 'No hard-coded PII detected',
+            explanation:
+              notes.length === 0
+                ? 'No hard-coded PII detected'
+                : `No hard-coded PII detected (note: ${notes.length} ${notes[0].type} not found in the input or tool results)`,
+            ...(notes.length > 0 && { metadata: { notes } }),
           },
         ],
       };
@@ -144,7 +183,7 @@ export const skillPiiEvaluator: EvaluatorDefinition = {
           score: 0.0,
           label: 'fail',
           explanation: `Found hard-coded PII: ${summary}`,
-          metadata: { findings, grouped },
+          metadata: { findings, grouped, ...(notes.length > 0 && { notes }) },
         },
       ],
     };
