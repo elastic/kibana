@@ -231,7 +231,6 @@ export class ESQLEditorTelemetryService {
     triggerSource: ControlTriggerSource,
     query: string
   ) {
-
     this._reportEvent(ESQL_CONTROL_FLYOUT_OPENED, {
       prefilled,
       control_kind: controlType,
