@@ -281,6 +281,26 @@ describe('attachStepFragmentYamlSupport', () => {
       handle.dispose();
     });
 
+    it('lets monaco know the markers of the fragment changed, which is what draws them', async () => {
+      // Monaco draws a squiggle when it is told a model's markers changed, and drops that notice when
+      // the markers are set while it is delivering another one: the marker is stored but never drawn.
+      const { handle, fragmentModel, target } = attach();
+      handle.revalidate();
+      await jest.advanceTimersByTimeAsync(300);
+      const changed: string[] = [];
+      const subscription = monaco.editor.onDidChangeMarkers((uris) =>
+        uris.forEach((uri) => changed.push(uri.toString()))
+      );
+
+      monaco.editor.setModelMarkers(target.model, 'yaml', [schemaMarkerAt(target)]);
+      await jest.advanceTimersByTimeAsync(300);
+
+      expect(changed).toContain(fragmentModel.uri.toString());
+
+      subscription.dispose();
+      handle.dispose();
+    });
+
     it('keeps the custom results beside them', async () => {
       const { handle, fragmentModel, target } = attach();
       mockCollectFullWorkflowYamlValidationResults.mockResolvedValue([
