@@ -22,6 +22,7 @@ export {
   removeDropCommandsFromESQLQuery,
   getIndexForESQLQuery,
   getInitialESQLQuery,
+  hasOverlyBroadIndexPattern,
   getESQLWithSafeLimit,
   appendToESQLQuery,
   escapeStringValue,

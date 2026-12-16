@@ -12,6 +12,7 @@ import { buildCoreCases } from './esql_conversion_cases/cases.core';
 import { buildDateHistogramCases } from './esql_conversion_cases/cases.date_histogram';
 import { buildDuplicateCases } from './esql_conversion_cases/cases.duplicates';
 import { buildStaticValueCases } from './esql_conversion_cases/cases.static_value';
+import { buildTimeSeriesCases } from './esql_conversion_cases/cases.time_series';
 import { buildTopNCases } from './esql_conversion_cases/cases.top_n';
 export {
   createEsqlConversionIndexPattern,
@@ -41,4 +42,5 @@ export const buildEsqlConversionCasesByGroup = () => ({
   static_value: buildStaticValueCases(),
   duplicates: buildDuplicateCases(),
   at_timestamp: buildAtTimestampCases(),
+  time_series: buildTimeSeriesCases(),
 });
