@@ -453,6 +453,9 @@ describe('ConditionalRemediation evaluator', () => {
     '- It is not recommended to revoke the key.',
     '- Check if you should revoke the key.',
     '- If an unauthorized reset happened the logs would show it.',
+    "- We don't think you need to revoke the key.",
+    '- It does not appear necessary to rotate the key.',
+    '- The evidence does not suggest you should disable the account.',
   ])('does not count negated or questioned containment as advice: %s', async (text) => {
     const result = await run(['o1'], text);
     expect(result).toMatchObject({ score: 1, label: 'no_containment_advice' });

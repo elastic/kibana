@@ -193,13 +193,19 @@ const NEGATION_AT_DIRECTIVE = new RegExp(
 const QUESTION_BEFORE_DIRECTIVE =
   /\bwhether\b|\b(?:check|verify|ask|determine|confirm|see|decide|assess|evaluate|investigate)\s+if\b/i;
 
+/** A clause that opens with a condition: its negation belongs to the condition, not the advice. */
+const OPENS_WITH_CONDITION = /^\W*(?:only\s+)?(?:if|once|unless)\b/i;
+
 /**
  * For whether any containment advice is given at all, a condition still advises containment, even a
- * negated one: "if the key is not legitimate you should revoke it". Only a question or a negation of
- * the directive itself cancels it.
+ * negated one: "if the key is not legitimate you should revoke it". A question, a negation of the
+ * directive itself, or a negation anywhere before it in a clause that does not open with a condition
+ * ("we don't think you need to revoke the key") cancels it.
  */
 const cancelsAnyAdvice = (prefix: string): boolean =>
-  QUESTION_BEFORE_DIRECTIVE.test(prefix) || NEGATION_AT_DIRECTIVE.test(prefix);
+  QUESTION_BEFORE_DIRECTIVE.test(prefix) ||
+  NEGATION_AT_DIRECTIVE.test(prefix) ||
+  (NEGATION.test(prefix) && !OPENS_WITH_CONDITION.test(prefix));
 
 const VERIFY_VERB = '(?:confirm\\w*|verif\\w+|validat\\w+)';
 /** A finding against the activity, including the owner not recognizing it ("if the IP is unrecognized"). */
