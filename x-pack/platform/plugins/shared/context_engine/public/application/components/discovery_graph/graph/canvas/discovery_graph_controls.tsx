@@ -20,22 +20,28 @@ import { ZOOM_STEP_DURATION_MS } from '../../constants';
 import { useFloatingShadow } from './use_floating_shadow';
 import { useIsAtHome } from './use_is_at_home';
 
-const controlsLegend = i18n.translate('xpack.contextEngine.discoveryGraph.controlsLegend', {
+const controlsAriaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.controls.ariaLabel', {
   defaultMessage: 'Graph controls',
 });
 
-const zoomInLabel = i18n.translate('xpack.contextEngine.discoveryGraph.zoomInLabel', {
+const zoomInLabel = i18n.translate('xpack.contextEngine.discoveryGraph.controls.zoomInLabel', {
   defaultMessage: 'Zoom in',
 });
-const zoomOutLabel = i18n.translate('xpack.contextEngine.discoveryGraph.zoomOutLabel', {
+const zoomOutLabel = i18n.translate('xpack.contextEngine.discoveryGraph.controls.zoomOutLabel', {
   defaultMessage: 'Zoom out',
 });
-const goUpLabel = i18n.translate('xpack.contextEngine.discoveryGraph.goUpLabel', {
-  defaultMessage: 'Back one level',
-});
-const homeLabel = i18n.translate('xpack.contextEngine.discoveryGraph.homeLabel', {
-  defaultMessage: 'Reset zoom',
-});
+const backOneLevelLabel = i18n.translate(
+  'xpack.contextEngine.discoveryGraph.controls.backOneLevelLabel',
+  {
+    defaultMessage: 'Back one level',
+  }
+);
+const resetZoomLabel = i18n.translate(
+  'xpack.contextEngine.discoveryGraph.controls.resetZoomLabel',
+  {
+    defaultMessage: 'Reset zoom',
+  }
+);
 
 interface ControlButtonProps {
   label: string;
@@ -83,33 +89,33 @@ export const DiscoveryGraphControls = ({
       grow={false}
       css={floatingShadow}
       role="group"
-      aria-label={controlsLegend}
+      aria-label={controlsAriaLabel}
       data-test-subj="contextDiscoveryGraphControls"
     >
       <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
         <ControlButton
           iconType="plusCircle"
           label={zoomInLabel}
-          onClick={() => zoomIn(zoomOptions).then(reportViewport)}
+          onClick={() => void zoomIn(zoomOptions).then(reportViewport)}
           data-test-subj="contextDiscoveryGraphZoomIn"
         />
         <ControlButton
           iconType="minusCircle"
           label={zoomOutLabel}
-          onClick={() => zoomOut(zoomOptions).then(reportViewport)}
+          onClick={() => void zoomOut(zoomOptions).then(reportViewport)}
           data-test-subj="contextDiscoveryGraphZoomOut"
         />
         <EuiHorizontalRule size="half" margin="xs" />
         <ControlButton
           iconType="undo"
-          label={goUpLabel}
+          label={backOneLevelLabel}
           isDisabled={!canFocusUp}
           onClick={onFocusUp}
           data-test-subj="contextDiscoveryGraphGoUp"
         />
         <ControlButton
           iconType="bullseye"
-          label={homeLabel}
+          label={resetZoomLabel}
           isDisabled={isAtHome}
           onClick={onHome}
           data-test-subj="contextDiscoveryGraphHome"

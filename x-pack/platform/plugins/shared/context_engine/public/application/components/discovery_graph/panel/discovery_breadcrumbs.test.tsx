@@ -87,6 +87,29 @@ describe('DiscoveryBreadcrumbs', () => {
     expect(screen.getByText('query')).toHaveStyle({ textTransform: 'capitalize' });
   });
 
+  it('keeps every crumb visible on a narrow window', () => {
+    const originalWidth = window.innerWidth;
+    window.innerWidth = 500;
+
+    renderBreadcrumbs({ focus: factQueryTypeId });
+    window.innerWidth = originalWidth;
+
+    expect(screen.getByRole('button', { name: 'All' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Facts' })).toBeInTheDocument();
+    expect(screen.getByText('query')).toBeInTheDocument();
+  });
+
+  it('caps the width of the current crumb and keeps its full text as the title', () => {
+    renderBreadcrumbs({ focus: factQueryTypeId });
+
+    const currentCrumb = screen
+      .getByTestId('contextDiscoveryGraphBreadcrumbs')
+      .querySelector('[aria-current="page"]');
+
+    expect(currentCrumb).toHaveAttribute('title', 'query');
+    expect(currentCrumb?.className).toMatch(/isTruncated(?!Last)/);
+  });
+
   it('calls onFocusChange with undefined when All is clicked', () => {
     const onFocusChange = jest.fn();
     renderBreadcrumbs({ focus: factQueryTypeId, onFocusChange });

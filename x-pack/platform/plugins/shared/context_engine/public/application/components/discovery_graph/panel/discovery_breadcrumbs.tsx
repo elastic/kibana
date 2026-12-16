@@ -62,6 +62,8 @@ const toBreadcrumbs = (
           {label}
         </EuiText>
       ),
+      // An explicit flag caps the current crumb too; EUI leaves it uncapped otherwise.
+      truncate: true,
       onClick: isLast ? undefined : () => onFocusChange(focus),
     };
   });
@@ -93,6 +95,7 @@ export const DiscoveryBreadcrumbs = ({
         breadcrumbs={breadcrumbs}
         aria-label={breadcrumbsAriaLabel}
         truncate
+        responsive={false}
         data-test-subj="contextDiscoveryGraphBreadcrumbs"
         lastBreadcrumbIsCurrentPage
       />
