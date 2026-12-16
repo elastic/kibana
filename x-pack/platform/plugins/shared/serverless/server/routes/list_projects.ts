@@ -120,9 +120,9 @@ async function listProjectsOfType(
   clientAuthentication: string
 ): Promise<ServerlessProjectSummary[]> {
   const url = new URL(`/api/v1/serverless/projects/${type}`, cloudBaseUrl);
-  let projectResponse: Response;
+  const deadline = timeoutSignal(PROJECT_LIST_TIMEOUT_MS);
   try {
-    const deadline = timeoutSignal(PROJECT_LIST_TIMEOUT_MS);
+    let projectResponse: Response;
     try {
       projectResponse = await fetch(url, {
         method: 'GET',
@@ -133,31 +133,35 @@ async function listProjectsOfType(
         },
         signal: deadline,
       });
-    } finally {
-      deadline.dispose();
+    } catch {
+      throw Boom.badGateway(`Project API list for ${type} projects failed`);
     }
-  } catch {
-    throw Boom.badGateway(`Project API list for ${type} projects failed`);
-  }
 
-  if (projectResponse.status === 401) {
-    throw Boom.unauthorized('Project API rejected the ephemeral token');
-  }
+    if (projectResponse.status === 401) {
+      throw Boom.unauthorized('Project API rejected the ephemeral token');
+    }
 
-  if (!projectResponse.ok) {
-    throw Boom.badGateway(
-      `Project API refused the ${type} project list (HTTP status: ${projectResponse.status})`
-    );
-  }
+    if (!projectResponse.ok) {
+      throw Boom.badGateway(
+        `Project API refused the ${type} project list (HTTP status: ${projectResponse.status})`
+      );
+    }
 
-  let body: unknown;
-  try {
-    body = await projectResponse.json();
-  } catch {
-    throw Boom.badGateway(`Project API returned an unreadable ${type} project list`);
-  }
+    let body: unknown;
+    try {
+      body = await projectResponse.json();
+    } catch {
+      throw Boom.badGateway(
+        deadline.aborted
+          ? `Project API list for ${type} projects failed`
+          : `Project API returned an unreadable ${type} project list`
+      );
+    }
 
-  return readProjectList(body, type);
+    return readProjectList(body, type);
+  } finally {
+    deadline.dispose();
+  }
 }
 
 function readProjectList(body: unknown, type: ServerlessProjectType): ServerlessProjectSummary[] {

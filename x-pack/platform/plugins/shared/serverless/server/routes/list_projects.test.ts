@@ -254,6 +254,39 @@ describe('List serverless projects route', () => {
     expect(JSON.stringify(sentHeaders)).not.toContain('shared-secret');
   });
 
+  it('aborts a project list body that is still unread when the deadline expires', async () => {
+    jest.useFakeTimers();
+    try {
+      const { routeHandler } = setup();
+      fetchMock.mockImplementation(async (_input, init) => {
+        const signal = (init as RequestInit).signal!;
+        return {
+          ok: true,
+          status: 200,
+          json: () =>
+            new Promise((_resolve, reject) => {
+              signal.addEventListener('abort', () => {
+                reject(new Error('aborted'));
+              });
+            }),
+        } as unknown as Response;
+      });
+
+      const pending = routeHandler(
+        {} as any,
+        httpServerMock.createKibanaRequest(),
+        kibanaResponseFactory
+      );
+      await jest.advanceTimersByTimeAsync(30_000);
+      const response = await pending;
+
+      expect(response.status).toBe(502);
+      expect(response.payload.message).toContain('Project API list for');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('does not include the ephemeral token when the project API rejects it', async () => {
     const { routeHandler, logger } = setup();
     fetchMock.mockResolvedValue(new Response('', { status: 401 }));
