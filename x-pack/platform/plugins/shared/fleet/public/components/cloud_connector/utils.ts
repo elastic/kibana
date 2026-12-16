@@ -365,7 +365,7 @@ export const getWorkloadIdentityFederationStackParams = (
   }, {});
 };
 
-const WORKLOAD_IDENTITY_ISSUER_DOMAINS: Record<ElasticCloudEnvironment, string> = {
+const AZURE_WORKLOAD_IDENTITY_ISSUER_DOMAINS: Record<ElasticCloudEnvironment, string> = {
   [ELASTIC_CLOUD_ENVIRONMENT_PRODUCTION]: 'svc.elastic.cloud',
   [ELASTIC_CLOUD_ENVIRONMENT_STAGING]: 'svc.staging.elastic.cloud',
   [ELASTIC_CLOUD_ENVIRONMENT_QA]: 'svc.qa.elastic.cloud',
@@ -405,7 +405,7 @@ export const getAzureWorkloadIdentityFederationValues = (
   const provider = useEchProductionIssuer ? AWS_PROVIDER : cloudProvider;
 
   return {
-    issuer: `https://workload-identity-issuer.${region}.${provider}.${WORKLOAD_IDENTITY_ISSUER_DOMAINS[cloudEnvironment]}/orgs/${organizationId}`,
+    issuer: `https://workload-identity-issuer.${region}.${provider}.${AZURE_WORKLOAD_IDENTITY_ISSUER_DOMAINS[cloudEnvironment]}/orgs/${organizationId}`,
     subject: `${resourceType}:${resourceId}`,
     audience: AZURE_WORKLOAD_IDENTITY_AUDIENCE,
   };
