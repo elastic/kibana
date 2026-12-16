@@ -273,6 +273,12 @@ describe('MobileOverview', () => {
       '0.50'
     );
     expect(
+      screen.getByTestId('digitalExperienceMobileKpiFailedHttpRequestsValue')
+    ).toHaveTextContent('4.00%');
+    expect(screen.getByTestId('digitalExperienceMobileKpiRequestLatencyValue')).toHaveTextContent(
+      '350 ms'
+    );
+    expect(
       Array.from(
         screen
           .getByTestId('digitalExperienceMobileKpis')
@@ -286,6 +292,8 @@ describe('MobileOverview', () => {
       'digitalExperienceMobileKpiCrashFreeSessionsValue',
       'digitalExperienceMobileKpiCrashFreeUsersValue',
       'digitalExperienceMobileKpiErrorRateValue',
+      'digitalExperienceMobileKpiFailedHttpRequestsValue',
+      'digitalExperienceMobileKpiRequestLatencyValue',
       'digitalExperienceMobileKpiColdStartValue',
       'digitalExperienceMobileKpiWarmStartValue',
     ]);
@@ -724,11 +732,24 @@ describe('MobileOverview', () => {
       'vs 10'
     );
     // The warm start has no previous value in the fixture, so it shows no change
-    ['Users', 'CrashRate', 'CrashFreeSessions', 'CrashFreeUsers', 'ErrorRate', 'ColdStart'].forEach(
-      (kpi) => {
-        expect(screen.getByTestId(`digitalExperienceMobileKpi${kpi}Change`)).toBeInTheDocument();
-        expect(screen.getByTestId(`digitalExperienceMobileKpi${kpi}Previous`)).toBeInTheDocument();
-      }
+    [
+      'Users',
+      'CrashRate',
+      'CrashFreeSessions',
+      'CrashFreeUsers',
+      'ErrorRate',
+      'FailedHttpRequests',
+      'RequestLatency',
+      'ColdStart',
+    ].forEach((kpi) => {
+      expect(screen.getByTestId(`digitalExperienceMobileKpi${kpi}Change`)).toBeInTheDocument();
+      expect(screen.getByTestId(`digitalExperienceMobileKpi${kpi}Previous`)).toBeInTheDocument();
+    });
+    expect(
+      screen.getByTestId('digitalExperienceMobileKpiFailedHttpRequestsChange')
+    ).toHaveTextContent('+2 pp');
+    expect(screen.getByTestId('digitalExperienceMobileKpiRequestLatencyChange')).toHaveTextContent(
+      '-30%'
     );
     expect(screen.getByTestId('digitalExperienceMobileKpiCrashRateChange')).toHaveTextContent(
       '-1 pp'

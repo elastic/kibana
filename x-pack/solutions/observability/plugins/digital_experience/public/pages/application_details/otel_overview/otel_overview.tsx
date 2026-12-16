@@ -55,6 +55,7 @@ import { BreakdownsPanel } from './components/breakdowns_panel';
 import { EntryPagesPanel } from './components/entry_pages_panel';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
 import { FrustrationPanel } from './components/frustration_panel';
+import { EventsCoverageCallout } from './components/events_coverage_callout';
 import { OverviewFilterPills } from './components/overview_filters';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
@@ -74,6 +75,7 @@ import {
 } from './hooks/use_overview_discover_hrefs';
 import { VitalsTrendPanel } from './components/vitals_trend_panel';
 import { usePickerOptions } from './hooks/use_picker_options';
+import { useTrendSource } from './hooks/use_trend_source';
 import { EMPTY_USAGE, usageRequestOf } from './utils/usage_request';
 import { versionsRequestOf } from './utils/versions_request';
 
@@ -87,6 +89,11 @@ const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.fetch
 const KPIS_FETCH_ERROR_TITLE = i18n.translate(
   'xpack.digitalExperience.overview.kpisFetchErrorTitle',
   { defaultMessage: 'Could not load the KPIs' }
+);
+
+const TREND_SOURCE_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.trendSourceErrorTitle',
+  { defaultMessage: 'Could not load the sessions and Web Vitals trends' }
 );
 
 const ENTRY_PAGES_FETCH_ERROR_TITLE = i18n.translate(
@@ -206,6 +213,7 @@ function OverviewPanels({
         <EuiFlexItem grow={5} css={WIDE_PANEL_CSS}>
           <OverviewTrends
             points={overview.trend}
+            trendFromSummaries={overview.trendFromSummaries}
             histogram={trendHistogram}
             pageLoads={overview.pageLoads.count}
             loadTimePercentileMs={overview.loadTime.percentileMs}
@@ -265,6 +273,7 @@ function UsageAndErrorsPanels({
     frustratedElements,
     frustratedPages,
   } = response ?? EMPTY_USAGE;
+  const sessionTotals = response?.sessionTotals;
 
   return (
     <>
@@ -342,6 +351,7 @@ function UsageAndErrorsPanels({
           ) : (
             <JsErrorsPanel
               errors={topErrors.response?.errors ?? []}
+              sessionJsErrors={sessionTotals?.jsErrors}
               isLoading={topErrors.isLoading}
               maxRows={TOP_ERRORS_ROWS}
               viewAllHref={errorsHref}
@@ -353,7 +363,12 @@ function UsageAndErrorsPanels({
         </EuiFlexItem>
         {!error && (
           <EuiFlexItem grow={2} css={SIDE_PANEL_CSS}>
-            <TopClicksPanel clicks={topClicks} totalClicks={totalClicks} isLoading={isLoading} />
+            <TopClicksPanel
+              clicks={topClicks}
+              totalClicks={totalClicks}
+              sessionClicks={sessionTotals?.clicks}
+              isLoading={isLoading}
+            />
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
@@ -364,6 +379,7 @@ function UsageAndErrorsPanels({
             <EuiFlexItem css={{ minInlineSize: 0 }}>
               <FrustrationPanel
                 frustration={frustration}
+                sessionFrustration={sessionTotals?.frustration}
                 frustratedElements={frustratedElements}
                 frustratedPages={frustratedPages}
                 isLoading={isLoading}
@@ -398,6 +414,16 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const { sessionsHref, versionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   // Refresh reloads the Lens chart through this, as its range doesn't change for a relative one.
   const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
+  const hasUnappliedFilters =
+    PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) ||
+    Boolean(searchParams.kuery);
+  const trendSource = useTrendSource({
+    serviceName,
+    filters: searchParams.filters,
+    hasUnappliedFilters,
+    lastReloadRequestTime,
+  });
+  const sessionsTrend = trendSource.error ? null : <SessionsTrend {...trendSource.chartProps} />;
   // In the URL, so a reload or Share keeps it; the application page's header toggles it.
   const { value: compare } = useQueryParam('compare');
   // Separate requests, so the KPIs never wait on the panels below and a failure replaces only its own.
@@ -503,14 +529,17 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           onRetry={kpis.refresh}
         />
       ) : (
-        <OverviewKpis
-          kpis={kpis.isLoading ? undefined : kpis.response}
-          percentile={percentile}
-          discoverHrefs={discoverHrefs}
-          isComparing={compare === 'true'}
-          isLoading={kpis.isLoading}
-          alertContext={alertContext}
-        />
+        <>
+          {!kpis.isLoading && <EventsCoverageCallout coverage={kpis.response?.eventsCoverage} />}
+          <OverviewKpis
+            kpis={kpis.isLoading ? undefined : kpis.response}
+            percentile={percentile}
+            discoverHrefs={discoverHrefs}
+            isComparing={compare === 'true'}
+            isLoading={kpis.isLoading}
+            alertContext={alertContext}
+          />
+        </>
       )}
       {slos.length > 0 && (
         <>
@@ -520,14 +549,17 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
       )}
       <EuiSpacer size="m" />
       {overview.error ? (
-        <LoadErrorPrompt
-          data-test-subj="digitalExperienceOverviewError"
-          retryDataTestSubj="digitalExperienceOverviewRetry"
-          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.RETRY}
-          title={FETCH_ERROR_TITLE}
-          error={overview.error}
-          onRetry={overview.refresh}
-        />
+        <>
+          <LoadErrorPrompt
+            data-test-subj="digitalExperienceOverviewError"
+            retryDataTestSubj="digitalExperienceOverviewRetry"
+            retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.RETRY}
+            title={FETCH_ERROR_TITLE}
+            error={overview.error}
+            onRetry={overview.refresh}
+          />
+          {sessionsTrend}
+        </>
       ) : (
         <OverviewPanels
           overview={overview.response?.overview ?? emptyOverview(serviceName, percentile)}
@@ -538,18 +570,21 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           isLoading={overview.isLoading}
           onTimeRangeSelect={setTimeRange}
           alertContext={alertContext}
-          // A row of the Trends panel, so it goes with the panel when the Overview request fails; its own
-          // Lens query loads and refreshes apart from that request.
-          sessionsTrend={
-            <SessionsTrend
-              serviceName={serviceName}
-              lastReloadRequestTime={lastReloadRequestTime}
-            />
-          }
+          sessionsTrend={sessionsTrend}
         />
       )}
-      {/* Its own Lens query, so it loads, fails and refreshes apart from the Overview's request. */}
-      <VitalsTrendPanel serviceName={serviceName} lastReloadRequestTime={lastReloadRequestTime} />
+      {trendSource.error ? (
+        <LoadErrorPrompt
+          data-test-subj="digitalExperienceOverviewTrendSourceError"
+          retryDataTestSubj="digitalExperienceOverviewTrendSourceRetry"
+          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.RETRY}
+          title={TREND_SOURCE_ERROR_TITLE}
+          error={trendSource.error}
+          onRetry={trendSource.refresh}
+        />
+      ) : (
+        <VitalsTrendPanel {...trendSource.chartProps} />
+      )}
       <EuiSpacer size="m" />
       {/* Its own Lens query, so it loads, fails and refreshes apart from the rest; the list is the usage's. */}
       <AudienceMapPanel
@@ -607,10 +642,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         filters={filters}
         alertContext={alertContext}
         slos={slos}
-        hasUnappliedFilters={
-          PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) ||
-          Boolean(searchParams.kuery)
-        }
+        hasUnappliedFilters={hasUnappliedFilters}
         isDrilldownBroader={isDrilldownBroader}
         onSelectFilter={selectFilterValue}
       />
