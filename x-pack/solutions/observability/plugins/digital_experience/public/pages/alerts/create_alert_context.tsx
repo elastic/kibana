@@ -17,13 +17,16 @@ import { buildAlertRuleData, isMobileAlertTemplate } from '../../../common/alert
 import type { CreateAlertRuleInput } from '../../../common/types/alerts';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
-import { useOverviewKuery } from '../../hooks/use_overview_search';
 
 export type CreateAlertPrefill = CreateAlertRuleInput & {
   enabled?: never;
   /** The view is also narrowed by filters that alert rules can't apply. */
   hasUnsupportedFilters?: boolean;
-  /** A mobile view's KQL query, which alert rules can't apply; a web view's is the URL's `kuery`. */
+  /**
+   * The view's KQL query: a web rule applies it, as the Overview's and the Errors tab's documents
+   * are the rule's; a mobile view's reads the session summaries, whose fields the rule's events
+   * don't have, so a mobile rule can't.
+   */
   kuery?: string;
 };
 
@@ -61,7 +64,6 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
   const services = useKibanaServices();
   const { alertingVTwo, http, notifications } = services;
   const history = useHistory();
-  const { kuery: overviewKuery } = useOverviewKuery();
   const alertingV2Enabled = isAlertingV2Enabled(services);
   const [serverAvailable, setServerAvailable] = useState(false);
   const available = alertingV2Enabled && serverAvailable;
@@ -101,11 +103,13 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
   }, [apiClient, alertingV2Enabled]);
 
   const openCreateAlert = useCallback(
-    ({ hasUnsupportedFilters, kuery: mobileKuery, environment, ...input }: CreateAlertPrefill) => {
+    ({ hasUnsupportedFilters, environment, ...prefill }: CreateAlertPrefill) => {
       if (!canManageRules) {
         return;
       }
-      const isMobile = isMobileAlertTemplate(input.templateId);
+      const isMobile = isMobileAlertTemplate(prefill.templateId);
+      const { kuery, ...mobileInput } = prefill;
+      const input = isMobile ? mobileInput : prefill;
       if (hasUnsupportedFilters) {
         notifications.toasts.addWarning(
           isMobile
@@ -118,10 +122,10 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
               )
             : i18n.translate('xpack.digitalExperience.alerts.menu.unsupportedFiltersWarning', {
                 defaultMessage:
-                  'Some session filters don’t apply to this rule. Check the ES|QL query before saving.',
+                  'Some filters of this view don’t apply to this rule. Check the ES|QL query before saving.',
               })
         );
-      } else if (isMobile ? mobileKuery : overviewKuery) {
+      } else if (isMobile && kuery) {
         notifications.toasts.addWarning(
           i18n.translate('xpack.digitalExperience.alerts.menu.ignoredKqlWarning', {
             defaultMessage:
@@ -145,7 +149,7 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
       );
       setInitialRule({ ...defaults, metadata });
     },
-    [canManageRules, http, overviewKuery, notifications]
+    [canManageRules, http, notifications]
   );
 
   const handleClose = useCallback(() => {

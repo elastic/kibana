@@ -25,7 +25,12 @@ type AppHeaderMenuItem = NonNullable<AppHeaderMenu['items']>[number];
 type MenuItems = NonNullable<AppHeaderMenuItem['items']>;
 
 type AlertScope = { serviceName: string; environment?: string } & (
-  | { isMobile?: false; filters?: OverviewFilters; hasUnsupportedFilters?: boolean }
+  | {
+      isMobile?: false;
+      filters?: OverviewFilters;
+      hasUnsupportedFilters?: boolean;
+      kuery?: string;
+    }
   | ({ isMobile: true } & ReturnType<typeof toMobileAlertScope>)
 );
 

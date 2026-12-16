@@ -22,12 +22,14 @@ import { useShareAction } from '../../hooks/use_share_action';
 import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
 import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
+import { useOverviewKuery } from '../../hooks/use_overview_search';
 import { useSessionsAlertFilters } from '../sessions/hooks/use_sessions_list_query';
 
 const OVERVIEW_FILTERS = {
   browser: [{ value: 'Chrome', exclude: false }],
   pageContains: [{ value: 'checkout', exclude: false }],
 };
+const OVERVIEW_KUERY = 'user_agent.name : "Chrome"';
 const SESSIONS_ALERT_FILTERS = {
   filters: { country: [{ value: 'DE', exclude: false }] },
   hasUnsupportedFilters: true,
@@ -139,6 +141,7 @@ jest.mock('../alerts/alerts_tab', () => ({
   AlertsTab: () => <div data-test-subj="alertsTab" />,
 }));
 jest.mock('../../hooks/use_overview_filters');
+jest.mock('../../hooks/use_overview_search');
 jest.mock('../../hooks/use_time_range', () => {
   return {
     ...jest.requireActual('../../hooks/use_time_range'),
@@ -190,6 +193,7 @@ beforeEach(() => {
   jest.mocked(useApplicationLinks).mockReturnValue(LINKS);
   jest.mocked(useCreateAlertMenuItem).mockReset().mockReturnValue(undefined);
   jest.mocked(useSessionsAlertFilters).mockReturnValue(SESSIONS_ALERT_FILTERS);
+  jest.mocked(useOverviewKuery).mockReturnValue({ kuery: OVERVIEW_KUERY, setKuery: jest.fn() });
   jest
     .mocked(useOverviewFilters)
     .mockReturnValue({ filters: OVERVIEW_FILTERS } as unknown as ReturnType<
@@ -638,9 +642,16 @@ describe('ApplicationPage', () => {
   });
 
   it.each([
-    ['overview', { filters: OVERVIEW_FILTERS }],
+    ['overview', { filters: OVERVIEW_FILTERS, kuery: OVERVIEW_KUERY }],
     ['reports', { filters: OVERVIEW_FILTERS }],
-    ['errors', { filters: { browser: OVERVIEW_FILTERS.browser }, hasUnsupportedFilters: false }],
+    [
+      'errors',
+      {
+        filters: { browser: OVERVIEW_FILTERS.browser },
+        hasUnsupportedFilters: false,
+        kuery: OVERVIEW_KUERY,
+      },
+    ],
     ['network', { filters: { browser: OVERVIEW_FILTERS.browser }, hasUnsupportedFilters: false }],
     ['sessions', SESSIONS_ALERT_FILTERS],
     ['alerts', {}],

@@ -32,6 +32,7 @@ import { useQueryParam } from '../../hooks/use_query_param';
 import { useShareAction } from '../../hooks/use_share_action';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
+import { useOverviewKuery } from '../../hooks/use_overview_search';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
 import { NETWORK_SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
@@ -68,13 +69,18 @@ const getTabAlertFilters = (
   tab: ApplicationTabId,
   filters: OverviewFilters,
   sessionsFilters: SessionsAlertFilters,
-  search: string
-): { filters?: OverviewFilters; hasUnsupportedFilters?: boolean } => {
+  search: string,
+  kuery: string | undefined
+): { filters?: OverviewFilters; hasUnsupportedFilters?: boolean; kuery?: string } => {
   switch (tab) {
+    case 'overview':
+      return { filters, kuery };
+    // The Errors tab shares the Overview's KQL query; the other tabs don't apply it.
     case 'errors':
       return {
         filters: omit(filters, URL_FILTER_NAMES),
         hasUnsupportedFilters: new URLSearchParams(search).has('errorFacets'),
+        kuery,
       };
     case 'network':
       return {
@@ -256,13 +262,14 @@ function WebApplicationPage({
   const isUnsupportedTab = selectedTab !== 'sessions' && !isTabOf(source, selectedTab);
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
+  const { kuery } = useOverviewKuery();
   const sessionsAlertFilters = useSessionsAlertFilters();
   const createAlertMenuItem = useCreateAlertMenuItem(
     source === APPLICATION_SOURCE.otel && !isUnsupportedTab
       ? {
           serviceName,
           environment,
-          ...getTabAlertFilters(selectedTab, filters, sessionsAlertFilters, search),
+          ...getTabAlertFilters(selectedTab, filters, sessionsAlertFilters, search, kuery),
         }
       : undefined
   );

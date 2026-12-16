@@ -203,7 +203,7 @@ on serverless and stateful.
   `mobileCrashGroupsScopeQuery`) apply them as they do the filters: not to an application's
   environments, platforms or crash history. Neither Open in Discover, which reads the events
   rather than the summaries, nor Create alert applies the query: Discover's tooltip says so, and
-  the alert flyout warns about the tab's own query, which `toMobileAlertScope` passes to it.
+  the Alerts menu warns about the tab's own query, which `toMobileAlertScope` passes to it.
 - **Mobile filters:** quick filters apply inclusions and exclusions immediately. The panel offers
   search, sorting and selected-only mode. Push mode supports auto-apply; overlay requires Apply.
   Country explains the GeoIP requirement when no session has a country. Remove individual
@@ -546,7 +546,12 @@ probe fails), nothing is shown. The status is read only while remote clusters ar
 On EDOT Browser and mobile applications, choose a template from the **Alerts** header menu
 or use a card's bell to open the Universal Alerting ES|QL form directly. The template supplies
 the application, supported filters, condition, recovery, schedule, tags and routing tags.
-Review the query before saving: KQL searches and some session filters cannot be applied.
+Review the query before saving. A web rule applies the Overview's KQL search on the Overview
+and the Errors tab, as `WHERE KQL(...)` right after the application's conditions, and its
+notification links open the view with the same search. The other tabs don't apply it, so a rule
+from them doesn't either. A mobile search reads the session summaries' fields, which the rule's
+events don't have, so a mobile rule can't apply it. Some filters cannot be applied either, and
+the form warns about them.
 
 **Manage rules** opens the full Universal Alerting Rules list. The application's **Alerts**
 tab shows its own rules and active alerts. Read-only users can follow the link but cannot

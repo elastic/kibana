@@ -13,7 +13,6 @@ import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { hasAlertingV2Capability, isAlertingV2Enabled } from '@kbn/alerting-v2-utils';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
-import { useOverviewKuery } from '../../hooks/use_overview_search';
 import {
   CreateAlertProvider,
   useCreateAlert,
@@ -22,7 +21,6 @@ import {
 
 jest.mock('../../hooks/use_api_client');
 jest.mock('../../hooks/use_kibana_services');
-jest.mock('../../hooks/use_overview_search');
 jest.mock('@kbn/alerting-v2-utils');
 
 describe('CreateAlertProvider', () => {
@@ -51,7 +49,6 @@ describe('CreateAlertProvider', () => {
     jest.clearAllMocks();
     jest.mocked(isAlertingV2Enabled).mockReturnValue(true);
     jest.mocked(hasAlertingV2Capability).mockReturnValue(true);
-    jest.mocked(useOverviewKuery).mockReturnValue({ kuery: undefined, setKuery: jest.fn() });
     fetch.mockResolvedValue({ available: true });
     jest.mocked(useApiClient).mockReturnValue({ fetch } as never);
     jest.mocked(useKibanaServices).mockReturnValue({
@@ -119,9 +116,6 @@ describe('CreateAlertProvider', () => {
   });
 
   it('keeps mobile release and OS but omits the all-environments sentinel', async () => {
-    jest
-      .mocked(useOverviewKuery)
-      .mockReturnValue({ kuery: 'os.name : "iOS"', setKuery: jest.fn() });
     const { initialRule } = await open({
       serviceName: 'shop-mobile',
       templateId: 'mobile_crash_free_sessions',
@@ -169,12 +163,23 @@ describe('CreateAlertProvider', () => {
     expect(addWarning).toHaveBeenCalledWith(expect.stringContaining('a single OS and release'));
   });
 
-  it('warns when the view KQL is not applied', async () => {
-    jest
-      .mocked(useOverviewKuery)
-      .mockReturnValue({ kuery: 'user_agent.name: Chrome', setKuery: jest.fn() });
-    await open({ serviceName: 'shop', templateId: 'js_error_rate' });
-    expect(addWarning).toHaveBeenCalledWith(expect.stringContaining('KQL'));
+  it('applies the KQL query of a web view to the rule, without a warning', async () => {
+    const { initialRule } = await open({
+      serviceName: 'shop',
+      templateId: 'js_error_rate',
+      kuery: 'user_agent.name: Chrome',
+    });
+    expect(initialRule?.query.base).toContain('| WHERE KQL("user_agent.name: Chrome")');
+    expect(addWarning).not.toHaveBeenCalled();
+  });
+
+  it('leaves the KQL query of a mobile view out of the rule, as its fields are the summaries', async () => {
+    const { initialRule } = await open({
+      serviceName: 'shop-mobile',
+      templateId: 'mobile_crash_free_sessions',
+      kuery: 'kind : "crash"',
+    });
+    expect(initialRule?.query.base).not.toContain('KQL(');
   });
 
   it('warns about unsupported session filters and still applies supported ones', async () => {

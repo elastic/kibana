@@ -116,11 +116,21 @@ export interface WebVitalAlertInput extends BaseAlertRuleInput {
   templateId: 'web_vital';
   vital?: AlertWebVital;
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface JsErrorRateAlertInput extends BaseAlertRuleInput {
   templateId: 'js_error_rate';
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface ErrorGroupSpikeAlertInput extends BaseAlertRuleInput {
@@ -133,12 +143,22 @@ export interface ErrorGroupSpikeAlertInput extends BaseAlertRuleInput {
    */
   errorGroupId?: string;
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface TrafficDropAlertInput extends BaseAlertRuleInput {
   templateId: 'traffic_drop';
   metric?: TrafficDropMetric;
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface MobileCrashFreeSessionsAlertInput extends BaseAlertRuleInput {
