@@ -14,6 +14,7 @@ import type {
   MobileViewLoadTime,
   MobileViewUsage,
 } from '../types/mobile';
+import { mobilePanelCrashedQuery } from './crash_rate';
 import { mobileDocuments } from './documents';
 import { RESULT_COLUMNS, inValues, mobileColumn, resultColumn } from './fields';
 import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
@@ -41,17 +42,16 @@ export interface MobileViewRow {
 const screen = resultColumn('screen');
 const loads = resultColumn('loads');
 
-/** The app's documents on a screen in `indices`, filtered and in the environment. */
-const onScreens = (
-  filters: MobilePanelFilters,
-  environment: string | undefined,
-  indices: readonly string[]
-): ComposerQuery =>
-  withEnvironment(mobilePanelQuery(filters, mobileDocuments({ indices })), environment)
-    .pipe`WHERE ${mobileColumn('screenName')} IS NOT NULL`;
+/** `documents` on a screen, in the environment. */
+const onScreens = (documents: ComposerQuery, environment: string | undefined): ComposerQuery =>
+  withEnvironment(documents, environment).pipe`WHERE ${mobileColumn('screenName')} IS NOT NULL`;
+
+/** The app's documents in `indices`, filtered. */
+const panelDocuments = (filters: MobilePanelFilters, indices: readonly string[]): ComposerQuery =>
+  mobilePanelQuery(filters, mobileDocuments({ indices }));
 
 const screenLoads = (filters: MobilePanelFilters, { environment, traces }: MobileViewsOptions) =>
-  onScreens(filters, environment, traces)
+  onScreens(panelDocuments(filters, traces), environment)
     .pipe`WHERE ${mobileColumn('spanName')} == ${SCREEN_LOAD_SPAN}`;
 
 /** Each load once: the SDKs' retried exports can store a span twice. */
@@ -80,10 +80,14 @@ export const mobileViewsByErrorsQuery = (
   { environment, logs, traces }: MobileViewsOptions
 ): ComposerQuery => {
   const errors = resultColumn('errors');
+  const isError = esql.exp`${mobileColumn('eventName')} == ${EVENT_EXCEPTION}`;
+  const isLoad = esql.exp`${mobileColumn('spanName')} == ${SCREEN_LOAD_SPAN}`;
+  // Only the errors and loads, on indexed fields that Lucene filters, not every event on a screen
   return topScreens(
-    onScreens(filters, environment, [...traces, ...logs]).pipe`STATS
-      ${errors} = COUNT(*) WHERE ${mobileColumn('eventName')} == ${EVENT_EXCEPTION},
-      ${loads} = ${loadCount()} WHERE ${mobileColumn('spanName')} == ${SCREEN_LOAD_SPAN}
+    onScreens(panelDocuments(filters, [...traces, ...logs]), environment)
+      .pipe`WHERE ${isError} OR ${isLoad}`.pipe`STATS
+      ${errors} = COUNT(*) WHERE ${isError},
+      ${loads} = ${loadCount()} WHERE ${isLoad}
       BY ${screen} = ${mobileColumn('screenName')}`.pipe`WHERE ${errors} > 0`,
     'errors'
   );
@@ -105,13 +109,18 @@ export const mobileSlowestViewsQuery = (
   );
 };
 
-/** Crashes per screen, from the crash-time screen the crash records carry, most crashes first. */
+/**
+ * Crashes per screen, from the crash-time screen the crash records carry, most crashes first. The
+ * release and OS version filters match what crashed, as on the Crashes tab.
+ */
 export const mobileCrashesByViewQuery = (
   filters: MobilePanelFilters,
   { environment, logs }: MobileViewsOptions
 ): ComposerQuery => {
-  const crashes = onScreens(filters, environment, logs)
-    .pipe`WHERE ${inValues('eventName', CRASH_EVENTS)}`.pipe`STATS
+  const crashes = onScreens(
+    mobilePanelCrashedQuery(filters, mobileDocuments({ indices: logs })),
+    environment
+  ).pipe`WHERE ${inValues('eventName', CRASH_EVENTS)}`.pipe`STATS
       ${resultColumn('crashes')} = COUNT(*)
       BY ${screen} = ${mobileColumn('screenName')}`;
   return topScreens(crashes, 'crashes');

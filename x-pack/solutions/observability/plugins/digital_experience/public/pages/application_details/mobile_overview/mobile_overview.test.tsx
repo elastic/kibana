@@ -210,7 +210,7 @@ beforeEach(() => {
     refresh: jest.fn(),
   });
   jest.mocked(useMobileViews).mockReturnValue({
-    views: { byUsage: [], byErrors: [], slowest: [], crashes: [] },
+    views: { byUsage: [], byErrors: [], slowest: [], crashes: [], isPartial: false },
     isLoading: false,
     error: undefined,
     refresh: jest.fn(),

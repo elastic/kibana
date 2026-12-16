@@ -8,7 +8,7 @@
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { mobileFiltersParam, type MobileFilters } from '../../../common/mobile/mobile_filters';
-import { OTEL_TRACES_INDEX } from '../../../common/otel_data';
+import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFilterOptions, MobileKpisResponse } from '../../../common/types/mobile';
 import type { MobileNetworkResponse } from '../../../common/types/network';
@@ -234,14 +234,16 @@ describe('mobile KPIs route', () => {
   });
 });
 
+// The routes on the raw OTel events tell, with the indices they check, whether the user can read
+// only some of them; the summaries' routes leave that to the KPIs.
 describe.each([
-  ['releases', MOBILE_RELEASES_ENDPOINT, getMobileReleases],
-  ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate],
-  ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts],
-  ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates],
-  ['views', MOBILE_VIEWS_ENDPOINT, getMobileViews],
-  ['rendering', MOBILE_RENDERING_ENDPOINT, getMobileRendering],
-] as const)('mobile %s route', (_name, endpoint, fetchSeries) => {
+  ['releases', MOBILE_RELEASES_ENDPOINT, getMobileReleases, undefined],
+  ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate, undefined],
+  ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts, undefined],
+  ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates, undefined],
+  ['views', MOBILE_VIEWS_ENDPOINT, getMobileViews, [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX]],
+  ['rendering', MOBILE_RENDERING_ENDPOINT, getMobileRendering, [OTEL_LOGS_INDEX]],
+] as const)('mobile %s route', (_name, endpoint, fetchSeries, rawIndices) => {
   const { params, handler } = mobileRouteRepository[endpoint];
   const schema = params as unknown as {
     shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
@@ -280,7 +282,15 @@ describe.each([
       })
     );
 
-    expect(response).toBe(seriesResponse);
+    if (rawIndices) {
+      expect(response).toEqual({ ...seriesResponse, isPartial: false });
+      await expect(
+        jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
+      ).resolves.toStrictEqual(rawIndices);
+    } else {
+      expect(response).toBe(seriesResponse);
+      expect(jest.mocked(hasPartialReadAccess)).not.toHaveBeenCalled();
+    }
     expect(jest.mocked(fetchSeries)).toHaveBeenCalledWith(
       expect.objectContaining({
         filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },

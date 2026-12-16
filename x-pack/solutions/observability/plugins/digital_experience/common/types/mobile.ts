@@ -145,6 +145,8 @@ export interface MobileViewsResponse {
   byErrors: MobileViewErrors[];
   slowest: MobileViewLoadTime[];
   crashes: MobileViewCrashes[];
+  /** Whether the user can read only some of the OTel logs and traces indices the tables read. */
+  isPartial: boolean;
 }
 
 export interface MobileRenderingPoint {
@@ -163,6 +165,8 @@ export interface MobileRenderingResponse {
   histogram: HistogramBuckets;
   /** One per bucket, with `null` rates where the bucket has no frame data. */
   points: MobileRenderingPoint[];
+  /** Whether the user can read only some of the OTel logs indices the rendering events are in. */
+  isPartial: boolean;
 }
 
 /** The freezes of one bucket, by kind: ANRs come from EDOT Android, hangs from EDOT iOS. */

@@ -63,6 +63,10 @@ describe('mobile views queries', () => {
   it('counts the errors with the loads of their screen', () => {
     const query = textOf(mobileViewsByErrorsQuery(filters, options));
 
+    // Only the errors and the loads are read, not every event on a screen
+    expect(query).toMatch(
+      /WHERE event_name == "exception" OR \S+ == "elastic\.app\.screen\.load" \| STATS/
+    );
     expect(query).toContain('errors = COUNT(*) WHERE event_name == "exception"');
     expect(query).toContain('WHERE errors > 0');
     expect(query).toContain('SORT errors DESC, screen');
@@ -81,6 +85,8 @@ describe('mobile views queries', () => {
     expect(query).toContain('"app.crash"');
     expect(query).toContain('crashes = COUNT(*)');
     expect(query).toContain('BY screen = attributes.app.screen.name');
+    // An EDOT iOS report is sent by the next launch, so the release is the one that crashed
+    expect(query).toMatch(/WHERE crash_release IN \("2\.0\.0"\)/);
   });
 });
 

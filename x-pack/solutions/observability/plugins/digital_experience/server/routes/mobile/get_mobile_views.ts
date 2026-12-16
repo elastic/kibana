@@ -35,7 +35,7 @@ export const getMobileViews = async ({
   start,
   end,
   environment,
-}: MobileSeriesSearch): Promise<MobileViewsResponse> => {
+}: MobileSeriesSearch): Promise<Omit<MobileViewsResponse, 'isPartial'>> => {
   const options: MobileViewsOptions = {
     environment,
     logs: toSources(indices.logs),

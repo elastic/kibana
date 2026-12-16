@@ -30,6 +30,7 @@ import { metricColumnPreset } from '../../../../utils/column_presets';
 import { formatDurationMs } from '../../../../utils/format_duration';
 import { PanelHeader } from '../chart_panel';
 import { MobileSection } from '../mobile_section';
+import { RawEventsPartialAccessCallout } from '../raw_events_partial_access_callout';
 import type { MobileViewsState } from './use_mobile_views';
 
 const TITLE = i18n.translate('xpack.digitalExperience.mobile.views.title', {
@@ -307,7 +308,15 @@ export function Views({
       data-test-subj="digitalExperienceMobileViews"
       testSubjPrefix="digitalExperienceMobileViews"
     >
-      {(views) => <ViewsTables views={views} />}
+      {(views) => (
+        <>
+          <RawEventsPartialAccessCallout
+            isPartial={views.isPartial}
+            data-test-subj="digitalExperienceMobileViewsPartialAccess"
+          />
+          <ViewsTables views={views} />
+        </>
+      )}
     </MobileSection>
   );
 }

@@ -8,7 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import { lazySchema, type z } from '@kbn/zod/v4';
 import { toSources } from '../../../common/indices';
-import { OTEL_TRACES_INDEX } from '../../../common/otel_data';
+import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFilterOptionsResponse, MobileKpisResponse } from '../../../common/types/mobile';
 import type {
@@ -114,6 +114,31 @@ const mobileSeriesRoute = <TResponse>(
     });
   },
 });
+
+/**
+ * A `mobileSeriesRoute` on the raw OTel `indices`, not the summaries, whose response tells whether
+ * the user can read only some of them.
+ */
+const mobileRawEventsRoute = <TResponse extends object>(
+  fetchSeries: (params: MobileSeriesSearch & { logger: Logger }) => Promise<TResponse>,
+  indices: string[]
+) => {
+  const route = mobileSeriesRoute(fetchSeries);
+  return {
+    ...route,
+    handler: async (
+      resources: MobileSeriesHandlerResources
+    ): Promise<TResponse & { isPartial: boolean }> => {
+      const { context, request, logger } = resources;
+      const [series, isPartial] = await Promise.all([
+        route.handler(resources),
+        // The check covers this cluster's patterns only: the internal user can't resolve remote ones.
+        isMobilePartialRead({ context, request, logger, indices }),
+      ]);
+      return { ...series, isPartial };
+    },
+  };
+};
 
 const releasesRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_RELEASES_ENDPOINT,
@@ -324,13 +349,13 @@ const networkEnvironmentsRoute = createDigitalExperienceServerRoute({
 /** The tables of the Views section, read from the raw events on the screens. */
 const viewsRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_VIEWS_ENDPOINT,
-  ...mobileSeriesRoute(getMobileViews),
+  ...mobileRawEventsRoute(getMobileViews, [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX]),
 });
 
 /** The rendering quality of screen visits over time, read from the rendering events. */
 const renderingRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_RENDERING_ENDPOINT,
-  ...mobileSeriesRoute(getMobileRendering),
+  ...mobileRawEventsRoute(getMobileRendering, [OTEL_LOGS_INDEX]),
 });
 
 export const mobileRouteRepository = {

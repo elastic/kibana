@@ -994,9 +994,10 @@ apiTest.describe(
             },
           ],
           crashes: [{ screen: SUMMARIES_VIEWS_SCREEN, crashes: 1 }],
+          isPartial: false,
         });
 
-        const { points } = await getViewsResponse<MobileRenderingResponse>(
+        const { points, isPartial } = await getViewsResponse<MobileRenderingResponse>(
           apiClient,
           cookieHeader,
           mobileRenderingPath(SUMMARIES_VIEWS_APP, query)
@@ -1005,6 +1006,7 @@ apiTest.describe(
         expect(points.filter(({ visits }) => visits > 0)).toStrictEqual([
           expect.objectContaining({ visits: 3, frozenVisitRate: 1 / 3, slowFrameRate: 0.05 }),
         ]);
+        expect(isPartial).toBe(false);
       }
     );
 

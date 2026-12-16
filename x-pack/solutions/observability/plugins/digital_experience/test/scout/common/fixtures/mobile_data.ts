@@ -1465,8 +1465,9 @@ const viewsEvents = (startMs: number) => {
     log(2 * MINUTE_MS, 'exception', { 'exception.type': 'java.io.IOException' }),
     log(2 * MINUTE_MS + SECOND_MS, 'exception', { 'exception.type': 'java.io.IOException' }),
     log(3 * MINUTE_MS, 'app.crash', { 'exception.type': 'java.lang.IllegalStateException' }),
+    // At one time, so the three visits fall in one bucket of the rendering charts
     ...[0, 1, 2].map((i) =>
-      log(4 * MINUTE_MS + i * SECOND_MS, 'elastic.app.screen.rendering', {
+      log(4 * MINUTE_MS, 'elastic.app.screen.rendering', {
         'elastic.app.screen.frame.count': 600,
         'elastic.app.screen.frame.slow.count': 30,
         'elastic.app.screen.frame.frozen.count': i === 0 ? 2 : 0,

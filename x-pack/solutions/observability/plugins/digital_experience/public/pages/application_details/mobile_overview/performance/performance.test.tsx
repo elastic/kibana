@@ -42,6 +42,7 @@ const APP_STARTS: MobileAppStartsResponse = {
 const RENDERING: MobileRenderingResponse = {
   histogram: APP_STARTS.histogram,
   points: [{ timestamp: 0, visits: 10, frozenVisitRate: 0.1, slowFrameRate: 0.05 }],
+  isPartial: false,
 };
 
 const renderSection = (

@@ -35,7 +35,7 @@ export const getMobileRendering = async ({
   end,
   environment,
   timeZone,
-}: MobileSeriesSearch): Promise<MobileRenderingResponse> => {
+}: MobileSeriesSearch): Promise<Omit<MobileRenderingResponse, 'isPartial'>> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
   const logs = toSources(indices.logs);
   // Started with the rendering query, but awaited only when there is frame data, so a response

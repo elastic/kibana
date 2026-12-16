@@ -15,6 +15,7 @@ import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
 import { crashRateYDomain } from '../crash_rate_domain';
 import { MobileLineChart } from '../mobile_line_chart';
 import { MobileSectionBody } from '../mobile_section';
+import { RawEventsPartialAccessCallout } from '../raw_events_partial_access_callout';
 import type { MobileRenderingState } from './use_mobile_rendering';
 
 const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.rendering.loadError', {
@@ -136,12 +137,18 @@ export function Rendering({
       loadingLabel={LOADING_LABEL}
       testSubjPrefix="digitalExperienceMobileRendering"
     >
-      {({ points, histogram }) => (
-        <RenderingCharts
-          points={points}
-          histogram={histogram}
-          onTimeRangeSelect={onTimeRangeSelect}
-        />
+      {({ points, histogram, isPartial }) => (
+        <>
+          <RawEventsPartialAccessCallout
+            isPartial={isPartial}
+            data-test-subj="digitalExperienceMobileRenderingPartialAccess"
+          />
+          <RenderingCharts
+            points={points}
+            histogram={histogram}
+            onTimeRangeSelect={onTimeRangeSelect}
+          />
+        </>
       )}
     </MobileSectionBody>
   );

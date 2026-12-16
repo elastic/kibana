@@ -36,6 +36,7 @@ const VIEWS: MobileViewsResponse = {
   ],
   slowest: [{ screen: 'Cart', loads: 80, averageLoadTimeMs: 1800 }],
   crashes: [{ screen: 'Checkout', crashes: 4 }],
+  isPartial: false,
 };
 
 const mockFilters = (filters: MobileFilters) =>
@@ -76,6 +77,7 @@ describe('Views', () => {
     renderViews({ views: VIEWS });
 
     expect(screen.getByRole('heading', { name: 'Views' })).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileViewsPartialAccess')).toBeNull();
     const usage = screen.getByTestId('digitalExperienceMobileViewsByUsage');
     expect(within(usage).getByText('1,200')).toBeInTheDocument();
     const errors = screen.getByTestId('digitalExperienceMobileViewsByErrors');
@@ -125,8 +127,16 @@ describe('Views', () => {
     expect(setFilter).toHaveBeenCalledWith('screen', []);
   });
 
+  it('warns that the tables may miss data when only some of the indices are readable', () => {
+    renderViews({ views: { ...VIEWS, isPartial: true } });
+
+    expect(screen.getByTestId('digitalExperienceMobileViewsPartialAccess')).toBeInTheDocument();
+  });
+
   it('explains how screens are reported when the app sends none', () => {
-    renderViews({ views: { byUsage: [], byErrors: [], slowest: [], crashes: [] } });
+    renderViews({
+      views: { byUsage: [], byErrors: [], slowest: [], crashes: [], isPartial: false },
+    });
 
     expect(screen.getByTestId('digitalExperienceMobileViewsEmpty')).toHaveTextContent(
       'app.screen.name'
