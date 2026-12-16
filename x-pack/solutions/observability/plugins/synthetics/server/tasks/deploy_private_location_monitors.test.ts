@@ -422,6 +422,97 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
   });
 });
 
+describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () => {
+  // US clocks moved forward on 2026-03-08.
+  const fromMs = Date.parse('2026-03-07T12:00:00.000Z');
+  const toMs = Date.parse('2026-03-08T12:00:00.000Z');
+
+  const monitorSo = (id: string, schedule: Record<string, string>) => ({
+    id,
+    type: 'synthetics-monitor',
+    namespaces: ['space1'],
+    attributes: { schedule },
+  });
+
+  const buildDeployer = (pages: Array<Array<ReturnType<typeof monitorSo>>>) => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    const encryptedClient = {
+      createPointInTimeFinderDecryptedAsInternalUser: jest.fn().mockResolvedValue({
+        find: () =>
+          (async function* () {
+            for (const page of pages) {
+              yield { saved_objects: page };
+            }
+          })(),
+        close,
+      }),
+    };
+    const editMonitors = jest.fn().mockResolvedValue({ failedUpdates: [], failedCreates: [] });
+    const scheduleRevisionBumps = jest.fn().mockResolvedValue(undefined);
+    const deployer = new DeployPrivateLocationMonitors(
+      {
+        ...mockServerSetup,
+        pluginsStart: { encryptedSavedObjects: { getClient: () => encryptedClient } },
+      } as unknown as SyntheticsServerSetup,
+      {
+        ...mockSyntheticsMonitorClient,
+        privateLocationAPI: { editMonitors, scheduleRevisionBumps },
+      } as any
+    );
+    jest.spyOn(deployer, 'mixParamsWithMonitors').mockImplementation((monitors: any) => ({
+      configsBySpaces: { space1: monitors.map(({ id }: { id: string }) => ({ id })) },
+      monitorSpaceIds: new Set(['space1']),
+    }));
+    jest
+      .spyOn(deployer, 'parseLocations')
+      .mockReturnValue({ privateLocations: [{ id: 'pl-1' }], publicLocations: [] } as any);
+
+    return { deployer, close, editMonitors, scheduleRevisionBumps };
+  };
+
+  const deployedIds = (editMonitors: jest.Mock) =>
+    editMonitors.mock.calls.flatMap(([configs]) =>
+      configs.map(({ config }: { config: { id: string } }) => config.id)
+    );
+
+  it('deploys only the cron monitors whose UTC cron expression moved', async () => {
+    const { deployer, editMonitors, scheduleRevisionBumps, close } = buildDeployer([
+      [
+        monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' }),
+        monitorSo('utc', { cron: '0 9 * * 1-5', timezone: 'UTC' }),
+        monitorSo('no-time-zone', { cron: '0 9 * * 1-5' }),
+        monitorSo('kolkata', { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }),
+        monitorSo('interval', { number: '3', unit: 'm' }),
+      ],
+      [monitorSo('chicago', { cron: '30 7 * * *', timezone: 'America/Chicago' })],
+    ]);
+
+    await deployer.syncCronMonitorsAfterOffsetChange({
+      allPrivateLocations: [{ id: 'pl-1' }] as any,
+      fromMs,
+      toMs,
+    });
+
+    expect(deployedIds(editMonitors)).toEqual(['new-york', 'chicago']);
+    expect(scheduleRevisionBumps).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalled();
+  });
+
+  it('deploys nothing when no cron monitor moved', async () => {
+    const { deployer, editMonitors } = buildDeployer([
+      [monitorSo('kolkata', { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' })],
+    ]);
+
+    await deployer.syncCronMonitorsAfterOffsetChange({
+      allPrivateLocations: [{ id: 'pl-1' }] as any,
+      fromMs,
+      toMs,
+    });
+
+    expect(editMonitors).not.toHaveBeenCalled();
+  });
+});
+
 describe('DeployPrivateLocationMonitors.mixParamsWithMonitors', () => {
   beforeEach(() => {
     jest.clearAllMocks();

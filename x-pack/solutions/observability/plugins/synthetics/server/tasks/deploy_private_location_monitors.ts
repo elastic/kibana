@@ -25,6 +25,7 @@ import type {
   SyntheticsMonitorWithSecretsAttributes,
 } from '../../common/runtime_types';
 import { ConfigKey } from '../../common/runtime_types';
+import { DEFAULT_CRON_TIMEZONE, hasUtcCronChanged } from '../../common/lib/cron_schedule';
 import { MonitorConfigRepository } from '../services/monitor_config_repository';
 import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_monitor/synthetics_monitor_client';
 import type { FailedPolicyUpdate } from '../synthetics_service/private_location/synthetics_private_location';
@@ -153,6 +154,73 @@ export class DeployPrivateLocationMonitors {
       // only reached once every bump succeeded
       for (const { mwId, monitors } of pendingMwRemovals) {
         await this.removeMwsFromMonitorConfigs({ mwId, monitors, soClient });
+      }
+    });
+  }
+
+  /** Deploys again the cron monitors whose UTC cron expression changed between two instants. */
+  async syncCronMonitorsAfterOffsetChange({
+    allPrivateLocations,
+    fromMs,
+    toMs,
+  }: {
+    allPrivateLocations: PrivateLocationAttributes[];
+    fromMs: number;
+    toMs: number;
+  }) {
+    const [paramsBySpace, maintenanceWindows] = await Promise.all([
+      this.syntheticsMonitorClient.getSyntheticsParams({ spaceId: ALL_SPACES_ID }),
+      this.syntheticsMonitorClient.getMaintenanceWindows(ALL_SPACES_ID),
+    ]);
+
+    return this.serverSetup.fleet.runWithCache(async () => {
+      const {
+        pluginsStart: { encryptedSavedObjects },
+      } = this.serverSetup;
+      const { privateLocationAPI } = this.syntheticsMonitorClient;
+      // Deferred like the maintenance window sync, so agent policies are bumped once.
+      const deferredBumps = new Set<string>();
+      const finder = await encryptedSavedObjects
+        .getClient()
+        .createPointInTimeFinderDecryptedAsInternalUser<SyntheticsMonitorWithSecretsAttributes>({
+          type: syntheticsMonitorSOTypes,
+          perPage: 500,
+          namespaces: ['*'],
+        });
+
+      try {
+        for await (const result of finder.find()) {
+          // `schedule.cron` is not mapped, so the cron monitors are picked out here.
+          const monitors = result.saved_objects.filter(({ attributes }) => {
+            const { cron, timezone } = attributes[ConfigKey.SCHEDULE] ?? {};
+            return (
+              typeof cron === 'string' &&
+              hasUtcCronChanged({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE }, fromMs, toMs)
+            );
+          });
+          if (monitors.length === 0) {
+            continue;
+          }
+          this.debugLog(
+            `Deploying ${monitors.length} cron monitors again after a UTC offset change`
+          );
+
+          const { configsBySpaces, monitorSpaceIds } = this.mixParamsWithMonitors(
+            monitors,
+            paramsBySpace
+          );
+          await this.deployEditMonitors({
+            allPrivateLocations,
+            configsBySpaces,
+            monitorSpaceIds,
+            paramsBySpace,
+            maintenanceWindows: maintenanceWindows ?? [],
+            deferredBumps,
+          });
+        }
+      } finally {
+        finder.close().catch(() => {});
+        await privateLocationAPI.scheduleRevisionBumps(deferredBumps);
       }
     });
   }

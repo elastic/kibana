@@ -10,6 +10,8 @@ import {
   cronToUtcCron,
   getCronScheduleError,
   getNextCronRuns,
+  hasUtcCronChanged,
+  haveUtcOffsetsChanged,
   isValidTimezone,
   normalizeCron,
 } from './cron_schedule';
@@ -242,6 +244,34 @@ describe('cron_schedule', () => {
   describe('normalizeCron', () => {
     it('collapses whitespace', () => {
       expect(normalizeCron('  0   9 * *\t1-5 ')).toBe('0 9 * * 1-5');
+    });
+  });
+  describe('DST changes', () => {
+    // US clocks moved forward on 2026-03-08, European clocks on 2026-03-29.
+    const beforeUs = Date.parse('2026-03-07T12:00:00.000Z');
+    const afterUs = Date.parse('2026-03-08T12:00:00.000Z');
+
+    it('notices when a UTC offset changed', () => {
+      expect(haveUtcOffsetsChanged(beforeUs, afterUs)).toBe(true);
+    });
+
+    it('notices nothing when no UTC offset changed', () => {
+      expect(
+        haveUtcOffsetsChanged(
+          Date.parse('2026-06-10T10:00:00.000Z'),
+          Date.parse('2026-06-10T11:00:00.000Z')
+        )
+      ).toBe(false);
+    });
+
+    it.each([
+      ['a fixed time in New York', newYork('0 9 * * 1-5'), true],
+      ['a fixed time in Kolkata', kolkata('0 9 * * 1-5'), false],
+      ['a fixed time in UTC', utc('0 9 * * 1-5'), false],
+      ['every hour in New York', newYork('15 * * * *'), false],
+      ['an expression that cannot be converted', newYork('0 9 * * 1 2'), false],
+    ])('reports whether the UTC cron of %s moved', (_, schedule, expected) => {
+      expect(hasUtcCronChanged(schedule, beforeUs, afterUs)).toBe(expected);
     });
   });
 });

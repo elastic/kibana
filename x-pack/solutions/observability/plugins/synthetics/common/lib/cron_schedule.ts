@@ -413,8 +413,8 @@ export const getCronScheduleError = ({ cron, timezone }: CronSchedule): string |
  * zone, which is the host time zone unless `heartbeat.scheduler.location` is set, so a private
  * location host is expected to run in UTC.
  *
- * The expression uses the UTC offset of the time zone at `atMs`. It is not DST aware beyond that: it
- * has to be generated again after a DST change. Throws for an expression that
+ * The expression uses the UTC offset of the time zone at `atMs`. It is not DST aware beyond that: the
+ * private location sync task deploys it again after a DST change. Throws for an expression that
  * `getCronScheduleError` rejects.
  */
 export const cronToUtcCron = (
@@ -431,6 +431,35 @@ export const cronToUtcCron = (
   }
   return converted.value;
 };
+
+/**
+ * Whether the UTC cron expression for `schedule` differs between two instants, as it does when a DST
+ * change falls between them. An expression that cannot be converted counts as unchanged.
+ */
+export const hasUtcCronChanged = (
+  schedule: CronSchedule,
+  fromMs: number,
+  toMs: number
+): boolean => {
+  try {
+    return cronToUtcCron(schedule, fromMs) !== cronToUtcCron(schedule, toMs);
+  } catch (e) {
+    return false;
+  }
+};
+
+const getOffsetName = (formatter: Intl.DateTimeFormat, atMs: number): string | undefined =>
+  formatter.formatToParts(atMs).find(({ type }) => type === 'timeZoneName')?.value;
+
+/** Whether the UTC offset of any time zone differs between two instants. */
+export const haveUtcOffsetsChanged = (fromMs: number, toMs: number): boolean =>
+  Intl.supportedValuesOf('timeZone').some((timezone) => {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      timeZoneName: 'longOffset',
+    });
+    return getOffsetName(formatter, fromMs) !== getOffsetName(formatter, toMs);
+  });
 
 /** The next `count` planned run times (epoch ms) strictly after `afterMs`. */
 export const getNextCronRuns = (

@@ -27,6 +27,7 @@ import {
 } from './deploy_private_location_monitors';
 import type { HeartbeatConfig } from '../../common/runtime_types';
 import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_monitor/synthetics_monitor_client';
+import { haveUtcOffsetsChanged } from '../../common/lib/cron_schedule';
 import { getPrivateLocations } from '../synthetics_service/get_private_locations';
 import { bumpAgentPolicyRevision } from '../synthetics_service/private_location/package_policy_service';
 import type { SyntheticsServerSetup } from '../types';
@@ -61,6 +62,11 @@ export interface SyncTaskState extends Record<string, unknown> {
    * while a run-clock watermark moves past the edit, hiding it from every later run.
    */
   lastSyncedMwUpdatedAt?: string;
+  /**
+   * Start of the last run after which cron monitors matched the UTC offsets. A DST change after
+   * it makes the next run deploy them again, since their UTC cron expression moved.
+   */
+  cronSchedulesSyncedAt?: string;
 }
 
 /** Latest of two ISO timestamps, tolerating either being absent. */
@@ -97,7 +103,7 @@ export class SyncPrivateLocationMonitorsTask {
       [TASK_TYPE]: {
         title: 'Synthetics Sync Private Location Monitors Task',
         description:
-          'This task syncs private location monitor package policies, handling maintenance window changes.',
+          'This task syncs private location monitor package policies, handling maintenance window and DST changes.',
         timeout: '10m',
         maxAttempts: 2,
         createTaskRunner: ({ taskInstance }) => {
@@ -142,6 +148,7 @@ export class SyncPrivateLocationMonitorsTask {
     const syncedState: SyncTaskState = {
       ...taskState,
       lastSuccessfulSyncAt: taskState.lastStartedAt,
+      cronSchedulesSyncedAt: taskState.lastStartedAt,
     };
     const schedule = { interval: DEFAULT_TASK_SCHEDULE };
 
@@ -207,6 +214,22 @@ export class SyncPrivateLocationMonitorsTask {
       if (taskState.disableAutoSync) {
         this.debugLog(`Auto sync is disabled, skipping sync of private location monitors`);
         return { state: taskState, schedule };
+      }
+
+      const { cronSchedulesSyncedAt } = taskState;
+      if (
+        cronSchedulesSyncedAt &&
+        haveUtcOffsetsChanged(
+          Date.parse(cronSchedulesSyncedAt),
+          Date.parse(taskState.lastStartedAt)
+        )
+      ) {
+        this.debugLog(`A UTC offset changed since ${cronSchedulesSyncedAt}, syncing cron monitors`);
+        await this.deployPackagePolicies.syncCronMonitorsAfterOffsetChange({
+          allPrivateLocations,
+          fromMs: Date.parse(cronSchedulesSyncedAt),
+          toMs: Date.parse(taskState.lastStartedAt),
+        });
       }
 
       const monitorMwsIds = await this.fetchMonitorMwsIds(soClient);
@@ -304,6 +327,9 @@ export class SyncPrivateLocationMonitorsTask {
       disableAutoSync: taskInstance.state.disableAutoSync ?? false,
       lastSuccessfulSyncAt: taskInstance.state.lastSuccessfulSyncAt,
       lastSyncedMwUpdatedAt: taskInstance.state.lastSyncedMwUpdatedAt,
+      // Tasks upgrading from state without it start from their previous run.
+      cronSchedulesSyncedAt:
+        taskInstance.state.cronSchedulesSyncedAt ?? taskInstance.state.lastStartedAt,
     };
   }
 
