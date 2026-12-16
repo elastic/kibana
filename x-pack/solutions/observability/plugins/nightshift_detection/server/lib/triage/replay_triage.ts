@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-// TEMPORARY (#2080): stands in for the engine's events working set; remove with its call site.
+// Keeps its own events set for one replay call, apart from the engine's, so nightshift-evals'
+// triager detector can run the triager on a body of signals or detections.
 
 import type { Logger } from '@kbn/core/server';
 import type { IDependencyMap } from '../../../common/dependency_map';

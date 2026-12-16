@@ -139,8 +139,9 @@ const parseTriageInput = ({ signals, detections }: TriageReplayBody): TriageInpu
  * triager, and returns the events they end in. The triager and its tools run as the calling user as
  * well.
  *
- * TEMPORARY: debugging and measurement tooling with no production caller. The route is removed once
- * the engine calls the triager.
+ * The stored-signal replay is TEMPORARY debugging tooling for the engine inspector, removed once the
+ * engine calls the triager. The `triage` mode stays: nightshift-evals' triager detector calls it to
+ * compare the triager with Discovery on the same detections.
  */
 @injectable()
 export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody> {
@@ -196,7 +197,7 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody> {
     const inputCount = input.kind === 'signals' ? input.signals.length : input.detections.length;
     if (triage.connector_id && inputCount > TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR) {
       throw new EngineHttpError(
-        `A triage replay with a connector takes at most ${TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR} ${input.kind}, so it ends before the socket closes; got ${inputCount}. Send them in batches.`,
+        `A triage replay with a connector takes at most ${TRIAGE_REPLAY_MAX_SIGNALS_WITH_CONNECTOR} ${input.kind}, so it ends before the socket closes; got ${inputCount}. Events do not carry across calls, so a batch joins nothing from the one before it.`,
         400
       );
     }

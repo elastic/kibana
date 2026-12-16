@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-// TEMPORARY (#2080): replay only. The engine must never use it: it answers every case.
+// Replay only. The engine must never use it: it answers every case.
 
 import {
   TRIAGER_ANSWER_LIMITS,
