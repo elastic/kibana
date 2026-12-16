@@ -127,11 +127,7 @@ describe('Cloudflare shared client behaviour', () => {
     await expect(
       run('updateFirewallRule', { zoneId: ZONE, ruleId: rule, enabled: false })
     ).rejects.toThrow('no WAF custom rules');
-    await expect(run('deleteFirewallRule', { zoneId: ZONE, ruleId: rule })).rejects.toThrow(
-      'no WAF custom rules'
-    );
     expect(client.patch).not.toHaveBeenCalled();
-    expect(client.delete).not.toHaveBeenCalled();
   });
 
   it('add and remove return an operation id; a failure shows in the operation status', async () => {

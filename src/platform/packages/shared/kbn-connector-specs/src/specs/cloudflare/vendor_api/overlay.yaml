@@ -152,3 +152,12 @@ actions:
       https://developers.cloudflare.com/waf/custom-rules/create-api/ adds a rule with only expression, action,
       description and enabled) fails the request validation. The required list is removed.
     remove: true
+  - target: $.components.schemas.rulesets_Ruleset.required
+    description: >-
+      rulesets_Ruleset lists id, version and last_updated as required, but all three are set by
+      Cloudflare, so no request body can carry them. rulesets_CreateRuleset is an allOf over this
+      schema, so POST /zones/{zone_id}/rulesets fails the request validation although Cloudflare
+      accepts the documented create body of name, kind, phase and rules
+      (https://developers.cloudflare.com/api/resources/rulesets/methods/create/). The required list
+      is removed, as for rulesets_Rule above.
+    remove: true

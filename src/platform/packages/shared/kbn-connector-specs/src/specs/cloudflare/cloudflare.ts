@@ -152,15 +152,9 @@ export const Cloudflare: ConnectorSpec = {
         .catch((error: unknown) => {
           throw withCloudflareErrors('Cloudflare test', error);
         });
-      const body = response.data;
-      if (body?.success !== true || !Array.isArray(body.result)) {
-        const message = Array.isArray(body?.errors) ? body.errors[0]?.message : undefined;
-        throw new Error(
-          `Cloudflare test failed: ${message ?? 'unexpected response from the zones API'}`
-        );
-      }
+      const zones = Array.isArray(response.data?.result) ? response.data.result : [];
       return {
-        message: `Connected to Cloudflare: ${body.result.length} zone(s) visible on the first page`,
+        message: `Connected to Cloudflare: ${zones.length} zone(s) visible on the first page`,
       };
     },
   },

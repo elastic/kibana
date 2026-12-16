@@ -239,10 +239,23 @@ const skipNeedsParameters = (action: string) => ({
   path: ['actionParameters'],
 });
 
+const wafRulesetId = () =>
+  z
+    .string()
+    .trim()
+    .max(32)
+    .regex(HEX32_PATTERN, 'rulesetId must be 32 lower-case hex characters')
+    .describe("The zone's WAF custom ruleset id (32 hex characters), from listFirewallRules.");
+
 export const CreateFirewallRuleInputSchema = lazySchema(() =>
   z
     .object({
       zoneId: zoneId(),
+      rulesetId: wafRulesetId()
+        .optional()
+        .describe(
+          "The zone's WAF custom ruleset id (32 hex characters), from listFirewallRules. Without it the zone's custom ruleset is created with this rule, which fails when the zone already has one."
+        ),
       expression: expression(),
       action: z.enum(WAF_ACTIONS).describe('What the rule does on a match.'),
       actionParameters: actionParameters(),
@@ -297,7 +310,7 @@ export const UpdateFirewallRuleInputSchema = lazySchema(() =>
 export type UpdateFirewallRuleInput = z.infer<typeof UpdateFirewallRuleInputSchema>;
 
 export const DeleteFirewallRuleInputSchema = lazySchema(() =>
-  z.object({ zoneId: zoneId(), ruleId: wafRuleId() }).strict()
+  z.object({ zoneId: zoneId(), rulesetId: wafRulesetId(), ruleId: wafRuleId() }).strict()
 );
 export type DeleteFirewallRuleInput = z.infer<typeof DeleteFirewallRuleInputSchema>;
 

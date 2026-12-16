@@ -13,7 +13,6 @@ import {
   CUSTOM_RULES_PHASE,
   accessRulesPath,
   getCustomRuleset,
-  requireCustomRulesetId,
   resolveZoneId,
   zonePath,
   type CloudflareEnvelope,
@@ -214,15 +213,14 @@ export const firewallActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'write',
     description:
-      "Add a WAF custom rule (expression and action) to the zone's custom ruleset, creating the ruleset when the zone has none. Returns the ruleset and ruleId, the id of the new rule.",
+      "Add a WAF custom rule (expression and action) to the zone's custom ruleset given by rulesetId, from listFirewallRules. Without rulesetId the zone's custom ruleset is created with this rule, which fails when the zone already has one. Returns the ruleset and ruleId, the id of the new rule.",
     input: CreateFirewallRuleInputSchema,
     handler: async (ctx, input: CreateFirewallRuleInput) => {
       const zoneId = resolveZoneId(ctx, 'createFirewallRule', input.zoneId);
       const rule = ruleBody(input);
-      const existing = await getCustomRuleset(ctx, zoneId);
-      const response = existing?.result?.id
+      const response = input.rulesetId
         ? await ctx.client.post<CloudflareEnvelope<Ruleset>>(
-            `${zonePath(zoneId)}/rulesets/${encodeURIComponent(existing.result.id)}/rules`,
+            `${zonePath(zoneId)}/rulesets/${encodeURIComponent(input.rulesetId)}/rules`,
             rule
           )
         : await ctx.client.post<CloudflareEnvelope<Ruleset>>(`${zonePath(zoneId)}/rulesets`, {
@@ -233,10 +231,7 @@ export const firewallActions: ConnectorSpec['actions'] = {
           });
       // Cloudflare appends the new rule at the end of the ruleset.
       const rules = response.data?.result?.rules ?? [];
-      const added = [...rules]
-        .reverse()
-        .find((r) => r.expression === input.expression && r.description === input.description);
-      return { ...response.data, ruleId: added?.id ?? null };
+      return { ...response.data, ruleId: rules[rules.length - 1]?.id ?? null };
     },
   },
 
@@ -305,15 +300,15 @@ export const firewallActions: ConnectorSpec['actions'] = {
   deleteFirewallRule: {
     isTool: false,
     scope: 'destroy',
-    description: 'Delete a WAF custom rule by id. Returns the remaining ruleset.',
+    description:
+      "Delete a WAF custom rule by id from the zone's custom ruleset given by rulesetId, from listFirewallRules. Returns the remaining ruleset.",
     input: DeleteFirewallRuleInputSchema,
     handler: async (ctx, input: DeleteFirewallRuleInput) => {
       const zoneId = resolveZoneId(ctx, 'deleteFirewallRule', input.zoneId);
-      const rulesetId = await requireCustomRulesetId(ctx, 'deleteFirewallRule', zoneId);
       const response = await ctx.client.delete<CloudflareEnvelope<Ruleset>>(
-        `${zonePath(zoneId)}/rulesets/${encodeURIComponent(rulesetId)}/rules/${encodeURIComponent(
-          input.ruleId
-        )}`
+        `${zonePath(zoneId)}/rulesets/${encodeURIComponent(
+          input.rulesetId
+        )}/rules/${encodeURIComponent(input.ruleId)}`
       );
       return response.data;
     },

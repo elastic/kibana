@@ -134,16 +134,3 @@ export const getCustomRuleset = async (
     throw error;
   }
 };
-
-/** The ruleset id of the zone's custom rules, for the rule routes; throws when the zone has none. */
-export const requireCustomRulesetId = async (
-  ctx: ActionContext,
-  action: string,
-  zoneId: string
-): Promise<string> => {
-  const ruleset = await getCustomRuleset(ctx, zoneId);
-  if (!ruleset?.result?.id) {
-    throw new Error(`${action}: the zone has no WAF custom rules (no custom ruleset found)`);
-  }
-  return ruleset.result.id;
-};

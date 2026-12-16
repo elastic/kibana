@@ -170,8 +170,7 @@ describe('Cloudflare WAF custom rules', () => {
   const entrypoint = `${BASE}/zones/${ZONE}/rulesets/phases/http_request_firewall_custom/entrypoint`;
   const rule = { expression: '(ip.src eq 192.0.2.1)', action: 'block', description: 'case 7' };
 
-  it('createFirewallRule appends the rule to the existing ruleset and returns its id', async () => {
-    client.get.mockResolvedValue(envelope({ id: RULESET, rules: [] }));
+  it('createFirewallRule posts the rule to the given ruleset and returns the id of the last rule', async () => {
     client.post.mockResolvedValue(
       envelope({
         id: RULESET,
@@ -181,8 +180,11 @@ describe('Cloudflare WAF custom rules', () => {
         ],
       })
     );
-    const result = (await run('createFirewallRule', rule)) as { ruleId: string };
-    expect(client.get).toHaveBeenCalledWith(entrypoint);
+    const result = (await run('createFirewallRule', {
+      ...rule,
+      rulesetId: RULESET,
+    })) as { ruleId: string };
+    expect(client.get).not.toHaveBeenCalled();
     expect(client.post).toHaveBeenCalledWith(`${BASE}/zones/${ZONE}/rulesets/${RULESET}/rules`, {
       ...rule,
       enabled: true,
@@ -190,23 +192,16 @@ describe('Cloudflare WAF custom rules', () => {
     expect(result.ruleId).toBe(RULE);
   });
 
-  it('createFirewallRule creates the custom ruleset when the entry point is 404', async () => {
-    client.get.mockRejectedValue(httpError(404));
+  it('createFirewallRule without a rulesetId creates the custom ruleset with the rule', async () => {
     client.post.mockResolvedValue(envelope({ id: RULESET, rules: [{ id: RULE, ...rule }] }));
     await run('createFirewallRule', { ...rule, enabled: false });
+    expect(client.get).not.toHaveBeenCalled();
     expect(client.post).toHaveBeenCalledWith(`${BASE}/zones/${ZONE}/rulesets`, {
       name: 'default',
       kind: 'zone',
       phase: 'http_request_firewall_custom',
       rules: [{ ...rule, enabled: false }],
     });
-  });
-
-  it('createFirewallRule throws a lookup error other than 404 without writing', async () => {
-    const error = httpError(403);
-    client.get.mockRejectedValue(error);
-    await expect(run('createFirewallRule', rule)).rejects.toBe(error);
-    expect(client.post).not.toHaveBeenCalled();
   });
 
   const fullRule = {
@@ -310,8 +305,10 @@ describe('Cloudflare WAF custom rules', () => {
     );
     client.patch.mockResolvedValue(envelope({ id: RULESET }));
     await run('updateFirewallRule', { ruleId: RULE, enabled: false });
-    // Cloudflare replaces the rule definition: the fields the caller left out keep their values and
-    // the vendor's own id, version and last_updated are not sent back.
+    // The read is the merge source, not a ruleset lookup: Cloudflare replaces the whole rule, so the
+    // fields the caller left out keep their values and the vendor's own id, version and last_updated
+    // are not sent back.
+    expect(client.get).toHaveBeenCalledWith(entrypoint);
     expect(client.patch).toHaveBeenCalledWith(
       `${BASE}/zones/${ZONE}/rulesets/${RULESET}/rules/${RULE}`,
       {
@@ -352,22 +349,18 @@ describe('Cloudflare WAF custom rules', () => {
     expect(client.patch).toHaveBeenCalledTimes(1);
   });
 
-  it('updateFirewallRule and deleteFirewallRule fail when the zone has no custom ruleset', async () => {
+  it('updateFirewallRule fails when the zone has no custom ruleset', async () => {
     client.get.mockRejectedValue(httpError(404));
     await expect(run('updateFirewallRule', { ruleId: RULE, action: 'log' })).rejects.toThrow(
       'updateFirewallRule: the zone has no WAF custom rules (no custom ruleset found)'
     );
-    await expect(run('deleteFirewallRule', { ruleId: RULE })).rejects.toThrow(
-      'deleteFirewallRule: the zone has no WAF custom rules (no custom ruleset found)'
-    );
     expect(client.patch).not.toHaveBeenCalled();
-    expect(client.delete).not.toHaveBeenCalled();
   });
 
-  it('deleteFirewallRule deletes the rule from the looked-up ruleset', async () => {
-    client.get.mockResolvedValue(envelope({ id: RULESET }));
+  it('deleteFirewallRule deletes the rule from the given ruleset in one call', async () => {
     client.delete.mockResolvedValue(envelope({ id: RULESET, rules: [] }));
-    await run('deleteFirewallRule', { ruleId: RULE });
+    await run('deleteFirewallRule', { rulesetId: RULESET, ruleId: RULE });
+    expect(client.get).not.toHaveBeenCalled();
     expect(client.delete).toHaveBeenCalledWith(
       `${BASE}/zones/${ZONE}/rulesets/${RULESET}/rules/${RULE}`
     );
@@ -442,8 +435,7 @@ describe('Cloudflare firewall unknown ids and repeat calls', () => {
     }
   );
 
-  it('createFirewallRule called twice adds a second rule and returns the id of the newest match', async () => {
-    client.get.mockResolvedValue(envelope({ id: RULESET, rules: [] }));
+  it('createFirewallRule called twice adds a second rule and returns the id of the last one', async () => {
     client.post
       .mockResolvedValueOnce(envelope({ id: RULESET, rules: [{ id: RULE, ...rule }] }))
       .mockResolvedValueOnce(
@@ -455,22 +447,19 @@ describe('Cloudflare firewall unknown ids and repeat calls', () => {
           ],
         })
       );
-    expect(((await run('createFirewallRule', rule)) as { ruleId: string }).ruleId).toBe(RULE);
-    expect(((await run('createFirewallRule', rule)) as { ruleId: string }).ruleId).toBe(RULESET);
+    const input = { ...rule, rulesetId: RULESET };
+    expect(((await run('createFirewallRule', input)) as { ruleId: string }).ruleId).toBe(RULE);
+    expect(((await run('createFirewallRule', input)) as { ruleId: string }).ruleId).toBe(RULESET);
     expect(client.post).toHaveBeenCalledTimes(2);
   });
 
-  it('createFirewallRule returns a null ruleId when the answer holds no matching rule', async () => {
-    client.get.mockResolvedValue(envelope({ id: RULESET, rules: [] }));
-    client.post.mockResolvedValue(
-      envelope({ id: RULESET, rules: [{ id: RULE, expression: 'x' }] })
-    );
+  it('createFirewallRule returns a null ruleId when the answer holds no rule', async () => {
+    client.post.mockResolvedValue(envelope({ id: RULESET, rules: [] }));
     expect(((await run('createFirewallRule', rule)) as { ruleId: unknown }).ruleId).toBeNull();
   });
 
   it('createFirewallRule surfaces the write error for an unknown zone', async () => {
     const notFound = httpError(404);
-    client.get.mockRejectedValue(httpError(404));
     client.post.mockRejectedValue(notFound);
     await expect(run('createFirewallRule', rule)).rejects.toBe(notFound);
     expect(client.post).toHaveBeenCalledTimes(1);
@@ -478,28 +467,20 @@ describe('Cloudflare firewall unknown ids and repeat calls', () => {
 
   it.each([
     ['updateFirewallRule', 'patch', { ruleId: RULE, enabled: false }],
-    ['deleteFirewallRule', 'delete', { ruleId: RULE }],
-  ] as const)(
-    '%s surfaces the 404 of an unknown rule id after the ruleset lookup',
-    async (action, method, input) => {
-      const notFound = httpError(404);
-      client.get.mockResolvedValue(envelope({ id: RULESET, rules: [{ id: RULE }] }));
-      client[method].mockRejectedValue(notFound);
-      await expect(run(action, input)).rejects.toBe(notFound);
-      expect(client.get).toHaveBeenCalledWith(entrypoint);
-      expect(client[method]).toHaveBeenCalledTimes(1);
-    }
-  );
+    ['deleteFirewallRule', 'delete', { rulesetId: RULESET, ruleId: RULE }],
+  ] as const)('%s surfaces the 404 of an unknown rule id', async (action, method, input) => {
+    const notFound = httpError(404);
+    client.get.mockResolvedValue(envelope({ id: RULESET, rules: [{ id: RULE }] }));
+    client[method].mockRejectedValue(notFound);
+    await expect(run(action, input)).rejects.toBe(notFound);
+    expect(client[method]).toHaveBeenCalledTimes(1);
+  });
 
-  it.each([
-    ['updateFirewallRule', { ruleId: RULE, enabled: false }],
-    ['deleteFirewallRule', { ruleId: RULE }],
-  ])('%s throws a failed ruleset lookup unchanged and changes nothing', async (action, input) => {
+  it('updateFirewallRule throws a failed ruleset lookup unchanged and changes nothing', async () => {
     const failure = httpError(500);
     client.get.mockRejectedValue(failure);
-    await expect(run(action, input)).rejects.toBe(failure);
+    await expect(run('updateFirewallRule', { ruleId: RULE, enabled: false })).rejects.toBe(failure);
     expect(client.patch).not.toHaveBeenCalled();
-    expect(client.delete).not.toHaveBeenCalled();
   });
 
   it('updateFirewallRule sends the same patch again on a repeat call and returns the ruleset each time', async () => {

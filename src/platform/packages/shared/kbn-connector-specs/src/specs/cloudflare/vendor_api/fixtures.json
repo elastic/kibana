@@ -14,12 +14,21 @@
     }
   },
   "createFirewallRule": {
-    "input": {
-      "zoneId": "023e105f4ecef8ad9ca31a8372d0c353",
-      "action": "block",
-      "expression": "(ip.src eq 198.51.100.4)",
-      "description": "Block 198.51.100.4"
-    },
+    "input": [
+      {
+        "zoneId": "023e105f4ecef8ad9ca31a8372d0c353",
+        "action": "block",
+        "expression": "(ip.src eq 198.51.100.4)",
+        "description": "Block 198.51.100.4",
+        "rulesetId": "2f2feab2026849078ba485f918791bdc"
+      },
+      {
+        "zoneId": "023e105f4ecef8ad9ca31a8372d0c353",
+        "action": "block",
+        "expression": "(ip.src eq 198.51.100.4)",
+        "description": "Block 198.51.100.4"
+      }
+    ],
     "looseInputs": {
       "reason": "The ruleset rule body is a oneOf over 21 branches, one per ruleset action across every phase (block, challenge, execute, rewrite, redirect, transform_response_html and so on), each pinning action to a single value. This input's enum is the six actions Cloudflare allows in the http_request_firewall_custom phase (block, challenge, js_challenge, managed_challenge, log, skip), all of which appear among those branches, so the input is a subset of the vendor's actions, not a superset.",
       "inputs": [
@@ -30,7 +39,8 @@
   "deleteFirewallRule": {
     "input": {
       "zoneId": "023e105f4ecef8ad9ca31a8372d0c353",
-      "ruleId": "3a03d665bac047339bb530ecb439a90d"
+      "ruleId": "3a03d665bac047339bb530ecb439a90d",
+      "rulesetId": "2f2feab2026849078ba485f918791bdc"
     }
   },
   "getFirewallEvents": {

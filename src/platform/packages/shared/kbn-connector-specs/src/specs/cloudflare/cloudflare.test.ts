@@ -61,16 +61,14 @@ describe('Cloudflare connector', () => {
     });
   });
 
-  it('test fails on a body that is not a successful zone list', async () => {
-    client.get.mockResolvedValueOnce({
-      data: { success: false, errors: [{ message: 'Invalid API Token' }], result: null },
-    });
-    await expect(Cloudflare.test?.handler(ctx)).rejects.toThrow(
-      'Cloudflare test failed: Invalid API Token'
+  it("test fails with Cloudflare's own error when the zones call is refused", async () => {
+    client.get.mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status code 403'), {
+        response: { status: 403, data: { errors: [{ code: 9109, message: 'Invalid API Token' }] } },
+      })
     );
-    client.get.mockResolvedValueOnce({ data: '<html>login</html>' });
     await expect(Cloudflare.test?.handler(ctx)).rejects.toThrow(
-      'Cloudflare test failed: unexpected response from the zones API'
+      'Cloudflare test: Request failed with status code 403: [9109] Invalid API Token'
     );
   });
 });

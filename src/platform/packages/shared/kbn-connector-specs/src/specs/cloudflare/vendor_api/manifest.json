@@ -60,8 +60,8 @@
     ],
     "createFirewallRule": [
       {
-        "method": "get",
-        "path": "/zones/{zone_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+        "method": "post",
+        "path": "/zones/{zone_id}/rulesets",
         "source": "cloudflare"
       },
       {
@@ -85,11 +85,6 @@
       }
     ],
     "deleteFirewallRule": [
-      {
-        "method": "get",
-        "path": "/zones/{zone_id}/rulesets/phases/{ruleset_phase}/entrypoint",
-        "source": "cloudflare"
-      },
       {
         "method": "delete",
         "path": "/zones/{zone_id}/rulesets/{ruleset_id}/rules/{rule_id}",
@@ -283,7 +278,7 @@
   "sources": {
     "cloudflare": {
       "apiVersion": "4.0.0",
-      "fetchedAt": "2026-12-15T10:26:44.384Z",
+      "fetchedAt": "2026-12-16T06:07:05.690Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json"
     }

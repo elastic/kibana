@@ -92,7 +92,7 @@ The Cloudflare connector exposes the following actions. Every zone action takes 
 ### Manage WAF custom rules [cloudflare-waf-rules]
 
 `createFirewallRule`
-:   Add a WAF custom rule to the zone's custom rules. A rule is an `expression` in the Cloudflare Rules language with an `action`: `block`, `challenge`, `js_challenge`, `managed_challenge`, `log`, or `skip`. The new rule goes at the end of the zone's custom rules, and a zone with no custom rules yet gets them with this rule. The `skip` action needs `actionParameters`. Returns the ruleset and `ruleId`, the ID of the new rule.
+:   Add a WAF custom rule at the end of the ruleset given in `rulesetId`, the ruleset ID that `listFirewallRules` returns in `result.id`. Without `rulesetId` the zone's custom ruleset is created with this rule. A rule is an `expression` in the Cloudflare Rules language with an `action`: `block`, `challenge`, `js_challenge`, `managed_challenge`, `log`, or `skip`. The `skip` action needs `actionParameters`. Returns the ruleset and `ruleId`, the ID of the new rule.
 
 `listFirewallRules`
 :   Return the zone's WAF custom rules in a compact form. The answer holds `total`, the ruleset ID in `result.id`, and every rule in `result.rules` with its ID, description, action, `enabled` state, expression, and `last_updated` time. An expression longer than 256 characters is cut, and that rule's `expressionTruncated` is `true`. Set `raw` to `true` to get Cloudflare's full ruleset instead. A zone without custom rules returns an empty list.
@@ -101,7 +101,7 @@ The Cloudflare connector exposes the following actions. Every zone action takes 
 :   Change the expression, action, description, or `enabled` state of a WAF custom rule by its ID. Only the fields you give change. The rest of the rule keeps its current values. A rule ID the zone's custom ruleset does not hold fails before anything is written, and the error names the ID. Returns the ruleset.
 
 `deleteFirewallRule`
-:   Delete a WAF custom rule by its ID. Returns the remaining ruleset.
+:   Delete a WAF custom rule by its ID from the ruleset given in `rulesetId`, the ruleset ID that `listFirewallRules` returns in `result.id`. Returns the remaining ruleset.
 
 ### Manage IP lists [cloudflare-ip-lists]
 
@@ -182,8 +182,9 @@ The connector does not read an access rule, a DNS record, or an IP list before i
 
 * Deleting a WAF custom rule or a DNS record that does not exist, or that was already deleted, returns Cloudflare's error for the unknown ID.
 * `updateFirewallRule` reads the zone's custom rules first, so an ID they do not hold fails before anything is written, and the error names the ID.
-* When the zone has no WAF custom rules at all, `updateFirewallRule` and `deleteFirewallRule` both say so.
+* When the zone has no WAF custom rules at all, `updateFirewallRule` says so.
 * Cloudflare answers success for an IP list ID that `deleteIpList` does not know and returns that ID, so a successful answer does not prove the list existed.
 * Cloudflare refuses to delete an IP list that a WAF custom rule still refers to, with HTTP 400 and the message `This list is referenced by at least one ruleset rule`. Change or delete that rule first.
 * Running a create action twice sends two requests. Depending on the object, Cloudflare rejects the duplicate or creates a second one.
+* `createFirewallRule` without `rulesetId` creates the zone's custom ruleset, so a zone that already has one fails with HTTP 400 and `exceeded maximum number of zone rulesets for phase http_request_firewall_custom`. Pass the ruleset ID that `listFirewallRules` returns in `result.id`.
 * `removeIpListItem` sends the item IDs as given. Read the result of each change with `getIpListBulkOperation`.

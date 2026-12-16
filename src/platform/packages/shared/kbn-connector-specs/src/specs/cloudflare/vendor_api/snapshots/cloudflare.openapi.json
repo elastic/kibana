@@ -254,6 +254,39 @@
       }
     },
     "requestBodies": {
+      "rulesets_CreateRuleset": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/rulesets_Ruleset"
+                },
+                {
+                  "properties": {
+                    "kind": {
+                      "$ref": "#/components/schemas/rulesets_RulesetKind"
+                    },
+                    "phase": {
+                      "$ref": "#/components/schemas/rulesets_RulesetPhase"
+                    },
+                    "rules": {
+                      "$ref": "#/components/schemas/rulesets_RequestRules"
+                    }
+                  },
+                  "type": "object"
+                }
+              ],
+              "required": [
+                "name",
+                "kind",
+                "phase"
+              ]
+            }
+          }
+        },
+        "required": true
+      },
       "rulesets_Rule": {
         "content": {
           "application/json": {
@@ -4081,6 +4114,14 @@
           }
         ]
       },
+      "rulesets_RequestRules": {
+        "default": [],
+        "items": {
+          "$ref": "#/components/schemas/rulesets_RequestRule"
+        },
+        "title": "Rules",
+        "type": "array"
+      },
       "rulesets_Response": {
         "properties": {
           "errors": {
@@ -6144,6 +6185,10 @@
                   },
                   "rocket_loader": {
                     "title": "Rocket Loader",
+                    "type": "boolean"
+                  },
+                  "search_for_agents": {
+                    "title": "Search for Agents",
                     "type": "boolean"
                   },
                   "security_level": {
@@ -10994,6 +11039,48 @@
         "security": [
           {
             "api_token": []
+          },
+          {
+            "api_email": [],
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/zones/{zone_id}/rulesets": {
+      "post": {
+        "operationId": "createZoneRuleset",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zone_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/rulesets_ZoneId"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/rulesets_DryRun"
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/rulesets_CreateRuleset"
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/rulesets_RulesetOrDryRun"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/rulesets_Failure"
+          }
+        },
+        "security": [
+          {
+            "api_token": []
+          },
+          {
+            "api_email": [],
+            "api_key": []
           },
           {
             "api_email": [],
