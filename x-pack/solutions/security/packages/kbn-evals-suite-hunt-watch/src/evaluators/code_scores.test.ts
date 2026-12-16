@@ -621,6 +621,26 @@ describe('scoreNeedsReview', () => {
     ).toBe(0);
   });
 
+  it('scores 0 when another Proposal in any status carries an action beside a valid review', () => {
+    expect(
+      scoreNeedsReview(
+        buildExpected({ needsReview: true }),
+        buildArtifacts({
+          conversation: { id: 'c' },
+          sseEvents: [needsReviewFinding],
+          proposals: [
+            reviewRecommendation(),
+            reviewRecommendation({
+              title: 'Isolate host',
+              status: 'succeeded',
+              actionWorkflowId: 'isolate-host',
+            }),
+          ],
+        })
+      ).score
+    ).toBe(0);
+  });
+
   it('scores 0 when no review recommendation is pending', () => {
     expect(
       scoreNeedsReview(

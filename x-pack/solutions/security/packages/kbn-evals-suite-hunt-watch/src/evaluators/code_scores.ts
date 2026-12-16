@@ -537,9 +537,13 @@ export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifact
           statuses: actual.proposals.map((p) => `${p.title ?? ''}:${p.status}`),
         });
       }
-      const [review] = reviews;
-      if (review.actionWorkflowId) {
-        return fail(`review recommendation proposes ${review.actionWorkflowId}, report no action`);
+      const actioned = actual.proposals.filter((p) => p.actionWorkflowId);
+      if (actioned.length > 0) {
+        return fail(
+          `${actioned.length} Proposal(s) carry an action (${actioned
+            .map((p) => `${p.actionWorkflowId}:${p.status}`)
+            .join(', ')}), report none`
+        );
       }
       return pass(
         `${findings.length} low "Needs review" finding(s), one pending review recommendation with no action`
