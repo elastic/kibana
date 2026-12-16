@@ -367,7 +367,7 @@ export class WorkflowTaskManager {
         state: {},
         scope: [`workflow:execution:${executionId}`],
         priority,
-        ...runAsFields(fakeRequest, runAs),
+        ...(runAs ? { runAs } : {}),
       },
       runAs
         ? undefined
@@ -492,8 +492,12 @@ export class WorkflowTaskManager {
     isUserInteractive?: boolean;
     regenerateApiKey?: boolean;
     requestImmediateClaim?: boolean;
+    runAs?: WorkflowTaskRunAs;
   }): Promise<void> {
-    const runAs = await this.getHandoffRunAs(params.executionId, params.fakeRequest);
+    const runAs =
+      'runAs' in params
+        ? params.runAs
+        : await this.getHandoffRunAs(params.executionId, params.fakeRequest);
     if (await this.tryRunImmediateResume({ ...params, runAs })) return;
     await this.handOffToWakeTask({ ...params, runAs });
   }
@@ -565,6 +569,10 @@ export class WorkflowTaskManager {
     runAt?: Date;
     runAs?: WorkflowTaskRunAs;
   }): Promise<void> {
+    const runAs =
+      'runAs' in params
+        ? params.runAs
+        : params.fakeRequest && getWorkflowTaskRunAs(params.fakeRequest);
     await this.taskManager.ensureScheduled(
       {
         id: getWorkflowWakeTaskId(params.executionId),
@@ -574,9 +582,9 @@ export class WorkflowTaskManager {
         state: {},
         runAt: params.runAt ?? new Date(Date.now() + 1000),
         scope: [`workflow:execution:${params.executionId}`],
-        ...runAsFields(params.fakeRequest, params.runAs),
+        ...(runAs ? { runAs } : {}),
       },
-      params.runAs ? undefined : cloneApiKeyOptions(params.fakeRequest)
+      runAs ? undefined : cloneApiKeyOptions(params.fakeRequest)
     );
   }
 
@@ -676,7 +684,7 @@ export class WorkflowTaskManager {
 
   async forceRunIdleTasks(
     workflowExecutionId: string,
-    options?: { spaceId: string; fakeRequest: KibanaRequest }
+    options?: { spaceId: string; fakeRequest?: KibanaRequest; runAs?: WorkflowTaskRunAs }
   ): Promise<void> {
     const scopeTerm = {
       term: {
@@ -726,6 +734,7 @@ export class WorkflowTaskManager {
         executionId: workflowExecutionId,
         spaceId: options.spaceId,
         fakeRequest: options.fakeRequest,
+        ...('runAs' in options ? { runAs: options.runAs } : {}),
       });
     }
   }

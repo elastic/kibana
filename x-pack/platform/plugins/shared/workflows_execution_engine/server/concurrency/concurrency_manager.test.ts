@@ -9,6 +9,7 @@ import type { ConcurrencySettings, WorkflowContext } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import { ConcurrencyManager } from './concurrency_manager';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { withWorkflowTaskRunAs } from '../service_account_execution';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
@@ -548,6 +549,75 @@ describe('ConcurrencyManager', () => {
       expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-2', {
         spaceId: 'default',
         fakeRequest,
+      });
+    });
+
+    it('should resolve each displaced execution identity from the execution being cancelled instead of the incoming request', async () => {
+      const settings: ConcurrencySettings = {
+        key: 'server-1',
+        strategy: 'cancel-in-progress',
+        max: 1,
+      };
+      mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup.mockResolvedValue([
+        'exec-bound-a',
+        'exec-unbound',
+      ]);
+      mockWorkflowExecutionRepository.getWorkflowExecutionsByIds.mockResolvedValue(
+        new Map([
+          [
+            'exec-bound-a',
+            {
+              id: 'exec-bound-a',
+              spaceId: 'default',
+              workflowId: 'wf-a',
+              workflowDefinition: { settings: { run_as: 'sa-a' } },
+              cancelRequested: false,
+            } as never,
+          ],
+          [
+            'exec-unbound',
+            {
+              id: 'exec-unbound',
+              spaceId: 'default',
+              workflowId: 'wf-u',
+              cancelRequested: false,
+            } as never,
+          ],
+        ])
+      );
+      const incomingRequest = { headers: {} } as never;
+      const incomingRunAs = {
+        workloadType: 'workflow',
+        workloadId: 'wf-b',
+        spaceId: 'default',
+        expectedServiceAccountId: 'sa-b',
+      };
+
+      const result = await withWorkflowTaskRunAs(incomingRequest, incomingRunAs, () =>
+        concurrencyManager.checkConcurrency(
+          settings,
+          'server-1',
+          'exec-incoming-b',
+          'default',
+          undefined,
+          incomingRequest
+        )
+      );
+
+      expect(result).toBe(true);
+      // Bound displaced execution uses its own pinned service account (sa-a), never incoming sa-b.
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-bound-a', {
+        spaceId: 'default',
+        runAs: {
+          workloadType: 'workflow',
+          workloadId: 'wf-a',
+          spaceId: 'default',
+          expectedServiceAccountId: 'sa-a',
+        },
+      });
+      // Unbound displaced execution does not inherit the incoming request's service-account binding.
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-unbound', {
+        spaceId: 'default',
       });
     });
 

@@ -1143,6 +1143,30 @@ describe('WorkflowTaskManager', () => {
       expect(await workflowTaskManager.tryRunImmediateResume(params)).toBe(true);
       expect(mockTaskManager.removeIfExists).not.toHaveBeenCalled();
     });
+
+    it('uses an explicit runAs passed through forceRunIdleTasks without cloning a caller key', async () => {
+      mockTaskManager.fetch.mockResolvedValue({ docs: [] } as never);
+      const explicitRunAs = {
+        workloadType: 'workflow',
+        workloadId: 'wf-displaced',
+        spaceId: 'default',
+        expectedServiceAccountId: 'sa-displaced',
+      };
+
+      await workflowTaskManager.forceRunIdleTasks(params.executionId, {
+        spaceId: 'default',
+        runAs: explicitRunAs,
+      });
+
+      expect(mockTaskManager.bulkGet).not.toHaveBeenCalled();
+      expect(mockTaskManager.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: getWorkflowImmediateResumeTaskId(params.executionId),
+          runAs: explicitRunAs,
+        }),
+        undefined
+      );
+    });
   });
 
   it('coalesces concurrent busy callbacks into one retained wake task', async () => {

@@ -18,6 +18,7 @@ import {
   ExecutionStatus,
 } from '@kbn/workflows';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { getExecutionTaskRunAs, getWorkflowTaskRunAs } from '../service_account_execution';
 import { WorkflowTemplatingEngine } from '../templating_engine';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
@@ -231,7 +232,15 @@ export class ConcurrencyManager {
               executionIdsToCancel,
               spaceId,
               {
-                sourceIncludes: ['id', 'spaceId', 'cancelRequested', 'cancelledAt'],
+                sourceIncludes: [
+                  'id',
+                  'spaceId',
+                  'workflowId',
+                  'workflowDefinition',
+                  'effectiveIdentity',
+                  'cancelRequested',
+                  'cancelledAt',
+                ],
               }
             )
           : new Map<string, EsWorkflowExecution>();
@@ -260,15 +269,27 @@ export class ConcurrencyManager {
       }
 
       // Propagate cancellation to running tasks (can be done in parallel).
-      // Pass scheduling context when available so taskless orphaned executions still get
-      // a resume task scheduled to finalize cancellation.
-      const forceRunOptions = fakeRequest ? { spaceId, fakeRequest } : undefined;
+      // Resolve each displaced execution's own service-account identity so a collision never
+      // schedules recovery under the incoming execution's pinned binding.
+      const callerHasRunAs = Boolean(fakeRequest && getWorkflowTaskRunAs(fakeRequest));
       await Promise.all(
-        executionIdsToCancel.map((id) =>
-          forceRunOptions
-            ? this.workflowTaskManager.forceRunIdleTasks(id, forceRunOptions)
-            : this.workflowTaskManager.forceRunIdleTasks(id)
-        )
+        executionIdsToCancel.map((id) => {
+          const existing = existingById.get(id);
+          const displacedRunAs = existing ? getExecutionTaskRunAs(existing) : undefined;
+          if (displacedRunAs) {
+            return this.workflowTaskManager.forceRunIdleTasks(id, {
+              spaceId,
+              runAs: displacedRunAs,
+            });
+          }
+          if (fakeRequest) {
+            return this.workflowTaskManager.forceRunIdleTasks(
+              id,
+              callerHasRunAs ? { spaceId } : { spaceId, fakeRequest }
+            );
+          }
+          return this.workflowTaskManager.forceRunIdleTasks(id);
+        })
       );
 
       return true; // Execution can proceed after cancelling old ones

@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
+import { ExecutionStatus, isTerminalStatus, WORKFLOW_EXECUTE_STEP_TYPE } from '@kbn/workflows';
 import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
 import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
@@ -180,11 +180,46 @@ async function resumeWorkflowWithRequest({
     if (!hasCompleteCheckpoint) {
       workflowExecutionCursor.stop();
       const finishedAt = new Date().toISOString();
-      const steps = await stepExecutionRepository.getStepExecutionsByWorkflowExecution(
-        loadedExecution.id,
-        loadedExecution.stepExecutionIds
-      );
-      const nonTerminalSteps = steps.filter((step) => !isTerminalStatus(step.status));
+      const nonTerminalSteps =
+        typeof stepExecutionRepository.getNonTerminalStepExecutionsByWorkflowExecution ===
+        'function'
+          ? await stepExecutionRepository.getNonTerminalStepExecutionsByWorkflowExecution(
+              loadedExecution.id,
+              loadedExecution.stepExecutionIds
+            )
+          : (
+              await stepExecutionRepository.getStepExecutionsByWorkflowExecution(
+                loadedExecution.id,
+                loadedExecution.stepExecutionIds
+              )
+            ).filter((step) => !isTerminalStatus(step.status));
+
+      // Cancel any synchronous child workflow executions owned by non-terminal `workflow.execute`
+      // steps (matching `WorkflowExecuteStepImpl.onCancel()`) before publishing parent cancellation.
+      for (const step of nonTerminalSteps) {
+        const childExecutionId =
+          step.stepType === WORKFLOW_EXECUTE_STEP_TYPE &&
+          typeof step.state?.executionId === 'string' &&
+          step.state.executionId.length > 0
+            ? step.state.executionId
+            : undefined;
+        if (childExecutionId) {
+          try {
+            await workflowsExecutionEngine.cancelWorkflowExecution(
+              childExecutionId,
+              spaceId,
+              fakeRequest
+            );
+          } catch (error) {
+            logger.warn(
+              `Failed to cancel child workflow execution ${childExecutionId} for step ${step.id} during incomplete-checkpoint cancellation of ${workflowRunId}: ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            );
+          }
+        }
+      }
+
       if (nonTerminalSteps.length > 0) {
         await stepExecutionRepository.bulkUpsert(
           nonTerminalSteps.map((step) => ({

@@ -873,7 +873,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               );
               if (
                 currentExecution?.status === ExecutionStatus.RUNNING &&
-                taskInstance.attempts === 1 &&
+                (taskInstance.attempts === 1 || currentExecution.cancelRequested) &&
                 (await shouldDeferResumeWhileRunning(currentExecution, pluginsStart.taskManager))
               ) {
                 // The initial run can still be executing (including short in-process

@@ -195,6 +195,62 @@ describe('workflow:resume task runner event fields', () => {
     expect(mockResumeWorkflow).not.toHaveBeenCalled();
   });
 
+  it('still defers a retried resume attempt (attempts > 1) when cancelRequested is true and workflow:run is active', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: 'exec-cancel-retry-active',
+      workflowId: 'wf-1',
+      triggeredBy: 'manual',
+      status: 'running',
+      cancelRequested: true,
+      cancelledAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    taskManagerStart.get.mockResolvedValue({
+      ...taskManagerMock.createTask(),
+      id: 'workflow:exec-cancel-retry-active:manual',
+      status: TaskStatus.Running,
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId('exec-cancel-retry-active'),
+          params: { workflowRunId: 'exec-cancel-retry-active', spaceId: 'default' },
+          attempts: 2,
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+    expect(await runner.run()).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(mockResumeWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('resumes an orphaned cancelled execution on a retried attempt (attempts > 1) once owner is gone and grace elapsed', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: 'exec-cancel-retry-orphan',
+      workflowId: 'wf-1',
+      triggeredBy: 'manual',
+      status: 'running',
+      cancelRequested: true,
+      cancelledAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    taskManagerStart.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId('exec-cancel-retry-orphan'),
+          params: { workflowRunId: 'exec-cancel-retry-orphan', spaceId: 'default' },
+          attempts: 2,
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+    await runner.run();
+    expect(mockResumeWorkflow).toHaveBeenCalledTimes(1);
+  });
+
   it('resumes an orphaned cancelled running execution once its initial task is gone and grace elapsed', async () => {
     setupPlugin();
     mockGetWorkflowExecutionById.mockResolvedValue({

@@ -222,4 +222,65 @@ describe('StepExecutionRepository', () => {
       expect(result).toEqual(stepExecutions);
     });
   });
+
+  describe('getNonTerminalStepExecutionsByWorkflowExecution', () => {
+    it('queries non-terminal statuses directly and paginates via search_after when stepExecutionIds is absent', async () => {
+      const page1Hits = Array.from({ length: 1_000 }, (_, index) => {
+        const id = `step-${String(index).padStart(4, '0')}`;
+        return {
+          _source: { id, status: ExecutionStatus.RUNNING, workflowRunId: 'run-legacy' },
+          sort: [id],
+        };
+      });
+      const page2Hits = [
+        {
+          _source: {
+            id: 'step-1000',
+            status: ExecutionStatus.WAITING,
+            workflowRunId: 'run-legacy',
+          },
+          sort: ['step-1000'],
+        },
+      ];
+      stepExecutionsDataClient.search
+        .mockResolvedValueOnce({
+          hits: { hits: page1Hits, total: { value: 1_001, relation: 'eq' } },
+        } as any)
+        .mockResolvedValueOnce({
+          hits: { hits: page2Hits, total: { value: 1_001, relation: 'eq' } },
+        } as any);
+
+      const result = await underTest.getNonTerminalStepExecutionsByWorkflowExecution('run-legacy');
+
+      expect(stepExecutionsDataClient.search).toHaveBeenCalledTimes(2);
+      expect(stepExecutionsDataClient.search).toHaveBeenNthCalledWith(1, {
+        query: {
+          bool: {
+            filter: [
+              { term: { workflowRunId: 'run-legacy' } },
+              {
+                terms: {
+                  status: expect.arrayContaining([
+                    ExecutionStatus.RUNNING,
+                    ExecutionStatus.WAITING,
+                    ExecutionStatus.WAITING_FOR_CHILD,
+                  ]),
+                },
+              },
+            ],
+          },
+        },
+        sort: [{ id: { order: 'asc' } }],
+        size: 1_000,
+      });
+      expect(stepExecutionsDataClient.search).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          search_after: ['step-0999'],
+        })
+      );
+      expect(result).toHaveLength(1_001);
+      expect(result[1_000]).toEqual(page2Hits[0]._source);
+    });
+  });
 });

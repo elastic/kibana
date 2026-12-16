@@ -5,12 +5,18 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { EsWorkflowStepExecution, SerializedError } from '@kbn/workflows';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { StepExecutionsDataClient } from './data_access_layer';
 import { getStepExecutionsByWorkflowExecution as getStepExecutionsByWorkflowExecutionShared } from './data_access_layer/lib/get_step_executions_by_workflow_execution';
 
 export type StepExecutionField = keyof EsWorkflowStepExecution;
+
+const NON_TERMINAL_STEP_STATUSES = Object.values(ExecutionStatus).filter(
+  (status) => !isTerminalStatus(status)
+);
+const NON_TERMINAL_STEPS_PAGE_SIZE = 1_000;
 
 /**
  * Step documents share the workflow-execution document's concurrent-writer problem: the run's own
@@ -56,6 +62,58 @@ export class StepExecutionRepository {
       workflowExecutionId,
       stepExecutionIds,
     });
+  }
+
+  /**
+   * Fetches all non-terminal step executions for a workflow execution.
+   * Uses mget when stepExecutionIds are available; otherwise queries non-terminal statuses
+   * directly with search_after pagination so runs with >10,000 steps do not miss active steps.
+   */
+  public async getNonTerminalStepExecutionsByWorkflowExecution(
+    workflowExecutionId: string,
+    stepExecutionIds?: string[]
+  ): Promise<EsWorkflowStepExecution[]> {
+    if (stepExecutionIds?.length) {
+      const steps = await this.getStepExecutionsByWorkflowExecution(
+        workflowExecutionId,
+        stepExecutionIds
+      );
+      return steps.filter((step) => !isTerminalStatus(step.status));
+    }
+
+    const nonTerminalSteps: EsWorkflowStepExecution[] = [];
+    let searchAfter: estypes.SortResults | undefined;
+
+    while (true) {
+      const response = await this.stepExecutionsDataClient.search({
+        query: {
+          bool: {
+            filter: [
+              { term: { workflowRunId: workflowExecutionId } },
+              { terms: { status: NON_TERMINAL_STEP_STATUSES } },
+            ],
+          },
+        },
+        sort: [{ id: { order: 'asc' } }],
+        size: NON_TERMINAL_STEPS_PAGE_SIZE,
+        ...(searchAfter ? { search_after: searchAfter } : {}),
+      });
+
+      const hits = response.hits.hits;
+      for (const hit of hits) {
+        if (hit._source) {
+          nonTerminalSteps.push(hit._source);
+        }
+      }
+
+      const lastSort = hits.length > 0 ? hits[hits.length - 1].sort : undefined;
+      if (hits.length < NON_TERMINAL_STEPS_PAGE_SIZE || !lastSort) {
+        break;
+      }
+      searchAfter = lastSort;
+    }
+
+    return nonTerminalSteps;
   }
 
   /*
