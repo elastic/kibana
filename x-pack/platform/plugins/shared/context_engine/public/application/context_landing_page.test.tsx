@@ -35,7 +35,8 @@ const buildAiIndex = (overrides: Partial<AiIndexHttpItem> = {}): AiIndexHttpItem
 const createTestQueryClient = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-const AI_INDEX_LISTING_PAGE_SIZE_KEY = 'contentList:pageSize:context-engine-ai-indices-listing';
+const AI_INDEX_LISTING_PAGE_SIZE_KEY =
+  'contentList:pageSize:context-engine-ai-indices-user-listing';
 
 const createCore = () => {
   const core = coreMock.createStart();
@@ -275,7 +276,7 @@ describe('ContextLandingPage', () => {
     renderWithProviders(core);
 
     expect(await screen.findByTestId('contextAiIndexOnboarding')).toBeInTheDocument();
-    expect(screen.getByTestId('contextAiIndexManagedRow')).toBeInTheDocument();
+    expect(await screen.findByTestId('contextAiIndexManagedRow')).toBeInTheDocument();
     expect(screen.queryByTestId('contextAiIndexCard')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextAiIndexList-searchBox')).not.toBeInTheDocument();
     expect(screen.getAllByTestId('contextCreateAiIndexButton')).toHaveLength(1);
@@ -349,27 +350,30 @@ describe('ContextLandingPage', () => {
       expect(screen.getByTestId('contextAiIndexListCount')).toHaveTextContent('1 AI Index');
     });
 
-    it('narrows the cards to the selected owner', async () => {
+    it('adds the managed AI indexes to the cards when the show managed switch is on', async () => {
       await renderWithAiIndexes();
 
-      fireEvent.click(screen.getByTestId('contextAiIndexListOwnerFilter'));
-      fireEvent.click(await screen.findByTestId('aiIndexOwner-searchbar-option-managed'));
+      expect(cardTitles()).toHaveLength(2);
+      expect(cardTitles().join()).not.toContain('elastic');
+
+      fireEvent.click(screen.getByTestId('contextAiIndexListShowManagedSwitch'));
+
+      await waitFor(() => expect(cardTitles()).toHaveLength(3));
+      expect(cardTitles().join()).toContain('elastic');
+    });
+
+    it('narrows to the intersection when search and the show managed switch are combined', async () => {
+      await renderWithAiIndexes();
+
+      fireEvent.click(screen.getByTestId('contextAiIndexListShowManagedSwitch'));
+      await waitFor(() => expect(cardTitles()).toHaveLength(3));
+
+      fireEvent.change(screen.getByTestId('contextAiIndexList-searchBox'), {
+        target: { value: 'elastic' },
+      });
 
       await waitFor(() => expect(cardTitles()).toHaveLength(1));
       expect(cardTitles()[0]).toContain('elastic');
-    });
-
-    it('narrows to the intersection when search and filters are combined', async () => {
-      await renderWithAiIndexes();
-
-      fireEvent.change(screen.getByTestId('contextAiIndexList-searchBox'), {
-        target: { value: 'escalation' },
-      });
-      fireEvent.click(screen.getByTestId('contextAiIndexListOwnerFilter'));
-      fireEvent.click(await screen.findByTestId('aiIndexOwner-searchbar-option-user'));
-
-      await waitFor(() => expect(cardTitles()).toHaveLength(1));
-      expect(cardTitles()[0]).toContain('support-tickets');
     });
 
     it('matches the search term against the destination value', async () => {
@@ -395,7 +399,7 @@ describe('ContextLandingPage', () => {
 
       fireEvent.click(screen.getByTestId('contextAiIndexListClearFilters'));
 
-      await waitFor(() => expect(screen.getAllByTestId('contextAiIndexCard')).toHaveLength(3));
+      await waitFor(() => expect(screen.getAllByTestId('contextAiIndexCard')).toHaveLength(2));
     });
   });
 
