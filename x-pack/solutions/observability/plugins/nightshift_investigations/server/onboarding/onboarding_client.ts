@@ -294,16 +294,20 @@ export const createOnboardingClient = ({
         if (!actions || !elasticsearch || !lockManager) {
           throw new OnboardingUnavailableError(getConnectorsUnavailableMessage());
         }
+        // The connector has a fixed id per space and its read-only API key is named after that id,
+        // so deleting the connector invalidates the key. Under a lock, a failed attach deletes the
+        // connector it created, so none is left with a live key. A lookup that fails means an
+        // attached connector is gone, so the local one is created again.
         await withConnectorLock(lockManager, spaceId, async () => {
           const registry = await agentBuilder.agents.getRegistry({ request });
           const agent = await registry.get(NIGHTSHIFT_INVESTIGATION_AGENT_ID);
           const currentConnectorIds = agent.configuration.connector_ids ?? [];
           const actionsClient = await actions.getActionsClientWithRequest(request);
-          const connectors = await actionsClient.getAll({ includeSystemActions: false });
-          const hasElasticsearchConnector = connectors.some(
-            ({ id, actionTypeId }) =>
-              actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID &&
-              currentConnectorIds.includes(id)
+          const attachedConnectors = await actionsClient
+            .getBulk({ ids: currentConnectorIds })
+            .catch(() => []);
+          const hasElasticsearchConnector = attachedConnectors.some(
+            ({ actionTypeId }) => actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID
           );
           if (hasElasticsearchConnector) return;
 

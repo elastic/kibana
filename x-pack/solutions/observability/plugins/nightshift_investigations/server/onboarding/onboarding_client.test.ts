@@ -80,7 +80,9 @@ const setup = ({
   const agentAvailability = { kind: 'always' } as never;
   const actionsClient = actionsClientMock.create();
   actionsClient.create.mockResolvedValue({ id: 'local-es' } as never);
-  actionsClient.getAll.mockResolvedValue(connectors as never);
+  actionsClient.getBulk.mockImplementation(
+    async ({ ids }) => connectors.filter(({ id }) => ids.includes(id)) as never
+  );
   const actions = {
     getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClient),
   } as unknown as ActionsPluginStart;
@@ -199,6 +201,16 @@ describe('createOnboardingClient', () => {
     expect(esClient.security.createApiKey).not.toHaveBeenCalled();
     expect(actionsClient.create).not.toHaveBeenCalled();
     expect(registry.update).not.toHaveBeenCalled();
+  });
+
+  it('creates the local connector again when an attached connector no longer exists', async () => {
+    const { client, registry, actionsClient, request } = setup({ agentConnectorIds: ['deleted'] });
+    actionsClient.getBulk.mockRejectedValue(new Error('Failed to load action deleted'));
+
+    expect(await client.enable(request)).toEqual({ agent_installed: true });
+    expect(registry.update).toHaveBeenCalledWith('nightshift.investigation', {
+      configuration: { connector_ids: ['deleted', 'local-es'] },
+    });
   });
 
   it('still enables, and deletes the unattached connector, when it cannot be added to the agent', async () => {
