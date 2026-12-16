@@ -12,10 +12,9 @@ import type { ReactNode } from 'react';
 import type { ContentListClientState, ContentListStateContextValue } from './types';
 import { ContentListStateContext } from './use_content_list_state';
 import { useContentListConfig } from '../context';
-import type { ContentListFeatures } from '../features';
 import { isPaginationConfig, isSearchConfig } from '../features';
 import { DEFAULT_PAGE_SIZE } from '../features/pagination';
-import { getInitialSort, getPersistedSort } from '../features/sorting';
+import { getPersistedSort } from '../features/sorting';
 import { getPersistedPageSize } from '../features/pagination';
 import type { PaginationConfig } from '../features/pagination';
 import { reducer, DEFAULT_SELECTION } from './state_reducer';
@@ -51,16 +50,6 @@ const resolveInitialPageSize = (
 };
 
 /**
- * Resolve the sort the list opens with.
- *
- * Precedence:
- * 1. Persisted sort for the given `queryKeyScope`, if allowed by the sorting config (user preference).
- * 2. Configured `sorting.initialSort` (or the default).
- */
-const resolveInitialSort = (queryKeyScope: string, sorting: ContentListFeatures['sorting']) =>
-  getPersistedSort(queryKeyScope, sorting) ?? getInitialSort(sorting);
-
-/**
  * Internal provider component that manages the runtime state of the content list.
  *
  * This provider:
@@ -68,18 +57,16 @@ const resolveInitialSort = (queryKeyScope: string, sorting: ContentListFeatures[
  * - Uses React Query for data fetching with caching and deduplication.
  * - Combines client state with query data for a unified state interface.
  *
- * Note: Initial state is derived from `features.sorting`, `features.pagination`, and
- * `features.search` at mount and not updated if configuration changes.
- * See {@link ContentListProvider} for details.
+ * Initial state is resolved at mount. See {@link ContentListProvider} for remounting guidance.
  *
  * @internal This is automatically included when using `ContentListProvider`.
  */
 export const ContentListStateProvider = ({ children }: ContentListStateProviderProps) => {
-  const { features, queryKeyScope } = useContentListConfig();
-  const { sorting, pagination, search } = features;
+  const { features, queryKeyScope, allowedSorts } = useContentListConfig();
+  const { pagination, search } = features;
+  const { defaultSort, isAllowed } = allowedSorts;
 
-  // Resolved once at mount so the opening sort stays stable for URL sync.
-  const [initialSort] = useState(() => resolveInitialSort(queryKeyScope, sorting));
+  const [initialSort] = useState(() => getPersistedSort(queryKeyScope, isAllowed) ?? defaultSort);
 
   // Determine initial page size from pagination config or persisted value.
   const initialPageSize = useMemo(

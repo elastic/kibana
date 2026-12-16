@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { nodeBuilder } from '@kbn/es-query';
 import { adHocRunStatus, backfillInitiator } from '../../common/constants';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type {
@@ -3011,6 +3012,57 @@ describe('BackfillClient', () => {
       expect('id' in result[1] && result[1].id).toBe('def');
     });
 
+    test('should search the namespace of the rule when one is given', async () => {
+      const mockSavedObjectsRepository = savedObjectsRepositoryMock.create();
+      mockCreatePointInTimeFinderAsInternalUser({ saved_objects: [] });
+      mockSavedObjectsRepository.createPointInTimeFinder =
+        unsecuredSavedObjectsClient.createPointInTimeFinder;
+
+      await backfillClient.findOverlappingBackfills({
+        ruleId: '1',
+        ranges: [
+          {
+            start: new Date('2024-01-01T00:00:00.000Z'),
+            end: new Date('2024-01-02T00:00:00.000Z'),
+          },
+        ],
+        namespace: 'space-a',
+        savedObjectsRepository: mockSavedObjectsRepository,
+        actionsClient,
+      });
+
+      expect(mockSavedObjectsRepository.createPointInTimeFinder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: AD_HOC_RUN_SAVED_OBJECT_TYPE,
+          namespaces: ['space-a'],
+        })
+      );
+    });
+
+    test('should not restrict the namespaces for the default space', async () => {
+      const mockSavedObjectsRepository = savedObjectsRepositoryMock.create();
+      mockCreatePointInTimeFinderAsInternalUser({ saved_objects: [] });
+      mockSavedObjectsRepository.createPointInTimeFinder =
+        unsecuredSavedObjectsClient.createPointInTimeFinder;
+
+      await backfillClient.findOverlappingBackfills({
+        ruleId: '1',
+        ranges: [
+          {
+            start: new Date('2024-01-01T00:00:00.000Z'),
+            end: new Date('2024-01-02T00:00:00.000Z'),
+          },
+        ],
+        namespace: undefined,
+        savedObjectsRepository: mockSavedObjectsRepository,
+        actionsClient,
+      });
+
+      const finderOptions = (mockSavedObjectsRepository.createPointInTimeFinder as jest.Mock).mock
+        .calls[0][0];
+      expect(finderOptions).not.toHaveProperty('namespaces');
+    });
+
     test('should handle errors and close finder', async () => {
       const mockSavedObjectsRepository = savedObjectsRepositoryMock.create();
       const mockStart = new Date('2024-01-01T00:00:00.000Z');
@@ -3082,7 +3134,10 @@ describe('BackfillClient', () => {
       expect(unsecuredSavedObjectsClient.createPointInTimeFinder).toHaveBeenCalledWith({
         type: AD_HOC_RUN_SAVED_OBJECT_TYPE,
         perPage: 100,
-        filter: `${AD_HOC_RUN_SAVED_OBJECT_TYPE}.attributes.initiatorId: "init-1"`,
+        filter: nodeBuilder.and([
+          nodeBuilder.is(`${AD_HOC_RUN_SAVED_OBJECT_TYPE}.attributes.initiator`, 'system'),
+          nodeBuilder.is(`${AD_HOC_RUN_SAVED_OBJECT_TYPE}.attributes.initiatorId`, 'init-1'),
+        ]),
       });
       expect(unsecuredSavedObjectsClient.bulkDelete).toHaveBeenCalledWith([
         { id: 'abc', type: AD_HOC_RUN_SAVED_OBJECT_TYPE },

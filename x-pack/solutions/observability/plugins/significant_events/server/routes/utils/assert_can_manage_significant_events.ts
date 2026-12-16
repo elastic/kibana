@@ -11,6 +11,7 @@ import {
   NIGHTSHIFT_API_PRIVILEGES,
   NIGHTSHIFT_MANAGE_AND_CONFIGURE_API_PRIVILEGES,
 } from '@kbn/nightshift-shared';
+import { markLocalAuthorizationDenial } from '../../lib/errors/local_authorization_denial';
 import type { SignificantEventsServer } from '../../types';
 
 interface PrivilegeCheckParams {
@@ -43,7 +44,9 @@ export const assertCanManageSignificantEvents = async (
       privileges: [NIGHTSHIFT_API_PRIVILEGES.manage],
     }))
   ) {
-    throw Boom.forbidden('Managing significant events requires the nightshift manage privilege');
+    throw markLocalAuthorizationDenial(
+      Boom.forbidden('Managing significant events requires the nightshift manage privilege')
+    );
   }
 };
 
@@ -55,8 +58,10 @@ export const assertCanChangeSources = async (params: PrivilegeCheckParams): Prom
       privileges: NIGHTSHIFT_MANAGE_AND_CONFIGURE_API_PRIVILEGES,
     }))
   ) {
-    throw Boom.forbidden(
-      'Changing sources requires the nightshift manage and nightshift configure privileges'
+    throw markLocalAuthorizationDenial(
+      Boom.forbidden(
+        'Changing sources requires the nightshift manage and nightshift configure privileges'
+      )
     );
   }
 };
@@ -70,6 +75,8 @@ export const assertCanReadSignificantEvents = async (
   params: PrivilegeCheckParams
 ): Promise<void> => {
   if (!(await canReadSignificantEvents(params))) {
-    throw Boom.forbidden('Reading significant events requires the nightshift read privilege');
+    throw markLocalAuthorizationDenial(
+      Boom.forbidden('Reading significant events requires the nightshift read privilege')
+    );
   }
 };

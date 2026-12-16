@@ -51,7 +51,7 @@ const conversation = (
     attachments: [],
     permissions: { rename: true, delete: true, update_access_control: true },
     ...overrides,
-  } as ConversationWithoutRoundsWithPermissions);
+  }) as ConversationWithoutRoundsWithPermissions;
 
 const subject = (
   conversationId: string,
@@ -290,11 +290,21 @@ describe('InvestigationsQueryService', () => {
       }
     });
 
-    it('rejects a conversation on another template as not an investigation', async () => {
+    it.each(['get', 'assertCanRead'] as const)('rejects another template on %s', async (read) => {
       const { service, client } = setup();
       client.get.mockResolvedValue(conversation('conv-1', { template_id: 'escalation' }));
 
-      await expect(service.get(request, 'conv-1')).rejects.toBeInstanceOf(WrongTemplateError);
+      await expect(service[read](request, 'conv-1')).rejects.toBeInstanceOf(WrongTemplateError);
+    });
+
+    it('checks readability without loading related investigation data', async () => {
+      const { service, client, subjectsService, inProgress } = setup();
+      client.get.mockResolvedValue(conversation('conv-1'));
+
+      await service.assertCanRead(request, 'conv-1');
+
+      expect(subjectsService.listByConversationIds).not.toHaveBeenCalled();
+      expect(inProgress.isInProgress).not.toHaveBeenCalled();
     });
 
     it('lists live proposals when the caller may read them', async () => {
@@ -965,10 +975,10 @@ describe('InvestigationsQueryService', () => {
           ({
             listByConversationIds: jest.fn().mockResolvedValue([]),
             getDocumentService: () => ({ searchConversationIds: jest.fn() }),
-          } as unknown as ImpactService),
+          }) as unknown as ImpactService,
         getSubjectsService: () => subjectsService,
         getHypothesesService: () =>
-          ({ findByConversationId: jest.fn() } as unknown as HypothesesService),
+          ({ findByConversationId: jest.fn() }) as unknown as HypothesesService,
         getProposals: () => undefined,
         inProgress: {
           findInProgressIds: jest.fn().mockResolvedValue(new Set()),

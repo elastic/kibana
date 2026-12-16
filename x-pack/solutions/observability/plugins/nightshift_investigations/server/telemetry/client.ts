@@ -44,9 +44,18 @@ import {
   NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT,
   type DecisionTreeCausalCheckEvent,
 } from './decision_tree_causal_check_event';
+import {
+  NIGHTSHIFT_ALERT_OUTCOME_CHECKS_EVENT,
+  NIGHTSHIFT_ALERT_OUTCOME_EVENT,
+  type AlertOutcomeChecksEvent,
+  type AlertOutcomeEvent,
+} from './alert_outcome_events';
 
 export class NightshiftTelemetryClient {
-  constructor(private readonly analytics: AnalyticsServiceSetup, private readonly logger: Logger) {}
+  constructor(
+    private readonly analytics: AnalyticsServiceSetup,
+    private readonly logger: Logger
+  ) {}
 
   reportSemanticMemoryMaterialized(event: SemanticMemoryMaterializedEvent): void {
     this.report(NIGHTSHIFT_SEMANTIC_MEMORY_MATERIALIZED_EVENT, event);
@@ -86,6 +95,14 @@ export class NightshiftTelemetryClient {
 
   reportDecisionTreeCausalCheck(event: DecisionTreeCausalCheckEvent): void {
     this.report(NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT, event);
+  }
+
+  reportAlertOutcome(event: AlertOutcomeEvent): void {
+    this.report(NIGHTSHIFT_ALERT_OUTCOME_EVENT, event);
+  }
+
+  reportAlertOutcomeChecks(event: AlertOutcomeChecksEvent): void {
+    this.report(NIGHTSHIFT_ALERT_OUTCOME_CHECKS_EVENT, event);
   }
 
   private report(eventType: string, event: object): void {

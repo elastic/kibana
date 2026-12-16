@@ -31,31 +31,42 @@ const mapStatusCode = (error: Error): number => {
 
 describe('rethrowInvestigationClientError', () => {
   it.each([
-    [new InvalidNotificationDestinationError('Unsupported notification type'), 400],
-    [new InvestigationNotFoundError('investigation-1'), 404],
-    [new InvestigationUnavailableError('Unavailable'), 503],
-    [new InvestigationQuotaDeniedError('all'), 429],
-    [new NightshiftModelNotFoundError('missing-model'), 400],
-    [new NightshiftModelBlockedError('blocked-model', 'default-model'), 400],
     [
+      'InvalidNotificationDestinationError',
+      new InvalidNotificationDestinationError('Unsupported notification type'),
+      400,
+    ],
+    ['InvestigationNotFoundError', new InvestigationNotFoundError('investigation-1'), 404],
+    ['InvestigationUnavailableError', new InvestigationUnavailableError('Unavailable'), 503],
+    ['InvestigationQuotaDeniedError', new InvestigationQuotaDeniedError('all'), 429],
+    ['NightshiftModelNotFoundError', new NightshiftModelNotFoundError('missing-model'), 400],
+    [
+      'NightshiftModelBlockedError',
+      new NightshiftModelBlockedError('blocked-model', 'default-model'),
+      400,
+    ],
+    [
+      'InvestigationsForbiddenError',
       Object.assign(new Error('Missing manage_investigations'), {
         name: 'InvestigationsForbiddenError',
       }),
       403,
     ],
     [
+      'InvestigationAttachmentInvalidRequestError',
       Object.assign(new Error('Too many subjects'), {
         name: 'InvestigationAttachmentInvalidRequestError',
       }),
       400,
     ],
     [
+      'InvestigationAttachmentConflictError',
       Object.assign(new Error('Concurrent update'), {
         name: 'InvestigationAttachmentConflictError',
       }),
       409,
     ],
-  ])('maps %s to HTTP %i', (error, statusCode) => {
+  ])('maps %s to the expected HTTP status', (_name, error, statusCode) => {
     expect(mapStatusCode(error)).toBe(statusCode);
   });
 });

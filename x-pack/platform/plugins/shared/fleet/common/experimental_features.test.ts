@@ -115,7 +115,6 @@ describe('allowedExperimentalValues', () => {
     'enableAutomaticAgentUpgrades',
     'enableSyncIntegrationsOnRemote',
     'enableSSLSecrets',
-    'installedIntegrationsTabularUI',
     'enabledUpgradeAgentlessDeploymentsTask',
     'enablePackageRollback',
     'enableAutoInstallContentPackages',
@@ -132,13 +131,11 @@ describe('allowedExperimentalValues', () => {
     'enableSloTemplates',
     'enableVersionSpecificPolicies',
     'enableIntegrationInactivityAlerting',
-    'enableSimplifiedAgentlessUX',
     'enableOpAMP',
     'enableOTelVerifier',
     'enableResolveDependencies',
     'enableOtelUI',
     'enableIncludeTagsInEvents',
-    'enableIntegrationCollectionTiles',
     'enableIntegrationTileClickToAdd',
   ];
 

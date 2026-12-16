@@ -446,6 +446,36 @@ in `x-pack/platform/packages/shared/agent-builder/agent-builder-server/allow_lis
 
 (Kibana will fail to start otherwise, with an explicit error message explaining what to do)
 
+#### Tools exposed by attachments
+
+An attachment type can give the agent tools in two ways:
+
+- **Type tools:** `getTools`, on the type definition, lists the ids of tools from the tool registry that go
+  with the type (for example a tool searching alerts, for an alert attachment). They are available while at
+  least one attachment of the type is active.
+- **Bound tools:** `getBoundedTools`, on the object returned by `format`, defines tools tied to one attachment
+  (for example a tool fetching the details of the attached host). They are available while that attachment is
+  active, at its current version.
+
+Both are [dynamic tools](#tools-exposed-by-skills-and-attachments): their definitions are rendered after the
+attachment event that makes them available, and the agent calls them through `execute_dynamic_tool`.
+Adding an attachment therefore never changes the agent's native tool list.
+
+- The definitions of bound tools are rendered from the attachment version the event announces, so keep each
+  tool's description and schema a function of that version's data: anything else (time, live lookups) would
+  change an already-rendered block and invalidate the prompt cache.
+- The definitions of type tools are rendered once, after the first attachment event of the type, however many
+  attachments of the type follow.
+- A type tool the agent already has in its native tool list (selected in its configuration, for example
+  `execute_esql` for the default agent) stays a native tool: it is not described again and the agent keeps
+  calling it directly.
+- A tool added or changed during a run (for example by `attachments.add`) is callable from the next model call.
+  Deleting an attachment, or updating it to a version that binds fewer tools, makes the dropped tools
+  uncallable from the next model call. Type tools are dropped with the last active attachment of the type.
+- Bound tool ids are not scoped to the attachment: when two active attachments bind the same tool id, the
+  last one wins, and a bound tool wins over a type tool with the same id. Both cases log a warning naming
+  the tool id.
+
 #### `getAgentDescription` — describing inline rendering to the agent
 
 When your attachment type supports inline rendering, `getAgentDescription` should tell
@@ -1198,34 +1228,50 @@ The registry does not fetch card data or provide a default card when none is reg
 
 ### Conversation details header and footer
 
-Tabs, headers, and footers share `ConversationTemplateDetailsFlyoutRenderProps`.
-`isOpenedFromChat` is `true` in the live chat details flyout and `false` when opened through
-`openConversationDetails`. It is supplied at render time, not through registration context.
+Tabs and `useDetailsFlyout` (below) share `ConversationTemplateDetailsFlyoutRenderProps`. `isOpenedFromChat` is `true` in the live chat details flyout and `false` when opened through `openConversationDetails`. It is supplied at render time, not through registration context.
 
-Template UI definitions can provide optional `detailsFlyout.header` and
-`detailsFlyout.footer` React components. Both receive `{ conversation, isOpenedFromChat }` and can use
-hooks. Agent Builder owns the EUI header/footer wrappers and tab navigation; return
-only the content for each slot. Without a custom header, the default title remains.
-Without a custom footer, no footer is rendered.
+Agent Builder renders the conversation details flyout with `@kbn/flyout-template`. A template describes the flyout's header and footer as data, through `detailsFlyout.load`. `load` resolves to a module with:
 
-Capture Agent Builder capabilities from the existing registration context, and
-provide any solution-specific React providers inside your components:
+- `useDetailsFlyout(props)`: a hook that returns a `ConversationTemplateDetailsFlyoutDescriptor`. Its `header` has a plain-text `title`, an optional `description`, an `isLoading` spinner named by `loadingLabel`, and lists of meta blocks, badges and info blocks. Its optional `footer` has a `primary` and a `secondary` action. The parts take `@kbn/flyout-template`'s props, so an info block value can be any React node, and the secondary action can take `variant: 'ai'`.
+- `Provider` (optional): wraps the flyout, so `useDetailsFlyout` and the values it returns can use your plugin's own contexts, such as its Kibana services or query client. The flyout renders outside them.
+
+`load` is called the first time a flyout for the template opens, and again on the next open after a load that failed. Until it resolves, the flyout shows a "Summary" header with a spinner, in the same flyout the loaded header replaces. Use a dynamic `import()` so the module stays out of your plugin's page-load bundle. Without `load`, the flyout is titled "Summary" and has no footer.
 
 ```tsx
 agentBuilder.conversationTemplates.registerTemplateUIDefinition('investigation', (context) => ({
   name: investigationTemplateName,
   tabs: ['investigation.details'],
   detailsFlyout: {
-    header: InvestigationHeader,
-    footer: ({ conversation }) => (
-      <InvestigationFooter
-        conversation={conversation}
-        onOpenChat={() => context.openSidebarConversation(conversation.id)}
-      />
-    ),
+    load: async () => {
+      const { createInvestigationDetailsFlyout } = await import('./investigation_details_flyout');
+      return createInvestigationDetailsFlyout(context);
+    },
   },
 }));
+
+// investigation_details_flyout.tsx
+export const createInvestigationDetailsFlyout = (context: ConversationTemplateUIContext) => ({
+  Provider: InvestigationProviders,
+  useDetailsFlyout: ({ conversation, isOpenedFromChat }) => ({
+    header: {
+      title: conversation.title,
+      infoBlocks: [{ title: statusLabel, children: <StatusToggle conversation={conversation} /> }],
+    },
+    footer: isOpenedFromChat
+      ? undefined
+      : {
+          secondary: {
+            variant: 'ai',
+            iconType: 'productAgent',
+            label: openChatLabel,
+            onClick: () => context.openSidebarConversation(conversation.id),
+          },
+        },
+  }),
+});
 ```
+
+The header's zones, the tab bar and each tab carry fixed test subjects, the same in both hosts: `agentBuilderConversationDetailsFlyoutHeader`, `…Body`, `…Footer`, `…Tabs` and `agentBuilderConversationDetailsFlyoutTab-<tabId>`.
 
 ### Conversation details flyout width
 
@@ -1234,9 +1280,7 @@ Every conversation details flyout — the in-chat one and the ones opened with
 width in every consuming app:
 
 - Default width 480px, minimum 400px, maximum 640px.
-- When the user drags the flyout, that width is remembered (in `localStorage`) and used on the
-  next open, wherever the flyout is opened from. The flyout menu's reset action returns it to the
-  default.
+- When the user drags the flyout, that width is remembered (in `localStorage`) and used on the next open, wherever the flyout is opened from.
 
 The width is not configurable per template or per caller: all surfaces share one setting.
 
@@ -1280,10 +1324,7 @@ agentBuilder.openConversationDetails({
 
 ### Opening flyouts from conversation details content
 
-Both conversation details flyouts are managed EUI flyouts in the
-`CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY` history group. To open your own flyout from a tab, header,
-footer, or attachment renderer and have it stack on top with a Back button, open it as a main flyout
-in the same group by passing these options when you open it:
+Both conversation details flyouts are managed EUI flyouts in the `CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY` history group. To open your own flyout from a tab, a header or footer value, or an attachment renderer and have it stack on top with a Back button, open it as a main flyout in the same group by passing these options when you open it:
 
 ```tsx
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
@@ -1331,8 +1372,9 @@ It supports the regular embeddable conversation props, including:
 
 - `newConversation` - force the sidebar to start a fresh conversation instead of restoring the persisted one
 - `attachments` - pre-populate the pending attachment list for the active sidebar conversation
+- `conversationStarters` - show your own conversation starters on the empty state of a new conversation
 
-Use `clearChatConfig()` to remove that runtime configuration.
+Use `clearChatConfig()` to remove that runtime configuration. It also removes the conversation starters from a sidebar that is open.
 
 #### `newConversation`
 
@@ -1359,6 +1401,35 @@ agentBuilder.setChatConfig({
   ],
 });
 ```
+
+#### `conversationStarters`
+
+Conversation starters are cards under the input on the empty state of a new conversation. A click sends the label as the user's message, or the optional `prompt` when a starter has one (the card still shows the label):
+
+```ts
+agentBuilder.setChatConfig({
+  conversationStarters: [
+    {
+      label: i18n.translate('myPlugin.chat.starters.topErrors', { defaultMessage: 'Top errors' }),
+      prompt: i18n.translate('myPlugin.chat.starters.topErrors.prompt', {
+        defaultMessage: 'What are the top errors in the last hour?',
+      }),
+    },
+    { label: i18n.translate('myPlugin.chat.starters.slowest', { defaultMessage: 'Slowest requests' }) },
+  ],
+});
+```
+
+- **They replace the other lists:** The starters of the solution and the default list are not shown, and they do not fill the cards you leave out. Pass none, or an empty list, to show those lists.
+- **They show only for the default Elastic AI agent.** Pass its `agentId` if you open the chat yourself.
+- **Limits:** Up to 3, with labels of up to 30 characters. The `prompt` is optional. Pass already-translated labels and prompts, since they are sent as the message. Blank and repeated labels are dropped.
+- **Lifecycle:** Call `clearChatConfig()` when your page goes away. `openChat(options)` replaces the whole config instead of merging it, so pass the starters again there.
+
+`EmbeddableConversation` accepts the same `conversationStarters` prop.
+
+#### Starters of a solution
+
+The team of a solution adds its set to `SOLUTION_CONVERSATION_STARTERS` in `public/application/components/conversations/conversation_starters/solution_conversation_starters.ts`, by PR. The labels and the optional prompts are translated, the labels are up to 30 characters, 3 at most, and each starter must relate to what the agent can do out of the box. A solution with an empty list shows the default list.
 
 ### `addAttachment(...)`
 
@@ -1568,6 +1639,32 @@ agentBuilder.skills.register({
   getInlineTools: () => [myInlineToolDefinition],
 });
 ```
+
+### Tools exposed by skills and attachments
+
+Tools a skill exposes (`getRegistryTools`, `getInlineTools`) and tools an attachment exposes
+(`getTools`, `getBoundedTools`, see [Tools exposed by attachments](#tools-exposed-by-attachments)) are **dynamic tools**.
+They are never added to the model's native tool list, which stays fixed for the whole run so the
+prompt cache prefix stays valid. Instead:
+
+- Their definitions (`tool_id`, `description`, and the `parameters` JSON schema) are written into the
+  conversation, in a `<dynamic_tools>` block after what makes them available: the result of the tool call
+  that loaded a skill (`load_skill`, or a read of the skill's `SKILL.md`), or the attachment event.
+- A skill load is recorded as a `skill_loaded` timeline event, which stores the skill id and not the
+  definitions: they are taken from the skill as it is when the prompt is built.
+- The agent calls them through the always-present `execute_dynamic_tool` tool, with `tool_id` and `params`.
+  The call is stored and shown in the UI as a call to the dynamic tool itself, and runs through the same
+  hooks, confirmation and telemetry as a native call.
+- After a compaction, the definitions of the dynamic tools still available are repeated after the summary.
+
+What this means for your tools:
+
+- Write descriptions and schemas as you would for a native tool: the model reads them as JSON in the
+  conversation instead of in its tool list.
+- A skill can expose at most 25 registry tools.
+- A tool loaded by a skill stays available in later rounds of the conversation, also after a compaction,
+  without the agent loading the skill again. An edited skill provides its tools as edited; a skill that
+  was deleted, or that the agent no longer selects, provides none.
 
 ### Defining new base paths for your skills
 

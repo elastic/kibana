@@ -125,12 +125,12 @@ describe('InvestigationCard', () => {
 
   it.each([
     [
-      'the first subject',
+      "the first alert's rule name",
       investigation({ title: 'New conversation', title_pending: true }),
       'Latency rule',
     ],
     [
-      "a Slack thread's question rather than its channel",
+      "a generic title rather than a Slack thread's question",
       investigation({
         title: 'New conversation',
         title_pending: true,
@@ -144,7 +144,39 @@ describe('InvestigationCard', () => {
           },
         ],
       }),
-      'why is checkout slow?',
+      'New investigation',
+    ],
+    [
+      "a generic title rather than an alert's summary or ID without a rule name",
+      investigation({
+        title: 'New conversation',
+        title_pending: true,
+        subjects: [
+          {
+            type: 'alert',
+            id: 'alert-1',
+            summary: 'p99 latency above 2s on checkout for 5 minutes',
+            created_at: '2026-07-28T14:00:00.000Z',
+          },
+        ],
+      }),
+      'New investigation',
+    ],
+    [
+      "a generic title rather than a manual start's question",
+      investigation({
+        title: 'New conversation',
+        title_pending: true,
+        subjects: [
+          {
+            type: 'manual',
+            id: 'manual',
+            summary: 'why is checkout slow?',
+            created_at: '2026-07-28T14:00:00.000Z',
+          },
+        ],
+      }),
+      'New investigation',
     ],
     [
       'a generic title without a subject',
@@ -174,6 +206,7 @@ describe('InvestigationCard', () => {
     renderCard({
       investigation: investigation(),
       onClick,
+      'data-ebt-action': 'viewCard',
       actions: (
         <button type="button" data-test-subj="cardAction">
           Action
@@ -183,6 +216,8 @@ describe('InvestigationCard', () => {
 
     const cardButton = screen.getByTestId('investigationCardButton');
     expect(cardButton).not.toContainElement(screen.getByTestId('cardAction'));
+    expect(cardButton).toHaveAttribute('data-ebt-action', 'viewCard');
+    expect(screen.getByTestId('cardAction').closest('[data-ebt-action]')).toBeNull();
 
     fireEvent.click(screen.getByTestId('cardAction'));
 

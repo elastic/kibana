@@ -20,7 +20,7 @@ import {
   stripMarkdownFences,
 } from '@kbn/custom-content-common';
 import { extractDeclaredHeight } from './extract_declared_height';
-import { getLiquidSyntaxError } from './liquid_syntax';
+import { findTemplateProblem } from './find_template_problem';
 
 const CSS_VARS_GUIDANCE = `Use these CSS custom properties — they resolve to the host application's real design tokens for both light and dark themes at render time. Use them for EVERY space, radius and font declaration and for every UI color — surfaces, text, borders, chrome and data marks. Never hardcode a pixel spacing value or a font stack, and never hardcode one of those colors, or the panel will look foreign next to the charts beside it. (Illustrations are the exception; see below.)
 - Required body reset: body { margin: 0; padding: var(--cc-space-l); box-sizing: border-box; font-family: var(--cc-font-family); color: var(--cc-color-text); background: var(--cc-color-background); }
@@ -68,6 +68,7 @@ const FRAME_FILL_GUIDANCE = `FRAME FILL — the dashboard layout decides the fin
 const SANDBOX_GUIDANCE = `ABSOLUTE, NON-NEGOTIABLE RULE: the template renders inside a sandboxed iframe with scripting disabled. ANY JavaScript you write — a <script> tag, an inline event handler (onclick, onmouseover, ...), or building any part of the markup at runtime via document.getElementById/innerHTML/addEventListener/JSON.parse/fetch — will NEVER RUN. It is completely dead code and will render as a BLANK PANEL.
 - Write every element directly as static HTML/SVG — never assemble markup as a string in JavaScript and inject it via innerHTML.
 - If the prompt asks for hover interactivity (e.g. tooltips), this IS possible with CSS :hover alone — do NOT reach for JavaScript. Use a nested element that is invisible by default (\`opacity: 0\`) and reveal it with a \`:hover\` rule.
+- A panel that has a click-to-filter button has its form controls (<form>, <input>, <textarea>, <select>, <label>) removed at render time, so do not write them in such a panel: for an expandable section use <details> with a <summary>. Any other panel may use them, for example radio inputs with labels for CSS-only tabs.
 - Links are only allowed to Dashboards and Discover, as <a href="/app/dashboards..."> or <a href="/app/discover..."> (for example /app/dashboards#/view/<id> or /app/discover). Never include a host, a protocol, or a base path. Any other href, including links to other apps and external URLs, is removed at render time, so do not write one. Use no other attribute on <a>.
 - Do NOT load any external resources. No CDN scripts, no Google Fonts, no image URLs.
 - Do NOT use <img> tags with an external \`src\` — the panel's CSP blocks all outbound network requests. For images, icons, or illustrations draw them with inline SVG, pure CSS shapes, or a Unicode emoji/symbol instead.
@@ -84,7 +85,9 @@ LIQUID SYNTAX:
 - Conditionals:  {% if row["revenue"].value >= 10000 %}...{% elsif row["revenue"].value >= 5000 %}...{% else %}...{% endif %}
 - Output value:  {{ row["column name"].value }}
 - Bar width:     <div style="width: {{ row["column name"].pct }}%; ..."></div>
-- Filters:       {{ row["column name"].value | round: 2 }}`;
+- Filters:       {{ row["column name"].value | round: 2 }}
+- Write values with {{ }}, which HTML-escapes them. The "raw" filter and the "echo" and "cycle" tags are rejected. For alternating rows use CSS (:nth-child).
+- Always put an attribute value that comes from data in double quotes, as in data-cc-value="{{ row["host"].value }}". Escaping does not protect an unquoted value: it ends at its first space, so New York would be read as New.`;
 import { sanitizeCellValue } from './sanitize_cell_value';
 
 const SAMPLE_ROW_COUNT = 3;
@@ -92,7 +95,7 @@ const SAMPLE_ROW_COUNT = 3;
 // hold. A panel on a dashboard can store far more, and every query is in the prompt, even for a
 // restyle.
 const MAX_QUERY_TEXT_LENGTH = 4096;
-const SAMPLE_TIME_RANGE = { from: 'now-5y', to: 'now' };
+const DEFAULT_SAMPLE_TIME_RANGE = { from: 'now-5y', to: 'now' };
 
 const getEsErrorReason = (error: unknown): string => {
   const reason = (error as { body?: { error?: { reason?: string } } })?.body?.error?.reason;
@@ -133,12 +136,23 @@ function formatSampleTable(columns: Array<{ name: string }>, rows: unknown[][]):
   return `${header}\n${separator}\n${dataRows}`;
 }
 
+const INTERACTION_GUIDANCE = `CLICK TO FILTER — add this ONLY when the request asks for it (for example "click a host to filter the dashboard"). Never add it on your own.
+An element can filter the whole dashboard when it is clicked. Declare it with data attributes on a <button>, never on a <div>, a <span> or an <a>: only a button can be used with the keyboard, and an <a> loses the attributes:
+  <button data-cc-action="filter" data-cc-field="host" data-cc-value="{{ row["host"].value }}">{{ row["host"].value }}</button>
+- data-cc-action is always "filter".
+- data-cc-field is the exact name of a column that a query returns UNCHANGED from a field of the index: a plain field in the BY clause (\`BY host\`) or read as it is. Never a column that is renamed (\`BY h = host\`, RENAME), computed (EVAL) or aggregated (COUNT, SUM, AVG, ...): those are not fields of the index, so the click would do nothing. When no column fits what the user wants to filter on, do not add a filter element.
+- data-cc-value is the value of that same column in the same row, written as {{ row["host"].value }}. Never type a value into the template. For a numeric field it must be a plain number.
+- data-cc-op is "is" (the default) or "is_not" to exclude the value.
+- One action per element, and nothing else is supported: no other action, attribute or value.
+- Keep it honest and visible: the button's text is the value itself, as in the example (no "Filter by ..." wording, and no \`title\` that describes the action), with \`cursor: pointer\` and a hover state. Never make the whole panel, an empty element or a transparent one clickable.
+- When refining a template, keep every existing data-cc-* element unless the user asks to remove it.`;
+
 const MULTI_QUERY_DATA_MODEL_GUIDANCE = `MULTIPLE QUERIES — this panel has more than one ES|QL query:
 - \`rows\` and \`max\` are the results of the FIRST query, exactly as above; they are the same as queries[0].
 - The other queries are read by position: queries[1] is the second query, queries[2] the third, and so on. Each one has its own \`rows\` and \`max\`, in the same shape as above, e.g. {% for row in queries[1].rows %}...{% endfor %} and queries[1].max["column name"]. A column's .pct is relative to that query's own max.
 - Every query has its own columns. Use each query for the data it returns and never look for one query's column in another.
 - A query's rows can be empty on their own; give each section its own empty state where it makes sense.
-- Keep every existing reference to queries[n] in a template you are refining, unless the user asks to remove it.`;
+- Keep every existing reference to queries[n] in a template you are refining, unless the user asks to remove it or the request says queries were removed or moved.`;
 
 function colorSection(): string {
   return `VISUAL DESIGN — ${CSS_VARS_GUIDANCE}
@@ -179,6 +193,8 @@ function buildSystemPromptTemplate(hasAdditionalQueries: boolean): string {
 Generate a reusable HTML template using Liquid template syntax. The template is filled with real ES|QL query results at render time — do NOT embed literal data values.
 
 ${LIQUID_DATA_MODEL_GUIDANCE}${hasAdditionalQueries ? `\n\n${MULTI_QUERY_DATA_MODEL_GUIDANCE}` : ''}
+
+${INTERACTION_GUIDANCE}
 
 OUTPUT RULES:
 - Output ONLY the HTML template. No markdown fences, no explanation.
@@ -229,9 +245,15 @@ export type CustomContentTemplateResolver = (params: {
    * that already reads it, and the model is given its text only.
    */
   changedQueries?: readonly boolean[];
+  /** Positions the stored queries had before this edit removed them. */
+  removedQueries?: readonly number[];
+  /** Stored queries that moved to another position because an earlier one was removed. */
+  movedQueries?: ReadonlyArray<{ from: number; to: number }>;
   existingTemplate?: string;
   /** The values of the dashboard controls a query may refer to (`?name`), bound when it is sampled. */
   esqlVariables?: ESQLControlVariable[];
+  /** The range a query is sampled over (`?_tstart` / `?_tend`); five years when absent. */
+  timeRange?: { from: string; to: string };
 }) => Promise<ResolvedCustomContentTemplate>;
 
 interface SampledData {
@@ -241,6 +263,46 @@ interface SampledData {
 
 /** What the template calls a query's rows: `rows` for the first, `queries[n]` for the others. */
 const queryName = (position: number): string => (position === 0 ? 'rows' : `queries[${position}]`);
+
+/** How a template names a query, for a note about it. */
+const queryLabel = (position: number): string =>
+  position === 0 ? '`rows` / `max`' : `\`queries[${position}]\``;
+
+/** Every form a template can read a query by: `rows` / `max` are the first query, as is `queries[0]`. */
+const queryReads = (position: number): string =>
+  position === 0
+    ? '`rows`, `max` or `queries[0]`'
+    : `\`queries[${position}]\` (and its \`.rows\` and \`.max\`)`;
+
+const STATIC_PANEL_NOTE = `STATIC PANEL — this panel has no ES|QL query, so its template is shown as plain HTML: Liquid is not rendered, and any {{ }} or {% %} tag would appear on the panel as raw text. If the current template still reads data, rewrite it as static HTML: remove every Liquid tag and everything that reads rows, max or queries (loops, values, empty states), and keep the titles, labels, layout and design.`;
+
+/**
+ * Tells the model which queries are gone and how the references to the others change, all in the
+ * names of the current template, since a freed name can be taken by another query.
+ */
+const describeQueryRemoval = (
+  removed: readonly number[],
+  moved: ReadonlyArray<{ from: number; to: number }>,
+  queryCount: number
+): string =>
+  [
+    'QUERIES REMOVED — the queries of this panel changed. The names below are the ones the CURRENT template uses: apply every change at once, as one rewrite of the current template.',
+    ...removed.map(
+      (position) =>
+        `- The query read as ${queryReads(position)} was removed: delete the parts that show it (its loops, values and empty states).`
+    ),
+    ...moved.map(
+      ({ from, to }) =>
+        `- The query read as ${queryReads(from)} is now read as ${queryLabel(to)}: rename those references.`
+    ),
+    ...removed
+      .filter((position) => position < queryCount && !moved.some(({ to }) => to === position))
+      .map(
+        (position) =>
+          `- After this edit ${queryLabel(position)} is a new or changed query, described in this request, not the removed one.`
+      ),
+    'Keep the rest of the layout and design.',
+  ].join('\n');
 
 /** A query's columns, and a few of its rows. */
 function describeData({ columns, values }: SampledData): string {
@@ -254,13 +316,16 @@ function describeData({ columns, values }: SampledData): string {
   return `Data schema:\n${schemaLines}${sampleSection}`;
 }
 
+/** The text of a query, as long as the model is shown it. */
+const truncateQuery = (query: string): string =>
+  query.length > MAX_QUERY_TEXT_LENGTH
+    ? `${query.slice(0, MAX_QUERY_TEXT_LENGTH)}… (truncated)`
+    : query;
+
 /** A query after the first: its text always, and its data when it is new or changing. */
 function describeOtherQuery(query: string, position: number, data: SampledData | undefined) {
   const name = queryName(position);
-  const text =
-    query.length > MAX_QUERY_TEXT_LENGTH
-      ? `${query.slice(0, MAX_QUERY_TEXT_LENGTH)}… (truncated)`
-      : query;
+  const text = truncateQuery(query);
   const header = `${name} — the template reads this query's rows as ${name}.rows${
     data ? '' : ' (not changing)'
   }:\n\`\`\`esql\n${text}\n\`\`\``;
@@ -276,15 +341,18 @@ export const createCustomContentTemplateResolver = ({
     prompt,
     esqlQueries = [],
     changedQueries = [],
+    removedQueries = [],
+    movedQueries = [],
     existingTemplate,
     esqlVariables,
+    timeRange = DEFAULT_SAMPLE_TIME_RANGE,
   }) => {
     const [esqlQuery, ...additionalEsqlQueries] = esqlQueries;
 
     const sampleQuery = async (query: string, position: number): Promise<SampledData> => {
       try {
         const sampledQuery = appendLimitToQuery(query, SAMPLE_ROW_COUNT);
-        const params = getNamedParams(sampledQuery, SAMPLE_TIME_RANGE, esqlVariables);
+        const params = getNamedParams(sampledQuery, timeRange, esqlVariables);
         const result = await esClient.asCurrentUser.esql.query({
           query: sampledQuery,
           ...(params.length ? { params } : {}),
@@ -328,7 +396,11 @@ export const createCustomContentTemplateResolver = ({
       const { columns } = sampledFirst;
       let schemaSection: string;
       if (columns.length > 0) {
-        schemaSection = `${describeData(
+        // The text comes with the schema: a column that is a field of the index and one that is
+        // computed can look the same in a schema, and only the query tells them apart.
+        schemaSection = `ES|QL query:\n\`\`\`esql\n${truncateQuery(
+          esqlQuery
+        )}\n\`\`\`\n\n${describeData(
           sampledFirst
         )}\n\nGenerate an HTML template that accesses each column via bracket notation using its exact name, e.g. row["${sanitizeCellValue(
           columns[0].name
@@ -348,9 +420,26 @@ export const createCustomContentTemplateResolver = ({
       }
     } else if (existingTemplate) {
       const withOtherQueries = otherQueriesSection ? `${otherQueriesSection}\n\n` : '';
-      userContent = `Current template:\n${existingTemplate}\n\n${withOtherQueries}Update instructions: ${prompt}\n\nPreserve the overall layout, design, and color choices — only change what is necessary.`;
+      const instructions = prompt
+        ? `Update instructions: ${prompt}\n\n`
+        : changedQueries.some(Boolean)
+          ? 'Update the template to use the changed queries described above.\n\n'
+          : '';
+      userContent = `Current template:\n${existingTemplate}\n\n${withOtherQueries}${instructions}Preserve the overall layout, design, and color choices — only change what is necessary.`;
     } else {
       userContent = otherQueriesSection ? `${prompt}\n\n${otherQueriesSection}` : prompt;
+    }
+
+    // A template that read data must be told what happened to it, or it keeps reading it.
+    const changeNote = !existingTemplate
+      ? undefined
+      : !esqlQuery
+        ? STATIC_PANEL_NOTE
+        : removedQueries.length > 0
+          ? describeQueryRemoval(removedQueries, movedQueries, esqlQueries.length)
+          : undefined;
+    if (changeNote) {
+      userContent = `${changeNote}\n\n${userContent}`;
     }
 
     const { inferenceClient } = await modelProvider.getDefaultModel();
@@ -367,23 +456,27 @@ export const createCustomContentTemplateResolver = ({
       };
     };
 
+    const templateChecks = {
+      queryCount: esqlQueries.length,
+      queriesRemoved: removedQueries.length > 0,
+    };
     let generated = await generate();
-    const syntaxError = getLiquidSyntaxError(generated.template);
-    if (syntaxError) {
+    const problem = findTemplateProblem(generated.template, templateChecks);
+    if (problem) {
       logger.warn(
-        `custom_content template resolver: invalid Liquid, retrying once — ${syntaxError}`
+        `custom_content template resolver: unusable template, retrying once — ${problem}`
       );
       messages.push(
         { role: MessageRole.Assistant, content: generated.content },
         {
           role: MessageRole.User,
-          content: `That template is not valid Liquid: ${syntaxError}\n\nReturn the complete corrected template.`,
+          content: `That template cannot be used: ${problem}.\n\nReturn the complete corrected template.`,
         }
       );
       generated = await generate();
-      const retryError = getLiquidSyntaxError(generated.template);
-      if (retryError) {
-        throw new Error(`Generated template was rejected: invalid Liquid syntax (${retryError}).`);
+      const retryProblem = findTemplateProblem(generated.template, templateChecks);
+      if (retryProblem) {
+        throw new Error(`Generated template was rejected: ${retryProblem}.`);
       }
     }
     const { template, height } = generated;

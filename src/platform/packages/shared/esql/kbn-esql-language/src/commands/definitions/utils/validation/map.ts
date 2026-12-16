@@ -50,7 +50,11 @@ const findValueOutsideAllowedSet = (
 
 export function validateMap(
   mapValue: ESQLSingleAstItem,
-  mapDefinition: string
+  mapDefinition: string,
+  options: {
+    /** Match parameter names case-insensitively. The definition must use lowercase names. */
+    caseInsensitiveNames?: boolean;
+  } = {}
 ): ESQLMessage | null {
   const expressionType = getExpressionType(mapValue);
   const valueType = TypeMap[expressionType] || expressionType;
@@ -61,7 +65,8 @@ export function validateMap(
 
     for (const param of mapParamsEntries) {
       const paramKey = 'valueUnquoted' in param.key ? param.key.valueUnquoted : param.key.text;
-      if (!mapParamsDefinition[paramKey]) {
+      const definitionKey = options.caseInsensitiveNames ? paramKey.toLowerCase() : paramKey;
+      if (!mapParamsDefinition[definitionKey]) {
         return getMessageFromId({
           messageId: 'unknownMapParameterName',
           values: { paramName: paramKey },
@@ -70,7 +75,7 @@ export function validateMap(
       }
 
       const paramValueType = getExpressionType(param.value);
-      const { type, rawType, values } = mapParamsDefinition[paramKey];
+      const { type, rawType, values } = mapParamsDefinition[definitionKey];
       if (param.incomplete === false && !(rawType === paramValueType)) {
         return getMessageFromId({
           messageId: 'invalidMapParameterValueType',

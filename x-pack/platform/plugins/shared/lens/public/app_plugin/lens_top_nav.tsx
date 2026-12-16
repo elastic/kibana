@@ -33,7 +33,7 @@ import type {
 import type { ShareActionIntents } from '@kbn/share-plugin/public/types';
 import moment from 'moment';
 import { LENS_APP_LOCATOR } from '@kbn/deeplinks-analytics';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { LensAppState, LensAppServices } from '@kbn/lens-common';
 import { LENS_APP_NAME } from '../../common/constants';
 import type { LensTopNavActions, LensTopNavMenuProps } from './types';
@@ -211,12 +211,12 @@ function getLensTopNavConfig(options: {
         defaultMessage: 'Save to library',
       })
     : actions.saveAndReturn.visible
-    ? i18n.translate('xpack.lens.app.saveAs', {
-        defaultMessage: 'Save as',
-      })
-    : i18n.translate('xpack.lens.app.save', {
-        defaultMessage: 'Save',
-      });
+      ? i18n.translate('xpack.lens.app.saveAs', {
+          defaultMessage: 'Save as',
+        })
+      : i18n.translate('xpack.lens.app.save', {
+          defaultMessage: 'Save',
+        });
 
   if (contextOriginatingApp && !actions.cancel.visible) {
     items.push({
@@ -1434,11 +1434,11 @@ export const LensTopNavMenu = ({
             isOnTextBasedMode ||
             Boolean(
               allLoaded &&
-                activeDatasourceId &&
-                datasourceMap[activeDatasourceId].isTimeBased(
-                  datasourceStates[activeDatasourceId].state,
-                  dataViews.indexPatterns
-                )
+              activeDatasourceId &&
+              datasourceMap[activeDatasourceId].isTimeBased(
+                datasourceStates[activeDatasourceId].state,
+                dataViews.indexPatterns
+              )
             )
           }
           textBasedLanguageModeErrors={textBasedLanguageModeErrors}

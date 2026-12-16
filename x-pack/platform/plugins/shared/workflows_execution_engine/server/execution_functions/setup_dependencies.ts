@@ -10,11 +10,13 @@ import type { EsWorkflowExecution } from '@kbn/workflows';
 import { ExecutionStatus, WorkflowRepository } from '@kbn/workflows';
 import { isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import { setWorkflowEventChainContext } from '@kbn/workflows-extensions/server';
+import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import { WorkflowGraphSetupError } from './workflow_graph_setup_error';
 import type { WorkflowsExecutionEngineConfig } from '../config';
 
 import { ConnectorExecutor } from '../connector_executor';
 import { defaultWorkflowSettings } from '../default_workflow_settings';
+import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
 import {
   extractEventChainDepthFromExecution,
   extractEventChainVisitedWorkflowIdsFromExecution,
@@ -24,6 +26,7 @@ import { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_exec
 import { LogsRepository } from '../repositories/logs_repository';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { loadWorkflowSecrets, WorkflowSecretsError } from '../secrets/workflow_secrets';
 import { NodesFactory } from '../step/nodes_factory';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowsExecutionEnginePluginStart } from '../types';
@@ -148,7 +151,12 @@ export async function setupDependencies(
   );
 
   const scopedActionsClient = await actions.getActionsClientWithRequest(fakeRequest);
-  const connectorExecutor = new ConnectorExecutor(scopedActionsClient);
+  const connectorExecutor = new ConnectorExecutor(scopedActionsClient, {
+    id: workflowExecution.id,
+    workflowId: workflowExecution.workflowId,
+    executedByUser: workflowExecution.executedByUser,
+    effectiveIdentity: workflowExecution.effectiveIdentity,
+  });
 
   const logsRepository = new LogsRepository(dependencies.coreStart.dataStreams, logger);
   const eventQueue = new WorkflowEventQueue(logsRepository, logger);
@@ -165,16 +173,22 @@ export async function setupDependencies(
     spaceId: workflowExecution.spaceId,
   });
 
+  const executionsIoDataClient = workflowsExecutionEngine?.__internalStorage.executionsIoDataClient;
+  if (!executionsIoDataClient) {
+    throw new Error('Executions IO data client is not available');
+  }
+
   const workflowExecutionState = new WorkflowExecutionState(
     workflowExecution as EsWorkflowExecution,
     workflowExecutionRepository,
+    stepExecutionRepository,
     logger
   );
 
   const stepIoService = new StepIoService({
-    stepRepository: stepExecutionRepository,
-    state: workflowExecutionState,
-    evictionMinBytes: config.eviction.minPayloadSize.getValueInBytes(),
+    ioClient: executionsIoDataClient,
+    maxBytes: config.eviction.maxCacheSize.getValueInBytes(),
+    maxEntryBytes: config.eviction.minPayloadSize.getValueInBytes(),
     logger,
   });
 
@@ -190,7 +204,6 @@ export async function setupDependencies(
   // Create workflow runtime first (simpler, fewer dependencies)
   const workflowRuntime = new WorkflowExecutionRuntimeManager({
     workflowExecution: workflowExecution as EsWorkflowExecution,
-    workflowExecutionGraph,
     workflowExecutionCursor,
     workflowLogger,
     workflowExecutionState,
@@ -213,6 +226,51 @@ export async function setupDependencies(
     workflowsExecutionEngine,
     spaceId,
     request: fakeRequest,
+  };
+
+  // The secrets are read before any step runs, by every task run, including one that resumes,
+  // after the caller's task-start checks pass so skipped, denied, or parked runs do not resolve them.
+  // Returns false when a `WorkflowSecretsError` has already ended the execution.
+  const loadSecrets = async (): Promise<boolean> => {
+    try {
+      const workflowSecrets = await loadWorkflowSecrets({
+        execution: workflowExecution,
+        request: fakeRequest,
+        secretsStart: dependencies.secretsStart,
+        workflowRepository,
+      });
+      enhancedDependencies.workflowSecrets = workflowSecrets;
+      workflowLogger.setSecretScrubber(workflowSecrets?.scrubber);
+      workflowExecutionState.setSecretScrubber(workflowSecrets?.scrubber);
+      return true;
+    } catch (error) {
+      if (!(error instanceof WorkflowSecretsError)) {
+        throw error;
+      }
+      // A resumed run can fail here after its first steps, so a requested cancel or a run that has
+      // already finished must win, and the steps left open are closed.
+      const finishedExecution = await finalizeWorkflowStartFailure({
+        workflowRunId,
+        spaceId,
+        error: { type: error.name, message: error.message },
+        workflowExecutionRepository,
+        stepExecutionRepository,
+      });
+      logger.error(
+        `Workflow execution ${workflowRunId} could not get its secrets: ${error.message}`
+      );
+      if (finishedExecution?.status === ExecutionStatus.FAILED && workflowsExecutionEngine) {
+        await emitWorkflowStartFailureEvent({
+          execution: finishedExecution,
+          request: fakeRequest,
+          emitEvent: workflowsExecutionEngine.triggerEvents.emitEvent,
+          logger,
+          maxEventChainDepth: config.eventDriven.maxChainDepth,
+        });
+      }
+      // The caller runs the clean-up of a finished run.
+      return false;
+    }
   };
 
   const stepExecutionRuntimeFactory = new StepExecutionRuntimeFactory({
@@ -251,5 +309,6 @@ export async function setupDependencies(
     esClient,
     telemetryClient,
     workflowExecutionCursor,
+    loadSecrets,
   };
 }

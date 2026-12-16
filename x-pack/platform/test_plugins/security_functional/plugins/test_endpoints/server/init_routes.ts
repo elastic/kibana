@@ -18,7 +18,7 @@ import {
   type PluginInitializerContext,
   SavedObjectsErrorHelpers,
 } from '@kbn/core/server';
-import type { FakeRawRequest, Headers } from '@kbn/core-http-server';
+import type { Headers } from '@kbn/core-http-server';
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import {
   ES_CLIENT_AUTHENTICATION_HEADER,
@@ -48,6 +48,8 @@ export const SESSION_INDEX_CLEANUP_TASK_NAME = 'session_cleanup';
 const SELF_CLIENT_ES_TARGET = '/internal/test_endpoints/self_client/fake_request';
 const SELF_CLIENT_OAUTH_TARGET = '/internal/test_endpoints/self_client/oauth_me';
 const SELF_CLIENT_PROFILE_TARGET = '/internal/test_endpoints/self_client/current_profile';
+const SELF_CLIENT_OAUTH_PROFILE_TARGET =
+  '/internal/test_endpoints/self_client/oauth_current_profile';
 const SELF_CLIENT_TARGET_PATH = schema.maybe(
   schema.oneOf([schema.literal(SELF_CLIENT_ES_TARGET), schema.literal(SELF_CLIENT_OAUTH_TARGET)])
 );
@@ -68,6 +70,21 @@ const getReceivedSelfCallHeaders = (headers: Headers, uiam: UiamAPIKeysType | nu
     attestation: headers[UIAM_INTERNAL_CALLER_ATTESTATION_HEADER] !== undefined,
   };
 };
+
+/**
+ * A fake request that carries `credential`, for the routes that act on behalf of one. Without a
+ * credential, the incoming request is used as it is.
+ */
+const withCredential = (
+  request: KibanaRequest,
+  { authcScheme = 'ApiKey', credential }: { authcScheme?: string; credential?: string }
+): KibanaRequest =>
+  credential
+    ? kibanaRequestFactory({
+        headers: { ...request.headers, authorization: `${authcScheme} ${credential}` },
+        path: request.url.pathname,
+      })
+    : request;
 
 export function initRoutes(
   initializerContext: PluginInitializerContext,
@@ -1048,6 +1065,30 @@ export function initRoutes(
     }
   );
 
+  router.get(
+    {
+      path: SELF_CLIENT_OAUTH_PROFILE_TARGET,
+      security: {
+        authz: {
+          enabled: false,
+          reason:
+            'Security test endpoint verifies how the profile of a UIAM OAuth Bearer request resolves.',
+        },
+      },
+      validate: false,
+      options: { access: 'internal', tags: ['security:acceptUiamOAuth'] },
+    },
+    async (context, _request, response) => {
+      const { userProfile } = await context.core;
+      const profile = await userProfile.getCurrent();
+      const body: CurrentProfileBody = {
+        profileId: await userProfile.getCurrentProfileId(),
+        profileUid: profile?.uid ?? null,
+      };
+      return response.ok({ body });
+    }
+  );
+
   // Resolves the profile of an API key twice: in-process on a fake request, the way a background
   // task does, and through a real self HTTP call that is authenticated by the key.
   router.post(
@@ -1388,19 +1429,7 @@ export function initRoutes(
           });
         }
 
-        let requestToUse = request;
-        if (credential) {
-          // Create a new request with the provided authentication header
-          const requestHeaders: Headers = {
-            ...request.headers,
-            authorization: `${authcScheme} ${credential}`,
-          };
-          const fakeRawRequest: FakeRawRequest = {
-            headers: requestHeaders,
-            path: request.url.pathname,
-          };
-          requestToUse = kibanaRequestFactory(fakeRawRequest);
-        }
+        const requestToUse = withCredential(request, { authcScheme, credential });
 
         const result = await security.authc.apiKeys.uiam.grant(requestToUse, {
           name,
@@ -1416,6 +1445,60 @@ export function initRoutes(
         return response.ok({ body: result });
       } catch (err) {
         logger.error(`Failed to grant UIAM API key: ${err}`, err);
+        return response.customError({
+          statusCode: 500,
+          body: { message: err.message },
+        });
+      }
+    }
+  );
+
+  // UIAM API Key Grant Or Clone Route
+  router.post(
+    {
+      path: '/test_endpoints/uiam/api_keys/_grant_or_clone',
+      validate: {
+        body: schema.object({
+          name: schema.string({ maxLength: 256 }),
+          // Omit both to use the incoming request's own credential, the way the callers that grant or
+          // clone on behalf of an end user do it.
+          authcScheme: schema.maybe(schema.string({ maxLength: 32 })),
+          credential: schema.maybe(schema.string({ maxLength: 4096 })),
+        }),
+      },
+      security: {
+        authc: {
+          enabled: 'optional',
+          reason:
+            'UIAM test endpoints may use explicit API key credentials instead of session auth',
+        },
+        authz: { enabled: false, reason: 'Test endpoint for UIAM API key operations' },
+      },
+    },
+    async (context, request, response) => {
+      try {
+        const { name, authcScheme, credential } = request.body;
+        const [{ security }] = await core.getStartServices();
+
+        if (!security.authc.apiKeys.uiam) {
+          return response.badRequest({
+            body: { message: 'UIAM API keys service is not available' },
+          });
+        }
+
+        const requestToUse = withCredential(request, { authcScheme, credential });
+
+        const result = await security.authc.apiKeys.uiam.grantOrClone(requestToUse, { name });
+
+        if (!result) {
+          return response.badRequest({
+            body: { message: 'Failed to grant or clone UIAM API key' },
+          });
+        }
+
+        return response.ok({ body: result });
+      } catch (err) {
+        logger.error(`Failed to grant or clone UIAM API key: ${err}`, err);
         return response.customError({
           statusCode: 500,
           body: { message: err.message },
@@ -1467,18 +1550,10 @@ export function initRoutes(
           credentialToUse = getUiamApiKeySecret(task.uiamApiKey);
         }
 
-        let requestToUse = request;
-        if (credentialToUse) {
-          const requestHeaders: Headers = {
-            ...request.headers,
-            authorization: `${authcScheme} ${credentialToUse}`,
-          };
-          const fakeRawRequest: FakeRawRequest = {
-            headers: requestHeaders,
-            path: request.url.pathname,
-          };
-          requestToUse = kibanaRequestFactory(fakeRawRequest);
-        }
+        const requestToUse = withCredential(request, {
+          authcScheme,
+          credential: credentialToUse,
+        });
 
         const result = await security.authc.apiKeys.uiam.invalidate(requestToUse, { id });
 

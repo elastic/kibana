@@ -23,6 +23,7 @@ import type {
   QueryOptionsType,
   FindOptionsSearchAfterType,
 } from '../event_log_client';
+import { getEventLogDataView } from '../lib/get_event_log_data_view';
 import type { ParsedIndexAlias } from './init';
 import type { EsNames } from './names';
 
@@ -150,7 +151,7 @@ export class ClusterClientAdapter<
     id?: string;
     index: string;
     internalFields?: InternalFields;
-  } = Doc
+  } = Doc,
 > {
   private readonly logger: Logger;
   private readonly elasticsearchClientPromise: Promise<ElasticsearchClient>;
@@ -873,7 +874,9 @@ export function getQueryBodyWithAuthFilter(
     const queryFilter = filterKueryNode
       ? nodeBuilder.and([filterKueryNode, authFilter as KueryNode])
       : authFilter;
-    dslFilterQuery = queryFilter ? toElasticsearchQuery(queryFilter) : undefined;
+    dslFilterQuery = queryFilter
+      ? toElasticsearchQuery(queryFilter, getEventLogDataView())
+      : undefined;
   } catch (err) {
     logger.debug(
       () =>
@@ -1039,7 +1042,9 @@ export function getQueryBody(
   }
   let dslFilterQuery: estypes.QueryDslBoolQuery['filter'];
   try {
-    dslFilterQuery = filterKueryNode ? toElasticsearchQuery(filterKueryNode) : undefined;
+    dslFilterQuery = filterKueryNode
+      ? toElasticsearchQuery(filterKueryNode, getEventLogDataView())
+      : undefined;
   } catch (err) {
     logger.debug(
       () =>

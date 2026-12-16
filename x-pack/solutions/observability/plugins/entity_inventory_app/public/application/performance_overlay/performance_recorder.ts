@@ -7,19 +7,25 @@
 
 import { BehaviorSubject } from 'rxjs';
 import type { Observable } from 'rxjs';
-import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type { ListQueryDiagnostic, ListResponse } from '@kbn/entity-inventory-plugin/common';
 
 export const PERFORMANCE_RECORDER_CAPACITY = 20;
 
 export type RecordedCallStatus = 'ok' | 'error' | 'aborted';
 
-/** The diagnostics of one `_list` response; the rows are not kept. */
+/**
+ * The diagnostics of one `_list` or `_details` response, without its rows or series;
+ * `rowCount`, `unavailableColumns` and `alertCountsQuery` are set for `_list` only.
+ */
 export type ListCallDiagnostics = Pick<
   ListResponse,
-  'queries' | 'probes' | 'timings' | 'truncated' | 'errors' | 'unavailableColumns'
-> & {
-  rowCount: number;
-};
+  'queries' | 'probes' | 'timings' | 'truncated'
+> &
+  Partial<Pick<ListResponse, 'unavailableColumns'>> & {
+    /** The alert count query of the call; null when the call did not ask for counts or none could be built. */
+    alertCountsQuery?: ListQueryDiagnostic | null;
+    rowCount?: number;
+  };
 
 /** One call through the inventory API client. */
 export interface RecordedCall {
@@ -34,7 +40,9 @@ export interface RecordedCall {
   /** The server's own total, when the response reports one. */
   serverMs: number | null;
   errorMessage: string | null;
-  /** Present on a successful `_list` call. */
+  /** On a filter values call: the sources whose values may be missing. */
+  errorCount?: number | null;
+  /** Present on a successful `_list` or `_details` call. */
   list: ListCallDiagnostics | null;
 }
 

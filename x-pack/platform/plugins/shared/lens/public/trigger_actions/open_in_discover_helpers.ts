@@ -13,6 +13,7 @@ import {
   isOfAggregateQueryType,
 } from '@kbn/es-query';
 import type { DataViewsService } from '@kbn/data-views-plugin/public';
+import type { PanelDiscoverParams } from '@kbn/discover-utils';
 import type { LocatorPublic } from '@kbn/share-plugin/public';
 import type { SerializableRecord } from '@kbn/utility-types';
 import {
@@ -22,6 +23,7 @@ import {
   apiPublishesUnifiedSearch,
 } from '@kbn/presentation-publishing';
 import {
+  appendEsqlFiltersToESQLQuery,
   convertFiltersToESQLExpression,
   convertQueryToESQLExpression,
   injectWhereClauseAfterSourceCommand,
@@ -42,7 +44,6 @@ export type DiscoverAppLocator = LocatorPublic<DiscoverAppLocatorParams>;
 
 type Context = EmbeddableApiContext & {
   filters?: Filter[];
-  openInSameTab?: boolean;
   hasDiscoverAccess: boolean;
   dataViews: Pick<DataViewsService, 'get'>;
   locator?: DiscoverAppLocator;
@@ -61,12 +62,14 @@ export function isCompatible({ hasDiscoverAccess, embeddable }: Context) {
   }
 }
 
-async function getDiscoverLocationParams({
+export async function getDiscoverLocationParams({
   embeddable,
   filters,
   dataViews,
   timeFieldName,
-}: Pick<Context, 'dataViews' | 'embeddable' | 'filters' | 'timeFieldName'>) {
+}: Pick<Context, 'dataViews' | 'embeddable' | 'filters' | 'timeFieldName'>): Promise<
+  PanelDiscoverParams & SerializableRecord
+> {
   if (!isLensApi(embeddable)) {
     // shouldn't be executed because of the isCompatible check
     throw new Error('Can only be executed in the context of Lens visualization');
@@ -114,11 +117,14 @@ async function getDiscoverLocationParams({
         }
       }
 
-      if (expressions.length) {
-        queryToApply = {
-          ...args.query,
-          esql: injectWhereClauseAfterSourceCommand(args.query.esql, expressions.join(' AND ')),
-        };
+      const esqlWithFilters = expressions.length
+        ? injectWhereClauseAfterSourceCommand(args.query.esql, expressions.join(' AND '))
+        : args.query.esql;
+      // The filters on columns that the query creates can't go after the source command, as
+      // the columns don't exist there yet. They are applied at the end of the query.
+      const esql = await appendEsqlFiltersToESQLQuery(esqlWithFilters, filtersToApply);
+      if (esql !== args.query.esql) {
+        queryToApply = { ...args.query, esql };
       }
     }
     filtersToApply = [];
@@ -178,24 +184,4 @@ export async function getLocation({
   }
 
   return discoverLocation;
-}
-
-export async function execute({
-  embeddable,
-  locator,
-  filters,
-  openInSameTab,
-  dataViews,
-  timeFieldName,
-  hasDiscoverAccess,
-}: Context) {
-  const discoverUrl = await getHref({
-    embeddable,
-    locator,
-    filters,
-    dataViews,
-    timeFieldName,
-    hasDiscoverAccess,
-  });
-  window.open(discoverUrl, !openInSameTab ? '_blank' : '_self');
 }

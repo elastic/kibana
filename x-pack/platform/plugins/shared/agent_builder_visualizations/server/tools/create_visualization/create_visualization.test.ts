@@ -37,7 +37,7 @@ const createLogger = (): Logger =>
     info: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
-  } as unknown as Logger);
+  }) as unknown as Logger;
 
 interface MockAttachments {
   getAttachmentRecord: jest.Mock;
@@ -938,6 +938,30 @@ describe('createVisualizationTool handler', () => {
       });
 
       expect(mockBuildCustomContent).toHaveBeenCalledWith(
+        expect.objectContaining({ timeRange: { from: 'now-7d', to: 'now' } })
+      );
+    });
+
+    it('builds an update over the stored time range when the call names none, and over the named one when it does', async () => {
+      const attachments = storedAttachment({ time_range: { from: 'now-24h', to: 'now' } });
+
+      await runHandler(
+        { query: 'also show avg bytes', target: attachmentTarget('att-1') },
+        { attachments }
+      );
+      expect(mockBuildCustomContent).toHaveBeenLastCalledWith(
+        expect.objectContaining({ timeRange: { from: 'now-24h', to: 'now' } })
+      );
+
+      await runHandler(
+        {
+          query: 'also show avg bytes',
+          time_range: { from: 'now-7d', to: 'now' },
+          target: attachmentTarget('att-1'),
+        },
+        { attachments }
+      );
+      expect(mockBuildCustomContent).toHaveBeenLastCalledWith(
         expect.objectContaining({ timeRange: { from: 'now-7d', to: 'now' } })
       );
     });

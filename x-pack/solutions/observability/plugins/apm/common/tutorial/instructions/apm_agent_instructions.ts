@@ -196,7 +196,7 @@ export const createRackAgentInstructions = (apmServerUrl = '', secretToken = '')
   },
 ];
 
-export const createJsAgentInstructions = (apmServerUrl = '') => [
+export const createJsAgentInstructions = (apmServerUrl = '', rumDocumentationLink = '') => [
   {
     title: i18n.translate('xpack.apm.tutorial.jsClient.enableRealUserMonitoring.title', {
       defaultMessage: 'Enable Real User Monitoring support in APM Server',
@@ -206,8 +206,7 @@ export const createJsAgentInstructions = (apmServerUrl = '') => [
         'APM Server disables RUM support by default. See the [documentation]({documentationLink}) \
 for details on how to enable RUM support. When using the APM integration with Fleet, RUM support is automatically enabled.',
       values: {
-        documentationLink:
-          '{config.docs.base_url}guide/en/apm/guide/{config.docs.version}/configuration-rum.html',
+        documentationLink: rumDocumentationLink,
       },
     }),
   },

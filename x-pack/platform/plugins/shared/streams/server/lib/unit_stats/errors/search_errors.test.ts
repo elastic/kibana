@@ -19,7 +19,7 @@ describe('toSearchError', () => {
     ['a timeout', new errors.TimeoutError('timeout', {} as never), 'timeout', 503],
     ['a 500', responseError(500), 'error', 500],
     ['an unknown error', new Error('boom'), 'error', 500],
-  ])('maps %s to the %s code and a %s status', (_label, error, code, statusCode) => {
+  ])('maps %s to the expected code and status', (_label, error, code, statusCode) => {
     const mapped = toSearchError(error, 'destination stats');
 
     expect(mapped.code).toBe(code);
