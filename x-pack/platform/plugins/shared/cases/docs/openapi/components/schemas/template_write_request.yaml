@@ -7,8 +7,9 @@ description: >
   Resource limits (enforced on write; a violation returns `400`): an owner may have at most
   200 templates per space, and a definition may declare at most 200 fields. Version history is
   intentionally uncapped. A single stored extended-field value may not exceed 30000 UTF-8 bytes.
-  The YAML `definition` string itself may not exceed 30000 characters (enforced on create, update,
-  and `dry_run`).
+  The YAML definition may not exceed 30000 characters, whether you send it as `definitionString`,
+  as a `definition` string, or as a `definition` object (the limit applies to the YAML the object
+  is converted to). It is enforced on create, update, and `dry_run`.
 type: object
 required:
   - owner
@@ -44,8 +45,9 @@ properties:
         additionalProperties: true
     description: >
       The template definition, either as a YAML string or as an object (the shape GET returns
-      as `definition`). Keys the schema does not recognize are rejected with a `400`. The
-      definition is: case defaults (name, severity, category, tags,
+      as `definition`). Exactly one of `definition` or `definitionString` is required; sending
+      both, or neither, returns a `400`. Keys the schema does not recognize are rejected with a
+      `400`. The definition contains case defaults (name, severity, category, tags,
       assignees, connector, settings) and a `fields` array of inline field definitions or
       `$ref` entries pointing into the owner's field library. Stored field values appear on
       cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`.

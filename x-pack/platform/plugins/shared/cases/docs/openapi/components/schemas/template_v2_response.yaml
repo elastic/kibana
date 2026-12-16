@@ -25,7 +25,7 @@ properties:
     description: The owning solution (e.g. cases, observability, securitySolution).
   definition:
     description: >
-      The parsed template definition. This is derived, read-only output rebuilt from the stored
+      The parsed template definition. This is derived output rebuilt from the stored
       YAML: keys appear in schema order rather than the order you wrote them, keys the schema
       does not recognize are omitted, and defaults are filled in (for example `type: keyword` on
       fields and `combine: all` on `show_when` conditions). Treat `definitionString` as the
