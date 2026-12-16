@@ -55,7 +55,7 @@ export function registerRoutes(
   registerAppRoutes(fleetAuthzRouter, experimentalFeatures);
 
   // The upload package route is only authorized for the superuser
-  registerEPMRoutes(fleetAuthzRouter, config);
+  registerEPMRoutes(fleetAuthzRouter);
 
   registerSetupRoutes(fleetAuthzRouter, config);
   registerAgentPolicyRoutes(fleetAuthzRouter, experimentalFeatures);

@@ -7757,6 +7757,13 @@ describe('Package policy service', () => {
               attributes: generateAttributes(old),
             })),
         });
+        savedObjectsClient.get.mockImplementation(async (_type: string, id: string) => {
+          if (id.endsWith(':prev')) {
+            throw Object.assign(new Error('Not found'), { output: { statusCode: 404 } });
+          }
+          return { id, type: 'ingest-package-policies', references: [], attributes: {} } as any;
+        });
+        savedObjectsClient.bulkCreate.mockResolvedValue({ saved_objects: [] });
         savedObjectsClient.bulkUpdate.mockImplementation(async (objs) => ({
           saved_objects: objs.map((obj) =>
             policies.find(({ id }) => id === obj.id)?.saveFails
@@ -17690,6 +17697,13 @@ describe('Package policy service agent version guard', () => {
       const packagePolicy = createPackagePolicyMock();
       const otherPackagePolicy = { ...createPackagePolicyMock(), id: 'other-package-policy' };
       mockSavedPackagePolicies(soClient, [packagePolicy, otherPackagePolicy]);
+      soClient.get.mockImplementation(async (_type: string, id: string) => {
+        if (id.endsWith(':prev')) {
+          throw Object.assign(new Error('Not found'), { output: { statusCode: 404 } });
+        }
+        return { id, type: 'ingest-package-policies', references: [], attributes: {} } as any;
+      });
+      soClient.bulkCreate.mockResolvedValue({ saved_objects: [] });
       soClient.bulkUpdate.mockResolvedValue({ saved_objects: [] });
       mockedGetAgentVersionBlocks.mockResolvedValue(
         new Map([[packagePolicy.id, agentVersionBlock]])
