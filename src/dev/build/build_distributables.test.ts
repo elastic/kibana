@@ -65,6 +65,7 @@ const minimalGenericFoldersOptions: BuildOptions = {
   dockerPush: false,
   dockerTag: null,
   dockerTagQualifier: null,
+  dockerUpgradeBasePackages: false,
   downloadFreshNode: false,
   forceNodePointerCompression: false,
   downloadCloudDependencies: false,

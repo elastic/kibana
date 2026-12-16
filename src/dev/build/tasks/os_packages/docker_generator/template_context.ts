@@ -37,5 +37,6 @@ export interface TemplateContext {
   architecture?: string;
   fips?: boolean;
   tarZstd?: boolean;
+  upgradeBasePackages?: boolean;
   tarExt: string;
 }

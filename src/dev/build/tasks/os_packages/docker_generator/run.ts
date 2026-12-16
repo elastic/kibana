@@ -139,6 +139,7 @@ export async function runDockerGenerator(
     fips: flags.fips,
     tarZstd: config.getTarZstd(),
     tarExt,
+    upgradeBasePackages: config.shouldUpgradeDockerBasePackages(),
   };
 
   type HostArchitectureToDocker = Record<string, string>;

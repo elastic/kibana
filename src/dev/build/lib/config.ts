@@ -293,6 +293,10 @@ export class Config {
     return Boolean(this.buildOptions.skipDockerImageArchive);
   }
 
+  shouldUpgradeDockerBasePackages() {
+    return Boolean(this.buildOptions.dockerUpgradeBasePackages);
+  }
+
   shouldForceNodePointerCompression() {
     return Boolean(this.buildOptions.forceNodePointerCompression);
   }

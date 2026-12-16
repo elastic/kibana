@@ -22,6 +22,7 @@ export interface BuildOptions {
   dockerPush: boolean;
   dockerTag: string | null;
   dockerTagQualifier: string | null;
+  dockerUpgradeBasePackages: boolean;
   downloadFreshNode: boolean;
   forceNodePointerCompression: boolean;
   downloadCloudDependencies: boolean;
