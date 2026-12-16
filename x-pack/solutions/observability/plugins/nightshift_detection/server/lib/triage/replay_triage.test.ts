@@ -18,6 +18,7 @@ import type {
   TriagerOutcome,
 } from '../../agents/detection_triager/detection_triager_runner';
 import { fakeReader, foundRows } from '../../test_utils/triager_case';
+import type { EvidenceReader } from '../judge_case/evidence_reader';
 import { replayStubRunner } from './replay_stub_runner';
 import { replayTriage } from './replay_triage';
 
@@ -83,18 +84,20 @@ const run = ({
   dependencyMap = mapOf(),
   deterministicAccept,
   abortSignal,
+  reader = fakeReader(foundRows([{ message: 'boom' }])),
 }: {
   signals: DetectionSignal[];
   runner?: DetectionTriagerRunner;
   dependencyMap?: IDependencyMap;
   deterministicAccept?: boolean;
   abortSignal?: AbortSignal;
+  reader?: EvidenceReader;
 }) =>
   replayTriage({
     signals,
     runner,
     runnerKind: runner === replayStubRunner ? 'stub' : 'triager',
-    reader: fakeReader(foundRows([{ message: 'boom' }])),
+    reader,
     dependencyMap,
     deterministicAccept,
     logger: loggingSystemMock.createLogger(),
@@ -149,6 +152,34 @@ describe('replayTriage', () => {
 
     expect(replay.events).toHaveLength(1);
     expect(replay.events[0]).toMatchObject({ severity: 'high', title: 'low' });
+  });
+
+  it("keeps the event's hypothesis for later join cases when a join answer gives none", async () => {
+    const shown: Array<string | undefined> = [];
+    const runner: DetectionTriagerRunner = async (params) => {
+      const [candidate] = params.judgeCase.candidates ?? [];
+      const outcome = await replayStubRunner(params);
+      if (outcome.status !== 'answered') return outcome;
+      if (!candidate) {
+        return {
+          ...outcome,
+          answer: { ...outcome.answer, symptom_hypothesis: 'Checkout is down.' },
+        };
+      }
+      shown.push(candidate.event.symptom_hypothesis);
+      return { ...outcome, answer: { ...outcome.answer, join_event_id: candidate.event.id } };
+    };
+
+    await run({
+      runner,
+      signals: [
+        signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 10 }),
+        signalOf({ title: 'Checkout latency', service: 'checkout', minutesAgo: 5 }),
+        signalOf({ title: 'Checkout timeouts', service: 'checkout' }),
+      ],
+    });
+
+    expect(shown).toEqual(['Checkout is down.', 'Checkout is down.']);
   });
 
   it('returns nothing for no signals and skips signals that are not breached', async () => {
@@ -379,6 +410,35 @@ describe('replayTriage', () => {
       ]);
     }
   );
+
+  it('counts a case that cannot be built unscored, with no runner call, and keeps its signal in a flagged event', async () => {
+    const runner = jest.fn(replayStubRunner);
+    const reader: EvidenceReader = {
+      ...fakeReader(foundRows([])),
+      read: async () => {
+        throw new Error('reader broke');
+      },
+    };
+
+    const replay = await run({
+      runner,
+      reader,
+      signals: [signalOf({ title: 'Checkout errors', service: 'checkout' })],
+    });
+
+    expect(runner).not.toHaveBeenCalled();
+    expect(replay.unscored).toEqual([
+      expect.objectContaining({
+        status: 'case_failed',
+        reason: expect.stringContaining('reader broke'),
+      }),
+    ]);
+    expect(replay.events).toEqual([
+      expect.objectContaining({ severity: 'medium', unscored: expect.any(String) }),
+    ]);
+    expect(replay.decisions).toEqual([]);
+    expect(replay.counts).toMatchObject({ unscored: 1, runner_calls: 0 });
+  });
 
   it('reports a join whose only relation was the shared source, and a signal the topology lacks', async () => {
     const dependencyMap: IDependencyMap = {

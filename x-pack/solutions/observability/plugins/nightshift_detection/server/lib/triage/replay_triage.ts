@@ -15,12 +15,7 @@ import {
   TRIAGER_SEVERITIES,
   TRIAGER_SEVERITY_FLOOR,
 } from '../../../common/detection_triager_answer';
-import type {
-  JoinCandidate,
-  JoinDependencies,
-  JoinEvent,
-  JoinSignal,
-} from '../../../common/join_candidates';
+import type { JoinCandidate, JoinDependencies, JoinEvent } from '../../../common/join_candidates';
 import type {
   TriageReplay,
   TriageReplayCounts,
@@ -46,6 +41,7 @@ import { readJoinDependencies } from './joins/read_join_dependencies';
 import { resolveNodes } from './joins/resolve_nodes';
 import type { NodesByGroup } from './joins/resolve_nodes';
 import { scoreJoinCandidates } from './joins/score_join_candidates';
+import { toJoinMember, toJoinSignal } from './joins/to_join_inputs';
 
 /** An event as the replay holds it: the signals that joined it, oldest first. */
 interface WorkingEvent {
@@ -69,22 +65,10 @@ const getKiId = ({ data }: DetectionSignal): string | undefined => {
   return typeof kiId === 'string' ? kiId : undefined;
 };
 
-const toJoinSignal = (signal: DetectionSignal, nodes: NodesByGroup): JoinSignal => ({
-  source_id: signal.data.source_id ?? '',
-  entity: signal.data.entity,
-  nodes: nodes.get(signal.group_hash) ?? [],
-  bucket_end: signal.data.bucket_end,
-});
-
 const toJoinEvent = (event: WorkingEvent, nodes: NodesByGroup): JoinEvent => ({
   event_id: event.id,
   created_at: event.createdAt,
-  members: event.signals.map((member) => ({
-    source_id: member.data.source_id ?? '',
-    entity: member.data.entity,
-    nodes: nodes.get(member.group_hash) ?? [],
-    last_seen: member.data.bucket_end,
-  })),
+  members: event.signals.map((member) => toJoinMember(member, nodes)),
 });
 
 const toCaseMember = (signal: DetectionSignal): CaseMember => {
@@ -352,7 +336,8 @@ export const replayTriage = async ({
     // The newest answer names the event; its severity only raises it, so one late weaker answer cannot hide the incident.
     joined.title = answer.title;
     joined.summary = answer.summary;
-    joined.symptomHypothesis = answer.symptom_hypothesis;
+    // The hypothesis is optional: an answer without one keeps the event's, which later join cases start from.
+    joined.symptomHypothesis = answer.symptom_hypothesis ?? joined.symptomHypothesis;
     joined.severity = mostSevere(joined.severity, answer.severity);
     counts.joined += 1;
     reportJoin({
