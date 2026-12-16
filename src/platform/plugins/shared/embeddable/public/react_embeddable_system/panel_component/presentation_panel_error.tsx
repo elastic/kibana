@@ -149,6 +149,7 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
       isEditable && label && handleErrorClick
         ? {
             label,
+            'aria-label': ariaLabel,
             onClick: handleErrorClick,
             'data-test-subj': 'dataSourceNotFoundMessage-edit',
           }
