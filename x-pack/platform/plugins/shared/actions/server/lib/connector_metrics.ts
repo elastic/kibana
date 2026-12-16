@@ -83,7 +83,7 @@ export type ConnectorExecuteOrigin =
   | 'notification'
   | 'background_task'
   | 'agent_builder'
-  | 'workflows'
+  | 'workflow'
   | 'none';
 
 /** Who is responsible for a failed execution. */
@@ -163,7 +163,7 @@ export const getConnectorExecuteOrigin = (
     case ActionExecutionSourceType.AGENT_BUILDER:
       return 'agent_builder';
     case ActionExecutionSourceType.WORKFLOW:
-      return 'workflows';
+      return 'workflow';
     default:
       return 'none';
   }

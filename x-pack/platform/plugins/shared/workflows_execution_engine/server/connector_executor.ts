@@ -51,7 +51,7 @@ function getWorkflowConnectorExecutionSource(
   }
 
   // Without `meta`, so nothing is forwarded to the vendor. Marks the execution as coming from
-  // Workflows, which reports `connector.origin: workflows` instead of `none`.
+  // Workflows, which reports `connector.origin: workflow` instead of `none`.
   return asWorkflowExecutionSource({ workflowId, executionId: id });
 }
 
