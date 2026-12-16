@@ -26,7 +26,7 @@ import {
 } from '../../../ebt_constants';
 import { MobileOnboardingPrompt } from '../../../components/mobile_onboarding_prompt';
 import { MobileUnreadableDataPrompt } from '../../../components/mobile_unreadable_data_prompt';
-import { LoadErrorPrompt, RETRY_LABEL } from '../../../components/load_error_prompt';
+import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useDateRange } from '../../../hooks/use_date_range';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
@@ -54,7 +54,6 @@ import { START_TYPE_LIST, type StartType } from '../../../../common/mobile/app_s
 import { toMobileAlertScope } from '../../../../common/mobile/mobile_filters';
 import type { MobileKpisResponse } from '../../../../common/types/mobile';
 import { formatDurationMs } from '../../../utils/format_duration';
-import { httpErrorMessage } from '../../../utils/http_error_message';
 import { APP_START_TITLES, NO_APP_STARTS_LABEL, appStartTooltip } from './app_start_labels';
 import { Performance } from './performance/performance';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
@@ -67,6 +66,7 @@ import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { MobileToolbar, useMobileFilterState } from './mobile_toolbar';
 import { useMobileKuery } from './use_mobile_kuery';
 import { MobileSummariesCallout } from './mobile_summaries_callout';
+import { FilterOptionsErrorCallout } from './filter_options_error_callout';
 import { useMobileFilterOptions } from './use_mobile_filter_options';
 import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 import type { MobileKpisState } from './use_mobile_kpis';
@@ -85,6 +85,8 @@ type MobileKpi =
   | 'crashFreeSessions'
   | 'crashFreeUsers'
   | 'errorRate'
+  | 'failedHttpRequests'
+  | 'requestLatency'
   | (typeof APP_START_KPIS)[StartType];
 
 /** The KPI tiles, in order, the average cold and warm start last. */
@@ -164,6 +166,34 @@ const MOBILE_KPIS: ReadonlyArray<
     higherIsBetter: false,
     formatValue: ({ formatErrorRate }) => formatErrorRate,
   },
+  {
+    kpi: 'failedHttpRequests',
+    'data-test-subj': 'digitalExperienceMobileKpiFailedHttpRequests',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.failedHttpRequests', {
+      defaultMessage: 'Failed HTTP requests',
+    }),
+    tooltip: i18n.translate('xpack.digitalExperience.mobile.kpi.failedHttpRequestsTooltip', {
+      defaultMessage:
+        'The share of the HTTP requests with a known outcome (a status code, or an error status) that failed, in the sessions of the time range: a 4xx or 5xx status, or no status with an error, as the Network tab counts them. A session that overlaps the time range counts all of its requests.',
+    }),
+    changeUnit: 'percentagePoints',
+    higherIsBetter: false,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
+  },
+  {
+    kpi: 'requestLatency',
+    'data-test-subj': 'digitalExperienceMobileKpiRequestLatency',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.requestLatency', {
+      defaultMessage: 'Avg request latency',
+    }),
+    tooltip: i18n.translate('xpack.digitalExperience.mobile.kpi.requestLatencyTooltip', {
+      defaultMessage:
+        'The average duration of the HTTP requests in the sessions of the time range, each request once. A session that overlaps the time range counts all of its requests.',
+    }),
+    changeUnit: 'relative',
+    higherIsBetter: false,
+    formatValue: () => formatDurationMs,
+  },
   ...START_TYPE_LIST.map((startType) => ({
     kpi: APP_START_KPIS[startType],
     'data-test-subj': APP_START_TEST_SUBJECTS[startType],
@@ -210,11 +240,6 @@ const CompareSwitch = ({
 const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.loadError', {
   defaultMessage: 'Could not load the mobile application',
 });
-
-const FILTER_OPTIONS_ERROR_TITLE = i18n.translate(
-  'xpack.digitalExperience.mobile.filterOptionsError',
-  { defaultMessage: "Couldn't load the values to filter by, so the filters have none to pick" }
-);
 
 const PARTIAL_ACCESS_TITLE = i18n.translate('xpack.digitalExperience.mobile.partialAccess', {
   defaultMessage:
@@ -355,23 +380,12 @@ export function MobileOverview({
         rangeStart={rangeStart}
         hasNoComparison={isComparing && currentKpis?.sessions.previous === null}
       />
-      {!errorPrompt && filterOptionsError && !areFilterOptionsLoading && (
-        <>
-          <KbnWarningCallout
-            data-test-subj="digitalExperienceMobileFilterOptionsError"
-            size="s"
-            title={FILTER_OPTIONS_ERROR_TITLE}
-            text={httpErrorMessage(filterOptionsError)}
-            actionProps={{
-              primary: {
-                children: RETRY_LABEL,
-                onClick: refreshFilterOptions,
-                'data-test-subj': 'digitalExperienceMobileFilterOptionsRetry',
-              },
-            }}
-          />
-          <EuiSpacer size="m" />
-        </>
+      {!errorPrompt && (
+        <FilterOptionsErrorCallout
+          error={filterOptionsError}
+          isLoading={areFilterOptionsLoading}
+          onRetry={refreshFilterOptions}
+        />
       )}
       {!errorPrompt && !hasNoData && currentKpis?.isPartial && (
         <>
@@ -448,7 +462,6 @@ export function MobileOverview({
                         <CreateAlertIconButton
                           prefill={{
                             serviceName,
-                            isMobile: true,
                             templateId: 'mobile_crash_free_sessions',
                             environment,
                             ...alertScope,
