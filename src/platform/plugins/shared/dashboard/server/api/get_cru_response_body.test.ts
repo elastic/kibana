@@ -46,7 +46,8 @@ describe('getDashboardCRUResponseBody', () => {
       savedObjectsClient,
     });
 
-    const [, , , { panelReplacement } = {}] = jest.mocked(transformDashboardOut).mock.calls[0];
-    expect(panelReplacement).toEqual(replacesPanels ? { savedObjectsClient } : undefined);
+    const [, , , { replacementPanelContext } = {}] =
+      jest.mocked(transformDashboardOut).mock.calls[0];
+    expect(replacementPanelContext).toEqual(replacesPanels ? { savedObjectsClient } : undefined);
   });
 });

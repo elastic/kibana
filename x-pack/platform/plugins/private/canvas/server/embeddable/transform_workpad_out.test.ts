@@ -552,7 +552,7 @@ describe('transformWorkpadOut panel type migrations', () => {
 
   it('replaces the embeddable type and config with panel replacement options', async () => {
     const transformedWorkpad = await transformWorkpadOut(workpad, references, {
-      panelReplacement: {},
+      replacementPanelContext: {},
     });
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
@@ -576,7 +576,7 @@ describe('transformWorkpadOut panel type migrations', () => {
     });
 
     const transformedWorkpad = await transformWorkpadOut(workpad, references, {
-      panelReplacement: {},
+      replacementPanelContext: {},
     });
 
     expect(getEmbeddableType(transformedWorkpad)).toBe(VISUALIZE_EMBEDDABLE_TYPE);
@@ -593,7 +593,7 @@ describe('transformWorkpadOut panel type migrations', () => {
     getReplacementPanel.mockResolvedValue({ type: 'vega', config: { title: 'Async' } });
 
     const transformedWorkpad = await transformWorkpadOut(workpad, references, {
-      panelReplacement: {},
+      replacementPanelContext: {},
     });
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
@@ -604,7 +604,7 @@ describe('transformWorkpadOut panel type migrations', () => {
     getReplacementPanel.mockRejectedValue(new Error('Read failed'));
 
     const transformedWorkpad = await transformWorkpadOut(workpad, references, {
-      panelReplacement: {},
+      replacementPanelContext: {},
     });
 
     expect(getEmbeddableType(transformedWorkpad)).toBe(VISUALIZE_EMBEDDABLE_TYPE);
@@ -617,7 +617,7 @@ describe('transformWorkpadOut panel type migrations', () => {
     const savedObjectsClient = savedObjectsClientMock.create();
 
     await transformWorkpadOut(workpad, references, {
-      panelReplacement: { savedObjectsClient },
+      replacementPanelContext: { savedObjectsClient },
     });
 
     expect(getReplacementPanel).toHaveBeenCalledWith(expect.any(Object), { savedObjectsClient });
@@ -629,7 +629,7 @@ describe('transformWorkpadOut panel type migrations', () => {
         `embeddable type="no_transforms" config="${encode({ title: 'Stored' })}" | render`
       ),
       [],
-      { panelReplacement: {} }
+      { replacementPanelContext: {} }
     );
 
     expect(getEmbeddableType(transformedWorkpad)).toBe('vega');

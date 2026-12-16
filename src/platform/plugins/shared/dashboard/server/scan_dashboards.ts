@@ -53,7 +53,7 @@ export async function scanDashboards(
           dashboardState: { description, tags, title, panels },
         } = await transformDashboardOut(so.attributes, so.references, strictValidationSchema, {
           isDashboardAppRequest: true, // temporary fix to return old Lens SO panel format
-          panelReplacement: {},
+          replacementPanelContext: {},
         });
 
         return {

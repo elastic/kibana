@@ -52,10 +52,10 @@ export async function transformWorkpadOut(
   workpad: WorkpadAttributes,
   references: SavedObjectReference[] = [],
   {
-    panelReplacement,
+    replacementPanelContext,
   }: {
     /** Replace embeddables as a read does; omit to return them as stored. */
-    panelReplacement?: ReplacementPanelContext;
+    replacementPanelContext?: ReplacementPanelContext;
   } = {}
 ): Promise<WorkpadAttributes> {
   const pages = await Promise.all(
@@ -170,8 +170,11 @@ export async function transformWorkpadOut(
                   fn.arguments.config[0] = encode(transformedConfig);
                 }
 
-                const replacement = panelReplacement
-                  ? await transforms?.getReplacementPanel?.(transformedConfig, panelReplacement)
+                const replacement = replacementPanelContext
+                  ? await transforms?.getReplacementPanel?.(
+                      transformedConfig,
+                      replacementPanelContext
+                    )
                   : undefined;
                 if (replacement) {
                   fn.arguments.type[0] = replacement.type;

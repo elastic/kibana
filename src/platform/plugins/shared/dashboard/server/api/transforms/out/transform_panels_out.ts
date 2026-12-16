@@ -29,7 +29,7 @@ export interface TransformPanelsOutOptions {
   /** Return panels in the Dashboard app format. */
   isDashboardAppRequest?: boolean;
   /** Replace panels as a read does; omit to return panels as stored. */
-  panelReplacement?: ReplacementPanelContext;
+  replacementPanelContext?: ReplacementPanelContext;
 }
 
 export async function transformPanelsOut(
@@ -134,7 +134,7 @@ async function transformPanel(
   panel: SavedDashboardPanel,
   panelReferences: SavedObjectReference[],
   containerReferences: SavedObjectReference[],
-  { isDashboardAppRequest = false, panelReplacement }: TransformPanelsOutOptions
+  { isDashboardAppRequest = false, replacementPanelContext }: TransformPanelsOutOptions
 ): Promise<DashboardPanel> {
   const { embeddableConfig, gridData, panelIndex, type } = panel;
 
@@ -154,9 +154,9 @@ async function transformPanel(
     type,
   };
 
-  const replacement = panelReplacement
+  const replacement = replacementPanelContext
     ? await getReplacementDashboardPanel(transformedPanel, {
-        ...panelReplacement,
+        ...replacementPanelContext,
         isDashboardAppRequest,
       })
     : undefined;
