@@ -173,7 +173,7 @@ describe('formatAttachmentsMetadata', () => {
 
     const result = formatAttachmentsMetadata(
       [makeRef(attachment)],
-      makeStateManager([attachment]),
+      { getParentAttachmentRecord: () => attachment } as unknown as AttachmentStateManager,
       { fromParent: true }
     );
 

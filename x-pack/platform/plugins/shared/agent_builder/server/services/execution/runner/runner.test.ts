@@ -353,6 +353,46 @@ describe('AgentBuilder runner', () => {
       );
     });
 
+    it("lets a thread read its parent's attachments without holding them", async () => {
+      const parentConversation = createEmptyConversation({
+        id: 'parent-conversation',
+        attachments: [
+          {
+            id: 'parent-1',
+            type: 'text',
+            active: true,
+            current_version: 1,
+            versions: [
+              {
+                version: 1,
+                data: 'parent notes',
+                created_at: '2026-01-01T00:00:00.000Z',
+                content_hash: 'hash-v1',
+              },
+            ],
+          },
+        ],
+      });
+
+      const runnerDeps = createRunnerDepsMock();
+      runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
+
+      await createRunner(runnerDeps).runAgent({
+        agentId: 'test-tool',
+        agentParams: {
+          nextInput: { message: 'dolly' },
+          conversation: createEmptyConversation({ id: 'thread-1' }),
+          parentConversation,
+        },
+        request: scopedRunnerDeps.request,
+      });
+
+      const { attachmentStateManager } = agentHandler.mock.calls[0][1] as AgentHandlerContext;
+
+      expect(attachmentStateManager.get('parent-1')?.data.data).toBe('parent notes');
+      expect(attachmentStateManager.getAll()).toEqual([]);
+    });
+
     it.each([
       {
         experimentalEnabled: false,

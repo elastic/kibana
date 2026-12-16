@@ -33,7 +33,6 @@ import type {
   AttachmentResolveContext,
   AttachmentStateManager,
   AttachmentValidateContext,
-  ParentAttachmentsView,
 } from '@kbn/agent-builder-server/attachments';
 import type { AgentHandlerContext } from '@kbn/agent-builder-server/agents';
 
@@ -132,7 +131,7 @@ export const prepareConversation = async ({
   /** Steers settled without being read (see `unreadSettledSteerIds`): kept as history. Absent without stored events. */
   unreadSteerIds?: ReadonlySet<string>;
 }): Promise<ProcessedConversation> => {
-  const { attachments: attachmentsService, attachmentStateManager, parentAttachments } = context;
+  const { attachments: attachmentsService, attachmentStateManager } = context;
   const resolveContext: AttachmentResolveContext = {
     request: context.request,
     spaceId: context.spaceId,
@@ -185,7 +184,6 @@ export const prepareConversation = async ({
       author: authorAndOrigin(round.userMessage).author,
       actor: round.userMessage.actor,
       attachmentStateManager,
-      parentAttachments,
     });
     processedInputs.push(processedInput);
 
@@ -330,21 +328,18 @@ const prepareRoundInput = ({
   author,
   actor,
   attachmentStateManager,
-  parentAttachments,
 }: {
   input: UserMessageEventData;
   author?: ConversationRoundAuthor;
   actor?: EventActor;
   attachmentStateManager: AttachmentStateManager;
-  parentAttachments?: ParentAttachmentsView;
 }): ProcessedRoundInput => {
   // An agent's input is attributed to the agent, never to a user author.
   const agentActor = actor?.type === EventActorType.agent ? actor : undefined;
   const inputAttachments: Partial<ProcessedRoundInput> = {};
   if (input.attachment_refs) {
     const isParentRef = ({ attachment_id: attachmentId }: AttachmentVersionRef): boolean =>
-      attachmentStateManager.getAttachmentRecord(attachmentId) === undefined &&
-      parentAttachments?.getAttachmentRecord(attachmentId) !== undefined;
+      attachmentStateManager.getParentAttachmentRecord(attachmentId) !== undefined;
 
     const [parentRefs, ownRefs] = partition(input.attachment_refs, isParentRef);
 
@@ -352,16 +347,16 @@ const prepareRoundInput = ({
       ...ref,
       type: (
         attachmentStateManager.getAttachmentRecord(ref.attachment_id) ??
-        parentAttachments?.getAttachmentRecord(ref.attachment_id)
+        attachmentStateManager.getParentAttachmentRecord(ref.attachment_id)
       )?.type,
     }));
 
-    if (parentAttachments && parentRefs.length > 0) {
+    if (parentRefs.length > 0) {
       // Refs a thread copied from its parent: the stored context, written for the parent, does
       // not say they are read-only here.
       inputAttachments.attachment_context = [
         formatAttachmentsMetadata(ownRefs, attachmentStateManager),
-        formatAttachmentsMetadata(parentRefs, parentAttachments, { fromParent: true }),
+        formatAttachmentsMetadata(parentRefs, attachmentStateManager, { fromParent: true }),
       ]
         .filter(Boolean)
         .join('\n');

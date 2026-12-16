@@ -60,10 +60,7 @@ const prepareConversation = async ({
   });
   return { ...result, previousRounds: roundsOfTimeline(result.timeline) };
 };
-import {
-  createAttachmentStateManager,
-  createParentAttachmentsView,
-} from '@kbn/agent-builder-server/attachments';
+import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 
 jest.mock('@kbn/agent-builder-server/tools', () => ({
@@ -767,8 +764,12 @@ describe('prepareConversation', () => {
   });
 
   describe('ProcessedAttachmentVersionRef type field and conversation attachmentTypes', () => {
-    const makeStateManager = (attachments: VersionedAttachment[]) =>
+    const makeStateManager = (
+      attachments: VersionedAttachment[],
+      parentAttachments?: VersionedAttachment[]
+    ) =>
       createAttachmentStateManager(attachments, {
+        parentAttachments,
         getTypeDefinition: (type: string) => ({
           id: type,
           validate: (input: unknown) => ({ valid: true, data: input }),
@@ -873,10 +874,8 @@ describe('prepareConversation', () => {
           },
         });
 
-      it("resolves their type through the parent view and renders them as the parent's", async () => {
-        mockContext.parentAttachments = createParentAttachmentsView([parentAttachment], {
-          getTypeDefinition: () => undefined,
-        });
+      it("resolves their type from the parent's attachments and renders them as the parent's", async () => {
+        mockContext.attachmentStateManager = makeStateManager([], [parentAttachment]);
         mockAttachmentsService.getTypeDefinition.mockReturnValue({
           id: 'text',
           validate: jest.fn(),
@@ -905,12 +904,10 @@ describe('prepareConversation', () => {
       });
 
       it("keeps the thread's own attachment when the id is in both", async () => {
-        mockContext.attachmentStateManager = makeStateManager([
-          { ...parentAttachment, description: 'Thread notes' },
-        ]);
-        mockContext.parentAttachments = createParentAttachmentsView([parentAttachment], {
-          getTypeDefinition: () => undefined,
-        });
+        mockContext.attachmentStateManager = makeStateManager(
+          [{ ...parentAttachment, description: 'Thread notes' }],
+          [parentAttachment]
+        );
 
         const result = await prepareConversation({
           previousRounds: [copiedRound()],

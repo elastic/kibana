@@ -406,7 +406,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         agentConfiguration,
         capabilities: resolvedConfiguration.capabilities,
         attachmentsService: attachments,
-        parentAttachments: context.parentAttachments,
         request,
         spaceId: context.spaceId,
         runner: context.runner,
@@ -494,7 +493,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
 
     const imageResolver = createImageResolver({
       attachmentStateManager: context.attachmentStateManager,
-      parentAttachments: context.parentAttachments,
       attachments,
       request,
       spaceId: context.spaceId,

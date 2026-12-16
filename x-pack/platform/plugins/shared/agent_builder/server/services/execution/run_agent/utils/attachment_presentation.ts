@@ -16,7 +16,10 @@ import { generateXmlTree, type XmlNode } from '@kbn/agent-builder-genai-utils/to
  */
 export const formatAttachmentsMetadata = (
   attachmentRefs: AttachmentVersionRef[],
-  attachmentStateManager: Pick<AttachmentStateManager, 'getAttachmentRecord'>,
+  attachmentStateManager: Pick<
+    AttachmentStateManager,
+    'getAttachmentRecord' | 'getParentAttachmentRecord'
+  >,
   { fromParent = false }: { fromParent?: boolean } = {}
 ): string => {
   if (attachmentRefs.length === 0) {
@@ -24,7 +27,9 @@ export const formatAttachmentsMetadata = (
   }
 
   const attachmentElements: XmlNode[] = attachmentRefs.flatMap((attachmentRef) => {
-    const attachment = attachmentStateManager.getAttachmentRecord(attachmentRef.attachment_id);
+    const attachment = fromParent
+      ? attachmentStateManager.getParentAttachmentRecord(attachmentRef.attachment_id)
+      : attachmentStateManager.getAttachmentRecord(attachmentRef.attachment_id);
     if (!attachment) {
       return [];
     }

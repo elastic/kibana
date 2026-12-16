@@ -51,7 +51,7 @@ import type {
   IBashService,
   ConversationTemplatesService,
 } from '../runner';
-import type { AttachmentStateManager, ParentAttachmentsView } from '../attachments';
+import type { AttachmentStateManager } from '../attachments';
 import type { ExecutionConversationOrigin } from '../execution/types';
 import type { AgentBuilderHooks } from '../hooks/types';
 import type { ToolRegistry } from '../tools';
@@ -368,11 +368,6 @@ export interface AgentHandlerContext {
    * Attachment state manager to manage conversation attachments during execution.
    */
   attachmentStateManager: AttachmentStateManager;
-  /**
-   * Read-only view of the attachments of a thread's parent. Absent outside threads and when the
-   * parent is not available.
-   */
-  parentAttachments?: ParentAttachmentsView;
   /**
    * Used to manage interruptions.
    */

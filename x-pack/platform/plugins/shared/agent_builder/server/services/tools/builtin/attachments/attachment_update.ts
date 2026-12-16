@@ -27,7 +27,6 @@ const attachmentUpdateSchema = z.object({
  */
 export const createAttachmentUpdateTool = ({
   attachmentsService,
-  parentAttachments,
 }: AttachmentToolsOptions): InternalBuiltinToolDefinition<typeof attachmentUpdateSchema> => ({
   id: attachmentTools.update,
   type: ToolType.builtin,
@@ -42,7 +41,7 @@ export const createAttachmentUpdateTool = ({
   ) => {
     const existing = attachmentManager.getAttachmentRecord(attachmentId);
 
-    if (!existing && parentAttachments?.getAttachmentRecord(attachmentId)) {
+    if (!existing && attachmentManager.getParentAttachmentRecord(attachmentId)) {
       return {
         results: [
           createErrorResult({

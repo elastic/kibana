@@ -11,7 +11,6 @@ import { getVersion } from '@kbn/agent-builder-common/attachments';
 import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
 import type { InternalBuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { createErrorResult, getToolResultId } from '@kbn/agent-builder-server';
-import type { AttachmentToolsOptions } from './types';
 
 const attachmentDiffSchema = z.object({
   attachment_id: z.string().describe('ID of the attachment to compare versions'),
@@ -23,9 +22,9 @@ const attachmentDiffSchema = z.object({
  * Creates the attachment_diff tool.
  * Shows differences between two versions of an attachment.
  */
-export const createAttachmentDiffTool = ({
-  parentAttachments,
-}: AttachmentToolsOptions = {}): InternalBuiltinToolDefinition<typeof attachmentDiffSchema> => ({
+export const createAttachmentDiffTool = (): InternalBuiltinToolDefinition<
+  typeof attachmentDiffSchema
+> => ({
   id: attachmentTools.diff,
   type: ToolType.builtin,
   description:
@@ -37,13 +36,9 @@ export const createAttachmentDiffTool = ({
     { attachment_id: attachmentId, from_version: fromVersion, to_version: toVersion },
     { attachments: attachmentManager }
   ) => {
-    const source =
-      attachmentManager.getAttachmentRecord(attachmentId) === undefined &&
-      parentAttachments?.getAttachmentRecord(attachmentId) !== undefined
-        ? parentAttachments
-        : attachmentManager;
-
-    const attachment = source.getAttachmentRecord(attachmentId);
+    const attachment =
+      attachmentManager.getAttachmentRecord(attachmentId) ??
+      attachmentManager.getParentAttachmentRecord(attachmentId);
 
     if (!attachment) {
       return {
@@ -56,7 +51,7 @@ export const createAttachmentDiffTool = ({
       };
     }
 
-    const diff = source.getDiff(attachmentId, fromVersion, toVersion);
+    const diff = attachmentManager.getDiff(attachmentId, fromVersion, toVersion);
 
     if (!diff) {
       return {

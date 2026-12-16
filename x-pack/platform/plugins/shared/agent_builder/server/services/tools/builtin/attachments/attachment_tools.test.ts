@@ -9,10 +9,7 @@ import { ToolResultType, attachmentTools } from '@kbn/agent-builder-common';
 import { VISUALIZATION_ATTACHMENT_TYPE } from '@kbn/agent-builder-visualizations-common';
 import type { Attachment, VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import {
-  createAttachmentStateManager,
-  createParentAttachmentsView,
-} from '@kbn/agent-builder-server/attachments';
+import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type {
   ToolHandlerContext,
@@ -537,23 +534,20 @@ describe('attachment tools', () => {
       ],
     };
 
-    const getThreadTool = (id: string, parent: VersionedAttachment[] = [parentAttachment]) =>
-      createAttachmentTools({
-        attachmentsService,
-        formatContext,
-        parentAttachments: createParentAttachmentsView(parent, { getTypeDefinition }),
-      }).find((tool) => tool.id === id)!;
+    const createThreadManager = (parent: VersionedAttachment[] = [parentAttachment]) =>
+      createAttachmentStateManager([], { getTypeDefinition, parentAttachments: parent });
 
     it('reads a parent attachment the thread does not have, at the current or a given version', async () => {
-      const tool = getThreadTool(attachmentTools.read);
+      const manager = createThreadManager();
+      const tool = getTool(attachmentTools.read);
 
       const current = (await tool.handler(
         { attachment_id: 'parent-1' },
-        toolContext()
+        toolContext(manager)
       )) as ToolHandlerStandardReturn;
       const first = (await tool.handler(
         { attachment_id: 'parent-1', version: 1 },
-        toolContext()
+        toolContext(manager)
       )) as ToolHandlerStandardReturn;
 
       expect(current.results[0]).toMatchObject({
@@ -564,26 +558,33 @@ describe('attachment tools', () => {
     });
 
     it("reads the thread's own attachment when the id is in both", async () => {
-      const own = await attachmentManager.add({ id: 'parent-1', type: 'text', data: 'thread' });
-      const tool = getThreadTool(attachmentTools.read);
+      const manager = createThreadManager();
+      const own = await manager.add({ id: 'parent-1', type: 'text', data: 'thread' });
+      const tool = getTool(attachmentTools.read);
 
       const result = (await tool.handler(
         { attachment_id: own.id },
-        toolContext()
+        toolContext(manager)
       )) as ToolHandlerStandardReturn;
 
       expect(result.results[0]).toMatchObject({ data: { version: 1, data: 'thread' } });
     });
 
     it("lists the parent's active attachments after the thread's, read-only", async () => {
-      const own = await attachmentManager.add({ type: 'text', data: 'a1', description: 'Own' });
-      const tool = getThreadTool(attachmentTools.list, [
+      const manager = createThreadManager([
         parentAttachment,
         { ...parentAttachment, id: 'parent-deleted', active: false },
-        { ...parentAttachment, id: own.id },
+        { ...parentAttachment, id: 'in-both' },
       ]);
+      const own = await manager.add({
+        id: 'in-both',
+        type: 'text',
+        data: 'a1',
+        description: 'Own',
+      });
+      const tool = getTool(attachmentTools.list);
 
-      const result = (await tool.handler({}, toolContext())) as ToolHandlerStandardReturn;
+      const result = (await tool.handler({}, toolContext(manager))) as ToolHandlerStandardReturn;
 
       expect((result.results[0] as any).data).toEqual({
         count: 2,
@@ -608,11 +609,12 @@ describe('attachment tools', () => {
     });
 
     it('refuses to update a parent attachment and leaves the thread untouched', async () => {
-      const tool = getThreadTool(attachmentTools.update);
+      const manager = createThreadManager();
+      const tool = getTool(attachmentTools.update);
 
       const result = (await tool.handler(
         { attachment_id: 'parent-1', data: 'changed' },
-        toolContext()
+        toolContext(manager)
       )) as ToolHandlerStandardReturn;
 
       expect(result.results[0]).toMatchObject({
@@ -621,15 +623,17 @@ describe('attachment tools', () => {
           message: "Attachment 'parent-1' belongs to the parent conversation and is read-only",
         },
       });
-      expect(attachmentManager.getAll()).toEqual([]);
+      expect(manager.getAll()).toEqual([]);
+      expect(manager.get('parent-1')?.data.data).toBe('parent v2');
     });
 
     it('diffs two versions of a parent attachment', async () => {
-      const tool = getThreadTool(attachmentTools.diff);
+      const manager = createThreadManager();
+      const tool = getTool(attachmentTools.diff);
 
       const result = (await tool.handler(
         { attachment_id: 'parent-1', from_version: 1, to_version: 2 },
-        toolContext()
+        toolContext(manager)
       )) as ToolHandlerStandardReturn;
 
       expect(result.results[0]).toMatchObject({

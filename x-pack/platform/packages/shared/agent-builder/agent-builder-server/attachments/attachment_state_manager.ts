@@ -115,7 +115,10 @@ export type AttachmentChange = AttachmentChangeKind & {
  * Provides CRUD operations with version tracking.
  */
 export interface AttachmentStateManager {
-  /** Get an attachment by ID. Returns the version data directly (no resolve). */
+  /**
+   * Get an attachment by ID. Returns the version data directly (no resolve). In a thread, also
+   * finds the parent conversation's attachments.
+   */
   get(
     id: string,
     options?: {
@@ -129,7 +132,14 @@ export interface AttachmentStateManager {
   getActive(): VersionedAttachment[];
   /** Get all attachments (including deleted) */
   getAll(): VersionedAttachment[];
-  /** Get diff between two versions of an attachment */
+  /**
+   * In a thread, the record of an attachment of the parent conversation. Nothing when the thread
+   * has an attachment with that ID: its own wins.
+   */
+  getParentAttachmentRecord(id: string): VersionedAttachment | undefined;
+  /** In a thread, the parent conversation's active attachments the thread has no attachment of its own for. */
+  getParentActive(): VersionedAttachment[];
+  /** Get diff between two versions of an attachment. In a thread, also of the parent's. */
   getDiff(id: string, fromVersion: number, toVersion: number): AttachmentDiff | undefined;
 
   /** Add a new attachment. If only `origin` is provided (no `data`), resolves content via the type's resolve(). */
@@ -168,7 +178,7 @@ export interface AttachmentStateManager {
   /** Discard recorded mutations without returning them (e.g. after replaying legacy history). */
   clearChanges(): void;
 
-  /** Resolve attachment references to their actual data */
+  /** Resolve attachment references to their actual data. In a thread, also the parent's. */
   resolveRefs(refs: AttachmentVersionRef[]): ResolvedAttachmentRef[];
   /** Get total estimated tokens for all active attachments */
   getTotalTokenEstimate(): number;
@@ -184,10 +194,16 @@ export interface CreateAttachmentStateManagerOptions {
    * Used to validate attachment data before storing it into conversation state.
    */
   getTypeDefinition: (type: string) => AttachmentTypeDefinition | undefined;
+  /**
+   * The attachments of a thread's parent conversation. They can be read by ID, but are never
+   * listed with the thread's own, changed or written back with them.
+   */
+  parentAttachments?: VersionedAttachment[];
 }
 
 interface AttachmentStore {
   attachments: Map<string, VersionedAttachment>;
+  parentAttachments: Map<string, VersionedAttachment>;
   dirty: boolean;
   changes: AttachmentChange[];
 }
@@ -228,8 +244,12 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
     }
   }
 
+  private getOwnOrParent(id: string): VersionedAttachment | undefined {
+    return this.store.attachments.get(id) ?? this.store.parentAttachments.get(id);
+  }
+
   get(id: string, options?: { version?: number }) {
-    const attachment = this.store.attachments.get(id);
+    const attachment = this.getOwnOrParent(id);
     if (!attachment) {
       return undefined;
     }
@@ -260,8 +280,18 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
     return Array.from(this.store.attachments.values());
   }
 
+  getParentAttachmentRecord(id: string): VersionedAttachment | undefined {
+    return this.store.attachments.has(id) ? undefined : this.store.parentAttachments.get(id);
+  }
+
+  getParentActive(): VersionedAttachment[] {
+    return Array.from(this.store.parentAttachments.values()).filter(
+      (attachment) => isAttachmentActive(attachment) && !this.store.attachments.has(attachment.id)
+    );
+  }
+
   getDiff(id: string, fromVersion: number, toVersion: number): AttachmentDiff | undefined {
-    const attachment = this.store.attachments.get(id);
+    const attachment = this.getOwnOrParent(id);
     if (!attachment) {
       return undefined;
     }
@@ -584,7 +614,7 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
     const results: ResolvedAttachmentRef[] = [];
 
     for (const ref of refs) {
-      const attachment = this.store.attachments.get(ref.attachment_id);
+      const attachment = this.getOwnOrParent(ref.attachment_id);
       if (!attachment) {
         continue;
       }
@@ -699,5 +729,14 @@ export const createAttachmentStateManager = (
     }
     attachments.set(next.id, next);
   }
-  return new AttachmentStateManagerImpl({ attachments, dirty: false, changes: [] }, options);
+
+  const parentAttachments = new Map<string, VersionedAttachment>();
+  for (const attachment of options.parentAttachments ?? []) {
+    parentAttachments.set(attachment.id, { ...structuredClone(attachment), readonly: true });
+  }
+
+  return new AttachmentStateManagerImpl(
+    { attachments, parentAttachments, dirty: false, changes: [] },
+    options
+  );
 };

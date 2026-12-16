@@ -301,6 +301,8 @@ export const createAttachmentStateManagerMock = (): AttachmentStateManagerMock =
     getAttachmentRecord: jest.fn(),
     getActive: jest.fn().mockReturnValue([]),
     getAll: jest.fn(),
+    getParentAttachmentRecord: jest.fn(),
+    getParentActive: jest.fn().mockReturnValue([]),
     getDiff: jest.fn(),
     add: jest.fn(),
     update: jest.fn(),

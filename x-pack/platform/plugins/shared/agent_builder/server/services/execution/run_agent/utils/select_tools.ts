@@ -18,10 +18,7 @@ import type {
 import type { AgentConfiguration, ToolSelection } from '@kbn/agent-builder-common';
 import type { AttachmentsService } from '@kbn/agent-builder-server/runner';
 import type { ExecutableToolWithOrigin } from '@kbn/agent-builder-server/runner/tool_manager';
-import type {
-  AttachmentFormatContext,
-  ParentAttachmentsView,
-} from '@kbn/agent-builder-server/attachments';
+import type { AttachmentFormatContext } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentTools } from '../../../tools/builtin/attachments';
 import type { ResolvedCapabilities } from '../types';
 
@@ -39,15 +36,12 @@ export const selectTools = async ({
   agentConfiguration,
   capabilities,
   attachmentsService,
-  parentAttachments,
   spaceId,
   runner,
 }: {
   request: KibanaRequest;
   toolProvider: ToolProvider;
   attachmentsService: AttachmentsService;
-  /** In a thread, the parent's attachments the attachment tools also list and read. */
-  parentAttachments?: ParentAttachmentsView;
   agentConfiguration: AgentConfiguration;
   capabilities: ResolvedCapabilities;
   spaceId: string;
@@ -59,12 +53,7 @@ export const selectTools = async ({
   // (getTools) and the ones bound to one attachment (getBoundedTools) are dynamic tools, registered
   // apart as attachments come and go, see `AttachmentDynamicTools`.
   const versionedAttachmentTools = capabilities.attachmentTools
-    ? createVersionedAttachmentTools({
-        attachmentsService,
-        formatContext,
-        parentAttachments,
-        runner,
-      })
+    ? createVersionedAttachmentTools({ attachmentsService, formatContext, runner })
     : [];
 
   // pick tools from provider (from agent config)
@@ -104,18 +93,15 @@ export const withOrigin = (
 const createVersionedAttachmentTools = ({
   attachmentsService,
   formatContext,
-  parentAttachments,
   runner,
 }: {
   attachmentsService: AttachmentsService;
   formatContext: AttachmentFormatContext;
-  parentAttachments?: ParentAttachmentsView;
   runner: ScopedRunner;
 }): ExecutableTool[] => {
   const builtinTools = createAttachmentTools({
     attachmentsService,
     formatContext,
-    parentAttachments,
   });
   return builtinTools.map((tool) => builtinToolToExecutable({ tool, runner }));
 };

@@ -32,7 +32,6 @@ const attachmentReadSchema = z.object({
 export const createAttachmentReadTool = ({
   attachmentsService,
   formatContext,
-  parentAttachments,
 }: AttachmentToolsOptions): InternalBuiltinToolDefinition<typeof attachmentReadSchema> => ({
   id: attachmentTools.read,
   type: ToolType.builtin,
@@ -42,9 +41,9 @@ export const createAttachmentReadTool = ({
   tags: ['attachment'],
   excludeFromMcp: true,
   handler: async ({ attachment_id: attachmentId, version }, { attachments: attachmentManager }) => {
-    const attachment =
-      attachmentManager.get(attachmentId, { version }) ??
-      parentAttachments?.get(attachmentId, { version });
+    const attachment = attachmentManager.get(attachmentId, {
+      version,
+    });
 
     if (!attachment) {
       return {

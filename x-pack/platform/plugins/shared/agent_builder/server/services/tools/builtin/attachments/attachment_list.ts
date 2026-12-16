@@ -10,7 +10,6 @@ import { attachmentTools, ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
 import type { InternalBuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { getToolResultId } from '@kbn/agent-builder-server';
-import type { AttachmentToolsOptions } from './types';
 
 const attachmentListSchema = z.object({
   include_deleted: z
@@ -23,9 +22,9 @@ const attachmentListSchema = z.object({
  * Creates the attachment_list tool.
  * Lists all attachments with their metadata.
  */
-export const createAttachmentListTool = ({
-  parentAttachments,
-}: AttachmentToolsOptions = {}): InternalBuiltinToolDefinition<typeof attachmentListSchema> => ({
+export const createAttachmentListTool = (): InternalBuiltinToolDefinition<
+  typeof attachmentListSchema
+> => ({
   id: attachmentTools.list,
   type: ToolType.builtin,
   description:
@@ -46,17 +45,15 @@ export const createAttachmentListTool = ({
       };
     });
 
-    // A thread also lists its parent's attachments, read-only. Its own win on the same id.
-    const fromParent = (parentAttachments?.getActive() ?? [])
-      .filter(({ id }) => attachmentManager.getAttachmentRecord(id) === undefined)
-      .map((attachment) => ({
-        attachment_id: attachment.id,
-        type: attachment.type,
-        description: attachment.description,
-        current_version: attachment.current_version,
-        readonly: true,
-        source: 'parent_conversation',
-      }));
+    // A thread also lists its parent's attachments, read-only.
+    const fromParent = attachmentManager.getParentActive().map((attachment) => ({
+      attachment_id: attachment.id,
+      type: attachment.type,
+      description: attachment.description,
+      current_version: attachment.current_version,
+      readonly: true,
+      source: 'parent_conversation',
+    }));
 
     const attachmentList = [...ownAttachments, ...fromParent];
 
