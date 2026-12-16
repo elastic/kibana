@@ -22,7 +22,7 @@ type Endpoint = keyof typeof sessionsSettingsRouteRepository;
 
 const TYPE = 'digital-experience-sessions-settings';
 const ID = 'digital-experience-sessions-settings';
-const DEFAULTS = { frequency: '1m', concurrency: 2 };
+const DEFAULTS = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const savedObject = <T>(attributes: T) => ({
   id: ID,
@@ -65,6 +65,7 @@ const runHandler = (
     context: { core: Promise.resolve(coreContext) },
     request,
     logger,
+    isCrossProjectSearch: () => false,
     sessionsSettingsDefaults: DEFAULTS,
     getSessionsServices: async () => services,
   });
@@ -115,7 +116,11 @@ describe('sessions settings routes', () => {
       });
 
       expect(await result).toEqual({
-        settings: { frequency: '1m', concurrency: 4 },
+        settings: {
+          frequency: '1m',
+          concurrency: 4,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(coreContext.savedObjects.getClient).toHaveBeenCalledWith({
@@ -136,6 +141,27 @@ describe('sessions settings routes', () => {
   });
 
   describe('update', () => {
+    // The flyout sends it, so the body has to take it: a route that drops it answers 400.
+    it('saves the retention setting', async () => {
+      const { result, client } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        params: { body: { retention: { enabled: true, periodDays: 90 } } },
+      });
+
+      expect(await result).toEqual({
+        settings: {
+          frequency: '1m',
+          concurrency: 2,
+          retention: { enabled: true, periodDays: 90 },
+        },
+        defaults: DEFAULTS,
+      });
+      expect(client.create).toHaveBeenCalledWith(
+        TYPE,
+        { retention: { enabled: true, periodDays: 90 } },
+        { id: ID, overwrite: true }
+      );
+    });
+
     it('saves the settings, audits and logs the change, and runs the task with a new frequency', async () => {
       const { result, coreContext, client, logger, services } = runHandler(
         SESSIONS_SETTINGS_UPDATE_ENDPOINT,
@@ -143,7 +169,11 @@ describe('sessions settings routes', () => {
       );
 
       expect(await result).toEqual({
-        settings: { frequency: '5m', concurrency: 4 },
+        settings: {
+          frequency: '5m',
+          concurrency: 4,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(client.create).toHaveBeenCalledWith(
@@ -178,7 +208,11 @@ describe('sessions settings routes', () => {
       });
 
       expect(await result).toEqual({
-        settings: { frequency: '5m', concurrency: 2 },
+        settings: {
+          frequency: '5m',
+          concurrency: 2,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(client.create).toHaveBeenCalledWith(
@@ -188,6 +222,84 @@ describe('sessions settings routes', () => {
       );
       // A new frequency against kibana.yml's 1m.
       expect(services.taskManager?.runSoon).toHaveBeenCalledTimes(2);
+    });
+
+    // Otherwise nothing is deleted until the hour is out, and turning it on looks like it did
+    // nothing at all.
+    it('runs the retention task when retention changed', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m' },
+        params: { body: { frequency: '1m', retention: { enabled: true, periodDays: 90 } } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.runSoon).toHaveBeenCalledTimes(1);
+      expect(services.taskManager?.runSoon).toHaveBeenCalledWith(
+        'digital_experience:sessions-retention'
+      );
+    });
+
+    // Enabling sessions grants the retention task its key, and that no longer happens once both
+    // platform tasks are healthy, so a deployment set up before it existed has no task at all.
+    it('schedules the retention task when it is missing and retention is turned on', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m' },
+        params: { body: { retention: { enabled: true, periodDays: 90 } } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'digital_experience:sessions-retention' }),
+        expect.objectContaining({ regenerateApiKey: true })
+      );
+    });
+
+    // `kibana.yml` may have deletion on, which a period of its own leaves on.
+    it('schedules it for a period changed without saying whether it deletes', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m' },
+        params: { body: { retention: { periodDays: 90 } } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.ensureScheduled).toHaveBeenCalled();
+    });
+
+    it('schedules nothing for a change that does not touch deleting', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m' },
+        params: { body: { frequency: '5m' } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.ensureScheduled).not.toHaveBeenCalled();
+    });
+
+    it('schedules nothing when deleting is turned off', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m', retention: { enabled: true, periodDays: 30 } },
+        params: { body: { retention: { enabled: false, periodDays: 30 } } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.ensureScheduled).not.toHaveBeenCalled();
+    });
+
+    // The field is not shown while it is off, so the period says nothing about what is deleted.
+    it('leaves it alone when only the period of a retention that is off changed', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m', retention: { enabled: false, periodDays: 30 } },
+        params: { body: { frequency: '1m', retention: { enabled: false, periodDays: 90 } } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.runSoon).not.toHaveBeenCalled();
     });
 
     it('leaves the task to read a new concurrency at its next run', async () => {
@@ -208,7 +320,11 @@ describe('sessions settings routes', () => {
       });
 
       expect(await result).toEqual({
-        settings: { frequency: '1m', concurrency: 4 },
+        settings: {
+          frequency: '1m',
+          concurrency: 4,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(client.create).toHaveBeenCalledWith(
@@ -242,7 +358,11 @@ describe('sessions settings routes', () => {
       });
 
       expect(await result).toEqual({
-        settings: { frequency: '30s', concurrency: 2 },
+        settings: {
+          frequency: '30s',
+          concurrency: 2,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('task is already running'));
@@ -259,7 +379,13 @@ describe('sessions settings routes', () => {
       });
 
       await expect(result).resolves.toEqual(
-        expect.objectContaining({ settings: { frequency: '30s', concurrency: 2 } })
+        expect.objectContaining({
+          settings: {
+            frequency: '30s',
+            concurrency: 2,
+            retention: { enabled: false, periodDays: 30 },
+          },
+        })
       );
     });
 

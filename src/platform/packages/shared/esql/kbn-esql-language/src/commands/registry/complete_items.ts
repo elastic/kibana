@@ -106,7 +106,7 @@ export function buildMapKeySuggestion(
   });
 }
 
-export type ConstantPlaceholderType = 'value' | 'number' | 'config' | 'default';
+type ConstantPlaceholderType = 'value' | 'number' | 'config' | 'default';
 
 export const PLACEHOLDER_CONFIG: Record<
   ConstantPlaceholderType,
@@ -270,16 +270,6 @@ export const promqlRangeSelectorItem: ISuggestionItem = withAutoSuggest({
   category: SuggestionCategory.PROMQL_METRIC_QUALIFIER,
 });
 
-export const promqlOpenParensCompleteItem: ISuggestionItem = withAutoSuggest({
-  label: '()',
-  text: '($0) ',
-  asSnippet: true,
-  kind: 'Snippet',
-  detail: i18n.translate('esqlLanguage.esql.autocomplete.promql.addFunctionArguments', {
-    defaultMessage: 'Add function arguments',
-  }),
-});
-
 export const byCompleteItem: ISuggestionItem = withAutoSuggest({
   label: 'BY',
   text: 'BY ',
@@ -380,7 +370,7 @@ export const mmrLambdaValueSuggestion: ISuggestionItem = {
 
 export type MapValueType = 'string' | 'number' | 'boolean' | 'map' | 'array';
 
-export const MAP_VALUE_SNIPPETS: Record<MapValueType, string> = {
+const MAP_VALUE_SNIPPETS: Record<MapValueType, string> = {
   string: '"$0"',
   number: '',
   boolean: '',
@@ -388,7 +378,7 @@ export const MAP_VALUE_SNIPPETS: Record<MapValueType, string> = {
   array: '[ $0 ]',
 };
 
-export interface MapKeySuggestionOptions {
+interface MapKeySuggestionOptions {
   filterText?: string;
   replacementRangeStrategy?: ISuggestionItem['replacementRangeStrategy'];
 }
@@ -734,7 +724,7 @@ export const getTimeseriesDateHistogramCompletionItem: (
     category: SuggestionCategory.CUSTOM_ACTION,
   });
 
-export function createResourceBrowserSuggestion(options: {
+function createResourceBrowserSuggestion(options: {
   label: string;
   description: string;
   commandId: string;

@@ -18,6 +18,7 @@ import { SignificantEventsPausedError } from '../../lib/errors/significant_event
 import { SourceDisabledError as RuleBackedSourceDisabledError } from '../../lib/errors/source_disabled_error';
 import { SourceWriteConflictError } from '../../lib/errors/source_write_conflict_error';
 import { StatusError } from '../../lib/errors/status_error';
+import { isLocalAuthorizationDenial } from '../../lib/errors/local_authorization_denial';
 import type { AgentToolFailureCode, EbtTelemetryClient } from '../../lib/telemetry/ebt';
 import { getWorkflowExecutionIdFromRequest } from '../../lib/telemetry/ebt/workflow_execution_id';
 import { SourceDisabledError, UnknownSourceSlugError } from '../utils/resolve_source_slugs';
@@ -145,7 +146,7 @@ export const reportToolFailure = ({
 }): ToolFailure => {
   const classified = classifyToolFailure(error);
   const failure = inputRejected === undefined ? classified : { ...classified, inputRejected };
-  if (failure.inputRejected) {
+  if (failure.inputRejected || isLocalAuthorizationDenial(error)) {
     logger.debug(`${toolId} refused the call: ${failure.code}`);
   } else {
     logger[errorLogLevel](errorLogMessage);

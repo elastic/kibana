@@ -8,24 +8,25 @@
  */
 
 import type { EuiSearchBarProps, IconType } from '@elastic/eui';
+import type { ContentClient } from '@kbn/content-management-plugin/public';
 import type { SavedObjectsTaggingApi } from '@kbn/saved-objects-tagging-oss-plugin/public';
 import lodash from 'lodash';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { contentManagementMock } from '@kbn/content-management-plugin/public/mocks';
 import { coreMock } from '@kbn/core/public/mocks';
 import { EuiButton, Query } from '@elastic/eui';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import {
   SavedObjectFinderWithoutPersist as SavedObjectFinder,
   SavedObjectFinderUi,
+  type SavedObjectFinderFindItems,
 } from './saved_object_finder';
 
 type SavedObjectFinderProps = React.ComponentProps<typeof SavedObjectFinder>;
 
 type MockSearch = jest.MockedFunction<
-  (...args: Parameters<SavedObjectFinderProps['services']['contentClient']['mSearch']>) => Promise<{
+  (...args: Parameters<SavedObjectFinderFindItems>) => Promise<{
     hits: unknown[];
   }>
 >;
@@ -105,9 +106,8 @@ const baseProps = {
   },
 };
 
-const contentManagement = contentManagementMock.createStartContract();
-const contentClient = contentManagement.client;
-const mockSearch = contentClient.mSearch as unknown as MockSearch;
+const mockSearch: MockSearch = jest.fn();
+const findItems = mockSearch as unknown as SavedObjectFinderFindItems;
 
 const coreStart = coreMock.createStart();
 const uiSettings = coreStart.uiSettings;
@@ -215,19 +215,39 @@ describe('SavedObjectsFinder', () => {
     renderFinder({
       ...baseProps,
       savedObjectMetaData: searchMetaData,
+      findItems,
       services: {
-        contentClient,
         savedObjectsTagging,
         uiSettings,
       },
     });
 
     await waitFor(() => {
-      expect(mockSearch).toHaveBeenCalledWith({
+      expect(mockSearch).toHaveBeenCalledWith({ types: ['search'], limit: 10 });
+    });
+  });
+
+  it('should fall back to contentClient.mSearch when findItems is not provided', async () => {
+    const mSearch = jest.fn().mockResolvedValue({ hits: [doc], pagination: { total: 1 } });
+
+    renderFinder({
+      ...baseProps,
+      savedObjectMetaData: searchMetaData,
+      services: {
+        contentClient: { mSearch } as unknown as ContentClient,
+        savedObjectsTagging,
+        uiSettings,
+      },
+    });
+
+    await waitFor(() => {
+      expect(mSearch).toHaveBeenCalledWith({
         contentTypes: [{ contentTypeId: 'search' }],
         query: { limit: 10 },
       });
     });
+    expect(await screen.findByText(doc.attributes.title)).toBeVisible();
+    expect(mockSearch).not.toHaveBeenCalled();
   });
 
   describe('render', () => {
@@ -237,7 +257,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitFor(() => {
@@ -253,7 +274,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
         onChoose,
       });
 
@@ -271,7 +293,8 @@ describe('SavedObjectsFinder', () => {
         ...baseProps,
         helpText: 'This is some description about the action',
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitFor(() => {
@@ -288,7 +311,8 @@ describe('SavedObjectsFinder', () => {
         ...baseProps,
         leftChildren: button,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       expect(await screen.findByText('Hello')).toBeVisible();
@@ -300,7 +324,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitFor(() => {
@@ -319,7 +344,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -340,7 +366,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -360,7 +387,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -376,7 +404,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -393,7 +422,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -414,7 +444,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -442,7 +473,8 @@ describe('SavedObjectsFinder', () => {
           type: 'search',
         },
       ],
-      services: { contentClient, savedObjectsTagging, uiSettings },
+      findItems,
+      services: { savedObjectsTagging, uiSettings },
     });
 
     await waitFor(() => {
@@ -458,7 +490,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -466,12 +499,9 @@ describe('SavedObjectsFinder', () => {
 
       await waitFor(() => {
         expect(mockSearch).toHaveBeenCalledWith({
-          contentTypes: [
-            {
-              contentTypeId: 'search',
-            },
-          ],
-          query: { limit: 10, text: 'abc*' },
+          types: ['search'],
+          search: 'abc*',
+          limit: 10,
         });
       });
     });
@@ -482,7 +512,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -511,20 +542,15 @@ describe('SavedObjectsFinder', () => {
           type: 'vis',
         },
       ],
-      services: { contentClient, savedObjectsTagging, uiSettings },
+      findItems,
+      services: { savedObjectsTagging, uiSettings },
     });
 
     await waitFor(() => {
       expect(mockSearch).toHaveBeenCalledWith({
-        contentTypes: [
-          {
-            contentTypeId: 'search',
-          },
-          {
-            contentTypeId: 'vis',
-          },
-        ],
-        query: { limit: 10, text: undefined },
+        types: ['search', 'vis'],
+        search: undefined,
+        limit: 10,
       });
     });
   });
@@ -536,7 +562,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
         showFilter: true,
       });
 
@@ -552,7 +579,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
         showFilter: false,
       });
 
@@ -568,7 +596,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
         showFilter: true,
       });
 
@@ -584,7 +613,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging: undefined, uiSettings },
+        findItems,
+        services: { savedObjectsTagging: undefined, uiSettings },
         showFilter: true,
       });
 
@@ -600,7 +630,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
         showFilter: true,
       });
 
@@ -614,12 +645,9 @@ describe('SavedObjectsFinder', () => {
 
       await waitFor(() => {
         expect(mockSearch).toHaveBeenLastCalledWith({
-          contentTypes: [
-            {
-              contentTypeId: 'vis',
-            },
-          ],
-          query: { limit: 10, text: undefined },
+          types: ['vis'],
+          search: undefined,
+          limit: 10,
         });
       });
 
@@ -631,15 +659,9 @@ describe('SavedObjectsFinder', () => {
 
       await waitFor(() => {
         expect(mockSearch).toHaveBeenLastCalledWith({
-          contentTypes: [
-            {
-              contentTypeId: 'search',
-            },
-            {
-              contentTypeId: 'vis',
-            },
-          ],
-          query: { limit: 10, text: undefined },
+          types: ['search', 'vis'],
+          search: undefined,
+          limit: 10,
         });
       });
     });
@@ -650,7 +672,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
         showFilter: true,
       });
 
@@ -664,21 +687,10 @@ describe('SavedObjectsFinder', () => {
 
       await waitFor(() => {
         expect(mockSearch).toHaveBeenLastCalledWith({
-          contentTypes: [
-            {
-              contentTypeId: 'search',
-            },
-            {
-              contentTypeId: 'vis',
-            },
-          ],
-          query: {
-            limit: 10,
-            text: undefined,
-            tags: {
-              included: ['tag1'],
-            },
-          },
+          types: ['search', 'vis'],
+          search: undefined,
+          tags: { included: ['tag1'] },
+          limit: 10,
         });
       });
 
@@ -690,21 +702,10 @@ describe('SavedObjectsFinder', () => {
 
       await waitFor(() => {
         expect(mockSearch).toHaveBeenLastCalledWith({
-          contentTypes: [
-            {
-              contentTypeId: 'search',
-            },
-            {
-              contentTypeId: 'vis',
-            },
-          ],
-          query: {
-            limit: 10,
-            text: undefined,
-            tags: {
-              included: ['tag1', 'tag2'],
-            },
-          },
+          types: ['search', 'vis'],
+          search: undefined,
+          tags: { included: ['tag1', 'tag2'] },
+          limit: 10,
         });
       });
     });
@@ -719,7 +720,8 @@ describe('SavedObjectsFinder', () => {
       ...baseProps,
       noItemsMessage,
       savedObjectMetaData: searchMetaData,
-      services: { contentClient, savedObjectsTagging, uiSettings },
+      findItems,
+      services: { savedObjectsTagging, uiSettings },
     });
 
     expect(await screen.findByText('No saved objects found')).toBeVisible();
@@ -749,7 +751,8 @@ describe('SavedObjectsFinder', () => {
         id: 'foo',
         initialPageSize: 15,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded('Title 00');
@@ -771,7 +774,8 @@ describe('SavedObjectsFinder', () => {
         id: 'foo',
         initialPageSize: 15,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded('Title 00');
@@ -795,7 +799,8 @@ describe('SavedObjectsFinder', () => {
           id: 'foo',
           initialPageSize: 15,
           savedObjectMetaData: searchMetaData,
-          services: { contentClient, savedObjectsTagging, uiSettings },
+          findItems,
+          services: { savedObjectsTagging, uiSettings },
         },
         SavedObjectFinderUi
       );
@@ -817,7 +822,8 @@ describe('SavedObjectsFinder', () => {
         ...baseProps,
         fixedPageSize: 10,
         savedObjectMetaData: searchMetaData,
-        services: { uiSettings, contentClient, savedObjectsTagging },
+        findItems,
+        services: { uiSettings, savedObjectsTagging },
       });
 
       await waitForItemsLoaded('Title 00');
@@ -835,7 +841,8 @@ describe('SavedObjectsFinder', () => {
         ...baseProps,
         fixedPageSize: 10,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded('Title 00');
@@ -856,7 +863,8 @@ describe('SavedObjectsFinder', () => {
       const { container } = renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       expect(container.querySelectorAll('.euiBasicTable-loading')).toHaveLength(1);
@@ -874,7 +882,8 @@ describe('SavedObjectsFinder', () => {
             type: 'search',
           },
         ],
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitFor(() => {
@@ -891,7 +900,8 @@ describe('SavedObjectsFinder', () => {
       const { container } = renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitFor(() => {
@@ -923,7 +933,8 @@ describe('SavedObjectsFinder', () => {
           type: 'vis',
         },
       ],
-      services: { contentClient, savedObjectsTagging, uiSettings },
+      findItems,
+      services: { savedObjectsTagging, uiSettings },
     });
 
     expect(screen.getByText('Dummy text')).toBeVisible();
@@ -938,7 +949,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -958,7 +970,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: searchMetaData,
-        services: { contentClient, savedObjectsTagging, uiSettings },
+        findItems,
+        services: { savedObjectsTagging, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -978,7 +991,8 @@ describe('SavedObjectsFinder', () => {
       renderFinder({
         ...baseProps,
         savedObjectMetaData: metaDataConfig,
-        services: { contentClient, savedObjectsTagging: undefined, uiSettings },
+        findItems,
+        services: { savedObjectsTagging: undefined, uiSettings },
       });
 
       await waitForItemsLoaded();
@@ -1003,7 +1017,8 @@ describe('SavedObjectsFinder', () => {
       ...baseProps,
       getTooltipText: (item) => (item.id === doc3.id ? tooltipText : undefined),
       savedObjectMetaData: metaDataConfig,
-      services: { contentClient, savedObjectsTagging, uiSettings },
+      findItems,
+      services: { savedObjectsTagging, uiSettings },
     });
 
     const getTitleLink = (title: string) => screen.getByRole('button', { name: title });
@@ -1031,7 +1046,8 @@ describe('SavedObjectsFinder', () => {
     renderFinder({
       ...baseProps,
       savedObjectMetaData: searchMetaData,
-      services: { contentClient, savedObjectsTagging, uiSettings },
+      findItems,
+      services: { savedObjectsTagging, uiSettings },
     });
 
     const input = await screen.findByRole('searchbox');

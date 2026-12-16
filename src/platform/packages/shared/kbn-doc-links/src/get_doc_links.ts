@@ -489,6 +489,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
     },
     server: {
       protocol: `${ELASTIC_DOCS}reference/kibana/configuration-reference/general-settings#server-protocol`,
+      permissionsPolicy: `${ELASTIC_DOCS}reference/kibana/configuration-reference/general-settings#permissions-policy-settings`,
       publicBaseUrl: `${ELASTIC_DOCS}reference/kibana/configuration-reference/general-settings#server-publicbaseurl`,
       troubleshootServerNotReady: `${ELASTIC_DOCS}troubleshoot/kibana/error-server-not-ready`,
     },
@@ -589,6 +590,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       queryESQLExamples: `${ELASTIC_DOCS}reference/query-languages/esql`,
       queryESQLApproximateResults: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#approximation-fast-mode`,
       queryESQLMultiValueControls: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#esql-multi-values-controls`,
+      queryESQLVariableControls: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#add-variable-control`,
       queryESQLMvIntersects: `${ELASTIC_DOCS}reference/query-languages/esql/functions-operators/mv-functions/mv_intersects`,
       queryESQLViews: `${ELASTIC_DOCS}reference/query-languages/esql/esql-views`,
     },
@@ -992,6 +994,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       settingsFleetServerHostSettings: `${ELASTIC_DOCS}reference/fleet/fleet-settings#fleet-server-hosts-setting`,
       settingsFleetServerProxySettings: `${ELASTIC_DOCS}reference/kibana/configuration-reference/fleet-settings#fleet-data-visualizer-settings`,
       troubleshooting: `${ELASTIC_DOCS}troubleshoot/ingest/fleet/common-problems`,
+      edotCollectorTroubleshooting: `${ELASTIC_DOCS}troubleshoot/ingest/fleet/common-problems#opentelemetry-collectors-in-fleet`,
       elasticAgent: `${ELASTIC_DOCS}reference/fleet/install-elastic-agents`,
       beatsAgentComparison: `${ELASTIC_DOCS}manage-data/ingest/tools`,
       datastreams: `${ELASTIC_DOCS}reference/fleet/data-streams`,

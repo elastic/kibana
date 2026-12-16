@@ -16,11 +16,13 @@ import type {
 import {
   getActionPoliciesApiService,
   getActionPolicySavedObjectService,
+  getExternalSourceSavedObjectService,
   getAlertActionsApiService,
   getAlertActionsCleanupService,
   getAlertActionsEventsService,
   getDispatcherApiService,
   getEbtService,
+  getExternalSourcesApiService,
   getMaintenanceWindowsApiService,
   getRuleChangesHistoryApiService,
   getRuleExecutorTaskApiService,
@@ -34,11 +36,13 @@ import {
   withAdminApiKey,
   type ActionPoliciesApiService,
   type ActionPolicySavedObjectService,
+  type ExternalSourceSavedObjectService,
   type AlertActionsApiService,
   type AlertActionsCleanupService,
   type AlertActionsEventsService,
   type DispatcherApiService,
   type EbtService,
+  type ExternalSourcesApiService,
   type MaintenanceWindowsApiService,
   type RuleChangesHistoryApiService,
   type RuleExecutorTaskApiService,
@@ -59,6 +63,7 @@ export interface AlertingApiServices {
   rules: RulesApiService;
   ruleSavedObject: RuleSavedObjectService;
   ruleTemplates: RuleTemplatesApiService;
+  externalSources: ExternalSourcesApiService;
   ruleChangesHistory: RuleChangesHistoryApiService;
   ruleEvents: RuleEventsApiService;
   alertActionsEvents: AlertActionsEventsService;
@@ -66,6 +71,7 @@ export interface AlertingApiServices {
   alertActionsCleanup: AlertActionsCleanupService;
   actionPolicies: ActionPoliciesApiService;
   actionPolicySavedObject: ActionPolicySavedObjectService;
+  externalSourceSavedObject: ExternalSourceSavedObjectService;
   maintenanceWindows: MaintenanceWindowsApiService;
   sourceIndex: SourceIndexApiService;
   ruleExecutorTask: RuleExecutorTaskApiService;
@@ -107,6 +113,7 @@ export const buildAlertingApiServices = ({
     rules,
     ruleSavedObject: getRuleSavedObjectService({ esClient, log, config }),
     ruleTemplates: getRuleTemplatesApiService({ kbnClient, log }),
+    externalSources: getExternalSourcesApiService({ kbnClient, log }),
     ruleChangesHistory: getRuleChangesHistoryApiService({ esClient, log, config }),
     ruleEvents,
     alertActionsEvents: getAlertActionsEventsService({ esClient, log }),
@@ -117,6 +124,7 @@ export const buildAlertingApiServices = ({
       log,
     }),
     actionPolicySavedObject: getActionPolicySavedObjectService({ esClient, log, config }),
+    externalSourceSavedObject: getExternalSourceSavedObjectService({ esClient, log, config }),
     maintenanceWindows: getMaintenanceWindowsApiService({ kbnClient, log }),
     sourceIndex: getSourceIndexApiService({ esClient, log }),
     ruleExecutorTask,

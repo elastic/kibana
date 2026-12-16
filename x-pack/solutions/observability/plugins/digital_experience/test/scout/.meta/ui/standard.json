@@ -1,5 +1,5 @@
 {
-  "sha1": "50913a77f247c05f0f525aaff02f33266f2dd2e5",
+  "sha1": "a31d867cf77b35979840a4f8b3c2214b22e34e26",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -176,7 +176,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 19,
+        "line": 33,
         "column": 5
       }
     },
@@ -190,7 +190,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 105,
+        "line": 157,
         "column": 13
       }
     },
@@ -204,8 +204,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 178,
-        "column": 8
+        "line": 230,
+        "column": 20
+      }
+    },
+    {
+      "id": "b1c1d174a14ef6b-eaa891486beedc0",
+      "title": "Digital Experience mobile applications explains a mobile page whose summaries are not set up",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
+        "line": 279,
+        "column": 17
       }
     },
     {
@@ -218,8 +232,50 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
-        "line": 226,
-        "column": 21
+        "line": 308,
+        "column": 11
+      }
+    },
+    {
+      "id": "b1c1d174a14ef6b-4855778b5cbc4fd",
+      "title": "Digital Experience mobile applications lists the Network tab and shows the normalized endpoints of an application",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
+        "line": 338,
+        "column": 9
+      }
+    },
+    {
+      "id": "b1c1d174a14ef6b-ba8f312b89d508c",
+      "title": "Digital Experience mobile applications filters every panel by OS version and network, kept on reload and Back, and clears them",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
+        "line": 401,
+        "column": 18
+      }
+    },
+    {
+      "id": "b1c1d174a14ef6b-cf267f3cf3ac86b",
+      "title": "Digital Experience mobile applications narrows every panel by a KQL query on the session summaries, kept in the URL",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_application.spec.ts",
+        "line": 467,
+        "column": 13
       }
     },
     {
@@ -232,7 +288,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 20,
+        "line": 25,
         "column": 28
       }
     },
@@ -246,13 +302,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 75,
-        "column": 13
+        "line": 77,
+        "column": 7
       }
     },
     {
-      "id": "e91d5742f43bd49-e2e6e1dbd277904",
-      "title": "Digital Experience mobile crashes reaches the Crashes tab from the Overview, keeping the filters",
+      "id": "e91d5742f43bd49-fbe858a3c04c3f9",
+      "title": "Digital Experience mobile crashes keeps the push panel and its applied filters on reload and across mobile tabs",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -260,8 +316,36 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
-        "line": 97,
-        "column": 20
+        "line": 107,
+        "column": 13
+      }
+    },
+    {
+      "id": "e91d5742f43bd49-6c926b01788918a",
+      "title": "Digital Experience mobile crashes restores a saved freeze view without replacing the Overview query",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_crashes.spec.ts",
+        "line": 155,
+        "column": 13
+      }
+    },
+    {
+      "id": "6ade073683ae033-ec909b2ff07ef9e",
+      "title": "Digital Experience mobile Network tab for a traces reader shows the requests without the summaries warnings, as it reads the traces alone",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/mobile_network_traces_only.spec.ts",
+        "line": 37,
+        "column": 28
       }
     },
     {
@@ -314,7 +398,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
         "line": 39,
-        "column": 54
+        "column": 43
       }
     },
     {
@@ -327,8 +411,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 52,
-        "column": 13
+        "line": 50,
+        "column": 11
       }
     },
     {
@@ -341,7 +425,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 68,
+        "line": 66,
         "column": 10
       }
     },
@@ -355,8 +439,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 77,
+        "line": 75,
         "column": 25
+      }
+    },
+    {
+      "id": "b1d0dbe7a23ff8e-08a76b11c30c14d",
+      "title": "Digital Experience EDOT Browser application groups one bug from other builds and browsers on the Errors tab, with its latest stack trace",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
+        "line": 97,
+        "column": 40
       }
     },
     {
@@ -369,8 +467,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 99,
-        "column": 22
+        "line": 151,
+        "column": 26
       }
     },
     {
@@ -383,8 +481,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 111,
-        "column": 7
+        "line": 163,
+        "column": 13
       }
     },
     {
@@ -397,8 +495,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 127,
-        "column": 10
+        "line": 177,
+        "column": 59
       }
     },
     {
@@ -411,7 +509,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 209,
+        "line": 259,
         "column": 15
       }
     },
@@ -425,8 +523,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 306,
-        "column": 9
+        "line": 353,
+        "column": 13
       }
     },
     {
@@ -439,7 +537,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 340,
+        "line": 392,
         "column": 15
       }
     },
@@ -453,8 +551,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 365,
-        "column": 15
+        "line": 416,
+        "column": 12
       }
     },
     {
@@ -467,8 +565,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 396,
-        "column": 15
+        "line": 448,
+        "column": 13
+      }
+    },
+    {
+      "id": "b1d0dbe7a23ff8e-84bff89f54ec97a",
+      "title": "Digital Experience EDOT Browser application lists a saved view for a viewer without offering to change it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
+        "line": 509,
+        "column": 40
       }
     },
     {
@@ -481,8 +593,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 476,
-        "column": 15
+        "line": 548,
+        "column": 20
       }
     },
     {
@@ -495,13 +607,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 491,
-        "column": 12
+        "line": 565,
+        "column": 15
       }
     },
     {
-      "id": "b1d0dbe7a23ff8e-95856c61125454e",
-      "title": "Digital Experience EDOT Browser application keeps the query, the filters and the date picker on one row, with fewer filter buttons when narrow",
+      "id": "b1d0dbe7a23ff8e-83916efdaa8661e",
+      "title": "Digital Experience EDOT Browser application keeps the query and date picker together when quick filters move to another row",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -509,7 +621,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 550,
+        "line": 619,
         "column": 13
       }
     },
@@ -523,8 +635,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 608,
-        "column": 9
+        "line": 667,
+        "column": 12
       }
     },
     {
@@ -537,8 +649,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/otel_application_overview.spec.ts",
-        "line": 660,
-        "column": 12
+        "line": 723,
+        "column": 15
       }
     },
     {
@@ -583,8 +695,8 @@
       }
     },
     {
-      "id": "92c1ea566116711-1b59dbdbe9021f2",
-      "title": "Digital Experience sessions counts the frustrated sessions, and keeps only them with the Frustrated filter",
+      "id": "92c1ea566116711-0efe34f84def03d",
+      "title": "Digital Experience sessions filters sessions by frustration signals",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -592,8 +704,64 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
-        "line": 71,
-        "column": 13
+        "line": 82,
+        "column": 24
+      }
+    },
+    {
+      "id": "92c1ea566116711-91325fc829e0abb",
+      "title": "Digital Experience sessions draws a non-empty chart and highlights the selected issues",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
+        "line": 107,
+        "column": 7
+      }
+    },
+    {
+      "id": "92c1ea566116711-d7d2de7f040d3a7",
+      "title": "Digital Experience sessions marks the journey step where a JS error happened",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
+        "line": 114,
+        "column": 75
+      }
+    },
+    {
+      "id": "92c1ea566116711-94d4f163aff052e",
+      "title": "Digital Experience sessions opens a session when its row is clicked",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
+        "line": 134,
+        "column": 38
+      }
+    },
+    {
+      "id": "92c1ea566116711-8d0b9babe2e6896",
+      "title": "Digital Experience sessions picks the columns of the table from its header, and keeps them for the application",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
+        "line": 140,
+        "column": 11
       }
     },
     {
@@ -606,8 +774,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/sessions.spec.ts",
-        "line": 89,
-        "column": 13
+        "line": 159,
+        "column": 11
       }
     },
     {
@@ -620,7 +788,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/global.teardown.ts",
-        "line": 16,
+        "line": 17,
         "column": 35
       }
     },
@@ -635,8 +803,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/global.teardown.ts",
-        "line": 42,
-        "column": 19
+        "line": 53,
+        "column": 12
       }
     }
   ]

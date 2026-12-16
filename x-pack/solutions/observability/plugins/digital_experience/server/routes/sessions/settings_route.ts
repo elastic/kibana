@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { forbidden } from '@hapi/boom';
+import { forbidden, internal } from '@hapi/boom';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
@@ -14,6 +14,10 @@ import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
   SESSIONS_FREQUENCY_MAX_LENGTH,
   SESSIONS_MAX_CONCURRENCY,
+  SESSIONS_MAX_RETENTION_DAYS,
+  SESSIONS_MIN_RETENTION_DAYS,
+  SESSIONS_RETENTION_TASK_ID,
+  sameSessionsRetention,
   validateSessionsFrequency,
   type SessionsSettings,
   type SessionsSettingsResponse,
@@ -22,6 +26,7 @@ import { describeError } from '../../lib/helpers/errors';
 import { SESSIONS_SETTINGS_SO_TYPE, type SessionsSettingsAttributes } from '../../saved_objects';
 import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
 import { SESSIONS_PLATFORMS } from '../../services/sessions/sessions_platforms';
+import { ensureSessionsRetentionTask } from '../../services/sessions/sessions_retention_task';
 import {
   getSavedSessionsSettings,
   saveSessionsSettings,
@@ -45,6 +50,32 @@ const SETTINGS_IN_ALL_SPACES_MESSAGE = i18n.translate(
       'Reading or changing the session summaries settings requires the Manage session summaries privilege of Digital Experience in all spaces.',
   }
 );
+
+const RETENTION_TASK_FAILED_MESSAGE = i18n.translate(
+  'xpack.digitalExperience.sessions.api.retentionTaskFailed',
+  {
+    defaultMessage:
+      'Could not set up the task that deletes old sessions, so the settings were left as they were. Check that session summaries are set up, then try again.',
+  }
+);
+
+/**
+ * Runs the retention task now, so a period just changed, or retention just turned on, applies
+ * instead of waiting out the hour. A running task, or none, reads it at its next run.
+ */
+const runRetentionSoon = async (
+  taskManager: TaskManagerStartContract | undefined,
+  logger: Logger
+) => {
+  if (!taskManager) {
+    return;
+  }
+  try {
+    await taskManager.runSoon(SESSIONS_RETENTION_TASK_ID);
+  } catch (error) {
+    logger.debug(`Could not run the sessions retention task right away: ${describeError(error)}`);
+  }
+};
 
 /**
  * Runs every platform's task now, so each reads a changed frequency instead of waiting out the
@@ -117,6 +148,17 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
             })
             .optional(),
           concurrency: z.number().int().min(1).max(SESSIONS_MAX_CONCURRENCY).optional(),
+          retention: z
+            .object({
+              enabled: z.boolean().optional(),
+              periodDays: z
+                .number()
+                .int()
+                .min(SESSIONS_MIN_RETENTION_DAYS)
+                .max(SESSIONS_MAX_RETENTION_DAYS)
+                .optional(),
+            })
+            .optional(),
         })
         // The route repository drops an empty body, so none saves none.
         .optional(),
@@ -156,6 +198,17 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
     const client = savedObjects.getClient({ includedHiddenTypes: [SESSIONS_SETTINGS_SO_TYPE] });
     // With every param optional, the route repository types them as optional too.
     const body = params?.body ?? {};
+    // Before the settings are saved, so a change that leaves sessions being deleted either has a
+    // task to do it or fails saying so, rather than saving a period that nothing acts on. Any
+    // change but turning it off counts: `kibana.yml` may have it on, which a period on its own
+    // then leaves on, and a task that deletes nothing until someone does costs an idle hour.
+    if (taskManager && body.retention && body.retention.enabled !== false) {
+      await ensureSessionsRetentionTask({ taskManager, request }).catch((error: Error) => {
+        logger.error(`Could not schedule the sessions retention task: ${describeError(error)}`);
+        audit('failure', failedMessage, error);
+        throw internal(RETENTION_TASK_FAILED_MESSAGE);
+      });
+    }
     const { before, after: settings } = await changeSettings(client, defaults, body).catch(
       (error: Error) => {
         audit('failure', failedMessage, error);
@@ -172,6 +225,9 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
     );
     if (frequency !== before.frequency) {
       await runSoon(taskManager, logger);
+    }
+    if (!sameSessionsRetention(settings.retention, before.retention)) {
+      await runRetentionSoon(taskManager, logger);
     }
     return { settings, defaults };
   },

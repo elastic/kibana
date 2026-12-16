@@ -6,12 +6,16 @@
  */
 
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
-import { actorSchema, entityIdSchema, ENTITY_ID_NOTE, tagsSchema } from './common';
+import { actorSchema, entityIdSchema, ENTITY_ID_NOTE, queryIntSchema, tagsSchema } from './common';
 import {
+  FIND_DEFAULT_PER_PAGE,
+  FIND_MAX_RESULT_WINDOW,
   ID_MAX_LENGTH,
   EXTERNAL_SOURCE_TYPES,
   MAX_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
+  MAX_PER_PAGE,
+  MAX_SEARCH_LENGTH,
 } from './constants';
 
 const METADATA_NAME_DESCRIPTION = 'External source name.';
@@ -51,7 +55,7 @@ export const externalSourceTypeSchema = lazySchema(() =>
   z
     .enum(EXTERNAL_SOURCE_TYPES)
     .describe(
-      'The system the external source receives events from. It cannot be changed after the external source is created.'
+      'The system the external source receives events from. Kibana creates a receive-only connector of this type to receive them. It cannot be changed after the external source is created.'
     )
 );
 
@@ -59,7 +63,7 @@ export type ExternalSourceType = z.infer<typeof externalSourceTypeSchema>;
 
 /** Metadata */
 
-const metadataNameSchema = lazySchema(() => z.string().min(1).max(MAX_NAME_LENGTH));
+const metadataNameSchema = lazySchema(() => z.string().max(MAX_NAME_LENGTH).trim().min(1));
 const metadataDescriptionSchema = lazySchema(() =>
   z.string().max(MAX_DESCRIPTION_LENGTH).trim().min(1)
 );
@@ -105,7 +109,7 @@ const connectorIdSchema = lazySchema(() =>
     .min(1)
     .max(ID_MAX_LENGTH)
     .describe(
-      'The ID of the connector that receives the events for this external source. It cannot be changed after the external source is created.'
+      'The ID of the connector that receives the events for this external source. Kibana creates it with the external source, and it cannot be changed.'
     )
 );
 
@@ -119,13 +123,25 @@ const externalSourceDataBaseSchema = lazySchema(() =>
     type: externalSourceTypeSchema,
     kind: externalSourceKindSchema,
     metadata: externalSourceMetadataSchema,
-    connector_id: connectorIdSchema,
   })
 );
 
 /**
+ * The stored fields of an external source that callers set, which a PATCH is merged into and
+ * validated against. The connector is created with the external source and is not part of it.
+ */
+export const externalSourceDataSchema = lazySchema(() =>
+  externalSourceDataBaseSchema.strict().refine(isRoutingTagsAllowedForKind, {
+    message: ROUTING_TAGS_KIND_MESSAGE,
+    path: ['metadata', 'routing_tags'],
+  })
+);
+
+export type ExternalSourceData = z.infer<typeof externalSourceDataSchema>;
+
+/**
  * Data accepted when creating an external source. The `id` is optional; when omitted, Kibana
- * generates one.
+ * generates one. Kibana creates a connector of the given `type` for the external source.
  */
 export const createExternalSourceDataSchema = lazySchema(() =>
   externalSourceDataBaseSchema
@@ -167,6 +183,7 @@ export const externalSourceResponseSchema = lazySchema(() =>
   externalSourceDataBaseSchema
     .extend({
       id: z.string().describe('Unique external source identifier.'),
+      connector_id: connectorIdSchema,
       version: z
         .number()
         .int()
@@ -190,3 +207,55 @@ export const findExternalSourcesSortFieldSchema = lazySchema(() =>
 );
 
 export type FindExternalSourcesSortField = z.infer<typeof findExternalSourcesSortFieldSchema>;
+
+/** Query parameters for the find external sources (list) API. */
+export const findExternalSourcesRequestSchema = lazySchema(() =>
+  z
+    .object({
+      page: queryIntSchema({ min: 1, max: FIND_MAX_RESULT_WINDOW })
+        .optional()
+        .describe('The page number to return. Defaults to 1.'),
+      per_page: queryIntSchema({ min: 1, max: MAX_PER_PAGE })
+        .optional()
+        .describe('The number of external sources to return per page. Defaults to 20.'),
+      search: z
+        .string()
+        .trim()
+        .min(1)
+        .max(MAX_SEARCH_LENGTH)
+        .optional()
+        .describe('A text string to search across external source names and descriptions.'),
+      sort_field: findExternalSourcesSortFieldSchema
+        .optional()
+        .describe('The field to sort external sources by.'),
+      sort_order: z.enum(['asc', 'desc']).optional().describe('The sort direction.'),
+      connector_id: connectorIdSchema
+        .optional()
+        .describe('Only return the external sources that use this connector.'),
+      type: externalSourceTypeSchema
+        .optional()
+        .describe('Only return the external sources that receive events from this system.'),
+    })
+    .strict()
+    .refine(
+      ({ page = 1, per_page = FIND_DEFAULT_PER_PAGE }) => page * per_page <= FIND_MAX_RESULT_WINDOW,
+      { message: `page * per_page cannot exceed ${FIND_MAX_RESULT_WINDOW}.`, path: ['page'] }
+    )
+);
+
+export type FindExternalSourcesRequest = z.infer<typeof findExternalSourcesRequestSchema>;
+
+/** A page of external sources. */
+export const findExternalSourcesResponseSchema = lazySchema(() =>
+  z
+    .object({
+      items: z.array(externalSourceResponseSchema).describe('The list of external sources.'),
+      total: z.number().describe('The number of external sources matching the query.'),
+      page: z.number().describe('The current page number.'),
+      per_page: z.number().describe('The number of external sources per page.'),
+    })
+    .describe('Paginated list of external sources.')
+    .meta({ id: 'alerting_external_source_list_response' })
+);
+
+export type FindExternalSourcesResponse = z.infer<typeof findExternalSourcesResponseSchema>;

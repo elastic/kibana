@@ -38,6 +38,7 @@
  * - media-portal-web: slow, poor LCP from large images and render-blocking CSS
  * - support-center-web: critical, poor INP/CLS and high error rate
  * - docs-web: healthy, low traffic, desktop-heavy, no environment
+ * - elastic-co-web: healthy, synthetic Elastic demo site with 6 multi-page session replay snapshots
  *
  * Environment (`deployment.environment.name`): `Synthtrace: digital_experience_browser` for all
  * apps but docs-web, which has none. With `environments=true`, every app is spread over its own:
@@ -45,7 +46,7 @@
  *   that don't happen in production) and `preview`, which has page loads but reports no
  *   exceptions and no resource timings
  * - media-portal-web: `production` and `preview`
- * - support-center-web: `production` and `staging`
+ * - support-center-web and elastic-co-web: `production` and `staging`
  * - docs-web: `production` and traffic with no environment
  *
  * Edge cases (`edgeCases=true`) add what is far from the usual, modelled on what real sites send:
@@ -164,8 +165,18 @@
  * - geo (boolean, default: true): write the location of the visitors, and make their language, devices,
  *   hours and the speed of the app those of their country, as described above. Set to false to match
  *   data without GeoIP, which shows no countries
+ * - geoFieldNames (ecs | otel, default: ecs): write the location as an Elasticsearch ingest pipeline
+ *   with GeoIP does (`attributes.client.geo.*`), or as the `geoip` processor of an OTel Collector does
+ *   (`resource.attributes.geo.country.iso_code`, `geo.region_name`, `geo.city_name` and so on)
  * - edgeCases (boolean, default: false): add the edge cases listed above. Use a `scale` of 3 for an
  *   hour, or run for several hours, to see all the stack traces of support-center-web.
+ * - backendSpans (boolean, default: false): give each app a backend that continues the trace of its
+ *   own requests, for the traces of the Network tab and of the session's requests. Most requests to
+ *   the app's origin get a server span of `<app>-api` (e.g. `storefront-web-api`) in
+ *   `traces-generic.otel-default`, with the request's `trace_id` and its span as the parent. About
+ *   one request in five does not, as when the browser did not send the trace context; requests to
+ *   other origins and requests with no response have none. The browser data is the same with or
+ *   without it.
  * - replayRate (number from 0 to 1, default: 0): share of sessions recorded from the start. Which
  *   sessions record is decided by their `session.id`, as EDOT Browser does
  * - errorReplayRate (number from 0 to 1, default: 0): share of the other sessions that start
@@ -205,7 +216,9 @@
  *   node scripts/synthtrace digital_experience_browser --live --scenarioOpts withSessionId=false
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts environments=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts geo=false
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts geoFieldNames=otel
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts edgeCases=true,scale=3
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts backendSpans=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts replayRate=0.3,errorReplayRate=0.5
  *   node scripts/synthtrace digital_experience_browser --from=now-3h --to=now --scenarioOpts replayRate=1,sessionLength=marathon,scale=0.05
  *   node scripts/synthtrace digital_experience_browser --live --scenarioOpts sessionLength=long,ongoingSessions=true

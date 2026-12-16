@@ -31,13 +31,14 @@ import {
   TYPE_FILTER_LABEL,
 } from '../translations';
 
+const NO_SELECTION: string[] = [];
+
 interface EntityInventoryFilterControlsProps {
   typeDefinitions: InventoryType[];
   isLoading?: boolean;
   error?: Error;
   pageCategory?: string;
   timeRange: TimeRange;
-  refreshToken?: number;
   selection: FilterControlsSelection;
   onSelectionChange: (selection: FilterControlsSelection) => void;
 }
@@ -71,7 +72,6 @@ export function EntityInventoryFilterControls({
   error,
   pageCategory,
   timeRange,
-  refreshToken,
   selection: currentSelection,
   onSelectionChange,
 }: EntityInventoryFilterControlsProps) {
@@ -193,8 +193,7 @@ export function EntityInventoryFilterControls({
                 types={typeIds}
                 filters={omit(selection.attributes, name)}
                 timeRange={timeRange}
-                refreshToken={refreshToken}
-                selected={selection.attributes[name] ?? []}
+                selected={selection.attributes[name] ?? NO_SELECTION}
                 onChange={(values) => updateAttribute(name, values)}
               />
             </EuiFlexItem>

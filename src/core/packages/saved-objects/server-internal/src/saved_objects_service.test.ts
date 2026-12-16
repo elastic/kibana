@@ -30,6 +30,7 @@ import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
 import { nodeServiceMock } from '@kbn/core-node-server-mocks';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
+import { CoreKibanaRequest } from '@kbn/core-http-router-server-internal';
 import type {
   SavedObjectsClientFactoryProvider,
   SavedObjectsEncryptionExtensionFactory,
@@ -92,8 +93,7 @@ describe('SavedObjectsService', () => {
   const createCoreContext = ({
     skipMigration = true,
     env,
-    accessControlEnabled,
-  }: { skipMigration?: boolean; env?: Env; accessControlEnabled?: boolean } = {}) => {
+  }: { skipMigration?: boolean; env?: Env } = {}) => {
     const configService = configServiceMock.create({ atPath: { skip: true } });
     configService.atPath.mockImplementation((path) => {
       if (path === 'migrations') {
@@ -102,7 +102,6 @@ describe('SavedObjectsService', () => {
       return new BehaviorSubject({
         maxImportPayloadBytes: new ByteSizeValue(0),
         maxImportExportSize: 10000,
-        enableAccessControl: accessControlEnabled ?? true, // default to true
       });
     });
     return mockCoreContext.create({ configService, env });
@@ -432,61 +431,45 @@ describe('SavedObjectsService', () => {
       });
     });
 
-    describe('#isAccessControlEnabled', () => {
-      it('returns true by default', async () => {
-        const coreContext = createCoreContext({});
+    describe('#setAccessControlTransforms', () => {
+      it('sets the access control transforms', async () => {
+        const coreContext = createCoreContext();
         const soService = new SavedObjectsService(coreContext);
-        const { isAccessControlEnabled } = await soService.setup(createSetupDeps());
-        expect(isAccessControlEnabled()).toEqual(true);
+        const setup = await soService.setup(createSetupDeps());
+
+        const accessControlTransforms: SavedObjectsAccessControlTransforms = {
+          createImportTransforms: jest.fn(),
+        };
+
+        setup.setAccessControlTransforms(accessControlTransforms);
+
+        const request = httpServerMock.createKibanaRequest();
+        const start = await soService.start(createStartDeps());
+        start.createImporter(start.getScopedClient(request));
+
+        expect(SavedObjectsImportExportModule.SavedObjectsImporter).toHaveBeenCalledWith(
+          expect.objectContaining({
+            createAccessControlImportTransforms: accessControlTransforms.createImportTransforms,
+          })
+        );
       });
 
-      it('can be set to false', async () => {
-        const coreContext = createCoreContext({ accessControlEnabled: false });
+      it('throws if a factory is already registered', async () => {
+        const coreContext = createCoreContext();
         const soService = new SavedObjectsService(coreContext);
-        const { isAccessControlEnabled } = await soService.setup(createSetupDeps());
-        expect(isAccessControlEnabled()).toEqual(false);
-      });
+        const setup = await soService.setup(createSetupDeps());
 
-      describe('#setAccessControlTransforms', () => {
-        it('sets the access control transforms', async () => {
-          const coreContext = createCoreContext();
-          const soService = new SavedObjectsService(coreContext);
-          const setup = await soService.setup(createSetupDeps());
+        const accessControlTransforms: SavedObjectsAccessControlTransforms = {
+          // exportTransform: jest.fn(),
+          createImportTransforms: jest.fn(),
+        };
 
-          const accessControlTransforms: SavedObjectsAccessControlTransforms = {
-            createImportTransforms: jest.fn(),
-          };
-
+        setup.setAccessControlTransforms(accessControlTransforms);
+        expect(() => {
           setup.setAccessControlTransforms(accessControlTransforms);
-
-          const request = httpServerMock.createKibanaRequest();
-          const start = await soService.start(createStartDeps());
-          start.createImporter(start.getScopedClient(request));
-
-          expect(SavedObjectsImportExportModule.SavedObjectsImporter).toHaveBeenCalledWith(
-            expect.objectContaining({
-              createAccessControlImportTransforms: accessControlTransforms.createImportTransforms,
-            })
-          );
-        });
-
-        it('throws if a factory is already registered', async () => {
-          const coreContext = createCoreContext();
-          const soService = new SavedObjectsService(coreContext);
-          const setup = await soService.setup(createSetupDeps());
-
-          const accessControlTransforms: SavedObjectsAccessControlTransforms = {
-            // exportTransform: jest.fn(),
-            createImportTransforms: jest.fn(),
-          };
-
-          setup.setAccessControlTransforms(accessControlTransforms);
-          expect(() => {
-            setup.setAccessControlTransforms(accessControlTransforms);
-          }).toThrowErrorMatchingInlineSnapshot(
-            `"access control tranforms have already been set, and can only be set once"`
-          );
-        });
+        }).toThrowErrorMatchingInlineSnapshot(
+          `"access control tranforms have already been set, and can only be set once"`
+        );
       });
     });
 
@@ -954,6 +937,21 @@ describe('SavedObjectsService', () => {
           expect(getInternalExtensionsSpy).toHaveBeenCalledWith(excludedExtensions);
         });
 
+        it('scopes the spaces extension to the default space', async () => {
+          const coreContext = createCoreContext();
+          const soService = new SavedObjectsService(coreContext);
+          const setup = await soService.setup(createSetupDeps());
+          const spacesFactory = jest.fn().mockReturnValue({});
+          setup.setSpacesExtension(spacesFactory);
+          const { getUnsafeInternalClient } = await soService.start(createStartDeps());
+
+          getUnsafeInternalClient();
+
+          expect(spacesFactory).toHaveBeenCalledWith(
+            expect.objectContaining({ request: expect.objectContaining({ spaceId: 'default' }) })
+          );
+        });
+
         it('calls internal repository factory, not scoped repository factory', async () => {
           const coreContext = createCoreContext();
           const soService = new SavedObjectsService(coreContext);
@@ -1060,9 +1058,8 @@ describe('SavedObjectsService', () => {
           expect(encryptionFactory).toHaveBeenCalledWith({
             typeRegistry: expect.any(Object),
             request: expect.objectContaining({
-              headers: {},
-              getBasePath: expect.any(Function),
-              path: '/',
+              isFakeRequest: true,
+              spaceId: 'default',
             }),
           });
         });
@@ -1084,9 +1081,8 @@ describe('SavedObjectsService', () => {
           expect(spacesFactory).toHaveBeenCalledWith({
             typeRegistry: expect.any(Object),
             request: expect.objectContaining({
-              headers: {},
-              getBasePath: expect.any(Function),
-              path: '/',
+              isFakeRequest: true,
+              spaceId: 'default',
             }),
           });
         });
@@ -1128,7 +1124,7 @@ describe('SavedObjectsService', () => {
           expect(extensions.securityExtension).toBeUndefined();
         });
 
-        it('creates proper fake request object for extension factories', async () => {
+        it('passes a fake request scoped to the default space to extension factories', async () => {
           const coreContext = createCoreContext();
           const soService = new SavedObjectsService(coreContext);
           const setup = await soService.setup(createSetupDeps());
@@ -1140,21 +1136,15 @@ describe('SavedObjectsService', () => {
 
           (soService as any).getInternalExtensions([]);
 
-          expect(encryptionFactory).toHaveBeenCalledWith({
-            typeRegistry: expect.any(Object),
-            request: expect.objectContaining({
+          const { request } = encryptionFactory.mock.calls[0][0];
+          expect(request).toBeInstanceOf(CoreKibanaRequest);
+          expect(request).toEqual(
+            expect.objectContaining({
               headers: {},
-              getBasePath: expect.any(Function),
-              path: '/',
-              route: { settings: {} },
-              url: { href: '/' },
-              raw: { req: { url: '/' } },
-            }),
-          });
-
-          // Test that getBasePath function works
-          const requestArg = encryptionFactory.mock.calls[0][0].request;
-          expect(requestArg.getBasePath()).toBe('');
+              isFakeRequest: true,
+              spaceId: 'default',
+            })
+          );
         });
 
         it('passes type registry correctly to extension factories', async () => {
