@@ -40,6 +40,7 @@ import { prefixedOutputLogger } from '../endpoint/common/utils';
 
 import type { ProductType, Credentials, ProjectHandler } from './project_handler/project_handler';
 import { CloudHandler } from './project_handler/cloud_project_handler';
+import { logElasticsearchBuildForOverride } from './project_handler/log_elasticsearch_build';
 import {
   PROJECT_INIT_TIMEOUT_EXIT_CODE,
   isProjectInitTimeoutError,
@@ -558,6 +559,7 @@ ${JSON.stringify(cypressConfigFile, null, 2)}
 
               // Wait for Elasticsearch to be accessible
               await waitForEsAccess(project.es_url, auth, project.id);
+              await logElasticsearchBuildForOverride(project.es_url, auth, project.id, log);
 
               // Wait until application is ready
               await waitForKibanaLogin(project.kb_url, credentials);

@@ -30,7 +30,9 @@ elasticsearch_image="none"
 if [ -n "${ELASTICSEARCH_DOCKER_IMAGE:-}" ]; then
     if [ "$KIBANA_MKI_QUALITY_GATE" == "1" ] && [ "${KIBANA_MKI_QUALITY_GATE_MONITORING:-}" != "1" ]; then
         elasticsearch_image="$ELASTICSEARCH_DOCKER_IMAGE (ignored on a blocking quality gate run)"
-    elif [ "${KIBANA_MKI_CUSTOM_ELASTICSEARCH_IMAGE:-}" == "1" ]; then
+    elif [[ "$KIBANA_MKI_QUALITY_GATE" == "1" &&
+        "${KIBANA_MKI_QUALITY_GATE_MONITORING:-}" == "1" &&
+        "${KIBANA_MKI_CUSTOM_ELASTICSEARCH_IMAGE:-}" == "1" ]]; then
         elasticsearch_image="$ELASTICSEARCH_DOCKER_IMAGE (custom image run, failed tests are not reported to GitHub)"
     else
         elasticsearch_image="$ELASTICSEARCH_DOCKER_IMAGE"

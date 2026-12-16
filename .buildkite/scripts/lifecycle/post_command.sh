@@ -54,10 +54,13 @@ if [[ "$IS_TEST_EXECUTION_STEP" == "true" ]]; then
   buildkite-agent artifact upload "$(printf '%s;' "${ARTIFACT_PATTERNS[@]}")"
 
   if [[ $BUILDKITE_COMMAND_EXIT_STATUS -ne 0 ]]; then
-    # An Elasticsearch image which is not on the way to promotion: the failures are annotated on the
-    # build, without opening or updating GitHub issues.
+    # Keep custom monitoring failures on the build without updating GitHub. Blocking quality
+    # gates ignore image overrides and must keep their usual reporting.
     if [[ $BUILDKITE_TRIGGERED_FROM_BUILD_PIPELINE_SLUG == 'elasticsearch-serverless-intake' ]] ||
-      [[ "${KIBANA_MKI_CUSTOM_ELASTICSEARCH_IMAGE:-}" == "1" ]]; then
+      [[ "${KIBANA_MKI_QUALITY_GATE:-}" == "1" &&
+        "${KIBANA_MKI_QUALITY_GATE_MONITORING:-}" == "1" &&
+        "${KIBANA_MKI_CUSTOM_ELASTICSEARCH_IMAGE:-}" == "1" &&
+        -n "${ELASTICSEARCH_DOCKER_IMAGE:-}" ]]; then
       echo "--- Run Failed Test Reporter (only junit)"
       node scripts/report_failed_tests --build-url="${BUILDKITE_BUILD_URL}#${BUILDKITE_JOB_ID}" 'target/junit/**/*.xml'\
         --no-github-update --no-index-errors

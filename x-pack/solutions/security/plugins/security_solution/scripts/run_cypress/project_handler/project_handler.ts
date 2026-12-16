@@ -58,6 +58,10 @@ const IMAGE_OVERRIDE_ENV_VARS: readonly ImageOverrideEnvVar[] = [
   'ELASTICSEARCH_DOCKER_IMAGE',
 ];
 
+export const isBlockingQualityGate = (): boolean =>
+  process.env.KIBANA_MKI_QUALITY_GATE === '1' &&
+  process.env.KIBANA_MKI_QUALITY_GATE_MONITORING !== '1';
+
 const getImageFromEnv = (envVar: ImageOverrideEnvVar): string | undefined => {
   const image = process.env[envVar];
   if (!image) {
@@ -93,9 +97,7 @@ export class ProjectHandler {
   protected getImageOverrides(commit?: string): ProductOverrides | undefined {
     // When the quality gate runs there are no image overrides, unless it is running for the daily monitoring.
     // The tests will be executed against the images which are already promoted to QA.
-    const monitoringQualityGate = process.env.KIBANA_MKI_QUALITY_GATE_MONITORING === '1';
-    const qualityGate = process.env.KIBANA_MKI_QUALITY_GATE === '1' && !monitoringQualityGate;
-    if (qualityGate) {
+    if (isBlockingQualityGate()) {
       for (const envVar of IMAGE_OVERRIDE_ENV_VARS) {
         const ignoredImage = process.env[envVar];
         if (ignoredImage) {
