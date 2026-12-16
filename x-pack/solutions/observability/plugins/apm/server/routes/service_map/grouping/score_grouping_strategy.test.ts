@@ -10,7 +10,19 @@ import type {
   ServiceGroupingPartition,
   ServiceMapGroup,
 } from '@kbn/apm-types';
-import { SCORING_NO_GROUPS_METRICS, SCORING_NO_GROUPS_SCORE } from './constants';
+import {
+  READABLE_MAX_GROUPS,
+  READABLE_MAX_LARGEST_GROUP_SHARE,
+  SCORING_COMFORTABLE_MAX_GROUPS,
+  SCORING_COMFORTABLE_MIN_GROUPS,
+  SCORING_MAX_SINGLETON_SHARE,
+  SCORING_MIN_COVERAGE,
+  SCORING_MIN_GROUPS,
+  SCORING_MIN_LOCALITY,
+  SCORING_NO_GROUPS_METRICS,
+  SCORING_NO_GROUPS_SCORE,
+  SCORING_WEIGHTS,
+} from './constants';
 import { scoreGroupingStrategy } from './score_grouping_strategy';
 import type { WeightedEdge } from './types';
 import { assignGroups } from './utils';
@@ -72,7 +84,15 @@ function score({
 const expectedScore = (
   { locality, modularity, balance, coverage }: ServiceGroupingMetrics,
   groupCountPenalty: number
-) => 0.45 * locality + 0.3 * modularity + 0.25 * balance + 0.2 * coverage - 0.1 * groupCountPenalty;
+) =>
+  SCORING_WEIGHTS.locality * locality +
+  SCORING_WEIGHTS.modularity * modularity +
+  SCORING_WEIGHTS.balance * balance +
+  SCORING_WEIGHTS.coverage * coverage -
+  SCORING_WEIGHTS.groupCountOutOfRange * groupCountPenalty;
+
+/** `count` teams of 2. */
+const teamsOf2 = (count: number) => teams(Array.from({ length: count }, () => 2));
 
 describe('scoreGroupingStrategy', () => {
   it('reports every measure, passes and scores the weighted sum', () => {
@@ -173,16 +193,24 @@ describe('scoreGroupingStrategy', () => {
     expect(metrics.singletonShare).toBe(2 / 10);
   });
 
-  it('takes a share off the score for every doubling below 7 groups', () => {
-    const { score: total, metrics } = score(teams([2, 2, 2, 2, 2]));
+  it(`takes a share off the score for every doubling below SCORING_COMFORTABLE_MIN_GROUPS (${SCORING_COMFORTABLE_MIN_GROUPS}) groups`, () => {
+    const groupCount = SCORING_COMFORTABLE_MIN_GROUPS - 2;
+    const { score: total, metrics } = score(teamsOf2(groupCount));
 
-    expect(total).toBeCloseTo(expectedScore(metrics, Math.log2(7 / 5)), 10);
+    expect(total).toBeCloseTo(
+      expectedScore(metrics, Math.log2(SCORING_COMFORTABLE_MIN_GROUPS / groupCount)),
+      10
+    );
   });
 
-  it('takes a share off the score for every doubling above 50 groups', () => {
-    const { score: total, metrics } = score(teams(Array.from({ length: 51 }, () => 2)));
+  it(`takes a share off the score for every doubling above SCORING_COMFORTABLE_MAX_GROUPS (${SCORING_COMFORTABLE_MAX_GROUPS}) groups`, () => {
+    const groupCount = SCORING_COMFORTABLE_MAX_GROUPS + 1;
+    const { score: total, metrics } = score(teamsOf2(groupCount));
 
-    expect(total).toBeCloseTo(expectedScore(metrics, Math.log2(51 / 50)), 10);
+    expect(total).toBeCloseTo(
+      expectedScore(metrics, Math.log2(groupCount / SCORING_COMFORTABLE_MAX_GROUPS)),
+      10
+    );
   });
 
   it("lowers the score with coverage, the score's other measures unchanged", () => {
@@ -192,7 +220,10 @@ describe('scoreGroupingStrategy', () => {
     const { score: partialScore, metrics } = score(partial);
 
     expect(metrics).toEqual({ ...full.metrics, coverage: 0.7, largestGroupShare: 2 / 20 });
-    expect(full.score - partialScore).toBeCloseTo(0.2 * 0.3, 10);
+    expect(full.score - partialScore).toBeCloseTo(
+      SCORING_WEIGHTS.coverage * (full.metrics.coverage - metrics.coverage),
+      10
+    );
   });
 
   it('fails a grouping with no calls between covered services', () => {
@@ -223,7 +254,7 @@ describe('scoreGroupingStrategy', () => {
   });
 
   describe('passes', () => {
-    it('needs at least 60% of the services covered', () => {
+    it(`needs at least SCORING_MIN_COVERAGE (${SCORING_MIN_COVERAGE}) of the services covered`, () => {
       const atThreshold = teams([3, 3, 3, 3, 3]);
       idle(10, noValue).forEach(([service, group]) => atThreshold.groupOf.set(service, group));
       const below = teams([3, 3, 3, 3, 3]);
@@ -232,38 +263,49 @@ describe('scoreGroupingStrategy', () => {
       expect(score(atThreshold)).toEqual(
         expect.objectContaining({
           passes: true,
-          metrics: expect.objectContaining({ coverage: 0.6 }),
+          metrics: expect.objectContaining({ coverage: SCORING_MIN_COVERAGE }),
         })
       );
       expect(score(below).passes).toBe(false);
     });
 
-    it('needs at least 5 groups', () => {
-      expect(score(teams([2, 2, 2, 2, 2])).passes).toBe(true);
-      expect(score(teams([3, 3, 3, 3])).passes).toBe(false);
+    it(`needs at least SCORING_MIN_GROUPS (${SCORING_MIN_GROUPS}) groups`, () => {
+      expect(score(teamsOf2(SCORING_MIN_GROUPS)).passes).toBe(true);
+      expect(score(teamsOf2(SCORING_MIN_GROUPS - 1)).passes).toBe(false);
     });
 
-    it('allows at most 67 groups', () => {
-      expect(score(teams(Array.from({ length: 67 }, () => 2))).passes).toBe(true);
-      expect(score(teams(Array.from({ length: 68 }, () => 2))).passes).toBe(false);
+    it(`allows at most READABLE_MAX_GROUPS (${READABLE_MAX_GROUPS}) groups`, () => {
+      expect(score(teamsOf2(READABLE_MAX_GROUPS)).passes).toBe(true);
+      expect(score(teamsOf2(READABLE_MAX_GROUPS + 1)).passes).toBe(false);
     });
 
-    it("allows a largest group of at most 40% of the map's services", () => {
-      expect(score(teams([8, 3, 3, 3, 3])).passes).toBe(true);
+    it(`allows a largest group of at most READABLE_MAX_LARGEST_GROUP_SHARE (${READABLE_MAX_LARGEST_GROUP_SHARE}) of the map's services`, () => {
+      const atThreshold = expect.objectContaining({
+        passes: true,
+        metrics: expect.objectContaining({
+          largestGroupShare: READABLE_MAX_LARGEST_GROUP_SHARE,
+        }),
+      });
+      expect(score(teams([8, 3, 3, 3, 3]))).toEqual(atThreshold);
       expect(score(teams([9, 3, 3, 3, 3])).passes).toBe(false);
 
-      // 10 of the 22 covered services, but 40% of the map with the catch-all's 3
+      // 10 of the 22 covered services, but on the threshold of the map with the catch-all's 3
       const withCatchAll = teams([10, 3, 3, 3, 3]);
       idle(3, noValue).forEach(([service, group]) => withCatchAll.groupOf.set(service, group));
-      expect(score(withCatchAll).passes).toBe(true);
+      expect(score(withCatchAll)).toEqual(atThreshold);
     });
 
-    it('allows at most 30% of the covered services alone in a group', () => {
-      expect(score(teams([1, 1, 1, 1, 1, 1, 7, 7])).passes).toBe(true);
+    it(`allows at most SCORING_MAX_SINGLETON_SHARE (${SCORING_MAX_SINGLETON_SHARE}) of the covered services alone in a group`, () => {
+      expect(score(teams([1, 1, 1, 1, 1, 1, 7, 7]))).toEqual(
+        expect.objectContaining({
+          passes: true,
+          metrics: expect.objectContaining({ singletonShare: SCORING_MAX_SINGLETON_SHARE }),
+        })
+      );
       expect(score(teams([1, 1, 1, 1, 1, 1, 1, 7, 6])).passes).toBe(false);
     });
 
-    it('needs at least half the calls inside groups', () => {
+    it(`needs at least SCORING_MIN_LOCALITY (${SCORING_MIN_LOCALITY}) of the calls inside groups`, () => {
       const atThreshold = teams([2, 2, 2, 2, 2]);
       atThreshold.edges.push({ source: 't0-s0', target: 't1-s0', weight: 5 });
       const below = teams([2, 2, 2, 2, 2]);
@@ -272,7 +314,7 @@ describe('scoreGroupingStrategy', () => {
       expect(score(atThreshold)).toEqual(
         expect.objectContaining({
           passes: true,
-          metrics: expect.objectContaining({ locality: 0.5 }),
+          metrics: expect.objectContaining({ locality: SCORING_MIN_LOCALITY }),
         })
       );
       expect(score(below).passes).toBe(false);
