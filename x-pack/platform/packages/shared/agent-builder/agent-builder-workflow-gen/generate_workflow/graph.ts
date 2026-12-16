@@ -25,7 +25,7 @@ import { agentStepAction, findLastAgentStep, toolResultAction, validateAction } 
 import type { Action } from './types';
 
 export interface CreateGraphArgs {
-  model: ScopedModel;
+  model: Pick<ScopedModel, 'chatModel'>;
   api: WorkflowsManagementApi;
   request: KibanaRequest;
   spaceId: string;

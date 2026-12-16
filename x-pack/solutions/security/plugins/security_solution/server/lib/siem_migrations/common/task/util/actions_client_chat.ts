@@ -7,7 +7,6 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { InferenceChatModel } from '@kbn/inference-langchain';
-import type { ScopedModel } from '@kbn/agent-builder-server';
 import { TELEMETRY_SIEM_MIGRATION_ID } from './constants';
 import type { SiemMigrationsClientDependencies } from '../../types';
 
@@ -55,33 +54,6 @@ export class ActionsClientChat {
         signal: abortController.signal,
       },
     });
-  }
-
-  /** The chat model plus its connector and a bound inference client, as Agent Builder graphs expect. */
-  public async createScopedModel({
-    migrationId,
-    migrationType,
-    connectorId,
-    abortController,
-  }: CreateModelParams): Promise<ScopedModel> {
-    const { inferenceService } = this.dependencies;
-    const [chatModel, connector] = await Promise.all([
-      this.createModel({ migrationId, migrationType, connectorId, abortController }),
-      inferenceService.getConnectorById(connectorId, this.request),
-    ]);
-    const inferenceClient = inferenceService.getClient({
-      request: this.request,
-      bindTo: {
-        connectorId,
-        metadata: {
-          connectorTelemetry: {
-            pluginId: `${TELEMETRY_SIEM_MIGRATION_ID}_${migrationType}`,
-            aggregateBy: migrationId,
-          },
-        },
-      },
-    });
-    return { connector, chatModel, inferenceClient };
   }
 
   public getModelName(model: ChatModel): string | undefined {

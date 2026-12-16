@@ -38,7 +38,7 @@ const fidelityReport = {
 };
 const migrationTitles = ['Receive alert', 'MISP query'];
 const agent = getWorkflowMigrationAgent({
-  model: { chatModel: { withStructuredOutput: () => async () => fidelityReport } } as never,
+  model: { withStructuredOutput: () => async () => fidelityReport } as never,
   workflowsApi: {} as never,
   dataClient: {
     items: {

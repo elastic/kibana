@@ -55,7 +55,7 @@ export class WorkflowMigrationTaskRunner extends SiemMigrationTaskRunner<
     if (!workflowsManagement) {
       throw new Error('Workflows management is not available');
     }
-    const model = await this.actionsClientChat.createScopedModel({
+    const model = await this.actionsClientChat.createModel({
       connectorId,
       migrationType: 'workflows',
       migrationId: this.migrationId,
@@ -65,7 +65,7 @@ export class WorkflowMigrationTaskRunner extends SiemMigrationTaskRunner<
       this.dependencies.telemetry,
       this.logger,
       this.migrationId,
-      this.actionsClientChat.getModelName(model.chatModel),
+      this.actionsClientChat.getModelName(model),
       this.vendor
     );
     const agent = getWorkflowMigrationAgent({

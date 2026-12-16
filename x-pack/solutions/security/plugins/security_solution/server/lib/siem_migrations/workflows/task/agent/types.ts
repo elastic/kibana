@@ -6,11 +6,11 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import type { ScopedModel } from '@kbn/agent-builder-server';
 import type { WorkflowsManagementApi } from '@kbn/workflows-management-plugin/server';
 import type { MigrationTranslationResult } from '../../../../../../common/siem_migrations/constants';
 import type { MigrationComments } from '../../../../../../common/siem_migrations/model/common.gen';
 import type { ElasticWorkflow } from '../../../../../../common/siem_migrations/model/workflow_migration.gen';
+import type { ChatModel } from '../../../common/task/util/actions_client_chat';
 import type { WorkflowMigrationsDataClient } from '../../data/workflow_migrations_data_client';
 import type { migrateWorkflowState } from './state';
 import type { prepareOriginalWorkflowState } from './sub_graphs/prepare_original_workflow/state';
@@ -24,7 +24,7 @@ export type PrepareOriginalWorkflowNode = (
 ) => Promise<Partial<PrepareOriginalWorkflowState>>;
 
 export interface MigrateWorkflowGraphParams {
-  model: ScopedModel;
+  model: ChatModel;
   workflowsApi: WorkflowsManagementApi;
   /** Reads this migration's stored original workflows to resolve Send to Story calls the export doesn't contain. */
   dataClient: WorkflowMigrationsDataClient;

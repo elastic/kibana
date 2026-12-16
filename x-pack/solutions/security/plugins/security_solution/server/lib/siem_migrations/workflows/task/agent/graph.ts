@@ -33,7 +33,7 @@ export const getWorkflowMigrationAgent = ({
     spaceId,
   });
   const generateWorkflowGraph = createGenerateWorkflowGraph({
-    model,
+    model: { chatModel: model },
     api: workflowsApi,
     request,
     spaceId,
@@ -45,7 +45,7 @@ export const getWorkflowMigrationAgent = ({
     .addNode('generateWorkflow', getGenerateWorkflowNode({ graph: generateWorkflowGraph }), {
       subgraphs: [generateWorkflowGraph],
     })
-    .addNode('reportFidelity', getReportFidelityNode({ model: model.chatModel }), {
+    .addNode('reportFidelity', getReportFidelityNode({ model }), {
       retryPolicy: RETRY_POLICY,
     })
     .addNode('translationResult', getTranslationResultNode())
