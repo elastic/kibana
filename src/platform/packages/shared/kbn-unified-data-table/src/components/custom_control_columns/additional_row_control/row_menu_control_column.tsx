@@ -104,18 +104,3 @@ export const RowMenuControlCell = ({
     </EuiPopover>
   );
 };
-
-export const getRowMenuControlColumn = (
-  getAvailableControls: (rowProps: RowControlRowProps) => RowControlColumn[],
-  startIndex?: number
-) => {
-  return (props: EuiDataGridCellValueElementProps) => {
-    return (
-      <RowMenuControlCell
-        {...props}
-        getAvailableControls={getAvailableControls}
-        startIndex={startIndex}
-      />
-    );
-  };
-};

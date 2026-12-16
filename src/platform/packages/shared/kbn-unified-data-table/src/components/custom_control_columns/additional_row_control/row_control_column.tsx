@@ -97,20 +97,19 @@ export const createAvailableControlsGetter = (
 };
 
 /**
- * Creates all inline slot `RenderCellValue`s at once. Each slot picks the Kth action
- * from the per-row available list returned by `getAvailableControls`.
+ * Inline slot that renders the Kth action from the per-row available list returned by
+ * `getAvailableControls`.
  */
-export const getCompatibleSlotRenderers = (
-  numSlots: number,
-  getAvailableControls: (rowProps: RowControlRowProps) => RowControlColumn[]
-): Array<(props: EuiDataGridCellValueElementProps) => React.ReactElement | null> => {
-  return Array.from({ length: numSlots }, (_, slotIndex) => {
-    const CompatibleSlotCell = (props: EuiDataGridCellValueElementProps) => {
-      const { record, rowIndex } = useControlColumn(props);
-      if (!record) return null;
-      const column = getAvailableControls({ record, rowIndex })[slotIndex];
-      return column ? <RowControlCell {...props} rowControlColumn={column} /> : null;
-    };
-    return CompatibleSlotCell;
-  });
+export const CompatibleSlotCell = ({
+  slotIndex,
+  getAvailableControls,
+  ...props
+}: EuiDataGridCellValueElementProps & {
+  slotIndex: number;
+  getAvailableControls: (rowProps: RowControlRowProps) => RowControlColumn[];
+}) => {
+  const { record, rowIndex } = useControlColumn(props);
+  if (!record) return null;
+  const column = getAvailableControls({ record, rowIndex })[slotIndex];
+  return column ? <RowControlCell {...props} rowControlColumn={column} /> : null;
 };

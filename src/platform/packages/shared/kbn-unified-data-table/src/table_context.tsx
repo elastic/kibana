@@ -19,6 +19,7 @@ import type {
   ValueToStringConverter,
 } from './types';
 import type { UseSelectedDocsState } from './hooks/use_selected_docs';
+import type { ActionsColumnControls } from './components/custom_control_columns';
 
 export interface DataTableContext {
   expanded?: DataTableRecord | undefined;
@@ -35,6 +36,7 @@ export interface DataTableContext {
   documentsDisplayMode?: DocumentsDisplayMode;
   pageIndex: number | undefined; // undefined when the pagination is disabled
   pageSize: number | undefined;
+  actionsColumn?: ActionsColumnControls;
 }
 
 const defaultContext = {} as unknown as DataTableContext;
