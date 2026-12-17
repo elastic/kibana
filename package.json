@@ -161,7 +161,7 @@
     "@elastic/ems-client": "8.8.1",
     "@elastic/esql": "4.49.0",
     "@elastic/esql-definitions": "4.49.0",
-    "@elastic/eui": "file:./eui_124.1.0_visual_refresh_2_02.tgz",
+    "@elastic/eui": "file:./eui_124.1.0_visual_refresh_2_03.tgz",
     "@elastic/eui-illustrations": "1.1.0-snapshot.1797494721657",
     "@elastic/eui-theme-borealis": "file:./eui_theme_borealis_8.5.0_visual_refresh_2_01.tgz",
     "@elastic/eui-theme-common": "file:./eui_theme_common_10.3.0_visual_refresh_2_01.tgz",
