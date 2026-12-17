@@ -11,6 +11,7 @@ import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { TaskPriority } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { WorkflowExecutionEngineModel } from '@kbn/workflows';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -131,6 +132,7 @@ describe('bulkScheduleWorkflow', () => {
   let plugin: WorkflowsExecutionEnginePlugin;
   let pluginStart: Awaited<ReturnType<WorkflowsExecutionEnginePlugin['start']>>;
   let taskManager: ReturnType<typeof taskManagerMock.createStart>;
+  let workflowsExtensions: ReturnType<typeof workflowsExtensionsMock.createStart>;
   const request = {} as KibanaRequest;
 
   beforeEach(async () => {
@@ -169,18 +171,70 @@ describe('bulkScheduleWorkflow', () => {
     taskManager = taskManagerMock.createStart();
     taskManager.schedule.mockImplementation(async (task) => task as any);
     taskManager.bulkSchedule.mockImplementation(async (tasks) => tasks as any);
+    workflowsExtensions = workflowsExtensionsMock.createStart();
+    workflowsExtensions.getTriggerDefinition.mockReturnValue({
+      id: 'connector.test',
+      requiresConnectorId: true,
+    } as never);
     pluginStart = plugin.start(coreStart, {
       taskManager,
       actions: {} as any,
       cloud: {} as any,
-      workflowsExtensions: {
-        getTriggerDefinition: jest.fn().mockReturnValue({
-          id: 'connector.test',
-          requiresConnectorId: true,
-        }),
-      } as any,
+      workflowsExtensions,
       licensing: licensingMock.createStart(),
     });
+  });
+
+  it('rejects a manual start when the saved workflow owner has paused it in the space', async () => {
+    const workflow = createWorkflow('worker');
+    const stored = {
+      ...workflow,
+      managed: true,
+      managedBy: 'owner',
+      originManagedWorkflowId: 'managed-definition',
+    };
+    mockGetWorkflow.mockResolvedValue(stored);
+    workflowsExtensions.canStartManagedWorkflow.mockResolvedValueOnce(false);
+
+    await expect(
+      pluginStart.executeWorkflow(workflow, { spaceId: 'paused-space' }, request)
+    ).rejects.toThrow('New executions of this managed workflow are paused in this space.');
+    expect(workflowsExtensions.canStartManagedWorkflow).toHaveBeenCalledWith(
+      stored,
+      'paused-space'
+    );
+    expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    expect(taskManager.schedule).not.toHaveBeenCalled();
+  });
+
+  it('returns a per-item error when the saved workflow owner has paused bulk starts', async () => {
+    const workflow = createWorkflow('worker');
+    const stored = {
+      enabled: true,
+      managed: true,
+      managedBy: 'owner',
+      originManagedWorkflowId: 'managed-definition',
+    };
+    mockGetWorkflowExecutionStates.mockResolvedValue(new Map([['paused-space:worker', stored]]));
+    workflowsExtensions.canStartManagedWorkflow.mockResolvedValueOnce(false);
+
+    await expect(
+      pluginStart.bulkScheduleWorkflow(
+        [{ workflow, context: { spaceId: 'paused-space' } }],
+        request
+      )
+    ).resolves.toEqual([
+      {
+        status: 'error',
+        error: { message: 'New executions of this managed workflow are paused in this space.' },
+      },
+    ]);
+    expect(workflowsExtensions.canStartManagedWorkflow).toHaveBeenCalledWith(
+      stored,
+      'paused-space'
+    );
+    expect(mockBulkCreateWorkflowExecutions).not.toHaveBeenCalled();
+    expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
   });
 
   const enableBoundWorkflow = () => {

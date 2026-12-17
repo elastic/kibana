@@ -12,6 +12,7 @@ import { TaskPriority } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ExecutionStatus, type WorkflowExecutionEngineModel } from '@kbn/workflows';
 import { WorkflowResumeNotAppliedError } from '@kbn/workflows/common/errors';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
 import { getWorkflowWakeTaskId } from './workflow_task_manager/workflow_task_manager';
 
@@ -137,7 +138,7 @@ describe('user-interactive task priority', () => {
       taskManager,
       actions: {} as any,
       cloud: {} as any,
-      workflowsExtensions: {} as any,
+      workflowsExtensions: workflowsExtensionsMock.createStart(),
       licensing: licensingMock.createStart(),
     });
   });

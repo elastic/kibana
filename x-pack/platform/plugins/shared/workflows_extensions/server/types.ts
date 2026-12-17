@@ -6,6 +6,7 @@
  */
 
 import type { CustomRequestHandlerContext, KibanaRequest } from '@kbn/core/server';
+import type { EsWorkflow } from '@kbn/workflows';
 import type {
   ManagedWorkflowsSystemApiProvider,
   PluginScopedManagedWorkflowsApi,
@@ -21,6 +22,11 @@ import type { WorkflowsExtensionsStartContract } from '../common/types';
 /** Server-side alias: same as CommonTriggerDefinition (used when registering on the server). */
 export type ServerTriggerDefinition<EventSchema extends z.ZodType = z.ZodType> =
   CommonTriggerDefinition<EventSchema>;
+
+export type ManagedWorkflowExecutionGate = (params: {
+  definitionId: string;
+  spaceId: string;
+}) => boolean | Promise<boolean>;
 
 /**
  * Server-side plugin setup contract.
@@ -64,7 +70,10 @@ export interface WorkflowsExtensionsServerPluginSetup {
   /**
    * Register plugin id as a managed workflows owner during setup.
    */
-  registerManagedWorkflowOwner(pluginId: string): void;
+  registerManagedWorkflowOwner(
+    pluginId: string,
+    options?: { canStartExecution?: ManagedWorkflowExecutionGate }
+  ): void;
 }
 
 /**
@@ -104,6 +113,12 @@ export type WorkflowsExtensionsServerPluginStart =
      * Returns all plugin ids registered as managed workflow owners during setup.
      */
     getManagedWorkflowPluginIds(): string[];
+
+    /** Checks whether the owner allows a new execution in the given space. */
+    canStartManagedWorkflow(
+      workflow: Pick<EsWorkflow, 'managed' | 'managedBy' | 'originManagedWorkflowId'>,
+      spaceId: string
+    ): boolean | Promise<boolean>;
   };
 
 /**

@@ -26,6 +26,7 @@ import { registerInternalStepDefinitions } from './steps';
 import { TriggerRegistry } from './trigger_registry';
 import { registerInternalTriggerDefinitions } from './triggers';
 import type {
+  ManagedWorkflowExecutionGate,
   WorkflowsExtensionsRequestHandlerContext,
   WorkflowsExtensionsServerPluginSetup,
   WorkflowsExtensionsServerPluginSetupDeps,
@@ -42,7 +43,10 @@ export class WorkflowsExtensionsServerPlugin implements Plugin<
   private readonly logger: Logger;
   private readonly stepRegistry: ServerStepRegistry;
   private readonly triggerRegistry: TriggerRegistry;
-  private readonly managedWorkflowPluginIds = new Set<string>();
+  private readonly managedWorkflowOwners = new Map<
+    string,
+    ManagedWorkflowExecutionGate | undefined
+  >();
   private workflowsClientProvider: WorkflowsClientProvider | undefined;
   private managedWorkflowsSystemApiProvider: ManagedWorkflowsSystemApiProvider | undefined;
 
@@ -94,11 +98,12 @@ export class WorkflowsExtensionsServerPlugin implements Plugin<
         }
         this.managedWorkflowsSystemApiProvider = provider;
       },
-      registerManagedWorkflowOwner: (pluginId) => {
+      registerManagedWorkflowOwner: (pluginId, options) => {
         if (!pluginId) {
           throw new Error('pluginId is required to register managed workflow owner');
         }
-        this.managedWorkflowPluginIds.add(pluginId);
+        const gate = options?.canStartExecution ?? this.managedWorkflowOwners.get(pluginId);
+        this.managedWorkflowOwners.set(pluginId, gate);
       },
     };
   }
@@ -145,7 +150,18 @@ export class WorkflowsExtensionsServerPlugin implements Plugin<
 
         return this.createPluginScopedManagedWorkflowsClient(pluginId, systemClient);
       },
-      getManagedWorkflowPluginIds: () => Array.from(this.managedWorkflowPluginIds),
+      getManagedWorkflowPluginIds: () => Array.from(this.managedWorkflowOwners.keys()),
+      canStartManagedWorkflow: ({ managed, managedBy, originManagedWorkflowId }, spaceId) => {
+        if (managed !== true || !managedBy || !originManagedWorkflowId) {
+          return true;
+        }
+        return (
+          this.managedWorkflowOwners.get(managedBy)?.({
+            definitionId: originManagedWorkflowId,
+            spaceId,
+          }) ?? true
+        );
+      },
     };
   }
 

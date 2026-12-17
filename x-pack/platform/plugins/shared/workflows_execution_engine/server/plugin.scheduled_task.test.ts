@@ -13,6 +13,7 @@ import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-man
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import { computeDefinitionBinding } from '@kbn/workflows/server';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -121,6 +122,7 @@ describe('workflow:scheduled task runner', () => {
   let initializerContext: ReturnType<typeof coreMock.createPluginInitializerContext>;
   let plugin: WorkflowsExecutionEnginePlugin;
   let coreStart: ReturnType<typeof coreMock.createStart>;
+  let workflowsExtensions: ReturnType<typeof workflowsExtensionsMock.createStart>;
 
   const boundYaml = 'name: test';
 
@@ -154,12 +156,13 @@ describe('workflow:scheduled task runner', () => {
     plugin = new WorkflowsExecutionEnginePlugin(initializerContext);
     const coreSetup = coreMock.createSetup();
     coreStart = coreMock.createStart();
+    workflowsExtensions = workflowsExtensionsMock.createStart();
     coreSetup.getStartServices.mockResolvedValue([
       coreStart,
       {
         taskManager: taskManagerMock.createStart(),
         actions: {} as never,
-        workflowsExtensions: {} as never,
+        workflowsExtensions,
         licensing: licensingMock.createStart(),
       },
       {} as never,
@@ -180,7 +183,7 @@ describe('workflow:scheduled task runner', () => {
       taskManager: taskManagerMock.createStart(),
       actions: {} as never,
       cloud: {} as never,
-      workflowsExtensions: {} as never,
+      workflowsExtensions,
       licensing: licensingMock.createStart(),
     });
   };
@@ -271,6 +274,49 @@ describe('workflow:scheduled task runner', () => {
       space_id: spaceId,
       outcome: 'skipped',
     });
+  });
+
+  it('keeps the schedule and resumes execution after the owner reopens its gate', async () => {
+    setupPlugin();
+    const workflow = {
+      id: workflowId,
+      managed: true,
+      managedBy: 'owner',
+      originManagedWorkflowId: 'managed-definition',
+      enabled: true,
+      yaml: boundYaml,
+      definition: { triggers: [{ type: 'scheduled' }], steps: [] },
+    };
+    mockGetWorkflow.mockResolvedValue(workflow);
+    workflowsExtensions.canStartManagedWorkflow.mockResolvedValueOnce(false);
+    const setCustomTaskRunEventFields = jest.fn();
+    const runTick = () =>
+      taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]
+        .createTaskRunner(
+          taskManagerMock.createRunContext({
+            taskInstance: createTaskInstance({
+              definitionHash: computeDefinitionBinding(workflow),
+            }),
+            fakeRequest: {} as KibanaRequest,
+            setCustomTaskRunEventFields,
+          })
+        )
+        .run();
+
+    await expect(runTick()).resolves.toEqual({ state: taskState });
+    expect(workflowsExtensions.canStartManagedWorkflow).toHaveBeenCalledWith(workflow, spaceId);
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'skipped',
+    });
+    expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+    expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+    expect(mockRunWorkflow).not.toHaveBeenCalled();
+
+    await runTick();
+    expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
+    expect(mockRunWorkflow).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a scheduled bound execution if deletion wins during its write', async () => {

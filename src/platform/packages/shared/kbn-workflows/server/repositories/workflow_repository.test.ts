@@ -119,8 +119,13 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     });
   });
 
-  it('loads ACLs and enabled state together for global workflows', async () => {
+  it('loads execution admission metadata together for global workflows', async () => {
     const accessControl = { access_mode: 'private', entries: [] };
+    const managedFields = {
+      managed: true,
+      managedBy: 'owner',
+      originManagedWorkflowId: 'managed-definition',
+    };
     esClient.search.mockResolvedValue({
       _shards: { total: 1, successful: 1, failed: 0 },
       hits: {
@@ -132,6 +137,7 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
               enabled: true,
               owner_id: 'owner',
               access_control: accessControl,
+              ...managedFields,
             },
           },
         ],
@@ -145,7 +151,12 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
       ],
       { includeGlobal: true }
     );
-    const state = { enabled: true, owner_id: 'owner', access_control: accessControl };
+    const state = {
+      enabled: true,
+      owner_id: 'owner',
+      access_control: accessControl,
+      ...managedFields,
+    };
     expect([...result]).toEqual([
       ['space-a:private', state],
       ['space-b:private', state],
@@ -154,7 +165,13 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledTimes(1);
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: expect.arrayContaining([
+          'owner_id',
+          'access_control',
+          'managed',
+          'managedBy',
+          'originManagedWorkflowId',
+        ]),
         allow_partial_search_results: false,
       })
     );
@@ -209,7 +226,7 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
         index: WORKFLOW_INDEX_NAME,
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
+        _source: expect.arrayContaining(['enabled', 'spaceId']),
         size: 2,
         query: expect.objectContaining({
           bool: expect.objectContaining({

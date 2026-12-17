@@ -85,6 +85,7 @@ const createStartMock: () => jest.Mocked<WorkflowsExtensionsServerPluginStart> =
       execute: jest.fn().mockResolvedValue('mock-execution-id'),
     }),
     getManagedWorkflowPluginIds: jest.fn().mockReturnValue([]),
+    canStartManagedWorkflow: jest.fn().mockReturnValue(true),
     isReady: jest.fn(() => Promise.resolve()),
   };
 };

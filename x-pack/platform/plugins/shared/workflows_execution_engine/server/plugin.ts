@@ -1203,6 +1203,19 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   );
                   return { state: taskInstance.state };
                 }
+                if (
+                  !(await pluginsStart.workflowsExtensions.canStartManagedWorkflow(
+                    workflow,
+                    spaceId
+                  ))
+                ) {
+                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                    workflow_id: workflowId,
+                    space_id: spaceId,
+                    outcome: 'skipped',
+                  });
+                  return { state: taskInstance.state };
+                }
                 logger.debug(`Running scheduled workflow task for workflow ${workflow.id}`);
 
                 // Overlap / recovery: always run so past-tick abandoned `pending` orphans are
@@ -1602,6 +1615,15 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       }
     };
 
+    const ensureManagedWorkflowCanStart = async (
+      workflow: Pick<EsWorkflow, 'managed' | 'managedBy' | 'originManagedWorkflowId'>,
+      spaceId: string
+    ): Promise<void> => {
+      if (!(await plugins.workflowsExtensions.canStartManagedWorkflow(workflow, spaceId))) {
+        throw Boom.conflict('New executions of this managed workflow are paused in this space.');
+      }
+    };
+
     const buildExecutionDocument = async (args: {
       workflow: WorkflowExecutionEngineModel;
       inheritedIdentity?: EsWorkflowExecution['effectiveIdentity'];
@@ -1665,6 +1687,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       const spaceId = (context.spaceId as string | undefined) || 'default';
       const storedWorkflow = await ensureExecutionAccess(workflow, spaceId, request);
       await ensureWorkflowEnabled(workflow, spaceId);
+      await ensureManagedWorkflowCanStart(storedWorkflow ?? workflow, spaceId);
       const workflowForExecution = storedWorkflow
         ? workflowWithStoredUid(workflow, storedWorkflow.workflowUid)
         : workflow;
@@ -2060,9 +2083,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           // the execution is written and before the later concurrency drain.
           refuseDelegatedIdentityWorkflow(item.workflow);
           const spaceId = spaceIdFor(item);
+          const state = item.workflow.isEphemeral
+            ? undefined
+            : executionStates.get(`${spaceId}:${item.workflow.id}`);
           let workflowForExecution = item.workflow;
           if (!item.workflow.isEphemeral) {
-            const state = executionStates.get(`${spaceId}:${item.workflow.id}`);
             if (
               state &&
               !checkWorkflowAccess(state, profileId, {
@@ -2081,6 +2106,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             }
             workflowForExecution = workflowWithStoredUid(item.workflow, state.workflowUid);
           }
+          await ensureManagedWorkflowCanStart(state ?? item.workflow, spaceId);
           const workflowExecution = await buildExecutionDocument({
             workflow: workflowForExecution,
             spaceId,
@@ -2327,6 +2353,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       const spaceId = workflow.spaceId || 'default';
       await ensureWorkflowEnabled(workflow, spaceId);
+      await ensureManagedWorkflowCanStart(workflow, spaceId);
       const context: Record<string, unknown> = {
         ...(executionContext ?? {}),
         contextOverride,

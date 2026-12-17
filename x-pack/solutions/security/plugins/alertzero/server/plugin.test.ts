@@ -242,7 +242,10 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         await plugin.start(coreMock.createStart(), {} as never);
         expect(result.isEnabled).toBe(true);
         expect(registerRoutes).toHaveBeenCalled();
-        expect(registerOwner).toHaveBeenCalledWith({ workflowsExtensions });
+        expect(registerOwner).toHaveBeenCalledWith({
+          workflowsExtensions,
+          getCoreStart: expect.any(Function),
+        });
         // Step definitions register regardless: an installed workflow that reaches one of these
         // steps must fail on the named missing dependency, not on an unregistered step type.
         // The outcome step too, since the browser offers it whenever AlertZero is enabled.
@@ -353,7 +356,10 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       expect(tools.register.mock.calls.map(([tool]) => tool.id)).toEqual([
         'security.alertzero.actions.list',
       ]);
-      expect(registerOwner).toHaveBeenCalledWith({ workflowsExtensions });
+      expect(registerOwner).toHaveBeenCalledWith({
+        workflowsExtensions,
+        getCoreStart: expect.any(Function),
+      });
       expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalled();
       expect(features.registerKibanaFeature).toHaveBeenCalledWith(
         expect.objectContaining({

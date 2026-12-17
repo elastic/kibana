@@ -14,8 +14,7 @@ import { ALERTZERO_ENABLED_SETTING_ID } from '@kbn/alertzero-common';
 const SECURITY_SOLUTION_CATEGORY = 'securitySolution';
 
 /**
- * Registers the per-space setting that gates the AlertZero app, its Security navigation nodes, and
- * its internal API. Registration is namespace-scoped so AlertZero can be turned on space by space.
+ * Registers the per-space setting that gates AlertZero access and new Worker executions.
  */
 export const registerUiSettings = (uiSettings: UiSettingsServiceSetup): void => {
   uiSettings.register({
@@ -25,7 +24,7 @@ export const registerUiSettings = (uiSettings: UiSettingsServiceSetup): void => 
       }),
       description: i18n.translate('xpack.alertzero.uiSettings.enableAlertZero.description', {
         defaultMessage:
-          'Enable AlertZero for this space. AlertZero is the agentic SecOps layer that does the work and returns proposals, while a person still reviews them.',
+          'Enable AlertZero for this space. AlertZero Workers do the work and return proposals for review. Turning this setting off pauses new Worker runs and keeps your Worker settings.',
       }),
       type: 'boolean',
       value: false,
