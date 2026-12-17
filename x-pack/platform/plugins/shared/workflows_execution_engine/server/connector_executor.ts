@@ -42,14 +42,17 @@ function getWorkflowConnectorExecutionSource(
       }
     );
   }
-  if (stripLeadingDot(actionTypeId) !== 'email') {
-    return undefined;
+  // Email keeps the notification source: the email connector only sends attachments from notifications.
+  if (stripLeadingDot(actionTypeId) === 'email') {
+    return asNotificationExecutionSource({
+      requesterId: WORKFLOWS_NOTIFICATION_REQUESTER_ID,
+      connectorId: actionId,
+    });
   }
 
-  return asNotificationExecutionSource({
-    requesterId: WORKFLOWS_NOTIFICATION_REQUESTER_ID,
-    connectorId: actionId,
-  });
+  // Without `meta`, so nothing is forwarded to the vendor. Marks the execution as coming from
+  // Workflows, which reports `connector.origin: workflow` instead of `none`.
+  return asWorkflowExecutionSource({ workflowId, executionId: id });
 }
 
 interface ResolvedConnector {
