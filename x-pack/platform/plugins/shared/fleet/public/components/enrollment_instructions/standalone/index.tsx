@@ -7,68 +7,71 @@
 
 import type { CommandsByPlatform } from '../../../applications/fleet/components/fleet_server_instructions/utils/install_command_utils';
 import type { DownloadSource, EnrollmentSettingsProxy } from '../../../types';
-import { getDownloadBaseUrl, getDownloadSourceProxyArgs } from '../manual';
+import { getAgentPackageName, getDownloadBaseUrl, getDownloadSourceProxyArgs } from '../manual';
 
 export const StandaloneInstructions = ({
   agentVersion,
   downloadSource,
   downloadSourceProxy,
+  isFips,
 }: {
   agentVersion: string;
   downloadSource?: DownloadSource;
   downloadSourceProxy?: EnrollmentSettingsProxy;
+  isFips?: boolean;
 }): CommandsByPlatform => {
+  const packageName = getAgentPackageName(isFips);
   const downloadBaseUrl = getDownloadBaseUrl(downloadSource);
   const { windows: windowsDownloadSourceProxyArgs, curl: curlDownloadSourceProxyArgs } =
     getDownloadSourceProxyArgs(downloadSourceProxy);
 
-  const linuxDebAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-arm64.deb ${curlDownloadSourceProxyArgs}
-sudo dpkg -i elastic-agent-${agentVersion}-arm64.deb \nsudo systemctl enable elastic-agent \nsudo systemctl start elastic-agent`;
+  const linuxDebAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-arm64.deb ${curlDownloadSourceProxyArgs}
+sudo dpkg -i ${packageName}-${agentVersion}-arm64.deb \nsudo systemctl enable elastic-agent \nsudo systemctl start elastic-agent`;
 
-  const linuxDebX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-amd64.deb ${curlDownloadSourceProxyArgs}
-sudo dpkg -i elastic-agent-${agentVersion}-amd64.deb \nsudo systemctl enable elastic-agent \nsudo systemctl start elastic-agent`;
+  const linuxDebX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-amd64.deb ${curlDownloadSourceProxyArgs}
+sudo dpkg -i ${packageName}-${agentVersion}-amd64.deb \nsudo systemctl enable elastic-agent \nsudo systemctl start elastic-agent`;
 
-  const linuxRpmAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-aarch64.rpm ${curlDownloadSourceProxyArgs}
-sudo rpm -vi elastic-agent-${agentVersion}-aarch64.rpm \nsudo systemctl enable elastic-agent \nsudo systemctl start elastic-agent`;
+  const linuxRpmAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-aarch64.rpm ${curlDownloadSourceProxyArgs}
+sudo rpm -vi ${packageName}-${agentVersion}-aarch64.rpm \nsudo systemctl enable elastic-agent \nsudo systemctl start elastic-agent`;
 
-  const linuxRpmX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-x86_64.rpm ${curlDownloadSourceProxyArgs}
-sudo rpm -vi elastic-agent-${agentVersion}-x86_64.rpm \nsudo systemctl enable elastic-agent \nsudo systemctl start elastic-agent`;
+  const linuxRpmX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-x86_64.rpm ${curlDownloadSourceProxyArgs}
+sudo rpm -vi ${packageName}-${agentVersion}-x86_64.rpm \nsudo systemctl enable elastic-agent \nsudo systemctl start elastic-agent`;
 
-  const linuxAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-linux-arm64.tar.gz ${curlDownloadSourceProxyArgs}
-tar xzvf elastic-agent-${agentVersion}-linux-arm64.tar.gz
-cd elastic-agent-${agentVersion}-linux-arm64
+  const linuxAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-linux-arm64.tar.gz ${curlDownloadSourceProxyArgs}
+tar xzvf ${packageName}-${agentVersion}-linux-arm64.tar.gz
+cd ${packageName}-${agentVersion}-linux-arm64
 sudo ./elastic-agent install`;
 
-  const linuxX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-linux-x86_64.tar.gz ${curlDownloadSourceProxyArgs}
-tar xzvf elastic-agent-${agentVersion}-linux-x86_64.tar.gz
-cd elastic-agent-${agentVersion}-linux-x86_64
+  const linuxX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-linux-x86_64.tar.gz ${curlDownloadSourceProxyArgs}
+tar xzvf ${packageName}-${agentVersion}-linux-x86_64.tar.gz
+cd ${packageName}-${agentVersion}-linux-x86_64
 sudo ./elastic-agent install`;
 
-  const macAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-darwin-aarch64.tar.gz ${curlDownloadSourceProxyArgs}
-tar xzvf elastic-agent-${agentVersion}-darwin-aarch64.tar.gz
-cd elastic-agent-${agentVersion}-darwin-aarch64
+  const macAarch64Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-darwin-aarch64.tar.gz ${curlDownloadSourceProxyArgs}
+tar xzvf ${packageName}-${agentVersion}-darwin-aarch64.tar.gz
+cd ${packageName}-${agentVersion}-darwin-aarch64
 sudo ./elastic-agent install`;
 
-  const macX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-darwin-x86_64.tar.gz ${curlDownloadSourceProxyArgs}
-tar xzvf elastic-agent-${agentVersion}-darwin-x86_64.tar.gz
-cd elastic-agent-${agentVersion}-darwin-x86_64
+  const macX8664Command = `curl -L -O ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-darwin-x86_64.tar.gz ${curlDownloadSourceProxyArgs}
+tar xzvf ${packageName}-${agentVersion}-darwin-x86_64.tar.gz
+cd ${packageName}-${agentVersion}-darwin-x86_64
 sudo ./elastic-agent install`;
 
   const windowsCommand = `$ProgressPreference = 'SilentlyContinue'
-Invoke-WebRequest -Uri ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-windows-x86_64.zip -OutFile elastic-agent-${agentVersion}-windows-x86_64.zip ${windowsDownloadSourceProxyArgs}
-Expand-Archive .\elastic-agent-${agentVersion}-windows-x86_64.zip -DestinationPath .
-cd elastic-agent-${agentVersion}-windows-x86_64
+Invoke-WebRequest -Uri ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-windows-x86_64.zip -OutFile ${packageName}-${agentVersion}-windows-x86_64.zip ${windowsDownloadSourceProxyArgs}
+Expand-Archive .\\${packageName}-${agentVersion}-windows-x86_64.zip -DestinationPath .
+cd ${packageName}-${agentVersion}-windows-x86_64
 .\\elastic-agent.exe install`;
 
   const windowsArm64Command = `$ProgressPreference = 'SilentlyContinue'
-Invoke-WebRequest -Uri ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-windows-arm64.zip -OutFile elastic-agent-${agentVersion}-windows-arm64.zip ${windowsDownloadSourceProxyArgs}
-Expand-Archive .\elastic-agent-${agentVersion}-windows-arm64.zip -DestinationPath .
-cd elastic-agent-${agentVersion}-windows-arm64
+Invoke-WebRequest -Uri ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-windows-arm64.zip -OutFile ${packageName}-${agentVersion}-windows-arm64.zip ${windowsDownloadSourceProxyArgs}
+Expand-Archive .\\${packageName}-${agentVersion}-windows-arm64.zip -DestinationPath .
+cd ${packageName}-${agentVersion}-windows-arm64
 .\\elastic-agent.exe install`;
 
   const windowsMSICommand = `$ProgressPreference = 'SilentlyContinue'
-Invoke-WebRequest -Uri ${downloadBaseUrl}/beats/elastic-agent/elastic-agent-${agentVersion}-windows-x86_64.msi -OutFile elastic-agent-${agentVersion}-windows-x86_64.msi ${windowsDownloadSourceProxyArgs}
-.\\elastic-agent-${agentVersion}-windows-x86_64.msi install`;
+Invoke-WebRequest -Uri ${downloadBaseUrl}/beats/elastic-agent/${packageName}-${agentVersion}-windows-x86_64.msi -OutFile ${packageName}-${agentVersion}-windows-x86_64.msi ${windowsDownloadSourceProxyArgs}
+.\\${packageName}-${agentVersion}-windows-x86_64.msi install`;
 
   const k8sCommand = 'kubectl apply -f elastic-agent-standalone-kubernetes.yml';
 

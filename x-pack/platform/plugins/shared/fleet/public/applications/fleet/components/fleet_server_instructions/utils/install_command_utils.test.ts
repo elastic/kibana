@@ -1556,4 +1556,44 @@ describe('getInstallCommandForPlatform', () => {
       `);
     });
   });
+
+  describe('with isFips', () => {
+    it('should use the FIPS package for linux', () => {
+      expect(
+        getInstallCommandForPlatform({
+          platform: 'linux_x86_64',
+          kibanaVersion: '9.0.0',
+          esOutputHost: 'http://elasticsearch:9200',
+          serviceToken: 'service-token-1',
+          isFips: true,
+        }).split('\n')
+      ).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-linux-x86_64.tar.gz',
+        'tar xzvf elastic-agent-fips-9.0.0-linux-x86_64.tar.gz',
+        'cd elastic-agent-fips-9.0.0-linux-x86_64',
+        'sudo ./elastic-agent install \\',
+        '  --fleet-server-es=http://elasticsearch:9200 \\',
+        '  --fleet-server-service-token=service-token-1 \\',
+        '  --fleet-server-port=8220 \\',
+        '  --install-servers',
+      ]);
+    });
+
+    it('should use the FIPS package for deb', () => {
+      expect(
+        getInstallCommandForPlatform({
+          platform: 'deb_x86_64',
+          kibanaVersion: '9.0.0',
+          esOutputHost: 'http://elasticsearch:9200',
+          serviceToken: 'service-token-1',
+          isFips: true,
+        })
+          .split('\n')
+          .slice(0, 2)
+      ).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-amd64.deb',
+        'sudo ELASTIC_AGENT_FLAVOR=servers dpkg -i elastic-agent-fips-9.0.0-amd64.deb',
+      ]);
+    });
+  });
 });

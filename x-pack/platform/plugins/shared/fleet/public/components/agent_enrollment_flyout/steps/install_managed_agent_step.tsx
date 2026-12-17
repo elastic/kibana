@@ -20,6 +20,8 @@ import type { K8sMode, CloudSecurityIntegration } from '../types';
 
 export const InstallManagedAgentStep = ({
   installCommand,
+  fipsInstallCommand,
+  defaultFipsEnabled,
   selectedApiKeyId,
   apiKeyData,
   isK8s,
@@ -39,6 +41,8 @@ export const InstallManagedAgentStep = ({
   enrollToken?: string;
   fleetServerHost?: string;
   installCommand: CommandsByPlatform;
+  fipsInstallCommand?: CommandsByPlatform;
+  defaultFipsEnabled?: boolean;
   isComplete?: boolean;
   fullCopyButton?: boolean;
   onCopy?: () => void;
@@ -56,6 +60,8 @@ export const InstallManagedAgentStep = ({
       selectedApiKeyId && apiKeyData ? (
         <InstallSection
           installCommand={installCommand}
+          fipsInstallCommand={fipsInstallCommand}
+          defaultFipsEnabled={defaultFipsEnabled}
           isK8s={isK8s}
           cloudSecurityIntegration={cloudSecurityIntegration}
           enrollToken={enrollToken}

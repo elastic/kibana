@@ -21,6 +21,8 @@ import { NonFipsIntegrationsCallout } from './non_fips_integrations_callout';
 
 interface Props {
   installCommand: CommandsByPlatform;
+  fipsInstallCommand?: CommandsByPlatform;
+  defaultFipsEnabled?: boolean;
   isK8s: K8sMode | undefined;
   cloudSecurityIntegration: CloudSecurityIntegration | undefined;
   enrollToken?: string;
@@ -34,6 +36,8 @@ interface Props {
 
 export const InstallSection: React.FunctionComponent<Props> = ({
   installCommand,
+  fipsInstallCommand,
+  defaultFipsEnabled,
   isK8s,
   cloudSecurityIntegration,
   enrollToken,
@@ -54,6 +58,8 @@ export const InstallSection: React.FunctionComponent<Props> = ({
         fullCopyButton={fullCopyButton}
         onCopy={onCopy}
         installCommand={installCommand}
+        fipsInstallCommand={fipsInstallCommand}
+        defaultFipsEnabled={defaultFipsEnabled}
         hasK8sIntegration={isK8s === 'IS_KUBERNETES' || isK8s === 'IS_KUBERNETES_MULTIPAGE'}
         cloudSecurityIntegration={cloudSecurityIntegration}
         hasK8sIntegrationMultiPage={isK8s === 'IS_KUBERNETES_MULTIPAGE'}

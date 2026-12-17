@@ -16,6 +16,10 @@ import {
   EuiFilterButton,
   EuiPopover,
   EuiSelectable,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiSwitch,
+  EuiIconTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -31,6 +35,7 @@ import {
   VISIBLE_PLATFORM_OPTIONS,
   EXTENDED_PLATFORM_OPTIONS,
   KUBERNETES_PLATFORM_OPTION,
+  isFipsSupportedPlatform,
 } from '../hooks';
 
 import type { CommandsByPlatform } from '../applications/fleet/components/fleet_server_instructions/utils';
@@ -40,6 +45,10 @@ import type { CloudSecurityIntegration } from './agent_enrollment_flyout/types';
 
 interface Props {
   installCommand: CommandsByPlatform;
+  /** FIPS-compliant install commands. When provided, a FIPS switch is displayed. */
+  fipsInstallCommand?: CommandsByPlatform;
+  /** Initial state of the FIPS switch. */
+  defaultFipsEnabled?: boolean;
   hasK8sIntegration: boolean;
   cloudSecurityIntegration?: CloudSecurityIntegration | undefined;
   hasK8sIntegrationMultiPage: boolean;
@@ -53,6 +62,8 @@ interface Props {
 
 export const PlatformSelector: React.FunctionComponent<Props> = ({
   installCommand,
+  fipsInstallCommand,
+  defaultFipsEnabled = false,
   hasK8sIntegration,
   cloudSecurityIntegration,
   hasK8sIntegrationMultiPage,
@@ -65,6 +76,16 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
 }) => {
   const { platform, setPlatform } = usePlatform();
   const [showExtendedPlatforms, setShowExtendedPlatforms] = useState(false);
+  const [isFipsSelected, setIsFipsSelected] = useState(defaultFipsEnabled);
+
+  useEffect(() => {
+    setIsFipsSelected(defaultFipsEnabled);
+  }, [defaultFipsEnabled]);
+
+  const showFipsSwitch = fipsInstallCommand !== undefined;
+  const isFips = showFipsSwitch && isFipsSelected;
+  const isPlatformUnavailableForFips = isFips && !isFipsSupportedPlatform(platform);
+  const currentInstallCommand = isFips && fipsInstallCommand ? fipsInstallCommand : installCommand;
 
   useEffect(() => {
     if (
@@ -84,6 +105,10 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
     ...EXTENDED_PLATFORM_OPTIONS,
   ];
   const extendedPlatforms = extendedPlatformOptions.map((option) => option.id);
+  const platformLabel =
+    [...VISIBLE_PLATFORM_OPTIONS, ...extendedPlatformOptions].find(
+      (option) => option.id === platform
+    )?.label ?? platform;
 
   const [copyButtonClicked, setCopyButtonClicked] = useState(false);
 
@@ -123,6 +148,21 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
     />
   );
 
+  const noFipsPackageLabel = i18n.translate('xpack.fleet.enrollmentInstructions.noFipsPackage', {
+    defaultMessage: 'No FIPS build',
+  });
+
+  const fipsUnavailableCallout = (
+    <KbnWarningCallout
+      data-test-subj="platformSelectorFipsUnavailableCallout"
+      title={i18n.translate('xpack.fleet.enrollmentInstructions.fipsUnavailableCallout', {
+        defaultMessage:
+          'No FIPS-compliant package is available for {platform}. Turn off FIPS or select a Linux, DEB or RPM platform.',
+        values: { platform: platformLabel },
+      })}
+    />
+  );
+
   const onTextAreaClick = () => {
     if (onCopy) onCopy();
   };
@@ -135,6 +175,33 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
   return (
     <>
       <>
+        {!hasK8sIntegrationMultiPage && showFipsSwitch && (
+          <>
+            <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiSwitch
+                  label={i18n.translate('xpack.fleet.enrollmentInstructions.fipsSwitchLabel', {
+                    defaultMessage: 'FIPS-compliant agent',
+                  })}
+                  checked={isFipsSelected}
+                  onChange={(e) => setIsFipsSelected(e.target.checked)}
+                  data-test-subj="platformSelectorFipsSwitch"
+                />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiIconTip
+                  type="info"
+                  color="subdued"
+                  content={i18n.translate('xpack.fleet.enrollmentInstructions.fipsSwitchTooltip', {
+                    defaultMessage:
+                      'Install the FIPS-compliant Elastic Agent package. FIPS packages are available for Linux, DEB and RPM platforms.',
+                  })}
+                />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+            <EuiSpacer size="m" />
+          </>
+        )}
         {!hasK8sIntegrationMultiPage && (
           <EuiFilterGroup
             aria-label={i18n.translate('xpack.fleet.agentEnrollment.visiblePlatformSelectorLabel', {
@@ -147,6 +214,7 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
                 isToggle
                 isSelected={platform === option.id}
                 hasActiveFilters={platform === option.id}
+                isDisabled={isFips && !isFipsSupportedPlatform(option.id)}
                 onClick={() => setPlatform(option.id)}
                 data-test-subj={option['data-test-subj']}
               >
@@ -194,13 +262,20 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
                   key: option.id,
                   label: option.label,
                   checked: platform === option.id ? 'on' : undefined,
+                  disabled: isFips && !isFipsSupportedPlatform(option.id),
+                  append:
+                    isFips && !isFipsSupportedPlatform(option.id) ? (
+                      <EuiText size="xs" color="subdued">
+                        {noFipsPackageLabel}
+                      </EuiText>
+                    ) : undefined,
                   'data-test-subj': option['data-test-subj'],
                 }))}
                 onChange={(_allOptions, _event, option) => {
                   setPlatform(option.key);
                   setShowExtendedPlatforms(false);
                 }}
-                css={{ width: 150 }}
+                css={{ width: 260 }}
                 listProps={{ onFocusBadge: false }}
               >
                 {(list) => list}
@@ -209,6 +284,12 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
           </EuiFilterGroup>
         )}
         <EuiSpacer size="m" />
+        {isPlatformUnavailableForFips && (
+          <>
+            {fipsUnavailableCallout}
+            <EuiSpacer size="m" />
+          </>
+        )}
         {['deb_aarch64', 'deb_x86_64', 'rpm_aarch64', 'rpm_x86_64'].includes(platform) && (
           <>
             {systemPackageCallout}
@@ -239,7 +320,7 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
             <EuiSpacer size="m" />
           </>
         )}
-        {platform === 'kubernetes' && isManaged && (
+        {platform === 'kubernetes' && isManaged && !isPlatformUnavailableForFips && (
           <>
             <KubernetesInstructions
               onCopy={onCopy}
@@ -250,7 +331,7 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
             <EuiSpacer size="s" />
           </>
         )}
-        {!hasK8sIntegrationMultiPage && (
+        {!hasK8sIntegrationMultiPage && !isPlatformUnavailableForFips && (
           <>
             {platform === 'kubernetes' && (
               <EuiText>
@@ -274,12 +355,12 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
               `}
               whiteSpace="pre"
             >
-              {installCommand[platform]}
+              {currentInstallCommand[platform]}
             </EuiCodeBlock>
 
             <EuiSpacer size="s" />
             {fullCopyButton && (
-              <EuiCopy textToCopy={installCommand[platform]}>
+              <EuiCopy textToCopy={currentInstallCommand[platform]}>
                 {(copy) => (
                   <EuiButton
                     color="primary"

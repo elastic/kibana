@@ -54,6 +54,18 @@ export const PLATFORM_WITH_INSTALL_SERVERS = [
   'windows_msi',
 ];
 
+export const FIPS_SUPPORTED_PLATFORMS: readonly PLATFORM_TYPE[] = [
+  'linux_aarch64',
+  'linux_x86_64',
+  'deb_aarch64',
+  'deb_x86_64',
+  'rpm_aarch64',
+  'rpm_x86_64',
+] as const;
+
+export const isFipsSupportedPlatform = (platform: PLATFORM_TYPE): boolean =>
+  FIPS_SUPPORTED_PLATFORMS.includes(platform);
+
 export const VISIBLE_PLATFORM_OPTIONS: PLATFORM_OPTION[] = [
   {
     id: 'linux_aarch64',

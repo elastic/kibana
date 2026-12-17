@@ -561,4 +561,44 @@ describe('ManualInstructions', () => {
       ]);
     });
   });
+
+  describe('With isFips', () => {
+    const result = ManualInstructions({
+      apiKey: 'APIKEY',
+      fleetServerHost: 'https://testhost',
+      agentVersion: '9.0.0',
+      isFips: true,
+    });
+
+    it('should return FIPS instructions for linux_x86_64', () => {
+      expect(result.linux_x86_64.split('\n')).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-linux-x86_64.tar.gz ',
+        'tar xzvf elastic-agent-fips-9.0.0-linux-x86_64.tar.gz',
+        'cd elastic-agent-fips-9.0.0-linux-x86_64',
+        'sudo ./elastic-agent install --url=https://testhost --enrollment-token=APIKEY',
+      ]);
+    });
+
+    it('should return FIPS instructions for deb_aarch64', () => {
+      expect(result.deb_aarch64.split('\n')).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-arm64.deb ',
+        'sudo dpkg -i elastic-agent-fips-9.0.0-arm64.deb',
+        'sudo systemctl enable elastic-agent ',
+        'sudo systemctl start elastic-agent ',
+        'sudo elastic-agent enroll --url=https://testhost --enrollment-token=APIKEY ',
+        '',
+      ]);
+    });
+
+    it('should return FIPS instructions for rpm_x86_64', () => {
+      expect(result.rpm_x86_64.split('\n')).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-x86_64.rpm ',
+        'sudo rpm -vi elastic-agent-fips-9.0.0-x86_64.rpm',
+        'sudo systemctl enable elastic-agent ',
+        'sudo systemctl start elastic-agent ',
+        'sudo elastic-agent enroll --url=https://testhost --enrollment-token=APIKEY ',
+        '',
+      ]);
+    });
+  });
 });
