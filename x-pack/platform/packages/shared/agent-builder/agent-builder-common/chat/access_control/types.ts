@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { SERVICE_ACCOUNT_ID_PREFIX, type UserPrincipalType } from '../../base/users';
+
 export enum ConversationAccessControlMode {
   Private = 'private',
   Public = 'public',
@@ -14,10 +16,11 @@ export enum ConversationAccessControlRole {
   Member = 'member',
 }
 
-export type ConversationAccessControlPrincipalType = 'user';
+export type ConversationAccessControlPrincipalType = UserPrincipalType;
 
 export interface ConversationAccessControlEntry {
   type: ConversationAccessControlPrincipalType;
+  /** A user profile uid for `user`, the service account id for `service_account`. */
   id: string;
   role: ConversationAccessControlRole;
   added_at: string;
@@ -64,6 +67,17 @@ export const isPrivatelySharedConversation = (
 export const isSharedConversation = (
   accessControl: Partial<ConversationAccessControl> | undefined
 ): boolean => isPublicConversation(accessControl) || isPrivatelySharedConversation(accessControl);
+
+/**
+ * The access-control principal a stable user id is matched as, keyed off the id alone so a
+ * `user` entry can never grant access to a service account.
+ */
+export const toConversationPrincipal = (
+  userId: string
+): Pick<ConversationAccessControlEntry, 'type' | 'id'> =>
+  userId.startsWith(SERVICE_ACCOUNT_ID_PREFIX)
+    ? { type: 'service_account', id: userId.slice(SERVICE_ACCOUNT_ID_PREFIX.length) }
+    : { type: 'user', id: userId };
 
 /** An access-control entry without the server-assigned `added_at` timestamp, for write operations. */
 export type ConversationAccessControlEntryInput = Omit<ConversationAccessControlEntry, 'added_at'>;

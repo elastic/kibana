@@ -4784,6 +4784,25 @@ describe('ConversationClient', () => {
       expect(result.entries).toEqual([{ ...newMember, added_at: '2026-08-11T10:00:00.000Z' }]);
     });
 
+    it('persists a service account entry alongside a user with the same id', async () => {
+      mockGetDocumentResponse(createConversationDocument());
+      const serviceAccount = { ...newMember, type: 'service_account' as const };
+
+      const result = await client.updateAccessControl(
+        'conversation-1',
+        {
+          access_mode: ConversationAccessControlMode.Private,
+          entries: [newMember, serviceAccount],
+        },
+        { source: 'http_api' }
+      );
+
+      expect(result.entries).toEqual([
+        { ...newMember, added_at: '2026-08-11T10:00:00.000Z' },
+        { ...serviceAccount, added_at: '2026-08-11T10:00:00.000Z' },
+      ]);
+    });
+
     it('rejects repeated ids with a bad request error', async () => {
       mockGetDocumentResponse(createConversationDocument());
 
@@ -4857,7 +4876,7 @@ describe('ConversationClient', () => {
           },
           { source: 'http_api' }
         )
-      ).rejects.toThrow('Each ACL entry requires a type of "user"');
+      ).rejects.toThrow('Each ACL entry requires a type of "user" or "service_account"');
 
       expect(mockEsClient.index).not.toHaveBeenCalled();
     });

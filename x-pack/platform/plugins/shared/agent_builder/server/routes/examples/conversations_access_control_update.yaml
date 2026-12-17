@@ -13,6 +13,14 @@ requestBody:
               - type: user
                 id: u_9xXGnqPB4mLTNhOlHMHXqYbGrGFOTuQIRWlqLpKq0dE_0
                 role: member
+        shareWithServiceAccountRequestExample:
+          description: "Example request sharing a private conversation with a service account, so an automated workload can read and continue it under its own identity. The service account still needs access to the conversation's agent."
+          value:
+            access_mode: private
+            entries:
+              - type: service_account
+                id: kibana/my-automation-account
+                role: member
         publishConversationRequestExample:
           description: "Switch the conversation to `public` so any user with access to its agent can read and continue it. A public conversation is already open to everyone with agent access, so `entries` must be empty."
           value:

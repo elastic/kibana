@@ -45,6 +45,7 @@ import {
   isPublicConversation,
   isSteerMessageEvent,
   normalizeConversationAccessControl,
+  toConversationPrincipal,
   createBackgroundExecutionAlreadyReportedError,
   createBadRequestError,
   createConversationAlreadyExistsError,
@@ -1710,11 +1711,12 @@ class ConversationClientImpl implements ConversationClient {
         }
 
         const normalized = normalizeConversationAccessControl(current.access_control);
+        const owner = current.user.id ? toConversationPrincipal(current.user.id) : undefined;
         // Key format matches validateAccessControlEntries: `${type}:${id}`.
         const existingKeys = new Set([
           ...normalized.entries.map((e) => `${e.type}:${e.id}`),
           // The owner is never stored as an entry; treat them as implicitly present.
-          `user:${current.user.id}`,
+          ...(owner ? [`${owner.type}:${owner.id}`] : []),
         ]);
 
         // Dedupe the request by key and drop entries that are already present.
@@ -2572,12 +2574,13 @@ export const validateAccessControlEntries = ({
   }
 
   const now = new Date().toISOString();
+  const owner = ownerId ? toConversationPrincipal(ownerId) : undefined;
   const seen = new Set<string>();
   const normalizedEntries: ConversationAccessControlEntry[] = [];
 
   for (const entry of entries) {
-    if (!entry || entry.type !== 'user') {
-      throw createBadRequestError('Each ACL entry requires a type of "user"');
+    if (!entry || (entry.type !== 'user' && entry.type !== 'service_account')) {
+      throw createBadRequestError('Each ACL entry requires a type of "user" or "service_account"');
     }
 
     if (typeof entry.id !== 'string' || entry.id.length === 0) {
@@ -2595,7 +2598,7 @@ export const validateAccessControlEntries = ({
     }
 
     // Owner access is keyed off document ownership, so an owner entry would be inert.
-    if (ownerId !== undefined && entry.id === ownerId) {
+    if (owner && entry.type === owner.type && entry.id === owner.id) {
       continue;
     }
 

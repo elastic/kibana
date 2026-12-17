@@ -259,6 +259,7 @@ export {
   isPublicConversation,
   isSharedConversation,
   normalizeConversationAccessControl,
+  toConversationPrincipal,
   type RoundInput,
   type WorkflowContext,
   type WorkflowContextEnvelope,

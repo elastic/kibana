@@ -6,7 +6,7 @@
  */
 
 import type { ConversationWithoutRounds, CurrentUser } from '@kbn/agent-builder-common';
-import { isPublicConversation } from '@kbn/agent-builder-common';
+import { isPublicConversation, toConversationPrincipal } from '@kbn/agent-builder-common';
 
 export type ConversationAccess =
   | 'converse'
@@ -52,8 +52,10 @@ export const isConversationMember = ({
     return false;
   }
 
+  const principal = toConversationPrincipal(user.id);
+
   return conversation.access_control.entries.some(
-    (entry) => entry.type === 'user' && entry.id === user.id
+    (entry) => entry.type === principal.type && entry.id === principal.id
   );
 };
 
