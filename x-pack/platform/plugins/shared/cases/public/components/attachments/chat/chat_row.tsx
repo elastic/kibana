@@ -24,7 +24,8 @@ import { useAssignees } from '../../../containers/user_profiles/use_assignees';
 import { FormattedRelativePreferenceDate } from '../../formatted_date';
 import { CaseUserAvatar } from '../../user_profiles/user_avatar';
 import { ChatTypeBadge } from './chat_type_badge';
-import { extractChatAssigneeUids, getSupportedChatAttachmentCounts } from './helpers';
+import { extractChatAssigneeUids } from '../../../../common/utils/chat';
+import { getSupportedChatAttachmentCounts } from './helpers';
 import type { FoundChatConversation } from './use_find_chats';
 import * as i18n from './translations';
 

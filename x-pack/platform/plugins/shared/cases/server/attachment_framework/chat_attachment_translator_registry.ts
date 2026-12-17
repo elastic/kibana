@@ -17,6 +17,7 @@ import {
   SECURITY_ALERT_ATTACHMENT_TYPE,
 } from '../../common/constants';
 import { isTypeAllowedForOwner } from '../../common/utils/attachments';
+import { extractChatAssigneeUids, trimAndTruncate } from '../../common/utils/chat';
 import { isAlertAttachmentType } from '../../common/utils/attachments/v2_type_guards';
 import {
   MAX_CHAT_AGENT_ID_LENGTH,
@@ -90,17 +91,6 @@ export type ChatAlertFinalizer = (
   ctx: Omit<ChatAttachmentTranslationContext, 'addAlertCandidates'> & { maxAlerts: number }
 ) => Promise<ChatAlertFinalizerResult>;
 
-const truncateString = (value: string | undefined, maxLength: number): string | undefined => {
-  if (!value) {
-    return undefined;
-  }
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  return trimmed.length <= maxLength ? trimmed : trimmed.slice(0, maxLength);
-};
-
 export const extractConversationMetadata = (
   conversation: ConversationWithPermissions
 ): Pick<TranslatedConversationInfo, 'summary' | 'description' | 'assignees'> => {
@@ -109,19 +99,7 @@ export const extractConversationMetadata = (
       ? (conversation.metadata as Record<string, unknown>)
       : undefined;
 
-  const rawAssignees = Array.isArray(metadata?.assignees)
-    ? metadata.assignees
-    : typeof metadata?.assignees === 'string'
-      ? [metadata.assignees]
-      : [];
-  const assignees = [
-    ...new Set(
-      rawAssignees
-        .filter((uid): uid is string => typeof uid === 'string')
-        .map((uid) => uid.trim())
-        .filter((uid) => uid.length > 0)
-    ),
-  ];
+  const assignees = extractChatAssigneeUids(metadata);
 
   const summary =
     typeof metadata?.summary === 'string' && metadata.summary.trim().length > 0
@@ -355,9 +333,9 @@ export class ChatAttachmentTranslatorRegistry {
   }): Promise<TranslateChatAttachmentsResponse> {
     const { summary, description, assignees } = extractConversationMetadata(conversation);
 
-    const chatTitle = truncateString(conversation.title, MAX_TITLE_LENGTH);
-    const agentId = truncateString(conversation.agent_id, MAX_CHAT_AGENT_ID_LENGTH);
-    const templateId = truncateString(conversation.template_id, MAX_CHAT_TEMPLATE_ID_LENGTH);
+    const chatTitle = trimAndTruncate(conversation.title, MAX_TITLE_LENGTH);
+    const agentId = trimAndTruncate(conversation.agent_id, MAX_CHAT_AGENT_ID_LENGTH);
+    const templateId = trimAndTruncate(conversation.template_id, MAX_CHAT_TEMPLATE_ID_LENGTH);
 
     const chatMetadata: ChatAttachmentMetadata = {
       ...(chatTitle ? { title: chatTitle } : {}),

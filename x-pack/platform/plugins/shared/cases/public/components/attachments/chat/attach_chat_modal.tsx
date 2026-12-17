@@ -24,6 +24,7 @@ import {
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { MAX_TITLE_LENGTH } from '../../../../common/constants';
 import { CHAT_ATTACHMENT_TYPE } from '../../../../common/constants/attachments';
+import { extractChatAssigneeUids, trimAndTruncate } from '../../../../common/utils/chat';
 import {
   MAX_CHAT_AGENT_ID_LENGTH,
   MAX_CHAT_TEMPLATE_ID_LENGTH,
@@ -35,7 +36,7 @@ import { useBulkGetUserProfiles } from '../../../containers/user_profiles/use_bu
 import { useCasesContext } from '../../cases_context/use_cases_context';
 import { useRefreshCaseViewPage } from '../../case_view/use_on_refresh_case_view_page';
 import { ChatRow } from './chat_row';
-import { extractChatAssigneeUids, getAttachedChatIds, getChatHref } from './helpers';
+import { getAttachedChatIds, getChatHref } from './helpers';
 import { useFindChats, type FoundChatConversation } from './use_find_chats';
 import * as i18n from './translations';
 
@@ -54,14 +55,6 @@ const RESULTS_REGION_CSS = {
 } as const;
 const RESULTS_SPINNER_CSS = { blockSize: '100%' } as const;
 const EMPTY_PROMPT_CSS = { margin: 'auto' } as const;
-
-const truncateOptional = (value: string | undefined, maxLength: number): string | undefined => {
-  const trimmed = value?.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  return trimmed.length <= maxLength ? trimmed : trimmed.slice(0, maxLength);
-};
 
 export interface AttachChatModalProps {
   caseData: CaseUI;
@@ -127,9 +120,9 @@ export const AttachChatModal: React.FC<AttachChatModalProps> = ({ caseData, onCl
 
   const handleAttach = useCallback(
     async (chat: FoundChatConversation) => {
-      const trimmedTitle = truncateOptional(chat.title, MAX_TITLE_LENGTH);
-      const agentId = truncateOptional(chat.agent_id, MAX_CHAT_AGENT_ID_LENGTH);
-      const templateId = truncateOptional(chat.template_id, MAX_CHAT_TEMPLATE_ID_LENGTH);
+      const trimmedTitle = trimAndTruncate(chat.title, MAX_TITLE_LENGTH);
+      const agentId = trimAndTruncate(chat.agent_id, MAX_CHAT_AGENT_ID_LENGTH);
+      const templateId = trimAndTruncate(chat.template_id, MAX_CHAT_TEMPLATE_ID_LENGTH);
       const title = trimmedTitle ?? i18n.UNTITLED_CHAT;
       setAttachingChatId(chat.id);
       try {

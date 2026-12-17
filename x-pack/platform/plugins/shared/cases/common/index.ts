@@ -93,6 +93,7 @@ export type { SingleCaseMetricsResponse, CasesMetricsResponse } from './types/ap
 export { CASE_VIEW_PAGE_TABS } from './types';
 
 export { getSavedObjectsTypes } from './utils/saved_object_types';
+export { extractChatAssigneeUids, trimAndTruncate } from './utils/chat';
 
 export {
   isEventAttachmentType,

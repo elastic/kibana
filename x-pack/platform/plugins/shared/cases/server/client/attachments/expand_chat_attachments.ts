@@ -27,22 +27,12 @@ import {
 } from '../../../common/types/domain/attachment/chat/v2';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import { isTypeAllowedForOwner } from '../../../common/utils/attachments';
+import { trimAndTruncate } from '../../../common/utils/chat';
 import type { OperationDetails } from '../../authorization';
 import type { ChatExpansionMode } from '../../attachment_framework/chat_attachment_translator_registry';
 import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
 import type { CasesClientArgs } from '../types';
 import type { LiveChatAttachments } from './types';
-
-const truncateOptionalString = (value: unknown, maxLength: number): string | undefined => {
-  if (typeof value !== 'string') {
-    return undefined;
-  }
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  return trimmed.length <= maxLength ? trimmed : trimmed.slice(0, maxLength);
-};
 
 const getSingleAttachmentKey = (attachment: UnifiedAttachmentPayload): string | null => {
   if ('attachmentId' in attachment && typeof attachment.attachmentId === 'string') {
@@ -88,14 +78,14 @@ const mergePrimaryChatMetadata = (
       : undefined;
 
   const title =
-    truncateOptionalString(existingMeta?.title, MAX_TITLE_LENGTH) ??
-    truncateOptionalString(translatedMeta?.title, MAX_TITLE_LENGTH);
+    trimAndTruncate(existingMeta?.title, MAX_TITLE_LENGTH) ??
+    trimAndTruncate(translatedMeta?.title, MAX_TITLE_LENGTH);
   const agentId =
-    truncateOptionalString(existingMeta?.agentId, MAX_CHAT_AGENT_ID_LENGTH) ??
-    truncateOptionalString(translatedMeta?.agentId, MAX_CHAT_AGENT_ID_LENGTH);
+    trimAndTruncate(existingMeta?.agentId, MAX_CHAT_AGENT_ID_LENGTH) ??
+    trimAndTruncate(translatedMeta?.agentId, MAX_CHAT_AGENT_ID_LENGTH);
   const templateId =
-    truncateOptionalString(existingMeta?.templateId, MAX_CHAT_TEMPLATE_ID_LENGTH) ??
-    truncateOptionalString(translatedMeta?.templateId, MAX_CHAT_TEMPLATE_ID_LENGTH);
+    trimAndTruncate(existingMeta?.templateId, MAX_CHAT_TEMPLATE_ID_LENGTH) ??
+    trimAndTruncate(translatedMeta?.templateId, MAX_CHAT_TEMPLATE_ID_LENGTH);
 
   const mergedMeta: ChatAttachmentMetadata = {
     ...(title ? { title } : {}),

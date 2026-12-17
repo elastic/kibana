@@ -6,7 +6,7 @@
  */
 
 import { castArray, chunk } from 'lodash';
-import { SECURITY_ENTITY_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
+import { SECURITY_ENTITY_ATTACHMENT_TYPE, trimAndTruncate } from '@kbn/cases-plugin/common';
 import type {
   ChatAttachmentItem,
   ChatAttachmentTranslationContext,
@@ -49,9 +49,6 @@ interface EntityCandidate {
 const isValidEntityType = (value: unknown): value is EntityAttachmentMetadata['entityType'] =>
   EntityType.safeParse(value).success;
 
-const truncateString = (value: string, maxLength: number): string =>
-  value.length <= maxLength ? value : value.slice(0, maxLength);
-
 const sanitizeEntityStoreId = (value: unknown): string | undefined => {
   if (typeof value !== 'string') {
     return undefined;
@@ -75,7 +72,7 @@ const sanitizeRiskLevel = (value: unknown): string | undefined => {
     return undefined;
   }
   const trimmed = value.trim();
-  return trimmed ? truncateString(trimmed, MAX_ENTITY_RISK_LEVEL_LENGTH) : undefined;
+  return trimAndTruncate(trimmed, MAX_ENTITY_RISK_LEVEL_LENGTH);
 };
 
 const extractRawEntities = (data: unknown): RawEntityItem[] => {
@@ -266,7 +263,7 @@ const buildEntityAttachments = (
       seenEntityStoreIds.add(entityStoreId);
 
       const metadata: EntityAttachmentMetadata = {
-        entityName: truncateString(candidate.entityName, MAX_ENTITY_NAME_LENGTH),
+        entityName: trimAndTruncate(candidate.entityName, MAX_ENTITY_NAME_LENGTH) ?? candidate.entityName,
         entityType: candidate.entityType,
         index: ENTITY_STORE_INDEX_PATTERN,
         ...(candidate.riskScore != null ? { riskScore: candidate.riskScore } : {}),

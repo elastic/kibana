@@ -86,23 +86,6 @@ export const extractChatRow = (
   };
 };
 
-export const extractChatAssigneeUids = (metadata?: Record<string, unknown>): string[] => {
-  const rawAssignees = Array.isArray(metadata?.assignees)
-    ? metadata.assignees
-    : typeof metadata?.assignees === 'string'
-      ? [metadata.assignees]
-      : [];
-
-  return [
-    ...new Set(
-      rawAssignees
-        .filter((uid): uid is string => typeof uid === 'string')
-        .map((uid) => uid.trim())
-        .filter((uid) => uid.length > 0)
-    ),
-  ];
-};
-
 export interface ChatAttachmentCountBadge {
   attachmentTypeId: string;
   count: number;
