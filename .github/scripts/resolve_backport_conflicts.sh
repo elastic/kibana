@@ -31,7 +31,7 @@ backport_pr() {
 failed=0
 branches=()
 while read -r branch; do
-  if [[ ! "$branch" =~ ^[0-9A-Za-z._-]+$ ]]; then
+  if [[ ! "$branch" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
     echo "Skipping '$branch': not a plain branch name." >&2
     failed=1
   elif [ -n "$(backport_pr "$branch")" ]; then
@@ -65,7 +65,7 @@ request="$(jq -n --rawfile instructions "$(dirname "${BASH_SOURCE[0]}")/resolve_
         pullRequests: "write"
       }
     }
-  }' --args -- "${branches[@]}")"
+  }' --args "${branches[@]}")"
 created="$(river /api/v1/sandboxes -d "$request")" || {
   echo "::error::Could not start the River session: $(jq -r '.error | "\(.code): \(.message)"' <<<"$created" 2>/dev/null)"
   exit 1
