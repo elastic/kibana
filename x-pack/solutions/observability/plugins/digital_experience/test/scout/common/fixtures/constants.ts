@@ -85,9 +85,9 @@ export const OTEL_SHOP_USAGE = {
       url: 'https://otel-shop.example.com/products',
       pageLoads: 2,
       loadTimeP75Ms: 1200,
-      // Under the default T of 3 s.
+      // Under the default T of 3 s; only one of the two page loads has a load time.
       apdex: 1,
-      apdexSamples: 2,
+      apdexSamples: 1,
       ...NO_SIGNALS,
     },
   ],
