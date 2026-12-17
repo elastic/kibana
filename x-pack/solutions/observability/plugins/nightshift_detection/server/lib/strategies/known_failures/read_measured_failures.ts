@@ -76,7 +76,8 @@ export async function readMeasuredFailures(context: GeneratorContext): Promise<{
   const start = window.to - windowMinutes * MINUTE_MS;
   const rows = await rules.queryRuleEvents({
     // The rules' source is shared with every other rule in the space, so only the watched rules'
-    // documents are read: anyone who can write a signal could otherwise forge a series' counts.
+    // documents are read: anyone who can write a signal could otherwise forge a series' counts. A
+    // tuned setting gives every rule a new id, so the series then warm up and are counted again.
     writers: [
       { source: RULE_RUN_SOURCE, ruleIds: [...knowledgeIndicatorByRuleId.keys()] },
       { source: KNOWN_FAILURES_COUNTS_SOURCE },

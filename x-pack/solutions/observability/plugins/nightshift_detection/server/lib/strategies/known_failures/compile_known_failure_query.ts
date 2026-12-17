@@ -140,8 +140,10 @@ const COUNT_FORMAT_VERSION = 1;
 /**
  * The series a knowledge indicator's per-minute counts are stored under. It hashes what decides the
  * counts: the indicator's `FROM` and `WHERE` as written, and whether the query reaches every linked
- * project. Not the rule id, the indicator id or the tuned settings: a rule replaced with the same
- * filter keeps its stored history, and two indicators with the same filter share one series.
+ * project. Not the rule id, the indicator id or the tuned settings: two indicators with the same
+ * filter share one series, and the readings and open event of a rule replaced for a tuned setting
+ * carry over to the new rule. Its stored counts do not: the read keeps only the watched rules'
+ * documents, so the series warms up and the backfill counts its window again.
  *
  * @throws Error when the indicator cannot be counted, as {@link compileKnownFailureQuery} does.
  */
