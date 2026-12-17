@@ -73,65 +73,61 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
 ];
 
 // Local only: MKI runs with cross-project search, where Elasticsearch names only the first
-// missing FROM source and returns a 403 for names the viewer can't read
+// missing FROM source and returns a 403 for names the viewer can't read.
 // Re-enable the test when https://github.com/elastic/esql-planning/issues/3167 is fixed.
-spaceTest.describe(
-  'Panel messages (dashboard)',
-  {
-    tag: [
-      '@local-stateful-classic',
-      '@local-serverless-search',
-      '@local-serverless-observability_complete',
-      '@local-serverless-security_complete',
-    ],
-  },
-  () => {
-    let dashboardId: string;
+const LOCAL_TAGS = [
+  '@local-stateful-classic',
+  '@local-serverless-search',
+  '@local-serverless-observability_complete',
+  '@local-serverless-security_complete',
+];
 
-    spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
-      dashboardId = await apiServices.dashboard.create(
-        {
-          title: `Panel messages - ${scoutSpace.id}`,
-          panels: PANEL_MESSAGE_CASES.map(({ panelTitle, createPanel }, index) =>
-            createPanel(panelTitle, { x: 0, y: index * PANEL_HEIGHT, w: 24, h: PANEL_HEIGHT })
-          ),
-        },
-        scoutSpace.id
-      );
-    });
+spaceTest.describe('Panel messages (dashboard)', { tag: LOCAL_TAGS }, () => {
+  let dashboardId: string;
 
-    spaceTest.beforeEach(async ({ browserAuth }) => {
-      await browserAuth.loginAsViewer();
-    });
+  spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
+    dashboardId = await apiServices.dashboard.create(
+      {
+        title: `Panel messages - ${scoutSpace.id}`,
+        panels: PANEL_MESSAGE_CASES.map(({ panelTitle, createPanel }, index) =>
+          createPanel(panelTitle, { x: 0, y: index * PANEL_HEIGHT, w: 24, h: PANEL_HEIGHT })
+        ),
+      },
+      scoutSpace.id
+    );
+  });
 
-    spaceTest.afterAll(async ({ scoutSpace }) => {
-      await scoutSpace.savedObjects.cleanStandardList();
-    });
+  spaceTest.beforeEach(async ({ browserAuth }) => {
+    await browserAuth.loginAsViewer();
+  });
 
-    spaceTest('each panel shows the message for its state', async ({ page, pageObjects }) => {
-      await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
+  spaceTest.afterAll(async ({ scoutSpace }) => {
+    await scoutSpace.savedObjects.cleanStandardList();
+  });
 
-      for (const { state, panelTitle, messageTestSubj, expectedTexts } of PANEL_MESSAGE_CASES) {
-        await spaceTest.step(`shows a message for ${state}`, async () => {
-          const message = pageObjects.dashboard
-            .getPanelHoverActionsLocator(panelTitle)
-            .getByTestId(messageTestSubj);
-          await expect(message).toBeVisible();
-          for (const text of expectedTexts) {
-            await expect(message).toContainText(text);
-          }
-        });
-      }
+  spaceTest('each panel shows the message for its state', async ({ page, pageObjects }) => {
+    await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
 
-      // The inspector covers the dashboard, so this runs after the panels are checked.
-      await spaceTest.step('view details opens the failed request in the inspector', async () => {
-        const [{ panelTitle, messageTestSubj }] = PANEL_MESSAGE_CASES;
-        await pageObjects.dashboard
+    for (const { state, panelTitle, messageTestSubj, expectedTexts } of PANEL_MESSAGE_CASES) {
+      await spaceTest.step(`shows a message for ${state}`, async () => {
+        const message = pageObjects.dashboard
           .getPanelHoverActionsLocator(panelTitle)
-          .getByTestId(`${messageTestSubj}-viewDetails`)
-          .click();
-        await expect(page.testSubj.locator('inspectorPanel')).toBeVisible();
+          .getByTestId(messageTestSubj);
+        await expect(message).toBeVisible();
+        for (const text of expectedTexts) {
+          await expect(message).toContainText(text);
+        }
       });
+    }
+
+    // The inspector covers the dashboard, so this runs after the panels are checked.
+    await spaceTest.step('view details opens the failed request in the inspector', async () => {
+      const [{ panelTitle, messageTestSubj }] = PANEL_MESSAGE_CASES;
+      await pageObjects.dashboard
+        .getPanelHoverActionsLocator(panelTitle)
+        .getByTestId(`${messageTestSubj}-viewDetails`)
+        .click();
+      await expect(page.testSubj.locator('inspectorPanel')).toBeVisible();
     });
-  }
-);
+  });
+});
