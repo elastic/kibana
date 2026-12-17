@@ -163,8 +163,10 @@ The answer depends on the shape of the request, not on the prompt's meaning:
   picked at random, length and range bounds are kept, and `id` fields and id lists are filled
   with the alert ids found in the prompt. A Triage batch therefore gets one verdict per alert.
   Optional properties that hold ids are left out, because prompt alert ids are wrong there: FP/TP
-  analysis checks cited `claims` against raw evidence the mock never saw, and the Attack Discovery
-  gate drops the alerts listed in `remove_alert_ids`. Other optional properties are filled.
+  analysis checks cited `claims` against raw evidence the mock never saw. Only an object that lists
+  `required` properties marks the others optional, so every property of an object without that
+  list, such as the `response` wrapper `ai.prompt` adds, is filled. So are optional properties
+  without ids.
 - **Optional tools** (`tool_choice` is `auto`): plain text, which ends an `ai.agent` research loop
   after one round.
 - **No tools, and the prompt mentions insights** (Attack Discovery): a fenced JSON block of

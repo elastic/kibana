@@ -174,6 +174,28 @@ describe('generateValue', () => {
     expect(Object.keys(value as object).sort()).toEqual(['iocs', 'rationale_markdown', 'verdict']);
   });
 
+  it('fills every property of an object that lists no required ones, like the ai.prompt wrapper', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        response: {
+          type: 'object',
+          properties: {
+            verdicts: {
+              type: 'array',
+              items: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+            },
+          },
+          required: ['verdicts'],
+        },
+      },
+    };
+
+    expect(generateValue(schema, { ids: ['alert-1'], random: createRandomSource(1) })).toEqual({
+      response: { verdicts: [{ id: 'alert-1' }] },
+    });
+  });
+
   it('handles const, anyOf with null, allOf and booleans', () => {
     const schema: JsonSchema = {
       type: 'object',

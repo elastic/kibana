@@ -147,14 +147,19 @@ const citesIds = (schema: JsonSchema, key: string | undefined, depth: number): b
 };
 
 /**
- * Optional properties that hold ids are left out. Prompt alert ids are wrong there: callers check
- * cited ids against evidence the mock never saw (FP/TP `claims`), or act on them (alerts to drop).
+ * Optional properties that hold ids are left out, because prompt alert ids are wrong there: FP/TP
+ * analysis checks cited `claims` against evidence the mock never saw. Only an object that lists
+ * `required` marks the others optional; `ai.prompt` wraps every schema in a `response` property
+ * without one.
  */
 const generateObject = (schema: JsonSchema, ctx: GenerateContext, depth: number): JsonObject => {
-  const required = new Set(schema.required ?? []);
+  const { required } = schema;
   return Object.fromEntries(
     Object.entries(schema.properties ?? {})
-      .filter(([name, property]) => required.has(name) || !citesIds(property, name, depth + 1))
+      .filter(
+        ([name, property]) =>
+          !required || required.includes(name) || !citesIds(property, name, depth + 1)
+      )
       .map(([name, property]) => [name, generateValue(property, ctx, name, depth + 1)])
   );
 };
