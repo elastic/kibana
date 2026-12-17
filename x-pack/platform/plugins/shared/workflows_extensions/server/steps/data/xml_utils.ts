@@ -142,7 +142,7 @@ const rssItem = (item: unknown): FeedItem => ({
   link: field(item, 'link'),
   description: field(item, 'description'),
   published_at: toIsoDate(field(item, 'pubDate', 'dc:date')),
-  guid: field(item, 'guid'),
+  guid: field(item, 'guid') ?? attributeOf(item, 'rdf:about'),
   categories: children(item, 'category').map(textOf).filter(isString),
   raw: item,
 });

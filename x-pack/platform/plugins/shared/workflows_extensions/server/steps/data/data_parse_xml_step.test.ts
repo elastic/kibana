@@ -149,14 +149,16 @@ describe('dataParseXmlStepDefinition', () => {
 
   it('reads RSS 1.0 items next to the channel', async () => {
     const result = await parse(
-      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>CVE feed</title></channel><item><title>CVE-2025-1</title><dc:date>2025-06-10</dc:date></item></rdf:RDF>',
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>CVE feed</title></channel><item rdf:about="urn:cve:2025-1"><title>CVE-2025-1</title><dc:date>2025-06-10</dc:date></item></rdf:RDF>',
       'rss'
     );
 
     expect(result.output).toMatchObject({
       format: 'rss',
       feed: { title: 'CVE feed' },
-      items: [{ title: 'CVE-2025-1', published_at: '2025-06-10T00:00:00.000Z' }],
+      items: [
+        { title: 'CVE-2025-1', published_at: '2025-06-10T00:00:00.000Z', guid: 'urn:cve:2025-1' },
+      ],
     });
   });
 
