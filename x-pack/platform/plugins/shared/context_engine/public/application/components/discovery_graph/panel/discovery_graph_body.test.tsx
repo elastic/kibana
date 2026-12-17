@@ -7,9 +7,11 @@
 
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
+import { ReactFlowProvider } from '@xyflow/react';
 import React from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
 import type { DiscoveryGraphCanvasProps } from '../graph/canvas/graph_canvas';
+import { useHoverCardSource } from '../graph/canvas/hover_card/hover_card_context';
 import type { DiscoveryLayout, DiscoveryNode } from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 import { DiscoveryGraphBody } from './discovery_graph_body';
@@ -20,16 +22,21 @@ const mockRevealFromViewport = jest.fn();
 const mockUseDiscoveryFocus = jest.fn();
 const mockUseDiscoveryKiNodes = jest.fn();
 const mockDiscoveryGraphCanvas = jest.fn(
-  ({ isLoading, canFocusUp, notices, renderedNodes }: DiscoveryGraphCanvasProps) => (
-    <div
-      data-test-subj="mockDiscoveryGraphCanvas"
-      data-loading={isLoading ? 'true' : 'false'}
-      data-can-focus-up={canFocusUp ? 'true' : 'false'}
-      data-rendered-count={renderedNodes.length}
-    >
-      <div data-test-subj="mockCanvasNotices">{notices}</div>
-    </div>
-  )
+  ({ isLoading, canFocusUp, notices, renderedNodes }: DiscoveryGraphCanvasProps) => {
+    const { aiIndexId, layout: hoverCardLayout } = useHoverCardSource();
+    return (
+      <div
+        data-test-subj="mockDiscoveryGraphCanvas"
+        data-loading={isLoading ? 'true' : 'false'}
+        data-can-focus-up={canFocusUp ? 'true' : 'false'}
+        data-rendered-count={renderedNodes.length}
+        data-hover-card-ai-index-id={aiIndexId}
+        data-hover-card-node-count={hoverCardLayout.nodes.length}
+      >
+        <div data-test-subj="mockCanvasNotices">{notices}</div>
+      </div>
+    );
+  }
 );
 const mockDiscoveryBreadcrumbs = jest.fn(
   ({
@@ -150,7 +157,9 @@ const renderBody = (
 ) =>
   render(
     <I18nProvider>
-      <DiscoveryGraphBody aiIndexId="sample-ki" layout={bodyLayout} notices={notices} />
+      <ReactFlowProvider>
+        <DiscoveryGraphBody aiIndexId="sample-ki" layout={bodyLayout} notices={notices} />
+      </ReactFlowProvider>
     </I18nProvider>
   );
 
@@ -283,5 +292,16 @@ describe('DiscoveryGraphBody', () => {
         onFocusUp: mockFocusUp,
       })
     );
+  });
+
+  it('gives the canvas the hover card source for the AI index and layout', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(undefined));
+    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+    renderBody();
+
+    const canvas = screen.getByTestId('mockDiscoveryGraphCanvas');
+    expect(canvas).toHaveAttribute('data-hover-card-ai-index-id', 'sample-ki');
+    expect(canvas).toHaveAttribute('data-hover-card-node-count', String(layout.nodes.length));
   });
 });

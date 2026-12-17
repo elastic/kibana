@@ -14,11 +14,18 @@ import React from 'react';
 import { KI_LIFECYCLE_STATUSES } from '../../../common/step_types/ki';
 import { useKi } from './use_ki';
 
-const renderUseKi = (
-  core: CoreStart,
-  args: { aiIndexId: string; kiId: string; index: string; enabled?: boolean }
-) => {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+interface UseKiTestArgs {
+  aiIndexId: string;
+  kiId: string;
+  index: string;
+  enabled?: boolean;
+  retry?: number;
+}
+
+const renderUseKi = (core: CoreStart, args: UseKiTestArgs, queryRetry: number | false = false) => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: queryRetry } },
+  });
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(
       KibanaContextProvider,
@@ -26,7 +33,7 @@ const renderUseKi = (
       React.createElement(QueryClientProvider, { client: queryClient }, children)
     );
 
-  return renderHook(() => useKi(args), { wrapper });
+  return { ...renderHook(() => useKi(args), { wrapper }), queryClient };
 };
 
 describe('useKi', () => {
@@ -97,5 +104,46 @@ describe('useKi', () => {
     });
 
     expect(core.http.get).not.toHaveBeenCalled();
+  });
+
+  it('forwards retry: 0 to the query so a failed request is not retried', async () => {
+    const core = coreMock.createStart();
+    const requestError = new Error('Server error');
+    (core.http.get as jest.Mock).mockRejectedValue(requestError);
+
+    renderUseKi(
+      core,
+      {
+        aiIndexId: 'sample-ki',
+        kiId: 'ki-1',
+        index: 'ai-index-idx-sample-ki',
+        retry: 0,
+      },
+      3
+    );
+
+    await waitFor(() => {
+      expect(core.http.get).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('does not override the query client default retry when retry is omitted', async () => {
+    const core = coreMock.createStart();
+    const requestError = new Error('Server error');
+    (core.http.get as jest.Mock).mockRejectedValue(requestError);
+
+    renderUseKi(
+      core,
+      {
+        aiIndexId: 'sample-ki',
+        kiId: 'ki-1',
+        index: 'ai-index-idx-sample-ki',
+      },
+      1
+    );
+
+    await waitFor(() => {
+      expect(core.http.get).toHaveBeenCalledTimes(2);
+    });
   });
 });

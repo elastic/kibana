@@ -7,9 +7,11 @@
 
 import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
 import { LEVELS } from '../../levels';
+import { HoverCardActionsContext } from '../hover_card/hover_card_context';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 import { DotNode } from './dot_node';
 
@@ -60,6 +62,26 @@ const KI_DATA: DiscoveryNodeData = {
   isLabelVisible: true,
 };
 
+const createHoverActions = () => ({
+  show: jest.fn(),
+  showOnFocus: jest.fn(),
+  hide: jest.fn(),
+});
+
+const renderDotNodeWithHover = (data: DiscoveryNodeData, nodeId = 'ki-node') => {
+  const hoverActions = createHoverActions();
+  render(
+    <EuiProvider>
+      <ReactFlowProvider>
+        <HoverCardActionsContext.Provider value={hoverActions}>
+          <DotNode {...createDotNodeProps(data)} id={nodeId} />
+        </HoverCardActionsContext.Provider>
+      </ReactFlowProvider>
+    </EuiProvider>
+  );
+  return hoverActions;
+};
+
 describe('DotNode', () => {
   beforeEach(() => {
     mockUseIsLargeOnScreen.mockReset();
@@ -73,15 +95,13 @@ describe('DotNode', () => {
     expect(screen.getByRole('img', { name: KI_DATA.label })).toBeInTheDocument();
   });
 
-  it('sets title when the label is not shown', () => {
+  it('does not set title when the label is not shown', () => {
     mockUseIsLargeOnScreen.mockReturnValue(false);
 
     renderDotNode(KI_DATA);
 
-    expect(screen.getByRole('img', { name: KI_DATA.label })).toHaveAttribute(
-      'title',
-      KI_DATA.label
-    );
+    const dot = screen.getByRole('img', { name: KI_DATA.label });
+    expect(dot).not.toHaveAttribute('title');
     expect(screen.queryByText(KI_DATA.label)).not.toBeInTheDocument();
   });
 
@@ -101,10 +121,7 @@ describe('DotNode', () => {
 
     renderDotNode({ ...KI_DATA, isLabelVisible: false });
 
-    expect(screen.getByRole('img', { name: KI_DATA.label })).toHaveAttribute(
-      'title',
-      KI_DATA.label
-    );
+    expect(screen.getByRole('img', { name: KI_DATA.label })).not.toHaveAttribute('title');
     expect(screen.queryByText(KI_DATA.label)).not.toBeInTheDocument();
   });
 
@@ -143,5 +160,65 @@ describe('DotNode', () => {
 
     renderDotNode({ ...KI_DATA, r: 80 });
     expect(screen.getByRole('img', { name: KI_DATA.label })).toHaveStyle({ width: dotWidth });
+  });
+
+  it('calls show with node id and pointer position on mouse enter', async () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+    const user = userEvent.setup();
+    const { show } = renderDotNodeWithHover(KI_DATA, 'ki-node');
+
+    const dot = screen.getByRole('img', { name: KI_DATA.label });
+    await user.hover(dot);
+
+    expect(show).toHaveBeenCalledWith(
+      'ki-node',
+      expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) })
+    );
+  });
+
+  it('calls hide on mouse leave', async () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+    const user = userEvent.setup();
+    const { hide } = renderDotNodeWithHover(KI_DATA);
+
+    const dot = screen.getByRole('img', { name: KI_DATA.label });
+    await user.hover(dot);
+    await user.unhover(dot);
+
+    expect(hide).toHaveBeenCalled();
+  });
+
+  it('does not set aria-describedby on the dot', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+    renderDotNodeWithHover(KI_DATA);
+
+    const dot = screen.getByRole('img', { name: KI_DATA.label });
+    expect(dot).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('does not attach hover handlers when the node is a container', async () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+    const user = userEvent.setup();
+    const { show, hide } = renderDotNodeWithHover({ ...KI_DATA, isContainer: true });
+
+    const dot = screen.getByRole('img', { name: KI_DATA.label });
+    await user.hover(dot);
+    await user.unhover(dot);
+
+    expect(show).not.toHaveBeenCalled();
+    expect(hide).not.toHaveBeenCalled();
+  });
+
+  it('does not attach hover handlers when the node is dimmed', async () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+    const user = userEvent.setup();
+    const { show, hide } = renderDotNodeWithHover({ ...KI_DATA, isDimmed: true });
+
+    const dot = screen.getByRole('img', { name: KI_DATA.label });
+    await user.hover(dot);
+    await user.unhover(dot);
+
+    expect(show).not.toHaveBeenCalled();
+    expect(hide).not.toHaveBeenCalled();
   });
 });

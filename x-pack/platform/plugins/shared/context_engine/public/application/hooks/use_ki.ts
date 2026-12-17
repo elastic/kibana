@@ -15,6 +15,8 @@ interface UseKiArgs {
   kiId: string;
   index: string;
   enabled?: boolean;
+  /** Failed request retries. Leave it out for the query client's default. */
+  retry?: number;
 }
 
 interface UseKiResult {
@@ -23,7 +25,13 @@ interface UseKiResult {
   error: Error | undefined;
 }
 
-export const useKi = ({ aiIndexId, kiId, index, enabled = true }: UseKiArgs): UseKiResult => {
+export const useKi = ({
+  aiIndexId,
+  kiId,
+  index,
+  enabled = true,
+  retry,
+}: UseKiArgs): UseKiResult => {
   const {
     services: { http },
   } = useKibana();
@@ -31,6 +39,7 @@ export const useKi = ({ aiIndexId, kiId, index, enabled = true }: UseKiArgs): Us
   const { data, isLoading, error } = useQuery<GetKiResponse, Error>({
     ...createKiQueryOptions(http, { aiIndexId, kiId, index }),
     enabled: enabled && index.length > 0,
+    ...(retry !== undefined ? { retry } : {}),
   });
 
   return {

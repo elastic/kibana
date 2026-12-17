@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
 import type { GroupId, LevelId } from './graph/levels';
 
 /** Id of the focused group or type node. `undefined` is the whole graph. */
@@ -27,6 +28,8 @@ export interface DiscoveryNode {
   r: number;
   /** KIs only: radius of the drawn dot. `r` is the room around it, for the label. */
   dotR?: number;
+  /** KIs only: where to fetch the document. `key` joins both, so it is not safe to split. */
+  ki?: Pick<KiListItem, 'id' | 'index'>;
 }
 
 export interface DiscoveryLayout {

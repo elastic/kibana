@@ -6,7 +6,13 @@
  */
 
 import { ZOOM_CSS_VARIABLE } from './constants';
-import { getBoundingBoxOrigin, hashToUnit, toLabelLength, toScreenLength } from './helpers';
+import {
+  getBoundingBoxOrigin,
+  getKiKey,
+  hashToUnit,
+  toLabelLength,
+  toScreenLength,
+} from './helpers';
 
 describe('hashToUnit', () => {
   it('is deterministic for the same input', () => {
@@ -43,5 +49,17 @@ describe('toLabelLength', () => {
 describe('getBoundingBoxOrigin', () => {
   it('returns the top-left corner of the circle bounding box', () => {
     expect(getBoundingBoxOrigin({ cx: 100, cy: 200, r: 25 })).toEqual({ x: 75, y: 175 });
+  });
+});
+
+describe('getKiKey', () => {
+  it('joins index and id with a colon', () => {
+    expect(getKiKey({ index: 'backing-1', id: 'ki-42' })).toBe('backing-1:ki-42');
+  });
+
+  it('does not reinterpret colons inside id', () => {
+    expect(getKiKey({ index: 'backing-1', id: 'nested:with:colons' })).toBe(
+      'backing-1:nested:with:colons'
+    );
   });
 });
