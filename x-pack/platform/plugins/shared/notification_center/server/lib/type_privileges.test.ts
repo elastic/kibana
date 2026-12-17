@@ -13,7 +13,9 @@ import {
   resolveDeniedTypes,
 } from './type_privileges';
 
-const type = (visible_with_privilege?: NotificationNamespaceDefinition['types'][string]['visible_with_privilege']) => ({
+const type = (
+  visible_with_privilege?: NotificationNamespaceDefinition['types'][string]['visible_with_privilege']
+) => ({
   display_name: 'x',
   description: 'x',
   ...(visible_with_privilege !== undefined && { visible_with_privilege }),

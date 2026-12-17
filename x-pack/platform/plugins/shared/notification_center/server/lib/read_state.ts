@@ -125,7 +125,10 @@ export class ReadStateService {
     const client = this.requireClient();
     const seenAt = new Date().toISOString();
     const parsed = seenBeforeSchema.safeParse(await client.get<unknown>(SEEN_BEFORE_KEY));
-    await client.set(SEEN_BEFORE_KEY, withSeenAt(parsed.success ? parsed.data : {}, spaceId, seenAt));
+    await client.set(
+      SEEN_BEFORE_KEY,
+      withSeenAt(parsed.success ? parsed.data : {}, spaceId, seenAt)
+    );
     return seenAt;
   }
 

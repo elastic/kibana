@@ -130,8 +130,14 @@ describe('buildNotificationVisibilityFilters', () => {
     expect(filters[2]).toEqual({
       bool: {
         must_not: [
-          { bool: { filter: [{ term: { namespace: 'inference' } }, { term: { type: 'modelStatus' } }] } },
-          { bool: { filter: [{ term: { namespace: 'cases' } }, { term: { type: 'assignment' } }] } },
+          {
+            bool: {
+              filter: [{ term: { namespace: 'inference' } }, { term: { type: 'modelStatus' } }],
+            },
+          },
+          {
+            bool: { filter: [{ term: { namespace: 'cases' } }, { term: { type: 'assignment' } }] },
+          },
         ],
       },
     });

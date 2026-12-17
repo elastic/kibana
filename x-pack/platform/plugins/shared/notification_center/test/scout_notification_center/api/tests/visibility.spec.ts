@@ -88,10 +88,10 @@ apiTest.describe(
       // A new role and space can take a moment to take effect. Wait until the space user can call
       // the route in the space, so the first test does not race the setup.
       await expect
-        .poll(
-          async () => (await spaceUser.getNotifications(apiClient, {}, SPACE_ID)).statusCode,
-          { timeout: 30_000, intervals: [500, 1000, 2000] }
-        )
+        .poll(async () => (await spaceUser.getNotifications(apiClient, {}, SPACE_ID)).statusCode, {
+          timeout: 30_000,
+          intervals: [500, 1000, 2000],
+        })
         .toBe(200);
 
       const [uidViewer, uidSpaceUser] = await Promise.all([
@@ -103,7 +103,11 @@ apiTest.describe(
       const doc = (id: string, overrides: Partial<NotificationDoc> = {}) =>
         makeDoc(id, { namespace: NAMESPACE, ...overrides });
       const modelDoc = (id: string, overrides: Partial<NotificationDoc> = {}) =>
-        makeDoc(`${MODEL_PREFIX}${id}`, { namespace: 'inference', type: 'modelStatus', ...overrides });
+        makeDoc(`${MODEL_PREFIX}${id}`, {
+          namespace: 'inference',
+          type: 'modelStatus',
+          ...overrides,
+        });
 
       await seedNotifications(systemEsClient, [
         // 3. Addressed to specific profiles, in every space.
@@ -134,11 +138,7 @@ apiTest.describe(
       apiClient: Parameters<typeof viewer.getNotifications>[0],
       spaceId?: string
     ) => {
-      const response = await helpers.getNotifications(
-        apiClient,
-        { namespace: NAMESPACE },
-        spaceId
-      );
+      const response = await helpers.getNotifications(apiClient, { namespace: NAMESPACE }, spaceId);
       expect(response).toHaveStatusCode(200);
       return ids(response.body);
     };

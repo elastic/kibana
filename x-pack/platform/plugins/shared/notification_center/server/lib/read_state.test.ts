@@ -129,7 +129,10 @@ describe('markAllRead', () => {
 describe('ReadStateService.get', () => {
   it('reads the per-space seen markers, and ignores a malformed one', async () => {
     const { store, service } = createClient({ readAllBefore: '2026-07-02T00:00:00.000Z' });
-    store[SEEN_BEFORE_KEY] = { default: '2026-07-03T00:00:00.000Z', ops: '2026-07-04T00:00:00.000Z' };
+    store[SEEN_BEFORE_KEY] = {
+      default: '2026-07-03T00:00:00.000Z',
+      ops: '2026-07-04T00:00:00.000Z',
+    };
 
     await expect(service.get()).resolves.toMatchObject({
       seenBeforeBySpace: { default: '2026-07-03T00:00:00.000Z', ops: '2026-07-04T00:00:00.000Z' },

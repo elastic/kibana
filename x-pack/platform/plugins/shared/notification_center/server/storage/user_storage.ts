@@ -34,7 +34,11 @@ export {
   withMarkedRead,
   withSeenAt,
 } from '../../common/read_state_storage';
-export type { ReadOverride, ReadOverrides, SeenBeforeBySpace } from '../../common/read_state_storage';
+export type {
+  ReadOverride,
+  ReadOverrides,
+  SeenBeforeBySpace,
+} from '../../common/read_state_storage';
 
 export {
   DISABLED_NAMESPACES_KEY,

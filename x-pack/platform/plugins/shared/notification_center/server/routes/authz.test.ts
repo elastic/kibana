@@ -19,7 +19,10 @@ describe('notification route authorization', () => {
     for (const route of [GetNotificationsRoute, GetUnreadStatusRoute]) {
       expect(route.security.authz).toEqual({
         requiredPrivileges: [apiPrivileges.readNotifications],
-        extendedPrivileges: [apiPrivileges.updateNotifications, ...collectLeafPrivileges(NOTIFICATION_REGISTRY)],
+        extendedPrivileges: [
+          apiPrivileges.updateNotifications,
+          ...collectLeafPrivileges(NOTIFICATION_REGISTRY),
+        ],
       });
     }
   });

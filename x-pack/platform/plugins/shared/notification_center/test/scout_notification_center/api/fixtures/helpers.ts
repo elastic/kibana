@@ -119,7 +119,10 @@ export const createHelpers = (authHeaderGetter: () => Record<string, string>) =>
       apiClient.post(MARK_READ_PATH, { headers: headers(), body, responseType: 'json' }),
 
     markSeen: (apiClient: ApiClientFixture, spaceId?: string) =>
-      apiClient.post(inSpace(MARK_SEEN_PATH, spaceId), { headers: headers(), responseType: 'json' }),
+      apiClient.post(inSpace(MARK_SEEN_PATH, spaceId), {
+        headers: headers(),
+        responseType: 'json',
+      }),
 
     markAllRead: (apiClient: ApiClientFixture) =>
       apiClient.post(MARK_ALL_READ_PATH, { headers: headers(), responseType: 'json' }),
