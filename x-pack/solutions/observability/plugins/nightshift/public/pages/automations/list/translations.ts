@@ -92,16 +92,6 @@ export const listLabels = {
     defaultMessage:
       "This automation and its backing workflow will be deleted. You can't undo this action.",
   }),
-  emptyTitle: i18n.translate('xpack.nightshift.automations.emptyTitle', {
-    defaultMessage: 'Automations run on triggers you define',
-  }),
-  emptyBody: i18n.translate('xpack.nightshift.automations.emptyBody', {
-    defaultMessage:
-      'When something happens in Slack, PagerDuty, or your stack, nightshift can investigate and respond automatically.',
-  }),
-  createCustom: i18n.translate('xpack.nightshift.automations.createCustomButton', {
-    defaultMessage: 'Create custom automation',
-  }),
   filteredEmptyTitle: i18n.translate('xpack.nightshift.automations.filteredEmptyTitle', {
     defaultMessage: 'No matching automations',
   }),

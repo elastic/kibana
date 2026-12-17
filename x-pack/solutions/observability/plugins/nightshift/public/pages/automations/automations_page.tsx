@@ -6,21 +6,21 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { EuiConfirmModal, EuiLoadingSpinner, EuiSpacer } from '@elastic/eui';
+import { EuiConfirmModal, EuiLoadingSpinner, EuiSpacer, EuiTab, EuiTabs } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
-import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
-import { useHistory, useParams } from 'react-router-dom';
+import { useHistory, useLocation, useParams } from 'react-router-dom';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
 import { RETRY_BUTTON_LABEL } from '../../common/messages';
-import { useKibana } from '../../hooks/use_kibana';
 import { useAllRelayAppBindings } from '../../data/relay_apps/use_relay_app_bindings';
-import { useInvestigatorServiceAccount } from '../../data/service_accounts/use_investigator_service_account';
 import {
   MANAGE_SECURITY_REQUIRED_BODY,
-  MANAGE_SECURITY_REQUIRED_REASON,
   MANAGE_SECURITY_REQUIRED_TITLE,
 } from './utils/edit_permission';
+import { getAutomationTemplate } from './templates/automation_templates';
+import { AutomationTemplatesView } from './templates/automation_templates_view';
+import { useCanManageAutomations } from './templates/use_can_manage_automations';
 import { CreateAutomationFlyout } from './flyouts/create_flyout/create_automation_flyout';
 import { useAutomationFilters } from './hooks/use_automation_filters';
 import { useAutomationUsage, type TimeRange } from './hooks/use_automation_usage';
@@ -53,28 +53,18 @@ import {
 
 const DEFAULT_PAGE_SIZE = 10;
 
+type AutomationsTabId = 'yours' | 'templates';
+
+const NO_MANAGE_PRIVILEGE_REASON = i18n.translate(
+  'xpack.nightshift.automations.templates.noManagePrivilegeReason',
+  { defaultMessage: 'You need the Nightshift manage privilege to create automations.' }
+);
+
 export const AutomationsPage = (): React.ReactElement => {
   const history = useHistory();
   const { id } = useParams<{ id: string }>();
-  const { services } = useKibana();
-  const hasManagePrivilege = getNightshiftCapabilities(
-    services.application.capabilities.nightshift
-  ).canManage;
-  // Automations run as the space's automations service account, and writing a workflow bound to
-  // a service account requires manage_security.
-  // Until the status is known, nothing is offered for editing, so no action flickers in and out.
-  const { data: serviceAccount } = useInvestigatorServiceAccount();
-  const needsManageSecurity = serviceAccount?.serviceAccountsEnabled === true;
-  const canManage =
-    hasManagePrivilege &&
-    serviceAccount !== undefined &&
-    (!needsManageSecurity || serviceAccount.canModifyBoundWorkflows === true);
-  // A Nightshift manager who is only missing manage_security sees the edit actions disabled, with
-  // that reason, rather than not at all.
-  const editDisabledReason =
-    hasManagePrivilege && needsManageSecurity && !canManage
-      ? MANAGE_SECURITY_REQUIRED_REASON
-      : undefined;
+  const { search } = useLocation();
+  const { canManage, editDisabledReason } = useCanManageAutomations();
   const { data, error, isInitialLoading, refetch } = useFetchAutomations();
   const connectedChannels = useAllRelayAppBindings();
   const deleteAutomation = useDeleteAutomation();
@@ -99,6 +89,14 @@ export const AutomationsPage = (): React.ReactElement => {
     refetch: refetchLastRuns,
   } = useAutomationsLastRuns(automations.length > 0);
   const isCreating = id === 'new';
+  const query = new URLSearchParams(search);
+  const tabParam = query.get('tab');
+  const templateId = query.get('template');
+  const template = useMemo(
+    () => (templateId ? getAutomationTemplate(templateId) : undefined),
+    [templateId]
+  );
+  const templateFormValues = useMemo(() => template?.toFormValues(), [template]);
   const detailAutomation = isCreating
     ? undefined
     : automations.find((automation) => automation.id === id);
@@ -129,6 +127,11 @@ export const AutomationsPage = (): React.ReactElement => {
   const rateLimitedCount = automations.filter(isRateLimited).length;
   const openCreateFlyout = canManage ? () => navigate('/automations/new') : undefined;
   const isEmpty = !isInitialLoading && !error && automations.length === 0;
+  // With no automations there is nothing to list, so the templates are the only useful view.
+  const activeTab: AutomationsTabId = isEmpty || tabParam === 'templates' ? 'templates' : 'yours';
+  const isYours = activeTab === 'yours';
+  const templatesDisabledReason =
+    editDisabledReason ?? (canManage ? undefined : NO_MANAGE_PRIVILEGE_REASON);
   const lastPageIndex = Math.max(0, Math.ceil(visibleAutomations.length / page.size) - 1);
   const pageIndex = Math.min(page.index, lastPageIndex);
   const filtersKey = JSON.stringify(filters);
@@ -165,12 +168,7 @@ export const AutomationsPage = (): React.ReactElement => {
     if (visibleAutomations.length === 0) {
       return hasActiveFilters ? (
         <FilteredEmptyPrompt onClearFilters={clearSearchAndFilters} />
-      ) : (
-        <AutomationsEmptyPrompt
-          onCreate={openCreateFlyout}
-          createDisabledReason={editDisabledReason}
-        />
-      );
+      ) : null;
     }
     return (
       <AutomationsTable
@@ -216,7 +214,32 @@ export const AutomationsPage = (): React.ReactElement => {
           <EuiSpacer size="m" />
         </>
       )}
-      {!isEmpty && (
+      <EuiTabs data-test-subj="nightshiftAutomationsTabs">
+        {(['yours', 'templates'] as const).map((tabId) => (
+          <EuiTab
+            key={tabId}
+            isSelected={activeTab === tabId}
+            onClick={() => history.replace(`/automations?tab=${tabId}`)}
+            data-test-subj={`nightshiftAutomationsTab-${tabId}`}
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATIONS,
+              element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
+              detail: tabId,
+            })}
+          >
+            {tabId === 'yours'
+              ? i18n.translate('xpack.nightshift.automations.templates.tabs.yours', {
+                  defaultMessage: 'Your automations ({count})',
+                  values: { count: automations.length },
+                })
+              : i18n.translate('xpack.nightshift.automations.templates.tabs.templates', {
+                  defaultMessage: 'Templates',
+                })}
+          </EuiTab>
+        ))}
+      </EuiTabs>
+      <EuiSpacer size="m" />
+      {isYours && !isEmpty && (
         <>
           {blockingLimit && globalLimit !== undefined && (
             <>
@@ -267,7 +290,7 @@ export const AutomationsPage = (): React.ReactElement => {
           />
         </>
       )}
-      {didLastRunsFail && visibleAutomations.length > 0 && (
+      {isYours && didLastRunsFail && visibleAutomations.length > 0 && (
         <>
           <KbnWarningCallout
             announceOnMount
@@ -286,11 +309,28 @@ export const AutomationsPage = (): React.ReactElement => {
           <EuiSpacer size="m" />
         </>
       )}
-      {renderContent()}
+      {isYours ? (
+        renderContent()
+      ) : (
+        <AutomationTemplatesView
+          header={isEmpty ? <AutomationsEmptyPrompt /> : undefined}
+          disabledReason={templatesDisabledReason}
+          onUseTemplate={(selected) =>
+            navigate(
+              selected
+                ? `/automations/new?tab=templates&template=${selected.id}`
+                : '/automations/new?tab=templates'
+            )
+          }
+        />
+      )}
       {isCreating && canManage && (
         <CreateAutomationFlyout
+          key={template?.id ?? 'custom'}
+          initialValues={templateFormValues}
+          template={template && { title: template.title, requirements: template.requirements }}
           tagSuggestions={options.tags.map(({ label }) => label)}
-          onClose={() => navigate('/automations')}
+          onClose={() => navigate(`/automations?tab=${activeTab}`)}
           onCreated={(createdId) => history.replace(`/automations/${createdId}`)}
         />
       )}

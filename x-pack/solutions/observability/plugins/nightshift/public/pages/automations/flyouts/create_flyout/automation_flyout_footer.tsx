@@ -19,9 +19,11 @@ import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 
 const labels = {
-  save: i18n.translate('xpack.nightshift.automations.flyout.save', { defaultMessage: 'Save' }),
-  saveAndEnable: i18n.translate('xpack.nightshift.automations.flyout.saveAndEnable', {
-    defaultMessage: 'Save and enable',
+  save: i18n.translate('xpack.nightshift.automations.flyout.saveAsDraft', {
+    defaultMessage: 'Save as draft',
+  }),
+  saveAndEnable: i18n.translate('xpack.nightshift.automations.flyout.createAndEnable', {
+    defaultMessage: 'Create and enable',
   }),
 };
 

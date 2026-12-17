@@ -15,6 +15,13 @@ jest.mock('../../../../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { application: { getUrlForApp: () => '' } } }),
 }));
 
+jest.mock('../../../connections/connect_slack_channel_button', () => ({
+  ConnectSlackChannelButton: () => null,
+}));
+jest.mock('../../../connections/use_automation_connections', () => ({
+  useAutomationConnections: () => ({ slack: { id: 'slack', status: 'connected' } }),
+}));
+
 jest.mock('../../../../../data/relay_apps/use_relay_app_bindings', () => ({
   ...jest.requireActual('../../../../../data/relay_apps/use_relay_app_bindings'),
   useAllRelayAppBindings: () => ({

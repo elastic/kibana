@@ -6,18 +6,15 @@
  */
 
 import React from 'react';
-import { EuiComboBox, EuiLink, EuiSpacer, EuiText } from '@elastic/eui';
+import { EuiComboBox, EuiSpacer, EuiText } from '@elastic/eui';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
-import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
-import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { SlackChannelBinding } from '@kbn/elastic-apps-common';
 import { parseSlackChannelInput } from '@kbn/nightshift-investigations-plugin/common';
 import { PrivateChannelIcon } from '../../../../components/ui/channel_label';
 import { findUnconnectedChannels } from '../../utils/unconnected_slack_channels';
-import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
-import { useKibana } from '../../../../hooks/use_kibana';
+import { ConnectSlackChannelButton } from '../../connections/connect_slack_channel_button';
 import {
   formatChannelLabel,
   formatChannelValue,
@@ -41,33 +38,18 @@ const labels = {
       defaultMessage: 'Not connected: {channels}. Messages there will not start this automation.',
       values: { channels },
     }),
+  scope: i18n.translate('xpack.nightshift.automations.flyout.slackChannelsScopeHint', {
+    defaultMessage:
+      'Only connected channels where @Elastic is a member are listed. Invite @Elastic to a channel first, then connect it.',
+  }),
+  connectAnother: i18n.translate('xpack.nightshift.automations.flyout.slackConnectAnotherChannel', {
+    defaultMessage: 'Connect another channel',
+  }),
   truncated: (count: number) =>
     i18n.translate('xpack.nightshift.automations.flyout.slackChannelsTruncated', {
       defaultMessage: 'Showing the first {count} connected channels.',
       values: { count },
     }),
-};
-
-const ConnectChannelsLink = ({
-  testSubject,
-  children,
-}: {
-  testSubject: string;
-  children: React.ReactNode;
-}) => {
-  const { application } = useKibana().services;
-  return (
-    <EuiLink
-      href={application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/settings/general' })}
-      data-test-subj={`${testSubject}ConnectLink`}
-      {...getEbtProps({
-        action: NIGHTSHIFT_EBT_ACTIONS.VIEW_SETTINGS,
-        element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
-      })}
-    >
-      {children}
-    </EuiLink>
-  );
 };
 
 /**
@@ -121,6 +103,10 @@ export const SlackChannelComboBox = ({
     );
     return true;
   };
+  const addConnected = (channelIds: string[]) => {
+    if (channelIds.length === 0) return;
+    onChange(singleSelection ? [channelIds[0]] : [...new Set([...values, ...channelIds])]);
+  };
   const isEmpty = !isLoading && !isError && bindings.length === 0;
   const unconnected = warnUnconnected ? findUnconnectedChannels(values, connected) : [];
   const isTruncated = !isLoading && !isError && !isComplete;
@@ -147,21 +133,17 @@ export const SlackChannelComboBox = ({
         <>
           <EuiSpacer size="xs" />
           <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}Scope`}>
-            <FormattedMessage
-              id="xpack.nightshift.automations.flyout.slackChannelsScope"
-              defaultMessage="Only channels where @Elastic is a member and that are connected are listed. To add one, invite @Elastic, then connect the channel in {settingsLink}."
-              values={{
-                settingsLink: (
-                  <ConnectChannelsLink testSubject={`${testSubject}Scope`}>
-                    <FormattedMessage
-                      id="xpack.nightshift.automations.flyout.slackChannelsScopeLink"
-                      defaultMessage="Slack settings"
-                    />
-                  </ConnectChannelsLink>
-                ),
-              }}
-            />
+            {labels.scope}
           </EuiText>
+          {!isLoading && !isError && (
+            <div data-test-subj={`${testSubject}ConnectAnother`}>
+              <ConnectSlackChannelButton
+                size="xs"
+                label={labels.connectAnother}
+                onConnected={addConnected}
+              />
+            </div>
+          )}
         </>
       )}
       {(isError || isEmpty || isTruncated || unconnected.length > 0) && (
@@ -177,18 +159,13 @@ export const SlackChannelComboBox = ({
             {isEmpty && (
               <FormattedMessage
                 id="xpack.nightshift.automations.flyout.slackChannelsEmpty"
-                defaultMessage="No Slack channels are connected. {connectLink}"
-                values={{
-                  connectLink: (
-                    <ConnectChannelsLink testSubject={testSubject}>
-                      <FormattedMessage
-                        id="xpack.nightshift.automations.flyout.slackChannelsConnectLink"
-                        defaultMessage="Connect channels in Settings"
-                      />
-                    </ConnectChannelsLink>
-                  ),
-                }}
+                defaultMessage="No Slack channels are connected."
               />
+            )}
+            {isEmpty && (
+              <div data-test-subj={`${testSubject}ConnectEmpty`}>
+                <ConnectSlackChannelButton size="xs" onConnected={addConnected} />
+              </div>
             )}
             {unconnected.length > 0 &&
               labels.notConnected(

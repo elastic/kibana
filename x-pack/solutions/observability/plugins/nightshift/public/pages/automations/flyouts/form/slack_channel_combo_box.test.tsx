@@ -14,20 +14,59 @@ jest.mock('../../../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { application: { getUrlForApp: () => '' } } }),
 }));
 
-jest.mock('../../../../data/relay_apps/use_relay_app_bindings', () => ({
-  ...jest.requireActual('../../../../data/relay_apps/use_relay_app_bindings'),
-  useAllRelayAppBindings: () => ({
-    bindings: [
-      { channel: 'C1', displayName: 'alerts', visibility: 'public', status: 'bound_to_self' },
-      { channel: 'G0123456789', visibility: 'private', status: 'bound_to_self' },
-    ],
-    isLoading: false,
-    isError: false,
-    isComplete: true,
-  }),
+jest.mock('../../connections/connect_slack_channel_button', () => ({
+  ConnectSlackChannelButton: ({ onConnected }: { onConnected?: (ids: string[]) => void }) =>
+    jest
+      .requireActual<typeof import('react')>('react')
+      .createElement(
+        'button',
+        { 'data-test-subj': 'mockConnectSlack', onClick: () => onConnected?.(['C9']) },
+        'Connect'
+      ),
 }));
 
+const mockUseAllRelayAppBindings = jest.fn();
+jest.mock('../../../../data/relay_apps/use_relay_app_bindings', () => ({
+  ...jest.requireActual('../../../../data/relay_apps/use_relay_app_bindings'),
+  useAllRelayAppBindings: () => mockUseAllRelayAppBindings(),
+}));
+
+const populated = {
+  bindings: [
+    { channel: 'C1', displayName: 'alerts', visibility: 'public', status: 'bound_to_self' },
+    { channel: 'G0123456789', visibility: 'private', status: 'bound_to_self' },
+  ],
+  isLoading: false,
+  isError: false,
+  isComplete: true,
+};
+
 describe('SlackChannelComboBox', () => {
+  beforeEach(() => mockUseAllRelayAppBindings.mockReturnValue(populated));
+
+  it.each([
+    ['no channels are connected', { ...populated, bindings: [] }, 'automationPickerConnectEmpty'],
+    ['channels exist', populated, 'automationPickerConnectAnother'],
+  ])('offers the inline connect action when %s', (_name, state, subject) => {
+    mockUseAllRelayAppBindings.mockReturnValue(state);
+    const onChange = jest.fn();
+    render(
+      <I18nProvider>
+        <SlackChannelComboBox
+          values={['C1']}
+          onChange={onChange}
+          ariaLabel="Channels"
+          placeholder="Pick"
+          testSubject="automationPicker"
+        />
+      </I18nProvider>
+    );
+
+    fireEvent.click(within(screen.getByTestId(subject)).getByTestId('mockConnectSlack'));
+
+    expect(onChange).toHaveBeenCalledWith(['C1', 'C9']);
+  });
+
   it.each([
     [false, ['C1', 'G0123456789']],
     [true, ['G0123456789']],

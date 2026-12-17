@@ -7,47 +7,41 @@
 
 import { getEbtProps } from '@kbn/ebt-click';
 import React from 'react';
-import { EuiButton, EuiEmptyPrompt, EuiToolTip } from '@elastic/eui';
+import { css } from '@emotion/react';
+import { EuiButton, EuiEmptyPrompt, EuiSpacer, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { listLabels } from './translations';
 
-export const AutomationsEmptyPrompt = ({
-  onCreate,
-  createDisabledReason,
-}: {
-  onCreate?: () => void;
-  /** Shows the create action disabled, with this reason, instead of hiding it. */
-  createDisabledReason?: string;
-}) => (
-  <EuiEmptyPrompt
-    titleSize="xs"
-    paddingSize="m"
-    title={<h3>{listLabels.emptyTitle}</h3>}
-    body={<p>{listLabels.emptyBody}</p>}
-    actions={
-      createDisabledReason ? (
-        <EuiToolTip content={createDisabledReason}>
-          <EuiButton data-test-subj="automationsCreateCustom" size="s" isDisabled>
-            {listLabels.createCustom}
-          </EuiButton>
-        </EuiToolTip>
-      ) : onCreate ? (
-        <EuiButton
-          data-test-subj="automationsCreateCustom"
-          size="s"
-          onClick={onCreate}
-          {...getEbtProps({
-            action: NIGHTSHIFT_EBT_ACTIONS.CREATE_AUTOMATION,
-            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
-          })}
-        >
-          {listLabels.createCustom}
-        </EuiButton>
-      ) : undefined
-    }
-    data-test-subj="automationsEmptyState"
-  />
-);
+export const heroLabels = {
+  title: i18n.translate('xpack.nightshift.automations.templates.hero.title', {
+    defaultMessage: 'Automate your investigations',
+  }),
+  subtitle: i18n.translate('xpack.nightshift.automations.templates.hero.subtitle', {
+    defaultMessage:
+      'Teach Nightshift once and let it run for you, so you never do the same job twice.',
+  }),
+};
+
+export const AutomationsEmptyPrompt = (): React.ReactElement => {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <div
+      data-test-subj="automationsEmptyState"
+      css={css`
+        margin-block-end: ${euiTheme.size.l};
+      `}
+    >
+      <EuiTitle size="m">
+        <h2>{heroLabels.title}</h2>
+      </EuiTitle>
+      <EuiSpacer size="xs" />
+      <EuiText color="subdued">
+        <p>{heroLabels.subtitle}</p>
+      </EuiText>
+    </div>
+  );
+};
 
 export const FilteredEmptyPrompt = ({ onClearFilters }: { onClearFilters: () => void }) => (
   <EuiEmptyPrompt

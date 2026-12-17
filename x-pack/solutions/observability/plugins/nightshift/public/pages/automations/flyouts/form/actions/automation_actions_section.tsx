@@ -33,8 +33,10 @@ import {
   formatChannelValue,
   useAllRelayAppBindings,
 } from '../../../../../data/relay_apps/use_relay_app_bindings';
+import { ConnectSlackChannelButton } from '../../../connections/connect_slack_channel_button';
+import { useAutomationConnections } from '../../../connections/use_automation_connections';
 import type { SlackActionFormValues } from '../automation_form_values';
-import { SectionHeader } from '../section_header';
+import { SectionHeader, type StepMarker } from '../section_header';
 import { SlackChannelComboBox } from '../slack_channel_combo_box';
 import { SentenceIcon } from '../triggers/pills/sentence';
 
@@ -119,6 +121,17 @@ const ChannelBadge = ({ value }: { value: string }) => {
   return <EuiBadge>{formatChannelValue(value, bindings)}</EuiBadge>;
 };
 
+const ConnectWorkspacePrompt = () => {
+  const { slack } = useAutomationConnections();
+  if (slack.status !== 'disconnected') return null;
+  return (
+    <>
+      <EuiSpacer size="xs" />
+      <ConnectSlackChannelButton size="xs" />
+    </>
+  );
+};
+
 const SlackActionRow = ({
   action,
   onChange,
@@ -172,14 +185,17 @@ const SlackActionRow = ({
             testSubject="automationSlackChannelDestination"
           />
         ) : (
-          <EuiFieldText
-            compressed
-            aria-label={actionLabels.searchPeople}
-            placeholder={actionLabels.searchPeople}
-            value={action.destination}
-            onChange={(event) => onChange({ ...action, destination: event.target.value })}
-            data-test-subj="automationSlackDestination"
-          />
+          <>
+            <EuiFieldText
+              compressed
+              aria-label={actionLabels.searchPeople}
+              placeholder={actionLabels.searchPeople}
+              value={action.destination}
+              onChange={(event) => onChange({ ...action, destination: event.target.value })}
+              data-test-subj="automationSlackDestination"
+            />
+            <ConnectWorkspacePrompt />
+          </>
         )}
       </EuiFlexItem>
       {!readOnly && (
@@ -207,16 +223,20 @@ export const AutomationActionsSection = ({
   slackAction,
   onSlackActionChange,
   readOnly = false,
+  stepMarker,
+  title = actionLabels.notifications,
 }: {
   slackAction?: SlackActionFormValues;
   onSlackActionChange: (action?: SlackActionFormValues) => void;
   readOnly?: boolean;
+  stepMarker?: StepMarker;
+  title?: string;
 }) => {
   const [isAddOpen, setIsAddOpen] = useState(false);
 
   return (
     <>
-      <SectionHeader title={actionLabels.notifications} />
+      <SectionHeader title={title} stepMarker={stepMarker} />
       <EuiSpacer size="s" />
       <EuiPanel
         hasBorder

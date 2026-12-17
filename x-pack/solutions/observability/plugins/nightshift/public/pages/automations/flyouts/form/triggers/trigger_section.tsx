@@ -25,7 +25,7 @@ import { SlackTriggerEditor } from './editors/slack_trigger_editor';
 import { triggerLabels } from './translations';
 import { TriggerPicker } from './trigger_picker';
 import { TriggerRow } from './trigger_row';
-import { SectionHeader } from '../section_header';
+import { SectionHeader, type StepMarker } from '../section_header';
 import { AutomationInstructions } from '../instructions/automation_instructions';
 
 export const AutomationTriggerSection = ({
@@ -40,6 +40,9 @@ export const AutomationTriggerSection = ({
   onRaiseLimit,
   showValidationErrors = false,
   readOnly = false,
+  stepMarker,
+  title = triggerLabels.triggers,
+  hideInstructions = false,
 }: {
   trigger?: TriggerFormValues;
   instructions: string;
@@ -52,6 +55,9 @@ export const AutomationTriggerSection = ({
   onRaiseLimit?: (limit: number) => void;
   showValidationErrors?: boolean;
   readOnly?: boolean;
+  stepMarker?: StepMarker;
+  title?: string;
+  hideInstructions?: boolean;
 }) => {
   const [stashedTriggers, setStashedTriggers] = useState<
     Partial<Record<TriggerFormValues['kind'], TriggerFormValues>>
@@ -63,7 +69,7 @@ export const AutomationTriggerSection = ({
 
   return (
     <>
-      <SectionHeader title={triggerLabels.triggers} />
+      <SectionHeader title={title} stepMarker={stepMarker} />
       {trigger && isSlackTrigger(trigger) && (
         <EuiText size="xs" color="subdued" data-test-subj="automationSlackTriggerMentionHelp">
           {triggerLabels.slackMentionHelp}
@@ -145,7 +151,7 @@ export const AutomationTriggerSection = ({
             scheduledRunsPerDay={getScheduledRunsPerDay(trigger)}
           />
         )}
-        {trigger && (
+        {trigger && !hideInstructions && (
           <>
             <EuiSpacer size="m" />
             <AutomationInstructions

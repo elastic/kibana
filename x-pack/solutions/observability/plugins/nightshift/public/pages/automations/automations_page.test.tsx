@@ -67,6 +67,37 @@ jest.mock('../../data/relay_apps/use_relay_app_bindings', () => ({
   ...jest.requireActual('../../data/relay_apps/use_relay_app_bindings'),
   useAllRelayAppBindings: () => mockConnectedChannels,
 }));
+jest.mock('./templates/automation_templates_view', () => {
+  const { EuiButton, EuiToolTip } = jest.requireActual('@elastic/eui');
+  return {
+    AutomationTemplatesView: ({
+      header,
+      disabledReason,
+      onUseTemplate,
+    }: {
+      header?: React.ReactNode;
+      disabledReason?: string;
+      onUseTemplate: (template?: { id: string }) => void;
+    }) => {
+      const button = (
+        <EuiButton
+          data-test-subj="nightshiftCreateCustomAutomationButton"
+          isDisabled={Boolean(disabledReason)}
+          onClick={() => onUseTemplate(undefined)}
+        >
+          Create custom automation
+        </EuiButton>
+      );
+      return (
+        <div data-test-subj="templatesViewStub">
+          {header}
+          <button onClick={() => onUseTemplate({ id: 'morning-briefing' })}>Use template</button>
+          {disabledReason ? <EuiToolTip content={disabledReason}>{button}</EuiToolTip> : button}
+        </div>
+      );
+    },
+  };
+});
 jest.mock('./flyouts/create_flyout/create_automation_flyout', () => ({
   CreateAutomationFlyout: () => <div data-test-subj="createAutomationFlyoutStub">new</div>,
 }));
@@ -491,10 +522,19 @@ describe('AutomationsPage', () => {
   it('shows the empty state and create action when no automations exist', () => {
     renderPage();
 
-    expect(screen.getByText('Automations run on triggers you define')).toBeInTheDocument();
+    expect(screen.getByText('Automate your investigations')).toBeInTheDocument();
     expect(screen.queryByTestId('automationsSearch')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create custom automation' }));
     expect(screen.getByTestId('createAutomationFlyoutStub')).toHaveTextContent('new');
+  });
+
+  it('opens the templates tab by default when empty and links a chosen template', () => {
+    const { history } = renderPage();
+
+    expect(screen.getByTestId('templatesViewStub')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use template' }));
+    expect(history.location.pathname).toBe('/automations/new');
+    expect(history.location.search).toBe('?tab=templates&template=morning-briefing');
   });
 
   it('is read-only for Nightshift managers without manage_security', () => {
@@ -538,9 +578,7 @@ describe('AutomationsPage', () => {
     expect(
       screen.queryByTestId('nightshiftAutomationsServiceAccountReadOnly')
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Create custom automation' })
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create custom automation' })).toBeDisabled();
   });
 
   it('lets Nightshift managers edit automations while service accounts are off', () => {

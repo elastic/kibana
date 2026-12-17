@@ -10,12 +10,25 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { I18nProvider } from '@kbn/i18n-react';
 import { NIGHTSHIFT_EBT_ACTIONS } from '../../../../common/ebt_constants';
 import { CreateAutomationFlyout } from './create_automation_flyout';
+import {
+  createAutomationFormValues,
+  createTriggerFormValues,
+} from '../form/automation_form_values';
 import { useCreateAutomation } from '../../../../data/automations/use_automations';
 
 jest.mock('../../../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { application: { getUrlForApp: () => '' } } }),
 }));
 
+jest.mock('../../connections/connect_slack_channel_button', () => ({
+  ConnectSlackChannelButton: () => null,
+}));
+jest.mock('../../connections/automation_requirements', () => ({
+  AutomationRequirements: () => null,
+}));
+jest.mock('../../connections/use_automation_connections', () => ({
+  useAutomationConnections: () => ({ slack: { id: 'slack', status: 'connected' } }),
+}));
 jest.mock('../../../../data/automations/use_automations', () => ({
   useCreateAutomation: jest.fn(),
 }));
@@ -244,6 +257,37 @@ describe('CreateAutomationFlyout', () => {
     fireEvent.change(channelInput, { target: { value: 'oncall' } });
     fireEvent.click(await screen.findByRole('option', { name: '#oncall' }));
     expect(screen.getByTestId('submitAutomation')).toBeEnabled();
+  });
+
+  it('saves a template draft without edits and closes it without confirmation', () => {
+    const trigger = createTriggerFormValues('alert');
+    renderFlyout({
+      initialValues: {
+        ...createAutomationFormValues(),
+        name: 'Daily digest',
+        trigger,
+        instructions: 'Summarize alerts',
+      },
+      template: { title: 'Digest', requirements: [] },
+    });
+
+    expect(screen.getByText('Start from template: Digest')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('submitAndEnableAutomation'));
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Daily digest',
+        isEnabled: true,
+        execution: { promptTemplate: 'Summarize alerts' },
+      }),
+      expect.anything()
+    );
+
+    fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
+    expect(onClose).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('automationStartFromScratch'));
+    expect(screen.queryByText('Start from template: Digest')).not.toBeInTheDocument();
+    expect(screen.getByTestId('submitAutomation')).toBeDisabled();
   });
 
   it('closes a pristine form without confirmation', () => {

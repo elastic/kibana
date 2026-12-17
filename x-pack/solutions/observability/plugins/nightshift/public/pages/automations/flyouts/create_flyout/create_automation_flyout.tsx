@@ -7,10 +7,16 @@
 
 import React, { useState } from 'react';
 import {
+  EuiBadge,
+  EuiButtonEmpty,
   EuiConfirmModal,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiFlyoutBody,
   EuiFlyoutHeader,
   EuiFlyoutResizable,
+  EuiSpacer,
+  EuiText,
   EuiTitle,
   useEuiTheme,
   useGeneratedHtmlId,
@@ -19,7 +25,15 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 import { useCreateAutomation } from '../../../../data/automations/use_automations';
+import {
+  formatChannelValue,
+  useAllRelayAppBindings,
+} from '../../../../data/relay_apps/use_relay_app_bindings';
 import { useRuleCatalog } from '../../../../data/rules/use_rule_catalog';
+import { AutomationRequirements } from '../../connections/automation_requirements';
+import type { AutomationRequirement } from '../../connections/types';
+import { getFormRequirements } from '../form/form_requirements';
+import { getFormSummary } from '../form/form_summary';
 import {
   createAutomationFormValues,
   type AutomationFormValues,
@@ -65,6 +79,14 @@ const labels = {
   discard: i18n.translate('xpack.nightshift.automations.flyout.discard', {
     defaultMessage: 'Discard',
   }),
+  startFromScratch: i18n.translate('xpack.nightshift.automations.flyout.startFromScratch', {
+    defaultMessage: 'Start from scratch',
+  }),
+  fromTemplate: (title: string) =>
+    i18n.translate('xpack.nightshift.automations.flyout.startFromTemplate', {
+      defaultMessage: 'Start from template: {title}',
+      values: { title },
+    }),
 };
 
 const getDiscardBody = (name: string) =>
@@ -73,16 +95,44 @@ const getDiscardBody = (name: string) =>
     values: { name },
   });
 
+const FlyoutSummary = ({ values }: { values: AutomationFormValues }) => {
+  const { euiTheme } = useEuiTheme();
+  const { bindings } = useAllRelayAppBindings();
+  const summary = getFormSummary(values, (value) => formatChannelValue(value, bindings));
+  if (!summary) return null;
+  return (
+    <div
+      css={{
+        flexShrink: 0,
+        padding: `${euiTheme.size.s} ${euiTheme.size.m}`,
+        backgroundColor: euiTheme.colors.backgroundBaseSubdued,
+        borderBlockStart: euiTheme.border.thin,
+      }}
+    >
+      <EuiText size="xs" color="subdued" data-test-subj="automationSummary">
+        {summary}
+      </EuiText>
+    </div>
+  );
+};
+
 export const CreateAutomationFlyout = ({
   onClose,
   onCreated,
   tagSuggestions = [],
+  initialValues: templateValues,
+  template,
 }: {
   onClose: () => void;
   onCreated: (id: string) => void;
   tagSuggestions?: string[];
+  initialValues?: AutomationFormValues;
+  template?: { title: string; requirements: readonly AutomationRequirement[] };
 }): React.ReactElement => {
-  const [initialValues] = useState(createAutomationFormValues);
+  const [activeTemplate, setActiveTemplate] = useState(template);
+  const [initialValues, setInitialValues] = useState(
+    () => templateValues ?? createAutomationFormValues()
+  );
   const [values, setValues] = useState(initialValues);
   const [isNameInvalid, setIsNameInvalid] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
@@ -96,7 +146,20 @@ export const CreateAutomationFlyout = ({
     setValues((current) => ({ ...current, ...changes }));
   const isDirty = JSON.stringify(values) !== JSON.stringify(initialValues);
   const saveBlocker = getSaveBlocker(values, completeCatalog);
-  const canSave = isDirty && canSaveAutomation(values, completeCatalog);
+  const canSave =
+    (isDirty || Boolean(activeTemplate)) && canSaveAutomation(values, completeCatalog);
+  const requirements = [
+    ...new Set([...(activeTemplate?.requirements ?? []), ...getFormRequirements(values)]),
+  ];
+
+  const startFromScratch = () => {
+    const blank = createAutomationFormValues();
+    setActiveTemplate(undefined);
+    setInitialValues(blank);
+    setValues(blank);
+    setIsNameInvalid(false);
+    setShowValidationErrors(false);
+  };
 
   const requestClose = () => (isDirty ? setIsDiscardOpen(true) : onClose());
 
@@ -125,9 +188,46 @@ export const CreateAutomationFlyout = ({
         <EuiTitle size="s" css={{ paddingBlock: euiTheme.size.s }}>
           <h2 id={titleId}>{labels.createTitle}</h2>
         </EuiTitle>
+        {activeTemplate && (
+          <EuiFlexGroup
+            alignItems="center"
+            gutterSize="s"
+            responsive={false}
+            wrap
+            data-test-subj="automationTemplateSubtitle"
+          >
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="hollow" iconType="document">
+                {labels.fromTemplate(activeTemplate.title)}
+              </EuiBadge>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                flush="left"
+                onClick={startFromScratch}
+                data-test-subj="automationStartFromScratch"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.CREATE_AUTOMATION,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+                  detail: 'startFromScratch',
+                })}
+              >
+                {labels.startFromScratch}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
+        {requirements.length > 0 && (
+          <>
+            <AutomationRequirements requirements={requirements} />
+            <EuiSpacer size="m" />
+          </>
+        )}
         <AutomationFormBody
+          grouped
           values={values}
           tagSuggestions={tagSuggestions}
           isNameInvalid={isNameInvalid}
@@ -141,6 +241,7 @@ export const CreateAutomationFlyout = ({
           }}
         />
       </EuiFlyoutBody>
+      <FlyoutSummary values={values} />
       <AutomationFlyoutFooter
         canSave={canSave}
         isSaving={createAutomation.isLoading}

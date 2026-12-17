@@ -34,6 +34,9 @@ jest.mock('../../../../../../hooks/use_kibana', () => ({
     services: { application: { getUrlForApp: () => '/app/nightshift/settings/general' } },
   }),
 }));
+jest.mock('../../../../connections/connect_slack_channel_button', () => ({
+  ConnectSlackChannelButton: () => null,
+}));
 
 const onChange = jest.fn();
 
@@ -166,17 +169,6 @@ describe('SlackTriggerEditor', () => {
       'aria-invalid',
       'false'
     );
-  });
-
-  it('links to Settings when no channels are connected', async () => {
-    mockUseAllRelayAppBindings.mockReturnValue({ ...connected, bindings: [] });
-    render(<Editor kind="slack_message" />);
-
-    fireEvent.click(screen.getByTestId('automationSlackTriggerChannels'));
-
-    expect(
-      await screen.findByTestId('automationSlackTriggerChannelsInputConnectLink')
-    ).toHaveAttribute('href', '/app/nightshift/settings/general');
   });
 
   it('shows channel names when read only', () => {
