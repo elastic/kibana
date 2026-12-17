@@ -46,6 +46,8 @@ describe('check transform task state', () => {
         reinstallAttempts: 2,
         driftReinstallAttempts: 0,
       });
+      expect(result.reinstallRunAt).toBeUndefined();
+      expect(result.restartRunAt).toBeUndefined();
       expect(result.driftReinstallRunAt).toBeUndefined();
     });
 
@@ -54,7 +56,9 @@ describe('check transform task state', () => {
         restartAttempts: { foo: 1 },
         reinstallAttempts: 2,
         driftReinstallAttempts: 3,
-        driftReinstallRunAt: '2026-01-01T00:00:00.000Z',
+        reinstallRunAt: '2026-01-01T00:00:00.000Z',
+        restartRunAt: '2026-01-02T00:00:00.000Z',
+        driftReinstallRunAt: '2026-01-03T00:00:00.000Z',
       };
       const result = v2.up(cloneDeep(state));
       expect(result).toEqual(state);

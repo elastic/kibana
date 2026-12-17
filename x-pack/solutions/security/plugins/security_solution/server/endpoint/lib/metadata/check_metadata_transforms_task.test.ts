@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { omit } from 'lodash';
 import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult, TransportResult } from '@elastic/elasticsearch';
 import type {
@@ -13,7 +14,6 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import {
   CheckMetadataTransformsTask,
-  CHECK_METADATA_TRANSFORMS_TASK_ID,
   TYPE,
   VERSION,
   BASE_NEXT_ATTEMPT_DELAY,
@@ -130,24 +130,21 @@ describe('check metadata transforms task', () => {
       expect(mockTaskManagerStart.ensureScheduled).toHaveBeenCalled();
     });
 
-    it('should request an immediate run after scheduling the task', async () => {
+    it('should request a check through the endpoint service after scheduling the task', async () => {
       const mockTaskManagerStart = tmStartMock();
       await mockTask.start({ taskManager: mockTaskManagerStart });
-      expect(mockTaskManagerStart.runSoon).toHaveBeenCalledWith(CHECK_METADATA_TRANSFORMS_TASK_ID);
+      // the service retries the request while the task is already running
+      expect(mockEndpointAppContext.service.requestMetadataTransformsCheck).toHaveBeenCalledTimes(
+        1
+      );
+      expect(mockTaskManagerStart.runSoon).not.toHaveBeenCalled();
     });
 
-    it('should not throw when the immediate run cannot be requested', async () => {
-      const mockTaskManagerStart = tmStartMock();
-      mockTaskManagerStart.runSoon.mockRejectedValue(new Error('task is already running'));
-      await expect(mockTask.start({ taskManager: mockTaskManagerStart })).resolves.toBeUndefined();
-      expect(mockTaskManagerStart.runSoon).toHaveBeenCalledTimes(1);
-    });
-
-    it('should not request an immediate run when scheduling fails', async () => {
+    it('should not request a check when scheduling fails', async () => {
       const mockTaskManagerStart = tmStartMock();
       mockTaskManagerStart.ensureScheduled.mockRejectedValue(new Error('scheduling failed'));
       await mockTask.start({ taskManager: mockTaskManagerStart });
-      expect(mockTaskManagerStart.runSoon).not.toHaveBeenCalled();
+      expect(mockEndpointAppContext.service.requestMetadataTransformsCheck).not.toHaveBeenCalled();
     });
   });
 
@@ -160,6 +157,10 @@ describe('check metadata transforms task', () => {
         buildUnitedTransformResponse({ index: [localMetadataCurrentIndex] })
       );
     });
+
+    // the state of the next scheduled run: the backoff kept by the previous run has passed
+    const afterBackoff = (state: RunResult['state']) =>
+      omit(state, ['reinstallRunAt', 'restartRunAt']);
 
     const runTask = async (taskInstance = MOCK_TASK_INSTANCE) => {
       const mockTaskManagerStart = tmStartMock();
@@ -299,7 +300,7 @@ describe('check metadata transforms task', () => {
         esClient.transform.startTransform.mockRejectedValueOnce({});
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         expect(taskResponse?.state?.restartAttempts).toEqual({
           [goodTransformId]: 0,
@@ -308,12 +309,33 @@ describe('check metadata transforms task', () => {
 
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         expect(taskResponse?.state?.restartAttempts).toEqual({
           [goodTransformId]: 0,
           [failedTransformId]: 0,
         });
+      });
+
+      it('should not restart a failed transform before the backoff has passed and keep the backoff as the next run', async () => {
+        esClient.transform.getTransformStats.mockResponse(buildFailedStatsResponse().body);
+        const restartRunAt = new Date(Date.now() + 30 * 60000).toISOString();
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 0,
+            driftReinstallAttempts: 0,
+            restartAttempts: { [failedTransformId]: 2 },
+            restartRunAt,
+          },
+        })) as RunResult;
+
+        expect(esClient.transform.stopTransform).not.toHaveBeenCalled();
+        expect(esClient.transform.startTransform).not.toHaveBeenCalled();
+        expect(taskResponse?.state.restartAttempts).toEqual({ [failedTransformId]: 2 });
+        expect(taskResponse?.state.restartRunAt).toEqual(restartRunAt);
+        expect(taskResponse?.runAt).toEqual(new Date(restartRunAt));
       });
 
       it('should correctly back off subsequent restart attempts', async () => {
@@ -323,6 +345,8 @@ describe('check metadata transforms task', () => {
         esClient.transform.stopTransform.mockRejectedValueOnce({});
         let taskStartedAt = new Date();
         let taskResponse = (await runTask()) as RunResult;
+        // kept in the state, so a run requested before it does not restart again
+        expect(taskResponse?.state.restartRunAt).toEqual(taskResponse?.runAt?.toISOString());
         let delay = BASE_NEXT_ATTEMPT_DELAY * 60000;
         let expectedRunAt = taskStartedAt.getTime() + delay;
         expect(taskResponse?.runAt?.getTime()).toBeGreaterThanOrEqual(expectedRunAt);
@@ -334,7 +358,7 @@ describe('check metadata transforms task', () => {
         taskStartedAt = new Date();
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         // should be exponential on second+ attempt
         delay = BASE_NEXT_ATTEMPT_DELAY ** 2 * 60000;
@@ -348,7 +372,7 @@ describe('check metadata transforms task', () => {
         taskStartedAt = new Date();
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         // should be exponential on second+ attempt
         delay = BASE_NEXT_ATTEMPT_DELAY ** 3 * 60000;
@@ -361,7 +385,7 @@ describe('check metadata transforms task', () => {
         taskStartedAt = new Date();
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         // back to base delay after success
         delay = BASE_NEXT_ATTEMPT_DELAY * 60000;
@@ -388,7 +412,7 @@ describe('check metadata transforms task', () => {
         esClient.transform.getTransformStats.mockResponse(transformStatsResponseMock.body);
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         // no more explicit runAt after subsequent success
         expect(taskResponse?.runAt).toBeUndefined();
@@ -451,7 +475,7 @@ describe('check metadata transforms task', () => {
 
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         expect(taskResponse?.state.reinstallAttempts).toEqual(2);
       });
@@ -471,6 +495,8 @@ describe('check metadata transforms task', () => {
         let taskResponse = (await runTask()) as RunResult;
 
         expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+        // kept in the state, so a run requested before it does not reinstall again
+        expect(taskResponse?.state.reinstallRunAt).toEqual(taskResponse?.runAt?.toISOString());
 
         let delay = BASE_NEXT_ATTEMPT_DELAY * 60000;
         let expectedRunAt = taskStartedAt.getTime() + delay;
@@ -482,7 +508,7 @@ describe('check metadata transforms task', () => {
         taskStartedAt = new Date();
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(2);
 
@@ -497,7 +523,7 @@ describe('check metadata transforms task', () => {
         taskStartedAt = new Date();
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(3);
 
@@ -512,7 +538,7 @@ describe('check metadata transforms task', () => {
         taskStartedAt = new Date();
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(4);
 
@@ -537,12 +563,51 @@ describe('check metadata transforms task', () => {
         esClient.transform.getTransformStats.mockResponse(goodTransformStatsResponseMock.body);
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         // same since shouldn't call it when transforms are good
         expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(4);
         // no more explicit runAt after subsequent success
         expect(taskResponse?.runAt).toBeUndefined();
+      });
+
+      it('should not reinstall before the backoff has passed and keep the backoff as the next run', async () => {
+        const reinstallRunAt = new Date(Date.now() + 30 * 60000).toISOString();
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 2,
+            driftReinstallAttempts: 0,
+            restartAttempts: {},
+            reinstallRunAt,
+          },
+        })) as RunResult;
+
+        expect(getPackageSpy).not.toHaveBeenCalled();
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(taskResponse?.state.reinstallAttempts).toEqual(2);
+        expect(taskResponse?.state.reinstallRunAt).toEqual(reinstallRunAt);
+        expect(taskResponse?.runAt).toEqual(new Date(reinstallRunAt));
+      });
+
+      it('should keep a pending reinstall as the next run when the transform stats cannot be fetched', async () => {
+        esClient.transform.getTransformStats.mockRejectedValue(new Error('stats unavailable'));
+        const reinstallRunAt = new Date(Date.now() + 30 * 60000).toISOString();
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 2,
+            driftReinstallAttempts: 0,
+            restartAttempts: {},
+            reinstallRunAt,
+          },
+        })) as RunResult;
+
+        expect(taskResponse?.state.reinstallAttempts).toEqual(2);
+        expect(taskResponse?.state.reinstallRunAt).toEqual(reinstallRunAt);
+        expect(taskResponse?.runAt).toEqual(new Date(reinstallRunAt));
       });
 
       it('should not reinstall if elasticsearch has transforms the installation does not expect', async () => {
@@ -628,7 +693,7 @@ describe('check metadata transforms task', () => {
 
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
         expect(taskResponse?.state.reinstallAttempts).toEqual(0);
         expect(taskResponse?.runAt).toBeUndefined();
@@ -720,6 +785,56 @@ describe('check metadata transforms task', () => {
 
         expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
         expect(taskResponse?.state.restartAttempts).toEqual({});
+      });
+
+      it('should reinstall a drift while the transform restarts back off', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 0,
+            driftReinstallAttempts: 0,
+            restartAttempts: { [failedTransformId]: 2 },
+            restartRunAt: new Date(Date.now() + 30 * 60000).toISOString(),
+          },
+        })) as RunResult;
+
+        expect(esClient.transform.stopTransform).not.toHaveBeenCalled();
+        expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+        // the reinstall recreated the transforms, so their restarts and backoff start over
+        expect(taskResponse?.state.restartAttempts).toEqual({});
+        expect(taskResponse?.state.restartRunAt).toBeUndefined();
+        expect(taskResponse?.runAt).toBeUndefined();
+      });
+
+      it('should drop the restart backoff once a drift reinstall recreated the transforms', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        esClient.transform.startTransform.mockRejectedValueOnce({});
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 0,
+            driftReinstallAttempts: 0,
+            restartAttempts: { [failedTransformId]: 4 },
+          },
+        })) as RunResult;
+
+        // the restart failed and would back off for 5^5 minutes, but the reinstall replaced it
+        expectRestartAttempted();
+        expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+        expect(taskResponse?.state.restartAttempts).toEqual({});
+        expect(taskResponse?.state.restartRunAt).toBeUndefined();
+        expect(taskResponse?.runAt).toBeUndefined();
       });
 
       it('should reinstall a drift when the missing transforms reinstall attempts are exhausted', async () => {
@@ -982,7 +1097,7 @@ describe('check metadata transforms task', () => {
         );
         taskResponse = (await runTask({
           ...MOCK_TASK_INSTANCE,
-          state: taskResponse.state,
+          state: afterBackoff(taskResponse.state),
         })) as RunResult;
 
         expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
@@ -1270,7 +1385,7 @@ describe('check metadata transforms task', () => {
 
           taskResponse = (await runTask({
             ...MOCK_TASK_INSTANCE,
-            state: taskResponse.state,
+            state: afterBackoff(taskResponse.state),
           })) as RunResult;
 
           expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();

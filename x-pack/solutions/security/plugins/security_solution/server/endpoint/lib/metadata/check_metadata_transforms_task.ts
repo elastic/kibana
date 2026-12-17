@@ -52,6 +52,10 @@ export const BASE_NEXT_ATTEMPT_DELAY = 5; // minutes
 // have to be narrowed to the same pattern to stay comparable with the stats response
 const METADATA_TRANSFORM_ID_PREFIX = METADATA_TRANSFORMS_PATTERN.replace(/\*$/, '');
 
+/** Whether a backoff time (ISO string) kept in the task state has not passed yet */
+const isPending = (runAt: string | undefined): boolean =>
+  runAt !== undefined && new Date(runAt).getTime() > Date.now();
+
 export interface CheckMetadataTransformsTaskSetupContract {
   endpointAppContext: EndpointAppContext;
   core: CoreSetup;
@@ -115,13 +119,10 @@ export class CheckMetadataTransformsTask {
     }
 
     // an upgrade that keeps the package version never reinstalls the transforms, so a united
-    // transform source that disagrees with the current outputs is checked right away instead of
-    // waiting for the next interval
-    try {
-      await taskManager.runSoon(CHECK_METADATA_TRANSFORMS_TASK_ID);
-    } catch (e) {
-      this.logger.debug(`Error requesting an immediate task run, received ${e.message}`);
-    }
+    // transform source that disagrees with the current outputs is checked soon instead of waiting
+    // for the next interval. The service retries the request while a run claimed before this start
+    // (which skips every check) is still running
+    this.endpointAppContext.service.requestMetadataTransformsCheck();
   };
 
   private runTask = async (taskInstance: ConcreteTaskInstance, core: CoreSetup) => {
@@ -165,7 +166,8 @@ export class CheckMetadataTransformsTask {
       unitedTransformDrift,
       taskInstance.state as LatestTaskStateSchema
     );
-    let { reinstallAttempts } = taskInstance.state as LatestTaskStateSchema;
+    let { reinstallAttempts, reinstallRunAt, restartRunAt } =
+      taskInstance.state as LatestTaskStateSchema;
     let runAt: Date | undefined;
 
     let transformStatsResponse: TransportResult<TransformGetTransformStatsResponse>;
@@ -181,7 +183,15 @@ export class CheckMetadataTransformsTask {
       const errMessage = `failed to get transform stats with error: ${err}`;
       this.logger.error(errMessage);
 
-      return { state: { ...taskInstance.state, driftReinstallAttempts, driftReinstallRunAt } };
+      const nextRunAt = this.getPendingRunAt(undefined, [
+        reinstallRunAt,
+        restartRunAt,
+        driftReinstallRunAt,
+      ]);
+      return {
+        state: { ...taskInstance.state, driftReinstallAttempts, driftReinstallRunAt },
+        ...(nextRunAt ? { runAt: nextRunAt } : {}),
+      };
     }
 
     const expectedTransformIds = new Set(
@@ -213,23 +223,31 @@ export class CheckMetadataTransformsTask {
     );
 
     if (missingTransformIds.length) {
-      const { attempts, didReinstallFail } = await this.reinstallMissingTransformsIfNeeded(
-        installation.version,
-        missingTransformIds,
-        reinstallAttempts
-      );
-      reinstallAttempts = attempts;
+      if (isPending(reinstallRunAt)) {
+        this.logger.debug(
+          `missing endpoint transforms [${missingTransformIds.join(
+            ', '
+          )}] found, next reinstall attempt at [${reinstallRunAt}]`
+        );
+      } else {
+        const { attempts, didReinstallFail } = await this.reinstallMissingTransformsIfNeeded(
+          installation.version,
+          missingTransformIds,
+          reinstallAttempts
+        );
+        reinstallAttempts = attempts;
 
-      // only a failed reinstall backs off, a successful one returns to the regular interval
-      if (didReinstallFail) {
-        runAt = this.getNextRunAt(reinstallAttempts);
+        // only a failed reinstall backs off, a successful one returns to the regular interval
+        runAt = didReinstallFail ? this.getNextRunAt(reinstallAttempts) : undefined;
+        reinstallRunAt = runAt?.toISOString();
       }
 
       return this.buildNextTask({
         reinstallAttempts,
+        reinstallRunAt,
         driftReinstallAttempts,
         driftReinstallRunAt,
-        runAt,
+        runAt: this.getPendingRunAt(runAt, [reinstallRunAt]),
       });
     }
 
@@ -237,57 +255,83 @@ export class CheckMetadataTransformsTask {
     // installation owns should be restarted
     const monitoredTransforms = transforms.filter(({ id }) => expectedTransformIds.has(id));
 
-    let didAttemptRestart: boolean = false;
-    let highestAttempt: number = 0;
     let restartAttempts: LatestTaskStateSchema['restartAttempts'] = {
       ...taskInstance.state.restartAttempts,
     };
 
-    for (const transform of monitoredTransforms) {
-      const restartedTransform = await this.restartTransformIfNeeded(
-        esClient,
-        transform,
-        restartAttempts[transform.id]
-      );
-      if (restartedTransform.didAttemptRestart) {
-        didAttemptRestart = true;
-      }
-      restartAttempts[transform.id] = restartedTransform.attempts;
-      highestAttempt = Math.max(restartAttempts[transform.id], highestAttempt);
-    }
+    if (isPending(restartRunAt)) {
+      this.logger.debug(`next transform restart check at [${restartRunAt}]`);
+    } else {
+      let didAttemptRestart: boolean = false;
+      let highestAttempt: number = 0;
 
-    // after a restart attempt next check sooner with exponential backoff
-    if (didAttemptRestart) {
-      runAt = this.getNextRunAt(highestAttempt);
+      for (const transform of monitoredTransforms) {
+        const restartedTransform = await this.restartTransformIfNeeded(
+          esClient,
+          transform,
+          restartAttempts[transform.id]
+        );
+        if (restartedTransform.didAttemptRestart) {
+          didAttemptRestart = true;
+        }
+        restartAttempts[transform.id] = restartedTransform.attempts;
+        highestAttempt = Math.max(restartAttempts[transform.id], highestAttempt);
+      }
+
+      // after a restart attempt next check sooner with exponential backoff
+      runAt = didAttemptRestart ? this.getNextRunAt(highestAttempt) : undefined;
+      restartRunAt = runAt?.toISOString();
     }
 
     // the drift is reinstalled after the restarts, so neither its failure nor its backoff holds
     // back the health checks of the other transforms
-    ({ driftReinstallAttempts, driftReinstallRunAt, restartAttempts } =
+    ({ driftReinstallAttempts, driftReinstallRunAt, restartAttempts, restartRunAt } =
       await this.reinstallDriftedTransformsIfNeeded(unitedTransformDrift, installation.version, {
         driftReinstallAttempts,
         driftReinstallRunAt,
         restartAttempts,
+        restartRunAt,
       }));
-
-    // a pending drift reinstall can only bring the next run forward, never hold it back; a time
-    // already passed (kept when the source could not be checked) would make the task run in a loop
-    if (driftReinstallRunAt) {
-      const now = Date.now();
-      const driftRunAt = new Date(driftReinstallRunAt);
-      if (driftRunAt.getTime() > now && driftRunAt < (runAt ?? new Date(now + INTERVAL_MS))) {
-        runAt = driftRunAt;
-      }
-    }
 
     // every expected transform is present, so the missing transforms count starts over
     return this.buildNextTask({
       restartAttempts,
+      restartRunAt,
       driftReinstallAttempts,
       driftReinstallRunAt,
-      runAt,
+      // a drift reinstall that recreated the transforms also drops the backoff of their restarts
+      runAt: this.getPendingRunAt(restartRunAt ? runAt : undefined, [
+        restartRunAt,
+        driftReinstallRunAt,
+      ]),
     });
   };
+
+  /**
+   * Brings the next run forward to the earliest pending retry time: a run requested before a
+   * backoff passed skips the step, so the retry has to stay on time. A pending time never holds
+   * the next run back past the regular interval, and a time already passed (kept when the source
+   * could not be checked) is ignored, as it would make the task run in a loop.
+   */
+  private getPendingRunAt(
+    runAt: Date | undefined,
+    pendingRunAts: Array<string | undefined>
+  ): Date | undefined {
+    const now = Date.now();
+    let nextRunAt = runAt;
+    for (const pendingRunAt of pendingRunAts) {
+      if (pendingRunAt) {
+        const pendingDate = new Date(pendingRunAt);
+        if (
+          pendingDate.getTime() > now &&
+          pendingDate < (nextRunAt ?? new Date(now + INTERVAL_MS))
+        ) {
+          nextRunAt = pendingDate;
+        }
+      }
+    }
+    return nextRunAt;
+  }
 
   private restartTransformIfNeeded = async (
     esClient: ElasticsearchClient,
@@ -441,20 +485,20 @@ export class CheckMetadataTransformsTask {
     pkgVersion: string,
     state: Pick<
       LatestTaskStateSchema,
-      'driftReinstallAttempts' | 'driftReinstallRunAt' | 'restartAttempts'
+      'driftReinstallAttempts' | 'driftReinstallRunAt' | 'restartAttempts' | 'restartRunAt'
     >
   ): Promise<
     Pick<
       LatestTaskStateSchema,
-      'driftReinstallAttempts' | 'driftReinstallRunAt' | 'restartAttempts'
+      'driftReinstallAttempts' | 'driftReinstallRunAt' | 'restartAttempts' | 'restartRunAt'
     >
   > => {
-    const { driftReinstallAttempts, driftReinstallRunAt, restartAttempts } = state;
+    const { driftReinstallAttempts, driftReinstallRunAt, restartAttempts, restartRunAt } = state;
     if (!unitedTransformDrift) {
       return state;
     }
 
-    if (driftReinstallRunAt && new Date(driftReinstallRunAt) > new Date()) {
+    if (isPending(driftReinstallRunAt)) {
       this.logger.debug(
         `${unitedTransformDrift}, next reinstall attempt at [${driftReinstallRunAt}]`
       );
@@ -473,6 +517,7 @@ export class CheckMetadataTransformsTask {
       driftReinstallRunAt: didReinstallFail ? this.getNextRunAt(attempts).toISOString() : undefined,
       // the reinstall recreated the transforms, so their restarts start over
       restartAttempts: didReinstall ? {} : restartAttempts,
+      restartRunAt: didReinstall ? undefined : restartRunAt,
     };
   };
 
@@ -558,12 +603,16 @@ export class CheckMetadataTransformsTask {
     restartAttempts = {},
     reinstallAttempts = 0,
     driftReinstallAttempts = 0,
+    reinstallRunAt,
+    restartRunAt,
     driftReinstallRunAt,
     runAt = undefined,
   }: {
     restartAttempts?: Record<string, number>;
     reinstallAttempts?: number;
     driftReinstallAttempts?: number;
+    reinstallRunAt?: string;
+    restartRunAt?: string;
     driftReinstallRunAt?: string;
     runAt?: Date | undefined;
   }) {
@@ -571,6 +620,8 @@ export class CheckMetadataTransformsTask {
       restartAttempts,
       reinstallAttempts,
       driftReinstallAttempts,
+      ...(reinstallRunAt ? { reinstallRunAt } : {}),
+      ...(restartRunAt ? { restartRunAt } : {}),
       ...(driftReinstallRunAt ? { driftReinstallRunAt } : {}),
     };
     const nextTask = runAt ? { state: nextState, runAt } : { state: nextState };

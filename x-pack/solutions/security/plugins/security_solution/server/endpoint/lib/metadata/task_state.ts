@@ -29,19 +29,24 @@ export const stateSchemaByVersion = {
   },
   2: {
     // Counts the reinstalls fixing a united transform source drift apart from `reinstallAttempts`
-    // (missing transforms), so one cannot exhaust the other. `driftReinstallRunAt` is the earliest
-    // time (ISO string) the next drift reinstall may run, so the drift backoff never delays the rest
-    // of the task
+    // (missing transforms), so one cannot exhaust the other. `reinstallRunAt`, `restartRunAt` and
+    // `driftReinstallRunAt` are the earliest times (ISO strings) the next missing transforms
+    // reinstall, transform restart and drift reinstall may run: a run requested before them (at
+    // Kibana start or after a policy change) skips that step instead of using up one of its attempts
     up: (state: Record<string, unknown>) => ({
       restartAttempts: state.restartAttempts || {},
       reinstallAttempts: state.reinstallAttempts || 0,
       driftReinstallAttempts: state.driftReinstallAttempts || 0,
+      reinstallRunAt: state.reinstallRunAt as string | undefined,
+      restartRunAt: state.restartRunAt as string | undefined,
       driftReinstallRunAt: state.driftReinstallRunAt as string | undefined,
     }),
     schema: schema.object({
       restartAttempts: schema.recordOf(schema.string(), schema.number()),
       reinstallAttempts: schema.number(),
       driftReinstallAttempts: schema.number(),
+      reinstallRunAt: schema.maybe(schema.string()),
+      restartRunAt: schema.maybe(schema.string()),
       driftReinstallRunAt: schema.maybe(schema.string()),
     }),
   },
