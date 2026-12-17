@@ -7,7 +7,16 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { PanelMessageProps } from '../panel_message';
+import type { PanelMessageAction, PanelMessageProps } from '../panel_message';
+
+/** What the panel can offer the user, beyond the error itself. */
+export interface PanelMessageContext {
+  /** Opens the panel's editor. Only set when the user can edit the panel. */
+  readonly editAction?: PanelMessageAction;
+}
 
 /** Returns the panel message for an error it recognizes, or undefined to let the next mapper try. */
-export type PanelMessageMapper = (error: Error) => PanelMessageProps | undefined;
+export type PanelMessageMapper = (
+  error: Error,
+  context?: PanelMessageContext
+) => PanelMessageProps | undefined;

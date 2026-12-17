@@ -221,18 +221,18 @@ describe('prefetch helpers', () => {
       }
     });
 
-    it('includes the page trigger only with workflowsManagement.pages.enabled', async () => {
-      const ids = async (includePageTrigger: boolean) =>
+    it('includes the form trigger only with workflowsManagement.forms.enabled', async () => {
+      const ids = async (includeFormTrigger: boolean) =>
         (
           await prefetchTriggerDefinitions({
             api: buildApi({
-              getTriggerSchemaOptions: jest.fn().mockReturnValue({ includePageTrigger }),
+              getTriggerSchemaOptions: jest.fn().mockReturnValue({ includeFormTrigger }),
             }),
           })
         ).map((t) => t.id);
 
-      expect(await ids(false)).not.toContain('page');
-      expect(await ids(true)).toContain('page');
+      expect(await ids(false)).not.toContain('form');
+      expect(await ids(true)).toContain('form');
     });
 
     it('should list registered triggers after the built-ins', async () => {
