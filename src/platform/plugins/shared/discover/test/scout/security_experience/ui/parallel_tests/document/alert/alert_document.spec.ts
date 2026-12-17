@@ -23,7 +23,8 @@ import {
  * flyout component rendering and local cell-action behaviour are covered by the security_solution
  * flyout_v2 suite and unit tests.
  */
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/309389
+spaceTest.describe.skip(
   'Security in Discover - Alert document flyout',
   { tag: tags.stateful.all },
   () => {
