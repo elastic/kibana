@@ -13,6 +13,7 @@ import {
   type EntityPairDataClientBundleDeps,
 } from './entity_pair_data_client_bundle';
 import { ExecutionsIoEntityLifecycle } from './executions_io/executions_io_entity_lifecycle';
+import { WorkflowExecutionStorageStoppedError } from './workflow_execution_storage_stopped_error';
 import { createMockStepDataClient, createMockWorkflowDataClient } from '../mocks';
 import type { ExecutionStorageSource } from '../types';
 
@@ -157,6 +158,67 @@ describe('DeferredDataClientBundle', () => {
       await bundle.stop();
       expect(innerBundle.stop).toHaveBeenCalledTimes(1);
       expect(io.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for an in-flight bulkCreate before closing storage', async () => {
+      const ioClient = createIoClient();
+      let resolveCreate!: (value: { items: []; errors: false }) => void;
+      ioClient.bulkCreate.mockReturnValue(
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        })
+      );
+      io.createClient.mockReturnValue(ioClient);
+
+      await bundle.initSetup(coreSetup);
+      await bundle.initStart(coreStart);
+      const client = bundle.createIoDataClient();
+      const write = client.bulkCreate({ documents: [] });
+
+      const stopPromise = bundle.stop();
+      await flushMicrotasks();
+
+      expect(io.stop).not.toHaveBeenCalled();
+      expect(innerBundle.stop).not.toHaveBeenCalled();
+
+      resolveCreate({ items: [], errors: false });
+      await write;
+      await stopPromise;
+
+      expect(io.stop).toHaveBeenCalledTimes(1);
+      expect(innerBundle.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolves after the drain timeout when a write hangs', async () => {
+      const logger = loggerMock.create();
+      const timingBundle = new DeferredDataClientBundle({
+        source: 'plain_index',
+        dataRetention: '90d',
+        logger,
+        drainTimeoutMs: 20,
+      });
+      const ioClient = createIoClient();
+      let resolveCreate!: (value: { items: []; errors: false }) => void;
+      ioClient.bulkCreate.mockReturnValue(
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        })
+      );
+      io.createClient.mockReturnValue(ioClient);
+
+      await timingBundle.initSetup(coreSetup);
+      await timingBundle.initStart(coreStart);
+      const write = timingBundle.createIoDataClient().bulkCreate({ documents: [] });
+
+      await timingBundle.stop();
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Stopping workflow execution storage with 1 operation(s) still in flight'
+      );
+      expect(io.stop).toHaveBeenCalledTimes(1);
+
+      resolveCreate({ items: [], errors: false });
+      await write;
     });
   });
 
@@ -321,6 +383,19 @@ describe('DeferredDataClientBundle', () => {
       expect(io.initStart).toHaveBeenCalledTimes(1);
       expect(io.stop).not.toHaveBeenCalled();
       expect(ioClient.getByIds).toHaveBeenCalledTimes(2);
+    });
+
+    it('rejects with WorkflowExecutionStorageStoppedError after stop', async () => {
+      io.createClient.mockReturnValue(createIoClient());
+      await bundle.initSetup(coreSetup);
+      await bundle.initStart(coreStart);
+      const client = bundle.createIoDataClient();
+
+      await bundle.stop();
+
+      await expect(client.bulkCreate({ documents: [] })).rejects.toBeInstanceOf(
+        WorkflowExecutionStorageStoppedError
+      );
     });
   });
 

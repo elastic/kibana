@@ -11,6 +11,7 @@ import { ExecutionStatus } from '@kbn/workflows';
 import type { EsWorkflowExecution } from '@kbn/workflows';
 import { executionIoId } from '@kbn/workflows/server';
 import type { ExecutionsIoClient } from '../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
+import { WorkflowExecutionStorageStoppedError } from '../../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../../repositories/workflow_execution_repository';
 import type { StepIoRef } from '../step_io_service';
@@ -807,5 +808,52 @@ describe('StepIoService flush', () => {
     await service.flush();
 
     expect(created).toEqual([[executionIoId('output', 'big')]]);
+  });
+
+  it('logs a storage shutdown at warn and rethrows it', async () => {
+    const logger = loggerMock.create();
+    const service = new StepIoService({
+      ioClient: {
+        getByIds: jest.fn(),
+        bulkCreate: jest.fn(async () => {
+          throw new WorkflowExecutionStorageStoppedError();
+        }),
+      } as unknown as ExecutionsIoClient,
+      logger,
+    });
+
+    write(service, 'run-1');
+
+    await expect(service.flush()).rejects.toBeInstanceOf(WorkflowExecutionStorageStoppedError);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Failed to flush pending IO: execution storage stopped during shutdown',
+      expect.objectContaining({
+        batchSize: 1,
+        executionIds: ['run-1'],
+      })
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('logs other flush failures at error and rethrows them', async () => {
+    const logger = loggerMock.create();
+    const service = new StepIoService({
+      ioClient: {
+        getByIds: jest.fn(),
+        bulkCreate: jest.fn(async () => {
+          throw new Error('bulk failed');
+        }),
+      } as unknown as ExecutionsIoClient,
+      logger,
+    });
+
+    write(service, 'run-1');
+
+    await expect(service.flush()).rejects.toThrow('bulk failed');
+    expect(logger.error).toHaveBeenCalledWith(
+      'Failed to flush pending IO',
+      expect.objectContaining({ error: expect.any(Error) })
+    );
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });

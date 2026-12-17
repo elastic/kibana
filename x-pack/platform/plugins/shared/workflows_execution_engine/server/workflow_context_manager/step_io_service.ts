@@ -12,6 +12,7 @@ import { StepIoCache } from './step_io_cache';
 import type { OutputSizeStats } from '../lib/telemetry/events/workflows_execution/types';
 import type { ExecutionsIoClient } from '../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
+import { WorkflowExecutionStorageStoppedError } from '../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import type { BulkItemResponse } from '../repositories/data_access_layer/types';
 import { safeOutputSize } from '../step/errors';
 
@@ -217,7 +218,18 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         // A newer write of the same id, and documents not in this batch, stay queued.
         this.clearInFlight(batch);
         const error = err instanceof Error ? err : new Error(String(err));
-        this.logger.error('Failed to flush pending IO', { error });
+        if (error instanceof WorkflowExecutionStorageStoppedError) {
+          this.logger.warn(
+            'Failed to flush pending IO: execution storage stopped during shutdown',
+            {
+              error,
+              batchSize: batch.length,
+              executionIds: [...new Set(batch.map((entry) => entry.executionId))],
+            }
+          );
+        } else {
+          this.logger.error('Failed to flush pending IO', { error });
+        }
         throw error;
       }
     }

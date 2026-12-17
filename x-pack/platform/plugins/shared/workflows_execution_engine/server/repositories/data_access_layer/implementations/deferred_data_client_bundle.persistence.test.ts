@@ -14,6 +14,7 @@ import {
 } from './data_stream/constants';
 import { DeferredDataClientBundle } from './deferred_data_client_bundle';
 import { WORKFLOWS_EXECUTIONS_IO_DATA_STREAM } from './executions_io/constants';
+import { WorkflowExecutionStorageStoppedError } from './workflow_execution_storage_stopped_error';
 import {
   WORKFLOWS_EXECUTIONS_INDEX,
   WORKFLOWS_STEP_EXECUTIONS_INDEX,
@@ -139,5 +140,128 @@ describe('DeferredDataClientBundle persistence', () => {
     expect(ioRegistrations).toHaveLength(1);
 
     await bundle.stop();
+  });
+
+  const createdAt = '2024-01-01T00:00:00.000Z';
+
+  const bulkResponse = (request?: {
+    operations?: Array<{ create?: { _id?: string; _index?: string } }>;
+  }) =>
+    ({
+      errors: false,
+      took: 1,
+      items: [
+        {
+          create: {
+            _id: request?.operations?.[0]?.create?._id,
+            _index: request?.operations?.[0]?.create?._index,
+            result: 'created',
+            status: 201,
+          },
+        },
+      ],
+    }) as never;
+
+  async function startedBundle(options?: {
+    drainTimeoutMs?: number;
+    logger?: ReturnType<typeof loggerMock.create>;
+  }) {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.indices.exists.mockResolvedValue(true as never);
+    esClient.indices.putSettings.mockResolvedValue({ acknowledged: true } as never);
+    esClient.indices.putMapping.mockResolvedValue({ acknowledged: true } as never);
+    esClient.indices.getDataStream.mockImplementation(async (params) => {
+      const requestedName = Array.isArray(params?.name) ? params.name[0] : params?.name;
+      return {
+        data_streams: [
+          {
+            name: requestedName,
+            lifecycle: { data_retention: '90d' },
+            indices: [{ index_name: `.ds-${requestedName}-000001` }],
+          },
+        ],
+      } as never;
+    });
+    esClient.bulk.mockImplementation(async (request) => bulkResponse(request));
+
+    const coreSetup = coreMock.createSetup();
+    const coreStart = coreMock.createStart();
+    Object.defineProperty(coreStart.elasticsearch.client, 'asInternalUser', {
+      configurable: true,
+      value: esClient,
+    });
+
+    const logger = options?.logger ?? loggerMock.create();
+    const bundle = new DeferredDataClientBundle({
+      source: 'plain_index',
+      dataRetention: '90d',
+      logger,
+      drainTimeoutMs: options?.drainTimeoutMs,
+    });
+    await bundle.initSetup(coreSetup);
+    await bundle.initStart(coreStart);
+    return { bundle, esClient, logger };
+  }
+
+  it('waits for an in-flight bulk create before closing storage', async () => {
+    const { bundle, esClient } = await startedBundle();
+    let resolveBulk!: (value: never) => void;
+    esClient.bulk.mockImplementation(
+      (request) =>
+        new Promise((resolve) => {
+          resolveBulk = () => resolve(bulkResponse(request));
+        })
+    );
+
+    const workflowClient = bundle.createWorkflowDataClient();
+    const write = workflowClient.bulk({
+      items: [{ operation: 'create', document: { id: 'wf-inflight', createdAt } }],
+    });
+    let stopped = false;
+    const stopPromise = bundle.stop().then(() => {
+      stopped = true;
+    });
+
+    const deadline = Date.now() + 1000;
+    while (esClient.bulk.mock.calls.length === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+    expect(esClient.bulk).toHaveBeenCalled();
+    expect(stopped).toBe(false);
+
+    resolveBulk();
+    await write;
+    await stopPromise;
+
+    await expect(
+      workflowClient.bulk({
+        items: [{ operation: 'create', document: { id: 'wf-after', createdAt } }],
+      })
+    ).rejects.toBeInstanceOf(WorkflowExecutionStorageStoppedError);
+  });
+
+  it('resolves after the drain timeout when a bulk create hangs', async () => {
+    const logger = loggerMock.create();
+    const { bundle, esClient } = await startedBundle({ drainTimeoutMs: 20, logger });
+    let resolveBulk!: (value: never) => void;
+    esClient.bulk.mockImplementation(
+      (request) =>
+        new Promise((resolve) => {
+          resolveBulk = () => resolve(bulkResponse(request));
+        })
+    );
+
+    const write = bundle.createWorkflowDataClient().bulk({
+      items: [{ operation: 'create', document: { id: 'wf-hang', createdAt } }],
+    });
+
+    await bundle.stop();
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Stopping workflow execution storage with 1 operation(s) still in flight'
+    );
+
+    resolveBulk();
+    await write;
   });
 });

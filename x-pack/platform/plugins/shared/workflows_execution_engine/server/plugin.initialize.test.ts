@@ -16,6 +16,7 @@ import { createDataClientBundle } from './repositories/data_access_layer';
 import {
   mockDataClientBundleInitSetup,
   mockDataClientBundleInitStart,
+  mockDataClientBundleStop,
 } from './test_utils/data_client_jest_mock';
 
 jest.mock('./repositories/data_access_layer', () => {
@@ -98,6 +99,38 @@ describe('WorkflowsExecutionEnginePlugin — executions DAL lifecycle', () => {
     expect(startContract.__internalStorage.stepExecutionsDataClient).toBeDefined();
     expect(startContract.__internalStorage.executionsIoDataClient).toBeDefined();
     plugin.stop();
+  });
+
+  it('awaits storage shutdown', async () => {
+    let resolveStop!: () => void;
+    mockDataClientBundleStop.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveStop = resolve;
+        })
+    );
+
+    const plugin = createPlugin();
+    const setup = coreMock.createSetup() as any;
+    setup.dataStreams = { registerDataStream: jest.fn() };
+    plugin.setup(setup, {
+      taskManager: taskManagerMock.createSetup(),
+      cloud: {} as any,
+      workflowsExtensions: { registerConnectorAdapter: jest.fn() } as any,
+    });
+
+    let settled = false;
+    const stopPromise = plugin.stop().then(() => {
+      settled = true;
+    });
+    await Promise.resolve();
+
+    expect(mockDataClientBundleStop).toHaveBeenCalledTimes(1);
+    expect(settled).toBe(false);
+
+    resolveStop();
+    await stopPromise;
+    expect(settled).toBe(true);
   });
 
   it('switches the data client when the storage source feature flag changes', () => {
