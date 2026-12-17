@@ -11,10 +11,7 @@ import {
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../../common/sessions';
 import { mobileSummariesScopeQuery } from '../../../lib/mobile/summary_queries';
-import {
-  MOBILE_FRUSTRATED_CONDITION,
-  MOBILE_TOLERATING_CONDITION,
-} from '../../../lib/helpers/experience_rating';
+import { MOBILE_FRUSTRATED_CONDITION } from '../../../lib/helpers/experience_rating';
 import { getMobileApplications } from './get_mobile_applications';
 import {
   applicationsQuery,
@@ -45,11 +42,7 @@ describe('applicationsQuery', () => {
     const frustrated = 'native_crash_count > 0 OR perceived_anr_count > 0 OR hang_count > 0';
     expect(MOBILE_FRUSTRATED_CONDITION).toContain(frustrated);
     expect(query).toContain(`frustrated_sessions = COUNT(*) WHERE ${frustrated}`);
-    expect(query).toContain(
-      'tolerating_sessions = COUNT(*) WHERE (exception_count > native_crash_count OR http_failed_request_count > 0 OR app_start.cold.count > 0 AND app_start.cold.sum_ms / app_start.cold.count > 5000)'
-    );
-    expect(query).toContain(`AND NOT (${frustrated})`);
-    expect(MOBILE_TOLERATING_CONDITION).toContain('app_start.cold.count > 0 AND');
+    expect(query).not.toContain('tolerating_sessions');
     expect(query).toContain('last_seen = MAX(end_time)');
     expect(query).toContain('platforms = VALUES(platform)');
     expect(query).toContain('environments = VALUES(environment)');

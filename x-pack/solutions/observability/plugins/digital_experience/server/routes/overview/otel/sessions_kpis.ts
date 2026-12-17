@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
@@ -13,11 +12,7 @@ import { DEFAULT_APDEX_THRESHOLD_MS, type ApdexCounts } from '../../../../common
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewPercentile } from '../../../../common/overview_filters';
 import { runEsql } from '../../../lib/esql';
-import {
-  apdexAggregation,
-  toApdexCounts,
-  type ApdexAggregation,
-} from '../../../lib/helpers/apdex';
+import { apdexAggregation, toApdexCounts, type ApdexAggregation } from '../../../lib/helpers/apdex';
 import { otelSearchDefaults } from '../../../lib/otel/queries';
 import {
   crossingEdgesCondition,
@@ -125,8 +120,7 @@ export const sessionsApdexSearch = ({
   indices,
   thresholdMs,
   ...scope
-}: Pick<SessionsKpisParams, 'indices'> &
-  SummariesScope & { thresholdMs: number }): estypes.SearchRequest => ({
+}: Pick<SessionsKpisParams, 'indices'> & SummariesScope & { thresholdMs: number }) => ({
   ...otelSearchDefaults(indices.browserSessions),
   query: summariesScopeQuery(scope),
   aggs: { apdex: apdexAggregation('load_time.histogram', thresholdMs) },
@@ -143,7 +137,8 @@ const getSessionPeriodApdex = async (
       OVERVIEW_SESSIONS_APDEX_SPAN_NAME,
       sessionsApdexSearch({ ...scope, thresholdMs })
     );
-    return toApdexCounts(aggregations?.apdex as ApdexAggregation | undefined);
+    // `@kbn/es-types` types a keyed `range` as its buckets, which Elasticsearch nests in `buckets`.
+    return toApdexCounts(aggregations?.apdex as unknown as ApdexAggregation | undefined);
   } catch (error) {
     // The KPI route asks for the Overview's privileges, not the read of the summaries.
     if (isResponseError(error) && error.statusCode === 403) {
@@ -194,10 +189,16 @@ const toRow = (row: SessionsKpisEsqlRow | undefined, apdex: ApdexCounts): Sessio
   };
 };
 
-/** A covered period with zero sessions is distinct from an unavailable or inaccurate period. */
+const NO_APDEX_COUNTS: ApdexCounts = { satisfied: 0, tolerating: 0, frustrated: 0 };
+
+/**
+ * A covered period with zero sessions is distinct from an unavailable or inaccurate period. Without
+ * `withApdex`, as for a caller that shows no Apdex, the Apdex search is skipped and its counts are 0.
+ */
 export const getSessionPeriodKpis = async (
   esClient: TracedElasticsearchClient,
-  params: SessionsKpisParams
+  params: SessionsKpisParams,
+  { withApdex = true }: { withApdex?: boolean } = {}
 ): Promise<SessionsKpisRow | undefined> => {
   try {
     const [[row], apdex] = await Promise.all([
@@ -207,7 +208,7 @@ export const getSessionPeriodKpis = async (
         sessionsKpisQuery(params),
         summariesScopeQuery(params)
       ),
-      getSessionPeriodApdex(esClient, params),
+      withApdex ? getSessionPeriodApdex(esClient, params) : NO_APDEX_COUNTS,
     ]);
     if (row?.recorded_sessions == null || !apdex) {
       return undefined;

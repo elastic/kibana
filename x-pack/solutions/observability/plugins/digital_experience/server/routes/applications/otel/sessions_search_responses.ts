@@ -19,8 +19,8 @@ interface SumAggregation {
 /** One application in `sessionsSearch`. */
 export type SessionsBucket = Record<CoreWebVital, SummedVitalBucket> & {
   key: string;
-  /** The Apdex bands per threshold, keyed `apdex_<T>`. */
-  [apdexKey: `apdex_${number}`]: ApdexAggregation | undefined;
+  /** The Apdex bands at the default threshold. */
+  apdex?: ApdexAggregation;
   /** The sessions of the application that started in the time range. */
   startedSessions: { doc_count: number };
   environments: TermsAggregation;
@@ -37,6 +37,10 @@ export interface SessionsAggregations {
   environmentNotDefined: { doc_count: number };
   inEnvironment: {
     applications: { buckets: SessionsBucket[] };
+    /** The Apdex bands of the applications with a saved threshold, keyed by service name. */
+    [savedApdexKey: `savedApdex_${number}`]:
+      | { buckets: Record<string, { apdex: ApdexAggregation }> }
+      | undefined;
     /** Only the sessions that started in the time range. */
     startedInRange: {
       pageLoadsOverTime: {

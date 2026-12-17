@@ -22,9 +22,14 @@ export const APPLICATION_SERVICE_NAME_MAX_LENGTH = 1024;
 /** The uuid v5 namespace the ids of the application settings are derived under. */
 const APPLICATION_SETTINGS_ID_NAMESPACE = '5d1b2f0e-7a3c-4c64-9f6e-3b8d2a9c41e7';
 
-/** The id of an application's settings, so one object per service name and space. */
-export const applicationSettingsId = (serviceName: string): string =>
-  uuidv5(serviceName, APPLICATION_SETTINGS_ID_NAMESPACE);
+const DEFAULT_SPACE_ID = 'default';
+
+/**
+ * The id of an application's settings in a space (`undefined` is the default space). Core doesn't
+ * prefix the ids of multi-namespace types with their space, so the space is part of the id.
+ */
+export const applicationSettingsId = (serviceName: string, namespace: string | undefined): string =>
+  uuidv5(`${namespace ?? DEFAULT_SPACE_ID}:${serviceName}`, APPLICATION_SETTINGS_ID_NAMESPACE);
 
 const applicationSettingsAttributesV1 = schema.object({
   serviceName: schema.string({ minLength: 1, maxLength: APPLICATION_SERVICE_NAME_MAX_LENGTH }),

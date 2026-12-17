@@ -98,10 +98,16 @@ const errorFreeSessionsHint = (sessionsWithErrors: number) =>
 
 type KpiPanel = Pick<
   ComparedKpiPanelProps,
-  'title' | 'tooltip' | 'formatValue' | 'changeUnit' | 'higherIsBetter' | 'emptyLabel' | 'data-test-subj'
+  | 'title'
+  | 'tooltip'
+  | 'formatValue'
+  | 'changeUnit'
+  | 'higherIsBetter'
+  | 'emptyLabel'
+  | 'data-test-subj'
 > & { kpi: Kpi };
 
-/** The KPI row, in order: the traffic and stability first, then the speed and failures. */
+/** The KPI row, in order: the Apdex first, then the traffic and stability, then the speed and failures. */
 const kpiPanels = ({
   percentile,
   counts,

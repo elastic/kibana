@@ -11,6 +11,7 @@ import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import {
   apdexScore,
+  DEFAULT_APDEX_THRESHOLD,
   DEFAULT_APDEX_THRESHOLD_MS,
   type ApdexCounts,
   type ApdexThreshold,
@@ -46,11 +47,6 @@ import { getSessionsKpis, type SessionsKpisRow } from './sessions_kpis';
 import { canReadSummaries } from './summary_filters';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
-
-const DEFAULT_APDEX_THRESHOLD: ApdexThreshold = {
-  thresholdMs: DEFAULT_APDEX_THRESHOLD_MS,
-  isDefault: true,
-};
 
 /** A ratio, `null` without anything to divide by. */
 const ratioOf = (count: number, total: number): number | null => (total > 0 ? count / total : null);

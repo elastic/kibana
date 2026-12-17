@@ -175,9 +175,9 @@ describe('getOtelOverview', () => {
     const { overview } = await getOtelOverview({ esClient, ...PARAMS });
 
     expect(overview.trend).toEqual([
-      { timestamp: 1000, pageLoads: 2, loadTimePercentileMs: 1500.5 },
-      { timestamp: 2000, pageLoads: 0, loadTimePercentileMs: null },
-      { timestamp: 3000, pageLoads: 1, loadTimePercentileMs: 0 },
+      { timestamp: 1000, pageLoads: 2, loadTimePercentileMs: 1500.5, apdex: null },
+      { timestamp: 2000, pageLoads: 0, loadTimePercentileMs: null, apdex: null },
+      { timestamp: 3000, pageLoads: 1, loadTimePercentileMs: 0, apdex: null },
     ]);
     // The counts of the trend sum to the page loads KPI.
     expect(overview.trend.reduce((total, { pageLoads }) => total + pageLoads, 0)).toBe(
@@ -231,6 +231,7 @@ describe('getOtelOverview', () => {
         },
         trend: [],
         trendHistogram: { interval: { value: 1, unit: 's' }, start: 10, end: 20 },
+        apdexThreshold: { thresholdMs: 3000, isDefault: true },
       },
       environments: [],
       filters: NO_FILTER_VALUES,
@@ -480,7 +481,7 @@ describe('getOtelOverview', () => {
 
         expect(overview.trendFromSummaries).toBeUndefined();
         expect(overview.trend).toEqual([
-          { timestamp: start, pageLoads: 5, loadTimePercentileMs: 400 },
+          { timestamp: start, pageLoads: 5, loadTimePercentileMs: 400, apdex: null },
         ]);
         const [logsRequest] = esClient.search.mock.calls[3];
         const metrics = logsRequest?.aggs?.inEnvironment?.aggs;
@@ -517,10 +518,10 @@ describe('getOtelOverview', () => {
           percentile: 95,
         });
         expect(overview.trend).toEqual([
-          { timestamp: start, pageLoads: 100, loadTimePercentileMs: 800 },
-          { timestamp: start + DAY, pageLoads: 96, loadTimePercentileMs: 600 },
-          { timestamp: start + 2 * DAY, pageLoads: 1000, loadTimePercentileMs: null },
-          { timestamp: start + 3 * DAY, pageLoads: 4, loadTimePercentileMs: 500 },
+          { timestamp: start, pageLoads: 100, loadTimePercentileMs: 800, apdex: null },
+          { timestamp: start + DAY, pageLoads: 96, loadTimePercentileMs: 600, apdex: null },
+          { timestamp: start + 2 * DAY, pageLoads: 1000, loadTimePercentileMs: null, apdex: null },
+          { timestamp: start + 3 * DAY, pageLoads: 4, loadTimePercentileMs: 500, apdex: null },
         ]);
         expect(overview.pageLoads.count).toBe(1200);
         expect(overview.trendFromSummaries).toBe(true);

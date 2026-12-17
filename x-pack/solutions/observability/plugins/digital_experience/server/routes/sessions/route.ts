@@ -616,7 +616,7 @@ const listRoute = createDigitalExperienceServerRoute({
       const end = Date.parse(filterQuery.end);
       const summariesFrom =
         reach && Date.parse(filterQuery.start) < reach.until ? comparisonFrom(reach, end) : null;
-      return await listSessions(elasticsearch.client.asCurrentUser, {
+      const list = await listSessions(elasticsearch.client.asCurrentUser, {
         ...filterParamsOf(filterQuery),
         indices,
         summariesFrom,
@@ -628,6 +628,7 @@ const listRoute = createDigitalExperienceServerRoute({
         page: preview ? 0 : page,
         perPage: preview ? 0 : perPage,
       });
+      return { ...list, apdexThreshold };
     } catch (error) {
       throw toReadError(error, logger, 'the sessions list');
     }

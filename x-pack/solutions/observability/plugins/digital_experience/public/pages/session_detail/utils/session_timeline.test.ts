@@ -25,7 +25,6 @@ const visit = (page: string, startMs: number, durationMs: number): SessionPageVi
   errorCount: 0,
   frustrationCount: 0,
   webVitals: emptyWebVitals(),
-  experience: 'good',
   load: null,
   requestCount: 0,
   failedRequestCount: 0,

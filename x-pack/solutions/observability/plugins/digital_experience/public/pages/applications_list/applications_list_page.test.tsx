@@ -1097,16 +1097,24 @@ describe('ApplicationsListPage', () => {
       expect(screen.getByText('T = 2.5 s')).toBeInTheDocument();
     });
 
-    it('explains the calculation in the column header', async () => {
-      respondWith([app({ source: 'otel', apdex: apdexOf(0.8) })]);
+    it('explains the calculation in the column header, with T per application rather than one T', async () => {
+      respondWith([app({ source: 'otel', apdex: apdexOf(0.5, 2500, false) })]);
       renderPage();
 
       await screen.findByTestId('digitalExperienceApplicationsTable');
-      expect(
+      fireEvent.click(
         within(screen.getByRole('columnheader', { name: /Apdex/ })).getByTestId(
           'digitalExperienceApdexInfo'
         )
-      ).toBeInTheDocument();
+      );
+
+      const content = screen.getByTestId('digitalExperienceApdexInfoContent');
+      expect(content).toHaveTextContent('Satisfied: load time up to T');
+      expect(content).toHaveTextContent(
+        'T is set per application on its Overview, 3 s by default.'
+      );
+      // The row shows its own T under the score, without a popover of its own.
+      expect(screen.getAllByTestId('digitalExperienceApdexInfo')).toHaveLength(1);
     });
 
     it('shows a dash without a score, and for a classic row', async () => {
@@ -1129,9 +1137,9 @@ describe('ApplicationsListPage', () => {
       renderPage();
 
       await screen.findByTestId('digitalExperienceApplicationsTable');
-      const sortButton = within(
-        screen.getByRole('columnheader', { name: /Apdex/ })
-      ).getByTestId('tableHeaderSortButton');
+      const sortButton = within(screen.getByRole('columnheader', { name: /Apdex/ })).getByTestId(
+        'tableHeaderSortButton'
+      );
       const rowNames = () =>
         screen.getAllByTestId('digitalExperienceApplicationLink').map((link) => link.textContent);
 

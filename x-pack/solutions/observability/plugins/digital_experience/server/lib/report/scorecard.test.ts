@@ -19,7 +19,7 @@ import {
 
 type KpiKey = Exclude<
   keyof ApplicationOverviewKpisResponse,
-  'percentile' | 'counts' | 'discover' | 'eventsCoverage'
+  'percentile' | 'counts' | 'discover' | 'eventsCoverage' | 'apdex' | 'apdexThreshold'
 >;
 type KpiValues = Partial<Record<KpiKey, [number | null, number | null]>>;
 

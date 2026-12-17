@@ -47,7 +47,15 @@ const runHandler = ({
     core: Promise.resolve({
       featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
       elasticsearch: { client: { asCurrentUser: {}, asInternalUser: {} } },
-      savedObjects: { client: { find: jest.fn().mockResolvedValue({ saved_objects: [] }) } },
+      // No saved Apdex threshold: every application has the default.
+      savedObjects: {
+        client: {
+          createPointInTimeFinder: () => ({
+            async *find() {},
+            close: jest.fn(),
+          }),
+        },
+      },
       uiSettings: { client: { get: jest.fn().mockResolvedValue(false) } },
     }),
   };

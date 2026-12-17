@@ -102,9 +102,12 @@ const MOBILE_KPIS: ReadonlyArray<
     'title' | 'changeUnit' | 'higherIsBetter' | 'emptyLabel' | 'data-test-subj'
   > & {
     kpi: MobileKpi;
-    /** How the value is calculated, or a function of the response, e.g. to name the samples. */
-    tooltip: string | ((kpis: MobileKpisResponse | undefined, isComparing: boolean) => string);
-    /** A richer explanation, e.g. a popover, beside the tooltip. */
+    /**
+     * How the value is calculated, or a function of the response, e.g. to name the samples. Left
+     * out with `infoAction`, which the tile shows in its place.
+     */
+    tooltip?: string | ((kpis: MobileKpisResponse | undefined, isComparing: boolean) => string);
+    /** A richer explanation, e.g. a popover, in place of the tooltip. */
     infoAction?: ReactNode;
     /** The user's number format unless set. */
     formatValue?: (formatters: Formatters) => (value: number) => string;
@@ -157,10 +160,6 @@ const MOBILE_KPIS: ReadonlyArray<
     'data-test-subj': 'digitalExperienceMobileKpiFrustratedSessions',
     title: i18n.translate('xpack.digitalExperience.mobile.kpi.frustratedSessionsLabel', {
       defaultMessage: 'Frustrated sessions',
-    }),
-    tooltip: i18n.translate('xpack.digitalExperience.mobile.kpi.frustratedSessionsTooltip', {
-      defaultMessage:
-        'The share of sessions in the time range with a crash, a perceived ANR or a hang.',
     }),
     infoAction: <MobileRatingInfo />,
     changeUnit: 'percentagePoints',
@@ -518,7 +517,7 @@ export function MobileOverview({
                     key={kpi}
                     {...panel}
                     tooltip={
-                      typeof tooltip === 'string' ? tooltip : tooltip(currentKpis, isComparing)
+                      typeof tooltip === 'function' ? tooltip(currentKpis, isComparing) : tooltip
                     }
                     alertAction={
                       kpi === 'crashFreeSessions' || kpi === 'crashRate' ? (

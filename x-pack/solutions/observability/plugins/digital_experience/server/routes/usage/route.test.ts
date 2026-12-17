@@ -57,6 +57,8 @@ describe('GET /internal/digital_experience/applications/{serviceName}/usage', ()
     });
 
     expect(getApdexThreshold).toHaveBeenCalledWith({}, 'shop');
-    expect(getOtelUsage).toHaveBeenCalledWith(expect.objectContaining({ apdexThreshold: THRESHOLD }));
+    expect(getOtelUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ apdexThreshold: THRESHOLD })
+    );
   });
 });

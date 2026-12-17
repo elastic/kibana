@@ -386,7 +386,11 @@ describe('buildListSessionsRequest', () => {
   });
 
   it('keeps the rating filter in the KPIs, the previous KPIs and the histogram', () => {
-    const params = { ...baseParams, apdexThresholdMs: 2000, filters: { experience: 'frustrated' as const } };
+    const params = {
+      ...baseParams,
+      apdexThresholdMs: 2000,
+      filters: { experience: 'frustrated' as const },
+    };
     const clause = webExperienceQuery('frustrated', 2000);
     const { start, end } = baseParams;
     expect(JSON.stringify(buildPreviousKpisRequest(params, { start, end }).query)).toContain(
@@ -680,18 +684,18 @@ describe('toSessionSummary', () => {
   });
 
   it('rates a load p75 of 5 s as tolerating at T = 3 s (E9)', () => {
-    expect(toSessionSummary({ ...clean, load_time: { p75: 5000 } }, undefined, T).experience).toBe(
-      'tolerating'
-    );
+    expect(
+      toSessionSummary({ ...clean, load_time: { p75: 5000, count: 1 } }, undefined, T).experience
+    ).toBe('tolerating');
   });
 
   it('rates a load p75 above 4T as frustrated, and one at T as good', () => {
-    expect(toSessionSummary({ ...clean, load_time: { p75: 12_001 } }, undefined, T).experience).toBe(
-      'frustrated'
-    );
-    expect(toSessionSummary({ ...clean, load_time: { p75: 3000 } }, undefined, T).experience).toBe(
-      'good'
-    );
+    expect(
+      toSessionSummary({ ...clean, load_time: { p75: 12_001, count: 1 } }, undefined, T).experience
+    ).toBe('frustrated');
+    expect(
+      toSessionSummary({ ...clean, load_time: { p75: 3000, count: 1 } }, undefined, T).experience
+    ).toBe('good');
   });
 
   it('rates a clean session, with or without timings, as good (E10)', () => {
@@ -700,7 +704,7 @@ describe('toSessionSummary', () => {
       toSessionSummary(
         {
           ...clean,
-          load_time: { p75: 1500 },
+          load_time: { p75: 1500, count: 1 },
           web_vitals: { lcp: 1800, inp: 100, cls: 0.05, fcp: null, ttfb: null },
         },
         undefined,
@@ -723,7 +727,7 @@ describe('toSessionSummary', () => {
   });
 
   it('rates with the threshold it is given', () => {
-    const doc = { ...clean, load_time: { p75: 5000 } };
+    const doc = { ...clean, load_time: { p75: 5000, count: 1 } };
     expect(toSessionSummary(doc, undefined, 6000).experience).toBe('good');
     expect(toSessionSummary(doc, undefined, 1000).experience).toBe('frustrated');
   });
@@ -799,8 +803,11 @@ describe('toSessionSummary', () => {
 
   it('reads missing frustration counts as 0', () => {
     expect(
-      toSessionSummary({ session: { id: 's', sampling_rate: 1 }, service: { name: 'a' } }, undefined, T)
-        .frustration
+      toSessionSummary(
+        { session: { id: 's', sampling_rate: 1 }, service: { name: 'a' } },
+        undefined,
+        T
+      ).frustration
     ).toEqual(emptyFrustration());
   });
 
@@ -846,7 +853,9 @@ describe('toSessionSummary', () => {
   });
 
   it('tells a session with a replay from one without, and from one the summary does not say', () => {
-    expect(toSessionSummary({ ...sessionDoc, has_replay: true }, undefined, T).hasReplay).toBe(true);
+    expect(toSessionSummary({ ...sessionDoc, has_replay: true }, undefined, T).hasReplay).toBe(
+      true
+    );
     expect(toSessionSummary({ ...sessionDoc, has_replay: false }, undefined, T).hasReplay).toBe(
       false
     );

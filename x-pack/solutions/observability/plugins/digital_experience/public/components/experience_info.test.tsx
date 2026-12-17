@@ -38,6 +38,18 @@ describe('ApdexInfo', () => {
       'T = 3 s (default).'
     );
   });
+
+  it('states the bands in T, set per application, without a threshold', () => {
+    renderWithI18n(<ApdexInfo />);
+
+    fireEvent.click(screen.getByTestId('digitalExperienceApdexInfo'));
+
+    const content = screen.getByTestId('digitalExperienceApdexInfoContent');
+    expect(content).toHaveTextContent('Satisfied: load time up to T');
+    expect(content).toHaveTextContent('Tolerating: above T and up to 4T');
+    expect(content).toHaveTextContent('Frustrated: above 4T');
+    expect(content).toHaveTextContent('T is set per application on its Overview, 3 s by default.');
+  });
 });
 
 describe('WebRatingInfo', () => {

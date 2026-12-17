@@ -75,11 +75,27 @@ describe('the application settings saved object type', () => {
 });
 
 describe('applicationSettingsId', () => {
-  it('is the same uuid for the same service name, and differs per service name', () => {
-    expect(applicationSettingsId('shop-web')).toBe(applicationSettingsId('shop-web'));
-    expect(applicationSettingsId('shop-web')).not.toBe(applicationSettingsId('shop-api'));
-    expect(applicationSettingsId('shop-web')).toMatch(
+  it('is the same uuid for the same service name and space, and differs per service name', () => {
+    expect(applicationSettingsId('shop-web', 'marketing')).toBe(
+      applicationSettingsId('shop-web', 'marketing')
+    );
+    expect(applicationSettingsId('shop-web', undefined)).not.toBe(
+      applicationSettingsId('shop-api', undefined)
+    );
+    expect(applicationSettingsId('shop-web', undefined)).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    );
+  });
+
+  it('differs per space, as core does not prefix the ids of multi-namespace types', () => {
+    expect(applicationSettingsId('shop-web', 'marketing')).not.toBe(
+      applicationSettingsId('shop-web', undefined)
+    );
+  });
+
+  it('is the same for the default space by name or by `undefined`', () => {
+    expect(applicationSettingsId('shop-web', 'default')).toBe(
+      applicationSettingsId('shop-web', undefined)
     );
   });
 });

@@ -31,7 +31,6 @@ const visit = (overrides: Partial<SessionPageVisit> = {}): SessionPageVisit => (
   errorCount: 0,
   frustrationCount: 0,
   webVitals: emptyWebVitals(),
-  experience: 'good',
   load: null,
   requestCount: 0,
   failedRequestCount: 0,

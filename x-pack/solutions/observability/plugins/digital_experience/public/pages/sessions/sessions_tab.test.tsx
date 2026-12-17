@@ -59,8 +59,6 @@ const HISTOGRAM_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions_histogram';
 const CLUSTERS_ENDPOINT = 'GET /internal/digital_experience/settings/clusters';
 const SETTINGS_ENDPOINT = 'GET /internal/digital_experience/settings';
-const APDEX_THRESHOLD_ENDPOINT =
-  'GET /internal/digital_experience/applications/{serviceName}/apdex_threshold';
 
 const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   installed: true,
@@ -153,6 +151,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
     sessionsWithFrustration: 3,
     previous: null,
   },
+  apdexThreshold: { thresholdMs: 2500, isDefault: false },
   ...overrides,
 });
 
@@ -197,9 +196,6 @@ const respondWith = ({
     }
     if (endpoint === RUN_ENDPOINT) {
       return { started: true };
-    }
-    if (endpoint === APDEX_THRESHOLD_ENDPOINT) {
-      return { thresholdMs: 2500, isDefault: false };
     }
     if (list instanceof Error) {
       throw list;
@@ -1162,7 +1158,9 @@ describe('SessionsTab', () => {
     await screen.findByTestId('digitalExperienceSessionRow-session-1');
 
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsExperienceFilter'));
-    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsExperienceFilterOption-frustrated'));
+    fireEvent.click(
+      await screen.findByTestId('digitalExperienceSessionsExperienceFilterOption-frustrated')
+    );
 
     await waitFor(() => expect(searchParams(history).experience).toBe('frustrated'));
     await waitFor(() =>
@@ -1672,6 +1670,7 @@ describe('SessionsTab', () => {
       'Who',
       'Journey',
       'Time',
+      'Experience',
       'Issues',
       'Clicks',
       'Failed requests',

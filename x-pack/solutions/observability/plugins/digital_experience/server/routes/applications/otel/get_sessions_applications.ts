@@ -53,7 +53,8 @@ export const getSessionsApplications = async ({
       toSessionsApplication(
         bucket,
         p75sByApplication.get(bucket.key),
-        searchParams.apdexThresholdOf
+        searchParams.apdexThresholdOf,
+        aggregations?.inEnvironment
       )
     ),
     environments: withNotDefined(

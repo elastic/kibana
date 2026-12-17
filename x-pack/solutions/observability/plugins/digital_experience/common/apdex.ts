@@ -26,6 +26,12 @@ export interface ApdexThreshold {
   isDefault: boolean;
 }
 
+/** The threshold of an application that saved none. */
+export const DEFAULT_APDEX_THRESHOLD: ApdexThreshold = {
+  thresholdMs: DEFAULT_APDEX_THRESHOLD_MS,
+  isDefault: true,
+};
+
 export interface ApplicationApdex extends ApdexThreshold {
   score: number | null;
 }
@@ -39,6 +45,9 @@ export const apdexScore = ({ satisfied, tolerating, frustrated }: ApdexCounts): 
 export const isValidApdexThresholdMs = (value: number): boolean =>
   Number.isInteger(value) && value >= MIN_APDEX_THRESHOLD_MS && value <= MAX_APDEX_THRESHOLD_MS;
 
+/** A duration in seconds with up to one decimal, e.g. "3 s" or "2.5 s". */
+export const formatSeconds = (durationMs: number): string =>
+  `${Number((durationMs / 1000).toFixed(1))} s`;
+
 /** The threshold in seconds with up to one decimal, e.g. "3 s" or "2.5 s". */
-export const formatApdexThreshold = (thresholdMs: number): string =>
-  `${Number((thresholdMs / 1000).toFixed(1))} s`;
+export const formatApdexThreshold = (thresholdMs: number): string => formatSeconds(thresholdMs);

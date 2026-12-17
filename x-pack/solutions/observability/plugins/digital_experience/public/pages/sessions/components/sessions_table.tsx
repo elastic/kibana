@@ -38,7 +38,6 @@ import type { ExperienceRating } from '../../../../common/experience_rating';
 import { WebRatingInfo } from '../../../components/experience_info';
 import { ratingColumnPreset } from '../../../utils/column_presets';
 import { EXPERIENCE_LABEL, EXPERIENCE_RATING_BADGES } from '../../../utils/experience_ratings';
-import { DEFAULT_APDEX_THRESHOLD } from '../hooks/use_apdex_threshold';
 import type { SessionSortField, SessionSummary } from '../../../../common/sessions';
 import { WebVitalBadge } from '../../../components/web_vital_badges';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
@@ -101,7 +100,7 @@ export type SessionsOptionalColumnId =
   | 'replay'
   | (typeof VITAL_COLUMNS)[number];
 
-const JOURNEY_LABEL =i18n.translate('xpack.digitalExperience.sessions.table.journeyColumn', {
+const JOURNEY_LABEL = i18n.translate('xpack.digitalExperience.sessions.table.journeyColumn', {
   defaultMessage: 'Journey',
 });
 
@@ -373,7 +372,7 @@ export function SessionsTable({
   isLoading,
   noItemsMessage,
   formatters: { formatDate, formatNumber, timeZone },
-  apdexThreshold = DEFAULT_APDEX_THRESHOLD,
+  apdexThreshold,
   sessionHref,
   onOpenSession,
   visibleColumns,
@@ -406,6 +405,7 @@ export function SessionsTable({
   const [expandedJourney, setExpandedJourney] = useState<string>();
   const expandedSession = sessions.find(({ sessionId }) => sessionId === expandedJourney);
 
+  const apdexThresholdMs = apdexThreshold?.thresholdMs;
   const columns = useMemo<Array<EuiBasicTableColumn<SessionSummary>>>(() => {
     const fixedColumns: Array<EuiBasicTableColumn<SessionSummary>> = [
       {
@@ -507,16 +507,21 @@ export function SessionsTable({
         name: (
           <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
             <EuiFlexItem grow={false}>{COLUMN_LABELS.experience}</EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <WebRatingInfo thresholdMs={apdexThreshold.thresholdMs} />
-            </EuiFlexItem>
+            {apdexThresholdMs !== undefined && (
+              <EuiFlexItem grow={false}>
+                <WebRatingInfo thresholdMs={apdexThresholdMs} />
+              </EuiFlexItem>
+            )}
           </EuiFlexGroup>
         ),
         ...ratingColumnPreset<SessionSummary>(),
         render: (experience: ExperienceRating) => {
           const { color, label } = EXPERIENCE_RATING_BADGES[experience];
           return (
-            <EuiHealth color={color} data-test-subj={`digitalExperienceSessionExperience-${experience}`}>
+            <EuiHealth
+              color={color}
+              data-test-subj={`digitalExperienceSessionExperience-${experience}`}
+            >
               {label}
             </EuiHealth>
           );
@@ -760,7 +765,7 @@ export function SessionsTable({
     formatNumber,
     timeZone,
     sessionHref,
-    apdexThreshold.thresholdMs,
+    apdexThresholdMs,
     visibleColumns,
     onVisibleColumnsChange,
     isSelectorOpen,

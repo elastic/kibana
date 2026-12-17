@@ -18,7 +18,6 @@ import {
 import {
   CRASH_GROUP_FILTER_FIELDS,
   MAX_RELEASE_ROWS,
-  MOBILE_SUMMARY_STATS,
   SESSION_FILTER_FIELDS,
   getMobileFreezeReports,
   mobileCrashGroupBreakdownQuery,
@@ -42,10 +41,7 @@ import {
   previousPeriodInSummaries,
 } from './summary_queries';
 import { VERSION_PATTERN } from './queries';
-import {
-  MOBILE_FRUSTRATED_CONDITION,
-  MOBILE_TOLERATING_CONDITION,
-} from '../helpers/experience_rating';
+import { MOBILE_FRUSTRATED_CONDITION } from '../helpers/experience_rating';
 import {
   MOBILE_FILTER_MAX_LENGTHS,
   OS_MAJOR_PATTERN,
@@ -72,7 +68,6 @@ describe('mobileSummaryKpiStats', () => {
       RESULT_COLUMNS.exceptions,
       RESULT_COLUMNS.crashedSessions,
       RESULT_COLUMNS.frustratedSessions,
-      RESULT_COLUMNS.toleratingSessions,
       RESULT_COLUMNS.crashedUsers,
       RESULT_COLUMNS.coldStart,
       RESULT_COLUMNS.coldStarts,
@@ -104,17 +99,12 @@ describe('mobileSummaryKpiStats', () => {
   });
 });
 
-describe('the frustrated and tolerating sessions stats', () => {
-  it('count the sessions of each rating, with the guarded cold-start division', () => {
+describe('the frustrated sessions stat', () => {
+  it('counts the frustrated sessions, and no tolerating share, which nothing shows', () => {
     const stats = mobileSummaryKpiStats();
 
-    expect(stats).toContain(
-      `frustrated_sessions = COUNT(*) WHERE ${MOBILE_FRUSTRATED_CONDITION}`
-    );
-    expect(stats).toContain(`tolerating_sessions = COUNT(*) WHERE ${MOBILE_TOLERATING_CONDITION}`);
-    expect(MOBILE_SUMMARY_STATS.toleratingSessions).toContain(
-      'app_start.cold.count > 0 AND app_start.cold.sum_ms / app_start.cold.count > 5000'
-    );
+    expect(stats).toContain(`frustrated_sessions = COUNT(*) WHERE ${MOBILE_FRUSTRATED_CONDITION}`);
+    expect(stats.join(', ')).not.toContain('tolerating_sessions');
   });
 });
 

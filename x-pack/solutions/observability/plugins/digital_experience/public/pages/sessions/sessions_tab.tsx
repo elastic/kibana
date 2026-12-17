@@ -55,7 +55,6 @@ import {
   SESSIONS_OPTIONAL_COLUMN_IDS,
   SessionsTable,
 } from './components/sessions_table';
-import { useApdexThreshold } from './hooks/use_apdex_threshold';
 import { useCheckForSessions } from './hooks/use_check_for_sessions';
 import { useEmptyListCheck } from './hooks/use_empty_list_check';
 import { useSessionsList } from './hooks/sessions_list_request';
@@ -216,7 +215,6 @@ function SessionsList({
   const { environment } = useEnvironment();
   const { state, update, setSearch, clearFilters, hasActiveFilters } = useSessionsListQuery();
   const { query } = useDigitalExperienceParams('/{serviceName}/sessions');
-  const apdexThreshold = useApdexThreshold(serviceName);
   const { sessionHref } = useApplicationLinks(serviceName, source);
   // The list's state goes along to the session, so its Sessions breadcrumb leads back to it.
   const sessionsQuery = pickSessionsListQuery(query);
@@ -262,6 +260,8 @@ function SessionsList({
     error,
     refresh: retryList,
   } = useSessionsList({ serviceName, state, dateRange });
+  // The T the list rated its sessions with, so the rule the popovers explain is the one applied.
+  const apdexThreshold = response?.apdexThreshold;
   const selectedIssues = ISSUE_TILES.filter((tile) => state[ISSUE_PARAMS[tile]]);
   const [isChartCollapsed = false, setChartCollapsed] = useLocalStorage<boolean>(
     CHART_COLLAPSED_STORAGE_KEY,

@@ -28,8 +28,10 @@ interface Aggregation {
   aggs: Record<string, Aggregation>;
 }
 
-const apdexThresholdsOf = (savedThresholdsMs: number[] = []): ApdexThresholdResolver =>
-  Object.assign(() => ({ thresholdMs: 3000, isDefault: true }), { savedThresholdsMs });
+const apdexThresholdsOf = (savedThresholds: Record<string, number> = {}): ApdexThresholdResolver =>
+  Object.assign(() => ({ thresholdMs: 3000, isDefault: true }), {
+    savedThresholds: new Map(Object.entries(savedThresholds)),
+  });
 
 const apdexThresholdOf = apdexThresholdsOf();
 
@@ -114,24 +116,49 @@ describe('sessionsSearch', () => {
     });
   });
 
-  it('buckets the page load times by Apdex band for the default and each saved threshold', () => {
+  it('buckets each application at the default T, and only the saved ones at their own T', () => {
     const search = sessionsSearch({
       start: START,
       end: END,
       indices: LOCAL_INDICES,
       histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
-      // 3000 is the default too, so it is asked for once.
-      apdexThresholdOf: apdexThresholdsOf([2000, 3000, 2000]),
+      apdexThresholdOf: apdexThresholdsOf({ 'shop-web': 2000, docs: 2000, blog: 5000 }),
     });
-    const { aggs } = (search.aggs as unknown as Record<string, Aggregation>).inEnvironment.aggs
-      .applications;
+    const { aggs } = (search.aggs as unknown as Record<string, Aggregation>).inEnvironment;
 
-    expect(Object.keys(aggs).filter((name) => name.startsWith('apdex_'))).toEqual([
-      'apdex_3000',
-      'apdex_2000',
-    ]);
-    expect(aggs.apdex_2000).toEqual(apdexAggregation('load_time.histogram', 2000));
-    expect(aggs.apdex_3000).toEqual(apdexAggregation('load_time.histogram', 3000));
+    // One aggregation under every application, whatever the saved thresholds.
+    expect(aggs.applications.aggs.apdex).toEqual(apdexAggregation('load_time.histogram', 3000));
+    expect(
+      Object.keys(aggs.applications.aggs).filter((name) => name.toLowerCase().includes('apdex'))
+    ).toEqual(['apdex']);
+    // A bucket per saved application, grouped by its threshold.
+    expect(aggs.savedApdex_2000).toEqual({
+      filters: {
+        filters: {
+          'shop-web': { term: { 'service.name': 'shop-web' } },
+          docs: { term: { 'service.name': 'docs' } },
+        },
+      },
+      aggs: { apdex: apdexAggregation('load_time.histogram', 2000) },
+    });
+    expect(aggs.savedApdex_5000).toEqual({
+      filters: { filters: { blog: { term: { 'service.name': 'blog' } } } },
+      aggs: { apdex: apdexAggregation('load_time.histogram', 5000) },
+    });
+  });
+
+  it('asks for no saved Apdex without a saved threshold', () => {
+    const { aggs } = (
+      sessionsSearch({
+        start: START,
+        end: END,
+        indices: LOCAL_INDICES,
+        histogram: { interval: INTERVAL, timeZone: TIME_ZONE },
+        apdexThresholdOf,
+      }).aggs as unknown as Record<string, Aggregation>
+    ).inEnvironment;
+
+    expect(Object.keys(aggs).filter((name) => name.startsWith('savedApdex_'))).toEqual([]);
   });
 
   it('counts the sessions of each application that started in the time range', () => {

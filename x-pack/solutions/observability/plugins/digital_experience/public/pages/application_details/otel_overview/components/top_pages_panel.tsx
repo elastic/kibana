@@ -19,7 +19,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { ApdexThreshold } from '../../../../../common/apdex';
-import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../../../common/apdex';
+import { DEFAULT_APDEX_THRESHOLD } from '../../../../../common/apdex';
 import type { OverviewSearchParams } from '../../../../../common/overview_filters';
 import { PAGE_MIN_VITAL_SAMPLES, passingDistance } from '../../../../../common/page_assessment';
 import { toPagePath } from '../../../../../common/sessions';
@@ -131,11 +131,6 @@ const SLO_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.sloL
 const APDEX_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.apdexLabel', {
   defaultMessage: 'Apdex',
 });
-
-const DEFAULT_APDEX_THRESHOLD: ApdexThreshold = {
-  thresholdMs: DEFAULT_APDEX_THRESHOLD_MS,
-  isDefault: true,
-};
 
 /** The pages' load time is the 75th percentile, whatever the Overview's percentile. */
 const TOP_PAGES_PERCENTILE = 75;

@@ -15,9 +15,11 @@ import {
   EuiFlexItem,
   EuiFormRow,
   EuiPopover,
+  EuiSpacer,
   EuiToolTip,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import type { ApdexThreshold } from '../../../../../common/apdex';
 import {
@@ -147,14 +149,14 @@ export function ApdexThresholdPopover({
           />
         </EuiFormRow>
         {saveError && (
-          <EuiFormRow
-            isInvalid
-            error={saveError}
+          <KbnDangerCallout
+            announceOnMount
+            size="s"
+            title={saveError}
             data-test-subj="digitalExperienceApdexThresholdError"
-          >
-            <span />
-          </EuiFormRow>
+          />
         )}
+        {saveError && <EuiSpacer size="s" />}
         <EuiFlexGroup gutterSize="s" responsive={false} justifyContent="spaceBetween">
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty

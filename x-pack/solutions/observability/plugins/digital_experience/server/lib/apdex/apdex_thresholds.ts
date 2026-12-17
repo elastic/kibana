@@ -6,7 +6,7 @@
  */
 
 import { SavedObjectsErrorHelpers, type SavedObjectsClientContract } from '@kbn/core/server';
-import { DEFAULT_APDEX_THRESHOLD_MS, type ApdexThreshold } from '../../../common/apdex';
+import { DEFAULT_APDEX_THRESHOLD, type ApdexThreshold } from '../../../common/apdex';
 import {
   APPLICATION_SETTINGS_SO_TYPE,
   applicationSettingsAttributesSchema,
@@ -14,12 +14,7 @@ import {
   type ApplicationSettingsAttributes,
 } from '../../saved_objects';
 
-const DEFAULT_THRESHOLD: ApdexThreshold = {
-  thresholdMs: DEFAULT_APDEX_THRESHOLD_MS,
-  isDefault: true,
-};
-
-const MAX_APPLICATION_SETTINGS = 1000;
+const APPLICATION_SETTINGS_PAGE_SIZE = 1000;
 
 /** The Apdex threshold of an application, the default while none is saved. */
 export const getApdexThreshold = async (
@@ -29,42 +24,48 @@ export const getApdexThreshold = async (
   try {
     const { attributes } = await client.get(
       APPLICATION_SETTINGS_SO_TYPE,
-      applicationSettingsId(serviceName)
+      applicationSettingsId(serviceName, client.getCurrentNamespace())
     );
     const { apdexThresholdMs } = applicationSettingsAttributesSchema.validate(attributes);
     return { thresholdMs: apdexThresholdMs, isDefault: false };
   } catch (error) {
     if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
-      return DEFAULT_THRESHOLD;
+      return DEFAULT_APDEX_THRESHOLD;
     }
     throw error;
   }
 };
 
-/** The threshold of each application, with the distinct values that are saved. */
+/** The threshold of each application, with the saved threshold of each application that has one. */
 export type ApdexThresholdResolver = ((serviceName: string) => ApdexThreshold) & {
-  savedThresholdsMs: number[];
+  savedThresholds: ReadonlyMap<string, number>;
 };
 
-/** Reads every saved threshold at once, for lists of applications. */
+/** Reads every saved threshold of the space, page by page, for lists of applications. */
 export const getApdexThresholds = async (
   client: SavedObjectsClientContract
 ): Promise<ApdexThresholdResolver> => {
-  const { saved_objects: savedObjects } = await client.find<ApplicationSettingsAttributes>({
-    type: APPLICATION_SETTINGS_SO_TYPE,
-    perPage: MAX_APPLICATION_SETTINGS,
-  });
   const thresholds = new Map<string, number>();
-  for (const { attributes } of savedObjects) {
-    const { serviceName, apdexThresholdMs } =
-      applicationSettingsAttributesSchema.validate(attributes);
-    thresholds.set(serviceName, apdexThresholdMs);
+  const finder = client.createPointInTimeFinder<ApplicationSettingsAttributes>({
+    type: APPLICATION_SETTINGS_SO_TYPE,
+    perPage: APPLICATION_SETTINGS_PAGE_SIZE,
+  });
+  try {
+    for await (const { saved_objects: savedObjects } of finder.find()) {
+      for (const { attributes } of savedObjects) {
+        const { serviceName, apdexThresholdMs } =
+          applicationSettingsAttributesSchema.validate(attributes);
+        thresholds.set(serviceName, apdexThresholdMs);
+      }
+    }
+  } finally {
+    await finder.close();
   }
   const resolve = (serviceName: string): ApdexThreshold => {
     const thresholdMs = thresholds.get(serviceName);
-    return thresholdMs === undefined ? DEFAULT_THRESHOLD : { thresholdMs, isDefault: false };
+    return thresholdMs === undefined ? DEFAULT_APDEX_THRESHOLD : { thresholdMs, isDefault: false };
   };
-  return Object.assign(resolve, { savedThresholdsMs: [...new Set(thresholds.values())] });
+  return Object.assign(resolve, { savedThresholds: thresholds });
 };
 
 /** Saves the threshold of an application, or with `null` removes it so the default applies. */
@@ -73,7 +74,7 @@ export const saveApdexThreshold = async (
   serviceName: string,
   thresholdMs: number | null
 ): Promise<ApdexThreshold> => {
-  const id = applicationSettingsId(serviceName);
+  const id = applicationSettingsId(serviceName, client.getCurrentNamespace());
   if (thresholdMs === null) {
     try {
       await client.delete(APPLICATION_SETTINGS_SO_TYPE, id);
@@ -82,7 +83,7 @@ export const saveApdexThreshold = async (
         throw error;
       }
     }
-    return DEFAULT_THRESHOLD;
+    return DEFAULT_APDEX_THRESHOLD;
   }
   await client.create<ApplicationSettingsAttributes>(
     APPLICATION_SETTINGS_SO_TYPE,

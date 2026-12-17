@@ -265,10 +265,11 @@ const sessionFilters = (
 
 /** The listed sessions: selected filters and facets. */
 const listedFilter = (
-  { facets, filters, apdexThresholdMs }: Pick<
-    ListSessionsParams,
-    'facets' | 'filters' | 'apdexThresholdMs'
-  >,
+  {
+    facets,
+    filters,
+    apdexThresholdMs,
+  }: Pick<ListSessionsParams, 'facets' | 'filters' | 'apdexThresholdMs'>,
   exclude?: FacetName,
   options?: { withIssues?: boolean }
 ): QueryDslQueryContainer => ({
@@ -491,12 +492,13 @@ const kpiCountsOf = (
 
 export const parseListSessionsResponse = (
   response: SearchResponse<StoredSessionDocument, ListSessionsAggs>,
-  { page, perPage, apdexThresholdMs = DEFAULT_APDEX_THRESHOLD_MS }: Pick<
-    ListSessionsParams,
-    'page' | 'perPage' | 'apdexThresholdMs'
-  >,
+  {
+    page,
+    perPage,
+    apdexThresholdMs = DEFAULT_APDEX_THRESHOLD_MS,
+  }: Pick<ListSessionsParams, 'page' | 'perPage' | 'apdexThresholdMs'>,
   previous: SearchResponse<StoredSessionDocument, KpiAggs> | undefined
-): SessionListResponse => {
+): Omit<SessionListResponse, 'apdexThreshold'> => {
   const aggs = response.aggregations;
 
   return {
@@ -527,7 +529,7 @@ export const parseListSessionsResponse = (
 export const listSessions = async (
   client: ElasticsearchClient,
   params: ListSessionsParams & { summariesFrom: number | null; comparisonLagMs?: number }
-): Promise<SessionListResponse> => {
+): Promise<Omit<SessionListResponse, 'apdexThreshold'>> => {
   const period = previousPeriodOf(params);
   const compare = params.summariesFrom !== null && Date.parse(period.start) >= params.summariesFrom;
   const [response, previous] = await Promise.all([

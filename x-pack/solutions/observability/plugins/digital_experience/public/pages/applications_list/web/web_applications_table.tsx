@@ -23,7 +23,7 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
-import { DEFAULT_APDEX_THRESHOLD_MS, formatApdexThreshold } from '../../../../common/apdex';
+import { formatApdexThreshold } from '../../../../common/apdex';
 import type { VitalRatings } from '../../../../common/types/applications';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
@@ -143,7 +143,7 @@ const APDEX_COLUMN = i18n.translate('xpack.digitalExperience.applications.apdexC
   defaultMessage: 'Apdex',
 });
 
-const LCP_COLUMN =i18n.translate('xpack.digitalExperience.applications.lcpColumn', {
+const LCP_COLUMN = i18n.translate('xpack.digitalExperience.applications.lcpColumn', {
   defaultMessage: 'LCP (p75)',
 });
 
@@ -332,7 +332,8 @@ export function WebApplicationsTable({
         <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
           <EuiFlexItem grow={false}>{APDEX_COLUMN}</EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <ApdexInfo thresholdMs={DEFAULT_APDEX_THRESHOLD_MS} isDefault />
+            {/* Each application has its own T, which its row shows under the score. */}
+            <ApdexInfo />
           </EuiFlexItem>
         </EuiFlexGroup>
       ),
@@ -349,14 +350,7 @@ export function WebApplicationsTable({
             alignItems="flexEnd"
             data-test-subj="digitalExperienceApdex"
           >
-            <EuiFlexItem grow={false}>
-              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-                <EuiFlexItem grow={false}>{score.toFixed(2)}</EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <ApdexInfo thresholdMs={apdex.thresholdMs} isDefault={apdex.isDefault} />
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            </EuiFlexItem>
+            <EuiFlexItem grow={false}>{score.toFixed(2)}</EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiText size="xs" color="subdued">
                 {apdex.isDefault

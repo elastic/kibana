@@ -9,7 +9,9 @@ import { decodeSessionView, encodeSessionView, sessionViewFilterKeys } from './s
 
 describe('session view', () => {
   it('keeps the experience filter through encode and decode', () => {
-    const view = decodeSessionView(encodeSessionView({ experience: 'frustrated', browser: 'Chrome' }));
+    const view = decodeSessionView(
+      encodeSessionView({ experience: 'frustrated', browser: 'Chrome' })
+    );
 
     expect(view).toEqual({ version: 1, experience: 'frustrated', browser: 'Chrome' });
   });

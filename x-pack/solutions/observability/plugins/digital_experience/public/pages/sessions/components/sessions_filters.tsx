@@ -20,7 +20,6 @@ import type { ApdexThreshold } from '../../../../common/apdex';
 import { OVERVIEW_FILTER_LABELS } from '../../../../common/describe_overview_filters';
 import { WebRatingInfo } from '../../../components/experience_info';
 import { EXPERIENCE_LABEL, EXPERIENCE_OPTIONS } from '../../../utils/experience_ratings';
-import { DEFAULT_APDEX_THRESHOLD } from '../hooks/use_apdex_threshold';
 import type { FilterValue } from '../../../../common/filter_values';
 import {
   SESSION_FACET_NAMES,
@@ -169,7 +168,7 @@ export function SessionsFilters({
   hasActiveFilters,
   isLoading,
   formatters,
-  apdexThreshold = DEFAULT_APDEX_THRESHOLD,
+  apdexThreshold,
   onChange,
   onSearch,
   onClear,
@@ -310,9 +309,11 @@ export function SessionsFilters({
                       onChange={(value) => onChange({ experience: value || undefined })}
                     />
                   </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <WebRatingInfo thresholdMs={apdexThreshold.thresholdMs} />
-                  </EuiFlexItem>
+                  {apdexThreshold && (
+                    <EuiFlexItem grow={false}>
+                      <WebRatingInfo thresholdMs={apdexThreshold.thresholdMs} />
+                    </EuiFlexItem>
+                  )}
                 </EuiFlexGroup>
               )}
               {shown.includes('withReplay') && (

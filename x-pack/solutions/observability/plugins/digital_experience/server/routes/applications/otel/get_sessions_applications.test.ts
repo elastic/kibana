@@ -11,6 +11,7 @@ import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { WebApplicationSummary } from '../../../../common/types/applications';
 import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
 import { getSessionsApplications } from './get_sessions_applications';
+import { savedApdexAggregationKey } from './sessions_search_requests';
 
 const sum = (value: number) => ({ value });
 
@@ -64,7 +65,7 @@ const apdexThresholdOf: ApdexThresholdResolver = Object.assign(
     serviceName === 'strict-app'
       ? { thresholdMs: 2000, isDefault: false }
       : { thresholdMs: 3000, isDefault: true },
-  { savedThresholdsMs: [2000] }
+  { savedThresholds: new Map([['strict-app', 2000]]) }
 );
 
 const bands = (satisfied: number, tolerating: number, frustrated: number) => ({
@@ -175,39 +176,51 @@ describe('getSessionsApplications', () => {
   });
 
   describe('apdex', () => {
-    const apdexOf = async (...buckets: Array<ReturnType<typeof application>>) => {
+    const apdexOf = async (
+      buckets: Array<ReturnType<typeof application>>,
+      savedApdex: Record<string, unknown> = {}
+    ) => {
       const { tracedEsClient } = setup({
         environments: terms(),
         environmentNotDefined: { doc_count: 0 },
-        inEnvironment: { applications: { buckets }, startedInRange: startedInRange() },
+        inEnvironment: {
+          applications: { buckets },
+          startedInRange: startedInRange(),
+          ...savedApdex,
+        },
       });
       const { applications } = await getSessionsApplications({ tracedEsClient, ...PARAMS });
       return (applications as WebApplicationSummary[]).map(({ apdex }) => apdex);
     };
 
     it('scores 700 satisfied, 200 tolerating and 100 frustrated page loads at T = 3 s as 0.8', async () => {
-      expect(
-        await apdexOf(application('shop-web', { apdex_3000: bands(700, 200, 100) }))
-      ).toEqual([{ score: 0.8, thresholdMs: 3000, isDefault: true }]);
+      expect(await apdexOf([application('shop-web', { apdex: bands(700, 200, 100) })])).toEqual([
+        { score: 0.8, thresholdMs: 3000, isDefault: true },
+      ]);
     });
 
     it("reads the bucket of the application's own T and says it is not the default", async () => {
       expect(
-        await apdexOf(
-          application('strict-app', {
-            apdex_2000: bands(10, 0, 0),
-            apdex_3000: bands(0, 0, 10),
-          })
-        )
+        await apdexOf([application('strict-app', { apdex: bands(0, 0, 10) })], {
+          [savedApdexAggregationKey(2000)]: {
+            buckets: { 'strict-app': { apdex: bands(10, 0, 0) } },
+          },
+        })
       ).toEqual([{ score: 1, thresholdMs: 2000, isDefault: false }]);
+    });
+
+    it('has no score for an application with its own T that its saved bucket misses', async () => {
+      expect(await apdexOf([application('strict-app', { apdex: bands(10, 0, 0) })])).toEqual([
+        { score: null, thresholdMs: 2000, isDefault: false },
+      ]);
     });
 
     it('has no score without a timed page load', async () => {
       expect(
-        await apdexOf(
-          application('no-samples', { apdex_3000: bands(0, 0, 0) }),
-          application('no-bucket')
-        )
+        await apdexOf([
+          application('no-samples', { apdex: bands(0, 0, 0) }),
+          application('no-bucket'),
+        ])
       ).toEqual([
         { score: null, thresholdMs: 3000, isDefault: true },
         { score: null, thresholdMs: 3000, isDefault: true },

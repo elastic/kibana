@@ -282,7 +282,7 @@ const response = (pageLoads: number): ApplicationOverviewResponse => ({
       fcp: NO_VITAL,
       ttfb: NO_VITAL,
     },
-    trend: [{ timestamp: 1_000, pageLoads, loadTimePercentileMs: 2412.5 }],
+    trend: [{ timestamp: 1_000, pageLoads, loadTimePercentileMs: 2412.5, apdex: null }],
     trendHistogram: { interval: { value: 60, unit: 's' }, start: 0, end: 60_000 },
   },
   environments: ['production', 'staging'],
@@ -405,6 +405,8 @@ const mockSearch = ({
 const mockTimeZoneSetting = (timeZoneSetting: string) =>
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    // A reader: the Apdex KPI offers no edit of T.
+    application: { capabilities: {} },
     uiSettings: createUiSettingsMock({ 'dateFormat:tz': timeZoneSetting }),
   } as unknown as ReturnType<typeof useKibanaServices>);
 
@@ -428,6 +430,8 @@ beforeEach(() => {
   jest.mocked(useTimeRange).mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange });
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    // A reader: the Apdex KPI offers no edit of T.
+    application: { capabilities: {} },
     lens: { EmbeddableComponent: jest.fn() },
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);

@@ -79,13 +79,17 @@ const logs = (
   };
 };
 
-const apdexBuckets = (satisfied = 0, tolerating = 0, frustrated = 0) => ({
-  buckets: {
-    satisfied: { doc_count: satisfied },
-    tolerating: { doc_count: tolerating },
-    frustrated: { doc_count: frustrated },
-  },
-});
+type PageApdex = Aggregations['pageViews']['pages']['buckets'][number]['pageLoads']['apdex'];
+
+/** The bands as Elasticsearch returns them, under `buckets`, unlike the keyed `range` type infers. */
+const apdexBuckets = (satisfied = 0, tolerating = 0, frustrated = 0): PageApdex =>
+  ({
+    buckets: {
+      satisfied: { doc_count: satisfied },
+      tolerating: { doc_count: tolerating },
+      frustrated: { doc_count: frustrated },
+    },
+  }) as unknown as PageApdex;
 
 const NO_SIGNALS = {
   lcpP75Ms: null,

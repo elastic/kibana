@@ -19,6 +19,7 @@ import {
 } from '../../../lib/helpers/aggregations';
 import { toHttpRequests } from '../../../lib/helpers/http_requests';
 import { toSummedVitalAggregation, toWebVitals } from '../../../lib/helpers/web_vitals';
+import { savedApdexAggregationKey } from './sessions_search_requests';
 import type { SessionsAggregations, SessionsBucket } from './sessions_search_responses';
 
 /**
@@ -28,7 +29,9 @@ import type { SessionsAggregations, SessionsBucket } from './sessions_search_res
 export const toSessionsApplication = (
   bucket: SessionsBucket,
   p75s: Partial<Record<CoreWebVital, PercentilesAggregation>> | undefined,
-  apdexThresholdOf: ApdexThresholdResolver
+  apdexThresholdOf: ApdexThresholdResolver,
+  /** Holds the Apdex of the applications with a saved threshold. */
+  inEnvironment?: SessionsAggregations['inEnvironment']
 ): WebApplicationSummary => {
   const {
     key,
@@ -44,8 +47,12 @@ export const toSessionsApplication = (
     fcp,
     ttfb,
     lastSeen,
+    apdex,
   } = bucket;
   const { thresholdMs, isDefault } = apdexThresholdOf(key);
+  const apdexBands = isDefault
+    ? apdex
+    : inEnvironment?.[savedApdexAggregationKey(thresholdMs)]?.buckets[key]?.apdex;
 
   return {
     serviceName: key,
@@ -62,7 +69,7 @@ export const toSessionsApplication = (
       ttfb: toSummedVitalAggregation(ttfb, p75s?.ttfb),
     }),
     apdex: {
-      score: apdexScore(toApdexCounts(bucket[`apdex_${thresholdMs}`])),
+      score: apdexScore(toApdexCounts(apdexBands)),
       thresholdMs,
       isDefault,
     },

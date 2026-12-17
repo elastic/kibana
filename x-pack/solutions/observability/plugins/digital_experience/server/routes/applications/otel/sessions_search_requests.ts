@@ -33,17 +33,42 @@ export interface SearchParams {
 
 const ENVIRONMENT_FIELD = 'environment';
 
-/** The key of the Apdex aggregation for a threshold, under each application bucket. */
-export const apdexAggregationKey = (thresholdMs: number): string => `apdex_${thresholdMs}`;
+const LOAD_TIME_FIELD = 'load_time.histogram';
 
-/** One Apdex aggregation per distinct threshold: the saved ones and the default. */
-const apdexAggregations = ({ savedThresholdsMs }: ApdexThresholdResolver) =>
-  Object.fromEntries(
-    [...new Set([DEFAULT_APDEX_THRESHOLD_MS, ...savedThresholdsMs])].map((thresholdMs) => [
-      apdexAggregationKey(thresholdMs),
-      apdexAggregation('load_time.histogram', thresholdMs),
+/** The key of the Apdex aggregation of the applications with a saved threshold `thresholdMs`. */
+export const savedApdexAggregationKey = (thresholdMs: number): `savedApdex_${number}` =>
+  `savedApdex_${thresholdMs}`;
+
+/**
+ * The Apdex of the applications with a saved threshold: per distinct threshold, a bucket per
+ * application that saved it. Asked for once per saved application rather than under every
+ * application, so the buckets grow with the applications plus the saved ones, not their product.
+ */
+const savedApdexAggregations = ({ savedThresholds }: ApdexThresholdResolver) => {
+  const servicesByThreshold = new Map<number, string[]>();
+  for (const [serviceName, thresholdMs] of savedThresholds) {
+    servicesByThreshold.set(thresholdMs, [
+      ...(servicesByThreshold.get(thresholdMs) ?? []),
+      serviceName,
+    ]);
+  }
+  return Object.fromEntries(
+    [...servicesByThreshold].map(([thresholdMs, serviceNames]) => [
+      savedApdexAggregationKey(thresholdMs),
+      {
+        filters: {
+          filters: Object.fromEntries(
+            serviceNames.map((serviceName) => [
+              serviceName,
+              { term: { 'service.name': serviceName } },
+            ])
+          ),
+        },
+        aggs: { apdex: apdexAggregation(LOAD_TIME_FIELD, thresholdMs) },
+      },
     ])
   );
+};
 
 type SessionsSearchRequest = estypes.SearchRequest & {
   index: string;
@@ -133,10 +158,12 @@ export const sessionsSearch = ({
               cls: summedVitalAggs(CORE_WEB_VITAL.cls),
               fcp: summedVitalAggs(CORE_WEB_VITAL.fcp),
               ttfb: summedVitalAggs(CORE_WEB_VITAL.ttfb),
-              ...apdexAggregations(apdexThresholdOf),
+              // At the default T: an application with its own T reads `savedApdex_<T>` instead.
+              apdex: apdexAggregation(LOAD_TIME_FIELD, DEFAULT_APDEX_THRESHOLD_MS),
               lastSeen: { max: { field: 'end_time' } },
             },
           },
+          ...savedApdexAggregations(apdexThresholdOf),
           // Only the sessions that started in the range are bucketed: a bucket holds them from its
           // start, so an overlapping session that started in the first bucket but before the
           // range would count as having started in it.

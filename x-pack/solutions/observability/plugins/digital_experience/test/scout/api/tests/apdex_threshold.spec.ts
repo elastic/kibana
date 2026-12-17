@@ -15,8 +15,10 @@ import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 
 const { COMMON_HEADERS, createRole } = testData;
 
-const thresholdPath = (serviceName: string) =>
-  `internal/digital_experience/applications/${encodeURIComponent(serviceName)}/apdex_threshold`;
+const thresholdPath = (serviceName: string, spaceId?: string) =>
+  `${spaceId ? `s/${spaceId}/` : ''}internal/digital_experience/applications/${encodeURIComponent(
+    serviceName
+  )}/apdex_threshold`;
 
 /** Reads the threshold, and nothing else, as it is the `read` privilege that is checked here. */
 const READ_ROLE = createRole({ digital_experience: ['read'] });
@@ -68,6 +70,59 @@ apiTest.describe('Digital Experience Apdex threshold', { tag: DIGITAL_EXPERIENCE
         thresholdMs: 3000,
         isDefault: true,
       });
+    }
+  );
+
+  apiTest(
+    'keeps a threshold per space for the same application',
+    async ({ apiClient, requestAuth, kbnClient }) => {
+      const { apiKeyHeader } = await requestAuth.getApiKeyForAdmin();
+      const headers = { ...COMMON_HEADERS, ...apiKeyHeader };
+      const serviceName = `scout-apdex-${randomUUID()}`;
+      const spaceId = `dx-apdex-${randomUUID().slice(0, 8)}`;
+      await kbnClient.spaces.create({ id: spaceId, name: spaceId });
+
+      try {
+        const inDefault = await apiClient.put(thresholdPath(serviceName), {
+          headers,
+          body: { thresholdMs: 2000 },
+          responseType: 'json',
+        });
+        expect(inDefault).toHaveStatusCode(200);
+
+        // The same application saves its own T in another space, rather than a conflict.
+        const inOtherSpace = await apiClient.put(thresholdPath(serviceName, spaceId), {
+          headers,
+          body: { thresholdMs: 4000 },
+          responseType: 'json',
+        });
+        expect(inOtherSpace).toHaveStatusCode(200);
+
+        const readDefault = await apiClient.get(thresholdPath(serviceName), {
+          headers,
+          responseType: 'json',
+        });
+        const readOther = await apiClient.get(thresholdPath(serviceName, spaceId), {
+          headers,
+          responseType: 'json',
+        });
+        expect(readDefault.body as ApdexThreshold).toStrictEqual({
+          thresholdMs: 2000,
+          isDefault: false,
+        });
+        expect(readOther.body as ApdexThreshold).toStrictEqual({
+          thresholdMs: 4000,
+          isDefault: false,
+        });
+      } finally {
+        await apiClient.put(thresholdPath(serviceName), {
+          headers,
+          body: { thresholdMs: null },
+          responseType: 'json',
+        });
+        // Deleting the space deletes its settings.
+        await kbnClient.spaces.delete(spaceId).catch(() => {});
+      }
     }
   );
 

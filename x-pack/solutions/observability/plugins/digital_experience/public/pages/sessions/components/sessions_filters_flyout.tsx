@@ -50,13 +50,13 @@ export const REPLAY_LABEL = i18n.translate(
     defaultMessage: 'Replay',
   }
 );
+/** The option of a single-select filter that doesn't narrow the sessions. */
+const ANY_LABEL = i18n.translate('xpack.digitalExperience.sessions.filters.anyLabel', {
+  defaultMessage: 'Any',
+});
+
 export const DURATION_OPTIONS = [
-  {
-    value: '',
-    label: i18n.translate('xpack.digitalExperience.sessions.filters.anyLabel', {
-      defaultMessage: 'Any',
-    }),
-  },
+  { value: '', label: ANY_LABEL },
   ...DURATION_BUCKETS.map(({ id, label }) => ({ value: id, label })),
 ];
 
@@ -204,7 +204,7 @@ export function SessionsFiltersFlyout({
                     fullWidth
                     value={experience ?? ''}
                     options={[
-                      { value: '', text: DURATION_OPTIONS[0].label },
+                      { value: '', text: ANY_LABEL },
                       ...EXPERIENCE_OPTIONS.map(({ value, label }) => ({ value, text: label })),
                     ]}
                     onChange={(event) =>

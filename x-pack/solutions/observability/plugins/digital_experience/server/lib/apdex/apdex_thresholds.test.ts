@@ -12,10 +12,13 @@ import { getApdexThreshold, getApdexThresholds, saveApdexThreshold } from './apd
 
 const DEFAULT = { thresholdMs: 3000, isDefault: true };
 
-/** A client that keeps what is created, as saved objects do. */
-const createStoringClient = () => {
-  const store = new Map<string, Record<string, unknown>>();
+/** A client of a space that keeps what is created, as saved objects do. */
+const createStoringClient = (
+  store = new Map<string, Record<string, unknown>>(),
+  namespace?: string
+) => {
   const client = savedObjectsClientMock.create();
+  client.getCurrentNamespace.mockReturnValue(namespace);
   client.create.mockImplementation((async (
     _type: string,
     attributes: Record<string, unknown>,
@@ -79,8 +82,27 @@ describe('saveApdexThreshold', () => {
     expect(client.create).toHaveBeenCalledWith(
       APPLICATION_SETTINGS_SO_TYPE,
       { serviceName: 'shop-web', apdexThresholdMs: 2000 },
-      { id: applicationSettingsId('shop-web'), overwrite: true }
+      { id: applicationSettingsId('shop-web', undefined), overwrite: true }
     );
+  });
+
+  it('keeps a threshold per space for the same service name', async () => {
+    // One store, as the objects of every space share the index.
+    const store = new Map<string, Record<string, unknown>>();
+    const defaultSpace = createStoringClient(store);
+    const marketing = createStoringClient(store, 'marketing');
+
+    await saveApdexThreshold(defaultSpace, 'checkout-web', 2000);
+    await saveApdexThreshold(marketing, 'checkout-web', 4000);
+
+    expect(await getApdexThreshold(defaultSpace, 'checkout-web')).toEqual({
+      thresholdMs: 2000,
+      isDefault: false,
+    });
+    expect(await getApdexThreshold(marketing, 'checkout-web')).toEqual({
+      thresholdMs: 4000,
+      isDefault: false,
+    });
   });
 
   it('resets an application that has no saved threshold without failing', async () => {
@@ -96,24 +118,33 @@ describe('saveApdexThreshold', () => {
 });
 
 describe('getApdexThresholds', () => {
-  it('reads every saved threshold with one find, and gives the default to the rest', async () => {
+  it('reads every page of saved thresholds, and gives the default to the rest', async () => {
     const client = savedObjectsClientMock.create();
-    client.find.mockResolvedValue({
-      saved_objects: [
-        { attributes: { serviceName: 'shop-web', apdexThresholdMs: 2000 } },
-        { attributes: { serviceName: 'docs', apdexThresholdMs: 500 } },
-      ],
+    const close = jest.fn();
+    client.createPointInTimeFinder.mockReturnValue({
+      close,
+      async *find() {
+        yield {
+          saved_objects: [{ attributes: { serviceName: 'shop-web', apdexThresholdMs: 2000 } }],
+        };
+        // Past the first page, as a space can save more than a page of settings.
+        yield { saved_objects: [{ attributes: { serviceName: 'docs', apdexThresholdMs: 500 } }] };
+      },
     } as never);
 
     const thresholdOf = await getApdexThresholds(client);
 
-    expect(client.find).toHaveBeenCalledTimes(1);
-    expect(client.find).toHaveBeenCalledWith({
+    expect(client.createPointInTimeFinder).toHaveBeenCalledWith({
       type: APPLICATION_SETTINGS_SO_TYPE,
       perPage: 1000,
     });
+    expect(close).toHaveBeenCalledTimes(1);
     expect(thresholdOf('shop-web')).toEqual({ thresholdMs: 2000, isDefault: false });
     expect(thresholdOf('docs')).toEqual({ thresholdMs: 500, isDefault: false });
     expect(thresholdOf('unknown')).toEqual(DEFAULT);
+    expect([...thresholdOf.savedThresholds]).toEqual([
+      ['shop-web', 2000],
+      ['docs', 500],
+    ]);
   });
 });

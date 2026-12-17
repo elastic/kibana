@@ -10,6 +10,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { emptyFrustration } from '../../../../common/frustration';
+import type { ApdexThreshold } from '../../../../common/apdex';
 import { emptyWebVitals, type SessionSummary } from '../../../../common/sessions';
 import { createFormatters } from '../../../hooks/use_formatters';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
@@ -68,9 +69,12 @@ const renderTable = (
   {
     visibleColumns = DEFAULT_COLUMNS,
     sessions = [SESSION],
+    apdexThreshold = { thresholdMs: 3000, isDefault: true },
   }: {
     visibleColumns?: ReadonlySet<SessionsOptionalColumnId>;
     sessions?: SessionSummary[];
+    /** `null` before the list answers, so the T is unknown. */
+    apdexThreshold?: ApdexThreshold | null;
   } = {}
 ) =>
   render(
@@ -86,6 +90,7 @@ const renderTable = (
       onOpenSession={onOpenSession}
       onVisibleColumnsChange={jest.fn()}
       onChange={onChange}
+      apdexThreshold={apdexThreshold ?? undefined}
     />,
     {
       wrapper: ({ children }) => (
@@ -337,6 +342,12 @@ describe('SessionsTable Experience column', () => {
     );
   });
 
+  it('explains no rule until the T the sessions were rated with is known', () => {
+    renderTable({}, { apdexThreshold: null });
+
+    expect(screen.queryByTestId('digitalExperienceWebRatingInfo')).not.toBeInTheDocument();
+  });
+
   it.each([
     ['good', 'Good'],
     ['tolerating', 'Tolerating'],
@@ -344,9 +355,9 @@ describe('SessionsTable Experience column', () => {
   ] as const)('shows a %s session as %s', (experience, label) => {
     renderTable({}, { sessions: [{ ...SESSION, experience }] });
 
-    expect(screen.getByTestId(`digitalExperienceSessionExperience-${experience}`)).toHaveTextContent(
-      label
-    );
+    expect(
+      screen.getByTestId(`digitalExperienceSessionExperience-${experience}`)
+    ).toHaveTextContent(label);
   });
 
   it('is not sortable', () => {

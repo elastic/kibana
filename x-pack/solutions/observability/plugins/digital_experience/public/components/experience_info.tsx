@@ -6,13 +6,18 @@
  */
 
 import React, { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { css } from '@emotion/react';
 import { EuiButtonIcon, EuiLink, EuiPopover, EuiText, EuiToolTip } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { ApdexThreshold } from '../../common/apdex';
-import { APDEX_TOLERATING_FACTOR, formatApdexThreshold } from '../../common/apdex';
+import {
+  APDEX_TOLERATING_FACTOR,
+  DEFAULT_APDEX_THRESHOLD_MS,
+  formatApdexThreshold,
+  formatSeconds,
+} from '../../common/apdex';
 import { MOBILE_TOLERATING_COLD_START_MS } from '../../common/experience_rating';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, DIGITAL_EXPERIENCE_EBT_ELEMENTS } from '../ebt_constants';
 
@@ -53,7 +58,11 @@ const InfoPopover = ({
               action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_EXPLANATION,
               element: ebtElement,
             })}
-            onClick={() => setIsOpen((open) => !open)}
+            onClick={(event: MouseEvent<HTMLButtonElement>) => {
+              // In a sortable column header, opening the explanation must not sort the column.
+              event.stopPropagation();
+              setIsOpen((open) => !open);
+            }}
           />
         </EuiToolTip>
       }
@@ -65,11 +74,63 @@ const InfoPopover = ({
   );
 };
 
-/** Explains the Apdex score: the formula, the bands with the application's T, and what counts. */
-export const ApdexInfo = ({ thresholdMs, isDefault }: ApdexThreshold) => {
+/** The bands with the application's T, or with "T" itself when each application has its own. */
+const apdexBands = (thresholdMs: number | undefined) => {
+  if (thresholdMs === undefined) {
+    return [
+      i18n.translate('xpack.digitalExperience.experienceInfo.apdexSatisfiedPerApplication', {
+        defaultMessage: 'Satisfied: load time up to T',
+      }),
+      i18n.translate('xpack.digitalExperience.experienceInfo.apdexToleratingPerApplication', {
+        defaultMessage: 'Tolerating: above T and up to 4T',
+      }),
+      i18n.translate('xpack.digitalExperience.experienceInfo.apdexFrustratedPerApplication', {
+        defaultMessage: 'Frustrated: above 4T',
+      }),
+    ];
+  }
   const threshold = formatApdexThreshold(thresholdMs);
   const toleratingLimit = formatApdexThreshold(thresholdMs * APDEX_TOLERATING_FACTOR);
+  return [
+    i18n.translate('xpack.digitalExperience.experienceInfo.apdexSatisfied', {
+      defaultMessage: 'Satisfied: load time up to {threshold} (T)',
+      values: { threshold },
+    }),
+    i18n.translate('xpack.digitalExperience.experienceInfo.apdexTolerating', {
+      defaultMessage: 'Tolerating: above {threshold} and up to {toleratingLimit} (4T)',
+      values: { threshold, toleratingLimit },
+    }),
+    i18n.translate('xpack.digitalExperience.experienceInfo.apdexFrustrated', {
+      defaultMessage: 'Frustrated: above {toleratingLimit}',
+      values: { toleratingLimit },
+    }),
+  ];
+};
 
+const apdexThresholdNote = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) => {
+  if (thresholdMs === undefined) {
+    return i18n.translate('xpack.digitalExperience.experienceInfo.apdexThresholdPerApplication', {
+      defaultMessage: 'T is set per application on its Overview, {threshold} by default.',
+      values: { threshold: formatApdexThreshold(DEFAULT_APDEX_THRESHOLD_MS) },
+    });
+  }
+  const threshold = formatApdexThreshold(thresholdMs);
+  return isDefault
+    ? i18n.translate('xpack.digitalExperience.experienceInfo.apdexThresholdDefault', {
+        defaultMessage: 'T = {threshold} (default).',
+        values: { threshold },
+      })
+    : i18n.translate('xpack.digitalExperience.experienceInfo.apdexThreshold', {
+        defaultMessage: 'T = {threshold}.',
+        values: { threshold },
+      });
+};
+
+/**
+ * Explains the Apdex score: the formula, the bands and what counts. With the application's T the
+ * bands are in seconds; without one, as in a list of applications that each have their own, in T.
+ */
+export const ApdexInfo = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) => {
   return (
     <InfoPopover
       testSubj="digitalExperienceApdexInfo"
@@ -82,35 +143,12 @@ export const ApdexInfo = ({ thresholdMs, isDefault }: ApdexThreshold) => {
         })}
       </p>
       <ul>
-        <li>
-          {i18n.translate('xpack.digitalExperience.experienceInfo.apdexSatisfied', {
-            defaultMessage: 'Satisfied: load time up to {threshold} (T)',
-            values: { threshold },
-          })}
-        </li>
-        <li>
-          {i18n.translate('xpack.digitalExperience.experienceInfo.apdexTolerating', {
-            defaultMessage: 'Tolerating: above {threshold} and up to {toleratingLimit} (4T)',
-            values: { threshold, toleratingLimit },
-          })}
-        </li>
-        <li>
-          {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFrustrated', {
-            defaultMessage: 'Frustrated: above {toleratingLimit}',
-            values: { toleratingLimit },
-          })}
-        </li>
+        {apdexBands(thresholdMs).map((band) => (
+          <li key={band}>{band}</li>
+        ))}
       </ul>
       <p>
-        {isDefault
-          ? i18n.translate('xpack.digitalExperience.experienceInfo.apdexThresholdDefault', {
-              defaultMessage: 'T = {threshold} (default).',
-              values: { threshold },
-            })
-          : i18n.translate('xpack.digitalExperience.experienceInfo.apdexThreshold', {
-              defaultMessage: 'T = {threshold}.',
-              values: { threshold },
-            })}{' '}
+        {apdexThresholdNote({ thresholdMs, isDefault })}{' '}
         {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFullPageLoads', {
           defaultMessage: 'Only full page loads count.',
         })}
@@ -181,7 +219,7 @@ export const MobileRatingInfo = () => (
       {i18n.translate('xpack.digitalExperience.experienceInfo.mobileTolerating', {
         defaultMessage:
           'Tolerating: not frustrated, but a handled exception, a failed HTTP request, or an average cold start above {coldStart}.',
-        values: { coldStart: formatApdexThreshold(MOBILE_TOLERATING_COLD_START_MS) },
+        values: { coldStart: formatSeconds(MOBILE_TOLERATING_COLD_START_MS) },
       })}
     </p>
     <p>

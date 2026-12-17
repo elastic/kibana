@@ -571,6 +571,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
         core: Promise.resolve({
           elasticsearch: { client: { asCurrentUser: esClient } },
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+          savedObjects: { client: SO_CLIENT },
         }),
       },
       request: { events: { aborted$: NEVER } },
@@ -597,7 +598,7 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview/k
   const runKpis = (core: object, getSessionsServices: () => Promise<{ taskManager: unknown }>) =>
     (route.handler as unknown as (resources: unknown) => Promise<unknown>)({
       params: { path: { serviceName: 'shop' }, query: { start: START, end: END } },
-      context: { core: Promise.resolve(core) },
+      context: { core: Promise.resolve({ savedObjects: { client: SO_CLIENT }, ...core }) },
       request: { events: { aborted$: NEVER } },
       logger: loggingSystemMock.createLogger(),
       isCrossProjectSearch: () => false,

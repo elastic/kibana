@@ -35,7 +35,6 @@ export const applicationsQuery = (indices: MobileSummaryIndices): ComposerQuery 
         MOBILE_SUMMARY_STATS.exceptions,
         MOBILE_SUMMARY_STATS.crashedSessions,
         MOBILE_SUMMARY_STATS.frustratedSessions,
-        MOBILE_SUMMARY_STATS.toleratingSessions,
         `${col('lastSeen')} = MAX(end_time)`,
         `${col('platforms')} = VALUES(platform)`,
         `${col('environments')} = VALUES(environment)`,

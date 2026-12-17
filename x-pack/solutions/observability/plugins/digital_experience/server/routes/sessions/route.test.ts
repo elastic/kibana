@@ -971,7 +971,10 @@ describe('sessions routes', () => {
       },
     });
 
-    expect(await result).toEqual({ sessions: [] });
+    expect(await result).toEqual({
+      sessions: [],
+      apdexThreshold: { thresholdMs: 3000, isDefault: true },
+    });
     expect(getSessionsTask).toHaveBeenCalledWith(services.taskManager, BROWSER_SESSIONS_PLATFORM);
     expect(listSessions).toHaveBeenCalledWith(coreContext.elasticsearch.client.asCurrentUser, {
       indices: LOCAL_INDICES,
@@ -1007,9 +1010,12 @@ describe('sessions routes', () => {
     jest.mocked(getSessionsHistogram).mockResolvedValue({ intervalMs: 1, buckets: [] });
     jest.mocked(getSession).mockResolvedValue({ session: {} } as never);
     const query = { start: START, end: END, experience: 'tolerating' };
-    await runHandler(SESSIONS_LIST_ENDPOINT, {
-      params: { path: { serviceName: 'web' }, query },
-    }).result;
+    // The list answers with the T it rated the sessions with, for the page to explain.
+    await expect(
+      runHandler(SESSIONS_LIST_ENDPOINT, {
+        params: { path: { serviceName: 'web' }, query },
+      }).result
+    ).resolves.toEqual({ sessions: [], apdexThreshold: { thresholdMs: 2000, isDefault: false } });
     await runHandler(SESSIONS_HISTOGRAM_ENDPOINT, {
       params: { path: { serviceName: 'web' }, query },
     }).result;
