@@ -474,6 +474,35 @@ describe('options list type-specific search queries', () => {
     });
   });
 
+  describe('search filter', () => {
+    const buildFilter = (request: Partial<OptionsListRequestBody>) => {
+      const fullRequest = {
+        size: 10,
+        fieldName: 'sound.keyword',
+        searchString: 'gr?*',
+        fieldSpec: { type: 'string' } as unknown as FieldSpec,
+        ...request,
+      } as OptionsListRequestBody;
+      return getSearchSuggestionsAggregationBuilder(fullRequest).buildSearchFilter!(fullRequest);
+    };
+
+    test('uses the default search technique for the field type when none is provided', () => {
+      expect(buildFilter({ searchTechnique: undefined })).toEqual({
+        prefix: { 'sound.keyword': { value: 'gr?*', case_insensitive: true } },
+      });
+    });
+
+    test('wildcard search escapes both `?` and `*` in the search string', () => {
+      expect(buildFilter({ searchTechnique: 'wildcard' })).toEqual({
+        wildcard: { 'sound.keyword': { value: '*gr\\?\\**', case_insensitive: true } },
+      });
+    });
+
+    test('does not build a filter without a search string', () => {
+      expect(buildFilter({ searchString: '' })).toBeUndefined();
+    });
+  });
+
   describe('suggestion parsing', () => {
     test('parses string (keyword, text+keyword) result', () => {
       const optionsListRequestBodyMock: OptionsListRequestBody = {
@@ -678,5 +707,52 @@ describe('options list type-specific search queries', () => {
     });
 
     // for tests related to parsing numeric suggestions, refer to './options_list_exact_match.test.ts`
+  });
+
+  describe('IP suggestion sorting', () => {
+    const ipRequest = (direction: 'asc' | 'desc'): OptionsListRequestBody => ({
+      size: 10,
+      searchString: '21',
+      fieldName: 'clientip',
+      sort: { by: '_count', direction },
+      fieldSpec: { type: 'ip' } as unknown as FieldSpec,
+    });
+    const ipResponse = {
+      aggregations: {
+        suggestions: {
+          buckets: {
+            ipv4: {
+              filteredSuggestions: {
+                buckets: [
+                  { doc_count: 8, key: '21.35.91.62' },
+                  { doc_count: 11, key: '21.52.174.2' },
+                ],
+              },
+            },
+            ipv6: {
+              filteredSuggestions: { buckets: [{ doc_count: 1, key: '21:ae76::c72' }] },
+            },
+          },
+        },
+      },
+    } as unknown as SearchResponse;
+
+    test('sorts IPv4 and IPv6 results by document count descending', () => {
+      const request = ipRequest('desc');
+      const { suggestions } = getSearchSuggestionsAggregationBuilder(request).parse(
+        ipResponse,
+        request
+      );
+      expect(suggestions.map(({ docCount }) => docCount)).toEqual([11, 8, 1]);
+    });
+
+    test('sorts IPv4 and IPv6 results by document count ascending', () => {
+      const request = ipRequest('asc');
+      const { suggestions } = getSearchSuggestionsAggregationBuilder(request).parse(
+        ipResponse,
+        request
+      );
+      expect(suggestions.map(({ docCount }) => docCount)).toEqual([1, 8, 11]);
+    });
   });
 });

@@ -24,8 +24,8 @@ import type { FilterableSource } from '@kbn/data-source';
 import type { OptionsListControlApi } from './types';
 
 interface EditorParams {
-  initialState: Partial<DataControlState>;
-  onUpdate: (state: Partial<DataControlState>) => void;
+  initialState: Partial<OptionsListDSLControlState>;
+  onUpdate: (state: Partial<OptionsListDSLControlState>) => void;
 }
 const mockOpenDataControlEditor = jest.fn<void, [EditorParams]>();
 jest.mock('../open_data_control_editor', () => ({
@@ -416,6 +416,69 @@ describe('Options List Control Api', () => {
       });
       const hasUnsavedChanges = await firstValueFrom(embeddable.api.hasUnsavedChanges$);
       expect(hasUnsavedChanges).toBe(false);
+    });
+  });
+
+  describe('unsaved changes for sorting and search technique', () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const savedState = optionsListDSLControlSchema.parse({
+      values_source: ControlValuesSource.FIELD,
+      data_view_id: 'myDataViewId',
+      field_name: 'myFieldName',
+    });
+
+    const buildControl = async (initialState: OptionsListDSLControlState) => {
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          lastSavedStateForChild$: () => of(savedState),
+          getLastSavedStateForChild: () => savedState,
+        },
+      });
+      return api;
+    };
+
+    beforeAll(() => {
+      dataViewsService.get = jest.fn().mockImplementation(getDataView);
+    });
+
+    test('has unsaved changes when the sort differs from the last saved sort', async () => {
+      const api = await buildControl({
+        ...savedState,
+        sort: { by: '_key', direction: 'asc' },
+      });
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(true);
+    });
+
+    test('has no unsaved changes when the sort matches the last saved sort', async () => {
+      const api = await buildControl({
+        ...savedState,
+        sort: { ...DEFAULT_DSL_OPTIONS_LIST_STATE.sort },
+      });
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
+    });
+
+    test('has unsaved changes after the search technique changes, and none after it returns to the saved one', async () => {
+      const api = await buildControl(savedState);
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
+
+      await api.onEdit();
+      const { initialState, onUpdate } = getEditorParams();
+
+      onUpdate({ ...initialState, search_technique: 'prefix' });
+      await flush();
+      expect(api.serializeState().search_technique).toBe('prefix');
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(true);
+
+      onUpdate({
+        ...initialState,
+        search_technique: DEFAULT_DSL_OPTIONS_LIST_STATE.search_technique,
+      });
+      await flush();
+      expect(await firstValueFrom(api.hasUnsavedChanges$)).toBe(false);
     });
   });
 

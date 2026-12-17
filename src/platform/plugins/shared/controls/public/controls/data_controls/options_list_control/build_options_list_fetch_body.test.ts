@@ -57,4 +57,61 @@ describe('buildDslFetchBody', () => {
       },
     });
   });
+
+  describe('searching and sorting', () => {
+    const numericField: FilterableField = {
+      name: 'weightLbs',
+      type: 'number',
+      toSpec: () => ({ name: 'weightLbs', type: 'number', searchable: true, aggregatable: true }),
+    };
+
+    const buildBody = (
+      overrides: Partial<Parameters<typeof buildDslFetchBody>[0]> = {},
+      field: FilterableField = dataViewField
+    ) =>
+      buildDslFetchBody({
+        dataSource: dataViewSource,
+        field,
+        fetchContext: { isReload: false } as FetchContext,
+        useGlobalFilters: true,
+        searchString: '',
+        sort: { by: '_count', direction: 'desc' },
+        searchTechnique: 'wildcard',
+        requestSize: 10,
+        runPastTimeout: false,
+        selectedOptions: [],
+        ignoreValidations: false,
+        ...overrides,
+      });
+
+    it('forwards the search string, search technique, and sort to the request', () => {
+      expect(
+        buildBody({
+          searchString: 'gr',
+          searchTechnique: 'prefix',
+          sort: { by: '_key', direction: 'asc' },
+        })
+      ).toMatchObject({
+        outcome: 'fetch',
+        body: {
+          searchString: 'gr',
+          searchTechnique: 'prefix',
+          sort: { by: '_key', direction: 'asc' },
+        },
+      });
+    });
+
+    it('does not fetch when the search string is invalid for a numeric field', () => {
+      expect(buildBody({ searchString: '45a', searchTechnique: 'exact' }, numericField)).toEqual({
+        outcome: 'empty',
+        response: { suggestions: [], totalCardinality: 0 },
+      });
+    });
+
+    it('fetches when the search string is valid for a numeric field', () => {
+      expect(
+        buildBody({ searchString: '45', searchTechnique: 'exact' }, numericField)
+      ).toMatchObject({ outcome: 'fetch', body: { searchString: '45', fieldName: 'weightLbs' } });
+    });
+  });
 });

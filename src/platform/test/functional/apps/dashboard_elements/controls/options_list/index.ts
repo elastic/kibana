@@ -41,7 +41,6 @@ export default function ({ loadTestFile, getService, getPageObjects }: FtrProvid
     loadTestFile(require.resolve('./options_list_creation_and_editing'));
     loadTestFile(require.resolve('./options_list_dashboard_interaction'));
     loadTestFile(require.resolve('./options_list_runtime_fields'));
-    loadTestFile(require.resolve('./options_list_suggestions'));
     loadTestFile(require.resolve('./options_list_validation'));
     loadTestFile(require.resolve('./options_list_exists_query'));
   });
