@@ -112,6 +112,8 @@ const enrichReportCorePayload = {
   artifacts: [{ type: 'malware_family', value: 'ExampleRAT', context: 'Payload family' }],
   context: { mode: 'full', original_chars: 1_000, selected_chars: 1_000, coverage: 1 },
   model_id: 'test-connector',
+  technologies: null,
+  technologies_version: null,
 };
 
 const classifySeverityPayload = {
@@ -217,12 +219,9 @@ describe('threat intel response schemas', () => {
       evidence_quote: 'Graphics Designer of SIMATIC WinCC before V8.2',
     };
 
-    it('accepts a numeric technologies_version and leaves it optional', () => {
+    it('accepts a numeric technologies_version', () => {
       const payload = { ...enrichReportCorePayload, technologies: [], technologies_version: 1 };
       expect(enrichReportCoreResponseSchema.validate(payload).technologies_version).toBe(1);
-      expect(
-        enrichReportCoreResponseSchema.validate(enrichReportCorePayload).technologies_version
-      ).toBeUndefined();
     });
 
     it('accepts null for both fields, which means not assessed', () => {
@@ -256,11 +255,16 @@ describe('threat intel response schemas', () => {
       expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([]);
     });
 
-    it('leaves a payload without the field as not assessed', () => {
-      expect(
-        enrichReportCoreResponseSchema.validate(enrichReportCorePayload).technologies
-      ).toBeUndefined();
-    });
+    it.each(['technologies', 'technologies_version'])(
+      'reads a payload that leaves out %s as null, so the persisted write is never absent',
+      (field) => {
+        const { [field]: _omitted, ...payload } = enrichReportCorePayload as Record<
+          string,
+          unknown
+        >;
+        expect(enrichReportCoreResponseSchema.validate(payload)).toMatchObject({ [field]: null });
+      }
+    );
 
     it.each([
       'os',

@@ -158,21 +158,18 @@ export const enrichReportCoreResponseSchema = schema.object({
   }),
   behaviors: schema.arrayOf(reportBehaviorSchema, { maxSize: ENRICH_REPORT_CORE_MAX_BEHAVIORS }),
   artifacts: schema.arrayOf(reportArtifactSchema, { maxSize: ENRICH_REPORT_CORE_MAX_ARTIFACTS }),
-  // Null (or missing) means not assessed, an empty array means assessed and none named.
-  technologies: schema.maybe(
-    schema.nullable(
-      schema.arrayOf(reportTechnologySchema, { maxSize: ENRICH_REPORT_CORE_MAX_TECHNOLOGIES })
-    )
+  // Null means not assessed, an empty array means assessed and none named. Always sent, because
+  // the workflow persists with a merge-patch and an absent key would leave an older list.
+  technologies: schema.nullable(
+    schema.arrayOf(reportTechnologySchema, { maxSize: ENRICH_REPORT_CORE_MAX_TECHNOLOGIES })
   ),
   // Set with `technologies` and never alone, so a report that was not assessed has null for both.
-  technologies_version: schema.maybe(
-    schema.nullable(
-      schema.number({
-        min: 1,
-        max: 1_000,
-        validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
-      })
-    )
+  technologies_version: schema.nullable(
+    schema.number({
+      min: 1,
+      max: 1_000,
+      validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
+    })
   ),
   context: schema.object({
     mode: schema.oneOf([schema.literal('full'), schema.literal('degraded_context')]),

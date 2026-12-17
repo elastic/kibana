@@ -275,19 +275,15 @@ const checkTechnologies = (
   }
   // When entries for the same pair disagree the non-device one wins, because that is the label
   // that can never lead to a skip.
-  const kept: ReportTechnologies = [];
-  const positions = new Map<string, number>();
+  const byPair = new Map<string, ReportTechnologies[number]>();
   for (const technology of checked) {
     const pair = `${wordsOf(technology.vendor)}|${wordsOf(technology.product)}`;
-    const position = positions.get(pair);
-    if (position === undefined) {
-      positions.set(pair, kept.length);
-      kept.push(technology);
-    } else if (isDeviceKind(kept[position].kind) && !isDeviceKind(technology.kind)) {
-      kept[position] = technology;
+    const existing = byPair.get(pair);
+    if (!existing || (isDeviceKind(existing.kind) && !isDeviceKind(technology.kind))) {
+      byPair.set(pair, technology);
     }
   }
-  return kept;
+  return [...byPair.values()];
 };
 
 /** Over the cap, non-device entries go first: dropping a device is always the safe direction. */
@@ -338,8 +334,8 @@ export interface EnrichReportCoreResult
     rationale?: string;
   };
   behaviors: ReportBehavior[];
-  technologies?: ReportTechnologies | null;
-  technologies_version?: number | null;
+  technologies: ReportTechnologies | null;
+  technologies_version: number | null;
   context: Omit<ArticleContext, 'text'>;
   model_id: string;
 }

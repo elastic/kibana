@@ -480,20 +480,15 @@ describe('enrichReportCore', () => {
       expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
-    it('demotes a device whose product is made only of category words to host_software', async () => {
-      const products = [
-        'VPN gateway',
-        'firewall appliance',
-        'wireless router',
-        'industrial controller',
-      ];
-      for (const product of products) {
+    it.each(['VPN gateway', 'firewall appliance', 'wireless router', 'industrial controller'])(
+      'demotes a device whose product is only category words: %s',
+      async (product) => {
         const result = await run([entry(product, `the ${product}`, 'network_appliance')], {
           text: `Attackers abused the ${product} in this campaign.`,
         });
         expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
       }
-    });
+    );
 
     it('treats a null list from the model as not assessed', async () => {
       const invoke = jest.fn().mockResolvedValue({
@@ -529,19 +524,35 @@ describe('enrichReportCore', () => {
       ]);
     });
 
-    it('demotes a device whose product is only the vendor name or the vendor plus a category word', async () => {
-      const cases = [
-        { vendor: 'Cisco', product: 'Cisco' },
-        { vendor: 'Fortinet', product: 'Fortinet firewall' },
-        { vendor: 'Siemens', product: 'Siemens PLC' },
-      ];
-      for (const { vendor, product } of cases) {
+    it.each([
+      { vendor: 'Cisco', product: 'Cisco' },
+      { vendor: 'Fortinet', product: 'Fortinet firewall' },
+      { vendor: 'Siemens', product: 'Siemens PLC' },
+    ])(
+      'demotes a device whose product is only the vendor plus a category word: $product',
+      async ({ vendor, product }) => {
         const result = await run(
           [{ ...entry(product, `the ${product}`, 'network_appliance'), vendor }],
           { text: `Attackers abused the ${product} in this campaign.` }
         );
         expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
       }
+    );
+
+    it('keeps the rest of a demoted entry and logs how many it demoted', async () => {
+      const warnLogger = loggingSystemMock.createLogger();
+      const device = entry('Gizmo PLC', 'never in the report', 'ot_ics_device');
+      const invoke = jest.fn().mockResolvedValue({
+        raw: { response_metadata: {} },
+        parsed: { ...OUTPUT, technologies: [{ ...device, platforms: ['windows'] }] },
+      });
+      const result = await enrichReportCore(buildModel(invoke), warnLogger, { text: TEXT, iocs });
+      expect(result.technologies).toEqual([
+        { ...device, platforms: ['windows'], kind: 'host_software' },
+      ]);
+      expect(warnLogger.warn).toHaveBeenCalledWith(
+        'enrich_report_core demoted 1 device technologies the report does not support to host_software'
+      );
     });
 
     it('keeps a device whose product has a model name after the vendor and a category word', async () => {
@@ -575,7 +586,10 @@ describe('enrichReportCore', () => {
       const text = `${TEXT} ${devices.map(({ product }) => product).join(' ')}`;
       const mixed = await run([...devices, ...nonDevices], { text });
       expect(mixed.technologies).toHaveLength(MAX_REPORT_TECHNOLOGIES);
-      expect(mixed.technologies?.filter(({ kind }) => kind === 'host_software')).toHaveLength(15);
+      expect(mixed.technologies?.map(({ kind }) => kind)).toEqual([
+        ...Array(15).fill('host_software'),
+        ...Array(5).fill('ot_ics_device'),
+      ]);
       const manyNonDevices = Array.from({ length: 25 }, (_, index) =>
         entry(`Tool ${index}`, `Tool ${index}`)
       );
@@ -599,20 +613,6 @@ describe('enrichReportCore', () => {
         'Gizmo PLC',
         'Engineering Studio',
       ]);
-    });
-
-    it('drops devices before non-devices when the list is over the cap', async () => {
-      const devices = Array.from({ length: MAX_REPORT_TECHNOLOGIES }, (_, index) =>
-        entry(`Gizmo PLC ${index}`, `Gizmo PLC ${index}`, 'ot_ics_device')
-      );
-      const text = `${TEXT} ${devices.map(({ product }) => product).join(' ')}`;
-      const result = await run([...devices, entry('Engineering Studio', 'Engineering Studio')], {
-        text: `${text} Engineering Studio`,
-      });
-      expect(result.technologies).toHaveLength(MAX_REPORT_TECHNOLOGIES);
-      expect(result.technologies?.some(({ product }) => product === 'Engineering Studio')).toBe(
-        true
-      );
     });
 
     it('returns null, as not assessed, when the model saw only part of the report', async () => {
