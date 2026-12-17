@@ -499,7 +499,8 @@ export const AutomationDetailFlyout = ({
           css={css`
             display: flex;
             flex-direction: column;
-            height: 100%;
+            margin: -${euiTheme.size.base};
+            min-height: calc(100% + 2 * ${euiTheme.size.base});
           `}
         >
           <div
