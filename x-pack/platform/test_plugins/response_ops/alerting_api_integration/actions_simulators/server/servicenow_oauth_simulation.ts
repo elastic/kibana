@@ -136,6 +136,10 @@ export function initPlugin(router: IRouter, path: string) {
   router.post(
     {
       path: `${path}/echo`,
+      // Stands in for a third party service, so Kibana's connector reaches it the way it
+      // reaches the real one, without an internal origin header. Undeclared access is
+      // internal, which `server.restrictInternalApis` rejects with a 400.
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
@@ -163,6 +167,7 @@ export function initPlugin(router: IRouter, path: string) {
   router.post(
     {
       path: `${path}/oauth_token.do`,
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,

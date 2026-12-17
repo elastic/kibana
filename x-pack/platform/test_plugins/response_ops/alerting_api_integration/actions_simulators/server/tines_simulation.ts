@@ -110,6 +110,10 @@ export function initPlugin(router: IRouter, path: string) {
   router.get(
     {
       path: `${path}/api/v1/stories`,
+      // Stands in for a third party service, so Kibana's connector reaches it the way it
+      // reaches the real one, without an internal origin header. Undeclared access is
+      // internal, which `server.restrictInternalApis` rejects with a 400.
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
@@ -135,6 +139,7 @@ export function initPlugin(router: IRouter, path: string) {
   router.get(
     {
       path: `${path}/api/v1/actions/1`,
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
@@ -160,6 +165,7 @@ export function initPlugin(router: IRouter, path: string) {
   router.get(
     {
       path: `${path}/api/v1/agents`,
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
@@ -185,6 +191,7 @@ export function initPlugin(router: IRouter, path: string) {
   router.post(
     {
       path: `${path}/webhook/path/secret`,
+      options: { access: 'public' },
       security: {
         authz: {
           enabled: false,
