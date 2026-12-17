@@ -65,7 +65,7 @@ export const getOutputTokenLimit = (
   const normalized =
     callerCap !== undefined && connectorCap !== undefined
       ? Math.min(callerCap, connectorCap)
-      : callerCap ?? connectorCap;
+      : (callerCap ?? connectorCap);
   if (normalized === undefined) {
     return {};
   }

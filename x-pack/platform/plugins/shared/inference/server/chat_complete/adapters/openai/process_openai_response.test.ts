@@ -26,7 +26,7 @@ const completion = (
         message: { role: 'assistant', content, refusal: null },
       },
     ],
-  } as OpenAI.ChatCompletion);
+  }) as OpenAI.ChatCompletion;
 
 describe('processOpenAIResponse', () => {
   it('throws when the completion was cut off by the token limit', async () => {
