@@ -123,6 +123,8 @@ export const ActivityItem: React.FunctionComponent<{
   );
 
   const actionText = getAction(action.type, action.actionId);
+  // nbAgentsAck is computed server side as acknowledged minus errors, so it can be negative
+  const nbAgentsCompleted = Math.max(0, action.nbAgentsAck);
 
   const displayByStatus: {
     [key: string]: {
@@ -204,13 +206,14 @@ export const ActivityItem: React.FunctionComponent<{
       titleColor: theme.euiTheme.colors.textSubdued,
       title: (
         <EuiText>
-          {action.nbAgentsAck > 0 || action.nbAgentsFailed > 0 ? (
+          {nbAgentsCompleted > 0 || action.nbAgentsFailed > 0 ? (
             <FormattedMessage
               id="xpack.fleet.agentActivityFlyout.cancelledPartialTitle"
-              defaultMessage="{cancelledTextCapitalized} cancelled, {nbAgentsAck} of {nbAgents} {nbAgents, plural, one {agent} other {agents}} {completedText}"
+              defaultMessage="{cancelledTextCapitalized} cancelled, {nbAgentsAck} of {nbAgents} {nbAgents, plural, one {agent} other {agents}} {completedText}{nbAgentsFailed, plural, =0 {} one {, has # failure} other {, has # failures}}"
               values={{
                 cancelledTextCapitalized: upperFirst(actionText.cancelledText),
-                nbAgentsAck: action.nbAgentsAck,
+                nbAgentsAck: nbAgentsCompleted,
+                nbAgentsFailed: action.nbAgentsFailed,
                 nbAgents: action.nbAgentsActioned,
                 completedText: actionText.completedText,
               }}

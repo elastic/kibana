@@ -444,31 +444,79 @@ describe('AgentActivityFlyout', () => {
   });
 
   it.each([
-    { type: 'UPGRADE', nbAgentsActioned: 1, title: 'Agent upgrade cancelled' },
-    { type: 'UPGRADE', nbAgentsActioned: 2, title: 'Upgrade of 2 agents cancelled' },
-    { type: 'UNENROLL', nbAgentsActioned: 5, title: 'Unenrollment of 5 agents cancelled' },
-    { type: 'UNENROLL', nbAgentsActioned: 1, title: 'Agent unenrollment cancelled' },
+    {
+      type: 'UPGRADE',
+      nbAgentsActioned: 1,
+      nbAgentsAck: 0,
+      nbAgentsFailed: 0,
+      title: 'Agent upgrade cancelled',
+    },
+    {
+      type: 'UPGRADE',
+      nbAgentsActioned: 2,
+      nbAgentsAck: 0,
+      nbAgentsFailed: 0,
+      title: 'Upgrade of 2 agents cancelled',
+    },
+    {
+      type: 'UNENROLL',
+      nbAgentsActioned: 5,
+      nbAgentsAck: 0,
+      nbAgentsFailed: 0,
+      title: 'Unenrollment of 5 agents cancelled',
+    },
+    {
+      type: 'UNENROLL',
+      nbAgentsActioned: 1,
+      nbAgentsAck: 0,
+      nbAgentsFailed: 0,
+      title: 'Agent unenrollment cancelled',
+    },
     {
       type: 'UPGRADE',
       nbAgentsActioned: 100,
       nbAgentsAck: 60,
+      nbAgentsFailed: 0,
       title: 'Upgrade cancelled, 60 of 100 agents upgraded',
     },
     {
       type: 'UPGRADE',
       nbAgentsActioned: 1,
       nbAgentsAck: 1,
+      nbAgentsFailed: 0,
       title: 'Upgrade cancelled, 1 of 1 agent upgraded',
     },
     {
       type: 'UPGRADE',
       nbAgentsActioned: 10,
+      nbAgentsAck: 0,
       nbAgentsFailed: 2,
-      title: 'Upgrade cancelled, 0 of 10 agents upgraded',
+      title: 'Upgrade cancelled, 0 of 10 agents upgraded, has 2 failures',
+    },
+    {
+      type: 'UPGRADE',
+      nbAgentsActioned: 10,
+      nbAgentsAck: 4,
+      nbAgentsFailed: 1,
+      title: 'Upgrade cancelled, 4 of 10 agents upgraded, has 1 failure',
+    },
+    {
+      type: 'UPGRADE',
+      nbAgentsActioned: 10,
+      nbAgentsAck: -2,
+      nbAgentsFailed: 2,
+      title: 'Upgrade cancelled, 0 of 10 agents upgraded, has 2 failures',
+    },
+    {
+      type: 'UPGRADE',
+      nbAgentsActioned: 10,
+      nbAgentsAck: -2,
+      nbAgentsFailed: 0,
+      title: 'Upgrade of 10 agents cancelled',
     },
   ])(
-    'should render the cancelled title for $nbAgentsActioned agent(s) of type $type with $nbAgentsAck acknowledged',
-    ({ type, nbAgentsActioned, nbAgentsAck = 0, nbAgentsFailed = 0, title }) => {
+    'should render the cancelled title for $nbAgentsActioned agent(s) of type $type with $nbAgentsAck acknowledged and $nbAgentsFailed failed',
+    ({ type, nbAgentsActioned, nbAgentsAck, nbAgentsFailed, title }) => {
       mockUseActionStatus.mockReturnValue({
         currentActions: [
           {
