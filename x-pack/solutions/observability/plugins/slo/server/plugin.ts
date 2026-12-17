@@ -205,9 +205,16 @@ export class SLOPlugin implements Plugin<
     const resourceInstallState = new ResourceInstallState({
       installerFactory: async (retryOptions) => {
         const [coreStart] = await core.getStartServices();
+        const settingsRepository = new DefaultSLOGlobalSettingsRepository(
+          new SavedObjectsClient(
+            coreStart.savedObjects.createInternalRepository([SO_SLO_GLOBAL_SETTINGS_TYPE])
+          ),
+          this.logger
+        );
         return new DefaultResourceInstaller(
           coreStart.elasticsearch.client.asInternalUser,
           this.logger,
+          { settingsRepository, now: () => new Date() },
           retryOptions
         );
       },
@@ -350,6 +357,7 @@ export class SLOPlugin implements Plugin<
     });
 
     this.resourcesReconcileTask = new ResourcesReconcileTask({
+      core,
       taskManager: plugins.taskManager,
       logFactory: this.initContext.logger,
       resourceInstallState,
