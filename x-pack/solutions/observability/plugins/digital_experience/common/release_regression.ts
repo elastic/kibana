@@ -44,9 +44,9 @@ const recent = '@timestamp > TO_DATETIME(?_tend) - 24 hours';
 // Only the first sighting needs historical documents, so it is the one branch that scans the whole
 // lookback. It aggregates just the events the rule measures, a small share of what an application writes,
 // and every version measured in the last 24h also has such an event in the lookback to be dated by.
-// `sightings` counts those events: a version only counts as a release once it has as many as the floor
-// asks of its sessions, so a stray build (a preview deploy, a local build) can neither become the newest
-// release nor stand in as a predecessor.
+// `sightings` counts those events: a version only counts as a release once it has as many events as the
+// sample floor asks of sessions, so a stray build (a preview deploy, a local build) can neither become
+// the newest release nor stand in as a predecessor. A dev build that sends that many events still counts.
 // `sessions` counts the recorded sessions behind each value, not the sessions they stand for under
 // sampling: a p75 over a handful of sampled sessions must not pass a floor of 50. For JS errors
 // they are the sessions that sent an exception or a page load, as other events measure nothing.

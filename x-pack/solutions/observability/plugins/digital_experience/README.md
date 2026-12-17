@@ -116,23 +116,25 @@ Overview filters don't apply. A regression rule doesn't replace a fixed-threshol
 Every 15 minutes, the rule orders `service.version` values by first sighting in 31 days of
 local EDOT logs and traces. It dates a version from the first event of the kind it measures
 (a web vital for LCP, INP and CLS; an exception or a page load for JavaScript errors).
-A version counts as a release once it has at least 50 such events, so a preview deploy or a
-local build pointing at the collector is never the newest release, nor the predecessor of one.
-The newest release must have appeared within the last 24 hours. While a newer version is still
-below that floor, the previous release stays the newest.
+A version counts as a release once it has at least 50 such events (the release threshold), so a
+preview deploy or a local build pointing at the collector is never the newest release, nor the
+predecessor of one. The newest release must have appeared within the last 24 hours. While a newer
+version is still below the release threshold, the previous release stays the newest.
 The rule compares that day's measurements with the immediate predecessor's over the same 24 hours.
-Both versions need at least 50 recorded sessions that reported the measurement, and a nonzero
-baseline. The floor counts recorded sessions, not the sessions they stand for under sampling,
-so an application that records 10% of its sessions needs about ten times the traffic to
-qualify.
+Both versions also need at least 50 recorded sessions that reported the measurement (the sample
+floor), and a nonzero baseline. The sample floor counts recorded sessions, not the sessions they
+stand for under sampling, so an application that records 10% of its sessions needs about ten
+times the traffic to qualify.
 
 Limits to know before relying on the rule:
 
 - **Staged rollouts.** The 24-hour window starts at a release's first sighting. A release whose
   traffic arrives more than 24 hours after its first session is never evaluated.
-- **Fixed floor.** The 50-session floor is not an input. To lower it for a low-traffic or heavily
-  sampled application, edit the two `50` literals in the ES|QL form, knowing that smaller samples
-  make the alert noisier.
+- **Fixed floors.** Neither 50 is an input: the release threshold counts events and the sample
+  floor counts recorded sessions. To lower them for a low-traffic or heavily sampled application,
+  edit both `50` literals in the ES|QL form (`sightings >= 50` and `samples >= 50`), knowing that
+  smaller samples make the alert noisier. Lowering only the sample floor still ignores releases
+  with fewer than 50 events.
 - **Query cost.** Each metric is its own rule, and each one rescans the 31 days of first sightings
   every 15 minutes. Start with the metrics you act on, for example LCP and JavaScript errors.
 
