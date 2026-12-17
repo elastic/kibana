@@ -7,10 +7,31 @@
 
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { KibanaRequest } from '@kbn/core/server';
-import { createAlertEventDataSchema } from '@kbn/alerting-v2-schemas';
+import { createAlertEventDataSchema, type CreateAlertEventData } from '@kbn/alerting-v2-schemas';
 import { createAlertEventStepCommonDefinition } from '../../../../common/workflows/steps/create_alert_event_step_common';
 import type { AlertEventsClientApi } from '../../../types';
 import { getAuthorizedWriteRequest, throwStepExecutionError } from './event_step_helpers';
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const hasNoTags = (tags: unknown): boolean =>
+  tags === undefined || tags === null || (Array.isArray(tags) && tags.length === 0);
+
+/** Translates rendered step input into validated alert event data. */
+const toAlertEvent = (input: unknown): CreateAlertEventData => {
+  if (!isRecord(input)) {
+    return createAlertEventDataSchema.parse(input);
+  }
+  const { routing, ...eventData } = input;
+  const tags = isRecord(routing) ? routing.tags : undefined;
+  // A templated `routing.tags` renders `undefined` when its source has no tags, and the schema
+  // rejects `routing` without tags, so the alert is created unrouted.
+  return createAlertEventDataSchema.parse({
+    ...eventData,
+    ...(hasNoTags(tags) ? {} : { routing: { tags } }),
+  });
+};
 
 export function getCreateAlertEventStepDefinition(
   getAlertEventsClient: (request: KibanaRequest) => Promise<AlertEventsClientApi>,
@@ -28,8 +49,8 @@ export function getCreateAlertEventStepDefinition(
       const client = await getAlertEventsClient(request);
 
       try {
-        const parsed = createAlertEventDataSchema.parse(context.input);
-        const result = await client.createAlertEvent(parsed, {
+        const alertEvent = toAlertEvent(context.input);
+        const result = await client.createAlertEvent(alertEvent, {
           abortSignal: context.abortSignal,
         });
         return { output: result };
