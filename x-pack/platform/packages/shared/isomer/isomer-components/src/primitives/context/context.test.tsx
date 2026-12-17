@@ -80,6 +80,106 @@ describe('context', () => {
     expect(surfaces.markdown.renderNode(node)).toBe('Owner: SRE · Updated 5 minutes ago');
   });
 
+  describe('with badges and times', () => {
+    const node: ContextNode = {
+      type: 'context',
+      items: [
+        { text: 'Updated', time: '2026-11-03T14:00:00Z' },
+        { text: 'Owner: SRE' },
+        { text: 'Critical', badge: 'danger' },
+        { text: 'a & b', badge: 'hollow' },
+      ],
+    };
+
+    beforeEach(() => jest.useFakeTimers({ now: Date.parse('2026-11-03T17:00:00Z') }));
+    afterEach(() => jest.useRealTimers());
+
+    it('draws badges, and the time relative to the render', () => {
+      expect(renderToStaticMarkup(surfaces.react.renderNode(node))).toBe(
+        '<p class="componentsContext-root">Updated 3h ago · Owner: SRE <span class="componentsBadge-badge componentsBadge-danger">Critical</span> <span class="componentsBadge-badge componentsBadge-hollow">a &amp; b</span></p>'
+      );
+    });
+
+    it('writes the time absolutely in text and Markdown', () => {
+      expect(surfaces.text.renderNode(node)).toBe(
+        'Updated Nov 3, 2026, 2:00 PM UTC · Owner: SRE · Critical · a & b'
+      );
+    });
+
+    it('lets Slack write the time for each reader, marks badges with a circle of their color, and escapes the rest', () => {
+      expect(slackText(node)).toBe(
+        'Updated <!date^1793714400^{ago}|Nov 3, 2026, 2:00 PM UTC>  ·  Owner: SRE  ·  🔴 Critical  ·  a &amp; b'
+      );
+    });
+
+    it('falls back to absolute times when the dates would not fit', () => {
+      const long = line(...Array(10).fill('x'.repeat(400)));
+      const text = slackText({
+        ...long,
+        items: [{ text: 'Updated', time: '2026-11-03T14:00:00Z' }, ...long.items.slice(1)],
+      });
+
+      expect(text).toMatch(/^Updated Nov 3, 2026, 2:00 PM UTC/);
+      expect(text).not.toContain('<!date');
+      expect(text.length).toBeLessThanOrEqual(SLACK_LIMITS.contextElementChars);
+    });
+
+    it('rejects a time without its offset', () => {
+      const offsetless = { type: 'context', items: [{ text: 'At', time: '2026-11-03T14:00:00' }] };
+
+      expect(validate({ type: 'view', body: [offsetless] }).valid).toBe(false);
+    });
+
+    it('is authored from Context.Item props', () => {
+      expect(
+        toComposition(
+          <Composition>
+            <Context>
+              <Context.Item time="2026-11-03T14:00:00Z">Updated</Context.Item>
+              <Context.Item badge="danger">Critical</Context.Item>
+            </Context>
+          </Composition>
+        ).body
+      ).toEqual([
+        {
+          type: 'context',
+          items: [
+            { text: 'Updated', time: '2026-11-03T14:00:00Z' },
+            { text: 'Critical', badge: 'danger' },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe('with an icon', () => {
+    const node: ContextNode = {
+      type: 'context',
+      items: [{ text: 'Updated' }, { text: 'Trigger · Alert', icon: 'warning' }],
+    };
+
+    it('draws the icon before its text', () => {
+      const html = renderToStaticMarkup(surfaces.react.renderNode(node));
+
+      expect(html).toMatch(
+        /^<p class="componentsContext-root">Updated · <svg [^>]*class="componentsContext-icon"[^>]*>.*<\/svg>Trigger · Alert<\/p>$/
+      );
+      expect(html).toContain('aria-hidden="true"');
+    });
+
+    it('puts the closest emoji before the text in Slack, and leaves the icon out of text', () => {
+      expect(slackText(node)).toBe('Updated  ·  ⚠️ Trigger · Alert');
+      expect(surfaces.text.renderNode(node)).toBe('Updated · Trigger · Alert');
+    });
+
+    it('takes only a known icon', () => {
+      const unknown = { type: 'context', items: [{ text: 'Trigger', icon: 'bell' }] };
+
+      expect(validate({ type: 'view', body: [node] }).valid).toBe(true);
+      expect(validate({ type: 'view', body: [unknown] }).valid).toBe(false);
+    });
+  });
+
   it('is authored from Context.Item children', () => {
     expect(
       toComposition(

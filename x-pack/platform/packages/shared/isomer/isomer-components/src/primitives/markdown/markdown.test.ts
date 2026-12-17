@@ -27,6 +27,16 @@ describe('markdown', () => {
     expect(validate(view('')).errors.map(({ path }) => path)).toEqual(['body[0].text']);
   });
 
+  it('clamps drawn prose to its lines', () => {
+    const clamped: MarkdownNode = { type: 'markdown', text: 'Long prose.', lines: 2 };
+    const tooMany = { type: 'markdown', text: 'A', lines: 4 };
+
+    expect(renderToStaticMarkup(surfaces.react.renderNode(clamped))).toMatch(
+      /^<div class="componentsMarkdown-root componentsLineClamp-lines2">/
+    );
+    expect(validate({ type: 'view', body: [tooMany] }).valid).toBe(false);
+  });
+
   it('renders GFM tables and emphasis to React', () => {
     const markup = structure('**bold**\n\n| a | b |\n| - | - |\n| 1 | 2 |');
 
