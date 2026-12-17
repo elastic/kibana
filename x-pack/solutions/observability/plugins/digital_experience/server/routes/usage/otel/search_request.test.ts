@@ -89,42 +89,48 @@ describe('usageSearch', () => {
     expect(JSON.stringify(aggs.environments)).not.toContain('production');
   });
 
-  it('reads the top pages from navigation timings, with their load time', () => {
-    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs;
+  const PAGE_LOAD = { term: { event_name: 'browser.navigation_timing' } };
+  const ROUTE_CHANGE = {
+    bool: {
+      filter: [
+        { term: { event_name: 'browser.navigation' } },
+        { term: { 'attributes.browser.navigation.same_document': true } },
+      ],
+    },
+  };
 
-    expect(pageLoads.filter.bool.filter).toEqual([
-      { term: { event_name: 'browser.navigation_timing' } },
+  it('ranks the top pages by their views, page loads and route changes together', () => {
+    const { pageViews } = inEnvironment(usageSearch(PARAMS)).aggs;
+
+    expect(pageViews.filter.bool.filter).toEqual([
+      { bool: { should: [PAGE_LOAD, ROUTE_CHANGE], minimum_should_match: 1 } },
     ]);
     // The route of the page, or its URL for an app that reports none: the field the page filter reads
-    expect(pageLoads.aggs.topPages.terms).toEqual({
+    expect(pageViews.aggs.pages.terms).toEqual({
       field: 'digital_experience_filter_pageUrl',
       // The pages the table pages through, ten at a time.
       size: 50,
     });
-    expect(pageLoads.aggs.topPages.aggs.loadTime.percentiles).toMatchObject({
+  });
+
+  it('counts the page loads of each page, with their load time, and its route changes', () => {
+    const { aggs } = inEnvironment(usageSearch(PARAMS)).aggs.pageViews.aggs.pages;
+
+    expect(aggs.pageLoads.filter).toEqual(PAGE_LOAD);
+    expect(aggs.pageLoads.aggs.loadTime.percentiles).toMatchObject({
       field: 'browser.navigation_timing.load_event_end',
       percents: [75],
     });
+    expect(aggs.routeChanges.filter).toEqual(ROUTE_CHANGE);
+    // Whether the page is named by its route, which its web vitals are joined on
+    expect(aggs.routed.filter).toEqual({ exists: { field: 'attributes.url.template' } });
   });
 
-  it('counts the in-app route changes of each page, by the field the page filter reads', () => {
-    const { routeChanges } = inEnvironment(usageSearch(PARAMS)).aggs;
-
-    expect(routeChanges.filter.bool.filter).toEqual([
-      { term: { event_name: 'browser.navigation' } },
-      { term: { 'attributes.browser.navigation.same_document': true } },
-    ]);
-    expect(routeChanges.aggs.pages.terms).toEqual({
-      field: 'digital_experience_filter_pageUrl',
-      size: 150,
-    });
-  });
-
-  it('narrows the route changes to the URL text, as the page loads', () => {
+  it('narrows the page views to the URL text', () => {
     const filters = { pageContains: [{ value: 'cart', exclude: false }] };
-    const { routeChanges } = inEnvironment(usageSearch({ ...PARAMS, filters })).aggs;
+    const { pageViews } = inEnvironment(usageSearch({ ...PARAMS, filters })).aggs;
 
-    expect(JSON.stringify(routeChanges.filter)).toContain('*cart*');
+    expect(JSON.stringify(pageViews.filter)).toContain('*cart*');
   });
 
   it('leaves the breakdowns and their segments out when the session summaries give them', () => {
@@ -132,7 +138,7 @@ describe('usageSearch', () => {
       usageSearch({ ...SEGMENT_PARAMS, withBreakdowns: false })
     ).aggs;
 
-    expect(Object.keys(pageLoads.aggs)).toEqual(['topPages']);
+    expect(Object.keys(pageLoads.aggs)).toEqual([]);
     expect(segmentSignals).toBeUndefined();
   });
 
@@ -182,12 +188,7 @@ describe('usageSearch', () => {
   it('leaves the countries and the signals of the segments out unless asked, as the frustration page shows none', () => {
     const { pageLoads, segmentSignals } = inEnvironment(usageSearch(PARAMS)).aggs;
 
-    expect(Object.keys(pageLoads.aggs)).toEqual([
-      'topPages',
-      'browsers',
-      'operatingSystems',
-      'devices',
-    ]);
+    expect(Object.keys(pageLoads.aggs)).toEqual(['browsers', 'operatingSystems', 'devices']);
     expect(segmentSignals).toBeUndefined();
   });
 

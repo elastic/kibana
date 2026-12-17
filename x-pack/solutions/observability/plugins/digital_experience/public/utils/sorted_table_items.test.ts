@@ -22,7 +22,12 @@ const ROWS: Row[] = [
 
 const COLUMNS: Array<EuiBasicTableColumn<Row>> = [
   { field: 'views', name: 'Views', sortable: true },
-  { name: 'Score', sortable: ({ score }: Row) => score ?? -1, render: ({ score }: Row) => score },
+  {
+    field: 'score',
+    name: 'Score',
+    sortable: ({ score }: Row) => score ?? -1,
+    render: (score: number | null) => score,
+  },
 ];
 
 const names = (rows: Row[]) => rows.map(({ name }) => name);
@@ -36,16 +41,20 @@ describe('sortedTableItems', () => {
     ]);
   });
 
-  it('sorts by the value a column computes, found by its name', () => {
-    expect(
-      names(sortedTableItems(ROWS, COLUMNS, { field: 'Score' as keyof Row, direction: 'asc' }))
-    ).toEqual(['a', 'b', 'c']);
+  it('sorts by the value a column computes', () => {
+    expect(names(sortedTableItems(ROWS, COLUMNS, { field: 'score', direction: 'asc' }))).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
   });
 
   it('keeps the order without a sort, or with one on no column', () => {
     expect(names(sortedTableItems(ROWS, COLUMNS, undefined))).toEqual(['a', 'b', 'c']);
-    expect(
-      names(sortedTableItems(ROWS, COLUMNS, { field: '' as keyof Row, direction: 'asc' }))
-    ).toEqual(['a', 'b', 'c']);
+    expect(names(sortedTableItems(ROWS, COLUMNS, { field: 'name', direction: 'asc' }))).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
   });
 });

@@ -36,10 +36,23 @@ describe('assessCoreWebVitals', () => {
     expect(assessCoreWebVitals(page(overrides))).toBe('fail');
   });
 
-  it('leaves out a vital with too few measurements', () => {
+  it('leaves out an INP with too few measurements', () => {
+    expect(
+      assessCoreWebVitals(page({ inpP75Ms: 900, inpSamples: PAGE_MIN_VITAL_SAMPLES - 1 }))
+    ).toBe('pass');
+  });
+
+  it('does not pass a page without LCP or CLS rated, as the Chrome UX Report needs both', () => {
+    // A page reached only by route changes has no LCP
+    expect(assessCoreWebVitals(page({ lcpP75Ms: null, lcpSamples: 0 }))).toBe('insufficient');
     expect(
       assessCoreWebVitals(page({ lcpP75Ms: 9000, lcpSamples: PAGE_MIN_VITAL_SAMPLES - 1 }))
-    ).toBe('pass');
+    ).toBe('insufficient');
+    expect(assessCoreWebVitals(page({ clsP75: null, clsSamples: 0 }))).toBe('insufficient');
+  });
+
+  it('fails a page with a rated vital that is not good, even without LCP', () => {
+    expect(assessCoreWebVitals(page({ lcpP75Ms: null, lcpSamples: 0, clsP75: 0.3 }))).toBe('fail');
   });
 
   it('does not rate a page without a vital with enough measurements', () => {

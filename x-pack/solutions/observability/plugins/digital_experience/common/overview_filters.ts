@@ -21,9 +21,6 @@ export const OVERVIEW_FILTER_NAMES = [
 
 export type OverviewFilterName = (typeof OVERVIEW_FILTER_NAMES)[number];
 
-/** One value to include in each of some of the filters. */
-export type OverviewFilterInclusion = Partial<Record<OverviewFilterName, string>>;
-
 /**
  * The filters on the URL text, which narrow the page loads and frustration signals only: the web
  * vitals and JS errors carry no URL. `pageUrl`, which matches a page by its route (like

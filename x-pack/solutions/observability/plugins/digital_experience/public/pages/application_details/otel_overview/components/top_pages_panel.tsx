@@ -6,21 +6,12 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import {
-  EuiButtonIcon,
-  EuiInMemoryTable,
-  EuiLink,
-  EuiToolTip,
-  useResizeObserver,
-} from '@elastic/eui';
+import { EuiBasicTable, EuiButtonIcon, EuiLink, useResizeObserver } from '@elastic/eui';
 import type { Criteria, EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import type {
-  OverviewFilterInclusion,
-  OverviewSearchParams,
-} from '../../../../../common/overview_filters';
+import type { OverviewSearchParams } from '../../../../../common/overview_filters';
 import { PAGE_MIN_VITAL_SAMPLES, passingDistance } from '../../../../../common/page_assessment';
 import { toPagePath } from '../../../../../common/sessions';
 import type { TopPage } from '../../../../../common/types/usage';
@@ -35,8 +26,12 @@ import {
   ROUTE_CHANGES_LABEL,
 } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
-import { pageListPagination } from '../../../../utils/page_list_pagination';
-import { sortedTableItems } from '../../../../utils/sorted_table_items';
+import {
+  FIRST_PAGE_LIST_PAGE,
+  pageListBasicPagination,
+  type PageListPage,
+} from '../../../../utils/page_list_pagination';
+import { sortedTableItems, type TableSort } from '../../../../utils/sorted_table_items';
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { DataPanel } from '../../../../components/data_panel';
@@ -44,6 +39,7 @@ import { TruncatedCode } from '../../../../components/truncated_code';
 import { CoreWebVitalsCell } from './core_web_vitals_cell';
 import { PageDetailsFlyout } from './page_details_flyout';
 import { pageEntryColumns, type PageEntries } from './page_entries';
+import type { PageSegmentSelection } from './page_segments';
 import { NOT_REPORTED, StackedValue, UnknownValue } from './top_page_cells';
 import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
@@ -98,14 +94,6 @@ const ROUTE_CHANGES_TOOLTIP = i18n.translate(
   }
 );
 
-const ROUTE_CHANGES_UNKNOWN = i18n.translate(
-  'xpack.digitalExperience.overview.topPages.routeChangesUnknown',
-  {
-    defaultMessage:
-      'Not known: the page is outside the pages with the most route changes, which are the ones counted.',
-  }
-);
-
 const detailsLabel = (page: string) =>
   i18n.translate('xpack.digitalExperience.overview.topPages.details', {
     defaultMessage: 'Show the details of {page}',
@@ -121,33 +109,9 @@ const CORE_WEB_VITALS_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.overview.topPages.coreWebVitalsTooltip',
   {
     defaultMessage:
-      'Whether the page passes, then LCP, INP and CLS at the 75th percentile, each colored by its rating. A page passes when each vital with at least {count} measurements is good. Sorted by how far the page is from passing.',
+      'Whether the page passes, then LCP, INP and CLS at the 75th percentile, each colored by its rating. A page passes when LCP and CLS, and INP if measured, are good, each with at least {count} measurements. Sorted by how far the page is from passing.',
     values: { count: PAGE_MIN_VITAL_SAMPLES },
   }
-);
-
-/*
- * Headers with a tooltip are made once: the table finds the column it sorts by its name, which an
- * element made again on each render never matches, leaving the rows unsorted.
- */
-const ROUTE_CHANGES_HEADER = (
-  <EuiToolTip content={ROUTE_CHANGES_TOOLTIP}>
-    <span tabIndex={0}>{ROUTE_CHANGES_LABEL}</span>
-  </EuiToolTip>
-);
-
-const VIEWS_HEADER = (
-  <EuiToolTip content={`${PAGE_LOADS_TOOLTIP} ${ROUTE_CHANGES_TOOLTIP}`}>
-    <span tabIndex={0}>
-      <StackedValue primary={PAGE_LOADS_LABEL} secondary={ROUTE_CHANGES_LABEL} />
-    </span>
-  </EuiToolTip>
-);
-
-const CORE_WEB_VITALS_COLUMN_HEADER = (
-  <EuiToolTip content={CORE_WEB_VITALS_TOOLTIP}>
-    <span tabIndex={0}>{CORE_WEB_VITALS_HEADER}</span>
-  </EuiToolTip>
 );
 
 const SLO_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.sloLabel', {
@@ -187,8 +151,8 @@ export function TopPagesPanel({
   detailsContext?: {
     serviceName: string;
     searchParams: OverviewSearchParams;
-    /** Includes each value in its filter at once: the page, and a segment of it. */
-    onIncludeFilters: (values: OverviewFilterInclusion) => void;
+    /** Filters the Overview by the page alone, as its details are read, and a segment of it. */
+    onFilterToPage: (page: string, segment?: PageSegmentSelection) => void;
   };
   /** The sessions that started on each page, from the session summaries, as two more columns. */
   entries?: PageEntries;
@@ -197,7 +161,8 @@ export function TopPagesPanel({
   const [detailsUrl, setDetailsUrl] = useState<string>();
   // None at first: the rows come most viewed first, page loads and route changes together, which
   // no single column sorts by
-  const [sort, setSort] = useState<Criteria<TopPage>['sort']>();
+  const [sort, setSort] = useState<TableSort<TopPage>>();
+  const [tablePage, setTablePage] = useState<PageListPage>(FIRST_PAGE_LIST_PAGE);
   const formatters = useFormatters();
   const { formatNumber } = formatters;
   // Where the panel is too narrow for a column each, pairs of values share a column, one under the
@@ -205,12 +170,6 @@ export function TopPagesPanel({
   const [tableContainer, setTableContainer] = useState<HTMLDivElement | null>(null);
   const { width: tableWidth } = useResizeObserver(tableContainer, 'width');
   const isCompact = tableWidth > 0 && tableWidth < COMPACT_TABLE_MAX_WIDTH;
-  const routeChangesOf = (routeChanges: number | null) =>
-    routeChanges === null ? (
-      <UnknownValue reason={ROUTE_CHANGES_UNKNOWN} />
-    ) : (
-      formatNumber(routeChanges)
-    );
   const { canManageRules } = useCreateAlert();
   const { canWriteSlos, reportPageCount } = useSlos();
   const serviceName = alertContext?.serviceName;
@@ -219,6 +178,12 @@ export function TopPagesPanel({
       reportPageCount(serviceName, pages.length);
     }
   }, [serviceName, isLoading, pages.length, reportPageCount]);
+  // A page that left the list closes its details, instead of opening them again if it comes back
+  useEffect(() => {
+    if (detailsUrl && !isLoading && !pages.some(({ url }) => url === detailsUrl)) {
+      setDetailsUrl(undefined);
+    }
+  }, [detailsUrl, isLoading, pages]);
 
   const pageLoadsColumn: EuiBasicTableColumn<TopPage> = {
     field: 'pageLoads',
@@ -229,20 +194,23 @@ export function TopPagesPanel({
   };
   const routeChangesColumn: EuiBasicTableColumn<TopPage> = {
     field: 'routeChanges',
-    name: ROUTE_CHANGES_HEADER,
-    sortable: (page: TopPage) => page.routeChanges ?? -1,
+    name: ROUTE_CHANGES_LABEL,
+    nameTooltip: { content: ROUTE_CHANGES_TOOLTIP },
+    sortable: true,
     ...metricColumnPreset<TopPage>(),
-    render: routeChangesOf,
+    render: (routeChanges: number) => formatNumber(routeChanges),
   };
   // Both in one column, route changes under page loads, sorted by both together as the rows are picked
   const viewsColumn: EuiBasicTableColumn<TopPage> = {
-    name: VIEWS_HEADER,
+    field: 'views',
+    name: <StackedValue primary={PAGE_LOADS_LABEL} secondary={ROUTE_CHANGES_LABEL} />,
+    nameTooltip: { content: `${PAGE_LOADS_TOOLTIP} ${ROUTE_CHANGES_TOOLTIP}` },
     ...metricColumnPreset<TopPage>(),
-    sortable: (page: TopPage) => page.pageLoads + (page.routeChanges ?? 0),
-    render: (page: TopPage) => (
+    sortable: (page: TopPage) => page.pageLoads + page.routeChanges,
+    render: (_: unknown, page: TopPage) => (
       <StackedValue
         primary={formatNumber(page.pageLoads)}
-        secondary={routeChangesOf(page.routeChanges)}
+        secondary={formatNumber(page.routeChanges)}
       />
     ),
   };
@@ -315,10 +283,14 @@ export function TopPagesPanel({
       },
     },
     {
-      name: CORE_WEB_VITALS_COLUMN_HEADER,
+      field: 'coreWebVitals',
+      name: CORE_WEB_VITALS_HEADER,
+      nameTooltip: { content: CORE_WEB_VITALS_TOOLTIP },
       // Descending, the furthest from passing first, then the passing pages, then those not rated
       sortable: passingDistance,
-      render: (page: TopPage) => <CoreWebVitalsCell page={page} isCompact={isCompact} />,
+      render: (_: unknown, page: TopPage) => (
+        <CoreWebVitalsCell page={page} isCompact={isCompact} />
+      ),
     },
     ...(entries ? pageEntryColumns(entries, formatters, { isCompact }) : []),
     {
@@ -381,8 +353,9 @@ export function TopPagesPanel({
   // key is a URL.
   const hasNoRoutes = pages.length > 0 && pages.every(({ url }) => url.includes('://'));
 
-  // The details step through the pages in the order the table shows them
-  const orderedPages = detailsUrl ? sortedTableItems(pages, columns, sort) : pages;
+  // Sorted once: the table shows these rows, and the details step through them in the same order
+  const orderedPages = sortedTableItems(pages, columns, sort);
+  const { pagination, pageRows } = pageListBasicPagination(orderedPages, tablePage);
   const detailsIndex = orderedPages.findIndex(({ url }) => url === detailsUrl);
   const detailsPage = detailsIndex >= 0 ? orderedPages[detailsIndex] : undefined;
 
@@ -397,15 +370,25 @@ export function TopPagesPanel({
       data-test-subj="digitalExperienceOverviewTopPages"
     >
       <div ref={setTableContainer}>
-        <EuiInMemoryTable<TopPage>
+        <EuiBasicTable<TopPage>
           tableCaption={TITLE}
-          items={pages}
+          items={pageRows}
           columns={columns}
           rowHeader="url"
-          sorting
-          // The table keeps its sort; the details follow it to step through the rows in its order
-          onTableChange={({ sort: next }: Criteria<TopPage>) => setSort(next)}
-          pagination={pageListPagination(pages.length)}
+          sorting={{ sort }}
+          pagination={pagination}
+          onChange={({ sort: nextSort, page }: Criteria<TopPage>) => {
+            // A new sort starts from the first rows
+            if (
+              nextSort &&
+              (nextSort.field !== sort?.field || nextSort.direction !== sort?.direction)
+            ) {
+              setSort(nextSort);
+              setTablePage((current) => ({ ...current, pageIndex: 0 }));
+            } else if (page) {
+              setTablePage({ pageIndex: page.index, pageSize: page.size });
+            }
+          }}
           tableLayout="auto"
           // Its metric columns don't shrink: a narrow panel scrolls them instead of cutting them off.
           scrollableInline
@@ -421,12 +404,7 @@ export function TopPagesPanel({
             onNavigate: (index) => setDetailsUrl(orderedPages[index]?.url),
           }}
           searchParams={detailsContext.searchParams}
-          onFilter={(segment) =>
-            detailsContext.onIncludeFilters({
-              pageUrl: detailsPage.url,
-              ...(segment && { [segment.dimension]: segment.value }),
-            })
-          }
+          onFilter={(segment) => detailsContext.onFilterToPage(detailsPage.url, segment)}
           onClose={() => setDetailsUrl(undefined)}
         />
       )}

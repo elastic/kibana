@@ -188,6 +188,7 @@ const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
     { page: '/', sessions: 30, bounceRate: 0.4 },
     { page: '/products', sessions: 10, bounceRate: 0.1 },
   ],
+  hasSummaries: true,
   isComplete: true,
   summariesWithoutRoutes: false,
 };

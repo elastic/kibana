@@ -250,6 +250,14 @@ describe('TopPagesPanel', () => {
       expect(assessments()).toEqual(['insufficient', 'notReported']);
     });
 
+    it('passes a page only with LCP and CLS rated, as a page reached by route changes has no LCP', () => {
+      renderPanel([
+        routePage({ url: '/spa', lcpP75Ms: null, lcpSamples: 0, clsP75: 0.05, inpP75Ms: 150 }),
+      ]);
+
+      expect(assessments()).toEqual(['insufficient']);
+    });
+
     it('rates a page by the vitals with enough measurements only', () => {
       // A poor INP from two measurements does not fail a page whose LCP and CLS are good
       renderPanel([routePage({ lcpP75Ms: 2000, clsP75: 0.05, inpP75Ms: 900, inpSamples: 2 })]);
@@ -258,14 +266,13 @@ describe('TopPagesPanel', () => {
     });
   });
 
-  it('counts the route changes of a page apart from its page loads, and says when they are not known', () => {
+  it('counts the route changes of a page apart from its page loads', () => {
     renderPanel([
       routePage({ url: '/a', pageLoads: 148, routeChanges: 60 }),
-      routePage({ url: '/b', pageLoads: 20, routeChanges: null }),
+      routePage({ url: '/b', pageLoads: 20, routeChanges: 0 }),
     ]);
 
     expect(screen.getByText('60')).toBeInTheDocument();
-    expect(screen.getAllByTestId('digitalExperienceTopPageUnknown')).toHaveLength(1);
     expect(screen.getByText(/full page loads and in-app route changes/)).toBeInTheDocument();
   });
 
@@ -332,18 +339,27 @@ describe('TopPagesPanel', () => {
   });
 
   describe('the details of a page', () => {
-    const onIncludeFilters = jest.fn();
+    const onFilterToPage = jest.fn();
+    const panelWith = (pages: TopPage[]) => (
+      <TopPagesPanel
+        pages={pages}
+        isLoading={false}
+        selectedUrls={[]}
+        onSelectPage={onSelectPage}
+        detailsContext={{ serviceName: 'shop', searchParams: {}, onFilterToPage }}
+      />
+    );
     const renderWithDetails = (pages = [routePage()]) =>
-      render(
-        <TopPagesPanel
-          pages={pages}
-          isLoading={false}
-          selectedUrls={[]}
-          onSelectPage={onSelectPage}
-          detailsContext={{ serviceName: 'shop', searchParams: {}, onIncludeFilters }}
-        />,
-        { wrapper: EuiProvider }
-      );
+      render(panelWith(pages), { wrapper: EuiProvider });
+
+    it('closes when its page leaves the list, rather than opening again if it comes back', () => {
+      const { rerender } = renderWithDetails();
+      fireEvent.click(screen.getByTestId('digitalExperienceTopPageDetails'));
+
+      rerender(panelWith([routePage({ url: '/other' })]));
+      rerender(panelWith([routePage()]));
+      expect(screen.queryByTestId('pageDetailsFlyout')).not.toBeInTheDocument();
+    });
 
     it('opens for the page of the row, and closes', () => {
       renderWithDetails();
@@ -359,12 +375,12 @@ describe('TopPagesPanel', () => {
       fireEvent.click(screen.getByTestId('digitalExperienceTopPageDetails'));
 
       fireEvent.click(screen.getByTestId('flyoutFilter'));
-      expect(onIncludeFilters).toHaveBeenLastCalledWith({ pageUrl: '/products/{slug}' });
+      expect(onFilterToPage).toHaveBeenLastCalledWith('/products/{slug}', undefined);
 
       fireEvent.click(screen.getByTestId('flyoutFilterSegment'));
-      expect(onIncludeFilters).toHaveBeenLastCalledWith({
-        pageUrl: '/products/{slug}',
-        country: 'IN',
+      expect(onFilterToPage).toHaveBeenLastCalledWith('/products/{slug}', {
+        dimension: 'country',
+        value: 'IN',
       });
       // Included at once, not toggled one by one
       expect(onSelectPage).not.toHaveBeenCalled();

@@ -18,10 +18,12 @@ export const PAGE_MIN_VITAL_SAMPLES = 10;
 export const PAGE_MIN_ENTRY_SESSIONS = 10;
 
 /**
- * Whether a page passes the Core Web Vitals, as Google rates them:
- * - `pass`: each vital with enough measurements is good at the 75th percentile;
- * - `fail`: one of them is not;
- * - `insufficient`: no vital has enough measurements to say;
+ * Whether a page passes the Core Web Vitals, as Google's Chrome UX Report rates them:
+ * - `pass`: LCP and CLS have enough measurements, and they and INP, when it has enough too, are good
+ *   at the 75th percentile;
+ * - `fail`: a vital with enough measurements is not good;
+ * - `insufficient`: LCP or CLS has too few measurements to say, as a page reached only by route
+ *   changes has no LCP;
  * - `notReported`: the page's vitals cannot be attributed to it, as for an app that reports no
  *   route: the vitals carry the route of their page and no URL.
  */
@@ -43,19 +45,24 @@ const vitalsOf = (page: PageVitals) =>
 export const hasEnoughSamples = (samples: number | null): boolean =>
   samples !== null && samples >= PAGE_MIN_VITAL_SAMPLES;
 
+const ratedVitalsOf = (page: PageVitals) =>
+  vitalsOf(page).filter(({ p75, samples }) => p75 !== null && hasEnoughSamples(samples));
+
+/** The vitals a page needs rated before it can pass; INP needs interactions, which a page may lack. */
+const REQUIRED_VITALS: readonly string[] = [CORE_WEB_VITAL.lcp, CORE_WEB_VITAL.cls];
+
 /** The Core Web Vitals assessment of a page, from the 75th percentile of each vital. */
 export const assessCoreWebVitals = (page: PageVitals): CoreWebVitalsAssessment => {
-  const vitals = vitalsOf(page);
-  if (vitals.every(({ samples }) => samples === null)) {
+  if (vitalsOf(page).every(({ samples }) => samples === null)) {
     return 'notReported';
   }
-  const rated = vitals.filter(({ p75, samples }) => p75 !== null && hasEnoughSamples(samples));
-  if (rated.length === 0) {
-    return 'insufficient';
+  const rated = ratedVitalsOf(page);
+  if (rated.some(({ vital, p75 }) => (p75 ?? 0) > CORE_WEB_VITAL_THRESHOLDS[vital].good)) {
+    return 'fail';
   }
-  return rated.every(({ vital, p75 }) => (p75 ?? 0) <= CORE_WEB_VITAL_THRESHOLDS[vital].good)
+  return REQUIRED_VITALS.every((required) => rated.some(({ vital }) => vital === required))
     ? 'pass'
-    : 'fail';
+    : 'insufficient';
 };
 
 /**
@@ -64,12 +71,10 @@ export const assessCoreWebVitals = (page: PageVitals): CoreWebVitalsAssessment =
  * that cannot be rated comes below every rated one.
  */
 export const passingDistance = (page: PageVitals): number => {
-  const rated = vitalsOf(page).filter(
-    ({ p75, samples }) => p75 !== null && hasEnoughSamples(samples)
-  );
-  if (rated.length === 0) {
-    return assessCoreWebVitals(page) === 'insufficient' ? -1 : -2;
-  }
+  const assessment = assessCoreWebVitals(page);
+  if (assessment === 'notReported') return -2;
+  if (assessment === 'insufficient') return -1;
+  const rated = ratedVitalsOf(page);
   return Math.max(
     ...rated.map(({ vital, p75 }) => (p75 ?? 0) / CORE_WEB_VITAL_THRESHOLDS[vital].good)
   );

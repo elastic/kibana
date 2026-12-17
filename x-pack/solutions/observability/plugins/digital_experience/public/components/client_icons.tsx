@@ -62,11 +62,14 @@ const apple = (
   </svg>
 );
 
-// Tux, simplified: a black penguin with a white belly and yellow beak and feet
-const linux = (
+// Tux, simplified: a black penguin with a white belly and yellow beak and feet. On a dark
+// background its body has a light outline, or only the belly would show.
+const linuxIcon = (dark: boolean) => (
   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
     <path
       fill="#1d1d1b"
+      stroke={dark ? '#c8ccd4' : 'none'}
+      strokeWidth={dark ? 1 : 0}
       d="M12 1c3 0 4.5 2.4 4.5 5.5 0 2 1.4 3.4 2.6 5.6 1.4 2.6 1.2 6.4-1.6 7.9H6.5c-2.8-1.5-3-5.3-1.6-7.9 1.2-2.2 2.6-3.6 2.6-5.6C7.5 3.4 9 1 12 1Z"
     />
     <ellipse cx="12" cy="14.5" rx="4.4" ry="5.3" fill="#fff" />
@@ -107,7 +110,7 @@ export const osIcon = (os: string | null, dark: boolean): ReactElement | null =>
       return apple;
     case 'Linux':
     case 'Ubuntu':
-      return linux;
+      return linuxIcon(dark);
     default:
       return null;
   }

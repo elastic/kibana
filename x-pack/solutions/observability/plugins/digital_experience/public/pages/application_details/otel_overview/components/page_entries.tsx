@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiLink, EuiLoadingSpinner, EuiToolTip } from '@elastic/eui';
+import { EuiLink, EuiLoadingSpinner } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -125,8 +125,8 @@ export const pageEntryOf = (
   if (hasQuery) return { kind: 'unknown', reason: QUERY_REASON };
   if (error) return { kind: 'unknown', reason: loadErrorReason(error.message) };
   if (!response) return isLoading ? { kind: 'loading' } : { kind: 'unknown', reason: NO_SUMMARIES };
-  const { entryPages, isComplete, summariesWithoutRoutes } = response;
-  if (entryPages.length === 0) return { kind: 'unknown', reason: NO_SUMMARIES };
+  const { hasSummaries, entryPages, isComplete, summariesWithoutRoutes } = response;
+  if (!hasSummaries) return { kind: 'unknown', reason: NO_SUMMARIES };
   // Named in the summaries by its route, or by its path without one
   const page = summaryPageOf(url);
   const entry = entryPages.find((candidate) => candidate.page === page);
@@ -143,32 +143,6 @@ export const pageEntryOf = (
     bounceRate: entry.sessions >= PAGE_MIN_ENTRY_SESSIONS ? entry.bounceRate : null,
   };
 };
-
-const headerWithTooltip = (label: string, tooltip: string) => (
-  <EuiToolTip content={tooltip}>
-    <span tabIndex={0}>{label}</span>
-  </EuiToolTip>
-);
-
-// Made once: the table finds the column it sorts by its name, which a new element never matches
-const ENTRIES_HEADER = headerWithTooltip(ENTRIES_LABEL, ENTRIES_TOOLTIP);
-const ENTRIES_HEADER_WITH_DRILLDOWN = headerWithTooltip(
-  ENTRIES_LABEL,
-  `${ENTRIES_TOOLTIP} ${DRILLDOWN_NOTE}`
-);
-const BOUNCE_RATE_HEADER = headerWithTooltip(BOUNCE_RATE_LABEL, BOUNCE_RATE_TOOLTIP);
-
-const compactHeader = (tooltip: string) => (
-  <EuiToolTip content={tooltip}>
-    <span tabIndex={0}>
-      <StackedValue primary={ENTRIES_LABEL} secondary={BOUNCE_RATE_LABEL} />
-    </span>
-  </EuiToolTip>
-);
-const COMPACT_HEADER = compactHeader(`${ENTRIES_TOOLTIP} ${BOUNCE_RATE_TOOLTIP}`);
-const COMPACT_HEADER_WITH_DRILLDOWN = compactHeader(
-  `${ENTRIES_TOOLTIP} ${DRILLDOWN_NOTE} ${BOUNCE_RATE_TOOLTIP}`
-);
 
 /**
  * The Entries and Bounce rate columns of Top pages: the sessions that started on each page, which
@@ -224,13 +198,19 @@ export const pageEntryColumns = (
     const entry = entryOf(page);
     return entry.kind === 'known' ? entry.sessions : -1;
   };
+  const entriesTooltip = entries.isDrilldownBroader
+    ? `${ENTRIES_TOOLTIP} ${DRILLDOWN_NOTE}`
+    : ENTRIES_TOOLTIP;
+  // The fields name the columns the table is sorted by: a page has no such fields
   if (isCompact) {
     return [
       {
-        name: entries.isDrilldownBroader ? COMPACT_HEADER_WITH_DRILLDOWN : COMPACT_HEADER,
+        field: 'entries',
+        name: <StackedValue primary={ENTRIES_LABEL} secondary={BOUNCE_RATE_LABEL} />,
+        nameTooltip: { content: `${entriesTooltip} ${BOUNCE_RATE_TOOLTIP}` },
         ...metricColumnPreset<TopPage>(),
         sortable: entriesSort,
-        render: (page: TopPage) => (
+        render: (_: unknown, page: TopPage) => (
           <StackedValue primary={entriesOf(page)} secondary={bounceRateOf(page)} />
         ),
       },
@@ -238,19 +218,23 @@ export const pageEntryColumns = (
   }
   return [
     {
-      name: entries.isDrilldownBroader ? ENTRIES_HEADER_WITH_DRILLDOWN : ENTRIES_HEADER,
+      field: 'entries',
+      name: ENTRIES_LABEL,
+      nameTooltip: { content: entriesTooltip },
       ...metricColumnPreset<TopPage>(),
       sortable: entriesSort,
-      render: entriesOf,
+      render: (_: unknown, page: TopPage) => entriesOf(page),
     },
     {
-      name: BOUNCE_RATE_HEADER,
+      field: 'bounceRate',
+      name: BOUNCE_RATE_LABEL,
+      nameTooltip: { content: BOUNCE_RATE_TOOLTIP },
       ...metricColumnPreset<TopPage>(),
       sortable: (page: TopPage) => {
         const entry = entryOf(page);
         return entry.kind === 'known' ? (entry.bounceRate ?? -1) : -1;
       },
-      render: bounceRateOf,
+      render: (_: unknown, page: TopPage) => bounceRateOf(page),
     },
   ];
 };

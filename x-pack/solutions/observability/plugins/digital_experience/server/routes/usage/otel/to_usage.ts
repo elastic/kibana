@@ -13,7 +13,7 @@ import {
 } from '../../../../common/otel_data';
 import type { FrustrationCounts } from '../../../../common/frustration';
 import { emptyFrustration } from '../../../../common/frustration';
-import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
+import { TOP_ROWS } from '../../../../common/top_rows';
 import type {
   ApplicationUsage,
   Breakdowns,
@@ -146,52 +146,36 @@ const toFrustratedPages = (frustration?: Frustration): FrustratedPage[] => {
 
 type UsageMetrics = UsageAggregations['inEnvironment'];
 
+/** A routed page with no web vitals or JS errors in the range: none measured, not unknown. */
+const NO_MEASURED_SIGNALS = {
+  lcpP75Ms: null,
+  inpP75Ms: null,
+  clsP75: null,
+  lcpSamples: 0,
+  inpSamples: 0,
+  clsSamples: 0,
+  jsErrors: 0,
+};
+
 /**
  * The pages with the most views, full page loads and in-app route changes together, each with its
- * load time, web vitals and JS errors. A page a single-page app reaches only by route changes is
- * listed too, with no page load, as long as every page load was counted: otherwise a page outside
- * the most loaded ones could have a few, which would read as none.
+ * load time, web vitals and JS errors. A page named by its URL has no known vitals: they carry the
+ * route of their page and no URL.
  */
 const toTopPages = (metrics?: UsageMetrics): TopPage[] => {
   const pageSignals = toPageSignals(metrics?.pageSignals);
-  const loadBuckets = metrics?.pageLoads?.topPages;
-  const changeBuckets = metrics?.routeChanges?.pages;
-  const routeChanges = new Map(
-    (changeBuckets?.buckets ?? []).map(({ key, doc_count: count }) => [String(key), count])
-  );
-  // A page outside the most navigated has an unknown count, unless every route change was counted
-  const allChangesCounted = (changeBuckets?.sum_other_doc_count ?? 0) === 0;
-  const allLoadsCounted = (loadBuckets?.sum_other_doc_count ?? 0) === 0;
-  const signalsOf = (url: string) => pageSignals.get(url) ?? NO_PAGE_SIGNALS;
-
-  const loaded: TopPage[] = (loadBuckets?.buckets ?? []).map(
-    ({ key, doc_count: pageLoads, loadTime }) => {
+  return (metrics?.pageViews?.pages.buckets ?? []).map(
+    ({ key, pageLoads, routeChanges, routed }) => {
       const url = String(key);
       return {
         url,
-        pageLoads,
-        routeChanges: routeChanges.get(url) ?? (allChangesCounted ? 0 : null),
-        loadTimeP75Ms: getP75(loadTime),
-        ...signalsOf(url),
+        pageLoads: pageLoads.doc_count,
+        routeChanges: routeChanges.doc_count,
+        loadTimeP75Ms: getP75(pageLoads.loadTime),
+        ...(pageSignals.get(url) ?? (routed.doc_count > 0 ? NO_MEASURED_SIGNALS : NO_PAGE_SIGNALS)),
       };
     }
   );
-  const loadedUrls = new Set(loaded.map(({ url }) => url));
-  const navigatedOnly: TopPage[] = allLoadsCounted
-    ? [...routeChanges]
-        .filter(([url]) => !loadedUrls.has(url))
-        .map(([url, count]) => ({
-          url,
-          pageLoads: 0,
-          routeChanges: count,
-          loadTimeP75Ms: null,
-          ...signalsOf(url),
-        }))
-    : [];
-  const viewsOf = ({ pageLoads, routeChanges: changes }: TopPage) => pageLoads + (changes ?? 0);
-  return [...loaded, ...navigatedOnly]
-    .sort((a, b) => viewsOf(b) - viewsOf(a))
-    .slice(0, PAGE_LIST_ROWS);
 };
 
 /**

@@ -12,16 +12,15 @@ import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
 import { NO_WEB_VITALS } from '../../../../common/core_web_vitals';
-import { includeFilterValue, toggleFilterValue } from '../../../../common/filter_values';
+import { toggleFilterValue } from '../../../../common/filter_values';
 import type {
-  OverviewFilterInclusion,
   OverviewFilterName,
   OverviewFilters,
   OverviewPercentile,
   OverviewPercentileParam,
   OverviewSearchParams,
 } from '../../../../common/overview_filters';
-import { OVERVIEW_FILTER_NAMES, PAGE_FILTER_NAMES } from '../../../../common/overview_filters';
+import { PAGE_FILTER_NAMES } from '../../../../common/overview_filters';
 import { encodeOverviewFilters } from '../../../../common/overview_filters_param';
 import type {
   ApplicationEntryPagesResponse,
@@ -68,7 +67,9 @@ import { SegmentsPanel } from './components/segments_panel';
 import { SessionsTrend } from './components/sessions_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
+import type { PageSegmentSelection } from './components/page_segments';
 import { TopPagesPanel } from './components/top_pages_panel';
+import { pageFilterPatch } from './page_filter_patch';
 import { VersionComparisonFlyout } from './components/version_comparison_flyout';
 import { VersionsPanel } from './components/versions_panel';
 import { ApplicationSloChips } from '../../slos/application_slo_chips';
@@ -242,7 +243,7 @@ function UsageAndErrorsPanels({
   slos,
   isDrilldownBroader,
   onSelectFilter,
-  onIncludeFilters,
+  onFilterToPage,
 }: {
   serviceName: string;
   usage: ApplicationData<ApplicationUsageResponse>;
@@ -257,8 +258,8 @@ function UsageAndErrorsPanels({
   isDrilldownBroader: boolean;
   /** Includes the value in a filter, or takes it off when it is included already. */
   onSelectFilter: (name: OverviewFilterName, value: string) => void;
-  /** Includes each value in its filter at once, keeping those included already. */
-  onIncludeFilters: (values: OverviewFilterInclusion) => void;
+  /** Filters the Overview by the page alone, and by a segment of it when given. */
+  onFilterToPage: (page: string, segment?: PageSegmentSelection) => void;
 }) {
   const { errorsHref, frustrationHref, sessionsHref } = useApplicationLinks(
     serviceName,
@@ -299,7 +300,7 @@ function UsageAndErrorsPanels({
               .map(({ value }) => value)}
             onSelectPage={(url) => onSelectFilter('pageUrl', url)}
             alertContext={alertContext}
-            detailsContext={{ serviceName, searchParams, onIncludeFilters }}
+            detailsContext={{ serviceName, searchParams, onFilterToPage }}
             // Their own request, from the session summaries: a failure empties only their columns
             entries={{
               response: entryPages.response,
@@ -462,16 +463,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const selectFilterValue = (name: OverviewFilterName, value: string) =>
     setFilter(name, toggleFilterValue(filters[name] ?? [], value, false));
 
-  const includeFilterValues = (values: OverviewFilterInclusion) => {
-    const patch: OverviewFilters = {};
-    for (const name of OVERVIEW_FILTER_NAMES) {
-      const value = values[name];
-      if (value !== undefined) {
-        patch[name] = includeFilterValue(filters[name] ?? [], value);
-      }
-    }
-    setFilters(patch);
-  };
+  const filterToPage = (page: string, segment?: PageSegmentSelection) =>
+    setFilters(pageFilterPatch(filters, page, segment));
 
   const isDrilldownBroader = DEVICE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
 
@@ -649,7 +642,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         slos={slos}
         isDrilldownBroader={isDrilldownBroader}
         onSelectFilter={selectFilterValue}
-        onIncludeFilters={includeFilterValues}
+        onFilterToPage={filterToPage}
       />
     </>
   );

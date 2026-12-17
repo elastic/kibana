@@ -49,7 +49,7 @@ const ASSESSMENTS: Record<
     icon: { type: 'minusCircle', color: 'subdued' },
     tooltip: i18n.translate('xpack.digitalExperience.coreWebVitals.insufficientTooltip', {
       defaultMessage:
-        'Each web vital has fewer than {count} measurements, too few to rate the page.',
+        'LCP or CLS has fewer than {count} measurements, too few to rate the page. A page reached only by route changes has no LCP.',
       values: { count: PAGE_MIN_VITAL_SAMPLES },
     }),
   },

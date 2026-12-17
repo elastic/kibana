@@ -25,8 +25,9 @@ import {
   type PageSegment,
   type PageSegmentDimension,
   type PageSegmentVital,
+  type PageWebVitals,
 } from '../../../../../common/types/overview';
-import type { WebVitals } from '../../../../../common/types/applications';
+import { ShareBar } from '../../../../components/bar_list';
 import { browserIcon, deviceIcon, osIcon } from '../../../../components/client_icons';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
@@ -97,13 +98,13 @@ interface SegmentRow {
 }
 
 /** The share of poor measurements of the page as a whole, from its ratings. */
-const pageShareOf = (webVitals: WebVitals, vital: PageSegmentVital): number | null => {
+const pageShareOf = (webVitals: PageWebVitals, vital: PageSegmentVital): number | null => {
   const { ratings, sampleCount } = webVitals[vital];
   return ratings && sampleCount >= PAGE_MIN_VITAL_SAMPLES ? ratings.poor : null;
 };
 
 /** The vital the page is poor on most often, to break down first. */
-export const worstVitalOf = (webVitals: WebVitals): PageSegmentVital =>
+export const worstVitalOf = (webVitals: PageWebVitals): PageSegmentVital =>
   PAGE_SEGMENT_VITALS.reduce((worst, vital) =>
     (pageShareOf(webVitals, vital) ?? -1) > (pageShareOf(webVitals, worst) ?? -1) ? vital : worst
   );
@@ -211,22 +212,12 @@ function SegmentList({
                   </EuiText>
                 </EuiFlexItem>
               </EuiFlexGroup>
-              <div
-                aria-hidden
-                css={{
-                  height: euiTheme.size.xxs,
-                  marginBlockStart: euiTheme.size.xxs,
-                  background: euiTheme.colors.lightestShade,
-                }}
-              >
-                <div
-                  css={{
-                    height: '100%',
-                    width: `${maxShare > 0 ? (share / maxShare) * 100 : 0}%`,
-                    background: isWorse
-                      ? euiTheme.colors.vis.euiColorVisDanger0
-                      : euiTheme.colors.mediumShade,
-                  }}
+              <div css={{ marginBlockStart: euiTheme.size.xxs }}>
+                <ShareBar
+                  value={share}
+                  total={maxShare}
+                  label={rowLabel(label, percent(share), samples)}
+                  color={isWorse ? 'danger' : 'subdued'}
                 />
               </div>
             </div>
@@ -248,7 +239,7 @@ export function PageSegments({
   onSelect,
 }: {
   segments: Record<PageSegmentDimension, PageSegment[]>;
-  webVitals: WebVitals;
+  webVitals: PageWebVitals;
   /** Filters the Overview by the page and the selected value. */
   onSelect: (segment: PageSegmentSelection) => void;
 }) {

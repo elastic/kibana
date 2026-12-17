@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
+import type { SearchRequest, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters } from '../../../../common/overview_filters';
@@ -35,9 +35,12 @@ interface EntryPageTerms {
 }
 
 interface EntryPagesAggs {
-  by_route: EntryPageTerms & { doc_count: number };
-  by_path: EntryPageTerms & { doc_count: number };
-  with_routes: { doc_count: number };
+  matching: {
+    doc_count: number;
+    by_route: EntryPageTerms & { doc_count: number };
+    by_path: EntryPageTerms & { doc_count: number };
+    with_routes: { doc_count: number };
+  };
 }
 
 /** The sessions that started on each page, and those of them that bounced. */
@@ -65,11 +68,13 @@ export const buildEntryPagesRequest = ({
   filters?: OverviewFilters;
   /** The index expressions the summaries are read from. */
   indices: DigitalExperienceIndices;
-}) => ({
+}): SearchRequest => ({
   index: indices.browserSessions,
   ignore_unavailable: true,
   allow_no_indices: true,
   size: 0,
+  // Whether there are summaries at all: with none, the pages' entries are not known rather than 0
+  track_total_hits: 1,
   allow_partial_search_results: false,
   query: {
     bool: {
@@ -86,19 +91,24 @@ export const buildEntryPagesRequest = ({
             minimum_should_match: 1,
           },
         },
-        ...summaryFilterClauses(filters),
       ],
     },
   },
   aggs: {
-    // Summaries that name pages by route; every one written since has its journey's routes
-    with_routes: { filter: { exists: { field: 'journey_routes' } } },
-    // Each page named as Top pages names it: by its route, or by its path without one
-    by_route: { filter: HAS_ENTRY_ROUTE, aggs: entryPageTerms('entry_route') },
-    // Summaries written before they named pages by route have the path only
-    by_path: {
-      filter: { bool: { must_not: [HAS_ENTRY_ROUTE] } },
-      aggs: entryPageTerms('entry_page'),
+    // The summaries of the filters: those that match none still say summaries exist
+    matching: {
+      filter: { bool: { filter: summaryFilterClauses(filters) } },
+      aggs: {
+        // Summaries that name pages by route; every one written since has its journey's routes
+        with_routes: { filter: { exists: { field: 'journey_routes' } } },
+        // Each page named as Top pages names it: by its route, or by its path without one
+        by_route: { filter: HAS_ENTRY_ROUTE, aggs: entryPageTerms('entry_route') },
+        // Summaries written before they named pages by route have the path only
+        by_path: {
+          filter: { bool: { must_not: [HAS_ENTRY_ROUTE] } },
+          aggs: entryPageTerms('entry_page'),
+        },
+      },
     },
   },
 });
@@ -143,15 +153,15 @@ export const getEntryPages = async (
     buildEntryPagesRequest(params),
     { signal }
   );
-  const aggs = response.aggregations;
+  const aggs = response.aggregations?.matching;
+  const total = response.hits.total;
   return {
+    hasSummaries: (typeof total === 'number' ? total : (total?.value ?? 0)) > 0,
     entryPages: mergeEntryPages([
       aggs?.by_route.pages.buckets ?? [],
       aggs?.by_path.pages.buckets ?? [],
     ]),
     isComplete: isComplete(aggs?.by_route) && isComplete(aggs?.by_path),
-    summariesWithoutRoutes:
-      (aggs?.by_route.doc_count ?? 0) + (aggs?.by_path.doc_count ?? 0) > 0 &&
-      aggs?.with_routes.doc_count === 0,
+    summariesWithoutRoutes: (aggs?.doc_count ?? 0) > 0 && aggs?.with_routes.doc_count === 0,
   };
 };

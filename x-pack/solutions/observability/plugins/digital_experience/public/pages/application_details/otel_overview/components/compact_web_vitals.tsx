@@ -9,19 +9,24 @@ import React from 'react';
 import { EuiText, EuiTitle, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import type { CoreWebVital } from '../../../../../common/core_web_vitals';
-import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
+import type { VitalRating } from '../../../../../common/core_web_vitals';
 import { PAGE_MIN_VITAL_SAMPLES } from '../../../../../common/page_assessment';
-import type { VitalRatings, WebVitals } from '../../../../../common/types/applications';
+import type { VitalRatings } from '../../../../../common/types/applications';
+import {
+  PAGE_SEGMENT_VITALS,
+  type PageSegmentVital,
+  type PageWebVitals,
+} from '../../../../../common/types/overview';
+import { VitalRatingShares } from '../../../../components/vital_rating_shares';
 import { WebVitalValue } from '../../../../components/web_vital_badges';
 import { useFormatters } from '../../../../hooks/use_formatters';
-import { RATING_LABELS, VITAL_LABELS } from '../../../../utils/web_vitals';
+import { RATING_COLORS, RATING_LABELS, VITAL_LABELS } from '../../../../utils/web_vitals';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.compactVitals.title', {
   defaultMessage: 'Core Web Vitals',
 });
 
-const VITAL_NAMES: Record<CoreWebVital, string> = {
+const VITAL_NAMES: Record<PageSegmentVital, string> = {
   lcp: i18n.translate('xpack.digitalExperience.overview.compactVitals.lcp', {
     defaultMessage: 'Largest contentful paint: how long the main content takes to show.',
   }),
@@ -30,12 +35,6 @@ const VITAL_NAMES: Record<CoreWebVital, string> = {
   }),
   cls: i18n.translate('xpack.digitalExperience.overview.compactVitals.cls', {
     defaultMessage: 'Cumulative layout shift: how much the page moves while it loads.',
-  }),
-  fcp: i18n.translate('xpack.digitalExperience.overview.compactVitals.fcp', {
-    defaultMessage: 'First contentful paint.',
-  }),
-  ttfb: i18n.translate('xpack.digitalExperience.overview.compactVitals.ttfb', {
-    defaultMessage: 'Time to first byte.',
   }),
 };
 
@@ -50,9 +49,16 @@ const measurementsOf = (count: number) =>
     values: { count },
   });
 
-const VITALS = [CORE_WEB_VITAL.lcp, CORE_WEB_VITAL.inp, CORE_WEB_VITAL.cls] as const;
+const poorShareOf = (share: string, count: number) =>
+  i18n.translate('xpack.digitalExperience.overview.compactVitals.poorShare', {
+    defaultMessage: '{share} poor · {count, plural, one {# measurement} other {# measurements}}',
+    values: { share, count },
+  });
 
-const p75Of = (webVitals: WebVitals, vital: (typeof VITALS)[number]): number | null => {
+/** In display order, as the bar shows them. */
+const RATINGS: readonly VitalRating[] = ['good', 'needsImprovement', 'poor'];
+
+const p75Of = (webVitals: PageWebVitals, vital: PageSegmentVital): number | null => {
   const stats = webVitals[vital];
   return 'p75Ms' in stats ? stats.p75Ms : stats.p75;
 };
@@ -61,23 +67,15 @@ const p75Of = (webVitals: WebVitals, vital: (typeof VITALS)[number]): number | n
 function RatingsBar({ ratings, label }: { ratings: VitalRatings; label: string }) {
   const { euiTheme } = useEuiTheme();
   const { formatPercent } = useFormatters();
-  const parts = [
-    { rating: 'good', share: ratings.good, color: euiTheme.colors.vis.euiColorVisSuccess0 },
-    {
-      rating: 'needsImprovement',
-      share: ratings.needsImprovement,
-      color: euiTheme.colors.vis.euiColorVisWarning0,
-    },
-    { rating: 'poor', share: ratings.poor, color: euiTheme.colors.vis.euiColorVisDanger0 },
-  ] as const;
-  const summary = parts
-    .map(
-      ({ rating, share }) =>
-        `${RATING_LABELS[rating]} ${formatPercent(Math.round(share * 100) / 100)}`
-    )
-    .join(' · ');
+  const formatShare = (share: number) => formatPercent(Math.round(share * 100) / 100);
+  const summary = RATINGS.map(
+    (rating) => `${RATING_LABELS[rating]} ${formatShare(ratings[rating])}`
+  ).join(' · ');
   return (
-    <EuiToolTip content={summary} display="block">
+    <EuiToolTip
+      content={<VitalRatingShares ratings={ratings} formatPercent={formatShare} />}
+      display="block"
+    >
       <div
         role="img"
         tabIndex={0}
@@ -90,8 +88,15 @@ function RatingsBar({ ratings, label }: { ratings: VitalRatings; label: string }
           background: euiTheme.colors.lightestShade,
         }}
       >
-        {parts.map(({ rating, share, color }) => (
-          <div key={rating} css={{ width: `${share * 100}%`, background: color }} />
+        {RATINGS.map((rating) => (
+          <div
+            key={rating}
+            css={{
+              width: `${ratings[rating] * 100}%`,
+              // The colors of the ratings everywhere else, as in the apps list and the scorecard
+              background: euiTheme.colors[RATING_COLORS[rating]],
+            }}
+          />
         ))}
       </div>
     </EuiToolTip>
@@ -103,7 +108,7 @@ function RatingsBar({ ratings, label }: { ratings: VitalRatings; label: string }
  * rating, and the share of its measurements in each rating as one bar. A vital with too few
  * measurements says so rather than showing what one visit decides.
  */
-export function CompactWebVitals({ webVitals }: { webVitals: WebVitals }) {
+export function CompactWebVitals({ webVitals }: { webVitals: PageWebVitals }) {
   const { euiTheme } = useEuiTheme();
   const { formatPercent } = useFormatters();
   return (
@@ -121,7 +126,7 @@ export function CompactWebVitals({ webVitals }: { webVitals: WebVitals }) {
           marginBlockStart: euiTheme.size.s,
         }}
       >
-        {VITALS.map((vital) => {
+        {PAGE_SEGMENT_VITALS.map((vital) => {
           const { sampleCount, ratings } = webVitals[vital];
           const p75 = p75Of(webVitals, vital);
           const isShown = p75 !== null && sampleCount >= PAGE_MIN_VITAL_SAMPLES;
@@ -158,7 +163,7 @@ export function CompactWebVitals({ webVitals }: { webVitals: WebVitals }) {
               )}
               <EuiText size="xs" color="subdued">
                 {isShown && ratings
-                  ? `${formatPercent(Math.round(ratings.poor * 1000) / 1000)} ${RATING_LABELS.poor.toLowerCase()} · ${measurementsOf(sampleCount)}`
+                  ? poorShareOf(formatPercent(Math.round(ratings.poor * 1000) / 1000), sampleCount)
                   : measurementsOf(sampleCount)}
               </EuiText>
             </React.Fragment>

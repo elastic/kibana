@@ -9,6 +9,7 @@ import type { ApplicationEntryPagesResponse } from '../../../../../common/types/
 import { pageEntryOf, type PageEntries } from './page_entries';
 
 const RESPONSE: ApplicationEntryPagesResponse = {
+  hasSummaries: true,
   entryPages: [
     { page: '/products/{slug}', sessions: 40, bounceRate: 0.25 },
     { page: '/cart', sessions: 4, bounceRate: 0.5 },
@@ -56,6 +57,12 @@ describe('pageEntryOf', () => {
     ).toMatchObject({ kind: 'unknown' });
   });
 
+  it('counts no session when the filters match none of the summaries', () => {
+    expect(
+      pageEntryOf(entries({ response: { ...RESPONSE, entryPages: [] } }), '/cart')
+    ).toMatchObject({ kind: 'known', sessions: 0 });
+  });
+
   it('knows no sessions of a page missing from summaries written before they named pages by route', () => {
     const response = { ...RESPONSE, summariesWithoutRoutes: true };
     expect(pageEntryOf(entries({ response }), '/search')).toMatchObject({
@@ -72,7 +79,10 @@ describe('pageEntryOf', () => {
       reason: expect.stringContaining('boom'),
     });
     expect(
-      pageEntryOf(entries({ response: { ...RESPONSE, entryPages: [] } }), '/cart')
+      pageEntryOf(
+        entries({ response: { ...RESPONSE, hasSummaries: false, entryPages: [] } }),
+        '/cart'
+      )
     ).toMatchObject({ kind: 'unknown' });
     expect(pageEntryOf(entries({ response: undefined, isLoading: true }), '/cart')).toEqual({
       kind: 'loading',

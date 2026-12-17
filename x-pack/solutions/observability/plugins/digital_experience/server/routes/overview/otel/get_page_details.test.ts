@@ -66,8 +66,6 @@ describe('pageVitalsSearch', () => {
       'lcp',
       'inp',
       'cls',
-      'fcp',
-      'ttfb',
       'appVersion',
       'browser',
       'os',
@@ -175,8 +173,6 @@ describe('getPageDetails', () => {
                   lcp: vital(40),
                   inp: vital(10),
                   cls: vital(0),
-                  fcp: vital(40),
-                  ttfb: vital(40),
                 },
               },
             }

@@ -50,6 +50,19 @@ import type { ApplicationSearchParams } from '../../application_tab_route';
  */
 const PAGE_CANDIDATES_PER_ROW = 3;
 
+/** A full page load: the navigation timing of a document. */
+const PAGE_LOAD = { term: { [OTEL_EVENT_NAME]: EVENT_NAVIGATION_TIMING } };
+
+/** An in-app route change: a navigation that stayed in the same document, with no load time. */
+const ROUTE_CHANGE = {
+  bool: {
+    filter: [
+      { term: { [OTEL_EVENT_NAME]: EVENT_NAVIGATION } },
+      { term: { [SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD]: true } },
+    ],
+  },
+};
+
 /** The 75th percentile of one web vital among the events of a page. */
 const pageVital = (vital: CoreWebVital) => ({
   filter: webVitalNameFilter(vital),
@@ -132,10 +145,6 @@ export const usageSearch = ({
             },
           },
           aggs: {
-            topPages: {
-              terms: { field: filterFieldOf('pageUrl'), size: PAGE_LIST_ROWS },
-              aggs: { loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END) },
-            },
             ...(withBreakdowns
               ? {
                   browsers: { terms: { field: filterFieldOf('browser'), size: TOP_ROWS } },
@@ -148,23 +157,28 @@ export const usageSearch = ({
               : {}),
           },
         },
-        // The in-app route changes of each page: navigations that stayed in the same document, so a
-        // single-page app's page reached without a full load is not missing, and has no load time
-        routeChanges: {
+        // The pages with the most views: full page loads and in-app route changes together, so a
+        // single-page app's page reached mostly by route changes is ranked by all of its views
+        pageViews: {
           filter: {
             bool: {
               filter: [
-                ...termQuery(OTEL_EVENT_NAME, EVENT_NAVIGATION),
-                { term: { [SOURCE_NAVIGATION_SAME_DOCUMENT_FIELD]: true } },
+                { bool: { should: [PAGE_LOAD, ROUTE_CHANGE], minimum_should_match: 1 } },
                 ...pageLoadFilters(filters),
               ],
             },
           },
           aggs: {
             pages: {
-              terms: {
-                field: filterFieldOf('pageUrl'),
-                size: PAGE_LIST_ROWS * PAGE_CANDIDATES_PER_ROW,
+              terms: { field: filterFieldOf('pageUrl'), size: PAGE_LIST_ROWS },
+              aggs: {
+                pageLoads: {
+                  filter: PAGE_LOAD,
+                  aggs: { loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END) },
+                },
+                routeChanges: { filter: ROUTE_CHANGE },
+                // Named by its route, which its web vitals and JS errors are joined on
+                routed: { filter: { exists: { field: SOURCE_URL_TEMPLATE_FIELD } } },
               },
             },
           },

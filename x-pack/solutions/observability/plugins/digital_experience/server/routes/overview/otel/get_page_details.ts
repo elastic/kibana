@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { omit } from 'lodash';
+import { mapValues, omit } from 'lodash';
 import { termsQuery } from '@kbn/es-query';
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { CORE_WEB_VITAL, CORE_WEB_VITAL_THRESHOLDS } from '../../../../common/core_web_vitals';
@@ -13,8 +13,8 @@ import { EVENT_WEB_VITAL, WEB_VITAL_VALUE } from '../../../../common/otel_data';
 import { PAGE_FILTER_NAMES, type OverviewFilters } from '../../../../common/overview_filters';
 import { summaryPageOf } from '../../../../common/sessions';
 import {
-  PAGE_SEGMENT_DIMENSIONS,
-  PAGE_SEGMENT_VITALS,
+  BY_PAGE_SEGMENT_DIMENSION,
+  BY_PAGE_SEGMENT_VITAL,
   type ApplicationPageDetailsResponse,
   type PageSegment,
   type PageSegmentDimension,
@@ -78,21 +78,10 @@ const segmentVital = (vital: PageSegmentVital) => ({
 
 /** The segments of the page: each attribute's values, with their measurements of each vital. */
 const segmentAggs = () =>
-  Object.fromEntries(
-    PAGE_SEGMENT_DIMENSIONS.map((dimension) => [
-      dimension,
-      {
-        terms: { field: filterFieldOf(dimension), size: PAGE_SEGMENT_CANDIDATES },
-        aggs: Object.fromEntries(PAGE_SEGMENT_VITALS.map((vital) => [vital, segmentVital(vital)])),
-      },
-    ])
-  ) as Record<
-    PageSegmentDimension,
-    {
-      terms: { field: string; size: number };
-      aggs: Record<PageSegmentVital, ReturnType<typeof segmentVital>>;
-    }
-  >;
+  mapValues(BY_PAGE_SEGMENT_DIMENSION, (dimension) => ({
+    terms: { field: filterFieldOf(dimension), size: PAGE_SEGMENT_CANDIDATES },
+    aggs: mapValues(BY_PAGE_SEGMENT_VITAL, (vital) => segmentVital(vital)),
+  }));
 
 /** The web vitals of one page, with the measurements in each rating, like the Overview's. */
 export const pageVitalsSearch = ({
@@ -120,8 +109,6 @@ export const pageVitalsSearch = ({
         lcp: webVital(CORE_WEB_VITAL.lcp),
         inp: webVital(CORE_WEB_VITAL.inp),
         cls: webVital(CORE_WEB_VITAL.cls),
-        fcp: webVital(CORE_WEB_VITAL.fcp),
-        ttfb: webVital(CORE_WEB_VITAL.ttfb),
         ...segmentAggs(),
       },
     },
@@ -194,20 +181,15 @@ interface SegmentBucket {
 export const toPageSegments = (
   page: Partial<Record<PageSegmentDimension, { buckets: SegmentBucket[] }>> | undefined
 ): Record<PageSegmentDimension, PageSegment[]> =>
-  Object.fromEntries(
-    PAGE_SEGMENT_DIMENSIONS.map((dimension) => [
-      dimension,
-      (page?.[dimension]?.buckets ?? []).map((bucket) => ({
-        name: String(bucket.key),
-        vitals: Object.fromEntries(
-          PAGE_SEGMENT_VITALS.map((vital) => [
-            vital,
-            { samples: bucket[vital].doc_count, poor: bucket[vital].poor.doc_count },
-          ])
-        ) as PageSegment['vitals'],
+  mapValues(BY_PAGE_SEGMENT_DIMENSION, (dimension) =>
+    (page?.[dimension]?.buckets ?? []).map((bucket) => ({
+      name: String(bucket.key),
+      vitals: mapValues(BY_PAGE_SEGMENT_VITAL, (vital) => ({
+        samples: bucket[vital].doc_count,
+        poor: bucket[vital].poor.doc_count,
       })),
-    ])
-  ) as Record<PageSegmentDimension, PageSegment[]>;
+    }))
+  );
 
 /** The sessions of the page, or why they are not known; never zeros that mean "unknown". */
 export const toPageSessions = (
@@ -269,16 +251,13 @@ export const getPageDetails = async ({
       : esClient.search(PAGE_SESSIONS_SEARCH_SPAN_NAME, pageSessionsSearch({ ...search, page })),
   ]);
   const ofPage = vitals.aggregations?.page;
-  const vitalsOfPage: Record<'lcp' | 'inp' | 'cls' | 'fcp' | 'ttfb', VitalAggregation> | undefined =
-    ofPage;
+  const vitalsOfPage: Record<PageSegmentVital, VitalAggregation> | undefined = ofPage;
   const total = sessions?.hits.total;
   return {
     webVitals: {
       lcp: toDurationVital(vitalsOfPage?.lcp ?? EMPTY_VITAL),
       inp: toDurationVital(vitalsOfPage?.inp ?? EMPTY_VITAL),
       cls: toScoreVital(vitalsOfPage?.cls ?? EMPTY_VITAL),
-      fcp: toDurationVital(vitalsOfPage?.fcp ?? EMPTY_VITAL),
-      ttfb: toDurationVital(vitalsOfPage?.ttfb ?? EMPTY_VITAL),
     },
     segments: toPageSegments(ofPage),
     ...(gap

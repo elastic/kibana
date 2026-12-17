@@ -52,7 +52,7 @@ export const OTEL_SHOP_SAFARI_PAGE_LOADS = '1';
 export const STAGING_ENVIRONMENT = 'staging';
 
 // The vitals and errors of the fixture carry no route or URL, as from an app that reports no
-// routes, so no page has any. Nor are there route changes: every one is counted, so a page has none.
+// routes, so no page has any. Nor are there route changes.
 const NO_SIGNALS = {
   routeChanges: 0,
   lcpP75Ms: null,

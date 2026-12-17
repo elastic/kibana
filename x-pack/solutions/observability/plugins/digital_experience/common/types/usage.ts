@@ -15,16 +15,15 @@ export interface TopPage {
   pageLoads: number;
   /**
    * In-app route changes to the page: navigations that stayed in the same document (soft
-   * navigations), which have no load time and no LCP. `null` when not known: the page is outside
-   * the most navigated pages.
+   * navigations), which have no load time and no LCP.
    */
-  routeChanges: number | null;
+  routeChanges: number;
   /** 75th percentile of the load time in milliseconds, `null` without a timed page load. */
   loadTimeP75Ms: number | null;
   /**
    * 75th percentile of the page's web vitals (LCP and INP in milliseconds), and its JS errors.
    * `null` when they are not known: a page without a route (they carry no URL to join on), or one
-   * outside the pages with the most of them.
+   * outside the pages with the most of them. A routed page with none in the range has 0 measurements.
    */
   lcpP75Ms: number | null;
   inpP75Ms: number | null;
