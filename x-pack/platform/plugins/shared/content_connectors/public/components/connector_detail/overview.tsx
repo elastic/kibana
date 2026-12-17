@@ -30,6 +30,7 @@ import { CONNECTOR_DETAIL_TAB_PATH } from '../routes';
 import { SyncJobs } from '../search_index/sync_jobs/sync_jobs';
 
 import { ConnectorDetailTabId } from './connector_detail';
+import { CancelSyncApiLogic } from '../../api/connector/cancel_sync_api_logic';
 import { ConnectorStats } from './connector_stats';
 import { StreamingSyncJobPanel } from './streaming_sync_job_panel';
 import { ConnectorViewLogic } from './connector_view_logic';
@@ -60,6 +61,7 @@ export const ConnectorDetailOverview: React.FC = () => {
     streamingSyncJob,
   } = useValues(ConnectorViewLogic({ http }));
 
+  const { makeRequest: stopStreaming } = useActions(CancelSyncApiLogic);
   const { showModal } = useActions(ConvertConnectorLogic({ http }));
   const { isModalVisible } = useValues(ConvertConnectorLogic({ http }));
 
@@ -242,6 +244,7 @@ export const ConnectorDetailOverview: React.FC = () => {
           <StreamingSyncJobPanel
             connector={connector}
             syncJob={streamingSyncJob}
+            onStopStreaming={(syncJobId) => stopStreaming({ http, syncJobId })}
             onViewDeadLetterDocuments={
               discover?.locator
                 ? (dataStream) =>

@@ -12,6 +12,7 @@ export * from './is_category_entry';
 export * from './page_to_pagination';
 export * from './streaming_sync_job';
 export * from './dead_letter';
+export * from './stream_discovery';
 export * from './sync_status_to_text';
 export { toAlphanumeric } from './to_alphanumeric';
 export { isNotNullish } from './is_not_nullish';

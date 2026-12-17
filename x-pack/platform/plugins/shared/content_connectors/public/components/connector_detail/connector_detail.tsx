@@ -14,6 +14,7 @@ import { AppHeader, type AppHeaderTab, type AppHeaderTitle } from '@kbn/app-head
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { EuiButton, EuiPageTemplate } from '@elastic/eui';
+import { hasStreamDiscovery } from '@kbn/search-connectors';
 import type { ChromeBreadcrumb } from '@kbn/core/public';
 import { CONNECTOR_DETAIL_TAB_PATH, CONNECTORS_PATH } from '../routes';
 import { ConnectorScheduling } from '../search_index/connector/connector_scheduling';
@@ -22,6 +23,7 @@ import { ConnectorSyncRules } from '../search_index/connector/sync_rules/connect
 import { ConnectorConfiguration } from './connector_configuration';
 import { ConnectorViewLogic } from './connector_view_logic';
 import { ConnectorDetailOverview } from './overview';
+import { ConnectorStreams } from './streams/connector_streams';
 import { generateEncodedPath } from '../shared/encode_path_params';
 import { SearchIndexDocuments } from '../search_index/documents';
 import { SearchIndexIndexMappings } from '../search_index/index_mappings';
@@ -43,6 +45,7 @@ export enum ConnectorDetailTabId {
   CONFIGURATION = 'configuration',
   SYNC_RULES = 'sync_rules',
   SCHEDULING = 'scheduling',
+  STREAMS = 'streams',
 }
 
 export const detailsConnectorBreadcrumbs: ChromeBreadcrumb[] = [
@@ -78,6 +81,8 @@ export const ConnectorDetail: React.FC = () => {
   const { tabId = ConnectorDetailTabId.OVERVIEW } = useParams<{
     tabId?: string;
   }>();
+
+  const hasStreams = hasStreamDiscovery(connector?.configuration);
 
   const tabs = useMemo(() => {
     const getTabHref = (nextTabId: ConnectorDetailTabId) =>
@@ -141,6 +146,22 @@ export const ConnectorDetail: React.FC = () => {
         ),
         href: getTabHref(ConnectorDetailTabId.SYNC_RULES),
       },
+      ...(hasStreams
+        ? [
+            {
+              content: <ConnectorStreams />,
+              id: ConnectorDetailTabId.STREAMS,
+              isSelected: tabId === ConnectorDetailTabId.STREAMS,
+              label: i18n.translate(
+                'xpack.contentConnectors.connectors.connectorDetail.streamsTabLabel',
+                {
+                  defaultMessage: 'Streams',
+                }
+              ),
+              href: getTabHref(ConnectorDetailTabId.STREAMS),
+            },
+          ]
+        : []),
       {
         content: <ConnectorScheduling />,
         disabled: !connector?.index_name,
@@ -172,6 +193,7 @@ export const ConnectorDetail: React.FC = () => {
     connector?.index_name,
     connectorId,
     hasFilteringFeature,
+    hasStreams,
     index,
     tabId,
   ]);

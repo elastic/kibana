@@ -9,6 +9,7 @@
 
 import type { ConnectorConfiguration } from '..';
 import { NATIVE_CONNECTOR_DEFINITIONS } from '../types/native_connectors';
+import { configViewToConfigValues } from '../components/configuration/connector_configuration_form';
 import { sortAndFilterConnectorConfiguration } from './connector_configuration_utils';
 
 const withValues = (values: Record<string, string | number | boolean>): ConnectorConfiguration => {
@@ -83,5 +84,67 @@ describe('sortAndFilterConnectorConfiguration', () => {
       'dead_letter_retention',
       'dead_letter_max_document_size',
     ]);
+  });
+
+  describe('stream discovery fields', () => {
+    const serviceField = (label: string, order: number, value: string) => ({
+      default_value: null,
+      depends_on: [],
+      display: 'textarea',
+      label,
+      options: [],
+      order,
+      required: false,
+      sensitive: false,
+      tooltip: null,
+      type: 'str',
+      ui_restrictions: ['advanced'],
+      validations: [],
+      value,
+    });
+    const configuration = {
+      ...withValues({ dead_letter_enabled: true }),
+      discovered_streams: serviceField('Discovered streams', 1100, '{"streams": []}'),
+      discovery_requested_at: serviceField(
+        'Discovery requested at',
+        1102,
+        '2026-12-17T10:00:00.000Z'
+      ),
+      stream_selection: serviceField(
+        'Stream selection',
+        1101,
+        '[{"name":"table:public.orders","sync_mode":"streaming","cursor_field":null}]'
+      ),
+    } as unknown as ConnectorConfiguration;
+
+    it.each([true, false])('are not part of the form (native: %s)', (isNative) => {
+      const view = sortAndFilterConnectorConfiguration(configuration, isNative);
+      const shown = [...keys(view.unCategorizedItems), ...keys(view.advancedConfigurations)];
+
+      expect(shown).not.toContain('discovered_streams');
+      expect(shown).not.toContain('stream_selection');
+      expect(shown).not.toContain('discovery_requested_at');
+      expect(shown).toContain('dead_letter_retention');
+    });
+
+    it('are not sent when the form is saved, so Elasticsearch keeps their values', () => {
+      const saved = configViewToConfigValues(
+        sortAndFilterConnectorConfiguration(configuration, true)
+      );
+
+      expect(Object.keys(saved)).not.toEqual(
+        expect.arrayContaining(['discovered_streams', 'stream_selection', 'discovery_requested_at'])
+      );
+      expect(saved).not.toHaveProperty('discovered_streams');
+      expect(saved).not.toHaveProperty('stream_selection');
+      expect(saved).not.toHaveProperty('discovery_requested_at');
+      expect(saved).toEqual(
+        expect.objectContaining({
+          dead_letter_enabled: true,
+          streaming_enabled: false,
+          tables: '*',
+        })
+      );
+    });
   });
 });

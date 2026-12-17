@@ -31,6 +31,7 @@ import type {
 import {
   getDeadLetterSettings,
   getStreamingSyncJobStats,
+  isSyncCancellable,
   syncStatusToColor,
   syncStatusToText,
 } from '@kbn/search-connectors';
@@ -39,6 +40,7 @@ import { isStreamingEnabled } from '../../utils/streaming_helpers';
 
 export interface StreamingSyncJobPanelProps {
   connector: Connector;
+  onStopStreaming?: (syncJobId: string) => void;
   onViewDeadLetterDocuments?: (dataStream: string) => void;
   syncJob: ConnectorSyncJob | null;
 }
@@ -77,7 +79,6 @@ const streamColumns: Array<EuiBasicTableColumn<StreamRow>> = [
         )}
       </div>
     ),
-    width: '40%',
   },
   {
     field: 'status',
@@ -112,6 +113,7 @@ const streamColumns: Array<EuiBasicTableColumn<StreamRow>> = [
 
 export const StreamingSyncJobPanel: React.FC<StreamingSyncJobPanelProps> = ({
   connector,
+  onStopStreaming,
   onViewDeadLetterDocuments,
   syncJob,
 }) => {
@@ -230,6 +232,21 @@ export const StreamingSyncJobPanel: React.FC<StreamingSyncJobPanelProps> = ({
             </EuiFlexItem>
           )}
           <EuiFlexItem />
+          {syncJob && onStopStreaming && isSyncCancellable(syncJob.status) && (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                data-test-subj="streamingSyncJobStopButton"
+                color="danger"
+                iconType="stop"
+                size="s"
+                onClick={() => onStopStreaming(syncJob.id)}
+              >
+                {i18n.translate('xpack.contentConnectors.streamingSyncJob.stopButton', {
+                  defaultMessage: 'Stop streaming',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          )}
           {deadLetterDataStream && onViewDeadLetterDocuments && (
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty

@@ -140,4 +140,30 @@ describe('StreamingSyncJobPanel', () => {
     expect(onViewDeadLetterDocuments).toHaveBeenCalledWith('content-orders-dlq');
     expect(screen.getByTestId('streamingSyncJobEmpty')).toHaveTextContent('Streaming is off.');
   });
+
+  it('offers to stop a running streaming job, and not one that has ended', () => {
+    const onStopStreaming = jest.fn();
+    const { unmount } = renderWithKibanaRenderContext(
+      <StreamingSyncJobPanel
+        connector={connector({ streaming_enabled: true })}
+        onStopStreaming={onStopStreaming}
+        syncJob={syncJob()}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId('streamingSyncJobStopButton'));
+
+    expect(onStopStreaming).toHaveBeenCalledWith('connectorId-streaming');
+
+    unmount();
+    renderWithKibanaRenderContext(
+      <StreamingSyncJobPanel
+        connector={connector({ streaming_enabled: false })}
+        onStopStreaming={onStopStreaming}
+        syncJob={syncJob({ status: SyncStatus.CANCELED })}
+      />
+    );
+
+    expect(screen.queryByTestId('streamingSyncJobStopButton')).not.toBeInTheDocument();
+  });
 });

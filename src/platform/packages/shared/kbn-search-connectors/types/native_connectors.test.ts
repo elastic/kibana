@@ -67,6 +67,17 @@ describe('NATIVE_CONNECTOR_DEFINITIONS', () => {
     });
   });
 
+  it('leaves the stream discovery fields to the connectors service', () => {
+    for (const serviceType of ['postgresql', 'mongodb']) {
+      expect(Object.keys(fields(serviceType))).not.toEqual(
+        expect.arrayContaining(['discovered_streams'])
+      );
+      expect(fields(serviceType).discovered_streams).toBeUndefined();
+      expect(fields(serviceType).stream_selection).toBeUndefined();
+      expect(fields(serviceType).discovery_requested_at).toBeUndefined();
+    }
+  });
+
   describe('mongodb', () => {
     const mongodb = fields('mongodb');
 

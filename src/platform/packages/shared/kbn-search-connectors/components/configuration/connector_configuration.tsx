@@ -23,6 +23,8 @@ import {
 import { i18n } from '@kbn/i18n';
 
 import isDeepEqual from 'fast-deep-equal/react';
+import { omit } from 'lodash';
+import { STREAM_DISCOVERY_FIELDS } from '../../utils/stream_discovery';
 import { sortAndFilterConnectorConfiguration } from '../../utils/connector_configuration_utils';
 import type { Connector, ConnectorConfigProperties, ConnectorConfiguration } from '../..';
 import { ConnectorStatus, FeatureName } from '../..';
@@ -118,8 +120,9 @@ export const ConnectorConfigurationComponent: FC<
   );
 
   useEffect(() => {
-    if (!isDeepEqual(configuration, configurationRef.current)) {
-      configurationRef.current = configuration;
+    const settings = omit(configuration, STREAM_DISCOVERY_FIELDS) as ConnectorConfiguration;
+    if (!isDeepEqual(settings, configurationRef.current)) {
+      configurationRef.current = settings;
       setIsEditing(false);
     }
   }, [configuration]);

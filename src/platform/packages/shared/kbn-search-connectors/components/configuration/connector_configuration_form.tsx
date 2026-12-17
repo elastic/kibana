@@ -48,7 +48,7 @@ interface ConnectorConfigurationForm {
   subscriptionLink?: string;
 }
 
-function configViewToConfigValues(
+export function configViewToConfigValues(
   configView: ConfigView
 ): Record<string, string | number | boolean | null> {
   const result: Record<string, string | number | boolean | null> = {};
