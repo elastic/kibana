@@ -19,6 +19,7 @@ import {
   type ConnectorIngressContext,
   type HandleEventsResult,
 } from '../../connector_spec_events';
+import { isRecord } from '../../lib/is_record';
 import { GRAFANA_ALERT_EVENT_KEY, GRAFANA_CONNECTOR_TYPE_ID } from './constants';
 import {
   GrafanaGetAlertsInputSchema,
@@ -72,13 +73,13 @@ function formatGrafanaError(action: string, error: unknown): Error {
   );
 }
 
-const hasAlerts = (rawBody: unknown): rawBody is Record<'alerts', unknown[]> => {
-  if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
+const hasAlerts = (rawBody: unknown): boolean => {
+  if (!isRecord(rawBody)) {
     return false;
   }
 
-  const { alerts } = rawBody as Record<string, unknown>;
-  return Array.isArray(alerts) && alerts.length > 0;
+  const { alerts } = rawBody;
+  return Array.isArray(alerts) && alerts.length > 0 && alerts.every(isRecord);
 };
 
 /**

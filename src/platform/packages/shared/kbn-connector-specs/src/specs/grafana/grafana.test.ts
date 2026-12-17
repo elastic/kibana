@@ -154,6 +154,8 @@ describe('Grafana', () => {
       { name: 'no alerts key', rawBody: { receiver: 'kibana', status: 'firing' } },
       { name: 'an empty alerts array', rawBody: { ...webhookBody, alerts: [] } },
       { name: 'a non-array alerts value', rawBody: { ...webhookBody, alerts: firingAlert } },
+      { name: 'a null alert entry', rawBody: { ...webhookBody, alerts: [firingAlert, null] } },
+      { name: 'a string alert entry', rawBody: { ...webhookBody, alerts: ['firing'] } },
       { name: 'a non-object body', rawBody: 'not json' },
       { name: 'an array body', rawBody: [firingAlert] },
       { name: 'a null body', rawBody: null },

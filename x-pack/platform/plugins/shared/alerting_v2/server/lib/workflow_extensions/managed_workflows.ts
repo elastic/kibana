@@ -16,7 +16,6 @@ import type {
 } from '@kbn/workflows-extensions/server';
 
 export const ALERTING_V2_MANAGED_WORKFLOW_OWNER = 'alertingVTwo';
-/** Managed workflows installed only when the connector event trigger they subscribe to is registered. */
 const TRIGGERED_MANAGED_WORKFLOWS = [
   { triggerId: 'datadog.alert', workflowId: DATADOG_ALERT_TRANSLATION_WORKFLOW_ID },
   { triggerId: 'grafana.alert', workflowId: GRAFANA_ALERT_TRANSLATION_WORKFLOW_ID },

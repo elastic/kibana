@@ -1,7 +1,7 @@
 ---
 navigation_title: "Grafana"
 type: reference
-description: "Use the Grafana connector to read alerts and rules, manage silences, post dashboard annotations, and search dashboards using the Grafana HTTP API."
+description: "Use the Grafana connector to read alerts and rules, manage silences, post dashboard annotations, search dashboards using the Grafana HTTP API, and start a workflow from a Grafana alert notification."
 applies_to:
   stack: preview 9.6
   serverless: preview
@@ -9,7 +9,7 @@ applies_to:
 
 # Grafana connector [grafana-action-type]
 
-The Grafana connector connects directly to the Grafana HTTP API. It lets a workflow or agent read Grafana-managed alerts and rules, manage silences, post dashboard annotations, and search dashboards and notification configuration, for both self-hosted Grafana and Grafana Cloud.
+The Grafana connector connects directly to the Grafana HTTP API. It lets a workflow or agent read Grafana-managed alerts and rules, manage silences, post dashboard annotations, and search dashboards and notification configuration, for both self-hosted Grafana and Grafana Cloud. It can also start a workflow from a Grafana alert notification.
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
@@ -40,7 +40,7 @@ In Grafana, you need permission to create a contact point and to route alerts to
 
 In {{kib}}, you need an Enterprise license and `server.publicBaseUrl` set to the host that Grafana uses to reach {{kib}}. `xpack.actions.inboundEvents.enabled` defaults to `true`. Set it to `false` to turn receive events off.
 
-The connector supports one event. A workflow subscribes to it by using `grafana.alert` as the trigger `type`. The webhook JSON is on `event.body`. Grafana groups alerts into one notification, so `event.body.alerts` holds one or more alerts, each with its own `status`. A body without a non-empty `alerts` array does not start a workflow.
+The connector supports one event. A workflow subscribes to it by using `grafana.alert` as the trigger `type`. The webhook JSON is on `event.body`. Grafana groups alerts into one notification, so `event.body.alerts` holds one or more alerts, each with its own `status`. A body without a non-empty `alerts` array of objects does not start a workflow.
 
 | Workflow event | When it runs | Fields |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ HTTP Basic Authentication
 Custom payload
 :   Leave unset. The connector expects the default Grafana webhook JSON.
 
-Select **Test** to send a test notification, then route alerts to the contact point with a notification policy.
+Select **Test** to send a test notification, then route alerts to the contact point with a notification policy. The test notification is a firing alert named `TestAlert`, so the managed workflow creates an active Grafana alert for it. Grafana never sends a resolved notification for `TestAlert`, so that alert stays active until you deactivate it in {{kib}}.
 
 The ingest token authenticates the webhook request. The workflow runs with the identity of the last user who saved the connector. The token is separate from the connector's service account token.
 
