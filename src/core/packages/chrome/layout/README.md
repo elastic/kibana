@@ -79,12 +79,14 @@ Use layout variables to:
 - Avoid chrome-style assumptions; classic and project styles share the same variables
 - Stay in sync when sidebar width or app top bars change
 
-## Application scroll container
+## Application container and scroll root
 
-The main scroll container is the application slot. It is identified by `APP_MAIN_SCROLL_CONTAINER_ID` in `LayoutApplication`. Use `@kbn/core-chrome-layout` to interact with it:
+`LayoutApplication` renders two nested regions:
 
-- `getScrollContainer()` to resolve the active scroll root
-- `scrollTo`, `scrollToTop`, `getScrollPosition`, and related helpers
+- `APP_MAIN_CONTAINER_ID` — the application container, which establishes the EUI breakpoint scope (`<EuiBreakpointContainer>`) and serves as the default push-flyout container.
+- `APP_MAIN_SCROLL_CONTAINER_ID` — the main scroll container inside it. Use `@kbn/core-chrome-layout` to interact with it:
+  - `getScrollContainer()` to resolve the active scroll root
+  - `scrollTo`, `scrollToTop`, `getScrollPosition`, and related helpers
 
 Attach virtualized lists, infinite loading, sticky headers, and programmatic scroll to this container rather than `window`. Functional tests that scroll should use the app container so they behave across layout styles.
 
@@ -94,6 +96,6 @@ Core layout applies global adjustments to EUI flyouts and overlay masks so they 
 
 - Overlay masks below the header are bounded to the application area using layout variables.
 - Right-side flyouts are positioned using application `top/right/bottom` offsets.
-- Push flyouts apply padding to the application scroll container instead of `body`.
+- Push flyouts apply padding to the application container (`APP_MAIN_CONTAINER_ID`) instead of `body`, so scoped EUI container-query breakpoints react to the narrowed content area.
 
 These overrides live in `GridLayoutGlobalStyles` from `@kbn/ui-chrome-layout` and are temporary until EUI offers layout-aware flyout positioning. Kibana-specific DOM selectors, legacy `--kbn*` variables, and the fixed chart viewport are applied separately by `KibanaGridLayoutGlobalStyles` in `@kbn/core-chrome-layout`.

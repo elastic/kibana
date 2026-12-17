@@ -27,7 +27,7 @@ import {
 
 import type { IndexManagementLocatorParams } from '@kbn/index-management-shared-types';
 import { InspectIlmPolicyFlyout } from '@kbn/data-lifecycle-phases';
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
 import { Streams, isIlmLifecycle as isStreamsIlmLifecycle } from '@kbn/streams-schema';
 import { SectionLoading } from '../../../../../shared_imports';
 import { SectionError } from '../../../../components';
@@ -246,13 +246,13 @@ export const DataStreamDetailPanel: React.FunctionComponent<Props> = ({
     await discoverLocator.navigate({ dataViewSpec: { title: dataStreamName } });
   }, [dataStreamName, discoverLocator]);
 
-  // Scope the secondary flyouts to the app's main scroll container so they stack
+  // Scope the secondary flyouts to the app's main container so they stack
   // on top of this detail panel flyout instead of being positioned against the
   // viewport (which would overlap the global Kibana header).
   const flyoutContainer = useMemo(
     () =>
       typeof document !== 'undefined'
-        ? (document.getElementById(APP_MAIN_SCROLL_CONTAINER_ID) ?? undefined)
+        ? (document.getElementById(APP_MAIN_CONTAINER_ID) ?? undefined)
         : undefined,
     []
   );
