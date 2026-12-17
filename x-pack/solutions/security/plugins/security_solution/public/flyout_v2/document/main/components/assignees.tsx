@@ -162,15 +162,15 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
     [eventId, hasAlertsUpdate, isPlatinumPlus, isRemoteDocument]
   );
 
-  // Load the popover's users up front and open it only once they are loaded. EuiPopover keeps the
-  // side it opened on, so a list that fills in later grows off the bottom of a short screen.
-  const { isFetching: isFetchingSuggestedUsers } = useSuggestUsers({
+  // Load the popover's users up front, and open it only after the first answer (users or an error).
+  // EuiPopover keeps the side it opened on, so a list that fills in later grows off a short screen.
+  const { isFetched: isSuggestedUsersFetched } = useSuggestUsers({
     searchTerm: '',
     enabled: showAssignees && !isUpdateDisabled,
   });
-  const { isFetching: isFetchingCurrentUserProfile } = useGetCurrentUserProfile();
+  const { isFetched: isCurrentUserProfileFetched } = useGetCurrentUserProfile();
   const isWaitingForUsers =
-    isPopoverOpen && (isFetchingSuggestedUsers || isFetchingCurrentUserProfile);
+    isPopoverOpen && !(isSuggestedUsersFetched && isCurrentUserProfileFetched);
 
   const updateAssigneesPopover = useMemo(
     () => (

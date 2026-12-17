@@ -134,10 +134,12 @@ describe('<Assignees />', () => {
     jest.clearAllMocks();
     (useGetCurrentUserProfile as jest.Mock).mockReturnValue({
       isLoading: false,
+      isFetched: true,
       data: mockUserProfiles[0],
     });
     (useSuggestUsers as jest.Mock).mockReturnValue({
       isLoading: false,
+      isFetched: true,
       data: mockUserProfiles,
     });
     (useAlertsPrivileges as jest.Mock).mockReturnValue({ hasAlertsUpdate: true });
@@ -220,8 +222,8 @@ describe('<Assignees />', () => {
     expect(useSuggestUsers).toHaveBeenCalledWith({ searchTerm: '', enabled: false });
   });
 
-  it('keeps the popover closed while its users are loading', () => {
-    (useSuggestUsers as jest.Mock).mockReturnValue({ isFetching: true, data: undefined });
+  it('keeps the popover closed until its users are loaded for the first time', () => {
+    (useSuggestUsers as jest.Mock).mockReturnValue({ isFetched: false, data: undefined });
     const { getByTestId, queryByTestId } = renderAssignees();
 
     fireEvent.click(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID));
@@ -231,6 +233,19 @@ describe('<Assignees />', () => {
   });
 
   it('opens the popover once its users are loaded', () => {
+    const { getByTestId } = renderAssignees();
+
+    fireEvent.click(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID));
+
+    expect(getByTestId('mock-assignees-apply-panel')).toBeInTheDocument();
+  });
+
+  it('keeps the popover open while its users are loaded again', () => {
+    (useSuggestUsers as jest.Mock).mockReturnValue({
+      isFetched: true,
+      isFetching: true,
+      data: undefined,
+    });
     const { getByTestId } = renderAssignees();
 
     fireEvent.click(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID));
