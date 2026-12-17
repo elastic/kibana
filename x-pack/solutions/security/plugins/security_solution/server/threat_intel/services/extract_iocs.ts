@@ -49,6 +49,7 @@ interface VersionEvidence {
   plainInIocSection?: boolean;
   plainOffset?: number;
   evidenceOffset?: number;
+  lastEvidenceOffset?: number;
   iocHeadingStart?: number;
   iocHeadingDirectOffset?: number;
 }
@@ -1431,8 +1432,8 @@ interface Located {
   readonly len: number;
 }
 
-// Two windows (the plain mention first, then the version wording) when the mentions lie further
-// apart than this, one window otherwise.
+// Two windows when the mentions lie further apart than this, one window otherwise: the plain
+// mention then the version wording, or with no plain mention the first and the last wording.
 const TWO_WINDOW_DISTANCE_CHARS = 220;
 const TWO_WINDOW_RADIUS_CHARS = 110;
 const IOC_HEADING_PREFIX_CHARS = 60;
@@ -1469,10 +1470,17 @@ const versionWordingContext = (
   const plain = at(version.plainOffset);
   const first = plain ?? evidence;
   if (first === undefined) return {};
+  const last = at(version.lastEvidenceOffset);
   const shown =
     plain && evidence && Math.abs(plain.off - evidence.off) > TWO_WINDOW_DISTANCE_CHARS
       ? [plain, evidence]
-      : [first];
+      : !plain &&
+          !viaOverride &&
+          evidence &&
+          last &&
+          last.off - evidence.off > TWO_WINDOW_DISTANCE_CHARS
+        ? [evidence, last]
+        : [first];
   const radius = shown.length === 2 ? TWO_WINDOW_RADIUS_CHARS : CONTEXT_WINDOW_CHARS;
   let prefix = '';
   const headingStart = version.iocHeadingStart;
@@ -1570,6 +1578,7 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
     if (kind !== undefined) version.suspect = true;
     if (kind === 'direct' || kind === 'inherited') {
       version.evidenceOffset = Math.min(version.evidenceOffset ?? offset, offset);
+      version.lastEvidenceOffset = Math.max(version.lastEvidenceOffset ?? offset, offset);
     } else {
       version.plainOffset = Math.min(version.plainOffset ?? offset, offset);
     }

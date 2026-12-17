@@ -3067,6 +3067,28 @@ describe('extract_iocs — version numbers are not IPs', () => {
       expect(contextOf(text, IP).split('…').length - 1).toBe(gap > 220 ? 1 : 0);
     });
 
+    test.each([220, 221])('wording on every mention %i characters apart', (gap) => {
+      const tail = ' The C2 was updated to ';
+      const fill = 'x'.repeat(gap - IP.length - 1 - tail.length);
+      const text = `${'p'.repeat(400)} Fixed in version ${IP} ${fill}${tail}${IP} today. ${'q'.repeat(400)}`;
+      expect(text.lastIndexOf(IP) - text.indexOf(IP)).toBe(gap);
+      const context = contextOf(text, IP);
+      expect(context).toContain(`Fixed in version ${IP}`);
+      expect(context).toContain(`C2 was updated to ${IP}`);
+      expect(context.split('…').length - 1).toBe(gap > 220 ? 1 : 0);
+      expect(context.length).toBeLessThanOrEqual(550 + IP.length);
+    });
+
+    test('with wording on three mentions the first and the last are shown', () => {
+      const middle = `${'m'.repeat(300)} Release ${IP} ${'n'.repeat(300)}`;
+      const text = `Fixed in version ${IP}. ${'p'.repeat(300)}\n${middle}\n${'q'.repeat(300)} The C2 was updated to ${IP}.`;
+      const context = contextOf(text, IP);
+      expect(context).toContain(`Fixed in version ${IP}`);
+      expect(context).toContain(`C2 was updated to ${IP}`);
+      expect(context).not.toContain('Release');
+      expect(context.split('…').length - 1).toBe(1);
+    });
+
     test('CRLF line endings leave no carriage return in the heading prefix', () => {
       const text = `The actor's C2 server was ${IP} in March.\r\n${'y'.repeat(700)}\r\n${H}\r\n\r\n- Updated to ${IP}\r\n`;
       const context = contextOf(text, IP);
