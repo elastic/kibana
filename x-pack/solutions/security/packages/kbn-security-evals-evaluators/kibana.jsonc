@@ -1,0 +1,10 @@
+{
+  "type": "shared-server",
+  "id": "@kbn/security-evals-evaluators",
+  "owner": [
+    "@elastic/security-generative-ai"
+  ],
+  "group": "security",
+  "visibility": "private",
+  "description": "Security-owned code evaluators registered with the evals plugin by Security Solution"
+}

@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { EvaluatorDefinition } from '../types';
+import type { RegisteredEvaluatorDefinition } from '@kbn/evals-plugin/server';
 import { collectRoundText } from '../round_text';
 import { parseSources } from './parse_worker';
 
@@ -160,11 +160,10 @@ const MAX_QUERIES = 20;
 const plural = (count: number, singular: string, pluralForm: string): string =>
   count === 1 ? singular : pluralForm;
 
-export const esqlCompileEvaluator: EvaluatorDefinition = {
-  name: 'elastic-esql-compile',
+export const esqlCompileEvaluator: RegisteredEvaluatorDefinition = {
+  name: 'security-esql-compile',
   version: '1.0.0',
   kind: 'code',
-  origin: 'built_in',
   direction: 'maximize',
   description:
     'Executes each ES|QL query in the round output with LIMIT 0 to verify it parses and the referenced indices/columns exist.',
@@ -176,7 +175,7 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'elastic-esql-compile',
+            name: 'security-esql-compile',
             score: 1.0,
             label: 'pass',
             explanation: 'No ES|QL queries to compile',
@@ -199,12 +198,11 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
     const toVerify = queries.slice(0, MAX_QUERIES);
     const skipSource: boolean[] = [];
     for (const q of toVerify) {
-      if (parseMs > PARSE_BUDGET_MS) {
-        skipSource.push(true);
-        continue;
-      }
       const start = Date.now();
-      skipSource.push(await needsSkipForSources(q, (message) => log.debug(message)));
+      const overBudget = parseMs > PARSE_BUDGET_MS;
+      skipSource.push(
+        overBudget || (await needsSkipForSources(q, (message) => log.debug(message)))
+      );
       parseMs += Date.now() - start;
     }
     const checked = await Promise.all(
@@ -236,7 +234,7 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'elastic-esql-compile',
+            name: 'security-esql-compile',
             score: 1.0,
             label: 'pass',
             explanation: `All ${results.length} ES|QL ${plural(
@@ -258,7 +256,7 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
     return {
       scores: [
         {
-          name: 'elastic-esql-compile',
+          name: 'security-esql-compile',
           score,
           label: score >= 0.7 ? 'warn' : 'fail',
           explanation: `${failed.length}/${results.length} ES|QL ${plural(

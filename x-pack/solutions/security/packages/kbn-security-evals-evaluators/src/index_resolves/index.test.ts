@@ -7,8 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { indexResolvesEvaluator } from '.';
-import type { EvidenceRound } from '../evidence/types';
-import type { EvaluatorContext } from '../types';
+import type { EvidenceRound,EvaluatorContext } from '@kbn/evals-plugin/server';
 
 const traceId = 'trace-1';
 // Fails the test if a cluster check reaches for the trace reader instead of the caller client.
@@ -38,7 +37,7 @@ const createEsClient = (resolveIndexImpl?: (p: { name: string }) => Promise<unkn
   };
 };
 
-describe('elastic-skill-index-resolves', () => {
+describe('security-skill-index-resolves', () => {
   it('passes when no patterns are present', async () => {
     const { esClient } = createEsClient();
     await expect(
@@ -50,7 +49,7 @@ describe('elastic-skill-index-resolves', () => {
     ).resolves.toEqual({
       scores: [
         {
-          name: 'elastic-skill-index-resolves',
+          name: 'security-skill-index-resolves',
           score: 1,
           label: 'pass',
           explanation: 'No index patterns to resolve',

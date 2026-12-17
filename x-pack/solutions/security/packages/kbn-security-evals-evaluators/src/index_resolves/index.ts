@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { EvaluatorDefinition } from '../types';
+import type { RegisteredEvaluatorDefinition } from '@kbn/evals-plugin/server';
 import { collectRoundText } from '../round_text';
 
 // Index patterns are only extracted where the text signals an index context:
@@ -186,11 +186,10 @@ const resolvePattern = async (
   }
 };
 
-export const indexResolvesEvaluator: EvaluatorDefinition = {
-  name: 'elastic-skill-index-resolves',
+export const indexResolvesEvaluator: RegisteredEvaluatorDefinition = {
+  name: 'security-skill-index-resolves',
   version: '1.0.0',
   kind: 'code',
-  origin: 'built_in',
   direction: 'maximize',
   description:
     'Verifies every index/data-stream pattern referenced in the round output resolves on the active cluster.',
@@ -202,7 +201,7 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'elastic-skill-index-resolves',
+            name: 'security-skill-index-resolves',
             score: 1.0,
             label: 'pass',
             explanation: 'No index patterns to resolve',
@@ -247,7 +246,7 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'elastic-skill-index-resolves',
+            name: 'security-skill-index-resolves',
             score: 1.0,
             label: 'pass',
             explanation: `All ${results.length} referenced index pattern${
@@ -267,7 +266,7 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
     return {
       scores: [
         {
-          name: 'elastic-skill-index-resolves',
+          name: 'security-skill-index-resolves',
           // Soft-fail threshold: if ≥70% resolved we warn; otherwise fail. This
           // avoids hard-failing when the output references one optional dataset.
           score,

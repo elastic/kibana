@@ -8,8 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { esqlCompileEvaluator } from '.';
 import { setParseTimeoutMs, stopParseWorker } from './parse_worker';
-import type { EvidenceRound } from '../evidence/types';
-import type { EvaluatorContext } from '../types';
+import type { EvidenceRound,EvaluatorContext } from '@kbn/evals-plugin/server';
 
 const traceId = 'trace-1';
 // Fails the test if a cluster check reaches for the trace reader instead of the caller client.
@@ -46,7 +45,7 @@ const createEsClient = (rejects?: Error) => {
   };
 };
 
-describe('elastic-esql-compile', () => {
+describe('security-esql-compile', () => {
   // Generous so tests that expect a query to be sent do not depend on wall-clock time.
   beforeAll(() => setParseTimeoutMs(10000));
   afterAll(() => {
@@ -76,7 +75,7 @@ describe('elastic-esql-compile', () => {
     ).resolves.toEqual({
       scores: [
         {
-          name: 'elastic-esql-compile',
+          name: 'security-esql-compile',
           score: 1,
           label: 'pass',
           explanation: 'No ES|QL queries to compile',
@@ -278,7 +277,7 @@ describe('elastic-esql-compile', () => {
     const { esClient, requestMock } = createEsClient();
     const result = await esqlCompileEvaluator.evaluate({
       trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-      round: round('```esql\n' + query + '\n```'),
+      round: round(`\`\`\`esql\n${  query  }\n\`\`\``),
       log,
     });
     expect(requestMock).not.toHaveBeenCalled();
@@ -328,7 +327,7 @@ describe('elastic-esql-compile', () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
       trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-      round: round('```esql\n' + query + '\n```'),
+      round: round(`\`\`\`esql\n${  query  }\n\`\`\``),
       log,
     });
     expect(requestMock).not.toHaveBeenCalled();
@@ -345,7 +344,7 @@ describe('elastic-esql-compile', () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
       trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-      round: round('```esql\n' + query + '\n```'),
+      round: round(`\`\`\`esql\n${  query  }\n\`\`\``),
       log,
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
@@ -361,7 +360,7 @@ describe('elastic-esql-compile', () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
       trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-      round: round('```esql\n' + query + '\n```'),
+      round: round(`\`\`\`esql\n${  query  }\n\`\`\``),
       log,
     });
     expect(requestMock).not.toHaveBeenCalled();
@@ -381,7 +380,7 @@ describe('elastic-esql-compile', () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
       trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-      round: round('```esql\nFROM logs-* | WHERE x == "' + 'a'.repeat(10_000) + '"\n```'),
+      round: round(`\`\`\`esql\nFROM logs-* | WHERE x == "${  'a'.repeat(10_000)  }"\n\`\`\``),
       log,
     });
     expect(requestMock).not.toHaveBeenCalled();
@@ -392,7 +391,7 @@ describe('elastic-esql-compile', () => {
     const start = Date.now();
     await esqlCompileEvaluator.evaluate({
       trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-      round: round('```esql\nFROM logs-* | WHERE x == ' + '"\\'.repeat(100000) + '\n```'),
+      round: round(`\`\`\`esql\nFROM logs-* | WHERE x == ${  '"\\'.repeat(100000)  }\n\`\`\``),
       log,
     });
     expect(Date.now() - start).toBeLessThan(1000);
@@ -404,7 +403,7 @@ describe('elastic-esql-compile', () => {
       const { esClient, requestMock } = createEsClient();
       await esqlCompileEvaluator.evaluate({
         trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-        round: round('```esql\n' + from + ' | LIMIT 1\n```'),
+        round: round(`\`\`\`esql\n${  from  } | LIMIT 1\n\`\`\``),
         log,
       });
       expect(requestMock).not.toHaveBeenCalled();
@@ -422,18 +421,18 @@ describe('elastic-esql-compile', () => {
   });
 
   it.each([
-    ['9.8k chained additions', 'FROM logs-* | EVAL x = ' + '1+'.repeat(4900) + '1'],
-    ['1k unary minus run', 'FROM logs-* | EVAL x = ' + '-'.repeat(1000) + '1'],
-    ['3k unary minus run', 'FROM logs-* | EVAL x = ' + '-'.repeat(3000) + '1'],
-    ['deep parens', 'FROM logs-* | WHERE ' + '('.repeat(500) + 'x' + ')'.repeat(500)],
-    ['many NOTs', 'FROM logs-* | WHERE ' + 'NOT '.repeat(100) + 'x'],
-    ['600+ operators under the cap', 'FROM logs-* | EVAL x = ' + '1+'.repeat(700) + '1'],
+    ['9.8k chained additions', `FROM logs-* | EVAL x = ${  '1+'.repeat(4900)  }1`],
+    ['1k unary minus run', `FROM logs-* | EVAL x = ${  '-'.repeat(1000)  }1`],
+    ['3k unary minus run', `FROM logs-* | EVAL x = ${  '-'.repeat(3000)  }1`],
+    ['deep parens', `FROM logs-* | WHERE ${  '('.repeat(500)  }x${  ')'.repeat(500)}`],
+    ['many NOTs', `FROM logs-* | WHERE ${  'NOT '.repeat(100)  }x`],
+    ['600+ operators under the cap', `FROM logs-* | EVAL x = ${  '1+'.repeat(700)  }1`],
   ])('skips %s quickly without throwing', async (_label, query) => {
     const { esClient, requestMock } = createEsClient();
     const start = Date.now();
     const result = await esqlCompileEvaluator.evaluate({
       trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-      round: round('```esql\n' + query + '\n```'),
+      round: round(`\`\`\`esql\n${  query  }\n\`\`\``),
       log,
     });
     expect(Date.now() - start).toBeLessThan(200);
@@ -451,7 +450,7 @@ describe('elastic-esql-compile', () => {
     const { esClient, requestMock } = createEsClient();
     await esqlCompileEvaluator.evaluate({
       trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-      round: round('```esql\n' + query + '\n```'),
+      round: round(`\`\`\`esql\n${  query  }\n\`\`\``),
       log,
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
@@ -483,15 +482,15 @@ describe('elastic-esql-compile', () => {
       const start = Date.now();
       const result = await esqlCompileEvaluator.evaluate({
         trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
-        round: round(queries.map((q) => '```esql\n' + q + '\n```').join('\n')),
+        round: round(queries.map((q) => `\`\`\`esql\n${  q  }\n\`\`\``).join('\n')),
         log,
       });
       return { result, requestMock, ms: Date.now() - start };
     };
 
     it.each([
-      ['NOT f( x49', 'FROM logs-* | WHERE ' + 'NOT f('.repeat(49) + 'x' + ')'.repeat(49)],
-      ['f(x,  x49', 'FROM logs-* | EVAL y = ' + 'f(x, '.repeat(49) + 'x' + ')'.repeat(49)],
+      ['NOT f( x49', `FROM logs-* | WHERE ${  'NOT f('.repeat(49)  }x${  ')'.repeat(49)}`],
+      ['f(x,  x49', `FROM logs-* | EVAL y = ${  'f(x, '.repeat(49)  }x${  ')'.repeat(49)}`],
     ])('skips %s in under 50 ms', async (_label, query) => {
       const { ms, requestMock } = await run([query]);
       expect(ms).toBeLessThan(50);
@@ -559,9 +558,9 @@ describe('elastic-esql-compile', () => {
 
   describe('inline extraction on adversarial text', () => {
     it.each([
-      ['whitespace after FROM', 'FROM ' + ' '.repeat(100000)],
+      ['whitespace after FROM', `FROM ${  ' '.repeat(100000)}`],
       ['repeated FROM', 'FROM a '.repeat(14000)],
-      ['a long FROM x | pipeline', 'FROM x |' + '\n| WHERE a'.repeat(11000)],
+      ['a long FROM x | pipeline', `FROM x |${  '\n| WHERE a'.repeat(11000)}`],
     ])('finishes %s in linear time', async (_name, text) => {
       const { esClient } = createEsClient();
       const start = Date.now();

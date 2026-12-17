@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EvidenceRound } from './evidence/types';
+import type { EvidenceRound } from '@kbn/evals-plugin/server';
 
 // A BOM leading a part is an encoding artifact, not content, so it is dropped
 // before the parts are joined (where it would no longer be leading).

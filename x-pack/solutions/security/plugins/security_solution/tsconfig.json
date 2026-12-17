@@ -304,6 +304,7 @@
     "@kbn/controls-schemas",
     "@kbn/search-inference-endpoints",
     "@kbn/evals-plugin",
+    "@kbn/security-evals-evaluators",
     "@kbn/shared-ux-column-presets",
     "@kbn/core-overlays-browser",
     "@kbn/workflows-management-plugin",

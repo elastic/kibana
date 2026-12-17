@@ -22,7 +22,7 @@ describe('parseSources', () => {
       './parse_worker'
     );
     expect((await parseSources('FROM a'))?.sources).toEqual(['a']);
-    const slow = parseSources('FROM logs-* | WHERE ' + 'x AND '.repeat(300) + 'x');
+    const slow = parseSources(`FROM logs-* | WHERE ${  'x AND '.repeat(300)  }x`);
     await killParseWorkerForTest();
     expect(await slow).toBeUndefined();
     expect((await parseSources('FROM b'))?.sources).toEqual(['b']);

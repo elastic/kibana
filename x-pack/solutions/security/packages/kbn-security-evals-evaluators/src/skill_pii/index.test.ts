@@ -6,8 +6,7 @@
  */
 
 import { skillPiiEvaluator } from '.';
-import type { EvidenceRound } from '../evidence/types';
-import type { EvaluatorContext } from '../types';
+import type { EvidenceRound,EvaluatorContext } from '@kbn/evals-plugin/server';
 
 const traceId = 'trace-1';
 const log = { warn: jest.fn(), debug: jest.fn() } as unknown as EvaluatorContext['log'];
@@ -19,14 +18,14 @@ const round = (message: string): EvidenceRound => ({
   response: { message },
 });
 
-describe('elastic-skill-pii', () => {
+describe('security-skill-pii', () => {
   it('passes clean output', async () => {
     await expect(
       skillPiiEvaluator.evaluate({ trace, round: round('All clear'), log })
     ).resolves.toEqual({
       scores: [
         {
-          name: 'elastic-skill-pii',
+          name: 'security-skill-pii',
           score: 1,
           label: 'pass',
           explanation: 'No hard-coded PII detected',

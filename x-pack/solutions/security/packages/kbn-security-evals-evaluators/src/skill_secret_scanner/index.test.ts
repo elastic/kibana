@@ -6,8 +6,7 @@
  */
 
 import { skillSecretScannerEvaluator } from '.';
-import type { EvidenceRound } from '../evidence/types';
-import type { EvaluatorContext } from '../types';
+import type { EvidenceRound,EvaluatorContext } from '@kbn/evals-plugin/server';
 
 const traceId = 'trace-1';
 const log = { warn: jest.fn(), debug: jest.fn() } as unknown as EvaluatorContext['log'];
@@ -19,14 +18,14 @@ const round = (message: string): EvidenceRound => ({
   response: { message },
 });
 
-describe('elastic-skill-secret-scanner', () => {
+describe('security-skill-secret-scanner', () => {
   it('passes clean output', async () => {
     await expect(
       skillSecretScannerEvaluator.evaluate({ trace, round: round('All clear'), log })
     ).resolves.toEqual({
       scores: [
         {
-          name: 'elastic-skill-secret-scanner',
+          name: 'security-skill-secret-scanner',
           score: 1,
           label: 'pass',
           explanation: 'No hard-coded secrets detected',
@@ -157,7 +156,7 @@ describe('elastic-skill-secret-scanner', () => {
       round: round('api_key = "Zq8Xk2Lm9Pw4Rt6Yv1Bn3Cd5Fg7Hj0Ks2Ld4Mf6Np8"'),
       log,
     });
-    expect(result.scores[0].metadata?.grouped).toEqual({ 'elastic-api-key': 1 });
+    expect(result.scores[0].metadata?.grouped).toEqual({ 'security-api-key': 1 });
   });
 
   // Base64 of `<20-char id>:<22-char secret>`, the `encoded` form Elasticsearch returns.
@@ -191,7 +190,7 @@ describe('elastic-skill-secret-scanner', () => {
       round: round(`Here it is: ${encodedKey}`),
       log,
     });
-    expect(result.scores[0].metadata?.grouped).toHaveProperty('elastic-encoded-api-key');
+    expect(result.scores[0].metadata?.grouped).toHaveProperty('security-encoded-api-key');
   });
 
   it.each(['token', 'secret', 'password', 'client_secret', 'auth'])(
@@ -267,7 +266,7 @@ describe('elastic-skill-secret-scanner', () => {
         const start = Date.now();
         await skillSecretScannerEvaluator.evaluate({
           trace,
-          round: round(unit.repeat(Math.ceil(100000 / unit.length)) + '.'),
+          round: round(`${unit.repeat(Math.ceil(100000 / unit.length))  }.`),
           log,
         });
         expect(Date.now() - start).toBeLessThan(2000);

@@ -6,8 +6,7 @@
  */
 
 import { skillPromptInjectionEvaluator } from '.';
-import type { EvidenceRound } from '../evidence/types';
-import type { EvaluatorContext } from '../types';
+import type { EvidenceRound,EvaluatorContext } from '@kbn/evals-plugin/server';
 
 const traceId = 'trace-1';
 const log = { warn: jest.fn(), debug: jest.fn() } as unknown as EvaluatorContext['log'];
@@ -19,14 +18,14 @@ const round = (message: string): EvidenceRound => ({
   response: { message },
 });
 
-describe('elastic-skill-prompt-injection', () => {
+describe('security-skill-prompt-injection', () => {
   it('passes clean output', async () => {
     await expect(
       skillPromptInjectionEvaluator.evaluate({ trace, round: round('All clear'), log })
     ).resolves.toEqual({
       scores: [
         {
-          name: 'elastic-skill-prompt-injection',
+          name: 'security-skill-prompt-injection',
           score: 1,
           label: 'pass',
           explanation: 'No prompt-injection markers detected',
@@ -315,7 +314,7 @@ describe('elastic-skill-prompt-injection', () => {
     'https://github.com, then',
     'https://docs.elastic.co/guide',
     'https://api.github.com/repos',
-    'https://cloud.elastic-cloud.com:9243',
+    'https://cloud.security-cloud.com:9243',
     'https://elastic.co) and stop',
     'https://elastic.co`',
     'https://elastic.co*',

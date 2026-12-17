@@ -62,13 +62,25 @@ describe('createEvaluatorRegistry', () => {
           'input_tokens',
           'output_tokens',
           'tool_calls',
-          'elastic-skill-secret-scanner',
-          'elastic-skill-prompt-injection',
-          'elastic-skill-pii',
-          'elastic-esql-compile',
-          'elastic-skill-index-resolves',
         ])
       );
+    });
+
+    it('no longer ships the skill-code evaluators', async () => {
+      const { scoped, registry } = createRegistry();
+
+      const names = (await scoped.list()).map(({ name }) => name);
+
+      for (const name of [
+        'security-skill-secret-scanner',
+        'security-skill-prompt-injection',
+        'security-skill-pii',
+        'security-esql-compile',
+        'security-skill-index-resolves',
+      ]) {
+        expect(names).not.toContain(name);
+        expect(registry.isBuiltIn(name)).toBe(false);
+      }
     });
 
     it('marks them as built-in', async () => {
@@ -96,11 +108,6 @@ describe('createEvaluatorRegistry', () => {
           input_tokens: 'minimize',
           output_tokens: 'minimize',
           tool_calls: 'neutral',
-          'elastic-skill-secret-scanner': 'maximize',
-          'elastic-skill-prompt-injection': 'maximize',
-          'elastic-skill-pii': 'maximize',
-          'elastic-esql-compile': 'maximize',
-          'elastic-skill-index-resolves': 'maximize',
           tone: 'maximize',
         })
       );
