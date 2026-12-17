@@ -2895,13 +2895,13 @@ paths:
                         - public
                       type: string
                     entries:
-                      description: Members to share the conversation with. The list replaces the stored one; submit an empty list to unshare. Entries naming the owner are ignored. Must be empty when `access_mode` is `public`; repeated ids are rejected.
+                      description: Members to share the conversation with. The list replaces the stored one; submit an empty list to unshare. Entries naming the owner are ignored. Must be empty when `access_mode` is `public`; repeated principals are rejected.
                       items:
                         additionalProperties: false
                         type: object
                         properties:
                           id:
-                            description: 'Stable identifier of the user to share the conversation with: a Kibana user profile uid. Users without a profile cannot be granted access.'
+                            description: 'Stable identifier of the principal to share the conversation with: a Kibana user profile uid for a `user`, the service account id for a `service_account`. Users without a profile cannot be granted access.'
                             maxLength: 1024
                             minLength: 1
                             type: string
@@ -2911,8 +2911,10 @@ paths:
                               - member
                             type: string
                           type:
+                            description: 'Kind of principal to share the conversation with: `user` or `service_account`.'
                             enum:
                               - user
+                              - service_account
                             type: string
                         required:
                           - type
@@ -3310,6 +3312,14 @@ paths:
                     - id: u_9xXGnqPB4mLTNhOlHMHXqYbGrGFOTuQIRWlqLpKq0dE_0
                       role: member
                       type: user
+              shareWithServiceAccountRequestExample:
+                description: Example request sharing a private conversation with a service account, so an automated workload can read and continue it under its own identity. The service account still needs access to the conversation's agent.
+                value:
+                  access_mode: private
+                  entries:
+                    - id: kibana/my-automation-account
+                      role: member
+                      type: service_account
               unshareConversationRequestExample:
                 description: Submit an empty entries list to remove every member. Access then falls back to the access mode alone.
                 value:
@@ -3326,13 +3336,13 @@ paths:
                     - public
                   type: string
                 entries:
-                  description: Members to share the conversation with. The list replaces the stored one; submit an empty list to unshare. Entries naming the owner are ignored. Must be empty when `access_mode` is `public`; repeated ids are rejected.
+                  description: Members to share the conversation with. The list replaces the stored one; submit an empty list to unshare. Entries naming the owner are ignored. Must be empty when `access_mode` is `public`; repeated principals are rejected.
                   items:
                     additionalProperties: false
                     type: object
                     properties:
                       id:
-                        description: 'Stable identifier of the user to share the conversation with: a Kibana user profile uid. Users without a profile cannot be granted access.'
+                        description: 'Stable identifier of the principal to share the conversation with: a Kibana user profile uid for a `user`, the service account id for a `service_account`. Users without a profile cannot be granted access.'
                         maxLength: 1024
                         minLength: 1
                         type: string
@@ -3342,8 +3352,10 @@ paths:
                           - member
                         type: string
                       type:
+                        description: 'Kind of principal to share the conversation with: `user` or `service_account`.'
                         enum:
                           - user
+                          - service_account
                         type: string
                     required:
                       - type
