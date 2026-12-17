@@ -6,7 +6,7 @@
  */
 
 import React, { useCallback, useMemo, useState } from 'react';
-import { omit } from 'lodash';
+import { omit, pick } from 'lodash';
 import {
   EuiBadge,
   EuiButtonEmpty,
@@ -28,11 +28,17 @@ import {
   type ApplicationJourneyResponse,
   type ApplicationJourneyStepsResponse,
   type JourneyNodeRef,
+  JOURNEY_FILTER_NAMES,
+  type JourneyFilterName,
 } from '../../../common/journeys';
 import { APPLICATION_SOURCE } from '../../../common/application_source';
 import { PAGE_FILTER_NAMES } from '../../../common/overview_filters';
-import { encodeOverviewFilters } from '../../../common/overview_filters_param';
-import { ApplicationTabToolbar } from '../../components/application_tab_toolbar';
+import {
+  encodeOverviewFilters,
+  OVERVIEW_FILTERS_PARAM_MAX_LENGTH,
+} from '../../../common/overview_filters_param';
+import type { FacetConfig, FacetValues } from '../../components/facet_controls';
+import { FacetToolbar } from '../../components/tab_filter_toolbar';
 import {
   JourneyChart,
   type JourneyElementEvent,
@@ -41,9 +47,14 @@ import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useApplicationData, type ApplicationRequest } from '../../hooks/use_application_data';
 import { useFormatters } from '../../hooks/use_formatters';
-import { useLastEnvironments } from '../../hooks/use_last_environments';
+import { useLastTabOptions } from '../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../hooks/use_overview_search';
+import {
+  FILTER_EBT_ELEMENTS,
+  FILTER_LABELS,
+} from '../application_details/otel_overview/components/overview_filter_labels';
+import { OverviewSearchBar } from '../application_details/otel_overview/components/overview_search_bar';
 import { JourneyConfigBar } from './journey_config_bar';
 import { JourneyStepFlyout, type SelectedJourneyNode } from './journey_step_flyout';
 import {
@@ -123,6 +134,20 @@ function EmptyJourney({ settings }: { settings: JourneySettings }) {
     />
   );
 }
+
+/** The Overview's filters on a session's device and app, which the journeys apply. */
+const JOURNEY_FILTERS: FacetConfig<JourneyFilterName> = {
+  prefix: 'digitalExperienceJourneys',
+  buttonPrefix: 'digitalExperienceJourneysFilter',
+  names: JOURNEY_FILTER_NAMES,
+  pinned: JOURNEY_FILTER_NAMES,
+  labels: pick(FILTER_LABELS, JOURNEY_FILTER_NAMES),
+  elements: pick(FILTER_EBT_ELEMENTS, JOURNEY_FILTER_NAMES),
+  actions: JOURNEYS_EBT_ELEMENTS,
+};
+
+/** Every journey filter unset, as a patch of the Overview's filters, which merges a patch. */
+const NO_JOURNEY_FILTERS = Object.fromEntries(JOURNEY_FILTER_NAMES.map((name) => [name, []]));
 
 const NARROWED_LABEL = i18n.translate('xpack.digitalExperience.journeys.narrowed.label', {
   defaultMessage: 'Sessions through',
@@ -228,7 +253,19 @@ function JourneySummary({ journey }: { journey: ApplicationJourneyResponse }) {
  */
 export function JourneysTab({ serviceName }: { serviceName: string }) {
   const { settings, setSettings } = useJourneySettings();
-  const { filters } = useOverviewFilters();
+  const { filters, setFilter, setFilters } = useOverviewFilters();
+  const journeyFilters = useMemo(() => pick(filters, JOURNEY_FILTER_NAMES), [filters]);
+  const applyFilters = useCallback(
+    (next: FacetValues<JourneyFilterName>) => setFilters({ ...NO_JOURNEY_FILTERS, ...next }),
+    [setFilters]
+  );
+  // The Overview's page filters stay in the URL for the way back, and count toward its length.
+  const fitsInUrl = useCallback(
+    (next: FacetValues<JourneyFilterName>) =>
+      (encodeOverviewFilters({ ...filters, ...NO_JOURNEY_FILTERS, ...next })?.length ?? 0) <=
+      OVERVIEW_FILTERS_PARAM_MAX_LENGTH,
+    [filters]
+  );
   const { kuery } = useOverviewKuery();
   const hasPageFilters = PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
   // A page filter would keep the views of its page only, so the journeys leave them out.
@@ -275,7 +312,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
   );
   const stepOptions = useApplicationData(serviceName, stepsRequest);
   const journey = useApplicationData(serviceName, journeyRequest);
-  const environments = useLastEnvironments(serviceName, stepOptions.response);
+  const pickers = useLastTabOptions(serviceName, stepOptions.response);
   const chart = useMemo(
     () =>
       journey.response ? toJourneyChart(journey.response, { direction, hasAnchor }) : undefined,
@@ -365,10 +402,23 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
   return (
     <>
       <EuiSpacer size="m" />
-      <ApplicationTabToolbar
-        environments={environments}
-        isLoading={journey.isLoading}
+      <FacetToolbar<JourneyFilterName>
+        tab="journeys"
+        config={JOURNEY_FILTERS}
+        filters={journeyFilters}
+        options={stepOptions.error ? undefined : pickers?.filterOptions}
+        environments={pickers?.environments}
+        isLoading={journey.isLoading || stepOptions.isLoading}
         onRefresh={onRefresh}
+        leading={
+          <EuiFlexItem grow css={{ minInlineSize: 300 }}>
+            <OverviewSearchBar onRefresh={onRefresh} />
+          </EuiFlexItem>
+        }
+        setFilter={setFilter}
+        onClear={() => applyFilters({})}
+        onApply={applyFilters}
+        isValid={fitsInUrl}
       />
       <EuiSpacer size="m" />
       <EuiPanel hasBorder paddingSize="m">

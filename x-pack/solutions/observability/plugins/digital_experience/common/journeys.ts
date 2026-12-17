@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { SESSIONS_LIST_MAX_SESSION_IDS } from './sessions';
+import type { OverviewFilterName } from './overview_filters';
+import { SESSIONS_LIST_MAX_SESSION_IDS, type FacetBucket } from './sessions';
 
 /**
  * What a step of a journey or a funnel can be: a page (its route, or the path of its URL without
@@ -268,10 +269,26 @@ export interface JourneyStepOption {
   details?: JourneyStepDetails;
 }
 
+/**
+ * The Overview's filters the Journeys tab offers: those on a session's device and app, not those
+ * on a page, which would keep the views of one page only.
+ */
+export const JOURNEY_FILTER_NAMES = [
+  'browser',
+  'os',
+  'device',
+  'country',
+  'appVersion',
+] as const satisfies readonly OverviewFilterName[];
+
+export type JourneyFilterName = (typeof JOURNEY_FILTER_NAMES)[number];
+
 export interface ApplicationJourneyStepsResponse {
   serviceName: string;
   /** The application's environments, for the tab's environment picker. */
   environments: string[];
+  /** Each filter's most used values, narrowed by the other selected filters. */
+  filterOptions: Record<JourneyFilterName, FacetBucket[]>;
   /** The steps of the most sessions first, at most `JOURNEY_STEP_OPTIONS`. */
   steps: JourneyStepOption[];
 }

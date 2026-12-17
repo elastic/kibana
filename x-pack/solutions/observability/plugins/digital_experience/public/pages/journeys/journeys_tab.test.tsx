@@ -30,6 +30,10 @@ jest.mock('../../hooks/use_time_range', () => ({
   ...jest.requireActual('../../hooks/use_time_range'),
   useTimeRange: jest.fn(),
 }));
+// The KQL bar loads a data view for its suggestions; its own tests cover it.
+jest.mock('../application_details/otel_overview/components/overview_search_bar', () => ({
+  OverviewSearchBar: () => <div data-test-subj="journeysSearchBar" />,
+}));
 // The chart draws with React Flow, which needs a real layout; its own tests cover it.
 jest.mock('../../components/journey_chart/journey_chart', () => ({
   JourneyChart: ({ columns, onNodeClick, 'aria-label': label }: JourneyChartProps) => (
@@ -59,6 +63,13 @@ const STEPS_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceNa
 const STEPS: ApplicationJourneyStepsResponse = {
   serviceName: 'shop',
   environments: ['production'],
+  filterOptions: {
+    browser: [{ key: 'Chrome', count: 3 }],
+    os: [],
+    device: [{ key: 'Mobile', count: 1 }],
+    country: [],
+    appVersion: [],
+  },
   steps: [{ step: { type: 'page', key: '/cart' }, sessions: 3 }],
 };
 
@@ -254,6 +265,23 @@ describe('JourneysTab', () => {
         'page:/orders/new'
       )
     );
+  });
+
+  it("offers the Overview's device and app filters, not those on a page", async () => {
+    renderJourneys();
+    await screen.findByTestId('journeyChart');
+
+    expect(
+      screen
+        .getAllByTestId(/^digitalExperienceJourneysFilter-\w+$/)
+        .map((button) => button.getAttribute('data-test-subj'))
+    ).toEqual([
+      'digitalExperienceJourneysFilter-browser',
+      'digitalExperienceJourneysFilter-device',
+    ]);
+    expect(
+      fetch.mock.calls.find(([endpoint]) => endpoint === STEPS_ENDPOINT)?.[1].params.query
+    ).toEqual(expect.objectContaining({ start: expect.any(String) }));
   });
 
   it('makes clicks steps when asked to, and keeps that in the URL', async () => {

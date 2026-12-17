@@ -310,6 +310,11 @@ export const JOURNEYS_EBT_ELEMENTS = {
   STEP_NARROW: 'journeysStepNarrow',
   STEP_WATCH: 'journeysStepWatch',
   CLEAR_NARROWING: 'journeysClearNarrowing',
+  ALL_FILTERS: 'journeysAllFilters',
+  ALL_FILTERS_APPLY: 'journeysAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'journeysAllFiltersCancel',
+  ALL_FILTERS_RESET: 'journeysAllFiltersReset',
+  CLEAR_FILTERS: 'journeysClearFilters',
 } as const;
 
 export const NETWORK_EBT_ELEMENTS = {

@@ -8,6 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import {
   decodeJourneyStep,
+  JOURNEY_FILTER_NAMES,
   JOURNEY_WATCH_SESSIONS,
   type ApplicationJourneyResponse,
   type ApplicationJourneyStepResponse,
@@ -20,7 +21,7 @@ import {
 import { runEsql, timeFilter } from '../../lib/esql';
 import { sortEnvironments } from '../../lib/helpers/environment';
 import { pickerEnvironments } from '../../lib/otel/environments';
-import { errorsEnvironmentsSearch } from '../errors/otel/environments_search';
+import { toTabFilterOptions } from '../../lib/otel/tab_filters';
 import type { ApplicationSearch } from '../application_tab_route';
 import { buildJourney, modelJourney, nodeVisits, type BuildJourneyOptions } from './build_journey';
 import {
@@ -31,6 +32,7 @@ import {
   type JourneyStepRow,
   type StepDetailsRow,
 } from './journey_queries';
+import { journeyPickerSearch } from './picker_search';
 import {
   evidenceSessionsOf,
   stepEvidenceQuery,
@@ -40,7 +42,7 @@ import {
 
 export const JOURNEY_SPAN_NAME = 'get_journey';
 export const JOURNEY_STEPS_SPAN_NAME = 'get_journey_steps';
-export const JOURNEY_ENVIRONMENTS_SPAN_NAME = 'get_journey_environments';
+export const JOURNEY_PICKERS_SPAN_NAME = 'get_journey_pickers';
 export const JOURNEY_STEP_SPAN_NAME = 'get_journey_step';
 export const JOURNEY_STEP_EVIDENCE_SPAN_NAME = 'get_journey_step_evidence';
 export const JOURNEY_STEP_DETAILS_SPAN_NAME = 'get_journey_step_details';
@@ -207,24 +209,20 @@ export const getJourneyStep = async ({
 
 /**
  * The steps of an application's sessions that the most went through, for the anchor picker, and
- * its environments, for the tab's environment picker.
+ * its environments and filter values, for the tab's other pickers.
  */
 export const getJourneySteps = async (
   search: ApplicationSearch
 ): Promise<ApplicationJourneyStepsResponse> => {
   const { esClient, serviceName, filters, indices } = search;
-  const [rows, environmentsResponse] = await Promise.all([
+  const [rows, { aggregations }] = await Promise.all([
     runEsql<JourneyStepRow>(
       esClient,
       JOURNEY_STEPS_SPAN_NAME,
       journeyStepsQuery({ serviceName, filters, indices }),
       filterOf(search)
     ),
-    // As the Versions page lists them: the KQL query narrows the journey, not the picker.
-    esClient.search(
-      JOURNEY_ENVIRONMENTS_SPAN_NAME,
-      errorsEnvironmentsSearch({ ...search, kuery: undefined })
-    ),
+    esClient.search(JOURNEY_PICKERS_SPAN_NAME, journeyPickerSearch(search)),
   ]);
   const details = await readStepDetails(
     search,
@@ -232,7 +230,8 @@ export const getJourneySteps = async (
   );
   return {
     serviceName,
-    environments: sortEnvironments(pickerEnvironments(environmentsResponse.aggregations)),
+    environments: sortEnvironments(pickerEnvironments(aggregations)),
+    filterOptions: toTabFilterOptions(JOURNEY_FILTER_NAMES, aggregations?.filterOptions),
     steps: rows.flatMap(({ step, sessions }): JourneyStepOption[] => {
       const decoded = decodeJourneyStep(step);
       const stepDetails = details.get(step);
