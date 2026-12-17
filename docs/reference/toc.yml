@@ -170,6 +170,7 @@ toc:
           - file: connectors-kibana/postgresql-action-type.md
           - file: connectors-kibana/posthog-action-type.md
           - file: connectors-kibana/prometheus-action-type.md
+          - file: connectors-kibana/qualys-action-type.md
           - file: connectors-kibana/redis-action-type.md
           - file: connectors-kibana/rootly-action-type.md
           - file: connectors-kibana/salesforce-action-type.md
@@ -199,7 +200,6 @@ toc:
           - file: connectors-kibana/zendesk-action-type.md
           - file: connectors-kibana/zoom-action-type.md
           - file: connectors-kibana/zscaler-action-type.md
-          - file: connectors-kibana/qualys-action-type.md
       - file: connectors-kibana/pre-configured-connectors.md
       - file: connectors-kibana/quick-connect-oauth.md
   - file: kibana-plugins.md
