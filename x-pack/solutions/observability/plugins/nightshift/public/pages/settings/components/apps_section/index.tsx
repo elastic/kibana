@@ -5,13 +5,12 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
-  EuiConfirmModal,
   EuiContextMenuItem,
   EuiContextMenuPanel,
   EuiDescriptionList,
@@ -20,12 +19,12 @@ import {
   EuiFlexItem,
   EuiIcon,
   EuiLoadingSpinner,
+  EuiNotificationBadge,
   EuiPopover,
   EuiSpacer,
   EuiText,
   EuiToolTip,
   useEuiTheme,
-  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -34,14 +33,15 @@ import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import {
   RELAY_APP_CONNECTION_STATUS,
   type RelayAppConnectionStatus,
-  type SlackAppStatusResponse,
   type SlackAppWorkspace,
-} from '@kbn/significant-events-plugin/common';
+} from '@kbn/elastic-apps-common';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 import { useAllRelayAppBindings } from '../../../../data/relay_apps/use_relay_app_bindings';
+import { ConfirmModal } from '../../../../components/ui/confirm_modal';
 import { SettingsSection } from '../settings_section';
 import { useRelayAppConnection } from './use_relay_app_connection';
-import { SlackConnectionBindings } from './slack_connection_bindings';
+import { connectChannelsLabel, SlackConnectionBindings } from './slack_connection_bindings';
+import { ConnectChannelModal } from './connect_channel_modal';
 import { WorkspaceAffectedAutomationsWarning } from './affected_automations';
 
 interface SlackChannelsSectionProps {
@@ -58,25 +58,36 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
     isLoading,
     hasStatusRequestError,
     status,
+    pollTimedOut,
+    isCheckingStatus,
     error,
     workspace,
     createdBy,
     createdAt,
-    reconnect,
     isMutating,
     retryStatusRequest,
     connect,
     confirm,
-    cancelReconnect,
     disconnect,
   } = connection;
   const available = connection.available && !hasStatusRequestError;
+  const isConnected = available && status === RELAY_APP_CONNECTION_STATUS.connected;
+  const channels = useAllRelayAppBindings({ enabled: isConnected });
+  const [isConnectOpen, setIsConnectOpen] = useState(false);
+  // A dialog left open when Slack disconnects must not reappear on the next connect.
+  useEffect(() => {
+    if (!isConnected) setIsConnectOpen(false);
+  }, [isConnected]);
 
   if (isLoading || (!available && !hasStatusRequestError)) {
     return null;
   }
 
-  const isConnected = available && status === RELAY_APP_CONNECTION_STATUS.connected;
+  const hasChannelCount = isConnected && !channels.isLoading && !channels.isError;
+  // The empty state carries its own Connect channels; a failed list still needs one.
+  const showHeaderConnect =
+    isConnected && !channels.isLoading && (channels.isError || channels.bindings.length > 0);
+  const openConnect = () => setIsConnectOpen(true);
 
   return (
     <>
@@ -96,6 +107,17 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
                     defaultMessage: 'Slack',
                   })}
             </EuiFlexItem>
+            {hasChannelCount && (
+              <EuiFlexItem grow={false}>
+                <EuiNotificationBadge
+                  color="subdued"
+                  size="m"
+                  data-test-subj="nightshiftSlackChannelsCount"
+                >
+                  {channels.isComplete ? channels.bindings.length : `${channels.bindings.length}+`}
+                </EuiNotificationBadge>
+              </EuiFlexItem>
+            )}
           </EuiFlexGroup>
         }
         titleAdornment={
@@ -103,16 +125,42 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
             <WorkspaceBadge workspace={workspace} createdBy={createdBy} createdAt={createdAt} />
           ) : undefined
         }
+        description={
+          isConnected
+            ? i18n.translate('xpack.nightshift.settings.apps.slackChannelsScope', {
+                defaultMessage: '@Elastic answers only in channels connected to this project.',
+              })
+            : undefined
+        }
         headerAction={
           isConnected ? (
-            <WorkspaceMenu
-              canEdit={canEdit}
-              isMutating={isMutating}
-              workspaceName={workspace?.name}
-              isReconnecting={reconnect !== undefined}
-              onReconnect={connect}
-              onDisconnect={disconnect}
-            />
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              {showHeaderConnect && (
+                <EuiFlexItem grow={false}>
+                  <EuiButton
+                    size="s"
+                    iconType="plus"
+                    isDisabled={!canEdit}
+                    onClick={openConnect}
+                    data-test-subj="streamsSlackAppOpenConnectChannelButton"
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.OPEN_CONNECT_SLACK_CHANNEL,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                    })}
+                  >
+                    {connectChannelsLabel}
+                  </EuiButton>
+                </EuiFlexItem>
+              )}
+              <EuiFlexItem grow={false}>
+                <WorkspaceMenu
+                  canEdit={canEdit}
+                  isMutating={isMutating}
+                  workspaceName={workspace?.name}
+                  onDisconnect={disconnect}
+                />
+              </EuiFlexItem>
+            </EuiFlexGroup>
           ) : undefined
         }
         data-test-subj="nightshiftSlackChannelsSection"
@@ -142,53 +190,65 @@ export function SlackChannelsSection({ canEdit }: SlackChannelsSectionProps) {
         ) : (
           <SlackConnectionBody
             status={status}
+            pollTimedOut={pollTimedOut}
+            isCheckingStatus={isCheckingStatus}
             error={error}
             workspace={workspace}
             createdBy={createdBy}
             createdAt={createdAt}
             canEdit={canEdit}
             isMutating={isMutating}
-            reconnect={reconnect}
             onConnect={connect}
+            onCheckAgain={retryStatusRequest}
             onConfirm={confirm}
-            onCancelReconnect={cancelReconnect}
             onDisconnect={disconnect}
+            onOpenConnect={openConnect}
           />
         )}
       </SettingsSection>
+      {isConnected && isConnectOpen && (
+        <ConnectChannelModal
+          onClose={() => setIsConnectOpen(false)}
+          onConnected={() => setIsConnectOpen(false)}
+        />
+      )}
     </>
   );
 }
 
 interface SlackConnectionBodyProps {
   status: RelayAppConnectionStatus;
+  pollTimedOut: boolean;
+  isCheckingStatus: boolean;
   error?: string;
   workspace?: SlackAppWorkspace;
   createdBy?: string;
   createdAt?: string;
   canEdit: boolean;
   isMutating: boolean;
-  reconnect?: SlackAppStatusResponse['reconnect'];
   onConnect: () => void;
+  onCheckAgain: () => void;
   onConfirm: (tenantKey: string) => Promise<void>;
-  onCancelReconnect: (tenantKey?: string) => Promise<void>;
   onDisconnect: (tenantKey?: string) => Promise<void>;
+  onOpenConnect: () => void;
 }
 
 /** The section body for each connection state: confirm, waiting, the channels, or connect. */
 function SlackConnectionBody({
   status,
+  pollTimedOut,
+  isCheckingStatus,
   error,
   workspace,
   createdBy,
   createdAt,
   canEdit,
   isMutating,
-  reconnect,
   onConnect,
+  onCheckAgain,
   onConfirm,
-  onCancelReconnect,
   onDisconnect,
+  onOpenConnect,
 }: SlackConnectionBodyProps) {
   if (status === RELAY_APP_CONNECTION_STATUS.pendingConfirmation && workspace) {
     return (
@@ -205,100 +265,83 @@ function SlackConnectionBody({
   if (status === RELAY_APP_CONNECTION_STATUS.oauthInProgress) {
     return (
       <EuiFlexGroup direction="column" gutterSize="s" alignItems="flexStart">
+        {pollTimedOut ? (
+          <EuiFlexItem grow={false} css={{ width: '100%' }}>
+            <KbnWarningCallout
+              size="s"
+              data-test-subj="streamsSlackAppAwaitingAdminApproval"
+              title={i18n.translate('xpack.nightshift.settings.apps.slackUnableToConfirmTitle', {
+                defaultMessage: 'Unable to confirm Slack connection',
+              })}
+              text={i18n.translate('xpack.nightshift.settings.apps.slackUnableToConfirmText', {
+                defaultMessage:
+                  'Your Slack workspace may require approval from a Slack admin. Once the app is approved, check again to finish connecting.',
+              })}
+            />
+          </EuiFlexItem>
+        ) : (
+          <EuiFlexItem grow={false}>
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiLoadingSpinner size="s" />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiText size="s" color="subdued">
+                  {i18n.translate('xpack.nightshift.settings.apps.slackAwaitingAuth', {
+                    defaultMessage: 'Waiting for authorization…',
+                  })}
+                </EuiText>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
+        )}
         <EuiFlexItem grow={false}>
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            {pollTimedOut && (
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  size="s"
+                  iconType="refresh"
+                  onClick={onCheckAgain}
+                  isLoading={isCheckingStatus}
+                  isDisabled={!canEdit}
+                  data-test-subj="streamsSlackAppCheckAgainButton"
+                  {...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.CHECK_SLACK_CONNECTION,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                  })}
+                >
+                  {i18n.translate('xpack.nightshift.settings.apps.slackCheckAgain', {
+                    defaultMessage: 'Check again',
+                  })}
+                </EuiButton>
+              </EuiFlexItem>
+            )}
             <EuiFlexItem grow={false}>
-              <EuiLoadingSpinner size="s" />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiText size="s" color="subdued">
-                {i18n.translate('xpack.nightshift.settings.apps.slackAwaitingAuth', {
-                  defaultMessage: 'Waiting for authorization…',
+              <EuiButtonEmpty
+                size="s"
+                color="danger"
+                onClick={() => onDisconnect()}
+                isDisabled={!canEdit || isMutating}
+                data-test-subj="streamsSlackAppCancelButton"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_SLACK_CONNECTION,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
                 })}
-              </EuiText>
+              >
+                {i18n.translate('xpack.nightshift.settings.apps.slackCancel', {
+                  defaultMessage: 'Cancel',
+                })}
+              </EuiButtonEmpty>
             </EuiFlexItem>
           </EuiFlexGroup>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            size="s"
-            color="danger"
-            onClick={() => onDisconnect()}
-            isDisabled={!canEdit || isMutating}
-            data-test-subj="streamsSlackAppCancelButton"
-            {...getEbtProps({
-              action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_SLACK_CONNECTION,
-              element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
-            })}
-          >
-            {i18n.translate('xpack.nightshift.settings.apps.slackCancel', {
-              defaultMessage: 'Cancel',
-            })}
-          </EuiButtonEmpty>
         </EuiFlexItem>
       </EuiFlexGroup>
     );
   }
 
   if (status === RELAY_APP_CONNECTION_STATUS.connected) {
-    return (
-      <>
-        {reconnect?.status === RELAY_APP_CONNECTION_STATUS.pendingConfirmation &&
-          reconnect.workspace && (
-            <>
-              <ConfirmWorkspaceCallout
-                workspace={reconnect.workspace}
-                canEdit={canEdit}
-                isMutating={isMutating}
-                onConfirm={onConfirm}
-                onReject={onCancelReconnect}
-              />
-              <EuiSpacer size="m" />
-            </>
-          )}
-        {reconnect?.status === RELAY_APP_CONNECTION_STATUS.oauthInProgress && (
-          <>
-            <EuiFlexGroup
-              gutterSize="s"
-              alignItems="center"
-              responsive={false}
-              data-test-subj="streamsSlackAppReconnectInProgress"
-            >
-              <EuiFlexItem grow={false}>
-                <EuiLoadingSpinner size="s" />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiText size="s" color="subdued">
-                  {i18n.translate('xpack.nightshift.settings.apps.slackReconnectAwaitingAuth', {
-                    defaultMessage:
-                      'Waiting for authorization… The current workspace stays connected.',
-                  })}
-                </EuiText>
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiButtonEmpty
-                  size="s"
-                  color="danger"
-                  onClick={() => void onCancelReconnect().catch(() => undefined)}
-                  isDisabled={!canEdit || isMutating}
-                  data-test-subj="streamsSlackAppCancelReconnectButton"
-                  {...getEbtProps({
-                    action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_SLACK_CONNECTION,
-                    element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
-                  })}
-                >
-                  {i18n.translate('xpack.nightshift.settings.apps.slackCancel', {
-                    defaultMessage: 'Cancel',
-                  })}
-                </EuiButtonEmpty>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <SlackConnectionBindings canEdit={canEdit} />
-      </>
-    );
+    return <SlackConnectionBindings canEdit={canEdit} onOpenConnect={onOpenConnect} />;
   }
 
   // not_connected or error
@@ -487,6 +530,10 @@ function ConfirmWorkspaceCallout({
             onClick={() => void onConfirm(tenantKey).catch(() => undefined)}
             isDisabled={!canEdit || isMutating}
             data-test-subj="streamsSlackAppConfirmWorkspaceButton"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.CONFIRM_SLACK_WORKSPACE,
+              element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+            })}
           >
             {i18n.translate('xpack.nightshift.settings.apps.slackConfirmWorkspaceConfirm', {
               defaultMessage: 'Yes',
@@ -500,6 +547,10 @@ function ConfirmWorkspaceCallout({
             onClick={() => void onReject(tenantKey).catch(() => undefined)}
             isDisabled={!canEdit || isMutating}
             data-test-subj="streamsSlackAppRejectWorkspaceButton"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.REJECT_SLACK_WORKSPACE,
+              element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+            })}
           >
             {i18n.translate('xpack.nightshift.settings.apps.slackConfirmWorkspaceReject', {
               defaultMessage: 'No',
@@ -515,23 +566,13 @@ interface WorkspaceMenuProps {
   canEdit: boolean;
   isMutating: boolean;
   workspaceName?: string;
-  isReconnecting: boolean;
-  onReconnect: () => void;
   onDisconnect: () => Promise<void>;
 }
 
-function WorkspaceMenu({
-  canEdit,
-  isMutating,
-  workspaceName,
-  isReconnecting,
-  onReconnect,
-  onDisconnect,
-}: WorkspaceMenuProps) {
+function WorkspaceMenu({ canEdit, isMutating, workspaceName, onDisconnect }: WorkspaceMenuProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const { euiTheme } = useEuiTheme();
-  const modalTitleId = useGeneratedHtmlId();
   const menuLabel = i18n.translate('xpack.nightshift.settings.apps.slackWorkspaceMenu', {
     defaultMessage: 'Slack workspace actions',
   });
@@ -565,24 +606,6 @@ function WorkspaceMenu({
         <EuiContextMenuPanel
           items={[
             <EuiContextMenuItem
-              key="reconnect"
-              icon="refresh"
-              disabled={isReconnecting}
-              onClick={() => {
-                setIsMenuOpen(false);
-                onReconnect();
-              }}
-              data-test-subj="streamsSlackAppReconnectButton"
-              {...getEbtProps({
-                action: NIGHTSHIFT_EBT_ACTIONS.RECONNECT_SLACK_CONNECTION,
-                element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
-              })}
-            >
-              {i18n.translate('xpack.nightshift.settings.apps.slackReconnectWorkspace', {
-                defaultMessage: 'Reconnect workspace',
-              })}
-            </EuiContextMenuItem>,
-            <EuiContextMenuItem
               key="disconnect"
               icon="linkSlash"
               css={{ color: euiTheme.colors.textDanger }}
@@ -604,7 +627,7 @@ function WorkspaceMenu({
         />
       </EuiPopover>
       {confirmOpen && (
-        <EuiConfirmModal
+        <ConfirmModal
           title={i18n.translate(
             'xpack.nightshift.settings.apps.slackDisconnectWorkspaceConfirmTitle',
             {
@@ -628,14 +651,20 @@ function WorkspaceMenu({
             'xpack.nightshift.settings.apps.slackDisconnectConfirmConfirm',
             { defaultMessage: 'Disconnect workspace' }
           )}
+          confirmEbt={{
+            action: NIGHTSHIFT_EBT_ACTIONS.CONFIRM_DISCONNECT_SLACK,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+          }}
+          cancelEbt={{
+            action: NIGHTSHIFT_EBT_ACTIONS.CANCEL_DISCONNECT_SLACK,
+            element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+          }}
           buttonColor="danger"
-          aria-labelledby={modalTitleId}
-          titleProps={{ id: modalTitleId }}
           data-test-subj="streamsSlackAppDisconnectConfirmModal"
         >
           <DisconnectWorkspaceBody workspaceName={workspaceLabel} />
           <WorkspaceAffectedAutomationsWarning />
-        </EuiConfirmModal>
+        </ConfirmModal>
       )}
     </>
   );

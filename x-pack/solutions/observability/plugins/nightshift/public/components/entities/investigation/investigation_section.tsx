@@ -40,6 +40,7 @@ import type {
 } from '../../../data/investigations/use_investigation_sections';
 import { useKibana } from '../../../hooks/use_kibana';
 import { InvestigationCardActions } from './investigation_card_actions';
+import { AiGradientBadge } from './investigation_status_badge';
 import { useInvestigationAssignees } from './use_investigation_assignees';
 
 export interface InvestigationSectionProps {
@@ -53,6 +54,8 @@ export interface InvestigationSectionProps {
   onShowMore: () => void;
   onRetry: () => void;
   selectedInvestigationId?: string;
+  /** Finished investigations the user started and has not viewed yet; their cards are marked new. */
+  newInvestigationIds?: ReadonlySet<string>;
   onInvestigationClick?: (investigation: InvestigationSummary) => void;
   /** Whether the section's body is shown. Sections are open unless the list says otherwise. */
   isOpen?: boolean;
@@ -96,6 +99,13 @@ const getSectionPresentation = (id: InvestigationSectionId): SectionPresentation
         ...anchors,
         title: i18n.translate('xpack.nightshift.investigations.notRatedSectionTitle', {
           defaultMessage: 'Not rated',
+        }),
+      };
+    case 'closed':
+      return {
+        ...anchors,
+        title: i18n.translate('xpack.nightshift.investigations.closedSectionTitle', {
+          defaultMessage: 'Closed',
         }),
       };
     case 'critical':
@@ -255,12 +265,21 @@ const SectionHeading = ({
     </EuiFlexItem>
     {showCount && (
       <EuiFlexItem grow={false}>
-        <EuiBadge
-          color={severity != null ? SEVERITY_DOT_COLOR[severity] : 'default'}
-          data-test-subj={`nightshiftInvestigationSectionCount-${id}`}
-        >
-          {total}
-        </EuiBadge>
+        {id === 'in-progress' ? (
+          <AiGradientBadge
+            testSubj={`nightshiftInvestigationSectionCount-${id}`}
+            forcedColorsForeground="button"
+          >
+            {total}
+          </AiGradientBadge>
+        ) : (
+          <EuiBadge
+            color={severity != null ? SEVERITY_DOT_COLOR[severity] : 'default'}
+            data-test-subj={`nightshiftInvestigationSectionCount-${id}`}
+          >
+            {total}
+          </EuiBadge>
+        )}
       </EuiFlexItem>
     )}
   </EuiFlexGroup>
@@ -278,7 +297,7 @@ const RetryCallout = ({
   const actionProps = {
     primary: {
       children: RETRY_BUTTON_LABEL,
-      // Six sections each render a "Retry", so the accessible name has to say which one.
+      // Each section can render a "Retry", so the accessible name has to say which one.
       'aria-label': i18n.translate('xpack.nightshift.investigations.sectionRetryAriaLabel', {
         defaultMessage: 'Retry loading {sectionTitle} investigations',
         values: { sectionTitle: title },
@@ -322,6 +341,7 @@ const SectionRows = ({
   presentation,
   onShowMore,
   selectedInvestigationId,
+  newInvestigationIds,
   onInvestigationClick,
 }: Pick<
   InvestigationSectionProps,
@@ -330,6 +350,7 @@ const SectionRows = ({
   | 'isLoadingMore'
   | 'onShowMore'
   | 'selectedInvestigationId'
+  | 'newInvestigationIds'
   | 'onInvestigationClick'
 > & {
   remaining: number;
@@ -359,13 +380,6 @@ const SectionRows = ({
             key={investigation.id}
             grow={false}
             data-test-subj="nightshiftInvestigationListItem"
-            {...(onInvestigationClick
-              ? getEbtProps({
-                  action: NIGHTSHIFT_EBT_ACTIONS.VIEW_INVESTIGATION,
-                  element: NIGHTSHIFT_EBT_ELEMENTS.INVESTIGATIONS_LIST,
-                  detail: investigation.in_progress ? 'running' : 'complete',
-                })
-              : {})}
           >
             {InvestigationCard && (
               <InvestigationCard
@@ -373,7 +387,13 @@ const SectionRows = ({
                 // Newest activity first, so the age shown is when it last changed.
                 timestamp="updated"
                 isSelected={investigation.id === selectedInvestigationId}
+                isNew={newInvestigationIds?.has(investigation.id) ?? false}
                 onClick={onInvestigationClick}
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.VIEW_INVESTIGATION,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.INVESTIGATIONS_LIST,
+                  detail: investigation.in_progress ? 'running' : 'complete',
+                })}
                 actions={
                   <InvestigationCardActions
                     investigation={investigation}
@@ -392,7 +412,7 @@ const SectionRows = ({
           isLoading={isLoadingMore}
           onClick={onShowMore}
           data-test-subj={`nightshiftInvestigationSectionShowMore-${presentation.id}`}
-          // Six sections each render a "Show more", so the accessible name has to say which one.
+          // Each section can render a "Show more", so the accessible name has to say which one.
           aria-label={i18n.translate('xpack.nightshift.investigations.sectionShowMoreAriaLabel', {
             defaultMessage: 'Show {count} more {sectionTitle} investigations',
             values: {
@@ -421,6 +441,7 @@ export const InvestigationSection = ({
   onShowMore,
   onRetry,
   selectedInvestigationId,
+  newInvestigationIds,
   onInvestigationClick,
   isOpen = true,
   onToggle,
@@ -435,6 +456,9 @@ export const InvestigationSection = ({
     hasError: error != null,
   });
 
+  // Closed starts collapsed, but a failed request must still be visible and retryable.
+  const showCollapsedError = id === 'closed' && !isOpen && error != null;
+
   const renderBody = (visibleView: VisibleSectionView): React.ReactNode => {
     switch (visibleView) {
       case 'loading':
@@ -444,7 +468,7 @@ export const InvestigationSection = ({
           </SectionBlock>
         );
       case 'unloadable':
-        return (
+        return showCollapsedError ? null : (
           <SectionBlock>
             <RetryCallout presentation={presentation} isUnloadable onRetry={onRetry} />
           </SectionBlock>
@@ -452,7 +476,7 @@ export const InvestigationSection = ({
       case 'rows':
         return (
           <>
-            {error != null && (
+            {error != null && !showCollapsedError && (
               <SectionBlock>
                 <RetryCallout presentation={presentation} isUnloadable={false} onRetry={onRetry} />
               </SectionBlock>
@@ -465,6 +489,7 @@ export const InvestigationSection = ({
               presentation={presentation}
               onShowMore={onShowMore}
               selectedInvestigationId={selectedInvestigationId}
+              newInvestigationIds={newInvestigationIds}
               onInvestigationClick={onInvestigationClick}
             />
           </>
@@ -530,7 +555,7 @@ export const InvestigationSection = ({
             <SectionHeading
               presentation={presentation}
               total={total}
-              showCount={view !== 'loading'}
+              showCount={view !== 'loading' && !(id === 'closed' && view === 'unloadable')}
               isOpen={isOpen}
             />
           }
@@ -557,6 +582,15 @@ export const InvestigationSection = ({
         >
           {renderBody(view)}
         </EuiAccordion>
+        {showCollapsedError && (
+          <SectionBlock>
+            <RetryCallout
+              presentation={presentation}
+              isUnloadable={view === 'unloadable'}
+              onRetry={onRetry}
+            />
+          </SectionBlock>
+        )}
       </SectionCard>
     </EuiFlexGroup>
   );

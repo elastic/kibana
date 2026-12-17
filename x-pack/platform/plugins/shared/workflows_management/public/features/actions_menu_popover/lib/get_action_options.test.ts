@@ -11,7 +11,7 @@ import type { WorkflowsExtensionsPublicPluginStart } from '@kbn/workflows-extens
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { z } from '@kbn/zod/v4';
 import { flattenOptions, getActionOptions } from './get_action_options';
-import { getAllConnectors, isDeprecatedStepType } from '../../../../common/schema';
+import { getAllConnectors, getStepExposure, isDeprecatedStepType } from '../../../../common/schema';
 import { triggerSchemas } from '../../../trigger_schemas';
 import type { ActionOptionData } from '../types';
 import { isActionGroup, isActionOption } from '../types';
@@ -19,6 +19,7 @@ import { isActionGroup, isActionOption } from '../types';
 jest.mock('../../../../common/schema', () => ({
   getAllConnectors: jest.fn(),
   isDeprecatedStepType: jest.fn(() => false),
+  getStepExposure: jest.fn(() => 'open'),
 }));
 jest.mock('../../../trigger_schemas', () => ({
   triggerSchemas: { getTriggerDefinitions: jest.fn(() => []) },
@@ -61,6 +62,7 @@ describe('getActionOptions', () => {
 
     (getAllConnectors as jest.Mock).mockReturnValue([]);
     (isDeprecatedStepType as jest.Mock).mockReturnValue(false);
+    (getStepExposure as jest.Mock).mockReturnValue('open');
     (isDynamicConnector as jest.MockedFunction<typeof isDynamicConnector>).mockImplementation(
       () => false
     );
@@ -116,6 +118,23 @@ describe('getActionOptions', () => {
     if (triggersGroup && 'options' in triggersGroup) {
       // Built-in triggers keep a fixed Manual → Alert → Schedule order (not A–Z).
       expect(triggersGroup.options.map((opt) => opt.id)).toEqual(['manual', 'alert', 'scheduled']);
+    }
+  });
+
+  it('should add the form trigger with includeFormTrigger', () => {
+    const result = getActionOptions(mockEuiTheme, mockWorkflowsExtensions, {
+      includeFormTrigger: true,
+    });
+    const triggersGroup = result.find((group) => group.id === 'triggers');
+
+    expect(triggersGroup && isActionGroup(triggersGroup)).toBe(true);
+    if (triggersGroup && isActionGroup(triggersGroup)) {
+      expect(triggersGroup.options.map((opt) => opt.id)).toEqual([
+        'manual',
+        'alert',
+        'scheduled',
+        'form',
+      ]);
     }
   });
 
@@ -221,13 +240,15 @@ describe('getActionOptions', () => {
 
     expect(flowControlGroup).toBeDefined();
     if (flowControlGroup && 'options' in flowControlGroup) {
-      expect(flowControlGroup.options).toHaveLength(12);
+      expect(flowControlGroup.options).toHaveLength(15);
       const labels = flowControlGroup.options.map((opt) => opt.label);
       expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
       expect(flowControlGroup.options.map((opt) => opt.id).sort()).toEqual(
         [
           'foreach',
           'if',
+          'loop.break',
+          'loop.continue',
           'parallel',
           'switch',
           'wait',
@@ -236,6 +257,7 @@ describe('getActionOptions', () => {
           'while',
           'workflow.execute',
           'workflow.executeAsync',
+          'workflow.awaitExecutions',
           'workflow.fail',
           'workflow.output',
         ].sort()
@@ -543,6 +565,42 @@ describe('getActionOptions', () => {
     }
   });
 
+  it('should hide internal and managed-only custom steps from the actions menu', () => {
+    const createStepDefinition = (id: string) => ({
+      id,
+      label: id,
+      description: id,
+      category: StepCategory.Kibana,
+      inputSchema: z.object({}),
+      outputSchema: z.object({}),
+    });
+
+    const stepExposures: Record<string, string> = {
+      'custom.internal': 'internal',
+      'custom.managedOnly': 'managed_only',
+    };
+
+    (getAllConnectors as jest.Mock).mockReturnValue([
+      { type: 'custom.open', description: 'Open step' },
+      { type: 'custom.internal', description: 'Internal step' },
+      { type: 'custom.managedOnly', description: 'Managed-only step' },
+    ]);
+    (getStepExposure as jest.Mock).mockImplementation(
+      (stepType: string) => stepExposures[stepType] ?? 'open'
+    );
+    mockWorkflowsExtensions.getStepDefinition.mockImplementation(
+      (type: string) => createStepDefinition(type) as any
+    );
+
+    const result = getActionOptions(mockEuiTheme, mockWorkflowsExtensions);
+    const kibanaGroup = result.find((group) => group.id === 'kibana');
+
+    expect(kibanaGroup).toBeDefined();
+    if (kibanaGroup && isActionGroup(kibanaGroup)) {
+      expect(kibanaGroup.options.map((option) => option.id)).toEqual(['custom.open']);
+    }
+  });
+
   it('should pass tech_preview stability for kibana connectors with tech_preview stability', () => {
     const mockConnector = {
       type: 'kibana.streams.list',
@@ -741,6 +799,95 @@ describe('getActionOptions', () => {
       expect(externalGroup.options).toHaveLength(1);
       expect(externalGroup.options[0].id).toBe('custom.connector');
     }
+  });
+
+  describe('labels of the catalog entries', () => {
+    const labelOf = (groupId: string, config?: { useCatalogDisplayNames?: boolean }) => {
+      const group = getActionOptions(mockEuiTheme, mockWorkflowsExtensions, config).find(
+        (option) => option.id === groupId
+      );
+      return group && isActionGroup(group) ? group.options[0].label : undefined;
+    };
+
+    beforeEach(() => {
+      mockWorkflowsExtensions.getStepDefinition.mockReturnValue(undefined);
+    });
+
+    it('labels an Elasticsearch step with its summary, then its description, then its type', () => {
+      (getAllConnectors as jest.Mock).mockReturnValue([
+        { type: 'elasticsearch.search', description: '<b>Search</b> - Run a search' },
+      ]);
+      expect(labelOf('elasticsearch')).toBe('<b>Search</b> - Run a search');
+
+      (getAllConnectors as jest.Mock).mockReturnValue([{ type: 'elasticsearch.search' }]);
+      expect(labelOf('elasticsearch')).toBe('elasticsearch.search');
+    });
+
+    it('labels a Kibana step the same way', () => {
+      (getAllConnectors as jest.Mock).mockReturnValue([{ type: 'kibana.createCaseDefaultSpace' }]);
+
+      expect(labelOf('kibana')).toBe('kibana.createCaseDefaultSpace');
+    });
+
+    it('labels a connector action with its summary, then its display name', () => {
+      (isDynamicConnector as jest.MockedFunction<typeof isDynamicConnector>).mockReturnValue(true);
+      (getAllConnectors as jest.Mock).mockReturnValue([
+        {
+          actionTypeId: '.sharepoint-online',
+          displayName: 'SharePoint Online',
+          type: 'sharepoint-online.getAllSites',
+          summary: 'sharepoint-online.getAllSites',
+          instances: [],
+        },
+      ]);
+      const external = getActionOptions(mockEuiTheme, mockWorkflowsExtensions).find(
+        (option) => option.id === 'external'
+      );
+      const family = external && isActionGroup(external) ? external.options[0] : undefined;
+
+      expect(family && isActionGroup(family) ? family.options[0].label : undefined).toBe(
+        'sharepoint-online.getAllSites'
+      );
+    });
+
+    describe('with the catalog display names', () => {
+      const config = { useCatalogDisplayNames: true };
+
+      it('shows the head of the description, stripped of markup, or the prettified type', () => {
+        (getAllConnectors as jest.Mock).mockReturnValue([
+          { type: 'elasticsearch.search', description: '<b>Search</b> - Run a search' },
+        ]);
+        expect(labelOf('elasticsearch', config)).toBe('Search');
+
+        (getAllConnectors as jest.Mock).mockReturnValue([
+          { type: 'kibana.createCaseDefaultSpace' },
+        ]);
+        expect(labelOf('kibana', config)).toBe('Create case default space');
+      });
+
+      it('skips a summary that only repeats the type', () => {
+        (isDynamicConnector as jest.MockedFunction<typeof isDynamicConnector>).mockReturnValue(
+          true
+        );
+        (getAllConnectors as jest.Mock).mockReturnValue([
+          {
+            actionTypeId: '.sharepoint-online',
+            displayName: 'SharePoint Online',
+            type: 'sharepoint-online.getAllSites',
+            summary: 'sharepoint-online.getAllSites',
+            instances: [],
+          },
+        ]);
+        const external = getActionOptions(mockEuiTheme, mockWorkflowsExtensions, config).find(
+          (option) => option.id === 'external'
+        );
+        const family = external && isActionGroup(external) ? external.options[0] : undefined;
+
+        expect(family && isActionGroup(family) ? family.options[0].label : undefined).toBe(
+          'SharePoint Online'
+        );
+      });
+    });
   });
 });
 

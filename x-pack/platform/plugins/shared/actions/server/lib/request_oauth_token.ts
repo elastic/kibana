@@ -10,6 +10,7 @@ import axios from 'axios';
 import { get } from 'lodash';
 import { stableStringify } from '@kbn/std';
 import type { Logger } from '@kbn/core/server';
+import type { SSLSettings } from '@kbn/actions-utils';
 import type { RefreshTokenOAuthRequestParams } from './request_oauth_refresh_token';
 import type { JWTOAuthRequestParams } from './request_oauth_jwt_token';
 import type { ClientCredentialsOAuthRequestParams } from './request_oauth_client_credentials_token';
@@ -27,6 +28,8 @@ export interface TokenResponseOptions {
 
 interface TokenRequestOptions extends TokenResponseOptions {
   bodyFormat?: 'form' | 'json';
+  /** Per-connector TLS settings (CA certificate, verification mode) for the token endpoint. */
+  sslOverrides?: SSLSettings;
 }
 
 /**
@@ -58,6 +61,16 @@ type OAuthBodyRequest =
   | ClientCredentialsOAuthRequestParams
   | JWTOAuthRequestParams
   | RefreshTokenOAuthRequestParams;
+
+// Token URLs can carry credentials in the userinfo or query string; keep only the origin and path.
+const getUrlWithoutCredentials = (url: string): string => {
+  try {
+    const { origin, pathname } = new URL(url);
+    return `${origin}${pathname}`;
+  } catch {
+    return '[unparsable URL]';
+  }
+};
 
 export async function requestOAuthToken<T>(
   tokenUrl: string,
@@ -92,6 +105,7 @@ export async function requestOAuthToken<T>(
     url: tokenUrl,
     method: 'post',
     logger,
+    ...(options?.sslOverrides ? { sslOverrides: options.sslOverrides } : {}),
     data: options?.bodyFormat === 'json' ? JSON.stringify(requestData) : qs.stringify(requestData),
     headers: {
       'Content-Type':
@@ -102,9 +116,17 @@ export async function requestOAuthToken<T>(
     },
     ...(basicAuth ? { auth: basicAuth } : {}),
     configurationUtilities,
-    ...(grantType === 'password' ? { maxRedirects: 0 } : {}),
+    // Token requests carry client secrets, codes or refresh tokens in the body, which a 307/308
+    // redirect would resend to the new host, so token endpoints are never followed.
+    maxRedirects: 0,
     validateStatus: () => true,
   });
+
+  if (res.status >= 300 && res.status < 400) {
+    const message = `OAuth token endpoint returned a redirect (HTTP ${res.status}). Token requests do not follow redirects, so the configured URL must reach the token endpoint without one.`;
+    logger.warn(`${message} Token URL: ${getUrlWithoutCredentials(tokenUrl)}`);
+    throw new Error(message);
+  }
 
   if (res.status >= 200 && res.status < 300) {
     if (typeof res.data !== 'object' || res.data == null) {

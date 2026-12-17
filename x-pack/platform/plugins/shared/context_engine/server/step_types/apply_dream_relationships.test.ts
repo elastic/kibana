@@ -9,7 +9,10 @@ import { ExecutionError } from '@kbn/workflows/server';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
 import { relationshipId, relationshipKey } from '../dreaming/ids';
-import { getApplyDreamRelationshipsStepDefinition } from './apply_dream_relationships';
+import {
+  getApplyDreamRelationshipsStepDefinition,
+  labelsOfCitedMemories,
+} from './apply_dream_relationships';
 import { createMockStepContext, mockKiStepTelemetry } from './test_utils';
 
 const dreaming = {
@@ -56,12 +59,54 @@ const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
       },
     };
   }),
-  index: jest.fn(async ({ id, document }: { id: string; document: Record<string, unknown> }) => {
-    stored[id] = document;
-    return { _id: id };
-  }),
+  bulk: jest.fn(
+    async ({
+      operations,
+    }: {
+      operations: Array<Record<string, unknown> & Record<string, any>>;
+    }) => {
+      const items = [];
+      for (let index = 0; index < operations.length; index += 2) {
+        const [{ _id: id }] = Object.values(operations[index]);
+        stored[id] = operations[index + 1];
+        items.push({ index: { _id: id, status: 200 } });
+      }
+      return { errors: false, items };
+    }
+  ),
   indices: { refresh: jest.fn(async () => ({})) },
   esql: { query: jest.fn() },
+});
+
+describe('labelsOfCitedMemories', () => {
+  it('maps each memory an end cites to the first label stored for it', () => {
+    expect(
+      labelsOfCitedMemories([
+        {
+          id: 'entity-a',
+          type: 'entity.person',
+          title: 'A',
+          references: [
+            { uri: 'ki://mem-1', relation: 'derived_from', description: 'First' },
+            { uri: 'session://s-1/turn-1', relation: 'derived_from', description: 'A date' },
+            { uri: 'ki://mem-2', relation: 'derived_from' },
+            { uri: 'ki://entity-b', relation: 'relates_to', description: 'Not a memory' },
+          ],
+        },
+        {
+          id: 'entity-b',
+          type: 'entity.person',
+          title: 'B',
+          references: [{ uri: 'ki://mem-1', relation: 'derived_from', description: 'Second' }],
+        },
+      ])
+    ).toEqual(
+      new Map([
+        ['mem-1', 'First'],
+        ['session:s-1/turn-1', 'A date'],
+      ])
+    );
+  });
 });
 
 describe('getApplyDreamRelationshipsStepDefinition', () => {
@@ -118,8 +163,9 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
         },
       ],
     });
-    expect(esClient.index).toHaveBeenCalledWith(
-      expect.not.objectContaining({ refresh: expect.anything() }),
+    expect(esClient.bulk).toHaveBeenCalledTimes(1);
+    expect(esClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({ refresh: 'wait_for' }),
       expect.anything()
     );
     expect(esClient.indices.refresh).not.toHaveBeenCalled();
@@ -133,8 +179,8 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
           'memory.key': `${customer.id}|lives_in|${montreal.id}`,
         },
         references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'from' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to', description: 'to' },
+          { uri: `ki://${customer.id}`, relation: 'relates_to' },
+          { uri: `ki://${montreal.id}`, relation: 'relates_to' },
           { uri: 'ki://mem-1', relation: 'derived_from' },
         ],
       })
@@ -152,13 +198,19 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
       [customer.id]: {
         ...customer,
         permissions: team,
-        references: [{ uri: 'trace://round-1', relation: 'derived_from' }],
+        references: [
+          {
+            uri: 'session://round-1',
+            relation: 'derived_from',
+            description: '2026-11-02T18:40:12.000Z',
+          },
+        ],
       },
       [montreal.id]: {
         ...montreal,
         permissions: team,
         references: [
-          { uri: 'trace://round-1', relation: 'derived_from' },
+          { uri: 'session://round-1', relation: 'derived_from' },
           { uri: 'session-memory://m-9', relation: 'derived_from' },
         ],
       },
@@ -214,9 +266,60 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
       expect.objectContaining({
         permissions: team,
         references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'from' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to', description: 'to' },
-          { uri: 'trace://round-1', relation: 'derived_from' },
+          { uri: `ki://${customer.id}`, relation: 'relates_to' },
+          { uri: `ki://${montreal.id}`, relation: 'relates_to' },
+          {
+            uri: 'session://round-1',
+            relation: 'derived_from',
+            description: '2026-11-02T18:40:12.000Z',
+          },
+        ],
+      })
+    );
+  });
+
+  it('links a stored fact about one of the items being linked', async () => {
+    const team = {
+      kibana: { privileges: [{ space: 'default', name: ['ai_index:a/read'], count: 1 }] },
+    };
+    const olderFact = {
+      id: 'fact-older',
+      type: 'fact.preference',
+      title: 'Prefers email',
+      content: 'Customer 825464 prefers email.',
+      permissions: team,
+      references: [{ uri: 'ki://mem-2', relation: 'derived_from' }],
+    };
+    const stored: Record<string, Record<string, unknown>> = {
+      [customer.id]: { ...customer, permissions: team },
+      [olderFact.id]: olderFact,
+    };
+    const esClient = createEsClient(stored);
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        items: [customer.id],
+        changes: {
+          relationships: [
+            { from: olderFact.id, relation: 'about', to: customer.id, description: 'D' },
+          ],
+        },
+      },
+      esClient,
+    });
+
+    const { output } = await definition(aiIndexService()).handler(context);
+
+    expect(output).toEqual({ created: 1, updated: 0, deleted: 0, rejected: [] });
+    expect(stored[relationshipId(relationshipKey(olderFact.id, 'about', customer.id))]).toEqual(
+      expect.objectContaining({
+        type: 'memory.relationship',
+        permissions: team,
+        references: [
+          { uri: `ki://${olderFact.id}`, relation: 'relates_to' },
+          { uri: `ki://${customer.id}`, relation: 'relates_to' },
+          { uri: 'ki://mem-2', relation: 'derived_from' },
+          { uri: 'ki://mem-1', relation: 'derived_from' },
         ],
       })
     );
@@ -249,7 +352,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
 
     const { output } = await definition(aiIndexService()).handler(context);
 
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
     expect(esClient.indices.refresh).not.toHaveBeenCalled();
     expect(output).toEqual(
       expect.objectContaining({
@@ -320,7 +423,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     await expect(definition(aiIndexService()).handler(context)).rejects.toThrow(
       "The memories don't all have the same permissions"
     );
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
   it('fails when the AI index has no dreaming config, or does not exist', async () => {
@@ -355,7 +458,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     await expect(definition(aiIndexService(), false).handler(context)).rejects.toThrow(
       'Insufficient privileges'
     );
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
   it('fails while dreaming is unavailable, before writing anything', async () => {
@@ -372,6 +475,6 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     await expect(definition(aiIndexService(), true, false).handler(context)).rejects.toMatchObject({
       type: 'FeatureDisabledError',
     });
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 });

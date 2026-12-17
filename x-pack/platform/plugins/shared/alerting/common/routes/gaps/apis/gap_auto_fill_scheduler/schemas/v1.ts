@@ -21,7 +21,7 @@ import { optionalExcludedGapReasonsSchema } from '../../../../../schemas';
 
 const { maxBackfills, numRetries, minScheduleIntervalInMs } = gapAutoFillSchedulerLimits;
 
-const validateGapAutoFillSchedulerPayload = (
+export const validateGapAutoFillSchedulerPayload = (
   gapFillRange: string,
   schedule: { interval: string },
   ruleTypes: { type: string; consumer: string }[]

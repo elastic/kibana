@@ -27,6 +27,7 @@ import type {
   StepExecutionData,
 } from '../execution_context/build_execution_context';
 import { getInterceptedHover } from '../hover/get_intercepted_hover';
+import { isStepFragmentModel } from '../step_fragment/step_fragment_models';
 import { evaluateExpression } from '../template_expression/evaluate_expression';
 import { parseTemplateAtPosition } from '../template_expression/parse_template_at_position';
 import { formatValueAsJson } from '../template_expression/resolve_path_value';
@@ -37,6 +38,15 @@ import {
 import { getMonacoRangeFromYamlNode } from '../utils';
 
 export const UNIFIED_HOVER_PROVIDER_ID = 'unified-hover-provider';
+
+/**
+ * Markers on a step type that still get the step hover: Monaco shows the marker message,
+ * and the step documentation is shown below it.
+ */
+const STEP_TYPE_MARKER_SOURCES: ReadonlySet<string> = new Set([
+  'deprecated-step-validation',
+  'step-exposure-validation',
+]);
 
 /**
  * Unified hover provider that delegates to connector-specific handlers
@@ -64,6 +74,14 @@ export class UnifiedHoverProvider implements monaco.languages.HoverProvider {
       return null;
     }
 
+    // Step-fragment editors (the graph flyout's YAML tab) show one
+    // de-indented step; this provider's helpers resolve against the main
+    // document and the fragment's own coordinates, so they'd misfire here.
+    // Monaco's built-in marker hover still shows our validation messages.
+    if (isStepFragmentModel(model)) {
+      return null;
+    }
+
     const customHover = await this.provideCustomHover(model, position);
     if (customHover) {
       return customHover;
@@ -74,23 +92,24 @@ export class UnifiedHoverProvider implements monaco.languages.HoverProvider {
     }
 
     const markers = monaco.editor.getModelMarkers({ resource: model.uri });
-    const deprecatedStepMarkerNearby = markers.find(
+    const stepTypeMarkerNearby = markers.find(
       (marker) =>
-        marker.source === 'deprecated-step-validation' &&
+        marker.source !== undefined &&
+        STEP_TYPE_MARKER_SOURCES.has(marker.source) &&
         marker.startLineNumber === position.lineNumber &&
         ((marker.startColumn <= position.column && marker.endColumn >= position.column) ||
           Math.abs(marker.startColumn - position.column) <= 3 ||
           Math.abs(marker.endColumn - position.column) <= 3)
     );
 
-    if (deprecatedStepMarkerNearby) {
-      return this.provideDeprecatedStepHover(model, position, deprecatedStepMarkerNearby);
+    if (stepTypeMarkerNearby) {
+      return this.provideStepTypeHover(model, position, stepTypeMarkerNearby);
     }
 
     return getInterceptedHover(model, position, cancellationToken);
   }
 
-  private async provideDeprecatedStepHover(
+  private async provideStepTypeHover(
     model: monaco.editor.ITextModel,
     position: monaco.Position,
     _marker: monaco.editor.IMarker

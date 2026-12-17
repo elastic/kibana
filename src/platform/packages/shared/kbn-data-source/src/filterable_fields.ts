@@ -11,7 +11,7 @@ import type { FieldSpec } from '@kbn/data-views-plugin/common';
 import { KBN_FIELD_TYPES } from '@kbn/field-types';
 import type { Column } from './types';
 
-// LIMIT 0 reports no aggregatability. Heuristic for KQL value suggestions (_terms_enum / terms agg):
+// The schema request (DESCRIBE) reports no aggregatability. Heuristic for KQL value suggestions (_terms_enum / terms agg):
 // analyzed text types can't be suggested, `unsupported` types are unknown. Exact only with field caps.
 const NON_AGGREGATABLE_ES_TYPES: ReadonlySet<string> = new Set([
   'text',

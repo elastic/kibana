@@ -16,9 +16,11 @@ import {
   validateLiquidYamlScalars,
   validateVariables as validateVariablesInternal,
 } from '@kbn/workflows-yaml';
+import { validateAwaitExecutionsReferences } from './validate_await_executions_references';
 import { validateDeprecatedStepTypes } from './validate_deprecated_step_types';
 import { validateIfConditions } from './validate_if_conditions';
 import { validateIgnoredFetcherSetting } from './validate_ignored_fetcher_setting';
+import { validateIgnoredTimezoneSetting } from './validate_ignored_timezone_setting';
 import { validateJsonSchemaDefaults } from './validate_json_schema_defaults';
 import { validateParallelFanOut } from './validate_parallel_fan_out';
 import { validateParallelMode } from './validate_parallel_mode';
@@ -68,6 +70,7 @@ export function runWorkflowYamlValidations({
 
   const results: YamlValidationResult[] = [
     ...validateStepNameUniqueness(yamlDocument, lineCounter),
+    ...validateIgnoredTimezoneSetting(yamlDocument, lineCounter),
     ...liquidScalarResults.filter((result) => result.owner === 'liquid-template-validation'),
     ...validateWorkflowOutputsInYaml(yamlDocument, model, workflowDefinition?.outputs),
   ];
@@ -78,7 +81,8 @@ export function runWorkflowYamlValidations({
       ...validateIgnoredFetcherSetting(workflowLookup, lineCounter),
       ...validateIfConditions(workflowLookup, lineCounter),
       ...validateParallelMode(workflowLookup, lineCounter),
-      ...validateParallelFanOut(workflowLookup, lineCounter)
+      ...validateParallelFanOut(workflowLookup, lineCounter),
+      ...validateAwaitExecutionsReferences(workflowLookup, lineCounter)
     );
   }
 

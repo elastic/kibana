@@ -8,9 +8,13 @@
 import type { ContainerModuleLoadOptions } from 'inversify';
 import { Logger } from '@kbn/core-di';
 import { CoreStart } from '@kbn/core-di-server';
+import { createNightshiftSpaceGate } from '@kbn/nightshift-shared';
 import { AvailabilityService } from '../lib/availability/availability_service';
-import { DetectionEngineSystemClient } from '../lib/engine/es_client_tokens';
+import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
+import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
+import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
+import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
 
 /**
  * Binds the services every phase builds on. A binding that resolves lazily can sit in any
@@ -18,6 +22,14 @@ import { SpaceRunLock } from '../lib/engine/space_run_lock';
  */
 export function bindServices({ bind }: ContainerModuleLoadOptions): void {
   bind(AvailabilityService).toSelf().inSingletonScope();
+
+  // One gate for the plugin: the start follows the multi-space flag on it, the routes read it.
+  bind(NightshiftSpaceGate)
+    .toResolvedValue(() => createNightshiftSpaceGate())
+    .inSingletonScope();
+
+  // In memory on each node, so the maps outlive the per-tick scopes that read them.
+  bind(DependencyMapCache).toSelf().inSingletonScope();
 
   bind(DetectionEngineSystemClient)
     .toResolvedValue(
@@ -30,6 +42,14 @@ export function bindServices({ bind }: ContainerModuleLoadOptions): void {
   bind(SpaceRunLock)
     .toResolvedValue(
       (esClient, logger) => new SpaceRunLock(esClient, logger.get('run-lock')),
+      [DetectionEngineSystemClient, Logger]
+    )
+    .inSingletonScope();
+
+  // The setup lock shares that index, so one `_enable` per space runs at a time.
+  bind(SpaceSetupLock)
+    .toResolvedValue(
+      (esClient, logger) => new SpaceSetupLock(esClient, logger.get('setup-lock')),
       [DetectionEngineSystemClient, Logger]
     )
     .inSingletonScope();

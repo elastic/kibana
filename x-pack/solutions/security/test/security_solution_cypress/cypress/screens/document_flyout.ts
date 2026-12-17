@@ -27,6 +27,9 @@ export const DOCUMENT_FLYOUT_TABLE_TAB_THREAT_ENRICHMENTS_ROW = getDataTestSubje
 
 /* Overview tab sections */
 
+export const DOCUMENT_FLYOUT_INSIGHTS_SECTION_HEADER = getDataTestSubjectSelector(
+  'securitySolutionFlyoutInsightsSectionHeader'
+);
 export const DOCUMENT_FLYOUT_VISUALIZATIONS_SECTION_HEADER = getDataTestSubjectSelector(
   'securitySolutionFlyoutVisualizationsHeader'
 );

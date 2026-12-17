@@ -120,6 +120,9 @@ describe('SlackTriggerEditor', () => {
   it('flags a saved channel that is no longer connected', async () => {
     render(<Editor kind="slack_message" initialChannels={['#legacy']} />);
 
+    expect(screen.getByTestId('automationSlackTriggerNoNotice')).toHaveTextContent(
+      'The Elastic bot is not in #legacy, so no notice will be posted there.'
+    );
     const pill = screen.getByTestId('automationSlackTriggerChannels');
     expect(pill).toHaveAttribute('aria-invalid', 'true');
     fireEvent.click(pill);
@@ -139,6 +142,29 @@ describe('SlackTriggerEditor', () => {
 
     expect(await screen.findByTestId('automationSlackTriggerChannelsInputHelp')).toHaveTextContent(
       'Showing the first 2 connected channels.'
+    );
+  });
+
+  it('flags a saved channel when its only binding was deleted', async () => {
+    mockUseAllRelayAppBindings.mockReturnValue({ ...connected, bindings: [] });
+    render(<Editor kind="slack_message" initialChannels={['C1']} />);
+
+    const pill = screen.getByTestId('automationSlackTriggerChannels');
+    expect(pill).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(pill);
+
+    expect(await screen.findByTestId('automationSlackTriggerChannelsInputHelp')).toHaveTextContent(
+      'Not connected: C1. Messages there will not start this automation.'
+    );
+  });
+
+  it('does not flag a legacy channel name that matches a connected channel', () => {
+    render(<Editor kind="slack_message" initialChannels={['#alerts']} />);
+
+    expect(screen.queryByTestId('automationSlackTriggerNoNotice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('automationSlackTriggerChannels')).toHaveAttribute(
+      'aria-invalid',
+      'false'
     );
   });
 
@@ -171,6 +197,24 @@ describe('SlackTriggerEditor', () => {
     );
 
     expect(screen.getByText('#alerts')).toBeInTheDocument();
+  });
+
+  it.each([
+    [['C1'], false],
+    [['C1', 'C9'], true],
+  ])('marks the read only channel badge for %j as invalid: %s', (channels, isInvalid) => {
+    render(
+      <I18nProvider>
+        <SlackTriggerEditor
+          readOnly
+          trigger={{ kind: 'slack_message', channels, users: [], bots: [], messageFilter: '' }}
+          onChange={onChange}
+        />
+      </I18nProvider>
+    );
+
+    const badge = screen.getByTestId('automationSlackTriggerChannels');
+    expect(badge.querySelector('[data-euiicon-type="warning"]') !== null).toBe(isInvalid);
   });
 
   describe('message filter', () => {

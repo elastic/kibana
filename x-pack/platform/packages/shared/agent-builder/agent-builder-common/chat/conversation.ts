@@ -7,7 +7,7 @@
 
 import type { JsonObject } from '@kbn/utility-types';
 import type { UserIdAndName, UserPrincipalType } from '../base/users';
-import type { ToolDefinitionWithSchema, ToolOrigin, ToolType } from '../tools/definition';
+import type { DynamicToolDefinition, ToolOrigin, ToolType } from '../tools/definition';
 import type { ToolResult } from '../tools/tool_result';
 import type { ExecutionStatus, SerializedExecutionError } from '../agents/execution_status';
 import type {
@@ -26,7 +26,12 @@ import type {
 import type { RuntimeAgentConfigurationOverrides } from '../agents/definition';
 import type { ConversationAccessControl } from './access_control';
 import type { RoundState } from './round_state';
-import type { ActiveExecution, ConversationEvent } from './timeline_events';
+import type {
+  ActiveExecution,
+  ConversationEvent,
+  EventActor,
+  UserMessageEvent,
+} from './timeline_events';
 import type { ExecutionInterruption } from './events';
 import type { MetadataFieldValue } from '../templates';
 
@@ -105,6 +110,7 @@ export interface AssistantResponse {
 export enum ConversationRoundStepType {
   toolCall = 'tool_call',
   reasoning = 'reasoning',
+  modelReasoning = 'model_reasoning',
   compaction = 'compaction',
   backgroundAgentComplete = 'background_agent_complete',
   askUserQuestion = 'ask_user_question',
@@ -113,6 +119,8 @@ export enum ConversationRoundStepType {
   subagentRosterUpdated = 'subagent_roster_updated',
   substitution = 'substitution',
   injectedContext = 'injected_context',
+  deliveredMessage = 'delivered_message',
+  interimAnswer = 'interim_answer',
 }
 
 // tool call step
@@ -245,6 +253,30 @@ export const isReasoningStep = (step: ConversationRoundStep): step is ReasoningS
 };
 
 /**
+ * Reasoning text emitted by the model provider for one LLM call.
+ */
+export interface ModelReasoningStepData {
+  /** plain text reasoning content, as returned by the provider */
+  reasoning: string;
+  /** when the LLM call produced tool calls, the corresponding tool call group ID */
+  tool_call_group_id?: string;
+}
+
+export type ModelReasoningStep = ConversationRoundStepMixin<
+  ConversationRoundStepType.modelReasoning,
+  ModelReasoningStepData
+>;
+
+export const createModelReasoningStep = (data: ModelReasoningStepData): ModelReasoningStep => ({
+  type: ConversationRoundStepType.modelReasoning,
+  ...data,
+});
+
+export const isModelReasoningStep = (step: ConversationRoundStep): step is ModelReasoningStep => {
+  return step.type === ConversationRoundStepType.modelReasoning;
+};
+
+/**
  * Defines all possible types for round steps.
  */
 // compaction step
@@ -328,6 +360,61 @@ export const isInjectedContextStep = (step: ConversationRoundStep): step is Inje
 
 /** Registration id of the skill pre-selection cycle hook; its `injected_context` steps carry it. */
 export const relevantSkillsHookId = 'relevant-skills';
+
+/** A delivered steer. The text is embedded so renderers need no event lookup. */
+export interface DeliveredMessageStepData {
+  /** The stamped `user_message` event. */
+  event_id: string;
+  author: EventActor;
+  /** True when the author is the run owner, whose credentials the run uses. */
+  is_run_owner: boolean;
+  message: string;
+  /** When the run picked the message up (ISO). */
+  delivered_at: string;
+  /** The cycle at whose check the message was picked up. */
+  cycle: number;
+  /** The tool call group that preceded the pickup, for placement. */
+  tool_call_group_id?: string;
+  /** Delivered after the preceding `interim_answer` step. */
+  after_answer?: boolean;
+}
+
+export type DeliveredMessageStep = ConversationRoundStepMixin<
+  ConversationRoundStepType.deliveredMessage,
+  DeliveredMessageStepData
+>;
+
+export const createDeliveredMessageStep = (
+  data: DeliveredMessageStepData
+): DeliveredMessageStep => ({
+  type: ConversationRoundStepType.deliveredMessage,
+  ...data,
+});
+
+export const isDeliveredMessageStep = (
+  step: ConversationRoundStep
+): step is DeliveredMessageStep => {
+  return step.type === ConversationRoundStepType.deliveredMessage;
+};
+
+/** Preserves an answer shown before a steer continued the round; the response is the last answer. */
+export interface InterimAnswerStepData {
+  message: string;
+}
+
+export type InterimAnswerStep = ConversationRoundStepMixin<
+  ConversationRoundStepType.interimAnswer,
+  InterimAnswerStepData
+>;
+
+export const createInterimAnswerStep = (data: InterimAnswerStepData): InterimAnswerStep => ({
+  type: ConversationRoundStepType.interimAnswer,
+  ...data,
+});
+
+export const isInterimAnswerStep = (step: ConversationRoundStep): step is InterimAnswerStep => {
+  return step.type === ConversationRoundStepType.interimAnswer;
+};
 
 export type BackgroundAgentCompleteStep = ConversationRoundStepMixin<
   ConversationRoundStepType.backgroundAgentComplete,
@@ -443,6 +530,7 @@ export const isPreExecutionWorkflowStep = (
 export type ConversationRoundStep =
   | ToolCallStep
   | ReasoningStep
+  | ModelReasoningStep
   | CompactionStep
   | BackgroundAgentCompleteStep
   | AskUserQuestionStep
@@ -450,7 +538,9 @@ export type ConversationRoundStep =
   | PreExecutionWorkflowStep
   | SubagentRosterUpdatedStep
   | SubstitutionStep
-  | InjectedContextStep;
+  | InjectedContextStep
+  | DeliveredMessageStep
+  | InterimAnswerStep;
 
 /**
  * An entry in the active persistent-sub-agent roster.
@@ -636,6 +726,8 @@ export enum ConversationOriginType {
 export enum ConversationParentRelation {
   /** Child conversation is a persistent sub-agent spawned from the parent. */
   subagent = 'subagent',
+  /** Child conversation is a thread started from the parent's history. */
+  thread = 'thread',
 }
 
 /**
@@ -644,6 +736,18 @@ export enum ConversationParentRelation {
 export interface ConversationParentLink {
   id: string;
   relation: ConversationParentRelation;
+  user?: UserIdAndName;
+}
+
+/** Whether the conversation is a thread of another conversation. */
+export const isThread = (
+  conversation?: Pick<Conversation, 'parent_conversation'>
+): conversation is Required<Pick<Conversation, 'parent_conversation'>> =>
+  conversation?.parent_conversation?.relation === ConversationParentRelation.thread;
+
+export interface ConversationGetOptions {
+  /** Leaves out the history a thread copied from its parent. */
+  excludeThreadParentHistory?: boolean;
 }
 
 export interface ConversationRoundOrigin {
@@ -758,6 +862,9 @@ export const DEFAULT_CONVERSATION_TITLE = 'New conversation';
 /** Maximum accepted length for a user chat message (`input` / `message`) */
 export const CHAT_MESSAGE_MAX_LENGTH = 100_000;
 
+/** Maximum steer length in characters. */
+export const STEER_MESSAGE_MAX_LENGTH = 4_000;
+
 /** Maximum accepted length for a client-supplied conversation title */
 export const CONVERSATION_TITLE_MAX_LENGTH = 500;
 
@@ -850,11 +957,6 @@ export interface Conversation {
 export interface ConversationInternalState {
   prompt?: PromptStorageState;
   /**
-   * Dynamic tool IDs that were added during conversation rounds.
-   * These tools are persisted across rounds so they remain available.
-   */
-  dynamic_tool_ids?: string[];
-  /**
    * Summary of the context up to its `summarized_up_to` cursor, rendered in place of it.
    * Generated when the context approaches the model's context window limit, possibly mid-round.
    * Reused across rounds until the next compaction replaces it.
@@ -914,6 +1016,7 @@ export interface ConversationPermissions {
   rename: boolean;
   delete: boolean;
   update_access_control: boolean;
+  feedback: boolean;
 }
 
 export type ConversationWithPermissions = Conversation & {
@@ -922,10 +1025,28 @@ export type ConversationWithPermissions = Conversation & {
 
 export type ConversationWithoutRoundsWithPermissions = ConversationWithoutRounds & {
   permissions: ConversationPermissions;
+  threads?: ThreadListResult;
 };
 
 export interface ConversationListResult {
   results: ConversationWithoutRoundsWithPermissions[];
+  total: number;
+}
+
+export type Thread = Pick<
+  ConversationWithPermissions,
+  'id' | 'user' | 'title' | 'created_at' | 'updated_at' | 'read' | 'status' | 'permissions'
+> & {
+  /** The thread's first user message after `thread_started`, absent until someone writes in it. */
+  user_message?: UserMessageEvent;
+  /** User messages and agent responses after `thread_started`. */
+  message_count?: number;
+  /** Distinct users who wrote a message after `thread_started`. */
+  participant_count?: number;
+};
+
+export interface ThreadListResult {
+  results: Thread[];
   total: number;
 }
 
@@ -995,7 +1116,10 @@ export interface CompactionSummary {
   summarized_round_count: number;
   /** When the summary was generated */
   created_at: string;
-  /** Estimated token count of the serialized summary */
+  /**
+   * Estimated token count of what the summary adds to the prompt: the serialized summary, and the
+   * notice that replays its `dynamic_tools` when it has any.
+   */
   token_count: number;
   /** Structured summary data */
   structured_data: CompactionStructuredData;
@@ -1006,19 +1130,16 @@ export interface CompactionSummary {
   covered_round_ids?: string[];
   /**
    * Definitions of the dynamic tools registered when the summary was generated, re-injected after
-   * it since it hides the tool results that first carried them. Snapshotted rather than read
-   * live so the rendered notice stays identical until the next compaction: a tool loaded later
-   * is seen through its own tool result. Absent when no dynamic tool was registered.
+   * it since it hides the attachment and `skill_loaded` events whose notices first carried them.
+   * Snapshotted rather than read live so the rendered notice stays identical until the next
+   * compaction: a tool made available later is described by the notice of its own event. Absent
+   * when no dynamic tool was registered.
    */
   dynamic_tools?: DynamicToolDefinition[];
-}
-
-/**
- * A tool reachable through the `execute_dynamic_tool` meta-tool, as written into the transcript.
- * `parameters` is the same JSON schema the provider receives for a natively bound tool.
- */
-export interface DynamicToolDefinition {
-  tool_id: string;
-  description: string;
-  parameters: ToolDefinitionWithSchema['schema'];
+  /**
+   * Ids of the skills loaded when the summary was generated. The summary hides their
+   * `skill_loaded` events, so the next runs restore the skills' tools from this list. Absent when
+   * no skill was loaded.
+   */
+  loaded_skill_ids?: string[];
 }

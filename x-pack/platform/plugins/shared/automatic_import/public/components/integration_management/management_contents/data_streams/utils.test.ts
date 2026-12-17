@@ -11,6 +11,8 @@ import {
   flattenPipelineObject,
   isValidIp,
   diffPipelineLines,
+  unwrapPipelineDocument,
+  getFlyoutFooterState,
 } from './utils';
 
 describe('data stream utils', () => {
@@ -31,8 +33,9 @@ describe('data stream utils', () => {
       expect(getIconFromType('long')).toBe('tokenNumber');
     });
 
-    it('should return tokenNumber for float type', () => {
+    it('should return tokenNumber for float and double types', () => {
       expect(getIconFromType('float')).toBe('tokenNumber');
+      expect(getIconFromType('double')).toBe('tokenNumber');
     });
 
     it('should return tokenDate for date type', () => {
@@ -47,8 +50,9 @@ describe('data stream utils', () => {
       expect(getIconFromType('geo_point')).toBe('tokenGeo');
     });
 
-    it('should return tokenQuestion for object type', () => {
-      expect(getIconFromType('object')).toBe('tokenQuestion');
+    it('should return tokenObject for object and group types', () => {
+      expect(getIconFromType('object')).toBe('tokenObject');
+      expect(getIconFromType('group')).toBe('tokenObject');
     });
 
     it('should return tokenNested for nested type', () => {
@@ -57,6 +61,14 @@ describe('data stream utils', () => {
 
     it('should return tokenBoolean for boolean type', () => {
       expect(getIconFromType('boolean')).toBe('tokenBoolean');
+    });
+
+    it.each([
+      ['constant_keyword', 'tokenConstant'],
+      ['text', 'tokenString'],
+      ['version', 'tokenTag'],
+    ])('should map %s to %s', (type, icon) => {
+      expect(getIconFromType(type)).toBe(icon);
     });
 
     it('should return tokenQuestion for undefined type', () => {
@@ -87,10 +99,10 @@ describe('data stream utils', () => {
       expect(getFieldType(-100)).toBe('long');
     });
 
-    it('should return "float" for decimal numbers', () => {
-      expect(getFieldType(3.14)).toBe('float');
-      expect(getFieldType(0.5)).toBe('float');
-      expect(getFieldType(-2.5)).toBe('float');
+    it('should return "double" for decimal numbers', () => {
+      expect(getFieldType(3.14)).toBe('double');
+      expect(getFieldType(0.5)).toBe('double');
+      expect(getFieldType(-2.5)).toBe('double');
     });
 
     it('should return "boolean" for boolean values', () => {
@@ -98,10 +110,18 @@ describe('data stream utils', () => {
       expect(getFieldType(false)).toBe('boolean');
     });
 
-    it('should return "nested" for arrays', () => {
-      expect(getFieldType([])).toBe('nested');
-      expect(getFieldType([1, 2, 3])).toBe('nested');
-      expect(getFieldType(['a', 'b'])).toBe('nested');
+    it('should return the type that accepts every populated element for arrays', () => {
+      expect(getFieldType([1, 2, 3])).toBe('long');
+      expect(getFieldType(['a', 'b'])).toBe('string');
+      expect(getFieldType([null, '192.0.2.1'])).toBe('ip');
+      expect(getFieldType([1, 2.5])).toBe('double');
+      expect(getFieldType([[1.5], [2]])).toBe('double');
+      expect(getFieldType([443, 'tcp'])).toBe('string');
+    });
+
+    it('should return "string" for empty arrays, as they are mapped as keyword', () => {
+      expect(getFieldType([])).toBe('string');
+      expect(getFieldType([null])).toBe('string');
     });
 
     it('should return "object" for objects', () => {
@@ -187,6 +207,21 @@ describe('data stream utils', () => {
     });
   });
 
+  describe('unwrapPipelineDocument', () => {
+    it('returns the source of plain, ingest _source and simulate wrapper documents', () => {
+      const document = { message: 'hello', 'source.ip': '10.0.0.1' };
+      expect(unwrapPipelineDocument(document)).toEqual(document);
+      expect(unwrapPipelineDocument({ _source: { message: 'hello' } })).toEqual({
+        message: 'hello',
+      });
+      expect(
+        unwrapPipelineDocument({
+          doc: { _id: '1', _source: { message: 'hello', status: 200 } },
+        })
+      ).toEqual({ message: 'hello', status: 200 });
+    });
+  });
+
   describe('flattenPipelineObject', () => {
     it('should flatten a simple object', () => {
       const input = {
@@ -229,8 +264,39 @@ describe('data stream utils', () => {
       const result = flattenPipelineObject(input);
 
       expect(result).toEqual([
-        { field: 'arrayField', value: '[1,2,3]', type: 'nested' },
-        { field: 'mixedArray', value: '["a","b","c"]', type: 'nested' },
+        { field: 'arrayField', value: '[1,2,3]', type: 'long' },
+        { field: 'mixedArray', value: '["a","b","c"]', type: 'string' },
+      ]);
+    });
+
+    it('should expand arrays of objects into the union of their fields in place', () => {
+      const input = {
+        before: 'a',
+        rules: [
+          { name: 'block-ssh', id: 22 },
+          { name: 'allow-web', id: 443, zone: 'dmz' },
+        ],
+        after: 'b',
+      };
+
+      const result = flattenPipelineObject(input);
+
+      expect(result.map(({ field }) => field)).toEqual([
+        'before',
+        'rules.name',
+        'rules.id',
+        'rules.zone',
+        'after',
+      ]);
+      expect(result).toContainEqual({ field: 'rules.zone', value: 'dmz', type: 'string' });
+    });
+
+    it('should expand arrays of objects nested inside array elements', () => {
+      const input = { rules: [{ targets: [{ host: 'a' }, { port: 80 }] }] };
+
+      expect(flattenPipelineObject(input).map(({ field }) => field)).toEqual([
+        'rules.targets.host',
+        'rules.targets.port',
       ]);
     });
 
@@ -277,7 +343,7 @@ describe('data stream utils', () => {
       expect(result).toContainEqual({
         field: 'user.roles',
         value: '["admin","user"]',
-        type: 'nested',
+        type: 'string',
       });
       expect(result).toContainEqual({
         field: 'metadata.source.ip',
@@ -390,6 +456,40 @@ describe('data stream utils', () => {
       expect(result.linesAdded).toBe(1);
       expect(result.linesRemoved).toBe(1);
       expect(result.netLineChange).toBe(0);
+    });
+  });
+
+  describe('getFlyoutFooterState', () => {
+    const base = {
+      isDirty: false,
+      isBusy: false,
+      pipelineText: '{ "processors": [] }',
+    };
+
+    it('enables save and reset on either tab when the draft is dirty', () => {
+      expect(getFlyoutFooterState({ ...base, isTableTab: true, isDirty: true })).toEqual({
+        isResetDisabled: false,
+        isSaveDisabled: false,
+        saveTestSubj: 'mappingEditorApplyButton',
+      });
+      expect(getFlyoutFooterState({ ...base, isTableTab: false, isDirty: true })).toEqual({
+        isResetDisabled: false,
+        isSaveDisabled: false,
+        saveTestSubj: 'editPipelineFlyoutSaveButton',
+      });
+    });
+
+    it('disables save when the draft is clean, a request is running or the pipeline is empty', () => {
+      expect(getFlyoutFooterState({ ...base, isTableTab: true })).toMatchObject({
+        isResetDisabled: true,
+        isSaveDisabled: true,
+      });
+      expect(
+        getFlyoutFooterState({ ...base, isTableTab: false, isDirty: true, isBusy: true })
+      ).toMatchObject({ isResetDisabled: true, isSaveDisabled: true });
+      expect(
+        getFlyoutFooterState({ ...base, isTableTab: false, isDirty: true, pipelineText: '  ' })
+      ).toMatchObject({ isResetDisabled: false, isSaveDisabled: true });
     });
   });
 });

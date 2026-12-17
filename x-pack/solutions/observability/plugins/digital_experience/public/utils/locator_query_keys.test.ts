@@ -21,9 +21,24 @@ describe('the query keys of the locator', () => {
     expect(locatorKeys).toEqual(expect.arrayContaining(Object.keys(sessionsListQueryRt.props)));
   });
 
+  it('include the Errors and Network selections', () => {
+    expect(locatorKeys).toEqual(expect.arrayContaining(['errorFacets', 'networkFacets']));
+  });
+
+  it("include the application type and the mobile page's filters", () => {
+    expect(locatorKeys).toEqual(expect.arrayContaining(['applicationType', 'mobileFilters']));
+  });
+
   it('include the params of the root route and the source', () => {
     expect(locatorKeys).toEqual(
-      expect.arrayContaining(['rangeFrom', 'rangeTo', 'environment', 'sourceFilter', 'source'])
+      expect.arrayContaining([
+        'rangeFrom',
+        'rangeTo',
+        'environment',
+        'sourceFilter',
+        'platformFilter',
+        'source',
+      ])
     );
   });
 });

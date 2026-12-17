@@ -13,11 +13,16 @@ export const CONTEXT_ENGINE_PATHS = {
   /** A selected Knowledge document: backing index in the path, document id in `?doc=`. */
   detailKnowledgeDocument: '/ai_index/:id/knowledge_documents/:index',
   detailSettings: '/ai_index/:id/settings',
+  /** The page that used to set up dreaming; it redirects to the AI index Overview. */
   dreamingTemplate: '/ai_index/:id/dreaming_template',
 } as const;
 
 /** Query param that holds the id of the Knowledge document selected on the tab. */
 export const KI_DOC_QUERY_PARAM = 'doc';
+
+/** Query param that switches the Knowledge documents tab to the graph (`?mode=graph`). */
+export const KI_VIEW_MODE_QUERY_PARAM = 'mode';
+export const KI_GRAPH_VIEW_MODE = 'graph';
 
 export const getAiIndexDetailPath = (id: string): string => `/ai_index/${id}`;
 
@@ -28,9 +33,11 @@ export const getAiIndexKnowledgeDocumentsPath = (id: string): string =>
 
 export const getAiIndexSettingsPath = (id: string): string => `/ai_index/${id}/settings`;
 
-/** Path of the page for picking an example dreaming config for a new AI index with memory. */
-export const getAiIndexDreamingTemplatePath = (id: string): string =>
-  `/ai_index/${id}/dreaming_template`;
+/** URL hash that makes the Settings tab scroll to its Automations panel. */
+export const AUTOMATIONS_HASH = '#automations';
+
+export const getAiIndexAutomationsPath = (id: string): string =>
+  `${getAiIndexSettingsPath(id)}${AUTOMATIONS_HASH}`;
 
 /**
  * Path of the Knowledge documents tab with a backing index selected. Index names can't contain
@@ -39,3 +46,14 @@ export const getAiIndexDreamingTemplatePath = (id: string): string =>
  */
 export const getKnowledgeDocumentPath = (aiIndexId: string, index: string): string =>
   `${getAiIndexKnowledgeDocumentsPath(aiIndexId)}/${encodeURIComponent(index)}`;
+
+export const getKnowledgeDocumentLocation = (
+  aiIndexId: string,
+  { id, index }: { id: string; index: string }
+): { path: string; params: Record<string, string> } => ({
+  path:
+    index.length > 0
+      ? getKnowledgeDocumentPath(aiIndexId, index)
+      : getAiIndexKnowledgeDocumentsPath(aiIndexId),
+  params: { [KI_DOC_QUERY_PARAM]: id },
+});

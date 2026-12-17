@@ -14,7 +14,6 @@
     "@kbn/cases-components",
     "@kbn/core-http-browser",
     "@kbn/actions-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/alerts-ui-shared",
     "@kbn/field-formats-plugin",
     "@kbn/data-plugin",
@@ -44,6 +43,7 @@
     "@kbn/reporting-common",
     "@kbn/core-rendering-browser-mocks",
     "@kbn/react-kibana-mount",
-    "@kbn/core-rendering-browser"
+    "@kbn/core-rendering-browser",
+    "@kbn/kibana-utils-browser"
   ]
 }

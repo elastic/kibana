@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { AgentBuilderRunContext } from '../action_execution_source';
+
 interface RelayInstallRequestBase {
   kibana_url: string;
   kibana_version: string;
@@ -190,6 +192,8 @@ export interface RelayClientContract {
    * read subsequent pages of the cursor-paginated endpoint.
    */
   listBindings(tenantKey: string, options?: RelayListBindingsOptions): Promise<RelayBindingsPage>;
+  /** Whether this deployment owns the channel's binding. Only a 404 with reason `not_bound` means no; any other failure throws. */
+  isChannelBound(tenantKey: string, channelId: string): Promise<boolean>;
   /** Public channels the bot is in that no deployment has bound. 429 if Slack throttled the listing. */
   listAvailableChannels(tenantKey: string): Promise<RelayAvailableChannelsPage>;
   /** Claim an unclaimed channel for this deployment (put-if-absent; 409 if already claimed). */
@@ -204,4 +208,9 @@ export interface RelayClientContract {
   readThread(input: RelayReadThreadInput): Promise<RelayReadResponse>;
   isRelayOrigin(url: string): boolean;
   postCallback(url: string, body: unknown, signal: AbortSignal): Promise<RelayCallbackResponse>;
+  /**
+   * A client scoped to one run: every request carries its conversation id, and reads and posts
+   * carry its execution id.
+   */
+  withRunContext(runContext: AgentBuilderRunContext): RelayClientContract;
 }

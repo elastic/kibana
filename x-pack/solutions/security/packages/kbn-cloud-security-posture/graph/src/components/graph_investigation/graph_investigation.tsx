@@ -117,13 +117,13 @@ const useGraphPopovers = ({
     onOpenEventPreview,
     onTelemetryEvent
   );
-  // Pass onOpenNetworkPreview so popover items call it directly instead of relying on PreviewLink.
+  // Pass onOpenNetworkPreview so popover items open the network preview directly.
   const onNetworkPreviewForPopover = useMemo(
     () =>
       onOpenNetworkPreview ? (ip: string) => onOpenNetworkPreview(ip, GRAPH_SCOPE_ID) : undefined,
     [onOpenNetworkPreview]
   );
-  const ipPopover = useIpPopover(currentIps, GRAPH_SCOPE_ID, onNetworkPreviewForPopover);
+  const ipPopover = useIpPopover(currentIps, onNetworkPreviewForPopover);
   const countryFlagsPopover = useCountryFlagsPopover(currentCountryCodes);
   const eventPopover = useEventDetailsPopover(currentEventAnalysis, currentEventText);
 
@@ -677,10 +677,10 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
     // Stable via useCallback (no deps) — the returned function reads item properties at call time.
     const toToolbarItemsFn = useCallback(
       (
-          itemsFn: (
-            node: NodeProps
-          ) => Array<ItemExpandPopoverListItemProps | SeparatorExpandPopoverListItemProps>
-        ) =>
+        itemsFn: (
+          node: NodeProps
+        ) => Array<ItemExpandPopoverListItemProps | SeparatorExpandPopoverListItemProps>
+      ) =>
         (node: NodeProps) =>
           (itemsFn(node) ?? []).flatMap((item) =>
             item.type === 'item'
@@ -1031,6 +1031,9 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
               interactive={true}
               isLocked={isPopoverOpen}
               showMinimap={true}
+              onToggleSearch={
+                dataView && showToggleSearch ? () => setSearchToggled(!searchToggled) : undefined
+              }
             >
               <Panel position="top-right">
                 <Actions

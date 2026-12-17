@@ -8,7 +8,6 @@
 import type { CoreStart } from '@kbn/core/public';
 import type { ILicense } from '@kbn/licensing-types';
 import type {
-  GetAgentStatusResponse,
   GetOnePackagePolicyResponse,
   GetPackagePoliciesResponse,
   UpdatePackagePolicyResponse,
@@ -59,11 +58,6 @@ export interface PolicyDetailsState {
   location?: Immutable<AppLocation>;
   /** artifacts namespace inside policy details page */
   artifacts: PolicyArtifactsState;
-  /** A summary of stats for the agents associated with a given Fleet Agent Policy */
-  agentStatusSummary?: Omit<
-    GetAgentStatusResponse['results'],
-    'updating' | 'inactive' | 'unenrolled'
-  >;
   /** Status of an update to the policy  */
   updateStatus?: {
     success: boolean;
@@ -87,8 +81,7 @@ export interface PolicyDetailsArtifactsPageListLocationParams {
   filter: string;
 }
 
-export interface PolicyDetailsArtifactsPageLocation
-  extends PolicyDetailsArtifactsPageListLocationParams {
+export interface PolicyDetailsArtifactsPageLocation extends PolicyDetailsArtifactsPageListLocationParams {
   show?: 'list';
 }
 

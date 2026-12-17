@@ -58,6 +58,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
     // @ts-ignore https://github.com/elastic/kibana/issues/203170
     .get({
       path: PACKAGE_POLICY_API_ROUTES.LIST_PATTERN,
+      spaceIsolated: false,
       // TODO move to kibana authz https://github.com/elastic/kibana/issues/203170
       fleetAuthz: (fleetAuthz: FleetAuthz): boolean =>
         calculateRouteAuthz(
@@ -98,6 +99,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
     // @ts-ignore https://github.com/elastic/kibana/issues/203170
     .post({
       path: PACKAGE_POLICY_API_ROUTES.BULK_GET_PATTERN,
+      spaceIsolated: false,
       // TODO move to kibana authz https://github.com/elastic/kibana/issues/203170
       fleetAuthz: (fleetAuthz: FleetAuthz): boolean =>
         calculateRouteAuthz(
@@ -143,6 +145,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
     // @ts-ignore https://github.com/elastic/kibana/issues/203170
     .get({
       path: PACKAGE_POLICY_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       // TODO move to kibana authz https://github.com/elastic/kibana/issues/203170
       fleetAuthz: (fleetAuthz: FleetAuthz): boolean =>
         calculateRouteAuthz(
@@ -227,6 +230,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
     // @ts-ignore Authz check moved to service here: https://github.com/elastic/kibana/pull/140458
     .post({
       path: PACKAGE_POLICY_API_ROUTES.CREATE_PATTERN,
+      spaceIsolated: false,
       summary: 'Create a package policy',
       description: 'Create a new package policy and assign it to an agent policy.',
       options: {
@@ -265,6 +269,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
     // @ts-ignore https://github.com/elastic/kibana/issues/203170
     .put({
       path: PACKAGE_POLICY_API_ROUTES.UPDATE_PATTERN,
+      spaceIsolated: false,
       // TODO move to kibana authz https://github.com/elastic/kibana/issues/203170
       fleetAuthz: (fleetAuthz: FleetAuthz): boolean =>
         calculateRouteAuthz(
@@ -312,6 +317,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: PACKAGE_POLICY_API_ROUTES.DELETE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -353,6 +359,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .delete({
       path: PACKAGE_POLICY_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -394,6 +401,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: PACKAGE_POLICY_API_ROUTES.UPGRADE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -403,7 +411,8 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         },
       },
       summary: 'Upgrade a package policy',
-      description: 'Upgrade a package policy to a newer package version.',
+      description:
+        "Upgrade a package policy to a newer package version. When some package policies are upgraded and the others are only blocked because some active agents don't satisfy the package's agent version condition, the response is a 200 with a result per package policy: check each item's `success` field. When any other upgrade fails, the response is the first such failure. When none succeeds and every failure is an agent version block, the response is the first block.",
       options: {
         tags: ['oas-tag:Fleet package policies'],
       },
@@ -419,7 +428,8 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
           request: UpgradePackagePoliciesRequestSchema,
           response: {
             200: {
-              description: 'OK: A successful request.',
+              description:
+                "OK: Every package policy was upgraded, or some were and the others were blocked by the agent version condition. Items with `success: false` weren't upgraded, and their `body` explains why.",
               body: () => UpgradePackagePoliciesResponseBodySchema,
             },
             400: {
@@ -436,6 +446,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: PACKAGE_POLICY_API_ROUTES.DRYRUN_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [

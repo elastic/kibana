@@ -77,8 +77,17 @@ function getTriggerNamespaceGroupMetadata(
   };
 }
 
-export function buildBuiltInTriggerOptions(euiTheme: UseEuiTheme['euiTheme']): ActionOptionData[] {
-  return [
+/** Options for {@link buildBuiltInTriggerOptions}. */
+export interface BuiltInTriggerOptionsConfig {
+  /** Offer the `form` trigger. Set it from `workflowsManagement.forms.enabled`. */
+  readonly includeFormTrigger?: boolean;
+}
+
+export function buildBuiltInTriggerOptions(
+  euiTheme: UseEuiTheme['euiTheme'],
+  { includeFormTrigger = false }: BuiltInTriggerOptionsConfig = {}
+): ActionOptionData[] {
+  const options: ActionOptionData[] = [
     {
       id: 'manual',
       label: getTriggerName('manual'),
@@ -105,6 +114,21 @@ export function buildBuiltInTriggerOptions(euiTheme: UseEuiTheme['euiTheme']): A
       }),
       iconType: 'clock',
       iconColor: euiTheme.colors.textParagraph,
+    },
+  ];
+  if (!includeFormTrigger) {
+    return options;
+  }
+  return [
+    ...options,
+    {
+      id: 'form',
+      label: getTriggerName('form'),
+      description: i18n.translate('workflows.actionsMenu.formDescription', {
+        defaultMessage: 'Trigger - When someone submits a form at a shareable URL',
+      }),
+      iconType: 'link',
+      iconColor: euiTheme.colors.vis.euiColorVis6,
     },
   ];
 }

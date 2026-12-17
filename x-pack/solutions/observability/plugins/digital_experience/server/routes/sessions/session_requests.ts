@@ -56,9 +56,6 @@ import {
   type OtelEventFields,
 } from './event_fields';
 
-/** Max raw requests loaded for a session: resource and navigation timings, and fetch/XHR spans. */
-export const SESSION_REQUESTS_SIZE = 2000;
-
 /**
  * Timing records whose time origins are further apart than this come from different page loads.
  * Each record is emitted within about a second of the end of its request, so the records of one
@@ -192,7 +189,7 @@ const toTimingRecord = (event: OtelEventFields): TimingRecord | null => {
     url,
     initiatorType: isNavigation
       ? 'navigation'
-      : attributeString(event, RESOURCE_TIMING_INITIATOR_TYPE) ?? 'other',
+      : (attributeString(event, RESOURCE_TIMING_INITIATOR_TYPE) ?? 'other'),
     timings: {
       fetchStart: timing(event, RESOURCE_TIMING_FETCH_START),
       domainLookupStart: timing(event, RESOURCE_TIMING_DOMAIN_LOOKUP_START),

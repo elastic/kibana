@@ -36,13 +36,22 @@ export interface TableGridCellActionDefinition<TRow> {
   resolve: (context: TableGridCellContext<TRow>) => TableGridCellAction | undefined;
 }
 
+export interface TableGridColumnSizing {
+  minWidth?: number;
+  maxWidth?: number;
+  /** Share of the table's width, relative to the other columns. */
+  grow: number;
+}
+
 export interface TableGridColumn<TRow> {
   id: TableGridColumnId;
   label: string;
-  initialWidth?: number;
+  sizing: TableGridColumnSizing;
+  rowHeader?: boolean;
   visibleCellActions?: number;
   actions?: readonly TableGridCellActionDefinition<TRow>[];
   renderCell: (context: TableGridCellContext<TRow>) => ReactNode;
+  getTextValue: (context: TableGridCellContext<TRow>) => string;
   renderDetails: (context: TableGridCellContext<TRow>) => ReactNode;
   getDetailsWarning?: (context: TableGridCellContext<TRow>) => string | undefined;
 }
@@ -56,6 +65,7 @@ export interface TableGridControlColumn<TRow> {
   label: string;
   width: number;
   renderCell: (context: TableGridControlCellContext<TRow>) => ReactNode;
+  onActivate?: (context: TableGridControlCellContext<TRow>) => string;
 }
 
 export interface TableGridAppearance {
@@ -65,9 +75,18 @@ export interface TableGridAppearance {
   header: 'underline' | 'shade';
 }
 
+/** The row at the top of the table's view, and how far the table is scrolled past its top. */
+export interface TableGridScrollAnchor {
+  rowId: TableGridRowId;
+  offset: number;
+}
+
+/** The legacy renderer restores a pixel position, the new one a row and the offset into it. */
 export interface TableGridScrollState {
   initialTop: number;
   onChange: (scrollTop: number) => void;
+  initialAnchor: TableGridScrollAnchor | undefined;
+  onAnchorChange: (anchor: TableGridScrollAnchor) => void;
 }
 
 export interface TableGridModel<TRow> {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ReactNode } from 'react';
 import React from 'react';
 import { EuiFlexItem } from '@elastic/eui';
 import type { FilterValue } from '../../../../../common/filter_values';
@@ -14,54 +15,61 @@ import type {
   OverviewFilters,
 } from '../../../../../common/overview_filters';
 import { ApplicationTabToolbar } from '../../../../components/application_tab_toolbar';
+import { limitFilters } from '../../../../components/facet_controls';
+import { useEnvironment } from '../../../../hooks/use_environment';
+import type { FilterFlyout } from '../../../../hooks/use_filter_flyout';
 import { useFittingCount } from '../../../../hooks/use_fitting_count';
 import type { Formatters } from '../../../../hooks/use_formatters';
-import { limitFilters, OverviewFilterButtons, visibleFilters } from './overview_filters';
+import { OverviewFilterButtons, visibleFilters } from './overview_filters';
 import { OverviewSearchBar } from './overview_search_bar';
 
-/**
- * The row of the Overview's query, environment, filters and date picker. It keeps to one row: when
- * it is too narrow, the filters give way, those without a selection first and the least important
- * first. What they select stays in the pills below, and every filter in "All filters".
- *
- * The fitting renders the row once per filter it takes away, so it lives here and not in the
- * Overview, whose charts would render with it.
- */
+/** Fit quick filters here so measuring the toolbar never re-renders the charts. */
 export function OverviewToolbar({
   environments,
   filterOptions,
   filters,
   setFilter,
-  onOpenAllFilters,
+  flyout,
   isLoading,
   onRefresh,
   formatters,
+  actions,
+  children,
 }: {
   /** `undefined` until the Overview has loaded once. */
   environments: string[] | undefined;
   filterOptions: OverviewFilterOptions | undefined;
   filters: OverviewFilters;
   setFilter: (name: OverviewFilterName, values: FilterValue[]) => void;
-  onOpenAllFilters: () => void;
+  flyout: FilterFlyout;
   isLoading: boolean;
   onRefresh: () => void;
   formatters: Pick<Formatters, 'formatNumber'>;
+  actions?: ReactNode;
+  children?: ReactNode;
 }) {
+  const { environment } = useEnvironment();
   const pinnedFilters = visibleFilters(filterOptions, filters);
-  const { count: fittingCount, containerRef } = useFittingCount({
-    total: pinnedFilters.length,
-    resetKey: `${pinnedFilters.join()}|${pinnedFilters
-      .filter((name) => (filters[name] ?? []).length > 0)
-      .join()}`,
+  const {
+    count: fittingCount,
+    isWrapped,
+    containerRef,
+  } = useFittingCount({
+    total: flyout.showQuickFilters ? pinnedFilters.length : 0,
+    wrapBelow: 2,
+    resetKey: JSON.stringify([pinnedFilters, filters, environment]),
   });
   const shownFilters = limitFilters(pinnedFilters, filters, fittingCount);
 
   return (
     <ApplicationTabToolbar
       containerRef={containerRef}
+      isFiltersOnOwnRow={isWrapped}
+      showFilters={flyout.showQuickFilters}
       environments={environments}
       isLoading={isLoading}
       onRefresh={onRefresh}
+      actions={actions}
       leading={
         // The bar is never narrower than 300px, which the row has to leave room for.
         <EuiFlexItem grow css={{ minInlineSize: 300 }}>
@@ -74,11 +82,13 @@ export function OverviewToolbar({
           options={filterOptions}
           filters={filters}
           setFilter={setFilter}
-          onOpenAllFilters={onOpenAllFilters}
+          onOpenAllFilters={flyout.open}
           isLoading={isLoading}
           formatters={formatters}
         />
       }
-    />
+    >
+      {children}
+    </ApplicationTabToolbar>
   );
 }

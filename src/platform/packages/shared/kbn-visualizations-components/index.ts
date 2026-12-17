@@ -7,10 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export {
-  VisualizationContainer,
-  VisualizationNoResults,
-  VisualizationError,
-  ChartTooltipFooterMessage,
-} from './components';
+export { VisualizationContainer, VisualizationNoResults, VisualizationError } from './components';
 export { visualizeClassName, visContainerStyle } from './vis.styles';

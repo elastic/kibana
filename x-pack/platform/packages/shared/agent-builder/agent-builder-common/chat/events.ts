@@ -7,7 +7,7 @@
 
 import type { AgentBuilderEvent } from '../base/events';
 import type {
-  AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   ExecutionAbortedEvent,
   ExecutionFailedEvent,
   ExecutionPartialRunSummary,
@@ -18,7 +18,6 @@ import { TimelineEventType } from './timeline_events';
 import type { ExecutionAbortReason, SerializedExecutionError } from '../agents/execution_status';
 import type { ToolOrigin, ToolType } from '../tools/definition';
 import type { ToolResult } from '../tools/tool_result';
-import type { SurfacePayload } from './surface_payload';
 import type {
   CompactionSummary,
   ConversationInternalState,
@@ -28,6 +27,8 @@ import type {
   ConversationRoundStep,
   RoundInput,
   BackgroundExecutionState,
+  DeliveredMessageStepData,
+  InterimAnswerStepData,
   SubagentRosterEntry,
   SubstitutionStepData,
 } from './conversation';
@@ -49,6 +50,8 @@ export enum ChatEventType {
   toolUi = 'tool_ui',
   toolResult = 'tool_result',
   reasoning = 'reasoning',
+  modelReasoningChunk = 'model_reasoning_chunk',
+  modelReasoning = 'model_reasoning',
   messageChunk = 'message_chunk',
   messageComplete = 'message_complete',
   thinkingComplete = 'thinking_complete',
@@ -62,6 +65,8 @@ export enum ChatEventType {
   compactionStarted = 'compaction_started',
   compactionCompleted = 'compaction_completed',
   backgroundAgentComplete = 'background_agent_complete',
+  messageDelivered = 'message_delivered',
+  interimAnswer = 'interim_answer',
   subagentRosterUpdated = 'subagent_roster_updated',
   userQuestionAsked = 'user_question_asked',
   userQuestionAnswered = 'user_question_answered',
@@ -70,7 +75,7 @@ export enum ChatEventType {
 
 export type ChatEventBase<
   TEventType extends ChatEventType,
-  TData extends Record<string, any>
+  TData extends Record<string, any>,
 > = AgentBuilderEvent<TEventType, TData>;
 
 // Tool call
@@ -136,7 +141,7 @@ export interface ToolUiEventData<TEvent = string, TData extends object = object>
 
 export type ToolUiEvent<
   TEvent extends string = string,
-  TData extends object = object
+  TData extends object = object,
 > = ChatEventBase<ChatEventType.toolUi, ToolUiEventData<TEvent, TData>>;
 
 export const isToolUiEvent = <TEvent extends string = string, TData extends object = object>(
@@ -256,6 +261,46 @@ export const isReasoningEvent = (
   return event.type === ChatEventType.reasoning;
 };
 
+export interface ModelReasoningChunkEventData {
+  /** ID of the LLM response this chunk is bound to, shared with its `message_chunk` events */
+  message_id: string;
+  /** chunk (reasoning text delta) */
+  text_chunk: string;
+}
+
+export type ModelReasoningChunkEvent = ChatEventBase<
+  ChatEventType.modelReasoningChunk,
+  ModelReasoningChunkEventData
+>;
+
+export const isModelReasoningChunkEvent = (
+  event: AgentBuilderEvent<string, any>
+): event is ModelReasoningChunkEvent => {
+  return event.type === ChatEventType.modelReasoningChunk;
+};
+
+// Model reasoning
+
+export interface ModelReasoningEventData {
+  /** ID of the LLM response this reasoning is bound to, shared with its `model_reasoning_chunk` events */
+  message_id: string;
+  /** full reasoning text of the LLM response */
+  reasoning: string;
+  /** when the LLM response produced tool calls, the corresponding tool call group ID */
+  tool_call_group_id?: string;
+}
+
+export type ModelReasoningEvent = ChatEventBase<
+  ChatEventType.modelReasoning,
+  ModelReasoningEventData
+>;
+
+export const isModelReasoningEvent = (
+  event: AgentBuilderEvent<string, any>
+): event is ModelReasoningEvent => {
+  return event.type === ChatEventType.modelReasoning;
+};
+
 // Message chunk
 
 export interface MessageChunkEventData {
@@ -359,23 +404,18 @@ export interface RoundCompleteEventData {
    **/
   attachments?: VersionedAttachment[];
   /**
-   * Attachment lifecycle events produced by this round: `chat_input` changes (attachments sent with
-   * the message) and `execution` changes (made by tools). Persisted alongside the round's events.
+   * The notice events produced by this round. Attachment lifecycle events: `chat_input` changes
+   * (attachments sent with the message) and `execution` changes (made by tools). And the
+   * `skill_loaded` events of the skills its tools loaded. Persisted alongside the round's events.
    */
-  attachment_events?: AttachmentTimelineEvent[];
+  notice_events?: NoticeTimelineEvent[];
   /**
    * Set when this round initialized the bash/VFS workspace for this conversation.
    */
   workspace_id?: string;
 }
 
-export type RoundCompleteEvent = ChatEventBase<
-  ChatEventType.roundComplete,
-  RoundCompleteEventData
-> & {
-  /** The response message rendered for the round's surface, added at callback delivery. */
-  surface_payload?: SurfacePayload;
-};
+export type RoundCompleteEvent = ChatEventBase<ChatEventType.roundComplete, RoundCompleteEventData>;
 
 export const isRoundCompleteEvent = (
   event: AgentBuilderEvent<string, any>
@@ -422,8 +462,8 @@ export interface RoundInterruptedEventData {
   summary: ExecutionPartialRunSummary;
   /** Full attachment state at interruption time, same source as `RoundCompleteEventData.attachments`. */
   attachments: VersionedAttachment[];
-  /** `chat_input` and `execution` attachment changes, built as for `round_complete`. */
-  attachment_events?: AttachmentTimelineEvent[];
+  /** `chat_input` and `execution` attachment changes and skill loads, built as for `round_complete`. */
+  notice_events?: NoticeTimelineEvent[];
   workspace_id?: string;
   /** True when the interrupted run was a HITL resume of a paused round. */
   resumed?: boolean;
@@ -553,6 +593,42 @@ export const isBackgroundAgentCompleteEvent = (
   return event.type === ChatEventType.backgroundAgentComplete;
 };
 
+export type MessageDeliveredEventData = DeliveredMessageStepData;
+
+export type MessageDeliveredEvent = ChatEventBase<
+  ChatEventType.messageDelivered,
+  MessageDeliveredEventData
+>;
+
+export const createMessageDeliveredEvent = (
+  data: MessageDeliveredEventData
+): MessageDeliveredEvent => ({
+  type: ChatEventType.messageDelivered,
+  data,
+});
+
+export const isMessageDeliveredEvent = (
+  event: AgentBuilderEvent<string, any>
+): event is MessageDeliveredEvent => {
+  return event.type === ChatEventType.messageDelivered;
+};
+
+/** Moves the current answer into a step; subsequent chunks start a new answer. */
+export type InterimAnswerEventData = InterimAnswerStepData;
+
+export type InterimAnswerEvent = ChatEventBase<ChatEventType.interimAnswer, InterimAnswerEventData>;
+
+export const createInterimAnswerEvent = (data: InterimAnswerEventData): InterimAnswerEvent => ({
+  type: ChatEventType.interimAnswer,
+  data,
+});
+
+export const isInterimAnswerEvent = (
+  event: AgentBuilderEvent<string, any>
+): event is InterimAnswerEvent => {
+  return event.type === ChatEventType.interimAnswer;
+};
+
 export interface SubagentRosterUpdatedEventData {
   /** Full active roster at time of emission. */
   roster: SubagentRosterEntry[];
@@ -635,6 +711,8 @@ export type ChatAgentEvent =
   | ToolResultEvent
   | PromptRequestEvent
   | ReasoningEvent
+  | ModelReasoningChunkEvent
+  | ModelReasoningEvent
   | MessageChunkEvent
   | MessageCompleteEvent
   | ThinkingCompleteEvent
@@ -644,6 +722,8 @@ export type ChatAgentEvent =
   | CompactionStartedEvent
   | CompactionCompletedEvent
   | BackgroundAgentCompleteEvent
+  | MessageDeliveredEvent
+  | InterimAnswerEvent
   | SubagentRosterUpdatedEvent
   | SubstitutionAppliedEvent
   | UserQuestionAskedEvent

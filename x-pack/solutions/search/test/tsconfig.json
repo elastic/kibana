@@ -23,7 +23,6 @@
     "@kbn/expect",
     "@kbn/ftr-common-functional-ui-services",
     "@kbn/core-chrome-browser",
-    "@kbn/test-suites-src",
     "@kbn/dev-utils",
     "@kbn/cases-plugin",
     "@kbn/serverless-search-settings",

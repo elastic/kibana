@@ -27,14 +27,19 @@ interface StartDependencies {
 }
 
 const NOOP_TASK_TYPE = 'serviceAccountsTest:noop';
+/** The ID the security plugin schedules its stale binding cleanup task under. */
+const BINDING_CLEANUP_TASK_ID = 'service_account_binding_cleanup';
 
-export class ServiceAccountsTestPlugin
-  implements Plugin<void, void, SetupDependencies, StartDependencies>
-{
+export class ServiceAccountsTestPlugin implements Plugin<
+  void,
+  void,
+  SetupDependencies,
+  StartDependencies
+> {
   setup(core: CoreSetup<StartDependencies>, { security, taskManager }: SetupDependencies): void {
-    // Resolves jobs by the prefix of their ID, so tests can pick what Core gets back: a job that
-    // is gone, one that cannot be checked, a path Core must refuse, a title alone, or a title and
-    // a path.
+    // Resolves jobs by the prefix of their ID, so tests can pick what the management page and the
+    // stale binding cleanup get back: a job that is gone, one that cannot be checked, a path Core
+    // must refuse, a title alone, or a title and a path.
     core.security.serviceAccounts.registerWorkloadType({
       type: 'job',
       name: 'Test job',
@@ -116,6 +121,27 @@ export class ServiceAccountsTestPlugin
         return response.noContent();
       }
     );
+    // Runs the security plugin's stale binding cleanup now, rather than at its next interval.
+    router.post(
+      {
+        path: '/internal/service_accounts_test/_binding_cleanup',
+        options: { access: 'internal' },
+        security: {
+          authz: { enabled: false, reason: 'Test endpoint running a system task on demand' },
+        },
+        validate: false,
+      },
+      async (_context, _request, response) => {
+        const [, { taskManager: taskManagerStart }] = await core.getStartServices();
+        try {
+          await taskManagerStart.runSoon(BINDING_CLEANUP_TASK_ID);
+          return response.noContent();
+        } catch (error) {
+          // Task Manager refuses while the task is already running. The caller tries again.
+          return response.conflict({ body: { message: error.message } });
+        }
+      }
+    );
     // Reports how Core classified the request's principal. Authorization is intentionally off:
     // the point is to observe classification for credentials without Kibana privileges.
     router.get(
@@ -159,6 +185,51 @@ export class ServiceAccountsTestPlugin
             isFakeRequest: request.isFakeRequest,
           },
         });
+      }
+    );
+    // Changes the bindings of many jobs in one call. Unlike the route below, it does not check the
+    // caller's privileges itself: Core refuses each change on its own, and tests observe that.
+    const workloadIdSchema = schema.string({ minLength: 1, maxLength: 128 });
+    router.post(
+      {
+        path: '/internal/service_accounts_test/_bulk_update',
+        options: { access: 'internal' },
+        security: {
+          authz: {
+            enabled: false,
+            reason: 'Core authorizes each binding change, and refuses it per change.',
+          },
+        },
+        validate: {
+          body: schema.object({
+            changes: schema.arrayOf(
+              schema.oneOf([
+                schema.object({
+                  op: schema.literal('bind'),
+                  workloadId: workloadIdSchema,
+                  serviceAccountId: schema.string({ minLength: 1, maxLength: 1024 }),
+                }),
+                schema.object({ op: schema.literal('unbind'), workloadId: workloadIdSchema }),
+              ]),
+              { maxSize: 1000 }
+            ),
+          }),
+        },
+      },
+      async (_context, request, response) => {
+        const [start] = await core.getStartServices();
+        try {
+          const results = await start.security.serviceAccounts.bulkUpdateWorkloadBindings(
+            request,
+            request.body.changes.map((change) => ({ ...change, workloadType: 'job' }))
+          );
+          return response.ok({ body: { results } });
+        } catch (error) {
+          return response.customError({
+            statusCode: Boom.isBoom(error) ? error.output.statusCode : 500,
+            body: { message: 'Service account test bulk update failed.' },
+          });
+        }
       }
     );
     router.post(
@@ -360,8 +431,8 @@ export class ServiceAccountsTestPlugin
           const statusCode = Boom.isBoom(error)
             ? error.output.statusCode
             : error instanceof errors.ResponseError
-            ? error.statusCode ?? 500
-            : 500;
+              ? (error.statusCode ?? 500)
+              : 500;
           return response.customError({
             statusCode,
             body: { message: 'Service account test operation failed.' },

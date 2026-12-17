@@ -5,11 +5,38 @@
  * 2.0.
  */
 
+import type { ServiceGroupingStrategy, ServiceMapGroup } from '@kbn/apm-types';
 import type { WeightedEdge } from './types';
 
 /** Orders by code unit, the same on every machine whatever its locale. */
 export function compareNames(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * Lists each group once, in the order its first service appears, told apart by `id`.
+ * `assignment[i]` is the index in `groups` of `services[i]`.
+ */
+export function assignGroups({
+  services,
+  groupOf,
+}: {
+  services: readonly string[];
+  groupOf: (service: string) => ServiceMapGroup;
+}): Pick<ServiceGroupingStrategy, 'groups' | 'assignment'> {
+  const groups: ServiceMapGroup[] = [];
+  const indexById = new Map<string, number>();
+  const assignment = services.map((service) => {
+    const group = groupOf(service);
+    const known = indexById.get(group.id);
+    if (known !== undefined) {
+      return known;
+    }
+    indexById.set(group.id, groups.length);
+    groups.push(group);
+    return groups.length - 1;
+  });
+  return { groups, assignment };
 }
 
 /** The number of services in each group, by group number. */
@@ -19,6 +46,87 @@ export function groupSizes(groups: ReadonlyMap<string, number>): Map<number, num
     sizes.set(group, (sizes.get(group) ?? 0) + 1);
   }
   return sizes;
+}
+
+/**
+ * Newman modularity at resolution 1: how much more weight stays inside groups than chance gives.
+ * Edges with a service missing from `groups` are left out.
+ */
+export function computeGroupingModularity({
+  groups,
+  edges,
+}: {
+  groups: ReadonlyMap<string, number>;
+  edges: readonly WeightedEdge[];
+}): number {
+  let total = 0;
+  let inside = 0;
+  const groupDegree = new Map<number, number>();
+  for (const { source, target, weight } of edges) {
+    const a = groups.get(source);
+    const b = groups.get(target);
+    if (a === undefined || b === undefined) {
+      continue;
+    }
+    total += weight;
+    if (a === b) {
+      inside += weight;
+    }
+    groupDegree.set(a, (groupDegree.get(a) ?? 0) + weight);
+    groupDegree.set(b, (groupDegree.get(b) ?? 0) + weight);
+  }
+  if (total === 0) {
+    return 0;
+  }
+  let expected = 0;
+  for (const degree of groupDegree.values()) {
+    expected += (degree / (2 * total)) ** 2;
+  }
+  return inside / total - expected;
+}
+
+/** Share of the weight of the edges between grouped services that stays inside a group. */
+export function computeGroupingLocality({
+  groups,
+  edges,
+}: {
+  groups: ReadonlyMap<string, number>;
+  edges: readonly WeightedEdge[];
+}): number {
+  let total = 0;
+  let inside = 0;
+  for (const { source, target, weight } of edges) {
+    const a = groups.get(source);
+    const b = groups.get(target);
+    if (a === undefined || b === undefined) {
+      continue;
+    }
+    total += weight;
+    if (a === b) {
+      inside += weight;
+    }
+  }
+  return total ? inside / total : 0;
+}
+
+/** Entropy of the group sizes over its maximum: 1 when every group is the same size. */
+export function computeGroupingBalance({
+  sizes,
+  covered,
+}: {
+  sizes: readonly number[];
+  /** The services in these groups, the sum of `sizes`. */
+  covered: number;
+}): number {
+  if (sizes.length < 2) {
+    return 0;
+  }
+  let entropy = 0;
+  for (const size of sizes) {
+    const share = size / covered;
+    entropy -= share * Math.log(share);
+  }
+  return entropy / Math.log(sizes.length);
 }
 
 /** The edges whose services are both among the given ones. */

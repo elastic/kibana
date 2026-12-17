@@ -19,17 +19,27 @@ jest.mock('../../../../hooks/use_kibana_services');
 const BREAKDOWNS: Breakdowns = {
   pageLoads: 40,
   browsers: [
-    { name: 'Chrome', pageLoads: 30 },
-    { name: 'Safari', pageLoads: 10 },
+    { name: 'Chrome', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    { name: 'Safari', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
   ],
-  operatingSystems: [{ name: 'macOS', pageLoads: 40 }],
+  operatingSystems: [
+    { name: 'macOS', pageLoads: 40, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+  ],
   devices: [
-    { name: 'iPhone', pageLoads: 30 },
-    { name: 'Pixel 8', pageLoads: 10 },
+    { name: 'iPhone', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+    { name: 'Pixel 8', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
   ],
+  // Listed in the map panel.
+  countries: [],
 };
 
-const EMPTY: Breakdowns = { pageLoads: 0, browsers: [], operatingSystems: [], devices: [] };
+const EMPTY: Breakdowns = {
+  pageLoads: 0,
+  browsers: [],
+  operatingSystems: [],
+  devices: [],
+  countries: [],
+};
 
 const sessionsHref = jest.fn((query: Record<string, unknown>) => {
   return `/sessions?${new URLSearchParams(query as never)}`;
@@ -141,6 +151,32 @@ describe('BreakdownsPanel', () => {
       'aria-pressed',
       'false'
     );
+  });
+
+  it('shows the icon of a known browser, system or device, and none for another', () => {
+    renderPanel({
+      ...BREAKDOWNS,
+      browsers: [
+        { name: 'Chrome', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+        { name: 'Opera', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+      ],
+      operatingSystems: [
+        { name: 'Linux', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+        { name: 'ChromeOS', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+      ],
+      devices: [
+        { name: 'Mobile', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+        { name: 'Pixel 8', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+      ],
+    });
+
+    expect(screen.getAllByTestId('digitalExperienceOverviewBreakdownIcon-browser')).toHaveLength(1);
+    expect(screen.getAllByTestId('digitalExperienceOverviewBreakdownIcon-os')).toHaveLength(1);
+    expect(screen.getAllByTestId('digitalExperienceOverviewBreakdownIcon-device')).toHaveLength(1);
+    // The name stays next to its icon, as the filter's label
+    expect(
+      screen.getByTestId('digitalExperienceOverviewBreakdownFilter-browser-Chrome')
+    ).toHaveTextContent('Chrome');
   });
 
   it('shows a spinner while loading', () => {

@@ -690,17 +690,17 @@ describe('Route privilege/ES-operation consistency', () => {
     } as unknown as jest.Mocked<WorkflowsRouter>;
 
     const defaultConfig = pluginConfig.schema.validate({});
-    const mockSpaces = { getSpaceId: jest.fn().mockReturnValue('default') } as any;
     const mockAudit = createWorkflowManagementAuditLogMock();
 
     const deps: RouteDependencies = {
       router: mockRouter,
+      httpResources: coreMock.createSetup().http.resources,
       api,
       workflowsService,
       logger: mockLogger,
       config: defaultConfig,
-      spaces: mockSpaces,
       audit: mockAudit,
+      analytics: coreMock.createSetup().analytics,
     };
 
     registerWorkflowRoutes(deps);
