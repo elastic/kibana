@@ -44,8 +44,8 @@ import {
   postedAtKey,
   renderFailingSuiteComment,
   renderFailingSuiteIssueBody,
+  type BuildkiteJob,
   type FailingSuite,
-  type FailingTarget,
   type FailingTest,
 } from './failing_suite_issue';
 import { extractErrorMessage } from './failure_text';
@@ -77,6 +77,8 @@ export interface CurrentBuild {
   branch: string;
   /** The build's `SCOUT_TEST_RUN_SCOPE`; the history is read for that scope only. */
   runScope?: string;
+  /** The job running the check, the one the tests failed in: an issue it files links to it. */
+  job?: BuildkiteJob;
 }
 
 export interface ConsistentFailureIssuesOptions {
@@ -190,18 +192,21 @@ const groupIntoSuites = (breaks: readonly Break[]): FailingSuite[] => {
       );
       const titles = unique(group.map((item) => item.suiteTitle));
       const tests = new Map<string, FailingTest>();
-      for (const { candidate } of group) {
-        tests.set(candidate.testId, {
+      for (const { candidate, setup } of group) {
+        const test: FailingTest = tests.get(candidate.testId) ?? {
           testId: candidate.testId,
           title: testLabel(candidate.failure),
           errorMessage: errorMessageOf(candidate.failure),
-        });
-      }
-      const targets = new Map<string, FailingTarget>();
-      for (const { setup } of group) {
-        if (setup.targetMode && setup.targetMode !== UNKNOWN_TARGET_MODE && setup.targetType) {
-          targets.set(setup.targetMode, { mode: setup.targetMode, type: setup.targetType });
+          targets: [],
+        };
+        const { targetMode: mode, targetType: type } = setup;
+        const known = mode !== undefined && mode !== UNKNOWN_TARGET_MODE && type !== undefined;
+        // a test breaks once per setup: the targets of its setups are those it broke on
+        if (known && !test.targets.some((target) => target.mode === mode)) {
+          test.targets.push({ mode, type });
+          test.targets.sort((a, b) => a.mode.localeCompare(b.mode));
         }
+        tests.set(candidate.testId, test);
       }
       return {
         filePath: lead.candidate.filePath,
@@ -209,7 +214,6 @@ const groupIntoSuites = (breaks: readonly Break[]): FailingSuite[] => {
         suiteTitle: titles.length === 1 ? titles[0] : undefined,
         configPath: lead.setup.configPath,
         configCategory: lead.setup.configCategory,
-        targets: [...targets.values()],
         owners: unique(group.flatMap(({ candidate }) => ownersOf(candidate.failure))),
         tests: [...tests.values()].sort((a, b) => a.title.localeCompare(b.title)),
         failingBuilds: lead.failingBuilds,
