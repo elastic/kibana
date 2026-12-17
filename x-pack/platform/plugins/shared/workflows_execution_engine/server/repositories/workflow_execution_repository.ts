@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { EsWorkflowExecution } from '@kbn/workflows';
+import type { ConcurrencySettings, EsWorkflowExecution } from '@kbn/workflows';
 import {
   ConcurrencySlotOccupyingExecutionStatuses,
   ExecutionStatus,
@@ -35,6 +35,8 @@ import {
  * cover 409, so the retry has to happen server-side.
  */
 const UPDATE_RETRY_ON_CONFLICT = 3;
+
+const QUEUED_CONCURRENCY_GROUPS_LIMIT = 10_000;
 
 const isCreateConflict = (error: { type?: string } | undefined): boolean =>
   error?.type === 'version_conflict_engine_exception';
@@ -624,6 +626,64 @@ export class WorkflowExecutionRepository {
     const hit = response.hits.hits[0];
     const id = (hit?._source as Pick<EsWorkflowExecution, 'id'> | undefined)?.id ?? hit?._id;
     return typeof id === 'string' ? id : null;
+  }
+
+  /**
+   * Concurrency groups with queued executions, each with the concurrency settings of its oldest
+   * queued execution.
+   */
+  public async getQueuedConcurrencyGroups(): Promise<
+    Array<{
+      spaceId: string;
+      concurrencyGroupKey: string;
+      concurrencySettings: ConcurrencySettings;
+    }>
+  > {
+    const response = await this.workflowExecutionsDataClient.search({
+      size: 0,
+      query: { bool: { filter: [{ term: { status: ExecutionStatus.QUEUED } }] } },
+      aggs: {
+        groups: {
+          multi_terms: {
+            terms: [{ field: 'spaceId' }, { field: 'concurrencyGroupKey' }],
+            size: QUEUED_CONCURRENCY_GROUPS_LIMIT,
+          },
+          aggs: {
+            oldest: {
+              top_hits: {
+                size: 1,
+                sort: [{ createdAt: { order: 'asc' } }],
+                _source: [
+                  'spaceId',
+                  'concurrencyGroupKey',
+                  'workflowDefinition.settings.concurrency',
+                ],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const groups = response.aggregations?.groups as
+      | estypes.AggregationsMultiTermsAggregate
+      | undefined;
+    const buckets = Array.isArray(groups?.buckets) ? groups.buckets : [];
+    return buckets.flatMap((bucket) => {
+      const { hits } = bucket.oldest as estypes.AggregationsTopHitsAggregate;
+      const oldest = hits.hits[0]?._source as Partial<EsWorkflowExecution> | undefined;
+      const concurrencySettings = oldest?.workflowDefinition?.settings?.concurrency;
+      if (!oldest?.spaceId || !oldest.concurrencyGroupKey || !concurrencySettings) {
+        return [];
+      }
+      return [
+        {
+          spaceId: oldest.spaceId,
+          concurrencyGroupKey: oldest.concurrencyGroupKey,
+          concurrencySettings,
+        },
+      ];
+    });
   }
 
   /**

@@ -45,7 +45,10 @@ import {
   withConcurrencyGroupLock,
 } from './concurrency/concurrency_group_lock';
 import { ConcurrencyManager } from './concurrency/concurrency_manager';
-import { maybeDrainConcurrencyQueueBeforeEnqueue } from './concurrency/concurrency_queue_drainer';
+import {
+  drainQueuedConcurrencyGroups,
+  maybeDrainConcurrencyQueueBeforeEnqueue,
+} from './concurrency/concurrency_queue_drainer';
 import { handleConcurrencyBlockedExecution } from './concurrency/maybe_schedule_dormant_queued_run';
 import type { WorkflowsExecutionEngineConfig } from './config';
 import {
@@ -1547,6 +1550,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       throw new Error('Core setup not available');
     }
     setConcurrencyGroupLock(new LockManagerService(this.coreSetup, this.logger));
+    void drainQueuedConcurrencyGroups({
+      workflowExecutionRepository,
+      workflowTaskManager,
+      logger: this.logger,
+    });
     setWorkflowExecutionFinishedPublisher({ pubsub: coreStart.pubsub, logger: this.logger });
 
     const dependencies: ContextDependencies = {

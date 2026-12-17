@@ -7,12 +7,20 @@
 
 import type { Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { LockAcquisitionError } from '@kbn/lock-manager';
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
+  type ConcurrencyGroupLock,
+  setConcurrencyGroupLock,
+  withConcurrencyGroupLock,
+} from './concurrency_group_lock';
+import {
   drainConcurrencyQueueSlots,
+  drainQueuedConcurrencyGroups,
   isRecoverablePromoteRunSoonError,
   maybeDrainConcurrencyQueueAfterTerminal,
+  requestConcurrencyQueueDrain,
 } from './concurrency_queue_drainer';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
@@ -576,6 +584,174 @@ describe('maybeDrainConcurrencyQueueAfterTerminal', () => {
 
     expect(debugMock).toHaveBeenCalledWith(
       'maybeDrainConcurrencyQueueAfterTerminal: drain failed for execution exec-finished: ES unavailable'
+    );
+  });
+});
+
+describe('requestConcurrencyQueueDrain', () => {
+  const debugMock = jest.fn();
+  let lockHeldElsewhere: boolean;
+  let lockAcquisitions: number;
+  const lock: ConcurrencyGroupLock = {
+    async withLock(_lockId, callback) {
+      if (lockHeldElsewhere) {
+        throw new LockAcquisitionError('held');
+      }
+      lockAcquisitions += 1;
+      return callback();
+    },
+  };
+
+  /** Each drain pass reads the slot count once, since the group's only slot stays taken. */
+  const createParams = (countExecutionsByConcurrencyGroupAndStatuses: jest.Mock) => ({
+    workflowExecutionRepository: {
+      countExecutionsByConcurrencyGroupAndStatuses,
+    } as unknown as WorkflowExecutionRepository,
+    workflowTaskManager: { promoteQueuedRunTask: jest.fn() } as unknown as WorkflowTaskManager,
+    logger: { debug: debugMock, warn: jest.fn() } as unknown as Logger,
+    spaceId: 'default',
+    concurrencyGroupKey: 'g1',
+    concurrencySettings: { key: 'g1', strategy: 'queue' as const, max: 1 },
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    lockHeldElsewhere = false;
+    lockAcquisitions = 0;
+    setConcurrencyGroupLock(lock);
+  });
+
+  afterEach(() => {
+    setConcurrencyGroupLock(undefined);
+    jest.useRealTimers();
+  });
+
+  it('shares one pass between requests made before it takes the group lock', async () => {
+    jest.useFakeTimers();
+    lockHeldElsewhere = true;
+    const countMock = jest.fn().mockResolvedValue(1);
+
+    const first = requestConcurrencyQueueDrain(createParams(countMock));
+    const second = requestConcurrencyQueueDrain(createParams(countMock));
+    await jest.advanceTimersByTimeAsync(1_000);
+    const third = requestConcurrencyQueueDrain(createParams(countMock));
+    expect(countMock).not.toHaveBeenCalled();
+
+    lockHeldElsewhere = false;
+    await jest.advanceTimersByTimeAsync(200);
+    await Promise.all([first, second, third]);
+
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+    expect(lockAcquisitions).toBe(1);
+    expect(countMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes one more pass for requests made after it took the group lock', async () => {
+    let finishFirstPass: () => void = () => undefined;
+    let firstPassStarted: () => void = () => undefined;
+    const firstPassReading = new Promise<void>((resolve) => {
+      firstPassStarted = resolve;
+    });
+    const countMock = jest
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<number>((resolve) => {
+            firstPassStarted();
+            finishFirstPass = () => resolve(1);
+          })
+      )
+      .mockResolvedValue(1);
+
+    const settled = requestConcurrencyQueueDrain(createParams(countMock));
+    await firstPassReading;
+    void requestConcurrencyQueueDrain(createParams(countMock));
+    void requestConcurrencyQueueDrain(createParams(countMock));
+    finishFirstPass();
+    await settled;
+
+    expect(lockAcquisitions).toBe(2);
+    expect(countMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs a failed drain and starts a new drain on the next request', async () => {
+    const countMock = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('ES unavailable'))
+      .mockResolvedValue(1);
+
+    await expect(requestConcurrencyQueueDrain(createParams(countMock))).resolves.toBeUndefined();
+    expect(debugMock).toHaveBeenCalledWith(
+      'Background concurrency queue drain failed for group g1: ES unavailable'
+    );
+
+    await requestConcurrencyQueueDrain(createParams(countMock));
+    expect(countMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a pass that cannot take the group lock only for requests made during it', async () => {
+    jest.useFakeTimers();
+    lockHeldElsewhere = true;
+    let settled = false;
+
+    void requestConcurrencyQueueDrain(createParams(jest.fn())).then(() => {
+      settled = true;
+    });
+    void requestConcurrencyQueueDrain(createParams(jest.fn()));
+    await jest.advanceTimersByTimeAsync(181_000);
+
+    expect(debugMock).toHaveBeenCalledTimes(2);
+    expect(settled).toBe(true);
+  });
+
+  it('takes the group lock itself when requested by the lock holder', async () => {
+    const heldLockIds = new Set<string>();
+    const exclusiveLock: ConcurrencyGroupLock = {
+      async withLock(lockId, callback) {
+        if (heldLockIds.has(lockId)) {
+          throw new LockAcquisitionError('held');
+        }
+        heldLockIds.add(lockId);
+        lockAcquisitions += 1;
+        try {
+          return await callback();
+        } finally {
+          heldLockIds.delete(lockId);
+        }
+      },
+    };
+    setConcurrencyGroupLock(exclusiveLock);
+    const countMock = jest.fn().mockResolvedValue(1);
+
+    let settled: Promise<void> = Promise.resolve();
+    await withConcurrencyGroupLock(exclusiveLock, 'default', 'g1', async () => {
+      settled = requestConcurrencyQueueDrain(createParams(countMock));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(countMock).not.toHaveBeenCalled();
+    });
+    await settled;
+
+    expect(lockAcquisitions).toBe(2);
+    expect(countMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('drainQueuedConcurrencyGroups', () => {
+  it('logs when it cannot find the queued concurrency groups', async () => {
+    const workflowExecutionRepository = {
+      getQueuedConcurrencyGroups: jest.fn().mockRejectedValue(new Error('ES unavailable')),
+    } as unknown as WorkflowExecutionRepository;
+    const logger = { warn: jest.fn() } as unknown as Logger;
+
+    await drainQueuedConcurrencyGroups({
+      workflowExecutionRepository,
+      workflowTaskManager: {} as WorkflowTaskManager,
+      logger,
+    });
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Failed to drain concurrency groups with queued executions: ES unavailable'
     );
   });
 });
