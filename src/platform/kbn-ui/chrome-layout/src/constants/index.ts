@@ -18,6 +18,8 @@ export type {
 } from './css_variables';
 export { layoutLevels } from './levels';
 
+export const APP_MAIN_CONTAINER_ID = 'app-main-container';
+
 export const APP_MAIN_SCROLL_CONTAINER_ID = 'app-main-scroll';
 
 export const FLYOUT_SELECTOR = '.euiFlyout[role="dialog"]';

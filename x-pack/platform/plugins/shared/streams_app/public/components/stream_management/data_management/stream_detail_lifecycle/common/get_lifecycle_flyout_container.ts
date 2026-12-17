@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
+import { APP_MAIN_CONTAINER_ID } from '@kbn/core-chrome-layout-constants';
 
 export const getLifecycleFlyoutContainer = (): HTMLElement | undefined => {
   if (typeof document === 'undefined') {
     return undefined;
   }
 
-  return document.getElementById(APP_MAIN_SCROLL_CONTAINER_ID) ?? undefined;
+  return document.getElementById(APP_MAIN_CONTAINER_ID) ?? undefined;
 };

@@ -9,8 +9,9 @@
 
 import type { ReactNode } from 'react';
 import React from 'react';
+import { EuiBreakpointContainer } from '@elastic/eui';
 
-import { APP_MAIN_SCROLL_CONTAINER_ID } from '../constants';
+import { APP_MAIN_CONTAINER_ID, APP_MAIN_SCROLL_CONTAINER_ID } from '../constants';
 
 import { styles } from './layout_application.styles';
 import { useLayoutConfig } from '../layout_config_context';
@@ -33,7 +34,7 @@ export const LayoutApplication = ({
   const { appearance } = useLayoutConfig();
 
   return (
-    <div css={styles.root(appearance)}>
+    <EuiBreakpointContainer id={APP_MAIN_CONTAINER_ID} css={styles.root(appearance)}>
       <div
         css={styles.scrollContainer}
         id={APP_MAIN_SCROLL_CONTAINER_ID}
@@ -45,6 +46,6 @@ export const LayoutApplication = ({
         <div css={[styles.content]}>{children}</div>
         {bottomBar && <div css={styles.bottomBar}>{bottomBar}</div>}
       </div>
-    </div>
+    </EuiBreakpointContainer>
   );
 };

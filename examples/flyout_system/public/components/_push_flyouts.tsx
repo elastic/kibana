@@ -27,20 +27,20 @@ import { FlyoutTemplate } from '@kbn/flyout-template';
 
 import { FLYOUT_MIN_WIDTH } from '../utils';
 
-const APP_MAIN_SCROLL_ID = 'app-main-scroll';
+const APP_MAIN_CONTAINER_ID = 'app-main-container';
 
 /** Labels contain spaces, which are not valid in `id` or `data-test-subj` references. */
 const slug = (label: string) => label.replace(/\s+/g, '');
 
 const readPagePadding = () =>
-  document.getElementById(APP_MAIN_SCROLL_ID)?.style.paddingInlineEnd ?? '';
+  document.getElementById(APP_MAIN_CONTAINER_ID)?.style.paddingInlineEnd ?? '';
 
-/** Live view of the inline `padding-inline-end` EUI writes on the app scroll container. */
+/** Live view of the inline `padding-inline-end` EUI writes on the app container. */
 const PagePadding: React.FC = () => {
   const [padding, setPadding] = useState(readPagePadding);
 
   useEffect(() => {
-    const container = document.getElementById(APP_MAIN_SCROLL_ID);
+    const container = document.getElementById(APP_MAIN_CONTAINER_ID);
     if (!container) return;
     const observer = new MutationObserver(() => setPadding(readPagePadding()));
     observer.observe(container, { attributes: true, attributeFilter: ['style'] });

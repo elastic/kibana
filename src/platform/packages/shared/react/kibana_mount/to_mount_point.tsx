@@ -49,7 +49,9 @@ export const toMountPoint = (node: React.ReactNode, params: ToMountPointParams):
   } else {
     mount = (element: HTMLElement) => {
       ReactDOM.render(
-        <KibanaRenderContextProvider {...params}>{node}</KibanaRenderContextProvider>,
+        <KibanaRenderContextProvider {...params} mountElement={element}>
+          {node}
+        </KibanaRenderContextProvider>,
         element
       );
       return () => ReactDOM.unmountComponentAtNode(element);
