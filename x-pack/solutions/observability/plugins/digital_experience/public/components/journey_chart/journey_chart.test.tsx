@@ -12,7 +12,7 @@ import { EuiProvider } from '@elastic/eui';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import type { JourneyColumn, JourneyLink } from './journey_layout';
-import { getLinkId } from './journey_layout';
+import { getLinkId, getNodeKey } from './journey_layout';
 import { JourneyChart } from './journey_chart';
 
 jest.mock('../../hooks/use_kibana_services');
@@ -46,14 +46,30 @@ const COLUMNS: JourneyColumn[] = [
 ];
 
 const LINKS: JourneyLink[] = [
-  { source: 'home', target: 'cart', value: 9 },
-  { source: 'other-before', target: 'cart', value: 3 },
-  { source: 'cart', target: 'checkout', value: 8 },
-  { source: 'cart', target: 'help', value: 4 },
+  { sourceColumn: 'before', source: 'home', targetColumn: 'step', target: 'cart', value: 9 },
+  {
+    sourceColumn: 'before',
+    source: 'other-before',
+    targetColumn: 'step',
+    target: 'cart',
+    value: 3,
+  },
+  { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'checkout', value: 8 },
+  { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'help', value: 4 },
 ];
 
+/** The id of the link between two nodes of COLUMNS, whose ids are all different. */
+const linkIdOf = (source: string, target: string) => {
+  const keyOf = (id: string) =>
+    getNodeKey(
+      COLUMNS.findIndex(({ nodes }) => nodes.some((node) => node.id === id)),
+      id
+    );
+  return getLinkId(keyOf(source), keyOf(target));
+};
+
 const linkTestSubj = (source: string, target: string) =>
-  `journeyChartLink-${getLinkId({ source, target })}`;
+  `journeyChartLink-${linkIdOf(source, target)}`;
 
 const renderChart = (props: Partial<React.ComponentProps<typeof JourneyChart>> = {}) =>
   render(<JourneyChart columns={COLUMNS} links={LINKS} aria-label="Journey" {...props} />, {
@@ -172,6 +188,14 @@ describe('JourneyChart', () => {
     ).toBeInTheDocument();
   });
 
+  it('says one session, not "1 sessions", for a card that one session went through', () => {
+    renderChart({ onNodeClick: jest.fn() });
+
+    expect(
+      screen.getByRole('button', { name: 'Viewed page: /cart, 1 session, 100% of the column' })
+    ).toBeInTheDocument();
+  });
+
   it('shows cards, not buttons, when nothing listens to clicks', () => {
     renderChart();
 
@@ -217,6 +241,93 @@ describe('JourneyChart', () => {
     expect(screen.getByTestId('journeyChartNode-help')).toHaveStyle({ opacity: '1' });
     expect(screen.getByTestId('journeyChartNode-checkout')).toHaveStyle({ opacity: '0.35' });
     expect(screen.getByTestId(linkTestSubj('cart', 'checkout'))).toHaveStyle({ opacity: '0.35' });
+  });
+
+  it('can be hovered on a link: no link is turned off for the pointer', () => {
+    const { container } = renderChart();
+
+    // React Flow's styles ignore the pointer on a link with this class.
+    expect(container.querySelectorAll('.react-flow__edge')).toHaveLength(LINKS.length);
+    expect(container.querySelectorAll('.react-flow__edge.inactive')).toHaveLength(0);
+  });
+
+  it('describes each link in words for screen readers, not by the ids of its cards', () => {
+    renderChart();
+
+    expect(
+      screen.getByRole('img', { name: 'Cloud - Home to /cart, 9 sessions' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '/cart to a.help, 4 sessions' })).toBeInTheDocument();
+  });
+
+  it('says one session, not "1 sessions", for a link that one session took', () => {
+    renderChart({
+      links: [
+        { sourceColumn: 'before', source: 'home', targetColumn: 'step', target: 'cart', value: 1 },
+      ],
+    });
+
+    expect(
+      screen.getByRole('img', { name: 'Cloud - Home to /cart, 1 session' })
+    ).toBeInTheDocument();
+  });
+
+  describe('when a page is in two columns', () => {
+    const TWICE: JourneyColumn[] = [
+      {
+        id: 'before',
+        title: 'Before',
+        value: 9,
+        nodes: [{ id: 'home', kind: 'Viewed page', label: '/home', value: 9 }],
+      },
+      {
+        id: 'step',
+        isAnchor: true,
+        title: 'Step',
+        value: 9,
+        nodes: [{ id: 'cart', kind: 'Viewed page', label: '/cart', value: 9 }],
+      },
+      {
+        id: 'after',
+        title: 'After',
+        value: 9,
+        nodes: [
+          { id: 'home', kind: 'Viewed page', label: '/home', value: 5 },
+          { id: 'checkout', kind: 'Viewed page', label: '/checkout', value: 4 },
+        ],
+      },
+    ];
+    const TWICE_LINKS: JourneyLink[] = [
+      { sourceColumn: 'before', source: 'home', targetColumn: 'step', target: 'cart', value: 9 },
+      { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'home', value: 5 },
+      { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'checkout', value: 4 },
+    ];
+
+    it('draws a card for each, and a link for each of their links', () => {
+      const { container } = renderChart({ columns: TWICE, links: TWICE_LINKS });
+
+      expect(screen.getAllByTestId('journeyChartNode-home')).toHaveLength(2);
+      expect(container.querySelectorAll('.react-flow__edge')).toHaveLength(TWICE_LINKS.length);
+    });
+
+    it('tells which of them was clicked, by its column', () => {
+      const onNodeClick = jest.fn();
+      renderChart({ columns: TWICE, links: TWICE_LINKS, onNodeClick });
+
+      fireEvent.click(screen.getAllByTestId('journeyChartNode-home')[1]);
+
+      expect(onNodeClick).toHaveBeenCalledWith({ node: TWICE[2].nodes[0], column: TWICE[2] });
+    });
+
+    it('fades the one the pointer is not on, which has no link to it', async () => {
+      renderChart({ columns: TWICE, links: TWICE_LINKS, onNodeClick: jest.fn() });
+      const [before, after] = screen.getAllByTestId('journeyChartNode-home');
+
+      await userEvent.hover(before);
+
+      expect(before).toHaveStyle({ opacity: '1' });
+      expect(after).toHaveStyle({ opacity: '0.35' });
+    });
   });
 
   it('has buttons to zoom in and out and to fit the whole journey in view', () => {

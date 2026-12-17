@@ -27,6 +27,9 @@ import { getJourneyKind, getJourneyKindColor } from './journey_colors';
 import type { JourneyColumn, JourneyLink, JourneyNode } from './journey_layout';
 import { CARD_WIDTH, computeJourneyLayout } from './journey_layout';
 
+/** Does nothing: see where it is used. */
+const ignoreEdgeClick = () => undefined;
+
 /** What was clicked: a place in the journey, and the column it is in. */
 export interface JourneyElementEvent {
   node: JourneyNode;
@@ -53,7 +56,7 @@ const FIT_VIEW_OPTIONS = { padding: 0.06, maxZoom: 1 } as const;
 
 /** Where the pointer is: on a card, or on a link between two. */
 interface Hover {
-  nodeId?: string;
+  nodeKey?: string;
   linkId?: string;
 }
 
@@ -141,50 +144,52 @@ export const JourneyChart = ({
       return null;
     }
     const linkIds = new Set<string>();
-    const nodeIds = new Set<string>();
+    const nodeKeys = new Set<string>();
     if (hover.linkId) {
       const link = layout.links.find(({ id }) => id === hover.linkId);
       if (link) {
         linkIds.add(link.id);
-        nodeIds.add(link.source);
-        nodeIds.add(link.target);
+        nodeKeys.add(link.source);
+        nodeKeys.add(link.target);
       }
-    } else if (hover.nodeId) {
-      nodeIds.add(hover.nodeId);
+    } else if (hover.nodeKey) {
+      nodeKeys.add(hover.nodeKey);
       layout.links.forEach(({ id, source, target }) => {
-        if (source === hover.nodeId || target === hover.nodeId) {
+        if (source === hover.nodeKey || target === hover.nodeKey) {
           linkIds.add(id);
-          nodeIds.add(source);
-          nodeIds.add(target);
+          nodeKeys.add(source);
+          nodeKeys.add(target);
         }
       });
     }
-    return { linkIds, nodeIds };
+    return { linkIds, nodeKeys };
   }, [hover, layout.links]);
+
+  const nodesByKey = useMemo(
+    () => new Map(layout.nodes.map((nodeLayout) => [nodeLayout.key, nodeLayout.node])),
+    [layout.nodes]
+  );
 
   /** The color of a link is that of the place the sessions came from. */
   const linkColors = useMemo(() => {
     const colors: Record<string, string> = {};
-    const nodesById = new Map(
-      layout.nodes.map((nodeLayout) => [nodeLayout.node.id, nodeLayout.node])
-    );
     layout.links.forEach(({ id, source }) => {
-      const sourceNode = nodesById.get(source);
+      const sourceNode = nodesByKey.get(source);
       colors[id] = getJourneyKindColor(sourceNode ? getJourneyKind(sourceNode) : 'page', {
         euiTheme,
       });
     });
     return colors;
-  }, [layout, euiTheme]);
+  }, [layout.links, nodesByKey, euiTheme]);
 
   const handleHighlight = useCallback(
-    (nodeId: string | null) => setHover(nodeId === null ? null : { nodeId }),
+    (nodeKey: string | null) => setHover(nodeKey === null ? null : { nodeKey }),
     []
   );
 
   const handleNodeClick = useCallback(
-    (nodeId: string) => {
-      const nodeLayout = layout.nodes.find(({ node }) => node.id === nodeId);
+    (nodeKey: string) => {
+      const nodeLayout = layout.nodes.find(({ key }) => key === nodeKey);
       const column = nodeLayout ? columns[nodeLayout.columnIndex] : undefined;
       if (nodeLayout && column && onNodeClick) {
         onNodeClick({ node: nodeLayout.node, column });
@@ -221,7 +226,7 @@ export const JourneyChart = ({
           nodeLinkColors[linkId] = linkColors[linkId];
         });
         return {
-          id: node.id,
+          id: nodeLayout.key,
           type: 'journeyCard',
           position: { x: rect.x, y: rect.y },
           width: rect.width,
@@ -260,8 +265,8 @@ export const JourneyChart = ({
             value: formatNumber(node.value),
             isAnchor: columns[columnIndex]?.isAnchor === true,
             isInteractive,
-            isHighlighted: active?.nodeIds.has(node.id) ?? false,
-            isDimmed: active !== null && !active.nodeIds.has(node.id),
+            isHighlighted: active?.nodeKeys.has(nodeLayout.key) ?? false,
+            isDimmed: active !== null && !active.nodeKeys.has(nodeLayout.key),
             linkColors: nodeLinkColors,
             onHighlight: handleHighlight,
             onNodeClick: handleNodeClick,
@@ -284,7 +289,7 @@ export const JourneyChart = ({
 
   const edges = useMemo<JourneyLinkEdgeType[]>(
     () =>
-      layout.links.map(({ id, source, target, thickness }) => ({
+      layout.links.map(({ id, source, target, value, thickness }) => ({
         id,
         source,
         target,
@@ -293,6 +298,17 @@ export const JourneyChart = ({
         type: 'journeyLink',
         selectable: false,
         focusable: false,
+        // React Flow reads the two places by their ids otherwise, which are not words.
+        ariaLabel: i18n.translate('xpack.digitalExperience.journeyChart.linkAriaLabel', {
+          defaultMessage:
+            '{source} to {target}, {count, plural, one {{value} session} other {{value} sessions}}',
+          values: {
+            source: nodesByKey.get(source)?.label ?? '',
+            target: nodesByKey.get(target)?.label ?? '',
+            count: value,
+            value: formatNumber(value),
+          },
+        }),
         data: {
           thickness,
           color: linkColors[id],
@@ -300,7 +316,7 @@ export const JourneyChart = ({
           isDimmed: active !== null && !active.linkIds.has(id),
         },
       })),
-    [layout.links, linkColors, active]
+    [layout.links, nodesByKey, formatNumber, linkColors, active]
   );
 
   if (layout.nodes.length === 0) {
@@ -337,6 +353,9 @@ export const JourneyChart = ({
         zoomOnDoubleClick={false}
         preventScrolling={false}
         disableKeyboardA11y
+        // React Flow ignores the pointer on a link that cannot be selected and has no click handler,
+        // which would keep a link from being hovered: this handler does nothing, but keeps the pointer.
+        onEdgeClick={ignoreEdgeClick}
         onEdgeMouseEnter={(_, edge) => setHover({ linkId: edge.id })}
         onEdgeMouseLeave={() => setHover(null)}
         proOptions={PRO_OPTIONS}

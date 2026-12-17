@@ -14,6 +14,7 @@ import {
   ROW_GAP,
   computeJourneyLayout,
   getLinkId,
+  getNodeKey,
 } from './journey_layout';
 
 const COLUMNS: JourneyColumn[] = [
@@ -45,12 +46,34 @@ const COLUMNS: JourneyColumn[] = [
 ];
 
 const LINKS: JourneyLink[] = [
-  { source: 'home', target: 'cart', value: 8 },
-  { source: 'other-before', target: 'cart', value: 4 },
-  { source: 'cart', target: 'help', value: 3 },
-  { source: 'cart', target: 'checkout', value: 6 },
-  { source: 'cart', target: 'other-after', value: 1 },
+  { sourceColumn: 'before', source: 'home', targetColumn: 'step', target: 'cart', value: 8 },
+  {
+    sourceColumn: 'before',
+    source: 'other-before',
+    targetColumn: 'step',
+    target: 'cart',
+    value: 4,
+  },
+  { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'help', value: 3 },
+  { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'checkout', value: 6 },
+  {
+    sourceColumn: 'step',
+    source: 'cart',
+    targetColumn: 'after',
+    target: 'other-after',
+    value: 1,
+  },
 ];
+
+/** The id of the link between two nodes of COLUMNS, whose ids are all different. */
+const linkIdOf = (source: string, target: string) => {
+  const keyOf = (id: string) =>
+    getNodeKey(
+      COLUMNS.findIndex(({ nodes }) => nodes.some((node) => node.id === id)),
+      id
+    );
+  return getLinkId(keyOf(source), keyOf(target));
+};
 
 const nodeOf = (layout: ReturnType<typeof computeJourneyLayout>, id: string) => {
   const found = layout.nodes.find(({ node }) => node.id === id);
@@ -91,7 +114,7 @@ describe('computeJourneyLayout', () => {
   it('makes a link as thick as its sessions, on one scale for all of them', () => {
     const { links } = computeJourneyLayout(COLUMNS, LINKS);
     const thickness = (source: string, target: string) =>
-      links.find((link) => link.id === getLinkId({ source, target }))?.thickness ?? 0;
+      links.find((link) => link.id === linkIdOf(source, target))?.thickness ?? 0;
 
     expect(thickness('cart', 'checkout')).toBeCloseTo(2 * thickness('cart', 'help'), 1);
     expect(thickness('home', 'cart')).toBeCloseTo(2 * thickness('other-before', 'cart'), 1);
@@ -107,9 +130,9 @@ describe('computeJourneyLayout', () => {
     const { outgoing } = nodeOf(layout, 'cart');
 
     expect(outgoing.map(({ linkId }) => linkId)).toEqual([
-      getLinkId({ source: 'cart', target: 'checkout' }),
-      getLinkId({ source: 'cart', target: 'help' }),
-      getLinkId({ source: 'cart', target: 'other-after' }),
+      linkIdOf('cart', 'checkout'),
+      linkIdOf('cart', 'help'),
+      linkIdOf('cart', 'other-after'),
     ]);
     outgoing.forEach((handle, index) => {
       expect(handle.y).toBeGreaterThanOrEqual(0);
@@ -125,28 +148,83 @@ describe('computeJourneyLayout', () => {
     const layout = computeJourneyLayout(COLUMNS, LINKS);
 
     expect(nodeOf(layout, 'cart').incoming.map(({ linkId }) => linkId)).toEqual([
-      getLinkId({ source: 'home', target: 'cart' }),
-      getLinkId({ source: 'other-before', target: 'cart' }),
+      linkIdOf('home', 'cart'),
+      linkIdOf('other-before', 'cart'),
     ]);
     expect(nodeOf(layout, 'home').incoming).toEqual([]);
   });
 
-  it('drops a link to a node that is not in the chart, and one that does not go forward', () => {
+  it('drops a link to a node that is not in its column, and one that does not go forward', () => {
     const { links } = computeJourneyLayout(COLUMNS, [
       ...LINKS,
-      { source: 'cart', target: 'missing', value: 5 },
-      { source: 'checkout', target: 'cart', value: 5 },
-      { source: 'help', target: 'help', value: 5 },
+      { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'missing', value: 5 },
+      { sourceColumn: 'after', source: 'checkout', targetColumn: 'step', target: 'cart', value: 5 },
+      { sourceColumn: 'after', source: 'help', targetColumn: 'after', target: 'help', value: 5 },
+      // `home` is in the column before the step, not in the one after it.
+      { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'home', value: 5 },
+      { sourceColumn: 'nowhere', source: 'cart', targetColumn: 'after', target: 'help', value: 5 },
     ]);
 
     expect(links).toHaveLength(LINKS.length);
   });
 
+  it('keeps both nodes of a page that is in two columns, and links each to its own column', () => {
+    const layout = computeJourneyLayout(
+      [
+        {
+          id: 'before',
+          title: 'Before',
+          value: 5,
+          nodes: [{ id: '/a', kind: 'k', label: '/a', value: 5 }],
+        },
+        {
+          id: 'step',
+          title: 'Step',
+          value: 8,
+          nodes: [{ id: '/b', kind: 'k', label: '/b', value: 8 }],
+        },
+        {
+          id: 'after',
+          title: 'After',
+          value: 8,
+          nodes: [{ id: '/a', kind: 'k', label: '/a', value: 8 }],
+        },
+      ],
+      [
+        { sourceColumn: 'before', source: '/a', targetColumn: 'step', target: '/b', value: 5 },
+        { sourceColumn: 'step', source: '/b', targetColumn: 'after', target: '/a', value: 8 },
+        // The page after the step cannot go back to the page before it.
+        { sourceColumn: 'after', source: '/a', targetColumn: 'before', target: '/a', value: 3 },
+      ]
+    );
+
+    expect(layout.nodes.map(({ key, node }) => [key, node.id])).toEqual([
+      [getNodeKey(0, '/a'), '/a'],
+      [getNodeKey(1, '/b'), '/b'],
+      [getNodeKey(2, '/a'), '/a'],
+    ]);
+    expect(layout.nodes[0].rect.x).not.toBe(layout.nodes[2].rect.x);
+    expect(layout.links.map(({ source, target }) => [source, target])).toEqual([
+      [getNodeKey(0, '/a'), getNodeKey(1, '/b')],
+      [getNodeKey(1, '/b'), getNodeKey(2, '/a')],
+    ]);
+    expect(layout.nodes[0].outgoing).toHaveLength(1);
+    expect(layout.nodes[0].incoming).toEqual([]);
+    expect(layout.nodes[2].incoming).toHaveLength(1);
+    expect(layout.nodes[2].outgoing).toEqual([]);
+  });
+
   it('draws no link that nobody took, nor one with a value that is not a number', () => {
     const { links } = computeJourneyLayout(COLUMNS, [
-      { source: 'home', target: 'cart', value: NaN },
-      { source: 'other-before', target: 'cart', value: -3 },
-      { source: 'cart', target: 'help', value: 0 },
+      { sourceColumn: 'before', source: 'home', targetColumn: 'step', target: 'cart', value: NaN },
+      {
+        sourceColumn: 'before',
+        source: 'other-before',
+        targetColumn: 'step',
+        target: 'cart',
+        value: -3,
+      },
+      { sourceColumn: 'step', source: 'cart', targetColumn: 'after', target: 'help', value: 0 },
     ]);
 
     expect(links).toEqual([]);
@@ -158,7 +236,7 @@ describe('computeJourneyLayout', () => {
         { id: 'a', title: 'A', value: 0, nodes: [{ id: 'x', kind: 'k', label: 'x', value: 0 }] },
         { id: 'b', title: 'B', value: 0, nodes: [{ id: 'y', kind: 'k', label: 'y', value: 0 }] },
       ],
-      [{ source: 'x', target: 'y', value: 0 }]
+      [{ sourceColumn: 'a', source: 'x', targetColumn: 'b', target: 'y', value: 0 }]
     );
 
     expect(layout.links).toEqual([]);

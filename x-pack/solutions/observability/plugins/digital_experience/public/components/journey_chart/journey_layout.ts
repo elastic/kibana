@@ -10,6 +10,7 @@ export type JourneyNodeType = 'page' | 'click' | 'action';
 
 /** A place sessions went through, such as a page, a click or an action. */
 export interface JourneyNode {
+  /** Unique among the nodes of its column: a page can be in a column before the step and one after it. */
   id: string;
   /** `page` when left out. */
   type?: JourneyNodeType;
@@ -24,6 +25,7 @@ export interface JourneyNode {
 
 /** The nodes that are the same number of steps away from the step the journey is about. */
 export interface JourneyColumn {
+  /** Unique among the columns. */
   id: string;
   /** The column of the step the journey is about, which is made to stand out from the ones around it. */
   isAnchor?: boolean;
@@ -37,7 +39,13 @@ export interface JourneyColumn {
 
 /** Sessions that went from a node to a node of a column after its own. */
 export interface JourneyLink {
+  /** The id of the column of `source`. */
+  sourceColumn: string;
+  /** The id of a node of `sourceColumn`. */
   source: string;
+  /** The id of the column of `target`. */
+  targetColumn: string;
+  /** The id of a node of `targetColumn`. */
   target: string;
   value: number;
 }
@@ -57,6 +65,8 @@ export interface JourneyHandle {
 }
 
 export interface JourneyNodeLayout {
+  /** Tells the node from every other of the chart, see `getNodeKey`. */
+  key: string;
   node: JourneyNode;
   columnIndex: number;
   /** In the coordinates of the chart. */
@@ -69,7 +79,9 @@ export interface JourneyNodeLayout {
 
 export interface JourneyLinkLayout {
   id: string;
+  /** The key of the node the link leaves. */
   source: string;
+  /** The key of the node the link reaches. */
   target: string;
   value: number;
   /** As thick as the links of a node that every session went through are on its card. */
@@ -105,8 +117,16 @@ const MIN_THICKNESS = 2;
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-export const getLinkId = ({ source, target }: Pick<JourneyLink, 'source' | 'target'>): string =>
-  `${source}->${target}`;
+/**
+ * What tells a node from every other node of the chart: the id of a node is only unique in its column,
+ * and the same page can be in more than one. The index comes first so that no id can run into it.
+ */
+export const getNodeKey = (columnIndex: number, nodeId: string): string =>
+  `${columnIndex}:${nodeId}`;
+
+/** The id of the link between two nodes, by their keys. */
+export const getLinkId = (sourceKey: string, targetKey: string): string =>
+  `${sourceKey}->${targetKey}`;
 
 /**
  * Puts the columns side by side and their nodes in rows, as cards of one size, and works out where
@@ -115,7 +135,7 @@ export const getLinkId = ({ source, target }: Pick<JourneyLink, 'source' | 'targ
  * links share one scale: the thickest, which is that of every session of the biggest node, fills its
  * card, so thicker is always more sessions.
  *
- * A link is dropped when one of its nodes is not in the chart, when it does not go forward, or when
+ * A link is dropped when one of its nodes is not in its column, when it does not go forward, or when
  * nobody took it.
  */
 export const computeJourneyLayout = (
@@ -123,9 +143,15 @@ export const computeJourneyLayout = (
   links: readonly JourneyLink[]
 ): JourneyLayout => {
   const nodeLayouts = new Map<string, JourneyNodeLayout>();
+  const columnIndexById = new Map<string, number>();
   columns.forEach((column, columnIndex) => {
+    if (!columnIndexById.has(column.id)) {
+      columnIndexById.set(column.id, columnIndex);
+    }
     column.nodes.forEach((node, row) => {
-      nodeLayouts.set(node.id, {
+      const key = getNodeKey(columnIndex, node.id);
+      nodeLayouts.set(key, {
+        key,
         node,
         columnIndex,
         rect: {
@@ -143,10 +169,23 @@ export const computeJourneyLayout = (
   const maxValue = Math.max(0, ...Array.from(nodeLayouts.values(), ({ node }) => node.value));
   const scale = maxValue > 0 ? (CARD_HEIGHT - 2 * HANDLE_PADDING) / maxValue : 0;
 
+  const nodeKeyOf = (columnId: string, nodeId: string) => {
+    const columnIndex = columnIndexById.get(columnId);
+    return columnIndex === undefined ? undefined : getNodeKey(columnIndex, nodeId);
+  };
+
   const validLinks: JourneyLinkLayout[] = links.flatMap((link) => {
-    const source = nodeLayouts.get(link.source);
-    const target = nodeLayouts.get(link.target);
-    if (!source || !target || source.columnIndex >= target.columnIndex) {
+    const sourceKey = nodeKeyOf(link.sourceColumn, link.source);
+    const targetKey = nodeKeyOf(link.targetColumn, link.target);
+    const source = sourceKey === undefined ? undefined : nodeLayouts.get(sourceKey);
+    const target = targetKey === undefined ? undefined : nodeLayouts.get(targetKey);
+    if (
+      !sourceKey ||
+      !targetKey ||
+      !source ||
+      !target ||
+      source.columnIndex >= target.columnIndex
+    ) {
       return [];
     }
     const value = Number.isFinite(link.value) ? link.value : 0;
@@ -155,9 +194,9 @@ export const computeJourneyLayout = (
     }
     return [
       {
-        id: getLinkId(link),
-        source: link.source,
-        target: link.target,
+        id: getLinkId(sourceKey, targetKey),
+        source: sourceKey,
+        target: targetKey,
         value,
         thickness: round(Math.max(MIN_THICKNESS, value * scale)),
       },
@@ -165,14 +204,14 @@ export const computeJourneyLayout = (
   });
 
   /** Stacks the links of one side of a card, from the top, centered on the card. */
-  const stack = (side: 'outgoing' | 'incoming', nodeId: string, otherEnd: 'target' | 'source') => {
-    const layout = nodeLayouts.get(nodeId);
+  const stack = (side: 'outgoing' | 'incoming', nodeKey: string, otherEnd: 'target' | 'source') => {
+    const layout = nodeLayouts.get(nodeKey);
     if (!layout) {
       return;
     }
     const own = side === 'outgoing' ? 'source' : 'target';
     const ofNode = validLinks
-      .filter((link) => link[own] === nodeId)
+      .filter((link) => link[own] === nodeKey)
       .sort((a, b) => {
         const rowOf = (link: JourneyLinkLayout) => {
           const other = nodeLayouts.get(link[otherEnd]);
@@ -190,9 +229,9 @@ export const computeJourneyLayout = (
       return handle;
     });
   };
-  nodeLayouts.forEach((_, nodeId) => {
-    stack('outgoing', nodeId, 'target');
-    stack('incoming', nodeId, 'source');
+  nodeLayouts.forEach((_, nodeKey) => {
+    stack('outgoing', nodeKey, 'target');
+    stack('incoming', nodeKey, 'source');
   });
 
   const rowCount = Math.max(0, ...columns.map(({ nodes }) => nodes.length));

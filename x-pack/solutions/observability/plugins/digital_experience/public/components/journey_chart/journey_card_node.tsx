@@ -39,8 +39,8 @@ export interface JourneyCardData extends Record<string, unknown> {
   isDimmed: boolean;
   /** The color of each link that meets the card, by the id of the link. */
   linkColors: Record<string, string>;
-  onHighlight: (nodeId: string | null) => void;
-  onNodeClick: (nodeId: string) => void;
+  onHighlight: (nodeKey: string | null) => void;
+  onNodeClick: (nodeKey: string) => void;
 }
 
 export type JourneyCardNodeType = Node<JourneyCardData, 'journeyCard'>;
@@ -82,7 +82,7 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
     onHighlight,
     onNodeClick,
   } = data;
-  const { node, outgoing, incoming } = layout;
+  const { key: nodeKey, node, outgoing, incoming } = layout;
   const euiThemeContext = useEuiTheme();
   const { euiTheme } = euiThemeContext;
   const shadow = useEuiShadow('m');
@@ -198,13 +198,14 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
   );
 
   const ariaLabel = i18n.translate('xpack.digitalExperience.journeyChart.cardAriaLabel', {
-    defaultMessage: '{kind}: {label}, {value} sessions, {share} of the column',
-    values: { kind: node.kind, label: node.label, value, share },
+    defaultMessage:
+      '{kind}: {label}, {count, plural, one {{value} session} other {{value} sessions}}, {share} of the column',
+    values: { kind: node.kind, label: node.label, count: node.value, value, share },
   });
   const hover = {
-    onMouseEnter: () => onHighlight(node.id),
+    onMouseEnter: () => onHighlight(nodeKey),
     onMouseLeave: () => onHighlight(null),
-    onFocus: () => onHighlight(node.id),
+    onFocus: () => onHighlight(nodeKey),
     onBlur: () => onHighlight(null),
   };
 
@@ -217,7 +218,7 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
           css={cardCss}
           data-test-subj={`journeyChartNode-${node.id}`}
           data-kind={kind}
-          onClick={() => onNodeClick(node.id)}
+          onClick={() => onNodeClick(nodeKey)}
           {...hover}
           {...getEbtProps({
             action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_JOURNEY_NODE,
