@@ -18,9 +18,7 @@ import { layoutEditExample } from './factories';
 const editScenario = (gold: Parameters<typeof layoutEditExample>[0]): DashboardDatasetExample =>
   layoutEditExample({ behaviour: 'edit_scenario', ...gold });
 
-/** A severity palette color as the attachment stores it: 3 error, 4 critical, 5 anything else. */
-const severityColor = (index: number) =>
-  ({ type: 'from_palette', palette: 'severity', index }) as const;
+const severityColor = (index: number) => ({ type: 'from_palette', palette: 'severity', index });
 
 /**
  * Edits of the seeded sectioned logs dashboard beyond moving ES|QL panels:
@@ -170,31 +168,35 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
   }),
   editScenario({
     question:
-      'color the requests column of the top URLs table, color both columns of the errors by host table, and add the most frequent error code of each URL to the errors by URL table, colored',
-    // Asked-for decorations the table rules would flag: a count with no better or worse
-    // direction, two columns, and the column the query groups by. The errors by URL table gets a
-    // column of codes the query computes and the agent names, so the gold knows it by its color:
-    // each code the color of what it means (the table holds errors only, 404 and 503 in the
-    // sample logs), any other gray. A code column the agent makes numeric (`TO_INTEGER`) is
-    // colored with absolute `steps`, as the table rules ask for numbers, so it has no `mapping`
-    // to match and fails: the step edges vary too much between runs for a second gold.
-    layoutEdit: { changes: [] },
+      'color the requests column of the top URLs table, color both columns of the errors by host table, and add a table showing request counts by URL and HTTP response code to the Traffic section',
+    layoutEdit: {
+      changes: ['traffic'],
+      placements: [{ item: { added: 'data_table' }, in: 'traffic' }],
+    },
     panelEdits: [
       { panel: 'top-urls', decoratedTableColumns: ['Requests'] },
       { panel: 'errors-by-host', decoratedTableColumns: ['host.keyword', 'Requests'] },
       {
-        panel: 'errors-by-url',
-        decoratedTableColumns: [
-          {
-            color: {
-              mapping: [
-                { values: ['404'], color: severityColor(3) },
-                { values: ['503'], color: severityColor(4) },
-              ],
-              unassigned: severityColor(5),
+        // The prompt leaves the new table's decoration entirely to the agent.
+        panel: { added: 'data_table' },
+        decoratedTableColumns: ['response.keyword'],
+        config: {
+          rows: [
+            {
+              apply_color_to: 'badge',
+              color: {
+                mode: 'categorical',
+                palette: 'severity',
+                mapping: [
+                  { values: ['200'], color: severityColor(0) },
+                  { values: ['404'], color: severityColor(3) },
+                  { values: ['503'], color: severityColor(4) },
+                ],
+                unassigned: severityColor(5),
+              },
             },
-          },
-        ],
+          ],
+        },
       },
     ],
   }),
