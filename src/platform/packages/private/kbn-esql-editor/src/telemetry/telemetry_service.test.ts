@@ -18,8 +18,11 @@ import {
   VisorNlOutcome,
 } from './telemetry_service';
 import { DataSourceSelectionChange } from '@kbn/esql-resource-browser';
+import { ControlTriggerSource, ESQLVariableType, QuerySource } from '@kbn/esql-types';
 import {
+  ESQL_CONTROL_FLYOUT_OPENED,
   ESQL_LOOKUP_JOIN_ACTION_SHOWN,
+  ESQL_QUERY_SUBMITTED,
   ESQL_RESOURCE_BROWSER_ITEM_TOGGLED,
   ESQL_RESOURCE_BROWSER_OPENED,
   ESQL_VIEW_SELECTED,
@@ -448,6 +451,53 @@ describe('ESQLEditorTelemetryService', () => {
         has_description: true,
         query_length: 42,
       });
+    });
+  });
+
+  describe('query length', () => {
+    // The printer throws on a parameter as a map value, which the parser accepts
+    const queryWithParamInMap = 'EQL logs "any where true" WITH { "timestamp_field": ?tf }';
+
+    it('does not stop a control flyout from opening on a query the printer cannot print', () => {
+      expect(() =>
+        telemetryService.trackEsqlControlFlyoutOpened(
+          false,
+          ESQLVariableType.VALUES,
+          ControlTriggerSource.QUESTION_MARK,
+          queryWithParamInMap
+        )
+      ).not.toThrow();
+
+      expect(mockAnalytics.reportEvent).toHaveBeenCalledWith(
+        ESQL_CONTROL_FLYOUT_OPENED,
+        expect.objectContaining({ query_length: String(queryWithParamInMap.length) })
+      );
+    });
+
+    it('does not stop a query submission on a query the printer cannot print', () => {
+      expect(() =>
+        telemetryService.trackQuerySubmitted({
+          source: QuerySource.MANUAL,
+          query: queryWithParamInMap,
+        })
+      ).not.toThrow();
+
+      expect(mockAnalytics.reportEvent).toHaveBeenCalledWith(
+        ESQL_QUERY_SUBMITTED,
+        expect.objectContaining({ query_length: String(queryWithParamInMap.length) })
+      );
+    });
+
+    it('measures the query without its comments', () => {
+      telemetryService.trackQuerySubmitted({
+        source: QuerySource.MANUAL,
+        query: 'FROM logs // a comment',
+      });
+
+      expect(mockAnalytics.reportEvent).toHaveBeenCalledWith(
+        ESQL_QUERY_SUBMITTED,
+        expect.objectContaining({ query_length: String('FROM logs'.length) })
+      );
     });
   });
 

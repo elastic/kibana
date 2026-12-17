@@ -48,6 +48,18 @@ import type { IndexEditorCommandArgs } from '../lookup_join/use_lookup_index_edi
 import { COMMAND_ID as LOOKUP_INDEX_EDITOR_COMMAND } from '../lookup_join/use_lookup_index_editor';
 import { reportEsqlError } from '../report_error';
 
+// Prettifying removes the comments, to measure the query length accurately. The printer cannot
+// print every query the parser accepts (e.g. a parameter as a map value), and telemetry must
+// never stop the action it measures, so the raw query is measured then.
+const getQueryLengthWithoutComments = (query: string): number => {
+  try {
+    const { root } = Parser.parse(query);
+    return BasicPrettyPrinter.print(root).length;
+  } catch {
+    return query.length;
+  }
+};
+
 export enum AiReviewAction {
   ACCEPT = 'accept',
   REJECT = 'reject',
@@ -197,10 +209,6 @@ export class ESQLEditorTelemetryService {
   }
 
   public trackQuerySubmitted({ source, query }: TelemetryQuerySubmittedProps) {
-    // parsing and prettifying the raw query
-    // to remove comments for accurately measuring its length
-    const { root } = Parser.parse(query);
-    const prettyQuery = BasicPrettyPrinter.print(root);
     const hasLimitBeforeStats =
       source === QuerySource.HELP || source === QuerySource.AUTOCOMPLETE
         ? false
@@ -211,7 +219,7 @@ export class ESQLEditorTelemetryService {
         : missingSortBeforeLimit(query);
     this._reportEvent(ESQL_QUERY_SUBMITTED, {
       query_source: source,
-      query_length: prettyQuery.length.toString(),
+      query_length: getQueryLengthWithoutComments(query).toString(),
       query_lines: query.split('\n').length.toString(),
       anti_limit_before_aggregate: hasLimitBeforeStats,
       anti_missing_sort_before_limit: hasMissingSortBeforeLimit,
@@ -234,16 +242,11 @@ export class ESQLEditorTelemetryService {
     triggerSource: ControlTriggerSource,
     query: string
   ) {
-    // parsing and prettifying the raw query
-    // to remove comments for accurately measuring its length
-    const { root } = Parser.parse(query);
-    const prettyQuery = BasicPrettyPrinter.print(root);
-
     this._reportEvent(ESQL_CONTROL_FLYOUT_OPENED, {
       prefilled,
       control_kind: controlType,
       trigger_source: triggerSource,
-      query_length: prettyQuery.length.toString(),
+      query_length: getQueryLengthWithoutComments(query).toString(),
       query_lines: query.split('\n').length.toString(),
     });
   }
