@@ -48,33 +48,112 @@ The connector supports one event. A workflow subscribes to it by using `grafana.
 
 The managed Grafana alert translation workflow creates one alert for each entry in `event.body.alerts`. It uses the Grafana alert `fingerprint` as the alert fingerprint. It sets status to `inactive` when the alert `status` is `resolved`, and to `active` otherwise. The alert stores the Grafana `labels`, the `summary` and `description` annotations, and the links to the rule, dashboard, panel, and silence.
 
-### Webhook contact point [grafana-inbound-contact-point]
+### Webhook URL and authentication [grafana-inbound-url]
+
+The URL has one of these shapes. The default space has no `/s/<space-id>` prefix.
+
+```text
+https://<kibana-host>/api/actions/events/.grafana/<connector-id>
+https://<kibana-host>/s/<space-id>/api/actions/events/.grafana/<connector-id>
+```
+
+Send the ingest token as `Authorization: Bearer <ingest-token>`. The Grafana webhook integration sets this header from its **Authorization Header** settings. Do not set HTTP Basic Authentication on the contact point. {{kib}} rejects a request with an `Authorization: Basic` header, even when the URL also contains the token.
+
+The ingest token authenticates the webhook request. The workflow runs with the identity of the last user who saved the connector. The token is separate from the connector's service account token.
+
+## Start a workflow from Grafana alert notifications [grafana-inbound-howto]
+
+To run a {{kib}} workflow when a Grafana alert fires or resolves, create a webhook contact point and route alerts to it. {{kib}} does not create the contact point for you.
+
+Before you start, meet the requirements in [Receive Grafana alert notifications](#grafana-inbound-events) and turn on **Receive events** on the connector. Create the contact point after the connector is saved. A notification that Grafana sent before the contact point existed is not delivered.
+
+### Create the Grafana contact point [grafana-inbound-contact-point]
 
 In Grafana, go to **Alerting** > **Contact points** and create a contact point with the **Webhook** integration:
 
-URL
-:   The connector **Webhook URL**. The default space has no `/s/<space-id>` prefix.
+- **URL**: the connector **Webhook URL**.
+- **HTTP Method**: `POST`.
+- **Authorization Header - Scheme**: `Bearer`. Under **Optional Webhook settings**.
+- **Authorization Header - Credentials**: the ingest token.
+- **Username** and **Password**: leave empty.
+- **Custom payload**: leave unset. The connector expects the default Grafana webhook JSON.
 
-    ```text
-    https://<kibana-host>/api/actions/events/.grafana/<connector-id>
-    https://<kibana-host>/s/<space-id>/api/actions/events/.grafana/<connector-id>
-    ```
+Save the contact point. Then go to **Alerting** > **Notification policies** and route the alerts you want in {{kib}} to it.
 
-HTTP method
-:   `POST`.
+### Confirm that Grafana calls {{kib}} [grafana-inbound-confirm]
 
-Authorization header
-:   Under **Optional Webhook settings**, set **Authorization Header - Scheme** to `Bearer` and **Authorization Header - Credentials** to the ingest token.
+Select **Test** on the contact point, or wait for a routed alert to fire. Then open the workflow execution.
 
-HTTP Basic Authentication
-:   Leave **Username** and **Password** empty. {{kib}} rejects a request with an `Authorization: Basic` header, even when the URL also contains the token.
+- **A connection error.** The URL is not reachable from Grafana. Use a public host, and set `server.publicBaseUrl` to that host.
+- **HTTP 404.** The ingest token does not match the connector, **Receive events** is off, or the contact point sends HTTP Basic Authentication.
+- **HTTP 202 and no workflow run.** The body has no `alerts` array of objects, or no enabled workflow is subscribed to `grafana.alert`.
+- **HTTP 202 and a workflow run.** {{kib}} accepted the notification.
 
-Custom payload
-:   Leave unset. The connector expects the default Grafana webhook JSON.
+The test notification is a firing alert named `TestAlert`, so the managed workflow creates an active Grafana alert for it. Grafana never sends a resolved notification for `TestAlert`, so that alert stays active until you deactivate it in {{kib}}.
 
-Select **Test** to send a test notification, then route alerts to the contact point with a notification policy. The test notification is a firing alert named `TestAlert`, so the managed workflow creates an active Grafana alert for it. Grafana never sends a resolved notification for `TestAlert`, so that alert stays active until you deactivate it in {{kib}}.
+### Subscribe a workflow to an event [grafana-inbound-subscribe]
 
-The ingest token authenticates the webhook request. The workflow runs with the identity of the last user who saved the connector. The token is separate from the connector's service account token.
+This workflow runs for `grafana.alert` and logs each alert in the notification. Replace `<connector-id>` with the connector instance id. `"*"` subscribes to every connector of this type.
+
+```yaml
+version: "1"
+name: Grafana alert notification
+enabled: true
+triggers:
+  - type: grafana.alert
+    connector-id: "<connector-id>"
+steps:
+  - name: for_each_alert
+    type: foreach
+    foreach: "{{ event.body.alerts }}"
+    steps:
+      - name: log_alert
+        type: console
+        with:
+          message: "{{ foreach.item.labels.alertname }} is {{ foreach.item.status }}: {{ foreach.item.annotations.summary }}"
+```
+
+### Test with a sample event [grafana-inbound-example]
+
+POST this body to the ingest URL. It starts `grafana.alert` with one firing alert.
+
+```bash
+curl -X POST \
+  'https://<kibana-host>/api/actions/events/.grafana/<connector-id>' \
+  -H 'Authorization: Bearer <ingest-token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "receiver": "kibana",
+    "status": "firing",
+    "alerts": [
+      {
+        "status": "firing",
+        "labels": { "alertname": "HighCPU", "instance": "web-1" },
+        "annotations": { "summary": "CPU load is high" },
+        "fingerprint": "57c6d9296de2ad39"
+      }
+    ]
+  }'
+```
+
+When you test the trigger in the workflow editor, use the emitted fields as the sample event:
+
+```json
+{
+  "body": {
+    "receiver": "kibana",
+    "status": "firing",
+    "alerts": [
+      {
+        "status": "firing",
+        "labels": { "alertname": "HighCPU", "instance": "web-1" },
+        "annotations": { "summary": "CPU load is high" },
+        "fingerprint": "57c6d9296de2ad39"
+      }
+    ]
+  }
+}
+```
 
 ## Available actions [grafana-available-actions]
 
