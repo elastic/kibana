@@ -123,6 +123,7 @@ export function createEvaluateCustomContentDataset({
       const first = await agentBuilderClient.converse({
         agentId,
         input: input?.question ?? '',
+        attachments: input?.attachments,
       });
 
       const followUp = input?.followUp;

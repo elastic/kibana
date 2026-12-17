@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Evaluator, Example } from '@kbn/evals';
+import type { AgentBuilderConverseAttachment, Evaluator, Example } from '@kbn/evals';
 import type { CustomContentTaskOutput } from './custom_content_output';
 
 export type CustomContentDatasetExample = Example<
@@ -13,6 +13,8 @@ export type CustomContentDatasetExample = Example<
     question: string;
     /** Second turn in the same conversation; evaluators compare the panel before and after it. */
     followUp?: string;
+    /** Sent with the first turn, as the UI sends them: a dashboard and a panel added to chat from it. */
+    attachments?: AgentBuilderConverseAttachment[];
   },
   {
     /** Whether the panel ends up with live data (a query) or is static (no query). */
