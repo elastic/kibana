@@ -4,14 +4,15 @@
 # Kibana serves static assets from `<server.cdn.url>/<build sha>/...`, so assets are uploaded
 # under the 12-char abbreviated commit, and a `.ready` marker is written once they are validated.
 #
-# The CDN service account is only reachable from the Buildkite pipelines allowlisted in the
-# Workload Identity provider (elastic/cloud-infra-terraform: workspaces/gcp-global-kibana-cdn-prod).
+# Each CDN service account is only reachable from the Buildkite pipelines allowlisted in its
+# Workload Identity provider (elastic/cloud-infra-terraform: workspaces/gcp-global-kibana-cdn-{prod,qa}).
 #
 # Usage (after sourcing .buildkite/scripts/common/util.sh):
 #   load_cdn_config     # read Vault early: the Vault token expires ~20 minutes into a job
 #   cdn_assets_ready    # returns 0 when the `.ready` marker for this commit exists
 #   upload_cdn_assets <path to kibana-<version>-cdn-assets.tar.gz>
-#   set_image_cdn_url <local image>   # PR images only: point Kibana at the PR CDN
+#   set_image_cdn_url <local image>   # serverless PR images only: point Kibana at the PR CDN
+#                                     # (ECH skips kibana-docker; cloud/deploy.sh sets it in user settings)
 
 load_cdn_config() {
   # Only publish pipelines may write to the production CDN; PR pipelines get their own bucket and CDN
