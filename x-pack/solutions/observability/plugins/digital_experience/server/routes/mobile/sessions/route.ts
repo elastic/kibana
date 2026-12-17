@@ -119,14 +119,16 @@ const mobileSessionDetailParams = () =>
       serviceName: serviceNameParam(),
       sessionId: z.string().min(1).max(SESSIONS_MAX_ID_LENGTH),
     }),
-    query: z.object({
-      cluster: z
-        .string()
-        .min(1)
-        .max(REMOTE_CLUSTER_NAME_MAX_LENGTH)
-        .regex(REMOTE_CLUSTER_NAME_PATTERN)
-        .optional(),
-    }),
+    query: z
+      .object({
+        cluster: z
+          .string()
+          .min(1)
+          .max(REMOTE_CLUSTER_NAME_MAX_LENGTH)
+          .regex(REMOTE_CLUSTER_NAME_PATTERN)
+          .optional(),
+      })
+      .optional(),
   });
 
 const mobileSessionNotFoundMessage = (sessionId: string) =>
@@ -279,7 +281,7 @@ const mobileSessionDetailRoute = createDigitalExperienceServerRoute({
     plugins,
   }): Promise<MobileSessionDetailResponse> => {
     const { serviceName, sessionId } = params.path;
-    const { cluster } = params.query;
+    const cluster = params.query?.cluster;
     const { elasticsearch, savedObjects } = await context.core;
     const indices = await getIndices(context.core, logger);
 

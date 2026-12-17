@@ -222,6 +222,7 @@ export function MobileSessionDetailPage({
             />
             <EuiSpacer size="m" />
             <MobileSessionTimeline
+              key={detail.session.sessionId}
               session={detail.session}
               events={detail.events}
               counts={detail.counts}
