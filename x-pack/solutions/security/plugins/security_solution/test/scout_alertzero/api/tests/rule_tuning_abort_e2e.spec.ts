@@ -131,8 +131,9 @@ apiTest.describe(
             executionId,
             timeoutMs: STEP_TIMEOUT_MS,
           });
-          const proposalId = await waitForGateProposal({
+          const { id: proposalId } = await waitForGateProposal({
             ...space,
+            executionId,
             conversationId,
             gate: 'tuning_proposal',
             entryProposalTitle: TUNING_ENTRY_PROPOSAL_TITLE,
