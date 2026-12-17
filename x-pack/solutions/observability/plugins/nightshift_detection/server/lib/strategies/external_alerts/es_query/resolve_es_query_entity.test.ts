@@ -76,6 +76,19 @@ const resolved = (name: string, statedBy: 'alert_group' | 'rule' = 'rule') => ({
 });
 
 describe('resolveEsQueryEntity', () => {
+  it('is ambiguous when the query or group states two exact spellings', () => {
+    const esql = 'FROM logs-* | WHERE service.name == "checkout" OR service.name == "Checkout"';
+    const query = { terms: { 'service.name': ['checkout', 'Checkout'] } };
+    const ambiguous = { status: 'ambiguous' };
+    expect({
+      esql: resolveEsql(esql),
+      dsl: resolveDsl(JSON.stringify({ query })),
+      group: resolveEsql('FROM logs-*', {
+        alertGrouping: { service: { name: 'checkout' }, 'service.name': 'Checkout' },
+      }),
+    }).toEqual({ esql: ambiguous, dsl: ambiguous, group: ambiguous });
+  });
+
   describe('ES|QL rules', () => {
     it.each([
       'FROM logs-* | WHERE service.name == "checkout" AND log.level == "error"',
@@ -93,6 +106,17 @@ describe('resolveEsQueryEntity', () => {
       expect(resolveEsql('FROM logs-* | WHERE service.name == "payment-api"')).toEqual(
         resolved('Payment-API')
       );
+    });
+
+    it('matches a single stated spelling without regard to case', () => {
+      expect(resolveEsql('FROM logs-* | WHERE service.name == "CHECKOUT"')).toEqual(
+        resolved('checkout')
+      );
+      expect(
+        resolveEsql('FROM logs-* | WHERE service.name IN ("CHECKOUT", "CHECKOUT")', {
+          tags: ['service:Checkout'],
+        })
+      ).toEqual(resolved('checkout'));
     });
 
     it.each([
@@ -206,6 +230,23 @@ describe('resolveEsQueryEntity', () => {
 
     it('states no service when an ad hoc data view has runtime fields', () => {
       const index = { title: 'logs-*', runtimeFieldMap: { 'service.name': { type: 'keyword' } } };
+      const searchConfiguration = {
+        query: { query: 'service.name: checkout', language: 'kuery' },
+        index,
+      };
+      expect(
+        resolveEsQueryEntity({
+          rule: { tags: [], params: { searchType: 'searchSource', searchConfiguration } },
+          knownServices,
+        })
+      ).toEqual({ status: 'no_service_stated' });
+    });
+
+    it('states no service when an ad hoc data view has a scripted field', () => {
+      const index = {
+        title: 'logs-*',
+        fields: { 'service.name': { scripted: true, script: "return 'checkout';" } },
+      };
       const searchConfiguration = {
         query: { query: 'service.name: checkout', language: 'kuery' },
         index,

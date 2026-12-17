@@ -245,7 +245,13 @@ const mayRedefineFields = (params: Record<string, unknown>): boolean => {
   const hasEntries = (value: unknown) => isRecord(value) && !isEmpty(value);
   if (params.searchType === 'searchSource') {
     const { index, parent } = getSearchConfiguration(params);
-    return parent !== undefined || (isRecord(index) && hasEntries(index.runtimeFieldMap));
+    const hasScriptedField = (fields: unknown) =>
+      isRecord(fields) &&
+      Object.values(fields).some((field) => isRecord(field) && field.scripted === true);
+    return (
+      parent !== undefined ||
+      (isRecord(index) && (hasEntries(index.runtimeFieldMap) || hasScriptedField(index.fields)))
+    );
   }
   return hasEntries(parseDslBody(params.esQuery)?.runtime_mappings);
 };
@@ -366,22 +372,22 @@ export const resolveEsQueryEntity = ({
   const fromQuery = fromGroup === undefined ? readRuleQuery(rule.params) : undefined;
   if (fromQuery === 'unparsable') return { status: 'unparsable' };
 
-  // A tag only confirms or contradicts the query; it never names a service on its own.
-  const fromRule = fromQuery === undefined ? undefined : allOf([fromQuery, readTags(rule.tags)]);
-  const stated = fromGroup ?? fromRule;
+  const stated = fromGroup ?? fromQuery;
   if (stated === undefined) return { status: 'no_service_stated' };
 
-  const keys = new Set(stated.map(toKey));
-  if (keys.size !== 1) return { status: 'ambiguous' };
+  const exact = new Set(stated);
+  if (exact.size !== 1) return { status: 'ambiguous' };
 
-  const [key] = keys;
+  const [value] = exact;
+  const key = toKey(value);
+  if (fromGroup === undefined && readTags(rule.tags)?.some((tag) => toKey(tag) !== key)) {
+    return { status: 'ambiguous' };
+  }
   const [first, ...others] = knownServices.get(key) ?? [];
   if (first === undefined) return { status: 'unknown_service' };
-  // Known names that differ only in case: only the exact spelling decides.
+  // A knowledge feature can name the same service with different casing than the raw field value.
   const name =
-    others.length === 0
-      ? first
-      : [first, ...others].find((candidate) => stated.every((value) => value === candidate));
+    others.length === 0 ? first : [first, ...others].find((candidate) => candidate === value);
   return name === undefined
     ? { status: 'ambiguous' }
     : {
