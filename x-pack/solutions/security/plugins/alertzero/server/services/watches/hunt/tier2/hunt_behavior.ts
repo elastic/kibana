@@ -225,13 +225,11 @@ const cellAsString = (value: unknown): string | undefined => {
   return undefined;
 };
 
-/** Allowlisted evidence columns present on a row. Empty when none kept. */
-const NO_WITHHELD_COLUMNS: ReadonlySet<string> = new Set();
-
+/** Allowlisted evidence columns present on a row, less the columns the query wrote itself. */
 const evidenceFieldsFromRow = (
   row: unknown[],
   columns: Array<{ name: string }>,
-  withheld: ReadonlySet<string> = NO_WITHHELD_COLUMNS
+  withheld: ReadonlySet<string>
 ): Record<string, string> => {
   const fields: Record<string, string> = {};
   for (const key of HUNT_EVIDENCE_FIELD_KEYS) {
@@ -424,7 +422,7 @@ const hitRefsOf = (
   rows: unknown[][],
   { columns, idCol, indexCol, tsCol, hostCol, userCol }: RowView,
   max: number,
-  withheld: ReadonlySet<string> = NO_WITHHELD_COLUMNS
+  withheld: ReadonlySet<string>
 ): HuntForThreatHit[] => {
   const hits: HuntForThreatHit[] = [];
   if (idCol < 0 || indexCol < 0) return hits;
@@ -465,7 +463,8 @@ const hitRefsOf = (
 const unlinkedMatchOf = (
   view: RowView,
   techniqueId: string,
-  logger: Logger
+  logger: Logger,
+  withheld: ReadonlySet<string>
 ): HuntUnlinkedMatch | undefined => {
   try {
     const { requiredRows, hostCol, userCol } = view;
@@ -476,9 +475,9 @@ const unlinkedMatchOf = (
             MAX_AFFECTED_ENTITIES
           ).items
         : [];
-    const hosts = namesIn(hostCol);
-    const users = namesIn(userCol);
-    const hits = hitRefsOf(requiredRows, view, MAX_UNLINKED_MATCH_HITS);
+    const hosts = withheld.has('host.name') ? [] : namesIn(hostCol);
+    const users = withheld.has('user.name') ? [] : namesIn(userCol);
+    const hits = hitRefsOf(requiredRows, view, MAX_UNLINKED_MATCH_HITS, withheld);
     const parsed = HuntUnlinkedMatch.safeParse({
       ...(hosts.length > 0 ? { hosts } : {}),
       ...(users.length > 0 ? { users } : {}),
@@ -579,11 +578,11 @@ const executeValidatedEsql = async ({
       host: rewritten !== undefined && !rewritten.has('host.name'),
       user: rewritten !== undefined && !rewritten.has('user.name'),
     };
-    // What a confirmed match may report about where it happened, from the document's columns only.
-    const withheld = new Set([
-      ...(trusted.host ? [] : ['host.name']),
-      ...(trusted.user ? [] : ['user.name']),
-    ]);
+    // What a match may report about where it happened and what it saw, from the document's
+    // columns only. A query this cannot read may have written any of them.
+    const withheld: ReadonlySet<string> = new Set(
+      rewritten ?? ['host.name', 'user.name', ...HUNT_EVIDENCE_FIELD_KEYS]
+    );
     let secondLookFailed = false;
     let linked = { view: asWritten, rows: asWritten.requiredRows };
     if (!reportLink.queryHuntsIoc) {
@@ -596,15 +595,17 @@ const executeValidatedEsql = async ({
         ),
       };
       // The returned rows settle it only when they are all the matches and each shows its host
-      // and user as the documents hold them. A query at its row cap may hold a match on an
+      // as the document holds it, or its user when it has no host. A query at its row cap may hold a match on an
       // indicator host past the cap, and one that returns no host column, or a rewritten one,
       // says nothing about where its rows are, so the query runs again held to the hosts and
       // users IOC Hunt matched.
+      const everyRowShowsItsHost = asWritten.requiredRows.every(
+        (row) => loweredValues(row, asWritten.hostCol).length > 0
+      );
       const rowsSettleIt =
         asWritten.hostCol >= 0 &&
-        asWritten.userCol >= 0 &&
         trusted.host &&
-        trusted.user &&
+        (everyRowShowsItsHost || (asWritten.userCol >= 0 && trusted.user)) &&
         asWritten.values.length < rowCap;
       if (
         asWritten.requiredRows.length > 0 &&
@@ -636,7 +637,7 @@ const executeValidatedEsql = async ({
           `required-index row(s), none tied to the report (no extracted IOC in the query, no ` +
           `host or user IOC Hunt matched). Treating as hit: false.`
       );
-      const unlinkedMatch = unlinkedMatchOf(asWritten, techniqueId, logger);
+      const unlinkedMatch = unlinkedMatchOf(asWritten, techniqueId, logger, withheld);
       return {
         execution: {
           executed: true,

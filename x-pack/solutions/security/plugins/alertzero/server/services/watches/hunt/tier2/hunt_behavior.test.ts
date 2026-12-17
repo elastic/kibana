@@ -1093,6 +1093,45 @@ describe('huntBehavior', () => {
         );
       });
 
+      it('runs the query once when every row shows its host and the query returns no user', async () => {
+        executeEsqlMock.mockResolvedValue({
+          columns: [col('_id'), col('_index'), col('host.name')],
+          values: [
+            ['doc-1', 'logs-aws.cloudtrail-default', 'build-host'],
+            ['doc-2', 'logs-aws.cloudtrail-default', 'web-host'],
+          ],
+        });
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...executeParams, ...indicatorHost },
+          esClient
+        );
+        expect(executeEsqlMock).toHaveBeenCalledTimes(1);
+        expect(result.behaviors[0].execution).toEqual(
+          expect.objectContaining({ hit: false, inconclusive_reason: 'unlinked_to_report' })
+        );
+      });
+
+      it('runs the query again when a row shows no host and the query returns no user', async () => {
+        const hostOnly = {
+          columns: [col('_id'), col('_index'), col('host.name')],
+          values: [
+            ['doc-1', 'logs-aws.cloudtrail-default', 'build-host'],
+            ['doc-2', 'logs-aws.cloudtrail-default', null],
+          ],
+        };
+        answer(hostOnly, onIndicatorHost);
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...executeParams, ...indicatorHost },
+          esClient
+        );
+        expect(executeEsqlMock).toHaveBeenCalledTimes(2);
+        expect(result.behaviors[0].execution).toEqual({ executed: true, row_count: 1, hit: true });
+      });
+
       it('runs the query once when IOC Hunt matched no indicator on any host or user', async () => {
         answer(matchedRows, onIndicatorHost);
         await huntBehavior(
@@ -1274,6 +1313,63 @@ describe('huntBehavior', () => {
         expect(HuntBehaviorResponse.safeParse(result).success).toBe(true);
       });
 
+      describe('when the query writes a column of the rows itself', () => {
+        const writesHost =
+          'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| EVAL host.name = "dc01"\n| KEEP host.name, user.name\n| LIMIT 100';
+        const writesEvidence =
+          'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| EVAL process.name = "benign.exe"\n| KEEP host.name, user.name, process.name\n| LIMIT 100';
+
+        it('does not name the host the query wrote on the match', async () => {
+          generateByTechnique({ 'T1078.004': writesHost });
+          executeEsqlMock.mockResolvedValue({
+            columns: matchedRows.columns,
+            values: matchedRows.values.map(([id, index, , user]) => [id, index, 'dc01', user]),
+          });
+          const [behavior] = (await huntMatch()).behaviors;
+
+          expect(behavior.execution).toEqual(untiedExecution);
+          expect(behavior.unlinked_match?.hosts).toBeUndefined();
+          expect(behavior.unlinked_match?.users).toEqual(['svc-deploy', 'alice']);
+          expect(behavior.unlinked_match?.hits?.map(({ host }) => host)).toEqual([
+            undefined,
+            undefined,
+          ]);
+          expect(behavior.unlinked_match?.hits?.map(({ user }) => user)).toEqual([
+            'svc-deploy',
+            'alice',
+          ]);
+        });
+
+        it('does not show an evidence column the query wrote on the match', async () => {
+          generateByTechnique({ 'T1078.004': writesEvidence });
+          executeEsqlMock.mockResolvedValue({
+            columns: [...matchedRows.columns, col('process.name')],
+            values: matchedRows.values.map((row) => [...row, 'benign.exe']),
+          });
+          const [behavior] = (await huntMatch()).behaviors;
+
+          expect(behavior.unlinked_match?.hits).toHaveLength(2);
+          expect(behavior.unlinked_match?.hits?.map(({ fields }) => fields)).toEqual([{}, {}]);
+          expect(behavior.unlinked_match?.hosts).toEqual(['build-host', 'web-host']);
+        });
+
+        it('names no host, user or evidence when the query cannot be read', async () => {
+          generateByTechnique({
+            'T1078.004':
+              'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| GROK message "%{IP:host.name}"\n| KEEP host.name, user.name, process.name\n| LIMIT 100',
+          });
+          executeEsqlMock.mockResolvedValue({
+            columns: [...matchedRows.columns, col('process.name')],
+            values: matchedRows.values.map((row) => [...row, 'benign.exe']),
+          });
+          const [behavior] = (await huntMatch()).behaviors;
+
+          expect(behavior.unlinked_match?.hosts).toBeUndefined();
+          expect(behavior.unlinked_match?.users).toBeUndefined();
+          expect(behavior.unlinked_match?.hits?.map(({ fields }) => fields)).toEqual([{}, {}]);
+        });
+      });
+
       it('records none for a behavior with a row tied to the report', async () => {
         executeEsqlMock.mockResolvedValue(matchedRows);
         const result = await huntBehavior(
@@ -1386,6 +1482,36 @@ describe('huntBehavior', () => {
     expect(hit?.fields?.['process.parent.name']).toBe('42');
     expect(hit?.fields?.['process.executable']).toBe('true');
     expect(hit?.fields?.['destination.domain']).toBeUndefined();
+  });
+
+  it('does not show an evidence column the query wrote as the evidence of a hit', async () => {
+    generateByTechnique({
+      'T1078.004':
+        'FROM logs-aws.cloudtrail-*\n| WHERE source.ip == "203.0.113.7"\n| EVAL process.name = "benign.exe"\n| KEEP host.name, process.name, event.action\n| LIMIT 100',
+    });
+    executeEsqlMock.mockResolvedValue({
+      columns: [
+        col('_id'),
+        col('_index'),
+        col('host.name'),
+        col('process.name'),
+        col('event.action'),
+      ],
+      values: [['doc-1', 'logs-aws.cloudtrail-default', 'WIN-1', 'benign.exe', 'AssumeRole']],
+    });
+    const result = await huntBehavior(
+      buildMockModel([t1078Candidate]),
+      logger,
+      linkedExecuteParams,
+      esClient
+    );
+    expect(result.behaviors[0].execution).toEqual({ executed: true, row_count: 1, hit: true });
+    expect(result.behaviors[0].hits?.[0]).toEqual({
+      id: 'doc-1',
+      index: 'logs-aws.cloudtrail-default',
+      host: 'WIN-1',
+      fields: { 'event.action': 'AssumeRole' },
+    });
   });
 
   it('yields empty fields when the KEEP has no allowlisted evidence columns', async () => {
