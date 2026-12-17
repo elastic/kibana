@@ -198,6 +198,8 @@ export const createMockEndpointAppContextService = (
     isCcsEnabled: jest.fn().mockResolvedValue(false),
     resetCcsCache: jest.fn(),
     requestMetadataTransformsCheck: jest.fn(),
+    addPendingMetadataTransformsCheck: jest.fn(),
+    requestPendingMetadataTransformsCheck: jest.fn(),
     isCpsActive,
     // Mirrors production: a read with no request identity cannot fan out, whatever the flag says
     isCpsRead: jest.fn((request?: KibanaRequest) =>

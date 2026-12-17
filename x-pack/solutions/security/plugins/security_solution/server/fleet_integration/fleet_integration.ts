@@ -536,8 +536,8 @@ export const getPackagePolicyUpdateCallback = (
       );
 
       if (currentPolicy && isDataDestinationChange(currentPolicy, newPackagePolicy)) {
-        // The request is delayed by the service, so it runs after this update is saved
-        endpointServices.requestMetadataTransformsCheck();
+        // Fleet saves the update after this callback, so the post-update callback requests the check
+        endpointServices.addPendingMetadataTransformsCheck(endpointIntegrationData.id);
       }
     }
 
@@ -609,8 +609,9 @@ export const getPackagePolicyPostUpdateCallback = (
 
     logger.debug(`Processing endpoint integration policy (post update): ${packagePolicy.id}`);
 
-    // The metadata transforms check is requested by the update callback, only when the integration's output or agent policies change
     endpointServices.resetCcsCache();
+    // Only when the update callback recorded a change of the integration's output or agent policies
+    endpointServices.requestPendingMetadataTransformsCheck(packagePolicy.id);
 
     // The check below will run in the background - we don't need to wait for it
     createPolicyDataStreamsIfNeeded({

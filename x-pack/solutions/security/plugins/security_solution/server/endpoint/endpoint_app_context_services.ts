@@ -222,6 +222,8 @@ export class EndpointAppContextService {
   /** Bumped by `resetCcsCache`, so a check started before the reset does not cache its result */
   private ccsCacheGeneration = 0;
   private metadataTransformsCheckRetries = 0;
+  /** Package policies whose update changes where they send data, waiting for the update to be saved */
+  private readonly pendingMetadataTransformsChecks = new Set<string>();
   private stopped = false;
   private readonly scheduleMetadataTransformsCheck = debounce(() => {
     void this.runMetadataTransformsCheck();
@@ -293,6 +295,7 @@ export class EndpointAppContextService {
     setYaraLogger(undefined);
     this.stopped = true;
     this.scheduleMetadataTransformsCheck.cancel();
+    this.pendingMetadataTransformsChecks.clear();
   }
 
   private registerListsExtensions() {
@@ -464,9 +467,8 @@ export class EndpointAppContextService {
   /**
    * Requests a run of the metadata transforms check task, which reconciles the
    * installed endpoint transforms with the current remote output usage. The run starts
-   * `METADATA_TRANSFORMS_CHECK_DELAY_MS` after the last request: bulk policy updates (one Fleet
-   * callback per policy) cause a single task run, and a request made before a policy update is
-   * saved runs after it. Never throws.
+   * `METADATA_TRANSFORMS_CHECK_DELAY_MS` after the last request, so bulk policy updates (one Fleet
+   * callback per policy) cause a single task run. Never throws.
    */
   public requestMetadataTransformsCheck(): void {
     if (this.stopped) {
@@ -475,6 +477,25 @@ export class EndpointAppContextService {
 
     this.metadataTransformsCheckRetries = 0;
     this.scheduleMetadataTransformsCheck();
+  }
+
+  /**
+   * Records that an update of the package policy changes where it sends data. Fleet runs the update
+   * callback before it saves the policy, so the check is requested by
+   * `requestPendingMetadataTransformsCheck` from the post-update callback, once the update is saved.
+   */
+  public addPendingMetadataTransformsCheck(packagePolicyId: string): void {
+    this.pendingMetadataTransformsChecks.add(packagePolicyId);
+  }
+
+  /**
+   * Requests the metadata transforms check recorded for a saved package policy update, if any. An
+   * update rejected after it was recorded leaves the record for the next saved update of the policy.
+   */
+  public requestPendingMetadataTransformsCheck(packagePolicyId: string): void {
+    if (this.pendingMetadataTransformsChecks.delete(packagePolicyId)) {
+      this.requestMetadataTransformsCheck();
+    }
   }
 
   private async runMetadataTransformsCheck(): Promise<void> {

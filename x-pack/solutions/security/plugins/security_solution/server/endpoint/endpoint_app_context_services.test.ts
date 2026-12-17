@@ -248,7 +248,7 @@ describe('test endpoint app context services', () => {
 
       service.requestMetadataTransformsCheck();
       await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS - 1);
-      // e.g. requested by a package policy update callback, before Fleet saves the policy
+      // e.g. the post-update callback of the next policy in a bulk update
       service.requestMetadataTransformsCheck();
       await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS - 1);
 
@@ -332,6 +332,45 @@ describe('test endpoint app context services', () => {
       await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 5);
 
       expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+    });
+
+    describe('pending checks of package policy updates', () => {
+      it('requests the check only once the recorded update is saved', async () => {
+        const taskManager = taskManagerMock.createStart();
+        startService(taskManager);
+
+        service.addPendingMetadataTransformsCheck('policy-1');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 2);
+        expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+        service.requestPendingMetadataTransformsCheck('policy-1');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+        expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+      });
+
+      it('requests nothing for a saved update without a recorded change', async () => {
+        const taskManager = taskManagerMock.createStart();
+        startService(taskManager);
+
+        service.addPendingMetadataTransformsCheck('policy-1');
+        service.requestPendingMetadataTransformsCheck('policy-2');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+        expect(taskManager.runSoon).not.toHaveBeenCalled();
+      });
+
+      it('requests a recorded check for one saved update only', async () => {
+        const taskManager = taskManagerMock.createStart();
+        startService(taskManager);
+
+        service.addPendingMetadataTransformsCheck('policy-1');
+        service.requestPendingMetadataTransformsCheck('policy-1');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+        service.requestPendingMetadataTransformsCheck('policy-1');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+
+        expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

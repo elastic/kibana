@@ -3520,13 +3520,22 @@ if (ctx._source.containsKey('tags')) {
         ).mockResolvedValue(endpointPolicy);
       });
 
-      it('requests a metadata transforms check when the output changes', async () => {
+      // Fleet saves the update after this callback, so the check is only recorded here
+      const expectCheckRecorded = () => {
+        expect(endpointServicesMock.addPendingMetadataTransformsCheck).toHaveBeenCalledTimes(1);
+        expect(endpointServicesMock.addPendingMetadataTransformsCheck).toHaveBeenCalledWith(
+          endpointPolicy.id
+        );
+        expect(endpointServicesMock.requestMetadataTransformsCheck).not.toHaveBeenCalled();
+      };
+
+      it('records a metadata transforms check when the output changes', async () => {
         await invokeUpdate({ output_id: 'remote-es-output' });
 
-        expect(endpointServicesMock.requestMetadataTransformsCheck).toHaveBeenCalledTimes(1);
+        expectCheckRecorded();
       });
 
-      it('requests a metadata transforms check when the output is reset to the agent policy one', async () => {
+      it('records a metadata transforms check when the output is reset to the agent policy one', async () => {
         (
           endpointServicesMock.getInternalFleetServices().packagePolicy.get as jest.Mock
         ).mockResolvedValue({ ...endpointPolicy, output_id: 'remote-es-output' });
@@ -3534,24 +3543,25 @@ if (ctx._source.containsKey('tags')) {
         // the Fleet UI sends `null` to inherit the agent policy output
         await invokeUpdate({ output_id: null });
 
-        expect(endpointServicesMock.requestMetadataTransformsCheck).toHaveBeenCalledTimes(1);
+        expectCheckRecorded();
       });
 
-      it('requests a metadata transforms check when the agent policies change', async () => {
+      it('records a metadata transforms check when the agent policies change', async () => {
         await invokeUpdate({ policy_ids: [...endpointPolicy.policy_ids, 'other-agent-policy'] });
 
-        expect(endpointServicesMock.requestMetadataTransformsCheck).toHaveBeenCalledTimes(1);
+        expectCheckRecorded();
       });
 
-      it('does not request a metadata transforms check when the output and agent policies are unchanged', async () => {
+      it('does not record a metadata transforms check when the output and agent policies are unchanged', async () => {
         await invokeUpdate({});
 
+        expect(endpointServicesMock.addPendingMetadataTransformsCheck).not.toHaveBeenCalled();
         expect(endpointServicesMock.requestMetadataTransformsCheck).not.toHaveBeenCalled();
       });
     });
 
     describe('package policy post update', () => {
-      it('only resets the CCS cache for endpoint policies', async () => {
+      it('resets the CCS cache and requests the check recorded for the saved endpoint policy', async () => {
         await getPackagePolicyPostUpdateCallback(endpointServicesMock)(
           endpointPolicy,
           savedObjectsClientMock.create(),
@@ -3559,6 +3569,9 @@ if (ctx._source.containsKey('tags')) {
         );
 
         expectRefreshed({ checkRequested: false });
+        expect(endpointServicesMock.requestPendingMetadataTransformsCheck).toHaveBeenCalledWith(
+          endpointPolicy.id
+        );
       });
 
       it('does nothing for non-endpoint policies', async () => {
@@ -3569,6 +3582,7 @@ if (ctx._source.containsKey('tags')) {
         );
 
         expectNotRefreshed();
+        expect(endpointServicesMock.requestPendingMetadataTransformsCheck).not.toHaveBeenCalled();
       });
     });
 
