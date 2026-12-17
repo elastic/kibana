@@ -2535,21 +2535,39 @@ class ConversationClientImpl implements ConversationClient {
     const eventTimestamps = (conversation.events ?? []).map((event) => event.created_at);
     const createdAt = [now, ...eventTimestamps].sort()[0];
 
+    const initialAccessControl = normalizeConversationAccessControl(accessControl);
+    // A sub-agent child is attributed to the parent execution that spawned it; otherwise to its
+    // owner.
+    const envelope = this.activityEnvelope(
+      activity,
+      createdAt,
+      conversation.user ?? this.getUser()
+    );
+
     const conversationCreated = conversationCreatedEvent(
       {
         agent_id: conversation.agent_id,
-        access_mode: normalizeConversationAccessControl(accessControl).access_mode,
+        access_mode: initialAccessControl.access_mode,
         ...(templateId ? { template_id: templateId } : {}),
         ...(conversation.parent_conversation
           ? { parent_conversation_id: conversation.parent_conversation.id }
           : {}),
       },
-      // A sub-agent child is attributed to the parent execution that spawned it; otherwise to its
-      // owner.
-      this.activityEnvelope(activity, createdAt, conversation.user ?? this.getUser())
+      envelope
     );
 
-    return { createdAt, events: conversation.events, leadingEvents: [conversationCreated] };
+    // Members granted at creation are recorded like ones added later. The previous state keeps
+    // the access mode, which `conversation_created` already carries.
+    const initialMembersAdded = accessControlChangeEvents(
+      { previous: { ...initialAccessControl, entries: [] }, next: initialAccessControl },
+      envelope
+    );
+
+    return {
+      createdAt,
+      events: conversation.events,
+      leadingEvents: [conversationCreated, ...initialMembersAdded],
+    };
   }
 }
 
