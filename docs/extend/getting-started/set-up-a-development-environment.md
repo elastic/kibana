@@ -26,17 +26,13 @@ Install the version of Node.js listed in the `.nvmrc` file. This can be automate
 nvm use
 ```
 
-Then enable pnpm via corepack (bundled with Node.js; the version is pinned in `package.json` `engines.pnpm`):
+Then bootstrap Kibana. This installs the pinned version of pnpm from a lockfile and uses it to install all of the remaining dependencies:
 
 ```sh
-corepack enable
+node scripts/kbn bootstrap
 ```
 
-Finally, bootstrap Kibana and install all of the remaining dependencies:
-
-```sh
-pnpm kbn bootstrap
-```
+The commands below use `pnpm`. Each one is a `package.json` script that wraps a `node scripts/...` command, so you can run that command directly. To use the pinned pnpm in your shell, add `src/dev/kbn_pm/pnpm/node_modules/.bin` to your `PATH`.
 
 ## Run Elasticsearch
 

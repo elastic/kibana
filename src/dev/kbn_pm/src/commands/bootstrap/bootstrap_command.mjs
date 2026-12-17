@@ -8,9 +8,10 @@
  */
 
 import { run } from '../../lib/spawn.mjs';
+import { getPnpmBin } from '../../lib/pnpm_bin.mjs';
 import External from '../../lib/external_packages.js';
 
-import { pnpmInstallDeps, ensurePnpmAvailable, hasYarnInstallLeftovers } from './pnpm.mjs';
+import { pnpmInstallDeps, hasYarnInstallLeftovers } from './pnpm.mjs';
 import { sortPackageJson } from './sort_package_json.mjs';
 import { regeneratePackageMap } from './regenerate_package_map.mjs';
 import { regenerateTsconfigPaths } from './regenerate_tsconfig_paths.mjs';
@@ -55,8 +56,8 @@ export const command = {
     id: 'total',
   },
   async run({ args, log, time }) {
-    // verify pnpm is available before doing any expensive work, since we spawn it later
-    ensurePnpmAvailable(log);
+    // resolve pnpm before doing any expensive work, since we spawn it later
+    getPnpmBin(log);
 
     const offline = args.getBooleanValue('offline') ?? false;
     if (offline) {

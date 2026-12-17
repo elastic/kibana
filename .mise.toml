@@ -2,7 +2,7 @@
 idiomatic_version_file_enable_tools = ["node"]
 
 [tools]
-# Keep in sync with package.json engines.pnpm (and corepack prepare elsewhere).
+# Keep in sync with package.json engines.pnpm.
 pnpm = "12.17.0"
 
 [tasks.bootstrap]

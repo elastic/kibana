@@ -11,6 +11,7 @@ import Path from 'path';
 
 import { REPO_ROOT } from '../lib/paths.mjs';
 import { run, spawnStreaming } from '../lib/spawn.mjs';
+import { getPnpmBin } from '../lib/pnpm_bin.mjs';
 import External from '../lib/external_packages.js';
 
 /** @type {import('../lib/command').Command} */
@@ -44,6 +45,7 @@ export const command = {
 
     const { getPackages } = External['@kbn/repo-packages']();
     const packages = getPackages(REPO_ROOT);
+    const pnpm = getPnpmBin(log);
     for (const { manifest, pkg, normalizedRepoRelativeDir } of packages) {
       if (
         exclude.includes(manifest.id) ||
@@ -62,12 +64,12 @@ export const command = {
       const cwd = Path.resolve(REPO_ROOT, normalizedRepoRelativeDir);
 
       if (args.getBooleanValue('quiet')) {
-        await run('pnpm', ['run', scriptName, ...scriptArgs], {
+        await run(pnpm, ['run', scriptName, ...scriptArgs], {
           cwd,
           description: `${scriptName} in ${pkg.name}`,
         });
       } else {
-        await spawnStreaming('pnpm', ['run', scriptName, ...scriptArgs], {
+        await spawnStreaming(pnpm, ['run', scriptName, ...scriptArgs], {
           cwd: cwd,
           logPrefix: '    ',
         });

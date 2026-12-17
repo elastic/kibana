@@ -1,0 +1,8 @@
+{
+  "name": "kbn-pm-pnpm",
+  "private": true,
+  "description": "Lockfile-pinned pnpm for kbn bootstrap and CI",
+  "devDependencies": {
+    "pnpm": "12.17.0"
+  }
+}

@@ -65,9 +65,8 @@ docker login docker.elastic.co    # https://docker-auth.elastic.co/
 
 # Kibana checkout
 cd /path/to/kibana
-corepack enable
 nvm use                           # version from .nvmrc
-pnpm kbn bootstrap
+node scripts/kbn bootstrap
 ```
 
 Docker Desktop must be running. Collector pods reach ES via `host.docker.internal`.

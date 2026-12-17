@@ -25,7 +25,14 @@ export const postBuildSteps = ({
     plugins: [
       {
         'sparse-checkout#v1.6.0': {
-          paths: ['.buildkite', '.nvmrc', 'package.json', 'tsconfig.base.json', 'versions.json'],
+          paths: [
+            '.buildkite',
+            '.nvmrc',
+            'package.json',
+            'src/dev/kbn_pm/pnpm',
+            'tsconfig.base.json',
+            'versions.json',
+          ],
           cleanup_sparse_state: true,
         },
       },
