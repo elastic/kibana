@@ -16,7 +16,14 @@ import {
 import type { AccessPattern, DreamChangeSet } from '../../common/step_types/apply_dream_changes';
 import { baseContent } from './access_patterns';
 import { citedMemoryIds, kindOf, type DreamedKi, type DreamedKiKind } from './dreamed_ki';
-import { batchKeyOf, entityId, EXTERNAL_MEMORY_ID_PREFIXES, factId, runFactId } from './ids';
+import {
+  batchKeyOf,
+  entityId,
+  EXTERNAL_MEMORY_ID_PREFIXES,
+  factId,
+  memoryIdFromUri,
+  runFactId,
+} from './ids';
 import { audienceKeyOf, type KiPermissions } from './permissions';
 
 const NEW_REF_PREFIX = 'new:';
@@ -25,8 +32,8 @@ const FACT_ID_PREFIX = 'fact-';
 const shownIdOf = (id: string, shown: ReadonlySet<string>): string =>
   shown.has(id)
     ? id
-    : (EXTERNAL_MEMORY_ID_PREFIXES.map((prefix) => `${prefix}${id}`).find((prefixed) =>
-        shown.has(prefixed)
+    : ([memoryIdFromUri(id), ...EXTERNAL_MEMORY_ID_PREFIXES.map((prefix) => `${prefix}${id}`)].find(
+        (candidate) => candidate !== undefined && shown.has(candidate)
       ) ?? id);
 
 /** The fact and entity types the model may write. */

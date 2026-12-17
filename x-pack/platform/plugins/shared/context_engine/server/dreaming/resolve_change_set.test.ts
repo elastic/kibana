@@ -370,6 +370,50 @@ describe('resolveChangeSet', () => {
     ]);
   });
 
+  it('takes a source cited by its URI, as EXISTING shows it, as that source', () => {
+    const sessionFact: DreamedKi = {
+      ...existingFact,
+      references: [{ uri: 'session://old/turn-1', relation: 'derived_from' }],
+    };
+    const { operations, rejected } = resolveChangeSet(
+      changeSet({
+        entities: [{ ref: existingEntity.id, source_memory_ids: ['ki://m-old', 'ki://m-1'] }],
+        facts: [
+          {
+            ref: sessionFact.id,
+            source_memory_ids: ['session://old/turn-1', 'session:new/turn-1'],
+          },
+          {
+            ref: 'new:1',
+            type: 'preference',
+            title: 'A',
+            content: 'A.',
+            source_memory_ids: ['session://other/turn-1'],
+          },
+        ],
+      }),
+      context({
+        memories: new Map([
+          ['m-1', '2026-10-01T10:00:00.000Z'],
+          ['session:new/turn-1', '2026-10-02T10:00:00.000Z'],
+        ]),
+        existing: new Map([
+          [existingEntity.id, existingEntity],
+          [sessionFact.id, sessionFact],
+        ]),
+      })
+    );
+
+    expect(rejected).toEqual([
+      { item: 'fact new:1', reason: 'cites memories it was not shown: session://other/turn-1' },
+    ]);
+    expect((operations[0] as UpsertEntityOperation).sourceMemoryIds).toEqual(['m-old', 'm-1']);
+    expect((operations[1] as UpsertFactOperation).sourceMemoryIds).toEqual([
+      'session:old/turn-1',
+      'session:new/turn-1',
+    ]);
+  });
+
   it('takes a new fact keyed otherwise than new:, such as fact:1, as a new fact', () => {
     const { operations, rejected } = resolveChangeSet(
       changeSet({
