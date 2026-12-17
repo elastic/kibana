@@ -31,6 +31,7 @@ import { EngineHealthService } from '../lib/health/engine_health_service';
 import { DetectionAccountService } from '../lib/service_account/detection_account';
 import { DetectionSetupService } from '../lib/service_account/setup_service';
 import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
+import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
 import { WorkflowInstaller } from '../lib/workflows/workflow_installer';
 import { DetectionSignalStore } from '../lib/signals/signal_store';
 import { DetectionStateClient, detectionStateSavedObjectType } from '../lib/state';
@@ -142,6 +143,7 @@ describe('module', () => {
     container.get(ScopedReconcileRunner);
     container.get(SpaceReconcileLock);
     container.get(EngineHealthService);
+    container.get(NightshiftSpaceGate);
     container.getAll(OnStart);
     container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
 
