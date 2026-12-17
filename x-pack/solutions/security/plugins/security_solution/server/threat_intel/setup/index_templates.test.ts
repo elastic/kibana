@@ -341,9 +341,15 @@ describe('index_templates — migrations', () => {
         'demoted_from'
       );
 
-      const { patchedPaths } = await runMigrations({ reportMappings: mappings });
+      const { patchedPaths, putMappingArgs } = await runMigrations({ reportMappings: mappings });
 
       expect(patchedPaths).toEqual(['extracted.technologies.demoted_from']);
+      // An omitted type defaults to object, which Elasticsearch rejects against the nested field.
+      const [patch] = putMappingArgs;
+      expect(
+        (patch.properties as { extracted: { properties: { technologies: { type?: string } } } })
+          .extracted.properties.technologies.type
+      ).toBe('nested');
     });
 
     it('patches an index that lacks extracted.technologies once, with demoted_from inside it', async () => {

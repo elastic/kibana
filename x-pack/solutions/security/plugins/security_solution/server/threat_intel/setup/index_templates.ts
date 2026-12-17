@@ -1820,19 +1820,28 @@ const ADDITIVE_REPORT_MAPPINGS = [
   'extracted.technologies.demoted_from',
 ] as const;
 
+/**
+ * Wraps `definition` in its ancestors. Each ancestor keeps the `type` the template gives it,
+ * because an omitted type defaults to `object` and Elasticsearch rejects that against a
+ * `nested` field that already exists.
+ */
 const nestUnderPath = (
   path: string,
-  definition: Record<string, unknown>
-): Record<string, MappingProperty> =>
-  path
-    .split('.')
-    .reduceRight<Record<string, unknown>>(
-      (inner, segment, index, segments) =>
-        index === segments.length - 1
-          ? { [segment]: definition }
-          : { [segment]: { properties: inner } },
-      {}
-    ) as Record<string, MappingProperty>;
+  definition: Record<string, unknown>,
+  templateMappings: MappingTypeMapping
+): Record<string, MappingProperty> => {
+  const segments = path.split('.');
+  return segments.reduceRight<Record<string, unknown>>((inner, segment, index) => {
+    if (index === segments.length - 1) return { [segment]: definition };
+    const ancestor = getMappedField(templateMappings, segments.slice(0, index + 1).join('.'));
+    return {
+      [segment]: {
+        ...(ancestor?.type ? { type: ancestor.type } : {}),
+        properties: inner,
+      },
+    };
+  }, {}) as Record<string, MappingProperty>;
+};
 
 const migrateAdditiveReportMappings = async (
   esClient: ElasticsearchClient,
@@ -1856,7 +1865,7 @@ const migrateAdditiveReportMappings = async (
           patched.push(path);
           await esClient.indices.putMapping({
             index: indexName,
-            properties: nestUnderPath(path, definition),
+            properties: nestUnderPath(path, definition, templateMappings),
           });
           log.info(`Migrated ${path} mappings on ${indexName}`);
         }
