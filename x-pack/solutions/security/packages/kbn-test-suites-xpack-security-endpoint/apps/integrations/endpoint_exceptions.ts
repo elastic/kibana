@@ -141,7 +141,7 @@ export default ({ getPageObjects, getService }: FtrProviderContext) => {
       await endpointTestResources.unloadEndpointData(indexedData);
     });
 
-    beforeEach(async () => {
+    beforeEach(async function () {
       this.timeout(MINUTES);
 
       const deleteEndpointExceptions = async () => {
