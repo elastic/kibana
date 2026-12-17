@@ -336,13 +336,10 @@ describe('index_templates — migrations', () => {
 
     it('adds demoted_from to an index that has extracted.technologies without it', async () => {
       const mappings = fullyMigratedReportMappings();
-      const technologies = (
-        mappings.properties.extracted.properties as Record<
-          string,
-          { properties: Record<string, unknown> }
-        >
-      ).technologies;
-      delete technologies.properties.demoted_from;
+      Reflect.deleteProperty(
+        mappings.properties.extracted.properties.technologies.properties,
+        'demoted_from'
+      );
 
       const { patchedPaths } = await runMigrations({ reportMappings: mappings });
 
