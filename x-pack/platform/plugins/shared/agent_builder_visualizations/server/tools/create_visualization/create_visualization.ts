@@ -397,16 +397,21 @@ Ground first: make sure the target index exists and every field you reference is
               template: existingTemplate,
             },
             timeRange: requestedTimeRange ?? existingData?.time_range,
+            resolveEsqlVariables: async () => existingData?.context?.esql_variables,
             modelProvider,
             logger,
             events,
             esClient,
           });
 
+          const existingTitle =
+            existingData && isCustomContentVisualization(existingData)
+              ? existingData.visualization.title
+              : undefined;
           visualizationData = {
             renderer: 'custom_content',
             query: nlQuery,
-            visualization: { template, height },
+            visualization: { template, height, ...(existingTitle && { title: existingTitle }) },
             ...(esqlQueries.length ? { esql: esqlQueries } : {}),
           };
         } else if (renderer === 'vega') {

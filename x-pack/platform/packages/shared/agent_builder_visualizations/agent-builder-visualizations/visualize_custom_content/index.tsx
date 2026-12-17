@@ -31,6 +31,7 @@ import {
 } from '../shared/styles';
 import { FallbackVisualizationActions } from '../shared/visualization_actions';
 import { useVisPreviewUnifiedSearch } from '../shared/use_vis_preview_unified_search';
+import type { SearchContext } from '../shared/get_search_context';
 
 const saveButtonLabel = i18n.translate(
   'xpack.agentBuilder.visualization.customContent.saveToDashboard',
@@ -67,6 +68,7 @@ export interface VisualizeCustomContentProps {
   /** ES|QL queries backing the template, the first read as `rows`. None for static content. */
   esqlQueries: readonly string[];
   timeRange?: TimeRange;
+  searchContext?: SearchContext;
   registerActionButtons?: InlineRenderCallbacks['registerActionButtons'];
 }
 
@@ -82,6 +84,7 @@ export const VisualizeCustomContent = ({
   visualization,
   esqlQueries,
   timeRange,
+  searchContext,
   registerActionButtons,
 }: VisualizeCustomContentProps) => {
   const { application, unifiedSearch, embeddable } = services;
@@ -183,9 +186,9 @@ export const VisualizeCustomContent = ({
           savedTemplate={template}
           isApproximate={false}
           projectRouting={undefined}
-          query={undefined}
-          filters={undefined}
-          esqlVariables={undefined}
+          query={searchContext?.query}
+          filters={searchContext?.filters}
+          esqlVariables={searchContext?.esqlVariables}
           previewHtml={null}
           onLoadingChange={onLoadingChange}
         />

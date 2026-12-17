@@ -23,6 +23,7 @@
     "@kbn/lens-embeddable-utils",
     "@kbn/lens-common",
     "@kbn/visualizations-common",
-    "@kbn/presentation-publishing-schemas"
+    "@kbn/presentation-publishing-schemas",
+    "@kbn/custom-content-common"
   ]
 }

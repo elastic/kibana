@@ -50,6 +50,7 @@ const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
       config: {
         template: data.visualization.template,
         esql_query: esqlQueries.length ? esqlQueries : undefined,
+        ...(data.visualization.title && { title: data.visualization.title }),
       },
     };
   }

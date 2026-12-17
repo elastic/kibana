@@ -7,6 +7,7 @@
 
 import type { DashboardPanel } from '@kbn/as-code-dashboard-schema';
 import type { VisualizationAttachmentData } from '@kbn/agent-builder-visualizations-common';
+import { CUSTOM_CONTENT_EMBEDDABLE_TYPE, type CustomContentState } from '@kbn/custom-content-common';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { specToEditorValue, type VegaReplacementPanelConfig } from '@kbn/vega-utils';
 import { toAttachmentPanelContent } from './to_attachment';
@@ -20,7 +21,8 @@ interface PanelCopyOptions {
 
 /**
  * Copies the serialized state of a panel other than Lens into visualization attachment data: a
- * by-value Vega panel keeps the Vega renderer, any other panel is stored as an embeddable.
+ * by-value Vega panel and a custom content panel keep their renderers, any other panel is stored as
+ * an embeddable.
  */
 export const panelToVisualizationData = (
   panel: Pick<DashboardPanel, 'type' | 'config'>,
@@ -38,6 +40,15 @@ export const panelToVisualizationData = (
         ...vegaConfig,
         spec: specToEditorValue(spec),
       },
+    };
+  }
+  if (type === CUSTOM_CONTENT_EMBEDDABLE_TYPE) {
+    const { template = '', esql_query: esql } = config as CustomContentState;
+    return {
+      ...shared,
+      renderer: 'custom_content',
+      visualization: { template, ...(title && { title }) },
+      ...(esql?.length && { esql }),
     };
   }
   return {

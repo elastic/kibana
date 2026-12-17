@@ -12,6 +12,7 @@ import { ESQLVariableType } from '@kbn/esql-types';
 import { MAX_VEGA_SPEC_LENGTH, toQueryList } from '@kbn/agent-builder-visualizations-common';
 import {
   CUSTOM_CONTENT_MAX_ESQL_QUERIES,
+  CUSTOM_CONTENT_MAX_ESQL_QUERY_LENGTH,
   CUSTOM_CONTENT_MAX_TEMPLATE_SCHEMA_LENGTH,
   CUSTOM_CONTENT_MAX_TEMPLATE_BYTES,
   CUSTOM_CONTENT_MIN_HEIGHT,
@@ -135,9 +136,9 @@ const customContentVisualizationSchema = lazySchema(() =>
     // could have several hold a single string: it is read as the first query.
     esql: z
       .union([
-        z.string().max(4096),
+        z.string().max(CUSTOM_CONTENT_MAX_ESQL_QUERY_LENGTH),
         z
-          .array(z.string().max(4096))
+          .array(z.string().max(CUSTOM_CONTENT_MAX_ESQL_QUERY_LENGTH))
           .max(CUSTOM_CONTENT_MAX_ESQL_QUERIES)
           .refine(fitsEsqlQueriesTotalLength, { message: ESQL_QUERIES_TOTAL_LENGTH_MESSAGE }),
       ])

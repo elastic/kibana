@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { AnalyticsServiceStart } from '@kbn/core/public';
-import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
+import { CUSTOM_CONTENT_EMBEDDABLE_TYPE, type CustomContentState } from '@kbn/custom-content-common';
 import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toAsCodeQuery } from '@kbn/as-code-shared-transforms';
 import {
@@ -246,8 +246,12 @@ export const createAddToChatAction = ({
 
   const canAddToChat = async (embeddable: unknown): Promise<boolean> => {
     if (!isCopyablePanel(embeddable)) return false;
-    // custom content panels are edited through their own "Refine with chat" flow
-    if (embeddable.type === CUSTOM_CONTENT_EMBEDDABLE_TYPE) return false;
+    if (
+      embeddable.type === CUSTOM_CONTENT_EMBEDDABLE_TYPE &&
+      !(embeddable.serializeState() as CustomContentState).template
+    ) {
+      return false;
+    }
     const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
     if (parent && canvasDashboardApis.has(parent)) {
       return false;

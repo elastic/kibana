@@ -106,6 +106,7 @@ export const InlineVisualization = ({
             visualization={visualization}
             esqlQueries={esqlQueries}
             timeRange={timeRange}
+            searchContext={searchContext}
             registerActionButtons={registerActionButtons}
           />
         );
