@@ -2212,7 +2212,14 @@ steps:
       );
     });
 
-    it('polls until the execution reaches a final status when waiting for completion', async () => {
+    it.each([
+      ExecutionStatus.COMPLETED,
+      ExecutionStatus.FAILED,
+      ExecutionStatus.CANCELLED,
+      ExecutionStatus.SKIPPED,
+      ExecutionStatus.TIMED_OUT,
+      ExecutionStatus.WAITING_FOR_INPUT,
+    ])('polls until the execution reaches %s when waiting for completion', async (status) => {
       mockWorkflowsService.getWorkflow.mockResolvedValue({
         id: 'workflow-123',
         name: 'Test Workflow',
@@ -2221,12 +2228,13 @@ steps:
         yaml: 'name: Test Workflow',
         definition: workflowDefinition,
       } as any);
+      const execution = { ...workflowExecution, spaceId: 'default', status };
       mockWorkflowsService.getWorkflowExecution
         .mockResolvedValueOnce({
-          ...workflowExecution,
-          status: 'running',
-        } as any)
-        .mockResolvedValueOnce(workflowExecution as any);
+          ...execution,
+          status: ExecutionStatus.RUNNING,
+        })
+        .mockResolvedValueOnce(execution);
 
       const result = await runWithTimers(
         api.executeWorkflow({
@@ -2241,7 +2249,7 @@ steps:
       expect(mockWorkflowsService.getWorkflowExecution).toHaveBeenCalledTimes(2);
       expect(result).toEqual({
         workflowExecutionId: 'test-exec-id',
-        execution: workflowExecution,
+        execution,
       });
     });
 

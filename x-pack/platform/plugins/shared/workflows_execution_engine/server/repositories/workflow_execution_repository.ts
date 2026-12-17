@@ -17,6 +17,7 @@ import type {
   WorkflowExecutionSourceProjectionField,
 } from './data_access_layer';
 import { getBulkUpdaterWriteResult } from './data_access_layer/lib/bulk/bulk_updater_write_result';
+import { searchCompleted } from './data_access_layer/lib/read_completeness';
 import {
   getResumeContextRevert,
   getResumeInputTake,
@@ -41,6 +42,62 @@ const isCreateConflict = (error: { type?: string } | undefined): boolean =>
 
 export class WorkflowExecutionRepository {
   constructor(private workflowExecutionsDataClient: WorkflowExecutionsDataClient) {}
+
+  /** Count admissions in request order, including empty buckets, in one search. */
+  public async countQuotaUsage(
+    buckets: ReadonlyArray<{
+      spaceId: string;
+      workflowId: string;
+      workflowUid?: string;
+      key: string;
+      start: string;
+      resetsAt: string;
+    }>
+  ): Promise<number[]> {
+    if (!buckets.length) {
+      return [];
+    }
+    const windowStarts = buckets.map(({ start }) => start).sort();
+    const windowResets = buckets.map(({ resetsAt }) => resetsAt).sort();
+    const filters = buckets.map(({ spaceId, workflowId, workflowUid, key, start, resetsAt }) => ({
+      bool: {
+        filter: [
+          { term: { spaceId } },
+          { term: { workflowId } },
+          ...(workflowUid ? [{ term: { workflowUid } }] : []),
+          { term: { quotaKey: key } },
+          { range: { createdAt: { gte: start, lt: resetsAt } } },
+        ],
+      },
+    }));
+    const response = await this.workflowExecutionsDataClient.search({
+      size: 0,
+      track_total_hits: false,
+      query: {
+        bool: {
+          filter: [
+            { terms: { spaceId: [...new Set(buckets.map(({ spaceId }) => spaceId))] } },
+            { terms: { workflowId: [...new Set(buckets.map(({ workflowId }) => workflowId))] } },
+            { range: { createdAt: { gte: windowStarts[0], lt: windowResets.at(-1) } } },
+            { exists: { field: 'quotaKey' } },
+          ],
+          must_not: [{ term: { status: ExecutionStatus.SKIPPED } }],
+        },
+      },
+      aggs: { usage: { filters: { filters } } },
+    });
+    const usage = response.aggregations?.usage;
+    if (
+      !searchCompleted(response) ||
+      !usage ||
+      !('buckets' in usage) ||
+      !Array.isArray(usage.buckets) ||
+      usage.buckets.length !== buckets.length
+    ) {
+      throw new Error('Incomplete trigger quota usage search');
+    }
+    return usage.buckets.map(({ doc_count }) => doc_count);
+  }
 
   /**
    * Retrieves a workflow execution by its ID from Elasticsearch.

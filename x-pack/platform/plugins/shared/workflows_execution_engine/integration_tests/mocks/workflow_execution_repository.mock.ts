@@ -25,6 +25,21 @@ export class WorkflowExecutionRepositoryMock implements Required<WorkflowExecuti
   public workflowExecutions = new Map<string, EsWorkflowExecution>();
   private revisions = new Map<string, number>();
 
+  public countQuotaUsage: WorkflowExecutionRepositoryType['countQuotaUsage'] = async (buckets) =>
+    buckets.map(
+      ({ spaceId, workflowId, workflowUid, key, start, resetsAt }) =>
+        Array.from(this.workflowExecutions.values()).filter(
+          (run) =>
+            run.spaceId === spaceId &&
+            run.workflowId === workflowId &&
+            (!workflowUid || run.workflowUid === workflowUid) &&
+            run.quotaKey === key &&
+            run.status !== ExecutionStatus.SKIPPED &&
+            run.createdAt >= start &&
+            run.createdAt < resetsAt
+        ).length
+    );
+
   public getWorkflowExecutionById(
     workflowExecutionId: string,
     spaceId: string

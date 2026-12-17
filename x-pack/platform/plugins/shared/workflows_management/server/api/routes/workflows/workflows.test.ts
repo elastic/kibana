@@ -15,6 +15,8 @@ import {
   getManagedWorkflowSolutionVisibilityContext,
 } from '@kbn/workflows/managed';
 import { registerWorkflowRoutes } from '.';
+import { triggerQuotaUsageRequest } from './get_trigger_quota_usage';
+import { ManagedWorkflowExecutionReadForbiddenError } from '../../managed_workflow_execution_read_error';
 import { ManagedWorkflowReadForbiddenError } from '../../managed_workflow_read_error';
 import type { RouteDependencies } from '../types';
 import { handleRouteError } from '../utils/route_error_handlers';
@@ -71,6 +73,7 @@ describe('Workflow routes', () => {
   let routeHandlers: Record<string, { handler: (...args: any[]) => Promise<any> }>;
   let routeSecurity: Record<string, unknown>;
   let mockApi: Record<string, jest.Mock>;
+  const getTriggerQuotaUsage = jest.fn();
   let mockBulkGetProfiles: jest.Mock;
   let mockAudit: ReturnType<typeof createWorkflowManagementAuditLogMock>;
   let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
@@ -173,6 +176,7 @@ describe('Workflow routes', () => {
       router: mockRouter,
       api: mockApi as any,
       workflowsService: {
+        getWorkflowsExecutionEngine: jest.fn().mockResolvedValue({ getTriggerQuotaUsage }),
         getCoreStart: jest
           .fn()
           .mockResolvedValue({ userProfile: { bulkGet: mockBulkGetProfiles } }),
@@ -902,6 +906,148 @@ describe('Workflow routes', () => {
         request
       );
       expect(response.ok).toHaveBeenCalledWith({ body: workflows });
+    });
+  });
+
+  describe('POST:/internal/workflows/quotas', () => {
+    const key = 'POST:/internal/workflows/quotas';
+
+    beforeEach(() => {
+      jest.spyOn(mockAudit, 'logWorkflowQuotaRead');
+    });
+
+    it('requires definition and execution reads and checks both managed privileges per workflow', () => {
+      expect(routeSecurity[key]).toEqual({
+        authz: {
+          requiredPrivileges: [
+            WorkflowsManagementApiActions.read,
+            WorkflowsManagementApiActions.readExecution,
+          ],
+          extendedPrivileges: [
+            WorkflowsManagementApiActions.readManaged,
+            WorkflowsManagementApiActions.readManagedExecution,
+          ],
+        },
+      });
+    });
+
+    it('accepts 1 to 100 workflow IDs', () => {
+      const ids = Array.from({ length: 100 }, (_, index) => `workflow-${index}`);
+      expect(triggerQuotaUsageRequest.validate({ ids })).toEqual({ ids });
+      expect(() => triggerQuotaUsageRequest.validate({ ids: [] })).toThrow();
+      expect(() => triggerQuotaUsageRequest.validate({ ids: [...ids, 'extra'] })).toThrow();
+    });
+
+    it.each([false, true])(
+      'reads a workflow with the required privileges (managed: %s)',
+      async (managed) => {
+        mockApi.getWorkflowsByIds.mockResolvedValue([{ id: 'a', managed }]);
+        getTriggerQuotaUsage.mockResolvedValueOnce({ a: [] });
+        const request = Object.assign(createRequest({ body: { ids: ['a'] } }), {
+          authzResult: {
+            ...defaultAuthzResult,
+            [WorkflowsManagementApiActions.readManaged]: managed,
+            [WorkflowsManagementApiActions.readManagedExecution]: managed,
+          },
+        });
+        const response = mockResponse();
+
+        await routeHandlers[key].handler(createLicensingContext(), request, response);
+
+        expect(response.ok).toHaveBeenCalledWith({ body: { a: [] } });
+      }
+    );
+
+    it('checks the authorized workflows in one call in the request space', async () => {
+      const ids = ['a', 'b', 'missing'];
+      const workflows = [
+        {
+          id: 'a',
+          definition: { triggers: [{ type: 'manual', quota: { max: 2, window: '1d' } }] },
+        },
+        { id: 'b', managed: true, definition: null },
+      ];
+      const usage = {
+        a: [{ key: 'manual', max: 2, window: '1d', used: 1, resetsAt: '2026-12-18T00:00:00Z' }],
+        b: [],
+      };
+      mockApi.getWorkflowsByIds.mockResolvedValue(workflows);
+      getTriggerQuotaUsage.mockResolvedValueOnce(usage);
+      const request = createRequest({ body: { ids }, spaceId: asSpaceId('other-space') });
+      const response = mockResponse();
+
+      await routeHandlers[key].handler(createLicensingContext(), request, response);
+
+      expect(mockApi.getWorkflowsByIds).toHaveBeenCalledWith(ids, 'other-space', request);
+      expect(getTriggerQuotaUsage).toHaveBeenCalledTimes(1);
+      expect(getTriggerQuotaUsage).toHaveBeenCalledWith(workflows, 'other-space');
+      expect(response.ok).toHaveBeenCalledWith({ body: usage });
+      expect(mockAudit.logWorkflowQuotaRead).toHaveBeenCalledWith(request, {
+        requestedCount: 3,
+        returnedCount: 2,
+        outcome: 'success',
+      });
+    });
+
+    it.each([
+      {
+        label: 'definition access only',
+        authzResult: { [WorkflowsManagementApiActions.read]: true },
+      },
+      {
+        label: 'no base read',
+        authzResult: { ...defaultAuthzResult, [WorkflowsManagementApiActions.read]: false },
+      },
+      {
+        label: 'no execution read',
+        authzResult: {
+          ...defaultAuthzResult,
+          [WorkflowsManagementApiActions.readExecution]: false,
+        },
+      },
+    ])('rejects requests before fetching workflows ($label)', async ({ authzResult }) => {
+      const request = Object.assign(createRequest({ body: { ids: ['a'] } }), {
+        authzResult,
+      });
+      const response = mockResponse();
+
+      await routeHandlers[key].handler(createLicensingContext(), request, response);
+
+      expect(response.forbidden).toHaveBeenCalled();
+      expect(mockApi.getWorkflowsByIds).not.toHaveBeenCalled();
+      expect(getTriggerQuotaUsage).not.toHaveBeenCalled();
+      expect(mockAudit.logWorkflowQuotaRead).toHaveBeenCalledWith(request, {
+        requestedCount: 1,
+        returnedCount: 0,
+        outcome: 'failure',
+      });
+    });
+
+    it.each([
+      {
+        privilege: WorkflowsManagementApiActions.readManaged,
+        error: ManagedWorkflowReadForbiddenError,
+      },
+      {
+        privilege: WorkflowsManagementApiActions.readManagedExecution,
+        error: ManagedWorkflowExecutionReadForbiddenError,
+      },
+    ])('rejects the whole mixed request without $privilege', async ({ privilege, error }) => {
+      mockApi.getWorkflowsByIds.mockResolvedValue([{ id: 'a' }, { id: 'b', managed: true }]);
+      const request = Object.assign(createRequest({ body: { ids: ['a', 'b'] } }), {
+        authzResult: { ...defaultAuthzResult, [privilege]: false },
+      });
+      const response = mockResponse();
+
+      await routeHandlers[key].handler(createLicensingContext(), request, response);
+
+      expect(handleRouteError).toHaveBeenCalledWith(response, expect.any(error));
+      expect(getTriggerQuotaUsage).not.toHaveBeenCalled();
+      expect(mockAudit.logWorkflowQuotaRead).toHaveBeenCalledWith(request, {
+        requestedCount: 2,
+        returnedCount: 0,
+        outcome: 'failure',
+      });
     });
   });
 

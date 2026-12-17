@@ -9,9 +9,10 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { AlertRuleTriggerSchema } from './alert_trigger_schema';
-import { FormTriggerSchema } from './form_trigger_schema';
+import { FormTriggerSchema, validateFormTriggers } from './form_trigger_schema';
 import { ManualTriggerSchema } from './manual_trigger_schema';
 import { ScheduledTriggerSchema } from './scheduled_trigger_schema';
+import { TriggerQuotaSchema, validateTriggerQuotas } from './trigger_quota_schema';
 import { CONNECTOR_ID_MAX_LENGTH, IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
 
 export { AlertRuleTriggerSchema } from './alert_trigger_schema';
@@ -70,17 +71,28 @@ const connectorIdSchema = z
   .max(CONNECTOR_ID_MAX_LENGTH)
   .regex(/^\S(?:.*\S)?$/, CONNECTOR_ID_REQUIRED_ERROR);
 
-const CustomTriggerShapeSchema = z.object({
-  type: z.string(),
-  'connector-id': z.string().optional(),
-  on: CustomTriggerOnSchema,
-});
+const CustomTriggerShapeSchema = lazySchema(() =>
+  z.object({
+    type: z.string(),
+    'connector-id': z.string().optional(),
+    on: CustomTriggerOnSchema,
+    quota: TriggerQuotaSchema.optional(),
+  })
+);
 
 /**
  * Runtime YAML shape for a registered (non-built-in) trigger.
  * `connector-id` is required in the Zod schema when `requiresConnectorId` is set.
  */
 export type CustomTrigger = z.infer<typeof CustomTriggerShapeSchema>;
+
+export const validateTriggers = (
+  triggers: ReadonlyArray<Trigger | CustomTrigger>,
+  ctx: z.RefinementCtx
+): void => {
+  validateFormTriggers(triggers, ctx);
+  validateTriggerQuotas(triggers, ctx);
+};
 
 export interface CustomTriggerSchemaConfig {
   id: string;
@@ -126,12 +138,14 @@ export const getCustomTriggerZodSchema = ({
       type: z.literal(id),
       'connector-id': connectorIdSchema,
       on: CustomTriggerOnSchema,
+      quota: TriggerQuotaSchema.optional(),
     });
   }
 
   return z.object({
     type: z.literal(id),
     on: CustomTriggerOnSchema,
+    quota: TriggerQuotaSchema.optional(),
   });
 };
 
@@ -140,13 +154,13 @@ export const getCustomTriggerZodSchema = ({
  * Used by the YAML editor so custom trigger types (e.g. example.custom_trigger) pass validation.
  * Custom triggers allow an `on.condition` clause for KQL filtering.
  * Pass `{ id, requiresConnectorId: true }` to require a non-empty `connector-id`;
- * a plain string id stays `{ type, on? }` (e.g. `getTriggerSchema(['cases.updated'])`).
+ * a plain string id stays `{ type, on?, quota? }` (e.g. `getTriggerSchema(['cases.updated'])`).
  * The `form` trigger is included only with `includeFormTrigger`.
  */
 export function getTriggerSchema(
   customTriggers: CustomTriggerSchemaInput[] = [],
   { includeFormTrigger = false }: TriggerSchemaOptions = {}
-): z.ZodType {
+): z.ZodType<Trigger | CustomTrigger> {
   if (customTriggers.length === 0 && includeFormTrigger) {
     return TriggerSchema;
   }

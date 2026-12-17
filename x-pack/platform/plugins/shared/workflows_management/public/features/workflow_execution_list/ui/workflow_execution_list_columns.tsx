@@ -25,6 +25,7 @@ import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflo
 import { executedByFallbackLabel } from '../../../entities/user_profiles';
 import { formatDuration } from '../../../shared/lib/format_duration';
 import { getStatusLabel } from '../../../shared/translations';
+import { getExecutionSkipReasonIcon } from '../../../shared/ui/status_badge';
 import {
   formatExecutionTimestamp,
   resolveKibanaTimeZone,
@@ -209,30 +210,34 @@ export const getExecutionHistoryColumns = (
       }),
       width: EXECUTION_HISTORY_COLUMN_WIDTHS.status,
       truncateText: true,
-      render: (_status: ExecutionStatus, execution) => (
-        <EuiFlexGroup
-          alignItems="center"
-          gutterSize="xs"
-          responsive={false}
-          wrap={false}
-          data-test-subj="workflowExecutionListStatusCell"
-        >
-          <EuiFlexItem grow={false}>
-            {execution.status === ExecutionStatus.WAITING_FOR_INPUT ? (
-              <EuiBadge color="warning" data-test-subj="workflowExecutionActionRequiredBadge">
-                {i18n.translate('workflows.executionListItem.actionRequiredBadge', {
-                  defaultMessage: 'Action is required',
-                })}
-              </EuiBadge>
-            ) : (
-              <StatusPill status={execution.status} />
-            )}
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <RunModeFlask isTestRun={execution.isTestRun} stepId={execution.stepId} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      ),
+      render: (_status: ExecutionStatus, execution) => {
+        const skipReasonIcon = getExecutionSkipReasonIcon(execution);
+        return (
+          <EuiFlexGroup
+            alignItems="center"
+            gutterSize="xs"
+            responsive={false}
+            wrap={false}
+            data-test-subj="workflowExecutionListStatusCell"
+          >
+            <EuiFlexItem grow={false}>
+              {execution.status === ExecutionStatus.WAITING_FOR_INPUT ? (
+                <EuiBadge color="warning" data-test-subj="workflowExecutionActionRequiredBadge">
+                  {i18n.translate('workflows.executionListItem.actionRequiredBadge', {
+                    defaultMessage: 'Action is required',
+                  })}
+                </EuiBadge>
+              ) : (
+                <StatusPill status={execution.status} />
+              )}
+            </EuiFlexItem>
+            {skipReasonIcon && <EuiFlexItem grow={false}>{skipReasonIcon}</EuiFlexItem>}
+            <EuiFlexItem grow={false}>
+              <RunModeFlask isTestRun={execution.isTestRun} stepId={execution.stepId} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        );
+      },
     },
     {
       field: 'startedAt',

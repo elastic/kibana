@@ -1,5 +1,5 @@
 {
-  "sha1": "9fa6ed5d54d15f23c7c2e89972b924a2c3df20ba",
+  "sha1": "c90579184c5d674b073ad6e5d9148e0b25715572",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -561,7 +561,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 52,
+        "line": 53,
         "column": 27
       }
     },
@@ -581,7 +581,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 86,
+        "line": 87,
         "column": 5
       }
     },
@@ -601,8 +601,28 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 112,
+        "line": 113,
         "column": 21
+      }
+    },
+    {
+      "id": "41fe4b4e1c53194-9f3fea41d806cde",
+      "title": "Scheduled workflow execution skips excess scheduled runs without using the manual quota",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
+        "line": 139,
+        "column": 24
       }
     },
     {
@@ -623,6 +643,66 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/sync_child_hitl_identity.spec.ts",
         "line": 111,
         "column": 26
+      }
+    },
+    {
+      "id": "5c5513a634c0dbc-ef5f63eaa330dea",
+      "title": "Workflow trigger quotas skips excess manual runs and excludes skipped and test runs from usage",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
+        "line": 61,
+        "column": 31
+      }
+    },
+    {
+      "id": "5c5513a634c0dbc-5a63c8c10988ab3",
+      "title": "Workflow trigger quotas reports a skipped async child and fails the sync step for the same quota",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
+        "line": 94,
+        "column": 42
+      }
+    },
+    {
+      "id": "5c5513a634c0dbc-8ec882afd27acf8",
+      "title": "Workflow trigger quotas accepts up to 100 workflow IDs and omits missing workflows",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
+        "line": 128,
+        "column": 24
       }
     },
     {
@@ -798,8 +878,25 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 183,
+        "line": 184,
         "column": 27
+      }
+    },
+    {
+      "id": "00697926f59342f-7b92ddaf5635eb2",
+      "title": "Workflow error trigger (workflows.failed) a full event quota still admits failures outside its condition",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
+        "line": 212,
+        "column": 38
       }
     },
     {
@@ -815,8 +912,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 211,
-        "column": 38
+        "line": 270,
+        "column": 20
       }
     },
     {
@@ -832,8 +929,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 222,
-        "column": 25
+        "line": 281,
+        "column": 13
       }
     },
     {
@@ -849,8 +946,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 246,
-        "column": 13
+        "line": 307,
+        "column": 15
       }
     },
     {
@@ -866,8 +963,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 271,
-        "column": 31
+        "line": 336,
+        "column": 33
       }
     },
     {

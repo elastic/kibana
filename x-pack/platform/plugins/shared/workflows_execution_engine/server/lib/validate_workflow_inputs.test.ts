@@ -217,6 +217,16 @@ describe('validateWorkflowInputs', () => {
     );
   });
 
+  it('releases the quota slot immediately when input validation fails', async () => {
+    setInputsSchema({ properties: { name: { type: 'string' } }, required: ['name'] });
+    const execution = createWorkflowExecution({ inputs: {} }, { quotaKey: 'manual' });
+    expect(await callValidate(execution)).toBe(false);
+    expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ExecutionStatus.FAILED, quotaKey: null }),
+      { refresh: true }
+    );
+  });
+
   it('should return false and mark execution as FAILED on type mismatch', async () => {
     setInputsSchema({
       properties: {

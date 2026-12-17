@@ -13,9 +13,8 @@ import { convertLegacyFieldsToJsonSchema } from './lib/field_conversion';
 import { BaseEventSchema } from './schema/common/base_event';
 import { JsonModelSchema } from './schema/common/json_model_schema';
 import { isSchemaValuedAdditionalProperties } from './schema/common/json_model_shape_schema';
-import { TriggerSchema } from './schema/triggers';
+import { TriggerSchema, validateTriggers } from './schema/triggers';
 import { AlertEventSchema } from './schema/triggers/alert_trigger_schema';
-import { validateFormTriggers } from './schema/triggers/form_trigger_schema';
 import {
   isManualTrigger,
   LegacyWorkflowInputSchema,
@@ -1638,7 +1637,7 @@ function normalizeFieldsToJsonSchema(value: unknown): z.infer<typeof JsonModelSc
 
 export const WorkflowSchema = lazySchema(() =>
   WorkflowSchemaBase.extend({
-    triggers: z.array(TriggerSchema).min(1).superRefine(validateFormTriggers),
+    triggers: z.array(TriggerSchema).min(1).superRefine(validateTriggers),
   }).transform((data) => {
     const normalizedOutputs = normalizeFieldsToJsonSchema(data.outputs);
 

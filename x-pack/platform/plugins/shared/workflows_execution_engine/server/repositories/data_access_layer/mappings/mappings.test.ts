@@ -142,6 +142,8 @@ describe('ES FLS allowlist cross-repo sync', () => {
       // before user-credentialed queries can read it.
       'executionChain.*',
       'concurrencyGroupKey',
+      // Quota usage reads this field through the engine, not user-credentialed queries.
+      'quotaKey',
       'version',
       'stepType',
       'workflowRunId',

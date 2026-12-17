@@ -13,8 +13,10 @@ import {
   drainConcurrencyQueueSlots,
   isRecoverablePromoteRunSoonError,
   maybeDrainConcurrencyQueueAfterTerminal,
+  maybeDrainConcurrencyQueueBeforeEnqueue,
 } from './concurrency_queue_drainer';
-import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { createMockWorkflowDataClient } from '../repositories/data_access_layer/mocks';
+import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
 describe('isRecoverablePromoteRunSoonError', () => {
@@ -75,6 +77,43 @@ describe('drainConcurrencyQueueSlots', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('ignores skipped arrivals and excludes the new pending run when checking older queue slots', async () => {
+    const workflowExecutionRepository = new WorkflowExecutionRepository(
+      createMockWorkflowDataClient()
+    );
+    const count = jest
+      .spyOn(workflowExecutionRepository, 'countExecutionsByConcurrencyGroupAndStatuses')
+      .mockResolvedValue(1);
+    const params = {
+      ...baseParams,
+      workflowExecutionRepository,
+      failureLogLabel: 'queue drain',
+    };
+    const arrival = {
+      id: 'arrival',
+      spaceId: baseParams.spaceId,
+      concurrencyGroupKey: baseParams.concurrencyGroupKey,
+      workflowDefinition: {
+        name: 'Queued workflow',
+        enabled: true,
+        version: '1' as const,
+        triggers: [{ type: 'manual' as const }],
+        steps: [],
+        settings: { concurrency: baseParams.concurrencySettings },
+      },
+    };
+    await maybeDrainConcurrencyQueueBeforeEnqueue({
+      ...params,
+      workflowExecution: { ...arrival, status: ExecutionStatus.SKIPPED },
+    });
+    expect(count).not.toHaveBeenCalled();
+    await maybeDrainConcurrencyQueueBeforeEnqueue({
+      ...params,
+      workflowExecution: { ...arrival, status: ExecutionStatus.PENDING },
+    });
+    expect(count).toHaveBeenCalledWith('g1', 'default', expect.any(Array), 'arrival');
   });
 
   it('promotes at most one queued execution per drain when max is 1', async () => {
