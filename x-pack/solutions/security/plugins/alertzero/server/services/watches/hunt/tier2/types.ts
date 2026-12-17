@@ -22,7 +22,7 @@ export type SeverityLevel = 'critical' | 'high' | 'medium' | 'low';
 export interface BehaviorExecution {
   /** Dry-run passed and an execute call was attempted. */
   executed: boolean;
-  /** Required-index rows tied to the report (none under `unlinked_to_report`). */
+  /** Required-index rows tied to the report. Under `unlinked_to_report`, the rows that matched and were not. */
   row_count: number;
   /** True when at least one required-index row is tied to the report. */
   hit: boolean;
