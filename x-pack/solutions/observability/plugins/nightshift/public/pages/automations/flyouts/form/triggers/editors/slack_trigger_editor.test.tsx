@@ -77,6 +77,7 @@ describe('SlackTriggerEditor', () => {
     const input = within(await screen.findByTestId('automationSlackTriggerBotsInput')).getByRole(
       'combobox'
     );
+    expect(screen.getByTestId('automationSlackTriggerBotsHelp')).toBeInTheDocument();
     fireEvent.change(input, { target: { value: 'PagerDuty' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 

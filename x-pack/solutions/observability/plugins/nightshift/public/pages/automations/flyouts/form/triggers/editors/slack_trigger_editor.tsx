@@ -156,6 +156,7 @@ export const SlackTriggerEditor = ({
           ariaLabel={triggerLabels.anyApp}
           emptyLabel={triggerLabels.anyApp}
           placeholder={triggerLabels.searchApps}
+          help={triggerLabels.searchAppsHelp}
           values={trigger.bots}
           onChange={(bots) => onChange({ ...trigger, bots })}
           testSubject="automationSlackTriggerBots"

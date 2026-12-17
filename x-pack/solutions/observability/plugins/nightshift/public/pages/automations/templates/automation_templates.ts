@@ -132,59 +132,32 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
     ),
   }),
   defineTemplate({
-    id: 'critical-alert-deep-dive',
-    title: i18n.translate('xpack.nightshift.automations.templates.criticalDeepDive.title', {
-      defaultMessage: 'Deep-dive critical alerts',
+    id: 'on-call-handoff',
+    title: i18n.translate('xpack.nightshift.automations.templates.onCallHandoff.title', {
+      defaultMessage: 'On-call handoff',
     }),
     description: i18n.translate(
-      'xpack.nightshift.automations.templates.criticalDeepDive.description',
+      'xpack.nightshift.automations.templates.onCallHandoff.description',
       {
         defaultMessage:
-          'Run a thorough root-cause investigation on critical alerts and keep it in Nightshift.',
+          'Hand the next on-call engineer the open investigations and unresolved alerts.',
       }
     ),
-    iconType: 'bug',
+    iconType: 'users',
     triggerSummary: i18n.translate(
-      'xpack.nightshift.automations.templates.criticalDeepDive.triggerSummary',
-      { defaultMessage: 'When a critical alert fires' }
-    ),
-    triggerIconType: 'bell',
-    requirements: [],
-    tags: ['alerts'],
-    trigger: alertTrigger(['critical']),
-    dailyDispatchLimit: '10',
-    instructions: i18n.translate(
-      'xpack.nightshift.automations.templates.criticalDeepDive.instructions',
-      {
-        defaultMessage:
-          'Perform a root-cause investigation of the critical alert that triggered this run. Build a timeline of the incident from the first anomalous signal to now, and map which services and dependencies are affected. Test at least two competing hypotheses against logs, traces and metrics, and say which ones you ruled out and why. Conclude with the most probable root cause, the blast radius, and concrete remediation steps ordered by urgency.',
-      }
-    ),
-  }),
-  defineTemplate({
-    id: 'morning-briefing',
-    title: i18n.translate('xpack.nightshift.automations.templates.morningBriefing.title', {
-      defaultMessage: 'Morning health briefing',
-    }),
-    description: i18n.translate(
-      'xpack.nightshift.automations.templates.morningBriefing.description',
-      { defaultMessage: 'Start the day with an overnight summary of service health in Slack.' }
-    ),
-    iconType: 'sun',
-    triggerSummary: i18n.translate(
-      'xpack.nightshift.automations.templates.morningBriefing.triggerSummary',
-      { defaultMessage: 'Weekdays at 9:00 AM' }
+      'xpack.nightshift.automations.templates.onCallHandoff.triggerSummary',
+      { defaultMessage: 'Every day at 5:00 PM' }
     ),
     triggerIconType: 'clock',
     requirements: ['slack'],
-    tags: ['briefing'],
-    trigger: scheduleTrigger({ unit: 'week', daysOfWeek: [1, 2, 3, 4, 5], time: '09:00' }),
+    tags: ['on-call'],
+    trigger: scheduleTrigger({ unit: 'day', time: '17:00' }),
     slackAction: CHANNEL_ACTION,
     instructions: i18n.translate(
-      'xpack.nightshift.automations.templates.morningBriefing.instructions',
+      'xpack.nightshift.automations.templates.onCallHandoff.instructions',
       {
         defaultMessage:
-          'Prepare a health briefing covering the last 12 hours. List the alerts that fired and whether each one is still open, and flag any service whose error rate, latency or throughput deviated from its normal pattern. Mention deployments or configuration changes that landed overnight. Start with a one-line verdict on whether anything needs attention before standup, then list the top three items to look at, most urgent first.',
+          'Write a handoff note for the next on-call engineer. List the investigations that are still open and the alerts that are still unresolved, each with its current status, the latest finding and what has already been tried. Call out anything that is getting worse or likely to page again in the next shift. Finish with the recommended first three things to check when the shift starts.',
       }
     ),
   }),
@@ -219,88 +192,6 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
       {
         defaultMessage:
           'Use the GitHub connector to find pull requests merged and releases published in the last hour. If there are none, stop without reporting. For each change, compare error rate and latency of the services it touches before and after the merge time. Report only the changes followed by a measurable regression, with the pull request, its author, the metric that moved and by how much. Message me with the result, and say plainly when everything looks healthy.',
-      }
-    ),
-  }),
-  defineTemplate({
-    id: 'weekly-reliability-review',
-    title: i18n.translate('xpack.nightshift.automations.templates.weeklyReview.title', {
-      defaultMessage: 'Weekly reliability review',
-    }),
-    description: i18n.translate('xpack.nightshift.automations.templates.weeklyReview.description', {
-      defaultMessage: 'Summarize the week: investigations, recurring alerts and noisy rules.',
-    }),
-    iconType: 'calendar',
-    triggerSummary: i18n.translate(
-      'xpack.nightshift.automations.templates.weeklyReview.triggerSummary',
-      { defaultMessage: 'Mondays at 9:00 AM' }
-    ),
-    triggerIconType: 'clock',
-    requirements: ['slack'],
-    tags: ['reliability'],
-    trigger: scheduleTrigger({ unit: 'week', daysOfWeek: [1], time: '09:00' }),
-    slackAction: CHANNEL_ACTION,
-    instructions: i18n.translate(
-      'xpack.nightshift.automations.templates.weeklyReview.instructions',
-      {
-        defaultMessage:
-          'Review the last seven days of reliability. Summarize the investigations Nightshift ran, grouped by service, and highlight the ones that were never resolved. Identify alerts that fired repeatedly and rules that were noisy, meaning they fired often without leading to action. Recommend which rules to tune or silence and which recurring problems deserve a permanent fix. End with a short list of follow-ups for the team to discuss this week.',
-      }
-    ),
-  }),
-  defineTemplate({
-    id: 'error-spike-watch',
-    title: i18n.translate('xpack.nightshift.automations.templates.errorSpikeWatch.title', {
-      defaultMessage: 'Error spike watch',
-    }),
-    description: i18n.translate(
-      'xpack.nightshift.automations.templates.errorSpikeWatch.description',
-      { defaultMessage: 'Catch services whose error rate jumps compared with the previous day.' }
-    ),
-    iconType: 'chartLine',
-    triggerSummary: i18n.translate(
-      'xpack.nightshift.automations.templates.errorSpikeWatch.triggerSummary',
-      { defaultMessage: 'Every hour' }
-    ),
-    triggerIconType: 'clock',
-    requirements: [],
-    tags: ['errors'],
-    trigger: scheduleTrigger({ unit: 'hour' }),
-    instructions: i18n.translate(
-      'xpack.nightshift.automations.templates.errorSpikeWatch.instructions',
-      {
-        defaultMessage:
-          'Compare the error rate of every service over the last hour with the same hour the previous day. Pick out services where the rate at least doubled and the volume is high enough to matter, ignoring services with only a handful of requests. For each one, find the dominant error types and the first time the increase appeared, and check for a deployment or dependency failure around then. If nothing stands out, finish without opening an investigation. Otherwise keep one concise finding per affected service.',
-      }
-    ),
-  }),
-  defineTemplate({
-    id: 'on-call-handoff',
-    title: i18n.translate('xpack.nightshift.automations.templates.onCallHandoff.title', {
-      defaultMessage: 'On-call handoff',
-    }),
-    description: i18n.translate(
-      'xpack.nightshift.automations.templates.onCallHandoff.description',
-      {
-        defaultMessage:
-          'Hand the next on-call engineer the open investigations and unresolved alerts.',
-      }
-    ),
-    iconType: 'users',
-    triggerSummary: i18n.translate(
-      'xpack.nightshift.automations.templates.onCallHandoff.triggerSummary',
-      { defaultMessage: 'Every day at 5:00 PM' }
-    ),
-    triggerIconType: 'clock',
-    requirements: ['slack'],
-    tags: ['on-call'],
-    trigger: scheduleTrigger({ unit: 'day', time: '17:00' }),
-    slackAction: CHANNEL_ACTION,
-    instructions: i18n.translate(
-      'xpack.nightshift.automations.templates.onCallHandoff.instructions',
-      {
-        defaultMessage:
-          'Write a handoff note for the next on-call engineer. List the investigations that are still open and the alerts that are still unresolved, each with its current status, the latest finding and what has already been tried. Call out anything that is getting worse or likely to page again in the next shift. Finish with the recommended first three things to check when the shift starts.',
       }
     ),
   }),

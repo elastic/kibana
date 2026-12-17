@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiComboBox, EuiPanel } from '@elastic/eui';
+import { EuiBadge, EuiComboBox, EuiIconTip, EuiPanel } from '@elastic/eui';
 import { PillPopover } from './pill_popover';
 
 export const ListPill = ({
@@ -16,6 +16,7 @@ export const ListPill = ({
   values,
   onChange,
   testSubject,
+  help,
   readOnly = false,
 }: {
   ariaLabel: string;
@@ -24,6 +25,8 @@ export const ListPill = ({
   values: string[];
   onChange: (values: string[]) => void;
   testSubject: string;
+  /** Shown in a tip next to the input, for values the user has to look up. */
+  help?: string;
   readOnly?: boolean;
 }) =>
   readOnly ? (
@@ -46,6 +49,16 @@ export const ListPill = ({
             onCreateOption={(value) => onChange([...new Set([...values, value.trim()])])}
             onChange={(options) => onChange(options.map(({ label }) => label))}
             data-test-subj={`${testSubject}Input`}
+            append={
+              help ? (
+                <EuiIconTip
+                  type="question"
+                  content={help}
+                  aria-label={help}
+                  iconProps={{ 'data-test-subj': `${testSubject}Help` }}
+                />
+              ) : undefined
+            }
           />
         </EuiPanel>
       )}

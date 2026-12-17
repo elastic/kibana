@@ -54,7 +54,7 @@ describe('AUTOMATION_TEMPLATES', () => {
   });
 
   it('finds templates by id', () => {
-    expect(getAutomationTemplate('morning-briefing')?.id).toBe('morning-briefing');
+    expect(getAutomationTemplate('on-call-handoff')?.id).toBe('on-call-handoff');
     expect(getAutomationTemplate('missing')).toBeUndefined();
   });
 });

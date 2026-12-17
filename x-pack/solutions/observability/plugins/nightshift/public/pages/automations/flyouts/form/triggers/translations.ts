@@ -85,6 +85,10 @@ export const triggerLabels = {
   searchApps: i18n.translate('xpack.nightshift.automations.flyout.searchApps', {
     defaultMessage: 'Exact app name, app ID or bot ID…',
   }),
+  searchAppsHelp: i18n.translate('xpack.nightshift.automations.flyout.searchAppsHelp', {
+    defaultMessage:
+      "Prefer the app ID: it starts with A and never changes. Find it in the URL of the app's page at api.slack.com/apps, or ask the app's owner. A bot ID (starts with B) or the bot's name also match, but a name can change.",
+  }),
   slackMentionHelp: i18n.translate('xpack.nightshift.automations.flyout.slackMentionHelp', {
     defaultMessage:
       "Messages that mention @Elastic are answered as questions and don't start this automation.",

@@ -91,7 +91,7 @@ jest.mock('./templates/automation_templates_view', () => {
       return (
         <div data-test-subj="templatesViewStub">
           {header}
-          <button onClick={() => onUseTemplate({ id: 'morning-briefing' })}>Use template</button>
+          <button onClick={() => onUseTemplate({ id: 'on-call-handoff' })}>Use template</button>
           {disabledReason ? <EuiToolTip content={disabledReason}>{button}</EuiToolTip> : button}
         </div>
       );
@@ -534,7 +534,7 @@ describe('AutomationsPage', () => {
     expect(screen.getByTestId('templatesViewStub')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Use template' }));
     expect(history.location.pathname).toBe('/automations/new');
-    expect(history.location.search).toBe('?tab=templates&template=morning-briefing');
+    expect(history.location.search).toBe('?tab=templates&template=on-call-handoff');
   });
 
   it('is read-only for Nightshift managers without manage_security', () => {
