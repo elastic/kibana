@@ -457,6 +457,33 @@ describe('ConversationAppHeader', () => {
     expect(mockShareFlyoutMounted.mock.calls).toEqual([['conversation-1'], ['conversation-2']]);
   });
 
+  it('keeps a single header when switching chats back and forth with a flyout open', async () => {
+    const user = setUpUser();
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    setUp();
+    const { rerender } = renderHeader();
+    await openAppMenuOverflow(user);
+    await user.click(screen.getByTestId('agentBuilderConversationShareButton'));
+
+    const thread = { ...baseConversation, id: 'thread-1', title: 'Thread' };
+    for (const conversation of [thread, baseConversation, thread, baseConversation]) {
+      setUp({ conversation });
+      rerender(renderHeaderTree());
+    }
+
+    expect(screen.getAllByTestId(APP_HEADER_TEST_SUBJECTS.root)).toHaveLength(1);
+    expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent(
+      'Suspicious auth activity overnight'
+    );
+    expect(consoleError).not.toHaveBeenCalledWith(
+      expect.stringContaining('same key'),
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    );
+    consoleError.mockRestore();
+  });
+
   it.each([
     ['agentBuilderConversationChatDetailsButton', 'stubChatDetailsFlyout'],
     ['agentBuilderActivityLogMenuItem', 'stubActivityLogFlyout'],
