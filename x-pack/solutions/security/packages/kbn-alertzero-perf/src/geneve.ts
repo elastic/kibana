@@ -178,9 +178,23 @@ export const invalidateGeneveApiKeys = async ({
   if (!response.ok) {
     throw new Error(`Invalidating the Geneve API key failed with ${response.status}`);
   }
-  const { invalidated_api_keys: invalidated = [] } = (await response.json()) as {
+  const {
+    invalidated_api_keys: invalidated = [],
+    error_count: errorCount = 0,
+    error_details: errorDetails = [],
+  } = (await response.json()) as {
     invalidated_api_keys?: string[];
+    error_count?: number;
+    error_details?: Array<{ reason?: string }>;
   };
+  if (errorCount > 0) {
+    const reasons = errorDetails.map(({ reason }) => reason).filter(Boolean);
+    throw new Error(
+      `Invalidating the Geneve API key failed for ${errorCount} key(s)${
+        reasons.length > 0 ? `: ${reasons.join('; ')}` : ''
+      }`
+    );
+  }
   log.info(`Invalidated ${invalidated.length} Geneve API key(s)`);
 };
 

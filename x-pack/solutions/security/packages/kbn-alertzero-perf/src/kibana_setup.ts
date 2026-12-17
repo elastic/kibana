@@ -372,10 +372,20 @@ export const unpinMockModelTiers = async ({
     ...(await findMockLlmConnectors(kbn)).map(({ id }) => id),
   ]);
   const existing = await readInferenceFeatures(kbn);
-  const kept = existing.filter(({ endpoints }) => !endpoints.some(({ id }) => mockIds.has(id)));
-  if (kept.length < existing.length) {
-    log.info(`Unpinning ${existing.length - kept.length} features from the mock LLM`);
-    await writeInferenceFeatures(kbn, kept);
+  const pinnedToMock = existing.filter(({ endpoints }) =>
+    endpoints.some(({ id }) => mockIds.has(id))
+  ).length;
+  if (pinnedToMock > 0) {
+    log.info(`Unpinning ${pinnedToMock} features from the mock LLM`);
+    await writeInferenceFeatures(
+      kbn,
+      existing
+        .map((feature) => ({
+          ...feature,
+          endpoints: feature.endpoints.filter(({ id }) => !mockIds.has(id)),
+        }))
+        .filter(({ endpoints }) => endpoints.length > 0)
+    );
   }
   const { data } = await kbn.request<UiSettingsResponse>({ method: 'GET', path: SETTINGS_PATH });
   const defaultConnector = data.settings[GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR]?.userValue;

@@ -133,6 +133,20 @@ describe('Geneve API key', () => {
       body: JSON.stringify({ name: 'geneve-az-perf-1' }),
     });
   });
+
+  it('fails when Elasticsearch reports per-key invalidation errors', async () => {
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          '{"invalidated_api_keys":[],"error_count":1,"error_details":[{"reason":"boom"}]}'
+        )
+      );
+
+    await expect(
+      invalidateGeneveApiKeys({ ...target, runId: 'az-perf-1', log: new ToolingLog() })
+    ).rejects.toThrow('failed for 1 key(s): boom');
+  });
 });
 
 describe('assertTriggersPerSecond', () => {

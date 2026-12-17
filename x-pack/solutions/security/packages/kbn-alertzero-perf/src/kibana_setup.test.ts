@@ -133,6 +133,10 @@ describe('unpinMockModelTiers', () => {
                     endpoints: [{ id: 'alertzero-perf-mock-llm' }],
                   },
                   { feature_id: 'alertzero_frontier', endpoints: [{ id: 'mock-connector' }] },
+                  {
+                    feature_id: 'alertzero_balanced',
+                    endpoints: [{ id: 'team-connector' }, { id: 'alertzero-perf-mock-llm' }],
+                  },
                   { feature_id: 'observability_ai', endpoints: [{ id: 'team-connector' }] },
                 ],
               },
@@ -158,7 +162,10 @@ describe('unpinMockModelTiers', () => {
       {
         method: 'PUT',
         body: {
-          features: [{ feature_id: 'observability_ai', endpoints: [{ id: 'team-connector' }] }],
+          features: [
+            { feature_id: 'alertzero_balanced', endpoints: [{ id: 'team-connector' }] },
+            { feature_id: 'observability_ai', endpoints: [{ id: 'team-connector' }] },
+          ],
         },
       },
       { method: 'POST', body: { changes: { 'genAiSettings:defaultAIConnector': null } } },

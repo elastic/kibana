@@ -78,6 +78,8 @@ export const runManifestSchema = lazySchema(() =>
     /** Git SHA of the runner used for this run; stamped into collect rows. */
     runnerCommit: z.string().optional(),
     collectedAt: z.string().optional(),
+    /** Teardown steps that succeeded, so a repeated `down` retries only the rest. */
+    tornDown: z.array(z.string()).optional(),
     deletedAt: z.string().optional(),
   })
 );

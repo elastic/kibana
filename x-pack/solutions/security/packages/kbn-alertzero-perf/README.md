@@ -133,8 +133,9 @@ pins.
 
 `down` cancels Geneve, deletes the mock LLM service, destroys both API key versions, and deletes the
 project if the runner created it, which takes the Geneve key with it. On an existing stack it
-invalidates the Geneve key instead. A failed step is logged and the rest still run. `down` is safe
-to repeat: it skips a run already torn down.
+invalidates the Geneve key instead. A failed step is logged and the rest still run; the manifest
+records the steps that succeeded and `down` exits non-zero. Running `down` again retries only the
+failed steps, and once every step has succeeded it skips the run.
 
 ### The mock LLM
 

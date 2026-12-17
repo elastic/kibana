@@ -12,7 +12,7 @@ import { dirname, join, resolve } from 'path';
 import execa from 'execa';
 import { RunWithCommands } from '@kbn/dev-cli-runner';
 import type { FlagsReader } from '@kbn/dev-cli-runner';
-import { createFlagError } from '@kbn/dev-cli-errors';
+import { createFailError, createFlagError } from '@kbn/dev-cli-errors';
 import { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { AuthHeaders, KibanaRequester, TargetAuth } from './auth';
@@ -27,21 +27,20 @@ import {
   readResultsStore,
   requireEnv,
 } from './config';
-import { addSecretVersion, destroySecretVersion } from './gcp_secrets';
+import { addSecretVersion } from './gcp_secrets';
 import {
   DEFAULT_GENEVE_CHART,
   assertFinishWithin,
   assertTriggersPerSecond,
-  cancelGeneve,
   createGeneveApiKey,
   getGeneveKeyExpiration,
-  invalidateGeneveApiKeys,
   parseObcLabels,
   renderGeneveSpec,
   startGeneve,
 } from './geneve';
 import type { MockLlmLatency } from './mock_llm_service';
-import { deleteMockLlm, deployMockLlm, getMockLlmServiceName } from './mock_llm_service';
+import { deployMockLlm, getMockLlmServiceName } from './mock_llm_service';
+import { tearDown } from './teardown';
 import {
   DEFAULT_WORKER_IDS,
   createMockLlmConnector,
@@ -325,16 +324,6 @@ const resolveMockLlm = async ({
 }): Promise<{ endpoint: MockLlmEndpoint; mockService?: MockLlmService }> =>
   'image' in plan ? startMockLlmService({ plan, ...rest }) : { endpoint: plan };
 
-/** Teardown keeps going past a failed step, so one leftover does not strand the others. */
-const attempt = async (log: ToolingLog, step: string, run: () => Promise<void>): Promise<void> => {
-  try {
-    await run();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    log.warning(`${step} failed: ${message}`);
-  }
-};
-
 const readTarget = (
   flagsReader: FlagsReader,
   { kibanaImage, withLoad }: { kibanaImage: string | undefined; withLoad: boolean }
@@ -601,45 +590,18 @@ export const runCli = (): Promise<void> =>
           log.info(`Run ${manifest.runId} was already torn down at ${manifest.deletedAt}`);
           return;
         }
-        const { load, project } = manifest;
-        if (load) {
-          const { obcRemote: remote, executionId, apiKeySecret } = load;
-          if (executionId) {
-            await attempt(log, `Cancelling Geneve execution ${executionId}`, () =>
-              cancelGeneve({ remote, executionId, log })
-            );
-          }
-          await attempt(log, 'Destroying the Geneve API key secret version', () =>
-            destroySecretVersion(apiKeySecret)
-          );
-          // A project the runner created takes its keys with it when it is deleted.
-          if (project.kind === 'existing') {
-            await attempt(log, 'Invalidating the Geneve API key', async () => {
-              const auth = await resolveTargetAuth({ project, getCloud, log });
-              await invalidateGeneveApiKeys({
-                esUrl: project.esUrl,
-                auth: auth.es,
-                runId: manifest.runId,
-                log,
-              });
-            });
-          }
-        }
-        const { mockService } = manifest.llm;
-        if (mockService) {
-          await attempt(log, `Deleting Cloud Run service ${mockService.name}`, () =>
-            deleteMockLlm(mockService, log)
-          );
-          await attempt(log, 'Destroying the mock LLM API key', () =>
-            destroySecretVersion(mockService.apiKeySecretVersion)
+        const tornDown = new Set(manifest.tornDown);
+        const failed = await tearDown({ manifest, tornDown, getCloud, log });
+        await writeManifest(stateDir, {
+          ...manifest,
+          tornDown: [...tornDown],
+          ...(failed.length === 0 ? { deletedAt: new Date().toISOString() } : {}),
+        });
+        if (failed.length > 0) {
+          throw createFailError(
+            `Teardown of ${manifest.runId} left ${failed.join(', ')}; run down again to retry`
           );
         }
-        if (project.kind === 'cloud') {
-          await getCloud().delete(project.id);
-        } else {
-          log.info(`Leaving ${project.kibanaUrl} running, the runner did not create it`);
-        }
-        await writeManifest(stateDir, { ...manifest, deletedAt: new Date().toISOString() });
       },
     })
     .execute();
