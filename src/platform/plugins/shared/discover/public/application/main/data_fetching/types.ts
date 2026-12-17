@@ -38,6 +38,15 @@ export interface FetchEsqlParams {
   searchSessionId?: string;
   projectRouting?: ProjectRouting;
   esqlApproximation: boolean;
+  /** Rows per page, sent as `max_rows` to the streaming API */
+  maxRows?: number;
+  /** Read the next page of a stored stream instead of running the query again */
+  continuation?: {
+    streamId: string;
+    offset: number;
+    /** Rows already loaded, so the ids of the new records go on from there */
+    startIndex: number;
+  };
   inspectorConfig?: {
     title: string;
     description: string;

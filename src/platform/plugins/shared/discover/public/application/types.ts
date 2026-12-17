@@ -21,12 +21,20 @@ export enum FetchStatus {
   ERROR = 'error',
 }
 
+/** Where to continue an ES|QL stream: only known when it has more pages */
+export interface EsqlStreamPage {
+  streamId?: string;
+  nextOffset?: number;
+  complete: boolean;
+}
+
 export interface RecordsFetchResponse {
   records: DataTableRecord[];
   dataSource?: EsqlSource;
   esqlHeaderWarning?: string;
   interceptedWarnings?: SearchResponseWarning[];
   pagination?: IDslPagination<true>;
+  esqlStream?: EsqlStreamPage;
   approximationApplied?: boolean;
 }
 

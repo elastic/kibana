@@ -38,6 +38,7 @@ import type {
 } from '../state_management/discover_data_state_container';
 import type { RecordsFetchResponse } from '../../types';
 import type { DiscoverServices } from '../../../build_services';
+import { ESQL_STREAM_PAGE_SIZE } from '../../../../common/constants';
 import { fetchEsql } from './fetch_esql';
 import { fetchEsqlStream } from './fetch_esql_streaming';
 import type { InternalStateStore, TabState } from '../state_management/redux';
@@ -140,6 +141,7 @@ export async function fetchAll(
         esqlVariables: currentTab.esqlVariables,
         searchSessionId: params.searchSessionId,
         esqlApproximation: currentTab.appState.esqlApproximation ?? false,
+        maxRows: ESQL_STREAM_PAGE_SIZE,
       };
       const hasEsqlStreaming = true;
       response = hasEsqlStreaming
@@ -183,6 +185,7 @@ export async function fetchAll(
           dataSource: fetchedDataSource,
           approximationApplied,
           pagination,
+          esqlStream,
         }) => {
           fetchAllRequestsOnlyTracker.reportEvent({
             requestAdapter: inspectorAdapters.requests,
@@ -239,6 +242,7 @@ export async function fetchAll(
             approximationApplied,
             query,
             pagination,
+            esqlStream,
           });
 
           checkHitCount(dataSubjects.main$, records.length);
@@ -321,6 +325,96 @@ export async function fetchAll(
   }
 }
 
+/**
+ * Reads the next page of a streamed ES|QL result with the stream id and the offset the previous
+ * stream ended with. Only possible once that stream has finished: the rows are appended to the
+ * documents already loaded, so new rows show up while the page streams in.
+ */
+const fetchMoreEsqlDocuments = async (params: CommonFetchParams): Promise<void> => {
+  const {
+    dataSubjects,
+    getCurrentTab,
+    esqlSource,
+    scopedProfilesManager,
+    abortController,
+    inspectorAdapters,
+    services,
+  } = params;
+  const { query } = getCurrentTab().appState;
+  const currentDocs = dataSubjects.documents$.getValue();
+  const { esqlStream } = currentDocs;
+
+  if (
+    !isOfAggregateQueryType(query) ||
+    currentDocs.fetchStatus !== FetchStatus.COMPLETE ||
+    !esqlStream?.streamId ||
+    esqlStream.complete ||
+    esqlStream.nextOffset === undefined
+  ) {
+    return;
+  }
+
+  const loadedRecords = currentDocs.result ?? [];
+  sendLoadingMoreMsg(dataSubjects.documents$);
+
+  const more = await fetchEsqlStream(
+    {
+      query,
+      esqlSource,
+      abortSignal: abortController.signal,
+      inspectorAdapters,
+      data: services.data,
+      uiSettings: services.uiSettings,
+      scopedProfilesManager,
+      esqlApproximation: false,
+      maxRows: ESQL_STREAM_PAGE_SIZE,
+      continuation: {
+        streamId: esqlStream.streamId,
+        offset: esqlStream.nextOffset,
+        startIndex: loadedRecords.length,
+      },
+      inspectorConfig: {
+        title: i18n.translate('discover.inspectorRequestDataTitleMoreDocuments', {
+          defaultMessage: 'More documents',
+        }),
+        description: i18n.translate('discover.inspectorEsqlRequestDescription', {
+          defaultMessage: 'This request queries Elasticsearch to fetch results for the table.',
+        }),
+      },
+    },
+    ({ records }) => {
+      if (abortController.signal.aborted) return;
+      dataSubjects.documents$.next({
+        ...dataSubjects.documents$.getValue(),
+        fetchStatus: FetchStatus.LOADING_MORE,
+        result: [...loadedRecords, ...records],
+      });
+      // the count grows with the rows, as in the first request
+      dataSubjects.totalHits$.next({
+        fetchStatus: FetchStatus.PARTIAL,
+        result: loadedRecords.length + records.length,
+      });
+    }
+  );
+
+  // The snapshots already put the new records in documents$, and the last one can be missing a
+  // batch. Set the final result here and finish without records: `sendLoadingMoreFinishedMsg`
+  // appends `moreRecords` to what documents$ holds, which would duplicate the new page.
+  dataSubjects.documents$.next({
+    ...dataSubjects.documents$.getValue(),
+    result: [...loadedRecords, ...more.records],
+  });
+  sendLoadingMoreFinishedMsg(dataSubjects.documents$, {
+    moreRecords: [],
+    interceptedWarnings: more.interceptedWarnings,
+    esqlStream: more.esqlStream,
+  });
+  dataSubjects.totalHits$.next({
+    fetchStatus: FetchStatus.COMPLETE,
+    result: loadedRecords.length + more.records.length,
+  });
+};
+
 export async function fetchMoreDocuments(params: CommonFetchParams): Promise<void> {
   const {
     dataSubjects,
@@ -336,7 +430,7 @@ export async function fetchMoreDocuments(params: CommonFetchParams): Promise<voi
     const isEsqlQuery = isOfAggregateQueryType(query);
 
     if (isEsqlQuery) {
-      // not supported yet
+      await fetchMoreEsqlDocuments(params);
       return;
     }
 

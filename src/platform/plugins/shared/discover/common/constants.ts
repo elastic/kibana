@@ -12,6 +12,8 @@ import type { IUiSettingsClient } from '@kbn/core/public';
 import { isObject } from 'lodash';
 
 export const DEFAULT_ROWS_PER_PAGE = 100;
+/** Rows requested per call (`max_rows`) to the ES|QL streaming API */
+export const ESQL_STREAM_PAGE_SIZE = 100;
 export const ROWS_PER_PAGE_OPTIONS = [10, 25, 50, DEFAULT_ROWS_PER_PAGE, 250, 500];
 
 export { VIEW_MODE } from '@kbn/discover-session-constants';

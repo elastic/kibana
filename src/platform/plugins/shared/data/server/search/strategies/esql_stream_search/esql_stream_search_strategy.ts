@@ -34,18 +34,41 @@ export const esqlStreamSearchStrategyProvider = (
 
     const search = async () => {
       try {
-        const { dropNullColumns, ...body } = request.params as ESQLSearchParams;
+        const {
+          dropNullColumns,
+          offset,
+          max_rows: maxRows,
+          ...body
+        } = request.params as ESQLSearchParams;
         logger.debug(() => `search ${JSON.stringify(request)}`);
 
+        // With an id, the next page of a stored stream is read: `GET /_query/stream/{id}`
+        const requestParams = request.id
+          ? {
+              method: 'GET',
+              path: `/_query/stream/${encodeURIComponent(request.id)}`,
+              querystring: {
+                ...(offset !== undefined ? { offset } : {}),
+                ...(maxRows !== undefined ? { max_rows: maxRows } : {}),
+              },
+            }
+          : {
+              method: 'POST',
+              path: '/_query/stream',
+              querystring: {
+                ...(dropNullColumns ? { drop_null_columns: true } : {}),
+              },
+              body: {
+                ...body,
+                ...(maxRows !== undefined ? { max_rows: maxRows } : {}),
+                // Keeps what doesn't fit in `max_rows` so the next pages can be read with the
+                // `stream_id` of the response. Without it the rest of the rows is dropped.
+                store: 'all',
+              },
+            };
+
         const { body: stream, meta } = await esClient.asCurrentUser.transport.request<Readable>(
-          {
-            method: 'POST',
-            path: '/_query/stream',
-            querystring: {
-              ...(dropNullColumns ? { drop_null_columns: true } : {}),
-            },
-            body: { ...body, store: 'all' },
-          },
+          requestParams,
           {
             // Cancelling the HTTP request must cancel the query: unlike the async APIs, the
             // query only lives as long as this connection.

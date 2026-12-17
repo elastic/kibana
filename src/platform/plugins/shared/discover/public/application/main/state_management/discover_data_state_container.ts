@@ -41,6 +41,7 @@ import { isEqual, sortBy } from 'lodash';
 import type { DiscoverServices } from '../../../build_services';
 import type { DiscoverSearchSessionManager } from './discover_search_session';
 import { FetchStatus } from '../../types';
+import type { EsqlStreamPage } from '../../types';
 import { validateTimeRange } from './utils/validate_time_range';
 import { fetchAll, type CommonFetchParams, fetchMoreDocuments } from '../data_fetching/fetch_all';
 import { sendResetMsg } from '../hooks/use_saved_search_messages';
@@ -90,6 +91,8 @@ export interface DataDocumentsMsg extends DataMsg {
   esqlHeaderWarning?: string;
   interceptedWarnings?: SearchResponseWarning[]; // warnings (like shard failures)
   pagination?: IDslPagination<true>;
+  /** ES|QL streaming: where to read the next page from */
+  esqlStream?: EsqlStreamPage;
   approximationApplied?: boolean;
 }
 

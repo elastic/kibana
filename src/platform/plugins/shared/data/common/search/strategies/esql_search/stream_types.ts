@@ -17,6 +17,8 @@ export interface EsqlStreamColumnsEvent {
   type: 'columns';
   columns: EsqlStreamColumn[];
   allColumns?: EsqlStreamColumn[];
+  /** Only sent when more pages can be read: the id to continue with `GET /_query/stream/{id}` */
+  streamId?: string;
 }
 
 /** The rows read together from the stream: each row is its own NDJSON line (a bare array). */

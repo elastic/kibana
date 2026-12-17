@@ -53,6 +53,8 @@ export async function fetchEsqlStream(
     searchSessionId,
     projectRouting,
     esqlApproximation,
+    maxRows,
+    continuation,
     inspectorConfig,
   }: FetchEsqlParams,
   onSnapshot?: (snapshot: EsqlStreamSnapshot) => void
@@ -67,6 +69,9 @@ export async function fetchEsqlStream(
   let allColumns: Array<{ name: string; type: string }> | undefined;
   let dataSource = esqlSource;
   let footerWarnings: string[] = [];
+  let streamId: string | undefined = continuation?.streamId;
+  let nextOffset: number | undefined;
+  let complete = true;
   let approximationApplied: boolean | undefined;
   let records: DataTableRecord[] = [];
   let lastSnapshotAt = 0;
@@ -113,7 +118,7 @@ export async function fetchEsqlStream(
       }
     }
     const hasInlineHighlights = Object.keys(inlineHighlights ?? {}).length > 0;
-    const offset = records.length;
+    const offset = (continuation?.startIndex ?? 0) + records.length;
     return rows.map((row, idx) => {
       const raw = hasInlineHighlights ? { ...row, inline_highlights: inlineHighlights } : row;
       const record: DataTableRecord = {
@@ -143,6 +148,9 @@ export async function fetchEsqlStream(
             approximation: esqlApproximation,
             projectRouting,
             dropNullColumns: true,
+            maxRows,
+            streamId: continuation?.streamId,
+            offset: continuation?.offset,
             includeExecutionMetadata: true,
             columnMetadata: true,
           },
@@ -170,10 +178,13 @@ export async function fetchEsqlStream(
             if (event.type === 'columns') {
               rawColumns = event.columns;
               allColumns = event.allColumns;
+              streamId = event.streamId ?? streamId;
               return;
             }
             if (event.type === 'footer') {
               footerWarnings = event.warnings;
+              complete = event.complete ?? true;
+              nextOffset = event.nextOffset;
               return;
             }
             const batch = toRecords(event.values);
@@ -206,6 +217,7 @@ export async function fetchEsqlStream(
     interceptedWarnings,
     esqlHeaderWarning: footerWarnings.length ? footerWarnings.join('; ') : undefined,
     approximationApplied,
+    esqlStream: { streamId, nextOffset, complete },
   };
 }
 

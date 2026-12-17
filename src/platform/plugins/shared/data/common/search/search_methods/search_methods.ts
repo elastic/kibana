@@ -111,7 +111,14 @@ export class SearchMethodsService implements ISearchMethods {
       return throwError(() => new Error('ES|QL streaming is not available in this environment'));
     }
 
-    return defer(async () => {
+    return defer(async (): Promise<IKibanaSearchRequest<ESQLSearchParams>> => {
+      // Continuing a stream reads what is stored: the query and its context are not sent again
+      if (params.streamId) {
+        return {
+          id: params.streamId,
+          params: { query: params.query, max_rows: params.maxRows, offset: params.offset },
+        };
+      }
       const esqlParams = await this.applyEsqlSearchContext(params);
       return this.buildEsqlRequest(esqlParams);
     }).pipe(
@@ -623,6 +630,7 @@ export class SearchMethodsService implements ISearchMethods {
         time_zone: params.timeZone,
         locale: params.locale,
         dropNullColumns: params.dropNullColumns,
+        ...(params.maxRows !== undefined ? { max_rows: params.maxRows } : {}),
         include_execution_metadata: params.includeExecutionMetadata,
         ...(params.columnMetadata ? { settings: { column_metadata: true } } : {}),
         ...(params.profile ? { profile: true } : {}),

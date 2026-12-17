@@ -730,7 +730,7 @@ export class SearchInterceptor {
    * Unsubscribing aborts the request, which cancels the query in Elasticsearch.
    */
   public searchStream(
-    request: IKibanaSearchRequest,
+    { id, ...request }: IKibanaSearchRequest,
     options: ISearchOptions = {}
   ): Observable<EsqlStreamEvent> {
     const { abortSignal } = options;
@@ -750,7 +750,7 @@ export class SearchInterceptor {
         this.deps.http.post<unknown>(
           buildPath('/internal/search/{strategy}/{id?}', {
             strategy: ESQL_STREAM_SEARCH_STRATEGY,
-            id: undefined,
+            id,
           }),
           {
             version: '1',

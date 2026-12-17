@@ -18,6 +18,7 @@ import { EsqlStreamError } from '../../../common/search/strategies/esql_search/s
 interface RawLine {
   columns?: EsqlStreamColumn[];
   all_columns?: EsqlStreamColumn[];
+  stream_id?: string;
   values?: unknown[][];
   status?: number;
   took?: number;
@@ -64,7 +65,12 @@ const toEvent = (line: RawLine): EsqlStreamEvent | EsqlStreamError => {
     };
     return footer;
   }
-  return { type: 'columns', columns: line.columns ?? [], allColumns: line.all_columns };
+  return {
+    type: 'columns',
+    columns: line.columns ?? [],
+    allColumns: line.all_columns,
+    streamId: line.stream_id,
+  };
 };
 
 /**
