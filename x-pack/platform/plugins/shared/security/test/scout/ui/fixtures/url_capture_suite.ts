@@ -12,110 +12,88 @@ import { expect } from '@kbn/scout/ui';
 import type { AuthenticationAppUnauthorizedFixtures } from './authentication_flows';
 import { authenticationAppUnauthorizedFixture, INVALID_TARGET_URLS } from './authentication_flows';
 
-export interface UrlCaptureSuiteOptions {
-  /** Provider name for the suite title, such as `SAML`. */
-  readonly providerTitle: string;
-  /** Realm of the interactive provider with the lowest order in the server config set. */
-  readonly realmName: string;
-}
-
-/** A login goes through the mock identity provider, so it can take longer than one assertion. */
 const LOGIN_TIMEOUT_MS = 20_000;
 
-/**
- * The transport in the suite title. The `*_url_capture_http` Playwright configs set this variable before
- * the specs load. Scout builds test IDs from the file path and the title, so the two runs need
- * different titles.
- */
-const getProtocol = (): 'HTTP' | 'HTTP/2' =>
-  process.env.SCOUT_URL_CAPTURE_PROTOCOL === 'http' ? 'HTTP' : 'HTTP/2';
+// Include the transport in the title so Scout assigns distinct IDs to the two runs of each spec.
+export const protocol = process.env.SCOUT_URL_CAPTURE_PROTOCOL === 'http' ? 'HTTP' : 'HTTP/2';
 
-const test = baseTest.extend<
+export const test = baseTest.extend<
   ScoutTestFixtures & AuthenticationAppUnauthorizedFixtures,
   ScoutWorkerFixtures
 >({
   authenticationAppUnauthorized: authenticationAppUnauthorizedFixture,
 });
 
-/**
- * Defines the URL capture cases for the interactive provider of the current server config set. Each
- * case starts unauthenticated, so Kibana logs the browser in through that provider. Scout checks
- * manifest freshness per module folder, so a change here alone does not refresh the manifests of the
- * `scout_*_url_capture*` modules.
- */
-export const runUrlCaptureSuite = ({ providerTitle, realmName }: UrlCaptureSuiteOptions): void => {
-  const protocol = getProtocol();
-  const expectedUrlProtocol = protocol === 'HTTP/2' ? 'https:' : 'http:';
+type BrowserFixtures = Pick<ScoutTestFixtures, 'page'> & Pick<ScoutWorkerFixtures, 'kbnUrl'>;
 
-  test.describe(
-    `${providerTitle} URL capture (${protocol})`,
-    { tag: ['@local-stateful-classic'] },
-    () => {
-      test.beforeAll(async ({ esClient }) => {
-        await esClient.security.putRoleMapping({
-          name: realmName,
-          enabled: true,
-          roles: ['superuser'],
-          rules: { field: { 'realm.name': realmName } },
-        });
+interface UrlCaptureCase {
+  readonly title: string;
+  readonly run: (
+    fixtures: BrowserFixtures & AuthenticationAppUnauthorizedFixtures
+  ) => Promise<void>;
+}
+
+export const urlCaptureHooks = (realmName: 'saml1' | 'oidc1') => ({
+  beforeAll: async ({ esClient }: ScoutWorkerFixtures) => {
+    await esClient.security.putRoleMapping({
+      name: realmName,
+      enabled: true,
+      roles: ['superuser'],
+      rules: { field: { 'realm.name': realmName } },
+    });
+  },
+  afterEach: async ({ page, kbnUrl }: BrowserFixtures) => {
+    await page.goto(kbnUrl.get('/logout'));
+    await page.waitForURL(/\/security\/logged_out/);
+  },
+  afterAll: async ({ esClient }: ScoutWorkerFixtures) => {
+    await esClient.security.deleteRoleMapping({ name: realmName }, { ignore: [404] });
+  },
+});
+
+// Register these cases in each spec so CI can locate and skip the affected provider independently.
+export const urlCaptureCases: readonly UrlCaptureCase[] = [
+  {
+    title: 'can login preserving original URL',
+    run: async ({ page, kbnUrl }) => {
+      await page.goto(kbnUrl.get('/app/management/security/users#some=hash-value'));
+      await expect(page.testSubj.locator('userMenuButton')).toBeVisible({
+        timeout: LOGIN_TIMEOUT_MS,
       });
+      await expect(page).toHaveURL(
+        (url) =>
+          url.protocol === (protocol === 'HTTP/2' ? 'https:' : 'http:') &&
+          `${url.pathname}${url.hash}` === '/app/management/security/users#some=hash-value'
+      );
+    },
+  },
+  {
+    title: 'can login after `Unauthorized` error preserving original URL',
+    run: async ({ page, kbnUrl, authenticationAppUnauthorized }) => {
+      await authenticationAppUnauthorized.enable();
+      await page.goto(kbnUrl.get('/authentication/app?one=two'));
+      await expect(page.testSubj.locator('promptPage')).toBeVisible({ timeout: LOGIN_TIMEOUT_MS });
+      await authenticationAppUnauthorized.disable();
 
-      test.afterEach(async ({ page, kbnUrl }) => {
-        await page.goto(kbnUrl.get('/logout'));
-        await page.waitForURL(/\/security\/logged_out/);
+      await page.testSubj.click('logInButton');
+      await expect(page.testSubj.locator('testEndpointsAuthenticationApp')).toBeVisible({
+        timeout: LOGIN_TIMEOUT_MS,
       });
-
-      test.afterAll(async ({ esClient }) => {
-        await esClient.security.deleteRoleMapping({ name: realmName }, { ignore: [404] });
+      await expect(page).toHaveURL(
+        (url) => `${url.pathname}${url.search}` === '/authentication/app?one=two'
+      );
+    },
+  },
+  ...INVALID_TARGET_URLS.map((targetURL): UrlCaptureCase => ({
+    title: `resets invalid target URL ${JSON.stringify(targetURL)}`,
+    run: async ({ page, kbnUrl }) => {
+      await page.goto(
+        kbnUrl.get(`/internal/security/capture-url?next=${encodeURIComponent(targetURL)}`)
+      );
+      await expect(page.testSubj.locator('userMenuButton')).toBeVisible({
+        timeout: LOGIN_TIMEOUT_MS,
       });
-
-      test('can login preserving original URL', async ({ page, kbnUrl }) => {
-        await page.goto(kbnUrl.get('/app/management/security/users#some=hash-value'));
-        await expect(page.testSubj.locator('userMenuButton')).toBeVisible({
-          timeout: LOGIN_TIMEOUT_MS,
-        });
-
-        await expect(page).toHaveURL(
-          (url) => `${url.pathname}${url.hash}` === '/app/management/security/users#some=hash-value'
-        );
-        // Fails the run when the title names the wrong transport.
-        expect(new URL(page.url()).protocol).toBe(expectedUrlProtocol);
-      });
-
-      test('can login after `Unauthorized` error preserving original URL', async ({
-        page,
-        kbnUrl,
-        authenticationAppUnauthorized,
-      }) => {
-        await authenticationAppUnauthorized.enable();
-        await page.goto(kbnUrl.get('/authentication/app?one=two'));
-        await expect(page.testSubj.locator('promptPage')).toBeVisible({
-          timeout: LOGIN_TIMEOUT_MS,
-        });
-        // Stop the simulation before the new login, which must reach the app. If the test fails
-        // before this line, the fixture teardown stops it.
-        await authenticationAppUnauthorized.disable();
-
-        await page.testSubj.click('logInButton');
-        await expect(page.testSubj.locator('testEndpointsAuthenticationApp')).toBeVisible({
-          timeout: LOGIN_TIMEOUT_MS,
-        });
-        await expect(page).toHaveURL(
-          (url) => `${url.pathname}${url.search}` === '/authentication/app?one=two'
-        );
-      });
-
-      for (const targetURL of INVALID_TARGET_URLS) {
-        test(`resets invalid target URL ${JSON.stringify(targetURL)}`, async ({ page, kbnUrl }) => {
-          await page.goto(
-            kbnUrl.get(`/internal/security/capture-url?next=${encodeURIComponent(targetURL)}`)
-          );
-          await expect(page.testSubj.locator('userMenuButton')).toBeVisible({
-            timeout: LOGIN_TIMEOUT_MS,
-          });
-          await expect(page).toHaveURL((url) => url.pathname === '/app/home');
-        });
-      }
-    }
-  );
-};
+      await expect(page).toHaveURL((url) => url.pathname === '/app/home');
+    },
+  })),
+];

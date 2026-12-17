@@ -5,6 +5,27 @@
  * 2.0.
  */
 
-import { runUrlCaptureSuite } from '../../../scout/ui/fixtures/url_capture_suite';
+import {
+  protocol,
+  test,
+  urlCaptureCases,
+  urlCaptureHooks,
+} from '../../../scout/ui/fixtures/url_capture_suite';
 
-runUrlCaptureSuite({ providerTitle: 'OpenID Connect', realmName: 'oidc1' });
+test.describe(
+  `OpenID Connect URL capture (${protocol})`,
+  { tag: ['@local-stateful-classic'] },
+  () => {
+    const hooks = urlCaptureHooks('oidc1');
+
+    test.beforeAll(hooks.beforeAll);
+
+    test.afterEach(hooks.afterEach);
+
+    test.afterAll(hooks.afterAll);
+
+    for (const { title, run } of urlCaptureCases) {
+      test(title, run);
+    }
+  }
+);
