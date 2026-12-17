@@ -24,6 +24,8 @@ import { DEFAULT_AUTOMATION_DAILY_LIMIT } from '@kbn/nightshift-investigations-p
 import { getSeverityLabel } from '@kbn/significant-events-schema';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import { getEbtProps } from '@kbn/ebt-click';
+import { getFormattedError } from '../../../common/errors';
+import { isHttpConflictError } from '../../../common/http_error';
 import { getEbtLabelProps } from '../../../common/ebt_label_props';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useAutomationPermissions } from '../../../data/automations/edit_permission';
@@ -236,6 +238,20 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
               title={i18n.translate('xpack.nightshift.detectionSetup.createFailed', {
                 defaultMessage:
                   'Detection is enabled. Try again to create the automation, or continue with sources only.',
+              })}
+              {...(isHttpConflictError(createAutomation.error) && {
+                text: getFormattedError(createAutomation.error).message,
+                actionProps: {
+                  primary: {
+                    children: labels.open,
+                    href: automationsHref,
+                    target: '_blank',
+                    ...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+                    }),
+                  },
+                },
               })}
             />
           )}

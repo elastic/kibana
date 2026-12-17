@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
 import { Route, Router } from '@kbn/shared-ux-router';
@@ -67,8 +67,24 @@ jest.mock('../../data/relay_apps/use_relay_app_bindings', () => ({
   ...jest.requireActual('../../data/relay_apps/use_relay_app_bindings'),
   useAllRelayAppBindings: () => mockConnectedChannels,
 }));
+const mockConfiguration = {
+  name: 'Checkout health',
+  trigger: { rows: [{ kind: 'significant_event' as const }] },
+  runtime: {},
+  completions: [],
+  execution: {},
+  isEnabled: true,
+};
 jest.mock('../../components/entities/automation/create_flyout/create_automation_flyout', () => ({
-  CreateAutomationFlyout: () => <div data-test-subj="createAutomationFlyoutStub">new</div>,
+  CreateAutomationFlyout: ({
+    onSave,
+  }: {
+    onSave: (configuration: typeof mockConfiguration) => void;
+  }) => (
+    <button data-test-subj="createAutomationFlyoutStub" onClick={() => onSave(mockConfiguration)}>
+      Save and enable
+    </button>
+  ),
 }));
 
 const mockUseAutomationRunsInRange = useAutomationRunsInRange as jest.Mock;
@@ -488,13 +504,18 @@ describe('AutomationsPage', () => {
     }
   );
 
-  it('shows the empty state and create action when no automations exist', () => {
-    renderPage();
-
+  it('creates the configuration from the empty state and opens its details', () => {
+    const mutate = jest.fn();
+    mockUseCreateAutomation.mockReturnValue({ mutate, isLoading: false });
+    const { history } = renderPage();
+    const replace = jest.spyOn(history, 'replace');
     expect(screen.getByText('Automations run on triggers you define')).toBeInTheDocument();
     expect(screen.queryByTestId('automationsSearch')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Create custom automation' }));
-    expect(screen.getByTestId('createAutomationFlyoutStub')).toHaveTextContent('new');
+    fireEvent.click(screen.getByTestId('createAutomationFlyoutStub'));
+    expect(mutate).toHaveBeenCalledWith(mockConfiguration, expect.any(Object));
+    act(() => mutate.mock.calls[0][1].onSuccess({ id: 'created-1' }));
+    expect(replace).toHaveBeenCalledWith('/automations/created-1');
   });
 
   it('is read-only for Nightshift managers without manage_security', () => {

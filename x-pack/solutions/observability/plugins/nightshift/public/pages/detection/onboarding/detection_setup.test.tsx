@@ -15,7 +15,7 @@ import { DetectionSetup } from './detection_setup';
 const mockCreateSources = jest.fn();
 const mockCreateAutomation = jest.fn();
 const mockCompleted = jest.fn();
-let mockCreationFailed = false;
+let mockCreationError: Error | undefined;
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
@@ -28,7 +28,11 @@ jest.mock('../../../data/automations/edit_permission', () => ({
   useAutomationPermissions: () => ({ canManage: true, isLoading: false }),
 }));
 jest.mock('../../../data/automations/use_automations', () => ({
-  useCreateAutomation: () => ({ mutateAsync: mockCreateAutomation, isError: mockCreationFailed }),
+  useCreateAutomation: () => ({
+    mutateAsync: mockCreateAutomation,
+    isError: Boolean(mockCreationError),
+    error: mockCreationError,
+  }),
 }));
 jest.mock('../../../components/entities/automation/create_flyout/create_automation_flyout', () => ({
   CreateAutomationFlyout: ({
@@ -84,7 +88,7 @@ const openReview = () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockCreationFailed = false;
+  mockCreationError = undefined;
   mockCreateAutomation.mockResolvedValue({ id: 'automation' });
   mockCreateSources.mockResolvedValue({ created: [{ id: 'logs' }, { id: 'metrics' }], failed: [] });
 });
@@ -94,10 +98,10 @@ const editConfiguration = async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Save configuration' }));
 };
 const finish = () => fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
-const failCreationOnce = () =>
+const failCreationOnce = (error = new Error('unavailable')) =>
   mockCreateAutomation.mockImplementationOnce(async () => {
-    mockCreationFailed = true;
-    throw new Error('unavailable');
+    mockCreationError = error;
+    throw error;
   });
 
 it('keeps edits through Back and never persists an abandoned setup', async () => {
@@ -151,11 +155,22 @@ it('retries creation with the same request ID and without recreating successful 
   expect(mockCreateAutomation.mock.calls[0][0]).toEqual(mockCreateAutomation.mock.calls[1][0]);
 });
 
-it('can explicitly finish with sources only after an automation failure', async () => {
-  failCreationOnce();
+it('links to Automations for an interrupted creation and can finish with sources only', async () => {
+  failCreationOnce(
+    Object.assign(new Error('Conflict'), {
+      request: {},
+      response: { status: 409 },
+      body: { message: 'Waiting for the workflow.' },
+    })
+  );
   openReview();
   finish();
-  fireEvent.click(await screen.findByRole('button', { name: 'Continue with sources only' }));
+  expect(await screen.findByText('Waiting for the workflow.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Manage in Automations' })).toHaveAttribute(
+    'href',
+    '/automations'
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Continue with sources only' }));
   await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
   expect(mockCreateSources).toHaveBeenCalledTimes(1);
   expect(mockCreateAutomation).toHaveBeenCalledTimes(1);

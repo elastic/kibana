@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import {
@@ -50,8 +50,24 @@ jest.mock('../../../hooks/use_kibana', () => ({
   }),
 }));
 
+const mockConfiguration = {
+  name: 'Checkout health',
+  trigger: { rows: [{ kind: 'significant_event' as const }] },
+  runtime: {},
+  completions: [],
+  execution: {},
+  isEnabled: true,
+};
 jest.mock('../../../components/entities/automation/create_flyout/create_automation_flyout', () => ({
-  CreateAutomationFlyout: () => <div data-test-subj="createAutomationFlyout" />,
+  CreateAutomationFlyout: ({
+    onSave,
+  }: {
+    onSave: (configuration: typeof mockConfiguration) => void;
+  }) => (
+    <button data-test-subj="createAutomationFlyout" onClick={() => onSave(mockConfiguration)}>
+      Save and enable
+    </button>
+  ),
 }));
 
 jest.mock('../../automations/detail_flyout/automation_detail_flyout', () => ({
@@ -187,6 +203,17 @@ describe('OnboardingAutomationStep', () => {
 
     fireEvent.click(screen.getByTestId('nightshiftOnboardingCreateAutomation'));
     expect(screen.getByTestId('createAutomationFlyout')).toBeInTheDocument();
+  });
+
+  it('creates the configuration and closes the flyout on success', () => {
+    const mutate = jest.fn();
+    mockUseCreateAutomation.mockReturnValue({ mutate, isLoading: false });
+    renderStep();
+    fireEvent.click(screen.getByTestId('nightshiftOnboardingCreateAutomation'));
+    fireEvent.click(screen.getByTestId('createAutomationFlyout'));
+    expect(mutate).toHaveBeenCalledWith(mockConfiguration, expect.any(Object));
+    act(() => mutate.mock.calls[0][1].onSuccess({ id: 'created-1' }));
+    expect(screen.queryByTestId('createAutomationFlyout')).not.toBeInTheDocument();
   });
 
   it('does not show a view results button while the investigation flyout is open', () => {

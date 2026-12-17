@@ -11,7 +11,10 @@ import { badRequest, conflict, serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
-import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
+import {
+  getPendingAutomationCreationMessage,
+  getWorkflowsManagementUnavailableMessage,
+} from '../error_messages';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import {
@@ -144,12 +147,7 @@ export const createAutomationRoute = createNightshiftInvestigationsServerRoute({
         id
       );
       if (!existing.attributes.workflowId) {
-        throw conflict(
-          i18n.translate('xpack.nightshiftInvestigations.automations.creationPending', {
-            defaultMessage:
-              'The automation is waiting for its workflow. Try again, or repair it in Automations if the problem persists.',
-          })
-        );
+        throw conflict(getPendingAutomationCreationMessage());
       }
       return {
         id: existing.id,

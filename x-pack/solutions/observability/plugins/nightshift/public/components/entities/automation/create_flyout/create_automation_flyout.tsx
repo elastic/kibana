@@ -108,7 +108,19 @@ export const CreateAutomationFlyout = ({
   const saveBlocker = getSaveBlocker(values, completeCatalog);
   const canSave = isDirty && canSaveAutomation(values, completeCatalog);
 
-  const requestClose = () => (isDirty ? setIsDiscardOpen(true) : onClose());
+  const discardTitle = detectionSetup
+    ? i18n.translate('xpack.nightshift.detectionSetup.discardChangesTitle', {
+        defaultMessage: 'Discard changes?',
+      })
+    : labels.discardTitle;
+  const element = detectionSetup
+    ? NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP
+    : NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT;
+  const requestClose = () => {
+    if (isSaving) return;
+    if (isDirty) setIsDiscardOpen(true);
+    else onClose();
+  };
 
   const save = (isEnabled: boolean) => {
     const { trigger } = values;
@@ -165,8 +177,8 @@ export const CreateAutomationFlyout = ({
       />
       {isDiscardOpen && (
         <EuiConfirmModal
-          aria-label={labels.discardTitle}
-          title={labels.discardTitle}
+          aria-label={discardTitle}
+          title={discardTitle}
           onCancel={() => setIsDiscardOpen(false)}
           onConfirm={onClose}
           cancelButtonText={labels.keepEditing}
@@ -175,14 +187,20 @@ export const CreateAutomationFlyout = ({
           data-test-subj="automationDiscardModal"
           cancelButtonProps={getEbtProps({
             action: NIGHTSHIFT_EBT_ACTIONS.KEEP_EDITING_AUTOMATION_DRAFT,
-            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+            element,
           })}
           confirmButtonProps={getEbtProps({
             action: NIGHTSHIFT_EBT_ACTIONS.DISCARD_AUTOMATION_DRAFT,
-            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+            element,
           })}
         >
-          <p>{getDiscardBody(values.name || labels.untitled)}</p>
+          <p>
+            {detectionSetup
+              ? i18n.translate('xpack.nightshift.detectionSetup.discardChangesBody', {
+                  defaultMessage: 'Your previous settings will stay in setup.',
+                })
+              : getDiscardBody(values.name || labels.untitled)}
+          </p>
         </EuiConfirmModal>
       )}
     </EuiFlyoutResizable>
