@@ -41,12 +41,12 @@ describe('formatChange', () => {
   });
 
   it('is the difference of a score, signed, with two decimals', () => {
-    expect(
-      formatChange({ value: 0.88, previous: 0.84, delta: 0.04 }, 'score', formatters)
-    ).toEqual({ label: '+0.04', direction: 1, isNegligible: false });
-    expect(
-      formatChange({ value: 0.8, previous: 0.84, delta: -0.04 }, 'score', formatters)
-    ).toEqual({ label: '−0.04', direction: -1, isNegligible: false });
+    expect(formatChange({ value: 0.88, previous: 0.84, delta: 0.04 }, 'score', formatters)).toEqual(
+      { label: '+0.04', direction: 1, isNegligible: false }
+    );
+    expect(formatChange({ value: 0.8, previous: 0.84, delta: -0.04 }, 'score', formatters)).toEqual(
+      { label: '−0.04', direction: -1, isNegligible: false }
+    );
   });
 
   it('calls a score change under 0.01 negligible, and one that rounds to 0.00 directionless', () => {
@@ -57,8 +57,7 @@ describe('formatChange', () => {
       formatChange({ value: 0.8402, previous: 0.84, delta: 0.0002 }, 'score', formatters)
     ).toEqual({ label: '0.00', direction: 0, isNegligible: true });
     expect(
-      formatChange({ value: 0.85, previous: 0.84, delta: 0.01 }, 'score', formatters)
-        ?.isNegligible
+      formatChange({ value: 0.85, previous: 0.84, delta: 0.01 }, 'score', formatters)?.isNegligible
     ).toBe(false);
   });
 

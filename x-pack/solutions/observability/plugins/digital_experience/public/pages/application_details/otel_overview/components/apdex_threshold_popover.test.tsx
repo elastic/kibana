@@ -37,7 +37,9 @@ const save = () => screen.getByTestId('digitalExperienceApdexThresholdSave');
 beforeEach(() => {
   fetch.mockReset().mockResolvedValue({ thresholdMs: 2000, isDefault: false });
   onSaved.mockReset();
-  jest.mocked(useApiClient).mockReturnValue({ fetch } as unknown as ReturnType<typeof useApiClient>);
+  jest
+    .mocked(useApiClient)
+    .mockReturnValue({ fetch } as unknown as ReturnType<typeof useApiClient>);
 });
 
 describe('ApdexThresholdPopover', () => {

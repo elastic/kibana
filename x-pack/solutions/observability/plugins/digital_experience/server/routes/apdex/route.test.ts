@@ -99,9 +99,7 @@ describe(APDEX_THRESHOLD_GET_ENDPOINT, () => {
   it('does not take an empty or too long service name', () => {
     expect(parsesPath(APDEX_THRESHOLD_GET_ENDPOINT, path)).toBe(true);
     expect(parsesPath(APDEX_THRESHOLD_GET_ENDPOINT, { serviceName: '' })).toBe(false);
-    expect(parsesPath(APDEX_THRESHOLD_GET_ENDPOINT, { serviceName: 'x'.repeat(1025) })).toBe(
-      false
-    );
+    expect(parsesPath(APDEX_THRESHOLD_GET_ENDPOINT, { serviceName: 'x'.repeat(1025) })).toBe(false);
   });
 });
 
