@@ -17,7 +17,14 @@ export interface SecurityServiceConfigType {
   fipsMode?: {
     enabled: boolean;
   };
-  uiam?: { enabled: false } | { enabled: true; sharedSecret: string };
+  encryptionKey?: string;
+  uiam?:
+    | { enabled: false }
+    | {
+        enabled: true;
+        ssl?: { certificate?: string; key?: string };
+        assertionExpiration?: { apiKey?: string | number; token?: string | number };
+      };
 }
 
 export interface PKCS12ConfigType {
