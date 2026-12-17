@@ -19,12 +19,14 @@ import {
   EuiButton,
   EuiButtonGroup,
   EuiCallOut,
+  EuiConfirmModal,
   EuiFlyout,
   EuiFlyoutBody,
   EuiLoadingSpinner,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
 import {
@@ -324,10 +326,20 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
 
   // Create the connector now so the field can reach its server. Hosts hear about it when the
   // flyout is saved or closed, because many close the flyout as soon as they are told.
+  // The form values now and at the last in-place save, to warn before closing with unsaved changes.
+  const formValues = useRef<string>();
+  const savedFormValues = useRef<string>();
+  const onValuesChange = useCallback((values: string) => {
+    formValues.current = values;
+  }, []);
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const discardModalTitleId = useGeneratedHtmlId();
+
   const saveAndContinue = useCallback(async () => {
     const saved = await validateAndCreateConnector(savedConnector?.id);
     if (saved) {
       setSavedConnector(saved);
+      savedFormValues.current = formValues.current;
     }
     return saved !== undefined;
   }, [validateAndCreateConnector, savedConnector?.id]);
@@ -347,6 +359,14 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
       onClose();
     }
   }, [savedConnector, onConnectorCreated, onClose]);
+
+  const requestClose = useCallback(() => {
+    if (savedConnector && formValues.current !== savedFormValues.current) {
+      setShowDiscardModal(true);
+      return;
+    }
+    closeFlyout();
+  }, [savedConnector, closeFlyout]);
 
   const handleSearchValueChange = useCallback((newValue: string) => {
     setSearchValue(newValue);
@@ -505,7 +525,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
         // The setup guide opens as a managed child flyout, so the main flyout must then start a
         // session. EUI closes a flyout that switches from standard to managed, so remount instead.
         key={hasSetupGuide ? 'managed' : 'standard'}
-        onClose={closeFlyout}
+        onClose={requestClose}
         {...managedFlyoutProps}
         data-test-subj="create-connector-flyout"
         aria-label={i18n.translate('xpack.triggersActionsUI.createConnectorFlyout', {
@@ -694,6 +714,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
                       connector={defaultConnector}
                       isEdit={false}
                       onChange={setFormState}
+                      onValuesChange={onValuesChange}
                       setResetForm={setResetForm}
                       settingsContent={inboundSettingsContent}
                       settingsTitleAction={settingsTitleAction}
@@ -729,7 +750,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
         <FlyoutFooter
           hasConnectorTypeSelected={hasConnectorTypeSelected}
           onBack={resetActionType}
-          onCancel={closeFlyout}
+          onCancel={requestClose}
           // Once created, going back to the type list would orphan the connector, so only Close is shown.
           isUsingInitialConnector={isUsingInitialConnector || Boolean(savedConnector)}
           onTestConnector={onTestConnector}
@@ -741,6 +762,33 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
         />
       </EuiFlyout>
       {setupGuideFlyout}
+      {showDiscardModal ? (
+        <EuiConfirmModal
+          aria-labelledby={discardModalTitleId}
+          titleProps={{ id: discardModalTitleId }}
+          buttonColor="danger"
+          data-test-subj="closeConnectorCreateConfirm"
+          title={i18n.translate(
+            'xpack.triggersActionsUI.sections.confirmConnectorEditClose.title',
+            { defaultMessage: 'Discard unsaved changes to connector?' }
+          )}
+          onCancel={() => setShowDiscardModal(false)}
+          onConfirm={closeFlyout}
+          cancelButtonText={i18n.translate(
+            'xpack.triggersActionsUI.sections.confirmConnectorEditClose.cancelButtonLabel',
+            { defaultMessage: 'Cancel' }
+          )}
+          confirmButtonText={i18n.translate(
+            'xpack.triggersActionsUI.sections.confirmConnectorEditClose.discardButtonLabel',
+            { defaultMessage: 'Discard Changes' }
+          )}
+        >
+          {i18n.translate(
+            'xpack.triggersActionsUI.sections.confirmConnectorEditClose.confirmConnectorCloseMessage',
+            { defaultMessage: "You can't recover unsaved changes." }
+          )}
+        </EuiConfirmModal>
+      ) : null}
     </ConnectorFormFlowContext.Provider>
   );
 };

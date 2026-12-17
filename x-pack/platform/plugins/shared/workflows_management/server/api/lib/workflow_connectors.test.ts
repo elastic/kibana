@@ -361,6 +361,29 @@ describe('getAvailableConnectors', () => {
       );
     });
 
+    it('drops the description and schema when two connectors describe a tool differently', async () => {
+      const execute = jest.fn(async ({ actionId }: { actionId: string }) => ({
+        status: 'ok',
+        data: [
+          {
+            name: 'search',
+            description: `Search ${actionId}`,
+            inputSchema: { type: 'object', properties: { [actionId]: { type: 'string' } } },
+          },
+        ],
+      }));
+
+      const result = await run({
+        execute,
+        connectors: [mcpConnector('mcp-a', ['search']), mcpConnector('mcp-b', ['search'])],
+      });
+
+      expect(result.connectorTypes['.mcp_server'].subActions).toContainEqual({
+        name: 'search',
+        displayName: 'search',
+      });
+    });
+
     it('keeps a selected tool available by name when the server cannot be reached', async () => {
       const execute = jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED'));
 

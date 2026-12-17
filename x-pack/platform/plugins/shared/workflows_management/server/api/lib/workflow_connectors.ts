@@ -102,28 +102,44 @@ const addDynamicSubActions = async (
         ({ config }) => (config?.selectedActions?.length ?? 0) > 0
       );
       const known = new Set((connectorType.subActions ?? []).map(({ name }) => name));
-      const added = new Map<string, ConnectorSubAction>();
-      await Promise.all(
-        instances.map(async ({ id, config }) => {
-          const tools = new Map(
+      const listings = await Promise.all(
+        instances.map(async ({ id, config }) => ({
+          selected: config?.selectedActions ?? [],
+          tools: new Map(
             (await listRemoteTools(actionsClient, id, discoveryAction)).map((tool) => [
               tool.name,
               tool,
             ])
-          );
-          (config?.selectedActions ?? [])
-            .filter((name) => !known.has(name) && !added.has(name))
-            .forEach((name) => {
-              const tool = tools.get(name);
-              added.set(name, {
-                name,
-                displayName: name,
-                ...(tool?.description ? { description: tool.description } : {}),
-                ...(tool?.inputSchema ? { inputSchema: tool.inputSchema } : {}),
-              });
-            });
-        })
+          ),
+        }))
       );
+      // A step type is shared by every instance. When two instances describe a tool of the same
+      // name differently, neither description nor schema is used, so the step takes any params.
+      const added = new Map<string, ConnectorSubAction>();
+      const clashed = new Set<string>();
+      listings.forEach(({ selected, tools }) => {
+        selected
+          .filter((name) => !known.has(name) && !clashed.has(name))
+          .forEach((name) => {
+            const tool = tools.get(name);
+            const existing = added.get(name);
+            const described: ConnectorSubAction = {
+              name,
+              displayName: name,
+              ...(tool?.description ? { description: tool.description } : {}),
+              ...(tool?.inputSchema ? { inputSchema: tool.inputSchema } : {}),
+            };
+            if (!existing?.inputSchema) {
+              added.set(name, existing && !tool?.inputSchema ? existing : described);
+            } else if (
+              tool?.inputSchema &&
+              JSON.stringify(tool.inputSchema) !== JSON.stringify(existing.inputSchema)
+            ) {
+              added.set(name, { name, displayName: name });
+              clashed.add(name);
+            }
+          });
+      });
       if (added.size > 0) {
         connectorType.subActions = [...(connectorType.subActions ?? []), ...added.values()];
       }

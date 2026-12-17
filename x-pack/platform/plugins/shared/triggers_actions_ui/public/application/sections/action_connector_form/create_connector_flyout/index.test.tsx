@@ -764,6 +764,20 @@ describe('CreateConnectorFlyout', () => {
         expect(onConnectorCreated).toHaveBeenCalledTimes(1);
         expect(onClose).toHaveBeenCalledTimes(1);
       });
+
+      it('asks before closing with changes made since the connector was saved', async () => {
+        await fillAndSaveFromField();
+        await userEvent.type(screen.getByTestId('test-connector-text-field'), ' changed');
+
+        await userEvent.click(screen.getByTestId('create-connector-flyout-close-btn'));
+
+        expect(onClose).not.toHaveBeenCalled();
+        await userEvent.click(
+          within(screen.getByTestId('closeConnectorCreateConfirm')).getByText('Discard Changes')
+        );
+        expect(onConnectorCreated).toHaveBeenCalledTimes(1);
+        expect(onClose).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('keeps the flyout open and shows webhook URL and ingest token after inbound create', async () => {
