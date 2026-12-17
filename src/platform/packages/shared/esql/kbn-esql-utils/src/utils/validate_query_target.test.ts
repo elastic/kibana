@@ -31,13 +31,19 @@ describe('validateQueryTarget', () => {
     expect(error).toContain('exactly "logs-*"');
   });
 
-  it('rejects a source outside the target in a subquery of another command', () => {
+  it('accepts a filter subquery over the target only', () => {
+    expect(
+      validateQueryTarget({
+        query: 'FROM logs-* | WHERE id IN (FROM logs-* | WHERE x > 1 | KEEP id) | LIMIT 10',
+        target: 'logs-*',
+      })
+    ).toBeUndefined();
     expect(
       validateQueryTarget({
         query: 'FROM logs-* | WHERE id IN (FROM invented-* | KEEP id) | LIMIT 10',
         target: 'logs-*',
       })
-    ).toContain('reads from "invented-*"');
+    ).toContain('A filter subquery such as "WHERE … IN (FROM …)" reads "invented-*"');
   });
 
   it('rejects a query that drops an exclusion', () => {
@@ -460,41 +466,64 @@ describe('checkQuerySources', () => {
     ).toEqual({ status: 'invalid', error: expect.stringContaining('moves sources or exclusions') });
   });
 
-  it('pins the sources of subqueries in other commands', () => {
-    const referenceQuery = 'FROM logs-* | WHERE id IN (FROM allowed-*, -allowed-old | KEEP id)';
-    const target = 'logs-*,allowed-*,-allowed-old';
-    expect(
-      checkQuerySources({
-        query:
-          'FROM logs-* | WHERE id IN (FROM -allowed-old, allowed-* | KEEP id) | STATS c = COUNT(*)',
-        target,
-        referenceQuery,
-      })
-    ).toEqual({ status: 'kept' });
-    expect(
-      checkQuerySources({
-        query: 'FROM logs-* | WHERE id IN (FROM other-*, -allowed-old | KEEP id)',
-        target,
-        referenceQuery,
-      })
-    ).toEqual({ status: 'invalid', error: expect.stringContaining('reads from "other-*"') });
-    expect(
-      checkQuerySources({
-        query: 'FROM logs-* | WHERE id IN (FROM allowed-* | KEEP id)',
-        target,
-        referenceQuery,
-      })
-    ).toEqual({
-      status: 'invalid',
-      error: expect.stringContaining('drops the exclusion "-allowed-old"'),
+  describe('with filter subqueries', () => {
+    const allowed = 'id IN (FROM allowed-*, -allowed-old | KEEP id)';
+    const referenceQuery = `FROM logs-*, -logs-test* | WHERE ${allowed}`;
+    const target = 'logs-*,-logs-test*';
+    const check = (query: string) => checkQuerySources({ query, target, referenceQuery });
+
+    it.each([
+      [
+        'adds one over the target',
+        `FROM logs-*, -logs-test* | WHERE ${allowed} AND host IN (FROM logs-*, -logs-test* | WHERE level == "error" | KEEP host)`,
+      ],
+      ['removes one', 'FROM logs-*, -logs-test* | STATS c = COUNT(*)'],
+      [
+        'keeps one, with its sources reordered',
+        'FROM logs-*, -logs-test* | WHERE id IN (FROM -allowed-old, allowed-* | KEEP id) | LIMIT 5',
+      ],
+      [
+        'moves one to another command',
+        `FROM logs-*, -logs-test* | STATS c = COUNT(*) BY id | WHERE ${allowed}`,
+      ],
+    ])('keeps a query that %s', (_, query) => {
+      expect(check(query)).toEqual({ status: 'kept' });
     });
-    expect(
-      checkQuerySources({
-        query: 'FROM logs-*, allowed-*, -allowed-old | LIMIT 10',
-        target,
-        referenceQuery,
-      })
-    ).toEqual({ status: 'invalid', error: expect.stringContaining('moves sources or exclusions') });
+
+    it.each([
+      ['changes the source of one', 'id IN (FROM other-*, -allowed-old | KEEP id)', '"other-*"'],
+      ['drops an exclusion in one', 'id IN (FROM allowed-* | KEEP id)', '"allowed-*"'],
+      [
+        'adds one over the target without its exclusion',
+        `${allowed} AND host IN (FROM logs-* | KEEP host)`,
+        '"logs-*"',
+      ],
+    ])('rejects a query that %s', (_, condition, source) => {
+      expect(check(`FROM logs-*, -logs-test* | WHERE ${condition}`)).toEqual({
+        status: 'invalid',
+        error: expect.stringContaining(
+          `A filter subquery such as "WHERE … IN (FROM …)" reads ${source}`
+        ),
+      });
+    });
+
+    it('rejects a query that reads the sources of a filter subquery as rows', () => {
+      expect(check('FROM logs-*, -logs-test*, allowed-*, -allowed-old | LIMIT 10')).toEqual({
+        status: 'invalid',
+        error: expect.stringContaining('reads from "allowed-*", "-allowed-old"'),
+      });
+    });
+
+    it('accepts the filter subqueries of the reference query in a switch', () => {
+      expect(
+        checkQuerySources({
+          query: `FROM logs-feb | WHERE ${allowed}`,
+          target: 'logs-jan',
+          referenceQuery: `FROM logs-jan | WHERE ${allowed}`,
+          availableSources: ['logs-jan', 'logs-feb'],
+        })
+      ).toEqual({ status: 'switched', target: 'logs-feb' });
+    });
   });
 
   it('rejects a changed source in a nested subquery', () => {

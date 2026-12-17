@@ -24,8 +24,9 @@ export interface ExtractedQueryTarget {
   sourceCommand?: SourceCommand;
   projectRouting?: string;
   /**
-   * Set when the query has subqueries, in the source command or in other commands
-   * (`WHERE id IN (FROM allowed-*)`), whose sources are part of the target.
+   * Set when the query has subqueries: in the source command, whose sources are part of the
+   * target, or filter subqueries in other commands (`WHERE id IN (FROM allowed-*)`), whose
+   * sources are not.
    */
   hasSubqueries?: true;
 }

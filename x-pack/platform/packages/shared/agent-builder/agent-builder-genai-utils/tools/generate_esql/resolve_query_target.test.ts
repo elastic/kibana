@@ -71,9 +71,11 @@ describe('extractQueryTarget', () => {
     ).toBe('a,b,c,-c-old');
   });
 
-  it('keeps the sources of subqueries in other commands', () => {
-    expect(extractQueryTarget('FROM logs-* | WHERE id IN (FROM allowed-* | KEEP id)')).toEqual({
-      target: 'logs-*,allowed-*',
+  it('leaves the sources of filter subqueries out of the target, which stays resolvable', () => {
+    expect(
+      extractQueryTarget('FROM logs-proxy-parsed | WHERE status IN (FROM allowed-statuses)')
+    ).toEqual({
+      target: 'logs-proxy-parsed',
       sourceCommand: 'FROM',
       hasSubqueries: true,
     });

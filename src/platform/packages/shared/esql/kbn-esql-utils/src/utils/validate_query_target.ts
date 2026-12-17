@@ -29,8 +29,9 @@ const parseSources = (value: string): string[] =>
 const isExclusion = (source: string): boolean => source.startsWith('-');
 
 /**
- * The sources a query reads, in subqueries at any depth and in the LET bindings it reads
- * included. A PROMQL query without an `index` parameter reads the PROMQL default pattern.
+ * The sources a query reads rows from, in subqueries at any depth and in the LET bindings it
+ * reads included; filter subqueries (`WHERE id IN (FROM allowed-*)`) are checked on their own. A
+ * PROMQL query without an `index` parameter reads the PROMQL default pattern.
  */
 const getQuerySources = (query: string): string[] => {
   const tree = getSourceTreeFromESQLQuery(query);
@@ -40,13 +41,20 @@ const getQuerySources = (query: string): string[] => {
 /**
  * Returns a function that numbers source trees, equal for trees with the same sources and
  * exclusions in the same places: the sources of a command in any order, its subqueries in the
- * same order. A subtree shared by LET references is numbered once, and a stack replaces recursion,
- * as a LET chain can be as long as the query.
+ * same order. With `withFilters`, the filter subqueries count too, in any order; without, they
+ * are left out. A subtree shared by LET references is numbered once, and a stack replaces
+ * recursion, as a LET chain can be as long as the query.
  */
-const createSourceTreeNumbering = (): ((tree: ESQLSourceTree) => number | undefined) => {
+const createSourceTreeNumbering = ({
+  withFilters,
+}: {
+  withFilters: boolean;
+}): ((tree: ESQLSourceTree) => number | undefined) => {
   const numberByKey = new Map<string, number>();
   const numbers = new Map<ESQLSourceTree, number>();
   const numberOf = (tree: ESQLSourceTree): number => numbers.get(tree) ?? -1;
+  const childrenOf = (node: ESQLSourceTree): ESQLSourceTree[] =>
+    withFilters ? [...node.subqueries, ...node.processingSubqueries] : node.subqueries;
 
   return (tree) => {
     const pending = [tree];
@@ -54,9 +62,7 @@ const createSourceTreeNumbering = (): ((tree: ESQLSourceTree) => number | undefi
       const node = pending[pending.length - 1];
       const unnumbered = numbers.has(node)
         ? []
-        : [...node.subqueries, ...node.processingSubqueries].filter(
-            (subquery) => !numbers.has(subquery)
-          );
+        : childrenOf(node).filter((subquery) => !numbers.has(subquery));
       if (unnumbered.length > 0) {
         pending.push(...unnumbered);
       } else {
@@ -66,7 +72,7 @@ const createSourceTreeNumbering = (): ((tree: ESQLSourceTree) => number | undefi
           const key = JSON.stringify([
             [...new Set(node.sources.map(normalizeSource))].sort(),
             node.subqueries.map(numberOf),
-            node.processingSubqueries.map(numberOf),
+            ...(withFilters ? [node.processingSubqueries.map(numberOf).sort((a, b) => a - b)] : []),
           ]);
           const number = numberByKey.get(key) ?? numberByKey.size;
           numberByKey.set(key, number);
@@ -76,6 +82,39 @@ const createSourceTreeNumbering = (): ((tree: ESQLSourceTree) => number | undefi
     }
     return numbers.get(tree);
   };
+};
+
+/**
+ * The filter subqueries of a tree (`WHERE id IN (FROM allowed-*)`), in its source command, its
+ * subqueries and its LET bindings at any depth. Each is a whole tree, with its own subqueries.
+ */
+const getFilterSubqueries = (tree: ESQLSourceTree): ESQLSourceTree[] => {
+  const filters: ESQLSourceTree[] = [];
+  const visited = new Set<ESQLSourceTree>();
+  const pending = [tree];
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    if (!visited.has(next)) {
+      visited.add(next);
+      filters.push(...next.processingSubqueries);
+      pending.push(...next.subqueries);
+    }
+  }
+  return filters;
+};
+
+/** Every source a tree reads, its filter subqueries included. */
+const getAllSources = (tree: ESQLSourceTree): string[] => {
+  const sources = new Set<string>();
+  const visited = new Set<ESQLSourceTree>();
+  const pending = [tree];
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    if (!visited.has(next)) {
+      visited.add(next);
+      next.sources.map(normalizeSource).forEach((source) => sources.add(source));
+      pending.push(...next.subqueries, ...next.processingSubqueries);
+    }
+  }
+  return [...sources].filter(Boolean);
 };
 
 const quoteList = (sources: string[]): string => sources.map((source) => `"${source}"`).join(', ');
@@ -177,7 +216,8 @@ const findProjectRoutingError = (
 
 /**
  * Finds a query whose sources sit in other places than in the reference query, e.g. an
- * exclusion moved out of the subquery it constrained, or into another branch.
+ * exclusion moved out of the subquery it constrained, or into another branch. Filter subqueries
+ * are left to {@link findFilterSourceError}.
  */
 const findSourceStructureError = (query: string, referenceQuery: string): string | undefined => {
   const actual = getSourceTreeFromESQLQuery(query);
@@ -185,13 +225,51 @@ const findSourceStructureError = (query: string, referenceQuery: string): string
   if (!actual || !expected) {
     return undefined;
   }
-  const numberOf = createSourceTreeNumbering();
+  const numberOf = createSourceTreeNumbering({ withFilters: false });
   if (numberOf(actual) === numberOf(expected)) {
     return undefined;
   }
-  return `The query moves sources or exclusions between the source command and its subqueries, or reorders the subqueries. Keep each one where the original query has it, in the same subquery (also in subqueries such as "WHERE … IN (FROM …)"), with the subqueries in the same order. The original source command: "${getSourceCommandQueryFromESQLQuery(
+  return `The query moves sources or exclusions between the source command and its subqueries, or reorders the subqueries. Keep each one where the original query has it, with the subqueries in the same order: "${getSourceCommandQueryFromESQLQuery(
     referenceQuery
   )}".`;
+};
+
+/**
+ * Finds a filter subquery (`WHERE id IN (FROM allowed-*)`) that reads other data. Edits add and
+ * remove filters like any WHERE condition, so each filter of the query must either be one of the
+ * reference query, with the same sources and exclusions in the same places, or read only sources
+ * of the target, with all of its exclusions.
+ */
+const findFilterSourceError = (
+  query: string,
+  target: string,
+  referenceQuery: string | undefined
+): string | undefined => {
+  const tree = getSourceTreeFromESQLQuery(query);
+  const filters = tree ? getFilterSubqueries(tree) : [];
+  const expected = parseSources(target);
+  if (filters.length === 0 || expected.length === 0) {
+    return undefined;
+  }
+
+  const numberOf = createSourceTreeNumbering({ withFilters: true });
+  const referenceTree = referenceQuery ? getSourceTreeFromESQLQuery(referenceQuery) : undefined;
+  const referenceFilters = new Set(
+    (referenceTree ? getFilterSubqueries(referenceTree) : []).map(numberOf)
+  );
+  const readsOnlyTarget = (sources: string[]) =>
+    sources.every((source) => isExclusion(source) || expected.includes(source)) &&
+    expected.filter(isExclusion).every((exclusion) => sources.includes(exclusion));
+  const unexpected = filters
+    .filter((filter) => !referenceFilters.has(numberOf(filter)))
+    .map(getAllSources)
+    .filter((sources) => !readsOnlyTarget(sources));
+  if (unexpected.length === 0) {
+    return undefined;
+  }
+  return `A filter subquery such as "WHERE … IN (FROM …)" reads ${quoteList([
+    ...new Set(unexpected.flat()),
+  ])}. Keep the filter subqueries of the original query as they are, and read only "${target}", with every exclusion, in a new one.`;
 };
 
 const findRuleErrors = ({
@@ -200,9 +278,12 @@ const findRuleErrors = ({
   requireAllSources = false,
   sourceCommand,
   projectRouting,
-}: ValidateQueryTargetParams): RuleErrors => {
+  referenceQuery,
+}: ValidateQueryTargetParams & { referenceQuery?: string }): RuleErrors => {
   const errors: RuleErrors = {};
-  const sources = findSourceError(query, target, requireAllSources);
+  const sources =
+    findSourceError(query, target, requireAllSources) ??
+    findFilterSourceError(query, target, referenceQuery);
   const command = sourceCommand ? findSourceCommandError(query, sourceCommand) : undefined;
   const routing =
     projectRouting !== undefined ? findProjectRoutingError(query, projectRouting) : undefined;
@@ -216,7 +297,9 @@ const findRuleErrors = ({
  * Checks that a generated query reads only from the target it was grounded against (with
  * `requireAllSources`, from all of it), and optionally that it keeps the same source command and
  * `SET project_routing`. Sources in subqueries at any depth and in the LET bindings the query
- * reads count, and a PROMQL query without an `index` parameter reads the PROMQL default pattern.
+ * reads count, a filter subquery (`WHERE id IN (FROM …)`) may read only target sources with all of
+ * the target's exclusions, and a PROMQL query without an `index` parameter reads the PROMQL
+ * default pattern.
  *
  * Neither guardrail in a generation loop catches a hallucinated source: the ES|QL validator
  * skips its unknown-source check for names containing a wildcard, and Elasticsearch answers a
@@ -292,7 +375,9 @@ export interface CheckQuerySourcesParams {
   target: string;
   /**
    * The query being edited. When set, a query that keeps the target must also keep each source
-   * and exclusion in the same place: the source command or the same subquery.
+   * and exclusion in the same place: the source command or the same subquery. Its filter
+   * subqueries (`WHERE id IN (FROM allowed-*)`) may be kept as they are, besides new ones over
+   * the target.
    */
   referenceQuery?: string;
   /**
@@ -364,6 +449,7 @@ export const checkQuerySources = ({
       requireAllSources: true,
       sourceCommand,
       projectRouting,
+      referenceQuery,
     });
     const structureError =
       !errors.sources && referenceQuery
@@ -401,6 +487,7 @@ export const checkQuerySources = ({
     requireAllSources: true,
     sourceCommand,
     projectRouting,
+    referenceQuery,
   });
   // Which source an exclusion constrains is not checked: keeping one that no longer applies is
   // harmless, while dropping one that does silently widens the data the query reads.

@@ -410,7 +410,7 @@ describe('getSourceTreeFromESQLQuery', () => {
     expect(getSourceTreeFromESQLQuery('')).toBeUndefined();
   });
 
-  it('keeps the subqueries of other commands apart, at any depth and in query order', () => {
+  it('keeps the subqueries of other commands apart, at any depth and in query order, and leaves their sources out of the flattened list', () => {
     const tree = getSourceTreeFromESQLQuery(
       'FROM logs-* | WHERE id IN (FROM allowed-*, -allowed-old | KEEP id) AND COALESCE(user IN (FROM users | WHERE team IN (FROM teams) | KEEP user), false)'
     );
@@ -421,13 +421,7 @@ describe('getSourceTreeFromESQLQuery', () => {
         [node(['allowed-*', '-allowed-old']), node(['users'], [], [node(['teams'])])]
       )
     );
-    expect(tree && flattenESQLSourceTree(tree)).toEqual([
-      'logs-*',
-      'allowed-*',
-      '-allowed-old',
-      'users',
-      'teams',
-    ]);
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['logs-*']);
   });
 
   it('reads the subqueries of other commands inside subqueries, LET bodies and FORK branches', () => {

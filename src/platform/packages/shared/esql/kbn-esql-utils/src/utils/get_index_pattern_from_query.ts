@@ -275,7 +275,11 @@ export function getSourceTreeFromESQLQuery(esql?: string): ESQLSourceTree | unde
   };
 }
 
-/** Every source of a {@link ESQLSourceTree}, once, in query order. */
+/**
+ * The sources a {@link ESQLSourceTree} reads rows from, once, in query order: those of its source
+ * command and of its subqueries at any depth. The sources of `processingSubqueries`, which only
+ * filter the rows, are left out.
+ */
 export function flattenESQLSourceTree(tree: ESQLSourceTree): string[] {
   const sources = new Set<string>();
   const visited = new Set<ESQLSourceTree>();
@@ -286,9 +290,8 @@ export function flattenESQLSourceTree(tree: ESQLSourceTree): string[] {
       visited.add(next);
       next.sources.forEach((source) => sources.add(source));
       // Pushed in reverse, so the subqueries are visited in query order.
-      const children = [...next.subqueries, ...next.processingSubqueries];
-      for (let i = children.length - 1; i >= 0; i--) {
-        pending.push(children[i]);
+      for (let i = next.subqueries.length - 1; i >= 0; i--) {
+        pending.push(next.subqueries[i]);
       }
     }
   }
