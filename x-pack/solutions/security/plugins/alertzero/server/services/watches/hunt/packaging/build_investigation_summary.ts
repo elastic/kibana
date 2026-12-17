@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isUnlinkedExecution } from '@kbn/alertzero-common';
 import { techniqueLabel } from './coverage_text';
 import {
   describeGapLists,
@@ -298,7 +299,7 @@ export const buildCleanInvestigationSummary = ({
             .map(
               (behavior) =>
                 `${techniqueLabel(behavior.techniqueId, behavior.techniqueName)} (${
-                  behavior.inconclusiveReason === 'unlinked_to_report'
+                  isUnlinkedExecution({ inconclusive_reason: behavior.inconclusiveReason })
                     ? `${rowsPhrase(behavior.rowCount)}, not tied to the report`
                     : behavior.inconclusiveReason
                       ? 'inconclusive'

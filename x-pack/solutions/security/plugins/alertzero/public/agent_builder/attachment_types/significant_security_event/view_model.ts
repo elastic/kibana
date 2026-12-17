@@ -7,7 +7,7 @@
 
 import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { ActionButton, HeaderBadge } from '@kbn/agent-builder-browser/attachments';
-import { findingMatchStatus } from '@kbn/alertzero-common';
+import { findingMatchStatus, isUnlinkedExecution } from '@kbn/alertzero-common';
 import { i18n } from '@kbn/i18n';
 import type { AttachmentNavigationDeps } from '../navigation';
 import { buildAlertsLookupEsql, buildEventsLookupEsql } from '../navigation';
@@ -104,7 +104,7 @@ export const NEEDS_REVIEW_LABEL = i18n.translate(
 
 /** Whether a behavior's query matched rows that nothing ties to the report. */
 export const isMatchRow = ({ execution }: HuntResultBehavior): boolean =>
-  execution?.inconclusive_reason === 'unlinked_to_report';
+  isUnlinkedExecution(execution);
 
 /** Entity-line chips ordered host → user → service. */
 const ENTITY_FIELD_ORDER = ['host.name', 'user.name', 'service.name'] as const;

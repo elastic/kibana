@@ -6,7 +6,7 @@
  */
 
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
-import { findingMatchStatus } from '@kbn/alertzero-common';
+import { findingMatchStatus, isUnlinkedExecution } from '@kbn/alertzero-common';
 import { ALERTZERO_ATTACHMENT_TYPES } from '../../../common/constants';
 import {
   significantSecurityEventAttachmentDataSchema,
@@ -66,8 +66,7 @@ const truncationNote = (truncated: boolean | undefined): string =>
 type HuntResult = NonNullable<SignificantSecurityEventAttachmentData['hunt_result']>;
 type HuntBehavior = NonNullable<HuntResult['tier2']>['behaviors'][number];
 
-const isMatchRow = ({ execution }: HuntBehavior): boolean =>
-  execution?.inconclusive_reason === 'unlinked_to_report';
+const isMatchRow = ({ execution }: HuntBehavior): boolean => isUnlinkedExecution(execution);
 
 const formatBehaviorExecution = (execution: HuntBehavior['execution']): string => {
   // Absence is not a verdict: the producer reported no result for this behavior, which must
@@ -84,7 +83,7 @@ const formatBehaviorExecution = (execution: HuntBehavior['execution']): string =
     } row(s) in required indices)`;
   }
   // The query matched, so the rows are said. Nothing ties them to the report, so they need review.
-  if (execution.inconclusive_reason === 'unlinked_to_report') {
+  if (isUnlinkedExecution(execution)) {
     return `, needs review: executed and matched ${execution.row_limit_reached ? 'at least ' : ''}${
       execution.row_count
     } row(s) in required indices, none tied to this report (unlinked_to_report). This is not evidence the environment is clean.`;

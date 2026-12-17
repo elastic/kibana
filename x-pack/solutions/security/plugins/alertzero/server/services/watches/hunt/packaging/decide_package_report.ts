@@ -7,7 +7,7 @@
 
 import { v5 as uuidv5 } from 'uuid';
 import type { ActionCatalogEntry, ActionSubjectKind } from '@kbn/alertzero-common';
-import { MATCH_REVIEW_TITLE } from '@kbn/alertzero-common';
+import { MATCH_REVIEW_TITLE, isUnlinkedExecution } from '@kbn/alertzero-common';
 import type { JsonSchema } from '@kbn/workflows';
 import {
   MAX_SUMMARY_BULLETS_CHARS,
@@ -421,8 +421,7 @@ export const collectUnconfirmedMatches = ({
   findingHosts: Record<string, string[]>;
 }): UnconfirmedMatch[] =>
   behaviors.flatMap(({ technique_id: techniqueId, technique_name: techniqueName, execution }) =>
-    execution?.inconclusive_reason === 'unlinked_to_report' &&
-    !corroboratedTechniques.includes(techniqueId)
+    isUnlinkedExecution(execution) && !corroboratedTechniques.includes(techniqueId)
       ? [
           {
             techniqueId,

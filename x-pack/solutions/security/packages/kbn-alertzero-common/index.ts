@@ -301,5 +301,9 @@ export {
   type HuntEligibleIocTier,
 } from './impl/hunt/hunt_eligible_ioc';
 export { isPlaceholderEmailHost, isPlaceholderEmailIoc } from './impl/hunt/placeholder_email';
-export { findingMatchStatus, type FindingMatchStatus } from './impl/hunt/match_status';
+export {
+  findingMatchStatus,
+  isUnlinkedExecution,
+  type FindingMatchStatus,
+} from './impl/hunt/match_status';
 export { isNonRoutableIPv4, isNonRoutableIPv6, isNonRoutableIpIoc } from './impl/ip_ranges';

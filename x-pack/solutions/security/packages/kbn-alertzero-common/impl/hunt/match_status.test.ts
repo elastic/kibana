@@ -6,7 +6,7 @@
  */
 
 import type { HuntResult } from '../schemas/hunt/hunt_result';
-import { findingMatchStatus } from './match_status';
+import { findingMatchStatus, isUnlinkedExecution } from './match_status';
 
 type Behavior = NonNullable<HuntResult['tier2']>['behaviors'][number];
 
@@ -73,5 +73,16 @@ describe('findingMatchStatus', () => {
 
   it('is neither when the hunt proposed no behaviors', () => {
     expect(findingMatchStatus(resultWith(false, undefined))).toBeUndefined();
+  });
+});
+
+describe('isUnlinkedExecution', () => {
+  it.each([
+    [{ executed: true, row_count: 3, hit: false, inconclusive_reason: 'unlinked_to_report' }, true],
+    [{ executed: true, row_count: 3, hit: false, inconclusive_reason: 'execute_failed' }, false],
+    [{ executed: true, row_count: 0, hit: false }, false],
+    [undefined, false],
+  ])('reads %j as %s', (execution, expected) => {
+    expect(isUnlinkedExecution(execution)).toBe(expected);
   });
 });

@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import type {
-  HuntCompleteness,
-  HuntIncompleteness,
-  HuntIncompleteReason,
+import {
+  isUnlinkedExecution,
+  type HuntCompleteness,
+  type HuntIncompleteness,
+  type HuntIncompleteReason,
 } from '@kbn/alertzero-common';
 
 /**
@@ -63,7 +64,7 @@ export const isRetryableIncompleteReason = (reason: HuntIncompleteReason): boole
  * it would report no gap for it and read as clean.
  */
 export const isUnlinkedMatch = (reason: HuntIncompleteReason): boolean =>
-  reason === 'unlinked_to_report';
+  isUnlinkedExecution({ inconclusive_reason: reason });
 
 /**
  * Reasons that stop being retryable when Tier 1 mapped nothing to search

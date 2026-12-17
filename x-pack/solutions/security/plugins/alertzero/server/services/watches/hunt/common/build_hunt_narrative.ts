@@ -6,7 +6,12 @@
  */
 
 import { partition } from 'lodash';
-import type { HuntForThreatResult, HuntIncompleteness, HuntIoc } from '@kbn/alertzero-common';
+import {
+  isUnlinkedExecution,
+  type HuntForThreatResult,
+  type HuntIncompleteness,
+  type HuntIoc,
+} from '@kbn/alertzero-common';
 import type {
   HuntCoordinatorCoreResult,
   HuntCoordinatorTier2SkipReason,
@@ -112,7 +117,7 @@ const describeBehavior = (behavior: ValidatedBehavior): string => {
   const { execution } = behavior;
   // A match's extraction severity and confidence are what made the false criticals, so its line
   // gives only the title.
-  if (execution?.executed && execution.inconclusive_reason === 'unlinked_to_report') {
+  if (execution?.executed && isUnlinkedExecution(execution)) {
     const title = behavior.title ? ` ("${behavior.title}")` : '';
     return `- ${label}${title}: needs review. Its query matched ${
       execution.row_limit_reached ? 'at least ' : ''
@@ -179,9 +184,7 @@ const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
   const behaviors = tier2.behaviors;
   const confirmed = behaviors.filter((b) => b.execution?.hit === true);
   const executed = behaviors.filter((b) => b.execution?.executed === true);
-  const unlinked = behaviors.filter(
-    (b) => b.execution?.inconclusive_reason === 'unlinked_to_report'
-  );
+  const unlinked = behaviors.filter((b) => isUnlinkedExecution(b.execution));
   lines.push(
     `Behavior Hunt derived ${plural(
       behaviors.length,

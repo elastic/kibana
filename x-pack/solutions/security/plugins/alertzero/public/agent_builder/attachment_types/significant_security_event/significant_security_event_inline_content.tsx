@@ -30,6 +30,7 @@ import {
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { isUnlinkedExecution } from '@kbn/alertzero-common';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { DistributionBar } from '@kbn/security-solution-distribution-bar';
 import { KbnInfoCallout } from '@kbn/ui-callout';
@@ -1001,7 +1002,7 @@ const BehaviorExecutionCell: React.FC<{ execution?: HuntResultBehaviorExecution 
 
   // The query ran and matched rows nothing ties to the report. The rows are what needs review,
   // so the badge gives their count, not a bare reason code.
-  if (execution.inconclusive_reason === 'unlinked_to_report') {
+  if (isUnlinkedExecution(execution)) {
     return (
       <EuiBadge color="warning">
         {execution.row_limit_reached
