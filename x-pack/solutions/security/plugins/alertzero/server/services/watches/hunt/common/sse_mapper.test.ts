@@ -1949,16 +1949,38 @@ describe('buildSseData on a run with a match', () => {
     expect(entries.flatMap(({ data }) => writeIssues(data))).toEqual([]);
   });
 
-  it.each([
-    'a confirmed IOC Hunt hit with no technique plus a match',
-    'a technique confirmed by an attributed IOC Hunt hit whose behavior has only unlinked rows',
-  ])("shows the match's rows on its behavior row of the confirmed finding, on %s", (name) => {
-    const [entry] = buildSseData(shapeNamed(name).result, 'tr-1', { spaceId: 'default' });
-    const row = huntResultOf(entry).tier2?.behaviors.find(
-      ({ technique_id: techniqueId }) => techniqueId === MATCH_TECHNIQUE_ID
-    );
+  it.each(MATCH_RUN_SHAPES.filter(({ result }) => result.has_confirmed_hit))(
+    "leaves the match's rows off every behavior of the confirmed finding, on $name",
+    ({ result }) => {
+      const entries = buildSseData(result, 'tr-1', { spaceId: 'default' });
+      const behaviors = entries.flatMap((entry) => huntResultOf(entry).tier2?.behaviors ?? []);
 
-    expect(row?.unlinked_match).toEqual(matchBehavior().unlinked_match);
+      expect({
+        count: behaviors.length > 0,
+        withRows: behaviors.filter((behavior) => Object.hasOwn(behavior, 'unlinked_match')),
+        stored: JSON.stringify(entries),
+      }).toEqual({
+        count: true,
+        withRows: [],
+        stored: expect.not.stringContaining('match-evt-1'),
+      });
+    }
+  );
+
+  it("still keeps the match's rows on the unconfirmed entry of the same run", () => {
+    const { result } = shapeNamed('a confirmed IOC Hunt hit with no technique plus a match');
+    const [confirmed] = buildSseData(result, 'tr-1', { spaceId: 'default' });
+    const [unconfirmed] = buildUnconfirmedSseData(result, 'tr-1', { spaceId: 'default' });
+
+    expect({
+      confirmed: huntResultOf(confirmed).tier2?.behaviors.map(({ unlinked_match: rows }) => rows),
+      unconfirmed: huntResultOf(unconfirmed).tier2?.behaviors.map(
+        ({ unlinked_match: rows }) => rows
+      ),
+    }).toEqual({
+      confirmed: [undefined],
+      unconfirmed: [matchBehavior().unlinked_match],
+    });
   });
 
   it('never lets an oversized unlinked_match reach a report-scoped confirmed entry', () => {

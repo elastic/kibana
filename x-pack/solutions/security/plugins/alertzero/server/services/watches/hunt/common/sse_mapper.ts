@@ -598,51 +598,45 @@ const boundedEntityNames = (names: string[]): string[] =>
 
 /**
  * The match's rows, held to the bounds the finding stores. The hunt already drops rows outside
- * them, but one that slipped through would cost the whole attachment, a confirmed one included.
+ * them, but one that slipped through would cost the whole attachment.
  */
 const boundedUnlinkedMatch = (behavior: CoordinatorBehavior): HuntUnlinkedMatch | undefined => {
   const parsed = HuntUnlinkedMatch.safeParse(behavior.unlinked_match);
   return parsed.success ? parsed.data : undefined;
 };
 
-const mapBehavior = (behavior: CoordinatorBehavior): SseBehavior => {
-  const unlinkedMatch = boundedUnlinkedMatch(behavior);
-  return {
-    technique_id: behavior.technique_id,
-    ...(behavior.technique_name ? { technique_name: behavior.technique_name } : {}),
-    tactic_ids: behavior.tactic_ids,
-    confidence: behavior.confidence,
-    title: behavior.title,
-    ...(behavior.validated_esql
-      ? { validated_esql: behavior.validated_esql.slice(0, 32_000) }
-      : {}),
-    ...(behavior.execution
-      ? {
-          execution: {
-            executed: behavior.execution.executed,
-            row_count: behavior.execution.row_count,
-            hit: behavior.execution.hit,
-            ...(behavior.execution.row_limit_reached ? { row_limit_reached: true } : {}),
-            // Without this, `hit: false` is ambiguous: Tier 2 uses it both for "nothing
-            // there" and for "returned rows the required-index bar could not evaluate".
-            // Only the first is evidence of a clean environment.
-            ...(behavior.execution.inconclusive_reason
-              ? { inconclusive_reason: behavior.execution.inconclusive_reason }
-              : {}),
-          },
-        }
-      : {}),
-    ...(behavior.affected_hosts && behavior.affected_hosts.length > 0
-      ? { affected_hosts: boundedEntityNames(behavior.affected_hosts) }
-      : {}),
-    ...(behavior.affected_users && behavior.affected_users.length > 0
-      ? { affected_users: boundedEntityNames(behavior.affected_users) }
-      : {}),
-    ...(behavior.affected_hosts_truncated ? { affected_hosts_truncated: true } : {}),
-    ...(behavior.affected_users_truncated ? { affected_users_truncated: true } : {}),
-    ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
-  };
-};
+const mapBehavior = (behavior: CoordinatorBehavior): SseBehavior => ({
+  technique_id: behavior.technique_id,
+  ...(behavior.technique_name ? { technique_name: behavior.technique_name } : {}),
+  tactic_ids: behavior.tactic_ids,
+  confidence: behavior.confidence,
+  title: behavior.title,
+  ...(behavior.validated_esql ? { validated_esql: behavior.validated_esql.slice(0, 32_000) } : {}),
+  ...(behavior.execution
+    ? {
+        execution: {
+          executed: behavior.execution.executed,
+          row_count: behavior.execution.row_count,
+          hit: behavior.execution.hit,
+          ...(behavior.execution.row_limit_reached ? { row_limit_reached: true } : {}),
+          // Without this, `hit: false` is ambiguous: Tier 2 uses it both for "nothing
+          // there" and for "returned rows the required-index bar could not evaluate".
+          // Only the first is evidence of a clean environment.
+          ...(behavior.execution.inconclusive_reason
+            ? { inconclusive_reason: behavior.execution.inconclusive_reason }
+            : {}),
+        },
+      }
+    : {}),
+  ...(behavior.affected_hosts && behavior.affected_hosts.length > 0
+    ? { affected_hosts: boundedEntityNames(behavior.affected_hosts) }
+    : {}),
+  ...(behavior.affected_users && behavior.affected_users.length > 0
+    ? { affected_users: boundedEntityNames(behavior.affected_users) }
+    : {}),
+  ...(behavior.affected_hosts_truncated ? { affected_hosts_truncated: true } : {}),
+  ...(behavior.affected_users_truncated ? { affected_users_truncated: true } : {}),
+});
 
 const resolveHitSources = ({
   result,
@@ -1121,8 +1115,10 @@ const withoutSeverityHeader = (esql: string): string =>
 
 const mapUnconfirmedBehavior = (behavior: CoordinatorBehavior): SseBehavior => {
   const mapped = mapBehavior(behavior);
+  const unlinkedMatch = boundedUnlinkedMatch(behavior);
   return {
     ...mapped,
+    ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
     confidence: UNCONFIRMED_CONFIDENCE,
     ...(mapped.validated_esql
       ? { validated_esql: withoutSeverityHeader(mapped.validated_esql) }
