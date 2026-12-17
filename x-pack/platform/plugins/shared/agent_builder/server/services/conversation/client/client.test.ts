@@ -7091,7 +7091,10 @@ describe('ConversationClient', () => {
             rounds: [],
             access_control: {
               access_mode: ConversationAccessControlMode.Private,
-              entries: participants,
+              entries: participants.map((participant) => ({
+                ...participant,
+                added_at: '2020-01-01T00:00:00.000Z',
+              })),
             },
           },
           { source: 'http_api' }
