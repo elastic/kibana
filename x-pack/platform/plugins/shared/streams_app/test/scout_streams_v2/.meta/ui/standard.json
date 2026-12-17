@@ -1,5 +1,5 @@
 {
-  "sha1": "10ac2a8f25e5fe05312ec058d3f09d336dd16f45",
+  "sha1": "b13614ef4c1d0b5f88ede45b43f843831300afe8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,6 +16,48 @@
       }
     },
     {
+      "id": "18b2697d6b7277c-462ddc256064282",
+      "title": "Stream map component saves stages the destination and its wiring until Save changes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_component_saves.spec.ts",
+        "line": 132,
+        "column": 21
+      }
+    },
+    {
+      "id": "18b2697d6b7277c-92e44b61784e426",
+      "title": "Stream map component saves a connected destination flyout delete can be undone before saving",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_component_saves.spec.ts",
+        "line": 163,
+        "column": 20
+      }
+    },
+    {
+      "id": "18b2697d6b7277c-b0bd8c809ade4db",
+      "title": "Stream map component saves Discard drops staged edits without a request",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_component_saves.spec.ts",
+        "line": 191,
+        "column": 12
+      }
+    },
+    {
       "id": "64dc8ff7252e2ed-e06a7848fd31c3d",
       "title": "Stream canvas - processing adds a processing node between a source and a destination",
       "expectedStatus": "passed",
@@ -25,8 +67,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_processing.spec.ts",
-        "line": 140,
-        "column": 26
+        "line": 149,
+        "column": 12
       }
     },
     {
@@ -39,8 +81,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_processing.spec.ts",
-        "line": 179,
-        "column": 41
+        "line": 202,
+        "column": 9
       }
     },
     {
@@ -53,8 +95,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_processing.spec.ts",
-        "line": 239,
-        "column": 11
+        "line": 264,
+        "column": 5
       }
     },
     {
@@ -67,7 +109,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_processing.spec.ts",
-        "line": 286,
+        "line": 321,
         "column": 24
       }
     },
@@ -81,7 +123,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_search.spec.ts",
-        "line": 120,
+        "line": 124,
         "column": 9
       }
     },
@@ -95,7 +137,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_search.spec.ts",
-        "line": 144,
+        "line": 148,
         "column": 5
       }
     },
@@ -109,7 +151,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_search.spec.ts",
-        "line": 153,
+        "line": 157,
         "column": 11
       }
     },
@@ -123,7 +165,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_search.spec.ts",
-        "line": 160,
+        "line": 164,
         "column": 8
       }
     },
@@ -137,7 +179,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
-        "line": 108,
+        "line": 111,
         "column": 9
       }
     },
@@ -151,7 +193,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
-        "line": 116,
+        "line": 119,
         "column": 8
       }
     },
@@ -165,7 +207,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
-        "line": 121,
+        "line": 124,
         "column": 11
       }
     },
@@ -179,7 +221,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
-        "line": 151,
+        "line": 153,
         "column": 24
       }
     },
@@ -193,7 +235,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
-        "line": 142,
+        "line": 145,
         "column": 5
       }
     },
@@ -207,7 +249,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
-        "line": 150,
+        "line": 153,
         "column": 5
       }
     },
@@ -221,7 +263,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
-        "line": 159,
+        "line": 162,
         "column": 20
       }
     },
@@ -235,8 +277,36 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
-        "line": 194,
+        "line": 196,
         "column": 24
+      }
+    },
+    {
+      "id": "a570088069a2c16-f45e9cf8e0d0a7e",
+      "title": "Stream map asks before leaving the map with unsaved changes, but not for a flyout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
+        "line": 193,
+        "column": 11
+      }
+    },
+    {
+      "id": "a570088069a2c16-f33e03002c77181",
+      "title": "Stream map leaves the map once Save in the leave modal has saved the changes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas.spec.ts",
+        "line": 223,
+        "column": 5
       }
     },
     {

@@ -32,14 +32,22 @@ export const createCustomContentPanelResolver = ({
   esClient,
 }: VisPanelResolverDeps) => {
   return async (request: CustomContentPanelResolutionRequest): Promise<PanelContentAttempt> => {
-    const { nlQuery, dataQueries, removeAllQueries, existingPanel, resolveEsqlVariables } = request;
+    const {
+      nlQuery,
+      dataQueries,
+      removeAllQueries,
+      existingPanel,
+      resolveEsqlVariables,
+      timeRange,
+    } = request;
     try {
       const existing = existingPanel?.config as CustomContentState | undefined;
-      const { esqlQueries, template } = await buildCustomContentConfig({
+      const { esqlQueries, template, height } = await buildCustomContentConfig({
         nlQuery,
         dataQueries,
         removeAllQueries,
         resolveEsqlVariables,
+        timeRange,
         existing: existing && { esqlQueries: existing.esql_query, template: existing.template },
         modelProvider,
         logger,
@@ -56,6 +64,7 @@ export const createCustomContentPanelResolver = ({
             template,
           },
         },
+        heightHint: height,
       };
     } catch (error) {
       return { type: 'failure', error: getErrorMessage(error) };

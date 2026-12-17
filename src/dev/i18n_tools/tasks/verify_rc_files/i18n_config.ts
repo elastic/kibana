@@ -7,10 +7,43 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { resolve } from 'path';
+import { dirname, resolve } from 'path';
+import { existsSync } from 'fs';
 import { readFile as readFileAsync } from 'fs/promises';
+import { schema } from '@kbn/config-schema';
 import { normalizePath } from '../../utils';
-import type { I18nConfig } from '../../types';
+import type { I18nConfig, PathOverride } from '../../types';
+
+const pathOverridesSchema = schema.recordOf(
+  schema.string(),
+  schema.object(
+    {
+      untrackedCheck: schema.maybe(schema.literal('skip')),
+      extraction: schema.maybe(schema.oneOf([schema.literal('skip'), schema.literal('extract')])),
+      reason: schema.string({ minLength: 1 }),
+    },
+    {
+      validate: ({ untrackedCheck, extraction }) =>
+        untrackedCheck || extraction ? undefined : 'must set "untrackedCheck" or "extraction"',
+    }
+  )
+);
+
+/** Paths whose override skips the untracked check. */
+export const getUntrackedCheckSkips = ({ pathOverrides }: I18nConfig): string[] =>
+  Object.entries(pathOverrides)
+    .filter(([, { untrackedCheck }]) => untrackedCheck === 'skip')
+    .map(([path]) => path);
+
+/** The extraction decision of the nearest override that sets one, at or above a cwd-relative normalized path. */
+export const findExtractionDecision = (
+  pathOverrides: Record<string, PathOverride>,
+  path: string
+): PathOverride['extraction'] => {
+  const decision = pathOverrides[path]?.extraction;
+  const parent = dirname(path);
+  return decision || parent === path ? decision : findExtractionDecision(pathOverrides, parent);
+};
 
 export async function checkConfigNamespacePrefix(configPath: string) {
   const { prefix, paths } = JSON.parse(await readFileAsync(resolve(configPath), 'utf8'));
@@ -22,12 +55,12 @@ export async function checkConfigNamespacePrefix(configPath: string) {
 }
 
 export async function assignConfigFromPath(
-  config: I18nConfig = { exclude: [], translations: [], paths: {} },
+  config: I18nConfig = { pathOverrides: {}, translations: [], paths: {} },
   configPath: string
 ) {
   const additionalConfig: I18nConfig = {
     paths: {},
-    exclude: [],
+    pathOverrides: {},
     translations: [],
     ...JSON.parse(await readFileAsync(resolve(configPath), 'utf8')),
   };
@@ -37,9 +70,16 @@ export async function assignConfigFromPath(
     config.paths[namespace] = paths.map((path) => normalizePath(resolve(configPath, '..', path)));
   }
 
-  for (const exclude of additionalConfig.exclude) {
-    config.exclude.push(normalizePath(resolve(configPath, '..', exclude)));
+  const pathOverrides = Object.entries(
+    pathOverridesSchema.validate(additionalConfig.pathOverrides)
+  ).map(([path, override]) => [normalizePath(resolve(configPath, '..', path)), override] as const);
+  const missingPaths = pathOverrides.filter(([path]) => !existsSync(path)).map(([path]) => path);
+
+  if (missingPaths.length) {
+    throw new Error(`"pathOverrides" lists paths that do not exist: ${missingPaths.join(', ')}`);
   }
+
+  Object.assign(config.pathOverrides, Object.fromEntries(pathOverrides));
 
   for (const translations of additionalConfig.translations) {
     config.translations.push(

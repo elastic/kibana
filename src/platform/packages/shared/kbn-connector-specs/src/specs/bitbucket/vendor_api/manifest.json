@@ -1,5 +1,25 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "end": "missing",
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "pagelen"
+          },
+          "response": {
+            "itemsPath": "values",
+            "nextPath": "next"
+          },
+          "style": "next_url"
+        },
+        "path": "/repositories/{workspace}",
+        "source": "v2"
+      }
+    ],
     "addPullRequestComment": [
       {
         "method": "post",
@@ -181,7 +201,7 @@
   "sources": {
     "v2": {
       "apiVersion": "2.0",
-      "fetchedAt": "2026-10-07T20:20:09.393Z",
+      "fetchedAt": "2026-12-14T11:17:45.912Z",
       "format": "openapi",
       "url": "https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json"
     }

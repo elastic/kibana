@@ -8,8 +8,13 @@
 import type OpenAI from 'openai';
 import type { ChatCompletionReasoning } from '@kbn/inference-common';
 
-export type OpenAIRequest = Omit<OpenAI.ChatCompletionCreateParams, 'model'> & {
+export type OpenAIRequest = Omit<
+  OpenAI.ChatCompletionCreateParams,
+  'model' | 'reasoning_effort'
+> & {
   model?: string;
+  /** Widened with `none`, which the `openai` SDK types omit. */
+  reasoning_effort?: OpenAI.ChatCompletionCreateParams['reasoning_effort'] | 'none';
   /**
    * Output cap for OpenAI reasoning models, which reject `max_tokens`.
    * Declared here so the field is kept when the installed OpenAI SDK types omit it.

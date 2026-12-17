@@ -291,8 +291,11 @@ function createChatCompletePipeline({
                 spaceId: namespace,
                 model: callbackContext.model,
                 modelName,
-                featureId: featureId ?? metadata?.connectorTelemetry?.pluginId,
+                // The caller's pluginId names who spent the tokens; the bound feature only
+                // picked the endpoint, so it is kept separately instead of replacing it.
+                featureId: metadata?.connectorTelemetry?.pluginId ?? featureId,
                 parentFeatureId: metadata?.connectorTelemetry?.aggregateBy,
+                endpointFeatureId: featureId,
               }),
             logger,
             isEnabled: isTokenUsageTrackingEnabled,

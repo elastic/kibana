@@ -64,18 +64,6 @@ test.describe('Ingest pipelines Manage Processors', { tag: tags.stateful.classic
     }
   });
 
-  test('shows the empty list prompt', async ({ pageObjects, config }) => {
-    // On ECH the GeoIP downloader pre-populates read-only "web" GeoLite2 databases
-    // that can't be deleted, so the list is never empty and this prompt never renders.
-    // The test is skipped on cloud; it still exercises the empty-state UI locally
-    // where the downloader is off.
-    test.skip(
-      config.isCloud === true,
-      'On ECH the GeoIP downloader pre-populates read-only "web" databases, so the empty-state UI is never rendered.'
-    );
-    await expect(pageObjects.ingestPipelines.geoipEmptyListPrompt).toBeVisible();
-  });
-
   test('creates MaxMind and IPinfo databases and deletes them', async ({
     pageObjects,
     esClient,

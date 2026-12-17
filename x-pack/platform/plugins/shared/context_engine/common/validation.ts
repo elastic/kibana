@@ -12,6 +12,7 @@ import {
   MAX_AI_INDEX_QUERY_PARAM_KEY_LENGTH,
   MAX_AI_INDEX_QUERY_PARAM_VALUE_LENGTH,
   MAX_AI_INDEX_QUERY_PARAMS,
+  MAX_AI_INDEX_USER_ID_LENGTH,
   MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES,
 } from './constants';
 import { MIN_DREAMING_INTERVAL_MINUTES } from './dreaming';
@@ -102,13 +103,33 @@ export const validateRelativeSignalWindow = (value: string): string | undefined 
       })
     : undefined;
 
-/** Returns a translated error message for an invalid absolute signal window, or `undefined` when valid. */
-export const validateAbsoluteSignalWindow = (value: string): string | undefined =>
-  Number.isNaN(Date.parse(value))
-    ? i18n.translate('xpack.contextEngine.feedbackAnalysis.error.invalidAbsoluteFrom', {
-        defaultMessage: 'Must be an ISO 8601 date, for example 2026-01-31T00:00:00.000Z.',
-      })
-    : undefined;
+/** Returns an error message when a string is empty or whitespace-only, or `undefined` when valid. */
+export const validateNonBlank = (value: string): string | undefined =>
+  value.trim().length > 0 ? undefined : 'must not be blank';
+
+/** Normalizes a date and time to UTC ISO 8601, or returns `undefined` when it is unreadable or its year is outside 0000 to 9999. */
+export const toIsoDate = (value: string): string | undefined => {
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) {
+    return undefined;
+  }
+  const date = new Date(time);
+  const year = date.getUTCFullYear();
+  return year >= 0 && year <= 9999 ? date.toISOString() : undefined;
+};
+
+const invalidDateMessage = (): string =>
+  i18n.translate('xpack.contextEngine.feedbackAnalysis.error.invalidAbsoluteFrom', {
+    defaultMessage: 'Must be an ISO 8601 date, for example 2026-01-31T00:00:00.000Z.',
+  });
+
+/** Returns a translated error message for a value `Date.parse` cannot read, or `undefined` when valid. */
+export const validateDate = (value: string): string | undefined =>
+  Number.isNaN(Date.parse(value)) ? invalidDateMessage() : undefined;
+
+/** Like `validateDate`, and also rejects a year outside 0000 to 9999. */
+export const validateStoredDate = (value: string): string | undefined =>
+  toIsoDate(value) === undefined ? invalidDateMessage() : undefined;
 
 /**
  * A relative signal window shorter than the schedule interval leaves signals
@@ -158,11 +179,21 @@ export const validateQueryAiIndicesRequest = ({
   query,
   params,
   limit,
+  user_id: userId,
 }: QueryAiIndicesRequest): string | undefined => {
   if (query.length === 0 || query.length > MAX_AI_INDEX_QUERY_LENGTH) {
     return i18n.translate('xpack.contextEngine.aiIndexQuery.error.invalidQueryLength', {
       defaultMessage: 'query must be between 1 and {max} characters.',
       values: { max: MAX_AI_INDEX_QUERY_LENGTH },
+    });
+  }
+  if (
+    userId !== undefined &&
+    (userId.length === 0 || userId.length > MAX_AI_INDEX_USER_ID_LENGTH)
+  ) {
+    return i18n.translate('xpack.contextEngine.aiIndexQuery.error.invalidUserIdLength', {
+      defaultMessage: 'user_id must be between 1 and {max} characters.',
+      values: { max: MAX_AI_INDEX_USER_ID_LENGTH },
     });
   }
   if (limit !== undefined) {

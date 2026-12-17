@@ -30,39 +30,37 @@ export const mockSourceLayer = {
   sourceDescriptor: {
     id: 'uuidv4()',
     type: 'ES_SEARCH',
-    applyGlobalQuery: true,
-    geoField: 'source.geo.location',
-    filterByMapBounds: false,
-    tooltipProperties: [
+    apply_global_query: true,
+    geo_field: 'source.geo.location',
+    filter_by_map_bounds: false,
+    tooltip_properties: [
       'host.name',
       'source.ip',
       'source.domain',
       'source.geo.country_iso_code',
       'source.as.organization.name',
     ],
-    useTopHits: false,
-    topHitsTimeField: '@timestamp',
-    topHitsSize: 1,
-    indexPatternId: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
+    top_hits_size: 1,
+    index_pattern_id: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
   },
   style: {
     type: 'VECTOR',
     properties: {
-      fillColor: {
+      fill_color: {
         type: 'STATIC',
         options: { color: 'euiColorVis4' },
       },
-      lineColor: {
+      line_color: {
         type: 'STATIC',
         options: { color: 'euiColorVisBase0' },
       },
-      lineWidth: { type: 'STATIC', options: { size: 2 } },
-      iconSize: { type: 'STATIC', options: { size: 8 } },
-      iconOrientation: {
+      line_width: { type: 'STATIC', options: { size: 2 } },
+      icon_size: { type: 'STATIC', options: { size: 8 } },
+      icon_orientation: {
         type: 'STATIC',
         options: { orientation: 0 },
       },
-      symbolizeAs: {
+      symbolize_as: {
         options: { value: 'icon' },
       },
       icon: {
@@ -74,8 +72,8 @@ export const mockSourceLayer = {
   id: 'uuidv4()',
   parent: 'uuidv4()',
   label: `filebeat-* | Source Point`,
-  minZoom: 0,
-  maxZoom: 24,
+  min_zoom: 0,
+  max_zoom: 24,
   alpha: 1,
   visible: true,
   type: LAYER_TYPE.GEOJSON_VECTOR,
@@ -87,40 +85,38 @@ export const mockDestinationLayer = {
   sourceDescriptor: {
     id: 'uuidv4()',
     type: 'ES_SEARCH',
-    applyGlobalQuery: true,
-    geoField: 'destination.geo.location',
-    filterByMapBounds: true,
-    tooltipProperties: [
+    apply_global_query: true,
+    geo_field: 'destination.geo.location',
+    filter_by_map_bounds: true,
+    tooltip_properties: [
       'host.name',
       'destination.ip',
       'destination.domain',
       'destination.geo.country_iso_code',
       'destination.as.organization.name',
     ],
-    useTopHits: false,
-    topHitsTimeField: '@timestamp',
-    topHitsSize: 1,
-    indexPatternId: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
-    scalingType: 'LIMIT',
+    top_hits_size: 1,
+    index_pattern_id: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
+    scaling_type: 'LIMIT',
   },
   style: {
     type: 'VECTOR',
     properties: {
-      fillColor: {
+      fill_color: {
         type: 'STATIC',
         options: { color: 'euiColorVis2' },
       },
-      lineColor: {
+      line_color: {
         type: 'STATIC',
         options: { color: 'euiColorVisBase0' },
       },
-      lineWidth: { type: 'STATIC', options: { size: 2 } },
-      iconSize: { type: 'STATIC', options: { size: 8 } },
-      iconOrientation: {
+      line_width: { type: 'STATIC', options: { size: 2 } },
+      icon_size: { type: 'STATIC', options: { size: 8 } },
+      icon_orientation: {
         type: 'STATIC',
         options: { orientation: 0 },
       },
-      symbolizeAs: {
+      symbolize_as: {
         options: { value: 'icon' },
       },
       icon: {
@@ -132,8 +128,8 @@ export const mockDestinationLayer = {
   id: 'uuidv4()',
   parent: 'uuidv4()',
   label: `filebeat-* | Destination Point`,
-  minZoom: 0,
-  maxZoom: 24,
+  min_zoom: 0,
+  max_zoom: 24,
   alpha: 1,
   visible: true,
   type: LAYER_TYPE.GEOJSON_VECTOR,
@@ -144,39 +140,37 @@ export const mockClientLayer = {
   sourceDescriptor: {
     id: 'uuidv4()',
     type: 'ES_SEARCH',
-    applyGlobalQuery: true,
-    geoField: 'client.geo.location',
-    filterByMapBounds: false,
-    tooltipProperties: [
+    apply_global_query: true,
+    geo_field: 'client.geo.location',
+    filter_by_map_bounds: false,
+    tooltip_properties: [
       'host.name',
       'client.ip',
       'client.domain',
       'client.geo.country_iso_code',
       'client.as.organization.name',
     ],
-    useTopHits: false,
-    topHitsTimeField: '@timestamp',
-    topHitsSize: 1,
-    indexPatternId: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
+    top_hits_size: 1,
+    index_pattern_id: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
   },
   style: {
     type: 'VECTOR',
     properties: {
-      fillColor: {
+      fill_color: {
         type: 'STATIC',
         options: { color: 'euiColorVis4' },
       },
-      lineColor: {
+      line_color: {
         type: 'STATIC',
         options: { color: 'euiColorVisBase0' },
       },
-      lineWidth: { type: 'STATIC', options: { size: 2 } },
-      iconSize: { type: 'STATIC', options: { size: 8 } },
-      iconOrientation: {
+      line_width: { type: 'STATIC', options: { size: 2 } },
+      icon_size: { type: 'STATIC', options: { size: 8 } },
+      icon_orientation: {
         type: 'STATIC',
         options: { orientation: 0 },
       },
-      symbolizeAs: {
+      symbolize_as: {
         options: { value: 'icon' },
       },
       icon: {
@@ -188,8 +182,8 @@ export const mockClientLayer = {
   id: 'uuidv4()',
   parent: 'uuidv4()',
   label: `apm-* | Client Point`,
-  minZoom: 0,
-  maxZoom: 24,
+  min_zoom: 0,
+  max_zoom: 24,
   alpha: 1,
   visible: true,
   type: LAYER_TYPE.GEOJSON_VECTOR,
@@ -206,40 +200,38 @@ export const mockServerLayer = {
   sourceDescriptor: {
     id: 'uuidv4()',
     type: 'ES_SEARCH',
-    applyGlobalQuery: true,
-    geoField: 'server.geo.location',
-    filterByMapBounds: true,
-    tooltipProperties: [
+    apply_global_query: true,
+    geo_field: 'server.geo.location',
+    filter_by_map_bounds: true,
+    tooltip_properties: [
       'host.name',
       'server.ip',
       'server.domain',
       'server.geo.country_iso_code',
       'server.as.organization.name',
     ],
-    useTopHits: false,
-    topHitsTimeField: '@timestamp',
-    topHitsSize: 1,
-    indexPatternId: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
-    scalingType: 'LIMIT',
+    top_hits_size: 1,
+    index_pattern_id: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
+    scaling_type: 'LIMIT',
   },
   style: {
     type: 'VECTOR',
     properties: {
-      fillColor: {
+      fill_color: {
         type: 'STATIC',
         options: { color: 'euiColorVis2' },
       },
-      lineColor: {
+      line_color: {
         type: 'STATIC',
         options: { color: 'euiColorVisBase0' },
       },
-      lineWidth: { type: 'STATIC', options: { size: 2 } },
-      iconSize: { type: 'STATIC', options: { size: 8 } },
-      iconOrientation: {
+      line_width: { type: 'STATIC', options: { size: 2 } },
+      icon_size: { type: 'STATIC', options: { size: 8 } },
+      icon_orientation: {
         type: 'STATIC',
         options: { orientation: 0 },
       },
-      symbolizeAs: {
+      symbolize_as: {
         options: { value: 'icon' },
       },
       icon: {
@@ -251,8 +243,8 @@ export const mockServerLayer = {
   id: 'uuidv4()',
   parent: 'uuidv4()',
   label: `apm-* | Server Point`,
-  minZoom: 0,
-  maxZoom: 24,
+  min_zoom: 0,
+  max_zoom: 24,
   alpha: 1,
   visible: true,
   type: LAYER_TYPE.GEOJSON_VECTOR,
@@ -267,11 +259,11 @@ const mockApmDataStreamServerLayer = {
 export const mockLineLayer = {
   sourceDescriptor: {
     type: 'ES_PEW_PEW',
-    applyGlobalQuery: true,
+    apply_global_query: true,
     id: 'uuidv4()',
-    indexPatternId: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
-    sourceGeoField: 'source.geo.location',
-    destGeoField: 'destination.geo.location',
+    index_pattern_id: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
+    source_geo_field: 'source.geo.location',
+    dest_geo_field: 'destination.geo.location',
     metrics: [
       { type: 'sum', field: 'source.bytes', label: 'source.bytes' },
       { type: 'sum', field: 'destination.bytes', label: 'destination.bytes' },
@@ -280,15 +272,15 @@ export const mockLineLayer = {
   style: {
     type: 'VECTOR',
     properties: {
-      fillColor: {
+      fill_color: {
         type: 'STATIC',
-        options: { color: '#A6EDEA' },
+        options: { color: '#93F0D9' },
       },
-      lineColor: {
+      line_color: {
         type: 'STATIC',
-        options: { color: '#A6EDEA' },
+        options: { color: '#93F0D9' },
       },
-      lineWidth: {
+      line_width: {
         type: 'DYNAMIC',
         options: {
           field: {
@@ -296,20 +288,20 @@ export const mockLineLayer = {
             name: 'doc_count',
             origin: 'source',
           },
-          minSize: 1,
-          maxSize: 8,
-          fieldMetaOptions: {
-            isEnabled: true,
+          min_size: 1,
+          max_size: 8,
+          field_meta_options: {
+            is_enabled: true,
             sigma: 3,
           },
         },
       },
-      iconSize: { type: 'STATIC', options: { size: 10 } },
-      iconOrientation: {
+      icon_size: { type: 'STATIC', options: { size: 10 } },
+      icon_orientation: {
         type: 'STATIC',
         options: { orientation: 0 },
       },
-      symbolizeAs: {
+      symbolize_as: {
         options: { value: 'icon' },
       },
       icon: {
@@ -321,8 +313,8 @@ export const mockLineLayer = {
   id: 'uuidv4()',
   parent: 'uuidv4()',
   label: `filebeat-* | Line`,
-  minZoom: 0,
-  maxZoom: 24,
+  min_zoom: 0,
+  max_zoom: 24,
   alpha: 0.5,
   visible: true,
   type: LAYER_TYPE.GEOJSON_VECTOR,
@@ -332,11 +324,11 @@ export const mockLineLayer = {
 export const mockClientServerLineLayer = {
   sourceDescriptor: {
     type: 'ES_PEW_PEW',
-    applyGlobalQuery: true,
+    apply_global_query: true,
     id: 'uuidv4()',
-    indexPatternId: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
-    sourceGeoField: 'client.geo.location',
-    destGeoField: 'server.geo.location',
+    index_pattern_id: '8c7323ac-97ad-4b53-ac0a-40f8f691a918',
+    source_geo_field: 'client.geo.location',
+    dest_geo_field: 'server.geo.location',
     metrics: [
       { type: 'sum', field: 'client.bytes', label: 'client.bytes' },
       { type: 'sum', field: 'server.bytes', label: 'server.bytes' },
@@ -345,15 +337,15 @@ export const mockClientServerLineLayer = {
   style: {
     type: 'VECTOR',
     properties: {
-      fillColor: {
+      fill_color: {
         type: 'STATIC',
-        options: { color: '#A6EDEA' },
+        options: { color: '#93F0D9' },
       },
-      lineColor: {
+      line_color: {
         type: 'STATIC',
-        options: { color: '#A6EDEA' },
+        options: { color: '#93F0D9' },
       },
-      lineWidth: {
+      line_width: {
         type: 'DYNAMIC',
         options: {
           field: {
@@ -361,20 +353,20 @@ export const mockClientServerLineLayer = {
             name: 'doc_count',
             origin: 'source',
           },
-          minSize: 1,
-          maxSize: 8,
-          fieldMetaOptions: {
-            isEnabled: true,
+          min_size: 1,
+          max_size: 8,
+          field_meta_options: {
+            is_enabled: true,
             sigma: 3,
           },
         },
       },
-      iconSize: { type: 'STATIC', options: { size: 10 } },
-      iconOrientation: {
+      icon_size: { type: 'STATIC', options: { size: 10 } },
+      icon_orientation: {
         type: 'STATIC',
         options: { orientation: 0 },
       },
-      symbolizeAs: {
+      symbolize_as: {
         options: { value: 'icon' },
       },
       icon: {
@@ -386,8 +378,8 @@ export const mockClientServerLineLayer = {
   id: 'uuidv4()',
   parent: 'uuidv4()',
   label: `apm-* | Line`,
-  minZoom: 0,
-  maxZoom: 24,
+  min_zoom: 0,
+  max_zoom: 24,
   alpha: 0.5,
   visible: true,
   type: LAYER_TYPE.GEOJSON_VECTOR,

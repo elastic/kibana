@@ -20,12 +20,13 @@ import {
   tap,
 } from 'rxjs';
 import type { AutoRefreshDoneFn } from '@kbn/data-plugin/public';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type { AggregateQuery, Query, TimeRange } from '@kbn/es-query';
 import { isEmptyEsqlQuery, isOfAggregateQueryType } from '@kbn/es-query';
 import type { SearchResponseWarning } from '@kbn/search-response-warnings';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
+import type { IDslPagination } from '@kbn/search-types';
 import {
   DEFAULT_COLUMNS_SETTING,
   SEARCH_ON_PAGE_LOAD_SETTING,
@@ -34,7 +35,7 @@ import {
   getSidebarHidden,
 } from '@kbn/discover-utils';
 import type { DataSource } from '@kbn/data-source';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import { getESQLStatsQueryMeta } from '@kbn/esql-utils';
 import { isEqual, sortBy } from 'lodash';
 import type { DiscoverServices } from '../../../build_services';
@@ -58,6 +59,11 @@ import { PROFILE_STATE_URL_KEY } from '../../../../common/constants';
 import type { ProfileStateMap } from '../../../../common/context_awareness';
 import { getReplayCacheContextKey } from './utils/get_replay_cache_context_key';
 import { isReplayedLoad } from './utils/is_replayed_load';
+import {
+  CascadeEventDataKeys,
+  CascadeEventName,
+  TRACKED_CASCADE_EXCLUSION_REASONS,
+} from '../components/layout/cascaded_documents/telemetry/event_definition';
 
 export interface SavedSearchData {
   main$: DataMain$;
@@ -88,6 +94,7 @@ export interface DataDocumentsMsg extends DataMsg {
   dataSource?: DataSource;
   esqlHeaderWarning?: string;
   interceptedWarnings?: SearchResponseWarning[]; // warnings (like shard failures)
+  pagination?: IDslPagination<true>;
   approximationApplied?: boolean;
 }
 
@@ -276,7 +283,12 @@ export function getDataStateContainer({
     searchSessionManager,
   }).pipe(
     filter(() => validateTimeRange(timefilter.getTime(), toastNotifications)),
-    tap(() => inspectorAdapters.requests.reset()),
+    tap((val) => {
+      // Don't reset inspector on pagination requests to preserve initial request
+      if (val !== 'fetch_more') {
+        inspectorAdapters.requests.reset();
+      }
+    }),
     map((val) => ({
       options: {
         initial: val === 'initial',
@@ -288,6 +300,9 @@ export function getDataStateContainer({
   );
   let abortController: AbortController;
   let abortControllerFetchMore: AbortController;
+  // the ES|QL query the cascade exclusion event was last reported for, so repeated fetches of the
+  // same query (auto refresh, time range changes) don't re-report it
+  let lastReportedCascadeExclusionQuery: string | undefined;
 
   function subscribe() {
     const subscription = fetch$
@@ -535,9 +550,24 @@ export function getDataStateContainer({
           if (isEsqlQuery && services.discoverFeatureFlags.getCascadeLayoutEnabled()) {
             const { availableCascadeGroups, selectedCascadeGroups } =
               getCurrentTab().cascadedDocumentsState;
-            const newAvailableGroups = getESQLStatsQueryMeta(query.esql).groupByFields.map(
-              (group) => group.field
-            );
+            const { groupByFields, exclusionReason } = getESQLStatsQueryMeta(query.esql);
+            const newAvailableGroups = groupByFields.map((group) => group.field);
+
+            // the query asked for a cascade we cannot serve yet, report it once per query so the
+            // shapes users reach for can be weighed against what the experience supports
+            if (
+              exclusionReason &&
+              TRACKED_CASCADE_EXCLUSION_REASONS.has(exclusionReason) &&
+              lastReportedCascadeExclusionQuery !== query.esql
+            ) {
+              lastReportedCascadeExclusionQuery = query.esql;
+              scopedEbtManager.trackCascadeEvent({
+                [CascadeEventDataKeys.CASCADE_EVENT_NAME]: CascadeEventName.UNSUPPORTED_QUERY,
+                [CascadeEventDataKeys.TAB_ID]: currentTabId,
+                [CascadeEventDataKeys.EXCLUSION_REASON]: exclusionReason,
+              });
+            }
+
             const haveAvailableGroupsChanged = !isEqual(
               sortBy(availableCascadeGroups),
               sortBy(newAvailableGroups)
@@ -580,13 +610,19 @@ export function getDataStateContainer({
             reset: options.reset,
             abortController,
             onFetchRecordsComplete: async () => {
+              const { dataSource } = dataSubjects.documents$.getValue();
+              if (dataSource?.kind === 'esql') {
+                internalState.dispatch(
+                  injectCurrentTab(internalStateActions.publishFetchedEsqlSource)({ dataSource })
+                );
+              }
+
               const { profileAppStateDefaults: currentProfileAppStateDefaults } = getCurrentTab();
 
               if (currentProfileAppStateDefaults.resetId !== profileAppStateDefaults.resetId) {
                 return;
               }
 
-              const { dataSource } = dataSubjects.documents$.getValue();
               const defaultColumns = uiSettings.get<string[]>(DEFAULT_COLUMNS_SETTING, []);
               const postFetchStateUpdate = resolvedProfileAppStateDefaults?.getPostFetchState({
                 defaultColumns,

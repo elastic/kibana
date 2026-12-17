@@ -11,6 +11,7 @@ import { BehaviorSubject, Subject } from 'rxjs';
 import { waitFor } from '@testing-library/react';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import { dataViewMock, esHitsMockWithSort } from '@kbn/discover-utils/src/__mocks__';
+import type { IDslPagination } from '@kbn/search-types';
 import { createResolvedMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { createDiscoverServicesMock, discoverServiceMock } from '../../../__mocks__/services';
 import { FetchStatus } from '../../types';
@@ -346,6 +347,95 @@ describe('test getDataStateContainer', () => {
     resolveSpy.mockRestore();
   });
 
+  test('publishes the fetched EsqlSource with its empty columns as the tab source', async () => {
+    const services = createDiscoverServicesMock();
+    const stateContainer = getDiscoverStateMock({ isTimeBased: true, services });
+    const { esqlSource } = await createResolvedMockEsqlSource([], [], '@timestamp', 'FROM logs-*');
+    stateContainer.internalState.dispatch(
+      stateContainer.injectCurrentTab(internalStateActions.setDataSource)({
+        dataSource: esqlSource,
+      })
+    );
+    const { currentDataSource$ } = selectTabRuntimeState(
+      stateContainer.runtimeStateManager,
+      stateContainer.getCurrentTab().id
+    );
+    const fetchedSource = esqlSource.withColumns([
+      { id: 'host', name: 'host', meta: { type: 'string' }, isNull: false },
+      { id: 'empty', name: 'empty', meta: { type: 'string' }, isNull: true },
+    ]);
+    mockFetchEsql.mockResolvedValueOnce({ records: [], dataSource: fetchedSource });
+    stateContainer.internalState.dispatch(
+      internalStateActions.updateAppState({
+        tabId: stateContainer.getCurrentTab().id,
+        appState: { query: { esql: 'FROM logs-*' } },
+      })
+    );
+
+    services.data.query.timefilter.timefilter.getTime = jest.fn(() => {
+      return { from: '2021-05-01T20:00:00Z', to: '2021-05-02T20:00:00Z' };
+    });
+    const dataState = initializeDataStateInDiscoverStateMock(stateContainer, services);
+    const unsubscribe = dataState.subscribe();
+
+    dataState.refetch$.next(undefined);
+    await waitFor(() => {
+      expect(dataState.data$.main$.value.fetchStatus).toBe('complete');
+    });
+
+    expect(mockFetchEsql).toHaveBeenCalled();
+    expect(currentDataSource$.getValue()).toBe(fetchedSource);
+
+    unsubscribe();
+  });
+
+  test('publishes the fetched EsqlSource even when the profile defaults were reset during the fetch', async () => {
+    const services = createDiscoverServicesMock();
+    const stateContainer = getDiscoverStateMock({ isTimeBased: true, services });
+    const { esqlSource } = await createResolvedMockEsqlSource([], [], '@timestamp', 'FROM logs-*');
+    stateContainer.internalState.dispatch(
+      stateContainer.injectCurrentTab(internalStateActions.setDataSource)({
+        dataSource: esqlSource,
+      })
+    );
+    const { currentDataSource$ } = selectTabRuntimeState(
+      stateContainer.runtimeStateManager,
+      stateContainer.getCurrentTab().id
+    );
+    const fetchedSource = esqlSource.withColumns([
+      { id: 'empty', name: 'empty', meta: { type: 'string' }, isNull: true },
+    ]);
+    mockFetchEsql.mockImplementationOnce(async () => {
+      stateContainer.internalState.dispatch(
+        stateContainer.injectCurrentTab(
+          internalStateActions.setProfileAppStateDefaultFieldsToReset
+        )({ fieldsToReset: 'none' })
+      );
+      return { records: [], dataSource: fetchedSource };
+    });
+    stateContainer.internalState.dispatch(
+      internalStateActions.updateAppState({
+        tabId: stateContainer.getCurrentTab().id,
+        appState: { query: { esql: 'FROM logs-*' } },
+      })
+    );
+
+    services.data.query.timefilter.timefilter.getTime = jest.fn(() => {
+      return { from: '2021-05-01T20:00:00Z', to: '2021-05-02T20:00:00Z' };
+    });
+    const dataState = initializeDataStateInDiscoverStateMock(stateContainer, services);
+    const unsubscribe = dataState.subscribe();
+
+    dataState.refetch$.next(undefined);
+    await waitFor(() => {
+      expect(dataState.data$.main$.value.fetchStatus).toBe('complete');
+    });
+
+    expect(currentDataSource$.getValue()).toBe(fetchedSource);
+
+    unsubscribe();
+  });
+
   test('does not reset warning callout dismiss on fetch more', async () => {
     const records = esHitsMockWithSort.map((hit) => buildDataTableRecord(hit, dataViewMock));
 
@@ -358,6 +448,13 @@ describe('test getDataStateContainer', () => {
     dataStateContainer.data$.documents$.next({
       fetchStatus: FetchStatus.COMPLETE,
       result: records.slice(0, 2),
+      pagination: {
+        hasNextPage: () => true,
+        nextPage: jest.fn().mockResolvedValue({
+          rawResponse: { hits: { hits: esHitsMockWithSort.slice(2) } },
+          pagination: { hasNextPage: () => false, nextPage: jest.fn() } as IDslPagination<true>,
+        }),
+      },
     });
     toolkit.internalState.dispatch(
       toolkit.injectCurrentTab(internalStateActions.setIsWarningCalloutDismissed)({
@@ -365,7 +462,6 @@ describe('test getDataStateContainer', () => {
       })
     );
 
-    mockFetchDocuments.mockResolvedValue({ records: records.slice(2) });
     dataStateContainer.refetch$.next('fetch_more');
 
     await waitFor(() => {
@@ -528,14 +624,31 @@ describe('test getDataStateContainer', () => {
     const records = esHitsMockWithSort.map((hit) => buildDataTableRecord(hit, dataViewMock));
     const initialRecords = [records[0], records[1]];
     const moreRecords = [records[2], records[3]];
+    const moreHits = [esHitsMockWithSort[2], esHitsMockWithSort[3]];
 
     mockFetchDocuments.mockResolvedValue({ records: moreRecords });
+
+    const mockPagination: IDslPagination = {
+      hasNextPage: () => true,
+      nextPage: jest.fn().mockResolvedValue({
+        rawResponse: {
+          hits: {
+            hits: moreHits,
+          },
+        },
+        pagination: {
+          hasNextPage: () => false,
+          nextPage: jest.fn(),
+        } as IDslPagination<true>,
+      }),
+    };
 
     const stateContainer = getDiscoverStateMock({ isTimeBased: true });
     const dataState = initializeDataStateInDiscoverStateMock(stateContainer);
     dataState.data$.documents$ = new BehaviorSubject({
       fetchStatus: FetchStatus.COMPLETE,
       result: initialRecords,
+      pagination: mockPagination,
     }) as DataDocuments$;
 
     const unsubscribe = dataState.subscribe();
@@ -568,6 +681,82 @@ describe('test getDataStateContainer', () => {
     });
 
     dataState.refetch$.next('fetch_more');
+  });
+
+  describe('inspector reset behavior', () => {
+    test('inspectorAdapters.requests.reset is called on regular refetch', async () => {
+      mockFetchDocuments.mockResolvedValue({ records: [] });
+
+      const stateContainer = getDiscoverStateMock({ isTimeBased: true });
+      discoverServiceMock.data.query.timefilter.timefilter.getTime = jest.fn(() => {
+        return { from: '2021-05-01T20:00:00Z', to: '2021-05-02T20:00:00Z' };
+      });
+
+      const dataState = initializeDataStateInDiscoverStateMock(stateContainer);
+      const resetSpy = jest.spyOn(dataState.inspectorAdapters.requests, 'reset');
+
+      const unsubscribe = dataState.subscribe();
+      resetSpy.mockClear();
+
+      dataState.refetch$.next(undefined);
+
+      await waitFor(() => {
+        expect(dataState.data$.main$.value.fetchStatus).toBe(FetchStatus.COMPLETE);
+      });
+
+      expect(resetSpy).toHaveBeenCalled();
+      unsubscribe();
+    });
+
+    test('inspectorAdapters.requests.reset is called on reset refetch', async () => {
+      mockFetchDocuments.mockResolvedValue({ records: [] });
+
+      const stateContainer = getDiscoverStateMock({ isTimeBased: true });
+      discoverServiceMock.data.query.timefilter.timefilter.getTime = jest.fn(() => {
+        return { from: '2021-05-01T20:00:00Z', to: '2021-05-02T20:00:00Z' };
+      });
+
+      const dataState = initializeDataStateInDiscoverStateMock(stateContainer);
+      const resetSpy = jest.spyOn(dataState.inspectorAdapters.requests, 'reset');
+
+      const unsubscribe = dataState.subscribe();
+      resetSpy.mockClear();
+
+      dataState.refetch$.next('reset');
+
+      await waitFor(() => {
+        expect(dataState.data$.main$.value.fetchStatus).toBe(FetchStatus.COMPLETE);
+      });
+
+      expect(resetSpy).toHaveBeenCalled();
+      unsubscribe();
+    });
+
+    test('inspectorAdapters.requests.reset is NOT called on fetch_more', async () => {
+      const records = esHitsMockWithSort.map((hit) => buildDataTableRecord(hit, dataViewMock));
+      const initialRecords = [records[0], records[1]];
+
+      const stateContainer = getDiscoverStateMock({ isTimeBased: true });
+      const dataState = initializeDataStateInDiscoverStateMock(stateContainer);
+      dataState.data$.documents$ = new BehaviorSubject({
+        fetchStatus: FetchStatus.COMPLETE,
+        result: initialRecords,
+      }) as DataDocuments$;
+
+      const resetSpy = jest.spyOn(dataState.inspectorAdapters.requests, 'reset');
+
+      const unsubscribe = dataState.subscribe();
+      resetSpy.mockClear();
+
+      // Trigger fetch_more - the inspector reset happens in tap() before the fetch starts
+      dataState.refetch$.next('fetch_more');
+
+      // Wait a tick for the tap() operator to execute
+      await new Promise((resolve) => setTimeout(resolve, 10));
+
+      expect(resetSpy).not.toHaveBeenCalled();
+      unsubscribe();
+    });
   });
 
   describe('profile app state defaults', () => {
@@ -1103,7 +1292,22 @@ describe('test getDataStateContainer', () => {
   });
 
   describe('cascaded documents', () => {
-    const setup = async ({ featureFlagEnabled = true }: { featureFlagEnabled?: boolean } = {}) => {
+    let trackCascadeEvent: jest.SpiedFunction<ScopedDiscoverEBTManager['trackCascadeEvent']>;
+
+    beforeEach(() => {
+      trackCascadeEvent = jest
+        .spyOn(ScopedDiscoverEBTManager.prototype, 'trackCascadeEvent')
+        .mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      trackCascadeEvent.mockRestore();
+    });
+
+    const setup = async ({
+      featureFlagEnabled = true,
+      esql = 'FROM test | STATS count() BY colA, colB',
+    }: { featureFlagEnabled?: boolean; esql?: string } = {}) => {
       const services = createDiscoverServicesMock();
 
       jest
@@ -1118,9 +1322,7 @@ describe('test getDataStateContainer', () => {
         internalStateActions.updateAppState({
           tabId: toolkit.getCurrentTab().id,
           appState: {
-            query: {
-              esql: 'FROM test | STATS count() BY colA, colB',
-            },
+            query: { esql },
           },
         })
       );
@@ -1132,6 +1334,9 @@ describe('test getDataStateContainer', () => {
 
       return { toolkit };
     };
+
+    const TS_MULTIPLE_STATS_QUERY =
+      'TS test | STATS peak = MAX(AVG_OVER_TIME(bytes)) BY colA, colB | STATS count = COUNT(peak) BY colA';
 
     it('should update available and selected cascade groups after fetching', async () => {
       const { toolkit } = await setup();
@@ -1261,6 +1466,69 @@ describe('test getDataStateContainer', () => {
 
       expect(toolkit.getCurrentTab().cascadedDocumentsState.availableCascadeGroups).toEqual([]);
       expect(toolkit.getCurrentTab().cascadedDocumentsState.selectedCascadeGroups).toEqual([]);
+    });
+
+    it('should offer no cascade groups for a TS query with multiple STATS commands, and report why', async () => {
+      const { toolkit } = await setup({ esql: TS_MULTIPLE_STATS_QUERY });
+
+      await toolkit.waitForDataFetching({ tabId: toolkit.getCurrentTab().id });
+
+      expect(toolkit.getCurrentTab().cascadedDocumentsState.availableCascadeGroups).toEqual([]);
+      expect(toolkit.getCurrentTab().cascadedDocumentsState.selectedCascadeGroups).toEqual([]);
+      expect(trackCascadeEvent).toHaveBeenCalledTimes(1);
+      expect(trackCascadeEvent).toHaveBeenCalledWith({
+        eventName: 'cascaded_documents_unsupported_query',
+        tabId: toolkit.getCurrentTab().id,
+        exclusionReason: 'timeseries_multiple_stats',
+      });
+    });
+
+    it('should report an unsupported query once, however often it is fetched', async () => {
+      const { toolkit } = await setup({ esql: TS_MULTIPLE_STATS_QUERY });
+
+      await toolkit.waitForDataFetching({ tabId: toolkit.getCurrentTab().id });
+      expect(trackCascadeEvent).toHaveBeenCalledTimes(1);
+
+      toolkit.getCurrentTabDataStateContainer().fetch();
+
+      await toolkit.waitForDataFetching({ tabId: toolkit.getCurrentTab().id });
+
+      expect(trackCascadeEvent).toHaveBeenCalledTimes(1);
+    });
+
+    it('should offer no cascade groups for a query declaring a FORK command, and report why', async () => {
+      const { toolkit } = await setup({
+        esql: 'FROM test | FORK (WHERE bytes > 1000) (WHERE bytes <= 1000) | STATS count = COUNT(*) BY colA',
+      });
+
+      await toolkit.waitForDataFetching({ tabId: toolkit.getCurrentTab().id });
+
+      expect(toolkit.getCurrentTab().cascadedDocumentsState.availableCascadeGroups).toEqual([]);
+      expect(trackCascadeEvent).toHaveBeenCalledWith({
+        eventName: 'cascaded_documents_unsupported_query',
+        tabId: toolkit.getCurrentTab().id,
+        exclusionReason: 'fork_command',
+      });
+    });
+
+    it('should not report queries that simply do not describe a cascade', async () => {
+      const { toolkit } = await setup({ esql: 'FROM test | WHERE bytes > 1000 | LIMIT 10' });
+
+      await toolkit.waitForDataFetching({ tabId: toolkit.getCurrentTab().id });
+
+      expect(toolkit.getCurrentTab().cascadedDocumentsState.availableCascadeGroups).toEqual([]);
+      expect(trackCascadeEvent).not.toHaveBeenCalled();
+    });
+
+    it('should not report an unsupported query while the cascade feature flag is off', async () => {
+      const { toolkit } = await setup({
+        esql: TS_MULTIPLE_STATS_QUERY,
+        featureFlagEnabled: false,
+      });
+
+      await toolkit.waitForDataFetching({ tabId: toolkit.getCurrentTab().id });
+
+      expect(trackCascadeEvent).not.toHaveBeenCalled();
     });
   });
 });

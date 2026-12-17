@@ -20,6 +20,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import { githubEvents } from './events';
+import { githubSkillFile } from './skills/github_skill';
 import { toTimelinePage } from './timeline';
 import type {
   AddAssigneeInput,
@@ -165,7 +166,8 @@ export const GithubConnector: ConnectorSpec = {
   },
 
   sandbox: {
-    hosts: ['api.github.com', 'api.githubcopilot.com'],
+    // github.com serves git over HTTPS, so `git clone` in the sandbox can authenticate with the token.
+    hosts: ['api.github.com', 'api.githubcopilot.com', 'github.com'],
     hostsFromConfig: ['serverUrl'],
   },
 
@@ -265,8 +267,9 @@ export const GithubConnector: ConnectorSpec = {
         return callToolJson(ctx, 'list_issues', {
           owner: input.owner,
           repo: input.repo,
-          state: input.state,
-          first: input.first,
+          // The tool takes OPEN or CLOSED, and lists both when it is left out.
+          state: input.state === 'all' ? undefined : input.state.toUpperCase(),
+          perPage: input.perPage,
           after: input.after,
         });
       },
@@ -275,15 +278,15 @@ export const GithubConnector: ConnectorSpec = {
     listPullRequests: {
       isTool: true,
       scope: 'read',
-      description: 'List pull requests in a GitHub repository. Uses cursor-based pagination.',
+      description: 'List pull requests in a GitHub repository. Pages are numbered from 1.',
       input: ListPullRequestsInputSchema,
       handler: async (ctx, input: ListPullRequestsInput) => {
         return callToolJson(ctx, 'list_pull_requests', {
           owner: input.owner,
           repo: input.repo,
           state: input.state,
-          first: input.first,
-          after: input.after,
+          page: input.page,
+          perPage: input.perPage,
         });
       },
     },
@@ -291,15 +294,15 @@ export const GithubConnector: ConnectorSpec = {
     listCommits: {
       isTool: true,
       scope: 'read',
-      description: 'List commits in a GitHub repository. Uses cursor-based pagination.',
+      description: 'List commits in a GitHub repository. Pages are numbered from 1.',
       input: ListCommitsInputSchema,
       handler: async (ctx, input: ListCommitsInput) => {
         return callToolJson(ctx, 'list_commits', {
           owner: input.owner,
           repo: input.repo,
           sha: input.sha,
-          first: input.first,
-          after: input.after,
+          page: input.page,
+          perPage: input.perPage,
         });
       },
     },
@@ -307,14 +310,14 @@ export const GithubConnector: ConnectorSpec = {
     listBranches: {
       isTool: true,
       scope: 'read',
-      description: 'List branches in a GitHub repository. Uses cursor-based pagination.',
+      description: 'List branches in a GitHub repository. Pages are numbered from 1.',
       input: ListBranchesInputSchema,
       handler: async (ctx, input: ListBranchesInput) => {
         return callToolJson(ctx, 'list_branches', {
           owner: input.owner,
           repo: input.repo,
-          first: input.first,
-          after: input.after,
+          page: input.page,
+          perPage: input.perPage,
         });
       },
     },
@@ -322,14 +325,14 @@ export const GithubConnector: ConnectorSpec = {
     listReleases: {
       isTool: true,
       scope: 'read',
-      description: 'List releases in a GitHub repository. Uses cursor-based pagination.',
+      description: 'List releases in a GitHub repository. Pages are numbered from 1.',
       input: ListReleasesInputSchema,
       handler: async (ctx, input: ListReleasesInput) => {
         return callToolJson(ctx, 'list_releases', {
           owner: input.owner,
           repo: input.repo,
-          first: input.first,
-          after: input.after,
+          page: input.page,
+          perPage: input.perPage,
         });
       },
     },
@@ -337,14 +340,14 @@ export const GithubConnector: ConnectorSpec = {
     listTags: {
       isTool: true,
       scope: 'read',
-      description: 'List tags in a GitHub repository. Uses cursor-based pagination.',
+      description: 'List tags in a GitHub repository. Pages are numbered from 1.',
       input: ListTagsInputSchema,
       handler: async (ctx, input: ListTagsInput) => {
         return callToolJson(ctx, 'list_tags', {
           owner: input.owner,
           repo: input.repo,
-          first: input.first,
-          after: input.after,
+          page: input.page,
+          perPage: input.perPage,
         });
       },
     },
@@ -760,11 +763,14 @@ export const GithubConnector: ConnectorSpec = {
     },
   },
 
+  skillFiles: [githubSkillFile],
+
   skill: [
     'Action strategy guide:',
     '- Parameter names are camelCase. Use the exact names shown (e.g. issueNumber, pullNumber, workflowId) — never snake_case equivalents like issue_number or pull_number.',
     '- Start with getMe to identify the authenticated user.',
     '- For broad discovery: use search* actions (searchCode, searchRepositories, searchIssues, searchPullRequests, searchUsers).',
+    '- If the `/connector-github` skill is available, prefer it for searching and listing issues and pull requests: it returns compact results instead of the full (very large) API payload.',
     '- For browsing a specific repo: use list* actions (listIssues, listPullRequests, listCommits, listBranches, listReleases, listTags). All use cursor-based pagination via "first" + "after".',
     '- For specific details: use get* actions (getIssue, getIssueComments, pullRequestRead, getCommit, getLatestRelease, getFileContents).',
     '- For history (who or when a label was added, links from other repos, review requests): getIssueTimeline. Pass excludeEventTypes ["subscribed","mentioned"] by default: they are most of a timeline and rarely answer a history question. Events are oldest first: for the latest change, call once and then read the page given in lastPage. Keep paging while hasMore is true, even after an empty page.',

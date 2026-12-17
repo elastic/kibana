@@ -12,9 +12,7 @@
   "include": [
     "**/*",
     "../../../typings/**/*",
-    "../../../src/platform/packages/shared/kbn-test/types/ftr_globals/**/*",
-    "api_integration/apis/telemetry/fixtures/*.json",
-    "api_integration/apis/telemetry/fixtures/*.json"
+    "../../../src/platform/packages/shared/kbn-test/types/ftr_globals/**/*"
     , "../../../x-pack/platform/test/serverless/functional/test_suites/saved_objects_management/export_transform copy.ts"  ],
   "exclude": ["target/**/*", "*/plugins/**/*", "plugins/**/*"],
   "kbn_references": [
@@ -23,7 +21,6 @@
     "@kbn/content-list-common",
     "@kbn/expressions-plugin",
     "@kbn/saved-objects-management-plugin",
-    "@kbn/telemetry-plugin",
     "@kbn/usage-collection-plugin",
     "@kbn/analytics-ftr-helpers-plugin",
     "@kbn/analytics-plugin-a-plugin",
@@ -40,8 +37,6 @@
     "@kbn/rison",
     "@kbn/field-formats-plugin",
     "@kbn/axe-config",
-    "@kbn/config-schema",
-    "@kbn/analytics",
     "@kbn/ftr-screenshot-filename",
     "@kbn/es-archiver",
     "@kbn/core-application-browser",
@@ -69,5 +64,6 @@
     "@kbn/deeplinks-analytics",
     "@kbn/core-chrome-browser-components",
     "@kbn/monaco",
+    "@kbn/dashboard-constants"
   ]
 }

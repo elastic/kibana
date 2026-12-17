@@ -49,7 +49,7 @@ describe('OpenAPI Merger - different OpenAPI versions', () => {
       },
     });
 
-    expect(
+    await expect(
       mergeSpecs({
         1: spec1,
         2: spec2,
@@ -71,7 +71,7 @@ describe('OpenAPI Merger - different OpenAPI versions', () => {
       },
     });
 
-    expect(
+    await expect(
       mergeSpecs({
         1: spec1,
         2: spec2,

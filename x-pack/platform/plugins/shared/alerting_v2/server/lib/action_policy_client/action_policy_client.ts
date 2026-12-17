@@ -34,6 +34,7 @@ import {
   type PartiallyUpdateableActionPolicyAttributes,
 } from '../../saved_objects';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
+import { deriveErrorCodeFromStatus } from '../errors/derive_error_code';
 import {
   getActionPolicyAlreadyExistsMessage,
   getActionPolicyNotFoundMessage,
@@ -124,7 +125,8 @@ interface ActionPolicyAuth {
  * Maps a saved-object (or Boom) status code to the stable, machine-readable
  * bulk-error `code` returned in the response body. Keeps the bulk endpoints
  * aligned with the single-action-policy error codes so a client can dispatch
- * on `error.code` uniformly.
+ * on `error.code` uniformly. Other statuses fall back to the same generic code
+ * the route boundary derives (e.g. 403 -> `FORBIDDEN`).
  */
 const actionPolicyBulkErrorCodeForStatus = (statusCode: number): string => {
   if (statusCode === 404) {
@@ -133,7 +135,7 @@ const actionPolicyBulkErrorCodeForStatus = (statusCode: number): string => {
   if (statusCode === 409) {
     return ALERTING_ERROR_CODES.ACTION_POLICY_VERSION_CONFLICT;
   }
-  return ALERTING_ERROR_CODES.INTERNAL_SERVER_ERROR;
+  return deriveErrorCodeFromStatus(statusCode);
 };
 
 const toActionPolicyBulkError = (
@@ -146,12 +148,22 @@ const toActionPolicyBulkError = (
 
 /**
  * Normalises a thrown error (Boom or otherwise) raised while processing a
- * single id inside a bulk loop into a per-resource bulk error entry.
+ * single id inside a bulk loop into a per-resource bulk error entry. A Boom
+ * error that carries a domain `code` keeps it, so the item reports the same
+ * code the single route would. Its `details`, if any, are kept too.
  */
 const bulkErrorFromThrown = (id: string, e: unknown): ActionPolicyBulkError => {
   const statusCode = Boom.isBoom(e) ? e.output.statusCode : 500;
   const message = e instanceof Error ? e.message : String(e);
-  return toActionPolicyBulkError(id, { statusCode, message });
+  const data = Boom.isBoom(e)
+    ? (e.data as { code?: unknown; details?: Record<string, unknown> } | null | undefined)
+    : undefined;
+  const details = data?.details ? { details: data.details } : {};
+  if (typeof data?.code === 'string') {
+    return { id, error: { code: data.code, message, ...details } };
+  }
+  const bulkError = toActionPolicyBulkError(id, { statusCode, message });
+  return { ...bulkError, error: { ...bulkError.error, ...details } };
 };
 
 @injectable()
@@ -327,12 +339,12 @@ export class ActionPolicyClient {
     try {
       ({ id } = await this.actionPolicySavedObjectService.create({
         attrs: attributes,
-        id: params.options?.id,
+        id: parsed.id,
       }));
     } catch (e) {
-      this.markApiKeysForInvalidation(attributes.apiKey, false, params.options?.id);
+      this.markApiKeysForInvalidation(attributes.apiKey, false, parsed.id);
       if (SavedObjectsErrorHelpers.isConflictError(e)) {
-        const conflictId = params.options?.id ?? 'unknown';
+        const conflictId = parsed.id ?? 'unknown';
         throw Boom.conflict(getActionPolicyAlreadyExistsMessage(conflictId), {
           code: ALERTING_ERROR_CODES.ACTION_POLICY_ALREADY_EXISTS,
           details: { action_policy_id: conflictId },
@@ -1021,16 +1033,15 @@ export class ActionPolicyClient {
     const exists = await this.actionPolicyExists({ id });
 
     if (!exists) {
-      const policy = await this.createActionPolicy({ data: parsed, options: { id } });
+      const policy = await this.createActionPolicy({ data: { ...parsed, id } });
       return { policy, created: true };
     }
 
     const actor = await this.userService.getCurrentActor();
     const now = new Date().toISOString();
 
-    const { attrs: existingAttrs, version: existingVersion } = await this.getExistingActionPolicy(
-      id
-    );
+    const { attrs: existingAttrs, version: existingVersion } =
+      await this.getExistingActionPolicy(id);
 
     // The API key is rotated on every replace; the old key is invalidated
     // only after the SO write succeeds, so a failed replace doesn't leave

@@ -35,7 +35,7 @@ import { createBasemapLayerDescriptor } from './create_basemap_layer_descriptor'
 
 describe('kibana.yml configured with map.tilemap.url', () => {
   beforeAll(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
     require('../../util').getKibanaTileMap = () => {
       return {
         url: 'myTileUrl',
@@ -48,10 +48,10 @@ describe('kibana.yml configured with map.tilemap.url', () => {
       alpha: 1,
       __dataRequests: [],
       id: '12345',
-      includeInFitToBounds: true,
+      include_in_fit_to_bounds: true,
       label: undefined,
-      maxZoom: 24,
-      minZoom: 0,
+      max_zoom: 24,
+      min_zoom: 0,
       sourceDescriptor: {
         type: 'KIBANA_TILEMAP',
       },
@@ -64,11 +64,11 @@ describe('kibana.yml configured with map.tilemap.url', () => {
 
 describe('EMS is enabled', () => {
   beforeAll(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
     require('../../util').getKibanaTileMap = () => {
       return null;
     };
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
     require('../../kibana_services').getEmsTileLayerId = () => ({
       bright: DEFAULT_EMS_ROADMAP_ID,
       desaturated: DEFAULT_EMS_ROADMAP_DESATURATED_ID,
@@ -81,15 +81,15 @@ describe('EMS is enabled', () => {
       alpha: 1,
       __dataRequests: [],
       id: '12345',
-      includeInFitToBounds: true,
+      include_in_fit_to_bounds: true,
       label: undefined,
       locale: 'autoselect',
-      maxZoom: 24,
-      minZoom: 0,
+      max_zoom: 24,
+      min_zoom: 0,
       sourceDescriptor: {
         id: undefined,
-        isAutoSelect: true,
-        lightModeDefault: DEFAULT_EMS_ROADMAP_DESATURATED_ID,
+        is_auto_select: true,
+        light_mode_default: DEFAULT_EMS_ROADMAP_DESATURATED_ID,
         type: 'EMS_TMS',
       },
       style: { type: 'EMS_VECTOR_TILE', color: '' },
@@ -101,11 +101,11 @@ describe('EMS is enabled', () => {
 
 describe('EMS is not enabled', () => {
   beforeAll(() => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
     require('../../util').getKibanaTileMap = () => {
       return null;
     };
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
     require('../../kibana_services').getEMSSettings = () => {
       return {
         isEMSEnabled: () => false,

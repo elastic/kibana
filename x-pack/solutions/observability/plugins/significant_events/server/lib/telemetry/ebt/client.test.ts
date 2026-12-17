@@ -10,12 +10,14 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { EbtTelemetryClient } from './client';
 import {
-  SIGNIFICANT_EVENTS_AGENT_BUILDER_KNOWLEDGE_INDICATOR_CREATED_EVENT_TYPE,
-  SIGNIFICANT_EVENTS_DETECTION_SCAN_EVENT_TYPE,
-  SIGNIFICANT_EVENTS_DISCOVERY_STARTED_EVENT_TYPE,
-  SIGNIFICANT_EVENTS_KNOWLEDGE_INDICATORS_QUERIES_GENERATED_EVENT_TYPE,
+  NIGHTSHIFT_AGENT_BUILDER_KNOWLEDGE_INDICATOR_CREATED_EVENT_TYPE,
+  NIGHTSHIFT_AGENT_TOOL_FAILED_EVENT_TYPE,
+  NIGHTSHIFT_DETECTION_SCAN_EVENT_TYPE,
+  NIGHTSHIFT_DISCOVERY_STARTED_EVENT_TYPE,
+  NIGHTSHIFT_KNOWLEDGE_INDICATORS_QUERIES_GENERATED_EVENT_TYPE,
 } from './constants';
 import { CpsTelemetryContextProvider } from './cps_telemetry_context';
+import type { SignificantEventsMetrics } from '../otel_metrics';
 
 describe('EbtTelemetryClient', () => {
   let analyticsService: jest.Mocked<AnalyticsServiceSetup>;
@@ -71,7 +73,7 @@ describe('EbtTelemetryClient', () => {
       );
 
       expect(analyticsService.reportEvent).toHaveBeenCalledWith(
-        SIGNIFICANT_EVENTS_KNOWLEDGE_INDICATORS_QUERIES_GENERATED_EVENT_TYPE,
+        NIGHTSHIFT_KNOWLEDGE_INDICATORS_QUERIES_GENERATED_EVENT_TYPE,
         expect.objectContaining({
           count: 5,
           connector_id: 'test-connector',
@@ -132,7 +134,7 @@ describe('EbtTelemetryClient', () => {
 
       expect(getLinkedProjectIds).not.toHaveBeenCalled();
       expect(analyticsService.reportEvent).toHaveBeenCalledWith(
-        SIGNIFICANT_EVENTS_DETECTION_SCAN_EVENT_TYPE,
+        NIGHTSHIFT_DETECTION_SCAN_EVENT_TYPE,
         expect.objectContaining({
           target_cluster_scope: 'origin',
           target_cluster_ids: ['origin-project'],
@@ -171,7 +173,7 @@ describe('EbtTelemetryClient', () => {
       await new Promise(setImmediate);
 
       expect(analyticsService.reportEvent).toHaveBeenCalledWith(
-        SIGNIFICANT_EVENTS_DISCOVERY_STARTED_EVENT_TYPE,
+        NIGHTSHIFT_DISCOVERY_STARTED_EVENT_TYPE,
         expect.objectContaining({
           ...discoveryStarted,
           target_cluster_scope: 'all',
@@ -216,7 +218,7 @@ describe('EbtTelemetryClient', () => {
 
       expect(getLinkedProjectIds).not.toHaveBeenCalled();
       expect(analyticsService.reportEvent).toHaveBeenCalledWith(
-        SIGNIFICANT_EVENTS_AGENT_BUILDER_KNOWLEDGE_INDICATOR_CREATED_EVENT_TYPE,
+        NIGHTSHIFT_AGENT_BUILDER_KNOWLEDGE_INDICATOR_CREATED_EVENT_TYPE,
         expect.objectContaining({
           space_id: 'space-a',
           target_cluster_scope: 'origin',
@@ -224,6 +226,97 @@ describe('EbtTelemetryClient', () => {
           target_cluster_ids_complete: true,
         })
       );
+    });
+  });
+
+  describe('trackAgentToolFailed', () => {
+    it('reports origin scope without resolving linked projects', () => {
+      const getLinkedProjectIds = jest.fn().mockResolvedValue(['linked-project']);
+      client = new EbtTelemetryClient(
+        analyticsService,
+        new CpsTelemetryContextProvider({
+          cpsEnabled: true,
+          originProjectId: 'origin-project',
+          getLinkedProjectIds,
+        }),
+        loggerMock.create()
+      );
+
+      client.trackAgentToolFailed(
+        { tool_id: 'ki_query_create', error_code: 'internal_error', input_rejected: false },
+        request
+      );
+
+      expect(getLinkedProjectIds).not.toHaveBeenCalled();
+      expect(analyticsService.reportEvent).toHaveBeenCalledWith(
+        NIGHTSHIFT_AGENT_TOOL_FAILED_EVENT_TYPE,
+        expect.objectContaining({
+          space_id: 'space-a',
+          target_cluster_scope: 'origin',
+          target_cluster_ids: ['origin-project'],
+          target_cluster_ids_complete: true,
+        })
+      );
+    });
+  });
+
+  describe('trackAgentToolEventsWrite onset metrics', () => {
+    const write = {
+      alert_source: 'significant_events',
+      success: true,
+      event_id: 'event-1',
+      written: true,
+      source_ids: ['source-1'],
+    };
+
+    const setup = () => {
+      const metrics = { recordEventOnset: jest.fn() };
+      client = new EbtTelemetryClient(
+        analyticsService,
+        new CpsTelemetryContextProvider({ cpsEnabled: false, getLinkedProjectIds: jest.fn() }),
+        loggerMock.create(),
+        metrics as unknown as SignificantEventsMetrics
+      );
+      return metrics;
+    };
+
+    it('records the onset of a new event', () => {
+      const metrics = setup();
+
+      client.trackAgentToolEventsWrite(
+        {
+          ...write,
+          onset_at: '2026-01-01T00:00:00.000Z',
+          onset_source: 'change_point',
+          onset_change_point_type: 'step_change',
+          detected_at: '2026-01-01T00:02:00.000Z',
+        },
+        request
+      );
+
+      expect(metrics.recordEventOnset).toHaveBeenCalledWith({
+        onsetAt: '2026-01-01T00:00:00.000Z',
+        detectedAt: '2026-01-01T00:02:00.000Z',
+        changePointType: 'step_change',
+        createdAt: expect.any(Number),
+      });
+    });
+
+    it('records nothing for a write without an onset or that was not written', () => {
+      const metrics = setup();
+
+      client.trackAgentToolEventsWrite(write, request);
+      client.trackAgentToolEventsWrite(
+        {
+          ...write,
+          written: false,
+          onset_at: '2026-01-01T00:00:00.000Z',
+          detected_at: '2026-01-01T00:02:00.000Z',
+        },
+        request
+      );
+
+      expect(metrics.recordEventOnset).not.toHaveBeenCalled();
     });
   });
 });

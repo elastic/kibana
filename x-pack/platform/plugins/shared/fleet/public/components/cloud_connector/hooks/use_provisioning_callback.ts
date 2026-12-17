@@ -7,17 +7,21 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useStartServices } from '../../../hooks';
 import {
   sendCreateProvisioningCallback,
   sendDeleteProvisioningCallback,
   sendGetProvisioningCallback,
   useGetProvisioningCallbackAvailabilityQuery,
 } from '../../../hooks/use_request/provisioning_callback';
-import type {
-  CloudConnectorCallback,
-  CloudConnectorCallbackIdentity,
-} from '../../../../common/types/models/provisioning_callback';
-import type { AccountType } from '../../../../common/types/models/cloud_connector';
+import {
+  IAC_PROVISIONER_CALLBACK_WAIT_ENDED_EVENT,
+  type IacCallbackLaunchSurface,
+  type IacCallbackWaitOutcome,
+} from '../../../../common/telemetry/iac_provisioner_events';
+import type { CloudConnectorCallback } from '../../../../common/types/models/provisioning_callback';
+import type { CreateProvisioningCallbackRequest } from '../../../../common/types/rest_spec/provisioning_callback';
+import type { AccountType, CloudProvider } from '../../../../common/types/models/cloud_connector';
 import { IAC_PROVISIONER_API_ROUTES } from '../../../../common/constants';
 
 export const PROVISIONING_CALLBACK_POLL_INTERVAL_MS = 3_000;
@@ -26,12 +30,17 @@ export const PROVISIONING_CALLBACK_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 /** How much longer to wait each time the deadline finds the stack's report still being applied. */
 export const PROVISIONING_CALLBACK_RECEIVING_GRACE_MS = 60 * 1000;
 
-/** `receiving`: the stack has reported and the server is creating the identity. */
+/**
+ * `receiving`: the stack has reported and the server is creating the identity. `unwatched`: the
+ * poll ended at its deadline but the record was left live (see `retireAtDeadline`), so the stack
+ * can still report to it; nothing here will see that report.
+ */
 export type ProvisioningCallbackClientStatus =
   | 'idle'
   | 'pending'
   | 'receiving'
   | 'received'
+  | 'unwatched'
   | 'expired'
   | 'error';
 
@@ -42,6 +51,26 @@ export type ProvisioningCallbackClientStatus =
  */
 export type ProvisioningCallbackCancelOutcome = 'cancelled' | 'created' | 'failed';
 
+/**
+ * Why the form stops waiting: the user asked to, a later render failed so the stack can never
+ * report, or the identity is being created by hand. Telemetry only.
+ */
+export type ProvisioningCallbackCancelReason = 'user' | 'template_error' | 'manual_create';
+
+const CANCEL_OUTCOMES: Record<ProvisioningCallbackCancelReason, IacCallbackWaitOutcome> = {
+  user: 'cancelled_by_user',
+  template_error: 'cancelled_template_error',
+  manual_create: 'cancelled_for_manual_create',
+};
+
+/** The record being waited on, as telemetry describes the wait once it ends. */
+interface WaitInProgress {
+  id: string;
+  /** When the browser received the created record, by its own clock. */
+  startedAt: number;
+  pollCount: number;
+}
+
 /** The cloud connector created when the stack reported back, with the ARNs it reported. */
 export interface CloudConnectorCallbackCreated {
   id: string;
@@ -50,8 +79,13 @@ export interface CloudConnectorCallbackCreated {
   stack_arn?: string;
 }
 
-/** Identity details stored on the record at launch and used to create the cloud connector. */
+/**
+ * Identity details stored on the record at launch and used to create the cloud connector, or,
+ * with `cloudConnectorId`, the template details a stack update records on that connector.
+ */
 export interface CloudConnectorCallbackStartInput {
+  /** The identity whose stack is being updated. Omit when the stack creates a new identity. */
+  cloudConnectorId?: string;
   connectorName?: string;
   accountType?: AccountType;
   iacKey?: string | null;
@@ -86,7 +120,7 @@ export interface UseProvisioningCallbackResult {
    * create an identity the form no longer watches. See `ProvisioningCallbackCancelOutcome` for what the
    * caller may do next.
    */
-  cancel: () => Promise<ProvisioningCallbackCancelOutcome>;
+  cancel: (reason?: ProvisioningCallbackCancelReason) => Promise<ProvisioningCallbackCancelOutcome>;
 }
 
 const toCreated = (item: CloudConnectorCallback): CloudConnectorCallbackCreated | undefined =>
@@ -99,10 +133,14 @@ const toCreated = (item: CloudConnectorCallback): CloudConnectorCallbackCreated 
       }
     : undefined;
 
-const toIdentityBody = (
+const toCreateBody = (
+  provider: CloudProvider,
   identity: CloudConnectorCallbackStartInput
-): CloudConnectorCallbackIdentity => {
-  const body: CloudConnectorCallbackIdentity = {};
+): CreateProvisioningCallbackRequest['body'] => {
+  const body: CreateProvisioningCallbackRequest['body'] = { provider };
+  if (identity.cloudConnectorId) {
+    body.cloud_connector_id = identity.cloudConnectorId;
+  }
   const name = identity.connectorName?.trim();
   if (name) {
     body.connector_name = name;
@@ -124,9 +162,25 @@ const toIdentityBody = (
 
 export const useProvisioningCallback = ({
   enabled,
+  provider,
+  surface,
+  retireAtDeadline = true,
 }: {
   enabled: boolean;
+  /** The cloud the deployment is launched in; the record is created for it. */
+  provider: CloudProvider;
+  /** Telemetry only: the UI surface the launch comes from. */
+  surface?: IacCallbackLaunchSurface;
+  /**
+   * Retire the record when the poll reaches its deadline (default). A record whose report makes
+   * an identity must go then: nobody would be watching for that identity. A record whose report
+   * only updates an identity the user already has can be left live until it expires, so a stack
+   * update applied after the deadline is still recorded; pass false, and the status turns
+   * `unwatched` at the deadline instead. `cancel` and a later `start` still retire it.
+   */
+  retireAtDeadline?: boolean;
 }): UseProvisioningCallbackResult => {
+  const { analytics } = useStartServices();
   // The server decides whether the stack could call back: `server.publicBaseUrl` must be set and
   // be https. It is also the URL the stack is given.
   const {
@@ -144,6 +198,31 @@ export const useProvisioningCallback = ({
   const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   // `start` awaits the create request; don't poll a record created after the form unmounted.
   const mountedRef = useRef(true);
+  // The wait telemetry describes once it ends; cleared then, so each record is counted once.
+  const waitRef = useRef<WaitInProgress | undefined>(undefined);
+
+  /** Counts how the wait on `id` ended, once; a record no longer waited on counts nothing. */
+  const endWait = useCallback(
+    (id: string, outcome: IacCallbackWaitOutcome) => {
+      const wait = waitRef.current;
+      if (!wait || wait.id !== id) {
+        return;
+      }
+      waitRef.current = undefined;
+      analytics.reportEvent(IAC_PROVISIONER_CALLBACK_WAIT_ENDED_EVENT.eventType, {
+        callbackId: id,
+        provider,
+        ...(surface ? { surface } : {}),
+        outcome,
+        waitMs: Date.now() - wait.startedAt,
+        pollCount: wait.pollCount,
+      });
+    },
+    [analytics, provider, surface]
+  );
+  // The unmount cleanup reads the latest without re-running on its changes.
+  const endWaitRef = useRef(endWait);
+  endWaitRef.current = endWait;
 
   const stopPolling = useCallback(() => {
     if (timerRef.current) {
@@ -186,25 +265,36 @@ export const useProvisioningCallback = ({
         receivedIdRef.current = id;
         setCreated(toCreated(item));
         setStatus('received');
+        endWait(id, 'received');
         return 'created';
       }
       return 'cancelled';
     },
-    [stopPolling]
+    [stopPolling, endWait]
   );
 
   const startPolling = useCallback(
     (id: string, expiresAt: string) => {
-      let deadline = Math.min(
-        new Date(expiresAt).getTime(),
-        Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS
-      );
+      const expiresAtMs = new Date(expiresAt).getTime();
+      let deadline = Math.min(expiresAtMs, Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS);
       let isRetiring = false;
+      // Set once this poll has stopped watching the record while keeping it live: a request of
+      // its own that lands afterwards must not bring the wait back.
+      let isUnwatched = false;
       timerRef.current = setInterval(async () => {
         if (activeIdRef.current !== id) {
           return;
         }
         if (Date.now() > deadline) {
+          if (!retireAtDeadline && Date.now() <= expiresAtMs) {
+            // The wait is over but the record stays live: a report that arrives before it expires
+            // is still applied by the server. The id is kept for a cancel or a relaunch to retire.
+            isUnwatched = true;
+            stopPolling();
+            setStatus('unwatched');
+            endWait(id, 'unwatched');
+            return;
+          }
           // The wait is over. Retire the record so a late report cannot create an identity the
           // form no longer watches, and so a manual Create does not have to.
           if (isRetiring) {
@@ -220,6 +310,7 @@ export const useProvisioningCallback = ({
           }
           if (outcome === 'cancelled') {
             setStatus('expired');
+            endWait(id, 'expired');
           } else if (outcome === 'created' && activeIdRef.current === id) {
             // The report is being applied. The server finishes it, hands the record back to
             // pending, or retires it once the record has expired with nobody applying the report
@@ -229,11 +320,15 @@ export const useProvisioningCallback = ({
             // The record is still live; the id is kept so a manual Create retries the cancel.
             stopPolling();
             setStatus('expired');
+            endWait(id, 'expired');
           }
           return;
         }
+        if (waitRef.current?.id === id) {
+          waitRef.current.pollCount += 1;
+        }
         const { data, error } = await sendGetProvisioningCallback(id);
-        if (activeIdRef.current !== id) {
+        if (activeIdRef.current !== id || isUnwatched) {
           return;
         }
         if (error || !data) {
@@ -242,6 +337,7 @@ export const useProvisioningCallback = ({
             stopPolling();
             activeIdRef.current = undefined;
             setStatus('error');
+            endWait(id, 'not_found');
           }
           return;
         }
@@ -251,6 +347,7 @@ export const useProvisioningCallback = ({
           stopPolling();
           activeIdRef.current = undefined;
           setStatus('received');
+          endWait(id, 'received');
         } else if (data.item.status === 'receiving') {
           setStatus('receiving');
         } else if (data.item.status === 'pending') {
@@ -259,32 +356,38 @@ export const useProvisioningCallback = ({
         }
       }, PROVISIONING_CALLBACK_POLL_INTERVAL_MS);
     },
-    [retire, stopPolling]
+    [retire, retireAtDeadline, stopPolling, endWait]
   );
 
-  const cancel = useCallback(async (): Promise<ProvisioningCallbackCancelOutcome> => {
-    const id = activeIdRef.current;
-    if (!id) {
-      return 'cancelled';
-    }
-    const outcome = await retire(id);
-    if (isSuperseded(id)) {
+  const cancel = useCallback(
+    async (
+      reason: ProvisioningCallbackCancelReason = 'user'
+    ): Promise<ProvisioningCallbackCancelOutcome> => {
+      const id = activeIdRef.current;
+      if (!id) {
+        return 'cancelled';
+      }
+      const outcome = await retire(id);
+      if (isSuperseded(id)) {
+        return outcome;
+      }
+      if (outcome === 'cancelled') {
+        // Cancelled, or already gone: nothing will arrive.
+        setStatus('idle');
+        endWait(id, CANCEL_OUTCOMES[reason]);
+      } else if (outcome === 'created' && activeIdRef.current === id && !timerRef.current) {
+        // The report is being applied and nothing is polling any more (the deadline had passed
+        // and its cancel failed). Watch for the identity a little longer.
+        setStatus('receiving');
+        startPolling(
+          id,
+          new Date(Date.now() + PROVISIONING_CALLBACK_RECEIVING_GRACE_MS).toISOString()
+        );
+      }
       return outcome;
-    }
-    if (outcome === 'cancelled') {
-      // Cancelled, or already gone: nothing will arrive.
-      setStatus('idle');
-    } else if (outcome === 'created' && activeIdRef.current === id && !timerRef.current) {
-      // The report is being applied and nothing is polling any more (the deadline had passed
-      // and its cancel failed). Watch for the identity a little longer.
-      setStatus('receiving');
-      startPolling(
-        id,
-        new Date(Date.now() + PROVISIONING_CALLBACK_RECEIVING_GRACE_MS).toISOString()
-      );
-    }
-    return outcome;
-  }, [retire, startPolling]);
+    },
+    [retire, startPolling, endWait]
+  );
 
   const start = useCallback(
     async (identity: CloudConnectorCallbackStartInput) => {
@@ -299,12 +402,13 @@ export const useProvisioningCallback = ({
       activeIdRef.current = undefined;
       setStatus('idle');
       if (previousId) {
+        endWait(previousId, 'superseded');
         sendDeleteProvisioningCallback(previousId).catch(() => {});
       }
 
       const { data, error } = await sendCreateProvisioningCallback({
-        provider: 'aws',
-        ...toIdentityBody(identity),
+        ...toCreateBody(provider, identity),
+        ...(surface ? { surface } : {}),
       });
       if (error?.statusCode === 412) {
         // The server's public URL stopped being one a stack can report to; show its reason.
@@ -317,6 +421,12 @@ export const useProvisioningCallback = ({
         return undefined;
       }
       activeIdRef.current = data.item.id;
+      waitRef.current = {
+        id: data.item.id,
+        // By this clock, not the record's created_at: the server's clock may differ from it.
+        startedAt: Date.now(),
+        pollCount: 0,
+      };
       setCreated(undefined);
       setStatus('pending');
       startPolling(data.item.id, data.item.expires_at);
@@ -333,7 +443,7 @@ export const useProvisioningCallback = ({
         ElasticCallbackToken: data.token,
       };
     },
-    [enabled, kibanaUrl, recheckAvailability, stopPolling, startPolling]
+    [enabled, provider, surface, kibanaUrl, recheckAvailability, stopPolling, startPolling, endWait]
   );
 
   useEffect(() => {
@@ -341,6 +451,9 @@ export const useProvisioningCallback = ({
     return () => {
       mountedRef.current = false;
       stopPolling();
+      if (activeIdRef.current) {
+        endWaitRef.current(activeIdRef.current, 'unmounted');
+      }
       activeIdRef.current = undefined;
     };
   }, [stopPolling]);

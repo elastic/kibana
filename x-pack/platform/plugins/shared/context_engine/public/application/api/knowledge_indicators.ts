@@ -10,14 +10,19 @@ import type { HttpStart } from '@kbn/core-http-browser';
 import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_KI_BY_ID_PATH,
+  AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_LIST_PATH,
   AI_INDEX_KI_RESTORE_PATH,
+  AI_INDEX_KI_TYPE_COUNTS_PATH,
 } from '../../../common/constants';
 import type { KiLifecycleStatus } from '../../../common/step_types/ki';
 import type { KiStatus } from '../../../common/ki_lifecycle_status';
+import type { KiListSort } from '../../../common/ki_list_sort';
 import type {
   DeleteKiResponse,
   GetKiResponse,
+  KiHistogramResponse,
+  ListKiTypeCountsResponse,
   ListKisResponse,
   RestoreKiResponse,
   UpdateKiBody,
@@ -28,22 +33,53 @@ interface ListKisArgs {
   aiIndexId: string;
   size?: number;
   type?: string;
+  excludeTypes?: string[];
+  /** Only documents without a type the `type` filter takes. */
+  untyped?: boolean;
   query?: string;
   status?: KiStatus[];
+  sort?: KiListSort;
   signal?: AbortSignal;
 }
 
 export const listKis = (
   http: HttpStart,
-  { aiIndexId, size, type, query, status, signal }: ListKisArgs
+  { aiIndexId, size, type, excludeTypes, untyped, query, status, sort, signal }: ListKisArgs
 ): Promise<ListKisResponse> =>
   http.get<ListKisResponse>(buildPath(AI_INDEX_KI_LIST_PATH, { aiIndexId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
     query: {
       ...(size !== undefined ? { size } : {}),
       ...(type !== undefined ? { type } : {}),
+      ...(excludeTypes !== undefined && excludeTypes.length > 0
+        ? { exclude_types: excludeTypes }
+        : {}),
+      ...(untyped === true ? { untyped } : {}),
       ...(query !== undefined ? { query } : {}),
       ...(status !== undefined ? { status } : {}),
+      ...(sort !== undefined ? { sort } : {}),
+    },
+    ...(signal ? { signal } : {}),
+  });
+
+interface ListKiTypeCountsArgs {
+  aiIndexId: string;
+  types?: string[];
+  status?: KiStatus[];
+  query?: string;
+  signal?: AbortSignal;
+}
+
+export const listKiTypeCounts = (
+  http: HttpStart,
+  { aiIndexId, types, status, query, signal }: ListKiTypeCountsArgs
+): Promise<ListKiTypeCountsResponse> =>
+  http.get<ListKiTypeCountsResponse>(buildPath(AI_INDEX_KI_TYPE_COUNTS_PATH, { aiIndexId }), {
+    version: AI_INDEX_INTERNAL_API_VERSION,
+    query: {
+      ...(types !== undefined && types.length > 0 ? { types } : {}),
+      ...(status !== undefined ? { status } : {}),
+      ...(query !== undefined ? { query } : {}),
     },
     ...(signal ? { signal } : {}),
   });
@@ -119,5 +155,14 @@ export const restoreKi = (
   http.post<RestoreKiResponse>(buildPath(AI_INDEX_KI_RESTORE_PATH, { aiIndexId, kiId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
     query: { index },
+    ...(signal ? { signal } : {}),
+  });
+
+export const getKiHistogram = (
+  http: HttpStart,
+  { aiIndexId, signal }: { aiIndexId: string; signal?: AbortSignal }
+): Promise<KiHistogramResponse> =>
+  http.get<KiHistogramResponse>(buildPath(AI_INDEX_KI_HISTOGRAM_PATH, { aiIndexId }), {
+    version: AI_INDEX_INTERNAL_API_VERSION,
     ...(signal ? { signal } : {}),
   });

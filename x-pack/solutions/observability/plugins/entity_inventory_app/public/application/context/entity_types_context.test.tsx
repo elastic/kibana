@@ -18,16 +18,17 @@ const createClientMock = (
 ) => ({
   getTypes: jest.fn(client.getTypes),
   getEntities: jest.fn(client.getEntities),
+  getFilterValues: jest.fn(client.getFilterValues),
+  getEntityDetails: jest.fn(),
 });
 
 const createWrapper =
   (inventoryApi: EntityInventoryApiClient) =>
-  ({ children }: { children: React.ReactNode }) =>
-    (
-      <KibanaContextProvider services={createAppServicesMock({ inventoryApi })}>
-        <EntityTypesProvider>{children}</EntityTypesProvider>
-      </KibanaContextProvider>
-    );
+  ({ children }: { children: React.ReactNode }) => (
+    <KibanaContextProvider services={createAppServicesMock({ inventoryApi })}>
+      <EntityTypesProvider>{children}</EntityTypesProvider>
+    </KibanaContextProvider>
+  );
 
 const renderUseEntityTypes = (inventoryApi: EntityInventoryApiClient) =>
   renderHook(() => useEntityTypes(), { wrapper: createWrapper(inventoryApi) });

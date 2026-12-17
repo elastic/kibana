@@ -11,7 +11,11 @@ import type {
 } from './endpoint_fleet_services_factory.mocks';
 import { createEndpointFleetServicesFactoryMock } from './endpoint_fleet_services_factory.mocks';
 import { AgentNotFoundError } from '@kbn/fleet-plugin/server';
-import { NotFoundError } from '../../errors';
+import {
+  ENDPOINT_ROUTE_ERROR_CODES,
+  EndpointAgentNotInSpaceError,
+  NotFoundError,
+} from '../../errors';
 import {
   type Agent,
   type AgentPolicy,
@@ -270,6 +274,34 @@ describe('EndpointServiceFactory', () => {
           agentPolicyIds: ['123'],
         })
       ).rejects.toThrow(NotFoundError);
+    });
+
+    it('should tag an agent outside the space with a route error code', async () => {
+      fleetServicesFactoryMock.dependencies.fleetDependencies.agentService.asInternalUser.getByIds.mockImplementation(
+        async () => {
+          throw new AgentNotFoundError('Agent 123 not found');
+        }
+      );
+      const error = await fleetServicesMock
+        .ensureInCurrentSpace({ agentIds: ['123'] })
+        .catch((e) => e);
+
+      expect(error).toBeInstanceOf(EndpointAgentNotInSpaceError);
+      expect(error).toBeInstanceOf(NotFoundError);
+      expect(error).toMatchObject({
+        message: 'Agent 123 not found',
+        code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE,
+      });
+    });
+
+    it('should tag "none of the agents are in the space" with the same route error code', async () => {
+      fleetServicesFactoryMock.dependencies.fleetDependencies.agentService.asInternalUser.getByIds.mockResolvedValue(
+        []
+      );
+
+      await expect(
+        fleetServicesMock.ensureInCurrentSpace({ agentIds: ['123'], options: { matchAll: false } })
+      ).rejects.toBeInstanceOf(EndpointAgentNotInSpaceError);
     });
   });
 

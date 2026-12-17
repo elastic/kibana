@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { getEbtProps } from '@kbn/ebt-click';
 import {
   EuiBadge,
   EuiFieldNumber,
@@ -18,6 +19,11 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../../../common/ebt_constants';
+import { getEbtLabelProps } from '../../../../../common/ebt_label_props';
 import { GlobalLimitCallout } from '../../../list/global_limit_callout';
 import { useGlobalLimit } from '../../../hooks/use_global_limit';
 import { triggerLabels } from './translations';
@@ -38,6 +44,7 @@ export const DailyLimitField = ({
   savedLimit,
   onRaiseLimit,
   readOnly = false,
+  scheduledRunsPerDay,
 }: {
   value: string;
   helpText: string;
@@ -46,6 +53,7 @@ export const DailyLimitField = ({
   savedLimit?: number;
   onRaiseLimit?: (limit: number) => void;
   readOnly?: boolean;
+  scheduledRunsPerDay?: number;
 }) => {
   const { euiTheme } = useEuiTheme();
   const {
@@ -68,6 +76,10 @@ export const DailyLimitField = ({
             children: triggerLabels.getRaiseLimit(raisedLimit),
             onClick: () => raise(raisedLimit),
             'data-test-subj': 'automationDailyLimitRaise',
+            ...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.RAISE_AUTOMATION_DAILY_LIMIT,
+              element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
+            }),
           },
         }
       : undefined;
@@ -111,6 +123,14 @@ export const DailyLimitField = ({
                 checked={isUnlimited}
                 onChange={(event) => onChange(event.target.checked ? UNLIMITED_DAILY_LIMIT : '20')}
                 data-test-subj="automationDailyLimitUnlimited"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTOMATION_UNLIMITED_LIMIT,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
+                })}
+                labelProps={getEbtLabelProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTOMATION_UNLIMITED_LIMIT,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
+                })}
               />
             </EuiFlexItem>
             {!isUnlimited && (
@@ -171,6 +191,19 @@ export const DailyLimitField = ({
           )}
         </>
       )}
+      {!isUnlimited &&
+        isValidDailyLimit(value) &&
+        scheduledRunsPerDay !== undefined &&
+        limit < scheduledRunsPerDay && (
+          <KbnWarningCallout
+            announceOnMount={false}
+            size="s"
+            css={calloutCss}
+            title={triggerLabels.limitBelowScheduleTitle}
+            text={triggerLabels.getLimitBelowScheduleBody(scheduledRunsPerDay, limit)}
+            data-test-subj="automationDailyLimitBelowScheduleCallout"
+          />
+        )}
       {!isUnlimited && limit > SOFT_DAILY_LIMIT && (
         <KbnWarningCallout
           announceOnMount={false}

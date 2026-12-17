@@ -62,7 +62,7 @@ We need to register the new command in the `kbn-esql-language` [package](https:/
 
 All commands are registered in our commands registry. Read [the doc](https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/esql/kbn-esql-language/src/commands/registry/README.md) for context.
 
-- [ ] First, create a new folder with the same name as the command under `kbn-esql-language/src/commands/registry/commands`. This will house all command logic that gets sent to the registry.
+- [ ] First, create a new folder with the same name as the command under `kbn-esql-language/src/commands/registry`. This will house all command logic that gets sent to the registry.
 - [ ] Create an `index.ts` file within the folder. This is where you create your command definition (`ICommand`).
 
   If the command is not ready to be advertised, use `hidden: true`.
@@ -73,7 +73,7 @@ All commands are registered in our commands registry. Read [the doc](https://git
 
 - [ ] Import your new command definition in `commands/registry/index.ts`.
 
-If you get stuck, check the many examples in `commands/registry/commands`.
+If you get stuck, check the many examples in `commands/registry`.
 
 ### Example ⭐
 
@@ -141,14 +141,15 @@ Each command definition is responsible for validating the AST command nodes of t
 
 There is a validation function called `validateCommandArguments` that performs some basic checks such as column existence and function validation. It may or may not do the right thing for your command, but most command validate methods call it on at least a subset of their arguments.
 
-- [ ] Create and export a validate method from a module within the command's directory.
+- [ ] If the generic checks are all the command needs (as for `KEEP`, `EVAL` or `WHERE`), set `validateCommandArguments` as the `validate` method of the command definition and skip the rest of this list except the tests.
+- [ ] Otherwise, create and export a validate method from a module within the command's directory.
 - [ ] Attach it as the validate method on the command definition.
 - [ ] Fill out the validate function
   - [ ] Probably call `validateCommandArguments` on the command AST
   - [ ] Optionally, add command-specific validation, but only _sparingly_. Our validation is, by design, incomplete. Really consider whether the UX value of each check is worth the complexity it introduces. If a command requires a field of a certain type as an argument, that is an appropriate check.
 - [ ] Add a suite of validation tests within the command's directory. Check the many examples for help.
 
-**NOTE**: all new validation messages should be registered in the `getMessageAndTypeFromId` function. It is also often a good idea to create a convenience method for a new message on our simplified API, `errors`. See `kbn-esql-language/src/definitions/utils/errors.ts`.
+**NOTE**: all new validation messages should be registered in the `getMessageAndTypeFromId` function. It is also often a good idea to create a convenience method for a new message on our simplified API, `errors`. See `kbn-esql-language/src/commands/definitions/utils/errors.ts`.
 
 ### Example ⭐
 
@@ -178,7 +179,7 @@ export const validate = (
 
 Define what are the keywords you want to be suggested when the cursor is positioned at the new command.
 
-You can read how suggestions work [here](https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/esql/kbn-esql-language/README.md#autocomplete-1).
+You can read how suggestions work [here](https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/esql/kbn-esql-language/src/language/README.md#autocomplete).
 
 - [ ] Add the suggestions to be shown when **positioned at** the new command.
 

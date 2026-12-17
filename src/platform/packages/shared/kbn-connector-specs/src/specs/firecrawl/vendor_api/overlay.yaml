@@ -1,0 +1,14 @@
+overlay: 1.0.0
+info:
+  title: Firecrawl API v2 corrections
+  version: 1.0.0
+actions:
+  - target: $.components.schemas.CrawlResponse.properties.id
+    description: >-
+      The crawl ID POST /crawl returns is the one GET /crawl/{id} takes, whose spec declares it a
+      UUID. Firecrawl's API server always makes it one: it is the request ID, set only by
+      `req.requestId ?? uuidv7()` in openRequest
+      (https://github.com/firecrawl/firecrawl/blob/main/apps/api/src/service/http.ts, checked
+      2026-12-15). The start response just leaves the format out.
+    update:
+      format: uuid

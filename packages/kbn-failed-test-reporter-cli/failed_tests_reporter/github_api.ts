@@ -202,6 +202,18 @@ export class GithubApi {
     );
   }
 
+  /** Add labels to an issue, keeping the ones it has. */
+  async addIssueLabels(issueNumber: number, labels: string[]) {
+    await this.request(
+      {
+        method: 'POST',
+        url: Url.resolve(this.baseUrl, `issues/${encodeURIComponent(issueNumber)}/labels`),
+        data: { labels },
+      },
+      undefined
+    );
+  }
+
   /**
    * Close an issue as a duplicate of the issue with id `duplicateOf`: GitHub links the two, and
    * notifies whoever follows the closed one, without a comment.
@@ -218,8 +230,10 @@ export class GithubApi {
   }
 
   /** The issue as GitHub has it right now; undefined in dry-run mode, where nothing is fetched. */
-  async getIssue(issueNumber: number): Promise<GithubIssueMini | undefined> {
-    const resp = await this.request<GithubIssueMini | undefined>(
+  async getIssue(
+    issueNumber: number
+  ): Promise<(GithubIssueMini & Pick<GithubIssue, 'state'>) | undefined> {
+    const resp = await this.request<(GithubIssueMini & Pick<GithubIssue, 'state'>) | undefined>(
       {
         method: 'GET',
         url: Url.resolve(this.baseUrl, `issues/${encodeURIComponent(issueNumber)}`),

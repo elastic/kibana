@@ -219,6 +219,61 @@ describe('createEmulatorFetch', () => {
     expect((await response.json()).detail).toContain('GET https://api.example.com/v1/unknown');
   });
 
+  it('answers 404 naming a left-out broken operation, rather than one its request also fits', async () => {
+    const ok = { '200': { description: 'ok' } };
+    const { fetch, calls, invalidOperations } = createEmulatorFetch({
+      specs: [
+        {
+          openapi: '3.0.3',
+          info: { title: 'Test', version: '1' },
+          servers: [{ url: 'https://api.example.com/v1' }],
+          paths: {
+            '/items/{id}': {
+              get: {
+                parameters: [
+                  { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+                ],
+                responses: ok,
+              },
+            },
+            '/items/latest': {
+              get: {
+                responses: {
+                  '200': {
+                    description: 'ok',
+                    content: {
+                      'application/json': { schema: { $ref: '#/components/schemas/Missing' } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+      invalidSchemas: 'skip',
+    });
+
+    const latest = await fetch(`${BASE_URL}/items/latest`);
+    const byId = await fetch(`${BASE_URL}/items/a`);
+
+    expect(invalidOperations).toEqual([
+      expect.objectContaining({ operation: 'GET /items/latest' }),
+    ]);
+    expect(latest.status).toBe(404);
+    expect((await latest.json()).detail).toContain(
+      'GET /items/latest is left out, as its schema in the spec is invalid'
+    );
+    // Recorded like an unmatched request, which a recorder reports with the broken schema.
+    const [{ status, operation, matched }] = calls;
+    expect({ status, operation, matched }).toEqual({
+      status: 404,
+      operation: undefined,
+      matched: undefined,
+    });
+    expect(byId.status).toBe(200);
+  });
+
   it.each([
     ['out of bounds', 'limit=500', ['query', 'limit'], 'maximum'],
     ['undeclared', 'offset=1', ['query', 'offset'], 'undeclared'],
@@ -253,6 +308,102 @@ describe('createEmulatorFetch', () => {
       expect.objectContaining({ code: 'required' }),
     ]);
     expect(valid.status).toBe(201);
+  });
+
+  describe('with JSON bodies that are strings', () => {
+    const notes = {
+      ...spec,
+      paths: {
+        '/notes': {
+          get: {
+            responses: {
+              '200': {
+                description: 'ok',
+                content: { 'application/json': { schema: { type: ['string', 'null'] } } },
+              },
+            },
+          },
+          post: {
+            requestBody: { content: { 'application/json': { schema: { type: 'string' } } } },
+            responses: { '204': { description: 'created' } },
+          },
+        },
+      },
+    };
+
+    it('reports request bodies that are not JSON, though the raw text fits the schema', async () => {
+      const { fetch, calls } = createEmulatorFetch({ specs: [notes] });
+      const post = (body: string) =>
+        fetch(`${BASE_URL}/notes`, { method: 'POST', headers: json, body });
+
+      const malformed = await post('hello');
+      const valid = await post('"hello"');
+
+      expect(malformed.status).toBe(422);
+      expect(calls[0].requestViolations).toEqual([
+        expect.objectContaining({ path: ['body'], code: 'syntax' }),
+      ]);
+      expect(valid.status).toBe(204);
+    });
+
+    it.each([
+      ['hello', '"hello"'],
+      [null, 'null'],
+    ])('serializes the JSON response body %j', async (body, text) => {
+      const { fetch } = createEmulatorFetch({
+        specs: [notes],
+        respond: () => ({ statusCode: 200, headers: json, body }),
+      });
+
+      const response = await fetch(`${BASE_URL}/notes`);
+
+      expect(await response.text()).toBe(text);
+    });
+
+    it('keeps NDJSON request bodies as text instead of reporting a JSON syntax error', async () => {
+      const { fetch, calls } = createEmulatorFetch({
+        specs: [
+          {
+            ...notes,
+            paths: {
+              '/bulk': {
+                post: {
+                  requestBody: {
+                    content: { 'application/x-ndjson': { schema: { type: 'string' } } },
+                  },
+                  responses: { '204': { description: 'indexed' } },
+                },
+              },
+            },
+          },
+        ],
+      });
+
+      const response = await fetch(`${BASE_URL}/bulk`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-ndjson' },
+        body: '{"a":1}\n{"b":2}\n',
+      });
+
+      expect(response.status).toBe(204);
+      expect(calls[0].requestViolations).toEqual([]);
+    });
+
+    it('sends a JSON text sequence response body as it is', async () => {
+      const sequence = '\u001e{"a":1}\n\u001e{"b":2}\n';
+      const { fetch } = createEmulatorFetch({
+        specs: [notes],
+        respond: () => ({
+          statusCode: 200,
+          headers: { 'content-type': 'application/json-seq' },
+          body: sequence,
+        }),
+      });
+
+      const response = await fetch(`${BASE_URL}/notes`);
+
+      expect(await response.text()).toBe(sequence);
+    });
   });
 
   describe('with a responder in front of the default chain', () => {
@@ -452,14 +603,18 @@ describe('createEmulatorFetch with capture', () => {
     });
   });
 
-  it('passes calls with their capture to onCall', async () => {
+  it('passes calls with their capture, and the request that made them, to onCall', async () => {
     const onCall = jest.fn();
     const { fetch } = createEmulatorFetch({ specs: [spec], capture: true, onCall });
 
     await sendItem(fetch, 'a');
 
     expect(onCall).toHaveBeenCalledWith(
-      expect.objectContaining({ captured: expect.objectContaining({ request: expect.anything() }) })
+      expect.objectContaining({
+        captured: expect.objectContaining({ request: expect.anything() }),
+      }),
+      // The `fetch` input the call came from, which ties it to its own request.
+      'https://api.example.com/v1/items'
     );
   });
 

@@ -10,7 +10,8 @@
 import type { OtelScope } from '../otel_logs';
 import { generateLongId, generateShortId } from '../utils/generate_id';
 import {
-  LOGS_INDEX,
+  BROWSER_LOGS_INDEX,
+  BROWSER_TRACES_INDEX,
   REPLAY_INDEX,
   SEVERITY_ERROR,
   SEVERITY_INFO,
@@ -18,21 +19,48 @@ import {
 } from '../edot_shared/constants';
 import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
-import { asFloat } from './as_float';
+import { asFloat } from '../edot_shared/as_float';
+import {
+  EVENT_FEATURE_FLAG_EVALUATION,
+  featureFlagAttributes,
+  type FeatureFlagEvaluation,
+} from '../edot_shared/feature_flags';
+import { geoAttributes, type GeoFieldNames } from '../edot_shared/geo_attributes';
+import type { EdotBackendSpan, EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpan, EdotBrowserSpanDocument } from './edot_browser_span';
+import type { EdotBrowserGeo } from './geo_profiles';
 import { getWebVitalRating, type WebVitalName } from './health_profiles';
 
 const SCOPE_PREFIX = '@opentelemetry/browser-instrumentation';
 const DISTRO_SCOPE_NAME = '@elastic/opentelemetry-browser';
 const REPLAY_SCOPE_NAME = `${DISTRO_SCOPE_NAME}/replay`;
+// The OpenFeature web SDK hook that reports flag evaluations through the app's OTel logger
+const FEATURE_FLAG_SCOPE: OtelScope = { name: '@openfeature/open-telemetry-hooks' };
 // Version of the instrumentations, which EDOT Browser's `^0.8.0` range resolves to
 const SCOPE_VERSION = '0.8.2';
 
 const HTTP_PORT_FROM_PROTOCOL: Readonly<Record<string, number>> = { 'http:': 80, 'https:': 443 };
 
+export type EdotBrowserFrustrationKind = 'rage_click' | 'dead_click' | 'error_click';
+
+/** The signed-in user, as an app passes it to EDOT Browser's `setUser()`. */
+export interface EdotBrowserUser {
+  id: string;
+  email?: string;
+  /** Written as `user.full_name`, which `setUser()` takes as `name`. */
+  fullName?: string;
+  /** The user's organization or tenant, written as `elastic.user.account`. */
+  account?: string;
+}
+
 export interface EdotBrowserClientOptions {
   /** Written as `attributes.session.id` on every log and span when set. */
   sessionId?: string;
+  /**
+   * Written as `attributes.session.sampling_rate` when below 1: the share of sessions the SDK keeps,
+   * which tells the backend how many sessions each one stands for. Needs `sessionId`.
+   */
+  sessionSamplingRate?: number;
   /** Written as `attributes.session.previous_id` when the session follows another one. Needs `sessionId`. */
   previousSessionId?: string;
   /**
@@ -40,6 +68,21 @@ export interface EdotBrowserClientOptions {
    * without `sessionId` too, like the telemetry of a tab whose session expired.
    */
   tabId?: string;
+  /**
+   * Written as `attributes.user.*` on every log and span, like EDOT Browser's `setUser()` does. It
+   * isn't tied to the session, so a tab whose session expired keeps it.
+   */
+  user?: EdotBrowserUser;
+  /**
+   * Written as `attributes.client.geo.*` on every log and span, like the GeoIP ingest processor does
+   * from the client address, or as `resource.attributes.geo.*` with `geoFieldNames: 'otel'`, like the
+   * `geoip` processor of an OTel Collector does by default. The SDK sends no location: it comes from
+   * the client address a collector or the managed endpoint sets. Leave it out for a visitor whose
+   * address has no location.
+   */
+  geo?: EdotBrowserGeo;
+  /** The names `geo` is written under: ECS, as an ingest pipeline does, or OTel, as a collector does. */
+  geoFieldNames?: GeoFieldNames;
   /**
    * Writes the web-vitals attribution as a JSON string body on `browser.web_vital` events, like the
    * experimental `includeRawAttribution` option of the web-vitals instrumentation. Off by default.
@@ -126,25 +169,65 @@ export class EdotBrowserClient {
 
   /**
    * The JavaScript engine, which decides how the browser writes stack traces. A browser that isn't
-   * Chromium or Firefox is taken for Safari, the other one that is still around.
+   * Chromium or Firefox is taken for Safari, the other one that is still around. One that EDOT
+   * Browser can't identify still runs an engine, which its user agent tells.
    */
   public get browserEngine(): 'chromium' | 'firefox' | 'webkit' {
     if (this.isChromium) {
       return 'chromium';
     }
-    return this.resourceAttributes['browser.name'] === 'Firefox' ? 'firefox' : 'webkit';
+    const name = this.resourceAttributes['browser.name'];
+    if (name === undefined) {
+      const userAgent = String(this.resourceAttributes['user_agent.original'] ?? '');
+      if (/Firefox\//.test(userAgent)) {
+        return 'firefox';
+      }
+      return /Chrome\/|Edg\//.test(userAgent) ? 'chromium' : 'webkit';
+    }
+    return name === 'Firefox' ? 'firefox' : 'webkit';
   }
 
   public get hasSession(): boolean {
     return Boolean(this.options.sessionId);
   }
 
-  private get sessionAttributes(): Record<string, string> {
-    const { sessionId, previousSessionId, tabId } = this.options;
+  /** The same browser once the app has called `setUser()`, or `clearUser()` without a user. */
+  public withUser(user?: EdotBrowserUser): EdotBrowserClient {
+    return new EdotBrowserClient(this.resourceAttributes, { ...this.options, user });
+  }
+
+  /**
+   * What EDOT Browser's span and log processors add to every record, the session and the user, and
+   * the location that the GeoIP processor adds on ingest.
+   */
+  private get processorAttributes(): Record<string, unknown> {
+    const { sessionId, sessionSamplingRate, previousSessionId, tabId, user, geo, geoFieldNames } =
+      this.options;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
+      ...(sessionId && sessionSamplingRate !== undefined && sessionSamplingRate < 1
+        ? { 'session.sampling_rate': sessionSamplingRate }
+        : {}),
       ...(sessionId && previousSessionId ? { 'session.previous_id': previousSessionId } : {}),
       ...(tabId ? { 'browser.tab.id': tabId } : {}),
+      ...(user
+        ? {
+            'user.id': user.id,
+            ...(user.email ? { 'user.email': user.email } : {}),
+            ...(user.fullName ? { 'user.full_name': user.fullName } : {}),
+            ...(user.account ? { 'elastic.user.account': user.account } : {}),
+          }
+        : {}),
+      ...(geo && geoFieldNames !== 'otel' ? geoAttributes(geo, 'ecs') : {}),
+    };
+  }
+
+  /** The resource of every record: the app's, and the location a collector's `geoip` processor adds. */
+  private get resourceWithGeo(): Record<string, unknown> {
+    const { geo, geoFieldNames } = this.options;
+    return {
+      ...this.resourceAttributes,
+      ...(geo && geoFieldNames === 'otel' ? geoAttributes(geo, 'otel') : {}),
     };
   }
 
@@ -154,12 +237,12 @@ export class EdotBrowserClient {
     attributes: Record<string, unknown>,
     severityNumber: number = SEVERITY_INFO
   ): EdotLog {
-    return new EdotLog({ _index: LOGS_INDEX })
+    return new EdotLog({ _index: BROWSER_LOGS_INDEX })
       .eventName(eventName)
       .severity(severityNumber)
       .scope(scope)
-      .addResourceAttributes({ ...this.resourceAttributes })
-      .addAttributes({ ...attributes, ...this.sessionAttributes });
+      .addResourceAttributes(this.resourceWithGeo)
+      .addAttributes({ ...attributes, ...this.processorAttributes });
   }
 
   private log(
@@ -178,7 +261,8 @@ export class EdotBrowserClient {
 
   /**
    * A record of the replay logger. Its scope version is the version of EDOT Browser, it has no
-   * severity and, like every record of the SDK, the session attributes of the log processor.
+   * severity and, like every record of the SDK, the session and user attributes of the log
+   * processors.
    */
   private replayLog(eventName: string, attributes: Record<string, unknown>): EdotLog {
     const distroVersion = this.resourceAttributes['telemetry.distro.version'];
@@ -188,8 +272,8 @@ export class EdotBrowserClient {
         name: REPLAY_SCOPE_NAME,
         ...(typeof distroVersion === 'string' ? { version: distroVersion } : {}),
       })
-      .addResourceAttributes({ ...this.resourceAttributes })
-      .addAttributes({ ...attributes, ...this.sessionAttributes });
+      .addResourceAttributes(this.resourceWithGeo)
+      .addAttributes({ ...attributes, ...this.processorAttributes });
   }
 
   /**
@@ -390,6 +474,65 @@ export class EdotBrowserClient {
   }
 
   /**
+   * A rage, dead or error click, which EDOT Browser's frustration detection reports with the
+   * distro's logger, without a severity. Its timestamp is the one of the first click.
+   */
+  frustration({
+    kind,
+    pageX,
+    pageY,
+    tagName,
+    cssSelector,
+    url,
+    clickCount,
+    exception,
+  }: {
+    kind: EdotBrowserFrustrationKind;
+    pageX: number;
+    pageY: number;
+    tagName: string;
+    cssSelector?: string;
+    /** The page URL when the user clicked. */
+    url: string;
+    /** Rage clicks only: the number of clicks in the burst. */
+    clickCount?: number;
+    /** Error clicks only: the first uncaught exception after the click. */
+    exception?: { type?: string; message: string };
+  }) {
+    const distroVersion = this.resourceAttributes['telemetry.distro.version'];
+    return new EdotLog({ _index: BROWSER_LOGS_INDEX })
+      .eventName(`elastic.frustration.${kind}`)
+      .scope({
+        name: DISTRO_SCOPE_NAME,
+        ...(typeof distroVersion === 'string' ? { version: distroVersion } : {}),
+      })
+      .addResourceAttributes(this.resourceWithGeo)
+      .addAttributes({
+        ...(cssSelector !== undefined ? { 'browser.css_selector': cssSelector } : {}),
+        'browser.tag_name': tagName,
+        'browser.page.x': Math.round(pageX),
+        'browser.page.y': Math.round(pageY),
+        'url.full': url,
+        ...(clickCount !== undefined ? { 'elastic.frustration.click_count': clickCount } : {}),
+        ...(exception?.type ? { 'exception.type': exception.type } : {}),
+        ...(exception ? { 'exception.message': exception.message } : {}),
+        ...this.processorAttributes,
+      });
+  }
+
+  /**
+   * A `feature_flag.evaluation` event of the OpenFeature OTel hook. It goes through EDOT Browser's
+   * log processors, so it carries the session and the user like every record of the page.
+   */
+  featureFlagEvaluation(evaluation: FeatureFlagEvaluation) {
+    return this.logWithScope(
+      EVENT_FEATURE_FLAG_EVALUATION,
+      FEATURE_FLAG_SCOPE,
+      featureFlagAttributes(evaluation)
+    );
+  }
+
+  /**
    * An uncaught exception. Only errors have a type and a stack trace: a thrown string or a rejected
    * promise with a plain value has a message and nothing else.
    */
@@ -445,14 +588,14 @@ export class EdotBrowserClient {
       errorType ?? (statusCode !== undefined ? String(statusCode) : undefined);
 
     return new EdotSpan<EdotBrowserSpanDocument>({
-      _index: TRACES_INDEX,
+      _index: BROWSER_TRACES_INDEX,
       trace_id: traceId,
       span_id: spanId,
       name: method,
       kind: 'Client',
       status: { code: isError ? 'Error' : 'Unset' },
       scope: { name: `${SCOPE_PREFIX}/${instrumentation}`, version: SCOPE_VERSION },
-      resource: { attributes: { ...this.resourceAttributes } },
+      resource: { attributes: this.resourceWithGeo },
       attributes: {
         'http.request.method': method,
         'url.full': url,
@@ -461,7 +604,57 @@ export class EdotBrowserClient {
         ...(requestBodySize !== undefined ? { 'http.request.body.size': requestBodySize } : {}),
         ...(statusCode !== undefined ? { 'http.response.status_code': statusCode } : {}),
         ...(isError && resolvedErrorType ? { 'error.type': resolvedErrorType } : {}),
-        ...this.sessionAttributes,
+        ...this.processorAttributes,
+      },
+    });
+  }
+
+  /**
+   * The span of a backend service that serves a request of this client, in the trace the browser
+   * started: a server span whose parent is the request's client span, which only exists when the
+   * browser sent the trace context to the service. The service is the app's API, named after the
+   * app (`<app>-api`), in its environment, and written to the shared OTel traces index.
+   */
+  backendSpan({
+    method,
+    route,
+    statusCode,
+    traceId,
+    parentSpanId,
+    spanId = generateShortId(),
+  }: {
+    method: string;
+    /** The route the service matched, e.g. `/api/orders/{id}`. */
+    route: string;
+    statusCode: number;
+    traceId: string;
+    /** The span of the browser's request. */
+    parentSpanId: string;
+    spanId?: string;
+  }): EdotBackendSpan {
+    const environment = this.resourceAttributes['deployment.environment.name'];
+    const serviceName = `${String(this.resourceAttributes['service.name'])}-api`;
+    return new EdotSpan<EdotBackendSpanDocument>({
+      _index: TRACES_INDEX,
+      trace_id: traceId,
+      span_id: spanId,
+      parent_span_id: parentSpanId,
+      name: `${method} ${route}`,
+      kind: 'Server',
+      status: { code: statusCode >= 500 ? 'Error' : 'Unset' },
+      scope: { name: '@opentelemetry/instrumentation-http', version: '0.57.0' },
+      resource: {
+        attributes: {
+          'service.name': serviceName,
+          'telemetry.sdk.language': 'nodejs',
+          'telemetry.sdk.name': 'opentelemetry',
+          ...(environment !== undefined ? { 'deployment.environment.name': environment } : {}),
+        },
+      },
+      attributes: {
+        'http.request.method': method,
+        'http.route': route,
+        'http.response.status_code': statusCode,
       },
     });
   }

@@ -44,6 +44,8 @@ export interface DocLinks {
     readonly upgrading: string;
     readonly metaData: string;
     readonly overview: string;
+    readonly getStarted: string;
+    readonly rumConfiguration: string;
     readonly tailSamplingPolicies: string;
     readonly elasticAgent: string;
     readonly storageExplorer: string;
@@ -337,6 +339,7 @@ export interface DocLinks {
   };
   readonly server: {
     readonly protocol: string;
+    readonly permissionsPolicy: string;
     readonly publicBaseUrl: string;
     readonly troubleshootServerNotReady: string;
   };
@@ -424,6 +427,7 @@ export interface DocLinks {
   readonly query: {
     readonly eql: string;
     readonly kueryQuerySyntax: string;
+    readonly kueryQueryNestedFields: string;
     readonly luceneQuery: string;
     readonly luceneQuerySyntax: string;
     readonly percolate: string;
@@ -432,6 +436,7 @@ export interface DocLinks {
     readonly queryESQLExamples: string;
     readonly queryESQLApproximateResults: string;
     readonly queryESQLMultiValueControls: string;
+    readonly queryESQLVariableControls: string;
     readonly queryESQLMvIntersects: string;
     readonly queryESQLViews: string;
   };
@@ -615,6 +620,7 @@ export interface DocLinks {
     settingsFleetServerHostSettings: string;
     settingsFleetServerProxySettings: string;
     troubleshooting: string;
+    edotCollectorTroubleshooting: string;
     elasticAgent: string;
     datastreams: string;
     datastreamsILM: string;
@@ -766,6 +772,7 @@ export interface DocLinks {
   };
   readonly synthetics: {
     readonly featureRoles: string;
+    readonly deleteAbandonedPackagePolicy: string;
   };
   readonly telemetry: {
     readonly settings: string;
@@ -810,6 +817,8 @@ export interface DocLinks {
   readonly contextEngine: {
     readonly overview: string;
     readonly aiIndices: string;
+    readonly sources: string;
+    readonly memory: string;
   };
   readonly agentBuilder: {
     readonly agentBuilder: string;
@@ -829,6 +838,7 @@ export interface DocLinks {
     readonly limitationsKnownIssues: string;
     readonly learnMore: string;
     readonly aiAssistant: string;
+    readonly replaceKnowledgeBaseContent: string;
   };
   readonly applicationConnections: {
     readonly oauthClients: string;

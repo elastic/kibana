@@ -25,6 +25,7 @@ import {
 } from '@elastic/eui';
 import { DISCOVER_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import type { DiscoverAppLocatorParams } from '@kbn/discover-plugin/common';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import type { KnowledgeIndicator } from '@kbn/nightshift-ai';
@@ -32,6 +33,11 @@ import type { NightshiftSource } from '@kbn/nightshift-shared';
 import { isComputedFeature, QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
 import type { AggregatedFeature } from '@kbn/significant-events-schema';
 import React, { useCallback, useMemo, useState } from 'react';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../../../common/ebt_constants';
+import { useIsMobile } from '../../../../../hooks/use_is_mobile';
 import { useKibana } from '../../../../../hooks/use_kibana';
 import { useTimefilter } from '../../../../../hooks/use_timefilter';
 import { buildFeatureDiscoverParams } from '../../../../../common/discover_helpers';
@@ -56,6 +62,7 @@ import { durabilityMenuItem } from '../durability_menu_item';
 import { useBlocksNewActivity } from '../../../../../data/maintenance/use_significant_events_maintenance';
 import { STATS_PROMOTE_DISABLED_TOOLTIP } from '../../translations';
 import { DeleteTableItemsModal } from '../delete_table_items_modal';
+import { KnowledgeIndicatorSourceBadge } from '../knowledge_indicator_source_badge';
 import { getKnowledgeIndicatorSourceId } from '../../utils/get_knowledge_indicator_source_id';
 import { withViewedInstance } from '../../utils/with_viewed_instance';
 import { getFeatureTypeLabel } from '../../utils/get_feature_type_label';
@@ -93,6 +100,7 @@ export function KnowledgeIndicatorDetailsFlyout({
     },
   } = useKibana();
   const canManage = getNightshiftCapabilities(nightshift).canManage;
+  const isMobile = useIsMobile();
   const { timeState } = useTimefilter();
   const flyoutTitleId = useGeneratedHtmlId({ prefix: 'knowledgeIndicatorDetailsFlyoutTitle' });
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -146,16 +154,20 @@ export function KnowledgeIndicatorDetailsFlyout({
   const isDeleting = isKIDeleting || isDemoting;
   const isMutating = isActionMutating || isDeleting;
 
-  const isRule = knowledgeIndicator.kind === 'query' && knowledgeIndicator.rule.backed;
+  const ruleQueryId =
+    knowledgeIndicator.kind === 'query' && knowledgeIndicator.rule.backed
+      ? knowledgeIndicator.query.id
+      : undefined;
+  const isRule = ruleQueryId !== undefined;
 
   const handleDeleteConfirm = useCallback(async () => {
     setShowDeleteModal(false);
-    if (knowledgeIndicator.kind === 'query' && knowledgeIndicator.rule.backed) {
-      await demoteRules([knowledgeIndicator.query.id]);
+    if (ruleQueryId !== undefined) {
+      await demoteRules([ruleQueryId]);
     } else {
       await deleteKnowledgeIndicatorsInBulk([knowledgeIndicator]);
     }
-  }, [knowledgeIndicator, demoteRules, deleteKnowledgeIndicatorsInBulk]);
+  }, [knowledgeIndicator, ruleQueryId, demoteRules, deleteKnowledgeIndicatorsInBulk]);
 
   const openInDiscoverActionItems = useMemo(() => {
     if (!openFeatureInDiscover) {
@@ -165,6 +177,10 @@ export function KnowledgeIndicatorDetailsFlyout({
     return [
       <EuiContextMenuItem
         key="open-in-discover"
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.OPEN_IN_DISCOVER,
+          element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATOR_FLYOUT,
+        })}
         icon="discoverApp"
         onClick={() => {
           setIsActionsMenuOpen(false);
@@ -189,6 +205,10 @@ export function KnowledgeIndicatorDetailsFlyout({
         items.push(
           <EuiContextMenuItem
             key="feature-restore"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.RESTORE_KNOWLEDGE_INDICATOR,
+              element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATOR_FLYOUT,
+            })}
             icon="eye"
             disabled={isMutating}
             onClick={() => {
@@ -203,6 +223,10 @@ export function KnowledgeIndicatorDetailsFlyout({
         items.push(
           <EuiContextMenuItem
             key="feature-exclude"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.EXCLUDE_KNOWLEDGE_INDICATOR,
+              element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATOR_FLYOUT,
+            })}
             icon="eyeSlash"
             disabled={isMutating}
             onClick={() => {
@@ -230,6 +254,10 @@ export function KnowledgeIndicatorDetailsFlyout({
     items.push(
       <EuiContextMenuItem
         key="feature-delete"
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.DELETE_KNOWLEDGE_INDICATOR,
+          element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATOR_FLYOUT,
+        })}
         icon="trash"
         color="danger"
         disabled={isMutating}
@@ -259,6 +287,10 @@ export function KnowledgeIndicatorDetailsFlyout({
         ? [
             <EuiContextMenuItem
               key="query-promote"
+              {...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.PROMOTE_KNOWLEDGE_INDICATOR,
+                element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATOR_FLYOUT,
+              })}
               icon="plusCircle"
               disabled={isPromoteDisabled}
               toolTipContent={promoteTooltip}
@@ -281,6 +313,10 @@ export function KnowledgeIndicatorDetailsFlyout({
       }),
       <EuiContextMenuItem
         key="query-delete"
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.DELETE_KNOWLEDGE_INDICATOR,
+          element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATOR_FLYOUT,
+        })}
         icon="trash"
         color="danger"
         disabled={isMutating}
@@ -306,6 +342,8 @@ export function KnowledgeIndicatorDetailsFlyout({
 
   const title = getKnowledgeIndicatorTitle(knowledgeIndicator);
 
+  const metadataCardCss = isMobile ? { minWidth: '40%' } : undefined;
+
   const hasPagination =
     pageCount !== undefined &&
     pageCount > 1 &&
@@ -320,7 +358,7 @@ export function KnowledgeIndicatorDetailsFlyout({
         aria-labelledby={flyoutTitleId}
         type="push"
         ownFocus={false}
-        size="40%"
+        size={isMobile ? 'fill' : '40%'}
         hideCloseButton
       >
         <FlyoutToolbarHeader
@@ -383,7 +421,7 @@ export function KnowledgeIndicatorDetailsFlyout({
           <EuiFlexGroup gutterSize="s" responsive={false} wrap>
             {viewedKnowledgeIndicator.kind === 'feature' ? (
               <>
-                <EuiFlexItem>
+                <EuiFlexItem css={metadataCardCss}>
                   <FlyoutMetadataCard title={CONFIDENCE_LABEL}>
                     <EuiHealth
                       color={getConfidenceColor(viewedKnowledgeIndicator.feature.confidence)}
@@ -392,7 +430,7 @@ export function KnowledgeIndicatorDetailsFlyout({
                     </EuiHealth>
                   </FlyoutMetadataCard>
                 </EuiFlexItem>
-                <EuiFlexItem>
+                <EuiFlexItem css={metadataCardCss}>
                   <FlyoutMetadataCard title={TYPE_LABEL}>
                     <EuiBadge color="hollow">
                       {getFeatureTypeLabel(viewedKnowledgeIndicator.feature.type)}
@@ -402,26 +440,29 @@ export function KnowledgeIndicatorDetailsFlyout({
               </>
             ) : (
               <>
-                <EuiFlexItem>
+                <EuiFlexItem css={metadataCardCss}>
                   <FlyoutMetadataCard title={SEVERITY_LABEL}>
                     <SeverityBadge score={viewedKnowledgeIndicator.query.severity_score} />
                   </FlyoutMetadataCard>
                 </EuiFlexItem>
-                <EuiFlexItem>
+                <EuiFlexItem css={metadataCardCss}>
                   <FlyoutMetadataCard title={TYPE_LABEL}>
                     <EuiBadge color="hollow">{QUERY_TYPE_LABEL}</EuiBadge>
                   </FlyoutMetadataCard>
                 </EuiFlexItem>
               </>
             )}
-            <EuiFlexItem>
+            <EuiFlexItem css={[{ minWidth: 0 }, metadataCardCss]}>
               <FlyoutMetadataCard title={STREAM_LABEL}>
-                <EuiBadge color="hollow" iconType="database" iconSide="left">
-                  {viewedSource?.title ?? viewedSourceId}
-                </EuiBadge>
+                <KnowledgeIndicatorSourceBadge
+                  knowledgeIndicator={viewedKnowledgeIndicator}
+                  sourceId={viewedSourceId}
+                  getSourceTitle={getSourceTitle}
+                  iconType="database"
+                />
               </FlyoutMetadataCard>
             </EuiFlexItem>
-            <EuiFlexItem>
+            <EuiFlexItem css={metadataCardCss}>
               <FlyoutMetadataCard title={DURABILITY_LABEL}>
                 <DurabilityBadge
                   expiresAt={getKnowledgeIndicatorExpiresAt(viewedKnowledgeIndicator)}
@@ -455,6 +496,7 @@ export function KnowledgeIndicatorDetailsFlyout({
           onCancel={() => setShowDeleteModal(false)}
           onConfirm={handleDeleteConfirm}
           isLoading={isDeleting}
+          {...(isRule && { confirmEbtAction: NIGHTSHIFT_EBT_ACTIONS.CONFIRM_DELETE_RULE })}
         />
       ) : null}
     </>

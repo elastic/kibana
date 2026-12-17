@@ -218,10 +218,33 @@ test('sets up the event loop watchdog after the status service', async () => {
     status: mockStatusService.setup.mock.results[0].value,
     nodeRoles: ['background_tasks', 'ui'],
     serviceVersion: env.packageInfo.version,
+    readExecutionContext: expect.any(Function),
   });
   expect(mockStatusService.setup.mock.invocationCallOrder[0]).toBeLessThan(
     mockEventLoopWatchdogService.setup.mock.invocationCallOrder[0]
   );
+});
+
+test('lets the event loop watchdog read the execution context of the running code', async () => {
+  // The same config object serves every path: this also turns the execution context service on.
+  mockConfigService.atPath.mockReturnValue(
+    new BehaviorSubject({ lifecycle: { disablePreboot: false }, enabled: true })
+  );
+  const server = new Server(rawConfigService, env, logger);
+
+  await server.preboot();
+  await server.setup();
+
+  const [{ readExecutionContext }] = mockEventLoopWatchdogService.setup.mock.calls[0];
+  const [{ executionContext }] = mockHttpService.setup.mock.calls[0];
+  const task = { type: 'task manager', name: 'run example', id: 'task-1' };
+  expect(readExecutionContext()).toBeUndefined();
+  expect(executionContext.withContext(task, () => readExecutionContext())).toEqual(task);
+  expect(
+    executionContext.withContext(task, () =>
+      executionContext.withContext({ type: 'alert', id: 'rule-1' }, () => readExecutionContext())
+    )
+  ).toEqual({ ...task, child: { type: 'alert', id: 'rule-1' } });
 });
 
 test('starts the event loop watchdog with the feature flags start contract', async () => {
@@ -236,6 +259,22 @@ test('starts the event loop watchdog with the feature flags start contract', asy
   expect(mockEventLoopWatchdogService.start).toHaveBeenCalledWith({
     featureFlags: expect.objectContaining({ getBooleanValue$: expect.any(Function) }),
   });
+  // start() polls runtime flag overrides on a timer. Stop so Jest can exit.
+  await server.stop();
+});
+
+test('observes the CDN feature flag with the feature flags start contract', async () => {
+  const server = new Server(rawConfigService, env, logger);
+  const { observeCdnFeatureFlag } = mockHttpService.getStartContract();
+
+  await server.preboot();
+  await server.setup();
+  expect(observeCdnFeatureFlag).not.toHaveBeenCalled();
+  await server.start();
+
+  expect(observeCdnFeatureFlag).toHaveBeenCalledTimes(1);
+  const [[{ featureFlags }]] = mockEventLoopWatchdogService.start.mock.calls;
+  expect(observeCdnFeatureFlag).toHaveBeenCalledWith(featureFlags);
   // start() polls runtime flag overrides on a timer. Stop so Jest can exit.
   await server.stop();
 });
@@ -307,6 +346,10 @@ test('runs services on "start"', async () => {
   await server.start();
 
   expect(mockHttpService.start).toHaveBeenCalledTimes(1);
+  expect(mockStatusService.setReady).toHaveBeenCalledWith(true);
+  expect(mockHttpService.start.mock.invocationCallOrder[0]).toBeLessThan(
+    mockStatusService.setReady.mock.invocationCallOrder[0]
+  );
   expect(mockSavedObjectsService.start).toHaveBeenCalledTimes(1);
   expect(mockUiSettingsService.start).toHaveBeenCalledTimes(1);
   expect(mockMetricsService.start).toHaveBeenCalledTimes(1);
@@ -353,6 +396,10 @@ test('stops services on "stop"', async () => {
 
   await server.stop();
 
+  expect(mockStatusService.setReady).toHaveBeenCalledWith(false);
+  expect(mockStatusService.setReady.mock.invocationCallOrder[0]).toBeLessThan(
+    mockHttpService.stop.mock.invocationCallOrder[0]
+  );
   expect(mockEventLoopWatchdogService.stop).toHaveBeenCalledTimes(1);
   // Stops before logging, so its last log line is still written.
   expect(mockEventLoopWatchdogService.stop.mock.invocationCallOrder[0]).toBeLessThan(

@@ -13,10 +13,12 @@
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/elastic-apps-common",
     "@kbn/dev-cli-runner",
     "@kbn/share-plugin",
     "@kbn/deeplinks-observability",
     "@kbn/nightshift-decision-trees",
+    "@kbn/nightshift-investigation-evaluators",
     "@kbn/config",
     "@kbn/config-schema",
     "@kbn/core",
@@ -26,6 +28,7 @@
     "@kbn/server-route-repository",
     "@kbn/server-route-repository-client",
     "@kbn/spaces-plugin",
+    "@kbn/task-manager-plugin",
     "@kbn/std",
     "@kbn/workflows",
     "@kbn/workflows-execution-engine",
@@ -39,6 +42,7 @@
     "@kbn/logging-mocks",
     "@kbn/significant-events-schema",
     "@kbn/nightshift-ai",
+    "@kbn/search-inference-endpoints",
     "@kbn/nightshift-shared",
     "@kbn/nightshift-sources-plugin",
     "@kbn/agent-builder-server",
@@ -87,7 +91,9 @@
     "@kbn/core-security-server",
     "@kbn/evals",
     "@kbn/dev-cli-errors",
+    "@kbn/dev-utils",
     "@kbn/repo-info",
-    "@kbn/setup-node-env"
+    "@kbn/setup-node-env",
+    "@kbn/user-profile-components"
   ]
 }

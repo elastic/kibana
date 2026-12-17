@@ -98,7 +98,7 @@ export const useEditFlyoutState = ({
     };
   }, []);
 
-  const { agentBuilder, core, search } = getServices();
+  const { agentBuilder, core, search, nowProvider } = getServices();
   const isAiAvailable = Boolean(agentBuilder);
 
   const setDraftTemplate = useCallback((v: string) => {
@@ -143,6 +143,7 @@ export const useEditFlyoutState = ({
           filters,
           esqlVariables,
           esQueryConfig: getEsQueryConfig(core.uiSettings),
+          now: nowProvider.get(),
         });
         if (!controller.signal.aborted) {
           dispatch({ type: 'PATCH_QUERY', id, patch: { esqlData: result } });
@@ -175,6 +176,7 @@ export const useEditFlyoutState = ({
       core.http,
       core.uiSettings,
       search,
+      nowProvider,
     ]
   );
 
@@ -207,6 +209,7 @@ export const useEditFlyoutState = ({
             filters,
             esqlVariables,
             esQueryConfig: getEsQueryConfig(core.uiSettings),
+            now: nowProvider.get(),
           }
         );
         if (controller.signal.aborted) return;
@@ -243,6 +246,7 @@ export const useEditFlyoutState = ({
     core.http,
     core.uiSettings,
     search,
+    nowProvider,
     colorMode,
     euiTheme,
     onRunPreview,

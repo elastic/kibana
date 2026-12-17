@@ -1,5 +1,5 @@
 {
-  "sha1": "5ec0c7f3f7705aa019651c20cb7cdaa92775e70f",
+  "sha1": "017a828f155cb67f94aec214c69a498e202e69ea",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -72,6 +72,34 @@
         "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_create_flow.spec.ts",
         "line": 115,
         "column": 24
+      }
+    },
+    {
+      "id": "2ef4c88faa3024e-b22b0121fea5ba2",
+      "title": "Custom content panel click to filter a click adds a filter to the dashboard, and the next click on it flips the same filter",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
+        "line": 129,
+        "column": 35
+      }
+    },
+    {
+      "id": "2ef4c88faa3024e-7a981dcbd529790",
+      "title": "Custom content panel click to filter a click on a field the query did not return adds nothing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/custom_content/test/scout/ui/parallel_tests/custom_content_interactions.spec.ts",
+        "line": 161,
+        "column": 6
       }
     }
   ]

@@ -34,21 +34,13 @@ jest.mock('../pages/landing/app', () => ({
 jest.mock('../pages/automations/automations_page', () => ({
   AutomationsPage: () => <div data-test-subj="automationsPageStub" />,
 }));
-let mockIntroBannerVisible: boolean | undefined;
 jest.mock('../pages/landing/onboarding/onboarding', () => ({
-  NightshiftOnboarding: ({
-    onIntroBannerVisibilityChange,
-  }: {
-    onIntroBannerVisibilityChange?: (visible: boolean | undefined) => void;
-  }) => {
-    React.useEffect(() => {
-      onIntroBannerVisibilityChange?.(mockIntroBannerVisible);
-      return () => onIntroBannerVisibilityChange?.(undefined);
-    }, [onIntroBannerVisibilityChange]);
-    return <div data-test-subj="nightshiftOnboardingStub" />;
-  },
+  NightshiftOnboarding: () => <div data-test-subj="nightshiftOnboardingStub" />,
 }));
 jest.mock('../pages/landing/onboarding/use_onboarding_visibility');
+jest.mock('../pages/landing/model_banners', () => ({
+  NightshiftModelBanners: () => <div data-test-subj="nightshiftModelBannersStub" />,
+}));
 jest.mock('../pages/knowledge/page', () => {
   const { NightshiftAppHeader } = jest.requireActual('../components/app_header');
   return {
@@ -159,7 +151,6 @@ function renderPage(initialPath = '/') {
 describe('NightshiftPage', () => {
   beforeEach(() => {
     mockSpaceBasePath = `/s/nightshift-page-test-${nextTestSpace++}`;
-    mockIntroBannerVisible = undefined;
     navigateToApp.mockClear();
     navigateToUrl.mockClear();
     featureFlags.useBooleanValue.mockReturnValue(true);
@@ -227,26 +218,7 @@ describe('NightshiftPage', () => {
 
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
-    });
-
-    it('offers the live example before setup only once the banner is known to be hidden', async () => {
-      withInvestigations();
-      mockServiceAccount = {
-        isLoading: false,
-        isSuccess: true,
-        data: { installed: false, enabled: null, serviceAccountsEnabled: true },
-      };
-      const loading = renderPage();
-      await screen.findByTestId('nightshiftOnboardingStub');
-      expect(screen.queryByTestId('appHeaderExploreLiveExample')).not.toBeInTheDocument();
-      loading.unmount();
-
-      mockIntroBannerVisible = false;
-      renderPage();
-      expect(await screen.findByTestId('appHeaderExploreLiveExample')).toHaveAttribute(
-        'href',
-        'https://ela.st/nightshift-try-it'
-      );
+      expect(screen.getByTestId('nightshiftModelBannersStub')).toBeInTheDocument();
     });
 
     it('shows the app once the space is set up', async () => {
@@ -593,6 +565,7 @@ describe('NightshiftPage', () => {
 
       expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAppStub')).not.toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftModelBannersStub')).toBeInTheDocument();
       expect(mockUseOnboardingVisibility).toHaveBeenCalledWith(
         expect.objectContaining({
           isEnabled: true,
@@ -602,9 +575,8 @@ describe('NightshiftPage', () => {
       );
     });
 
-    it('replaces early header actions through First automation and removes the live example when onboarding ends', async () => {
+    it('replaces early header actions through First automation when onboarding ends', async () => {
       withInvestigationsClient();
-      mockIntroBannerVisible = false;
       mockUseOnboardingVisibility.mockReturnValue({
         isLoading: false,
         showOnboarding: true,
@@ -612,7 +584,7 @@ describe('NightshiftPage', () => {
         dismiss: jest.fn(),
       });
       const { history, rerender } = renderPage();
-      expect(await screen.findByTestId('appHeaderExploreLiveExample')).toBeInTheDocument();
+      expect(await screen.findByTestId('nightshiftOnboardingStub')).toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftAutomationsPrimaryAction')).not.toBeInTheDocument();
       expect(screen.queryByTestId('nightshiftDetectionsPrimaryAction')).not.toBeInTheDocument();
       expect(
@@ -625,7 +597,6 @@ describe('NightshiftPage', () => {
         dismiss: jest.fn(),
       });
       rerender(renderPageContent(history));
-      expect(screen.queryByTestId('appHeaderExploreLiveExample')).not.toBeInTheDocument();
       expect(await screen.findByTestId('nightshiftAutomationsPrimaryAction')).toBeInTheDocument();
     });
 

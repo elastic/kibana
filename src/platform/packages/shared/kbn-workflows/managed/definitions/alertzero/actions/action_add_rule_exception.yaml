@@ -117,9 +117,6 @@ steps:
   - name: fetch_rule
     type: kibana.request
     with:
-      # Legacy path: fail on an auth proxy's sign-in redirect instead of passing with HTML (the self client already rejects redirects). See elastic/security-team#20135.
-      fetcher:
-        follow_redirects: false
       method: GET
       path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?id={{ inputs.actionInput.rule_id | url_encode }}"
       headers:
@@ -133,9 +130,10 @@ steps:
     type: workflow.fail
     if: "${{ steps.fetch_rule.error != nil and steps.fetch_rule.error.message contains 'HTTP 404' }}"
     with:
+      type: NonRetryableError
       message: >-
         The rule was deleted after this proposal was created, so this tuning can't
-        be applied. Approving again won't work, so decline it.
+        be applied.
 
   - name: fail_rule_read
     type: workflow.fail
@@ -149,11 +147,11 @@ steps:
       ${{ inputs.actionInput.expected_revision != nil
         and steps.fetch_rule.output.revision != inputs.actionInput.expected_revision }}
     with:
+      type: NonRetryableError
       message: >-
         The rule was changed by "{{ steps.fetch_rule.output.updated_by }}" after this
-        proposal was created, so this tuning can't be applied. Approving again won't
-        work, so decline it. If the rule keeps producing false positives, a new review
-        will follow.
+        proposal was created, so this tuning can't be applied. If the rule keeps
+        producing false positives, a new review will follow.
 
   # `${{ }}` keeps the entries as objects; `{{ }}` would render a string.
   - name: create_exception

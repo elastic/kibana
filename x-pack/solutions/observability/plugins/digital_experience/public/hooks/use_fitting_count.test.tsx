@@ -14,20 +14,32 @@ import { useFittingCount } from './use_fitting_count';
  * the last item of the row then starts below the first.
  */
 let capacity = Number.POSITIVE_INFINITY;
+/** How many buttons the row of their own holds, when the row wraps whatever their number. */
+let ownRowCapacity = Number.POSITIVE_INFINITY;
 const offsetTop = jest.spyOn(HTMLElement.prototype, 'offsetTop', 'get');
+const boundingRect = jest.spyOn(Element.prototype, 'getBoundingClientRect');
 
 beforeEach(() => {
   capacity = Number.POSITIVE_INFINITY;
+  ownRowCapacity = Number.POSITIVE_INFINITY;
+  boundingRect.mockImplementation(function (this: HTMLElement) {
+    const buttons = Number(this.dataset.buttons ?? 0);
+    const right = this.dataset.position === 'last' && buttons > ownRowCapacity ? 200 : 50;
+    return { right } as DOMRect;
+  });
   offsetTop.mockImplementation(function (this: HTMLElement) {
     const buttons = Number(this.dataset.buttons ?? 0);
     return this.dataset.position === 'last' && buttons > capacity ? 40 : 0;
   });
 });
 
-afterAll(() => offsetTop.mockRestore());
+afterAll(() => {
+  offsetTop.mockRestore();
+  boundingRect.mockRestore();
+});
 
-function Harness({ total, min, resetKey }: { total: number; min?: number; resetKey?: string }) {
-  const { count, containerRef } = useFittingCount({ total, min, resetKey });
+function Harness(props: Parameters<typeof useFittingCount>[0]) {
+  const { count, containerRef } = useFittingCount(props);
   return (
     <div ref={containerRef}>
       <div>
@@ -78,9 +90,42 @@ describe('useFittingCount', () => {
     expect(shown()).toBe(4);
   });
 
+  it('moves quick filters to a second row before hiding them, then fits that row independently', () => {
+    capacity = 1;
+    ownRowCapacity = 3;
+    const { rerender } = render(<Harness total={5} wrapBelow={2} />);
+    expect(shown()).toBe(3);
+    ownRowCapacity = 0;
+    rerender(<Harness total={5} wrapBelow={2} resetKey="narrow" />);
+    expect(shown()).toBe(0);
+  });
+
   it('brings every item back when the row wraps without any, e.g. a control with no room', () => {
     capacity = -1;
     render(<Harness total={4} />);
+
+    expect(shown()).toBe(4);
+  });
+
+  it('keeps optional filters hidden when even the required controls overflow their own row', () => {
+    capacity = 1;
+    ownRowCapacity = -1;
+    render(<Harness total={5} wrapBelow={2} />);
+    expect(shown()).toBe(0);
+  });
+
+  it('keeps the most that end within the row of their own when the row wraps whatever their number', () => {
+    capacity = -1;
+    ownRowCapacity = 2;
+    render(<Harness total={4} />);
+
+    expect(shown()).toBe(2);
+  });
+
+  it('never goes below the minimum on the row of their own', () => {
+    capacity = -1;
+    ownRowCapacity = 1;
+    render(<Harness total={4} min={3} />);
 
     expect(shown()).toBe(4);
   });
