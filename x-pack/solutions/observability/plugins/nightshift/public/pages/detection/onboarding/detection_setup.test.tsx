@@ -8,18 +8,22 @@
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { SourceDraftToCreate } from '../../../data/sources/use_create_sources';
 import { DetectionSetup } from './detection_setup';
 
 const mockCreateSources = jest.fn();
 const mockCreateAutomation = jest.fn();
 const mockCompleted = jest.fn();
+const mockWarning = jest.fn();
 let mockCreationError: Error | undefined;
+jest.mock('@kbn/react-kibana-mount', () => ({ toMountPoint: (node: React.ReactNode) => node }));
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
-      notifications: { toasts: { addSuccess: mockCompleted, addError: jest.fn() } },
+      notifications: {
+        toasts: { addSuccess: mockCompleted, addWarning: mockWarning, addError: jest.fn() },
+      },
       rendering: {},
     },
   }),
@@ -94,7 +98,7 @@ const selectSources = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockCreationError = undefined;
-  mockCreateAutomation.mockResolvedValue({ id: 'automation' });
+  mockCreateAutomation.mockResolvedValue({ id: 'automation', isEnabled: true });
   mockCreateSources.mockResolvedValue({ created: [{ id: 'logs' }, { id: 'metrics' }], failed: [] });
 });
 
@@ -161,6 +165,24 @@ it('retries creation with the same request ID and without recreating successful 
   expect(mockCreateSources).toHaveBeenCalledTimes(1);
   expect(mockCreateAutomation).toHaveBeenCalledTimes(2);
   expect(mockCreateAutomation.mock.calls[0][0]).toEqual(mockCreateAutomation.mock.calls[1][0]);
+  expect(mockWarning).not.toHaveBeenCalled();
+});
+
+it('links to a paused automation returned on retry without re-enabling it', async () => {
+  failCreationOnce();
+  mockCreateAutomation.mockResolvedValueOnce({ id: 'repaired', isEnabled: false });
+  selectSources();
+  finish();
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(mockWarning).toHaveBeenCalledTimes(1));
+  const [{ title, text }] = mockWarning.mock.calls[0];
+  expect(title).toMatch(/automation is paused/);
+  const toast = render(<I18nProvider>{text}</I18nProvider>);
+  expect(
+    within(toast.container).getByRole('link', { name: 'Manage in Automations' })
+  ).toHaveAttribute('href', '/automations/repaired');
+  expect(mockCompleted).not.toHaveBeenCalled();
+  expect(mockCreateAutomation).toHaveBeenCalledTimes(2);
 });
 
 it('links to Automations for an interrupted creation and can finish with sources only', async () => {
@@ -179,7 +201,14 @@ it('links to Automations for an interrupted creation and can finish with sources
     '/automations'
   );
   fireEvent.click(screen.getByRole('button', { name: 'Continue with sources only' }));
-  await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(mockWarning).toHaveBeenCalledTimes(1));
+  const [{ title, text }] = mockWarning.mock.calls[0];
+  expect(title).toMatch(/Check whether the automation was created/);
+  const toast = render(<I18nProvider>{text}</I18nProvider>);
+  expect(
+    within(toast.container).getByRole('link', { name: 'Manage in Automations' })
+  ).toHaveAttribute('href', '/automations');
+  expect(mockCompleted).not.toHaveBeenCalled();
   expect(mockCreateSources).toHaveBeenCalledTimes(1);
   expect(mockCreateAutomation).toHaveBeenCalledTimes(1);
 });

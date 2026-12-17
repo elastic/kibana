@@ -406,26 +406,29 @@ describe('Slack destinations', () => {
 describe('retried creation', () => {
   const requestId = 'c523d49d-8572-4c1a-8070-713986365733';
   const id = `create-${requestId}`;
-  it('returns the original linked automation when a create request is repeated', async () => {
-    soClient.create.mockResolvedValueOnce({ id });
-    const result = await call({ requestId, isEnabled: true });
-    expect(soClient.create).toHaveBeenCalledWith(
-      'nightshift-automation',
-      expect.objectContaining({ isEnabled: true }),
-      { id }
-    );
-    soClient.create.mockRejectedValueOnce(
-      SavedObjectsErrorHelpers.createConflictError('nightshift-automation', id)
-    );
-    soClient.get.mockResolvedValueOnce({ id, attributes: result });
-    expect(await call({ requestId, isEnabled: true })).toMatchObject({
-      id,
-      workflowId: 'workflow-1',
-      isEnabled: true,
-    });
-    expect(createWorkflow).toHaveBeenCalledTimes(1);
-    expect(notifyAutomationListening).toHaveBeenCalledTimes(1);
-  });
+  it.each([true, false])(
+    'returns the current enabled state (%s) of the linked automation on retry',
+    async (isEnabled) => {
+      soClient.create.mockResolvedValueOnce({ id });
+      const result = await call({ requestId, isEnabled: true });
+      expect(soClient.create).toHaveBeenCalledWith(
+        'nightshift-automation',
+        expect.objectContaining({ isEnabled: true }),
+        { id }
+      );
+      soClient.create.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError('nightshift-automation', id)
+      );
+      soClient.get.mockResolvedValueOnce({ id, attributes: { ...result, isEnabled } });
+      expect(await call({ requestId, isEnabled: true })).toMatchObject({
+        id,
+        workflowId: 'workflow-1',
+        isEnabled,
+      });
+      expect(createWorkflow).toHaveBeenCalledTimes(1);
+      expect(notifyAutomationListening).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('leaves an in-flight workflow creation intact', async () => {
     soClient.create.mockRejectedValueOnce(

@@ -29,7 +29,6 @@ export type NightshiftTriggerRow =
       severities?: AlertSeverity[];
       alertSources?: string[];
       alertSourceMode?: AlertSourceMode;
-      /** New configurator alert rows opt out explicitly. Omitted values preserve legacy matching. */
     }
   | {
       kind: 'significant_event';

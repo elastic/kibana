@@ -144,8 +144,10 @@ jest.mock('../../data/sources/use_create_sources', () => ({
     mutateAsync: async () => ({ created: [{ id: 'logs' }], failed: [] }),
   }),
 }));
+const mockCreateAutomation = jest.fn();
+let mockAutomationFailed = false;
 jest.mock('../../data/automations/use_automations', () => ({
-  useCreateAutomation: () => ({ isError: false }),
+  useCreateAutomation: () => ({ isError: mockAutomationFailed, mutateAsync: mockCreateAutomation }),
 }));
 jest.mock('../../data/automations/edit_permission', () => ({
   useAutomationPermissions: () => ({ canManage: mockCanManageAutomations, isLoading: false }),
@@ -154,7 +156,9 @@ jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
       isServerless: mockIsServerless,
-      notifications: { toasts: { addSuccess: jest.fn(), addError: jest.fn() } },
+      notifications: {
+        toasts: { addSuccess: jest.fn(), addWarning: jest.fn(), addError: jest.fn() },
+      },
       application: {
         capabilities: {
           nightshift: { show: true, manage: mockCanManage, configure: mockCanConfigure },
@@ -217,6 +221,7 @@ describe('DetectionPage', () => {
     jest.clearAllMocks();
     mockIsServerless = false;
     mockCanManageAutomations = false;
+    mockAutomationFailed = false;
     mockCanManage = true;
     mockCanConfigure = true;
     mockSourcesCount = 1;
@@ -415,6 +420,26 @@ describe('DetectionPage', () => {
       );
     }
   );
+
+  it('keeps recovery actions available after the created sources appear until setup finishes', async () => {
+    mockIsServerless = true;
+    mockCanManageAutomations = true;
+    mockSourcesCount = 0;
+    mockCreateAutomation.mockImplementationOnce(async () => {
+      mockAutomationFailed = true;
+      throw new Error('Unavailable');
+    });
+    const { rerenderPage } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Select logs' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enable detections' }));
+    mockSourcesCount = 1;
+    rerenderPage();
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeEnabled();
+    expect(screen.queryByTestId('eventsTabStub')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with sources only' }));
+    expect(await screen.findByTestId('eventsTabStub')).toBeInTheDocument();
+    expect(mockCreateAutomation).toHaveBeenCalledTimes(1);
+  });
 
   it('leaves completed setup when the source list refresh fails and reopens it after confirmed removal', async () => {
     mockIsServerless = true;

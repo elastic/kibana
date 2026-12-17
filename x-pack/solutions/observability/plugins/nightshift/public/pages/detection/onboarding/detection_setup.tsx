@@ -35,6 +35,7 @@ import { useKibana } from '../../../hooks/use_kibana';
 import { useAutomationPermissions } from '../../../data/automations/edit_permission';
 import {
   useCreateAutomation,
+  type Automation,
   type CreateAutomationBody,
 } from '../../../data/automations/use_automations';
 import {
@@ -123,30 +124,49 @@ const DetectionSetupForm = ({ automationsHref, onSetupStart, onSetupComplete }: 
         }
         if (failed.length) return;
       }
-      let automationId: string | undefined;
+      let automation: Pick<Automation, 'id' | 'isEnabled'> | undefined;
       if (withAutomation) {
         try {
-          const automation = await createAutomation.mutateAsync({
+          automation = await createAutomation.mutateAsync({
             ...configuration,
             requestId,
             isEnabled: true,
           });
-          automationId = automation.id;
         } catch {
           // The mutation reports the error. Keep the saved sources and configuration for retry.
           return;
         }
       }
-      notifications.toasts.addSuccess({
-        title: i18n.translate('xpack.nightshift.detectionSetup.completed', {
-          defaultMessage: 'Detection is enabled',
-        }),
-        text: automationId
-          ? toMountPoint(openLink(automationsHref + '/' + automationId), rendering)
-          : i18n.translate('xpack.nightshift.detectionSetup.sourcesOnlySuccess', {
-              defaultMessage: 'Automatic investigation setup was skipped.',
-            }),
-      });
+      const manageLink = toMountPoint(
+        openLink(automation ? automationsHref + '/' + automation.id : automationsHref),
+        rendering
+      );
+      if (automation && !automation.isEnabled) {
+        notifications.toasts.addWarning({
+          title: i18n.translate('xpack.nightshift.detectionSetup.paused', {
+            defaultMessage: 'Detection is enabled, but the automation is paused.',
+          }),
+          text: manageLink,
+        });
+      } else if (!withAutomation && createAutomation.isError) {
+        notifications.toasts.addWarning({
+          title: i18n.translate('xpack.nightshift.detectionSetup.unconfirmed', {
+            defaultMessage: 'Detection is enabled. Check whether the automation was created.',
+          }),
+          text: manageLink,
+        });
+      } else {
+        notifications.toasts.addSuccess({
+          title: i18n.translate('xpack.nightshift.detectionSetup.completed', {
+            defaultMessage: 'Detection is enabled',
+          }),
+          text: automation
+            ? manageLink
+            : i18n.translate('xpack.nightshift.detectionSetup.sourcesOnlySuccess', {
+                defaultMessage: 'Automatic investigation setup was skipped.',
+              }),
+        });
+      }
       onSetupComplete();
     } catch (error) {
       notifications.toasts.addError(error, {
@@ -179,29 +199,34 @@ const DetectionSetupForm = ({ automationsHref, onSetupStart, onSetupComplete }: 
           announceOnMount
           title={i18n.translate('xpack.nightshift.detectionSetup.createFailed', {
             defaultMessage:
-              'Detection is enabled. Try again to create the automation, or continue with sources only.',
+              'Detection is enabled. We couldn’t confirm whether the automation was created.',
           })}
-          {...(isHttpConflictError(createAutomation.error) && {
-            text: getFormattedError(createAutomation.error).message,
-            actionProps: {
-              primary: {
-                children: labels.open,
-                href: automationsHref,
-                target: '_blank',
-                ...getEbtProps({
-                  action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION,
-                  element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-                }),
-              },
+          text={
+            isHttpConflictError(createAutomation.error)
+              ? getFormattedError(createAutomation.error).message
+              : i18n.translate('xpack.nightshift.detectionSetup.checkAutomation', {
+                  defaultMessage:
+                    'Try again or check Automations before continuing with sources only.',
+                })
+          }
+          actionProps={{
+            primary: {
+              children: labels.open,
+              href: automationsHref,
+              target: '_blank',
+              ...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION,
+                element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+              }),
             },
-          })}
+          }}
         />
       )}
       <EuiSpacer size="l" />
       <EuiFlexGroup justifyContent="flexEnd">
         {createAutomation.isError && autoInvestigate && (
           <EuiButtonEmpty
-            data-test-subj="nightshiftSetupWizardContinueWithSourcesOnlyButton"
+            data-test-subj="nightshiftDetectionSetupContinueWithSourcesOnly"
             disabled={submitting}
             onClick={() => void finish(false)}
             {...getEbtProps({
