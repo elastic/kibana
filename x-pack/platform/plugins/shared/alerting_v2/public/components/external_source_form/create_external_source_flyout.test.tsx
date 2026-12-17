@@ -10,15 +10,9 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '@kbn/alerting-v2-constants';
 import { MAX_DESCRIPTION_LENGTH } from '@kbn/alerting-v2-schemas';
-import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
-import {
-  ALERTING_V2_FEATURES,
-  ALERTING_V2_UI_CAPABILITIES,
-} from '../../../common/feature_privileges';
-import { UserCapabilities } from '../../services/user_capabilities';
 import { createDiTestWrapper } from '../../test_utils/di_test_wrapper';
 import { CreateExternalSourceFlyout } from './create_external_source_flyout';
 
@@ -26,29 +20,12 @@ const CREATED_SOURCE = { id: 'source-1', type: 'datadog', connector_id: 'connect
 
 type User = ReturnType<typeof userEvent.setup>;
 
-const renderFlyout = ({
-  canWriteAlerts = true,
-  canCreateConnectors = true,
-}: { canWriteAlerts?: boolean; canCreateConnectors?: boolean } = {}) => {
+const renderFlyout = () => {
   const http = httpServiceMock.createStartContract();
   const notifications = notificationServiceMock.createStartContract();
-  const application = {
-    ...applicationServiceMock.createStartContract(),
-    capabilities: {
-      navLinks: {},
-      management: {},
-      catalogue: {},
-      [ALERTING_V2_FEATURES.alerts.id]: {
-        [ALERTING_V2_UI_CAPABILITIES.alerts.all]: canWriteAlerts,
-      },
-      actions: { save: canCreateConnectors },
-    },
-  };
   const { Wrapper } = createDiTestWrapper((container) => {
     container.bind(CoreStart('http')).toConstantValue(http);
     container.bind(CoreStart('notifications')).toConstantValue(notifications);
-    container.bind(CoreStart('application')).toConstantValue(application);
-    container.bind(UserCapabilities).toConstantValue(new UserCapabilities(application));
   });
   const onClose = jest.fn();
   const onDone = jest.fn();
@@ -191,30 +168,6 @@ describe('CreateExternalSourceFlyout', () => {
     expect(screen.getByTestId('externalSourceNameInput')).toHaveValue('Production Datadog');
     expect(screen.getByTestId('externalSourceSubmitButton')).toBeEnabled();
     expect(onDone).not.toHaveBeenCalled();
-  });
-
-  it('lists the missing privileges and blocks the form', () => {
-    renderFlyout({ canWriteAlerts: false, canCreateConnectors: false });
-
-    const callout = screen.getByTestId('externalSourceMissingPrivileges');
-    expect(callout).toHaveTextContent('Alerts: All');
-    expect(callout).toHaveTextContent('Actions and Connectors: All');
-    expect(screen.getByTestId('externalSourceNameInput')).toBeDisabled();
-    expect(screen.getByTestId('externalSourceSubmitButton')).toBeDisabled();
-  });
-
-  it('lists only the privilege that is missing', () => {
-    renderFlyout({ canWriteAlerts: true, canCreateConnectors: false });
-
-    const callout = screen.getByTestId('externalSourceMissingPrivileges');
-    expect(callout).toHaveTextContent('Actions and Connectors: All');
-    expect(callout).not.toHaveTextContent('Alerts: All');
-  });
-
-  it('shows no privileges callout for a user who has both privileges', () => {
-    renderFlyout();
-
-    expect(screen.queryByTestId('externalSourceMissingPrivileges')).not.toBeInTheDocument();
   });
 
   it('closes without reporting a created source when cancelled', async () => {

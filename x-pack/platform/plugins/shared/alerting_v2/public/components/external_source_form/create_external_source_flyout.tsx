@@ -14,19 +14,11 @@ import {
   EuiFlyoutBody,
   EuiFlyoutFooter,
   EuiFlyoutHeader,
-  EuiSpacer,
   EuiTitle,
 } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { KbnWarningCallout } from '@kbn/ui-callout';
 import React, { useCallback } from 'react';
 import { FormProvider } from 'react-hook-form';
-import {
-  ALERTS_PRIVILEGE_LABEL,
-  CONNECTORS_PRIVILEGE_LABEL,
-  useCanCreateExternalSource,
-} from '../../hooks/use_can_create_external_source';
 import { useCreateExternalSource } from '../../hooks/use_create_external_source';
 import { ExternalSourceForm } from './external_source_form';
 import { toCreatePayload } from './form_utils';
@@ -44,7 +36,6 @@ export const CreateExternalSourceFlyout = ({
   onClose,
   onDone,
 }: CreateExternalSourceFlyoutProps) => {
-  const { canWriteAlerts, canCreateConnectors } = useCanCreateExternalSource();
   const { mutateAsync: createExternalSource, isLoading: isCreating } = useCreateExternalSource();
 
   const connect = useCallback(
@@ -59,11 +50,6 @@ export const CreateExternalSourceFlyout = ({
   );
 
   const { methods, handleSubmit, canSubmit } = useExternalSourceForm({ onSubmit: connect });
-
-  const missingPrivileges = [
-    ...(canWriteAlerts ? [] : [ALERTS_PRIVILEGE_LABEL]),
-    ...(canCreateConnectors ? [] : [CONNECTORS_PRIVILEGE_LABEL]),
-  ];
 
   const handleClose = () => {
     if (isCreating) {
@@ -93,33 +79,8 @@ export const CreateExternalSourceFlyout = ({
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {missingPrivileges.length > 0 && (
-          <>
-            <KbnWarningCallout
-              announceOnMount
-              data-test-subj="externalSourceMissingPrivileges"
-              title={i18n.translate(
-                'xpack.alertingV2.externalSources.flyout.missingPrivilegesTitle',
-                { defaultMessage: 'You need more privileges to connect a source' }
-              )}
-            >
-              <p>
-                <FormattedMessage
-                  id="xpack.alertingV2.externalSources.flyout.missingPrivilegesDescription"
-                  defaultMessage="Ask your administrator for these privileges:"
-                />
-              </p>
-              <ul>
-                {missingPrivileges.map((privilege) => (
-                  <li key={privilege}>{privilege}</li>
-                ))}
-              </ul>
-            </KbnWarningCallout>
-            <EuiSpacer size="m" />
-          </>
-        )}
         <FormProvider {...methods}>
-          <ExternalSourceForm isDisabled={isCreating || missingPrivileges.length > 0} />
+          <ExternalSourceForm isDisabled={isCreating} />
         </FormProvider>
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
@@ -141,7 +102,7 @@ export const CreateExternalSourceFlyout = ({
               fill
               onClick={handleSubmit}
               isLoading={isCreating}
-              isDisabled={!canSubmit || missingPrivileges.length > 0}
+              isDisabled={!canSubmit}
               data-test-subj="externalSourceSubmitButton"
             >
               <FormattedMessage

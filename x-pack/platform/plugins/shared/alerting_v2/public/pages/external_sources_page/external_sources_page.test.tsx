@@ -14,6 +14,13 @@ jest.mock('../../hooks/use_fetch_external_sources', () => ({
   useFetchExternalSources: () => ({ data: [], isLoading: false, error: null }),
 }));
 
+const mockPrivileges = { canWriteAlerts: true, canCreateConnectors: true };
+
+jest.mock('../../hooks/use_can_create_external_source', () => ({
+  ...jest.requireActual('../../hooks/use_can_create_external_source'),
+  useCanCreateExternalSource: () => mockPrivileges,
+}));
+
 jest.mock('../../components/external_sources/external_sources_table', () => ({
   ExternalSourcesTable: () => <div data-test-subj="mockExternalSourcesTable" />,
 }));
@@ -57,7 +64,7 @@ describe('ExternalSourcesPage', () => {
     renderPage();
 
     expect(screen.getByTestId('mockExternalSourcesTable')).toBeInTheDocument();
-    expect(screen.getByText('External sources')).toBeInTheDocument();
+    expect(screen.getByTestId('appHeaderTitle')).toHaveTextContent('External sources');
     expect(screen.getByTestId('alertingV2ExperimentalBadge')).toHaveTextContent('Experimental');
     expect(screen.getByTestId('connectExternalSourceButton')).toHaveTextContent('Connect source');
     expect(screen.queryByTestId('mockCreateExternalSourceFlyout')).not.toBeInTheDocument();
@@ -87,5 +94,58 @@ describe('ExternalSourcesPage', () => {
     fireEvent.click(screen.getByTestId('mockFlyoutDone'));
 
     expect(screen.queryByTestId('mockCreateExternalSourceFlyout')).not.toBeInTheDocument();
+  });
+
+  describe('without the privileges to connect a source', () => {
+    afterEach(() => {
+      mockPrivileges.canWriteAlerts = true;
+      mockPrivileges.canCreateConnectors = true;
+    });
+
+    it('disables Connect source and does not open the flyout', () => {
+      mockPrivileges.canCreateConnectors = false;
+      renderPage();
+
+      const button = screen.getByTestId('connectExternalSourceButton');
+      expect(button).toBeDisabled();
+
+      fireEvent.click(button);
+      expect(screen.queryByTestId('mockCreateExternalSourceFlyout')).not.toBeInTheDocument();
+    });
+
+    it.each([
+      [
+        'the connectors privilege',
+        { canWriteAlerts: true, canCreateConnectors: false },
+        'Actions and Connectors: All',
+      ],
+      [
+        'the alerts privilege',
+        { canWriteAlerts: false, canCreateConnectors: true },
+        'Alerts: All',
+      ],
+      [
+        'both privileges',
+        { canWriteAlerts: false, canCreateConnectors: false },
+        'Alerts: All, Actions and Connectors: All',
+      ],
+    ])(
+      'explains the privileges and names only the missing ones when missing %s',
+      async (_label, privileges, missing) => {
+        Object.assign(mockPrivileges, privileges);
+        renderPage();
+
+        fireEvent.mouseOver(screen.getByTestId('connectExternalSourceButton'));
+
+        expect(
+          await screen.findByText(
+            `External sources use connectors to receive events from 3rd party platforms and write alerts. Ask your administrator for: ${missing}`
+          )
+        ).toBeInTheDocument();
+        expect(
+          screen.getByText('You need more privileges to connect a source')
+        ).toBeInTheDocument();
+      }
+    );
   });
 });
