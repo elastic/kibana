@@ -22,6 +22,7 @@ export const UserActionTypes = {
   status: 'status',
   settings: 'settings',
   severity: 'severity',
+  private: 'private',
   create_case: 'create_case',
   delete_case: 'delete_case',
   category: 'category',
