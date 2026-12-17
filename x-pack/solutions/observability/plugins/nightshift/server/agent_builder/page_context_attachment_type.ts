@@ -12,7 +12,12 @@ import {
   type NightshiftPageContextData,
 } from '../../common/page_context_attachment';
 
-const pageContextSchema = lazySchema(() => z.object({ nightshiftUrl: z.string().max(2048) }));
+const pageContextSchema = lazySchema(() => z.object({
+    nightshiftUrl: z
+      .string()
+      .max(2048)
+      .refine((value) => URL.canParse(value) && /^https?:$/.test(new URL(value).protocol)),
+  }));
 
 export const formatPageContext = ({ nightshiftUrl }: NightshiftPageContextData): string =>
   [
