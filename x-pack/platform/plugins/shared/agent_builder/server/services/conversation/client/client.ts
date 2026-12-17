@@ -2556,8 +2556,8 @@ class ConversationClientImpl implements ConversationClient {
       envelope
     );
 
-    // Members granted at creation are recorded like ones added later. The previous state keeps
-    // the access mode, which `conversation_created` already carries.
+    // Log members added at creation as `participants_added`. `previous` uses the same access
+    // mode so that no `visibility_updated` event is logged.
     const initialMembersAdded = accessControlChangeEvents(
       { previous: { ...initialAccessControl, entries: [] }, next: initialAccessControl },
       envelope

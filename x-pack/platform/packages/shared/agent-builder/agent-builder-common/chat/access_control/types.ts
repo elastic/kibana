@@ -20,7 +20,6 @@ export type ConversationAccessControlPrincipalType = UserPrincipalType;
 
 export interface ConversationAccessControlEntry {
   type: ConversationAccessControlPrincipalType;
-  /** A user profile uid for `user`, the service account id for `service_account`. */
   id: string;
   role: ConversationAccessControlRole;
   added_at: string;
@@ -69,8 +68,8 @@ export const isSharedConversation = (
 ): boolean => isPublicConversation(accessControl) || isPrivatelySharedConversation(accessControl);
 
 /**
- * The access-control principal a stable user id is matched as, keyed off the id alone so a
- * `user` entry can never grant access to a service account.
+ * Turns the caller's id into the entry `type` and `id` to look for in a conversation's member
+ * list. An id starting with `service_account:` is a service account; any other id is a user.
  */
 export const toConversationPrincipal = (
   userId: string
