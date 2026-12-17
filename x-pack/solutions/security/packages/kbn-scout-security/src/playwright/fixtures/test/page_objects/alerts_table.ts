@@ -56,14 +56,25 @@ export class AlertsTablePage {
    * Opens the alerts page, optionally restricting the alerts table to `visibleColumns` (field names)
    * so that columns the ~16 defaults would push outside the horizontally virtualized viewport are
    * rendered on first paint.
+   *
+   * `visibleColumns` only picks among the table's default columns. `columns` replaces them, for a
+   * field that isn't a default column (e.g. `service.name`); they are all visible.
    */
-  async navigate({ visibleColumns }: { visibleColumns?: string[] } = {}) {
-    if (visibleColumns) {
+  async navigate({
+    visibleColumns,
+    columns,
+  }: { visibleColumns?: string[]; columns?: string[] } = {}) {
+    const state = columns
+      ? { columns: columns.map((id) => ({ id })), visibleColumns: columns }
+      : visibleColumns
+        ? { visibleColumns }
+        : undefined;
+    if (state) {
       await this.page.addInitScript(
-        ({ key, columns }) => {
-          window.localStorage.setItem(key, JSON.stringify({ visibleColumns: columns }));
+        ({ key, value }) => {
+          window.localStorage.setItem(key, JSON.stringify(value));
         },
-        { key: ALERTS_TABLE_STATE_STORAGE_KEY, columns: visibleColumns }
+        { key: ALERTS_TABLE_STATE_STORAGE_KEY, value: state }
       );
     }
     await this.page.gotoApp(PAGE_URL);
@@ -187,6 +198,27 @@ export class AlertsTablePage {
       )
       .toBe(true);
     await this.activateGridCellLink(userCell);
+  }
+
+  async clickServiceNameCell(serviceName: string) {
+    await this.alertsTable.waitFor({ state: 'visible' });
+    const serviceCell = this.alertsTable
+      .locator('[data-gridcell-row-index="0"]')
+      .getByTestId('service-link-anchor')
+      .filter({ hasText: serviceName });
+    // Same horizontal virtualization as `clickHostNameCell`: scroll right until the cell mounts.
+    const virtualized = this.alertsTable.locator('.euiDataGrid__virtualized');
+    await expect
+      .poll(
+        async () => {
+          if ((await serviceCell.count()) > 0) return true;
+          await virtualized.evaluate((el) => el.scrollBy({ left: 500 }));
+          return false;
+        },
+        { timeout: 20_000, intervals: [250] }
+      )
+      .toBe(true);
+    await this.activateGridCellLink(serviceCell);
   }
 
   async waitForDetectionsAlertsWrapper() {

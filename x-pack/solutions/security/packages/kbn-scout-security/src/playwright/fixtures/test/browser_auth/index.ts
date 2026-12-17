@@ -31,10 +31,14 @@ const STATEFUL_EXTRA_INDEX_PRIVILEGES: Record<
   NonNullable<ElasticsearchRoleDescriptor['indices']>
 > = {
   // Closing and assigning an alert writes the alerts backing index, which the project role does
-  // not name. See https://github.com/elastic/kibana/pull/272769.
+  // not name. See https://github.com/elastic/kibana/pull/272769. The same goes for the scheduled
+  // attacks backing index (the role names the ad hoc one only).
   platform_engineer: [
     {
-      names: ['.internal.alerts-security.alerts-*'],
+      names: [
+        '.internal.alerts-security.alerts-*',
+        '.internal.alerts-security.attack.discovery.alerts-*',
+      ],
       privileges: ['all'],
       allow_restricted_indices: false,
     },

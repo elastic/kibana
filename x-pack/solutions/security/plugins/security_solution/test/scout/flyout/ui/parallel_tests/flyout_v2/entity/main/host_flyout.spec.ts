@@ -16,6 +16,14 @@
 
 import { spaceTest, tags, CUSTOM_QUERY_RULE, HOST_NAME } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
+import {
+  OBSERVED_HOST_IP,
+  OBSERVED_HOST_OS_NAME,
+  deleteObservedEvent,
+  indexObservedEntityEvent,
+} from '../../../../fixtures/observed_events';
+
+const TIMELINE_OPEN_TIMEOUT_MS = 15_000;
 
 spaceTest.describe(
   'Host entity flyout v2',
@@ -23,7 +31,7 @@ spaceTest.describe(
   () => {
     let ruleName: string;
 
-    spaceTest.beforeEach(async ({ browserAuth, apiServices, scoutSpace }, testInfo) => {
+    spaceTest.beforeEach(async ({ browserAuth, apiServices, esClient, scoutSpace }, testInfo) => {
       // Rule execution can be slow under parallel load.
       testInfo.setTimeout(testInfo.timeout + 90_000);
 
@@ -39,10 +47,13 @@ spaceTest.describe(
       });
       await apiServices.detectionAlerts.waitForAlerts(ruleName, 1, 60_000);
 
+      await indexObservedEntityEvent(esClient, scoutSpace.id, { hostName: HOST_NAME });
+
       await browserAuth.loginAsPlatformEngineer();
     });
 
-    spaceTest.afterEach(async ({ apiServices, scoutSpace }) => {
+    spaceTest.afterEach(async ({ apiServices, esClient, scoutSpace }) => {
+      await deleteObservedEvent(esClient, scoutSpace.id);
       await apiServices.detectionRule.deleteAll();
       await apiServices.detectionAlerts.deleteAll();
       await apiServices.host.cleanupHostFixture(scoutSpace.id);
@@ -61,5 +72,35 @@ spaceTest.describe(
 
       await expect(hostFlyout.title).toContainText(HOST_NAME);
     });
+
+    spaceTest(
+      'without an entity store record, shows the observed attributes and the alerts count',
+      async ({ pageObjects }) => {
+        const { alertsTablePage, hostFlyout } = pageObjects;
+        await alertsTablePage.navigate();
+        await alertsTablePage.waitForRuleAlert(ruleName);
+        await alertsTablePage.clickHostNameCell(HOST_NAME);
+        await hostFlyout.waitForHostFlyout();
+
+        await expect(hostFlyout.observedData).toContainText(OBSERVED_HOST_IP);
+        await expect(hostFlyout.observedData).toContainText(OBSERVED_HOST_OS_NAME);
+        await expect(hostFlyout.alertsInsightCount).toHaveText('1');
+      }
+    );
+
+    spaceTest(
+      'Investigate in Timeline opens Timeline with a host.name query',
+      async ({ pageObjects }) => {
+        const { alertsTablePage, hostFlyout, timelinePage } = pageObjects;
+        await alertsTablePage.navigate();
+        await alertsTablePage.waitForRuleAlert(ruleName);
+        await alertsTablePage.clickHostNameCell(HOST_NAME);
+        await hostFlyout.waitForHostFlyout();
+
+        await hostFlyout.investigateInTimeline();
+        await expect(timelinePage.panel).toBeVisible({ timeout: TIMELINE_OPEN_TIMEOUT_MS });
+        await expect(timelinePage.queryInput).toHaveValue(`host.name: "${HOST_NAME}"`);
+      }
+    );
   }
 );

@@ -49,7 +49,13 @@ export interface ThreatIntelligenceApiService {
 
 const indicatorProperties: Record<string, estypes.MappingProperty> = {
   '@timestamp': { type: 'date' },
-  event: { properties: { type: { type: 'keyword' }, dataset: { type: 'keyword' } } },
+  event: {
+    properties: {
+      category: { type: 'keyword' },
+      type: { type: 'keyword' },
+      dataset: { type: 'keyword' },
+    },
+  },
   threat: {
     properties: {
       feed: { properties: { name: { type: 'keyword' } } },
@@ -60,7 +66,8 @@ const indicatorProperties: Record<string, estypes.MappingProperty> = {
 
 const toIndicatorDocument = ({ feedName, dataset, timestamp }: ThreatIndicator) => ({
   '@timestamp': timestamp,
-  event: { type: 'indicator', dataset },
+  // The Intelligence page only counts and lists `event.category: threat` indicators.
+  event: { category: 'threat', type: 'indicator', dataset },
   threat: { feed: { name: feedName }, indicator: { ip: THREAT_INDICATOR_IP, type: 'ipv4-addr' } },
 });
 

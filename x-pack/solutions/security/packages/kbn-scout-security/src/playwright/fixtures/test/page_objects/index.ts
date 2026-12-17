@@ -26,10 +26,17 @@ import { AttackDetailsRightPanelPage } from './attack_details_right_panel';
 import { ServerlessProjectChromePage } from './serverless_project_chrome_page';
 import { GraphFlyoutPage } from './graph_flyout_page';
 import { DocumentFlyout } from './flyout_v2/document/main/document_flyout';
+import { AttackFlyout } from './flyout_v2/attack/main/attack_flyout';
 import { RuleFlyout } from './flyout_v2/rule/rule_flyout';
 import { NetworkFlyout } from './flyout_v2/network/network_flyout';
 import { HostFlyout } from './flyout_v2/entity/host_flyout';
 import { UserFlyout } from './flyout_v2/entity/user_flyout';
+import { ServiceFlyout } from './flyout_v2/entity/service_flyout';
+import { GenericFlyout } from './flyout_v2/entity/generic_flyout';
+import { EntityStoreContent } from './flyout_v2/entity/entity_store_content';
+import { CspFindingFlyouts } from './flyout_v2/csp/csp_finding_flyouts';
+import { FlyoutSettings } from './flyout_v2/shared/flyout_settings';
+import { IocFlyout } from './flyout_v2/ioc/ioc_flyout';
 import { CorrelationsTool } from './flyout_v2/document/tools/correlations_tool';
 import { PrevalenceTool } from './flyout_v2/document/tools/prevalence_tool';
 import { ThreatIntelligenceTool } from './flyout_v2/document/tools/threat_intelligence_tool';
@@ -77,6 +84,8 @@ export interface SecurityPageObjects extends PageObjects {
   graphFlyoutPage: GraphFlyoutPage;
   /** v2 document flyout (alert / event) — opened from the alerts table or Timeline. */
   documentFlyout: DocumentFlyout;
+  /** v2 attack flyout (attack discovery document) and its correlations / entities tools. */
+  attackFlyout: AttackFlyout;
   /** v2 rule flyout — opened from the alerts table rule column or the document flyout About section. */
   ruleFlyout: RuleFlyout;
   /** v2 network flyout — opened from an IP value (alerts table source.ip cell / document flyout IP field). */
@@ -85,6 +94,15 @@ export interface SecurityPageObjects extends PageObjects {
   hostFlyout: HostFlyout;
   /** v2 user entity flyout — opened from a user.name value (alerts table user cell / document flyout entities section). */
   userFlyout: UserFlyout;
+  serviceFlyout: ServiceFlyout;
+  /** v2 generic entity flyout — an entity store v2 record that isn't a host, user or service. */
+  genericFlyout: GenericFlyout;
+  /** Entity store v2 content of the host, user and service flyouts (summary grid, tabs). */
+  entityStoreContent: EntityStoreContent;
+  /** v2 CSP misconfiguration and vulnerability finding flyouts, and the entity tools that open them. */
+  cspFindingFlyouts: CspFindingFlyouts;
+  flyoutSettings: FlyoutSettings;
+  iocFlyout: IocFlyout;
   /** Correlations tool overlay inside the flyout v2 document flyout. */
   correlationsTool: CorrelationsTool;
   /** Prevalence tool overlay inside the flyout v2 document flyout. */
@@ -139,10 +157,17 @@ export function extendPageObjects(
     serverlessProjectChromePage: createLazyPageObject(ServerlessProjectChromePage, page),
     graphFlyoutPage: createLazyPageObject(GraphFlyoutPage, page),
     documentFlyout: createLazyPageObject(DocumentFlyout, page),
+    attackFlyout: createLazyPageObject(AttackFlyout, page),
     ruleFlyout: createLazyPageObject(RuleFlyout, page),
     networkFlyout: createLazyPageObject(NetworkFlyout, page),
     hostFlyout: createLazyPageObject(HostFlyout, page),
     userFlyout: createLazyPageObject(UserFlyout, page),
+    serviceFlyout: createLazyPageObject(ServiceFlyout, page),
+    genericFlyout: createLazyPageObject(GenericFlyout, page),
+    entityStoreContent: createLazyPageObject(EntityStoreContent, page),
+    cspFindingFlyouts: createLazyPageObject(CspFindingFlyouts, page),
+    flyoutSettings: createLazyPageObject(FlyoutSettings, page),
+    iocFlyout: createLazyPageObject(IocFlyout, page),
     correlationsTool: createLazyPageObject(CorrelationsTool, page),
     prevalenceTool: createLazyPageObject(PrevalenceTool, page),
     threatIntelligenceTool: createLazyPageObject(ThreatIntelligenceTool, page),
