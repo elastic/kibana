@@ -80,7 +80,21 @@ export function defineListServerlessProjectsRoute({
         });
       }
 
-      const credential = await uiam.getEphemeralToken(request);
+      let credential: Awaited<ReturnType<typeof uiam.getEphemeralToken>>;
+      try {
+        credential = await uiam.getEphemeralToken(request);
+      } catch (error) {
+        const status = Boom.isBoom(error) ? error.output.statusCode : undefined;
+        logger.error(
+          `Failed to mint an ephemeral token (HTTP status: ${status ?? 'unavailable'}).`
+        );
+        if (status === 401) {
+          return response.unauthorized({ body: { message: 'UIAM rejected the session' } });
+        }
+        return response.customError(
+          customError(Boom.badGateway('Failed to mint an ephemeral token'))
+        );
+      }
       if (credential.status === 'unauthenticated') {
         return response.unauthorized({ body: { message: 'A user session is required' } });
       }
@@ -138,10 +152,12 @@ async function listProjectsOfType(
     }
 
     if (projectResponse.status === 401) {
+      await cancelResponseBody(projectResponse);
       throw Boom.unauthorized('Project API rejected the ephemeral token');
     }
 
     if (!projectResponse.ok) {
+      await cancelResponseBody(projectResponse);
       throw Boom.badGateway(
         `Project API refused the ${type} project list (HTTP status: ${projectResponse.status})`
       );
@@ -151,6 +167,7 @@ async function listProjectsOfType(
     try {
       body = await projectResponse.json();
     } catch {
+      await cancelResponseBody(projectResponse);
       throw Boom.badGateway(
         deadline.aborted
           ? `Project API list for ${type} projects failed`
@@ -161,6 +178,14 @@ async function listProjectsOfType(
     return readProjectList(body, type);
   } finally {
     deadline.dispose();
+  }
+}
+
+async function cancelResponseBody(projectResponse: Response) {
+  try {
+    await projectResponse.body?.cancel();
+  } catch {
+    // The body may already be closed.
   }
 }
 

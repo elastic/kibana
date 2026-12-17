@@ -16,7 +16,9 @@
   "kbn_references": [
     "@kbn/config-schema",
     "@kbn/core",
+    "@kbn/core-http-server",
     "@kbn/core-security-server",
+    "@kbn/std",
     "@kbn/core-chrome-browser",
     "@kbn/core-chrome-browser-internal",
     "@kbn/cloud-plugin",

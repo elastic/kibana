@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
+
 import type { RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
@@ -164,6 +166,40 @@ describe('List serverless projects route', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('returns 401 when UIAM rejects the session during minting', async () => {
+    const { routeHandler, logger, getEphemeralToken } = setup();
+    getEphemeralToken.mockRejectedValue(Boom.unauthorized('session essu_secret was rejected'));
+
+    const response = await routeHandler(
+      {} as any,
+      httpServerMock.createKibanaRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.payload).toEqual({ message: 'UIAM rejected the session' });
+    expect(JSON.stringify(response.payload)).not.toContain('essu_secret');
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('essu_secret');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 502 when minting the ephemeral token fails', async () => {
+    const { routeHandler, logger, getEphemeralToken } = setup();
+    getEphemeralToken.mockRejectedValue(new Error('mint failed for essu_secret'));
+
+    const response = await routeHandler(
+      {} as any,
+      httpServerMock.createKibanaRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(502);
+    expect(response.payload.message).toBe('Failed to mint an ephemeral token');
+    expect(JSON.stringify(response.payload)).not.toContain('essu_secret');
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain('essu_secret');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('rejects a session that has no UIAM access token', async () => {
     const { routeHandler, getEphemeralToken } = setup();
     getEphemeralToken.mockResolvedValue({ status: 'missing' });
@@ -289,7 +325,12 @@ describe('List serverless projects route', () => {
 
   it('does not include the ephemeral token when the project API rejects it', async () => {
     const { routeHandler, logger } = setup();
-    fetchMock.mockResolvedValue(new Response('', { status: 401 }));
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    fetchMock.mockResolvedValue({
+      status: 401,
+      ok: false,
+      body: { cancel },
+    } as unknown as Response);
 
     const response = await routeHandler(
       {} as any,
@@ -302,5 +343,6 @@ describe('List serverless projects route', () => {
     expect(JSON.stringify(response.payload)).not.toContain(CLIENT_AUTHENTICATION);
     expect(JSON.stringify(logger.error.mock.calls)).not.toContain(EPHEMERAL_TOKEN);
     expect(JSON.stringify(logger.error.mock.calls)).not.toContain(CLIENT_AUTHENTICATION);
+    expect(cancel).toHaveBeenCalled();
   });
 });
