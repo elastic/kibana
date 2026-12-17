@@ -293,6 +293,18 @@ describe('GlobalSettingsForm', () => {
       expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
 
+    it('states the start of the scheduled segment when the saved rounding replaces it', async () => {
+      mutateAndSucceed();
+      renderForm(savedWeeklyPending);
+
+      await userEvent.selectOptions(getRoundingSelect(), 'daily');
+      await clickSave();
+
+      expect(await screen.findByTestId('sloSliRoundingSavedCallout')).toHaveTextContent(
+        'The daily rounding applies from January 1, 2999 (UTC)'
+      );
+    });
+
     it('hides the callout once the schedule ends with the saved rounding', async () => {
       mutateAndSucceed();
       const { rerender } = renderForm(savedEnabled);
