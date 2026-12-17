@@ -183,14 +183,14 @@ describe('useBreadcrumbs', () => {
     });
   });
 
-  describe('imports page', () => {
-    it('should set breadcrumbs for imports_list with root', () => {
-      renderHook(() => useBreadcrumbs('imports_list'));
+  describe('external sources page', () => {
+    it('should set breadcrumbs for external_sources_list with root', () => {
+      renderHook(() => useBreadcrumbs('external_sources_list'));
 
       const breadcrumbs = mockSetBreadcrumbs.mock.calls[0][0];
       expect(breadcrumbs).toHaveLength(2);
       expect(breadcrumbs[0]).toMatchObject({ text: 'Universal Alerting' });
-      expect(breadcrumbs[1]).toMatchObject({ text: 'Import alerts' });
+      expect(breadcrumbs[1]).toMatchObject({ text: 'External Sources' });
     });
   });
 });

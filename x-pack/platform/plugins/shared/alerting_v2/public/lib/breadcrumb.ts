@@ -18,7 +18,7 @@ export type AlertingV2BreadcrumbPage =
   | 'episodes_list'
   | 'episode_details'
   | 'execution_history_list'
-  | 'imports_list';
+  | 'external_sources_list';
 
 export const getAlertingV2Breadcrumb = (
   page: AlertingV2BreadcrumbPage,
@@ -81,10 +81,10 @@ export const getAlertingV2Breadcrumb = (
           defaultMessage: 'Execution history',
         }),
       };
-    case 'imports_list':
+    case 'external_sources_list':
       return {
-        text: i18n.translate('xpack.alertingV2.breadcrumbs.importsListTitle', {
-          defaultMessage: 'Import alerts',
+        text: i18n.translate('xpack.alertingV2.breadcrumbs.externalSourcesListTitle', {
+          defaultMessage: 'External Sources',
         }),
       };
   }
