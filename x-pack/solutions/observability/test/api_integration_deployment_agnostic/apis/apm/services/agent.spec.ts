@@ -93,6 +93,7 @@ export default function ApiTest({ getService }: DeploymentAgnosticFtrProviderCon
             'resource.attributes.process.runtime.name': '.NET Framework',
             'resource.attributes.process.runtime.version': '4.8.1',
           },
+          refresh: 'wait_for',
         });
 
         // The newest document is an `unknown` service summary written while the service is idle
