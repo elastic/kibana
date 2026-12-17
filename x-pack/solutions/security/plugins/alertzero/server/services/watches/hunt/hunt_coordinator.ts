@@ -41,6 +41,7 @@ import type { ResolvedHuntScope } from './common/resolve_index_scope';
 import type { HuntScopeReportContext } from './common/match_hunt_datasets';
 import { SUMMARIZE_HIT_SOURCE_FIELDS, summarizeHit } from './common/summarize_hit';
 import { huntForThreat, emptyHuntForThreatResult } from './tier1/hunt_for_threat';
+import { isCorroborated } from './common/sse_mapper';
 import { tier1SearchedEnvironment } from './common/searched_environment';
 import type { HuntBehaviorModels, HuntModels, HuntModelTier } from './types';
 import {
@@ -1136,6 +1137,19 @@ const huntCoordinatorCore = async (
     });
   }
 
+  // A match that nothing ties to the report is a gap only for a technique this run did not
+  // corroborate. A corroborated one has its confirmed finding, so no review item stands behind it.
+  const withoutCorroboratedMatchGaps = (tier2Raw.incomplete ?? []).filter(
+    ({ reason, technique_id: techniqueId }) =>
+      !(
+        isUnlinkedMatch(reason) &&
+        techniqueId &&
+        isCorroborated({ tier1, tier2: { ...tier2Raw, tier: 2 } }, techniqueId)
+      )
+  );
+  if (withoutCorroboratedMatchGaps.length !== (tier2Raw.incomplete ?? []).length) {
+    tier2Raw = { ...tier2Raw, incomplete: withoutCorroboratedMatchGaps };
+  }
   const tier2: HuntCoordinatorTier2 = { ...tier2Raw, tier: 2 };
   const hasConfirmedHit = tier1Raw.has_confirmed_hit || tier2Raw.has_hit;
   const tier2Gaps = tier2Raw.incomplete ?? [];

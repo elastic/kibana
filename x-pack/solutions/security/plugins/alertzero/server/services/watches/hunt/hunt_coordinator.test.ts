@@ -3249,6 +3249,86 @@ describe('huntCoordinator', () => {
       expect(result.completeness).toBe('complete');
     });
 
+    describe('a match Behavior Hunt could not tie to the report', () => {
+      const unlinkedBehavior = (techniqueId: string) => ({
+        technique_id: techniqueId,
+        execution: {
+          executed: true,
+          row_count: 2,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+        },
+      });
+      const unlinkedGap = (techniqueId: string) => ({
+        reason: 'unlinked_to_report',
+        technique_id: techniqueId,
+        detail: `${techniqueId} matched 2 rows`,
+      });
+      /** IOC Hunt confirmed a hit in a required index and attributed it to `techniqueId`. */
+      const tier1HitFor = (techniqueId: string) =>
+        tier1Result({
+          has_confirmed_hit: true,
+          status: 'environment_hits_found',
+          counts: { total_hits: 1, returned_hits: 1, affected_hosts: 0, affected_users: 0 },
+          hits: [
+            {
+              index: 'logs-aws.cloudtrail-default',
+              id: 'evt-1',
+              timestamp: '2026-09-01T00:00:00.000Z',
+              matched: { technique_id: techniqueId, field: 'host.name' },
+            },
+          ],
+          per_index: [{ index: 'logs-aws.cloudtrail-default', hit_count: 1, required: true }],
+        });
+
+      it('keeps its gap when nothing else corroborated the technique', async () => {
+        mockT1.mockResolvedValueOnce(tier1Result());
+        mockT2.mockResolvedValueOnce(
+          tier2Result({
+            behaviors: [unlinkedBehavior('T1543.002')],
+            incomplete: [unlinkedGap('T1543.002')],
+          })
+        );
+
+        const result = await run('run-unlinked-uncorroborated');
+
+        expect(result.tier2?.incomplete).toEqual([unlinkedGap('T1543.002')]);
+        expect(result.completeness).toBe('incomplete_final');
+      });
+
+      it('drops its gap when IOC Hunt corroborated the technique, so the run does not retire on it', async () => {
+        mockT1.mockResolvedValueOnce(tier1HitFor('T1543.002'));
+        mockT2.mockResolvedValueOnce(
+          tier2Result({
+            behaviors: [unlinkedBehavior('T1543.002')],
+            incomplete: [unlinkedGap('T1543.002')],
+          })
+        );
+
+        const result = await run('run-unlinked-corroborated');
+
+        expect(result.has_confirmed_hit).toBe(true);
+        expect(result.tier2?.incomplete ?? []).toEqual([]);
+        expect(result.completeness).toBe('complete');
+        expect(result.next_step).not.toContain('could not be tied to the report');
+      });
+
+      it('keeps the gap of a technique IOC Hunt did not corroborate beside a corroborated one', async () => {
+        mockT1.mockResolvedValueOnce(tier1HitFor('T1543.002'));
+        mockT2.mockResolvedValueOnce(
+          tier2Result({
+            behaviors: [unlinkedBehavior('T1543.002'), unlinkedBehavior('T1059')],
+            incomplete: [unlinkedGap('T1543.002'), unlinkedGap('T1059')],
+          })
+        );
+
+        const result = await run('run-unlinked-mixed');
+
+        expect(result.tier2?.incomplete).toEqual([unlinkedGap('T1059')]);
+        expect(result.next_step).toContain('1 match(es) could not be tied to the report');
+      });
+    });
+
     it('fails the run as retryable when Behavior Hunt throws', async () => {
       mockT1.mockResolvedValueOnce(tier1Result());
       mockT2.mockRejectedValueOnce(new Error('connector down'));

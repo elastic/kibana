@@ -280,8 +280,10 @@ const takeAlternating = <T>(
  * the scope patterns. An index absent from the breakdown is treated as not required: the
  * conservative reading, since promoting on it would be a claim nothing in the result supports.
  */
-const isRequiredIndex = (result: HuntCoordinatorCoreResult, index: string): boolean =>
-  result.tier1.per_index.some((entry) => entry.index === index && entry.required);
+const isRequiredIndex = (
+  result: Pick<HuntCoordinatorCoreResult, 'tier1'>,
+  index: string
+): boolean => result.tier1.per_index.some((entry) => entry.index === index && entry.required);
 
 const scopedBehaviors = (
   result: HuntCoordinatorCoreResult,
@@ -891,7 +893,10 @@ const buildChrome = ({
  * single one out — counting it would publish an open, rule-named finding for
  * every behavior the model proposed as soon as Tier 1 found anything at all.
  */
-const isCorroborated = (result: HuntCoordinatorCoreResult, techniqueId: string): boolean => {
+export const isCorroborated = (
+  result: Pick<HuntCoordinatorCoreResult, 'tier1' | 'tier2'>,
+  techniqueId: string
+): boolean => {
   const behaviors = result.tier2?.behaviors ?? [];
   if (
     behaviors.some(
