@@ -45,38 +45,44 @@
                 "size": 20,
                 "order": {
                   "_key": "asc"
-                }
+                },
+                "exclude": "lo|veth.*|cali.*|cilium.*|lxc.*|docker.*|br-.*|virbr.*|cni.*|flannel.*|vxlan.*|genev.*|tunl.*|kube-.*|tap.*|vnet.*|tun.*|wg.*"
               },
               "aggregations": {
-                "bytes_out_max": {
-                  "max": {
-                    "field": "system.network.out.bytes"
+                "out_last": {
+                  "top_metrics": {
+                    "metrics": {
+                      "field": "system.network.out.bytes"
+                    },
+                    "sort": {
+                      "@timestamp": "desc"
+                    }
+                  }
+                },
+                "out_first": {
+                  "top_metrics": {
+                    "metrics": {
+                      "field": "system.network.out.bytes"
+                    },
+                    "sort": {
+                      "@timestamp": "asc"
+                    }
+                  }
+                },
+                "out_delta": {
+                  "bucket_script": {
+                    "buckets_path": {
+                      "last": "out_last[system.network.out.bytes]",
+                      "first": "out_first[system.network.out.bytes]"
+                    },
+                    "script": "Math.max(0.0, params.last - params.first)"
                   }
                 }
               }
             },
-            "bytes_out_sum": {
-              "sum_bucket": {
-                "buckets_path": "interfaces>bytes_out_max"
-              }
-            },
-            "bytes_out_sum_derivative": {
-              "derivative": {
-                "buckets_path": "bytes_out_sum"
-              }
-            },
-            "interface_count_derivative": {
-              "derivative": {
-                "buckets_path": "interfaces._bucket_count"
-              }
-            },
             "bytes_out_derivative": {
-              "bucket_script": {
-                "buckets_path": {
-                  "sum_derivative": "bytes_out_sum_derivative",
-                  "count_derivative": "interface_count_derivative"
-                },
-                "script": "params.count_derivative == 0.0 ? params.sum_derivative : null"
+              "sum_bucket": {
+                "buckets_path": "interfaces>out_delta"
               }
             },
             "positive_only": {
