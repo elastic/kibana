@@ -53,6 +53,36 @@ describe('fetchIndexStatus', () => {
     expect(unbounded).toEqual({ indexExists: true, indices: 'heartbeat-*' });
   });
 
+  it('does not de-duplicate concurrent requests with the same start and different end bounds', async () => {
+    apiServiceGet.mockImplementation((_apiUrl, params) =>
+      Promise.resolve({
+        indexExists: params?.from === 'now-7d/d' && params?.to === 'now/d',
+        indices: 'heartbeat-*',
+      })
+    );
+
+    const [first, second] = await Promise.all([
+      fetchIndexStatus('now-7d/d', 'now/d'),
+      fetchIndexStatus('now-7d/d', 'now-1d/d'),
+    ]);
+
+    expect(apiServiceGet).toHaveBeenCalledTimes(2);
+    expect(apiServiceGet).toHaveBeenNthCalledWith(
+      1,
+      API_URLS.INDEX_STATUS,
+      { from: 'now-7d/d', to: 'now/d' },
+      expect.anything()
+    );
+    expect(apiServiceGet).toHaveBeenNthCalledWith(
+      2,
+      API_URLS.INDEX_STATUS,
+      { from: 'now-7d/d', to: 'now-1d/d' },
+      expect.anything()
+    );
+    expect(first).toEqual({ indexExists: true, indices: 'heartbeat-*' });
+    expect(second).toEqual({ indexExists: false, indices: 'heartbeat-*' });
+  });
+
   it('re-requests once the previous request for the same range has settled', async () => {
     apiServiceGet.mockRejectedValueOnce(new Error('boom'));
     apiServiceGet.mockResolvedValueOnce({ indexExists: true, indices: 'heartbeat-*' });
