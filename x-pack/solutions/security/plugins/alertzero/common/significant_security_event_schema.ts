@@ -257,10 +257,7 @@ export const significantSecurityEventAttachmentDataSchema = lazySchema(() =>
      * to mention this technique".
      */
     corroborated_technique_id: z.string().min(1).max(32).optional(),
-    /**
-     * Set only on a "Needs review" entry: the technique whose Behavior Hunt query matched rows
-     * that nothing ties to the report. Never set beside `corroborated_technique_id`.
-     */
+    /** Set only on a "Needs review" entry, never beside `corroborated_technique_id`. */
     unconfirmed_technique_id: z.string().min(1).max(32).optional(),
     security_knowledge_indicators: z.array(securityKnowledgeIndicatorSchema).max(50),
     entities: z.array(entityRefSchema).max(50),
@@ -291,11 +288,7 @@ export type SignificantSecurityEventAttachmentData = z.infer<
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/**
- * Pre-rename keys for the same two values; see the behavior schema for the current names. An
- * `unlinked_match` that does not parse is dropped: it is detail on a match `execution` already
- * records, so losing it must not lose the finding.
- */
+/** Pre-rename keys for the same two values. An `unlinked_match` that does not parse is dropped, not the finding. */
 const migrateBehavior = (value: unknown): unknown => {
   if (!isRecord(value)) {
     return value;
@@ -322,10 +315,8 @@ const migrateArray = (value: unknown, migrate: (entry: unknown) => unknown): unk
   Array.isArray(value) ? value.map(migrate) : value;
 
 /**
- * Brings a persisted payload onto the current key names before validation. Only the shapes
- * that were renamed or gained a required field, and a behavior's `unlinked_match`, are touched;
- * everything else passes through, so an attachment this build genuinely cannot read still fails
- * rather than being quietly patched.
+ * Brings a persisted payload onto the current key names before validation. Only renamed shapes
+ * and a behavior's `unlinked_match` are touched, so an unreadable attachment still fails.
  */
 const migratePersistedAttachment = (value: unknown): unknown => {
   if (!isRecord(value) || !isRecord(value.hunt_result)) {

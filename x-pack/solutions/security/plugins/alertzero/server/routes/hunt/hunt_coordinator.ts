@@ -50,10 +50,7 @@ export const HUNT_COORDINATOR_URL = `${HUNT_INTERNAL_ROUTE_BASE}/hunt_coordinato
 /** Prefix of failed envelopes; the kind of error follows, and the message is logged only. */
 const FAILED_MESSAGE = 'Hunt coordinator failed';
 
-/**
- * The "Needs review" findings, built apart from `sse` so a failure here costs only them: the
- * confirmed findings and the impact list are what they would be on a run without matches.
- */
+/** The "Needs review" findings, built apart from `sse` so a failure here costs only them. */
 const buildUnconfirmedSse = ({
   result,
   reportId,
@@ -154,8 +151,6 @@ const runHuntCoordinatorJob = async ({
       const sse = buildSseData(result, reportId, { spaceId });
       body = { ...result, sse, impacted_entities: buildImpactEntities(sse) };
     }
-    // A match nothing ties to the report gets its own finding, in its own list, whether or not
-    // the run confirmed anything. The hunt child attaches it only on a run that retires the report.
     if (reportId) {
       const unconfirmedSse = buildUnconfirmedSse({
         result,

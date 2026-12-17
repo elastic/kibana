@@ -213,59 +213,28 @@ export const packageReportOutputSchema = lazySchema(() =>
         skipped: z.array(coverageSkippedSchema),
       }),
       proposals: z.array(packageReportMintPayloadSchema),
-      /**
-       * What this run found that a live Proposal already covers, so it minted nothing for it. Each
-       * entry carries the journal line `hunt_package_report.yaml` writes on this Investigation.
-       */
+      /** Findings another Investigation's live Proposal already covers, with the journal line written for each. */
       converged: z.array(convergedProposalSchema),
-      /**
-       * Findings this run minted nothing for because a live Proposal this Investigation already
-       * holds covers them: a rerun landing on its own pending or executing Proposal. Not in
-       * `converged`, which is for what another Investigation holds and is what the journal reports,
-       * but it still means "this run created nothing", and the Investigation stays open for it, so
-       * the run's summary has to be able to say so.
-       */
+      /** Findings covered by a live Proposal this Investigation already holds (a rerun), kept out of `converged`. */
       alreadyOpenCount: z.number().int().min(0),
-      /**
-       * Bounded markdown bullets, one per proposal up to `MAX_SUMMARY_PROPOSAL_BULLETS`, for the run
-       * conclusion's prose. `proposals` itself stays complete because it drives the gate fan-out; this
-       * is only what gets embedded in the journal note, whose `message` is capped at 8,000 characters.
-       */
+      /** Capped bullets for the journal note's prose; `proposals` stays complete because it drives the gate fan-out. */
       proposalBullets: z
         .array(z.string().max(MAX_SUMMARY_BULLETS_CHARS))
         .max(MAX_SUMMARY_PROPOSAL_BULLETS),
-      /** Proposals past the bullet cap that the prose states as a count instead of listing. */
+      /** Proposals past the bullet cap, stated as a count. */
       omittedProposalCount: z.number().int().min(0),
       dismiss: z.boolean(),
       closureSummary: z.string(),
       expectedProposalCount: z.number().int().min(0),
-      /**
-       * `none` unless packaging could not tell what already exists for this run's subjects, or what
-       * the Investigation already carries (the baseline the settlement barrier is counted from), so
-       * it minted nothing rather than risk a duplicate: `check_failed`. A Proposal that already
-       * holds a subject is not a suppression, it is `converged`.
-       */
+      /** `check_failed` when packaging could not tell what already exists, so it minted nothing rather than risk a duplicate. */
       mintSuppression: mintSuppressionSchema,
       /**
-       * `none` unless this run was a clean one (no confirmed hit) whose dismissal was withheld
-       * because the Investigation still carries an open (`pending`/`executing`) Proposal from an
-       * earlier run: closing it as benign would strand a decision or an in-flight action.
-       * `open_proposal` means the lookup found one; `check_failed` means the lookup itself failed,
-       * so the dismissal fails closed without asserting a Proposal exists. Either way `dismiss` is
-       * `false` and the Investigation stays open. Narrower than `mintSuppression` on purpose: settled
-       * Proposals never hold a dismissal.
-       *
-       * Not airtight: a gate's Proposal is created asynchronously, after the packaging workflow has
-       * released its concurrency slot, so a clean run that lands in that create window sees no open
-       * Proposal and still dismisses. The per-subject ids that keep two runs from creating one
-       * Proposal twice do not apply: this asks whether anything is open on the Investigation, of a
-       * search that lags a write.
+       * Why a clean run's dismissal was withheld: an earlier run's open Proposal (`open_proposal`) or a
+       * failed lookup (`check_failed`). Not airtight: a gate's Proposal is created after the workflow
+       * releases its concurrency slot, so a run landing in that window still dismisses.
        */
       dismissHold: z.enum(['none', 'open_proposal', 'check_failed']),
-      /**
-       * Behavior Hunt matches that nothing ties to the report, listed on this run's review
-       * recommendation. `0` unless the run retired the report and left such a match.
-       */
+      /** Behavior Hunt matches nothing ties to the report, listed on the review recommendation. */
       unconfirmedMatches: z.number().int().min(0),
     }),
     z.object({

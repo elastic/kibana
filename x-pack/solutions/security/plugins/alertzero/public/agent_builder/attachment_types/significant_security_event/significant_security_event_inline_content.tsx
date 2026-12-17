@@ -1000,8 +1000,7 @@ const BehaviorExecutionCell: React.FC<{ execution?: HuntResultBehaviorExecution 
     );
   }
 
-  // The query ran and matched rows nothing ties to the report. The rows are what needs review,
-  // so the badge gives their count, not a bare reason code.
+  // The badge gives the rows' count, not a bare reason code.
   if (isUnlinkedExecution(execution)) {
     return (
       <EuiBadge color="warning">
@@ -1240,7 +1239,6 @@ const QueriesRun: React.FC<{
         defaultMessage: 'Match',
       }),
       width: '5em',
-      // A match row's confidence is the report extraction's, which says nothing about its rows.
       render: ({ behavior }: QueriesRunRow) =>
         isMatchRow(behavior) ? null : (
           <EuiText

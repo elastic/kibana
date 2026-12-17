@@ -241,7 +241,6 @@ export const toSseViewModel = (parsed: SignificantSecurityEventAttachmentData): 
     detections,
     eventGroups,
     hypothesisDisplay: parsed.hypothesis_tested,
-    // IOC Hunt's counts are the whole report's, so they never size a match's own hosts and users.
     entityLine: buildEntityLine(
       parsed.entities,
       needsReview ? undefined : huntResult?.tier1.counts

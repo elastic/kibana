@@ -82,7 +82,6 @@ const formatBehaviorExecution = (execution: HuntBehavior['execution']): string =
       execution.row_count
     } row(s) in required indices)`;
   }
-  // The query matched, so the rows are said. Nothing ties them to the report, so they need review.
   if (isUnlinkedExecution(execution)) {
     return `, needs review: executed and matched ${execution.row_limit_reached ? 'at least ' : ''}${
       execution.row_count
@@ -95,10 +94,7 @@ const formatBehaviorExecution = (execution: HuntBehavior['execution']): string =
     : ` — executed, no rows in required indices (clean)`;
 };
 
-/**
- * A match row's extraction confidence is what made the false criticals, so its line names the
- * technique and tactics only.
- */
+/** A match line names only the technique and tactics, not the extraction confidence. */
 const formatBehavior = (behavior: HuntBehavior): string => {
   const tactics = behavior.tactic_ids.join(', ');
   const meta = isMatchRow(behavior)
@@ -116,7 +112,6 @@ const formatIocHuntLine = (tier1: HuntResult['tier1'], needsReview: boolean): st
   const returned =
     counts.returned_hits < counts.total_hits ? ` (${counts.returned_hits} returned)` : '';
   const figures = `${counts.total_hits} total hits${returned}, ${counts.affected_hosts} affected hosts, ${counts.affected_users} affected users`;
-  // IOC Hunt ran over the whole report, and none of its hits is this match's.
   if (needsReview) {
     return `IOC Hunt, for the whole report: ${tier1.status}, ${figures}.${
       counts.total_hits > 0 ? ' None of them is tied to this match.' : ''
@@ -142,7 +137,7 @@ const formatSignificantSecurityEventForAgent = (
           'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.',
         ]
       : []),
-    // A finding awaiting review carries a placeholder confidence, which is not evidence.
+    // A review finding's confidence is a placeholder.
     needsReview
       ? `Severity: ${data.severity}`
       : `Severity: ${data.severity} (confidence ${data.confidence})`,
