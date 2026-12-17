@@ -179,4 +179,20 @@ describe('PlatformSelector', () => {
     rerender(true);
     expect(fipsSwitch()).toHaveAttribute('aria-checked', 'false');
   });
+
+  it('hides extended platforms the caller has no install command for', async () => {
+    const { windows_arm64: _omitted, ...commandsWithoutWindowsArm64 } = installCommand;
+    const results = render({
+      installCommand: commandsWithoutWindowsArm64 as CommandsByPlatform,
+    });
+
+    act(() => {
+      fireEvent.click(results.getByTestId('platformSelectorExtended'));
+    });
+
+    await waitFor(() => {
+      expect(results.getByRole('option', { name: /Windows x86_64/ })).toBeInTheDocument();
+    });
+    expect(results.queryByRole('option', { name: /Windows ARM64/ })).not.toBeInTheDocument();
+  });
 });

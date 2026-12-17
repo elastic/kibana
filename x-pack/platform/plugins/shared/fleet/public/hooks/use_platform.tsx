@@ -69,7 +69,6 @@ export const FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS: readonly PLATFORM_TYPE[] = [
   'linux_aarch64',
   'linux_x86_64',
   'windows',
-  'windows_arm64',
 ];
 
 export const VISIBLE_PLATFORM_OPTIONS: PLATFORM_OPTION[] = [

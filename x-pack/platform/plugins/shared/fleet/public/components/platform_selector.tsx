@@ -120,7 +120,8 @@ export const PlatformSelector: React.FunctionComponent<Props> = ({
   const showK8 = !hasFleetServer && (isManaged || hasK8sIntegration);
   const extendedPlatformOptions = [
     ...(showK8 ? [KUBERNETES_PLATFORM_OPTION] : []),
-    ...EXTENDED_PLATFORM_OPTIONS,
+    // Callers may only build commands for some platforms (e.g. Fleet Server): hide the others.
+    ...EXTENDED_PLATFORM_OPTIONS.filter((option) => installCommand[option.id] !== undefined),
   ];
   const extendedPlatforms = extendedPlatformOptions.map((option) => option.id);
   const platformLabel =
