@@ -19,10 +19,7 @@ export const ALERTS_FILTER_ALL: AlertsFilterId = 'all';
 export const ALERTS_FILTER_QUERY_PARAM = 'alertsFilter';
 
 const isAlertsFilterId = (value: string): value is AlertsFilterId =>
-  value === 'all' ||
-  value === 'active' ||
-  value === 'no_setup' ||
-  value === 'no_active';
+  value === 'all' || value === 'active' || value === 'no_setup' || value === 'no_active';
 
 export const parseAlertsFilterFromSearch = (search: string): AlertsFilterId | null => {
   const raw = new URLSearchParams(search).get(ALERTS_FILTER_QUERY_PARAM);
@@ -30,27 +27,33 @@ export const parseAlertsFilterFromSearch = (search: string): AlertsFilterId | nu
   return raw;
 };
 
-const ALERTS_FILTER_OPTIONS: readonly { readonly id: Exclude<AlertsFilterId, 'all'>; readonly label: string }[] =
-  [
-    {
-      id: 'active',
-      label: i18n.translate('xpack.streams.entityCentricLab.entities.alertsFilter.active', {
-        defaultMessage: 'Active alerts',
-      }),
-    },
-    {
-      id: 'no_setup',
-      label: i18n.translate('xpack.streams.entityCentricLab.entities.alertsFilter.noSetup', {
-        defaultMessage: 'No alert set up',
-      }),
-    },
-    {
-      id: 'no_active',
-      label: i18n.translate('xpack.streams.entityCentricLab.entities.alertsFilter.noActive', {
-        defaultMessage: 'No active alerts',
-      }),
-    },
-  ];
+/** Saved-view value. Anything else, including a missing field, is left unset. */
+export const parseStoredAlertsFilter = (value: unknown): AlertsFilterId | undefined =>
+  typeof value === 'string' && isAlertsFilterId(value) ? value : undefined;
+
+const ALERTS_FILTER_OPTIONS: readonly {
+  readonly id: Exclude<AlertsFilterId, 'all'>;
+  readonly label: string;
+}[] = [
+  {
+    id: 'active',
+    label: i18n.translate('xpack.streams.entityCentricLab.entities.alertsFilter.active', {
+      defaultMessage: 'Active alerts',
+    }),
+  },
+  {
+    id: 'no_setup',
+    label: i18n.translate('xpack.streams.entityCentricLab.entities.alertsFilter.noSetup', {
+      defaultMessage: 'No alert set up',
+    }),
+  },
+  {
+    id: 'no_active',
+    label: i18n.translate('xpack.streams.entityCentricLab.entities.alertsFilter.noActive', {
+      defaultMessage: 'No active alerts',
+    }),
+  },
+];
 
 export const getEntityAlertsBucket = (entity: Entity): Exclude<AlertsFilterId, 'all'> => {
   if (!entity.alerts) return 'no_setup';
@@ -93,9 +96,7 @@ export const EntityAlertsFilter = ({ value, onChange }: Props) => {
 
   const handleChange = useCallback(
     (selected: EuiComboBoxOptionOption[]) => {
-      onChange(
-        selected.length > 0 ? (selected[0].value as AlertsFilterId) : ALERTS_FILTER_ALL
-      );
+      onChange(selected.length > 0 ? (selected[0].value as AlertsFilterId) : ALERTS_FILTER_ALL);
     },
     [onChange]
   );
@@ -109,10 +110,9 @@ export const EntityAlertsFilter = ({ value, onChange }: Props) => {
       onChange={handleChange}
       placeholder={allLabel}
       isClearable
-      aria-label={i18n.translate(
-        'xpack.streams.entityCentricLab.entities.alertsFilter.ariaLabel',
-        { defaultMessage: 'Filter entities by alert status' }
-      )}
+      aria-label={i18n.translate('xpack.streams.entityCentricLab.entities.alertsFilter.ariaLabel', {
+        defaultMessage: 'Filter entities by alert status',
+      })}
       data-test-subj="entityCentricLabAlertsFilter"
       style={{ minWidth: 200 }}
     />

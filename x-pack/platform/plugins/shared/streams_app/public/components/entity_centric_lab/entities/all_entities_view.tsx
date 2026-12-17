@@ -554,16 +554,21 @@ const readInventoryPageFilters = (scope: string): InventoryPageFilters => {
   };
 };
 
-const writeInventoryPageFilters = (scope: string, filters: InventoryPageFilters): void => {
-  writeInventoryFiltersBlob(scope, { ...filters });
-};
-
-const useInventoryPageFilters = (scopeKey: string) => {
-  const [filters, setFilters] = useScopedStoredState(
-    scopeKey,
-    readInventoryPageFilters,
-    writeInventoryPageFilters
+const useInventoryPageFilters = (
+  scopeKey: string,
+  persistAlertsFilterRef: React.MutableRefObject<boolean>
+) => {
+  const write = useCallback(
+    (scope: string, filters: InventoryPageFilters) => {
+      // A saved view shows its own alerts filter without storing it on the section.
+      const alertsFilter = persistAlertsFilterRef.current
+        ? filters.alertsFilter
+        : readInventoryPageFilters(scope).alertsFilter;
+      writeInventoryFiltersBlob(scope, { ...filters, alertsFilter });
+    },
+    [persistAlertsFilterRef]
   );
+  const [filters, setFilters] = useScopedStoredState(scopeKey, readInventoryPageFilters, write);
   const patch = useCallback(
     (partial: Partial<InventoryPageFilters>) => {
       setFilters((prev) => ({ ...prev, ...partial }));
@@ -1219,6 +1224,11 @@ const AllEntitiesViewInner = ({
     cloudProviderScope,
     cloudServiceScope
   );
+  // False while a saved view is on screen, so its alerts filter is not stored
+  // on the section. The baseline is the section filter from before that view.
+  const persistAlertsFilterRef = useRef(true);
+  const sectionAlertsBaselineRef = useRef<AlertsFilterId>(ALERTS_FILTER_ALL);
+  const alertsBaselineScopeRef = useRef<string | null>(null);
   const {
     search,
     setSearch,
@@ -1246,7 +1256,7 @@ const AllEntitiesViewInner = ({
     setCloudProviderFilter,
     categoryTypeFilter,
     setCategoryTypeFilter,
-  } = useInventoryPageFilters(preferenceScopeKey);
+  } = useInventoryPageFilters(preferenceScopeKey, persistAlertsFilterRef);
   const isCrossCategoryPage = !categoryScope && isElasticOn;
   const effectiveCategoryScope: EntityCategoryId | undefined =
     categoryScope ??
@@ -1998,7 +2008,11 @@ const AllEntitiesViewInner = ({
   }, [history, location, setGroupBy]);
 
   // Left-nav alert bell: `?alertsFilter=active` (and other alert buckets).
+  // A loaded saved view owns this filter, so a leftover bell param must not
+  // replace the value the view just restored.
   useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.has('loadView')) return;
     const parsed = parseAlertsFilterFromSearch(location.search);
     if (!parsed) return;
     setAlertsFilter(parsed);
@@ -2048,11 +2062,21 @@ const AllEntitiesViewInner = ({
       setCategoryFilter(state.categoryFilter ?? CATEGORY_FILTER_ALL);
       setCloudProviderFilter(state.cloudProviderFilter ?? CLOUD_PROVIDER_FILTER_ALL);
       setCategoryTypeFilter(state.categoryTypeFilter ?? CATEGORY_RESOURCE_TYPE_ALL);
+      persistAlertsFilterRef.current = false;
+      setAlertsFilter(state.alertsFilter ?? ALERTS_FILTER_ALL);
       if (state.storeTime && state.timeRange) {
         updateTimeRange({ from: state.timeRange.from, to: state.timeRange.to });
       }
     },
-    [setActiveTagFilters, setCategoryTab, setViewMode, setGroupBy, setPageSizes, updateTimeRange]
+    [
+      setActiveTagFilters,
+      setAlertsFilter,
+      setCategoryTab,
+      setViewMode,
+      setGroupBy,
+      setPageSizes,
+      updateTimeRange,
+    ]
   );
 
   // Shareable URL: `?inventory=<base64>` carries the full on-page snapshot so
@@ -2082,10 +2106,15 @@ const AllEntitiesViewInner = ({
     skipInventoryUrlSyncRef.current = false;
   }, [isLatest, location.search, applyViewStateSnapshot, preferenceScopeKey]);
 
-  // The section's list/hex choice survives a saved view. While the view is
-  // open the page shows that view's mode; leaving it (Kubernetes in the nav)
-  // puts the stored choice back, in this render so the URL sync does not
-  // write the saved view's mode onto the section.
+  // The section's list/hex choice and alerts filter survive a saved view.
+  // While the view is open the page shows that view's values; leaving it
+  // (All entities in the nav) puts the stored choices back, in this render
+  // so the URL sync does not write the saved view's values onto the section.
+  if (!loadViewId && alertsBaselineScopeRef.current !== preferenceScopeKey) {
+    alertsBaselineScopeRef.current = preferenceScopeKey;
+    sectionAlertsBaselineRef.current = readInventoryPageFilters(preferenceScopeKey).alertsFilter;
+  }
+  persistAlertsFilterRef.current = !loadViewId;
   const hadLoadedViewRef = useRef(false);
   if (loadViewId) {
     hadLoadedViewRef.current = true;
@@ -2095,6 +2124,11 @@ const AllEntitiesViewInner = ({
     if (storedMode !== viewMode) {
       persistViewModeRef.current = false;
       setViewMode(storedMode);
+    }
+    const storedAlerts = readInventoryPageFilters(preferenceScopeKey).alertsFilter;
+    if (storedAlerts !== alertsFilter) {
+      persistAlertsFilterRef.current = false;
+      setAlertsFilter(storedAlerts);
     }
   }
 
@@ -3196,6 +3230,7 @@ const AllEntitiesViewInner = ({
       // Cloud provider + generic resource-type chips (non-K8s categories).
       cloudProviderFilter,
       categoryTypeFilter,
+      alertsFilter,
     }),
     [
       categoryScope,
@@ -3220,6 +3255,7 @@ const AllEntitiesViewInner = ({
       categoryFilter,
       cloudProviderFilter,
       categoryTypeFilter,
+      alertsFilter,
     ]
   );
 
@@ -3266,9 +3302,22 @@ const AllEntitiesViewInner = ({
 
   // Update the loaded view in place with the current on-page state. Stays on the
   // same view (URL keeps its `?loadView`); the store change clears the badge.
+  // Put the section's alerts filter back to the value it had before this
+  // visit's saved view. The view keeps the filter in its own snapshot.
+  const restoreSectionAlertsFilter = useCallback(() => {
+    if (alertsBaselineScopeRef.current !== preferenceScopeKey) return;
+    const stored = readInventoryPageFilters(preferenceScopeKey);
+    if (stored.alertsFilter === sectionAlertsBaselineRef.current) return;
+    writeInventoryFiltersBlob(preferenceScopeKey, {
+      ...stored,
+      alertsFilter: sectionAlertsBaselineRef.current,
+    });
+  }, [preferenceScopeKey]);
+
   const handleUpdateLoadedView = useCallback(
     (state: SavedViewState, makeDefault: boolean, storeTime: boolean) => {
       if (!loadedView) return;
+      restoreSectionAlertsFilter();
       savedViewsApi.updateViewState(loadedView.id, withStoredTime(state, storeTime));
       // Reflect the "Set as default" toggle: promote to default when checked,
       // and demote when unchecked but this view was the standing default. Leave
@@ -3279,7 +3328,7 @@ const AllEntitiesViewInner = ({
         savedViewsApi.setDefaultView(null);
       }
     },
-    [loadedView, savedViewsApi, withStoredTime]
+    [loadedView, restoreSectionAlertsFilter, savedViewsApi, withStoredTime]
   );
 
   // Save the current state as a brand-new view, then switch to it: point the URL
@@ -3288,15 +3337,24 @@ const AllEntitiesViewInner = ({
   const handleSaveAsNewView = useCallback(
     (name: string, state: SavedViewState, makeDefault: boolean, storeTime: boolean) => {
       const persisted = withStoredTime(state, storeTime);
+      restoreSectionAlertsFilter();
       const view = savedViewsApi.saveView(name, persisted);
       if (makeDefault) savedViewsApi.setDefaultView(view.id);
       const params = new URLSearchParams(location.search);
+      params.delete(ALERTS_FILTER_QUERY_PARAM);
       params.set('loadView', view.id);
       params.set(INVENTORY_SHARE_QUERY_KEY, encodeInventorySharePayload(persisted));
       appliedInventoryPayloadRef.current = params.get(INVENTORY_SHARE_QUERY_KEY);
       history.push({ pathname: location.pathname, search: `?${params.toString()}` });
     },
-    [savedViewsApi, history, location.pathname, location.search, withStoredTime]
+    [
+      restoreSectionAlertsFilter,
+      savedViewsApi,
+      history,
+      location.pathname,
+      location.search,
+      withStoredTime,
+    ]
   );
 
   // Apply a saved view. Two flows:
@@ -3333,6 +3391,7 @@ const AllEntitiesViewInner = ({
         consumePendingSearch();
         if (isLatest) {
           const params = new URLSearchParams(location.search);
+          params.delete(ALERTS_FILTER_QUERY_PARAM);
           params.set('loadView', view.id);
           params.set(
             INVENTORY_SHARE_QUERY_KEY,

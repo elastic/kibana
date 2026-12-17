@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.44';
+export const PROTOTYPE_VERSION = '1.45';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-17',
+    summary: 'A saved view stores the Alerts filter without copying it onto the section.',
+    details:
+      'Saving a view keeps the current Alerts filter, and opening the view restores it. Older views still open on All alerts. Going back to All entities from the left nav shows the filter that section had before the view, not the one saved on the view. Bump to v1.45.',
+  },
   {
     date: '2026-12-17',
     summary:

@@ -10,6 +10,7 @@ import type { Filter } from '@kbn/es-query';
 import type { ActiveExtraFilters, ActiveTagFilters, EntityCategoryId } from './fake_entities';
 import { EMPTY_TAG_FILTERS, TAG_KEYS, isKnownCategoryId } from './fake_entities';
 import { defaultGroupByForScope, type GroupByFieldId } from './entity_group_by';
+import { parseStoredAlertsFilter, type AlertsFilterId } from './entity_alerts_filter';
 
 /**
  * Saved views for the entity-centric lab prototype.
@@ -131,6 +132,11 @@ export interface SavedViewState {
    * for backward compatibility.
    */
   readonly categoryTypeFilter?: string;
+  /**
+   * Alerts dropdown. Absent means All alerts, including views saved before
+   * this field existed.
+   */
+  readonly alertsFilter?: AlertsFilterId;
 }
 
 export interface SavedView {
@@ -168,6 +174,7 @@ import {
   TAG_FILTERS_STORAGE_KEY,
   DEFAULT_TABLE_PAGE_SIZE,
   inventoryPreferenceScopeKey,
+  readInventoryFiltersBlob,
   writeInventoryFiltersBlob,
   writeScopedPreference,
   writePageSize,
@@ -303,6 +310,7 @@ export const parseSavedViewState = (value: unknown): SavedViewState | undefined 
       typeof source.cloudProviderFilter === 'string' ? source.cloudProviderFilter : undefined,
     categoryTypeFilter:
       typeof source.categoryTypeFilter === 'string' ? source.categoryTypeFilter : undefined,
+    alertsFilter: parseStoredAlertsFilter(source.alertsFilter),
   };
 };
 
@@ -788,6 +796,8 @@ const canonicalState = (state: SavedViewState) => ({
     state.categoryTypeFilter && state.categoryTypeFilter !== '__all__'
       ? state.categoryTypeFilter
       : null,
+  // Absent / All alerts compare equal, so an older view does not look modified.
+  alertsFilter: state.alertsFilter && state.alertsFilter !== 'all' ? state.alertsFilter : null,
 });
 
 export const areStatesEqual = (a: SavedViewState, b: SavedViewState): boolean => {
@@ -834,15 +844,18 @@ export const applyViewToStorage = (view: SavedView): void => {
     writePageSize(view.state.pageSize ?? DEFAULT_TABLE_PAGE_SIZE);
     writePageSizes(view.state.pageSizes ?? {});
     // Same shape `readInventoryPageFilters` hydrates. Sentinels match the
-    // inventory page (`__all_categories__`, `__all__`, alerts `'all'`).
+    // inventory page (`__all_categories__`, `__all__`). The alerts dropdown
+    // stays on the section: a saved view must not replace it.
     const k8s = view.state.k8sFilters;
+    const sectionAlertsFilter =
+      parseStoredAlertsFilter(readInventoryFiltersBlob(preferenceScope)?.alertsFilter) ?? 'all';
     writeInventoryFiltersBlob(preferenceScope, {
       search: view.state.search,
       tagFilters: view.state.filters,
       extraFilters: view.state.extraFilters ?? {},
       queryFilters: view.state.queryFilters ?? [],
       categoryFilter: view.state.categoryFilter ?? '__all_categories__',
-      alertsFilter: 'all',
+      alertsFilter: sectionAlertsFilter,
       k8sResourceType: k8s?.resourceType ?? '__all__',
       k8sCluster: k8s?.cluster ?? '__all__',
       k8sNamespace: k8s?.namespace ?? '__all__',
