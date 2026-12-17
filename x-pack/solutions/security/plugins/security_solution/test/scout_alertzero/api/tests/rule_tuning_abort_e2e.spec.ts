@@ -196,7 +196,9 @@ apiTest.describe(
             },
             { timeoutMs: STEP_TIMEOUT_MS }
           );
-          expect(note).toBe(`**Proposal aborted.** ${aborted.rationale}`);
+          expect(note).toBe(
+            `**Proposal aborted.** ${aborted.rationale}\n\nRule Tuning reviews this rule again if the changed version still produces enough false positives.`
+          );
         } finally {
           model?.stop();
           await runCleanupSteps([

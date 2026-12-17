@@ -84,6 +84,8 @@ const serverError = { error: { message: 'HTTP 500: Internal Server Error' } };
 const found = (...rules: Array<Record<string, unknown>>) => ({ output: { data: rules } });
 const reviewed = (...rules: Array<Record<string, unknown>>) => ({ output: { rules } });
 const gapFooter = 'The gap stays pending, so a later review checks it again.';
+const tuningFooter =
+  'Rule Tuning reviews this rule again if the changed version still produces enough false positives.';
 
 describe('abort_stale_proposals', () => {
   it('is billable, like every Detection Watch rule workflow', () => {
@@ -379,22 +381,26 @@ describe('abort_stale_proposals', () => {
   const ruleC = { id: 'rule-3', updated_by: 'jane', enabled: true };
 
   it.each([
-    ['a deleted rule', found(), notFound, tuningDeleted],
-    ['a failed batch read', serverError, undefined, ''],
+    // A deleted rule has nothing left to review, so it gets no footer.
+    ['a deleted rule', found(), notFound, tuningDeleted, ''],
+    ['a failed batch read', serverError, undefined, '', ''],
     [
       'an edited rule, enabled or not',
       found({ ...ruleC, revision: 1 }),
       undefined,
       'The rule was changed by "jane" after this proposal was created, so this tuning can\'t be applied.',
+      tuningFooter,
     ],
-    ['an unchanged rule', found({ ...ruleC, revision: 0 }), undefined, ''],
-  ])('handles a tuning proposal for %s', async (_, batch, missing, expected) => {
+    ['an unchanged rule', found({ ...ruleC, revision: 0 }), undefined, '', ''],
+  ])('handles a tuning proposal for %s', async (_, batch, missing, expected, footer) => {
     const context = loopContext(edit, {
       find_rules_by_id: batch,
       fetch_missing_rule: missing,
     });
+    const resolved = withOf('resolve_tuning_reason');
 
-    expect(await render(withOf('resolve_tuning_reason').reason, context)).toBe(expected);
+    expect(await render(resolved.reason, context)).toBe(expected);
+    expect(await render(resolved.footer, context)).toBe(footer);
   });
 
   it("looks up an exception proposal's rule by rule_id", async () => {
@@ -410,8 +416,8 @@ describe('abort_stale_proposals', () => {
   it.each([
     [enable, 'enable reason', gapFooter],
     [install, 'install reason', gapFooter],
-    [edit, 'tuning reason', ''],
-    [exception, 'tuning reason', ''],
+    [edit, 'tuning reason', 'tuning footer'],
+    [exception, 'tuning reason', 'tuning footer'],
     [confirm, '', ''],
   ])('reads only the case that ran for %s', async (item, reason, footer) => {
     const context = {
@@ -420,7 +426,7 @@ describe('abort_stale_proposals', () => {
       steps: {
         resolve_enable_reason: { output: { reason: 'enable reason' } },
         resolve_install_reason: { output: { reason: 'install reason' } },
-        resolve_tuning_reason: { output: { reason: 'tuning reason' } },
+        resolve_tuning_reason: { output: { reason: 'tuning reason', footer: 'tuning footer' } },
       },
     };
     const resolved = withOf('resolve_abort');

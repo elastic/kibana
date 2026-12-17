@@ -53,6 +53,7 @@ consts:
     - system-alertzero-action-add-rule-exception
   install_action: system-alertzero-action-install-prebuilt-rule
   gap_footer: The gap stays pending, so a later review checks it again.
+  tuning_footer: Rule Tuning reviews this rule again if the changed version still produces enough false positives.
 steps:
   # One page is enough: the action checks the rule again at approval, so a proposal
   # past the first 100 is only shown a little longer, never applied wrongly.
@@ -222,6 +223,12 @@ steps:
                     {%- elsif rule != nil and foreach.item.actionInput.expected_revision != nil and rule.revision != foreach.item.actionInput.expected_revision -%}
                     The rule was changed by "{{ rule.updated_by }}" after this proposal was created, so this tuning can't be applied.
                     {%- endif -%}
+                  # A deleted rule has nothing left to review, so only a changed one gets it.
+                  footer: >-
+                    {%- assign rule = steps.match_rule.output.rule -%}
+                    {%- if rule != nil and foreach.item.actionInput.expected_revision != nil and rule.revision != foreach.item.actionInput.expected_revision -%}
+                    {{ consts.tuning_footer }}
+                    {%- endif -%}
 
       # Reads only the case that ran for this proposal.
       - name: resolve_abort
@@ -236,6 +243,7 @@ steps:
           footer: >-
             {%- case consts.check_by_action[foreach.item.actionWorkflowId] -%}
             {%- when 'enable', 'install' -%}{{ consts.gap_footer }}
+            {%- when 'tuning' -%}{{ steps.resolve_tuning_reason.output.footer }}
             {%- endcase -%}
 
       - name: abort_proposal
