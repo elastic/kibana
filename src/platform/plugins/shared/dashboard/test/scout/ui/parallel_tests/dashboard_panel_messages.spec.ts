@@ -73,11 +73,13 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
   {
     state: 'an ES|QL panel where one of the data sources is missing',
     panelTitle: 'Missing source next to an existing one',
+    // The missing name matches "logstash-*", which every viewer role can read. For a name the viewer
+    // can't read, Elasticsearch answers with a 403 instead of "index not found".
     createPanel: esqlMetricPanel(
-      'FROM logstash-2015.09.22, scout-missing-logs | STATS count = COUNT(*)'
+      'FROM logstash-2015.09.22, logstash-scout-missing | STATS count = COUNT(*)'
     ),
     messageTestSubj: 'dataSourceNotFoundMessage',
-    expectedTexts: ['Data source not found', 'scout-missing-logs'],
+    expectedTexts: ['Data source not found', 'logstash-scout-missing'],
   },
 ];
 

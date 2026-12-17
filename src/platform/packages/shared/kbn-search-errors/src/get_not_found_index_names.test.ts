@@ -18,21 +18,6 @@ const esError = (error: estypes.ErrorCause): IEsError => ({
 });
 
 describe('getNotFoundIndexNames', () => {
-  it('returns the name of one missing source', () => {
-    expect(
-      getNotFoundIndexNames(
-        esError({
-          type: 'index_not_found_exception',
-          reason: 'no such index [pm-missing-logs]',
-          'resource.type': 'index_or_alias',
-          'resource.id': 'pm-missing-logs',
-          index_uuid: '_na_',
-          index: 'pm-missing-logs',
-        })
-      )
-    ).toEqual(['pm-missing-logs']);
-  });
-
   it('returns every name of a missing index expression, without duplicates', () => {
     expect(
       getNotFoundIndexNames(

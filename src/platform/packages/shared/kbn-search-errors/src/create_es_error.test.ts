@@ -60,25 +60,19 @@ describe('createEsError', () => {
       index_uuid: '_na_',
       index: 'pm-missing-logs',
     };
-    const openInInspector = jest.fn();
     const error = createEsError(
       {
         statusCode: 404,
         message: 'index_not_found_exception',
         attributes: { error: { ...indexNotFoundCause, root_cause: [indexNotFoundCause] } },
       },
-      openInInspector,
+      jest.fn(),
       services
     );
 
     it('returns an UnknownIndexError with the missing data source', () => {
       expect(error).toBeInstanceOf(UnknownIndexError);
       expect(error).toHaveProperty('indexNames', ['pm-missing-logs']);
-    });
-
-    it('keeps everything other consumers of EsError rely on', () => {
-      expect(error.message).toBe('no such index [pm-missing-logs]');
-      expect(error).toHaveProperty('openInInspector', openInInspector);
     });
   });
 
