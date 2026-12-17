@@ -8,8 +8,6 @@
  */
 
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
-import { createTestEnv, getEnvOptions } from '@kbn/config-mocks';
-import { loggerMock } from '@kbn/logging-mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, Topic } from '@kbn/core-pubsub-server';
@@ -70,18 +68,10 @@ const createInMemoryEventStore = () => {
   };
 };
 
-const createHarness = ({
-  durable = true,
-  dev = false,
-}: { durable?: boolean; dev?: boolean } = {}) => {
+const createHarness = ({ durable = true }: { durable?: boolean } = {}) => {
   const eventStore = createInMemoryEventStore();
   const createEventStore = jest.fn(() => eventStore.store);
-  const logger = loggerMock.create();
-  const coreContext = mockCoreContext.create({
-    env: createTestEnv({ envOptions: getEnvOptions({ cliArgs: { dev } }) }),
-    logger,
-  });
-  const service = new PubSubService(coreContext, { createEventStore });
+  const service = new PubSubService(mockCoreContext.create(), { createEventStore });
   const setup = service.setup();
   const topic = defineTopic<OrdersTopic>('orders');
   const received: Array<PubSubEvent<{ total: number }>> = [];
@@ -93,9 +83,7 @@ const createHarness = ({
     },
   });
 
-  const warnings = () => loggerMock.collect(logger).warn.map(([message]) => String(message));
-
-  return { eventStore, createEventStore, service, topic, received, warnings };
+  return { eventStore, createEventStore, service, topic, received };
 };
 
 describe('PubSubService durable topics', () => {
@@ -122,23 +110,26 @@ describe('PubSubService durable topics', () => {
     const releaseWrite = eventStore.holdWrites();
     let resolved = false;
 
-    const publishing = publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } }).then(
-      (result) => {
-        resolved = true;
-        return result;
-      }
-    );
+    const publishing = publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } }).then(() => {
+      resolved = true;
+    });
     await flushDispatch();
     expect(resolved).toBe(false);
     expect(received).toEqual([]);
 
     releaseWrite();
-    const { acceptedAt } = await publishing;
+    await publishing;
     await flushDispatch();
 
     expect(eventStore.size()).toBe(1);
     expect(received).toEqual([
-      { id: 'order-1', topic: 'orders', publisher: PLUGIN, acceptedAt, data: { total: 10 } },
+      {
+        id: 'order-1',
+        topic: 'orders',
+        publisher: PLUGIN,
+        acceptedAt: expect.any(String),
+        data: { total: 10 },
+      },
     ]);
   });
 
@@ -155,30 +146,18 @@ describe('PubSubService durable topics', () => {
     expect(received).toEqual([]);
   });
 
-  it('accepts a republished event without storing it again, and still delivers it to same-node consumers', async () => {
-    const { service, topic, received, eventStore, warnings } = createHarness();
+  it('ignores a republished event: it is neither stored nor delivered again', async () => {
+    const { service, topic, received, eventStore } = createHarness();
     const { publish } = await service.start(startDeps);
 
     await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
-    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 11 } });
+    await expect(
+      publish(PLUGIN, topic, { id: 'order-1', data: { total: 11 } })
+    ).resolves.toBeUndefined();
     await flushDispatch();
 
     expect(eventStore.size()).toBe(1);
-    expect(received.map(({ data }) => data)).toEqual([{ total: 10 }, { total: 11 }]);
-    expect(warnings()).toEqual([]);
-  });
-
-  it('in development, warns that a republished event was not stored again', async () => {
-    const { service, topic, warnings } = createHarness({ dev: true });
-    const { publish } = await service.start(startDeps);
-
-    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
-    expect(warnings()).toEqual([]);
-    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 11 } });
-
-    expect(warnings()).toEqual([
-      expect.stringContaining('published event "order-1" on topic "orders" again'),
-    ]);
+    expect(received.map(({ data }) => data)).toEqual([{ total: 10 }]);
   });
 
   it('passes the publishing plugin to the store, so publishers do not share ids', async () => {

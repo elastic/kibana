@@ -144,10 +144,9 @@ describe('durable pubsub topics on Elasticsearch', () => {
   it('stores each event with the stored-event contract fields', async () => {
     const { publish } = await startPubSub();
 
-    const { acceptedAt } = await publish('ordersPlugin', ordersTopic, {
-      id: 'order-1',
-      data: { total: 10 },
-    });
+    const before = Date.now();
+    await publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } });
+    const after = Date.now();
 
     expect(await storedEvents()).toEqual([
       {
@@ -155,10 +154,13 @@ describe('durable pubsub topics on Elasticsearch', () => {
         topic: 'orders.created',
         publisher: 'ordersPlugin',
         event_id: 'order-1',
-        accepted_at: acceptedAt,
+        accepted_at: expect.any(String),
         data: '{"total":10}',
       },
     ]);
+    const [{ accepted_at: acceptedAt }] = await storedEvents();
+    expect(Date.parse(acceptedAt)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(acceptedAt)).toBeLessThanOrEqual(after);
   });
 
   it('stores every kind of data phase 1 accepts, up to the size limit', async () => {

@@ -63,17 +63,6 @@ export interface PubSubEvent<TData> extends PubSubEventInit<TData> {
 export type PubSubHandler<TData> = (event: PubSubEvent<TData>) => void | Promise<void>;
 
 /**
- * What `publish` resolves with. `acceptedAt` is the bus clock when this call was accepted. A retry
- * ignored by a durable bus does not return the `acceptedAt` of the event stored first.
- *
- * @public
- */
-export interface PubSubPublishResult {
-  readonly id: string;
-  readonly acceptedAt: string;
-}
-
-/**
  * A named consumer of one topic.
  *
  * @public
@@ -120,8 +109,5 @@ export interface PubSubStart {
    * Kibana stops are discarded, and a publish after stop resolves without queueing the event
    * (logged at debug). Consumers on other nodes never see the event.
    */
-  publish<TData>(
-    topic: Topic<TData>,
-    event: PubSubEventInit<NoInfer<TData>>
-  ): Promise<PubSubPublishResult>;
+  publish<TData>(topic: Topic<TData>, event: PubSubEventInit<NoInfer<TData>>): Promise<void>;
 }

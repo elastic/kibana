@@ -11,12 +11,7 @@ import type {
   ElasticsearchCapabilities,
   ElasticsearchClient,
 } from '@kbn/core-elasticsearch-server';
-import type {
-  PubSubEventInit,
-  PubSubPublishResult,
-  PubSubSubscription,
-  Topic,
-} from '@kbn/core-pubsub-server';
+import type { PubSubEventInit, PubSubSubscription, Topic } from '@kbn/core-pubsub-server';
 
 /**
  * Topic options not exposed to plugins yet: durable topics become public with the first
@@ -66,5 +61,5 @@ export interface InternalPubSubStart {
     pluginId: string,
     topic: Topic<TData>,
     event: PubSubEventInit<TData>
-  ): Promise<PubSubPublishResult>;
+  ): Promise<void>;
 }

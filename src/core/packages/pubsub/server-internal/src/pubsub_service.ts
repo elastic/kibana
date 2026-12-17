@@ -14,12 +14,11 @@ import {
   PUBSUB_MAX_ID_LENGTH,
   type PubSubEvent,
   type PubSubEventInit,
-  type PubSubPublishResult,
   type PubSubSubscription,
   type Topic,
 } from '@kbn/core-pubsub-server';
 import { scopeConsumerName } from './consumer_name';
-import { createEventStore, type EventStore } from './durable/event_store';
+import { createEventStore, type AppendResult, type EventStore } from './durable/event_store';
 import { findJsonRoundTripMismatch } from './json_round_trip';
 import { runWithoutRequestContext } from './run_without_request_context';
 import type {
@@ -77,8 +76,6 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   private readonly subscriptions: Subscription[] = [];
   /** In dev mode, data that does not survive the JSON round trip is rejected instead of delivered mangled. */
   private readonly checkJsonRoundTrip: boolean;
-  /** In dev mode, a republished durable event is logged, in case its id was reused by mistake. */
-  private readonly warnOnRepublish: boolean;
   private readonly createEventStore: typeof createEventStore;
   /** Only set when a durable topic is registered. */
   private eventStore?: EventStore;
@@ -87,7 +84,6 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   constructor(coreContext: CoreContext, options: PubSubServiceOptions = {}) {
     this.logger = coreContext.logger.get('pubsub');
     this.checkJsonRoundTrip = coreContext.env.mode.dev;
-    this.warnOnRepublish = coreContext.env.mode.dev;
     this.createEventStore = options.createEventStore ?? createEventStore;
   }
 
@@ -151,7 +147,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     pluginId: string,
     topic: Topic<TData>,
     init: PubSubEventInit<TData>
-  ): Promise<PubSubPublishResult> {
+  ): Promise<void> {
     if (this.phase !== 'started' && this.phase !== 'stopped') {
       throw new Error('Pubsub publish is only available after start.');
     }
@@ -175,8 +171,9 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       serializedData,
     };
     // Stored first: if the write fails, publish rejects and no consumer gets the event.
-    if (registered.durable) {
-      await this.store(accepted);
+    // A republished event is taken as a retry of the stored one, and ignored.
+    if (registered.durable && (await this.store(accepted)) === 'already_stored') {
+      return;
     }
 
     if (this.phase === 'stopped') {
@@ -185,29 +182,20 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
           accepted.id
         }" on topic "${topic.name}" from plugin "${pluginId}" because Kibana is stopping.`
       );
-      return { id: accepted.id, acceptedAt: accepted.acceptedAt };
+      return;
     }
 
     this.logger.trace(
       `Plugin "${pluginId}" published event "${accepted.id}" on topic "${topic.name}".`
     );
     this.enqueue(accepted);
-
-    return { id: accepted.id, acceptedAt: accepted.acceptedAt };
   }
 
-  /** A republished event, with the same id, is taken as a retry and left as first stored. */
-  private async store(accepted: AcceptedEvent): Promise<void> {
+  private store(accepted: AcceptedEvent): Promise<AppendResult> {
     if (!this.eventStore) {
       throw new Error(`Pubsub cannot store events on topic "${accepted.topic}" before start.`);
     }
-
-    const result = await this.eventStore.append(accepted);
-    if (result === 'already_stored' && this.warnOnRepublish) {
-      this.logger.warn(
-        `Plugin "${accepted.publisher}" published event "${accepted.id}" on topic "${accepted.topic}" again. The event stored first was kept. Reuse an id only to retry the same event.`
-      );
-    }
+    return this.eventStore.append(accepted);
   }
 
   private registerTopic<TData>(

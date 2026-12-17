@@ -281,16 +281,14 @@ describe('PubSubService dispatch', () => {
     });
 
     const { publish } = await start(service);
-    const first = await publish(PLUGIN, topic, { id: nextId(), data: { secret: 'one' } });
-    const second = await publish('anyPlugin', topic, { id: nextId(), data: { secret: 'two' } });
-    const shipment = await publish('shippingPlugin', other, {
-      id: nextId(),
-      data: { secret: 'three' },
-    });
+    const [first, second, shipment] = [nextId(), nextId(), nextId()];
+    await publish(PLUGIN, topic, { id: first, data: { secret: 'one' } });
+    await publish('anyPlugin', topic, { id: second, data: { secret: 'two' } });
+    await publish('shippingPlugin', other, { id: shipment, data: { secret: 'three' } });
     await flushDispatch();
 
-    expect(seenByOrders).toEqual([first.id, second.id]);
-    expect(seenByShipments).toEqual([shipment.id]);
+    expect(seenByOrders).toEqual([first, second]);
+    expect(seenByShipments).toEqual([shipment]);
   });
 
   it('keeps a thrown handler from rejecting publish, from blocking another consumer, and from blocking the next event', async () => {
@@ -317,12 +315,13 @@ describe('PubSubService dispatch', () => {
     });
 
     const { publish } = await start(service);
-    const first = await publish(PLUGIN, topic, { id: nextId(), data: { secret } });
-    const second = await publish(PLUGIN, topic, { id: nextId(), data: { secret } });
+    const [first, second] = [nextId(), nextId()];
+    await publish(PLUGIN, topic, { id: first, data: { secret } });
+    await publish(PLUGIN, topic, { id: second, data: { secret } });
     await flushDispatch();
 
     expect(failures).toBe(2);
-    expect(delivered).toEqual([first.id, second.id]);
+    expect(delivered).toEqual([first, second]);
 
     const logged = loggerMock
       .collect(logger)
@@ -330,8 +329,8 @@ describe('PubSubService dispatch', () => {
       .join('\n');
     expect(logged).toContain('ordersPlugin.fails');
     expect(logged).toContain('orders');
-    expect(logged).toContain(first.id);
-    expect(logged).toContain(second.id);
+    expect(logged).toContain(first);
+    expect(logged).toContain(second);
     expect(logged).not.toContain(secret);
   });
 
@@ -489,11 +488,8 @@ describe('PubSubService dispatch', () => {
       await flushDispatch();
     }
 
-    const droppedIds = await Promise.all([
-      publishOne(secret),
-      publishOne(secret),
-      publishOne(secret),
-    ]);
+    const droppedIds = [nextId(), nextId(), nextId()];
+    await Promise.all(droppedIds.map((id) => publish(PLUGIN, topic, { id, data: { secret } })));
     await flushDispatch();
 
     expect(fastCalls).toBe(PUBSUB_MAX_PENDING_EVENTS + 4);
@@ -505,7 +501,7 @@ describe('PubSubService dispatch', () => {
     expect(whileFull).toContain('ordersPlugin.slow');
     expect(whileFull).toContain('will be dropped until the queue drains');
     expect(whileFull).not.toContain(secret);
-    droppedIds.forEach(({ id }) => expect(whileFull).not.toContain(id));
+    droppedIds.forEach((id) => expect(whileFull).not.toContain(id));
 
     gate.resolve();
     await flushDispatch();
@@ -543,9 +539,9 @@ describe('PubSubService dispatch', () => {
 
     expect(calls).toBe(1);
     const lateId = nextId();
-    await expect(publish(PLUGIN, topic, { id: lateId, data: { secret: 'late' } })).resolves.toEqual(
-      { id: lateId, acceptedAt: expect.any(String) }
-    );
+    await expect(
+      publish(PLUGIN, topic, { id: lateId, data: { secret: 'late' } })
+    ).resolves.toBeUndefined();
 
     const debug = loggerMock
       .collect(logger)
@@ -575,17 +571,14 @@ describe('PubSubEvent shape', () => {
     return { service, topic, received, subscribe };
   };
 
-  it('resolves with the id and acceptedAt, and delivers the producer event plus topic, publisher and acceptedAt', async () => {
+  it('delivers the producer event plus topic, publisher and acceptedAt', async () => {
     const { service, topic, received, subscribe } = createHarness();
     subscribe('sync');
     const { publish } = await service.start(startDeps);
     const data = { secret: 'same' };
 
-    const result = await publish(PLUGIN, topic, { id: 'order-42:v7', data });
+    await publish(PLUGIN, topic, { id: 'order-42:v7', data });
     await flushDispatch();
-
-    expect(result).toEqual({ id: 'order-42:v7', acceptedAt: expect.any(String) });
-    expect(Number.isNaN(Date.parse(result.acceptedAt))).toBe(false);
 
     const [event] = received;
     expect(event).toEqual({
@@ -593,8 +586,9 @@ describe('PubSubEvent shape', () => {
       topic: 'orders',
       publisher: PLUGIN,
       data,
-      acceptedAt: result.acceptedAt,
+      acceptedAt: expect.any(String),
     });
+    expect(Number.isNaN(Date.parse(event.acceptedAt))).toBe(false);
     expect(Object.isFrozen(event)).toBe(true);
   });
 
