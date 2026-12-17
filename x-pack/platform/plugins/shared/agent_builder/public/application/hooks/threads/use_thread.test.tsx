@@ -16,7 +16,7 @@ import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useConversation } from '../use_conversation';
 import { useNavigation } from '../use_navigation';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
-import { useIsThread, useThreadParent } from './use_thread';
+import { useIsThread, useThreadParent, useThreadParentConversation } from './use_thread';
 
 jest.mock('../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
@@ -135,23 +135,8 @@ describe('useThreadParent', () => {
     expect(result.current).toEqual({
       id: 'parent-1',
       title: 'Polishing ESQL Query',
-      conversation: { id: 'parent-1', title: 'Polishing ESQL Query' },
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
     });
-  });
-
-  it('includes the loaded parent conversation when present', async () => {
-    setState();
-    const parentAttachments = [{ id: 'att-1' }];
-    const loadedParent = {
-      id: 'parent-1',
-      title: 'Polishing ESQL Query',
-      attachments: parentAttachments,
-    };
-    getConversation.mockResolvedValue(loadedParent);
-    const { result } = renderHook(() => useThreadParent(), { wrapper });
-
-    await waitFor(() => expect(result.current?.conversation).toEqual(loadedParent));
   });
 
   it('uses a cached parent without refetching on mount even after invalidation', async () => {
@@ -177,7 +162,6 @@ describe('useThreadParent', () => {
     const { result } = renderHook(() => useThreadParent(), { wrapper });
 
     expect(result.current?.title).toBe('Parent conversation');
-    expect(result.current?.conversation).toBeUndefined();
   });
 
   it('names the parent generically when it cannot be read, without retrying', async () => {
@@ -192,13 +176,16 @@ describe('useThreadParent', () => {
     );
     expect(getConversation).toHaveBeenCalledTimes(1);
     expect(result.current?.title).toBe('Parent conversation');
-    expect(result.current?.conversation).toBeUndefined();
+
+    renderHook(() => useThreadParentConversation('parent-1'), { wrapper });
+    expect(getConversation).toHaveBeenCalledTimes(1);
   });
 
   it('returns nothing and loads nothing when threads are off', () => {
     setState({ isThreadsEnabled: false });
 
     expect(renderHook(() => useThreadParent(), { wrapper }).result.current).toBeUndefined();
+    renderHook(() => useThreadParentConversation('parent-1'), { wrapper });
     expect(getConversation).not.toHaveBeenCalled();
   });
 

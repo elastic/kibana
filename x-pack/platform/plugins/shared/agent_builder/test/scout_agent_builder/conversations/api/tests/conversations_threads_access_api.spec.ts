@@ -282,16 +282,16 @@ apiTest.describe(
     );
 
     apiTest(
-      'a thread exposes only the cut parent turn before thread_started, in GET and in the sync converse response',
+      'a thread reads from thread_started on, in GET and in the sync converse response',
       async ({ apiClient }) => {
         const read = await apiClient.get(conversationUrl(threadId), {
           headers: headersFor(owner),
           responseType: 'json',
         });
         expect(read).toHaveStatusCode(200);
-        const readEvents = (read.body as GetConversationResponse).events ?? [];
-        expect(readEvents.at(-1)?.type).toBe(TimelineEventType.threadStarted);
-        expect(readEvents.some(({ type }) => type === TimelineEventType.userMessage)).toBe(false);
+        expect((read.body as GetConversationResponse).events?.[0].type).toBe(
+          TimelineEventType.threadStarted
+        );
 
         for (const user of [owner, shared]) {
           const converse = await apiClient.post(`${chatBase}/converse`, {
@@ -300,16 +300,9 @@ apiTest.describe(
             responseType: 'json',
           });
           expect(converse).toHaveStatusCode(200);
-          const converseEvents = (converse.body as ChatConverseResponse).events ?? [];
-          const startedIndex = converseEvents.findIndex(
-            ({ type }) => type === TimelineEventType.threadStarted
+          expect((converse.body as ChatConverseResponse).events?.[0].type).toBe(
+            TimelineEventType.threadStarted
           );
-          expect(startedIndex).toBeGreaterThan(0);
-          expect(
-            converseEvents
-              .slice(0, startedIndex)
-              .some(({ type }) => type === TimelineEventType.userMessage)
-          ).toBe(false);
         }
 
         const strangerConverse = await apiClient.post(`${chatBase}/converse`, {

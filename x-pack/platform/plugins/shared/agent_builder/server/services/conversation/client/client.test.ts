@@ -465,11 +465,10 @@ describe('ConversationClient', () => {
         new Date(completedRoundTimeline('r1')[0].created_at).getTime()
       );
 
-      expect(thread.events?.map(({ type }) => type)).toEqual([
-        TimelineEventType.executionStarted,
-        TimelineEventType.executionTerminated,
-        TimelineEventType.threadStarted,
-      ]);
+      expect(thread.events?.[0].type).toBe(TimelineEventType.threadStarted);
+      expect(thread.events?.[0].data).toEqual({
+        cut_event_id: completedRoundTimeline('r1').at(-1)?.id,
+      });
       expect(thread.rounds).toEqual([]);
       expect(thread.permissions).toEqual({
         rename: true,
@@ -494,9 +493,10 @@ describe('ConversationClient', () => {
         { source: 'http_api' }
       );
 
-      const types = indexedDocument(THREAD_ID)?.events?.map(({ type }) => type);
+      const threadEvents = indexedDocument(THREAD_ID)?.events;
 
-      expect(types).toEqual([TimelineEventType.threadStarted]);
+      expect(threadEvents?.map(({ type }) => type)).toEqual([TimelineEventType.threadStarted]);
+      expect(threadEvents?.[0].data).toEqual({});
     });
 
     it('records thread_created on the parent', async () => {
@@ -1294,19 +1294,12 @@ describe('ConversationClient', () => {
         expect(events?.[0]).toEqual(completedRoundTimeline('r1')[0]);
       });
 
-      it('leaves out earlier parent history when asked, keeping only the cut turn before thread_started', async () => {
+      it('leaves out the history copied from the parent when asked', async () => {
         serveThreadWithParentHistory();
 
         const { events } = await client.get(THREAD_ID, { excludeThreadParentHistory: true });
 
-        const cutExecutionEvents = completedRoundTimeline('r1').filter(
-          (event) => event.type !== TimelineEventType.userMessage
-        );
-        expect(events).toEqual([
-          ...cutExecutionEvents,
-          threadStarted,
-          ...completedRoundTimeline('r2'),
-        ]);
+        expect(events).toEqual([threadStarted, ...completedRoundTimeline('r2')]);
       });
     });
   });

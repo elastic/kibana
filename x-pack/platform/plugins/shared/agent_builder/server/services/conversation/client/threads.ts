@@ -15,7 +15,6 @@ import type {
   ConversationWithoutRounds,
   CurrentUser,
   EventActor,
-  PromptResponseEvent,
   Thread,
   ThreadCreatedEvent,
   ThreadCreatedEventData,
@@ -45,11 +44,12 @@ export interface ThreadEventEnvelope {
 /** The event that starts a thread's own history, after the events copied from its parent. */
 export const threadStartedEvent = (
   threadId: string,
-  envelope: ThreadEventEnvelope
+  envelope: ThreadEventEnvelope,
+  cutEventId?: string
 ): ThreadStartedEvent => ({
   id: `thread_started::${threadId}`,
   type: TimelineEventType.threadStarted,
-  data: {},
+  data: cutEventId ? { cut_event_id: cutEventId } : {},
   ...envelope,
 });
 
@@ -162,87 +162,30 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
   };
 };
 
-const EXECUTION_LIFECYCLE_EVENT_TYPES: ReadonlySet<string> = new Set([
-  TimelineEventType.executionStarted,
-  TimelineEventType.executionStep,
-  TimelineEventType.executionTerminated,
-  TimelineEventType.executionFailed,
-  TimelineEventType.executionAborted,
-]);
-
-const isPromptResponseEvent = (event: ConversationEvent): event is PromptResponseEvent =>
-  event.type === TimelineEventType.promptResponse;
-
-const cutTurnEvents = (copiedEvents: ConversationEvent[]): ConversationEvent[] => {
-  const cutEvent = copiedEvents.at(-1);
-
-  if (!cutEvent || !canStartThreadAt(cutEvent) || !cutEvent.execution_id) {
-    return [];
-  }
-
-  const byId = new Map(copiedEvents.map((event) => [event.id, event]));
-  const executionIds = new Set<string>([cutEvent.execution_id]);
-  const promptResponseIds = new Set<string>();
-
-  let currentExecutionId: string | undefined = cutEvent.execution_id;
-
-  while (currentExecutionId) {
-    const triggerEventId = copiedEvents.find(
-      (event) => event.execution_id === currentExecutionId && event.trigger_event_id !== undefined
-    )?.trigger_event_id;
-    const trigger = triggerEventId ? byId.get(triggerEventId) : undefined;
-
-    if (!trigger || !isPromptResponseEvent(trigger)) {
-      break;
-    }
-
-    promptResponseIds.add(trigger.id);
-    const previousExecutionId = byId.get(trigger.data.prompt_requested_event_id)?.execution_id;
-
-    if (!previousExecutionId || executionIds.has(previousExecutionId)) {
-      break;
-    }
-
-    executionIds.add(previousExecutionId);
-    currentExecutionId = previousExecutionId;
-  }
-
-  return copiedEvents.filter(
-    (event) =>
-      promptResponseIds.has(event.id) ||
-      (EXECUTION_LIFECYCLE_EVENT_TYPES.has(event.type) &&
-        event.execution_id !== undefined &&
-        executionIds.has(event.execution_id))
-  );
-};
-
 /** A thread's own events, from `thread_started` on, without those copied from its parent. */
 const ownThreadEvents = (events: ConversationEvent[]): ConversationEvent[] =>
   events.slice(Math.max(events.findIndex(isThreadStartedEvent), 0));
 
 /**
- * A thread as its readers see it: the cut agent turn from its parent before `thread_started`,
- * followed by its own history from `thread_started` on, without earlier parent events, parent
- * rounds or the compaction summary of them.
+ * A thread as its readers see it: its own history from `thread_started` on, without the events
+ * copied from the parent, their rounds or the compaction summary of them.
  */
 export const threadWithoutParentHistory = (
   thread: ConversationWithPermissions
 ): ConversationWithPermissions => {
   const events = thread.events ?? [];
-  const threadStartedIndex = events.findIndex(isThreadStartedEvent);
+  const ownEvents = ownThreadEvents(events);
 
-  if (threadStartedIndex <= 0) {
+  if (ownEvents.length === events.length) {
     return thread;
   }
 
-  const copiedEvents = events.slice(0, threadStartedIndex);
-  const ownEvents = events.slice(threadStartedIndex);
   const ownRoundIds = new Set(eventsToRounds(ownEvents).map(({ id }) => id));
   const { compaction_summary: _compactionSummary, ...state } = thread.state ?? {};
 
   return {
     ...thread,
-    events: [...cutTurnEvents(copiedEvents), ...ownEvents],
+    events: ownEvents,
     rounds: thread.rounds.filter(({ id }) => ownRoundIds.has(id)),
     ...(thread.state ? { state } : {}),
   };

@@ -16,6 +16,7 @@ import { AttachmentEvent } from './items/attachment_event';
 import { CustomEvent } from './items/custom_event';
 import { AgentTurn } from './agent_turn';
 import { ConversationDateDivider } from './conversation_date_divider';
+import { ThreadParentMessage } from './thread_parent_message';
 import { ThreadStartedDivider } from './thread_started_divider';
 import type { TimelineItem } from './types';
 import { itemDate, showsDateDivider, spaceBefore } from './timeline_layout';
@@ -24,9 +25,8 @@ import type { TimelineSpace } from './timeline_layout';
 interface TimelineProps {
   items: TimelineItem[];
   agent?: AgentDefinition | null;
-  conversationAttachments?: VersionedAttachment[];
   parentConversationId?: string;
-  parentConversationAttachments?: VersionedAttachment[];
+  conversationAttachments?: VersionedAttachment[];
   /** True while an answered prompt's resume is in flight; spins the last turn's avatar. */
   isResuming?: boolean;
   /** True while an execution is in flight in this conversation; passed to custom event renderers. */
@@ -38,20 +38,18 @@ interface TimelineProps {
   isEmbeddedContext?: boolean;
 }
 
-const timelineGroupStyles =
+const threadHeaderStyles =
   (isEmbeddedContext: boolean) =>
   ({ euiTheme }: UseEuiTheme) =>
     css`
-      & > [data-timeline-item-key]:first-child {
-        padding-top: ${isEmbeddedContext ? euiTheme.size.xs : euiTheme.size.l};
-      }
+      padding-block-start: ${isEmbeddedContext ? euiTheme.size.xs : euiTheme.size.l};
     `;
+
 export const Timeline: React.FC<TimelineProps> = ({
   items,
   agent,
-  conversationAttachments,
   parentConversationId,
-  parentConversationAttachments,
+  conversationAttachments,
   isResuming = false,
   isStreaming = false,
   threadSummaries,
@@ -61,7 +59,7 @@ export const Timeline: React.FC<TimelineProps> = ({
   // The resume spinner belongs to the last turn, which is not always the last item: an inline
   // attachment can follow it.
   const lastTurnIndex = useMemo(
-    () => items.findLastIndex((item) => item.kind === 'agentTurn' && !item.isParentReference),
+    () => items.findLastIndex((item) => item.kind === 'agentTurn'),
     [items]
   );
 
@@ -73,18 +71,29 @@ export const Timeline: React.FC<TimelineProps> = ({
 
   return (
     <>
-      <EuiFlexGroup
-        direction="column"
-        gutterSize="none"
-        css={timelineGroupStyles(isEmbeddedContext)}
-      >
+      <EuiFlexGroup direction="column" gutterSize="none">
         {items.map((item, index) => {
           const space = spaceBefore(items[index - 1], item);
           const showDivider = showsDateDivider(items, index);
           let content: React.ReactNode;
           switch (item.kind) {
             case 'threadStarted':
-              content = <ThreadStartedDivider event={item.event} />;
+              content = (
+                <EuiFlexGroup
+                  direction="column"
+                  gutterSize="l"
+                  css={threadHeaderStyles(isEmbeddedContext)}
+                >
+                  {parentConversationId && item.event.data.cut_event_id && (
+                    <ThreadParentMessage
+                      parentConversationId={parentConversationId}
+                      cutEventId={item.event.data.cut_event_id}
+                      agent={agent}
+                    />
+                  )}
+                  <ThreadStartedDivider event={item.event} />
+                </EuiFlexGroup>
+              );
               break;
             case 'userMessage':
               content = (
@@ -114,10 +123,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                 <AgentTurn
                   item={item}
                   agent={agent}
-                  conversationAttachments={
-                    item.isParentReference ? parentConversationAttachments : conversationAttachments
-                  }
-                  parentConversationId={parentConversationId}
+                  conversationAttachments={conversationAttachments}
                   isResuming={isResuming && index === lastTurnIndex}
                   isLatest={index === lastTurnIndex}
                 />

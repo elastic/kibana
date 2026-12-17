@@ -20,14 +20,12 @@ jest.mock('@elastic/eui', () => {
 });
 
 const mockCloseCanvas = jest.fn();
-const mockInvalidateConversation = jest.fn();
 const mockOpenSidebarConversation = jest.fn();
 let mockConversationId: string | undefined = 'conversation-1';
 let mockIsEmbeddedContext = false;
 let mockCanvasState: {
   attachment: UnknownAttachment;
   isSidebar: boolean;
-  conversationId?: string;
   version?: number;
 } | null = null;
 
@@ -47,7 +45,7 @@ jest.mock('../../../../../context/conversation/use_conversation_id', () => ({
 jest.mock('../../../../../context/conversation/conversation_context', () => ({
   useConversationContext: () => ({
     isEmbeddedContext: mockIsEmbeddedContext,
-    conversationActions: { invalidateConversation: mockInvalidateConversation },
+    conversationActions: { invalidateConversation: jest.fn() },
   }),
 }));
 
@@ -251,43 +249,5 @@ describe('CanvasFlyout', () => {
         closeCanvas: mockCloseCanvas,
       })
     );
-  });
-
-  it('uses canvasState.conversationId for updateOrigin and invalidation while keeping openSidebarConversation on the active conversation', async () => {
-    let capturedUpdateOrigin: ((origin: string) => Promise<unknown>) | undefined;
-    mockAttachmentsService.updateOrigin.mockResolvedValue({ success: true });
-    mockAttachmentsService.getAttachmentUiDefinition.mockReturnValue({
-      getLabel: () => 'Parent attachment',
-      renderCanvasContent: (
-        props: AttachmentRenderProps<UnknownAttachment>,
-        callbacks: { updateOrigin: (origin: string) => Promise<unknown> }
-      ) => {
-        capturedUpdateOrigin = callbacks.updateOrigin;
-        return (
-          <button type="button" onClick={props.openSidebarConversation}>
-            Open sidebar
-          </button>
-        );
-      },
-    });
-    mockCanvasState = {
-      attachment: { id: 'parent-att-1', type: 'test', data: {} },
-      isSidebar: false,
-      conversationId: 'parent-conv-1',
-    };
-
-    render(<CanvasFlyout attachmentsService={mockAttachmentsService} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
-    await capturedUpdateOrigin?.('saved-origin-1');
-
-    expect(mockOpenSidebarConversation).toHaveBeenCalledWith({
-      conversationId: 'conversation-1',
-    });
-    expect(mockAttachmentsService.updateOrigin).toHaveBeenCalledWith(
-      'parent-conv-1',
-      'parent-att-1',
-      'saved-origin-1'
-    );
-    expect(mockInvalidateConversation).toHaveBeenCalledWith('parent-conv-1');
   });
 });

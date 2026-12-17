@@ -78,15 +78,16 @@ test.describe('Agent Builder — threads', { tag: [...tags.stateful.classic] }, 
           timeout: RUN_TIMEOUT_MS,
         });
         await expect(page.testSubj.locator('agentBuilderUserMessageLayout')).toHaveCount(0);
-        await expect(page.testSubj.locator('agentBuilderResponseMessage')).toHaveCount(1);
+        await expect(page.testSubj.locator('agentBuilderResponseMessage')).toHaveCount(0);
         await expect(
           page.locator(
-            '[data-test-subj="agentBuilderResponseMessage"], [data-test-subj="agentBuilderThreadStartedDivider"]'
+            '[data-test-subj="agentBuilderThreadParentMessage"], [data-test-subj="agentBuilderThreadStartedDivider"]'
           )
         ).toHaveText([
           new RegExp(PARENT_RESPONSE),
           new RegExp(`New thread started from ${PARENT_TITLE}`),
         ]);
+        await expect(page.testSubj.locator('responseCopyButton')).toHaveCount(0);
         await expect(page.testSubj.locator('agentBuilderCreateThreadButton')).toHaveCount(0);
         await expect(page.testSubj.locator('executionMetadataPopoverTrigger')).toHaveCount(0);
         await expect(page.testSubj.locator('roundFeedbackThumb-up')).toHaveCount(0);

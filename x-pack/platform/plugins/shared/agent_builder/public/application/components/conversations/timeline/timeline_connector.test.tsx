@@ -6,7 +6,6 @@
  */
 
 import React from 'react';
-import { EuiProvider } from '@elastic/eui';
 import { act, render, screen } from '@testing-library/react';
 import { BehaviorSubject, Subject } from 'rxjs';
 import type { ChatEvent, Conversation, ConversationEvent } from '@kbn/agent-builder-common';
@@ -41,9 +40,6 @@ jest.mock('../../../hooks/use_conversation', () => ({
 jest.mock('../../../context/threads/open_thread_context', () => ({
   OpenThreadProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock('../../../hooks/threads/use_thread', () => ({
-  useThreadParent: () => undefined,
-}));
 jest.mock('../../../hooks/threads/use_thread_summaries', () => ({
   useThreadSummaries: () => ({
     summariesById: undefined,
@@ -52,9 +48,6 @@ jest.mock('../../../hooks/threads/use_thread_summaries', () => ({
 }));
 jest.mock('../../../hooks/agents/use_agent_by_id', () => ({
   useAgentBuilderAgentById: () => ({ agent: null }),
-}));
-jest.mock('../../../context/conversation/conversation_context', () => ({
-  useConversationContext: () => ({ isEmbeddedContext: false }),
 }));
 jest.mock('../../../context/conversation/use_conversation_id', () => ({
   useConversationId: jest.fn(),
@@ -431,7 +424,7 @@ describe.skip('TimelineConnector', () => {
         conversation: conversationWith([savedUserMessage, started, terminated]),
         pendingMessage: 'second question',
       });
-      render(<TimelineConnector />, { wrapper: EuiProvider });
+      render(<TimelineConnector />);
       expect(turnRenderCount('round-1::execution')).toBe(1);
 
       act(() => {

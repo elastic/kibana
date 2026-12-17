@@ -16,7 +16,7 @@ import {
 } from '../../utils/conversation_sidebar_list_cache';
 
 export interface ConversationActions {
-  invalidateConversation: (targetConversationId?: string) => void;
+  invalidateConversation: () => void;
   onExecutionStarted: () => void;
   onExecutionTerminated: () => void;
   refetchConversation: () => Promise<Conversation>;
@@ -68,12 +68,8 @@ export const createConversationActions = ({
   };
 
   return {
-    invalidateConversation: (targetConversationId?: string) => {
-      queryClient.invalidateQueries({
-        queryKey: targetConversationId
-          ? queryKeys.conversations.byId(targetConversationId)
-          : queryKey,
-      });
+    invalidateConversation: () => {
+      queryClient.invalidateQueries({ queryKey });
     },
 
     onExecutionStarted: () => {

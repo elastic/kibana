@@ -22,7 +22,7 @@ const ruleStyles = css`
 `;
 
 const dividerStyles = ({ euiTheme }: UseEuiTheme) => css`
-  padding: ${euiTheme.size.xs} 0;
+  padding-block: ${euiTheme.size.xs};
 `;
 
 const labelStyles = ({ euiTheme }: UseEuiTheme) => css`

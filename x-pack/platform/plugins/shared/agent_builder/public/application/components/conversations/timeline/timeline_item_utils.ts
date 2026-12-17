@@ -72,7 +72,6 @@ export const accumulatorToItem = (
     streaming,
     attachmentRefs,
     agentAttachmentRefs,
-    isParentReference,
   } = acc;
   const trigger = triggerEventId ? eventsById.get(triggerEventId) : undefined;
   const origin: ConversationRoundOrigin | undefined = trigger?.actor.origin;
@@ -96,7 +95,6 @@ export const accumulatorToItem = (
   if (terminal) item.terminal = terminal;
   if (attachmentRefs?.length) item.attachmentRefs = attachmentRefs;
   if (triggerAttachmentRefs?.length) item.triggerAttachmentRefs = triggerAttachmentRefs;
-  if (isParentReference) item.isParentReference = true;
 
   const response = finalResponse(terminal);
   if (response) {

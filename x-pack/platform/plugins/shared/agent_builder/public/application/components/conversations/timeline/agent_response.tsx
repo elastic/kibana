@@ -17,6 +17,7 @@ import type {
   VersionedAttachment,
 } from '@kbn/agent-builder-common/attachments';
 import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
+import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { ResponseMessage } from './response/response_message';
 import { EventSteps } from './event_steps/event_steps';
 import { groupSteps } from './event_steps/group_steps';
@@ -33,7 +34,6 @@ interface AgentResponseProps {
   attachmentRefs?: AttachmentVersionRef[];
   /** The trigger message's refs; the agent's and system's entries are listed under the response. */
   triggerAttachmentRefs?: AttachmentVersionRef[];
-  conversationId?: string;
   /** The execution id; enables the feedback buttons when set. */
   executionId?: string;
   isLatest: boolean;
@@ -50,12 +50,13 @@ export const AgentResponse: React.FC<AgentResponseProps> = ({
   conversationAttachments,
   attachmentRefs,
   triggerAttachmentRefs,
-  conversationId,
   executionId,
   isLatest,
   isActive,
   startedAt,
 }) => {
+  const conversationId = useConversationId();
+
   return (
     <EuiFlexGroup direction="column" gutterSize="m">
       {groupSteps(steps).length > 0 && (
