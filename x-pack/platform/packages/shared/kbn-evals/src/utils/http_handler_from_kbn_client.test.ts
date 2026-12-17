@@ -160,12 +160,14 @@ describe('httpHandlerFromKbnClient retries', () => {
   it('does not resend a non-inference POST after `fetch failed` / `other side closed`', async () => {
     const socketError = Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' });
     const fetchError = new TypeError('fetch failed', { cause: socketError });
-    const request = jest.fn().mockRejectedValue(
-      new KbnClientRequesterError(
-        '[POST http://localhost:5601/api/workflows/run] request failed -- Status: N/A, Cause: fetch failed -- and ran out of retries',
-        { cause: fetchError }
-      )
-    );
+    const request = jest
+      .fn()
+      .mockRejectedValue(
+        new KbnClientRequesterError(
+          '[POST http://localhost:5601/api/workflows/run] request failed -- Status: N/A, Cause: fetch failed -- and ran out of retries',
+          { cause: fetchError }
+        )
+      );
 
     const result = await run(
       createFetch(request)('/api/workflows/run', { method: 'POST', body: '{}' })
