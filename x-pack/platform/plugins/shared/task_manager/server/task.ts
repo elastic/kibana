@@ -292,6 +292,11 @@ export const taskDefinitionSchema = schema.object(
      */
     allowPriorityOverride: schema.maybe(schema.boolean()),
     /**
+     * Allows callers to retrieve a fake request built from this task's stored API key via
+     * `TaskManagerStartContract.getFakeRequestForTask`. Defaults to `false`.
+     */
+    allowGetFakeRequest: schema.maybe(schema.boolean()),
+    /**
      * Cost to run this task type. Defaults to "Normal".
      */
     cost: schema.number({ defaultValue: TaskCost.Normal }),

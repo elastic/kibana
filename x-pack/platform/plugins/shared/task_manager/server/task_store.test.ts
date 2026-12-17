@@ -25,7 +25,11 @@ import {
 } from '@kbn/core/server/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { SearchOpts, AggregationOpts } from './task_store';
-import { TaskStore, taskInstanceToAttributes } from './task_store';
+import {
+  TaskStore,
+  savedObjectToConcreteTaskInstance,
+  taskInstanceToAttributes,
+} from './task_store';
 import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import type {
   SavedObjectAttributes,
@@ -2129,6 +2133,59 @@ describe('TaskStore', () => {
               userScope: regeneratedUserScope,
             },
           },
+        ],
+        { refresh: false }
+      );
+    });
+
+    test('preserves unknown newer-version attributes through full replace on key regeneration', async () => {
+      const mockScopedClient = {
+        bulkUpdate: jest.fn().mockResolvedValue({ saved_objects: [] }),
+      };
+      mockGetScopedClient.mockReturnValue(mockScopedClient);
+      const regeneratedUserScope = {
+        apiKeyId: 'uiam-key-id-updated',
+        uiamApiKeyId: 'uiam-key-id-updated',
+        spaceId: asSpaceId('default'),
+        apiKeyCreatedByUser: false,
+      };
+      (getApiKeyAndUserScope as jest.Mock).mockResolvedValueOnce(
+        new Map([
+          [
+            bulkUpdateTask.id,
+            { uiamApiKey: 'essu_uiam-key-updated', userScope: regeneratedUserScope },
+          ],
+        ])
+      );
+
+      const taskFromNewerVersion = savedObjectToConcreteTaskInstance({
+        id: bulkUpdateTask.id,
+        type: 'task',
+        version: bulkUpdateTask.version,
+        attributes: {
+          ...taskInstanceToAttributes(bulkUpdateTask, bulkUpdateTask.id),
+          apiKey: mockApiKey,
+          userScope: mockUserScope,
+          futureVersionField: 'keep-me',
+        } as SerializedConcreteTaskInstance,
+      });
+
+      await store.bulkUpdate([taskFromNewerVersion], {
+        validate: false,
+        options: { request: mockRequest, regenerateApiKey: true },
+      });
+
+      expect(mockScopedClient.bulkUpdate).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            id: bulkUpdateTask.id,
+            mergeAttributes: false,
+            attributes: expect.objectContaining({
+              futureVersionField: 'keep-me',
+              uiamApiKey: 'essu_uiam-key-updated',
+              userScope: regeneratedUserScope,
+            }),
+          }),
         ],
         { refresh: false }
       );

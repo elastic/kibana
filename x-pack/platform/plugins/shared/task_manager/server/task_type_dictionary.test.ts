@@ -446,5 +446,22 @@ describe('taskTypeDictionary', () => {
         `"Task type \\"sampleTaskSharedConcurrencyType2\\" shares concurrency limits with sampleTaskSharedConcurrencyType1 but has a different cost."`
       );
     });
+
+    it('preserves allowGetFakeRequest when opted in and leaves it undefined by default', () => {
+      definitions.registerTaskDefinitions({
+        defaultTask: {
+          title: 'default',
+          createTaskRunner: jest.fn(),
+        },
+        optedInTask: {
+          title: 'opted in',
+          allowGetFakeRequest: true,
+          createTaskRunner: jest.fn(),
+        },
+      });
+
+      expect(definitions.get('defaultTask')?.allowGetFakeRequest).toBeUndefined();
+      expect(definitions.get('optedInTask')?.allowGetFakeRequest).toBe(true);
+    });
   });
 });

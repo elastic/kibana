@@ -107,6 +107,11 @@ export interface TaskRegisterDefinition {
    */
   allowPriorityOverride?: boolean;
   /**
+   * Allows callers to retrieve a fake request built from this task's stored API key via
+   * `TaskManagerStartContract.getFakeRequestForTask`. Defaults to `false`.
+   */
+  allowGetFakeRequest?: boolean;
+  /**
    * An optional definition of the cost associated with running the task.
    */
   cost?: TaskCost;

@@ -50,19 +50,29 @@ const expected: FakeRequestForTaskExpectation = {
   params: { workflowUid: 'uid-1', activationId: 'act-1', spaceId: 'team-a' },
 };
 
-const setup = (task: ConcreteTaskInstance, apiKeyType: ApiKeyType = ApiKeyType.ES) => {
+const setup = (
+  task: ConcreteTaskInstance,
+  apiKeyType: ApiKeyType = ApiKeyType.ES,
+  registeredTypes: Record<string, { allowGetFakeRequest?: boolean }> = {
+    'workflow:owner-identity': { allowGetFakeRequest: true },
+  }
+) => {
   const coreStart = coreMock.createStart();
   coreStart.security.authc.apiKeys.uiam = {
     grantOrClone: jest.fn(),
     invalidate: jest.fn(),
     convert: jest.fn(),
   } as never;
+  const definitions = {
+    get: jest.fn((type: string) => registeredTypes[type] as never),
+  };
   const taskStore = { getWithDecryptedApiKeys: jest.fn().mockResolvedValue(task) };
   const enrichFakeRequest = jest.fn();
   const run = (expectation = expected) =>
     getFakeRequestForTask({
       taskId: task.id,
       expected: expectation,
+      definitions,
       taskStore,
       apiKeyStrategy: new EsAndUiamApiKeyStrategy(
         apiKeyType,
@@ -71,13 +81,20 @@ const setup = (task: ConcreteTaskInstance, apiKeyType: ApiKeyType = ApiKeyType.E
       ),
       enrichFakeRequest,
     });
-  return { run, taskStore, enrichFakeRequest };
+  return { run, definitions, taskStore, enrichFakeRequest };
 };
 
 describe('getFakeRequestForTask', () => {
+  let recordTaskRunSpy: jest.SpyInstance;
+  let recordUiamApiKeyFallbackSpy: jest.SpyInstance;
+
   beforeEach(() => {
-    jest.spyOn(taskManagerUiamTelemetry, 'recordTaskRun').mockImplementation(() => {});
-    jest.spyOn(taskManagerUiamTelemetry, 'recordUiamApiKeyFallback').mockImplementation(() => {});
+    recordTaskRunSpy = jest
+      .spyOn(taskManagerUiamTelemetry, 'recordTaskRun')
+      .mockImplementation(() => {});
+    recordUiamApiKeyFallbackSpy = jest
+      .spyOn(taskManagerUiamTelemetry, 'recordUiamApiKeyFallback')
+      .mockImplementation(() => {});
   });
 
   afterEach(() => {
@@ -88,18 +105,77 @@ describe('getFakeRequestForTask', () => {
     const { run } = setup(createTask(), ApiKeyType.UIAM);
     const request = await run();
     expect(request.headers.authorization).toBe('ApiKey essu_uiam-key');
+    expect(recordTaskRunSpy).not.toHaveBeenCalled();
+    expect(recordUiamApiKeyFallbackSpy).not.toHaveBeenCalled();
   });
 
   it('builds the request from the Elasticsearch key when the strategy uses Elasticsearch keys', async () => {
     const { run } = setup(createTask(), ApiKeyType.ES);
     const request = await run();
     expect(request.headers.authorization).toBe('ApiKey es-key');
+    expect(recordTaskRunSpy).not.toHaveBeenCalled();
+    expect(recordUiamApiKeyFallbackSpy).not.toHaveBeenCalled();
   });
 
   it('uses the UIAM key of a task that only has one, even when the strategy uses Elasticsearch keys', async () => {
     const { run } = setup(createTask({ apiKey: undefined }), ApiKeyType.ES);
     const request = await run();
     expect(request.headers.authorization).toBe('ApiKey essu_uiam-key');
+    expect(recordTaskRunSpy).not.toHaveBeenCalled();
+  });
+
+  it('does not emit task-run or fallback telemetry when UIAM strategy falls back to the ES key', async () => {
+    const { run } = setup(createTask({ uiamApiKey: undefined }), ApiKeyType.UIAM);
+    const request = await run();
+    expect(request.headers.authorization).toBe('ApiKey es-key');
+    expect(recordTaskRunSpy).not.toHaveBeenCalled();
+    expect(recordUiamApiKeyFallbackSpy).not.toHaveBeenCalled();
+  });
+
+  it('refuses a task type that is not registered without reading the task store', async () => {
+    const { run, taskStore } = setup(createTask(), ApiKeyType.ES, {});
+    await expect(run()).rejects.toThrow(TaskFakeRequestError);
+    await expect(run()).rejects.toThrow(
+      'task type "workflow:owner-identity" does not allow fake request retrieval'
+    );
+    expect(taskStore.getWithDecryptedApiKeys).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['omitted', {}],
+    ['false', { allowGetFakeRequest: false }],
+  ])(
+    'refuses a task type whose allowGetFakeRequest is %s without reading the task store',
+    async (_label, registration) => {
+      const { run, taskStore } = setup(createTask(), ApiKeyType.ES, {
+        'workflow:owner-identity': registration,
+      });
+      await expect(run()).rejects.toThrow(TaskFakeRequestError);
+      await expect(run()).rejects.toThrow(
+        'task type "workflow:owner-identity" does not allow fake request retrieval'
+      );
+      expect(taskStore.getWithDecryptedApiKeys).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refuses empty expected params without reading the task store', async () => {
+    const { run, taskStore } = setup(createTask());
+    await expect(run({ ...expected, params: {} })).rejects.toThrow(TaskFakeRequestError);
+    await expect(run({ ...expected, params: {} })).rejects.toThrow(
+      'expected params must not be empty'
+    );
+    expect(taskStore.getWithDecryptedApiKeys).not.toHaveBeenCalled();
+  });
+
+  it('refuses undefined values in expected params without reading the task store', async () => {
+    const { run, taskStore } = setup(createTask({ params: { workflowUid: 'uid-1' } }));
+    await expect(
+      run({ ...expected, params: { workflowUid: 'uid-1', activationId: undefined } })
+    ).rejects.toThrow(TaskFakeRequestError);
+    await expect(
+      run({ ...expected, params: { workflowUid: 'uid-1', activationId: undefined } })
+    ).rejects.toThrow('expected param "activationId" must be defined');
+    expect(taskStore.getWithDecryptedApiKeys).not.toHaveBeenCalled();
   });
 
   it("reads the task once, and builds the request in the task's space for the task's user", async () => {

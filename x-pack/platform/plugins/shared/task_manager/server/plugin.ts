@@ -129,9 +129,15 @@ export type TaskManagerStartContract = Pick<
     removeIfExists: TaskStore['remove'];
   } & {
     /**
-     * Returns the request Task Manager would build to run the task, after checking its type and
-     * params match `expected`. The request carries a usable API key, so treat it as a secret.
-     * Throws `TaskFakeRequestError` on a mismatch or when the task holds no API key.
+     * Returns the request Task Manager would build to run the task, after checking its type opted in
+     * via `allowGetFakeRequest: true` and its type and params match `expected`. The request carries
+     * a usable API key, so treat it as a secret.
+     *
+     * Rejects with `TaskFakeRequestError` when the task type does not allow fake request retrieval,
+     * `expected.params` is empty or contains `undefined`, the task's type or params do not match,
+     * the task runs as a service account, or the task holds no API key. Propagates Saved Objects
+     * errors (such as `SavedObjectsErrorHelpers.isNotFoundError` when the task does not exist) and
+     * encryption/storage availability errors from `TaskStore.getWithDecryptedApiKeys`.
      */
     getFakeRequestForTask: (
       taskId: string,
@@ -585,7 +591,14 @@ export class TaskManagerPlugin implements Plugin<
       bulkRemove: (ids: string[]) => taskStore.bulkRemove(ids),
       removeIfExists: (id: string) => removeIfExists(taskStore, id),
       getFakeRequestForTask: (taskId, expected) =>
-        getFakeRequestForTask({ taskId, expected, taskStore, apiKeyStrategy, enrichFakeRequest }),
+        getFakeRequestForTask({
+          taskId,
+          expected,
+          definitions: this.definitions,
+          taskStore,
+          apiKeyStrategy,
+          enrichFakeRequest,
+        }),
       schedule: (...args) => taskScheduling.schedule(...args),
       bulkSchedule: (...args) => taskScheduling.bulkSchedule(...args),
       ensureScheduled: (...args) => taskScheduling.ensureScheduled(...args),
