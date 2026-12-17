@@ -66,7 +66,9 @@ export const canScoreSessions = (
   kuery?: unknown
 ): boolean => {
   const retained = retainedSummaries(reach);
-  return canRateSessions(start, reach, filters, kuery) && retained != null && start >= retained.from;
+  return (
+    canRateSessions(start, reach, filters, kuery) && retained != null && start >= retained.from
+  );
 };
 
 /** The summaries of an application's sessions that a summaries query reads. */

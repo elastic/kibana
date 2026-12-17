@@ -80,9 +80,7 @@ export const toSessionsApplication = (
     experience,
   } = bucket;
   const { thresholdMs, isDefault } = apdexThresholdOf(key);
-  const ratings = isDefault
-    ? experience
-    : savedRatingsOf(inEnvironment, thresholdMs)?.get(key);
+  const ratings = isDefault ? experience : savedRatingsOf(inEnvironment, thresholdMs)?.get(key);
   const experienceCounts = toExperienceCounts(ratings);
 
   return {

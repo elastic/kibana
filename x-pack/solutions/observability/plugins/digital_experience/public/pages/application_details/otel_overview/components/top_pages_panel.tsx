@@ -6,12 +6,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import {
-  EuiBasicTable,
-  EuiButtonIcon,
-  EuiLink,
-  useResizeObserver,
-} from '@elastic/eui';
+import { EuiBasicTable, EuiButtonIcon, EuiLink, useResizeObserver } from '@elastic/eui';
 import type { Criteria, EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';

@@ -1058,7 +1058,11 @@ describe('getOtelOverviewKpis', () => {
       const { client, esClient } = setup();
       client.search.mockResolvedValue({ hits: { hits: [] } } as never);
       mockKpis(client, { summaries: SUMMARIES }, 10 * DAY);
-      mockSummariesRatings(client, { current: { good: 70, tolerating: 20, frustrated: 10 } }, 10 * DAY);
+      mockSummariesRatings(
+        client,
+        { current: { good: 70, tolerating: 20, frustrated: 10 } },
+        10 * DAY
+      );
 
       const kpis = await getOtelOverviewKpis({ esClient, ...quarter(10 * DAY + 1) });
 
@@ -1198,7 +1202,7 @@ describe('getOtelOverviewKpis', () => {
         sessionsWithErrors: 4,
         loadTimeSamples: 100,
         experience: { good: 0, tolerating: 0, frustrated: 0 },
-      experienceSamples: 0,
+        experienceSamples: 0,
         httpRequests: 50,
         failedHttpRequests: 5,
       });

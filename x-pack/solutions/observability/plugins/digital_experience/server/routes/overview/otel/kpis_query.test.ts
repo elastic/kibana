@@ -8,8 +8,7 @@
 import { LOCAL_INDICES } from '../../../../common/indices';
 import { overviewKpisQuery } from './kpis_query';
 
-const queryText = (filters = {}) =>
-  overviewKpisQuery(filters, 75, LOCAL_INDICES).toRequest().query;
+const queryText = (filters = {}) => overviewKpisQuery(filters, 75, LOCAL_INDICES).toRequest().query;
 
 describe('overviewKpisQuery', () => {
   it('takes the load time percentile of the page loads', () => {
