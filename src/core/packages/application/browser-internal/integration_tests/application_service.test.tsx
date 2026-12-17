@@ -470,6 +470,45 @@ describe('ApplicationService', () => {
       expect(history.entries.length).toEqual(3);
       expect(history.entries[2].pathname).toEqual('/app/app1/internal-path');
     });
+
+    it('does not prompt when the app reset its leave handler while unmounting to the not found page', async () => {
+      startDeps.overlays.openConfirm.mockResolvedValue(true);
+
+      const { register } = service.setup(setupDeps);
+
+      register(Symbol(), {
+        id: 'app1',
+        title: 'App1',
+        mount: ({ onAppLeave }: AppMountParameters) => {
+          onAppLeave((actions) => actions.confirm('confirmation-message', 'confirmation-title'));
+          return () => onAppLeave((actions) => actions.default());
+        },
+      });
+      register(Symbol(), {
+        id: 'app2',
+        title: 'App2',
+        mount: ({}: AppMountParameters) => {
+          return () => undefined;
+        },
+      });
+
+      const { navigateToApp, getComponent } = await service.start(startDeps);
+
+      update = createRenderer(getComponent());
+
+      await act(async () => {
+        await navigate('/app/app1');
+      });
+      await act(async () => {
+        await navigate('/app/unknown');
+      });
+      await act(async () => {
+        await navigateToApp('app2');
+      });
+
+      expect(startDeps.overlays.openConfirm).not.toHaveBeenCalled();
+      expect(history.location.pathname).toEqual('/app/app2');
+    });
   });
 
   describe('registering action menus', () => {
@@ -617,6 +656,35 @@ describe('ApplicationService', () => {
       await act(async () => {
         await navigateToApp('app2');
         await flushPromises();
+      });
+
+      expect(await getValue(currentActionMenu$)).toBeUndefined();
+    });
+
+    it('clears the menu when the app unsets it while unmounting to the not found page', async () => {
+      const { register } = service.setup(setupDeps);
+
+      register(Symbol(), {
+        id: 'app1',
+        title: 'App1',
+        mount: async ({ setHeaderActionMenu }: AppMountParameters) => {
+          setHeaderActionMenu(mounter1);
+          return () => setHeaderActionMenu(undefined);
+        },
+      });
+
+      const { navigateToApp, getComponent, currentActionMenu$ } = await service.start(startDeps);
+      update = createRenderer(getComponent());
+
+      await act(async () => {
+        await navigateToApp('app1');
+        await flushPromises();
+      });
+
+      expect(await getValue(currentActionMenu$)).toBe(mounter1);
+
+      await act(async () => {
+        await navigate('/app/unknown');
       });
 
       expect(await getValue(currentActionMenu$)).toBeUndefined();

@@ -138,10 +138,11 @@ export const AppContainer: FC<Props> = ({
     mount();
 
     return () => {
-      isEffectActive = false;
       releaseMounting();
       setAppNotFoundState(false);
+      // the app's own unmount may still clear its leave handler and header menu
       unmount();
+      isEffectActive = false;
     };
   }, [
     appId,

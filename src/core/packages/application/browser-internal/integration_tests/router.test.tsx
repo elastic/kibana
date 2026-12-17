@@ -202,6 +202,26 @@ describe('AppRouter', () => {
     expect(unmount).toHaveBeenCalledTimes(1);
   });
 
+  it('forwards the calls an app makes while unmounting', async () => {
+    const { mounter } = mounters.get('app1')!;
+    const leaveHandler = jest.fn();
+    const resetLeaveHandler = jest.fn();
+
+    mounter.mount.mockImplementation(async ({ onAppLeave, setHeaderActionMenu }) => {
+      onAppLeave(leaveHandler);
+      return () => {
+        onAppLeave(resetLeaveHandler);
+        setHeaderActionMenu(undefined);
+      };
+    });
+
+    await navigate('/app/app1');
+    await navigate('/app/unknown');
+
+    expect(setAppLeaveHandler).toHaveBeenLastCalledWith('app1', resetLeaveHandler);
+    expect(setAppActionMenu).toHaveBeenLastCalledWith('app1', undefined);
+  });
+
   it('does not let a late mount clear the next app loading state', async () => {
     const app1 = mounters.get('app1')!;
     const app2 = mounters.get('app2')!;
