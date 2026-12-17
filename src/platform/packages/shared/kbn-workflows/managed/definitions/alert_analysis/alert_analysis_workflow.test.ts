@@ -1636,15 +1636,20 @@ describe('SECURITY_ALERT_ANALYSIS_WORKFLOW render-level tests', () => {
       expect(output).not.toContain('</alert><fake-tag>');
     });
 
-    it('truncates each value and caps the number of columns, so one alert stays bounded', () => {
+    it('caps the number of columns, so one alert stays bounded', () => {
       const columns = Object.fromEntries(
         Array.from({ length: 40 }, (_, index) => [`col_${String(index).padStart(2, '0')}`, 'v'])
       );
-      const output = render({ ...columns, long_value: 'B'.repeat(5000) });
+      const output = render(columns);
 
-      expect(output).not.toContain('B'.repeat(5000));
       expect(output).toContain('- Esql.col_00: v');
       expect(output).not.toContain('Esql.col_39');
+    });
+
+    it('cuts each value at 500 characters, so one column cannot fill the alert budget', () => {
+      const output = render({ long_value: 'B'.repeat(5000) });
+
+      expect(output).toContain(`- Esql.long_value: ${'B'.repeat(497)}...\n`);
     });
 
     it('says how many columns it left out, so the model knows the list is partial', () => {
