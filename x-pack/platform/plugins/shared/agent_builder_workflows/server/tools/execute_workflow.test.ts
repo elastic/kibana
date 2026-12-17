@@ -387,7 +387,7 @@ steps:
               actions: { api: { get: (a: string) => `api:${a}` } },
               checkPrivilegesWithRequest: () => ({ atSpace }),
             },
-          } as any);
+          }) as any;
         const tool = executeWorkflowTool({
           workflowsManagement: { management: { getWorkflow } } as any,
           getSecurity: readSecurity,

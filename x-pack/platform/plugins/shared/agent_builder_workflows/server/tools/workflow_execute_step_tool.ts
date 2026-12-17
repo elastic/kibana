@@ -10,11 +10,7 @@ import { ToolType } from '@kbn/agent-builder-common';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { i18n } from '@kbn/i18n';
 import { ExecutionStatus, TerminalExecutionStatuses } from '@kbn/workflows';
-import {
-  isNestedStepKey,
-  isWorkflowValidationError,
-  NESTED_STEP_KEYS,
-} from '@kbn/workflows-yaml';
+import { isNestedStepKey, isWorkflowValidationError, NESTED_STEP_KEYS } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';

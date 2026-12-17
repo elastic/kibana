@@ -59,7 +59,9 @@ steps:
 describe('getWorkflowSteps', () => {
   const stepsOf = (yaml: string) => {
     const result = getWorkflowSteps(yaml);
-    return 'steps' in result ? result.steps.map(({ stepId, stepType }) => [stepId, stepType]) : result;
+    return 'steps' in result
+      ? result.steps.map(({ stepId, stepType }) => [stepId, stepType])
+      : result;
   };
 
   it('does not take a map in step parameters for a step', () => {
