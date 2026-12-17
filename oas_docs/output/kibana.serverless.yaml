@@ -16873,6 +16873,7 @@ paths:
       summary: Create an APM agent key
       tags:
         - APM agent keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -16961,6 +16962,7 @@ paths:
       summary: Save APM server schema
       tags:
         - APM server schema
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17057,6 +17059,7 @@ paths:
                 },
                 "message": "Deployment 1.2"
                 }'
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17216,6 +17219,7 @@ paths:
       summary: Delete agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17271,6 +17275,7 @@ paths:
       summary: Get a list of agent configurations
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17352,6 +17357,7 @@ paths:
       summary: Create or update agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17544,6 +17550,7 @@ paths:
       summary: Lookup single agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17612,6 +17619,7 @@ paths:
       summary: Get single agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -35886,6 +35894,7 @@ paths:
       summary: Create an Elastic Endpoint rule exception list
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -36011,6 +36020,7 @@ paths:
       summary: Delete an Elastic Endpoint exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -36136,6 +36146,7 @@ paths:
       summary: Get an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -36313,6 +36324,7 @@ paths:
       summary: Create an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -36482,6 +36494,7 @@ paths:
       summary: Update an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -36663,6 +36676,7 @@ paths:
       summary: Get Elastic Endpoint exception list items
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -40059,6 +40073,7 @@ paths:
       summary: Delete an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -40190,6 +40205,7 @@ paths:
       summary: Get exception list details
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -40413,6 +40429,7 @@ paths:
       summary: Create an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -40574,6 +40591,7 @@ paths:
       summary: Update an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -40718,6 +40736,7 @@ paths:
       summary: Duplicate an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -40846,6 +40865,7 @@ paths:
       summary: Export an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -41025,6 +41045,7 @@ paths:
       summary: Get exception lists
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -41192,6 +41213,7 @@ paths:
       summary: Import an exception list
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -41333,6 +41355,7 @@ paths:
       summary: Delete an exception list item
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -41474,6 +41497,7 @@ paths:
       summary: Get an exception list item
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -41778,6 +41802,7 @@ paths:
       summary: Create an exception list item
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -41913,6 +41938,7 @@ paths:
       summary: Update an exception list item
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -42134,6 +42160,7 @@ paths:
       summary: Get exception list items
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -42272,6 +42299,7 @@ paths:
       summary: Get an exception list summary
       tags:
         - Security Exceptions API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -211156,7 +211184,7 @@ components:
       required:
         - command
     Security_Detections_API_RuntimeFieldMapping:
-      description: A runtime field included in the status-update query so the query can match fields that are not in the alerts index mapping, for example scripted fields on a data view. Elasticsearch evaluates the field at query time.
+      description: A runtime field included in the update query so the query can match fields that are not in the alerts index mapping, for example scripted fields on a data view. Elasticsearch evaluates the field at query time.
       type: object
       properties:
         format:

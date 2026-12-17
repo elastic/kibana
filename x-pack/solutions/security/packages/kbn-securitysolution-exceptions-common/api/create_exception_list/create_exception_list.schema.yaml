@@ -5,6 +5,7 @@ info:
 paths:
   /api/exception_lists:
     post:
+      x-space-isolated: false
       x-labels: [serverless, ess]
       operationId: CreateExceptionList
       x-codegen-enabled: true

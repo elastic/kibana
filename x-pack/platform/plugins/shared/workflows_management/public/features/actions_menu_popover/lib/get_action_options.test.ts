@@ -121,9 +121,9 @@ describe('getActionOptions', () => {
     }
   });
 
-  it('should add the page trigger with includePageTrigger', () => {
+  it('should add the form trigger with includeFormTrigger', () => {
     const result = getActionOptions(mockEuiTheme, mockWorkflowsExtensions, {
-      includePageTrigger: true,
+      includeFormTrigger: true,
     });
     const triggersGroup = result.find((group) => group.id === 'triggers');
 
@@ -133,7 +133,7 @@ describe('getActionOptions', () => {
         'manual',
         'alert',
         'scheduled',
-        'page',
+        'form',
       ]);
     }
   });
