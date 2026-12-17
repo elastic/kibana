@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { syncStatusToColor, syncStatusToText } from './sync_status_to_text';
-import { isSyncCancellable, SyncStatus } from '..';
+import { syncJobTypeToText, syncStatusToColor, syncStatusToText } from './sync_status_to_text';
+import { isSyncCancellable, SyncJobType, SyncStatus } from '..';
 
 describe('syncStatusToText', () => {
   it('should return correct value for completed', () => {
@@ -85,5 +85,16 @@ describe('isSyncCancellable', () => {
 
   it('should return false for canceled status', () => {
     expect(isSyncCancellable(SyncStatus.CANCELED)).toBe(false);
+  });
+});
+
+describe('syncJobTypeToText', () => {
+  it('should label every content job type', () => {
+    expect(syncJobTypeToText(SyncJobType.FULL)).toEqual('Full content');
+    expect(syncJobTypeToText(SyncJobType.INCREMENTAL)).toEqual('Incremental content');
+    expect(syncJobTypeToText(SyncJobType.STREAMING)).toEqual('Streaming');
+  });
+  it('should return an empty label for a job type it does not know', () => {
+    expect(syncJobTypeToText('later' as SyncJobType)).toEqual('');
   });
 });

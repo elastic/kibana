@@ -174,6 +174,7 @@ export const ConnectorConfigurationComponent: FC<
               hasDocumentLevelSecurity={hasDocumentLevelSecurity}
               isLoading={isLoading}
               isNative={isNative}
+              indexName={connector.index_name}
               saveConfig={(config) => {
                 saveConfig(config);
                 setIsEditing(false);

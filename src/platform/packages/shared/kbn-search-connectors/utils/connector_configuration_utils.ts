@@ -200,19 +200,17 @@ export const sortAndFilterConnectorConfiguration = (
     })
     .filter(isNotNullish);
 
-  const advancedConfigurations = isNative
-    ? []
-    : filterSortValidateEntries(
-        entries
-          .map(([key, entry]) => {
-            return entry && isConfigEntry(entry) && entry.ui_restrictions.includes('advanced')
-              ? { key, ...entry }
-              : null;
-          })
-          .filter(isNotNullish),
-        config,
-        isNative
-      );
+  const advancedConfigurations = filterSortValidateEntries(
+    entries
+      .map(([key, entry]) => {
+        return entry && isConfigEntry(entry) && entry.ui_restrictions.includes('advanced')
+          ? { key, ...entry }
+          : null;
+      })
+      .filter(isNotNullish),
+    config,
+    false
+  );
   return {
     advancedConfigurations: advancedConfigurations || [],
     categories,

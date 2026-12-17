@@ -14,8 +14,8 @@ import { EuiBadge, EuiBasicTable, EuiButtonIcon, EuiCode, EuiIcon, EuiToolTip } 
 
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { ConnectorSyncJob, SyncJobType, SyncStatus } from '../..';
-import { isSyncCancellable } from '../..';
+import type { ConnectorSyncJob, SyncStatus } from '../..';
+import { isStreamingSyncJob, isSyncCancellable, SyncJobType } from '../..';
 
 import { syncJobTypeToText, syncStatusToColor, syncStatusToText } from '../..';
 import { durationToText, getSyncJobDuration } from '../../utils/duration_to_text';
@@ -79,7 +79,6 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
       ),
       render: (lastSync: string) =>
         lastSync ? <FormattedDateTime date={new Date(lastSync)} /> : '--',
-      sortable: true,
       truncateText: false,
     },
     {
@@ -141,7 +140,6 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
                 </>
               </EuiToolTip>
             ),
-            sortable: true,
             truncateText: true,
           },
           {
@@ -170,7 +168,6 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
                 </>
               </EuiToolTip>
             ),
-            sortable: true,
             truncateText: true,
           },
           {
@@ -178,12 +175,13 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
             name: i18n.translate('searchConnectors.searchIndices.syncJobType.columnTitle', {
               defaultMessage: 'Content sync type',
             }),
-            render: (syncType: SyncJobType) => {
-              const syncJobTypeText = syncJobTypeToText(syncType);
+            render: (syncType: SyncJobType, syncJob: ConnectorSyncJob) => {
+              const syncJobTypeText = syncJobTypeToText(
+                isStreamingSyncJob(syncJob) ? SyncJobType.STREAMING : syncType
+              );
               if (syncJobTypeText.length === 0) return null;
               return <EuiBadge color="hollow">{syncJobTypeText}</EuiBadge>;
             },
-            sortable: true,
             truncateText: true,
           },
         ]
@@ -195,7 +193,6 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
             name: i18n.translate('searchConnectors.searchIndices.identitySync.columnTitle', {
               defaultMessage: 'Identities synced',
             }),
-            sortable: true,
             truncateText: true,
           },
         ]
@@ -228,7 +225,7 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
           ? [
               {
                 render: (job: ConnectorSyncJob) => {
-                  return isSyncCancellable(job.status) ? (
+                  return isSyncCancellable(job.status) && !isStreamingSyncJob(job) ? (
                     <EuiToolTip
                       content={i18n.translate(
                         'searchConnectors.index.syncJobs.actions.cancelSyncJob.caption',

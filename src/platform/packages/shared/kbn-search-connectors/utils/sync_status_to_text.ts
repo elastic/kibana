@@ -81,6 +81,10 @@ export const syncJobTypeToText = (syncType: SyncJobType): string => {
       return i18n.translate('searchConnectors.syncJobType.incremental', {
         defaultMessage: 'Incremental content',
       });
+    case SyncJobType.STREAMING:
+      return i18n.translate('searchConnectors.syncJobType.streaming', {
+        defaultMessage: 'Streaming',
+      });
     default:
       return '';
   }

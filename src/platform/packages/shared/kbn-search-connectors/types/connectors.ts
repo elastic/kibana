@@ -184,6 +184,7 @@ export enum SyncJobType {
   FULL = 'full',
   INCREMENTAL = 'incremental',
   ACCESS_CONTROL = 'access_control',
+  STREAMING = 'streaming',
 }
 
 export enum FeatureName {
@@ -250,7 +251,7 @@ export interface Connector {
 
 export type ConnectorDocument = Omit<Connector, 'id'>;
 
-export interface ConnectorSyncJob {
+export interface ConnectorSyncJob extends StreamingSyncJobFields {
   cancelation_requested_at: string | null;
   canceled_at: string | null;
   completed_at: string | null;
@@ -277,6 +278,27 @@ export interface ConnectorSyncJob {
   total_document_count: number | null;
   trigger_method: TriggerMethod;
   worker_hostname: string | null;
+}
+
+export interface StreamingSyncJobStreamStatus {
+  deleted_document_count?: number | null;
+  error?: string | null;
+  indexed_document_count?: number | null;
+  rejected_document_count?: number | null;
+  status?: string | null;
+}
+
+export interface StreamingSyncJobFields {
+  dead_letter_document_count?: number | null;
+  dead_letter_error?: string | null;
+  rejected_document_count?: number | null;
+  restart?: { count?: number | null } | null;
+  streams?: Record<string, StreamingSyncJobStreamStatus | null> | null;
+  sync_health?: {
+    lag_seconds?: number | null;
+    rejected_document_count?: number | null;
+    status?: string | null;
+  } | null;
 }
 
 export type ConnectorSyncJobDocument = Omit<ConnectorSyncJob, 'id'>;
