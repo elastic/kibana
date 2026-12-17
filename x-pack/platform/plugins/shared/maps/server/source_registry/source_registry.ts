@@ -13,9 +13,16 @@ import type { AnySourceDescriptor } from '../api/schemas';
 
 /**
  * Layer types that accept a registered source.
- * LAYER_GROUP is excluded because layer groups have no source.
+ * Other layer types have a fixed source or no source.
  */
-export type LayerTypeWithSource = Exclude<LAYER_TYPE, LAYER_TYPE.LAYER_GROUP>;
+const REGISTERABLE_LAYER_TYPES = [
+  LAYER_TYPE.RASTER_TILE,
+  LAYER_TYPE.BLENDED_VECTOR,
+  LAYER_TYPE.GEOJSON_VECTOR,
+  LAYER_TYPE.MVT_VECTOR,
+] as const;
+
+export type RegisterableLayerType = (typeof REGISTERABLE_LAYER_TYPES)[number];
 
 /**
  * @template TSourceDescriptor snake_case source descriptor, as defined by `schema`.
@@ -29,7 +36,7 @@ export interface SourceRegistryEntry<TSourceDescriptor extends object = object> 
   /**
    * Layer types that can be backed by this source.
    */
-  layerTypes: LayerTypeWithSource[];
+  layerTypes: RegisterableLayerType[];
   /**
    * Schema of the source in the API. Validated when a layer with this source type is written.
    * When transformIn and transformOut are not provided, the API source is the stored source.
@@ -55,10 +62,6 @@ export interface SourceRegistryEntry<TSourceDescriptor extends object = object> 
 // Type safety is enforced at the registerSource boundary.
 const registry = new Map<string, SourceRegistryEntry<any>>();
 
-const LAYER_TYPES_WITH_SOURCE: string[] = Object.values(LAYER_TYPE).filter(
-  (layerType) => layerType !== LAYER_TYPE.LAYER_GROUP
-);
-
 export function registerSource<TSourceDescriptor extends object>(
   entry: SourceRegistryEntry<TSourceDescriptor>
 ) {
@@ -78,7 +81,7 @@ export function registerSource<TSourceDescriptor extends object>(
     );
   }
   const invalidLayerType = entry.layerTypes.find(
-    (layerType) => !LAYER_TYPES_WITH_SOURCE.includes(layerType)
+    (layerType) => !(REGISTERABLE_LAYER_TYPES as readonly LAYER_TYPE[]).includes(layerType)
   );
   if (invalidLayerType) {
     throw new Error(
@@ -97,7 +100,7 @@ export function getSourceByType(sourceType: unknown): SourceRegistryEntry<any> |
  * Each schema is a snake_case object schema with a literal `type`, so the result
  * can be spread into a `z.discriminatedUnion('type', [...])`.
  */
-export function getSourceSchemasForLayerTypes(layerTypes: LayerTypeWithSource[]): z.ZodObject[] {
+export function getSourceSchemasForLayerTypes(layerTypes: RegisterableLayerType[]): z.ZodObject[] {
   return [...registry.values()]
     .filter((entry) => entry.layerTypes.some((layerType) => layerTypes.includes(layerType)))
     .map((entry) => entry.schema as z.ZodObject);
