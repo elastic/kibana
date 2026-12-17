@@ -7,9 +7,12 @@
 
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import {
+  CRASH_EVENTS,
+  DATA_STREAM_TYPE,
   EVENT_EXCEPTION,
   EVENT_SCREEN_CLICK,
   EVENT_WIDGET_CLICK,
+  LOGS_DATA_STREAM_TYPE,
   OTEL_SEVERITY_WARN,
   SCREEN_LOAD_SPAN,
   SPAN_KIND_CLIENT,
@@ -17,9 +20,11 @@ import {
 } from '../otel_data';
 import { toSources, type DigitalExperienceIndices } from '../indices';
 import type { MobileSessionEventKind } from '../sessions';
+import { CRASH_DELAY_MS, CRASH_TIME } from './crash_time';
 import { mobileDocuments } from './documents';
-import type { MOBILE_FIELDS, RESULT_COLUMNS } from './fields';
-import { inValues, mobileColumn, resultColumn } from './fields';
+import type { FreezeKind, MOBILE_FIELDS, RESULT_COLUMNS } from './fields';
+import { FREEZE_KINDS, inValues, mobileColumn, resultColumn } from './fields';
+import type { MobileSessionTimelineKind } from './sessions';
 
 /** Events "Before the crash" lists. */
 export const SESSION_EVENTS_BEFORE_CRASH = 20;
@@ -218,4 +223,203 @@ export interface SessionEventRow {
   [MOBILE_FIELDS.spanId]?: string | null;
   [RESULT_COLUMNS.statusCode]?: number | null;
   [RESULT_COLUMNS.durationMs]?: number | null;
+}
+
+export interface MobileSessionTimelineParams {
+  serviceName: string;
+  sessionId: string;
+  /** Session start time (ISO 8601). */
+  startTime: string;
+  /** Session end time (ISO 8601). Delayed iOS crashes are read up to 24h after this time. */
+  endTime: string;
+  limit: number;
+  indices: DigitalExperienceIndices;
+}
+
+const TIMELINE_KIND = {
+  crash: 'crash',
+  freeze: 'freeze',
+  request: 'request',
+  screen: 'screen',
+  tap: 'tap',
+  error: 'error',
+  log: 'log',
+} as const satisfies Record<MobileSessionTimelineKind, MobileSessionTimelineKind>;
+
+const isTimelineFreeze = () =>
+  esql.exp`${esql.col(DATA_STREAM_TYPE)} == ${LOGS_DATA_STREAM_TYPE}
+    AND TO_STRING(${mobileColumn('errorKind')}) IN (${FREEZE_KINDS.anr}, ${FREEZE_KINDS.hang})`;
+
+/**
+ * Classifies every timeline-relevant event of a mobile session, including crashes and freezes.
+ * Crashes and freezes precede `error` so they are never misclassified as handled exceptions even
+ * when they carry `exception.type`.
+ */
+const timelineEventKind = () =>
+  esql.exp`CASE(
+    ${inValues('eventName', CRASH_EVENTS)},
+    ${TIMELINE_KIND.crash},
+    ${isTimelineFreeze()},
+    ${TIMELINE_KIND.freeze},
+    ${mobileColumn('spanKind')} == ${SPAN_KIND_CLIENT} AND TO_STRING(${mobileColumn(
+      'httpMethod'
+    )}) IS NOT NULL,
+    ${TIMELINE_KIND.request},
+    ${mobileColumn('scopeName')} == ${VIEW_CONTROLLER_SCOPE}
+      OR ${mobileColumn('spanName')} == ${SCREEN_LOAD_SPAN},
+    ${TIMELINE_KIND.screen},
+    ${inValues('eventName', [EVENT_WIDGET_CLICK, EVENT_SCREEN_CLICK])},
+    ${TIMELINE_KIND.tap},
+    ${mobileColumn('eventName')} == ${EVENT_EXCEPTION}
+      OR ${mobileColumn('exceptionType')} IS NOT NULL,
+    ${TIMELINE_KIND.error},
+    ${mobileColumn('eventName')} IS NULL AND ${isWarningOrWorse()},
+    ${TIMELINE_KIND.log},
+    NULL
+  )`;
+
+/**
+ * Full chronological timeline for a single mobile session (`event_time ASC`), up to `limit + 1`
+ * events so the caller can tell whether results were truncated. Crashes are placed at occurrence
+ * time (`CRASH_TIME`) and expose `reported_at` when exported later (EDOT iOS next-launch reports).
+ * Duplicate retried spans (`request`, `screen`) are deduplicated before applying the limit.
+ */
+export const mobileSessionTimelineEvents = ({
+  serviceName,
+  sessionId,
+  startTime,
+  endTime,
+  limit,
+  indices,
+}: MobileSessionTimelineParams): ComposerQuery => {
+  const fetchLimit = limit + 1;
+  const endWithCrashDelay = new Date(Date.parse(endTime) + CRASH_DELAY_MS).toISOString();
+  const eventKindColumn = resultColumn('eventKind');
+  const is = (value: MobileSessionTimelineKind) => esql.exp`${eventKindColumn} == ${value}`;
+  const traceId = mobileColumn('traceId');
+  const spanId = mobileColumn('spanId');
+  const documentKey = resultColumn('documentKey');
+  const keptKey = resultColumn('keptKey');
+  const crashTime = esql.exp(CRASH_TIME);
+  const isSpan = Builder.expression.func.binary('in', [
+    eventKindColumn,
+    Builder.expression.list.tuple({
+      values: SPAN_KINDS.map((kind) => Builder.expression.literal.string(kind)),
+    }),
+  ]);
+
+  return mobileSessionDocuments(
+    { serviceName, sessionId },
+    mobileDocuments({
+      indices: [...toSources(indices.traces), ...toSources(indices.logs)],
+      metadataFields: ['_index', '_id'],
+    })
+  ).pipe`WHERE @timestamp >= TO_DATETIME(${{ start_time: startTime }})
+      AND @timestamp <= TO_DATETIME(${{ end_time_with_delay: endWithCrashDelay }})`
+    .pipe`EVAL ${eventKindColumn} = ${timelineEventKind()},
+      http_method = TO_STRING(${mobileColumn('httpMethod')}),
+      http_status_code = TO_LONG(${mobileColumn('httpStatusCode')}),
+      freeze_kind_raw = TO_STRING(${mobileColumn('errorKind')}),
+      event_time = CASE(${inValues('eventName', CRASH_EVENTS)}, ${crashTime}, @timestamp)`
+    .pipe`WHERE ${eventKindColumn} IS NOT NULL`.pipe`FORK
+      (WHERE NOT ${isSpan} | SORT event_time ASC | LIMIT ${fetchLimit})
+      (WHERE ${isSpan}
+        | EVAL ${documentKey} = CONCAT(_index, "/", _id)
+        | INLINE STATS ${keptKey} = MIN(${documentKey}) BY ${traceId}, ${spanId}, ${eventKindColumn}
+        | WHERE ${traceId} IS NULL OR ${spanId} IS NULL OR ${documentKey} == ${keptKey}
+        | SORT event_time ASC
+        | LIMIT ${fetchLimit})`.pipe`SORT event_time ASC`.pipe`LIMIT ${fetchLimit}`.pipe`EVAL
+      ${resultColumn('reportedAt')} = CASE(
+        ${is(TIMELINE_KIND.crash)} AND @timestamp > event_time,
+        @timestamp,
+        NULL
+      ),
+      ${resultColumn('name')} = COALESCE(CASE(
+        ${is(TIMELINE_KIND.crash)}, COALESCE(${mobileColumn('exceptionType')}, "Crash"),
+        ${is(TIMELINE_KIND.freeze)}, CASE(freeze_kind_raw == ${FREEZE_KINDS.anr}, "ANR", "Hang"),
+        ${is(TIMELINE_KIND.request)}, http_method,
+        ${is(TIMELINE_KIND.error)}, ${mobileColumn('exceptionType')},
+        ${is(TIMELINE_KIND.log)}, ${mobileColumn('severity')},
+        ${is(TIMELINE_KIND.screen)}, COALESCE(${mobileColumn('screenName')}, ${mobileColumn('spanName')}),
+        COALESCE(${mobileColumn('widgetName')}, ${mobileColumn('widgetId')}, ${mobileColumn(
+          'screenName'
+        )})
+      ), ${eventKindColumn}),
+      ${resultColumn('detail')} = CASE(
+        ${is(TIMELINE_KIND.request)}, ${mobileColumn('urlFull')},
+        COALESCE(${mobileColumn('exceptionMessage')}, ${mobileColumn('logBody')})
+      ),
+      ${resultColumn('stacktrace')} = CASE(
+        ${is(TIMELINE_KIND.crash)} OR ${is(TIMELINE_KIND.freeze)} OR ${is(TIMELINE_KIND.error)},
+        ${mobileColumn('exceptionStacktrace')},
+        NULL
+      ),
+      ${resultColumn('statusCode')} = CASE(${is(TIMELINE_KIND.request)}, http_status_code, NULL),
+      ${resultColumn('durationMs')} = CASE(
+        ${is(TIMELINE_KIND.request)} OR ${is(TIMELINE_KIND.screen)}, ${mobileColumn(
+          'spanDuration'
+        )} / 1000000.0,
+        ${is(TIMELINE_KIND.freeze)}, TO_DOUBLE(${mobileColumn('errorDuration')}),
+        NULL
+      ),
+      failed = CASE(
+        ${is(TIMELINE_KIND.request)},
+          COALESCE(
+            (http_status_code >= 400 AND http_status_code < 600)
+              OR (${mobileColumn('spanStatus')} == "Error"
+                AND (http_status_code IS NULL OR http_status_code == 0)),
+            false
+          ),
+        ${is(TIMELINE_KIND.crash)} OR ${is(TIMELINE_KIND.freeze)} OR ${is(TIMELINE_KIND.error)},
+          true,
+        false
+      ),
+      severity = CASE(${is(TIMELINE_KIND.log)}, ${mobileColumn('severity')}, NULL),
+      freeze_kind = CASE(${is(TIMELINE_KIND.freeze)}, freeze_kind_raw, NULL),
+      ${resultColumn('threshold')} = CASE(
+        ${is(TIMELINE_KIND.freeze)},
+        TO_LONG(${mobileColumn('errorThreshold')}),
+        NULL
+      ),
+      ${resultColumn('fatal')} = CASE(
+        ${is(TIMELINE_KIND.freeze)},
+        TO_BOOLEAN(${mobileColumn('errorFatal')}),
+        NULL
+      ),
+      ${resultColumn('page')} = ${mobileColumn('screenName')}`.pipe`KEEP event_time, ${[
+    resultColumn('reportedAt'),
+    eventKindColumn,
+    resultColumn('name'),
+    resultColumn('page'),
+    resultColumn('detail'),
+    resultColumn('stacktrace'),
+    mobileColumn('traceId'),
+    mobileColumn('spanId'),
+    resultColumn('statusCode'),
+    resultColumn('durationMs'),
+    esql.col('failed'),
+    esql.col('severity'),
+    esql.col('freeze_kind'),
+    resultColumn('threshold'),
+    resultColumn('fatal'),
+  ]}`;
+};
+
+export interface MobileTimelineEventRow {
+  event_time: string;
+  [RESULT_COLUMNS.reportedAt]?: string | null;
+  [RESULT_COLUMNS.eventKind]: MobileSessionTimelineKind;
+  [RESULT_COLUMNS.name]: string;
+  [RESULT_COLUMNS.page]?: string | null;
+  [RESULT_COLUMNS.detail]?: string | null;
+  [RESULT_COLUMNS.stacktrace]?: string | null;
+  [MOBILE_FIELDS.traceId]?: string | null;
+  [MOBILE_FIELDS.spanId]?: string | null;
+  [RESULT_COLUMNS.statusCode]?: number | null;
+  [RESULT_COLUMNS.durationMs]?: number | null;
+  failed?: boolean | null;
+  severity?: string | null;
+  freeze_kind?: FreezeKind | null;
+  [RESULT_COLUMNS.threshold]?: number | null;
+  [RESULT_COLUMNS.fatal]?: boolean | null;
 }

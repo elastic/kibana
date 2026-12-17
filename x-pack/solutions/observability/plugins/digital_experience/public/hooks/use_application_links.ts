@@ -67,6 +67,8 @@ export interface ApplicationLinks {
    */
   pageErrorsHref: (page: string) => string;
   crashesHref: string;
+  /** The Crashes tab with a specific crash/freeze group flyout open. */
+  crashesGroupHref: (crashGroup: string) => string;
   alertsHref: string;
   scorecardReportHref: string;
   sessionsHref: (sessionsQuery?: SessionsListUrlQuery) => string;
@@ -74,7 +76,8 @@ export interface ApplicationLinks {
   sessionHref: (
     sessionId: string,
     sessionsQuery?: SessionsListUrlQuery,
-    focus?: SessionDetailFocus
+    focus?: SessionDetailFocus,
+    options?: { fromCrash?: string; cluster?: string }
   ) => string;
 }
 
@@ -169,6 +172,13 @@ export const useApplicationLinks = (
       crashesHref: toHref(
         router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
       ),
+      crashesGroupHref: (crashGroup) =>
+        toHref(
+          router.link('/{serviceName}/crashes', {
+            path: { serviceName },
+            query: { ...tabQuery, crashGroup },
+          })
+        ),
       alertsHref: toHref(
         router.link('/{serviceName}/alerts', { path: { serviceName }, query: tabQuery })
       ),
@@ -183,17 +193,23 @@ export const useApplicationLinks = (
         toHref(
           router.link('/{serviceName}/sessions', {
             path: { serviceName },
-            query: { ...baseQuery, ...withSharedFilters(sessionsQuery) },
+            query:
+              listQuery.applicationType === APPLICATION_TYPE.mobile
+                ? { ...tabQuery, ...sessionsQuery }
+                : { ...baseQuery, ...withSharedFilters(sessionsQuery) },
           })
         ),
-      sessionHref: (sessionId, sessionsQuery, focus) =>
+      sessionHref: (sessionId, sessionsQuery, focus, options) =>
         toHref(
           router.link('/{serviceName}/sessions/{sessionId}', {
             path: { serviceName, sessionId },
             query: {
-              ...baseQuery,
-              ...withSharedFilters(sessionsQuery),
+              ...(listQuery.applicationType === APPLICATION_TYPE.mobile
+                ? { ...tabQuery, ...sessionsQuery }
+                : { ...baseQuery, ...withSharedFilters(sessionsQuery) }),
               ...(focus ? { focus } : {}),
+              ...(options?.fromCrash ? { fromCrash: options.fromCrash } : {}),
+              ...(options?.cluster ? { cluster: options.cluster } : {}),
             },
           })
         ),

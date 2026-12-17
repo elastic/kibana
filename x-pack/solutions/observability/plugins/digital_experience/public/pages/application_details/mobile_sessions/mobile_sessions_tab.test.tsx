@@ -1,0 +1,247 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { EuiProvider } from '@elastic/eui';
+import { I18nProvider } from '@kbn/i18n-react';
+import type { MobileSessionListResponse } from '../../../../common/mobile/sessions';
+import { useSessionsStatus } from '../../../application/sessions_status_provider';
+import { useApplicationLinks } from '../../../hooks/use_application_links';
+import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { useTimeRange } from '../../../hooks/use_time_range';
+import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
+import { MobileSessionsTab } from './mobile_sessions_tab';
+import { useMobileSessions, useMobileSessionsHistogram } from './hooks/use_mobile_sessions';
+import {
+  useMobileSessionsQuery,
+  type MobileSessionsListState,
+} from './hooks/use_mobile_sessions_query';
+
+jest.mock('../../../hooks/use_kibana_services');
+jest.mock('../../../hooks/use_time_range');
+jest.mock('../../../hooks/use_application_links');
+jest.mock('../../../application/sessions_status_provider');
+jest.mock('../mobile_overview/mobile_toolbar', () => ({
+  MobileToolbar: () => <div data-test-subj="mobileToolbarMock" />,
+  useMobileFilterState: () => ({ isFiltered: false, clearFiltersButton: undefined }),
+}));
+jest.mock('./components/mobile_sessions_histogram', () => ({
+  MobileSessionsHistogram: () => <div data-test-subj="mobileHistogramMock" />,
+}));
+jest.mock('./hooks/use_mobile_sessions');
+jest.mock('./hooks/use_mobile_sessions_query', () => ({
+  ...jest.requireActual('./hooks/use_mobile_sessions_query'),
+  useMobileSessionsQuery: jest.fn(),
+}));
+
+const BASE_STATE: MobileSessionsListState = {
+  search: '',
+  duration: undefined,
+  minDurationMs: undefined,
+  maxDurationMs: undefined,
+  withCrashes: false,
+  withFreezes: false,
+  withErrors: false,
+  withFailedRequests: false,
+  includeBackground: false,
+  selectedIssues: [],
+  sortField: 'start_time',
+  sortDirection: 'desc',
+  page: 0,
+  perPage: 25,
+  hasActiveListFilters: false,
+  urlQuery: {},
+};
+
+const SAMPLE_RESPONSE: MobileSessionListResponse = {
+  sessions: [
+    {
+      sessionId: 'sess-crash-1234',
+      serviceName: 'shop-ios',
+      startTime: '2026-11-10T10:00:00.000Z',
+      endTime: '2026-11-10T10:04:00.000Z',
+      durationMs: 240_000,
+      eventCount: 32,
+      crashCount: 1,
+      nativeCrashCount: 1,
+      exceptionCount: 2,
+      anrCount: 0,
+      perceivedAnrCount: 0,
+      hangCount: 1,
+      coldStartAvgMs: 850,
+      warmStartAvgMs: null,
+      screenViewCount: 5,
+      screenNames: ['Home', 'Checkout'],
+      tapCount: 9,
+      httpRequestCount: 6,
+      failedRequestCount: 2,
+      httpRequestAvgMs: 310,
+      backgroundOnly: false,
+      platform: 'ios',
+      environment: 'production',
+      cluster: null,
+      kibanaUrl: null,
+      user: 'ana@example.com',
+      installationId: 'inst-abcdef12',
+      release: '2.3.0',
+      buildId: '230',
+      deviceModel: 'iPhone15,2',
+      deviceManufacturer: 'Apple',
+      osName: 'iOS',
+      osVersion: '18.1',
+      connectionType: 'wifi',
+      geo: { countryIso: 'NL', region: 'NH', city: 'Amsterdam' },
+    },
+  ],
+  environments: ['production'],
+  total: 1,
+  page: 0,
+  perPage: 25,
+  filterOptions: {
+    release: [],
+    os: [],
+    osVersion: [],
+    device: [],
+    network: [],
+    country: [],
+    screen: [],
+  },
+  kpis: {
+    totalSessions: 25,
+    totalUsers: 18,
+    sessionsWithCrashes: 3,
+    sessionsWithFreezes: 2,
+    sessionsWithErrors: 5,
+    sessionsWithFailedRequests: 4,
+    previous: null,
+    backgroundOnlyHidden: 6,
+  },
+  isPartial: false,
+};
+
+const renderTab = () =>
+  render(
+    <MemoryRouter>
+      <I18nProvider>
+        <EuiProvider>
+          <MobileSessionsTab serviceName="shop-ios" />
+        </EuiProvider>
+      </I18nProvider>
+    </MemoryRouter>
+  );
+
+describe('MobileSessionsTab', () => {
+  const toggleIssue = jest.fn();
+  const setIncludeBackground = jest.fn();
+  const clearListFilters = jest.fn();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(useKibanaServices).mockReturnValue({
+      uiSettings: createUiSettingsMock(),
+    } as unknown as ReturnType<typeof useKibanaServices>);
+    jest.mocked(useTimeRange).mockReturnValue({
+      timeRange: { rangeFrom: '2026-11-10T09:00:00.000Z', rangeTo: '2026-11-10T11:00:00.000Z' },
+      setTimeRange: jest.fn(),
+    } as unknown as ReturnType<typeof useTimeRange>);
+    jest.mocked(useSessionsStatus).mockReturnValue({
+      status: undefined,
+    } as unknown as ReturnType<typeof useSessionsStatus>);
+    jest.mocked(useApplicationLinks).mockReturnValue({
+      sessionHref: (sessionId: string) => `/app/digital_experience#/shop-ios/sessions/${sessionId}`,
+    } as unknown as ReturnType<typeof useApplicationLinks>);
+    jest.mocked(useMobileSessionsQuery).mockReturnValue({
+      state: BASE_STATE,
+      setSearch: jest.fn(),
+      setDuration: jest.fn(),
+      toggleIssue,
+      clearIssues: jest.fn(),
+      setIncludeBackground,
+      setSort: jest.fn(),
+      setPage: jest.fn(),
+      setPerPage: jest.fn(),
+      clearListFilters,
+    });
+    jest.mocked(useMobileSessions).mockReturnValue({
+      data: SAMPLE_RESPONSE,
+      isLoading: false,
+      error: undefined,
+      updatedAt: Date.now(),
+      refresh: jest.fn(),
+    });
+    jest.mocked(useMobileSessionsHistogram).mockReturnValue({
+      histogram: undefined,
+      isLoading: false,
+      error: undefined,
+      refresh: jest.fn(),
+    });
+  });
+
+  it('renders mobile triage KPIs (with distinct install users), hidden background count, and session row', () => {
+    renderTab();
+
+    expect(screen.getByTestId('digitalExperienceMobileSessionsUsers')).toHaveTextContent(
+      '18 users'
+    );
+    expect(screen.getByTestId('digitalExperienceMobileSessionsBackgroundHidden')).toHaveTextContent(
+      '6 hidden'
+    );
+    expect(
+      screen.getByTestId('digitalExperienceMobileSessionRow-sess-crash-1234')
+    ).toHaveTextContent('ana@example.com');
+    expect(
+      screen.getByTestId('digitalExperienceMobileSessionRow-sess-crash-1234')
+    ).toHaveTextContent('1 crash');
+    expect(
+      screen.getByTestId('digitalExperienceMobileSessionRow-sess-crash-1234')
+    ).toHaveTextContent('1 hang');
+  });
+
+  it('toggles issue filters and background-only sessions', () => {
+    renderTab();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileSessionsTile-crashes'));
+    expect(toggleIssue).toHaveBeenCalledWith('crashes');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileSessionsIncludeBackground'));
+    expect(setIncludeBackground).toHaveBeenCalledWith(true);
+  });
+
+  it('shows filtered empty prompt with reset action when no sessions match', () => {
+    jest.mocked(useMobileSessionsQuery).mockReturnValue({
+      state: {
+        ...BASE_STATE,
+        withCrashes: true,
+        selectedIssues: ['crashes'],
+        hasActiveListFilters: true,
+      },
+      setSearch: jest.fn(),
+      setDuration: jest.fn(),
+      toggleIssue,
+      clearIssues: jest.fn(),
+      setIncludeBackground,
+      setSort: jest.fn(),
+      setPage: jest.fn(),
+      setPerPage: jest.fn(),
+      clearListFilters,
+    });
+    jest.mocked(useMobileSessions).mockReturnValue({
+      data: { ...SAMPLE_RESPONSE, sessions: [], total: 0 },
+      isLoading: false,
+      error: undefined,
+      updatedAt: Date.now(),
+      refresh: jest.fn(),
+    });
+
+    renderTab();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileSessionsResetFilters'));
+    expect(clearListFilters).toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,254 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { EuiProvider } from '@elastic/eui';
+import { I18nProvider } from '@kbn/i18n-react';
+import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import type { MobileSessionDetailResponse } from '../../../common/mobile/sessions';
+import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
+import { useApplicationLinks } from '../../hooks/use_application_links';
+import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
+import { useDiscoverHref } from '../../hooks/use_discover_href';
+import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useTraceDiscoverHref, useTraceHref } from '../../hooks/use_trace_href';
+import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
+import { useMobileSession } from './hooks/use_mobile_session';
+import { MobileSessionDetailPage } from './mobile_session_detail_page';
+
+jest.mock('../../breadcrumbs/use_route_breadcrumb');
+jest.mock('../../hooks/use_application_links');
+jest.mock('../../hooks/use_digital_experience_params');
+jest.mock('../../hooks/use_discover_href');
+jest.mock('../../hooks/use_kibana_services');
+jest.mock('../../hooks/use_trace_href');
+jest.mock('./hooks/use_mobile_session');
+
+const DETAIL: MobileSessionDetailResponse = {
+  session: {
+    sessionId: 'sess-ios-9999',
+    serviceName: 'shop-ios',
+    startTime: '2026-11-10T10:00:00.000Z',
+    endTime: '2026-11-10T10:03:00.000Z',
+    durationMs: 180_000,
+    eventCount: 15,
+    crashCount: 1,
+    nativeCrashCount: 1,
+    exceptionCount: 1,
+    anrCount: 0,
+    perceivedAnrCount: 0,
+    hangCount: 0,
+    coldStartAvgMs: 900,
+    warmStartAvgMs: null,
+    screenViewCount: 2,
+    screenNames: ['Home', 'Checkout'],
+    tapCount: 1,
+    httpRequestCount: 2,
+    failedRequestCount: 1,
+    httpRequestAvgMs: 420,
+    backgroundOnly: false,
+    platform: 'ios',
+    environment: 'production',
+    cluster: null,
+    kibanaUrl: null,
+    user: 'ana@example.com',
+    installationId: 'inst-1234',
+    release: '2.3.0',
+    buildId: '230',
+    deviceModel: 'iPhone15,2',
+    deviceManufacturer: 'Apple',
+    osName: 'iOS',
+    osVersion: '18.1',
+    connectionType: 'wifi',
+    geo: { countryIso: 'NL', region: 'NH', city: 'Amsterdam' },
+  },
+  events: [
+    {
+      kind: 'screen',
+      name: 'Checkout',
+      timestamp: '2026-11-10T10:00:05.000Z',
+      reportedAt: null,
+      offsetMs: 5_000,
+      page: 'Checkout',
+      detail: null,
+      stacktrace: null,
+      traceId: null,
+      spanId: null,
+      statusCode: null,
+      durationMs: 180,
+      failed: false,
+      severity: null,
+      freezeKind: null,
+      thresholdMs: null,
+      fatal: null,
+    },
+    {
+      kind: 'request',
+      name: 'POST',
+      timestamp: '2026-11-10T10:00:20.000Z',
+      reportedAt: null,
+      offsetMs: 20_000,
+      page: 'Checkout',
+      detail: 'https://api.example.com/pay',
+      stacktrace: null,
+      traceId: 'trace-apm-1',
+      spanId: 'span-1',
+      statusCode: 503,
+      durationMs: 1200,
+      failed: true,
+      severity: null,
+      freezeKind: null,
+      thresholdMs: null,
+      fatal: null,
+      backendSpanCount: 5,
+      openableInApm: true,
+      traceIndices: 'traces-apm-*',
+    },
+    {
+      kind: 'request',
+      name: 'GET',
+      timestamp: '2026-11-10T10:00:25.000Z',
+      reportedAt: null,
+      offsetMs: 25_000,
+      page: 'Checkout',
+      detail: 'https://cdn.example.com/img',
+      stacktrace: null,
+      traceId: 'trace-no-backend',
+      spanId: 'span-2',
+      statusCode: 200,
+      durationMs: 90,
+      failed: false,
+      severity: null,
+      freezeKind: null,
+      thresholdMs: null,
+      fatal: null,
+      backendSpanCount: 0,
+      openableInApm: false,
+      traceIndices: null,
+    },
+    {
+      kind: 'crash',
+      name: 'NSInvalidArgumentException',
+      timestamp: '2026-11-10T10:01:00.000Z',
+      reportedAt: '2026-11-10T15:00:00.000Z',
+      offsetMs: 60_000,
+      page: 'Checkout',
+      detail: 'Unexpected nil',
+      stacktrace: 'frame 0\nframe 1',
+      traceId: null,
+      spanId: null,
+      statusCode: null,
+      durationMs: null,
+      failed: true,
+      severity: null,
+      freezeKind: null,
+      thresholdMs: null,
+      fatal: null,
+    },
+  ],
+  eventsTruncated: false,
+  counts: { crash: 1, freeze: 0, error: 0, request: 2, screen: 1, tap: 0, log: 0 },
+  delayedCrashCount: 1,
+  isPartial: false,
+};
+
+const renderPage = () =>
+  render(
+    <I18nProvider>
+      <EuiProvider>
+        <MockAppHeaderProvider>
+          <MobileSessionDetailPage serviceName="shop-ios" sessionId="sess-ios-9999" />
+        </MockAppHeaderProvider>
+      </EuiProvider>
+    </I18nProvider>
+  );
+
+describe('MobileSessionDetailPage', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(useKibanaServices).mockReturnValue({
+      uiSettings: createUiSettingsMock(),
+    } as unknown as ReturnType<typeof useKibanaServices>);
+    jest.mocked(useDigitalExperienceParams).mockReturnValue({
+      path: { serviceName: 'shop-ios', sessionId: 'sess-ios-9999' },
+      query: {},
+    } as unknown as ReturnType<typeof useDigitalExperienceParams>);
+    jest.mocked(useApplicationLinks).mockReturnValue({
+      overviewHref: '/overview',
+      sessionsHref: () => '/sessions',
+      crashesGroupHref: (fp: string) => `/crashes?crashGroup=${fp}`,
+    } as unknown as ReturnType<typeof useApplicationLinks>);
+    jest.mocked(useDiscoverHref).mockReturnValue('/app/discover#/session');
+    jest.mocked(useTraceHref).mockReturnValue((traceId) => `/app/apm/trace/${traceId}`);
+    jest
+      .mocked(useTraceDiscoverHref)
+      .mockReturnValue((traceId) => `/app/discover#/trace/${traceId}`);
+    jest.mocked(useMobileSession).mockReturnValue({
+      detail: DETAIL,
+      isLoading: false,
+      isNotFound: false,
+      error: undefined,
+      refresh: jest.fn(),
+    });
+  });
+
+  it('renders summary, delayed crash notice, auto-expanded crash stacktrace, and backend trace CTAs', () => {
+    renderPage();
+
+    expect(
+      screen.getByTestId('digitalExperienceMobileSessionDelayedCrashNotice')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobileTimelineStacktrace')).toHaveTextContent(
+      'frame 0'
+    );
+    expect(screen.getByTestId('digitalExperienceMobileTraceApmLink')).toHaveAttribute(
+      'href',
+      '/app/apm/trace/trace-apm-1'
+    );
+    expect(screen.getByTestId('digitalExperienceMobileTraceApmLink')).toHaveTextContent(
+      'View trace (5 backend spans)'
+    );
+    expect(screen.getByTestId('digitalExperienceMobileTraceNoBackend')).toHaveTextContent(
+      'No backend spans'
+    );
+  });
+
+  it('filters timeline to issues only and returns to Crashes when opened from a crash flyout', () => {
+    jest.mocked(useDigitalExperienceParams).mockReturnValue({
+      path: { serviceName: 'shop-ios', sessionId: 'sess-ios-9999' },
+      query: { fromCrash: 'npe-123' },
+    } as unknown as ReturnType<typeof useDigitalExperienceParams>);
+
+    renderPage();
+
+    expect(useRouteBreadcrumb).toHaveBeenCalledWith([
+      { text: 'shop-ios', href: '/overview' },
+      { text: 'Crashes', href: '/crashes?crashGroup=npe-123' },
+      { text: expect.any(String) },
+    ]);
+
+    expect(screen.getAllByTestId(/^digitalExperienceMobileTimelineEvent-/)).toHaveLength(4);
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileTimelineIssuesOnly'));
+    // Keeps only the failed HTTP 503 request and the crash.
+    expect(screen.getAllByTestId(/^digitalExperienceMobileTimelineEvent-/)).toHaveLength(2);
+  });
+
+  it('renders explicit 404 state with Open in Discover fallback', () => {
+    jest.mocked(useMobileSession).mockReturnValue({
+      detail: undefined,
+      isLoading: false,
+      isNotFound: true,
+      error: undefined,
+      refresh: jest.fn(),
+    });
+
+    renderPage();
+
+    expect(screen.getByText('Mobile session not found')).toBeInTheDocument();
+  });
+});

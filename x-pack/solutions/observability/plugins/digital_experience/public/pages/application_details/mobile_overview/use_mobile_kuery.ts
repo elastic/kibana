@@ -18,14 +18,15 @@ import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
  */
 export const MOBILE_KUERY_PARAMS = {
   overview: 'kuery',
+  sessions: 'kuery',
   crashes: 'crashesKuery',
   network: 'networkKuery',
 } as const;
 
-type OwnKueryTab = Exclude<keyof typeof MOBILE_KUERY_PARAMS, 'overview'>;
+type OwnKueryTab = Exclude<keyof typeof MOBILE_KUERY_PARAMS, 'overview' | 'sessions'>;
 
 const hasOwnKuery = (tab: MobileApplicationTabId): tab is OwnKueryTab =>
-  tab !== 'overview' && tab in MOBILE_KUERY_PARAMS;
+  tab !== 'overview' && tab !== 'sessions' && tab in MOBILE_KUERY_PARAMS;
 
 /** The KQL query of a mobile tab from its URL param; `undefined` when unset or empty. */
 export const useMobileKuery = (

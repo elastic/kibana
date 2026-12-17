@@ -90,11 +90,17 @@ describe('mobileSessionSummaryQuery', () => {
 
   it('counts crashes, screen views, taps and HTTP requests', () => {
     expect(query).toContain('is_crash = event IN ("app.crash", "crash")');
-    expect(query).toContain('is_screen_view = COALESCE(scope.name == "UIViewController", false)');
+    expect(query).toContain(
+      'is_screen_view = COALESCE(scope.name == "UIViewController" OR name == "elastic.app.screen.load", false)'
+    );
     expect(query).toContain('crash_count = COUNT(*) WHERE is_crash');
     expect(query).toContain('screen_view_count = COUNT(*) WHERE is_screen_view');
     expect(query).toContain('screen_names = VALUES(attributes.app.screen.name)');
-    expect(query).toContain('tap_count = COUNT(*) WHERE event == "app.widget.click"');
+    expect(query).toContain(
+      'tap_count = COUNT(*) WHERE event IN ("app.widget.click", "app.screen.click")'
+    );
+    expect(query).toContain('foreground_lifecycle_count = COUNT(*) WHERE is_foreground_lifecycle');
+    expect(query).toContain('background_lifecycle_count = COUNT(*) WHERE is_background_lifecycle');
     expect(query).toContain('http_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request');
     expect(query).toContain(
       'http_failed_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request'

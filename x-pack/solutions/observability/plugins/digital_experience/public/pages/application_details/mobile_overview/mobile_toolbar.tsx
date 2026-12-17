@@ -66,6 +66,11 @@ export const MOBILE_KUERY_SOURCES: Readonly<Record<MobileToolbarTab, KuerySource
     timeFieldName: 'start_time',
     placeholder: MOBILE_KUERY_PLACEHOLDER,
   },
+  sessions: {
+    indexPattern: ({ mobileSessions }) => mobileSessions,
+    timeFieldName: 'start_time',
+    placeholder: MOBILE_KUERY_PLACEHOLDER,
+  },
   crashes: {
     indexPattern: ({ mobileCrashGroups }) => mobileCrashGroups,
     timeFieldName: 'times',
@@ -194,6 +199,7 @@ export const useMobileFilterState = (
 /** Each tab's saved views and filter panel; the Network tab has no saved views yet. */
 const TOOLBAR_TABS = {
   overview: 'mobileOverview',
+  sessions: 'mobileSessions',
   crashes: 'mobileCrashes',
   network: 'mobileNetwork',
 } as const satisfies Record<MobileToolbarTab, MobileViewTab | UnsavedViewTab>;
