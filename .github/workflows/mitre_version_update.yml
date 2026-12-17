@@ -1,0 +1,116 @@
+---
+name: MITRE Version Update Notification
+
+# Triggered by elastic/detection-rules (via the workflow_dispatch API) when a PR there
+# adds a new MITRE ATT&CK or MITRE ATLAS version file. Inputs come from another
+# repository and are treated as untrusted: they are only ever passed through `env:`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      framework:
+        description: MITRE framework that was updated
+        required: true
+        type: choice
+        options:
+          - attack
+          - atlas
+      version:
+        description: New framework version (e.g. v20.1.0 for attack, v2026.08 for atlas)
+        required: true
+        type: string
+      pr_url:
+        description: URL of the detection-rules PR that adds the version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    outputs:
+      framework: ${{ steps.validate.outputs.framework }}
+      version: ${{ steps.validate.outputs.version }}
+      pr_url: ${{ steps.validate.outputs.pr_url }}
+      issue_number: ${{ steps.validate.outputs.issue_number }}
+      framework_name: ${{ steps.validate.outputs.framework_name }}
+    steps:
+      - name: Validate inputs
+        id: validate
+        env:
+          INPUT_FRAMEWORK: ${{ inputs.framework }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_PR_URL: ${{ inputs.pr_url }}
+        run: |
+          set -euo pipefail
+
+          case "$INPUT_FRAMEWORK" in
+            attack)
+              issue_number=166152
+              framework_name='MITRE ATT&CK'
+              ;;
+            atlas)
+              issue_number=302607
+              framework_name='MITRE ATLAS'
+              ;;
+            *)
+              echo "::error::Invalid framework. Expected 'attack' or 'atlas'."
+              exit 1
+              ;;
+          esac
+
+          version_regex='^v[0-9]+(\.[0-9]+)*$'
+          if ! [[ "$INPUT_VERSION" =~ $version_regex ]]; then
+            echo "::error::Invalid version. Expected a value like v20.1.0 or v2026.08."
+            exit 1
+          fi
+
+          pr_url_regex='^https://github\.com/elastic/detection-rules/pull/[0-9]+$'
+          if ! [[ "$INPUT_PR_URL" =~ $pr_url_regex ]]; then
+            echo "::error::Invalid pr_url. Expected https://github.com/elastic/detection-rules/pull/<number>."
+            exit 1
+          fi
+
+          {
+            echo "framework=$INPUT_FRAMEWORK"
+            echo "version=$INPUT_VERSION"
+            echo "pr_url=$INPUT_PR_URL"
+            echo "issue_number=$issue_number"
+            echo "framework_name=$framework_name"
+          } >> "$GITHUB_OUTPUT"
+
+  notify:
+    needs: validate
+    if: github.event.repository.fork == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      FRAMEWORK_NAME: ${{ needs.validate.outputs.framework_name }}
+      VERSION: ${{ needs.validate.outputs.version }}
+      ISSUE_NUMBER: ${{ needs.validate.outputs.issue_number }}
+      PR_URL: ${{ needs.validate.outputs.pr_url }}
+      README_URL: https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/packages/security-mitre-attack-server/README.md#regenerating-the-artifact
+    steps:
+      - name: Comment on tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          body="$(printf '%s\n\n%s' \
+            "TRADE has opened a PR in detection-rules updating ${FRAMEWORK_NAME} to ${VERSION} (${PR_URL}). Please help in scheduling the ${FRAMEWORK_NAME} version upgrade in Kibana accordingly @elastic/security-detection-engineering. cc @elastic/threat-research-and-detection-engineering" \
+            "Update instructions: ${README_URL}")"
+          gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$body"
+
+      - name: Notify Radar team on Slack
+        continue-on-error: true
+        uses: slackapi/slack-github-action@91efab103c0de0a537f72a35f6b8cda0ee76bf0a # v2.1.1
+        with:
+          webhook: ${{ secrets.MITRE_UPDATE_SLACK_WEBHOOK_URL }}
+          webhook-type: incoming-webhook
+          payload: |
+            text: "TRADE has opened a <${{ env.PR_URL }}|PR> in detection-rules updating ${{ env.FRAMEWORK_NAME }} to ${{ env.VERSION }}. Kibana needs to be updated to align (<https://github.com/elastic/kibana/issues/${{ env.ISSUE_NUMBER }}|tracking issue>, <${{ env.README_URL }}|update instructions>) <!subteam^S0B6WN0PAJE>"

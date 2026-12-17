@@ -65,6 +65,7 @@ const runHandler = (
     context: { core: Promise.resolve(coreContext) },
     request,
     logger,
+    isCrossProjectSearch: () => false,
     sessionsSettingsDefaults: DEFAULTS,
     getSessionsServices: async () => services,
   });

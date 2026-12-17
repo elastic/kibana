@@ -11,6 +11,7 @@ import {
   MAX_ALERTS_PER_TRIGGER,
   MAX_ID_LENGTH,
   previousStatusSchema,
+  versionConflictsSchema,
   workflowStatusEnum,
 } from '../constants';
 import {
@@ -21,6 +22,7 @@ import {
   ALERT_STATUS_CHANGED_TRIGGER_DOCUMENTATION_DETAILS,
   ALERT_STATUS_CHANGED_TRIGGER_TITLE,
   TRIGGER_SCHEMA_STATUS_DESCRIPTION,
+  TRIGGER_SCHEMA_VERSION_CONFLICTS_DESCRIPTION,
 } from '../translations';
 
 export const AlertStatusChangedTriggerId = 'security.alertStatusChanged' as const;
@@ -60,6 +62,9 @@ const alertStatusChangedEventSchema = lazySchema(() =>
       .max(MAX_ALERTS_PER_TRIGGER)
       .meta({ description: ALERT_STATUS_CHANGED_SCHEMA_PREVIOUS_STATUSES_DESCRIPTION }),
     truncated: z.boolean().meta({ description: ALERT_STATUS_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION }),
+    versionConflicts: versionConflictsSchema.meta({
+      description: TRIGGER_SCHEMA_VERSION_CONFLICTS_DESCRIPTION,
+    }),
   })
 );
 

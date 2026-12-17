@@ -9,7 +9,7 @@ import type { MappingRuntimeFields, Script } from '@elastic/elasticsearch/lib/ap
 import {
   RuntimeFieldTypeEnum,
   type RuntimeFieldMapping,
-} from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+} from '../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
 
 /**
  * The type for the `runtime_mappings` body parameter on the bulk-close route.

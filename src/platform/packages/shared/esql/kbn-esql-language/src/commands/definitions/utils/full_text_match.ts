@@ -27,7 +27,7 @@ export const isTextColumn = ({ name, type }: ESQLColumnData): boolean =>
   !METADATA_FIELDS.includes(name) &&
   !name.startsWith(SYNTHETIC_COLUMN_PREFIX);
 
-export interface FullTextTargets {
+interface FullTextTargets {
   /** Columns named by field-targeting conditions. */
   fields: Set<string>;
   /** Whether a condition that names no field applies, so every text column is a target. */

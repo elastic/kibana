@@ -193,6 +193,26 @@ describe('RuleExecutionStatus', () => {
       expect(status.warning).toBe(undefined);
     });
 
+    test('task state with lastRun error and lastRun warning keeps the error status', () => {
+      const ruleResultService = new RuleResultService();
+      const lastRunSetters = ruleResultService.getLastRunSetters();
+      lastRunSetters.addLastRunError('an error');
+      lastRunSetters.addLastRunWarning('a rule execution warning');
+
+      const { status } = executionStatusFromState({
+        runRuleResult: {
+          state: { alertInstances: {} },
+          metrics: executionMetrics,
+        },
+        ruleResultService,
+      });
+      expect(status.status).toBe('error');
+      expect(status.error).toEqual({
+        message: 'an error',
+        reason: RuleExecutionStatusErrorReasons.Execute,
+      });
+    });
+
     test('task state with lastRun user error is a configuration failure', () => {
       const ruleResultService = new RuleResultService();
       const lastRunSetters = ruleResultService.getLastRunSetters();
