@@ -21,6 +21,7 @@ import { UserCapabilities } from '../../services/user_capabilities';
 import { createDiTestWrapper } from '../../test_utils/di_test_wrapper';
 import { CreateExternalSourceFlyout } from './create_external_source_flyout';
 
+const ROTATE_TOKEN_PATH = '/internal/actions/connector/connector-1/_rotate_event_token';
 const CREATED_SOURCE = { id: 'source-1', type: 'datadog', connector_id: 'connector-1' };
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -86,29 +87,41 @@ describe('CreateExternalSourceFlyout', () => {
 
     await user.type(screen.getByTestId('externalSourceNameInput'), 'Production Datadog');
     expect(screen.getByTestId('externalSourceSubmitButton')).toBeEnabled();
-  }, 30_000);
+  });
 
-  it('creates the source and closes the flyout', async () => {
+  it('creates the source, mints the ingest token and shows the credentials', async () => {
     const user = userEvent.setup();
     const { http, notifications, onClose, onDone } = renderFlyout();
-    http.post.mockResolvedValueOnce(CREATED_SOURCE);
+    http.post
+      .mockResolvedValueOnce(CREATED_SOURCE)
+      .mockResolvedValueOnce({ ingest_token: 'secret-token' });
 
     await fillForm(user, { name: 'Production Datadog', description: 'Owned by SRE' });
     await user.click(screen.getByRole('radio', { name: /Signals/ }));
     await user.click(screen.getByTestId('externalSourceSubmitButton'));
 
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(onClose).not.toHaveBeenCalled();
-    expect(http.post).toHaveBeenCalledTimes(1);
-    expect(http.post).toHaveBeenCalledWith(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
+    expect(await screen.findByTestId('externalSourceIngestToken')).toHaveValue('secret-token');
+    expect(http.post).toHaveBeenCalledTimes(2);
+    expect(http.post).toHaveBeenNthCalledWith(1, ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
       body: JSON.stringify({
         type: 'datadog',
         kind: 'signal',
         metadata: { name: 'Production Datadog', description: 'Owned by SRE' },
       }),
     });
+    expect(http.post).toHaveBeenNthCalledWith(2, ROTATE_TOKEN_PATH);
+    expect(screen.getByTestId('externalSourceFlyoutTitle')).toHaveTextContent(
+      'Connect your source'
+    );
+    expect(screen.getByTestId('externalSourceWebhookUrl')).toHaveValue(
+      '/api/actions/events/.datadog/connector-1'
+    );
     expect(notifications.toasts.addError).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('externalSourceCredentials')).not.toBeInTheDocument();
+
+    await user.click(screen.getByTestId('externalSourceDoneButton'));
+
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('stays on the form and mints no token when the source cannot be created', async () => {
@@ -129,6 +142,30 @@ describe('CreateExternalSourceFlyout', () => {
     expect(screen.getByTestId('externalSourceNameInput')).toHaveValue('Production Datadog');
     expect(screen.getByTestId('externalSourceSubmitButton')).toBeEnabled();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('keeps the created source and lets the user retry when minting the token fails', async () => {
+    const user = userEvent.setup();
+    const { http, notifications } = renderFlyout();
+    http.post
+      .mockResolvedValueOnce(CREATED_SOURCE)
+      .mockRejectedValueOnce(new Error('Rotation failed'))
+      .mockResolvedValueOnce({ ingest_token: 'second-token' });
+
+    await fillForm(user, { name: 'Production Datadog' });
+    await user.click(screen.getByTestId('externalSourceSubmitButton'));
+
+    expect(await screen.findByTestId('externalSourceTokenMissing')).toBeInTheDocument();
+    expect(notifications.toasts.addError).toHaveBeenCalledWith(expect.any(Error), {
+      title: 'Failed to generate the ingest token',
+    });
+
+    await user.click(screen.getByTestId('externalSourceGenerateToken'));
+
+    expect(await screen.findByTestId('externalSourceIngestToken')).toHaveValue('second-token');
+    expect(screen.queryByTestId('externalSourceTokenMissing')).not.toBeInTheDocument();
+    expect(http.post).toHaveBeenCalledTimes(3);
+    expect(http.post).toHaveBeenNthCalledWith(3, ROTATE_TOKEN_PATH);
   });
 
   it('lists the missing privileges and blocks the form', () => {
