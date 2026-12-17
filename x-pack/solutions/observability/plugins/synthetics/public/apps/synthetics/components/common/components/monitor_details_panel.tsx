@@ -39,6 +39,7 @@ import {
   MonitorTypeEnum,
 } from '../../../../../../common/runtime_types';
 import { MonitorTypeBadge } from './monitor_type_badge';
+import { DEFAULT_CRON_TIMEZONE } from '../../../../../../common/lib/cron_schedule';
 import { describeCronSchedule, NextPlannedRun } from './cron_schedule_summary';
 import { MonitorMaintenanceWindows } from './monitor_maintenance_windows';
 import { useDateFormat } from '../../../../../hooks/use_date_format';
@@ -90,7 +91,10 @@ export const MonitorDetailsPanel = ({
     savedMonitor?.[ConfigKey.SCHEDULE] ?? getScheduleFromTimespan(latestPing?.monitor?.timespan);
   const savedCron = savedMonitor?.[ConfigKey.SCHEDULE]?.cron;
   const cronSchedule = savedCron
-    ? { cron: savedCron, timezone: savedMonitor?.[ConfigKey.SCHEDULE]?.timezone || 'UTC' }
+    ? {
+        cron: savedCron,
+        timezone: savedMonitor?.[ConfigKey.SCHEDULE]?.timezone || DEFAULT_CRON_TIMEZONE,
+      }
     : undefined;
 
   return (

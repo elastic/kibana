@@ -7,7 +7,7 @@
 
 import type { CommonFields } from '../../../../common/runtime_types';
 import { ConfigKey, SourceType } from '../../../../common/runtime_types';
-import { cronToUtcCron, DEFAULT_CRON_TIMEZONE } from '../../../../common/lib/cron_schedule';
+import { DEFAULT_CRON_TIMEZONE, tryCronToUtcCron } from '../../../../common/lib/cron_schedule';
 import type { FormatterFn } from './formatting_utils';
 import {
   arrayToJsonFormatter,
@@ -45,9 +45,14 @@ export const commonFormatters: CommonFormatMap = {
   retest_on_failure: null,
   [ConfigKey.SCHEDULE]: (fields) => {
     const { cron, timezone } = fields[ConfigKey.SCHEDULE] ?? {};
-    if (cron) {
-      // A UTC cron expression: Heartbeat runs it on the clock, not relative to when it started.
-      return JSON.stringify(cronToUtcCron({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE }));
+    // A UTC cron expression: Heartbeat runs it on the clock, not relative to when it started.
+    // One that no longer converts, after a tzdata change for example, runs at its derived
+    // interval instead, so it does not fail the policies of every other monitor in the batch.
+    const utcCron = cron
+      ? tryCronToUtcCron({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE })
+      : undefined;
+    if (utcCron) {
+      return JSON.stringify(utcCron);
     }
     return JSON.stringify(
       `@every ${fields[ConfigKey.SCHEDULE]?.number}${fields[ConfigKey.SCHEDULE]?.unit}`

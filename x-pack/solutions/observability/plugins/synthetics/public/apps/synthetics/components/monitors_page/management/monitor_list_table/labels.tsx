@@ -12,6 +12,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { SyntheticsMonitorSchedule } from '../../../../../../../common/runtime_types';
 import { ScheduleUnit } from '../../../../../../../common/runtime_types';
+import { DEFAULT_CRON_TIMEZONE } from '../../../../../../../common/lib/cron_schedule';
 import { describeCronSchedule } from '../../../common/components/cron_schedule_summary';
 
 export const NO_MONITOR_ITEM_SELECTED = i18n.translate(
@@ -168,7 +169,10 @@ export const getFrequencyLabel = (schedule: SyntheticsMonitorSchedule) => {
   if (schedule.cron) {
     return (
       <EuiText size="s">
-        {describeCronSchedule({ cron: schedule.cron, timezone: schedule.timezone || 'UTC' })}
+        {describeCronSchedule({
+          cron: schedule.cron,
+          timezone: schedule.timezone || DEFAULT_CRON_TIMEZONE,
+        })}
       </EuiText>
     );
   }

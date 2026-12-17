@@ -45,6 +45,7 @@ import {
   DEFAULT_CRON_TIMEZONE,
   getCronScheduleError,
   normalizeCron,
+  normalizeTimezone,
 } from '../../../common/lib/cron_schedule';
 import {
   APIFieldsCodec,
@@ -237,7 +238,7 @@ export function validateMonitor(
       };
     }
     // Keep the cadence in number and unit in step with the cron schedule.
-    const normalized = { cron: normalizeCron(cron), timezone: cronTimezone };
+    const normalized = { cron: normalizeCron(cron), timezone: normalizeTimezone(cronTimezone) };
     monitorFields[ConfigKey.SCHEDULE] = {
       ...monitorFields[ConfigKey.SCHEDULE],
       ...cronToInterval(normalized),

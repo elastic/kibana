@@ -457,6 +457,21 @@ describe('validateMonitor', () => {
       });
     });
 
+    it('stores the time zone of a cron schedule as the IANA database spells it', () => {
+      const testMonitor = {
+        ...testICMPFields,
+        locations: [{ id: 'pl-1', label: 'Private', isServiceManaged: false }],
+        schedule: {
+          number: '1',
+          unit: ScheduleUnit.MINUTES,
+          cron: '0 9 * * *',
+          timezone: 'asia/KOLKATA',
+        },
+      } as unknown as MonitorFields;
+      expect(validateMonitor(testMonitor, 'default')).toMatchObject({ valid: true });
+      expect(testMonitor.schedule).toMatchObject({ timezone: 'Asia/Kolkata' });
+    });
+
     it('when a cron schedule has no time zone it is UTC', () => {
       const testMonitor = {
         ...testICMPFields,

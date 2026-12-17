@@ -108,7 +108,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
     // The mock task state starts in 2023, so time zone offsets have changed since then.
     jest
       .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
-      .mockResolvedValue(undefined);
+      .mockResolvedValue({ allDeployed: true });
   });
 
   describe('constructor', () => {
@@ -633,14 +633,29 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         expect(result.state.cronSchedulesSyncedAt).toBe('2026-06-10T11:00:00.000Z');
       });
 
-      it('keeps the previous sync time when deploying fails, so the retry covers the change', async () => {
+      it('keeps the previous sync time when deploying throws, and still syncs maintenance windows', async () => {
         jest
           .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
           .mockRejectedValue(new Error('Fleet unavailable'));
 
         const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z');
 
-        expect(result.error?.message).toBe('Fleet unavailable');
+        expect(result.error).toBeUndefined();
+        expect(task.fetchMonitorMwsIds).toHaveBeenCalled();
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          'Sync of cron monitors after a UTC offset change failed: Fleet unavailable'
+        );
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-07T12:00:00.000Z');
+      });
+
+      it('keeps the previous sync time when some cron monitors were not deployed', async () => {
+        jest
+          .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
+          .mockResolvedValue({ allDeployed: false });
+
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z');
+
+        expect(result.error).toBeUndefined();
         expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-07T12:00:00.000Z');
       });
 

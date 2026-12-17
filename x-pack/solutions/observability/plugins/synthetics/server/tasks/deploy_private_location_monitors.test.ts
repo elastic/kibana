@@ -426,6 +426,7 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
   // US clocks moved forward on 2026-03-08.
   const fromMs = Date.parse('2026-03-07T12:00:00.000Z');
   const toMs = Date.parse('2026-03-08T12:00:00.000Z');
+  const allPrivateLocations = [{ id: 'pl-1' }] as any;
 
   const monitorSo = (id: string, schedule: Record<string, string>) => ({
     id,
@@ -434,10 +435,18 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
     attributes: { schedule },
   });
 
-  const buildDeployer = (pages: Array<Array<ReturnType<typeof monitorSo>>>) => {
+  const buildDeployer = ({
+    pages,
+    editResult = { failedUpdates: [], failedCreates: [] },
+    failDecryptFor = [],
+  }: {
+    pages: Array<Array<ReturnType<typeof monitorSo>>>;
+    editResult?: { failedUpdates: unknown[]; failedCreates: unknown[] };
+    failDecryptFor?: string[];
+  }) => {
     const close = jest.fn().mockResolvedValue(undefined);
-    const encryptedClient = {
-      createPointInTimeFinderDecryptedAsInternalUser: jest.fn().mockResolvedValue({
+    const soClient = {
+      createPointInTimeFinder: jest.fn().mockReturnValue({
         find: () =>
           (async function* () {
             for (const page of pages) {
@@ -447,7 +456,14 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
         close,
       }),
     };
-    const editMonitors = jest.fn().mockResolvedValue({ failedUpdates: [], failedCreates: [] });
+    const encryptedClient = {
+      getDecryptedAsInternalUser: jest.fn((type: string, id: string) =>
+        failDecryptFor.includes(id)
+          ? Promise.reject(new Error('Unable to decrypt'))
+          : Promise.resolve({ ...monitorSo(id, {}), type })
+      ),
+    };
+    const editMonitors = jest.fn().mockResolvedValue(editResult);
     const scheduleRevisionBumps = jest.fn().mockResolvedValue(undefined);
     const deployer = new DeployPrivateLocationMonitors(
       {
@@ -467,7 +483,14 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
       .spyOn(deployer, 'parseLocations')
       .mockReturnValue({ privateLocations: [{ id: 'pl-1' }], publicLocations: [] } as any);
 
-    return { deployer, close, editMonitors, scheduleRevisionBumps };
+    const sync = () =>
+      deployer.syncCronMonitorsAfterOffsetChange({
+        allPrivateLocations,
+        soClient: soClient as any,
+        fromMs,
+        toMs,
+      });
+    return { sync, soClient, encryptedClient, close, editMonitors, scheduleRevisionBumps };
   };
 
   const deployedIds = (editMonitors: jest.Mock) =>
@@ -475,41 +498,71 @@ describe('DeployPrivateLocationMonitors.syncCronMonitorsAfterOffsetChange', () =
       configs.map(({ config }: { config: { id: string } }) => config.id)
     );
 
-  it('deploys only the cron monitors whose UTC cron expression moved', async () => {
-    const { deployer, editMonitors, scheduleRevisionBumps, close } = buildDeployer([
-      [
-        monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' }),
-        monitorSo('utc', { cron: '0 9 * * 1-5', timezone: 'UTC' }),
-        monitorSo('no-time-zone', { cron: '0 9 * * 1-5' }),
-        monitorSo('kolkata', { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }),
-        monitorSo('interval', { number: '3', unit: 'm' }),
-      ],
-      [monitorSo('chicago', { cron: '30 7 * * *', timezone: 'America/Chicago' })],
+  it('reads only schedules, and decrypts and deploys only the cron monitors that moved', async () => {
+    const { sync, soClient, encryptedClient, editMonitors, scheduleRevisionBumps, close } =
+      buildDeployer({
+        pages: [
+          [
+            monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' }),
+            monitorSo('utc', { cron: '0 9 * * 1-5', timezone: 'UTC' }),
+            monitorSo('no-time-zone', { cron: '0 9 * * 1-5' }),
+            monitorSo('kolkata', { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }),
+            monitorSo('interval', { number: '3', unit: 'm' }),
+          ],
+          [monitorSo('chicago', { cron: '30 7 * * *', timezone: 'America/Chicago' })],
+        ],
+      });
+
+    expect(await sync()).toEqual({ allDeployed: true });
+
+    expect(soClient.createPointInTimeFinder).toHaveBeenCalledWith(
+      expect.objectContaining({ fields: ['schedule'] })
+    );
+    expect(encryptedClient.getDecryptedAsInternalUser.mock.calls.map(([, id]) => id)).toEqual([
+      'new-york',
+      'chicago',
     ]);
-
-    await deployer.syncCronMonitorsAfterOffsetChange({
-      allPrivateLocations: [{ id: 'pl-1' }] as any,
-      fromMs,
-      toMs,
-    });
-
     expect(deployedIds(editMonitors)).toEqual(['new-york', 'chicago']);
     expect(scheduleRevisionBumps).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalled();
   });
 
-  it('deploys nothing when no cron monitor moved', async () => {
-    const { deployer, editMonitors } = buildDeployer([
-      [monitorSo('kolkata', { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' })],
-    ]);
-
-    await deployer.syncCronMonitorsAfterOffsetChange({
-      allPrivateLocations: [{ id: 'pl-1' }] as any,
-      fromMs,
-      toMs,
+  it('decrypts nothing when no cron monitor moved', async () => {
+    const { sync, encryptedClient, editMonitors } = buildDeployer({
+      pages: [[monitorSo('kolkata', { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' })]],
     });
 
+    expect(await sync()).toEqual({ allDeployed: true });
+
+    expect(encryptedClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
     expect(editMonitors).not.toHaveBeenCalled();
+  });
+
+  it('reports a monitor it could not read, and still deploys the others', async () => {
+    const { sync, editMonitors } = buildDeployer({
+      pages: [
+        [
+          monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' }),
+          monitorSo('chicago', { cron: '30 7 * * *', timezone: 'America/Chicago' }),
+        ],
+      ],
+      failDecryptFor: ['new-york'],
+    });
+
+    expect(await sync()).toEqual({ allDeployed: false });
+    expect(deployedIds(editMonitors)).toEqual(['chicago']);
+  });
+
+  it.each([
+    ['failed creates', { failedUpdates: [], failedCreates: [{ packagePolicy: { id: 'p1' } }] }],
+    ['failed updates', { failedUpdates: [{ packagePolicy: { id: 'p1' } }], failedCreates: [] }],
+  ])('reports %s', async (_, editResult) => {
+    const { sync } = buildDeployer({
+      pages: [[monitorSo('new-york', { cron: '0 9 * * 1-5', timezone: 'America/New_York' })]],
+      editResult,
+    });
+
+    expect(await sync()).toEqual({ allDeployed: false });
   });
 });
 

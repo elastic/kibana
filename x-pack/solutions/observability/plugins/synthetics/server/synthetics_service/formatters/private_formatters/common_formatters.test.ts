@@ -55,6 +55,17 @@ describe('formatters', () => {
         })
       ).toEqual('"30 3 * * *"');
     });
+
+    it('runs a cron schedule that no longer converts at its derived interval, instead of throwing', () => {
+      expect(
+        format({
+          number: '1440',
+          unit: ScheduleUnit.MINUTES,
+          cron: '* 9 * * *',
+          timezone: 'Asia/Kolkata',
+        })
+      ).toEqual('"@every 1440m"');
+    });
   });
 
   describe('cronToSecondsNormalizer', () => {

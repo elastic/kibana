@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import {
   DEFAULT_CRON_TIMEZONE,
@@ -49,10 +49,15 @@ export const formatRunTime = (
 
 /** The next planned run, shown in the schedule time zone and in UTC. */
 export const NextPlannedRun = ({ schedule }: { schedule: CronSchedule }) => {
-  if (getCronScheduleError(schedule)) {
-    return null;
-  }
-  const [next] = getNextCronRuns(schedule, Date.now(), 1);
+  const { cron, timezone } = schedule;
+  // Validation and the run search both walk the calendar, so they run once per schedule.
+  const next = useMemo(
+    () =>
+      getCronScheduleError({ cron, timezone })
+        ? undefined
+        : getNextCronRuns({ cron, timezone }, Date.now(), 1)[0],
+    [cron, timezone]
+  );
   if (next === undefined) {
     return null;
   }

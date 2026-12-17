@@ -30,6 +30,7 @@ import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_m
 import { haveUtcOffsetsChanged } from '../../common/lib/cron_schedule';
 import { getPrivateLocations } from '../synthetics_service/get_private_locations';
 import { bumpAgentPolicyRevision } from '../synthetics_service/private_location/package_policy_service';
+import type { PrivateLocationAttributes } from '../runtime_types/private_locations';
 import type { SyntheticsServerSetup } from '../types';
 
 const TASK_TYPE = 'Synthetics:Sync-Private-Location-Monitors';
@@ -216,28 +217,22 @@ export class SyncPrivateLocationMonitorsTask {
         return { state: taskState, schedule };
       }
 
-      const { cronSchedulesSyncedAt } = taskState;
-      if (
-        cronSchedulesSyncedAt &&
-        haveUtcOffsetsChanged(
-          Date.parse(cronSchedulesSyncedAt),
-          Date.parse(taskState.lastStartedAt)
-        )
-      ) {
-        this.debugLog(`A UTC offset changed since ${cronSchedulesSyncedAt}, syncing cron monitors`);
-        await this.deployPackagePolicies.syncCronMonitorsAfterOffsetChange({
+      // Runs before the maintenance window sync, which it never holds up.
+      const cronSyncedState: SyncTaskState = {
+        ...syncedState,
+        cronSchedulesSyncedAt: await this.syncCronSchedules({
           allPrivateLocations,
-          fromMs: Date.parse(cronSchedulesSyncedAt),
-          toMs: Date.parse(taskState.lastStartedAt),
-        });
-      }
+          soClient,
+          taskState,
+        }),
+      };
 
       const monitorMwsIds = await this.fetchMonitorMwsIds(soClient);
       if (monitorMwsIds.length === 0) {
         this.debugLog(
           `No monitors with maintenance windows found, skipping sync of private location monitors`
         );
-        return { state: syncedState, schedule };
+        return { state: cronSyncedState, schedule };
       }
 
       const { hasMWsChanged, updatedMWs, missingMWIds, maintenanceWindows, latestMwUpdatedAt } =
@@ -249,7 +244,7 @@ export class SyncPrivateLocationMonitorsTask {
         });
       // Advances only to what this run read, so an edit it read too early stays visible.
       const mwSyncedState: SyncTaskState = {
-        ...syncedState,
+        ...cronSyncedState,
         lastSyncedMwUpdatedAt: latestIsoTimestamp(lastSyncedMwUpdatedAt, latestMwUpdatedAt),
       };
 
@@ -317,6 +312,47 @@ export class SyncPrivateLocationMonitorsTask {
         runAt: new Date(Date.now() + FAILED_RUN_RETRY_DELAY_MS),
       };
     }
+  }
+
+  /**
+   * Deploys again the cron monitors a UTC offset change moved, and returns the new
+   * `cronSchedulesSyncedAt`. A failure is logged and keeps the previous value, so the next run
+   * retries it.
+   */
+  async syncCronSchedules({
+    allPrivateLocations,
+    soClient,
+    taskState: { cronSchedulesSyncedAt, lastStartedAt },
+  }: {
+    allPrivateLocations: PrivateLocationAttributes[];
+    soClient: SavedObjectsClientContract;
+    taskState: SyncTaskState;
+  }): Promise<string> {
+    if (
+      !cronSchedulesSyncedAt ||
+      !haveUtcOffsetsChanged(Date.parse(cronSchedulesSyncedAt), Date.parse(lastStartedAt))
+    ) {
+      return lastStartedAt;
+    }
+    this.debugLog(`A UTC offset changed since ${cronSchedulesSyncedAt}, syncing cron monitors`);
+    const { logger } = this.serverSetup;
+    try {
+      const { allDeployed } = await this.deployPackagePolicies.syncCronMonitorsAfterOffsetChange({
+        allPrivateLocations,
+        soClient,
+        fromMs: Date.parse(cronSchedulesSyncedAt),
+        toMs: Date.parse(lastStartedAt),
+      });
+      if (allDeployed) {
+        return lastStartedAt;
+      }
+      logger.error(
+        `Some cron monitors were not deployed after a UTC offset change, the next run retries them`
+      );
+    } catch (error) {
+      logger.error(`Sync of cron monitors after a UTC offset change failed: ${error.message}`);
+    }
+    return cronSchedulesSyncedAt;
   }
 
   getNewTaskState({ taskInstance }: { taskInstance: CustomTaskInstance }): SyncTaskState {

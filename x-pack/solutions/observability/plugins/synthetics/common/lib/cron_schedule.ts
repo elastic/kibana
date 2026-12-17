@@ -6,6 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import moment from 'moment-timezone';
 import { ScheduleUnit } from '../runtime_types/monitor_management/monitor_configs';
 
 /**
@@ -432,6 +433,18 @@ export const cronToUtcCron = (
   return converted.value;
 };
 
+/** `cronToUtcCron`, or `undefined` for an expression that cannot be converted. */
+export const tryCronToUtcCron = (
+  schedule: CronSchedule,
+  atMs: number = Date.now()
+): string | undefined => {
+  try {
+    return cronToUtcCron(schedule, atMs);
+  } catch (e) {
+    return undefined;
+  }
+};
+
 /**
  * Whether the UTC cron expression for `schedule` differs between two instants, as it does when a DST
  * change falls between them. An expression that cannot be converted counts as unchanged.
@@ -441,11 +454,9 @@ export const hasUtcCronChanged = (
   fromMs: number,
   toMs: number
 ): boolean => {
-  try {
-    return cronToUtcCron(schedule, fromMs) !== cronToUtcCron(schedule, toMs);
-  } catch (e) {
-    return false;
-  }
+  const from = tryCronToUtcCron(schedule, fromMs);
+  const to = tryCronToUtcCron(schedule, toMs);
+  return from !== undefined && to !== undefined && from !== to;
 };
 
 const getOffsetName = (formatter: Intl.DateTimeFormat, atMs: number): string | undefined =>
@@ -472,6 +483,8 @@ export const getNextCronRuns = (
     return [];
   }
   const { minutes, hours, daysOfMonth, months, daysOfWeek } = parsed.value;
+  const lastHour = Math.max(...hours);
+  const lastMinute = Math.max(...minutes);
   const today = getLocalParts(timezone, afterMs);
   const runs: number[] = [];
   // Start a day early: the local date can be a day behind or ahead of the UTC date.
@@ -489,7 +502,14 @@ export const getNextCronRuns = (
       month: date.getUTCMonth(),
       day: date.getUTCDate(),
     };
+    // Skip a day, then an hour, whose last run is already past, instead of converting every minute.
+    if (zonedTimeToUtcMs(timezone, day, lastHour, lastMinute) <= afterMs) {
+      continue;
+    }
     for (const hour of hours) {
+      if (zonedTimeToUtcMs(timezone, day, hour, lastMinute) <= afterMs) {
+        continue;
+      }
       for (const minute of minutes) {
         const run = zonedTimeToUtcMs(timezone, day, hour, minute);
         if (run > afterMs && !runs.includes(run)) {
@@ -522,4 +542,13 @@ export const cronToInterval = (
 };
 
 /** Collapses repeated whitespace, so the same schedule is always stored the same way. */
+/**
+ * The time zone as the IANA database spells it, so `asia/kolkata` is stored as `Asia/Kolkata` and
+ * matches the form's options. A name the database does not list is kept as given.
+ */
+export const normalizeTimezone = (timezone: string): string => {
+  const lowerCased = timezone.toLowerCase();
+  return moment.tz.names().find((name) => name.toLowerCase() === lowerCased) ?? timezone;
+};
+
 export const normalizeCron = (cron: string): string => cron.trim().split(/\s+/).join(' ');

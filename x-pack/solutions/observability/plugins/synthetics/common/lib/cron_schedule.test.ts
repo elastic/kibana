@@ -14,6 +14,8 @@ import {
   haveUtcOffsetsChanged,
   isValidTimezone,
   normalizeCron,
+  normalizeTimezone,
+  tryCronToUtcCron,
 } from './cron_schedule';
 
 const WINTER = Date.UTC(2026, 0, 15, 12, 0); // 15 January 2026, 12:00 UTC
@@ -272,6 +274,38 @@ describe('cron_schedule', () => {
       ['an expression that cannot be converted', newYork('0 9 * * 1 2'), false],
     ])('reports whether the UTC cron of %s moved', (_, schedule, expected) => {
       expect(hasUtcCronChanged(schedule, beforeUs, afterUs)).toBe(expected);
+    });
+  });
+  describe('normalizeTimezone', () => {
+    it.each([
+      ['asia/KOLKATA', 'Asia/Kolkata'],
+      ['utc', 'UTC'],
+      ['America/New_York', 'America/New_York'],
+      ['Not/AZone', 'Not/AZone'],
+    ])('stores %s as %s', (timezone, expected) => {
+      expect(normalizeTimezone(timezone)).toBe(expected);
+    });
+  });
+
+  describe('tryCronToUtcCron', () => {
+    it('converts like cronToUtcCron', () => {
+      expect(tryCronToUtcCron(kolkata('0 9 * * *'), WINTER)).toBe('30 3 * * *');
+    });
+
+    it('returns undefined for an expression that cannot be converted', () => {
+      expect(tryCronToUtcCron(kolkata('* 9 * * *'), WINTER)).toBeUndefined();
+    });
+  });
+
+  describe('getNextCronRuns for every minute', () => {
+    it('finds the next runs without converting every minute of the day', () => {
+      const formatToParts = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+      const runs = getNextCronRuns(newYork('* * * * *'), WINTER + 30 * 1000, 3);
+      const calls = formatToParts.mock.calls.length;
+      formatToParts.mockRestore();
+
+      expect(runs).toEqual([WINTER + 60 * 1000, WINTER + 2 * 60 * 1000, WINTER + 3 * 60 * 1000]);
+      expect(calls).toBeLessThan(200);
     });
   });
 });

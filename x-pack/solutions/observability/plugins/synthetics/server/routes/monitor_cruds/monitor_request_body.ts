@@ -93,10 +93,11 @@ const MAX_TIMEZONE_LENGTH = 64;
 const scheduleField = lazySchema(() => {
   const cron = z.string().max(MAX_CRON_LENGTH).meta({
     description:
-      'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.',
+      'A 5-field cron expression: minute, hour, day of month, month, and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps, and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. The schedule must run at least once every 7 days. Private locations only.',
   });
   const timezone = z.string().max(MAX_TIMEZONE_LENGTH).meta({
-    description: 'The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.',
+    description:
+      'The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`. In a time zone other than `UTC`, the API rejects an expression whose run times it cannot express in UTC, and the error explains why. The Elastic Agent host of the private location must run in UTC, because Heartbeat evaluates cron in the host time zone.',
   });
   return z.union([
     safeNumber(z.number()).meta({ title: 'Minutes' }),
@@ -235,7 +236,7 @@ To list available private locations, run the \`elastic-synthetics locations\` co
     'Turn retesting for when a monitor fails on or off. By default, monitors are automatically retested if the monitor goes from "up" to "down". If the result of the retest is also "down", an error is created and, if configured, an alert is sent. Using `retest_on_failure` can reduce noise related to transient problems.',
   [ConfigKey.SCHEDULE]: `The monitor's schedule: a number of minutes, an object with \`number\` and \`unit\`, or a cron schedule. Supported intervals in minutes are \`1\`, \`3\`, \`5\`, \`10\`, \`15\`, \`30\`, \`60\`, \`120\`, and \`240\`. The default value is \`3\` minutes for HTTP, TCP, and ICMP monitors, and \`10\` minutes for browser monitors.
 
-A cron schedule, \`cron\` with an optional \`timezone\`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only. When \`cron\` is set, \`number\` and \`unit\` are ignored and derived from the expression, so a monitor read from the API can be sent back unchanged.`,
+A cron schedule, \`cron\` with an optional \`timezone\`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only, so a monitor with an Elastic-managed location is rejected. When \`cron\` is set, \`number\` and \`unit\` are ignored and set to the longest gap between runs in minutes, for example \`4320\` for a Monday to Friday schedule, so a monitor read from the API can be sent back unchanged.`,
   [ConfigKey.APM_SERVICE_NAME]: 'The APM service name.',
   [ConfigKey.KIBANA_SPACES]:
     'The IDs of additional spaces to make the monitor available in, besides the current space.',
