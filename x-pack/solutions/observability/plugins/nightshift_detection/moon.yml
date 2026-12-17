@@ -17,7 +17,6 @@ project:
   owner: '@elastic/nightshift'
   sourceRoot: x-pack/solutions/observability/plugins/nightshift_detection
 dependsOn:
-  - '@kbn/agent-builder-plugin'
   - '@kbn/agent-builder-server'
   - '@kbn/alerting-v2-constants'
   - '@kbn/alerting-v2-plugin'
@@ -61,6 +60,7 @@ dependsOn:
   - '@kbn/workflows-management-plugin'
   - '@kbn/zod'
   - '@kbn/core-logging-server-mocks'
+  - '@kbn/agent-builder-common'
 tags:
   - plugin
   - prod
