@@ -13,7 +13,7 @@ import type { AnomalySourceDescriptor } from './anomaly_source_schema';
  */
 export function transformAnomalySourceIn(source: AnomalySourceDescriptor) {
   return {
-    type: SOURCE_TYPES.ES_ML_ANOMALIES,
+    type: SOURCE_TYPES.ES_ML_ANOMALIES as const,
     jobId: source.job_id,
     typicalActual: source.typical_actual,
   };

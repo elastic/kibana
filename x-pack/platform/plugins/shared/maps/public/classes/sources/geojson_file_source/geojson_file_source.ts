@@ -52,7 +52,7 @@ function convertToFeatureCollection(
   return EMPTY_FEATURE_COLLECTION;
 }
 
-export class GeoJsonFileSource extends AbstractVectorSource {
+export class GeoJsonFileSource extends AbstractVectorSource<GeojsonFileSourceDescriptor> {
   static createDescriptor(
     descriptor: Partial<GeojsonFileSourceDescriptor>
   ): GeojsonFileSourceDescriptor {

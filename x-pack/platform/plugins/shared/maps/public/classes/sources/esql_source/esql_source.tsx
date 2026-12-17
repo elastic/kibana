@@ -79,7 +79,7 @@ export type NormalizedESQLSourceDescriptor = ESQLSourceDescriptor &
   >;
 
 export class ESQLSource
-  extends AbstractVectorSource
+  extends AbstractVectorSource<NormalizedESQLSourceDescriptor>
   implements
     IVectorSource,
     Pick<

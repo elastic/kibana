@@ -7,16 +7,14 @@
 
 import { SOURCE_TYPES } from '@kbn/maps-plugin/common';
 import type { MaybeLegacyCamelCased } from '@kbn/maps-plugin/common';
-import type { AnySourceDescriptor } from '@kbn/maps-plugin/server';
 import type { AnomalySourceDescriptor } from '../../server';
 
 /**
  * Stored, or legacy camelCase, to API.
  */
 export function transformAnomalySourceOut(
-  maybeLegacySource: AnySourceDescriptor
+  source: MaybeLegacyCamelCased<AnomalySourceDescriptor>
 ): AnomalySourceDescriptor {
-  const source = maybeLegacySource as MaybeLegacyCamelCased<AnomalySourceDescriptor>;
   return {
     type: SOURCE_TYPES.ES_ML_ANOMALIES,
     job_id: (source.job_id ?? source.jobId)!,

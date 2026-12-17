@@ -49,7 +49,7 @@ export function getSourceTitle() {
 type NormalizedEMSTMSSourceDescriptor = EMSTMSSourceDescriptor &
   Required<Pick<EMSTMSSourceDescriptor, 'is_auto_select' | 'light_mode_default'>>;
 
-export class EMSTMSSource extends AbstractSource implements ITMSSource {
+export class EMSTMSSource extends AbstractSource<EMSTMSSourceDescriptor> implements ITMSSource {
   static createDescriptor(
     descriptor: Partial<EMSTMSSourceDescriptor>
   ): NormalizedEMSTMSSourceDescriptor {

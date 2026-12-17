@@ -52,7 +52,10 @@ export function getSourceTitle() {
   }
 }
 
-export class EMSFileSource extends AbstractVectorSource implements IEmsFileSource {
+export class EMSFileSource
+  extends AbstractVectorSource<EMSFileSourceDescriptor>
+  implements IEmsFileSource
+{
   static createDescriptor({
     id,
     tooltip_properties: tooltipProperties = [],

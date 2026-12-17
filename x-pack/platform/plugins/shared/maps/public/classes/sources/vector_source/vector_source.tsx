@@ -26,6 +26,7 @@ import type { ActionExecutionContext, Action } from '@kbn/ui-actions-plugin/publ
 import type { IVectorStyle } from '../../styles/vector/vector_style';
 import { GEO_JSON_TYPE, VECTOR_SHAPE_TYPE } from '../../../../common/constants';
 import type { TooltipFeatureAction } from '../../../../common/descriptor_types';
+import type { AnySourceDescriptor } from '../../../../server';
 import type { ITooltipProperty } from '../../tooltips/tooltip_property';
 import { TooltipProperty } from '../../tooltips/tooltip_property';
 import type { ISource } from '../source';
@@ -96,7 +97,7 @@ export interface GetFeatureActionsArgs {
 }
 
 export interface IVectorSource<
-  TSourceDescriptor = Record<string, unknown>,
+  TSourceDescriptor = AnySourceDescriptor,
 > extends ISource<TSourceDescriptor> {
   isMvt(): boolean;
   getTooltipProperties(
@@ -163,7 +164,10 @@ export interface IVectorSource<
   renderLegendDetails?(vectorStyle: IVectorStyle): ReactElement<any> | null;
 }
 
-export class AbstractVectorSource extends AbstractSource implements IVectorSource {
+export class AbstractVectorSource<TSourceDescriptor = AnySourceDescriptor>
+  extends AbstractSource<TSourceDescriptor>
+  implements IVectorSource<TSourceDescriptor>
+{
   isMvt() {
     return false;
   }

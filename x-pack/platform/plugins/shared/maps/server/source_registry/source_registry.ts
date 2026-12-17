@@ -28,7 +28,9 @@ export type RegisterableLayerType = (typeof REGISTERABLE_LAYER_TYPES)[number];
 /**
  * @template TSourceDescriptor snake_case source descriptor, as defined by `schema`.
  */
-export interface SourceRegistryEntry<TSourceDescriptor extends object = object> {
+export interface SourceRegistryEntry<
+  TSourceDescriptor extends AnySourceDescriptor = AnySourceDescriptor,
+> {
   /**
    * Source type. Matches `sourceDescriptor.type` of stored layers
    * and the `type` registered in the public source registry.
@@ -48,20 +50,26 @@ export interface SourceRegistryEntry<TSourceDescriptor extends object = object> 
    * Only provide when the stored source differs from the API source.
    * Output is stored, and read back through `transformOut` when provided.
    */
-  transformIn?: (source: TSourceDescriptor) => AnySourceDescriptor;
+  transformIn?: (source: TSourceDescriptor) => {
+    type: TSourceDescriptor['type'];
+    [key: string]: unknown;
+  };
   /**
    * Transforms a maybe legacy source to the API source.
    * Only provide when the source state changed between versions before a `schema` was provided.
    * Output must validate against `schema`, or map CRUD responses will fail validation.
    */
-  transformOut?: (maybeLegacySource: AnySourceDescriptor) => TSourceDescriptor;
+  transformOut?: (maybeLegacySource: {
+    type: TSourceDescriptor['type'];
+    [key: string]: unknown;
+  }) => TSourceDescriptor;
 }
 
 // The registry holds entries for many different descriptor types, so the descriptor type is erased here.
 // Type safety is enforced at the registerSource boundary.
 const registry = new Map<string, SourceRegistryEntry<any>>();
 
-export function registerSource<TSourceDescriptor extends object>(
+export function registerSource<TSourceDescriptor extends AnySourceDescriptor>(
   entry: SourceRegistryEntry<TSourceDescriptor>
 ) {
   if (isMapsOwnedSource(entry)) {

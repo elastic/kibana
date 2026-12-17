@@ -9,6 +9,7 @@
 
 import type { ReactElement } from 'react';
 import type { KeysOfUnion } from 'type-fest';
+import type { AnySourceDescriptor } from '../../../server';
 import { copyPersistentState } from '../../reducers/copy_persistent_state';
 import type { IField } from '../fields/field';
 import type { FieldFormatter, LAYER_TYPE } from '../../../common/constants';
@@ -48,7 +49,7 @@ export type ImmutableSourceProperty = {
   link?: string;
 };
 
-export interface ISource<TSourceDescriptor = Record<string, unknown>> {
+export interface ISource<TSourceDescriptor = AnySourceDescriptor> {
   getDisplayName(): Promise<string>;
   getType(): string;
   /*
@@ -81,7 +82,7 @@ export interface ISource<TSourceDescriptor = Record<string, unknown>> {
 }
 
 export class AbstractSource<
-  TSourceDescriptor = Record<string, unknown>,
+  TSourceDescriptor = AnySourceDescriptor,
 > implements ISource<TSourceDescriptor> {
   readonly _descriptor: TSourceDescriptor;
 
