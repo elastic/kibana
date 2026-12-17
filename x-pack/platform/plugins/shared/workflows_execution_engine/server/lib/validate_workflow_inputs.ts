@@ -13,7 +13,10 @@ import {
   PAGE_TRIGGER_SOURCE,
 } from '@kbn/workflows';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
-import { resolveConditionalSchema } from '@kbn/workflows/spec/lib/conditional_inputs';
+import {
+  hasConditionalRules,
+  resolveConditionalSchema,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
 import {
   applyInputDefaults,
   getInputsFromDefinition,
@@ -61,7 +64,11 @@ export const validateWorkflowInputs = async (
     typeof additionalProperties === 'object' &&
     additionalProperties !== null &&
     !Array.isArray(additionalProperties);
-  if (!normalizedSchema?.properties && !hasTypedAdditionalProperties) {
+  if (
+    !normalizedSchema?.properties &&
+    !hasTypedAdditionalProperties &&
+    !hasConditionalRules(normalizedSchema)
+  ) {
     return true;
   }
   const renderContext = buildInputDefaultRenderContext(workflowExecution, coreStart, dependencies);
@@ -122,7 +129,11 @@ export const validateWorkflowInputs = async (
     inputsWithDefaults = applyInputDefaults(
       renderContext.inputs,
       // With `if`/`then`/`else` rules, the fields of the active branches get their defaults too.
-      resolveConditionalSchema(normalizedSchema, renderContext.inputs),
+      // The branches are picked with the defaults filled, nested ones included.
+      resolveConditionalSchema(
+        normalizedSchema,
+        applyInputDefaults(renderContext.inputs, normalizedSchema)
+      ),
       (value, source) =>
         source === 'default'
           ? templateEngine.render(value, renderContext)

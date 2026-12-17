@@ -12,6 +12,7 @@ import { z } from '@kbn/zod/v4';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
 import {
   getAllConditionalFields,
+  getConditionalRules,
   hasConditionalRules,
   resolveConditionalSchema,
   validateAgainstSpec,
@@ -250,8 +251,19 @@ const buildConditionalFieldsZodValidator = (
   schema: NonNullable<RootSchemaType>
 ): z.ZodType<Record<string, unknown>> =>
   z.record(z.string(), z.unknown()).transform((values, ctx) => {
-    const resolved = resolveConditionalSchema(schema, values);
-    const result = buildFlatFieldsZodValidator(resolved).safeParse(values);
+    let resolved = resolveConditionalSchema(schema, values);
+    let result = buildFlatFieldsZodValidator(resolved).safeParse(values);
+    // A default that the check fills, for example in a nested object, can match another `if`.
+    // Pick the branches again from the parsed values until they stay the same. Each pass starts
+    // from the submitted values, so no submitted field is lost to an earlier pick.
+    for (let pass = 0; result.success && pass < getConditionalRules(schema).length; pass++) {
+      const next = resolveConditionalSchema(schema, result.data);
+      if (JSON.stringify(next) === JSON.stringify(resolved)) {
+        break;
+      }
+      resolved = next;
+      result = buildFlatFieldsZodValidator(resolved).safeParse(values);
+    }
     if (!result.success) {
       for (const issue of result.error.issues) {
         ctx.issues.push({ ...issue, input: values } as (typeof ctx.issues)[number]);

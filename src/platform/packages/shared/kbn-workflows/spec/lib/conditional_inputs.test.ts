@@ -21,6 +21,7 @@ import {
   resolveConditionalSchema,
   validateAgainstSpec,
 } from './conditional_inputs';
+import { normalizeFieldsToJsonSchema } from './field_conversion';
 import { validatePageInputs } from './page_inputs';
 import { JsonModelSchema } from '../schema/common/json_model_schema';
 
@@ -286,7 +287,7 @@ describe('buildFieldsZodValidator with rules', () => {
 
 describe('convertJsonSchemaToZod with rules', () => {
   it('applies the rules of a root schema, as the resume form needs', () => {
-    const schema = convertJsonSchemaToZod(reportSchema as JSONSchema7);
+    const schema = convertJsonSchemaToZod(reportSchema as unknown as JSONSchema7);
     expect(schema.safeParse({ kind: 'bug' }).success).toBe(false);
     expect(schema.safeParse({ kind: 'bug', steps: 'open it' }).success).toBe(true);
   });
@@ -358,5 +359,106 @@ describe('JsonModelSchema with rules', () => {
       allOf: [{ then: { properties: { b: { type: 'string' } } } }],
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('review findings', () => {
+  const deepFreeze = <T>(value: T): T => {
+    if (typeof value === 'object' && value !== null) {
+      Object.values(value).forEach(deepFreeze);
+      Object.freeze(value);
+    }
+    return value;
+  };
+
+  it('validates a deeply frozen schema, as a Redux store holds it', () => {
+    const frozen = deepFreeze(structuredClone(reportSchema));
+    expect(validate(frozen, { kind: 'bug', steps: 'open' }).success).toBe(true);
+    expect(validate(frozen, { kind: 'bug' }).success).toBe(false);
+  });
+
+  it('keeps a schema whose fields all come from branches', () => {
+    const schema = {
+      if: {},
+      then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+    };
+    expect(normalizeFieldsToJsonSchema(schema)).toBe(schema);
+    expect(validate(schema, {}).success).toBe(false);
+    expect(validate(schema, { steps: 'open' }).success).toBe(true);
+  });
+
+  it('rejects a value that matches more than one `oneOf` option', () => {
+    const schema = {
+      properties: { kind: { type: 'string' } },
+      if: { properties: { kind: { const: 'n' } }, required: ['kind'] },
+      then: { properties: { value: { oneOf: [{ type: 'number' }, { type: 'integer' }] } } },
+    };
+    expect(validatePageInputs(schema as never, { kind: 'n', value: 1 }).success).toBe(false);
+    expect(validatePageInputs(schema as never, { kind: 'n', value: 1.5 }).success).toBe(true);
+  });
+
+  it('keeps the formats of a definition that an `if` points to', () => {
+    const schema = {
+      definitions: { Email: { type: 'string', format: 'email' } },
+      properties: { value: { type: 'string' } },
+      if: { properties: { value: { $ref: '#/definitions/Email' } }, required: ['value'] },
+      then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+    };
+    expect(validate(schema, { value: 'bad' })).toEqual({ success: true, data: { value: 'bad' } });
+    expect(validate(schema, { value: 'a@b.co' }).success).toBe(false);
+  });
+
+  it('keeps a literal `format` key in a `const` value', () => {
+    const schema = {
+      properties: { kind: { type: 'string' }, meta: { type: 'object', properties: {} } },
+      if: { properties: { kind: { const: 'x' } }, required: ['kind'] },
+      then: { properties: { meta: { const: { format: 'email' } } } },
+    };
+    expect(validateAgainstSpec(schema, { kind: 'x', meta: { format: 'email' } })).toEqual([]);
+  });
+
+  it('picks the branch again when a nested default fills the checked field', () => {
+    const schema = {
+      properties: {
+        config: {
+          type: 'object',
+          properties: { kind: { type: 'string', default: 'bug' } },
+        },
+      },
+      if: {
+        properties: { config: { properties: { kind: { const: 'bug' } }, required: ['kind'] } },
+        required: ['config'],
+      },
+      then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+    };
+    expect(validate(schema, { config: {}, steps: 'open' })).toEqual({
+      success: true,
+      data: { config: { kind: 'bug' }, steps: 'open' },
+    });
+    expect(validate(schema, { config: {} }).success).toBe(false);
+  });
+
+  it('types a branch-only field with a different schema per branch as a union', () => {
+    const schema = {
+      properties: { kind: { type: 'string' } },
+      if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
+      then: { properties: { value: { type: 'string' } } },
+      else: { properties: { value: { type: 'number' } } },
+    };
+    expect((getAllConditionalFields(schema).properties as Record<string, unknown>).value).toEqual({
+      anyOf: [{ type: 'string' }, { type: 'number' }],
+    });
+    const shape = buildFieldsZodShape(schema as never);
+    expect(shape.safeParse({ value: 'x' }).success).toBe(true);
+    expect(shape.safeParse({ value: 42 }).success).toBe(true);
+  });
+
+  it('parses a branch that refines a root field with only a constraint', () => {
+    const result = JsonModelSchema.safeParse({
+      properties: { kind: { type: 'string' }, note: { type: 'string' } },
+      if: { properties: { kind: { const: 'short' } }, required: ['kind'] },
+      then: { properties: { note: { minLength: 5 } } },
+    });
+    expect(result.success).toBe(true);
   });
 });

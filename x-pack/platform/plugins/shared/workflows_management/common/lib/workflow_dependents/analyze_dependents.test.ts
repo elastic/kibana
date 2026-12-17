@@ -1791,3 +1791,44 @@ describe('analyzeRemovalImpact', () => {
     expect(analyzeRemovalImpact([CHILD_ID], [managedCaller, managedTop]).indirect).toBe(1);
   });
 });
+
+describe('analyzeDependents with if/then/else inputs', () => {
+  const childWithRule = (thenBlock: Record<string, unknown>) => ({
+    name: CHILD_ID,
+    triggers: [
+      {
+        type: 'manual',
+        inputs: {
+          properties: { kind: { type: 'string' }, steps: { type: 'string' } },
+          required: ['kind'],
+          if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+          then: thenBlock,
+        },
+      },
+    ],
+    steps: [{ name: 'noop', type: 'console', with: {} }],
+  });
+
+  it('breaks a caller that leaves out an input that its branch now requires', () => {
+    const bugOnly = workflow('bug-only', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const ideaOnly = workflow('idea-only', [callStep('ctx', { inputs: { kind: 'idea' } })]);
+    const templated = workflow('templated', [
+      callStep('ctx', { inputs: { kind: '{{ event.kind }}' } }),
+    ]);
+
+    const analysis = analyzeWith(
+      [bugOnly, ideaOnly, templated],
+      childWithRule({ required: ['steps'] }),
+      childWithRule({})
+    );
+
+    expect(statusById(analysis)).toEqual({
+      'bug-only': 'breaking',
+      'idea-only': 'safe',
+      templated: 'safe',
+    });
+    expect(kinds(dependentOf(analysis, 'bug-only')?.issues)).toEqual([
+      'missingRequiredInput:breaking',
+    ]);
+  });
+});

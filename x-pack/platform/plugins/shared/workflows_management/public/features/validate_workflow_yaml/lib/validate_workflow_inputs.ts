@@ -193,29 +193,47 @@ function validateInputValueType(
   return null;
 }
 
-/**
- * The inputs that the child workflow requires for these values. A `then`/`else` branch can require
- * more inputs, but only when every input value is static: a template value is known only at run time.
- */
-function getRequiredInputNames(
-  schema: JsonModelSchemaType,
-  inputEntries: Array<[string, StepInfo['propInfos'][string]]>
-): Set<string> {
-  if (!hasConditionalRules(schema)) {
-    return new Set(schema.required ?? []);
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const hasReferenceValue = (value: unknown): boolean =>
+  isReferenceValue(value) ||
+  (Array.isArray(value) && value.some(hasReferenceValue)) ||
+  (isPlainObject(value) && Object.values(value).some(hasReferenceValue));
+
+const setAtPath = (target: Record<string, unknown>, path: string[], value: unknown): void => {
+  let node = target;
+  for (const key of path.slice(0, -1)) {
+    if (!isPlainObject(node[key])) {
+      node[key] = {};
+    }
+    node = node[key] as Record<string, unknown>;
   }
+  const last = path[path.length - 1];
+  // A map value can come before the entries of its own keys: keep what they set.
+  node[last] =
+    isPlainObject(node[last]) && isPlainObject(value) ? { ...value, ...node[last] } : value;
+};
+
+/**
+ * The input values of the call, nested ones included, or `undefined` when a value is a template:
+ * a template is known only at run time, so the `if`/`then`/`else` rules cannot pick a branch yet.
+ */
+function getStaticInputValues(
+  inputEntries: Array<[string, StepInfo['propInfos'][string]]>
+): Record<string, unknown> | undefined {
   const values: Record<string, unknown> = {};
   for (const [propKey, propInfo] of inputEntries) {
     const inputPath = propKey.slice(WITH_INPUTS_PREFIX.length);
-    if (inputPath !== '' && !inputPath.includes('.')) {
+    if (inputPath !== '') {
       const value = getValueFromValueNode(propInfo.valueNode);
-      if (isReferenceValue(value)) {
-        return new Set(schema.required ?? []);
+      if (hasReferenceValue(value)) {
+        return undefined;
       }
-      values[inputPath] = value;
+      setAtPath(values, inputPath.split('.'), value);
     }
   }
-  return new Set(resolveConditionalSchema(schema, values).required ?? []);
+  return values;
 }
 
 function validateStepInputs(
@@ -243,7 +261,18 @@ function validateStepInputs(
   const inputEntries = Object.entries(step.propInfos).filter(([key]) =>
     key.startsWith(WITH_INPUTS_PREFIX)
   );
-  const requiredNames = getRequiredInputNames(conditionalSchema, inputEntries);
+  // With rules and static values, the active branches give the required inputs and the field
+  // types. Otherwise only the root required list applies, and a field takes any branch's type.
+  const staticValues = hasConditionalRules(conditionalSchema)
+    ? getStaticInputValues(inputEntries)
+    : undefined;
+  const resolved = staticValues
+    ? resolveConditionalSchema(conditionalSchema, staticValues)
+    : conditionalSchema;
+  const requiredNames = new Set(resolved.required ?? []);
+  const typedSchema: JsonModelSchemaType = staticValues
+    ? { ...schema, properties: { ...schema.properties, ...resolved.properties } }
+    : schema;
 
   for (const [propKey, propInfo] of inputEntries) {
     const inputPath = propKey.slice(WITH_INPUTS_PREFIX.length);
@@ -257,7 +286,7 @@ function validateStepInputs(
           propInfo,
           schemaPropertyNames,
           childWorkflow,
-          schema,
+          typedSchema,
           lineCounter
         )
       );

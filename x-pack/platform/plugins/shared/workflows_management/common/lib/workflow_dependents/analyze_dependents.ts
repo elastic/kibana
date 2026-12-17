@@ -6,6 +6,10 @@
  */
 
 import { convertJsonSchemaToZodWithRefs } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import {
+  hasConditionalRules,
+  resolveConditionalSchema,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
 import { applyInputDefaults } from '@kbn/workflows/spec/lib/field_conversion';
 import { isDynamicValue, isRecord } from '@kbn/workflows-yaml';
 import { isBreakingRun } from './api';
@@ -409,6 +413,29 @@ const getInputField = (
   return contract?.additionalInputs ? { ...contract.additionalInputs, name } : undefined;
 };
 
+/**
+ * The inputs that the `if`/`then`/`else` rules of the called workflow require for this call. Empty
+ * when a value is a template: the branch is known only at run time.
+ */
+const getBranchRequiredInputs = (
+  contract: WorkflowContract,
+  provided: Record<string, unknown>,
+  scope: CallerScope
+): Set<string> => {
+  const { inputsSchema } = contract;
+  if (!inputsSchema || !hasConditionalRules(inputsSchema)) {
+    return new Set();
+  }
+  const values = Object.fromEntries(
+    Object.entries(provided).map(([name, value]) => [name, resolveConsts(value, scope.consts)])
+  );
+  if (Object.values(values).some(containsTemplate)) {
+    return new Set();
+  }
+  const filled = applyInputDefaults(values, inputsSchema) ?? values;
+  return new Set(resolveConditionalSchema(inputsSchema, filled).required ?? []);
+};
+
 const evaluateInputs = (
   callSite: WorkflowCallSite,
   contract: WorkflowContract,
@@ -463,7 +490,11 @@ const evaluateInputs = (
   }
 
   // Runs fill in defaults for omitted inputs, then validate them like the ones that were sent.
-  for (const field of Object.values(contract.inputs)) {
+  const branchRequired = getBranchRequiredInputs(contract, provided, scope);
+  for (const contractField of Object.values(contract.inputs)) {
+    const field = branchRequired.has(contractField.name)
+      ? { ...contractField, required: true }
+      : contractField;
     if (!Object.hasOwn(provided, field.name)) {
       const issue = checkOmittedInput(stepName, field, getOwn(defaults, field.name), contract);
       if (issue) {

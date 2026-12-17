@@ -8,6 +8,7 @@
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   getAllConditionalFields,
+  hasConditionalRules,
   resolveConditionalSchema,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
 import {
@@ -28,7 +29,10 @@ export interface WorkflowFieldValidationError {
  */
 export function makeWorkflowFieldsValidator(fields: NormalizableFieldSchema) {
   const normalized = normalizeFieldsToJsonSchema(fields);
-  if (normalized?.properties && Object.keys(normalized.properties).length > 0) {
+  if (
+    (normalized?.properties && Object.keys(normalized.properties).length > 0) ||
+    hasConditionalRules(normalized)
+  ) {
     return buildFieldsZodValidator(normalized);
   }
   return z.object({}) as z.ZodObject<Record<string, z.ZodType>>;
@@ -52,7 +56,11 @@ export function validateWorkflowFields(
   }
 
   const normalized = normalizeFieldsToJsonSchema(targetFields);
-  if (!normalized?.properties || Object.keys(normalized.properties).length === 0) {
+  if (
+    !normalized ||
+    (!hasConditionalRules(normalized) &&
+      (!normalized.properties || Object.keys(normalized.properties).length === 0))
+  ) {
     return { isValid: true, errors: [] };
   }
 

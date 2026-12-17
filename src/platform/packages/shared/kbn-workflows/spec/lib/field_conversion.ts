@@ -10,6 +10,7 @@
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 import type { Document } from 'yaml';
 import { parseDocument } from 'yaml';
+import { hasConditionalRules } from './conditional_inputs';
 import {
   builtinWorkflowInputDefinitions,
   KIBANA_WORKFLOW_INPUT_DEFINITION_REF_PREFIX,
@@ -126,6 +127,11 @@ export function normalizeFieldsToJsonSchema(
 ): JsonModelSchemaType | undefined {
   if (!fields) {
     return undefined;
+  }
+
+  // A schema whose fields all come from `if`/`then`/`else` branches has no root `properties`.
+  if (hasConditionalRules(fields)) {
+    return fields as JsonModelSchemaType;
   }
 
   // Check typeof first to avoid 'in' operator error on primitives (e.g., when YAML is partially parsed)

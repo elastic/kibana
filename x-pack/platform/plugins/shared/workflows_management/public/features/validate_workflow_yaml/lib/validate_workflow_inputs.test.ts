@@ -355,6 +355,72 @@ describe('validateWorkflowInputs', () => {
       expect(validate({ kind: 'idea' })).toEqual([]);
     });
 
+    it('picks the branch from a nested input value', () => {
+      const nested: WorkflowsResponse = {
+        totalWorkflows: 1,
+        workflows: {
+          'child-wf': {
+            id: 'child-wf',
+            name: 'Child Workflow',
+            inputsSchema: {
+              properties: {
+                contact: { type: 'object', properties: { channel: { type: 'string' } } },
+                email: { type: 'string' },
+                phone: { type: 'string' },
+              },
+              if: {
+                properties: { contact: { properties: { channel: { const: 'email' } } } },
+                required: ['contact'],
+              },
+              then: { required: ['email'] },
+              else: { required: ['phone'] },
+            } as WorkflowsResponse['workflows'][string]['inputsSchema'],
+          },
+        },
+      };
+      const results = validateWorkflowInputs(
+        {
+          steps: {
+            'my-step': createWorkflowExecuteStep('my-step', 'child-wf', {
+              'contact.channel': 'email',
+              email: 'a@b.c',
+            }),
+          },
+        },
+        nested,
+        mockLineCounter
+      );
+      expect(results).toEqual([]);
+    });
+
+    it('checks the type of a field against the branch that applies', () => {
+      const typed: WorkflowsResponse = {
+        totalWorkflows: 1,
+        workflows: {
+          'child-wf': {
+            id: 'child-wf',
+            name: 'Child Workflow',
+            inputsSchema: {
+              properties: { kind: { type: 'string' } },
+              if: { properties: { kind: { const: 'text' } }, required: ['kind'] },
+              then: { properties: { value: { type: 'string' } } },
+              else: { properties: { value: { type: 'number' } } },
+            } as WorkflowsResponse['workflows'][string]['inputsSchema'],
+          },
+        },
+      };
+      const check = (inputs: Record<string, unknown>) =>
+        validateWorkflowInputs(
+          { steps: { 'my-step': createWorkflowExecuteStep('my-step', 'child-wf', inputs) } },
+          typed,
+          mockLineCounter
+        );
+      expect(check({ kind: 'count', value: 42 })).toEqual([]);
+      expect(check({ kind: 'text', value: 42 })).toEqual([
+        expect.objectContaining({ ruleId: 'invalidInputType' }),
+      ]);
+    });
+
     it('requires only the root fields when a value is a template', () => {
       expect(validate({ kind: '${{ inputs.kind }}' })).toEqual([]);
       expect(

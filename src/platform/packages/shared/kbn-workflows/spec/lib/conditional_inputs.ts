@@ -121,6 +121,10 @@ const withDefinitions = (schema: SchemaRecord, root: SchemaRecord): SchemaRecord
   };
 };
 
+// cfworker writes marker keys into the schema objects it compiles, so it gets its own copy: the
+// schema can be frozen, for example in a Redux store. A schema is JSON, so a JSON copy is whole.
+const toValidatorSchema = (schema: unknown): Schema => JSON.parse(JSON.stringify(schema));
+
 // A schema is compiled once: the cache keys on the schema object, so it frees with the schema.
 const conditionValidators = new WeakMap<object, WeakMap<object, Validator>>();
 
@@ -133,7 +137,7 @@ const getConditionValidator = (condition: JSONSchema7, root: SchemaRecord): Vali
   let validator = byRoot.get(root);
   if (!validator) {
     validator = new Validator(
-      withDefinitions(condition as SchemaRecord, root) as Schema,
+      toValidatorSchema(withDefinitions(condition as SchemaRecord, root)),
       '7',
       true
     );
@@ -208,18 +212,33 @@ export const getAllConditionalFields = <T>(schema: T): T => {
     return schema;
   }
   const root = withoutRules(schema);
-  const properties: SchemaRecord = isRecord(root.properties) ? { ...root.properties } : {};
+  const rootFields: SchemaRecord = isRecord(root.properties) ? root.properties : {};
+  // The schemas that the branches give a field: a branch refines a root field, and a field that
+  // only branches declare can have a different schema in each.
+  const branchFields = new Map<string, SchemaRecord[]>();
   for (const rule of getConditionalRules(schema)) {
     for (const branch of [rule.then, rule.else]) {
       if (isRecord(branch) && isRecord(branch.properties)) {
         for (const [name, field] of Object.entries(branch.properties)) {
-          const current = properties[name];
-          properties[name] =
-            isRecord(current) && isRecord(field)
-              ? mergeSchemas(field, current)
-              : (current ?? field);
+          if (isRecord(field)) {
+            branchFields.set(name, [...(branchFields.get(name) ?? []), field]);
+          }
         }
       }
+    }
+  }
+  const properties: SchemaRecord = { ...rootFields };
+  for (const [name, fields] of branchFields) {
+    const current = rootFields[name];
+    if (isRecord(current)) {
+      // The root keywords apply in every branch, so they win.
+      properties[name] = fields.reduce<SchemaRecord>(
+        (merged, field) => mergeSchemas(field, merged),
+        current
+      );
+    } else {
+      const distinct = [...new Map(fields.map((field) => [JSON.stringify(field), field])).values()];
+      properties[name] = distinct.length === 1 ? distinct[0] : { anyOf: distinct };
     }
   }
   return { ...root, properties } as T;
@@ -256,20 +275,38 @@ const toIssue = ({ instanceLocation, keyword, error }: OutputUnit): ConditionalI
     : { path: [...path, missing], message: 'Required' };
 };
 
-// `format` is left to Zod: the two libraries read some formats a little differently. An `if`
-// keeps its formats, so this check picks the same branch as `resolveConditionalSchema`.
+// Keywords whose value is one schema, a list of schemas, or a map of schemas.
+const SCHEMA_KEYWORDS = new Set(['items', 'additionalProperties', 'not', 'then', 'else']);
+const SCHEMA_LIST_KEYWORDS = new Set(['allOf', 'anyOf', 'oneOf', 'items']);
+const SCHEMA_MAP_KEYWORDS = new Set(['properties', 'patternProperties']);
+
+/**
+ * `format` is left to Zod: the two libraries read some formats a little differently. Only the
+ * schemas that Zod also checks lose their formats: the fields and their branches. An `if` and the
+ * `definitions` that it can point to keep them, so this check picks the same branch as
+ * `resolveConditionalSchema`. Literal values, such as a `const` object, stay as they are.
+ */
 const withoutFormats = (schema: unknown): unknown => {
-  if (Array.isArray(schema)) {
-    return schema.map(withoutFormats);
-  }
   if (!isRecord(schema)) {
     return schema;
   }
-  return Object.fromEntries(
-    Object.entries(schema)
-      .filter(([key, value]) => !(key === 'format' && typeof value === 'string'))
-      .map(([key, value]) => [key, key === 'if' ? value : withoutFormats(value)])
-  );
+  const result: SchemaRecord = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (key === 'format' && typeof value === 'string') {
+      // Left out: Zod checks it.
+    } else if (SCHEMA_LIST_KEYWORDS.has(key) && Array.isArray(value)) {
+      result[key] = value.map(withoutFormats);
+    } else if (SCHEMA_MAP_KEYWORDS.has(key) && isRecord(value)) {
+      result[key] = Object.fromEntries(
+        Object.entries(value).map(([name, field]) => [name, withoutFormats(field)])
+      );
+    } else if (SCHEMA_KEYWORDS.has(key)) {
+      result[key] = withoutFormats(value);
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
 };
 
 const specValidators = new WeakMap<object, Validator>();
@@ -283,7 +320,7 @@ export const validateAgainstSpec = (schema: SchemaRecord, values: unknown): Cond
   let validator = specValidators.get(schema);
   if (!validator) {
     const merged = mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema(schema) ?? schema;
-    validator = new Validator(withoutFormats(merged) as Schema, '7', false);
+    validator = new Validator(toValidatorSchema(withoutFormats(merged)), '7', false);
     specValidators.set(schema, validator);
   }
   const { valid, errors } = validator.validate(values);
@@ -291,7 +328,14 @@ export const validateAgainstSpec = (schema: SchemaRecord, values: unknown): Cond
     return [];
   }
   const issues = new Map<string, ConditionalIssue>();
-  for (const unit of errors.filter(({ keyword }) => !SUMMARY_KEYWORDS.has(keyword))) {
+  const causes = errors.filter(({ keyword }) => !SUMMARY_KEYWORDS.has(keyword));
+  // A failed `oneOf` can have no failed subschema: the value matched more than one of them.
+  // Then the summary errors are all there is, and the deepest one says the most.
+  const reported =
+    causes.length > 0
+      ? causes
+      : [...errors].sort((a, b) => b.instanceLocation.length - a.instanceLocation.length);
+  for (const unit of reported) {
     const issue = toIssue(unit);
     const key = JSON.stringify(issue.path);
     if (!issues.has(key)) {

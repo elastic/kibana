@@ -9,12 +9,16 @@
 
 import type { z } from '@kbn/zod/v4';
 import { JsonModelRootShapeSchema } from './json_model_shape_schema';
+import { mergeSchemas } from '../../lib/conditional_inputs';
 import { isValidJsonSchema } from '../../lib/validate_json_schema';
 
 // Root-level JSON Schema model for workflow inputs/outputs and wait-for-input step schema.
 // Uses the narrower JsonModelRootShapeSchema so that only object-level keywords
 // (properties, required, definitions, etc.) are suggested at the root.
 // Each property definition must match JsonModelShapeSchema (see isValidJsonSchema).
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 interface FieldsBlock {
   properties?: Record<string, unknown>;
   required?: string[];
@@ -39,10 +43,25 @@ const getFieldsBlocks = (data: z.infer<typeof JsonModelRootShapeSchema>): Fields
 const isValidField = (value: unknown): boolean =>
   (typeof value === 'object' && value !== null && '$ref' in value) || isValidJsonSchema(value);
 
+// A branch can refine a root field with only a constraint, such as `minLength`: the field is the
+// root schema and the branch schema together.
+const isValidBranchField = (
+  rootProperties: Record<string, unknown> | undefined,
+  name: string,
+  field: unknown
+): boolean => {
+  const rootField = rootProperties?.[name];
+  return isRecord(rootField) && isRecord(field)
+    ? isValidField(mergeSchemas(rootField, field))
+    : isValidField(field);
+};
+
 export const JsonModelSchema = JsonModelRootShapeSchema.refine(
   (data) =>
-    getFieldsBlocks(data).every(({ properties }) =>
-      Object.values(properties ?? {}).every(isValidField)
+    getFieldsBlocks(data).every(({ properties }, index) =>
+      Object.entries(properties ?? {}).every(([name, field]) =>
+        index === 0 ? isValidField(field) : isValidBranchField(data.properties, name, field)
+      )
     ),
   { message: 'properties must contain valid JSON Schema definitions' }
 )

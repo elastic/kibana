@@ -7,6 +7,7 @@
 
 import type { JSONSchema7 } from 'json-schema';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 
 type FlatFieldSchema = JSONSchema7 & {
@@ -161,8 +162,11 @@ export function buildExternalResumeFormFieldsHtml(
   /** Raw submitted values, as the browser sent them, to refill the form after a 400. Without them, a checkbox shows its schema default. */
   values?: Record<string, unknown>
 ): string {
-  const properties = schema?.properties;
-  if (!properties || typeof properties !== 'object') {
+  // The form has no script to show and hide fields, so it shows the fields of every
+  // `if`/`then`/`else` branch. Only the root fields are marked required: the browser would block
+  // a submit that leaves out a field of an inactive branch. The server check reports the rest.
+  const properties = getAllConditionalFields(schema)?.properties;
+  if (!schema || !properties || typeof properties !== 'object') {
     return '';
   }
 
@@ -239,7 +243,8 @@ export function parseExternalResumeFormFields(
 ): { input: Record<string, unknown>; errors: Record<string, string> } {
   const input: Record<string, unknown> = {};
   const errors: Record<string, string> = {};
-  const properties = schema?.properties;
+  // Every branch field: the validator drops the values of the inactive branches.
+  const properties = getAllConditionalFields(schema)?.properties;
   if (!properties || typeof properties !== 'object') {
     return { input, errors };
   }

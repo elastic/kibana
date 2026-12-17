@@ -159,3 +159,26 @@ describe('external_resume_form_fields', () => {
     });
   });
 });
+
+describe('external resume form with if/then/else rules', () => {
+  const schema = {
+    properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
+    required: ['kind'],
+    if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+    then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+  } as JsonModelSchemaType;
+
+  it('renders the branch fields without marking them required', () => {
+    const html = buildExternalResumeFormFieldsHtml(schema);
+    expect(html).toContain('name="steps"');
+    expect(html).not.toMatch(/name="steps"[^>]*required/);
+  });
+
+  it('parses a branch field and validates the active branch', () => {
+    const input = parseExternalResumeFormBody({ kind: 'bug', steps: 'open it' }, schema);
+    expect(validateExternalResumeInput(input, schema)).toEqual({ kind: 'bug', steps: 'open it' });
+    expect(() =>
+      validateExternalResumeInput(parseExternalResumeFormBody({ kind: 'bug' }, schema), schema)
+    ).toThrow();
+  });
+});
