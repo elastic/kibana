@@ -17,6 +17,7 @@ import { useMaintenanceStatus } from '../../data/maintenance/use_significant_eve
 import { useFetchSources } from '../../data/sources/use_fetch_sources';
 import { useDeveloperMode } from '../../hooks/use_developer_mode';
 import type { RecommendedSourcesCreationState } from '../../components/entities/source/recommended_sources/recommended_sources_table';
+import type { SourceDraftToCreate } from '../../data/sources/use_create_sources';
 import type { DetectionTabId } from './detection_tabs';
 import { DetectionPage } from './page';
 
@@ -130,13 +131,30 @@ jest.mock('../../components/entities/source/recommended_sources/recommended_sour
 let mockCanManage = true;
 let mockCanConfigure = true;
 let mockIsServerless = false;
+let mockCanManageAutomations = false;
+jest.mock('./onboarding/setup_source_selection', () => ({
+  SetupSourceSelection: ({ onChange }: { onChange: (drafts: SourceDraftToCreate[]) => void }) => (
+    <button onClick={() => onChange([{ draftId: 'logs', title: 'Logs', esql: 'FROM logs*' }])}>
+      Select logs
+    </button>
+  ),
+}));
+jest.mock('../../data/sources/use_create_sources', () => ({
+  useCreateSources: () => ({
+    mutateAsync: async () => ({ created: [{ id: 'logs' }], failed: [] }),
+  }),
+}));
+jest.mock('../../data/automations/use_automations', () => ({
+  useCreateAutomation: () => ({ isError: false }),
+}));
 jest.mock('../../data/automations/edit_permission', () => ({
-  useAutomationPermissions: () => ({ canManage: false, isLoading: false }),
+  useAutomationPermissions: () => ({ canManage: mockCanManageAutomations, isLoading: false }),
 }));
 jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
       isServerless: mockIsServerless,
+      notifications: { toasts: { addSuccess: jest.fn(), addError: jest.fn() } },
       application: {
         capabilities: {
           nightshift: { show: true, manage: mockCanManage, configure: mockCanConfigure },
@@ -198,6 +216,7 @@ describe('DetectionPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockIsServerless = false;
+    mockCanManageAutomations = false;
     mockCanManage = true;
     mockCanConfigure = true;
     mockSourcesCount = 1;
@@ -396,6 +415,24 @@ describe('DetectionPage', () => {
       );
     }
   );
+
+  it('leaves completed setup when the source list refresh fails and reopens it after confirmed removal', async () => {
+    mockIsServerless = true;
+    mockCanManageAutomations = true;
+    mockSourcesCount = 0;
+    const { rerenderPage } = renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Select logs' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto-investigate' }));
+    mockSourcesError = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Enable detections' }));
+    expect(await screen.findByTestId('eventsTabStub')).toBeInTheDocument();
+    mockSourcesError = false;
+    mockSourcesCount = 1;
+    rerenderPage();
+    mockSourcesCount = 0;
+    rerenderPage();
+    expect(await screen.findByRole('button', { name: 'Select logs' })).toBeInTheDocument();
+  });
 
   it('offers onboarding again when newly created sources are later deleted', () => {
     mockSourcesCount = 0;

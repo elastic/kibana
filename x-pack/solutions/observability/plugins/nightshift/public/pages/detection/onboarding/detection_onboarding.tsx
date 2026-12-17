@@ -91,7 +91,16 @@ export const DetectionOnboarding = ({
       <React.Suspense fallback={<EuiLoadingSpinner />}>
         <DetectionSetup
           automationsHref={automationsHref}
-          onRetainSetup={onRetainSetup}
+          onSetupStart={() => onRetainSetup(true)}
+          onSetupComplete={() => {
+            // A failed refresh can leave the pre-setup empty source list in the cache.
+            onCreationStateChange({
+              isCreating: false,
+              hasCreatedSources: true,
+              hasFailedDrafts: false,
+            });
+            onRetainSetup(false);
+          }}
           sourceOnly={sourceSetup}
         />
       </React.Suspense>

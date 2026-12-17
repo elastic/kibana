@@ -64,7 +64,8 @@ const labels = {
 };
 interface SetupProps {
   automationsHref: string;
-  onRetainSetup: (retain: boolean) => void;
+  onSetupStart: () => void;
+  onSetupComplete: () => void;
 }
 
 export const DetectionSetup = ({
@@ -76,7 +77,7 @@ export const DetectionSetup = ({
   return canManage ? <DetectionSetupForm {...props} /> : <>{sourceOnly}</>;
 };
 
-const DetectionSetupForm = ({ automationsHref, onRetainSetup }: SetupProps) => {
+const DetectionSetupForm = ({ automationsHref, onSetupStart, onSetupComplete }: SetupProps) => {
   const { notifications, rendering } = useKibana().services;
   const [drafts, setDrafts] = useState<SourceDraftToCreate[]>([]);
   const [autoInvestigate, setAutoInvestigate] = useState(true);
@@ -108,7 +109,7 @@ const DetectionSetupForm = ({ automationsHref, onRetainSetup }: SetupProps) => {
   );
   const finish = async (withAutomation: boolean) => {
     if (submitting || !drafts.length) return;
-    onRetainSetup(true);
+    onSetupStart();
     setSubmitting(true);
     try {
       const pending = drafts.filter(({ draftId }) => !createdDraftIds.includes(draftId));
@@ -146,7 +147,7 @@ const DetectionSetupForm = ({ automationsHref, onRetainSetup }: SetupProps) => {
               defaultMessage: 'Automatic investigation setup was skipped.',
             }),
       });
-      onRetainSetup(false);
+      onSetupComplete();
     } catch (error) {
       notifications.toasts.addError(error, {
         title: i18n.translate('xpack.nightshift.detectionSetup.finishError', {
@@ -274,7 +275,7 @@ const InvestigationChoice = ({
           <EuiSpacer size="s" />
           <EuiPanel hasBorder data-test-subj="nightshiftDetectionSetupSummary">
             <EuiFlexGroup alignItems="center" responsive={false} gutterSize="m">
-              <EuiIcon type="significantEvents" size="xl"  aria-hidden={true}/>
+              <EuiIcon type="significantEvents" size="xl" aria-hidden={true} />
               <EuiFlexItem>
                 <EuiText size="s">
                   <strong>
@@ -308,7 +309,8 @@ const InvestigationChoice = ({
                                 ? { transform: 'rotate(-90deg)' }
                                 : undefined
                             }
-                           aria-hidden={true}/>
+                            aria-hidden={true}
+                          />
                           <EuiText size="s">{getSeverityLabel(severity)}</EuiText>
                         </EuiFlexGroup>
                       ))}

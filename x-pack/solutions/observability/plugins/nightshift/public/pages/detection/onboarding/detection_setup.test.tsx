@@ -77,7 +77,12 @@ const selectSources = () => {
   const view = render(
     <I18nProvider>
       <EuiProvider>
-        <DetectionSetup automationsHref="/automations" onRetainSetup={() => {}} sourceOnly={null} />
+        <DetectionSetup
+          automationsHref="/automations"
+          onSetupStart={() => {}}
+          onSetupComplete={() => {}}
+          sourceOnly={null}
+        />
       </EuiProvider>
     </I18nProvider>
   );
