@@ -199,10 +199,41 @@ describe('selectAlertsPage', () => {
 
 describe('countSelectedAlerts', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
-  const { signal } = new AbortController();
+  let client: AbortController;
+  let budget: AbortController;
+
+  const count = () =>
+    countSelectedAlerts({
+      esClient,
+      spaceId: 'space-a',
+      cutoffs: bothCutoffs,
+      signal: client.signal,
+      budgetSignal: budget.signal,
+    });
+
+  const firstPage = {
+    aggregations: {
+      alerts: {
+        buckets: [
+          bucket('alert-1', 'active', BEFORE_ACTIVE, AFTER_INACTIVE),
+          bucket('alert-2', 'active', BETWEEN, AFTER_INACTIVE),
+        ],
+      },
+    },
+  };
+
+  const searchUntilAborted = () =>
+    esClient.search.mockImplementationOnce(
+      (_request, options) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () => reject(new Error('Request aborted')));
+        }) as never
+    );
 
   beforeEach(() => {
     jest.clearAllMocks();
+    client = new AbortController();
+    budget = new AbortController();
   });
 
   it('counts selected alerts across every page', async () => {
@@ -224,9 +255,7 @@ describe('countSelectedAlerts', () => {
       } as never)
       .mockResolvedValueOnce({ aggregations: { alerts: { buckets: [] } } } as never);
 
-    await expect(
-      countSelectedAlerts({ esClient, spaceId: 'space-a', cutoffs: bothCutoffs, signal })
-    ).resolves.toBe(2);
+    await expect(count()).resolves.toEqual({ count: 2, complete: true });
 
     expect(esClient.search).toHaveBeenCalledTimes(3);
     expect(esClient.search.mock.calls[1][0]?.aggs?.alerts.composite?.after).toEqual({
@@ -240,8 +269,42 @@ describe('countSelectedAlerts', () => {
   it('returns 0 when the space has no alerts', async () => {
     esClient.search.mockResolvedValueOnce({} as never);
 
-    await expect(
-      countSelectedAlerts({ esClient, spaceId: 'space-a', cutoffs: bothCutoffs, signal })
-    ).resolves.toBe(0);
+    await expect(count()).resolves.toEqual({ count: 0, complete: true });
+  });
+
+  it('stops between pages once the budget runs out', async () => {
+    esClient.search.mockImplementationOnce(async () => {
+      budget.abort();
+      return firstPage as never;
+    });
+
+    await expect(count()).resolves.toEqual({ count: 1, complete: false });
+    expect(esClient.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the in-flight page when the budget runs out and keeps the earlier pages', async () => {
+    esClient.search.mockResolvedValueOnce(firstPage as never);
+    searchUntilAborted();
+
+    const result = count();
+    await new Promise(setImmediate);
+    budget.abort();
+
+    await expect(result).resolves.toEqual({ count: 1, complete: false });
+  });
+
+  it('rethrows when the client aborts', async () => {
+    searchUntilAborted();
+
+    const result = count();
+    client.abort();
+
+    await expect(result).rejects.toThrow('Request aborted');
+  });
+
+  it('rethrows other errors', async () => {
+    esClient.search.mockRejectedValueOnce(new Error('boom'));
+
+    await expect(count()).rejects.toThrow('boom');
   });
 });

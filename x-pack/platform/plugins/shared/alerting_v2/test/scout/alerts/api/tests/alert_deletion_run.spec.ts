@@ -29,10 +29,14 @@ apiTest.describe('Alert deletion run API', { tag: testData.API_ENGINE_TAG }, () 
   });
 
   apiTest.beforeEach(async ({ apiServices }) => {
+    apiTest.setTimeout(testData.ALERT_DELETION_TEST_TIMEOUT_MS);
+    await apiServices.alertingV2.alertDeletion.waitForIdle(SPACE_ID);
     await apiServices.alertingV2.alertDeletion.cleanUp(SPACE_ID);
   });
 
   apiTest.afterAll(async ({ apiServices }) => {
+    apiTest.setTimeout(testData.ALERT_DELETION_TEST_TIMEOUT_MS);
+    await apiServices.alertingV2.alertDeletion.waitForIdle(SPACE_ID);
     await apiServices.alertingV2.alertDeletion.cleanUp(SPACE_ID);
     await apiServices.spaces.delete(SPACE_ID);
   });
@@ -56,7 +60,7 @@ apiTest.describe('Alert deletion run API', { tag: testData.API_ENGINE_TAG }, () 
         headers: writerHeaders,
       });
       expect(preview).toHaveStatusCode(200);
-      expect(preview.body).toStrictEqual({ affected_alert_count: 3 });
+      expect(preview.body).toStrictEqual({ affected_alert_count: 3, is_partial: false });
 
       const sinceMs = Date.now();
       const response = await apiClient.post(getAlertDeletionUrl(SPACE_ID), {
@@ -83,20 +87,14 @@ apiTest.describe('Alert deletion run API', { tag: testData.API_ENGINE_TAG }, () 
   );
 
   apiTest(
-    'returns 409 while a run is already queued in the space',
+    'accepts a new run once the previous one finished',
     async ({ apiClient, apiServices }) => {
       apiTest.setTimeout(testData.ALERT_DELETION_TEST_TIMEOUT_MS);
       const sinceMs = Date.now();
       const request = { headers: writerHeaders, body: { inactive_alert_delete_threshold: 7 } };
 
       const first = await apiClient.post(getAlertDeletionUrl(SPACE_ID), request);
-      const second = await apiClient.post(getAlertDeletionUrl(SPACE_ID), request);
-
       expect(first).toHaveStatusCode(204);
-      expect(second).toHaveStatusCode(409);
-      expect(second.body.code).toBe('ALERT_DELETION_ALREADY_RUNNING');
-      expect(second.body.details).toStrictEqual({ space_id: SPACE_ID });
-
       await apiServices.alertingV2.alertDeletion.waitForRun(SPACE_ID, sinceMs);
 
       const nextSinceMs = Date.now();

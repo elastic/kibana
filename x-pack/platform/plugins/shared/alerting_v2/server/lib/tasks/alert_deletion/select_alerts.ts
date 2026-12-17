@@ -159,24 +159,49 @@ export const selectAlertsPage = async ({
   };
 };
 
+export interface SelectedAlertsCount {
+  count: number;
+  /** `false` when `budgetSignal` aborted first; `count` then covers the fully scanned pages only. */
+  complete: boolean;
+}
+
 /** Counts the alerts in the space that a cleanup with these cutoffs would delete. */
 export const countSelectedAlerts = async ({
   esClient,
   spaceId,
   cutoffs,
   signal,
+  budgetSignal,
 }: {
   esClient: ElasticsearchClient;
   spaceId: string;
   cutoffs: AlertDeletionCleanup['cutoffs'];
   signal: AbortSignal;
-}): Promise<number> => {
+  budgetSignal: AbortSignal;
+}): Promise<SelectedAlertsCount> => {
+  const pageSignal = AbortSignal.any([signal, budgetSignal]);
   let count = 0;
   let cursor: string | null = null;
-  do {
-    const page: AlertsPage = await selectAlertsPage({ esClient, spaceId, cutoffs, cursor, signal });
-    count += page.alertIds.length;
-    cursor = page.nextCursor;
-  } while (cursor !== null);
-  return count;
+  try {
+    do {
+      if (budgetSignal.aborted) {
+        return { count, complete: false };
+      }
+      const page: AlertsPage = await selectAlertsPage({
+        esClient,
+        spaceId,
+        cutoffs,
+        cursor,
+        signal: pageSignal,
+      });
+      count += page.alertIds.length;
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+  } catch (error) {
+    if (budgetSignal.aborted && !signal.aborted) {
+      return { count, complete: false };
+    }
+    throw error;
+  }
+  return { count, complete: true };
 };

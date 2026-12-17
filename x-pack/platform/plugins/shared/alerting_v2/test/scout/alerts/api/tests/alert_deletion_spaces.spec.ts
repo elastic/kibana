@@ -37,7 +37,9 @@ apiTest.describe('Alert deletion API space isolation', { tag: testData.API_ENGIN
   });
 
   apiTest.afterAll(async ({ apiServices }) => {
+    apiTest.setTimeout(testData.ALERT_DELETION_TEST_TIMEOUT_MS);
     for (const id of [SPACE_ID, OTHER_SPACE_ID]) {
+      await apiServices.alertingV2.alertDeletion.waitForIdle(id);
       await apiServices.alertingV2.alertDeletion.cleanUp(id);
       await apiServices.spaces.delete(id);
     }
@@ -69,7 +71,7 @@ apiTest.describe('Alert deletion API space isolation', { tag: testData.API_ENGIN
         { headers: writerHeaders }
       );
       expect(otherPreview).toHaveStatusCode(200);
-      expect(otherPreview.body).toStrictEqual({ affected_alert_count: 1 });
+      expect(otherPreview.body).toStrictEqual({ affected_alert_count: 1, is_partial: false });
 
       const otherLastRun = await apiClient.get(getAlertDeletionLastRunUrl(OTHER_SPACE_ID), {
         headers: writerHeaders,

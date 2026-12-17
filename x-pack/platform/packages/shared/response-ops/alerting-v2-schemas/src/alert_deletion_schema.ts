@@ -81,6 +81,11 @@ export const alertDeletionPreviewResponseSchema = lazySchema(() =>
       .int()
       .min(0)
       .describe('Number of alerts in the space that a run with these thresholds would delete.'),
+    is_partial: z
+      .boolean()
+      .describe(
+        'True when the preview ran out of time before scanning every alert. affected_alert_count is then a lower bound.'
+      ),
   })
 );
 

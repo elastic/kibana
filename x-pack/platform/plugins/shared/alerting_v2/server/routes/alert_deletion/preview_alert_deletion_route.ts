@@ -67,10 +67,10 @@ export class PreviewAlertDeletionRoute extends BaseAlertingRoute {
       active_alert_delete_threshold: activeThresholdDays,
       inactive_alert_delete_threshold: inactiveThresholdDays,
     } = this.request.query;
-    const affectedAlertCount = await this.alertDeletionService.preview({
+    const { count, isPartial } = await this.alertDeletionService.preview({
       activeThresholdDays,
       inactiveThresholdDays,
     });
-    return this.ctx.response.ok({ body: { affected_alert_count: affectedAlertCount } });
+    return this.ctx.response.ok({ body: { affected_alert_count: count, is_partial: isPartial } });
   }
 }

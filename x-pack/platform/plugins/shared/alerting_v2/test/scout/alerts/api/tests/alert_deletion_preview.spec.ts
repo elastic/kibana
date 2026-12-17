@@ -52,7 +52,7 @@ apiTest.describe('Alert deletion preview API', { tag: testData.API_ENGINE_TAG },
     const response = await preview(apiClient, { inactive_alert_delete_threshold: 7 });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body).toStrictEqual({ affected_alert_count: 1 });
+    expect(response.body).toStrictEqual({ affected_alert_count: 1, is_partial: false });
   });
 
   apiTest(
@@ -61,7 +61,7 @@ apiTest.describe('Alert deletion preview API', { tag: testData.API_ENGINE_TAG },
       const response = await preview(apiClient, { active_alert_delete_threshold: 30 });
 
       expect(response).toHaveStatusCode(200);
-      expect(response.body).toStrictEqual({ affected_alert_count: 2 });
+      expect(response.body).toStrictEqual({ affected_alert_count: 2, is_partial: false });
     }
   );
 
@@ -72,7 +72,7 @@ apiTest.describe('Alert deletion preview API', { tag: testData.API_ENGINE_TAG },
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body).toStrictEqual({ affected_alert_count: 3 });
+    expect(response.body).toStrictEqual({ affected_alert_count: 3, is_partial: false });
   });
 
   apiTest('returns 0 when no alert is old enough', async ({ apiClient }) => {
@@ -82,7 +82,7 @@ apiTest.describe('Alert deletion preview API', { tag: testData.API_ENGINE_TAG },
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body).toStrictEqual({ affected_alert_count: 0 });
+    expect(response.body).toStrictEqual({ affected_alert_count: 0, is_partial: false });
   });
 
   apiTest('does not delete anything', async ({ apiClient, apiServices }) => {

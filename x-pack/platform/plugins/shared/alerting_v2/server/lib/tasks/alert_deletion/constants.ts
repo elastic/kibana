@@ -21,6 +21,8 @@ export const BUSY_SPACE_RETRY_MS = 60_000;
 export const TRANSIENT_ERROR_RETRY_MS = 60_000;
 export const MAX_CLEANUP_DURATION_MS = 24 * 60 * 60 * 1000;
 
+export const PREVIEW_BUDGET_MS = 10_000;
+
 export const PAGE_SIZE = 500;
 export const REQUESTS_PER_SECOND = 1_000;
 

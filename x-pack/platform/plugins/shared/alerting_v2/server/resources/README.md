@@ -257,7 +257,7 @@ Internal routes run it in the current space. Thresholds are whole days from 1 to
 
 | Route | Privilege | Does |
 | --- | --- | --- |
-| `GET /internal/alerting/v2/alerts/_delete_preview` | Alert deletion: Read | Counts the alerts a run would delete, using the same selection as the task. |
+| `GET /internal/alerting/v2/alerts/_delete_preview` | Alert deletion: Read | Counts the alerts a run would delete, using the same selection as the task. Stops after 10s and returns a lower bound with `is_partial: true`. |
 | `POST /internal/alerting/v2/alerts/_delete` | Alert deletion: All | Schedules the task with the id `alerting_v2:alert_deletion:adhoc:<space>`. Returns `409` (`ALERT_DELETION_ALREADY_RUNNING`) while that task exists. Writes an `alerting_v2_alert_schedule_delete` audit event on success and failure. |
 | `GET /internal/alerting/v2/alerts/_delete_last_run` | Alert deletion: Read | Returns the time, `status` and `alerts_deleted` of the latest `task-run` doc in the space. |
 

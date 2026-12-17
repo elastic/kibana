@@ -43,6 +43,8 @@ apiTest.describe('Alert deletion API authorization', { tag: testData.API_ENGINE_
   });
 
   apiTest.afterAll(async ({ apiServices }) => {
+    apiTest.setTimeout(testData.ALERT_DELETION_TEST_TIMEOUT_MS);
+    await apiServices.alertingV2.alertDeletion.waitForIdle(SPACE_ID);
     await apiServices.spaces.delete(SPACE_ID);
   });
 

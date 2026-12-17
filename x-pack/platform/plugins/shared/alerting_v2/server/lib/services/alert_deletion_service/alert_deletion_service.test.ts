@@ -41,28 +41,53 @@ describe('AlertDeletionService', () => {
   });
 
   describe('preview', () => {
-    it('counts the selected alerts in the space', async () => {
+    const inactiveBuckets = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        key: { alert_id: `alert-${index}` },
+        first_seen: { value: Date.parse('2020-01-01T00:00:00.000Z') },
+        last_seen: { value: Date.parse('2020-01-02T00:00:00.000Z') },
+        latest_status: { top: [{ metrics: { 'alert.status': 'inactive' } }] },
+      }));
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('returns the exact count when every alert was scanned', async () => {
       esClient.search
         .mockResolvedValueOnce({
-          aggregations: {
-            alerts: {
-              buckets: [
-                {
-                  key: { alert_id: 'alert-1' },
-                  first_seen: { value: Date.parse('2020-01-01T00:00:00.000Z') },
-                  last_seen: { value: Date.parse('2020-01-02T00:00:00.000Z') },
-                  latest_status: { top: [{ metrics: { 'alert.status': 'inactive' } }] },
-                },
-              ],
-            },
-          },
+          aggregations: { alerts: { buckets: inactiveBuckets(1234) } },
         } as never)
         .mockResolvedValueOnce({ aggregations: { alerts: { buckets: [] } } } as never);
 
-      await expect(service.preview({ inactiveThresholdDays: 7 })).resolves.toBe(1);
+      await expect(service.preview({ inactiveThresholdDays: 7 })).resolves.toEqual({
+        count: 1234,
+        isPartial: false,
+      });
 
       const [searchRequest] = esClient.search.mock.calls[0];
       expect(searchRequest?.query?.bool?.filter).toContainEqual({ term: { space_id: SPACE_ID } });
+    });
+
+    it('returns the partial count when the budget runs out', async () => {
+      jest.useFakeTimers();
+      esClient.search
+        .mockResolvedValueOnce({
+          aggregations: { alerts: { buckets: inactiveBuckets(1234) } },
+        } as never)
+        .mockImplementationOnce(
+          (_request, options) =>
+            new Promise((_resolve, reject) => {
+              options?.signal?.addEventListener('abort', () =>
+                reject(new Error('Request aborted'))
+              );
+            }) as never
+        );
+
+      const result = service.preview({ inactiveThresholdDays: 7 });
+      await jest.advanceTimersByTimeAsync(10_000);
+
+      await expect(result).resolves.toEqual({ count: 1234, isPartial: true });
     });
   });
 

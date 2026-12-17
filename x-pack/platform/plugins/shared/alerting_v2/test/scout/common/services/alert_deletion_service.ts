@@ -45,6 +45,8 @@ export interface AlertDeletionService {
    * removes its task, then returns the last run.
    */
   waitForRun: (spaceId: string, sinceMs: number) => Promise<AlertDeletionLastRun>;
+  /** Waits until no deletion task is scheduled in the space, so it can't touch later fixtures. */
+  waitForIdle: (spaceId: string) => Promise<void>;
   /** Removes the space's docs from both data streams. */
   cleanUp: (spaceId: string) => Promise<void>;
 }
@@ -157,6 +159,16 @@ export const getAlertDeletionService = ({
           throw new Error(`No alert deletion run reported in space [${spaceId}]`);
         }
         return lastRun;
+      }),
+
+    waitForIdle: (spaceId) =>
+      measurePerformanceAsync(log, 'alertDeletion.waitForIdle', async () => {
+        await expect
+          .poll(() => isTaskScheduled(spaceId), {
+            timeout: ALERT_DELETION_RUN_TIMEOUT_MS,
+            intervals: [POLL_INTERVAL_MS],
+          })
+          .toBe(false);
       }),
 
     cleanUp: (spaceId) =>

@@ -20,6 +20,7 @@ import {
   ALERT_DELETION_TASK_TYPE,
   getAdhocAlertDeletionTaskId,
   getAlertDeletionSpaceScope,
+  PREVIEW_BUDGET_MS,
 } from '../../tasks/alert_deletion/constants';
 import { countSelectedAlerts, getCutoffs } from '../../tasks/alert_deletion/select_alerts';
 import type { AlertDeletionTaskParams } from '../../tasks/alert_deletion/task_definition';
@@ -32,6 +33,12 @@ import { RequestSpaceIdToken } from '../spaces_service/tokens';
 export interface AlertDeletionThresholds {
   activeThresholdDays?: number;
   inactiveThresholdDays?: number;
+}
+
+export interface AlertDeletionPreview {
+  count: number;
+  /** `true` when the preview ran out of time; `count` is then a lower bound. */
+  isPartial: boolean;
 }
 
 /** Previews, schedules and reports alert deletions in the space of the current request. */
@@ -47,17 +54,22 @@ export class AlertDeletionService {
     @inject(EventLogServiceToken) private readonly eventLogService: EventLogServiceContract
   ) {}
 
-  public async preview(thresholds: AlertDeletionThresholds): Promise<number> {
+  public async preview(thresholds: AlertDeletionThresholds): Promise<AlertDeletionPreview> {
     const controller = new AbortController();
     const subscription = this.request.events.aborted$.subscribe(() => controller.abort());
+    const budget = new AbortController();
+    const budgetTimer = setTimeout(() => budget.abort(), PREVIEW_BUDGET_MS);
     try {
-      return await countSelectedAlerts({
+      const { count, complete } = await countSelectedAlerts({
         esClient: this.esClient,
         spaceId: this.spaceId,
         cutoffs: getCutoffs(thresholds, Date.now()),
         signal: controller.signal,
+        budgetSignal: budget.signal,
       });
+      return { count, isPartial: !complete };
     } finally {
+      clearTimeout(budgetTimer);
       subscription.unsubscribe();
     }
   }
