@@ -23,6 +23,8 @@ export const REMOVE_FROM_CASE_ACTION_ID = 'remove-from-case-action' as const;
 
 export const ADD_TO_CHAT_ACTION_ID = 'add-to-chat-action' as const;
 
+export const VIEW_TRAIL_ACTION_ID = 'view-trail-action' as const;
+
 export const ALERT_ASSIGNEE_ACTION_IDS = {
   assign: 'manage-alert-assignees',
   unassignAll: 'remove-all-alert-assignees',

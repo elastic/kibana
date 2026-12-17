@@ -7,6 +7,12 @@
 
 import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
+import {
+  ALERTZERO_TRAIL_ALERT_URL,
+  ALERTZERO_TRAIL_BATCH_URL,
+  ALERTZERO_TRAILS_SUMMARY_URL,
+  ALERTZERO_TRAILS_URL,
+} from '@kbn/alertzero-common';
 import { registerRoutes } from './register_routes';
 import { createRouteContextMock } from './route_context.mock';
 
@@ -87,5 +93,24 @@ describe('AlertZero route gate coverage', () => {
         })
       );
     }
+  });
+
+  it('registers each trail route once, with the shared path constants', () => {
+    const paths = setup().routes.map(({ config }) => config.path);
+
+    for (const path of [
+      ALERTZERO_TRAILS_URL,
+      ALERTZERO_TRAILS_SUMMARY_URL,
+      ALERTZERO_TRAIL_BATCH_URL,
+      ALERTZERO_TRAIL_ALERT_URL,
+    ]) {
+      expect(paths.filter((registered) => registered === path)).toHaveLength(1);
+    }
+  });
+
+  it('keeps the literal trails/summary path distinct from the trails/batch/{id} pattern', () => {
+    expect(ALERTZERO_TRAILS_SUMMARY_URL).not.toMatch(/[{}]/);
+    expect(ALERTZERO_TRAIL_BATCH_URL.startsWith(`${ALERTZERO_TRAILS_URL}/batch/`)).toBe(true);
+    expect(ALERTZERO_TRAIL_ALERT_URL.startsWith(`${ALERTZERO_TRAILS_URL}/alert/`)).toBe(true);
   });
 });

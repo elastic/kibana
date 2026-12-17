@@ -1,0 +1,7 @@
+{
+  "type": "shared-browser",
+  "id": "@kbn/alertzero-graph",
+  "owner": ["@elastic/alertzero-common-layer", "@elastic/contextual-security-apps"],
+  "group": "security",
+  "visibility": "private"
+}

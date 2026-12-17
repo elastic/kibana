@@ -52,6 +52,7 @@ const feedbackRegistry: FeedbackRegistry = new Map([
   ['alertzero', alertZeroLoader],
   ['alertzero:escalations', alertZeroLoader],
   ['alertzero:watches', alertZeroLoader],
+  ['alertzero:trails', alertZeroLoader],
   [
     'ml:anomalyExplorer',
     () => import('./questions/machine_learning').then((m) => m.anomalyExplorerQuestions),

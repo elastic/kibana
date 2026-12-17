@@ -18,6 +18,7 @@ import {
   ALERT_TAG_ACTION_ID,
   OSQUERY_ACTION_ID,
   RUN_ALERT_WORKFLOW_ACTION_ID,
+  VIEW_TRAIL_ACTION_ID,
 } from '../../../../../common/constants/action_ids';
 
 const createItem = (key: string, name: string): EuiContextMenuPanelItemDescriptor => ({
@@ -109,6 +110,49 @@ describe('AlertRowActionMenu', () => {
   });
 });
 
+describe('AlertRowActionMenu view trail item', () => {
+  const renderMenu = ({ isAlert }: { isAlert: boolean }) =>
+    render(
+      <AlertRowActionMenu
+        addToCaseItems={[]}
+        addToChatItems={[createItem(ADD_TO_CHAT_ACTION_ID, 'Add to chat')]}
+        alertAssigneeItems={[]}
+        alertTagItems={[]}
+        canCreateEndpointEventFilters={false}
+        eventFilterItems={[]}
+        exceptionItems={[]}
+        hasAgent={false}
+        isAlert={isAlert}
+        osqueryItems={[]}
+        panels={[]}
+        runAlertWorkflowItems={[createItem(RUN_ALERT_WORKFLOW_ACTION_ID, 'Run workflow')]}
+        runDocumentWorkflowItems={[createItem(RUN_ALERT_WORKFLOW_ACTION_ID, 'Run workflow')]}
+        statusItems={[]}
+        viewTrailItems={[createItem(VIEW_TRAIL_ACTION_ID, 'View trail')]}
+      />
+    );
+
+  it('puts "View trail" in the last group, before "Add to chat", with its icon', () => {
+    renderMenu({ isAlert: true });
+
+    expect(screen.getAllByRole('menuitem').map(({ textContent }) => textContent)).toEqual([
+      'Run workflow',
+      'View trail',
+      'Add to chat',
+    ]);
+    expect(screen.getAllByTestId('securityActionMenuGroupSeparator')).toHaveLength(1);
+    expect(
+      screen.getByTestId(VIEW_TRAIL_ACTION_ID).querySelector('[data-euiicon-type="branch"]')
+    ).toBeInTheDocument();
+  });
+
+  it('does not render "View trail" for an event', () => {
+    renderMenu({ isAlert: false });
+
+    expect(screen.queryByTestId(VIEW_TRAIL_ACTION_ID)).not.toBeInTheDocument();
+  });
+});
+
 describe('getAlertRowActionGroups', () => {
   const emptyProps = {
     addToCaseItems: [],
@@ -170,6 +214,25 @@ describe('getAlertRowActionGroups', () => {
     expect(groups[2]).toHaveLength(1); // eventFilter (canCreateEndpointEventFilters=true)
     expect(groups[3]).toHaveLength(1); // response (docWorkflow)
     expect(groups[4]).toHaveLength(0); // chat — always empty for events
+  });
+
+  it('alert mode: shares the last group with the chat item, trail first; events never get it', () => {
+    const props = {
+      ...emptyProps,
+      addToChatItems: oneItem('chat'),
+      viewTrailItems: oneItem('trail'),
+    };
+
+    expect(getAlertRowActionGroups({ ...props, isAlert: true })[4]).toEqual([
+      ...oneItem('trail'),
+      ...oneItem('chat'),
+    ]);
+    expect(getAlertRowActionGroups({ ...props, isAlert: false }).flat()).toEqual([]);
+    expect(
+      getAlertRowActionGroups({ ...emptyProps, isAlert: true, viewTrailItems: oneItem('trail') })
+        .flat()
+        .map((item) => item.key)
+    ).toEqual(['trail']);
   });
 
   it('places remove from case after add to case in both modes', () => {

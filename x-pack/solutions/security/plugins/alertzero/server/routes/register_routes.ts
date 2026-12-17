@@ -28,6 +28,10 @@ import { registerGetInvestigationsCountRoute } from './investigations/get_invest
 import { registerFindOrCreateWorkerInvestigationRoute } from './investigations/find_or_create_investigation';
 import { registerGetScanFailuresRoute } from './scan_failures/get_scan_failures';
 import { registerHuntRoutes } from './hunt/register_hunt_routes';
+import { registerListTrailsRoute } from './trails/list_trails';
+import { registerGetTrailSummaryRoute } from './trails/get_trail_summary';
+import { registerGetTrailByBatchRoute } from './trails/get_trail_by_batch';
+import { registerGetTrailByAlertRoute } from './trails/get_trail_by_alert';
 
 export interface RouteDependencies {
   router: AlertZeroRouter;
@@ -66,4 +70,8 @@ export const registerRoutes = (deps: RouteDependencies): void => {
   registerFindOrCreateWorkerInvestigationRoute(deps);
   registerGetScanFailuresRoute(deps);
   registerHuntRoutes(deps);
+  registerListTrailsRoute(deps);
+  registerGetTrailSummaryRoute(deps);
+  registerGetTrailByBatchRoute(deps);
+  registerGetTrailByAlertRoute(deps);
 };

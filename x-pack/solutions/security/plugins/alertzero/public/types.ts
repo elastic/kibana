@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Observable } from 'rxjs';
 import type { AgenticInvestigationsPublicPluginStart } from '@kbn/agentic-investigations-plugin/public';
 import type { ProposalsPublicPluginStart } from '@kbn/proposals-plugin/public';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
@@ -46,5 +47,19 @@ export interface AlertZeroPublicSetup {
   enabled: boolean;
 }
 export interface AlertZeroPublicStart {
+  /**
+   * Whether the trail can be opened right now, for consumers that hide their entry points while it
+   * cannot: true only while `xpack.alertzero.enabled` is on, the per-space AlertZero setting is on, the
+   * space is supported, the subscription allows AlertZero and the user may read it. The same conditions
+   * decide whether AlertZero shows in the navigation. Emits false until they are known (and always while
+   * AlertZero is disabled).
+   */
+  trailAvailable$: Observable<boolean>;
   setServerlessTierAvailable: (available: boolean) => void;
+  /**
+   * Opens the trail of an alert in a flyout on top of the current app, with the alert pinned and the
+   * Summary tab selected; a second call replaces the open flyout. The flyout code loads on the first
+   * call, and `close()` works before it has. Does nothing while AlertZero is disabled; it does not check `trailAvailable$`, so callers gate on it.
+   */
+  openTrailFlyout: (options: { alertId: string }) => { close: () => void };
 }

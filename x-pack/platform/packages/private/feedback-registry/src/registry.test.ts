@@ -33,7 +33,7 @@ describe('getFeedbackQuestionsForApp', () => {
     ]);
   });
 
-  it.each(['alertzero', 'alertzero:escalations', 'alertzero:watches'])(
+  it.each(['alertzero', 'alertzero:escalations', 'alertzero:watches', 'alertzero:trails'])(
     'returns the AlertZero feedback questions for %s',
     async (appId) => {
       await expect(getFeedbackQuestionsForApp(appId)).resolves.toEqual([

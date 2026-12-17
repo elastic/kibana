@@ -21,6 +21,7 @@ import { toPlainSummary } from '../../utils/to_plain_summary';
 import type { BaseActionsProps } from '../actions';
 import { ConversationsActionsGroup } from './actions_group';
 import { ConversationMetaInfo } from './conversation_meta_info';
+import { RowActionsSlot } from './row_actions_slot';
 
 interface ConversationCardProps {
   investigation: Investigation;
@@ -50,6 +51,11 @@ interface ConversationCardProps {
    * Supplied by the page so the mutation state stays outside the package.
    */
   renderInFlightStatus?: (investigation: Investigation) => React.ReactNode;
+  /**
+   * Optional per-row actions, rendered in a container that stops click and keyboard propagation,
+   * so a control inside it never opens the row. Supplied by the page, like the assignee picker.
+   */
+  renderRowActions?: (investigation: Investigation) => React.ReactNode;
 }
 
 const StyledEuiPanel = styled(EuiPanel, {
@@ -92,6 +98,7 @@ export const ConversationCard = memo<ConversationCardProps>(
     onCopyLink,
     renderAssignees,
     renderInFlightStatus,
+    renderRowActions,
   }) => {
     const { euiTheme } = useEuiTheme();
 
@@ -142,6 +149,7 @@ export const ConversationCard = memo<ConversationCardProps>(
                 css={{ marginBlock: `-${euiTheme.size.s}` }}
               >
                 <EuiFlexGroup alignItems="center" gutterSize="none" responsive={false}>
+                  <RowActionsSlot>{renderRowActions?.(investigation)}</RowActionsSlot>
                   {/*
                    * Stop propagation so interacting with the assignee picker
                    * (clicking the + button or selecting a user) does not trigger the card click.

@@ -12,6 +12,8 @@ import {
   type Investigation,
 } from '@kbn/agentic-investigations-common';
 import { proposalOutcome } from '../proposal_outcome';
+import { getFirstAlertId } from '../../trails/trail_link';
+import { ViewTrailLink } from './view_trail_link';
 import {
   ALERTZERO_UI_EVENTS,
   classifyError,
@@ -27,6 +29,8 @@ export interface QueueSectionProps {
   selectedProposalId?: string;
   onClickAction: BaseActionsProps['onClickAction'];
   onClickCard: (id: Investigation['id']) => void;
+  /** Opens the trail of a proposal, looked up through one of its alerts, in a flyout on this page. */
+  onViewTrail: (alertId: string, proposalId: string) => void;
   onOpenChat: (id: Investigation['id']) => void;
   canOpenInvestigationDetails?: boolean;
   getChatHref: (id: Investigation['id']) => string | undefined;
@@ -44,6 +48,7 @@ export const QueueSection = ({
   entityFilter,
   selectedProposalId,
   onClickCard,
+  onViewTrail,
   ...handlers
 }: QueueSectionProps) => {
   const {
@@ -78,6 +83,29 @@ export const QueueSection = ({
     [proposals]
   );
   const getOutcomeLabel = useCallback((proposalId: string) => outcomes.get(proposalId), [outcomes]);
+
+  // A row's id is its proposal's id, so the raw proposal (which keeps `actionInput`) is one lookup away.
+  const proposalsById = useMemo(
+    () => new Map(proposals.map((proposal) => [proposal.id, proposal])),
+    [proposals]
+  );
+  const renderRowActions = useCallback(
+    (investigation: Investigation) => {
+      const proposal = proposalsById.get(investigation.id);
+      const alertId = getFirstAlertId(proposal?.actionInput);
+      // Nothing, not an empty control: the row then renders exactly as without the slot.
+      return proposal && alertId ? (
+        <ViewTrailLink
+          proposalId={proposal.id}
+          proposalTitle={proposal.title}
+          rootProposalId={proposal.rootProposalId}
+          alertId={alertId}
+          onViewTrail={onViewTrail}
+        />
+      ) : null;
+    },
+    [onViewTrail, proposalsById]
+  );
 
   useReportErrorShown({
     errorClass: classifyError(loadError),
@@ -133,6 +161,7 @@ export const QueueSection = ({
       selectedIds={selectedIds}
       getOutcomeLabel={getOutcomeLabel}
       onClickCard={onClickBriefCard}
+      renderRowActions={renderRowActions}
       {...handlers}
     />
   );

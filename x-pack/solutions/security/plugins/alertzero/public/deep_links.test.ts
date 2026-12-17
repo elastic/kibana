@@ -13,6 +13,7 @@ const ALL_LINK_IDS = [
   SecurityPageName.alertZeroHome,
   SecurityPageName.alertZeroEscalations,
   SecurityPageName.alertZeroWatches,
+  SecurityPageName.alertZeroTrails,
 ];
 
 describe('getAlertZeroDeepLinks', () => {
@@ -69,6 +70,21 @@ describe('getAlertZeroDeepLinks', () => {
     expect(ids).not.toContain(SecurityPageName.alertZeroEscalations);
     // Other links should still be present.
     expect(ids).toContain(SecurityPageName.alertZeroWatches);
+  });
+
+  it('registers the Trails link at /trails whatever the escalations capability says', () => {
+    const capabilities = {
+      agenticInvestigations: { showEscalations: false },
+    } as unknown as Capabilities;
+
+    [undefined, capabilities].forEach((caps) => {
+      const trails = getAlertZeroDeepLinks(caps).find(
+        (link) => link.id === SecurityPageName.alertZeroTrails
+      );
+
+      expect(trails).toMatchObject({ path: '/trails', title: 'Trails' });
+      expect(trails?.visibleIn).toEqual(['globalSearch', 'classicSideNav', 'projectSideNav']);
+    });
   });
 
   it('includes the escalations link when agenticInvestigations capability namespace is absent', () => {

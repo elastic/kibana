@@ -34,6 +34,7 @@ import {
   RUN_ALERT_WORKFLOW_ACTION_ID,
   RUN_ATTACK_WORKFLOW_ACTION_ID,
   RUN_DOCUMENT_WORKFLOW_ACTION_ID,
+  VIEW_TRAIL_ACTION_ID,
 } from '../constants/action_ids';
 
 /**
@@ -71,6 +72,7 @@ export const ACTION_ICONS_BY_ID: Readonly<Record<string, IconType>> = {
   [RUN_ALERT_WORKFLOW_ACTION_ID]: 'workflow',
   [RUN_ATTACK_WORKFLOW_ACTION_ID]: 'workflow',
   [RUN_DOCUMENT_WORKFLOW_ACTION_ID]: 'workflow',
+  [VIEW_TRAIL_ACTION_ID]: 'branch',
 };
 
 /** Status-dot colours keyed by the action item's stable key. */

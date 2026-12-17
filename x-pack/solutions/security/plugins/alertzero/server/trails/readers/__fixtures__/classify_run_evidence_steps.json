@@ -1,0 +1,202 @@
+{
+  "_note": "Real records captured on 2026-12-01 from a dev run: batch 6621e532-... and its classify run 2bdf5aae-.... Trimmed to the fields a reader needs. The batch classify_alerts record keeps only its state (the child run id); its output is not read.",
+  "batchClassifyStep": [
+    {
+      "stepId": "classify_alerts",
+      "stepType": "workflow.execute",
+      "status": "completed",
+      "workflowRunId": "6621e532-10f6-404a-aff0-5c7e1de3ab07",
+      "workflowId": "system-security-floor-alert-triage-batch",
+      "state": {
+        "workflowId": "system-security-alert-analysis",
+        "executionId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+        "startedAt": "2026-11-30T15:28:43.239Z",
+        "__inputRecorded": true
+      }
+    }
+  ],
+  "classifyRunSteps": [
+    {
+      "stepId": "get_close_history",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "total_closed_alerts": "0",
+        "false_positive_count": "0",
+        "close_reasons_summary": [],
+        "message": "Found 0 closed alerts for same rule in the last 30d. "
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    },
+    {
+      "stepId": "get_global_prevalence",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "total_alerts": 4,
+        "unique_sources": 1,
+        "unique_actors": 1,
+        "top_sources": [
+          {
+            "key": "gke-prod-cluster-billing-api-7f3a",
+            "doc_count": 4
+          }
+        ],
+        "message": "Low prevalence: Rule is triggering across 1 unique source(s) (host, cloud account, or IP) during +- 24h. "
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    },
+    {
+      "stepId": "set_noise_signal_values",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "noise_signal_total_alerts": 4,
+        "noise_signal_unique_sources": 1,
+        "noise_signal_unique_actors": 1
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    },
+    {
+      "stepId": "get_rule_metadata",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "rule_id": "85341252-d449-4548-b24e-f3606f07d4f9",
+        "metadata": {
+          "rule_id": "85341252-d449-4548-b24e-f3606f07d4f9",
+          "rule_name": "gcp processes",
+          "rule_uuid": "85341252-d449-4548-b24e-f3606f07d4f9",
+          "rule_description": "gcp processes",
+          "rule_category": "Custom Query Rule",
+          "rule_type": "query",
+          "severity": "high",
+          "references": [],
+          "threat_framework": "",
+          "threats": []
+        },
+        "message": "Fetched latest rule metadata from recent alerts.",
+        "note": "Note: Exceptions are not included in alert data. To check for exceptions, query the rule directly from saved objects."
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    },
+    {
+      "stepId": "build_related_summary",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "related_summary": {
+          "id": "b444831f1cd309366aa547c23e2dc3ce0cd795481a9cba7105495246b4eea9f0",
+          "count": 3,
+          "summary": "gcp processes [high] at 2026-11-30T15:24:25.921Z; gcp processes [high] at 2026-11-30T15:24:25.922Z; gcp processes [high] at 2026-11-30T15:25:17.374Z"
+        }
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    },
+    {
+      "stepId": "build_related_summary",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "related_summary": {
+          "id": "66ddb074eeb54eeffc8cb220b64b2297d217b1486778dbe7f3fabf92f2a263e3",
+          "count": 3,
+          "summary": "gcp processes [high] at 2026-11-30T15:24:25.921Z; gcp processes [high] at 2026-11-30T15:24:25.922Z; gcp processes [high] at 2026-11-30T15:25:18.366Z"
+        }
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    },
+    {
+      "stepId": "build_related_summary",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "related_summary": {
+          "id": "a17c87a4e29789ce98b56738adc441978eb203fbef2bb1b7d0d88e92f61e105e",
+          "count": 3,
+          "summary": "gcp processes [high] at 2026-11-30T15:24:25.922Z; gcp processes [high] at 2026-11-30T15:25:17.374Z; gcp processes [high] at 2026-11-30T15:25:18.366Z"
+        }
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    },
+    {
+      "stepId": "build_related_summary",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "related_summary": {
+          "id": "aa15388b2520cfa32b76e950acf01603ef7a26e0166c07d6104aa44020afc12c",
+          "count": 3,
+          "summary": "gcp processes [high] at 2026-11-30T15:24:25.921Z; gcp processes [high] at 2026-11-30T15:25:17.374Z; gcp processes [high] at 2026-11-30T15:25:18.366Z"
+        }
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    },
+    {
+      "stepId": "build_host_entity",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "current_entity": {
+          "id": "host:gke-prod-cluster-billing-api-7f3a",
+          "name": "gke-prod-cluster-billing-api-7f3a",
+          "type": "host"
+        }
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    },
+    {
+      "stepId": "build_user_entity",
+      "stepType": "data.set",
+      "status": "completed",
+      "workflowRunId": "2bdf5aae-392f-4001-9e7a-08d49694e2e3",
+      "workflowId": "system-security-alert-analysis",
+      "output": {
+        "current_entity": {
+          "id": "user:liveness-probe@prod-billing-project.iam.gserviceaccount.com",
+          "name": "liveness-probe@prod-billing-project.iam.gserviceaccount.com",
+          "type": "user"
+        }
+      },
+      "state": {
+        "__inputRecorded": true
+      }
+    }
+  ]
+}

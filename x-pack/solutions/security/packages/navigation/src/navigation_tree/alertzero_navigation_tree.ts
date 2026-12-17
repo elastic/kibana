@@ -39,7 +39,7 @@ export const createAlertZeroNavigationTree = (): NodeDefinition[] => [
   },
 ];
 
-/** AlertZero nodes that follow the Agents entry, or the Escalations entry without Agents. */
+/** AlertZero nodes that follow the Agents entry (or the Escalations entry without Agents): Watches, then Trails. */
 export const createAlertZeroSecondaryNavigationTree = (): NodeDefinition[] => [
   {
     // Kept a flat entry on purpose: the per-watch, Workers and Skills links are registered as deep
@@ -48,6 +48,12 @@ export const createAlertZeroSecondaryNavigationTree = (): NodeDefinition[] => [
     // that `NodeDefinition` cannot express.
     link: alertZeroLink(SecurityPageName.alertZeroWatches),
     icon: 'eye',
+    badgeType: 'new',
+  },
+  {
+    // Not gated like Escalations: it needs only the AlertZero read privilege the app itself needs.
+    link: alertZeroLink(SecurityPageName.alertZeroTrails),
+    icon: 'timeline',
     badgeType: 'new',
   },
 ];
