@@ -6,7 +6,7 @@
  */
 
 import React, { useState } from 'react';
-import type { MouseEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { css } from '@emotion/react';
 import { EuiButtonIcon, EuiLink, EuiPopover, EuiText, EuiToolTip } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -62,11 +62,7 @@ const InfoPopover = ({
               action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_EXPLANATION,
               element: ebtElement,
             })}
-            onClick={(event: MouseEvent<HTMLButtonElement>) => {
-              // In a sortable column header, opening the explanation must not sort the column.
-              event.stopPropagation();
-              setIsOpen((open) => !open);
-            }}
+            onClick={() => setIsOpen((open) => !open)}
           />
         </EuiToolTip>
       }
@@ -131,16 +127,14 @@ const apdexThresholdNote = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>)
 };
 
 /**
- * Explains the Apdex score: the formula, the bands and what counts. With the application's T the
- * bands are in seconds; without one, as in a list of applications that each have their own, in T.
+ * The Apdex formula, score scale, bands and what counts, as text, e.g. a sortable column's tooltip.
+ * With the application's T the bands are in seconds; without one, as in a list of applications
+ * that each have their own, in T.
  */
-export const ApdexInfo = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) => {
+export const ApdexExplanation = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) => {
   const { formatDecimal } = useFormatters();
   return (
-    <InfoPopover
-      testSubj="digitalExperienceApdexInfo"
-      ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.APDEX_INFO}
-    >
+    <div data-test-subj="digitalExperienceApdexExplanation">
       <p>
         {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFormula', {
           defaultMessage:
@@ -171,6 +165,18 @@ export const ApdexInfo = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) =
           defaultMessage: 'Only full page loads count.',
         })}
       </p>
+    </div>
+  );
+};
+
+/** The Apdex explanation in a popover, with a link to learn more about Apdex. */
+export const ApdexInfo = (threshold: Partial<ApdexThreshold>) => {
+  return (
+    <InfoPopover
+      testSubj="digitalExperienceApdexInfo"
+      ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.APDEX_INFO}
+    >
+      <ApdexExplanation {...threshold} />
       <EuiLink
         href={APDEX_DOCS_URL}
         target="_blank"
@@ -222,12 +228,9 @@ export const WebRatingInfo = ({ thresholdMs }: { thresholdMs: number }) => {
   );
 };
 
-/** The rule that rates a mobile session. */
-export const MobileRatingInfo = () => (
-  <InfoPopover
-    testSubj="digitalExperienceMobileRatingInfo"
-    ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.MOBILE_RATING_INFO}
-  >
+/** The rule that rates a mobile session, as text, e.g. a sortable column's tooltip. */
+export const MobileRatingExplanation = () => (
+  <div data-test-subj="digitalExperienceMobileRatingExplanation">
     <p>
       {i18n.translate('xpack.digitalExperience.experienceInfo.mobileFrustrated', {
         defaultMessage: 'Frustrated: a crash, a perceived ANR or a hang.',
@@ -245,5 +248,15 @@ export const MobileRatingInfo = () => (
         defaultMessage: 'Good: everything else.',
       })}
     </p>
+  </div>
+);
+
+/** The rule that rates a mobile session, in a popover. */
+export const MobileRatingInfo = () => (
+  <InfoPopover
+    testSubj="digitalExperienceMobileRatingInfo"
+    ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.MOBILE_RATING_INFO}
+  >
+    <MobileRatingExplanation />
   </InfoPopover>
 );

@@ -688,8 +688,10 @@ describe('ApplicationsListPage mobile applications', () => {
     expect(cells.map((cell) => cell.textContent)).toEqual(['Not enough data', '8.00%', '1.00%']);
 
     const header = screen.getByRole('columnheader', { name: /Frustrated sessions/ });
-    fireEvent.click(within(header).getByTestId('digitalExperienceMobileRatingInfo'));
-    expect(await screen.findByTestId('digitalExperienceMobileRatingInfoContent')).toHaveTextContent(
+    // The explanation is the sort button's tooltip: a button inside it would nest interactive elements.
+    expect(within(header).queryByRole('button', { name: /How this is calculated/ })).toBeNull();
+    fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
+    expect(await screen.findByTestId('digitalExperienceMobileRatingExplanation')).toHaveTextContent(
       /average cold start above 5 s/
     );
 
@@ -1107,19 +1109,16 @@ describe('ApplicationsListPage', () => {
       renderPage();
 
       await screen.findByTestId('digitalExperienceApplicationsTable');
-      fireEvent.click(
-        within(screen.getByRole('columnheader', { name: /Apdex/ })).getByTestId(
-          'digitalExperienceApdexInfo'
-        )
-      );
+      const header = screen.getByRole('columnheader', { name: /Apdex/ });
+      // The explanation is the sort button's tooltip: a button inside it would nest interactive elements.
+      expect(screen.queryByTestId('digitalExperienceApdexInfo')).not.toBeInTheDocument();
+      fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
 
-      const content = screen.getByTestId('digitalExperienceApdexInfoContent');
+      const content = await screen.findByTestId('digitalExperienceApdexExplanation');
       expect(content).toHaveTextContent('Satisfied: load time up to T');
       expect(content).toHaveTextContent(
         'T is set per application on its Overview, 3 s by default.'
       );
-      // The row shows its own T under the score, without a popover of its own.
-      expect(screen.getAllByTestId('digitalExperienceApdexInfo')).toHaveLength(1);
     });
 
     it('shows a dash without a score, and for a classic row', async () => {

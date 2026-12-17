@@ -19,7 +19,7 @@ import type {
   ComparedValue,
   MobileApplicationSummary,
 } from '../../../../common/types/applications';
-import { MobileRatingInfo } from '../../../components/experience_info';
+import { MobileRatingExplanation } from '../../../components/experience_info';
 import { PlatformBadges } from '../../../components/platform_badges';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
 import { APPLICATIONS_LIST_EBT_ELEMENTS } from '../../../ebt_constants';
@@ -217,14 +217,8 @@ export function MobileApplicationsTable({
       },
       {
         field: 'frustratedSessions',
-        name: (
-          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-            <EuiFlexItem grow={false}>{columnNames.frustrated}</EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <MobileRatingInfo />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        ),
+        name: columnNames.frustrated,
+        nameTooltip: { content: <MobileRatingExplanation /> },
         // `null` sorts last in both directions.
         sortable: ({ frustratedSessions }: MobileApplicationSummary) => frustratedSessions.value,
         ...metricColumnPreset<MobileApplicationSummary>(),

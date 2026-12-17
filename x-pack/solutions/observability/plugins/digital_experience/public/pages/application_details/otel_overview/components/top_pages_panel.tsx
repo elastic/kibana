@@ -9,8 +9,6 @@ import React, { useEffect, useState } from 'react';
 import {
   EuiBasicTable,
   EuiButtonIcon,
-  EuiFlexGroup,
-  EuiFlexItem,
   EuiLink,
   useResizeObserver,
 } from '@elastic/eui';
@@ -44,7 +42,7 @@ import { sortedTableItems, type TableSort } from '../../../../utils/sorted_table
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { DataPanel } from '../../../../components/data_panel';
-import { ApdexInfo } from '../../../../components/experience_info';
+import { ApdexExplanation } from '../../../../components/experience_info';
 import { ApdexScore } from '../../../../components/apdex_score';
 import { TruncatedCode } from '../../../../components/truncated_code';
 import { CoreWebVitalsCell } from './core_web_vitals_cell';
@@ -302,14 +300,8 @@ export function TopPagesPanel({
     },
     {
       field: 'apdex',
-      name: (
-        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>{APDEX_LABEL}</EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <ApdexInfo {...apdexThreshold} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      ),
+      name: APDEX_LABEL,
+      nameTooltip: { content: <ApdexExplanation {...apdexThreshold} /> },
       dataType: 'number',
       sortable: true,
       ...metricColumnPreset<TopPage>(),

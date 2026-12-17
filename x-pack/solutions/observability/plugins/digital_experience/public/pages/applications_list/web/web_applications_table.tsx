@@ -28,7 +28,7 @@ import type { VitalRatings } from '../../../../common/types/applications';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
-import { ApdexInfo } from '../../../components/experience_info';
+import { ApdexExplanation } from '../../../components/experience_info';
 import { ApdexScore } from '../../../components/apdex_score';
 import { WebVitalValue } from '../../../components/web_vital_badges';
 import { VitalRatingShares } from '../../../components/vital_rating_shares';
@@ -329,15 +329,9 @@ export function WebApplicationsTable({
     // Nulls sort last in either direction: EUI's default comparator pushes them to the end.
     const apdexColumn: EuiBasicTableColumn<ApplicationRow> = {
       field: 'apdex.score',
-      name: (
-        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>{APDEX_COLUMN}</EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            {/* Each application has its own T, which its row shows under the score. */}
-            <ApdexInfo />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      ),
+      name: APDEX_COLUMN,
+      // Each application has its own T, which its row shows under the score.
+      nameTooltip: { content: <ApdexExplanation /> },
       dataType: 'number',
       sortable: true,
       ...metricColumnPreset<ApplicationRow>(),

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider, useResizeObserver } from '@elastic/eui';
 import type { TopPage } from '../../../../../common/types/usage';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
@@ -157,11 +157,14 @@ describe('TopPagesPanel', () => {
         .map((link) => link.textContent);
     };
 
-    it('shows the Apdex of each page with two decimals, and "—" without one, with its explanation in the header', () => {
+    it('shows the Apdex of each page with two decimals, and "—" without one, with its explanation in the header', async () => {
       renderPanel(SCORED);
 
-      expect(screen.getByRole('columnheader', { name: /Apdex/ })).toBeInTheDocument();
-      expect(screen.getByTestId('digitalExperienceApdexInfo')).toBeInTheDocument();
+      const header = screen.getByRole('columnheader', { name: /Apdex/ });
+      fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
+      expect(await screen.findByTestId('digitalExperienceApdexExplanation')).toHaveTextContent(
+        'Satisfied: load time up to'
+      );
       expect(
         screen.getAllByTestId('digitalExperienceTopPageApdex').map((cell) => cell.textContent)
       ).toEqual(['0.80', '0.35', '0.95']);
