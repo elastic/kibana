@@ -35,6 +35,7 @@ interface GetArtificialLogDataViewTestDataOptions {
   textField: boolean;
   zeroDocsFallback: boolean;
   autoRun: boolean;
+  autoRunFromEs96?: boolean;
 }
 
 export const getArtificialLogDataViewTestData = ({
@@ -42,6 +43,7 @@ export const getArtificialLogDataViewTestData = ({
   textField,
   zeroDocsFallback,
   autoRun,
+  autoRunFromEs96,
 }: GetArtificialLogDataViewTestDataOptions): TestData => {
   function getAnalysisGroupsTable() {
     if (zeroDocsFallback) {
@@ -133,6 +135,7 @@ export const getArtificialLogDataViewTestData = ({
     suiteTitle: getSuiteTitle(),
     analysisType,
     autoRun,
+    autoRunFromEs96,
     dataGenerator: getDataGenerator(),
     isSavedSearch: false,
     sourceIndexOrSavedSearch: getDataGenerator(),
