@@ -215,6 +215,7 @@ spaceTest.describe(
           .poll(() => filterBar.hasFilter({ field: 'host', value: 'web-1', negated: false }))
           .toBe(true);
         await expect(iframe.getByRole('button', { name: 'web-3', exact: true })).toBeHidden();
+        await expect(iframe.getByRole('button', { name: 'web-1', exact: true })).toBeVisible();
         expect(await filterBar.getFilterCount()).toBe(1);
       }
     );

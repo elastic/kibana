@@ -206,9 +206,9 @@ export const createClickToFilterEvaluator = ({
       );
     };
 
-    // Three checks per field: a button filters by a column of it, the column is the field in its
-    // query (under its own name or renamed), and the values come from the rows. A field without such
-    // a button fails all three.
+    // Three checks per field: a button filters by a column of it, a query returns that column as the
+    // field (under its own name, renamed, or computed under its name), and the values come from the
+    // rows. A field without such a button fails all three.
     const problems: string[] = [];
     let passed = 0;
     for (const field of fields) {
@@ -230,16 +230,17 @@ export const createClickToFilterEvaluator = ({
       }
       passed += 1;
 
-      const onField = filtering.filter(({ field: column }) => isColumnOf(fieldOf(column), field));
+      // A column computed under the field's name is filtered on the field too, as the panel does.
+      const onField = filtering.filter(
+        ({ field: column }) =>
+          kindsOf(column).length > 0 &&
+          (isColumnOf(column, field) || isColumnOf(fieldOf(column), field))
+      );
       const column = (onField[0] ?? filtering[0]).field ?? field;
       if (onField.length > 0) {
         passed += 1;
       } else {
-        problems.push(
-          kindsOf(column).length === 0
-            ? `${column} is not a column that the queries return.`
-            : `${column} is a column the query computes, not the ${field} field: a click adds an ES|QL pill, which only the queries that compute it apply.`
-        );
+        problems.push(`${column} is not a column that the queries return.`);
       }
 
       if (valuesComeFromRows(column, onField.length > 0 ? onField : filtering)) {

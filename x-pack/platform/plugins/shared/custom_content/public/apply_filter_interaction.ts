@@ -65,18 +65,18 @@ const buildColumnFilters = (
   filterManager: FilterManager
 ): Filter[] => {
   // A field of the data, under its own name or renamed by the query, is filtered as Discover does
-  // (`generateFilters`, which reuses a filter that is already on the dashboard).
-  if (isSourceFieldFilterable) {
-    const dataField = source.getFieldByName(sourceField);
-    const filterValue =
-      dataField && isFilterable(dataField) ? toFieldValue(dataField, value) : undefined;
-    return dataField && filterValue !== undefined
-      ? generateFilters(filterManager, dataField, filterValue, negate ? '-' : '+', source)
-      : [];
+  // (`generateFilters`, which reuses a filter that is already on the dashboard). So is a column that
+  // the query computes under the name of a field: one filter per name, for the whole dashboard.
+  const dataField = source.getFieldByName(sourceField);
+  const filterValue =
+    dataField && isFilterable(dataField) ? toFieldValue(dataField, value) : undefined;
+  if (dataField && filterValue !== undefined) {
+    return generateFilters(filterManager, dataField, filterValue, negate ? '-' : '+', source);
   }
+  if (isSourceFieldFilterable) return [];
 
-  // A column that the query computes is not in the data, so its filter is an ES|QL pill, which
-  // `appendEsqlFiltersToESQLQuery` adds to the end of the queries it applies to.
+  // Any other column that the query computes is not in the data, so its filter is an ES|QL pill,
+  // which `appendEsqlFiltersToESQLQuery` adds to the end of the queries it applies to.
   const column = { name: field, type: esFieldTypeToKibanaFieldType(type) };
   const columnValue = toFieldValue(column, value);
   if (columnValue === undefined) return [];

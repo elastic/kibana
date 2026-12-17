@@ -232,22 +232,38 @@ describe('buildInteractionFilters', () => {
       expect(kb('three')).toEqual([]);
     });
 
-    it('does not take a computed column for the field whose name it reuses', () => {
+    it('filters a column computed under the name of a field on that field, for the whole dashboard', () => {
       const query = 'FROM logs | EVAL bytes = bytes * 2 | STATS n = COUNT(*) BY bytes';
       const [filter] = build(
         interaction('bytes', '20', false, [{ query, type: 'long' }]),
         new Map([[query, logs]])
       );
-      expect(filter.meta).toMatchObject({ kind: 'esql', key: 'bytes', params: { query: 20 } });
+      expect(filter).toMatchObject({
+        meta: { index: 'logs' },
+        query: { match_phrase: { bytes: 20 } },
+      });
+      expect(filter.meta.kind).toBeUndefined();
+    });
+
+    it('falls back to an ES|QL pill when the field of that name cannot take the value', () => {
+      const query =
+        'FROM logs | EVAL bytes = CONCAT(TO_STRING(bytes), " B") | STATS n = COUNT(*) BY bytes';
+      const [filter] = build(
+        interaction('bytes', '20 B', false, [{ query, type: 'keyword' }]),
+        new Map([[query, logs]])
+      );
+      expect(filter.meta).toMatchObject({ kind: 'esql', key: 'bytes', params: { query: '20 B' } });
     });
   });
 
-  describe('a column that one query computes and another returns as a field', () => {
-    const COMPUTED = 'FROM logs | EVAL status = TO_STRING(code) | STATS c = COUNT(*) BY status';
+  describe('a column that one query computes and another returns as a field of its dataset', () => {
+    // `metrics` has no `status` field, so only the order of the queries decides between its ES|QL
+    // pill and the field filter of `logs`.
+    const COMPUTED = 'FROM metrics | EVAL status = TO_STRING(code) | STATS c = COUNT(*) BY status';
     const FIELD = 'FROM logs | KEEP status';
     const statusLogs = createSource('logs', [{ name: 'status', type: 'string', filterable: true }]);
     const sources = new Map([
-      [COMPUTED, statusLogs],
+      [COMPUTED, metrics],
       [FIELD, statusLogs],
     ]);
 
