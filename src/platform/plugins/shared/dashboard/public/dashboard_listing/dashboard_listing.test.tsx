@@ -259,8 +259,19 @@ test.each([
 );
 
 describe('dashboard import', () => {
-  test('refreshes the Dashboards tab after a dashboard import', () => {
-    renderDashboardListing({}, { initialEntries: ['/list/dashboards'] });
+  test('refreshes the Dashboards tab without replacing registered loaders after an import', () => {
+    renderDashboardListing(
+      {
+        getTabs: () => [
+          {
+            id: 'visualizations',
+            title: 'Visualizations',
+            load: jest.fn(),
+          },
+        ],
+      },
+      { initialEntries: ['/list/dashboards'] }
+    );
 
     const initialActiveTabProps = mockActiveTab.mock.calls[mockActiveTab.mock.calls.length - 1][0];
 
@@ -288,6 +299,7 @@ describe('dashboard import', () => {
     expect(updatedActiveTabProps.tabs[0].render?.()).toMatchObject({
       props: { importRefreshSignal: true },
     });
+    expect(updatedActiveTabProps.tabs[1].load).toBe(initialActiveTabProps.tabs[1].load);
   });
 
   test('does not recreate the active registered tab after a dashboard import', () => {

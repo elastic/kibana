@@ -121,12 +121,13 @@ export const DashboardListing = ({
     [activeTabId, activeTabTitle]
   );
 
+  const registeredContentTabs = useMemo(
+    () => registeredTabs.map(({ id, load }) => ({ id, load: () => load({ getBreadcrumbs }) })),
+    [registeredTabs, getBreadcrumbs]
+  );
   const contentTabs = useMemo(
-    () => [
-      dashboardsTab,
-      ...registeredTabs.map(({ id, load }) => ({ id, load: () => load({ getBreadcrumbs }) })),
-    ],
-    [dashboardsTab, registeredTabs, getBreadcrumbs]
+    () => [dashboardsTab, ...registeredContentTabs],
+    [dashboardsTab, registeredContentTabs]
   );
 
   const onImportSuccess = useCallback(
