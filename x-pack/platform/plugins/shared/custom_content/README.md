@@ -64,7 +64,7 @@ The resulting HTML is rendered in an `<iframe srcDoc={...}>` whose `sandbox` is 
 
 ### Unified search
 
-The embeddable subscribes to `fetch$` and republishes `timeRange`, `query`, `filters`, `isApproximate`, and `projectRouting` so ES|QL results respect the dashboard's time picker, KQL bar, filter pills, and approximation setting. It also publishes:
+The embeddable subscribes to `fetch$` and republishes `timeRange`, `query`, `filters`, `isApproximate`, and `projectRouting` so ES|QL results respect the dashboard's time picker, KQL bar, filter pills, and approximation setting. `fetchEsqlData` hands the filters, the KQL query and the query's time field to `search.esql` (`kibanaQueryContext`), which applies them as it does for Discover and Lens: as DSL, except ES|QL pills (filters on a column that a query computes), which it adds as a `WHERE` at the end of the query. It also publishes:
 
 - `usesEsql$` — whether the panel currently has a query.
 - `dataSources$` — the source of the dataset each ES|QL query reads, one per distinct dataset. It gives the KQL bar and filter builder field suggestions for this panel and tells the dashboard whether to offer its time picker. It is a plain source, not a data view.
@@ -113,13 +113,13 @@ An element of the template can add a filter to the dashboard when it is clicked.
 ```
 
 - `data-cc-action` is `filter`, the only action there is.
-- `data-cc-field` is a column the panel's queries returned, and it has to be a plain, filterable field of the data the panel reads (a column that is renamed, computed or aggregated is not one, and the click does nothing).
-- `data-cc-value` is the value, written from the row. For a number field it must be a plain number, in any notation Liquid prints (`12.5`, `1e-7`), and for a boolean field `true` or `false`. The platform's own conversion (`getConvertedValueForField`) types it, so that clicking a value that already has a filter changes that filter instead of adding another.
+- `data-cc-field` is a column the panel's queries returned. A field, or a column the query renames (`BY host = host.keyword`, `RENAME`), gets a filter on the field, for the whole dashboard. A column the query computes (`EVAL`, `BY hour = DATE_TRUNC(...)`, an aggregation) gets an ES|QL pill, as a click on an ES|QL chart does, even when it reuses a field's name.
+- `data-cc-value` is the value, written from the row. For a number it must be a plain number, in any notation Liquid prints (`12.5`, `1e-7`), and for a boolean `true` or `false`, by the type of the field or of the computed column. The platform's own conversion (`getConvertedValueForField`) types it, so that clicking a value that already has a filter changes that filter instead of adding another.
 - `data-cc-op` is `is` (the default) or `is_not`. Clicking a value that already has a filter sets that filter to the operator of the button (and turns it on again if it was off) instead of adding another one: an `is_not` button after an `is` one changes the pill, and clicking the same button twice changes nothing. It is not a toggle.
 
 Write every attribute value that holds data in double quotes, as in the example. Escaping cannot protect an unquoted value, which ends at its first space: `data-cc-value={{ x }}` would filter on `New` for `New York`. That is true of `{{ }}` in any attribute, not only of these.
 
-Kibana does the rest: the renderer's click listener (`readInteraction`, in `@kbn/custom-content-renderer`) validates the request, and the plugin (`runInteraction`) builds the filter with `generateFilters`, as Discover does, and applies it through the `ON_APPLY_FILTER` trigger, so it shows as an ordinary filter pill that the viewer can remove. It is an app filter like any other: clicking does not save anything, but if someone with edit rights saves the dashboard while it is there, it is saved with the dashboard.
+Kibana does the rest. The renderer's click listener (`readInteraction`, in `@kbn/custom-content-renderer`) validates the request and passes the queries that returned the column, with its type in each. The plugin (`runInteraction`) uses the first of those queries that can take the value, trying the queries that return the column as a field before those that compute it, since the click does not say which query it came from: `resolveSourceField` tells a field from a computed column, as in Lens, and a field's filter is built with `generateFilters`, as in Discover. It applies the filter through the `ON_APPLY_FILTER` trigger, so it shows as an ordinary filter pill that the viewer can remove. It is an app filter like any other: clicking does not save anything, but if someone with edit rights saves the dashboard while it is there, it is saved with the dashboard.
 
 A request that is not valid is dropped without a message: an unknown action, a column the queries did not return, an empty or oversized value, an unknown operator, or a click that did not come from the user.
 

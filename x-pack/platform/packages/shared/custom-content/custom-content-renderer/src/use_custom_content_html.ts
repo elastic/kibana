@@ -10,11 +10,10 @@ import type { EuiThemeColorModeStandard, EuiThemeComputed } from '@elastic/eui';
 import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { RequestAdapter } from '@kbn/inspector-plugin/common';
-import { getEsQueryConfig } from '@kbn/data-service';
 import { stripMarkdownFences } from '@kbn/custom-content-common';
 import { i18n } from '@kbn/i18n';
 import { fetchEsqlDatasets } from './fetch_esql_datasets';
-import { fillTemplateDatasets } from './fill_template';
+import { fillTemplateDatasets, type TemplateDataset } from './fill_template';
 import { sanitizeHtml, applyHtmlTheme } from './prepare_html';
 import type { CustomContentRendererServices } from './types';
 import { getLinkBasePath } from './internal_link';
@@ -22,6 +21,8 @@ import {
   createInteractionNonce,
   hasInteractionElements,
   scopeInteractionAttributes,
+  type ResultColumn,
+  type ResultColumns,
 } from './interactions';
 
 const RENDER_ERROR_MESSAGE = i18n.translate('xpack.customContent.renderError', {
@@ -57,8 +58,8 @@ export interface UseCustomContentHtmlParams {
 
 export interface UseCustomContentHtmlResult {
   html: string;
-  /** The names of the columns the panel's queries returned, for hosts that validate interactions. */
-  columns: ReadonlySet<string>;
+  /** The columns the panel's queries returned, for hosts that validate interactions. */
+  columns: ResultColumns;
   /** What the template's interaction attributes were scoped with, to read clicks with. */
   interactionNonce: string;
   /** Whether the panel listens to clicks: the host acts on them and the template has an element that does. */
@@ -68,7 +69,20 @@ export interface UseCustomContentHtmlResult {
   noContent: boolean;
 }
 
-const NO_COLUMNS: ReadonlySet<string> = new Set();
+const NO_COLUMNS: ResultColumns = new Map();
+
+const getResultColumns = (
+  queries: readonly string[],
+  datasets: readonly TemplateDataset[]
+): ResultColumns => {
+  const columns = new Map<string, ResultColumn[]>();
+  datasets.forEach((dataset, index) => {
+    for (const { name, type } of dataset.columns) {
+      columns.set(name, [...(columns.get(name) ?? []), { query: queries[index], type }]);
+    }
+  });
+  return columns;
+};
 
 /** Keeps the same array while its items are the same, for callers that build the list inline. */
 const useStableList = (list: readonly string[]): readonly string[] => {
@@ -102,7 +116,7 @@ export function useCustomContentHtml({
   setApproximationApplied,
 }: UseCustomContentHtmlParams): UseCustomContentHtmlResult {
   const [filledHtml, setFilledHtml] = useState('');
-  const [columns, setColumns] = useState<ReadonlySet<string>>(NO_COLUMNS);
+  const [columns, setColumns] = useState<ResultColumns>(NO_COLUMNS);
   // Once for each panel shown: a new one on every fetch would reload the frame on every refresh.
   const [interactionNonce] = useState(createInteractionNonce);
   // A panel with queries starts loading, so its host never sees it as done before it has fetched.
@@ -112,7 +126,7 @@ export function useCustomContentHtml({
   const [error, setError] = useState<string | undefined>();
 
   const trimmedTemplate = savedTemplate?.trim() || undefined;
-  const { http, uiSettings, search, getNow } = services;
+  const { http, search, getNow } = services;
   // Callers build the list inline, so compare it by value to keep it from refetching on every render.
   const stableEsqlQueries = useStableList(esqlQueries);
 
@@ -150,16 +164,13 @@ export function useCustomContentHtml({
         now: getNow?.(),
         query,
         filters,
-        esQueryConfig: getEsQueryConfig(uiSettings),
         esqlVariables,
         requestAdapter,
       })
         .then(({ datasets, approximationApplied }) => {
           if (!controller.signal.aborted) {
             setApproximationApplied?.(approximationApplied);
-            setColumns(
-              new Set(datasets.flatMap((dataset) => dataset.columns.map(({ name }) => name)))
-            );
+            setColumns(getResultColumns(stableEsqlQueries, datasets));
           }
           return fillTemplateDatasets(template, datasets);
         })
@@ -201,7 +212,6 @@ export function useCustomContentHtml({
     requestAdapter,
     interactionNonce,
     http,
-    uiSettings,
     search,
     getNow,
     setApproximationApplied,
