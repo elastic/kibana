@@ -135,6 +135,7 @@ export class StatusRuleExecutor {
     const configIds = await queryFilterMonitors({
       spaceId: this.options.spaceId,
       esClient: this.esClient,
+      soClient: this.soClient,
       ruleParams: this.params,
     });
 
