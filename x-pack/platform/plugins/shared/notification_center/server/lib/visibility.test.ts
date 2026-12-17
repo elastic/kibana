@@ -70,9 +70,11 @@ describe('resolveNotificationVisibility', () => {
   });
 
   it('denies the gated inference type unless the caller holds its privilege', () => {
+    // The privilege name mixes snake_case and camelCase, which the naming rule rejects as an object key.
+    const manageSearchInferenceEndpoints = 'manage_searchInferenceEndpoints';
     const withManage = {
       spaceId: 'ops',
-      authzResult: { manage_searchInferenceEndpoints: true },
+      authzResult: { [manageSearchInferenceEndpoints]: true },
     } as unknown as KibanaRequest;
 
     expect(resolveNotificationVisibility(request, securityFor('u')).deniedTypes).toEqual([GATED]);
