@@ -78,7 +78,7 @@ describe('ingestInboundEvent', () => {
   const getElasticsearchClient = jest.fn().mockResolvedValue(elasticsearchClient);
   const getKibanaRequestAccess = jest.fn().mockResolvedValue(true);
   const exchangeInboundToken = jest.fn().mockResolvedValue('essu_held_by_kibana');
-  const getUiamTokenExchange = jest.fn().mockResolvedValue({ exchangeInboundToken });
+  const getUiamTokenExchange = jest.fn().mockReturnValue({ exchangeInboundToken });
   let rateLimiter: InboundEventRateLimiter;
 
   const connectorId = 'connector-1';

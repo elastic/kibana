@@ -49,6 +49,7 @@ describe('setupInboundEvents', () => {
       logger,
       inMemoryConnectors: [],
       getConnectorEventEmitter: () => undefined,
+      getUiamTokenExchange: () => undefined,
     });
 
     expect(inboundEvents).toBeUndefined();
@@ -69,6 +70,7 @@ describe('setupInboundEvents', () => {
       logger,
       inMemoryConnectors: [],
       getConnectorEventEmitter: () => undefined,
+      getUiamTokenExchange: () => undefined,
     });
 
     expect(http.registerOnPreAuth).not.toHaveBeenCalled();
@@ -103,6 +105,7 @@ describe('setupInboundEvents', () => {
       logger,
       inMemoryConnectors: [],
       getConnectorEventEmitter: () => undefined,
+      getUiamTokenExchange: () => undefined,
     });
 
     expect(http.registerOnPreAuth).toHaveBeenCalledTimes(1);

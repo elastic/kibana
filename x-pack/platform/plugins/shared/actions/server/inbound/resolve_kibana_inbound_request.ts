@@ -162,7 +162,7 @@ const resolveServiceAccountBearer = async ({
   spaceId: string;
   elasticsearchClient: IClusterClient;
   getKibanaRequestAccess: (request: KibanaRequest) => Promise<boolean>;
-  getUiamTokenExchange: () => Promise<UiamTokenExchange | undefined>;
+  getUiamTokenExchange: () => UiamTokenExchange | undefined;
 }): Promise<{ request: KibanaRequest } | undefined> => {
   if (
     authorization.credentials.length === 0 ||
@@ -204,7 +204,7 @@ const resolveServiceAccountBearer = async ({
   // Kibana vouches only for a token UIAM issued to it, so the caller's token is exchanged before
   // it goes on a fake request. Without UIAM there is nothing to exchange with, and no fake request
   // could carry the caller's token honestly.
-  const uiamTokenExchange = await getUiamTokenExchange();
+  const uiamTokenExchange = getUiamTokenExchange();
   if (!uiamTokenExchange) {
     return undefined;
   }
@@ -240,7 +240,7 @@ export const resolveKibanaInboundRequest = async ({
   spaceId: string;
   elasticsearchClient: IClusterClient;
   getKibanaRequestAccess: (request: KibanaRequest) => Promise<boolean>;
-  getUiamTokenExchange: () => Promise<UiamTokenExchange | undefined>;
+  getUiamTokenExchange: () => UiamTokenExchange | undefined;
 }): Promise<{ request: KibanaRequest } | undefined> => {
   const inbound = readInboundAuthorization(inboundRequest.headers);
   if (!inbound) {

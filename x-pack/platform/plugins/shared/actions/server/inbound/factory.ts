@@ -6,7 +6,7 @@
  */
 
 import type { CoreSetup, Logger } from '@kbn/core/server';
-import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import type { UiamTokenExchange } from '@kbn/security-plugin-types-server';
 
 import type { InMemoryConnector } from '../types';
 import type { InboundEventsClient } from './client';
@@ -31,6 +31,8 @@ export interface InboundEventsClientArgs {
   maxBodyBytes: number;
   emitConnectorEvents: (params: ConnectorEventEmitParams) => Promise<DispatchConnectorEventsResult>;
   getStartServices: CoreSetup['getStartServices'];
+  /** The security plugin's UIAM token exchange. Undefined when UIAM is not configured. */
+  getUiamTokenExchange: () => UiamTokenExchange | undefined;
   rateLimiter: InboundEventRateLimiter;
   inMemoryConnectors: InMemoryConnector[];
 }
@@ -51,11 +53,5 @@ export function createInboundEventsClient(args: InboundEventsClientArgs): Inboun
       return coreStart.elasticsearch.client;
     },
     getKibanaRequestAccess: (request) => authorizeKibanaInboundRequest(request, getStartServices),
-    getUiamTokenExchange: async () => {
-      const [, plugins] = await (
-        getStartServices as CoreSetup<{ security?: SecurityPluginStart }>['getStartServices']
-      )();
-      return plugins.security?.authc.uiamTokenExchange;
-    },
   });
 }

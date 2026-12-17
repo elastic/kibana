@@ -34,7 +34,7 @@ interface InboundEventsClientInternalDeps {
   getDecryptedConnectorAttributes: (connectorId: string, spaceId: string) => Promise<RawAction>;
   getElasticsearchClient: () => Promise<IClusterClient>;
   getKibanaRequestAccess: (request: KibanaRequest) => Promise<boolean>;
-  getUiamTokenExchange: () => Promise<UiamTokenExchange | undefined>;
+  getUiamTokenExchange: () => UiamTokenExchange | undefined;
   inMemoryConnectors: InMemoryConnector[];
   rateLimiter: InboundEventRateLimiter;
 }

@@ -50,7 +50,7 @@ const resolve = (
     spaceId: 'default',
     elasticsearchClient: client,
     getKibanaRequestAccess,
-    getUiamTokenExchange: async () => undefined,
+    getUiamTokenExchange: () => undefined,
   });
 
 describe('resolveKibanaInboundRequest', () => {
@@ -184,7 +184,7 @@ describe('resolveKibanaInboundRequest', () => {
       },
       getKibanaRequestAccess: (request: KibanaRequest) => Promise<boolean> = async () => true,
       inboundRequest: KibanaRequest = inboundRequestFor(extraHeaders),
-      getUiamTokenExchange: () => Promise<UiamTokenExchange | undefined> = async () => ({
+      getUiamTokenExchange: () => UiamTokenExchange | undefined = () => ({
         exchangeInboundToken,
       })
     ) =>
@@ -244,7 +244,7 @@ describe('resolveKibanaInboundRequest', () => {
           undefined,
           async () => true,
           undefined,
-          async () => undefined
+          () => undefined
         )
       ).resolves.toBeUndefined();
     });
@@ -353,7 +353,7 @@ describe('resolveKibanaInboundRequest', () => {
           spaceId: 'default',
           elasticsearchClient: client,
           getKibanaRequestAccess: async () => true,
-          getUiamTokenExchange: async () => ({ exchangeInboundToken }),
+          getUiamTokenExchange: () => ({ exchangeInboundToken }),
         })
       ).resolves.toBeUndefined();
       expect(client.asScoped).not.toHaveBeenCalled();
