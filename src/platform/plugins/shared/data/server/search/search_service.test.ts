@@ -323,6 +323,23 @@ describe('Search service', () => {
       });
     });
 
+    describe('esql', () => {
+      it('lets the abort signal of its caller cancel the search that it polls', async () => {
+        const searchSpy = jest
+          .spyOn(searchPluginStart.getSearchStrategy('esql_async'), 'search')
+          .mockReturnValue(of({ rawResponse: {} as IEsSearchResponse['rawResponse'] }));
+        const { signal: abortSignal } = new AbortController();
+
+        await mockScopedClient.esql({ query: 'FROM logs' }, { abortSignal });
+
+        expect(searchSpy).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ abortSignal, cancelOnAbort: true }),
+          expect.anything()
+        );
+      });
+    });
+
     describe('cancelSession', () => {
       const mockSavedObject: SavedObject = {
         id: 'd7170a35-7e2c-48d6-8dec-9a056721b489',

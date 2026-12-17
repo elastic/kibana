@@ -23,6 +23,7 @@ export function initPostSpacesApi(deps: ExternalRouteDeps) {
   router.versioned
     .post({
       path: '/api/spaces/space',
+      spaceIsolated: false,
       access: 'public',
       summary: `Create a space`,
       description: 'Create a new Kibana space.',

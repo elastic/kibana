@@ -16,7 +16,7 @@ import { useMobileKuery } from './use_mobile_kuery';
 export interface MobileFiltersQuery extends TimeRangeQuery {
   /** The page's filters, as `mobileFiltersParam` encodes them. */
   filters?: string;
-  /** The page's KQL query, on the summaries' fields. */
+  /** The tab's KQL query, on the fields of the data it reads. */
   kuery?: string;
 }
 
@@ -34,11 +34,18 @@ export interface MobileFiltersQueryState {
 export const useMobileFiltersQuery = ({
   timeZone,
   tab = 'overview',
-}: { timeZone?: string; tab?: MobileApplicationTabId } = {}): MobileFiltersQueryState => {
+  appliesKuery = true,
+}: {
+  timeZone?: string;
+  tab?: MobileApplicationTabId;
+  /** Whether the route applies the KQL query; without, a new query neither changes nor sends it. */
+  appliesKuery?: boolean;
+} = {}): MobileFiltersQueryState => {
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
   const { param: filters } = useMobileFilters();
-  const { kuery } = useMobileKuery(tab);
+  const { kuery: tabKuery } = useMobileKuery(tab);
+  const kuery = appliesKuery ? tabKuery : undefined;
 
   const toQuery = useCallback(
     () => ({ ...toTimeRangeQuery(timeRange, environment, timeZone), filters, kuery }),
