@@ -10,7 +10,7 @@ import type { IToasts, Toast } from '@kbn/core/public';
 import type { AlertCountsError, ListResponse } from '@kbn/entity-inventory-plugin/common';
 import { MISSING_ALERTS_TOAST_TEXT, MISSING_ALERTS_TOAST_TITLE } from '../translations';
 
-/** The v2 count problems that leave alerts out of the shown counts; `unusable` never counts any. */
+/** The count problems that leave alerts out of the shown counts; `unusable` never counts any. */
 const MISSING_COUNTS_ERROR_KINDS: ReadonlySet<AlertCountsError['kind']> = new Set([
   'failed',
   'partial',
@@ -19,13 +19,12 @@ const MISSING_COUNTS_ERROR_KINDS: ReadonlySet<AlertCountsError['kind']> = new Se
 
 /**
  * Whether the user should be told that some alerts may not be showing: the list has rows and its
- * alerting v2 counts failed, or are partial or limited. The combined counts already show a problem
- * of the classic counts alone in the callout above the table.
+ * alert counts failed, or are partial or limited.
  */
-export const hasMissingAlertCounts = ({ rows, alertCountsV2 }: ListResponse): boolean =>
+export const hasMissingAlertCounts = ({ rows, alertCounts }: ListResponse): boolean =>
   rows.length > 0 &&
-  Array.isArray(alertCountsV2?.errors) &&
-  alertCountsV2.errors.some(({ kind }) => MISSING_COUNTS_ERROR_KINDS.has(kind));
+  Array.isArray(alertCounts?.errors) &&
+  alertCounts.errors.some(({ kind }) => MISSING_COUNTS_ERROR_KINDS.has(kind));
 
 /** Reports whether the list of the section with id `sectionId` misses alert counts. */
 export type OnMissingAlertCountsChange = (sectionId: string, isMissing: boolean) => void;

@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
 import { useKibana } from '../../hooks/use_kibana';
 import { useEntityInventorySearch } from '../context/search_context';
-import { combineAlertCounts } from '../utils/alert_counts';
 import { toAbsoluteTimeRange } from '../utils/to_absolute_time_range';
 import type { FetchResult } from '../utils/to_fetch_result';
 import { FETCH_OPTIONS, toFetchResult } from '../utils/to_fetch_result';
@@ -37,15 +36,6 @@ export const INITIAL_LIST_RESPONSE: ListResponse = {
 
 export type EntityListResult = FetchResult<ListResponse>;
 
-/**
- * The response with `alertCounts` holding the counts of both alert systems, the one count the table
- * shows. `alertCountsV2` stays as it came, so a problem can be traced to its system.
- */
-const withCombinedAlertCounts = (response: ListResponse): ListResponse => {
-  const alertCounts = combineAlertCounts(response.alertCounts, response.alertCountsV2);
-  return alertCounts === response.alertCounts ? response : { ...response, alertCounts };
-};
-
 export interface UseEntityListOptions {
   /**
    * Whether the list may be requested now. While false, nothing is requested, and a change of the
@@ -61,7 +51,7 @@ interface FetchInputs {
 
 /**
  * Loads the entities of the type with id `entityType` for the committed time range, with their
- * active alert counts of both alert systems added into one in `alertCounts`.
+ * active alert counts.
  */
 export const useEntityList = (
   entityType: string,
@@ -111,8 +101,5 @@ export const useEntityList = (
     FETCH_OPTIONS
   );
 
-  const { value: response } = state;
-  const value = useMemo(() => response && withCombinedAlertCounts(response), [response]);
-
-  return toFetchResult({ ...state, value }, INITIAL_LIST_RESPONSE);
+  return toFetchResult(state, INITIAL_LIST_RESPONSE);
 };

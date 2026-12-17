@@ -288,7 +288,15 @@ describe('EntityCategoryResults', () => {
       expect(toasts.remove).toHaveBeenCalledTimes(1);
     });
 
-    it.each(['classicOnly', 'bothSystems', 'classicFailed'] as const)(
+    it('shows the toast when the classic counts failed', async () => {
+      const { toasts } = renderAlertCounts('classicFailed');
+
+      await waitForTables(2);
+
+      expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['classicOnly', 'bothSystems'] as const)(
       'shows no toast when the alert counts are %s',
       async (alertCounts) => {
         const { toasts } = renderAlertCounts(alertCounts);

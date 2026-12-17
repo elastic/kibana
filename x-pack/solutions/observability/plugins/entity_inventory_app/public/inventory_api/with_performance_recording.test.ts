@@ -126,8 +126,11 @@ describe('withPerformanceRecording', () => {
     const counts = { byEntityId: {}, inMaintenanceByEntityId: {}, errors: [] };
     client.getEntities.mockResolvedValueOnce({
       ...LIST_RESPONSE,
-      alertCounts: { ...counts, query: classicQuery },
-      alertCountsV2: { ...counts, query: v2Query },
+      alertCounts: { ...counts, query: null },
+      alertCountsBySystem: {
+        classic: { ...counts, query: classicQuery },
+        v2: { ...counts, query: v2Query },
+      },
     });
 
     await instrumented.getEntities('host', REQUEST, {});

@@ -22,7 +22,7 @@ export type ListCallDiagnostics = Pick<
   'queries' | 'probes' | 'timings' | 'truncated'
 > &
   Partial<Pick<ListResponse, 'unavailableColumns'>> & {
-    /** The alert count query of the call; null when the call did not ask for counts or none could be built. */
+    /** The classic alert count query of the call; null when the call did not ask for counts or none could be built. */
     alertCountsQuery?: ListQueryDiagnostic | null;
     /** The alert count query of alerting v2 rules, on a stack that has alerting v2; null otherwise. */
     alertCountsV2Query?: ListQueryDiagnostic | null;

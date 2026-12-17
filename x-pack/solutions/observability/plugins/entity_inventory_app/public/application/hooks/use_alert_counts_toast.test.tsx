@@ -21,7 +21,7 @@ const counts = (kinds: Array<AlertCountsError['kind']> = []): AlertCounts => ({
   byEntityId: {},
   inMaintenanceByEntityId: {},
   query: null,
-  errors: kinds.map((kind) => ({ indexPattern: '.rule-events', kind, status: null, reason: kind })),
+  errors: kinds.map((kind) => ({ indexPattern: '.alerts-*', kind, status: null, reason: kind })),
 });
 
 const getHostList = (): ListResponse => {
@@ -34,58 +34,39 @@ const getHostList = (): ListResponse => {
 
 describe('hasMissingAlertCounts', () => {
   it.each(['failed', 'partial', 'limitReached'] as const)(
-    'is true when the v2 counts are %s',
+    'is true when the alert counts are %s',
     (kind) => {
-      expect(
-        hasMissingAlertCounts({
-          ...getHostList(),
-          alertCounts: counts(),
-          alertCountsV2: counts([kind]),
-        })
-      ).toBe(true);
+      expect(hasMissingAlertCounts({ ...getHostList(), alertCounts: counts([kind]) })).toBe(true);
     }
   );
 
-  it('is false when the v2 counts are unusable, as they can never show', () => {
-    expect(
-      hasMissingAlertCounts({
-        ...getHostList(),
-        alertCounts: counts(),
-        alertCountsV2: counts(['unusable']),
-      })
-    ).toBe(false);
-  });
-
-  it('is false when the v2 counts are complete', () => {
-    expect(
-      hasMissingAlertCounts({ ...getHostList(), alertCounts: counts(), alertCountsV2: counts() })
-    ).toBe(false);
-  });
-
-  it('is false when the response has no v2 counts, even when the classic counts failed', () => {
-    expect(hasMissingAlertCounts({ ...getHostList(), alertCounts: counts(['failed']) })).toBe(
+  it('is false when the alert counts are unusable, as they can never show', () => {
+    expect(hasMissingAlertCounts({ ...getHostList(), alertCounts: counts(['unusable']) })).toBe(
       false
     );
   });
 
-  it('is false when the classic counts have a problem and the v2 counts are complete', () => {
+  it('is false when the alert counts are complete', () => {
+    expect(hasMissingAlertCounts({ ...getHostList(), alertCounts: counts() })).toBe(false);
+  });
+
+  it('is false when the response has no alert counts', () => {
+    expect(hasMissingAlertCounts(getHostList())).toBe(false);
+  });
+
+  it('reads the alert counts only, not the counts of each alert system', () => {
     expect(
       hasMissingAlertCounts({
         ...getHostList(),
-        alertCounts: counts(['partial']),
-        alertCountsV2: counts(),
+        alertCounts: counts(),
+        alertCountsBySystem: { classic: counts(), v2: counts(['failed']) },
       })
     ).toBe(false);
   });
 
   it('is false when the list has no rows, as no count is shown', () => {
     expect(
-      hasMissingAlertCounts({
-        ...getHostList(),
-        rows: [],
-        alertCounts: counts(),
-        alertCountsV2: counts(['failed']),
-      })
+      hasMissingAlertCounts({ ...getHostList(), rows: [], alertCounts: counts(['failed']) })
     ).toBe(false);
   });
 });

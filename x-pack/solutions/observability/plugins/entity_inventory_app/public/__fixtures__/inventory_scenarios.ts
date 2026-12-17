@@ -207,6 +207,8 @@ export const buildScenarioListResponse = (
 /**
  * The alert counts a list response carries when the request asks for them: the classic counts
  * only, as on a stack without alerting v2, or the counts of both systems, one of which may fail.
+ * Each is the response the server sends: the counts of both systems added into `alertCounts`, and
+ * each system's own counts in `alertCountsBySystem`.
  */
 export type AlertCountsScenario = 'classicOnly' | 'bothSystems' | 'v2Failed' | 'classicFailed';
 
@@ -217,29 +219,68 @@ const failedAlertCounts = (indexPattern: string): AlertCounts => ({
   errors: [{ indexPattern, kind: 'failed', status: 500, reason: 'circuit_breaking_exception' }],
 });
 
+/** The counts the server shows when the counts of the other system failed. */
+const withUncountedAlerts = (
+  alertCounts: AlertCounts,
+  failedIndexPattern: string
+): AlertCounts => ({
+  ...alertCounts,
+  errors: [
+    ...alertCounts.errors,
+    {
+      indexPattern: failedIndexPattern,
+      kind: 'partial',
+      status: null,
+      reason: 'some of the active alerts could not be counted',
+    },
+  ],
+});
+
+const addCounts = (
+  first: Record<string, number>,
+  second: Record<string, number>
+): Record<string, number> => {
+  const sums = { ...first };
+  for (const [entityId, count] of Object.entries(second)) {
+    sums[entityId] = (sums[entityId] ?? 0) + count;
+  }
+  return sums;
+};
+
 /** Builds the alert counts of `rows` for `scenario`. */
 export const buildScenarioAlertCounts = (
   rows: ListResponse['rows'],
   scenario: AlertCountsScenario
-): Pick<ListResponse, 'alertCounts' | 'alertCountsV2'> => {
+): Pick<ListResponse, 'alertCounts' | 'alertCountsBySystem'> => {
+  const classic = buildAlertCountsFixture(rows);
+  const v2 = buildAlertCountsV2Fixture(rows);
   switch (scenario) {
     case 'classicOnly':
-      return { alertCounts: buildAlertCountsFixture(rows) };
+      return { alertCounts: classic, alertCountsBySystem: { classic } };
     case 'bothSystems':
       return {
-        alertCounts: buildAlertCountsFixture(rows),
-        alertCountsV2: buildAlertCountsV2Fixture(rows),
+        alertCounts: {
+          ...classic,
+          byEntityId: addCounts(classic.byEntityId, v2.byEntityId),
+          inMaintenanceByEntityId: addCounts(
+            classic.inMaintenanceByEntityId,
+            v2.inMaintenanceByEntityId
+          ),
+        },
+        alertCountsBySystem: { classic, v2 },
       };
     case 'v2Failed':
       return {
-        alertCounts: buildAlertCountsFixture(rows),
-        alertCountsV2: failedAlertCounts('.rule-events'),
+        alertCounts: withUncountedAlerts(classic, '.rule-events'),
+        alertCountsBySystem: { classic, v2: failedAlertCounts('.rule-events') },
       };
-    case 'classicFailed':
+    case 'classicFailed': {
+      const failedClassic = failedAlertCounts('.alerts-*');
       return {
-        alertCounts: failedAlertCounts('.alerts-*'),
-        alertCountsV2: buildAlertCountsV2Fixture(rows),
+        alertCounts: { ...withUncountedAlerts(v2, '.alerts-*'), query: failedClassic.query },
+        alertCountsBySystem: { classic: failedClassic, v2 },
       };
+    }
   }
 };
 

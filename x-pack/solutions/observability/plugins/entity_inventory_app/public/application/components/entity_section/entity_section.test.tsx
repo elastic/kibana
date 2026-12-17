@@ -155,12 +155,12 @@ describe('EntitySection', () => {
     const renderWithCounts = (
       list: ListResponse,
       alertCounts: AlertCounts,
-      alertCountsV2?: AlertCounts
+      alertCountsBySystem?: ListResponse['alertCountsBySystem']
     ) =>
       renderSection({
         scenario: 'normal',
         onTruncatedChange: jest.fn(),
-        getEntities: async () => ({ ...list, alertCounts, alertCountsV2 }),
+        getEntities: async () => ({ ...list, alertCounts, alertCountsBySystem }),
       });
 
     const getCell = (rowIndex: number, columnId: string) =>
@@ -172,8 +172,11 @@ describe('EntitySection', () => {
     const [first, second] = [list.rows[5], list.rows[7]];
     const [firstId, secondId] = [String(first['entity.id']), String(second['entity.id'])];
 
-    it('shows the classic and v2 alerts of an entity as one count, and sorts by it', async () => {
-      renderWithCounts(list, counts({ [firstId]: 2, [secondId]: 4 }), counts({ [firstId]: 3 }));
+    it('shows the one alert count of the response, not the counts of each alert system', async () => {
+      renderWithCounts(list, counts({ [firstId]: 5, [secondId]: 4 }), {
+        classic: counts({ [firstId]: 2, [secondId]: 4 }),
+        v2: counts({ [firstId]: 3 }),
+      });
 
       expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
       expect(getCell(0, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(5));
@@ -182,7 +185,7 @@ describe('EntitySection', () => {
       expect(getCell(1, 'host.name')).toHaveTextContent(String(second['host.name']));
     });
 
-    it('shows the classic counts as before when the response has no v2 counts', async () => {
+    it('shows the alert counts of each entity, and sorts by them', async () => {
       renderWithCounts(list, counts({ [firstId]: 2, [secondId]: 4 }));
 
       expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
@@ -225,7 +228,19 @@ describe('EntitySection', () => {
       expect(onMissingAlertCountsChange).toHaveBeenLastCalledWith('host', false);
     });
 
-    it.each(['classicOnly', 'bothSystems', 'classicFailed'] as const)(
+    it('reports missing alert counts when the classic counts failed', async () => {
+      const onMissingAlertCountsChange = jest.fn();
+      renderSection({
+        scenario: 'normal',
+        alertCounts: 'classicFailed',
+        onTruncatedChange: jest.fn(),
+        onMissingAlertCountsChange,
+      });
+
+      await waitFor(() => expect(onMissingAlertCountsChange).toHaveBeenCalledWith('host', true));
+    });
+
+    it.each(['classicOnly', 'bothSystems'] as const)(
       'reports nothing when the alert counts are %s',
       async (alertCounts) => {
         const onMissingAlertCountsChange = jest.fn();
