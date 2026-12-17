@@ -1,5 +1,5 @@
 {
-  "sha1": "1fd4b95c75faada90d1c2fc21873f19eda0dfb26",
+  "sha1": "aa404d1912db637b63e79cd8182594c9cd0e9ba4",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -226,7 +226,7 @@
     {
       "id": "cdddb7a0f0e3a88-dad6c846ade180c",
       "title": "Network flyout v2 clicking the source.ip value in the alerts table opens the network flyout v2",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -235,7 +235,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/flyout/ui/parallel_tests/flyout_v2/network/network_flyout.spec.ts",
-        "line": 35,
+        "line": 36,
         "column": 7
       }
     },

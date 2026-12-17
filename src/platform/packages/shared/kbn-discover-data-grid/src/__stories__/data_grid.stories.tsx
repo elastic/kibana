@@ -7,14 +7,27 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
-import { EuiButton, EuiLink, EuiSpacer } from '@elastic/eui';
+import { action } from '@storybook/addon-actions';
+import {
+  copyToClipboard,
+  EuiButton,
+  EuiFlyout,
+  EuiFlyoutBody,
+  EuiFlyoutHeader,
+  EuiLink,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  useGeneratedHtmlId,
+} from '@elastic/eui';
 
 import {
   createDataGridColumnHelper,
   DataGrid,
   type DataGridAppearance,
+  type DataGridCellAction,
   type DataGridCellDensity,
   type DataGridProps,
 } from '../..';
@@ -362,4 +375,168 @@ export const DensityAndAppearance: StoryObj<typeof PresentationDataGrid> = {
     },
   },
   render: (args) => <PresentationDataGrid {...args} />,
+};
+
+const LONG_VALUE = Array.from(
+  { length: 12 },
+  (_, index) =>
+    `Sentence ${index + 1} of a long value, which the details show in full and scroll within their maximum height.`
+).join(' ');
+const actionRows = rows.map((row, index) =>
+  index % 25 === 5 ? { ...row, value: LONG_VALUE } : row
+);
+const logCellAction = action('cell action');
+
+const getValueActions = (value: string): DataGridCellAction[] => [
+  {
+    id: 'filterFor',
+    label: 'Filter for value',
+    icon: 'plusCircle',
+    onExecute: () => logCellAction('Filter for value', value),
+  },
+  {
+    id: 'filterOut',
+    label: 'Filter out value',
+    icon: 'minusCircle',
+    onExecute: () => logCellAction('Filter out value', value),
+  },
+  { id: 'copy', label: 'Copy value', icon: 'copy', onExecute: () => copyToClipboard(value) },
+];
+
+const actionColumns = [
+  columnHelper.accessor({
+    id: 'field',
+    header: 'Field',
+    sizing: { minWidth: 150, maxWidth: 350, grow: 3 },
+    getValue: (row) => row.field,
+    getTextValue: ({ value }) => value,
+    renderCell: ({ value }) => value,
+    getActions: ({ value }) => [
+      {
+        id: 'filterExists',
+        label: 'Filter for field present',
+        icon: 'filter',
+        onExecute: () => logCellAction('Filter for field present', value),
+      },
+    ],
+    renderDetails: ({ value }) => value,
+  }),
+  columnHelper.accessor({
+    id: 'value',
+    header: 'Value',
+    sizing: { minWidth: 100, grow: 7 },
+    getValue: (row) => row.value,
+    getTextValue: ({ value }) => value,
+    renderCell: ({ value }) => value,
+    getActions: ({ value }) => getValueActions(value),
+    renderDetails: ({ row, value }) => (
+      <EuiText size="s">
+        <p>{value}</p>
+        <p>{`From ${row.field}.`}</p>
+      </EuiText>
+    ),
+  }),
+];
+
+const CellActionsDataGrid = ({ height }: { height: number }) => (
+  <DataGrid
+    ariaLabel="Fields with actions"
+    columns={actionColumns}
+    rows={actionRows}
+    getRowId={(row) => row.id}
+    viewport={{ mode: 'fixed', height }}
+    density={{ cellPadding: 'm', fontSize: 's' }}
+  />
+);
+
+export const CellActionsAndDetails: StoryObj<typeof CellActionsDataGrid> = {
+  args: {
+    height: 480,
+  },
+  argTypes: {
+    height: {
+      control: { type: 'range', min: 160, max: 800, step: 40 },
+      description: 'Height of the contained grid viewport.',
+    },
+  },
+  parameters: {
+    controls: {
+      include: ['height'],
+    },
+    docs: {
+      description: {
+        story:
+          "Hover a cell for its actions trigger, and hover the trigger to show the toolbar. With the keyboard, press Enter on a cell to open its details, which repeat the actions in their footer, and Escape to close them and return to the cell. Expand cell opens them too. Press F2 instead to move into the cell's content and actions, and F2 or Escape to return to the cell. Drag the container's bottom-right corner to try narrow columns. Every 25th row, from the 6th, has a long value.",
+      },
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div css={{ inlineSize: 720, minInlineSize: 200, resize: 'horizontal', overflow: 'hidden' }}>
+        <Story />
+      </div>
+    ),
+  ],
+  render: (args) => <CellActionsDataGrid {...args} />,
+};
+
+interface CellActionsFlyoutProps {
+  type: 'push' | 'overlay';
+}
+
+const CellActionsFlyout = ({ type }: CellActionsFlyoutProps) => {
+  const [isOpen, setIsOpen] = useState(true);
+  const titleId = useGeneratedHtmlId({ prefix: 'cellActionsFlyoutTitle' });
+
+  return (
+    <>
+      <EuiButton size="s" onClick={() => setIsOpen(true)}>
+        Open flyout
+      </EuiButton>
+      {isOpen && (
+        <EuiFlyout
+          type={type}
+          ownFocus
+          size="m"
+          pushMinBreakpoint="xs"
+          aria-labelledby={titleId}
+          onClose={() => setIsOpen(false)}
+        >
+          <EuiFlyoutHeader hasBorder>
+            <EuiTitle size="s">
+              <h2 id={titleId}>Document</h2>
+            </EuiTitle>
+          </EuiFlyoutHeader>
+          <EuiFlyoutBody>
+            <CellActionsDataGrid height={600} />
+          </EuiFlyoutBody>
+        </EuiFlyout>
+      )}
+    </>
+  );
+};
+
+export const CellActionsInAFlyout: StoryObj<typeof CellActionsFlyout> = {
+  args: {
+    type: 'push',
+  },
+  argTypes: {
+    type: {
+      control: 'inline-radio',
+      options: ['push', 'overlay'],
+      description: "The flyout's type. Discover opens the Doc Viewer in a push flyout by default.",
+    },
+  },
+  parameters: {
+    controls: {
+      include: ['type'],
+    },
+    docs: {
+      description: {
+        story:
+          "A cell's details open above the flyout. Keys pressed in them stay in them: Escape closes the details, not the flyout.",
+      },
+    },
+  },
+  render: (args) => <CellActionsFlyout {...args} />,
 };

@@ -21,6 +21,7 @@ tags:
 paths:
   /api/apm/agent_keys:
     post:
+      x-space-isolated: false
       summary: Create an APM agent key
       description: |
         Create a new agent key for APM.
@@ -163,6 +164,7 @@ paths:
                   $ref: '#/components/examples/error_500_response'
   /api/apm/services/{serviceName}/annotation:
     post:
+      x-space-isolated: false
       summary: Create a service annotation
       description: Create a new annotation for a specific service.
       operationId: createAnnotation
@@ -249,6 +251,7 @@ paths:
                 }'
   /api/apm/settings/agent-configuration:
     get:
+      x-space-isolated: false
       summary: Get a list of agent configurations
       description: |
         Retrieve all agent configurations. You must have `read` privileges for the APM and User Experience feature in Kibana. If agent configuration is not available on the current deployment, the API returns a 404.
@@ -295,6 +298,7 @@ paths:
                 notFoundResponse:
                   $ref: '#/components/examples/error_404_response'
     delete:
+      x-space-isolated: false
       summary: Delete agent configuration
       description: |
         Delete an existing agent configuration. You must have `all` privileges for the APM and User Experience feature in Kibana. When successful, the configuration is removed and, if Fleet is enabled, APM package policies are synchronized accordingly.
@@ -360,6 +364,7 @@ paths:
                 notFoundResponse:
                   $ref: '#/components/examples/error_404_response'
     put:
+      x-space-isolated: false
       summary: Create or update agent configuration
       description: |
         Create or update an agent configuration. You must have `all` privileges for the APM and User Experience feature in Kibana. When updating an existing configuration, the `?overwrite=true` query parameter is required. If the configuration already exists and `overwrite` is not set to `true`, the API returns a 400 error. When successful and Fleet is enabled, APM package policies are synchronized accordingly.
@@ -433,6 +438,7 @@ paths:
                   $ref: '#/components/examples/error_404_response'
   /api/apm/settings/agent-configuration/view:
     get:
+      x-space-isolated: false
       summary: Get single agent configuration
       description: |
         Retrieve a single agent configuration matching the given service name and environment. You must have `read` privileges for the APM and User Experience feature in Kibana. If no matching configuration is found, the API returns a 404.
@@ -492,6 +498,7 @@ paths:
                   $ref: '#/components/examples/error_404_response'
   /api/apm/settings/agent-configuration/search:
     post:
+      x-space-isolated: false
       summary: Lookup single agent configuration
       deprecated: true
       description: |
@@ -656,6 +663,7 @@ paths:
                   $ref: '#/components/examples/error_404_response'
   /api/apm/sourcemaps:
     get:
+      x-space-isolated: false
       summary: Get source maps
       description: |
         Get an array of Fleet artifacts, including source map uploads. You must have `read` or `all` Kibana privileges for the APM and User Experience feature.
@@ -728,6 +736,7 @@ paths:
             -H 'kbn-xsrf: true' \
             -H 'Authorization: ApiKey ${YOUR_API_KEY}'
     post:
+      x-space-isolated: false
       summary: Upload a source map
       description: |
         Upload a source map for a specific service and version. You must have `all` Kibana privileges for the APM and User Experience feature.
@@ -815,6 +824,7 @@ paths:
             -F 'sourcemap="{\"version\":3,\"file\":\"static/js/main.chunk.js\",\"sources\":[\"fleet-source-map-client/src/index.css\",\"fleet-source-map-client/src/App.js\",\"webpack:///./src/index.css?bb0a\",\"fleet-source-map-client/src/index.js\",\"fleet-source-map-client/src/reportWebVitals.js\"],\"sourcesContent\":[\"content\"],\"mappings\":\"mapping\",\"sourceRoot\":\"\"}"' 
   /api/apm/sourcemaps/{id}:
     delete:
+      x-space-isolated: false
       summary: Delete source map
       description: |
         Delete a previously uploaded source map. You must have `all` Kibana privileges for the APM and User Experience feature.
@@ -896,6 +906,7 @@ paths:
             -H 'Authorization: ApiKey ${YOUR_API_KEY}'
   /api/apm/fleet/apm_server_schema:
     post:
+      x-space-isolated: false
       summary: Save APM server schema
       deprecated: true
       description: |

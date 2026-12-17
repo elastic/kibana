@@ -30,6 +30,20 @@ describe('Suggestion Ordering', () => {
     });
   });
 
+  describe('EQL command', () => {
+    it('should order METADATA, WITH, new line and pipe after the query string', async () => {
+      const { suggest } = await setup();
+      const suggestions = await suggest('EQL a "any where true" /');
+
+      expect(suggestions.map(({ text }) => text)).toEqual([
+        'METADATA ',
+        'WITH { "size": $0 }',
+        '\n',
+        '| ',
+      ]);
+    });
+  });
+
   describe('STATS command', () => {
     it('should order BY keyword first', async () => {
       const { suggest } = await setup();

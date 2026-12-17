@@ -11,7 +11,7 @@ import { Parser } from '@elastic/esql';
 
 export function getESQLWithSafeLimit(esql: string, limit: number): string {
   const { root } = Parser.parse(esql);
-  const sourceCommand = root.commands.find(({ name }) => ['from', 'ts'].includes(name));
+  const sourceCommand = root.commands.find(({ name }) => ['from', 'ts', 'eql'].includes(name));
   if (!sourceCommand) {
     return esql;
   }

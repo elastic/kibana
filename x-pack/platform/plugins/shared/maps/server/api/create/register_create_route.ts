@@ -10,7 +10,7 @@ import type { VersionedRouter } from '@kbn/core-http-server';
 import type { Logger, RequestHandlerContext } from '@kbn/core/server';
 import { MAP_API_VERSION, MAPS_API_PATH } from '../../../common/constants';
 import { create } from './create';
-import { createRequestBodySchema, createResponseBodySchema } from './schemas';
+import { getCreateRequestBodySchema, getCreateResponseBodySchema } from './schemas';
 
 export function registerCreateRoute(
   router: { versioned: VersionedRouter<RequestHandlerContext> },
@@ -31,17 +31,17 @@ export function registerCreateRoute(
     .addVersion(
       {
         version: MAP_API_VERSION,
-        validate: {
+        validate: () => ({
           request: {
-            body: createRequestBodySchema,
+            body: getCreateRequestBodySchema(),
           },
           response: {
-            201: { body: () => createResponseBodySchema, description: 'created' },
+            201: { body: () => getCreateResponseBodySchema(), description: 'created' },
             400: { description: 'invalid request' },
             403: { description: 'forbidden' },
             500: { description: 'internal server error' },
           },
-        },
+        }),
       },
       async (ctx, req, res) => {
         try {

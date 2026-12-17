@@ -26,9 +26,10 @@ import { waitForInvestigation, waitForReviewExecution } from './executions';
 
 /**
  * A proposal the review stops at for the analyst's decision: `entry_proposal` (manual mode only,
- * before the review's first model call) and `tuning_proposal` (the proposed change to the rule).
+ * before the review's first model call), `tuning_proposal` (the proposed change to the rule) and
+ * `coverage_proposal` (the coverage review's fix: create, install or enable a rule).
  */
-export type ReviewGate = 'entry_proposal' | 'tuning_proposal';
+export type ReviewGate = 'entry_proposal' | 'tuning_proposal' | 'coverage_proposal';
 
 export type ReviewAction = 'approve' | 'dismiss';
 
@@ -46,7 +47,7 @@ const isAtGate = (gate: ReviewGate, { title }: Proposal, entryProposalTitle: str
   gate === 'entry_proposal' ? title === entryProposalTitle : title !== entryProposalTitle;
 
 /** Waits for the review to raise its proposal at `gate`, and returns the proposal id. */
-const waitForGateProposal = ({
+export const waitForGateProposal = ({
   apiClient,
   headers,
   spaceId,

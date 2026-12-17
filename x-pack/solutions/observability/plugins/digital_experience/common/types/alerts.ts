@@ -8,6 +8,7 @@
 import type { CoreWebVital } from '../core_web_vitals';
 import type { FreezeKind } from '../mobile/fields';
 import type { OverviewFilters } from '../overview_filters';
+import type { MobilePlatform } from './applications';
 
 /** Tag identifying Digital Experience rules and their default routing tag for action policies. */
 export const DIGITAL_EXPERIENCE_ALERT_TAG = 'digital-experience' as const;
@@ -16,8 +17,8 @@ export const ALERT_RULES_STATUS_ENDPOINT =
   'GET /internal/digital_experience/alerts/status' as const;
 export const ALERT_RULES_LIST_ENDPOINT = 'GET /internal/digital_experience/alerts' as const;
 export const ALERT_RULES_CREATE_ENDPOINT = 'POST /internal/digital_experience/alerts' as const;
-export const ALERT_RULES_PREVIEW_ENDPOINT =
-  'POST /internal/digital_experience/alerts/preview' as const;
+export const ALERT_RULES_HISTORY_ENDPOINT =
+  'GET /internal/digital_experience/alerts/history' as const;
 export const ALERT_RULES_ACTIVE_ENDPOINT =
   'GET /internal/digital_experience/alerts/active' as const;
 export const ALERT_RULE_SET_ENABLED_ENDPOINT =
@@ -30,6 +31,7 @@ export const ALERT_TEMPLATE_IDS = [
   'js_error_rate',
   'error_group_spike',
   'traffic_drop',
+  'release_regression',
   'mobile_crash_free_sessions',
   'mobile_freeze_rate',
 ] as const;
@@ -44,6 +46,9 @@ export type AlertGroupByField = (typeof ALERT_GROUP_BY_FIELDS)[number];
 export const ALERT_WEB_VITALS = ['lcp', 'inp', 'cls'] as const satisfies readonly CoreWebVital[];
 export type AlertWebVital = (typeof ALERT_WEB_VITALS)[number];
 
+export const RELEASE_REGRESSION_METRICS = [...ALERT_WEB_VITALS, 'js_error_rate'] as const;
+export type ReleaseRegressionMetric = (typeof RELEASE_REGRESSION_METRICS)[number];
+
 /** Metrics supported by the `traffic_drop` alert template. */
 export const TRAFFIC_DROP_METRICS = ['sessions', 'page_loads'] as const;
 export type TrafficDropMetric = (typeof TRAFFIC_DROP_METRICS)[number];
@@ -52,16 +57,14 @@ export const MOBILE_FREEZE_KINDS = ['anr', 'hang'] as const satisfies readonly F
 export type MobileFreezeKind = (typeof MOBILE_FREEZE_KINDS)[number];
 
 export const ALERT_LOOKBACKS = ['5m', '15m', '30m', '1h', '6h', '12h', '24h'] as const;
-export type AlertLookback = (typeof ALERT_LOOKBACKS)[number];
-
-export const isAlertLookback = (value: string): value is AlertLookback =>
-  (ALERT_LOOKBACKS as readonly string[]).includes(value);
+export const RELEASE_REGRESSION_LOOKBACK = '31d' as const;
+export type AlertLookback = (typeof ALERT_LOOKBACKS)[number] | typeof RELEASE_REGRESSION_LOOKBACK;
 
 export const DEFAULT_ALERT_EVERY = '5m' as const;
 export const DEFAULT_ALERT_LOOKBACK: AlertLookback = '15m';
 export const TRAFFIC_DROP_DEFAULT_LOOKBACK: AlertLookback = '30m';
-/** The longest window a preview evaluates, as it runs the rule's query as the user. */
-export const MAX_ALERT_PREVIEW_LOOKBACK = '24h' as const;
+/** The longest lookback a rule built from a template takes. */
+export const MAX_ALERT_LOOKBACK = '24h' as const;
 
 const DURATION_UNIT_MS: Readonly<Record<string, number>> = {
   s: 1000,
@@ -113,11 +116,26 @@ export interface WebVitalAlertInput extends BaseAlertRuleInput {
   templateId: 'web_vital';
   vital?: AlertWebVital;
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
+}
+
+export interface ReleaseRegressionAlertInput extends BaseAlertRuleInput {
+  templateId: 'release_regression';
+  metric: ReleaseRegressionMetric;
 }
 
 export interface JsErrorRateAlertInput extends BaseAlertRuleInput {
   templateId: 'js_error_rate';
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface ErrorGroupSpikeAlertInput extends BaseAlertRuleInput {
@@ -130,12 +148,22 @@ export interface ErrorGroupSpikeAlertInput extends BaseAlertRuleInput {
    */
   errorGroupId?: string;
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface TrafficDropAlertInput extends BaseAlertRuleInput {
   templateId: 'traffic_drop';
   metric?: TrafficDropMetric;
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface MobileCrashFreeSessionsAlertInput extends BaseAlertRuleInput {
@@ -153,6 +181,7 @@ export interface MobileFreezeRateAlertInput extends BaseAlertRuleInput {
 
 export type CreateAlertRuleInput =
   | WebVitalAlertInput
+  | ReleaseRegressionAlertInput
   | JsErrorRateAlertInput
   | ErrorGroupSpikeAlertInput
   | TrafficDropAlertInput
@@ -183,37 +212,31 @@ export interface AlertRulesStatusResponse {
 export interface AlertRulesListResponse {
   available: boolean;
   rules: AlertRuleSummary[];
+  /** The space-wide scan stopped before all rules could be checked for this application. */
+  truncated?: boolean;
 }
 
 export interface DeleteAlertRuleResponse {
   id: string;
 }
 
-export type AlertThresholdComparison = 'gt' | 'lt';
+export type AlertThresholdComparison = 'gt' | 'gte' | 'lt';
 
 export const getAlertTemplateComparison = (
   templateId: AlertTemplateId
-): AlertThresholdComparison =>
-  templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
+): AlertThresholdComparison => {
+  if (templateId === 'release_regression') {
+    return 'gte';
+  }
+  return templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
+};
 
-export interface AlertPreviewRow {
-  application: string;
-  groupValues: Record<string, string>;
-  value: number | null;
-  samples: number;
-  breaching: boolean;
-  sampleSessionIds: string[];
-}
+export type AlertHistorySignal = 'lcp' | 'inp' | 'js' | 'traffic' | 'crash' | 'anr' | 'hang';
 
-export interface AlertRulePreviewResponse {
-  query: string;
-  threshold: number;
-  minSamples: number;
-  lookback: string;
-  rangeFrom: string;
-  rangeTo: string;
-  comparison: AlertThresholdComparison;
-  rows: AlertPreviewRow[];
+export interface AlertHistoryResponse {
+  platforms?: MobilePlatform[];
+  /** Seven days of complete 15-minute buckets, oldest first, in template units; null if insufficient data. */
+  series: Partial<Record<AlertHistorySignal, Array<number | null>>>;
 }
 
 export interface AlertSampleSession {
