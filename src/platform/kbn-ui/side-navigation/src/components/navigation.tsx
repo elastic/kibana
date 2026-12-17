@@ -79,9 +79,9 @@ export interface NavigationProps {
   sidePanelHeader?: ReactNode | ((openerNode: MenuItem) => ReactNode);
   /**
    * (optional) Resolver returning an action node (e.g. a settings cog) rendered
-   * right-aligned on a side-panel section header, keyed by section id. Only
-   * applied in the expanded side panel; return `undefined` for sections that
-   * should not have an action.
+   * right-aligned on a section header, keyed by section id. Applied in the
+   * expanded side panel and in the collapsed-nav popover. Return `undefined`
+   * for sections that should not have an action.
    */
   getSectionAction?: (sectionId: string) => ReactNode;
   /**
@@ -243,6 +243,7 @@ export const Navigation = ({
                               id={section.id}
                               isPaginated={section.isPaginated}
                               label={section.label}
+                              action={getSectionAction?.(section.id)}
                               divider={section.divider !== false}
                             >
                               {section.items.map((subItem, subItemIndex) => {
@@ -414,7 +415,9 @@ export const Navigation = ({
                           {item.sections?.map((section) => (
                             <SideNav.NestedSecondaryMenu.Section
                               key={section.id}
+                              id={section.id}
                               label={section.label}
+                              action={getSectionAction?.(section.id)}
                             >
                               {section.items.map((subItem) => (
                                 <SideNav.NestedSecondaryMenu.Item
@@ -486,6 +489,7 @@ export const Navigation = ({
                               id={section.id}
                               isPaginated={section.isPaginated}
                               label={section.label}
+                              action={getSectionAction?.(section.id)}
                               divider={section.divider !== false}
                             >
                               {section.items.map((subItem, subItemIndex) => {

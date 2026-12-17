@@ -128,13 +128,32 @@ const setSavedViewsExpanded = (expanded: boolean): void => {
     expanded: false,
     suppressedLoadViewId: loadViewId,
   };
-  if (
-    prev.expanded === next.expanded &&
-    prev.suppressedLoadViewId === next.suppressedLoadViewId
-  ) {
+  if (prev.expanded === next.expanded && prev.suppressedLoadViewId === next.suppressedLoadViewId) {
     return;
   }
   state.subject.next(next);
+};
+
+interface ManageSavedViewsRequest {
+  readonly open: boolean;
+  readonly showDefault: boolean;
+  readonly getTime?: () => { from: string; to: string };
+}
+
+const manageSavedViews$ = new BehaviorSubject<ManageSavedViewsRequest>({
+  open: false,
+  showDefault: false,
+});
+
+/** Opens the manage dialog outside the nav popover, so it survives the popover closing. */
+const openManageSavedViews = (request: Omit<ManageSavedViewsRequest, 'open'>): void => {
+  manageSavedViews$.next({ ...request, open: true });
+};
+
+const closeManageSavedViews = (): void => {
+  const current = manageSavedViews$.getValue();
+  if (!current.open) return;
+  manageSavedViews$.next({ ...current, open: false });
 };
 
 const useSavedViewsExpanded = (): boolean =>
@@ -225,7 +244,6 @@ export const SavedViewsSectionAction = ({
 }) => {
   const isLatest = useLabModeIsLatest(coreStart);
   const isElasticOn = useLabModeIsElasticOn(coreStart);
-  const [isManageOpen, setIsManageOpen] = useState(false);
   const { views } = useSavedViews();
   const searchQuery = useIntegrationsSearch();
   const expanded = useSavedViewsExpanded();
@@ -282,20 +300,30 @@ export const SavedViewsSectionAction = ({
               color="text"
               size="xs"
               aria-label={manageLabel}
-              onClick={() => setIsManageOpen(true)}
+              onClick={() => openManageSavedViews({ showDefault: isElasticOn, getTime })}
               data-test-subj="entityCentricLabManageSavedViewsButton"
             />
           </EuiToolTip>
         </EuiFlexItem>
       </EuiFlexGroup>
-      {isManageOpen ? (
-        <ManageSavedViewsModal
-          onClose={() => setIsManageOpen(false)}
-          showDefault={isElasticOn}
-          getTime={getTime}
-        />
-      ) : null}
     </>
+  );
+};
+
+/**
+ * Manage-saved-views dialog. Mounted once for the whole Kibana session so it
+ * stays open when the collapsed-nav popover that launched it closes.
+ */
+export const ManageSavedViewsHost = ({ coreStart }: { coreStart: CoreStart }) => {
+  const request = useObservable(manageSavedViews$, manageSavedViews$.getValue());
+  const isLatest = useLabModeIsLatest(coreStart);
+  if (!isLatest || !request.open) return null;
+  return (
+    <ManageSavedViewsModal
+      onClose={closeManageSavedViews}
+      showDefault={request.showDefault}
+      getTime={request.getTime}
+    />
   );
 };
 
@@ -346,12 +374,15 @@ const ManageSavedViewsModal = ({
 
   const [renameIsDefault, setRenameIsDefault] = useState(false);
 
-  const openRename = useCallback((view: SavedView) => {
-    setRenameTarget(view);
-    setRenameValue(view.name);
-    setRenameStoreTime(Boolean(view.state.storeTime));
-    setRenameIsDefault(view.id === defaultViewId);
-  }, [defaultViewId]);
+  const openRename = useCallback(
+    (view: SavedView) => {
+      setRenameTarget(view);
+      setRenameValue(view.name);
+      setRenameStoreTime(Boolean(view.state.storeTime));
+      setRenameIsDefault(view.id === defaultViewId);
+    },
+    [defaultViewId]
+  );
 
   const handleRename = useCallback(() => {
     if (!renameTarget) return;
@@ -361,8 +392,7 @@ const ManageSavedViewsModal = ({
       renameView(renameTarget.id, name);
     }
     if (renameStoreTime !== Boolean(renameTarget.state.storeTime)) {
-      const captured =
-        renameStoreTime && !renameTarget.state.storeTime ? getTime?.() : undefined;
+      const captured = renameStoreTime && !renameTarget.state.storeTime ? getTime?.() : undefined;
       setViewStoreTime(renameTarget.id, renameStoreTime, captured);
     }
     const wasDefault = renameTarget.id === defaultViewId;
@@ -370,7 +400,17 @@ const ManageSavedViewsModal = ({
       setDefaultView(renameIsDefault ? renameTarget.id : null);
     }
     setRenameTarget(null);
-  }, [renameTarget, renameValue, renameStoreTime, renameIsDefault, renameView, setViewStoreTime, setDefaultView, defaultViewId, getTime]);
+  }, [
+    renameTarget,
+    renameValue,
+    renameStoreTime,
+    renameIsDefault,
+    renameView,
+    setViewStoreTime,
+    setDefaultView,
+    defaultViewId,
+    getTime,
+  ]);
 
   const handleDelete = useCallback(() => {
     if (!deleteTarget) return;
@@ -696,10 +736,9 @@ const ManageSavedViewRow = ({
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
         <EuiToolTip
-          content={i18n.translate(
-            'xpack.streams.entityCentricLab.savedViews.manageModal.edit',
-            { defaultMessage: 'Edit' }
-          )}
+          content={i18n.translate('xpack.streams.entityCentricLab.savedViews.manageModal.edit', {
+            defaultMessage: 'Edit',
+          })}
           disableScreenReaderOutput
         >
           <EuiButtonIcon
@@ -717,10 +756,9 @@ const ManageSavedViewRow = ({
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
         <EuiToolTip
-          content={i18n.translate(
-            'xpack.streams.entityCentricLab.savedViews.manageModal.delete',
-            { defaultMessage: 'Delete' }
-          )}
+          content={i18n.translate('xpack.streams.entityCentricLab.savedViews.manageModal.delete', {
+            defaultMessage: 'Delete',
+          })}
           disableScreenReaderOutput
         >
           <EuiButtonIcon

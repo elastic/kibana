@@ -24,6 +24,7 @@
 
 import type * as React from 'react';
 import type {
+  EuiBadgeProps,
   EuiButtonColor,
   EuiContextMenuPanelDescriptor,
   EuiContextMenuPanelItemDescriptor,
@@ -192,6 +193,15 @@ interface AppMenuItemBase {
    * Ignored for items with sub-items — those already reflect popover-open state.
    */
   isSelected?: boolean;
+  /**
+   * Badge rendered immediately to the left of this item when it is shown inline in the
+   * header. Ignored when the item is inside the overflow menu.
+   */
+  badge?: {
+    label: string;
+    color?: EuiBadgeProps['color'];
+    'data-test-subj'?: string;
+  };
 }
 
 type AppMenuLinkItem = AppMenuItemBase & {

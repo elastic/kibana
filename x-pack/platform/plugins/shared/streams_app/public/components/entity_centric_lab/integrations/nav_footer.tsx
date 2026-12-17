@@ -28,6 +28,7 @@
 
 import React, { useState } from 'react';
 import type { ReactNode } from 'react';
+import ReactDOM from 'react-dom';
 import {
   EuiButtonIcon,
   EuiFieldSearch,
@@ -51,6 +52,7 @@ import {
 import { ManageGroupsModal } from './favorites_group_modals';
 import {
   LatestInventoryNavHeader,
+  ManageSavedViewsHost,
   SavedViewsSectionAction,
 } from '../entities/nav_latest';
 
@@ -224,10 +226,24 @@ const StarredSectionAction = ({ coreStart }: { coreStart: CoreStart }) => {
  * its own lab mode (the modes are mutually exclusive), so only one ever emits
  * content for a given panel.
  */
+let manageSavedViewsHostMounted = false;
+
+const mountManageSavedViewsHost = (coreStart: CoreStart): void => {
+  if (manageSavedViewsHostMounted || typeof document === 'undefined') return;
+  manageSavedViewsHostMounted = true;
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  ReactDOM.render(
+    coreStart.rendering.addContext(<ManageSavedViewsHost coreStart={coreStart} />),
+    container
+  );
+};
+
 export const registerIntegrationsNavFooter = (
   coreStart: CoreStart,
   getTime?: () => { from: string; to: string }
 ): void => {
+  mountManageSavedViewsHost(coreStart);
   const root = globalThis as unknown as Record<string, SidePanelSlotRenderer | undefined>;
   root[SIDE_PANEL_FOOTER_GLOBAL_KEY] = (openerNode) =>
     openerNode?.id === INFRASTRUCTURE_PANEL_ID ? (

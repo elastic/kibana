@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.41';
+export const PROTOTYPE_VERSION = '1.42';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-17',
+    summary: 'A date range applies on its own, and the page fits again after the left nav reopens.',
+    details:
+      'The previous, zoom-out, and next buttons beside the date picker are gone. Changing the range updates the inventory without Refresh. Unsaved changes sits to the left of Save view in the header. Collapsing the left nav and opening it again no longer leaves the page wider than the screen. Saved view management stays available when the nav is collapsed, and the hex action copies the name. Bump to v1.42.',
+  },
   {
     date: '2026-12-16',
     summary: 'Hex tooltips use the charts pattern, and only one Color by menu stays open.',

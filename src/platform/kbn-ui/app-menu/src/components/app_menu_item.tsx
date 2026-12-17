@@ -8,7 +8,7 @@
  */
 
 import React, { useRef, type MouseEvent } from 'react';
-import { EuiHeaderLink, EuiHideFor, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { EuiBadge, EuiHeaderLink, EuiHideFor, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { upperFirst } from 'lodash';
 import { css } from '@emotion/react';
 import {
@@ -50,6 +50,7 @@ export const AppMenuItem = ({
   hidden,
   popoverWidth,
   popoverTestId,
+  badge,
   onPopoverToggle,
   onPopoverClose,
 }: AppMenuItemProps) => {
@@ -94,28 +95,47 @@ export const AppMenuItem = ({
     };
   `;
 
+  const headerLink = (
+    <EuiHeaderLink
+      id={htmlId}
+      data-test-subj={testId || getAppMenuItemTestSubj(id)}
+      {...getAppMenuEbtDomProps(ebt)}
+      iconType={iconType}
+      isDisabled={isDisabled(disableButton)}
+      href={href}
+      target={href ? target : undefined}
+      isLoading={isLoading}
+      size="s"
+      iconSide="left"
+      iconSize="m"
+      color="text"
+      aria-haspopup={hasItems ? 'menu' : undefined}
+      isSelected={showAsSelected}
+      css={buttonCss}
+      {...linkProps}
+    >
+      {itemText}
+    </EuiHeaderLink>
+  );
+
   const buttonComponent = (
     <EuiHideFor sizes={hidden ?? 'none'}>
-      <EuiHeaderLink
-        id={htmlId}
-        data-test-subj={testId || getAppMenuItemTestSubj(id)}
-        {...getAppMenuEbtDomProps(ebt)}
-        iconType={iconType}
-        isDisabled={isDisabled(disableButton)}
-        href={href}
-        target={href ? target : undefined}
-        isLoading={isLoading}
-        size="s"
-        iconSide="left"
-        iconSize="m"
-        color="text"
-        aria-haspopup={hasItems ? 'menu' : undefined}
-        isSelected={showAsSelected}
-        css={buttonCss}
-        {...linkProps}
-      >
-        {itemText}
-      </EuiHeaderLink>
+      {badge ? (
+        <span
+          css={css`
+            display: inline-flex;
+            align-items: center;
+            gap: ${euiTheme.size.s};
+          `}
+        >
+          <EuiBadge color={badge.color} data-test-subj={badge['data-test-subj']}>
+            {badge.label}
+          </EuiBadge>
+          {headerLink}
+        </span>
+      ) : (
+        headerLink
+      )}
     </EuiHideFor>
   );
 

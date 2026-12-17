@@ -1134,7 +1134,7 @@ const MetricTileTooltip = ({
               >
                 <EuiIcon type="copy" size="m" color="text" aria-hidden />
                 {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.copyValue', {
-                  defaultMessage: 'Copy value',
+                  defaultMessage: 'Copy name',
                 })}
               </button>
             )}
@@ -1466,6 +1466,9 @@ const BucketTileRow = ({
   const containerClass = css`
     position: relative;
     display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
   `;
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);

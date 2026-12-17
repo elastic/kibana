@@ -20,6 +20,9 @@ export function StreamsAppPageTemplate({ children }: { children: React.ReactNode
       restrictWidth={false}
       className={css`
         height: 0;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
       `}
     >
       {children}

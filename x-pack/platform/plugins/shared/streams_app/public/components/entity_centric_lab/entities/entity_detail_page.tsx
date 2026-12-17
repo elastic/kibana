@@ -1293,7 +1293,7 @@ const EntityDetailPageInner = () => {
                         compressed
                         width="full"
                         commonlyUsedRanges={detailCommonlyUsedRanges}
-                        updateButtonProps={{ iconOnly: true, fill: false, color: 'text' }}
+                        showUpdateButton={false}
                         data-test-subj="entityDetailPageTimePicker"
                       />
                     </EuiFlexItem>

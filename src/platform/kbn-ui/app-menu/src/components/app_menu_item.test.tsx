@@ -49,6 +49,20 @@ describe('AppMenuItem', () => {
     jest.clearAllMocks();
   });
 
+  it('should render a badge to the left of an inline item', () => {
+    render(
+      <AppMenuItem
+        {...buttonProps}
+        badge={{ label: 'Unsaved changes', color: 'warning', 'data-test-subj': 'unsaved-badge' }}
+      />
+    );
+
+    const badge = screen.getByTestId('unsaved-badge');
+    const button = screen.getByTestId('test-button');
+    expect(badge).toHaveTextContent('Unsaved changes');
+    expect(badge.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('should render basic item', () => {
     render(<AppMenuItem {...buttonProps} />);
     expect(screen.getByTestId('test-button')).toBeInTheDocument();

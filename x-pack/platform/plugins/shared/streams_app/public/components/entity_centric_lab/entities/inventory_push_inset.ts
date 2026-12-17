@@ -139,10 +139,7 @@ export const useInventoryPushInsetPx = (enabled: boolean): number => {
 export const getInventoryPushShellCss = (
   active: boolean,
   insetPx: number
-): SerializedStyles | undefined => {
-  if (!active) {
-    return undefined;
-  }
+): SerializedStyles => {
   return css`
     box-sizing: border-box;
     display: flex;
@@ -150,10 +147,17 @@ export const getInventoryPushShellCss = (
     flex: 1 1 auto;
     width: 100%;
     max-width: 100%;
+    /* Stay within the chrome column when the side nav expands again. A row that
+       grew while the nav was collapsed otherwise becomes the flex min-content
+       and the page stays too wide. */
     min-width: 0;
+    ${active
+      ? `
     overflow-x: clip;
     padding-inline-end: ${insetPx}px;
     transition: padding-inline-end 150ms ease;
+  `
+      : ''}
   `;
 };
 

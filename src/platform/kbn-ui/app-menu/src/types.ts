@@ -18,7 +18,7 @@
  * than a slot for arbitrary content.
  */
 
-import type { EuiHideForProps, EuiSwitchProps, IconType } from '@elastic/eui';
+import type { EuiBadgeProps, EuiHideForProps, EuiSwitchProps, IconType } from '@elastic/eui';
 import type { SplitButtonWithNotificationProps } from './components/split_button_with_notification';
 
 /**
@@ -181,6 +181,15 @@ interface AppMenuItemBase {
    * Ignored for items with sub-items — those already reflect popover-open state.
    */
   isSelected?: boolean;
+  /**
+   * Badge rendered immediately to the left of this item when it is shown inline in the
+   * header. Ignored when the item is inside the overflow menu.
+   */
+  badge?: {
+    label: string;
+    color?: EuiBadgeProps['color'];
+    'data-test-subj'?: string;
+  };
 }
 
 type AppMenuLinkItem = AppMenuItemBase & {

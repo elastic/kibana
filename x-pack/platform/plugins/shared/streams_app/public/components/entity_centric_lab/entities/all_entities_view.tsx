@@ -29,7 +29,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import moment from 'moment';
-import type { AppHeaderBadge, AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
+import type { AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 
 // The Streams page body is a column flex container with `height: 100%`.
@@ -1093,6 +1093,10 @@ const AllEntitiesViewInner = ({
     `,
     [euiTheme]
   );
+  // Bumped when the time range changes or the user refreshes, so the hex map
+  // and table re-seed immediately. A new range applies on its own; Refresh is
+  // only needed to reload the same range.
+  const [refreshTick, setRefreshTick] = useState(0);
   const handleTimeChange = useCallback(
     ({ start, end }: { start: string; end: string }) => {
       const parsedStart = datemath.parse(start);
@@ -1113,9 +1117,14 @@ const AllEntitiesViewInner = ({
           return;
         }
       }
+      const rangeChanged = start !== rangeFrom || end !== rangeTo;
       updateTimeRange({ from: start, to: end });
+      if (rangeChanged) {
+        setRefreshTick((tick) => tick + 1);
+        refresh();
+      }
     },
-    [updateTimeRange, notifications.toasts]
+    [updateTimeRange, notifications.toasts, rangeFrom, rangeTo, refresh]
   );
   const handleTimeRefresh = useCallback(() => refresh(), [refresh]);
 
@@ -1181,10 +1190,6 @@ const AllEntitiesViewInner = ({
   // no backing index) powers autocomplete + "+ Add filter"; the KQL / filters
   // are evaluated against the seeded entities in-memory (see `entity_kql.ts`).
   const labDataView = useEntityLabDataView(isElasticOn, effectiveCategoryScope, isPhase1);
-  // Bumped on every (auto-)refresh to re-roll the fake metric readings so
-  // the hex map visibly "lives". The grid consumes the tick to re-seed the
-  // reading salt (see GroupedGridView), keeping tiles + tooltips consistent.
-  const [refreshTick, setRefreshTick] = useState(0);
   const [showAddDataOverlay, setShowAddDataOverlay] = useState(false);
   const handleLiveRefresh = useCallback(() => {
     setRefreshTick((tick) => tick + 1);
@@ -3331,19 +3336,6 @@ const AllEntitiesViewInner = ({
     ];
   }, [categoryTab, isLatest, scopedEntities.length]);
 
-  const inventoryBadges = useMemo<AppHeaderBadge[] | undefined>(() => {
-    if (!isElasticOn || !loadedView || !isLoadedViewModified) return undefined;
-    return [
-      {
-        label: i18n.translate('xpack.streams.entityCentricLab.savedViews.saveViewButton.unsaved', {
-          defaultMessage: 'Unsaved changes',
-        }),
-        color: 'warning',
-        'data-test-subj': 'entityCentricLabSaveViewUnsavedBadge',
-      },
-    ];
-  }, [isElasticOn, isLoadedViewModified, loadedView]);
-
   const inventoryMenu = useMemo<AppHeaderMenu | undefined>(() => {
     if (isInfraShortTerm) return undefined;
     const items: NonNullable<AppHeaderMenu['items']> = [];
@@ -3359,6 +3351,17 @@ const AllEntitiesViewInner = ({
           run: () => setSaveViewRequest((current) => current + 1),
           disableButton: isCategoryEmptyState,
           testId: 'entityCentricLabSaveViewButton',
+          badge:
+            loadedView && isLoadedViewModified
+              ? {
+                  label: i18n.translate(
+                    'xpack.streams.entityCentricLab.savedViews.saveViewButton.unsaved',
+                    { defaultMessage: 'Unsaved changes' }
+                  ),
+                  color: 'warning',
+                  'data-test-subj': 'entityCentricLabSaveViewUnsavedBadge',
+                }
+              : undefined,
         },
         {
           id: 'playTour',
@@ -3407,7 +3410,9 @@ const AllEntitiesViewInner = ({
     canRevertToClassicUx,
     handleToggleNewExperience,
     isCategoryEmptyState,
+    isLoadedViewModified,
     isElasticOn,
+    loadedView,
     isInfraShortTerm,
     isPhase1,
     newInfraEnabled,
@@ -3433,7 +3438,6 @@ const AllEntitiesViewInner = ({
     <StreamsAppHeader
       title={inventoryTitle}
       tabs={inventoryTabs}
-      badges={inventoryBadges}
       menu={inventoryMenu}
       docLink={isElasticOn ? 'https://ela.st/entity-centric-docs' : undefined}
     />
@@ -3562,15 +3566,20 @@ const AllEntitiesViewInner = ({
             disabled={isCategoryEmptyState}
           />
         ) : null}
-        <StreamsAppPageTemplate.Body css={inventoryPushActive ? inventoryPushBodyCss : undefined}>
+        <StreamsAppPageTemplate.Body css={inventoryPushBodyCss}>
           {dataset.totalBeforeTruncation && filteredEntities.length >= dataset.totalEntities ? (
             <>
               <LabTruncationCallout />
               <EuiSpacer size="s" />
             </>
           ) : null}
-          <EuiFlexGroup gutterSize="l" alignItems="flexStart" responsive={false}>
-            <EuiFlexItem css={inventoryPushActive ? inventoryPushFlexItemCss : undefined}>
+          <EuiFlexGroup
+            gutterSize="l"
+            alignItems="flexStart"
+            responsive={false}
+            css={inventoryPushFlexItemCss}
+          >
+            <EuiFlexItem css={inventoryPushFlexItemCss}>
               {showOverviewTab ? (
                 categoryScope ? (
                   isDemoEmptyCategoryPage ? (
@@ -3655,6 +3664,7 @@ const AllEntitiesViewInner = ({
                               showQueryMenu
                               showFilterBar
                               showDatePicker
+                              showTimeWindowButtons={false}
                               isAutoRefreshDisabled={false}
                               displayStyle="inPage"
                               query={{ query: search, language: 'kuery' } as Query}
@@ -4130,7 +4140,7 @@ const AllEntitiesViewInner = ({
                         end={rangeTo}
                         onTimeChange={handleTimeChange}
                         onRefresh={handleTimeRefresh}
-                        showUpdateButton="iconOnly"
+                        showUpdateButton={false}
                         width="auto"
                         commonlyUsedRanges={inventoryCommonlyUsedRanges}
                         data-test-subj="entityCentricLabEntitiesTimePicker"
