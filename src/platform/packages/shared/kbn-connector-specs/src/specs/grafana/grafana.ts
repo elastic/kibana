@@ -7,11 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { grafanaAlert } from '@kbn/connector-topics';
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError } from 'axios';
+import { v4 as uuidv4 } from 'uuid';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec';
+import {
+  toConnectorSpecEvent,
+  type ConnectorIngressContext,
+  type HandleEventsResult,
+} from '../../connector_spec_events';
+import { GRAFANA_ALERT_EVENT_KEY, GRAFANA_CONNECTOR_TYPE_ID } from './constants';
 import {
   GrafanaGetAlertsInputSchema,
   GrafanaListRulesInputSchema,
@@ -64,9 +72,41 @@ function formatGrafanaError(action: string, error: unknown): Error {
   );
 }
 
+const hasAlerts = (rawBody: unknown): rawBody is Record<'alerts', unknown[]> => {
+  if (typeof rawBody !== 'object' || rawBody === null || Array.isArray(rawBody)) {
+    return false;
+  }
+
+  const { alerts } = rawBody as Record<string, unknown>;
+  return Array.isArray(alerts) && alerts.length > 0;
+};
+
+/**
+ * Emits one event per webhook body. A Grafana notification groups alerts, so the
+ * translation workflow iterates `body.alerts`.
+ */
+const handleGrafanaEvents = async (ctx: ConnectorIngressContext): Promise<HandleEventsResult> => {
+  if (!hasAlerts(ctx.rawBody)) {
+    return { type: 'emit', events: [] };
+  }
+
+  return {
+    type: 'emit',
+    events: [
+      {
+        eventId: grafanaAlert.name,
+        correlationKey: uuidv4(),
+        payload: {
+          body: ctx.rawBody,
+        },
+      },
+    ],
+  };
+};
+
 export const Grafana: ConnectorSpec = {
   metadata: {
-    id: '.grafana',
+    id: GRAFANA_CONNECTOR_TYPE_ID,
     displayName: 'Grafana',
     description: i18n.translate('connectorSpecs.grafana.metadata.description', {
       defaultMessage:
@@ -484,6 +524,21 @@ export const Grafana: ConnectorSpec = {
         }
       },
     },
+  },
+
+  events: {
+    definitions: {
+      [GRAFANA_ALERT_EVENT_KEY]: toConnectorSpecEvent(grafanaAlert, {
+        title: i18n.translate('connectorSpecs.grafana.events.alert.title', {
+          defaultMessage: 'Alert',
+        }),
+        description: i18n.translate('connectorSpecs.grafana.events.alert.description', {
+          defaultMessage:
+            'A Grafana webhook contact point notification was accepted on the connector ingest URL.',
+        }),
+      }),
+    },
+    handleEvents: handleGrafanaEvents,
   },
 
   test: {

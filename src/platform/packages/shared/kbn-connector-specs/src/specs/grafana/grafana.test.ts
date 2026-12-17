@@ -7,8 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { grafanaAlert } from '@kbn/connector-topics';
+import { loggerMock } from '@kbn/logging-mocks';
 import type { ActionContext } from '../../connector_spec';
+import type { ConnectorIngressContext, HandleEventsResult } from '../../connector_spec_events';
 import { getConnectorSpec } from '../../..';
+import { buildEventId } from '../../event_type_id';
+import { SPECS_ALLOWED_EVENTS } from '../../specs_allowed_events';
+import { validateEmittedEvents } from '../../validate_emitted_events';
+import { GRAFANA_ALERT_EVENT_KEY, GRAFANA_CONNECTOR_TYPE_ID } from './constants';
 import { Grafana } from './grafana';
 
 describe('Grafana', () => {
@@ -52,6 +59,118 @@ describe('Grafana', () => {
       typeof t === 'string' ? t : t.type
     );
     expect(types).toContain('bearer');
+  });
+
+  describe('inbound events', () => {
+    const { events } = Grafana;
+    if (events === undefined) {
+      throw new Error('Grafana must declare events');
+    }
+
+    const createContext = (rawBody: unknown): ConnectorIngressContext => ({
+      spaceId: 'default',
+      log: loggerMock.create(),
+      connectorId: 'grafana-connector',
+      connectorTypeId: GRAFANA_CONNECTOR_TYPE_ID,
+      config: { baseUrl: 'https://acme.grafana.net' },
+      rawBody,
+    });
+
+    const expectEmit = (result: HandleEventsResult) => {
+      expect(result.type).toBe('emit');
+      if (result.type !== 'emit') {
+        throw new Error('expected emit');
+      }
+      return result;
+    };
+
+    const firingAlert = {
+      status: 'firing',
+      labels: { alertname: 'HighCPU', grafana_folder: 'Infra', instance: 'web-01' },
+      annotations: { summary: 'CPU above 90%' },
+      startsAt: '2026-12-17T10:00:00Z',
+      endsAt: '0001-01-01T00:00:00Z',
+      generatorURL: 'https://acme.grafana.net/alerting/grafana/abc123/view',
+      fingerprint: '57c6d9296de2ad39',
+      valueString: "[ var='A' labels={instance=web-01} value=93.2 ]",
+    };
+
+    const webhookBody = {
+      receiver: 'kibana',
+      status: 'firing',
+      orgId: 1,
+      alerts: [firingAlert],
+      groupLabels: { alertname: 'HighCPU' },
+      commonLabels: firingAlert.labels,
+      commonAnnotations: firingAlert.annotations,
+      externalURL: 'https://acme.grafana.net/',
+      version: '1',
+      groupKey: '{}:{alertname="HighCPU"}',
+      truncatedAlerts: 0,
+    };
+
+    it('is allowlisted and uses the connector event id convention', () => {
+      expect(SPECS_ALLOWED_EVENTS.has(GRAFANA_CONNECTOR_TYPE_ID)).toBe(true);
+      expect(grafanaAlert.name).toBe(
+        buildEventId(GRAFANA_CONNECTOR_TYPE_ID, GRAFANA_ALERT_EVENT_KEY)
+      );
+      expect(grafanaAlert.name).toBe('grafana.alert');
+    });
+
+    it('accepts webhook payloads with custom properties and value types', () => {
+      const result = events.definitions[GRAFANA_ALERT_EVENT_KEY].eventSchema.safeParse({
+        body: {
+          alerts: [{ status: 'firing', fingerprint: 123, custom_alert_property: true }],
+          custom_property: { nested: true },
+        },
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.body).toEqual(
+          expect.objectContaining({ custom_property: { nested: true } })
+        );
+      }
+    });
+
+    it('emits the raw webhook body as one event with a correlation key', async () => {
+      const rawBody = {
+        ...webhookBody,
+        alerts: [firingAlert, { ...firingAlert, status: 'resolved', fingerprint: 'b0f1e2' }],
+      };
+      const result = expectEmit(await events.handleEvents(createContext(rawBody)));
+
+      expect(result.events).toEqual([
+        {
+          eventId: grafanaAlert.name,
+          correlationKey: expect.any(String),
+          payload: { body: rawBody },
+        },
+      ]);
+      expect(validateEmittedEvents(events.definitions, result.events)).toEqual({ ok: true });
+    });
+
+    it.each([
+      { name: 'no alerts key', rawBody: { receiver: 'kibana', status: 'firing' } },
+      { name: 'an empty alerts array', rawBody: { ...webhookBody, alerts: [] } },
+      { name: 'a non-array alerts value', rawBody: { ...webhookBody, alerts: firingAlert } },
+      { name: 'a non-object body', rawBody: 'not json' },
+      { name: 'an array body', rawBody: [firingAlert] },
+      { name: 'a null body', rawBody: null },
+    ])('does not emit for $name', async ({ rawBody }) => {
+      await expect(events.handleEvents(createContext(rawBody))).resolves.toEqual({
+        type: 'emit',
+        events: [],
+      });
+    });
+
+    it('assigns a distinct correlation key to each request', async () => {
+      const context = createContext(webhookBody);
+      const first = expectEmit(await events.handleEvents(context));
+      const second = expectEmit(await events.handleEvents(context));
+
+      expect(first.events[0].correlationKey).not.toBe(second.events[0].correlationKey);
+    });
   });
 
   describe('getAlerts action', () => {

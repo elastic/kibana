@@ -1,0 +1,32 @@
+name: Grafana alert translation
+description: Creates and recovers Elastic alerts from Grafana webhook contact point notifications.
+enabled: true
+triggers:
+  - type: grafana.alert
+    connector-id: "*"
+steps:
+  - name: for_each_grafana_alert
+    type: foreach
+    foreach: "{{ event.body.alerts }}"
+    steps:
+      - name: create_grafana_alert
+        type: alerting.create_alert
+        with:
+          source: grafana
+          fingerprint: "{{ foreach.item.fingerprint }}"
+          alert_status: '{% if foreach.item.status == "resolved" %}inactive{% else %}active{% endif %}'
+          data:
+            rule_name: "{{ foreach.item.labels.alertname }}"
+            message: "{{ foreach.item.annotations.summary }}"
+            description: "{{ foreach.item.annotations.description }}"
+            source_alert_url: "{{ foreach.item.generatorURL }}"
+            priority: "{{ foreach.item.labels.severity }}"
+            labels: "${{ foreach.item.labels }}"
+            value: "{{ foreach.item.valueString }}"
+            starts_at: "{{ foreach.item.startsAt }}"
+            dashboard_url: "{{ foreach.item.dashboardURL }}"
+            panel_url: "{{ foreach.item.panelURL }}"
+            silence_url: "{{ foreach.item.silenceURL }}"
+            receiver: "{{ event.body.receiver }}"
+        on-failure:
+          continue: true
