@@ -1013,6 +1013,23 @@ describe('huntBehavior', () => {
           expect(result.has_hit).toBe(false);
         });
 
+        it('keeps a retryable gap beside the unlinked one when the second look fails', async () => {
+          executeEsqlMock.mockImplementation(async ({ filter }) => {
+            if (isNarrowed(filter)) throw new Error('second look failed');
+            return rewrittenRows;
+          });
+          const result = await huntRewritten();
+          expect(result.behaviors[0].execution).toEqual({
+            executed: true,
+            row_count: 1,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          });
+          expect(result.incomplete?.map(({ reason }) => reason)).toEqual(
+            expect.arrayContaining(['unlinked_to_report', 'execute_failed'])
+          );
+        });
+
         it('does not take the host the query wrote as an affected host after the second look', async () => {
           answer(rewrittenRows, {
             columns: onIndicatorHost.columns,

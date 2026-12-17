@@ -529,8 +529,8 @@ const executeValidatedEsql = async ({
   affected_users_truncated?: boolean;
   hits?: HuntForThreatHit[];
   unlinked_match?: HuntUnlinkedMatch;
-  /** The second look at the rows failed after the query had returned as many rows as it may. */
-  second_look_failed_past_cap?: boolean;
+  /** The second look at the rows failed, so nothing checked whether they sit on an indicator host. */
+  second_look_failed?: boolean;
 }> => {
   const matchesRequired = buildMatchesRequired(allowedIndices);
 
@@ -584,7 +584,7 @@ const executeValidatedEsql = async ({
       ...(trusted.host ? [] : ['host.name']),
       ...(trusted.user ? [] : ['user.name']),
     ]);
-    let secondLookFailedPastCap = false;
+    let secondLookFailed = false;
     let linked = { view: asWritten, rows: asWritten.requiredRows };
     if (!reportLink.queryHuntsIoc) {
       const iocHuntHosts = loweredNames(reportLink.iocHuntHosts);
@@ -620,7 +620,7 @@ const executeValidatedEsql = async ({
           });
           linked = { view: narrowed, rows: narrowed.requiredRows };
         } catch (err) {
-          secondLookFailedPastCap = asWritten.values.length >= rowCap;
+          secondLookFailed = true;
           logger.warn(
             `[hunt:esql] the second look at ${techniqueId} held to the hosts and users IOC Hunt ` +
               `matched failed, so the match stays not tied to the report. ` +
@@ -646,7 +646,7 @@ const executeValidatedEsql = async ({
           ...(asWritten.values.length >= rowCap ? { row_limit_reached: true } : {}),
         },
         ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
-        ...(secondLookFailedPastCap ? { second_look_failed_past_cap: true } : {}),
+        ...(secondLookFailed ? { second_look_failed: true } : {}),
       };
     }
 
@@ -1487,14 +1487,13 @@ export const huntBehavior = async (
             `a host or user where IOC Hunt matched an indicator, so nothing ties them to this ` +
             `report. A review item opens for them if a run that retires the report finds them.`
         );
-        if (executed.second_look_failed_past_cap) {
-          // A match tied to the report may sit past the row cap, so a later run should look again.
+        if (executed.second_look_failed) {
+          // A match tied to the report may exist that the rows could not show, so a later run should look again.
           gap(
             behavior.technique_id,
             'execute_failed',
             `The second look at ${behavior.technique_id} held to the hosts and users IOC Hunt ` +
-              `matched failed after the query reached its row limit, so a match tied to the ` +
-              `report may lie past it.`
+              `matched failed, so a match tied to the report may exist that the rows could not show.`
           );
         }
       } else if (executeReason) {
