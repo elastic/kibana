@@ -32,8 +32,12 @@ describe('canRateSessions', () => {
   });
 
   it('does not rate them with a page filter', () => {
-    expect(canRateSessions(START, REACH, { pageUrl: [{ value: '/checkout', exclude: false }] })).toBe(false);
-    expect(canRateSessions(START, REACH, { pageContains: [{ value: 'checkout', exclude: false }] })).toBe(false);
+    expect(
+      canRateSessions(START, REACH, { pageUrl: [{ value: '/checkout', exclude: false }] })
+    ).toBe(false);
+    expect(
+      canRateSessions(START, REACH, { pageContains: [{ value: 'checkout', exclude: false }] })
+    ).toBe(false);
   });
 
   it('does not rate them with a KQL query', () => {
@@ -41,7 +45,9 @@ describe('canRateSessions', () => {
   });
 
   it('keeps rating them with the filters the summaries have', () => {
-    expect(canRateSessions(START, REACH, { browser: [{ value: 'Chrome', exclude: false }] })).toBe(true);
+    expect(canRateSessions(START, REACH, { browser: [{ value: 'Chrome', exclude: false }] })).toBe(
+      true
+    );
   });
 });
 
@@ -76,11 +82,15 @@ describe('canScoreSessions', () => {
   });
 
   it('does not score with a page filter or a KQL query', () => {
-    expect(canScoreSessions(START, REACH, { pageUrl: [{ value: '/checkout', exclude: false }] })).toBe(false);
+    expect(
+      canScoreSessions(START, REACH, { pageUrl: [{ value: '/checkout', exclude: false }] })
+    ).toBe(false);
     expect(canScoreSessions(START, REACH, {}, { term: { 'url.path': '/checkout' } })).toBe(false);
   });
 
   it('keeps scoring with the filters the summaries have', () => {
-    expect(canScoreSessions(START, REACH, { browser: [{ value: 'Chrome', exclude: false }] })).toBe(true);
+    expect(canScoreSessions(START, REACH, { browser: [{ value: 'Chrome', exclude: false }] })).toBe(
+      true
+    );
   });
 });
