@@ -1111,6 +1111,10 @@ describe('rewrittenColumns', () => {
   it.each([
     'FROM logs-* | GROK message "%{IP:host.name}" | LIMIT 5',
     'FROM logs-* | DISSECT message "%{host.name}" | LIMIT 5',
+    'FROM logs-* | CHANGE_POINT count ON @timestamp AS type, pvalue',
+    'FROM logs-* | RERANK "x" ON message WITH { "inference_id": "a" }',
+    'FROM logs-* | MMR [1.0, 2.0] ON message LIMIT 5 WITH { "lambda": 0.5 }',
+    'FROM logs-* | FUSE',
     'this is not esql',
   ])('says every column may be rewritten when it cannot tell: %s', (query) => {
     expect(rewrittenColumns(query)).toBeUndefined();

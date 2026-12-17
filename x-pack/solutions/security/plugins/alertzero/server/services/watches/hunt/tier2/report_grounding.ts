@@ -931,6 +931,10 @@ const OPAQUE_COLUMN_COMMANDS: ReadonlySet<string> = new Set([
   'lookup join',
   'completion',
   'fork',
+  'change_point',
+  'rerank',
+  'mmr',
+  'fuse',
 ]);
 
 /**
