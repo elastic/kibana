@@ -273,6 +273,20 @@ describe('loadAlertDocuments', () => {
       expect(alerts[0].kibana).toEqual({ alert: { rule: { name: 'My rule' } } });
     });
 
+    // A rule can name a column anything, and assigning `__proto__` on a plain object sets the
+    // prototype instead of creating the column.
+    it('keeps a column named __proto__ next to the others', async () => {
+      const alert = await loadWithPrefixes({
+        'Esql.__proto__': ['evidence'],
+        'Esql.named': 'value',
+      });
+
+      expect(Object.keys(alert.Esql as object)).toEqual(['__proto__', 'named']);
+      expect(JSON.parse(JSON.stringify(alert.Esql))).toEqual(
+        JSON.parse('{"__proto__":["evidence"],"named":"value"}')
+      );
+    });
+
     it('adds the columns to an Esql object that is already nested', async () => {
       const alert = await loadWithPrefixes({ Esql: { nested: 1 }, 'Esql.flat': 2 });
 

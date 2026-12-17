@@ -115,7 +115,7 @@ const splitLiteralKeys = (
   for (const [key, value] of Object.entries(source)) {
     const group = literalKeyGroups.find((candidate) => key.startsWith(`${candidate}.`));
     if (group) {
-      const columns = literal[group] ?? {};
+      const columns = literal[group] ?? Object.create(null);
       columns[key.slice(group.length + 1)] = value;
       literal[group] = columns;
     } else {
