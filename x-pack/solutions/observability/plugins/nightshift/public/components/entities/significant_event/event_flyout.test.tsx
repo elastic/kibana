@@ -8,7 +8,7 @@
 import React from 'react';
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { EuiProvider } from '@elastic/eui';
+import { EuiProvider, getFlyoutManagerStore } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { UseInvestigationResult } from '@kbn/investigation-output';
@@ -19,6 +19,13 @@ import {
   markInvestigationRequested,
 } from '../../../data/investigations/requested_investigations_store';
 import type { SignificantEventResponse } from '@kbn/significant-events-schema';
+
+// The test-env build stubs `EuiFlyout`; the real one registers in the flyout manager store.
+jest.mock('@elastic/eui', () =>
+  jest.requireActual(
+    require.resolve('@elastic/eui/package.json').replace('package.json', 'lib/index.js')
+  )
+);
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: false } },
@@ -257,11 +264,19 @@ describe('EventFlyout', () => {
   it('renders the event title and badges', () => {
     renderFlyout({ event: { ...mockEvent, confidence: 0.8 } });
 
-    expect(screen.getByText(mockEvent.title)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: mockEvent.title })).toBeInTheDocument();
     expect(screen.getByText('Critical severity')).toBeInTheDocument();
     expect(screen.getByText('Confidence 80%')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.queryByText('Investigating')).not.toBeInTheDocument();
+  });
+
+  it('joins the history group of the flyout it opens from', () => {
+    const historyKey = Symbol('investigation');
+
+    renderFlyout({ historyKey });
+
+    expect(getFlyoutManagerStore().getState().sessions.at(-1)?.historyKey).toBe(historyKey);
   });
 
   it('formats the event timestamp using the dateFormat advanced setting', () => {
