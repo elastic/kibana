@@ -87,3 +87,8 @@ export const STATUS_ESMODEL_TO_EXTERNAL: Record<CasePersistedStatus, CaseStatuse
 
 /** Passes ActionSource from agent-builder invokeStepHandler into getCasesClientFromStepsContext. */
 export const ACTION_SOURCE_STEP_CONFIG_KEY = 'actionSource';
+/**
+ * Step config key through which an agent run hands the live (not yet persisted) state of its
+ * conversation to the `cases.addAttachments` step. Never settable from workflow YAML.
+ */
+export const LIVE_CHAT_ATTACHMENTS_STEP_CONFIG_KEY = 'liveChatAttachments';

@@ -324,8 +324,64 @@ describe('manageAttachmentsTool', () => {
       toolContext
     );
 
+    const [args] = casesClient.attachments.bulkCreateAndGetCase.mock.calls[0];
+    expect(args.liveChatAttachments).toBeUndefined();
+    expect(args).toEqual(
+      expect.objectContaining({
+        caseId: 'case-1',
+        chatExpansionMode: 'all',
+        attachments: [{ type: 'chat', attachmentId: 'conv-other', owner: 'securitySolution' }],
+      })
+    );
+  });
+
+  it('overlays the live attachments when attaching the running conversation with the requested expansion mode', async () => {
+    const theCase = { id: 'case-1', owner: 'securitySolution' };
+    casesClient.cases.get.mockResolvedValue(theCase as never);
+    casesClient.attachments.bulkCreateAndGetCase.mockResolvedValue({
+      ...theCase,
+      title: 't',
+      description: 'd',
+      status: 'open',
+      severity: 'low',
+      tags: [],
+      assignees: [],
+      totalAlerts: 0,
+      totalComment: 0,
+      connector: { id: 'none', name: 'none', type: '.none', fields: null },
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: null,
+    } as never);
+    const tool = manageAttachmentsTool(
+      jest.fn().mockResolvedValue(casesClient),
+      buildRegistry([{ id: 'comment', schema: commentSchema }]),
+      true
+    );
+    const liveAttachments = buildMockAttachments();
+    const toolContext = {
+      ...buildToolContext(liveAttachments),
+      runContext: {
+        stack: [
+          {
+            type: 'agent',
+            agentId: 'alertzero',
+            agentName: 'AlertZero',
+            conversationId: 'conv-cur',
+          },
+        ],
+      },
+    } as unknown as ToolHandlerContext;
+
+    await tool.handler(
+      { mode: 'attach_chat', case_id: 'case-1', expansion_mode: 'alerts_only' } as never,
+      toolContext
+    );
+
     expect(casesClient.attachments.bulkCreateAndGetCase).toHaveBeenCalledWith(
-      expect.objectContaining({ liveChatAttachments: undefined })
+      expect.objectContaining({
+        chatExpansionMode: 'alerts_only',
+        liveChatAttachments: { conversationId: 'conv-cur', attachments: expect.anything() },
+      })
     );
   });
 });

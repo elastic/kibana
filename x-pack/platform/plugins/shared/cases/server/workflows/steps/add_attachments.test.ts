@@ -170,4 +170,26 @@ describe('addAttachmentsStepDefinition', () => {
       ],
     });
   });
+
+  it('passes the chat expansion mode and live chat attachments through to bulkCreateAndGetCase', async () => {
+    const get = jest.fn().mockResolvedValue(createCaseResponseFixture);
+    const bulkCreateAndGetCase = jest.fn().mockResolvedValue(createCaseResponseFixture);
+    const getCasesClient = jest.fn().mockResolvedValue({
+      cases: { get },
+      attachments: { bulkCreateAndGetCase },
+    } as unknown as CasesClient);
+    const definition = addAttachmentsStepDefinition(buildRegistry(), getCasesClient)!;
+    const liveChatAttachments = { conversationId: 'conv-1', attachments: [] };
+
+    await definition.handler(
+      createContext(
+        { ...input, chat_expansion_mode: 'alerts_only' },
+        { liveChatAttachments }
+      )
+    );
+
+    expect(bulkCreateAndGetCase).toHaveBeenCalledWith(
+      expect.objectContaining({ chatExpansionMode: 'alerts_only', liveChatAttachments })
+    );
+  });
 });

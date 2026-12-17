@@ -14,7 +14,6 @@ import {
   MAX_ATTACHMENT_ID_LENGTH,
   MAX_BULK_CREATE_ATTACHMENTS,
 } from '../../../common/constants';
-import { toLegacyCaseResponse } from '../../common/attachments';
 import { addCommentStepCommonDefinition } from '../../../common/workflows/steps/add_comment';
 import { addAlertsStepCommonDefinition } from '../../../common/workflows/steps/add_alerts';
 import { addEventsStepCommonDefinition } from '../../../common/workflows/steps/add_events';
@@ -26,7 +25,8 @@ import { addAttachmentsStepDefinition } from '../../workflows/steps/add_attachme
 import { deleteAttachmentsStepDefinition } from '../../workflows/steps/delete_attachments';
 import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
 import type { GetCasesClientFn } from '../../client/types';
-import { getAgentActionSource, invokeStepHandler } from '../utils/invoke_step';
+import { LIVE_CHAT_ATTACHMENTS_STEP_CONFIG_KEY } from '../../common/constants';
+import { invokeStepHandler } from '../utils/invoke_step';
 import {
   CASES_TOOL_TEXT_INSTRUCTION,
   CASES_SOLUTION_CONTEXT_INSTRUCTION,
@@ -223,40 +223,30 @@ export const manageAttachmentsTool = (
             if (!targetConversationId) {
               throw new Error('No active conversation found to attach; provide `conversation_id`.');
             }
-            const casesClient = await getCasesClientFn(toolContext.request, {
-              actionSource: getAgentActionSource(toolContext),
-            });
-            const existingCase = await casesClient.cases.get({
-              id: case_id,
-              includeComments: false,
-            });
-            const updatedCase = await casesClient.attachments.bulkCreateAndGetCase({
-              caseId: case_id,
-              attachments: [
-                {
-                  type: CHAT_ATTACHMENT_TYPE,
-                  owner: existingCase.owner,
-                  attachmentId: targetConversationId,
-                },
-              ],
-              chatExpansionMode: expansion_mode ?? 'all',
-              // The live attachments belong to the running conversation only.
-              liveChatAttachments:
-                targetConversationId === agentEntry?.conversationId
+            const stepDef = getAddAttachmentsStepDef();
+            if (!stepDef) {
+              throw new Error('No authorable attachment types are registered.');
+            }
+            return invokeStepHandler(
+              stepDef,
+              {
+                case_id,
+                attachments: [{ type: CHAT_ATTACHMENT_TYPE, attachmentId: targetConversationId }],
+                chat_expansion_mode: expansion_mode ?? 'all',
+              },
+              toolContext,
+              {
+                // The live attachments belong to the running conversation only.
+                ...(targetConversationId === agentEntry?.conversationId
                   ? {
-                      conversationId: targetConversationId,
-                      attachments: toolContext.attachments.getAll(),
+                      [LIVE_CHAT_ATTACHMENTS_STEP_CONFIG_KEY]: {
+                        conversationId: targetConversationId,
+                        attachments: toolContext.attachments.getAll(),
+                      },
                     }
-                  : undefined,
-            });
-            return {
-              results: [
-                {
-                  type: 'other' as const,
-                  data: { case: toLegacyCaseResponse(updatedCase) },
-                },
-              ],
-            };
+                  : {}),
+              }
+            );
           }
           default: {
             const _exhaustive: never = mode;
