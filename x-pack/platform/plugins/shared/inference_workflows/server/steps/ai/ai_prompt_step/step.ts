@@ -394,9 +394,9 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         let messages: Array<{ role: string; content: string }> = modelInput;
         let invocationResult: Awaited<ReturnType<typeof runnable.invoke>> | undefined;
         const failures: string[] = [];
-        // Token usage of attempts that returned parsed: null. A thrown OutputParserException
-        // carries no message, so that attempt's usage is unknown; it is counted instead, so the
-        // metadata shows that `usage` leaves out a billed attempt.
+        // Token usage of failed attempts. An attempt whose usage is unknown (a thrown
+        // OutputParserException, or a parsed: null reply without usage_metadata) is counted
+        // instead, so the metadata shows that `usage` leaves out a billed attempt.
         let failedUsage: UsageMetadata | undefined;
         let attemptsWithoutUsage = 0;
         const withFailedUsage = <T extends MessageWithUsage>(raw: T): T => {
@@ -423,8 +423,11 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
               invocationResult = result;
               break;
             }
-            if (isAIMessage(result.raw)) {
-              failedUsage = addUsage(failedUsage, result.raw.usage_metadata);
+            const rawUsage = isAIMessage(result.raw) ? result.raw.usage_metadata : undefined;
+            if (rawUsage) {
+              failedUsage = addUsage(failedUsage, rawUsage);
+            } else {
+              attemptsWithoutUsage++;
             }
             reason = describeMissingStructuredResponse(result.raw);
             previousReply = typeof result.raw.content === 'string' ? result.raw.content : '';

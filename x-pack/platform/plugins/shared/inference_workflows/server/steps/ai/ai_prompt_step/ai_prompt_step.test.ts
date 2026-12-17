@@ -707,9 +707,32 @@ describe('aiPromptStepDefinition', () => {
           expect(result.output.metadata.usage).toMatchObject({ inputTokens: 20, outputTokens: 7 });
         });
 
-        it('does not add the unknown-usage count when every attempt reported usage', async () => {
+        it('counts a parsed: null attempt that reported no usage', async () => {
           mockRunnable.invoke
             .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: 'x' }) })
+            .mockResolvedValueOnce({
+              ...good,
+              raw: {
+                ...good.raw,
+                usage_metadata: { input_tokens: 20, output_tokens: 7, total_tokens: 27 },
+              },
+            });
+
+          const result = await handler(schemaContext());
+
+          expect(result.output.metadata.structuredAttemptsWithoutUsage).toBe(1);
+          expect(result.output.metadata.usage).toMatchObject({ inputTokens: 20, outputTokens: 7 });
+        });
+
+        it('does not add the unknown-usage count when every attempt reported usage', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              }),
+            })
             .mockResolvedValueOnce(good);
 
           const result = await handler(schemaContext());
