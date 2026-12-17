@@ -9,6 +9,8 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { UI_SETTINGS } from '@kbn/data-service';
+import type { Filter } from '@kbn/es-query';
 import type { AttributeValuesResponse } from '@kbn/entity-inventory-plugin/common';
 import { TIMINGS_FIXTURE } from '../../performance_overlay/__fixtures__/list_diagnostics';
 import { createFixtureEntityInventoryApiClient } from '../../../__fixtures__/inventory_client';
@@ -417,6 +419,190 @@ describe('useAttributeValues', () => {
       staleTime: ATTRIBUTE_VALUES_STALE_TIME_MS,
       cacheTime: ATTRIBUTE_VALUES_STALE_TIME_MS,
       retry: false,
+    });
+  });
+
+  describe('with a search bar query', () => {
+    const kql = { language: 'kuery', query: 'host.name: web*' };
+
+    it.each([
+      ['a KQL query', kql],
+      ['a Lucene query', { language: 'lucene', query: 'host.name:web*' }],
+    ])('sends %s with the request', async (_label, query) => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({ ...params, searchBar: { query } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(lastBody().documentFilter).toEqual({ bool: expect.any(Object) });
+      expect(JSON.stringify(lastBody().documentFilter)).toContain('host.name');
+      expect(JSON.stringify(lastBody().documentFilter)).toContain('web');
+    });
+
+    it('builds the clause with the leading wildcard setting of the user', async () => {
+      (services.uiSettings.get as jest.Mock).mockImplementation(
+        (key: string) => key === UI_SETTINGS.QUERY_ALLOW_LEADING_WILDCARDS
+      );
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({
+        ...params,
+        searchBar: { query: { language: 'kuery', query: 'host.name: *web' } },
+      });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(JSON.stringify(lastBody().documentFilter)).toContain('*web');
+    });
+
+    it('sends no query when there is none', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({ ...params, searchBar: { query: undefined } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(lastBody()).not.toHaveProperty('documentFilter');
+    });
+
+    it('loads the values again when the query changes', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+      const { result, rerender } = render({ ...params, searchBar: { query: kql } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender({ ...params, searchBar: { query: { ...kql, query: 'host.name: db*' } } });
+
+      await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(2));
+      expect(JSON.stringify(lastBody().documentFilter)).toContain('db');
+      expect(JSON.stringify(lastBody().documentFilter)).not.toContain('web');
+    });
+
+    it('does not load the values again for the same query with other spaces around it', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+      const { result, rerender } = render({ ...params, searchBar: { query: kql } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender({ ...params, searchBar: { query: { ...kql, query: ` ${kql.query} ` } } });
+
+      expect(mockGetFilterValues).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads the values again when the query is cleared', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+      const { result, rerender } = render({ ...params, searchBar: { query: kql } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender({ ...params, searchBar: { query: { language: 'kuery', query: '' } } });
+
+      await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(2));
+      expect(lastBody()).not.toHaveProperty('documentFilter');
+    });
+
+    it('reports a selection that the query leaves out as invalid', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({
+        ...params,
+        searchBar: { query: kql },
+        selected: ['linux', 'windows'],
+      });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.invalidSelections).toEqual(['windows']);
+    });
+
+    it('sends the query together with the search when the server handles the search', async () => {
+      mockGetFilterValues.mockImplementation(async (body: { search?: string }) =>
+        body.search ? response(['linux']) : response(['linux', 'windows'], { truncated: true })
+      );
+
+      const { result } = render({ ...params, search: 'lin', searchBar: { query: kql } });
+      await waitFor(() => expect(result.current.values).toEqual(['linux']));
+
+      expect(lastBody()).toMatchObject({
+        search: 'lin',
+        documentFilter: { bool: expect.any(Object) },
+      });
+    });
+  });
+
+  describe('with the pills of the search bar', () => {
+    const pill = (overrides: Partial<Filter['meta']> = {}): Filter => ({
+      meta: {
+        alias: null,
+        type: 'phrase',
+        key: 'host.name',
+        params: { query: 'web-1' },
+        ...overrides,
+      },
+      query: { match_phrase: { 'host.name': 'web-1' } },
+    });
+    const clause = { match_phrase: { 'host.name': 'web-1' } };
+
+    it('sends a pill as a clause of the document filter', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({ ...params, searchBar: { filters: [pill()] } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(lastBody().documentFilter).toEqual({
+        bool: { must: [], filter: [clause], should: [], must_not: [] },
+      });
+    });
+
+    it('sends a negated pill as an exclusion', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({ ...params, searchBar: { filters: [pill({ negate: true })] } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(lastBody().documentFilter).toEqual({
+        bool: { must: [], filter: [], should: [], must_not: [clause] },
+      });
+    });
+
+    it('sends nothing for a disabled pill', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({ ...params, searchBar: { filters: [pill({ disabled: true })] } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(lastBody()).not.toHaveProperty('documentFilter');
+    });
+
+    it('sends the query and the pills together in one clause', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({
+        ...params,
+        searchBar: { query: { language: 'kuery', query: 'os.type: linux' }, filters: [pill()] },
+      });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      const documentFilter = JSON.stringify(lastBody().documentFilter);
+      expect(documentFilter).toContain('os.type');
+      expect(documentFilter).toContain('web-1');
+    });
+
+    it('loads the values again when a pill changes', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+      const { result, rerender } = render({ ...params, searchBar: { filters: [pill()] } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender({
+        ...params,
+        searchBar: { filters: [pill(), pill({ negate: true, key: 'host.os' })] },
+      });
+
+      await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(2));
+    });
+
+    it('does not load the values again for an equal list of pills', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+      const { result, rerender } = render({ ...params, searchBar: { filters: [pill()] } });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender({ ...params, searchBar: { filters: [pill()] } });
+
+      expect(mockGetFilterValues).toHaveBeenCalledTimes(1);
     });
   });
 

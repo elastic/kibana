@@ -67,11 +67,17 @@ export function ShareBar({
   value: number;
   total: number;
   label: string;
-  /** A named EUI color or any CSS color. */
+  /** A named EUI color, such as `danger` for a share that stands out as worse, or any CSS color. */
   color?: string;
 }) {
   return (
-    <EuiProgress value={value} max={Math.max(total, 1)} size="s" color={color} aria-label={label} />
+    <EuiProgress
+      value={value}
+      max={total > 0 ? total : 1}
+      size="s"
+      color={color}
+      aria-label={label}
+    />
   );
 }
 
