@@ -542,7 +542,18 @@ export async function convertToEsqlViaModal({
 
   // Conversion is chart-level, so the modal summarizes the result without layer selection.
   const modal = lens.workspace.convertToEsqlModal;
+  await expect(modal).toBeVisible();
   await expect(modal.getByRole('checkbox')).toHaveCount(0);
+
+  // Single-layer charts with top values offer a choice: the optimized query is preselected, but
+  // the optimized query is a draft placeholder, so convert with the exact one, which reproduces the chart.
+  const optimizedQuery = modal.getByRole('radio', { name: /optimized query/i });
+  if ((await optimizedQuery.count()) > 0) {
+    await expect(optimizedQuery).toBeChecked();
+    await modal.getByRole('radio', { name: /exact query/i }).check();
+    await expect(modal.getByRole('radio', { name: /exact query/i })).toBeChecked();
+  }
+
   await lens.workspace.convertToEsqlModalConfirmButton.click();
   await expect(modal).toBeHidden();
 

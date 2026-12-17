@@ -28,6 +28,7 @@ import {
   EuiText,
   EuiToolTip,
   useEuiMaxBreakpoint,
+  useEuiMinBreakpoint,
   useEuiTheme,
 } from '@elastic/eui';
 
@@ -72,6 +73,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
   onConfirm: (queryChoiceByLayerId: QueryChoiceByLayerId) => void;
 }> = ({ layers, onCancel, onConfirm }) => {
   const { euiTheme } = useEuiTheme();
+  const minBreakpointM = useEuiMinBreakpoint('m');
   const maxBreakpointM = useEuiMaxBreakpoint('m');
 
   // TODO: Add link to docs
@@ -257,8 +259,10 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
         defaultMessage: 'Convert visualization to ES|QL',
       })}
       onClose={onCancel}
-      style={{ minInlineSize: euiTheme.breakpoint.m }}
-      css={{ [maxBreakpointM]: { insetBlockStart: 'auto' } }}
+      css={{
+        [minBreakpointM]: { minInlineSize: euiTheme.breakpoint.m },
+        [maxBreakpointM]: { insetBlockStart: 'auto' },
+      }}
       data-test-subj="lnsConvertToEsqlModal"
     >
       <EuiModalHeader>
