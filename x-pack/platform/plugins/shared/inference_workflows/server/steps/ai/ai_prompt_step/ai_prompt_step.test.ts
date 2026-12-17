@@ -690,6 +690,17 @@ describe('aiPromptStepDefinition', () => {
           expect(secondMessages[secondMessages.length - 1].content).not.toContain('alert data');
         });
 
+        it('re-asks with an empty reply when the parser failed on an empty tool-call list', async () => {
+          mockRunnable.invoke
+            .mockRejectedValueOnce(new OutputParserException('Failed to parse', '[]'))
+            .mockResolvedValueOnce(good);
+
+          await handler(schemaContext());
+
+          const secondMessages = mockRunnable.invoke.mock.calls[1][0];
+          expect(secondMessages[secondMessages.length - 2].content).toBe('(empty reply)');
+        });
+
         it('counts a failed attempt whose usage is unknown', async () => {
           mockRunnable.invoke
             .mockRejectedValueOnce(new OutputParserException('Failed to parse'))

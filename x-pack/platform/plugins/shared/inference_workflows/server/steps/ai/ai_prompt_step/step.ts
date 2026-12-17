@@ -144,8 +144,12 @@ const getParserFailureReply = (error: OutputParserException): string => {
   if (!error.llmOutput) return '';
   try {
     const toolCalls = JSON.parse(error.llmOutput);
-    const args = Array.isArray(toolCalls) ? toolCalls[0]?.function?.arguments : undefined;
-    if (typeof args === 'string') return args;
+    if (Array.isArray(toolCalls)) {
+      // A serialized tool-call list: the arguments of the first call, or nothing when it is empty.
+      const args = toolCalls[0]?.function?.arguments;
+      if (typeof args === 'string') return args;
+      if (toolCalls.length === 0) return '';
+    }
   } catch {
     // llmOutput is not JSON; use it as is
   }
