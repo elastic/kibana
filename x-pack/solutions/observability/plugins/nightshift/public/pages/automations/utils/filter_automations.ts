@@ -12,7 +12,7 @@ import {
   type InvestigationQuotasResponse,
 } from '@kbn/nightshift-investigations-plugin/common';
 import type { Automation } from '../../../data/automations/use_automations';
-import { getTriggerDisplay } from './trigger_display';
+import { getTriggerDisplay } from '../../../components/entities/automation/trigger_display';
 
 export const statusLabels = {
   enabled: i18n.translate('xpack.nightshift.automations.enabledStatus', {

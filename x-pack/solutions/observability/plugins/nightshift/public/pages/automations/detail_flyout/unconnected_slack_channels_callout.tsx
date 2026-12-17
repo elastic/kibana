@@ -13,7 +13,7 @@ import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
-import { getUnconnectedSlackChannelsMessage } from '../utils/unconnected_slack_channels';
+import { getUnconnectedSlackChannelsMessage } from '../../../components/entities/automation/unconnected_slack_channels';
 
 export const UnconnectedSlackChannelsCallout = ({ channels }: { channels: string[] }) => {
   const { application } = useKibana().services;

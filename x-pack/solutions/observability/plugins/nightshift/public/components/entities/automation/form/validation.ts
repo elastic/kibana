@@ -10,7 +10,7 @@ import {
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
   parsePresetSchedule,
 } from '@kbn/nightshift-investigations-plugin/common';
-import { MAX_DAILY_LIMIT, UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
+import { MAX_DAILY_LIMIT, UNLIMITED_DAILY_LIMIT } from '../daily_usage';
 import type { CatalogRule } from '../../../../data/rules/use_rule_catalog';
 import { getSupportedAlertSeverities } from './alert_severity';
 import { alertSeverityOptions } from './triggers/translations';

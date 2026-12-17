@@ -11,7 +11,7 @@ import type {
   CreateAutomationBody,
   UpdateAutomationBody,
 } from '../../../../data/automations/use_automations';
-import { UNLIMITED_DAILY_LIMIT } from '../../utils/daily_usage';
+import { UNLIMITED_DAILY_LIMIT } from '../daily_usage';
 import {
   SLACK_TRIGGER_EVENTS,
   toPresetSchedule,

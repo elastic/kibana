@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiFlexItem, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiTitle, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React from 'react';
 import {
@@ -17,18 +17,26 @@ import { DetectionExplainer } from './detection_explainer';
 import { DetectionOnboardingLocked } from './detection_onboarding_locked';
 import { HOW_DETECTION_WORKS_TITLE, SELECT_SOURCES_TITLE } from './translations';
 
+const DetectionSetup = React.lazy(() =>
+  import('./detection_setup').then(({ DetectionSetup: Setup }) => ({ default: Setup }))
+);
+
 export const DetectionOnboarding = ({
+  automationsHref,
+  onRetainSetup,
   canManage,
   isDetectionEnabled,
   onCreationStateChange,
 }: {
+  automationsHref?: string;
+  onRetainSetup: (retain: boolean) => void;
   canManage: boolean;
   isDetectionEnabled: boolean;
   onCreationStateChange: (state: RecommendedSourcesCreationState) => void;
 }) => {
   const { euiTheme } = useEuiTheme();
 
-  return (
+  const sourceSetup = (
     <EuiFlexGroup
       direction="column"
       gutterSize="none"
@@ -78,4 +86,16 @@ export const DetectionOnboarding = ({
       </EuiFlexItem>
     </EuiFlexGroup>
   );
+  if (canManage && automationsHref && !isDetectionEnabled) {
+    return (
+      <React.Suspense fallback={<EuiLoadingSpinner />}>
+        <DetectionSetup
+          automationsHref={automationsHref}
+          onRetainSetup={onRetainSetup}
+          sourceOnly={sourceSetup}
+        />
+      </React.Suspense>
+    );
+  }
+  return sourceSetup;
 };

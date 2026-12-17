@@ -8,6 +8,12 @@
 import { EBT_CLICK_ACTIONS } from '@kbn/ebt-click';
 
 export const NIGHTSHIFT_EBT_ACTIONS = {
+  CONTINUE_DETECTION_SETUP: 'continueDetectionSetup',
+  BACK_TO_SOURCE_SETUP: 'backToSourceSetup',
+  REVIEW_DRAFT_SOURCE: 'reviewDraftSource',
+  REMOVE_DRAFT_SOURCE: 'removeDraftSource',
+  TOGGLE_AUTO_INVESTIGATION: 'toggleAutoInvestigation',
+  RETRY_DETECTION_AUTOMATION: 'retryDetectionAutomation',
   ADD_AUTOMATION_SLACK_ACTION: 'addAutomationSlackAction',
   ADD_AUTOMATION_TRIGGER: 'addAutomationTrigger',
   ADD_CUSTOM_CONTEXT_SNIPPET: 'addCustomContextSnippet',
@@ -180,6 +186,7 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
 } as const;
 
 export const NIGHTSHIFT_EBT_ELEMENTS = {
+  DETECTION_SETUP: 'nightshiftDetectionSetup',
   AUTOMATIONS_CREATE_FLYOUT: 'automationsCreateFlyout',
   AUTOMATIONS_DETAIL_FLYOUT: 'automationsDetailFlyout',
   AUTOMATIONS_FORM: 'automationsForm',

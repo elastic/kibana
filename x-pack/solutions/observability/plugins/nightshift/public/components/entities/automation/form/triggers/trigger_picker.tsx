@@ -21,11 +21,7 @@ import {
 } from '../../../../../common/ebt_constants';
 import type { SlackTriggerKind, TriggerFormValues } from '../automation_form_values';
 import { triggerLabels } from './translations';
-import {
-  slackTriggerLabels,
-  triggerTypeIcons,
-  triggerTypeLabels,
-} from '../../../utils/trigger_display';
+import { slackTriggerLabels, triggerTypeIcons, triggerTypeLabels } from '../../trigger_display';
 
 export const TriggerPicker = ({
   button,

@@ -13,40 +13,40 @@ export const HOW_DETECTION_WORKS_TITLE = i18n.translate(
 );
 
 export const LEARNS_TITLE = i18n.translate('xpack.nightshift.detectionOnboarding.learnsTitle', {
-  defaultMessage: 'Elastic nightshift constantly learns how your system is working',
+  defaultMessage: 'Rules learn how your system normally works',
 });
 
 export const LEARNS_DESCRIPTION = i18n.translate(
   'xpack.nightshift.detectionOnboarding.learnsDescription',
   {
     defaultMessage:
-      'It observes in the background and notices unusual changes — so you can catch issues early, before they get bigger.',
+      'Elastic nightshift builds rules from your telemetry and keeps them current as your system changes.',
   }
 );
 
 export const PRIORITIZES_TITLE = i18n.translate(
   'xpack.nightshift.detectionOnboarding.prioritizesTitle',
-  { defaultMessage: 'You only see the problems that are worth your time' }
+  { defaultMessage: 'Rule matches become signals' }
 );
 
 export const PRIORITIZES_DESCRIPTION = i18n.translate(
   'xpack.nightshift.detectionOnboarding.prioritizesDescription',
   {
     defaultMessage:
-      'Related signals are pulled together into significant events instead of a pile of tiny alerts — so you see what actually needs attention.',
+      'When rules match unusual behavior, they create signals that capture what changed.',
   }
 );
 
 export const INVESTIGATES_TITLE = i18n.translate(
   'xpack.nightshift.detectionOnboarding.investigatesTitle',
-  { defaultMessage: 'Then it helps you investigate and dig into the issue' }
+  { defaultMessage: 'Related signals become events' }
 );
 
 export const INVESTIGATES_DESCRIPTION = i18n.translate(
   'xpack.nightshift.detectionOnboarding.investigatesDescription',
   {
     defaultMessage:
-      'When something matters, you get a clear starting point — what changed, where it shows up, and enough context to decide what to do next.',
+      'Elastic nightshift correlates related signals into events worth investigating.',
   }
 );
 

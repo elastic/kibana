@@ -45,25 +45,28 @@ import { NIGHTSHIFT_APP_ROUTE } from '../../../../common/constants';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useAllRelayAppBindings } from '../../../data/relay_apps/use_relay_app_bindings';
 import { useRuleCatalog } from '../../../data/rules/use_rule_catalog';
-import { AutomationFormBody } from '../flyouts/form/automation_form_body';
+import { AutomationFormBody } from '../../../components/entities/automation/form/automation_form_body';
 import {
   toAutomationFormValues,
   type AutomationFormValues,
-} from '../flyouts/form/automation_form_values';
+} from '../../../components/entities/automation/form/automation_form_values';
 import {
   canSaveAutomation,
   getInstructionsError,
   getSaveBlocker,
   isTriggerValid,
-} from '../flyouts/form/validation';
+} from '../../../components/entities/automation/form/validation';
 import { useInvestigationQuotas } from '../../../data/run_quotas/use_investigation_quotas';
 import {
   RUN_AUTOMATION_LABEL,
   getRunAutomationDisabledReason,
   getManualRunQuotaDisabledReason,
 } from '../utils/run_automation';
-import { toAutomationUpdateBody } from '../flyouts/form/to_automation_request';
-import { SectionHeader, FormSection } from '../flyouts/form/section_header';
+import { toAutomationUpdateBody } from '../../../components/entities/automation/form/to_automation_request';
+import {
+  SectionHeader,
+  FormSection,
+} from '../../../components/entities/automation/form/section_header';
 import {
   useAutomationRunsInRange,
   useAutomationsRunCounts,
@@ -79,7 +82,7 @@ import { useGlobalLimit } from '../hooks/use_global_limit';
 import { AutomationUsageCell } from '../list/cells/usage_cell';
 import { RunsSparkline } from '../list/cells/runs_sparkline';
 import { AutomationWorkflowWarning, getWorkflowRepairDisabledReason } from '../workflow_recovery';
-import { getUnconnectedSlackChannels } from '../utils/unconnected_slack_channels';
+import { getUnconnectedSlackChannels } from '../../../components/entities/automation/unconnected_slack_channels';
 import { InfoStrip } from './info_strip';
 import { RunHistory, STATUSES, type Run } from './run_history';
 import { RunDetail } from './run_detail';

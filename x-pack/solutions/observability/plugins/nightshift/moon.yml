@@ -99,6 +99,7 @@ dependsOn:
   - '@kbn/shared-ux-utility'
   - '@kbn/alerting-v2-constants'
   - '@kbn/alerting-v2-schemas'
+  - '@kbn/react-kibana-mount'
 tags:
   - plugin
   - prod

@@ -14,3 +14,4 @@ export const UNIVERSAL_ALERT_SOURCE = 'internal';
 export const EXTERNAL_ALERT_SOURCE = 'external';
 // Leave room in the investigation message for trigger context, including Slack message text.
 export const MAX_AUTOMATION_INSTRUCTIONS_LENGTH = 5000;
+export const DEFAULT_AUTOMATION_DAILY_LIMIT = 20;

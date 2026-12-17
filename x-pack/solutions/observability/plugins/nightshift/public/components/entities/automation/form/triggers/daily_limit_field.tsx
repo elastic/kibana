@@ -24,8 +24,8 @@ import {
   NIGHTSHIFT_EBT_ELEMENTS,
 } from '../../../../../common/ebt_constants';
 import { getEbtLabelProps } from '../../../../../common/ebt_label_props';
-import { GlobalLimitCallout } from '../../../list/global_limit_callout';
-import { useGlobalLimit } from '../../../hooks/use_global_limit';
+import { GlobalLimitCallout } from '../../../../../pages/automations/list/global_limit_callout';
+import { useGlobalLimit } from '../../../../../pages/automations/hooks/use_global_limit';
 import { triggerLabels } from './translations';
 import { isValidDailyLimit } from '../validation';
 import {
@@ -34,7 +34,7 @@ import {
   UNLIMITED_DAILY_LIMIT,
   getDailyUsageTone,
   suggestRaisedLimit,
-} from '../../../utils/daily_usage';
+} from '../../daily_usage';
 
 export const DailyLimitField = ({
   value,

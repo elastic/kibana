@@ -23,16 +23,16 @@ import { useRuleCatalog } from '../../../../data/rules/use_rule_catalog';
 import {
   createAutomationFormValues,
   type AutomationFormValues,
-} from '../form/automation_form_values';
-import { AutomationFormBody } from '../form/automation_form_body';
+} from '../../../../components/entities/automation/form/automation_form_values';
+import { AutomationFormBody } from '../../../../components/entities/automation/form/automation_form_body';
 import { AutomationFlyoutFooter } from './automation_flyout_footer';
-import { toAutomationRequestBody } from '../form/to_automation_request';
+import { toAutomationRequestBody } from '../../../../components/entities/automation/form/to_automation_request';
 import {
   canSaveAutomation,
   getInstructionsError,
   getSaveBlocker,
   isTriggerValid,
-} from '../form/validation';
+} from '../../../../components/entities/automation/form/validation';
 
 const labels = {
   untitled: i18n.translate('xpack.nightshift.automations.flyout.untitled', {

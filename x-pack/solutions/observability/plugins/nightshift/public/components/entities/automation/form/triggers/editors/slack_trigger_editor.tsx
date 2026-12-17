@@ -14,7 +14,7 @@ import {
 import { actionLabels } from '../../actions/automation_actions_section';
 import type { SlackTriggerFormValues, TriggerFormValues } from '../../automation_form_values';
 import { SlackChannelComboBox } from '../../slack_channel_combo_box';
-import { findUnconnectedChannels } from '../../../../utils/unconnected_slack_channels';
+import { findUnconnectedChannels } from '../../../unconnected_slack_channels';
 import { ListPill } from '../pills/list_pill';
 import { PillPopover } from '../pills/pill_popover';
 import { Sentence, SentenceIcon } from '../pills/sentence';

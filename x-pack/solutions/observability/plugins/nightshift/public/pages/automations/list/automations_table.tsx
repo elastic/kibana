@@ -32,8 +32,8 @@ import {
 import { useKibana } from '../../../hooks/use_kibana';
 import type { RunCounts, RunCountStatus } from '../hooks/use_automation_usage';
 import type { AutomationFacets } from '../utils/filter_automations';
-import { getTriggerDisplay } from '../utils/trigger_display';
-import { getUnconnectedSlackChannels } from '../utils/unconnected_slack_channels';
+import { getTriggerDisplay } from '../../../components/entities/automation/trigger_display';
+import { getUnconnectedSlackChannels } from '../../../components/entities/automation/unconnected_slack_channels';
 import { AutomationAuthorCell } from './cells/author_cell';
 import { AutomationNameCell } from './cells/name_cell';
 import { AutomationActions } from './cells/row_actions';
