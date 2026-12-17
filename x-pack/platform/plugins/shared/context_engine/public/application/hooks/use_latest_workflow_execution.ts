@@ -36,6 +36,8 @@ export interface LatestWorkflowExecution {
   /** A run is in progress, or the one just started has not been observed yet. */
   isRunning: boolean;
   activeExecutionId: string | undefined;
+  /** The workflow the run in progress belongs to. */
+  activeWorkflowId: string | undefined;
   isError: boolean;
   isLoading: boolean;
 }
@@ -142,6 +144,7 @@ export const useLatestWorkflowExecution = (
       unavailableWorkflowIds: [],
       isRunning: false,
       activeExecutionId: undefined,
+      activeWorkflowId: undefined,
       isError: false,
       isLoading: false,
     };
@@ -168,6 +171,9 @@ export const useLatestWorkflowExecution = (
     .map(({ data }) => data?.activeExecution?.id)
     .find((id) => id !== undefined);
 
+  const activeIndex = queries.findIndex(({ data }) => data?.activeExecution?.id !== undefined);
+  const activeWorkflowId = activeIndex === -1 ? undefined : workflowIds[activeIndex];
+
   const unavailableWorkflowIds = workflowIds.filter((_, index) => {
     const query = queries[index];
     return query.isError && query.data === undefined;
@@ -178,6 +184,7 @@ export const useLatestWorkflowExecution = (
     unavailableWorkflowIds,
     isRunning: activeExecutionId !== undefined || !awaitSettledRef.current,
     activeExecutionId,
+    activeWorkflowId,
     isError,
     isLoading: queries.some(({ isLoading }) => isLoading),
   };

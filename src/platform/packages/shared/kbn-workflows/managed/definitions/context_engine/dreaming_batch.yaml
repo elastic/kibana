@@ -164,7 +164,6 @@ steps:
             - description
             - content
             - attributes
-            - references
             - permissions
             - governance.lifecycle.status
           query:
@@ -243,7 +242,7 @@ steps:
             An EXISTING item with attributes["memory.edited_by"] was edited by a person, and its text cannot change. When a source changes or contradicts what it says, write what the source says as a new item, and do not return the edited item's ref for that source. When a source only restates it, record the sighting as usual.
             {%- if consts.fact_types.size > 0 %}
 
-            Facts are read on their own, without their sources, so write each one to stand alone: name what it is about in its title and content, keep every name, number, code and date exactly as stated, and give dates in full rather than as "yesterday" or "next week", working them out from when the source was recorded (its updated_at). When a source says something happened, was done or changed without saying when, write when it was known, such as "as of January 8, 2023", from when the source was recorded.
+            Facts are read on their own, without their sources, so write each one to stand alone: name what it is about in its title and content, keep every name, number, code and date exactly as stated, and give dates in full rather than as "yesterday" or "next week", working them out from when the source happened (its occurred_at, or its updated_at when it has none). When a source says something happened, was done or changed without saying when, write when it was known, such as "as of January 8, 2023", from that same time.
 
             State the knowledge itself rather than copying the source, and leave out who said it, how it was found and where it came from. When a source holds several separate pieces of knowledge, write a fact for each.
             {%- endif %}
@@ -287,7 +286,7 @@ steps:
 
             {{ consts.instructions }}
 
-            SOURCES (one per line{% if inputs.turns.size > 0 %}; each session's turns are together and in order, with its id in attributes["session.id"]; updated_at is when the turn ended{% endif %}):
+            SOURCES (one per line{% if inputs.turns.size > 0 %}; each session's turns are together and in order, with its id in attributes["session.id"]{% endif %}; occurred_at, when a source has one, is when it happened, and updated_at is when it was saved):
             {%- for source in variables.sources %}
             {{ source | json }}
             {%- endfor %}
@@ -421,7 +420,7 @@ steps:
         type: context-engine.applyDreamChanges
         with:
           ai_index_id: '{{ consts.ai_index_id }}'
-          memories: '${{ variables.sources }}'
+          memories: '${{ steps.load_memories.output.memories | concat: steps.load_transcripts.output.memory_refs }}'
           changes: '${{ steps.consolidate.output.content }}'
           run_id: '${{ inputs.run_id | default: execution.id }}'
           dry_run: '${{ inputs.dry_run == true }}'

@@ -157,7 +157,7 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
     expect(sourcesOf({})).toEqual([]);
   });
 
-  it('passes the sources it loaded to the write, and outputs what it did', () => {
+  it('passes the sources it loaded to the write, without the text of the transcripts, and outputs what it did', () => {
     const steps = render().steps as Step[];
     const apply = findStep(steps, 'apply_changes');
 
@@ -180,11 +180,26 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
     expect(evaluate(dream.condition, { variables: { sources: [{ id: 'm-1' }] } })).toBe(true);
     expect(apply.with).toEqual({
       ai_index_id: '{{ consts.ai_index_id }}',
-      memories: '${{ variables.sources }}',
+      memories:
+        '${{ steps.load_memories.output.memories | concat: steps.load_transcripts.output.memory_refs }}',
       changes: '${{ steps.consolidate.output.content }}',
       run_id: '${{ inputs.run_id | default: execution.id }}',
       dry_run: '${{ inputs.dry_run == true }}',
     });
+    expect(
+      evaluate(apply.with?.memories, {
+        steps: {
+          load_transcripts: {
+            output: { memories: [{ id: 't-1', content: 'x' }], memory_refs: [{ id: 't-1' }] },
+          },
+        },
+      })
+    ).toEqual([{ id: 't-1' }]);
+    expect(
+      evaluate(apply.with?.memories, {
+        steps: { load_memories: { output: { memories: [{ id: 'm-1', title: 'A' }] } } },
+      })
+    ).toEqual([{ id: 'm-1', title: 'A' }]);
     expect(findStep(steps, 'consolidate')['on-failure']).toEqual({
       retry: { 'max-attempts': 2, delay: '30s' },
     });
@@ -253,7 +268,9 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
         '- customer: A loyalty member. (attributes: loyalty_number, tier)\n- city\n'
       );
       expect(rendered).toContain(`INSTRUCTIONS:\n\n${values.instructions}\n`);
-      expect(rendered).toContain(`SOURCES (one per line):\n${JSON.stringify(memory)}\n`);
+      expect(rendered).toContain(
+        `SOURCES (one per line; occurred_at, when a source has one, is when it happened, and updated_at is when it was saved):\n${JSON.stringify(memory)}\n`
+      );
       expect(rendered).toContain(JSON.stringify(existing));
       expect(rendered).not.toContain('"Gone"');
     });
@@ -277,7 +294,7 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
         'copied exactly as the SOURCES give them, such as "session:3f9c2e1a/turn-2".'
       );
       expect(forRounds).toContain(
-        `SOURCES (one per line; each session's turns are together and in order, with its id in attributes["session.id"]; updated_at is when the turn ended):\n${JSON.stringify(
+        `SOURCES (one per line; each session's turns are together and in order, with its id in attributes["session.id"]; occurred_at, when a source has one, is when it happened, and updated_at is when it was saved):\n${JSON.stringify(
           round
         )}\n`
       );
@@ -317,7 +334,7 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
         'write the latest value and keep the earlier ones with when they held'
       );
       expect(rules(prompt())).toContain(
-        'give dates in full rather than as "yesterday" or "next week", working them out from when the source was recorded (its updated_at)'
+        'give dates in full rather than as "yesterday" or "next week", working them out from when the source happened (its occurred_at, or its updated_at when it has none)'
       );
       expect(rules(prompt())).toContain(
         'Name each entity by its canonical name, the same way every time'
@@ -335,11 +352,11 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
       );
     });
 
-    it('dates what happened from when the source was recorded, and keeps unnamed entities', () => {
+    it('dates what happened from when the source happened, and keeps unnamed entities', () => {
       const rendered = prompt();
 
       expect(rendered).toContain(
-        'without saying when, write when it was known, such as "as of January 8, 2023", from when the source was recorded'
+        'without saying when, write when it was known, such as "as of January 8, 2023", from that same time'
       );
       expect(rendered).toContain(
         "Something the SOURCES do not name, such as the user's sister, is still an entity"
@@ -432,6 +449,7 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
     const [cited, title, content] = bool.should;
 
     expect(readExisting?._source).toEqual(expect.arrayContaining(['description', 'content']));
+    expect(readExisting?._source).not.toContain('references');
     expect(rankExisting?.size).toBe(300);
     expect(rankExisting?.sort).toEqual([{ _score: 'desc' }, { updated_at: 'desc' }]);
     expect(rankExisting?.collapse).toEqual({ field: 'id' });

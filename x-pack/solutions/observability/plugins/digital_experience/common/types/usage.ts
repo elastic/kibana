@@ -98,7 +98,7 @@ export interface ApplicationUsage {
   hasCountryVitals: boolean;
   /** By count, descending. */
   topClicks: TopClick[];
-  /** Every click, the denominator of each row's share. */
+  /** User action click events only, the denominator of each selector's share. */
   totalClicks: number;
   frustration: FrustrationCounts & { sessions: number };
   /** By total, descending. */
@@ -107,9 +107,18 @@ export interface ApplicationUsage {
   frustratedPages: FrustratedPage[];
 }
 
+/** Counts in recorded sessions, not extrapolated for sampling or used for event row shares. */
+export interface SessionUsageTotals {
+  /** Includes click spans and other click events beyond the selector breakdown. */
+  clicks?: number;
+  jsErrors?: number;
+  frustration?: ApplicationUsage['frustration'];
+}
+
 /** The usage of one application, with its environments. */
 export interface ApplicationUsageResponse extends ApplicationUsage {
   serviceName: string;
+  sessionTotals?: SessionUsageTotals;
   /**
    * The sessions whose summaries the breakdowns, their segments and `hasCountryVitals` read, which
    * the country map reads too, without the range, which the map takes from its time range; `null`

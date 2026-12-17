@@ -17,6 +17,8 @@ import type { AiIndexAutomation, GetAiIndexResponse } from '../../../../common/h
 import type { UseAutomationsEditorResult } from '../../hooks/use_automations_editor';
 import { useAutomationsEditor } from '../../hooks/use_automations_editor';
 import { useMemoryEnabled } from '../../hooks/use_memory_enabled';
+import { useRunSettings } from '../../hooks/use_run_settings';
+import { managedRow, normalRunSettings } from './settings/run_settings_fixture';
 import type { UseSuggestAutomationResult } from '../../hooks/use_suggest_automation';
 import { useSuggestAutomation } from '../../hooks/use_suggest_automation';
 import type { WorkflowSummary } from '../../hooks/use_workflow_summaries';
@@ -51,20 +53,49 @@ jest.mock('@kbn/workflows-ui', () => ({
   }),
 }));
 
+jest.mock('../../hooks/use_run_settings', () => ({
+  useRunSettings: jest.fn(),
+}));
+
+const mockSetSchedule = jest.fn();
+jest.mock('../../hooks/use_run_settings_actions', () => ({
+  useRunSettingsActions: () => ({ setSchedule: mockSetSchedule }),
+}));
+
 jest.mock('./automation_row', () => ({
+  ...jest.requireActual('./automation_row'),
   AutomationRow: ({
     workflowSummary,
+    row,
+    isStateUnknown,
     onDelete,
+    onChangeSchedule,
   }: {
+    isStateUnknown?: boolean;
     workflowSummary?: { name?: string };
+    row: { workflow_id: string; owner: string };
     onDelete: () => Promise<void>;
+    onChangeSchedule: (interval: string) => Promise<boolean>;
   }) => (
-    <div data-test-subj="contextAiIndexAutomationRow">
-      {workflowSummary?.name}
-      <button type="button" data-test-subj="stubAutomationRowDelete" onClick={() => onDelete()}>
-        Delete
-      </button>
-    </div>
+    <tr
+      data-test-subj="contextAiIndexAutomationRow"
+      data-owner={row.owner}
+      data-unknown={String(isStateUnknown === true)}
+    >
+      <td>
+        {workflowSummary?.name ?? row.workflow_id}
+        <button type="button" data-test-subj="stubAutomationRowDelete" onClick={() => onDelete()}>
+          Delete
+        </button>
+        <button
+          type="button"
+          data-test-subj="stubAutomationRowSchedule"
+          onClick={() => onChangeSchedule('6h')}
+        >
+          Schedule
+        </button>
+      </td>
+    </tr>
   ),
 }));
 
@@ -72,6 +103,7 @@ const mockUseAutomationsEditor = jest.mocked(useAutomationsEditor);
 const mockUseMemoryEnabled = jest.mocked(useMemoryEnabled);
 const mockUseSuggestAutomation = jest.mocked(useSuggestAutomation);
 const mockUseWorkflowSummaries = jest.mocked(useWorkflowSummaries);
+const mockUseRunSettings = jest.mocked(useRunSettings);
 
 const editorResult = (
   overrides: Partial<UseAutomationsEditorResult> = {}
@@ -175,6 +207,12 @@ describe('AutomationsPanel', () => {
     mockUseMemoryEnabled.mockReturnValue(true);
     mockUseSuggestAutomation.mockReturnValue(suggestResult());
     mockUseWorkflowSummaries.mockReturnValue(summariesResult());
+    mockUseRunSettings.mockReturnValue({
+      runSettings: undefined,
+      isLoading: false,
+      isError: true,
+    });
+    mockSetSchedule.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -206,7 +244,9 @@ describe('AutomationsPanel', () => {
     renderPanel();
 
     expect(screen.getByTestId('contextAiIndexAutomationsEmpty')).toBeInTheDocument();
-    expect(screen.getByText('No automations configured.')).toBeInTheDocument();
+    expect(
+      screen.getByText('No automations yet. Turn on dreaming or add an automation from a template.')
+    ).toBeInTheDocument();
     expect(
       screen.getByText('Automations keep knowledge documents current as your sources change.')
     ).toBeInTheDocument();
@@ -482,6 +522,129 @@ describe('AutomationsPanel', () => {
       expect(screen.getByTestId('customHeaderAction')).toBeInTheDocument();
       expect(screen.getByTestId('contextAiIndexAutomationsEmpty')).toBeInTheDocument();
       expect(screen.queryByTestId('contextAddAutomationButton')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('rows from the run settings', () => {
+    const withRunSettings = (overrides: Parameters<typeof normalRunSettings>[0] = {}) =>
+      mockUseRunSettings.mockReturnValue({
+        runSettings: normalRunSettings(overrides),
+        isLoading: false,
+        isError: false,
+      });
+
+    it('shows a table row for every managed and custom automation', () => {
+      withRunSettings();
+      mockUseWorkflowSummaries.mockReturnValue(summariesResult());
+
+      renderPanel();
+
+      expect(screen.getByTestId('contextAiIndexAutomationsTable')).toBeInTheDocument();
+      const rows = screen.getAllByTestId('contextAiIndexAutomationRow');
+      expect(rows.map((row) => row.getAttribute('data-owner'))).toEqual([
+        'managed',
+        'managed',
+        'managed',
+        'managed',
+        'custom',
+      ]);
+      expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+        'Automation',
+        'Owner',
+        'Runs',
+        'Status',
+        'Last run',
+        'Next run',
+        'Actions',
+      ]);
+    });
+
+    it('asks the summaries of the rows, not only the attached automations', () => {
+      withRunSettings();
+
+      renderPanel();
+
+      expect(mockUseWorkflowSummaries).toHaveBeenCalledWith(
+        expect.arrayContaining(['system-dreaming-support', 'custom-1'])
+      );
+    });
+
+    it('hides the memory automations while memory is off, and keeps feedback analysis', () => {
+      mockUseMemoryEnabled.mockReturnValue(false);
+      withRunSettings();
+
+      renderPanel();
+
+      const rows = screen.getAllByTestId('contextAiIndexAutomationRow');
+      expect(rows).toHaveLength(2);
+    });
+
+    it('shows a row for an automation workflow even when the run settings are missing', () => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
+      );
+      mockUseWorkflowSummaries.mockReturnValue(
+        summariesResult([['wf-1', { id: 'wf-1', name: 'Nightly refresh', enabled: true }]])
+      );
+
+      renderPanel();
+
+      expect(screen.getAllByTestId('contextAiIndexAutomationRow')).toHaveLength(1);
+      expect(screen.getByText(/Nightly refresh/)).toBeInTheDocument();
+    });
+
+    it('still lists an attached automation the run settings leave out, next to the managed rows', () => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
+      );
+      mockUseWorkflowSummaries.mockReturnValue(
+        summariesResult([['wf-1', { id: 'wf-1', name: 'Nightly refresh', enabled: true }]])
+      );
+      withRunSettings({ workflows: [managedRow('relationships')] });
+
+      renderPanel();
+
+      expect(screen.getAllByTestId('contextAiIndexAutomationRow')).toHaveLength(2);
+      expect(screen.getByText(/Nightly refresh/)).toBeInTheDocument();
+      expect(screen.queryByTestId('contextAutomationsEmpty')).not.toBeInTheDocument();
+    });
+
+    it('shows an attached automation the caller cannot read as unknown, not as enabled', () => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
+      );
+      mockUseWorkflowSummaries.mockReturnValue(summariesResult([]));
+      withRunSettings({
+        workflows: [managedRow('relationships')],
+        status: 'paused',
+        pause: { paused: true },
+      });
+
+      renderPanel();
+
+      const rows = screen.getAllByTestId('contextAiIndexAutomationRow');
+      expect(rows[0]).toHaveAttribute('data-unknown', 'false');
+      expect(rows[1]).toHaveAttribute('data-unknown', 'true');
+    });
+
+    it('changes the schedule of a row through the run settings', () => {
+      withRunSettings({ workflows: [managedRow('relationships')] });
+
+      renderPanel();
+      fireEvent.click(screen.getByTestId('stubAutomationRowSchedule'));
+
+      expect(mockSetSchedule).toHaveBeenCalledWith('system-relationships-support', '6h');
+    });
+
+    it('deletes a row by its workflow id', () => {
+      const deleteAutomation = jest.fn().mockResolvedValue(true);
+      mockUseAutomationsEditor.mockReturnValue(editorResult({ deleteAutomation }));
+      withRunSettings({ workflows: [normalRunSettings().workflows[4]] });
+
+      renderPanel();
+      fireEvent.click(screen.getByTestId('stubAutomationRowDelete'));
+
+      expect(deleteAutomation).toHaveBeenCalledWith('custom-1');
     });
   });
 });

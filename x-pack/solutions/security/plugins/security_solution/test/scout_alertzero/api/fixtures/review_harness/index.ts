@@ -14,10 +14,11 @@ export {
   type SpaceArgs,
   type WorkerId,
 } from './api';
-export { cancelReviews } from './executions';
+export { cancelReviews, waitForInvestigation, waitForReviewExecution } from './executions';
 export {
   driveReview,
   isDecidedAs,
+  waitForGateProposal,
   type GateDecision,
   type ReviewAction,
   type ReviewGate,
@@ -38,6 +39,7 @@ export {
   startScriptedModel,
   type ScriptedModel,
   type ScriptedReview,
+  type StructuredAnswerPicker,
 } from './scripted_model';
 export {
   createWorkerServiceAccount,

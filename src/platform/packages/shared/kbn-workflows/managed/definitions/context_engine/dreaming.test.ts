@@ -798,7 +798,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     ]);
   });
 
-  it('runs the batches each read made in parallel, four at a time, each as a run of the one batch workflow', () => {
+  it('runs the batches each read made in parallel, memories 4 at a time and transcripts 8, each as a run of the one batch workflow', () => {
     const steps = passSteps(render());
     const memoryBatches = findStep(steps, 'memory_batches');
     const transcriptBatches = findStep(steps, 'transcript_batches');
@@ -821,7 +821,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       expect.objectContaining({
         type: 'parallel',
         foreach: '{{ steps.read_transcripts.output.batches | json }}',
-        concurrency: 4,
+        concurrency: 8,
       })
     );
     expect(memoryBatches.steps).toEqual([

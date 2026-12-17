@@ -88,6 +88,7 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: input,
         signal: abortController.signal,
+        source: asWorkflowExecutionSource({ workflowId: 'workflow-1', executionId: 'execution-1' }),
       });
       expect(result).toEqual(expectedResult);
     });
@@ -126,6 +127,7 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: input,
         signal: abortController.signal,
+        source: asWorkflowExecutionSource({ workflowId: 'workflow-1', executionId: 'execution-1' }),
       });
       expect(result).toEqual(expectedResult);
     });
@@ -246,6 +248,7 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: input,
         signal: testAbortController.signal,
+        source: asWorkflowExecutionSource({ workflowId: 'workflow-1', executionId: 'execution-1' }),
       });
     });
 
@@ -294,7 +297,7 @@ describe('ConnectorExecutor', () => {
       });
     });
 
-    it('should not set notification source for non-email connectors', async () => {
+    it('should execute non-email connectors with the workflow source and no metadata', async () => {
       const connectorId = 'slack-connector-id';
       const expectedResult: ActionTypeExecutorResult<unknown> = {
         status: 'ok',
@@ -320,7 +323,13 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: { text: 'hi' },
         signal: abortController.signal,
+        source: asWorkflowExecutionSource({
+          workflowId: 'workflow-1',
+          executionId: 'execution-1',
+        }),
       });
+      // Only the mcp connector reads `meta`; nothing else should forward run or user details.
+      expect(mockActionsClient.execute.mock.calls[0][0].source?.meta).toBeUndefined();
     });
 
     it('should execute mcp connectors with the workflow source', async () => {

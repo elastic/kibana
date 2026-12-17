@@ -208,7 +208,7 @@ steps:
                 type: parallel
                 mode: fail-fast
                 foreach: '{{ steps.read_transcripts.output.batches | json }}'
-                concurrency: 4
+                concurrency: 8
                 steps:
                   - name: dream_transcript_batch
                     type: workflow.execute

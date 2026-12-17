@@ -32,6 +32,8 @@ describe('maintenanceConfigOf', () => {
       schedule: { interval: '24h' },
       neighbors: 5,
       sweep_size: 200,
+      max_stale_removals_percent: 50,
+      max_model_removals_percent: 30,
     });
   });
 
@@ -226,5 +228,43 @@ describe('validateDreamingTypes', () => {
         entities: { nodes: [{ type: 'customer', attributes: ['tier', 'tier'] }] },
       })
     ).toBe("Entity type 'customer' lists attribute 'tier' twice.");
+  });
+
+  it('accepts relationship ends that name entity types, or leave them open', () => {
+    expect(
+      validateDreamingTypes({
+        entities: { nodes: [customer, city] },
+        relationships: [
+          { type: 'lives_in', from: ['customer'], to: ['city'] },
+          { type: 'visited', to: ['city'] },
+          { type: 'knows' },
+        ],
+      })
+    ).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'an end that is not an entity type',
+      { type: 'lives_in', from: ['customer'], to: ['country'] },
+      "Relationship type 'lives_in' links to 'country', which is not an entity type.",
+    ],
+    [
+      'an end with no entity types',
+      { type: 'lives_in', from: [] },
+      "Relationship type 'lives_in' lists no entity types to link from.",
+    ],
+    [
+      'an entity type listed twice on an end',
+      { type: 'lives_in', to: ['city', 'city'] },
+      "Relationship type 'lives_in' lists 'city' twice to link to.",
+    ],
+  ])('rejects %s', (_, relationship, reason) => {
+    expect(
+      validateDreamingTypes({
+        entities: { nodes: [customer, city] },
+        relationships: [relationship],
+      })
+    ).toBe(reason);
   });
 });

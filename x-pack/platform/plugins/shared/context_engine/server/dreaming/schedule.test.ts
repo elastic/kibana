@@ -346,6 +346,23 @@ describe('createDreamingScheduleService', () => {
   });
 
   describe('the workflows of dreaming', () => {
+    it('touches only the automations it is limited to, leaving the others and their API keys alone', async () => {
+      await createService(workflowsManagement).reconcile({
+        aiIndex: aiIndex(),
+        spaceId: SPACE,
+        request,
+        intervalOverrides: { relationships: '6h' },
+        onlyKinds: ['relationships'],
+      });
+
+      const updated = workflowsManagement.updateWorkflow.mock.calls.map(([id]) => id);
+      expect(updated).toContain(relationshipsWorkflowIdFor('support', SPACE));
+      expect(updated).not.toContain(WORKFLOW_ID);
+      const installed = client.install.mock.calls.map(([id]) => id);
+      expect(installed).not.toContain(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID);
+      expect(installed).toContain(CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID);
+    });
+
     it('enables the batch workflows of dreaming and relationships without making them automations', async () => {
       await createService(workflowsManagement).reconcile({
         aiIndex: aiIndex(),

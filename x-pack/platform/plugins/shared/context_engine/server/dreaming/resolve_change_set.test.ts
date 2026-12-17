@@ -370,7 +370,7 @@ describe('resolveChangeSet', () => {
     ]);
   });
 
-  it('takes a source cited by its URI, as EXISTING shows it, as that source', () => {
+  it('takes a source cited by its URI as that source', () => {
     const sessionFact: DreamedKi = {
       ...existingFact,
       references: [{ uri: 'session://old/turn-1', relation: 'derived_from' }],

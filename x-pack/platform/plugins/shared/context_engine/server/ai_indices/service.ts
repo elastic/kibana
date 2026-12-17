@@ -24,6 +24,7 @@ import type {
   AiIndexProperties,
 } from '../../common/http_api/ai_indices';
 import type { AiIndexDreamingConfig } from '../../common/dreaming';
+import type { AiIndexRunAutomations } from '../../common/run_settings_model';
 import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
 import { decodeAfter } from '../dreaming/session_transcripts';
 import { isIndexPattern } from '../../common/ai_index_dest';
@@ -55,6 +56,18 @@ import {
 import { buildTraceQueries } from './trace_queries';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 
+/** Keeps the first item of each id, in order. */
+const uniqueById = (items: AiIndexItem[]): AiIndexItem[] => {
+  const seen = new Set<string>();
+  return items.filter(({ id }) => {
+    if (seen.has(id)) {
+      return false;
+    }
+    seen.add(id);
+    return true;
+  });
+};
+
 const withoutLegacyEdges = (dreaming: StoredDreamingConfig): AiIndexDreamingConfig => {
   if (!dreaming.entities || !('edges' in dreaming.entities)) {
     return dreaming;
@@ -81,6 +94,7 @@ const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
     feedback_analysis: document.feedback_analysis,
   }),
   ...(document.dreaming !== undefined && { dreaming: document.dreaming }),
+  ...(document.run_automations !== undefined && { run_automations: document.run_automations }),
   managed: document.managed ?? false,
   dest: document.dest,
   automations: document.automations,
@@ -146,8 +160,9 @@ const isCursorBehind = (
 
 const keptFields = (
   existing: AiIndexDocument | undefined
-): Pick<AiIndexDocument, 'dreaming' | 'dreaming_cursors'> => ({
+): Pick<AiIndexDocument, 'dreaming' | 'dreaming_cursors' | 'run_automations'> => ({
   ...(existing?.dreaming !== undefined && { dreaming: existing.dreaming }),
+  ...(existing?.run_automations !== undefined && { run_automations: existing.run_automations }),
   ...(existing?.dreaming_cursors !== undefined && {
     dreaming_cursors: existing.dreaming_cursors,
   }),
@@ -155,6 +170,7 @@ const keptFields = (
 
 const IGNORED_BETWEEN_READS = [
   'dreaming',
+  'run_automations',
   'dreaming_cursors',
   'automation_history',
   'date_modified',
@@ -169,6 +185,25 @@ const differOnlyInKeptFields = (before: AiIndexDocument, after: AiIndexDocument)
   isEqual(omit(before, IGNORED_BETWEEN_READS), omit(after, IGNORED_BETWEEN_READS));
 
 const ADD_AUTOMATION_CONFLICT_RETRIES = 2;
+
+/** Runs a read-modify-write again, a bounded number of times, while another write wins it. */
+const retryOnConflict = <T>(write: () => Promise<T>): Promise<T> =>
+  pRetry(write, {
+    retries: ADD_AUTOMATION_CONFLICT_RETRIES,
+    minTimeout: 50,
+    onFailedAttempt: (error) => {
+      if (!(error instanceof AiIndexConflictError)) {
+        throw error;
+      }
+    },
+  });
+
+/** The fields of an AI index that run settings write; a missing one is left as it is. */
+export interface RunSettingsIntentPatch {
+  dreaming?: AiIndexDreamingConfig;
+  feedback_analysis?: AiIndexFeedbackAnalysis;
+  run_automations?: AiIndexRunAutomations;
+}
 
 /** A period during which a workflow was attached to an AI index; open ends are unset. */
 export interface AiIndexSpendAutomation {
@@ -501,23 +536,25 @@ export class AiIndexService {
     spaceId: string,
     feedbackAnalysis: AiIndexFeedbackAnalysis
   ): Promise<AiIndexFeedbackAnalysis> {
-    const existing = await this.findDocument(aiIndexId, spaceId);
-    if (!existing) {
-      throw new AiIndexNotFoundError(aiIndexId);
-    }
+    await retryOnConflict(async () => {
+      const existing = await this.findDocument(aiIndexId, spaceId);
+      if (!existing) {
+        throw new AiIndexNotFoundError(aiIndexId);
+      }
 
-    // The dest is unchanged, so it is not re-validated here: an index whose
-    // backing store was deleted after registration must still be switchable
-    // off.
-    await this.writeDocument(
-      aiIndexId,
-      spaceId,
-      {
-        ...existing.document,
-        feedback_analysis: feedbackAnalysis,
-      },
-      existing
-    );
+      // The dest is unchanged, so it is not re-validated here: an index whose
+      // backing store was deleted after registration must still be switchable
+      // off.
+      await this.writeDocument(
+        aiIndexId,
+        spaceId,
+        {
+          ...existing.document,
+          feedback_analysis: feedbackAnalysis,
+        },
+        existing
+      );
+    });
 
     return feedbackAnalysis;
   }
@@ -528,13 +565,61 @@ export class AiIndexService {
     spaceId: string,
     dreaming: AiIndexDreamingConfig
   ): Promise<AiIndexDreamingConfig> {
-    const existing = await this.findDocument(aiIndexId, spaceId);
-    if (!existing) {
-      throw new AiIndexNotFoundError(aiIndexId);
-    }
-    await this.writeDocument(aiIndexId, spaceId, { ...existing.document, dreaming }, existing);
+    // A dreaming run saving its cursor, or an automation being attached, can win the write between
+    // the read and the write. Reading again and applying the config again loses neither.
+    await retryOnConflict(async () => {
+      const existing = await this.findDocument(aiIndexId, spaceId);
+      if (!existing) {
+        throw new AiIndexNotFoundError(aiIndexId);
+      }
+      await this.writeDocument(aiIndexId, spaceId, { ...existing.document, dreaming }, existing);
+    });
 
     return dreaming;
+  }
+
+  /**
+   * Writes the intent of the run settings in one document write, retrying on concurrent writes,
+   * leaving the rest untouched. `update` gets the document as it is and returns what to change, or
+   * `undefined` to write nothing.
+   * Permitted on managed AI indices.
+   */
+  async updateRunSettings(
+    aiIndexId: string,
+    spaceId: string,
+    update: (current: AiIndexItem) => RunSettingsIntentPatch | undefined
+  ): Promise<AiIndexItem> {
+    return pRetry(
+      async () => {
+        const existing = await this.findDocument(aiIndexId, spaceId);
+        if (!existing) {
+          throw new AiIndexNotFoundError(aiIndexId);
+        }
+        const patch = update(this.toItem(existing.document));
+        if (patch === undefined) {
+          return this.toItem(existing.document);
+        }
+        const { document } = existing;
+        const next: Omit<AiIndexDocument, 'date_created' | 'date_modified'> = {
+          ...document,
+          ...(patch.dreaming !== undefined && { dreaming: patch.dreaming }),
+          ...(patch.feedback_analysis !== undefined && {
+            feedback_analysis: patch.feedback_analysis,
+          }),
+          ...(patch.run_automations !== undefined && { run_automations: patch.run_automations }),
+        };
+        await this.writeDocument(aiIndexId, spaceId, next, existing);
+        return this.toItem({ ...next, date_created: '', date_modified: '' });
+      },
+      {
+        retries: ADD_AUTOMATION_CONFLICT_RETRIES,
+        onFailedAttempt: (error) => {
+          if (!(error instanceof AiIndexConflictError)) {
+            throw error;
+          }
+        },
+      }
+    );
   }
 
   /** Where the last dreaming page of a source stopped, or undefined before any run saved one. */
@@ -743,13 +828,14 @@ export class AiIndexService {
   }
 
   async list(spaceId: string): Promise<AiIndexItem[]> {
-    const items = await this.searchSpace(spaceId);
+    const query = createSpaceDslFilter(spaceId);
+    const items = await this.searchRegistry(query, MAX_AI_INDICES);
     const managedIds = this.managedBootstrap?.getManagedIds() ?? [];
     if (managedIds.length === 0) {
       return items;
     }
 
-    // A full window means `searchSpace` may have cut off managed ids that sort past the cap, so
+    // A full window means `searchRegistry` may have cut off managed ids that sort past the cap, so
     // their absence from it says nothing about whether they exist.
     const presentIds =
       items.length < MAX_AI_INDICES
@@ -760,22 +846,35 @@ export class AiIndexService {
       return items;
     }
 
-    // Bootstrap failures (e.g. an invalid managed dest) are isolated per id so
-    // that one broken managed entry doesn't hide the rest of the space's list.
-    await Promise.all(
-      missingManagedIds.map(async (id) => {
-        try {
-          await this.managedBootstrap?.ensure(id, spaceId);
-        } catch (error) {
-          this.logger.warn(
-            `Failed to bootstrap managed AI index '${id}' in space '${spaceId}': ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
-        }
-      })
+    await this.bootstrapManaged(missingManagedIds, spaceId);
+    return this.searchRegistry(query, MAX_AI_INDICES);
+  }
+
+  /**
+   * The AI indices of the space among `aiIndexIds`, sorted by id, one per id. Unknown ids are left
+   * out; managed ids without an entry yet are bootstrapped first.
+   */
+  async listByIds(aiIndexIds: readonly string[], spaceId: string): Promise<AiIndexItem[]> {
+    const ids = [...new Set(aiIndexIds)];
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const query = createAiIndexIdentityDslFilter(ids, spaceId);
+    // Concurrent creates can leave several entries for one id. The extra room keeps those copies
+    // from pushing other requested ids out of the window.
+    const size = ids.length + MAX_AI_INDICES;
+    const items = uniqueById(await this.searchRegistry(query, size));
+    const presentIds = new Set(items.map(({ id }) => id));
+    const missingManagedIds = ids.filter(
+      (id) => !presentIds.has(id) && this.managedBootstrap?.isManaged(id)
     );
-    return this.searchSpace(spaceId);
+    if (missingManagedIds.length === 0) {
+      return items;
+    }
+
+    await this.bootstrapManaged(missingManagedIds, spaceId);
+    return uniqueById(await this.searchRegistry(query, size));
   }
 
   /**
@@ -800,12 +899,33 @@ export class AiIndexService {
     }
   }
 
-  private async searchSpace(spaceId: string): Promise<AiIndexItem[]> {
+  // Bootstrap failures (e.g. an invalid managed dest) are isolated per id so that one broken managed
+  // entry doesn't hide the rest of the result.
+  private async bootstrapManaged(managedIds: readonly string[], spaceId: string): Promise<void> {
+    await Promise.all(
+      managedIds.map(async (id) => {
+        try {
+          await this.managedBootstrap?.ensure(id, spaceId);
+        } catch (error) {
+          this.logger.warn(
+            `Failed to bootstrap managed AI index '${id}' in space '${spaceId}': ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+        }
+      })
+    );
+  }
+
+  private async searchRegistry(
+    query: estypes.QueryDslQueryContainer,
+    size: number
+  ): Promise<AiIndexItem[]> {
     await this.ensureLegacyMigrated();
     const response = await this.storageClient.search({
-      size: MAX_AI_INDICES,
+      size,
       track_total_hits: false,
-      query: createSpaceDslFilter(spaceId),
+      query,
       // Pre-upgrade documents have no `id` to sort on and land at the end, where `_doc` keeps
       // their order stable rather than leaving it undefined under the `size` cap.
       sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
