@@ -20,7 +20,10 @@ import type { PubSubEventInit, PubSubSubscription, Topic } from '@kbn/core-pubsu
  * @internal
  */
 export interface InternalPubSubTopicOptions {
-  /** Store the topic's events in Elasticsearch before `publish` resolves. Defaults to `false`. */
+  /**
+   * Store the topic's events in Elasticsearch before `publish` resolves. Defaults to `false`.
+   * Durable topics are not delivered in memory: subscribing to one fails `start`.
+   */
   readonly durable?: boolean;
 }
 

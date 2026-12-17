@@ -78,25 +78,26 @@ describe('EventStore.append', () => {
     serializedData: JSON.stringify(data),
   });
 
-  it('reports a stored event', async () => {
+  it('resolves once the event is stored', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
 
     await expect(
       createEventStore(client, loggerMock.create(), stateful).append(event({ total: 10 }))
-    ).resolves.toBe('stored');
+    ).resolves.toBeUndefined();
+    expect(client.create).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves the stored event as it is when its id is published again, whatever the data', async () => {
+  it('resolves, leaving the stored event as it is, when its id is published again, whatever the data', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.create.mockRejectedValue(conflict());
 
     await expect(
       createEventStore(client, loggerMock.create(), stateful).append(event({ total: 11 }))
-    ).resolves.toBe('already_stored');
+    ).resolves.toBeUndefined();
     expect(client.create).toHaveBeenCalledTimes(1);
   });
 
-  it('reports the event as stored when its write lands in Elasticsearch but times out in Kibana', async () => {
+  it('resolves when a write lands in Elasticsearch but times out in Kibana', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.create
       .mockRejectedValueOnce(new esErrors.TimeoutError('Request timed out'))
@@ -104,16 +105,8 @@ describe('EventStore.append', () => {
 
     await expect(
       createEventStore(client, loggerMock.create(), stateful).append(event({ total: 10 }))
-    ).resolves.toBe('stored');
+    ).resolves.toBeUndefined();
     expect(client.create).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not let the transport retry the write, so that a conflict can be told apart from a retry', async () => {
-    const client = elasticsearchClientMock.createElasticsearchClient();
-
-    await createEventStore(client, loggerMock.create(), stateful).append(event({ total: 10 }));
-
-    expect(client.create).toHaveBeenCalledWith(expect.anything(), { maxRetries: 0 });
   });
 
   it('rejects at once, without retrying, when the write fails with a non-transient error', async () => {

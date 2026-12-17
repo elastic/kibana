@@ -11,12 +11,7 @@ import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, Topic } from '@kbn/core-pubsub-server';
-import type {
-  AppendResult,
-  createEventStore,
-  EventStore,
-  EventToStore,
-} from './durable/event_store';
+import type { createEventStore, EventStore, EventToStore } from './durable/event_store';
 import { PubSubService } from './pubsub_service';
 
 const mockCreateEventStore = jest.fn<EventStore, Parameters<typeof createEventStore>>();
@@ -27,6 +22,7 @@ jest.mock('./durable/event_store', () => ({
 const PLUGIN = 'ordersPlugin';
 
 type OrdersTopic = Topic<{ total: number }, 'orders'>;
+type InvoicesTopic = Topic<{ amount: number }, 'invoices'>;
 
 const startDeps = {
   elasticsearchClient: elasticsearchClientMock.createElasticsearchClient(),
@@ -43,28 +39,23 @@ const createInMemoryEventStore = () => {
 
   const store: EventStore = {
     ensureIndex: async () => {},
-    append: async ({
-      topic,
-      publisher,
-      id,
-      serializedData,
-    }: EventToStore): Promise<AppendResult> => {
+    append: async ({ topic, publisher, id, serializedData }: EventToStore): Promise<void> => {
       await gate;
       if (failure) {
         throw failure;
       }
       const key = `${topic}\n${publisher}\n${id}`;
-      if (stored.has(key)) {
-        return 'already_stored';
+      if (!stored.has(key)) {
+        stored.set(key, serializedData);
       }
-      stored.set(key, serializedData);
-      return 'stored';
     },
   };
 
   return {
     store,
     size: () => stored.size,
+    dataOf: (topic: string, publisher: string, id: string) =>
+      stored.get(`${topic}\n${publisher}\n${id}`),
     failWith: (error: Error) => {
       failure = error;
     },
@@ -84,16 +75,9 @@ const createHarness = ({ durable = true }: { durable?: boolean } = {}) => {
   const service = new PubSubService(mockCoreContext.create());
   const setup = service.setup();
   const topic = defineTopic<OrdersTopic>('orders');
-  const received: Array<PubSubEvent<{ total: number }>> = [];
   setup.registerTopic(PLUGIN, topic, { durable });
-  setup.subscribe('auditPlugin', topic, {
-    consumer: 'audit',
-    handler: (event) => {
-      received.push(event);
-    },
-  });
 
-  return { eventStore, service, topic, received };
+  return { eventStore, service, setup, topic };
 };
 
 describe('PubSubService durable topics', () => {
@@ -114,8 +98,50 @@ describe('PubSubService durable topics', () => {
     await expect(service.start(startDeps)).rejects.toThrow('has 2 primary shards');
   });
 
-  it('resolves publish only once the event is stored, then delivers it to same-node consumers', async () => {
-    const { service, topic, received, eventStore } = createHarness();
+  it('refuses to start, before touching Elasticsearch, when a consumer subscribes to a durable topic', async () => {
+    const { service, setup, topic } = createHarness();
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} });
+
+    await expect(service.start(startDeps)).rejects.toThrow(
+      'Pubsub consumers cannot subscribe to durable topics in memory: "auditPlugin.audit" on "orders".'
+    );
+    expect(mockCreateEventStore).not.toHaveBeenCalled();
+  });
+
+  it('refuses to start when the consumer subscribed before the durable topic was registered', async () => {
+    mockCreateEventStore.mockReset().mockReturnValue(createInMemoryEventStore().store);
+    const service = new PubSubService(mockCoreContext.create());
+    const setup = service.setup();
+    const topic = defineTopic<OrdersTopic>('orders');
+    setup.subscribe('auditPlugin', topic, { consumer: 'audit', handler: () => {} });
+    setup.registerTopic(PLUGIN, topic, { durable: true });
+
+    await expect(service.start(startDeps)).rejects.toThrow(
+      'cannot subscribe to durable topics in memory'
+    );
+  });
+
+  it('still delivers in memory the topics that are not durable, next to durable ones', async () => {
+    const { service, setup } = createHarness();
+    const invoices = defineTopic<InvoicesTopic>('invoices');
+    const received: Array<PubSubEvent<{ amount: number }>> = [];
+    setup.registerTopic('billingPlugin', invoices);
+    setup.subscribe('auditPlugin', invoices, {
+      consumer: 'audit',
+      handler: (event) => {
+        received.push(event);
+      },
+    });
+    const { publish } = await service.start(startDeps);
+
+    await publish('billingPlugin', invoices, { id: 'invoice-1', data: { amount: 5 } });
+    await flushDispatch();
+
+    expect(received.map(({ data }) => data)).toEqual([{ amount: 5 }]);
+  });
+
+  it('resolves publish only once the event is stored', async () => {
+    const { service, topic, eventStore } = createHarness();
     const { publish } = await service.start(startDeps);
     const releaseWrite = eventStore.holdWrites();
     let resolved = false;
@@ -125,49 +151,34 @@ describe('PubSubService durable topics', () => {
     });
     await flushDispatch();
     expect(resolved).toBe(false);
-    expect(received).toEqual([]);
 
     releaseWrite();
     await publishing;
-    await flushDispatch();
 
-    expect(eventStore.size()).toBe(1);
-    expect(received).toEqual([
-      {
-        id: 'order-1',
-        topic: 'orders',
-        publisher: PLUGIN,
-        acceptedAt: expect.any(String),
-        data: { total: 10 },
-      },
-    ]);
+    expect(eventStore.dataOf('orders', PLUGIN, 'order-1')).toBe('{"total":10}');
   });
 
-  it('rejects publish and delivers nothing when the event can not be stored', async () => {
-    const { service, topic, received, eventStore } = createHarness();
+  it('rejects publish when the event can not be stored', async () => {
+    const { service, topic, eventStore } = createHarness();
     const { publish } = await service.start(startDeps);
     eventStore.failWith(new Error('cluster unavailable'));
 
     await expect(publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } })).rejects.toThrow(
       'cluster unavailable'
     );
-    await flushDispatch();
-
-    expect(received).toEqual([]);
   });
 
-  it('ignores a republished event: it is neither stored nor delivered again', async () => {
-    const { service, topic, received, eventStore } = createHarness();
+  it('resolves a republished event as a no-op, keeping the event stored first', async () => {
+    const { service, topic, eventStore } = createHarness();
     const { publish } = await service.start(startDeps);
 
     await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
     await expect(
       publish(PLUGIN, topic, { id: 'order-1', data: { total: 11 } })
     ).resolves.toBeUndefined();
-    await flushDispatch();
 
     expect(eventStore.size()).toBe(1);
-    expect(received.map(({ data }) => data)).toEqual([{ total: 10 }]);
+    expect(eventStore.dataOf('orders', PLUGIN, 'order-1')).toBe('{"total":10}');
   });
 
   it('passes the publishing plugin to the store, so publishers do not share ids', async () => {
@@ -180,15 +191,13 @@ describe('PubSubService durable topics', () => {
     expect(eventStore.size()).toBe(2);
   });
 
-  it('still stores an event published while Kibana stops, without delivering it', async () => {
-    const { service, topic, received, eventStore } = createHarness();
+  it('still stores an event published while Kibana stops', async () => {
+    const { service, topic, eventStore } = createHarness();
     const { publish } = await service.start(startDeps);
     service.stop();
 
     await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
-    await flushDispatch();
 
     expect(eventStore.size()).toBe(1);
-    expect(received).toEqual([]);
   });
 });

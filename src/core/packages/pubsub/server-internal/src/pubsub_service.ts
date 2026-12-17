@@ -18,7 +18,7 @@ import {
   type Topic,
 } from '@kbn/core-pubsub-server';
 import { scopeConsumerName } from './consumer_name';
-import { createEventStore, type AppendResult, type EventStore } from './durable/event_store';
+import { createEventStore, type EventStore } from './durable/event_store';
 import { findJsonRoundTripMismatch } from './json_round_trip';
 import { runWithoutRequestContext } from './run_without_request_context';
 import type {
@@ -106,6 +106,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       throw new Error('Pubsub cannot start before setup.');
     }
 
+    this.assertNoInMemorySubscriptionsOnDurableTopics();
+
     const hasDurableTopics = [...this.topics.values()].some(({ durable }) => durable);
     if (hasDurableTopics) {
       const eventStore = createEventStore(
@@ -163,17 +165,14 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       acceptedAt: new Date().toISOString(),
       serializedData,
     };
-    // Stored first: if the write fails, publish rejects and no consumer gets the event.
-    // A republished event is taken as a retry of the stored one, and ignored.
-    if (registered.durable && (await this.store(accepted)) === 'already_stored') {
+    if (registered.durable) {
+      await this.store(accepted);
       return;
     }
 
     if (this.phase === 'stopped') {
       this.logger.debug(
-        `${registered.durable ? 'Not queueing stored' : 'Dropping'} pubsub event "${
-          accepted.id
-        }" on topic "${topic.name}" from plugin "${pluginId}" because Kibana is stopping.`
+        `Dropping pubsub event "${accepted.id}" on topic "${topic.name}" from plugin "${pluginId}" because Kibana is stopping.`
       );
       return;
     }
@@ -184,11 +183,30 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     this.enqueue(accepted);
   }
 
-  private store(accepted: AcceptedEvent): Promise<AppendResult> {
+  /** A republished id is a retry of the stored event: it resolves and changes nothing. */
+  private store(accepted: AcceptedEvent): Promise<void> {
     if (!this.eventStore) {
       throw new Error(`Pubsub cannot store events on topic "${accepted.topic}" before start.`);
     }
     return this.eventStore.append(accepted);
+  }
+
+  /**
+   * Durable topics are delivered from the events index only. Topics and subscriptions can be
+   * registered in any plugin order, so this can only be checked once setup is over.
+   */
+  private assertNoInMemorySubscriptionsOnDurableTopics(): void {
+    const invalid = this.subscriptions.filter(
+      ({ topic }) => this.topics.get(topic)?.durable === true
+    );
+    if (invalid.length === 0) {
+      return;
+    }
+
+    const listed = invalid.map(({ consumer, topic }) => `"${consumer}" on "${topic}"`).join(', ');
+    throw new Error(
+      `Pubsub consumers cannot subscribe to durable topics in memory: ${listed}. Durable topics only store their events for now.`
+    );
   }
 
   private registerTopic<TData>(

@@ -33,9 +33,6 @@ export interface EventToStore {
   readonly serializedData: string;
 }
 
-/** `already_stored` when an event with the same `(topic, publisher, id)` was stored by an earlier call. */
-export type AppendResult = 'stored' | 'already_stored';
-
 /** Stores the events of durable topics. */
 export interface EventStore {
   /**
@@ -48,7 +45,7 @@ export interface EventStore {
    * stored event, whatever its data, and changes nothing. Transient Elasticsearch errors are
    * retried a few times.
    */
-  append(event: EventToStore): Promise<AppendResult>;
+  append(event: EventToStore): Promise<void>;
 }
 
 /** Newlines can not appear in topic names nor plugin ids, so the parts can not run into each other. */
@@ -137,11 +134,8 @@ export const createEventStore = (
   const ensureIndex = (): Promise<void> =>
     retryTransientEsErrors(prepareIndex, { logger, operation: `Preparing index ${EVENTS_INDEX}` });
 
-  /**
-   * Safe to repeat. A conflict after a failed attempt means that attempt's write landed despite
-   * the error, so the event counts as stored by this call.
-   */
-  const tryAppend = async (event: EventToStore, isRetry: boolean): Promise<AppendResult> => {
+  /** Safe to repeat: a write that landed despite an error is then already stored. */
+  const tryAppend = async (event: EventToStore): Promise<void> => {
     const id = documentId(event);
     const document: EventDocument = {
       schema_version: EVENT_SCHEMA_VERSION,
@@ -153,27 +147,25 @@ export const createEventStore = (
     };
 
     try {
-      await client.create(
-        { index: EVENTS_INDEX, id, document, refresh: false, require_alias: true },
-        // The transport would retry on its own, hiding which attempt a conflict follows.
-        { maxRetries: 0 }
-      );
-      return 'stored';
+      await client.create({
+        index: EVENTS_INDEX,
+        id,
+        document,
+        refresh: false,
+        require_alias: true,
+      });
     } catch (error) {
       if (!isConflict(error)) {
         throw error;
       }
-      return isRetry ? 'stored' : 'already_stored';
     }
   };
 
-  const append = (event: EventToStore): Promise<AppendResult> => {
-    let attempts = 0;
-    return retryTransientEsErrors(() => tryAppend(event, attempts++ > 0), {
+  const append = (event: EventToStore): Promise<void> =>
+    retryTransientEsErrors(() => tryAppend(event), {
       logger,
       operation: `Storing pubsub event "${event.id}" on topic "${event.topic}"`,
     });
-  };
 
   return { ensureIndex, append };
 };
