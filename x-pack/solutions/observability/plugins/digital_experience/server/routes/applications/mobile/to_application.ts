@@ -71,7 +71,10 @@ export const toApplication = (
       crashFreeShareOf(sessions, crashedSessions),
       previousCrashFreeSessions
     ),
-    experienceScore: toComparedValue(scored ? experienceScore(experienceCounts) : null, previousExperienceScore),
+    experienceScore: toComparedValue(
+      scored ? experienceScore(experienceCounts) : null,
+      previousExperienceScore
+    ),
     experienceCounts,
     errorRate: sessions > 0 ? exceptions / sessions : null,
     lastSeen: lastSeen ?? null,
