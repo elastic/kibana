@@ -22,7 +22,7 @@ import {
   validateAgainstSpec,
 } from './conditional_inputs';
 import { normalizeFieldsToJsonSchema } from './field_conversion';
-import { validatePageInputs } from './page_inputs';
+import { PAGE_INPUT_REQUIRED_MESSAGE, validatePageInputs } from './page_inputs';
 import { JsonModelSchema } from '../schema/common/json_model_schema';
 
 // A bug report asks for steps, a feature request asks for a use case.
@@ -460,5 +460,73 @@ describe('review findings', () => {
       then: { properties: { note: { minLength: 5 } } },
     });
     expect(result.success).toBe(true);
+  });
+});
+
+describe('second review findings', () => {
+  // The default of `config.kind` picks the `then` branch, which the submitted values alone do not.
+  const nestedDefaultSchema = {
+    properties: {
+      config: { type: 'object', properties: { kind: { type: 'string', default: 'bug' } } },
+    },
+    required: ['config'],
+    if: {
+      properties: { config: { properties: { kind: { const: 'bug' } }, required: ['kind'] } },
+    },
+    then: {
+      properties: { tags: { type: 'array', items: { type: 'string' }, default: [] } },
+      required: ['tags'],
+    },
+    else: { properties: { use_case: { type: 'string' } }, required: ['use_case'] },
+  };
+
+  it('picks the branch again when the first pick fails on its own required field', () => {
+    expect(validate(nestedDefaultSchema, { config: {}, tags: ['ui'] })).toEqual({
+      success: true,
+      data: { config: { kind: 'bug' }, tags: ['ui'] },
+    });
+  });
+
+  it('accepts a branch field when the root sets `additionalProperties: false`', () => {
+    const schema = { ...reportSchema, additionalProperties: false };
+    expect(validate(schema, { kind: 'bug', steps: 'open' }).success).toBe(true);
+    expect(validate(schema, { kind: 'bug' }).success).toBe(false);
+    expect(validate(schema, { kind: 'feature', steps: 'open' }).success).toBe(false);
+  });
+
+  it('checks a branch field against a typed root `additionalProperties` only as declared', () => {
+    const schema = { ...reportSchema, additionalProperties: { type: 'number' } };
+    expect(validate(schema, { kind: 'bug', steps: 'open' }).success).toBe(true);
+    expect(validate(schema, { kind: 'feature', extra: 'text' }).success).toBe(false);
+  });
+
+  it('checks an empty required list against the branch that the parsed values pick', () => {
+    const result = validatePageInputs(nestedDefaultSchema as never, { config: {} });
+    expect(result).toEqual({
+      success: false,
+      issues: [{ path: ['tags'], message: PAGE_INPUT_REQUIRED_MESSAGE }],
+    });
+  });
+
+  it('keeps branch constraints and nested required fields out of the root fields', () => {
+    const fields = getAllConditionalFields({
+      properties: {
+        kind: { type: 'string' },
+        note: { type: 'string' },
+        config: { type: 'object', properties: { a: { type: 'string' } } },
+      },
+      if: { properties: { kind: { const: 'short' } }, required: ['kind'] },
+      then: {
+        properties: {
+          note: { minLength: 5 },
+          config: { properties: { b: { type: 'string' } }, required: ['b'] },
+        },
+      },
+    }).properties as Record<string, unknown>;
+    expect(fields.note).toEqual({ type: 'string' });
+    expect(fields.config).toEqual({
+      type: 'object',
+      properties: { a: { type: 'string' }, b: { type: 'string' } },
+    });
   });
 });

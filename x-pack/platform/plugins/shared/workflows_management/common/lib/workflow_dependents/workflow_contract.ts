@@ -8,7 +8,10 @@
 import type { JSONSchema7 } from 'json-schema';
 import { isEqual, omit } from 'lodash';
 import type { WorkflowYaml } from '@kbn/workflows';
-import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
+import {
+  getAllConditionalFields,
+  hasConditionalRules,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
 import {
   applyInputDefaults,
   getInputsFromDefinition,
@@ -137,7 +140,11 @@ const buildWorkflowContract = (definition: unknown): WorkflowContract => {
     enabled: isRecord(definition) && definition.enabled !== false,
     inputs: toFields(inputsSchema, inputDefaults),
     inputDefaults,
-    inputsSchema: inputsSchema?.properties || additionalInputs ? inputsSchema : undefined,
+    // A schema with `if`/`then`/`else` rules is kept: a branch can require fields that only it declares.
+    inputsSchema:
+      inputsSchema?.properties || additionalInputs || hasConditionalRules(inputsSchema)
+        ? inputsSchema
+        : undefined,
     rejectsUnknownInputs: inputsSchema?.additionalProperties === false,
     additionalInputs,
     alwaysReturnsOutput: alwaysEndsInOutputStep(definition),

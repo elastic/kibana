@@ -232,6 +232,33 @@ describe('validateWorkflowInputs', () => {
       expect(await callValidate(execution)).toBe(true);
       expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
     });
+
+    it('picks the branch from the rendered default of the checked field', async () => {
+      setInputsSchema({
+        ...conditionalSchema,
+        properties: { kind: { type: 'string', default: '{{ consts.default_kind }}' } },
+      } as JsonModelSchemaType);
+      const execution = createWorkflowExecution(
+        { inputs: { steps: 'open it' } },
+        {
+          workflowDefinition: {
+            ...stubWorkflowExecution.workflowDefinition,
+            consts: { default_kind: 'bug' },
+          },
+        }
+      );
+
+      expect(await callValidate(execution)).toBe(true);
+      expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
+    });
+
+    it('drops the value of a field that only an inactive branch declares', async () => {
+      setInputsSchema(conditionalSchema);
+      const execution = createWorkflowExecution({ inputs: { kind: 'idea', steps: 'open it' } });
+
+      expect(await callValidate(execution)).toBe(true);
+      expect(execution.context.inputs).toEqual({ kind: 'idea' });
+    });
   });
 
   it('refreshes a failed concurrency-group execution so the next admission does not count it', async () => {

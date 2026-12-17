@@ -1831,4 +1831,51 @@ describe('analyzeDependents with if/then/else inputs', () => {
       'missingRequiredInput:breaking',
     ]);
   });
+
+  it('keeps a caller safe when the branch gives the newly required input a default', () => {
+    const bugOnly = workflow('bug-only', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const analysis = analyzeWith(
+      [bugOnly],
+      childWithRule({
+        properties: { steps: { type: 'string', default: 'none' } },
+        required: ['steps'],
+      }),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ 'bug-only': 'safe' });
+  });
+
+  it('checks a branch constraint on a root input only while its branch applies', () => {
+    const idea = workflow('idea', [
+      callStep('ctx', { inputs: { kind: 'idea', steps: 'a long text' } }),
+    ]);
+    const analysis = analyzeWith(
+      [idea],
+      childWithRule({ properties: { steps: { maxLength: 3 } } }),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ idea: 'safe' });
+  });
+
+  it('breaks a caller when every input comes from a branch', () => {
+    const branchOnly = (thenBlock: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            if: { required: ['kind'] },
+            then: {
+              properties: { kind: { type: 'string' }, steps: { type: 'string' } },
+              ...thenBlock,
+            },
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const caller = workflow('caller', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const analysis = analyzeWith([caller], branchOnly({ required: ['steps'] }), branchOnly({}));
+    expect(statusById(analysis)).toEqual({ caller: 'breaking' });
+  });
 });

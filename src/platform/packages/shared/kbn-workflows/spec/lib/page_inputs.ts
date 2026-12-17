@@ -61,11 +61,10 @@ export const validatePageInputs = (
       .map((name) => [name, input[name]])
   );
   const result = buildFieldsZodValidator(schema).safeParse(picked);
-  // Checked on the parsed values too, so a `default: []` does not fill a required list.
-  const emptyLists = getEmptyRequiredLists(
-    resolveConditionalSchema(schema, picked),
-    result.success ? result.data : picked
-  );
+  // Checked on the parsed values too, so a `default: []` does not fill a required list. The
+  // branches come from the parsed values: a default that the check fills can pick another branch.
+  const checked = result.success ? result.data : picked;
+  const emptyLists = getEmptyRequiredLists(resolveConditionalSchema(schema, checked), checked);
   if (result.success && emptyLists.length === 0) {
     return { success: true, data: result.data };
   }

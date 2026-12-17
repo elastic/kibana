@@ -222,23 +222,35 @@ function validateInputValueType(
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+// A text with a template, such as `report-{{ inputs.kind }}`, is known only at run time too.
 const hasReferenceValue = (value: unknown): boolean =>
   isReferenceValue(value) ||
+  isTextTemplate(value) ||
   (Array.isArray(value) && value.some(hasReferenceValue)) ||
   (isPlainObject(value) && Object.values(value).some(hasReferenceValue));
 
+// These keys would reach the prototype of the containers, so a path with one is not kept.
+const UNSAFE_PATH_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
 const setAtPath = (target: Record<string, unknown>, path: string[], value: unknown): void => {
+  if (path.some((key) => UNSAFE_PATH_KEYS.has(key))) {
+    return;
+  }
   let node = target;
   for (const key of path.slice(0, -1)) {
-    if (!isPlainObject(node[key])) {
-      node[key] = {};
+    const child = Object.hasOwn(node, key) ? node[key] : undefined;
+    if (!isPlainObject(child)) {
+      node[key] = Object.create(null);
     }
     node = node[key] as Record<string, unknown>;
   }
   const last = path[path.length - 1];
+  const current = Object.hasOwn(node, last) ? node[last] : undefined;
   // A map value can come before the entries of its own keys: keep what they set.
   node[last] =
-    isPlainObject(node[last]) && isPlainObject(value) ? { ...value, ...node[last] } : value;
+    isPlainObject(current) && isPlainObject(value)
+      ? Object.assign(Object.create(null), value, current)
+      : value;
 };
 
 /**
@@ -248,7 +260,7 @@ const setAtPath = (target: Record<string, unknown>, path: string[], value: unkno
 function getStaticInputValues(
   inputEntries: Array<[string, StepInfo['propInfos'][string]]>
 ): Record<string, unknown> | undefined {
-  const values: Record<string, unknown> = {};
+  const values: Record<string, unknown> = Object.create(null);
   for (const [propKey, propInfo] of inputEntries) {
     const inputPath = propKey.slice(WITH_INPUTS_PREFIX.length);
     if (inputPath !== '') {

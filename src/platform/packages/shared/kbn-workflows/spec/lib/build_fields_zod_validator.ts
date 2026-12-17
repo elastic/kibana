@@ -17,7 +17,7 @@ import {
   resolveConditionalSchema,
   validateAgainstSpec,
 } from './conditional_inputs';
-import { resolveRef } from './field_conversion';
+import { applyInputDefaults, resolveRef } from './field_conversion';
 
 const schemaTypeList = (jsonSchema: JSONSchema7): string[] => {
   if (Array.isArray(jsonSchema.type)) {
@@ -254,10 +254,14 @@ const buildConditionalFieldsZodValidator = (
     let resolved = resolveConditionalSchema(schema, values);
     let result = buildFlatFieldsZodValidator(resolved).safeParse(values);
     // A default that the check fills, for example in a nested object, can match another `if`.
-    // Pick the branches again from the parsed values until they stay the same. Each pass starts
-    // from the submitted values, so no submitted field is lost to an earlier pick.
-    for (let pass = 0; result.success && pass < getConditionalRules(schema).length; pass++) {
-      const next = resolveConditionalSchema(schema, result.data);
+    // Pick the branches again from the values with defaults until they stay the same, also when
+    // the check fails: a field that only the first pick requires can make it fail. Each pass
+    // parses the submitted values, so no submitted field is lost to an earlier pick.
+    for (let pass = 0; pass < getConditionalRules(schema).length; pass++) {
+      const filled = result.success
+        ? result.data
+        : (applyInputDefaults(values, resolved) ?? values);
+      const next = resolveConditionalSchema(schema, filled);
       if (JSON.stringify(next) === JSON.stringify(resolved)) {
         break;
       }

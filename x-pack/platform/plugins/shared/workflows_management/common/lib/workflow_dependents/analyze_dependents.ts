@@ -433,7 +433,12 @@ const getBranchRequiredInputs = (
     return new Set();
   }
   const filled = applyInputDefaults(values, inputsSchema) ?? values;
-  return new Set(resolveConditionalSchema(inputsSchema, filled).required ?? []);
+  const resolved = resolveConditionalSchema(inputsSchema, filled);
+  // A branch field with its own default is filled at run time, so a call can leave it out.
+  const withBranchDefaults = applyInputDefaults(filled, resolved) ?? filled;
+  return new Set(
+    (resolved.required ?? []).filter((name) => withBranchDefaults[name] === undefined)
+  );
 };
 
 const evaluateInputs = (

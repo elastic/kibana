@@ -386,6 +386,45 @@ describe('validateWorkflowInputs', () => {
       expect(validate({ kind: 'idea' })).toEqual([]);
     });
 
+    it('picks no branch when a value has a template inside its text', () => {
+      const withElse: WorkflowsResponse = {
+        totalWorkflows: 1,
+        workflows: {
+          'child-wf': {
+            id: 'child-wf',
+            name: 'Child Workflow',
+            inputsSchema: {
+              properties: { kind: { type: 'string' } },
+              if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+              then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+              else: { properties: { use_case: { type: 'string' } }, required: ['use_case'] },
+            } as WorkflowsResponse['workflows'][string]['inputsSchema'],
+          },
+        },
+      };
+      const results = validateWorkflowInputs(
+        {
+          steps: {
+            'my-step': createWorkflowExecuteStep('my-step', 'child-wf', {
+              kind: 'b{{ inputs.suffix }}',
+            }),
+          },
+        },
+        withElse,
+        mockLineCounter
+      );
+      expect(results).toEqual([]);
+    });
+
+    it('does not write to the object prototype for a __proto__ input path', () => {
+      validate({
+        kind: 'bug',
+        '__proto__.polluted': 'yes',
+        'constructor.prototype.polluted': 'yes',
+      });
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    });
+
     it('picks the branch from a nested input value', () => {
       const nested: WorkflowsResponse = {
         totalWorkflows: 1,

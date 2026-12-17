@@ -14,6 +14,7 @@ import {
 } from '@kbn/workflows';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
+  getAllConditionalFields,
   hasConditionalRules,
   resolveConditionalSchema,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
@@ -124,23 +125,7 @@ export const validateWorkflowInputs = async (
     });
   };
 
-  let inputsWithDefaults: Record<string, unknown> | undefined;
-  try {
-    inputsWithDefaults = applyInputDefaults(
-      renderContext.inputs,
-      // With `if`/`then`/`else` rules, the fields of the active branches get their defaults too.
-      // The branches are picked with the defaults filled, nested ones included.
-      resolveConditionalSchema(
-        normalizedSchema,
-        applyInputDefaults(renderContext.inputs, normalizedSchema)
-      ),
-      (value, source) =>
-        source === 'default'
-          ? templateEngine.render(value, renderContext)
-          : renderProvidedValue(value)
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+  const failValidation = async (message: string): Promise<false> => {
     try {
       await markInputValidationFailed(`Workflow input validation failed: ${message}`);
     } catch (updateError) {
@@ -149,22 +134,64 @@ export const validateWorkflowInputs = async (
       );
     }
     return false;
+  };
+
+  // The values are rendered already, so only the defaults that a branch adds get rendered.
+  const renderDefaultOnly = (value: unknown, source: 'default' | 'provided'): unknown =>
+    source === 'default' ? templateEngine.render(value, renderContext) : value;
+  // Adds the defaults of the branches that `pickFrom` matches. With `dropInactive`, it also drops
+  // the values of fields that only an inactive branch declares, as the validator does.
+  const applyBranchDefaults = (
+    inputs: Record<string, unknown> | undefined,
+    pickFrom: Record<string, unknown> | undefined,
+    dropInactive = false
+  ): Record<string, unknown> | undefined => {
+    const resolved = resolveConditionalSchema(normalizedSchema, pickFrom);
+    const withDefaults = applyInputDefaults(inputs, resolved, renderDefaultOnly);
+    if (!dropInactive || !withDefaults) {
+      return withDefaults;
+    }
+    const active = resolved?.properties ?? {};
+    const inactive = Object.keys(
+      getAllConditionalFields(normalizedSchema)?.properties ?? {}
+    ).filter((name) => !Object.hasOwn(active, name));
+    return Object.fromEntries(
+      Object.entries(withDefaults).filter(([name]) => !inactive.includes(name))
+    );
+  };
+  const hasRules = hasConditionalRules(normalizedSchema);
+
+  let inputsWithDefaults: Record<string, unknown> | undefined;
+  try {
+    inputsWithDefaults = applyInputDefaults(
+      renderContext.inputs,
+      normalizedSchema,
+      (value, source) =>
+        source === 'default'
+          ? templateEngine.render(value, renderContext)
+          : renderProvidedValue(value)
+    );
+    // The branches are picked from the rendered values, with the root defaults filled.
+    if (hasRules) {
+      inputsWithDefaults = applyBranchDefaults(inputsWithDefaults, inputsWithDefaults);
+    }
+  } catch (error) {
+    return failValidation(error instanceof Error ? error.message : String(error));
   }
   const result = validator.safeParse(inputsWithDefaults ?? {});
   if (!result.success) {
-    const issues = result.error.issues
-      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
-      .join('; ');
-
+    return failValidation(
+      result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
+    );
+  }
+  // The validator can pick other branches after it fills nested defaults. The steps get the
+  // defaults of the final branches and no value of an inactive branch.
+  if (hasRules) {
     try {
-      await markInputValidationFailed(`Workflow input validation failed: ${issues}`);
-    } catch (updateError) {
-      logger.error(
-        `Failed to mark execution ${workflowExecution.id} as FAILED after input validation error: ${updateError}`
-      );
+      inputsWithDefaults = applyBranchDefaults(inputsWithDefaults, result.data, true);
+    } catch (error) {
+      return failValidation(error instanceof Error ? error.message : String(error));
     }
-
-    return false;
   }
 
   if (hasInputChanges(renderContext.inputs, inputsWithDefaults)) {

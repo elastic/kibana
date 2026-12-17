@@ -202,6 +202,23 @@ export const resolveConditionalSchema = <T>(schema: T, values: unknown): T => {
   ) as T;
 };
 
+// Adds the nested fields that a branch declares inside a root object field, and nothing else.
+const withNestedBranchFields = (field: SchemaRecord, branch: SchemaRecord): SchemaRecord => {
+  if (!isRecord(branch.properties)) {
+    return field;
+  }
+  const properties: SchemaRecord = isRecord(field.properties) ? { ...field.properties } : {};
+  for (const [name, nested] of Object.entries(branch.properties)) {
+    const current = properties[name];
+    if (isRecord(current) && isRecord(nested)) {
+      properties[name] = withNestedBranchFields(current, nested);
+    } else if (current === undefined) {
+      properties[name] = nested;
+    }
+  }
+  return { ...field, properties };
+};
+
 /**
  * Every field that the schema can collect: the root fields, then the fields of every branch.
  * `required` keeps only the root list, because a branch field is set only when its branch applies.
@@ -231,11 +248,9 @@ export const getAllConditionalFields = <T>(schema: T): T => {
   for (const [name, fields] of branchFields) {
     const current = rootFields[name];
     if (isRecord(current)) {
-      // The root keywords apply in every branch, so they win.
-      properties[name] = fields.reduce<SchemaRecord>(
-        (merged, field) => mergeSchemas(field, merged),
-        current
-      );
+      // The root field keeps its own keywords: a branch constraint, such as `minLength`, applies
+      // only while its branch does. The nested fields that a branch adds are known, as optional.
+      properties[name] = fields.reduce<SchemaRecord>(withNestedBranchFields, current);
     } else {
       const distinct = [...new Map(fields.map((field) => [JSON.stringify(field), field])).values()];
       properties[name] = distinct.length === 1 ? distinct[0] : { anyOf: distinct };
@@ -312,6 +327,23 @@ const withoutFormats = (schema: unknown): unknown => {
 const specValidators = new WeakMap<object, Validator>();
 
 /**
+ * The spec applies a root `additionalProperties` only to the root `properties`, so a field that
+ * only a branch declares would count as an extra one. The root lists every branch field with an
+ * empty schema: it declares the field and adds no constraint. The Zod check of the resolved schema
+ * already applies `additionalProperties` to the fields of the inactive branches.
+ */
+const withBranchFieldsDeclared = (schema: SchemaRecord): SchemaRecord => {
+  const rootFields = isRecord(schema.properties) ? schema.properties : {};
+  const allFields = getAllConditionalFields(schema).properties;
+  const declared = Object.fromEntries(
+    Object.keys(isRecord(allFields) ? allFields : {})
+      .filter((name) => !Object.hasOwn(rootFields, name))
+      .map((name) => [name, {}])
+  );
+  return { ...schema, properties: { ...rootFields, ...declared } };
+};
+
+/**
  * Checks values against the whole fields schema, rules included, as the JSON Schema spec says.
  * Run it after the Zod check of the resolved schema: it finds what the merge of the branches
  * cannot express, for example a branch `maxLength` together with a root `maxLength`.
@@ -320,7 +352,11 @@ export const validateAgainstSpec = (schema: SchemaRecord, values: unknown): Cond
   let validator = specValidators.get(schema);
   if (!validator) {
     const merged = mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema(schema) ?? schema;
-    validator = new Validator(toValidatorSchema(withoutFormats(merged)), '7', false);
+    validator = new Validator(
+      toValidatorSchema(withoutFormats(withBranchFieldsDeclared(merged))),
+      '7',
+      false
+    );
     specValidators.set(schema, validator);
   }
   const { valid, errors } = validator.validate(values);
