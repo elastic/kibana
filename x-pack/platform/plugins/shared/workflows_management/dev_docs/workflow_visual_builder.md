@@ -154,8 +154,12 @@ output, asks for confirmation. The flyout is always openable, but it is editable
   TODO for branch-local scope); loop variables come from the separate Step context group. Many
   actions declare no output schema, so their output is an opaque `steps.<name>.output`.
 - **ES|QL fields** keep their specialised editor, with no expand or collapse.
-- **A step named `constructor`** failed to render the graph and its panel when tried live (flag on
-  or off). The cause is not traced.
+- **A step named like a member of `Object.prototype`** (`constructor`, `toString`, `hasOwnProperty`,
+  `__proto__`) failed to render the graph and its panel when tried live (flag on or off). The workflow
+  graph (`WorkflowGraph`, built on `@dagrejs/graphlib`) keeps its nodes and edges in plain objects keyed
+  by the step name, so such a name returns the inherited member instead of its own node: the step
+  context, the data picker and the panel throw. It is not specific to the visual editor, and it is not
+  fixed here: it needs the graph to key its nodes safely, or the step name to be refused.
 - **Undo while the graph shows.** The hidden Monaco model trails the store by 300 ms; a ⌘Z pressed
   before it catches up is swallowed, and a second press works.
 

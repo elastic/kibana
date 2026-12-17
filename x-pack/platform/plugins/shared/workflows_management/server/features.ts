@@ -14,7 +14,7 @@ import {
   WorkflowsManagementApiActions,
   WorkflowsManagementUiActions,
 } from '@kbn/workflows';
-import { WORKFLOW_PAGE_SAVED_OBJECT_TYPE } from './pages/page_saved_object';
+import { WORKFLOW_FORM_SAVED_OBJECT_TYPE } from './forms/form_saved_object';
 
 // The kibana feature configuration for the Workflows Management plugin.
 export const WorkflowsManagementFeatureConfig: KibanaFeatureConfig = {
@@ -169,15 +169,15 @@ export const WorkflowsManagementFeatureConfig: KibanaFeatureConfig = {
   ],
 };
 
-const workflowPageManagePrivilege: SubFeaturePrivilegeConfig = {
-  id: 'workflow_page_manage',
-  name: i18n.translate('workflows.featureRegistry.manageWorkflowPagesSubFeaturePrivilege', {
-    defaultMessage: 'Manage Pages',
+const workflowFormManagePrivilege: SubFeaturePrivilegeConfig = {
+  id: 'workflow_form_manage',
+  name: i18n.translate('workflows.featureRegistry.manageWorkflowFormsSubFeaturePrivilege', {
+    defaultMessage: 'Manage Forms',
   }),
   includeIn: 'all',
-  savedObject: { all: [WORKFLOW_PAGE_SAVED_OBJECT_TYPE], read: [] },
-  api: [WorkflowsManagementApiActions.managePages],
-  ui: [WorkflowsManagementUiActions.managePages],
+  savedObject: { all: [WORKFLOW_FORM_SAVED_OBJECT_TYPE], read: [] },
+  api: [WorkflowsManagementApiActions.manageForms],
+  ui: [WorkflowsManagementUiActions.manageForms],
 };
 
 const workflowSecretManagePrivilege: SubFeaturePrivilegeConfig = {
@@ -197,11 +197,11 @@ const workflowSecretManagePrivilege: SubFeaturePrivilegeConfig = {
  * is hard to remove, so each waits for its feature to graduate.
  * TODO: move a privilege into `WorkflowsManagementFeatureConfig` when its feature graduates.
  */
-const GATED_FEATURES = ['pages', 'secrets'] as const;
+const GATED_FEATURES = ['forms', 'secrets'] as const;
 export type GatedFeature = (typeof GATED_FEATURES)[number];
 
 const gatedPrivileges: Record<GatedFeature, SubFeaturePrivilegeConfig> = {
-  pages: workflowPageManagePrivilege,
+  forms: workflowFormManagePrivilege,
   secrets: workflowSecretManagePrivilege,
 };
 

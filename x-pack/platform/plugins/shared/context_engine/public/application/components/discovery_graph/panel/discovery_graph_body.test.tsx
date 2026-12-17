@@ -9,28 +9,18 @@ import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
 import { MAX_TYPES_PER_GROUP } from '../constants';
-import type { DiscoveryLayout, DiscoveryNode, RenderedNode } from '../types';
+import type { DiscoveryGraphCanvasProps } from '../graph/canvas/graph_canvas';
+import type { DiscoveryLayout, DiscoveryNode } from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 import { DiscoveryGraphBody } from './discovery_graph_body';
 
 const mockGoToFocus = jest.fn();
 const mockFocusUp = jest.fn();
+const mockRevealFromViewport = jest.fn();
 const mockUseDiscoveryFocus = jest.fn();
 const mockUseDiscoveryKiNodes = jest.fn();
 const mockDiscoveryGraphCanvas = jest.fn(
-  ({
-    isLoading,
-    canFocusUp,
-    notices,
-    renderedNodes,
-  }: {
-    isLoading: boolean;
-    canFocusUp: boolean;
-    onFocusChange: (focus: string | undefined) => void;
-    onFocusUp: () => void;
-    notices: React.ReactNode;
-    renderedNodes: readonly RenderedNode[];
-  }) => (
+  ({ isLoading, canFocusUp, notices, renderedNodes }: DiscoveryGraphCanvasProps) => (
     <div
       data-test-subj="mockDiscoveryGraphCanvas"
       data-loading={isLoading ? 'true' : 'false'}
@@ -59,14 +49,7 @@ const mockDiscoveryBreadcrumbs = jest.fn(
 );
 
 jest.mock('../graph/canvas/graph_canvas', () => ({
-  DiscoveryGraphCanvas: (props: {
-    isLoading: boolean;
-    canFocusUp: boolean;
-    onFocusChange: (focus: string | undefined) => void;
-    onFocusUp: () => void;
-    notices: React.ReactNode;
-    renderedNodes: readonly RenderedNode[];
-  }) => mockDiscoveryGraphCanvas(props),
+  DiscoveryGraphCanvas: (props: DiscoveryGraphCanvasProps) => mockDiscoveryGraphCanvas(props),
 }));
 
 jest.mock('./discovery_breadcrumbs', () => ({
@@ -99,6 +82,7 @@ jest.mock('./use_discovery_ki_nodes', () => ({
 const typeNode: DiscoveryNode = {
   id: 'type:playbook',
   level: 'type',
+  groupId: 'fact',
   key: 'playbook',
   label: 'Playbook',
   count: 2,
@@ -116,6 +100,7 @@ const layout: DiscoveryLayout = {
 const groupNode = (id: string): DiscoveryNode => ({
   id,
   level: 'group',
+  groupId: 'fact',
   key: id,
   label: id,
   cx: 0,
@@ -152,6 +137,13 @@ const emptyKiHookResult = {
   notices: [] as DiscoveryGraphNotice[],
 };
 
+const mockFocusHookResult = (focus: string | undefined) => ({
+  focus,
+  goToFocus: mockGoToFocus,
+  focusUp: mockFocusUp,
+  revealFromViewport: mockRevealFromViewport,
+});
+
 const renderBody = (
   notices?: readonly DiscoveryGraphNotice[],
   bodyLayout: DiscoveryLayout = layout
@@ -168,11 +160,7 @@ describe('DiscoveryGraphBody', () => {
   });
 
   it('passes isLoading and merged notices to the canvas', () => {
-    mockUseDiscoveryFocus.mockReturnValue({
-      focus: typeNode.id,
-      goToFocus: mockGoToFocus,
-      focusUp: mockFocusUp,
-    });
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
     mockUseDiscoveryKiNodes.mockReturnValue({
       kiNodes: [],
       isPending: true,
@@ -203,11 +191,7 @@ describe('DiscoveryGraphBody', () => {
   });
 
   it('merges prop notices before ki hook notices', () => {
-    mockUseDiscoveryFocus.mockReturnValue({
-      focus: undefined,
-      goToFocus: mockGoToFocus,
-      focusUp: mockFocusUp,
-    });
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(undefined));
     mockUseDiscoveryKiNodes.mockReturnValue({
       ...emptyKiHookResult,
       notices: [
@@ -242,11 +226,7 @@ describe('DiscoveryGraphBody', () => {
 
   describe('types capped notice', () => {
     const renderWithFocus = (focus: string | undefined) => {
-      mockUseDiscoveryFocus.mockReturnValue({
-        focus,
-        goToFocus: mockGoToFocus,
-        focusUp: mockFocusUp,
-      });
+      mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(focus));
       mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
       renderBody(undefined, groupsLayout);
     };
@@ -278,11 +258,7 @@ describe('DiscoveryGraphBody', () => {
   ])(
     'passes canFocusUp=$expectedCanFocusUp when focus is $focus',
     ({ focus, expectedCanFocusUp }) => {
-      mockUseDiscoveryFocus.mockReturnValue({
-        focus,
-        goToFocus: mockGoToFocus,
-        focusUp: mockFocusUp,
-      });
+      mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(focus));
       mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
 
       renderBody();
@@ -293,4 +269,19 @@ describe('DiscoveryGraphBody', () => {
       );
     }
   );
+
+  it('passes onUserMove from revealFromViewport to the canvas', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
+    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+    renderBody();
+
+    expect(mockDiscoveryGraphCanvas).toHaveBeenCalledWith(
+      expect.objectContaining({
+        onUserMove: mockRevealFromViewport,
+        onFocusChange: mockGoToFocus,
+        onFocusUp: mockFocusUp,
+      })
+    );
+  });
 });

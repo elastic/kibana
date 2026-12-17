@@ -55,7 +55,7 @@ export const externalSourceTypeSchema = lazySchema(() =>
   z
     .enum(EXTERNAL_SOURCE_TYPES)
     .describe(
-      'The system the external source receives events from. It cannot be changed after the external source is created.'
+      'The system the external source receives events from. Kibana creates a receive-only connector of this type to receive them. It cannot be changed after the external source is created.'
     )
 );
 
@@ -63,7 +63,7 @@ export type ExternalSourceType = z.infer<typeof externalSourceTypeSchema>;
 
 /** Metadata */
 
-const metadataNameSchema = lazySchema(() => z.string().min(1).max(MAX_NAME_LENGTH));
+const metadataNameSchema = lazySchema(() => z.string().max(MAX_NAME_LENGTH).trim().min(1));
 const metadataDescriptionSchema = lazySchema(() =>
   z.string().max(MAX_DESCRIPTION_LENGTH).trim().min(1)
 );
@@ -109,7 +109,7 @@ const connectorIdSchema = lazySchema(() =>
     .min(1)
     .max(ID_MAX_LENGTH)
     .describe(
-      'The ID of the connector that receives the events for this external source. It cannot be changed after the external source is created.'
+      'The ID of the connector that receives the events for this external source. Kibana creates it with the external source, and it cannot be changed.'
     )
 );
 
@@ -123,13 +123,25 @@ const externalSourceDataBaseSchema = lazySchema(() =>
     type: externalSourceTypeSchema,
     kind: externalSourceKindSchema,
     metadata: externalSourceMetadataSchema,
-    connector_id: connectorIdSchema,
   })
 );
 
 /**
+ * The stored fields of an external source that callers set, which a PATCH is merged into and
+ * validated against. The connector is created with the external source and is not part of it.
+ */
+export const externalSourceDataSchema = lazySchema(() =>
+  externalSourceDataBaseSchema.strict().refine(isRoutingTagsAllowedForKind, {
+    message: ROUTING_TAGS_KIND_MESSAGE,
+    path: ['metadata', 'routing_tags'],
+  })
+);
+
+export type ExternalSourceData = z.infer<typeof externalSourceDataSchema>;
+
+/**
  * Data accepted when creating an external source. The `id` is optional; when omitted, Kibana
- * generates one.
+ * generates one. Kibana creates a connector of the given `type` for the external source.
  */
 export const createExternalSourceDataSchema = lazySchema(() =>
   externalSourceDataBaseSchema
@@ -149,6 +161,23 @@ export const createExternalSourceDataSchema = lazySchema(() =>
 );
 
 export type CreateExternalSourceData = z.infer<typeof createExternalSourceDataSchema>;
+
+/**
+ * Data accepted when creating or replacing an external source at a known ID. The ID comes from the
+ * path. A create makes a connector of the given `type`. A replace keeps the existing connector,
+ * and its `type` must match the stored one.
+ */
+export const putExternalSourceDataSchema = lazySchema(() =>
+  externalSourceDataBaseSchema
+    .strict()
+    .refine(isRoutingTagsAllowedForKind, {
+      message: ROUTING_TAGS_KIND_MESSAGE,
+      path: ['metadata', 'routing_tags'],
+    })
+    .meta({ id: 'alerting_put_external_source' })
+);
+
+export type PutExternalSourceData = z.infer<typeof putExternalSourceDataSchema>;
 
 /**
  * Data accepted when updating an external source. Omitted fields are kept and `null` clears an
@@ -171,6 +200,7 @@ export const externalSourceResponseSchema = lazySchema(() =>
   externalSourceDataBaseSchema
     .extend({
       id: z.string().describe('Unique external source identifier.'),
+      connector_id: connectorIdSchema,
       version: z
         .number()
         .int()

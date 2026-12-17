@@ -12,7 +12,6 @@ import {
   EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiFocusTrap,
   EuiIconTip,
   EuiLoadingSpinner,
   EuiPanel,
@@ -24,35 +23,17 @@ import {
 import type { IconType } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { stringify } from 'yaml';
 import type { AppHeaderBack } from '@kbn/app-header';
 import { useChromeAppHeaderRegistration } from '@kbn/app-header';
 import { useChromeStyle } from '@kbn/core-chrome-browser-hooks';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import {
-  getStepByNameFromNestedSteps,
-  getTriggerName,
-  transformWorkflowToGraph,
-  type WorkflowYaml,
-} from '@kbn/workflows';
 import { renderTemplate } from '@kbn/workflows-library';
 import type { TemplateBody } from '@kbn/workflows-library';
 import { CatalogTemplateIcons } from './catalog_template_icons';
 import { TemplateInstallSection, type TemplateInstallStep } from './install_form';
-import { WorkflowYamlPreview } from './template_yaml_preview';
-import {
-  preloadWorkflowGraphCanvas,
-  ReactFlowProvider,
-  type RenderStepIcon,
-  TypeIcon,
-  WorkflowDetailBottomBar,
-  type WorkflowDetailBottomBarView,
-  WorkflowGraphCanvasWithoutProvider,
-  WorkflowVisualEditorFlyout,
-  type WorkflowVisualEditorFlyoutTarget,
-} from '../../components';
-import { useWorkflowsUiServices } from '../../context';
+import { WorkflowPreview } from './workflow_preview';
+import { preloadWorkflowGraphCanvas, type WorkflowDetailBottomBarView } from '../../components';
 import { useTemplate } from '../hooks/use_template';
 import { getCategoryLabel } from '../lib/category_labels';
 import { getWorkflowTypes } from '../lib/get_workflow_types';
@@ -75,8 +56,6 @@ export interface TemplateDetailProps {
    * Chrome header in project chrome, rendered atop the left column in classic chrome.
    */
   back?: AppHeaderBack;
-  /** Enables the graph/YAML preview toggle. Defaults to YAML-only when false. */
-  showGraphPreview?: boolean;
   /**
    * How the install action creates the workflow: `'catalog'` (default) by slug,
    * `'custom'` from the template's raw YAML. Forwarded to the install section.
@@ -104,7 +83,6 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
   template,
   onLoaded,
   back,
-  showGraphPreview = false,
   installMode = 'catalog',
 }) {
   // A pre-loaded template short-circuits the fetch; the query stays disabled.
@@ -116,9 +94,6 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
   const isLoadingError = template ? false : query.isLoadingError;
   const { euiTheme } = useEuiTheme();
   const previewShadow = useEuiShadow('xl');
-  const [previewView, setPreviewView] = useState<WorkflowDetailBottomBarView>('graph');
-  const [selectedGraphStepId, setSelectedGraphStepId] = useState<string | undefined>();
-  const flyoutPanelRef = useRef<HTMLDivElement | null>(null);
 
   // Committed install-form values (discrete inputs commit on change, text
   // inputs on blur); the read-only preview re-renders with them so the user
@@ -159,14 +134,13 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
     telemetry.reportTemplateViewed(templateTelemetry);
   }, [resetKey, telemetry, templateTelemetry]);
 
-  const changePreviewView = useCallback(
+  const reportPreviewChanged = useCallback(
     (view: WorkflowDetailBottomBarView) => {
-      setPreviewView(view);
-      if (view !== previewView && templateTelemetry) {
+      if (templateTelemetry) {
         telemetry.reportTemplatePreviewChanged(templateTelemetry, view);
       }
     },
-    [previewView, telemetry, templateTelemetry]
+    [telemetry, templateTelemetry]
   );
 
   // The links open GitHub in a new tab; the click is only reported.
@@ -205,78 +179,9 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
     () => (data ? renderTemplate({ template: data, values: previewValues }) : ''),
     [data, previewValues]
   );
-  const { workflowsExtensions } = useWorkflowsUiServices();
-  const getTriggerLabel = useCallback(
-    (triggerType: string) =>
-      getTriggerName(triggerType, workflowsExtensions.getTriggerDefinition(triggerType)?.title),
-    [workflowsExtensions]
-  );
-  const workflow = useMemo(() => data?.body as WorkflowYaml | undefined, [data]);
-  const transformed = useMemo(
-    () => (workflow ? transformWorkflowToGraph(workflow, getTriggerLabel) : undefined),
-    [workflow, getTriggerLabel]
-  );
   const { stepTypes, triggerTypes } = useMemo(
     () => (data ? getWorkflowTypes(data.body) : { stepTypes: [], triggerTypes: [] }),
     [data]
-  );
-  const activePreviewView = showGraphPreview ? previewView : 'yaml';
-  const selectedPreviewTarget = useMemo<WorkflowVisualEditorFlyoutTarget | undefined>(() => {
-    if (!selectedGraphStepId || !workflow || !transformed) {
-      return undefined;
-    }
-
-    const ref = transformed.nodeRefs[selectedGraphStepId];
-    if (!ref) {
-      return undefined;
-    }
-
-    if (ref.kind === 'trigger') {
-      const trigger = workflow.triggers?.[ref.triggerIndex];
-      if (!trigger) {
-        return undefined;
-      }
-
-      return {
-        kind: 'trigger',
-        triggerType: ref.triggerType,
-        triggerLabel: getTriggerLabel(ref.triggerType),
-        yamlSnippet: stringify({ triggers: [trigger] }).trimEnd(),
-      };
-    }
-
-    const step = getStepByNameFromNestedSteps(workflow.steps, ref.stepName);
-    if (!step) {
-      return undefined;
-    }
-
-    return {
-      kind: 'step',
-      stepName: ref.stepName,
-      stepType: step.type,
-      yamlSnippet: stringify([step]).trimEnd(),
-    };
-  }, [getTriggerLabel, selectedGraphStepId, transformed, workflow]);
-
-  const renderStepIcon = useCallback<RenderStepIcon>(({ stepType, isTrigger, size, color }) => {
-    return (
-      <TypeIcon type={stepType} kind={isTrigger ? 'trigger' : 'step'} size={size} color={color} />
-    );
-  }, []);
-
-  const closeGraphPreviewTarget = useCallback(() => setSelectedGraphStepId(undefined), []);
-  const openGraphTargetInYaml = useCallback(() => {
-    changePreviewView('yaml');
-    closeGraphPreviewTarget();
-  }, [changePreviewView, closeGraphPreviewTarget]);
-  const handleFlyoutKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        closeGraphPreviewTarget();
-      }
-    },
-    [closeGraphPreviewTarget]
   );
 
   useEffect(() => {
@@ -284,12 +189,6 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
       onLoaded?.(data);
     }
   }, [data, onLoaded]);
-
-  useEffect(() => {
-    if (selectedPreviewTarget) {
-      flyoutPanelRef.current?.focus();
-    }
-  }, [selectedPreviewTarget]);
 
   if (isLoading) {
     return <EuiLoadingSpinner size="xl" data-test-subj="workflowLibraryTemplateDetail-loading" />;
@@ -432,8 +331,8 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
     }),
     // Editor fills the panel; 8px inset on top/right/bottom, left keeps Monaco's gutter.
     editorInset: css({
-      flexGrow: 1,
-      minHeight: 0,
+      boxSizing: 'border-box',
+      height: '100%',
       overflow: 'hidden',
       padding: `${euiTheme.size.s} ${euiTheme.size.s} ${euiTheme.size.s} 0`,
     }),
@@ -684,72 +583,12 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
           </EuiBadge>
         </div>
 
-        <EuiFlexGroup direction="column" gutterSize="none" css={{ height: '100%' }}>
-          <EuiFlexItem grow css={styles.editorInset}>
-            {activePreviewView === 'graph' ? (
-              <ReactFlowProvider>
-                <WorkflowGraphCanvasWithoutProvider
-                  workflow={workflow}
-                  transformed={transformed}
-                  isYamlValid={true}
-                  selectedStepId={selectedGraphStepId}
-                  onStepSelect={setSelectedGraphStepId}
-                  canRunSteps={false}
-                  renderStepIcon={renderStepIcon}
-                  fitView={true}
-                  fitViewOptions={{ padding: '13%', minZoom: 0.2, maxZoom: 1.2 }}
-                  showZoomControls={true}
-                />
-              </ReactFlowProvider>
-            ) : (
-              <WorkflowYamlPreview
-                yaml={previewYaml}
-                height="100%"
-                data-test-subj="workflowLibraryTemplateDetail-preview"
-              />
-            )}
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        {showGraphPreview ? (
-          <WorkflowDetailBottomBar
-            editorView={previewView}
-            onEditorViewChange={changePreviewView}
-            disableAutoCollapse={true}
-          />
-        ) : null}
-        {activePreviewView === 'graph' && selectedPreviewTarget ? (
-          <EuiFocusTrap returnFocus>
-            <div
-              ref={flyoutPanelRef}
-              tabIndex={-1}
-              onKeyDown={handleFlyoutKeyDown}
-              css={{
-                position: 'absolute',
-                top: euiTheme.size.s,
-                right: euiTheme.size.s,
-                bottom: euiTheme.size.s,
-                width: 420,
-                zIndex: euiTheme.levels.flyout,
-                boxShadow:
-                  '0 0 2px 0 rgba(43, 57, 79, 0.16), 0 4px 13px 0 rgba(43, 57, 79, 0.12), 0 8px 17px 0 rgba(43, 57, 79, 0.07)',
-                borderRadius: euiTheme.border.radius.medium,
-                overflow: 'hidden',
-                outline: 'none',
-              }}
-              data-test-subj="workflowLibraryTemplateDetailGraphFlyout"
-            >
-              <WorkflowVisualEditorFlyout
-                target={selectedPreviewTarget}
-                editorYaml={previewYaml}
-                canExecuteWorkflow={false}
-                isYamlValid={true}
-                onClose={closeGraphPreviewTarget}
-                onOpenInYaml={openGraphTargetInYaml}
-                renderStepIcon={renderStepIcon}
-              />
-            </div>
-          </EuiFocusTrap>
-        ) : null}
+        <WorkflowPreview
+          yaml={previewYaml}
+          onViewChange={reportPreviewChanged}
+          css={styles.editorInset}
+          data-test-subj="workflowLibraryTemplateDetailPreview"
+        />
       </EuiFlexItem>
     </EuiFlexGroup>
   );

@@ -6,17 +6,31 @@
  */
 
 import { act, renderHook } from '@testing-library/react';
+import type { Viewport } from '@xyflow/react';
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
-import { CAMERA_DURATION_MS } from '../constants';
+import { CAMERA_DURATION_MS, ZOOM_ENTER_RATIO } from '../constants';
 import { getNodeId } from '../helpers';
 import { packTypeLayout } from '../graph/layout/pack_layout';
+import type { DiscoveryNode } from '../types';
 import { useDiscoveryFocus } from './use_discovery_focus';
 
+const VIEWPORT_WIDTH = 1000;
+const VIEWPORT_HEIGHT = 1000;
+
 const mockFlyToFocus = jest.fn();
+const mockGetState = jest.fn(() => ({ width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT }));
 
 jest.mock('../graph/canvas/use_camera', () => ({
   useDiscoveryCamera: () => ({
     flyToFocus: mockFlyToFocus,
+  }),
+}));
+
+jest.mock('@xyflow/react', () => ({
+  useReactFlowStoreApi: () => ({
+    viewportStore: {
+      getState: mockGetState,
+    },
   }),
 }));
 
@@ -35,10 +49,24 @@ const renderFocusHook = (currentLayout = layout) =>
     initialProps: { layout: currentLayout },
   });
 
+const viewportCentredOn = (x: number, y: number, zoom: number): Viewport => ({
+  x: VIEWPORT_WIDTH / 2 - x * zoom,
+  y: VIEWPORT_HEIGHT / 2 - y * zoom,
+  zoom,
+});
+
+const zoomPastEnterRatio = ({ r }: Pick<DiscoveryNode, 'r'>): number =>
+  (ZOOM_ENTER_RATIO * Math.min(VIEWPORT_WIDTH, VIEWPORT_HEIGHT)) / (2 * r) + 0.05;
+
+const viewportRevealingNode = (node: DiscoveryNode): Viewport =>
+  viewportCentredOn(node.cx, node.cy, zoomPastEnterRatio(node));
+
 describe('useDiscoveryFocus', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     mockFlyToFocus.mockClear();
+    mockGetState.mockClear();
+    mockGetState.mockReturnValue({ width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT });
   });
 
   afterEach(() => {
@@ -184,6 +212,96 @@ describe('useDiscoveryFocus', () => {
 
     expect(result.current.focus).toBeUndefined();
     expect(mockFlyToFocus).toHaveBeenCalledWith(undefined);
+  });
+
+  it('sets focus when zoom reveals a circle centred on screen and does not call flyToFocus', () => {
+    const queryType = layout.byId.get(factQueryTypeId);
+    if (queryType === undefined) {
+      throw new Error('expected query type in layout fixture');
+    }
+    const { result } = renderFocusHook();
+
+    act(() => {
+      result.current.revealFromViewport(viewportRevealingNode(queryType));
+    });
+
+    expect(result.current.focus).toBe(factQueryTypeId);
+    expect(mockFlyToFocus).not.toHaveBeenCalled();
+  });
+
+  it('does not change focus when the viewport still implies the same reveal', () => {
+    const queryType = layout.byId.get(factQueryTypeId);
+    if (queryType === undefined) {
+      throw new Error('expected query type in layout fixture');
+    }
+    const viewport = viewportRevealingNode(queryType);
+    const { result } = renderFocusHook();
+
+    act(() => {
+      result.current.revealFromViewport(viewport);
+    });
+    expect(result.current.focus).toBe(factQueryTypeId);
+
+    act(() => {
+      result.current.revealFromViewport(viewport);
+    });
+
+    expect(result.current.focus).toBe(factQueryTypeId);
+    expect(mockGetState).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels a pending zoom-out timeout when reveal goes deeper before the timeout fires', () => {
+    const policyType = layout.byId.get(factPolicyTypeId);
+    if (policyType === undefined) {
+      throw new Error('expected policy type in layout fixture');
+    }
+    const { result } = renderFocusHook();
+
+    act(() => {
+      result.current.goToFocus(factGroupId);
+    });
+    act(() => {
+      result.current.goToFocus(factQueryTypeId);
+    });
+    act(() => {
+      result.current.goToFocus(undefined);
+    });
+
+    act(() => {
+      result.current.revealFromViewport(viewportRevealingNode(policyType));
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(CAMERA_DURATION_MS);
+    });
+
+    expect(result.current.focus).toBe(factPolicyTypeId);
+  });
+
+  it('moves focus up to the parent after a zoom reveal', () => {
+    const queryType = layout.byId.get(factQueryTypeId);
+    if (queryType === undefined) {
+      throw new Error('expected query type in layout fixture');
+    }
+    const { result } = renderFocusHook();
+
+    act(() => {
+      result.current.revealFromViewport(viewportRevealingNode(queryType));
+    });
+
+    mockFlyToFocus.mockClear();
+
+    act(() => {
+      result.current.focusUp();
+    });
+
+    expect(mockFlyToFocus).toHaveBeenCalledWith(factGroupId);
+
+    act(() => {
+      jest.advanceTimersByTime(CAMERA_DURATION_MS);
+    });
+
+    expect(result.current.focus).toBe(factGroupId);
   });
 
   it('clears the pending timeout on unmount', () => {

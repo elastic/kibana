@@ -8,7 +8,7 @@
 import type { EuiThemeComputed } from '@elastic/eui';
 import { useEuiTheme } from '@elastic/eui';
 
-export const TURN_COLUMN_GUTTER = 's' as const;
+export const TURN_COLUMN_GUTTER = 'm' as const;
 
 export const turnAvatarColumnWidth = (euiTheme: EuiThemeComputed): string => euiTheme.size.l;
 
