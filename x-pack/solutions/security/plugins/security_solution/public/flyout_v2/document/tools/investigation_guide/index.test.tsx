@@ -49,6 +49,29 @@ describe('<InvestigationGuide />', () => {
     expect(queryByTestId('investigation-guide-full-view')).not.toBeInTheDocument();
   });
 
+  it('should keep the investigation guide mounted while the rule refetches', () => {
+    (useRuleWithFallback as jest.Mock).mockReturnValue({
+      loading: false,
+      error: false,
+      rule: { note: 'test note' },
+    });
+    const { getByTestId, rerender } = renderInvestigationGuide();
+    const guide = getByTestId('investigation-guide-full-view');
+
+    (useRuleWithFallback as jest.Mock).mockReturnValue({
+      loading: true,
+      error: false,
+      rule: { note: 'test note' },
+    });
+    rerender(
+      <IntlProvider locale="en">
+        <InvestigationGuide hit={buildDataTableRecord(mockContextValue.searchHit as EsHitRecord)} />
+      </IntlProvider>
+    );
+
+    expect(getByTestId('investigation-guide-full-view')).toBe(guide);
+  });
+
   it('should render full investigation guide when rule note exists', () => {
     (useRuleWithFallback as jest.Mock).mockReturnValue({
       loading: false,

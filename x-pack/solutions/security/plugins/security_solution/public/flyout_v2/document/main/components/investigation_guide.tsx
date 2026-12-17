@@ -55,6 +55,7 @@ export const InvestigationGuide: React.FC<InvestigationGuideProps> = ({
 
   const { loading, error, rule } = useRuleWithFallback(ruleId);
   const ruleNote = rule?.note;
+  const isInitialLoading = loading && !rule;
 
   const hasInvestigationGuide = useMemo(
     () => !error && ruleId && ruleNote,
@@ -87,7 +88,7 @@ export const InvestigationGuide: React.FC<InvestigationGuideProps> = ({
       );
     }
 
-    if (loading) {
+    if (isInitialLoading) {
       return (
         <EuiSkeletonText
           data-test-subj={INVESTIGATION_GUIDE_LOADING_TEST_ID}
@@ -141,7 +142,7 @@ export const InvestigationGuide: React.FC<InvestigationGuideProps> = ({
         />
       </EuiCallOut>
     );
-  }, [hasInvestigationGuide, isAvailable, loading, onShowInvestigationGuide]);
+  }, [hasInvestigationGuide, isAvailable, isInitialLoading, onShowInvestigationGuide]);
 
   return <div data-test-subj={INVESTIGATION_GUIDE_TEST_ID}>{content}</div>;
 };
