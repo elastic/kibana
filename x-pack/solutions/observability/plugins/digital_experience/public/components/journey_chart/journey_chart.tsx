@@ -260,7 +260,7 @@ export const JourneyChart = ({
           ],
           data: {
             layout: nodeLayout,
-            shareRatio,
+            columnValue,
             share: formatKpiPercent(shareRatio),
             value: formatNumber(node.value),
             isAnchor: columns[columnIndex]?.isAnchor === true,

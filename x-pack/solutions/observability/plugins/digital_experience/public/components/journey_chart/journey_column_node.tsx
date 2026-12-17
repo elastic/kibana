@@ -6,7 +6,7 @@
  */
 
 import React, { memo } from 'react';
-import { useEuiFontSize, useEuiTheme } from '@elastic/eui';
+import { EuiText, useEuiTheme } from '@elastic/eui';
 import type { Node, NodeProps } from '@xyflow/react';
 import { i18n } from '@kbn/i18n';
 
@@ -27,8 +27,6 @@ export type JourneyColumnNodeType = Node<JourneyColumnData, 'journeyColumn'>;
 export const JourneyColumnNode = memo(({ data }: NodeProps<JourneyColumnNodeType>) => {
   const { columnId, isAnchor, title, value, formattedValue } = data;
   const { euiTheme } = useEuiTheme();
-  const textFontSize = useEuiFontSize('s');
-  const smallFontSize = useEuiFontSize('xs');
 
   return (
     <div
@@ -41,33 +39,24 @@ export const JourneyColumnNode = memo(({ data }: NodeProps<JourneyColumnNodeType
         height: '100%',
         // The step the journey is about has a heavier line under it than the steps around it.
         borderBlockEnd: isAnchor
-          ? `2px solid ${euiTheme.colors.borderStrongPrimary}`
+          ? `${euiTheme.border.width.thick} solid ${euiTheme.colors.borderStrongPrimary}`
           : euiTheme.border.thin,
         paddingInline: euiTheme.size.xs,
       }}
     >
-      <strong
-        css={{
-          fontSize: textFontSize.fontSize,
-          lineHeight: textFontSize.lineHeight,
-          color: isAnchor ? euiTheme.colors.textPrimary : euiTheme.colors.textHeading,
-        }}
+      <EuiText
+        size="s"
+        css={{ color: isAnchor ? euiTheme.colors.textPrimary : euiTheme.colors.textHeading }}
       >
-        {title}
-      </strong>
-      <span
-        css={{
-          fontSize: smallFontSize.fontSize,
-          lineHeight: smallFontSize.lineHeight,
-          color: euiTheme.colors.textSubdued,
-        }}
-      >
+        <strong>{title}</strong>
+      </EuiText>
+      <EuiText size="xs" color="subdued">
         {i18n.translate('xpack.digitalExperience.journeyChart.columnSessions', {
           defaultMessage:
             '{count, plural, one {{formattedValue} session} other {{formattedValue} sessions}}',
           values: { count: value, formattedValue },
         })}
-      </span>
+      </EuiText>
     </div>
   );
 });

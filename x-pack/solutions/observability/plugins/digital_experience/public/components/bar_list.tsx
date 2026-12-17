@@ -58,15 +58,20 @@ export function ShareValue({
 }
 
 /** A bar for the share of a row in a list, sized against the list's total. */
-export function ShareBar({ value, total, label }: { value: number; total: number; label: string }) {
+export function ShareBar({
+  value,
+  total,
+  label,
+  color = 'primary',
+}: {
+  value: number;
+  total: number;
+  label: string;
+  /** A named EUI color or any CSS color. */
+  color?: string;
+}) {
   return (
-    <EuiProgress
-      value={value}
-      max={Math.max(total, 1)}
-      size="s"
-      color="primary"
-      aria-label={label}
-    />
+    <EuiProgress value={value} max={Math.max(total, 1)} size="s" color={color} aria-label={label} />
   );
 }
 

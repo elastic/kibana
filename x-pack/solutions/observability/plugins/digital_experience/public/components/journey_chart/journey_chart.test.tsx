@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
@@ -110,9 +110,9 @@ describe('JourneyChart', () => {
     const home = screen.getByTestId('journeyChartNode-home');
     expect(home).toHaveTextContent('Viewed page');
     expect(screen.getByTestId('journeyChartLabel-home')).toHaveTextContent('Cloud - Home');
-    // 9 of the 12 sessions of its column.
-    expect(screen.getByTestId('journeyChartShare-home')).toHaveTextContent('75% · 9');
-    expect(screen.getByTestId('journeyChartShare-cart')).toHaveTextContent('100% · 1');
+    // 9 of the 12 sessions of its column, as a bar list shows it: the count, then the share.
+    expect(screen.getByTestId('journeyChartShare-home')).toHaveTextContent('9 · 75%');
+    expect(screen.getByTestId('journeyChartShare-cart')).toHaveTextContent('1 · 100%');
   });
 
   it('tells a page from a click and from the nodes that were left out by the kind of each card', () => {
@@ -126,12 +126,16 @@ describe('JourneyChart', () => {
     );
   });
 
-  it('draws a meter as long as the share of the column of each card', () => {
+  it('draws a meter of the sessions of each card out of those of its column', () => {
     renderChart();
 
-    expect(screen.getByTestId('journeyChartMeter-home')).toHaveStyle({ width: '75%' });
-    expect(screen.getByTestId('journeyChartMeter-other-before')).toHaveStyle({ width: '25%' });
-    expect(screen.getByTestId('journeyChartMeter-cart')).toHaveStyle({ width: '100%' });
+    const meterOf = (id: string) =>
+      within(screen.getByTestId(`journeyChartNode-${id}`)).getByRole('progressbar');
+    expect(meterOf('home')).toHaveAttribute('value', '9');
+    expect(meterOf('home')).toHaveAttribute('max', '12');
+    expect(meterOf('other-before')).toHaveAttribute('value', '3');
+    expect(meterOf('cart')).toHaveAttribute('value', '1');
+    expect(meterOf('cart')).toHaveAttribute('max', '1');
   });
 
   it('makes the column of the step the journey is about stand out', () => {
@@ -157,7 +161,7 @@ describe('JourneyChart', () => {
     renderChart();
 
     expect(screen.getByTestId('journeyChartLabel-other-before')).toHaveTextContent('3 more events');
-    expect(screen.getByTestId('journeyChartShare-other-before')).toHaveTextContent('25% · 3');
+    expect(screen.getByTestId('journeyChartShare-other-before')).toHaveTextContent('3 · 25%');
   });
 
   it('draws a link for each pair of places that sessions went between', () => {
