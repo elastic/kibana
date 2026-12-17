@@ -15,6 +15,7 @@ import {
   getAnySourceCommandFromESQLQuery,
   getSourceTreeFromESQLQuery,
   flattenESQLSourceTree,
+  type ESQLSourceTree,
 } from './get_index_pattern_from_query';
 
 describe('getIndexPatternFromESQLQuery', () => {
@@ -349,30 +350,32 @@ describe('getAnySourceCommandFromESQLQuery', () => {
 });
 
 describe('getSourceTreeFromESQLQuery', () => {
+  const node = (
+    sources: string[],
+    subqueries: ESQLSourceTree[] = [],
+    processingSubqueries: ESQLSourceTree[] = []
+  ): ESQLSourceTree => ({ sources, subqueries, processingSubqueries });
+
   it('keeps the sources of each subquery, at any depth', () => {
     const tree = getSourceTreeFromESQLQuery(
       'FROM a, -a-old, (FROM b, (FROM c, -c-old | KEEP x) | KEEP y) | LIMIT 10'
     );
-    expect(tree).toEqual({
-      sources: ['a', '-a-old'],
-      subqueries: [{ sources: ['b'], subqueries: [{ sources: ['c', '-c-old'], subqueries: [] }] }],
-    });
+    expect(tree).toEqual(node(['a', '-a-old'], [node(['b'], [node(['c', '-c-old'])])]));
     expect(tree && flattenESQLSourceTree(tree)).toEqual(['a', '-a-old', 'b', 'c', '-c-old']);
   });
 
   it('reads TS sources and the PROMQL index, which defaults to metrics-*', () => {
-    expect(getSourceTreeFromESQLQuery('TS metrics-a | STATS max(cpu)')).toEqual({
-      sources: ['metrics-a'],
-      subqueries: [],
-    });
+    expect(getSourceTreeFromESQLQuery('TS metrics-a | STATS max(cpu)')).toEqual(
+      node(['metrics-a'])
+    );
     expect(
       getSourceTreeFromESQLQuery(
         'PROMQL index=metrics-a step=1m start=?_tstart end=?_tend (avg(cpu))'
       )
-    ).toEqual({ sources: ['metrics-a'], subqueries: [] });
+    ).toEqual(node(['metrics-a']));
     expect(
       getSourceTreeFromESQLQuery('PROMQL step=1m start=?_tstart end=?_tend (avg(cpu))')
-    ).toEqual({ sources: ['metrics-*'], subqueries: [] });
+    ).toEqual(node(['metrics-*']));
   });
 
   it('returns nothing without a source command', () => {
@@ -380,14 +383,53 @@ describe('getSourceTreeFromESQLQuery', () => {
     expect(getSourceTreeFromESQLQuery('')).toBeUndefined();
   });
 
+  it('keeps the subqueries of other commands apart, at any depth and in query order', () => {
+    const tree = getSourceTreeFromESQLQuery(
+      'FROM logs-* | WHERE id IN (FROM allowed-*, -allowed-old | KEEP id) AND COALESCE(user IN (FROM users | WHERE team IN (FROM teams) | KEEP user), false)'
+    );
+    expect(tree).toEqual(
+      node(
+        ['logs-*'],
+        [],
+        [node(['allowed-*', '-allowed-old']), node(['users'], [], [node(['teams'])])]
+      )
+    );
+    expect(tree && flattenESQLSourceTree(tree)).toEqual([
+      'logs-*',
+      'allowed-*',
+      '-allowed-old',
+      'users',
+      'teams',
+    ]);
+  });
+
+  it('reads the subqueries of other commands inside subqueries, LET bodies and FORK branches', () => {
+    expect(
+      getSourceTreeFromESQLQuery('FROM a, (FROM b | WHERE id IN (FROM c | KEEP id)) | LIMIT 10')
+    ).toEqual(node(['a'], [node(['b'], [], [node(['c'])])]));
+    expect(
+      getSourceTreeFromESQLQuery(
+        'LET base = (FROM logs-* | WHERE id IN (FROM allowed-* | KEEP id)); FROM base | WHERE user IN (FROM base | KEEP user)'
+      )
+    ).toEqual(
+      node(
+        [],
+        [node(['logs-*'], [], [node(['allowed-*'])])],
+        [node([], [node(['logs-*'], [], [node(['allowed-*'])])])]
+      )
+    );
+    expect(
+      getSourceTreeFromESQLQuery(
+        'FROM logs-* | FORK (WHERE id IN (FROM a | KEEP id)) (WHERE id IN (FROM b | KEEP id))'
+      )
+    ).toEqual(node(['logs-*'], [], [node(['a']), node(['b'])]));
+  });
+
   it('reads a LET binding as a subquery with the sources of its body', () => {
     const tree = getSourceTreeFromESQLQuery(
       'LET base = (FROM logs-*, -logs-old | WHERE a > 1); FROM base, metrics-* | LIMIT 10'
     );
-    expect(tree).toEqual({
-      sources: ['metrics-*'],
-      subqueries: [{ sources: ['logs-*', '-logs-old'], subqueries: [] }],
-    });
+    expect(tree).toEqual(node(['metrics-*'], [node(['logs-*', '-logs-old'])]));
     expect(tree && flattenESQLSourceTree(tree)).toEqual(['metrics-*', 'logs-*', '-logs-old']);
   });
 
@@ -400,23 +442,18 @@ describe('getSourceTreeFromESQLQuery', () => {
   });
 
   it('reads only bindings declared before, and only by an unqualified name', () => {
-    expect(getSourceTreeFromESQLQuery('LET a = (FROM b); LET b = (FROM logs-*); FROM a')).toEqual({
-      sources: [],
-      subqueries: [{ sources: [], subqueries: [{ sources: [], subqueries: [] }] }],
-    });
-    expect(getSourceTreeFromESQLQuery('LET a = (FROM logs-*); FROM remote:a')).toEqual({
-      sources: ['remote:a'],
-      subqueries: [],
-    });
+    expect(getSourceTreeFromESQLQuery('LET a = (FROM b); LET b = (FROM logs-*); FROM a')).toEqual(
+      node([], [node([], [node([])])])
+    );
+    expect(getSourceTreeFromESQLQuery('LET a = (FROM logs-*); FROM remote:a')).toEqual(
+      node(['remote:a'])
+    );
   });
 
   it('reads each source of a quoted list', () => {
     expect(
       getSourceTreeFromESQLQuery('FROM "cluster1:idx1, cluster2:idx2", "logs-*,-logs-old"')
-    ).toEqual({
-      sources: ['cluster1:idx1', 'cluster2:idx2', 'logs-*', '-logs-old'],
-      subqueries: [],
-    });
+    ).toEqual(node(['cluster1:idx1', 'cluster2:idx2', 'logs-*', '-logs-old']));
   });
 
   it('reads a LET chain as long as the query allows', () => {

@@ -107,7 +107,9 @@ Read exactly these sources: \`${target}\`, with the same names, wildcards and ex
   }
   return `## Sources
 
-The query being edited reads \`${target}\`. Keep reading exactly these sources, with the same names, wildcards and exclusions, unless the user asks for other data. In that case, read only sources from this list; a family such as \`logs-nginx*\` can be read as written:
+The query being edited reads \`${target}\`. Keep reading exactly these sources, with the same names, wildcards and exclusions, unless the user asks for other data. A value to filter on, such as "only errors", is a WHERE condition, not a request for other data, even when a source name contains it.
+
+When the user asks for other data, read only sources from this list; a family such as \`logs-nginx*\` can be read as written:
 
 <available-sources>
 ${availableSources.join('\n')}

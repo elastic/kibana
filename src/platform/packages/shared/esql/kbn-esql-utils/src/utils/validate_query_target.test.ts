@@ -31,6 +31,15 @@ describe('validateQueryTarget', () => {
     expect(error).toContain('exactly "logs-*"');
   });
 
+  it('rejects a source outside the target in a subquery of another command', () => {
+    expect(
+      validateQueryTarget({
+        query: 'FROM logs-* | WHERE id IN (FROM invented-* | KEEP id) | LIMIT 10',
+        target: 'logs-*',
+      })
+    ).toContain('reads from "invented-*"');
+  });
+
   it('rejects a query that drops an exclusion', () => {
     const error = validateQueryTarget({
       query: 'FROM logs*,filebeat-* | LIMIT 10',
@@ -257,6 +266,48 @@ describe('checkQuerySources', () => {
     });
   });
 
+  describe('with a source that reads only part of a pattern', () => {
+    const names = [
+      'logs-errors-default',
+      'logs-nginx.access-default',
+      'logs-test-1',
+      'metrics-system.cpu-default',
+    ];
+    const allowSwitch = () => true;
+
+    it.each([
+      ['one of the names it reads', 'FROM logs-errors-default | LIMIT 10'],
+      ['a narrower pattern', 'FROM logs-nginx.* | LIMIT 10'],
+      ['a narrower source next to it', 'FROM logs-*, logs-errors-default | LIMIT 10'],
+    ])('rejects %s as a narrowing, even when the request names it', (_, query) => {
+      expect(
+        checkQuerySources({ query, target: 'logs-*', availableSources: names, allowSwitch })
+      ).toEqual({
+        status: 'invalid',
+        error: expect.stringContaining('Narrow the results with a WHERE clause'),
+      });
+    });
+
+    it('accepts a switch to data the target does not read', () => {
+      expect(
+        checkQuerySources({
+          query: 'FROM logs-test-1 | LIMIT 10',
+          target: 'logs-*,-logs-test*',
+          availableSources: names,
+          allowSwitch,
+        })
+      ).toEqual({ status: 'switched', target: 'logs-test-1' });
+      expect(
+        checkQuerySources({
+          query: 'FROM logs-*::failures | LIMIT 10',
+          target: 'logs-*',
+          availableSources: names,
+          allowSwitch,
+        })
+      ).toEqual({ status: 'switched', target: 'logs-*::failures' });
+    });
+  });
+
   it('rejects sources that match nothing, with a generic message', () => {
     const check = checkQuerySources({
       query: 'FROM mtrics-* | LIMIT 10',
@@ -377,6 +428,73 @@ describe('checkQuerySources', () => {
         referenceQuery: 'FROM metrics-*, (FROM logs-*,-logs-test*) | LIMIT 10',
       })
     ).toEqual({ status: 'kept' });
+  });
+
+  it('rejects an exclusion moved to another branch with the same sources', () => {
+    expect(
+      checkQuerySources({
+        query:
+          'FROM (FROM logs-* | WHERE env == "prod"), (FROM logs-*,-logs-test* | WHERE env == "dev") | LIMIT 10',
+        target: 'logs-*,-logs-test*',
+        referenceQuery:
+          'FROM (FROM logs-*,-logs-test* | WHERE env == "prod"), (FROM logs-* | WHERE env == "dev") | LIMIT 10',
+      })
+    ).toEqual({ status: 'invalid', error: expect.stringContaining('moves sources or exclusions') });
+  });
+
+  it('rejects reordered or dropped subqueries', () => {
+    const referenceQuery = 'FROM (FROM a | WHERE x > 1), (FROM b | WHERE y > 1) | LIMIT 10';
+    expect(
+      checkQuerySources({
+        query: 'FROM (FROM b | WHERE y > 1), (FROM a | WHERE x > 1) | LIMIT 10',
+        target: 'a,b',
+        referenceQuery,
+      })
+    ).toEqual({ status: 'invalid', error: expect.stringContaining('reorders the subqueries') });
+    expect(
+      checkQuerySources({
+        query: 'FROM (FROM a | WHERE x > 1) | LIMIT 10',
+        target: 'a',
+        referenceQuery: 'FROM (FROM a | WHERE x > 1), (FROM a | WHERE x < 0) | LIMIT 10',
+      })
+    ).toEqual({ status: 'invalid', error: expect.stringContaining('moves sources or exclusions') });
+  });
+
+  it('pins the sources of subqueries in other commands', () => {
+    const referenceQuery = 'FROM logs-* | WHERE id IN (FROM allowed-*, -allowed-old | KEEP id)';
+    const target = 'logs-*,allowed-*,-allowed-old';
+    expect(
+      checkQuerySources({
+        query:
+          'FROM logs-* | WHERE id IN (FROM -allowed-old, allowed-* | KEEP id) | STATS c = COUNT(*)',
+        target,
+        referenceQuery,
+      })
+    ).toEqual({ status: 'kept' });
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-* | WHERE id IN (FROM other-*, -allowed-old | KEEP id)',
+        target,
+        referenceQuery,
+      })
+    ).toEqual({ status: 'invalid', error: expect.stringContaining('reads from "other-*"') });
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-* | WHERE id IN (FROM allowed-* | KEEP id)',
+        target,
+        referenceQuery,
+      })
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('drops the exclusion "-allowed-old"'),
+    });
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-*, allowed-*, -allowed-old | LIMIT 10',
+        target,
+        referenceQuery,
+      })
+    ).toEqual({ status: 'invalid', error: expect.stringContaining('moves sources or exclusions') });
   });
 
   it('rejects a changed source in a nested subquery', () => {

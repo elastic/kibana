@@ -23,7 +23,10 @@ export interface ExtractedQueryTarget {
   target: string;
   sourceCommand?: SourceCommand;
   projectRouting?: string;
-  /** Set when the source command has subqueries, whose sources are part of the target. */
+  /**
+   * Set when the query has subqueries, in the source command or in other commands
+   * (`WHERE id IN (FROM allowed-*)`), whose sources are part of the target.
+   */
   hasSubqueries?: true;
 }
 
@@ -53,7 +56,9 @@ export const extractQueryTarget = (query?: string): ExtractedQueryTarget | undef
       target,
       ...(isSourceCommand(command) ? { sourceCommand: command } : {}),
       ...(projectRouting ? { projectRouting } : {}),
-      ...(tree && tree.subqueries.length > 0 ? { hasSubqueries: true as const } : {}),
+      ...(tree && (tree.subqueries.length > 0 || tree.processingSubqueries.length > 0)
+        ? { hasSubqueries: true as const }
+        : {}),
     };
   } catch {
     return undefined;

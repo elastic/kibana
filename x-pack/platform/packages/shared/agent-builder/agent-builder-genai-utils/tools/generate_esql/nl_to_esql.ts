@@ -277,19 +277,24 @@ export const generateEsql = async ({
     sourceResolution === 'cascade' && currentQuery
       ? getProjectRoutingFromEsqlQuery(currentQuery)
       : undefined;
+  const esClients = { asCurrentUser: esClient, asInternalUser: internalEsClient ?? esClient };
   const serverCallbacks = buildServerESQLCallbacks({
-    esClient: { asCurrentUser: esClient, asInternalUser: internalEsClient ?? esClient },
+    esClient: esClients,
     logger,
     projectRouting: currentRouting,
   });
   // In cascade mode the source names are listed for the model; validation reuses that fetch.
   const esqlCallbacks =
     sourceResolution === 'cascade' ? memoizeSourceCallbacks(serverCallbacks) : serverCallbacks;
+  // Discovery lists sources without routing, so it validates without routing too, as on main.
+  const discoveryCallbacks = currentRouting
+    ? buildServerESQLCallbacks({ esClient: esClients, logger })
+    : esqlCallbacks;
 
   const createGraph = (
     extra: Pick<
       Parameters<typeof createNlToEsqlGraph>[0],
-      'resolveResource' | 'sourcePin' | 'sourceGuidance' | 'projectRouting'
+      'resolveResource' | 'sourcePin' | 'sourceGuidance' | 'projectRouting' | 'esqlCallbacks'
     > = {}
   ) =>
     createNlToEsqlGraph({
@@ -548,7 +553,7 @@ export const generateEsql = async ({
         }
 
         const outState = await invokeGraph(
-          createGraph(),
+          createGraph({ esqlCallbacks: discoveryCallbacks }),
           selectedTarget,
           precomputedDocAction ? [precomputedDocAction] : [],
           tries

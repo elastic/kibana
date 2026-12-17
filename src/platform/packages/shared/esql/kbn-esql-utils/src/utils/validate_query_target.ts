@@ -39,8 +39,9 @@ const getQuerySources = (query: string): string[] => {
 
 /**
  * Returns a function that numbers source trees, equal for trees with the same sources and
- * exclusions in the same places, in any order. A subtree shared by LET references is numbered
- * once, and a stack replaces recursion, as a LET chain can be as long as the query.
+ * exclusions in the same places: the sources of a command in any order, its subqueries in the
+ * same order. A subtree shared by LET references is numbered once, and a stack replaces recursion,
+ * as a LET chain can be as long as the query.
  */
 const createSourceTreeNumbering = (): ((tree: ESQLSourceTree) => number | undefined) => {
   const numberByKey = new Map<string, number>();
@@ -53,15 +54,19 @@ const createSourceTreeNumbering = (): ((tree: ESQLSourceTree) => number | undefi
       const node = pending[pending.length - 1];
       const unnumbered = numbers.has(node)
         ? []
-        : node.subqueries.filter((subquery) => !numbers.has(subquery));
+        : [...node.subqueries, ...node.processingSubqueries].filter(
+            (subquery) => !numbers.has(subquery)
+          );
       if (unnumbered.length > 0) {
         pending.push(...unnumbered);
       } else {
         pending.pop();
         if (!numbers.has(node)) {
+          // Subqueries are told apart by position only, as edits change their pipelines.
           const key = JSON.stringify([
             [...new Set(node.sources.map(normalizeSource))].sort(),
-            [...new Set(node.subqueries.map(numberOf))].sort((a, b) => a - b),
+            node.subqueries.map(numberOf),
+            node.processingSubqueries.map(numberOf),
           ]);
           const number = numberByKey.get(key) ?? numberByKey.size;
           numberByKey.set(key, number);
@@ -172,7 +177,7 @@ const findProjectRoutingError = (
 
 /**
  * Finds a query whose sources sit in other places than in the reference query, e.g. an
- * exclusion moved out of the subquery it constrained.
+ * exclusion moved out of the subquery it constrained, or into another branch.
  */
 const findSourceStructureError = (query: string, referenceQuery: string): string | undefined => {
   const actual = getSourceTreeFromESQLQuery(query);
@@ -184,7 +189,7 @@ const findSourceStructureError = (query: string, referenceQuery: string): string
   if (numberOf(actual) === numberOf(expected)) {
     return undefined;
   }
-  return `The query moves sources or exclusions between the source command and its subqueries. Keep each one where the original query has it: "${getSourceCommandQueryFromESQLQuery(
+  return `The query moves sources or exclusions between the source command and its subqueries, or reorders the subqueries. Keep each one where the original query has it, in the same subquery (also in subqueries such as "WHERE … IN (FROM …)"), with the subqueries in the same order. The original source command: "${getSourceCommandQueryFromESQLQuery(
     referenceQuery
   )}".`;
 };
@@ -224,15 +229,48 @@ export const validateQueryTarget = (params: ValidateQueryTargetParams): string |
   joinErrors(findRuleErrors(params));
 
 /**
- * Whether a source of a query exists in a list of source names; a pattern must match one. The
- * wildcard match runs in linear time and ignores letter case, which index, alias and data stream
- * names, always lowercase, never depend on.
+ * Whether a source of a query reads a source name, ignoring its `::` selector. The wildcard match
+ * runs in linear time and ignores letter case, which index, alias and data stream names, always
+ * lowercase, never depend on.
  */
-const sourceExists = (source: string, availableSources: string[]): boolean => {
-  const [name] = source.split('::');
-  return name.includes('*')
-    ? availableSources.some((available) => matchWildcardPattern({ pattern: name, str: available }))
-    : availableSources.includes(name);
+const readsName = (source: string, name: string): boolean => {
+  const [pattern] = source.split('::');
+  return pattern.includes('*') ? matchWildcardPattern({ pattern, str: name }) : pattern === name;
+};
+
+/** The `::` selector of a source: `data` unless it names another one, such as `failures`. */
+const getSelector = (source: string): string => source.split('::')[1] ?? 'data';
+
+/** Whether a source of a query exists in a list of source names; a pattern must match one. */
+const sourceExists = (source: string, availableSources: string[]): boolean =>
+  availableSources.some((name) => readsName(source, name));
+
+/**
+ * Whether a source reads only data the target already reads: each listed name it reads is read
+ * by a target source with the same selector, and by no exclusion of the target. Over `logs-*`,
+ * `logs-errors-default` reads nothing new; `logs-*::failures` and a source matching no listed
+ * name do.
+ */
+const readsOnlyTargetData = (
+  source: string,
+  target: string[],
+  availableSources: string[]
+): boolean => {
+  const selector = getSelector(source);
+  const inclusions = target.filter(
+    (targetSource) =>
+      !isExclusion(targetSource) && [selector, '*'].includes(getSelector(targetSource))
+  );
+  const exclusions = target.filter(isExclusion).map((exclusion) => exclusion.slice(1));
+  const names = availableSources.filter((name) => readsName(source, name));
+  return (
+    names.length > 0 &&
+    names.every(
+      (name) =>
+        inclusions.some((inclusion) => readsName(inclusion, name)) &&
+        !exclusions.some((exclusion) => readsName(exclusion, name))
+    )
+  );
 };
 
 /** The outcome of {@link checkQuerySources}. */
@@ -240,8 +278,8 @@ export type QuerySourcesCheck =
   /** The query reads the target (or has no sources to compare). */
   | { status: 'kept' }
   /**
-   * The query reads sources outside the target, which all exist, or only adds exclusions to it.
-   * `target` is what it reads, as written.
+   * The query reads data outside the target from sources that all exist, or only adds exclusions
+   * to the target. `target` is what it reads, as written.
    */
   | { status: 'switched'; target: string }
   /** The query breaks the rules: `error` is the message to feed back to the model. */
@@ -260,7 +298,8 @@ export interface CheckQuerySourcesParams {
   /**
    * The names of every source the query may switch to. When set, the query may read other
    * sources instead of the target, as long as each source it adds is in this list (a pattern must
-   * match at least one). Without it, the query must read exactly the target.
+   * match at least one) and one of them reads a name the target doesn't. Without it, the query
+   * must read exactly the target.
    */
   availableSources?: string[];
   /**
@@ -284,13 +323,14 @@ const toCheck = (errors: RuleErrors, valid: QuerySourcesCheck): QuerySourcesChec
 
 /**
  * Checks the sources of a query generated as an edit of another one. Reading exactly the target
- * (and, with `referenceQuery`, in the same places) is `kept`. Reading a source outside the target,
- * or only adding exclusions to it, is `switched` when `availableSources` lists every added source
+ * (and, with `referenceQuery`, in the same places) is `kept`. Reading data outside the target, or
+ * only adding exclusions to it, is `switched` when `availableSources` lists every added source
  * and `allowSwitch` accepts the switch, and `invalid` otherwise. Reading less of the target
- * without reading a new source (dropping a source or an exclusion) is `invalid`, as the results
- * are narrowed with a WHERE clause instead, and so is a switch that keeps a source of the target
- * but drops one of its exclusions. The source command and project routing checks of
- * {@link validateQueryTarget} apply in every case.
+ * without reading new data is `invalid`, as the results are narrowed with a WHERE clause instead:
+ * dropping a source or an exclusion, or replacing `logs-*` with `logs-errors-default`, which it
+ * already reads. So is a switch that keeps a source of the target but drops one of its
+ * exclusions. The source command and project routing checks of {@link validateQueryTarget} apply
+ * in every case.
  */
 export const checkQuerySources = ({
   query,
@@ -305,13 +345,17 @@ export const checkQuerySources = ({
   const actual = getQuerySources(query);
   const added = actual.filter((source) => !expected.includes(source));
   const dropped = expected.filter((source) => !actual.includes(source));
-  // Only a new source makes a switch; without one, the query may add exclusions but drop nothing.
+  // Only a source that reads new data makes a switch, whatever words the request shares with its
+  // name; without one, the query may add exclusions but drop nothing.
   const isSwitch =
     availableSources !== undefined &&
     expected.length > 0 &&
     actual.length > 0 &&
     added.length > 0 &&
-    (added.some((source) => !isExclusion(source)) || dropped.length === 0);
+    (added.some(
+      (source) => !isExclusion(source) && !readsOnlyTargetData(source, expected, availableSources)
+    ) ||
+      (added.every(isExclusion) && dropped.length === 0));
 
   if (!isSwitch) {
     const errors = findRuleErrors({

@@ -387,6 +387,37 @@ describe('generateEsql — source from the current query', () => {
     );
   });
 
+  it('validates the discovery pass without the routing, as discovery lists sources', async () => {
+    const routedCallbacks = { getSources: jest.fn() };
+    const unroutedCallbacks = { getSources: jest.fn() };
+    (buildServerESQLCallbacks as jest.Mock)
+      .mockReturnValueOnce(routedCallbacks)
+      .mockReturnValueOnce(unroutedCallbacks);
+    (resolveQueryTarget as jest.Mock).mockResolvedValue(undefined);
+    const { params } = base();
+
+    await generateEsql({
+      ...params,
+      currentQuery: 'SET project_routing = "_alias:_origin"; FROM logs-*',
+    });
+
+    expect(buildServerESQLCallbacks).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ projectRouting: expect.anything() })
+    );
+    expect(indexExplorer).toHaveBeenCalledTimes(1);
+    const { esqlCallbacks } = (createNlToEsqlGraph as jest.Mock).mock.calls.at(-1)[0];
+    expect(esqlCallbacks).toBe(unroutedCallbacks);
+  });
+
+  it('builds one set of callbacks when the current query has no routing', async () => {
+    (resolveQueryTarget as jest.Mock).mockResolvedValue(undefined);
+    const { params } = base();
+
+    await generateEsql({ ...params, currentQuery: 'FROM logs-*' });
+
+    expect(buildServerESQLCallbacks).toHaveBeenCalledTimes(1);
+  });
+
   describe('with the list of sources', () => {
     const getSources = jest.fn();
 

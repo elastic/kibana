@@ -586,6 +586,7 @@ describe('createNlToEsqlGraph — source pin', () => {
 
     const prompt = JSON.stringify(generateModelInvoke.mock.calls[0][0]);
     expect(prompt).toContain('reads `logs-test`. Keep reading exactly these sources');
+    expect(prompt).toContain('such as \\"only errors\\", is a WHERE condition');
     expect(prompt).toContain(
       '<available-sources>\\nlogs-test\\nmetrics-test\\n</available-sources>'
     );

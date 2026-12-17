@@ -71,6 +71,14 @@ describe('extractQueryTarget', () => {
     ).toBe('a,b,c,-c-old');
   });
 
+  it('keeps the sources of subqueries in other commands', () => {
+    expect(extractQueryTarget('FROM logs-* | WHERE id IN (FROM allowed-* | KEEP id)')).toEqual({
+      target: 'logs-*,allowed-*',
+      sourceCommand: 'FROM',
+      hasSubqueries: true,
+    });
+  });
+
   it('works on a query with a syntax error after the source (EX-5)', () => {
     expect(extractQueryTarget('FROM logs-* | WHERE')?.target).toBe('logs-*');
   });
