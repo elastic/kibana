@@ -121,13 +121,49 @@ describe('createEntityChatTranslator', () => {
     }
   });
 
+  it('resolves legacy local users by user.name even when entity.name is a composite', async () => {
+    const search = jest.fn().mockResolvedValue({
+      hits: {
+        hits: [
+          {
+            _source: {
+              entity: { id: 'user:alice@web-01@local', type: 'user', name: 'alice@web-01' },
+              user: { name: 'alice' },
+            },
+          },
+        ],
+      },
+    });
+    const translator = createEntityChatTranslator({ entityAttachmentsEnabled: true });
+    const result = await translator.translate(
+      [
+        {
+          id: 'att-user',
+          type: SecurityAgentBuilderAttachments.entity,
+          data: { identifierType: 'user', identifier: 'alice' },
+        },
+      ],
+      makeCtx(search)
+    );
+
+    expect(search.mock.calls[0][0].query.bool.should[0].bool.filter).toEqual([
+      { term: { 'entity.type': 'user' } },
+      { term: { 'user.name': 'alice' } },
+    ]);
+    expect(result.skipped).toEqual([]);
+    expect(result.attachments).toHaveLength(1);
+    expect(result.attachments[0]).toEqual(
+      expect.objectContaining({ attachmentId: 'user:alice@web-01@local' })
+    );
+  });
+
   it('resolves missing entityStoreIds in batches of 50 and skips entities with oversized ids', async () => {
     const search = jest.fn().mockImplementation(async ({ query }) => ({
       hits: {
         hits: query.bool.should.map(
           (clause: { bool: { filter: Array<{ term: Record<string, string> }> } }) => {
             const type = clause.bool.filter[0].term['entity.type'];
-            const name = clause.bool.filter[1].term['entity.name'];
+            const name = clause.bool.filter[1].term['host.name'];
             return {
               _source: {
                 entity: {
@@ -136,8 +172,8 @@ describe('createEntityChatTranslator', () => {
                       ? 'e'.repeat(MAX_ENTITY_ATTACHMENT_ID_LENGTH + 1)
                       : `${type}:${name}`,
                   type,
-                  name,
                 },
+                host: { name },
               },
             };
           }

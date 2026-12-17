@@ -140,6 +140,26 @@ const collectEntityCandidates = (attachments: readonly ChatAttachmentItem[]) => 
 const entityLookupKey = (entityType: string, entityName: string): string =>
   `${entityType}::${entityName}`;
 
+/**
+ * Per-type field that holds the identifier of a legacy attachment (same mapping as the chat entity
+ * renderer): a local user's `entity.name` is a `user.name@host.name` composite, so `entity.name`
+ * cannot be used here.
+ */
+const getIdentityField = (
+  entityType: string
+): 'host.name' | 'user.name' | 'service.name' | 'entity.id' => {
+  switch (entityType) {
+    case 'host':
+      return 'host.name';
+    case 'user':
+      return 'user.name';
+    case 'service':
+      return 'service.name';
+    default:
+      return 'entity.id';
+  }
+};
+
 const resolveMissingEntityStoreIds = async (
   candidates: readonly EntityCandidate[],
   ctx: ChatAttachmentTranslationContext
@@ -165,13 +185,16 @@ const resolveMissingEntityStoreIds = async (
         bool: {
           filter: [
             { term: { 'entity.type': candidate.entityType } },
-            { term: { 'entity.name': candidate.entityName } },
+            { term: { [getIdentityField(candidate.entityType)]: candidate.entityName } },
           ],
         },
       }));
 
       const response = await ctx.esClient.search<{
-        entity?: { id?: string; type?: string; name?: string };
+        entity?: { id?: string; type?: string };
+        host?: { name?: string };
+        user?: { name?: string };
+        service?: { name?: string };
       }>({
         // Latest-entities alias of the current space only: `.entities.*` also matches other
         // spaces and history indices, and the current user's ES client does not enforce Spaces.
@@ -179,7 +202,7 @@ const resolveMissingEntityStoreIds = async (
         ignore_unavailable: true,
         allow_no_indices: true,
         size: batch.length,
-        _source: ['entity.id', 'entity.type', 'entity.name'],
+        _source: ['entity.id', 'entity.type', 'host.name', 'user.name', 'service.name'],
         query: {
           bool: {
             should: shouldClauses,
@@ -189,10 +212,20 @@ const resolveMissingEntityStoreIds = async (
       });
 
       for (const hit of response.hits.hits) {
-        const entity = hit._source?.entity;
-        const validId = sanitizeEntityStoreId(entity?.id);
-        if (validId && entity?.type && entity.name) {
-          resolvedMap.set(entityLookupKey(entity.type, entity.name), validId);
+        const source = hit._source;
+        const entityType = source?.entity?.type;
+        const validId = sanitizeEntityStoreId(source?.entity?.id);
+        // For generic entities the identifier is the entity id itself.
+        const identity =
+          entityType === 'host'
+            ? source?.host?.name
+            : entityType === 'user'
+              ? source?.user?.name
+              : entityType === 'service'
+                ? source?.service?.name
+                : source?.entity?.id;
+        if (validId && entityType && identity) {
+          resolvedMap.set(entityLookupKey(entityType, identity), validId);
         }
       }
     } catch (error) {
