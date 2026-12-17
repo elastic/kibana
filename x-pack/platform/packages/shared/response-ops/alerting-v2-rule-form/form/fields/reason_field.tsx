@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
-import { EuiCallOut, EuiFormRow, EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { EuiFormRow, useEuiTheme } from '@elastic/eui';
 import { CodeEditor, monaco } from '@kbn/code-editor';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { useDebounceFn } from '@kbn/react-hooks';
@@ -19,6 +19,7 @@ import { useQueryColumns } from '../hooks/use_query_columns';
 import { getBreachQuery } from '../utils/query_helpers';
 import { OPTIONAL_LABEL } from '../optional_field_label';
 import { createReasonCompletionProvider } from './reason_completion_provider';
+import type { UnknownVariable } from './find_unknown_variables';
 import { findUnknownVariables } from './find_unknown_variables';
 import { formatReasonTemplateError, parseReasonTemplate } from './parse_reason_template';
 import type { ReasonTemplateVariable } from './reason_template_variables';
@@ -70,12 +71,49 @@ const MARKERS_OWNER = 'alertingV2ReasonTemplate';
 // debounced function whenever its options reference changes.
 const MARKERS_DEBOUNCE_OPTIONS = { wait: 300 };
 
-/** Underlines the part of the template the engine fails to parse, or clears the markers. */
-const setSyntaxMarkers = (model: monaco.editor.ITextModel): void => {
+const getUnknownVariableMessage = ({ name, kind }: UnknownVariable): string => {
+  switch (kind) {
+    case 'column':
+      return i18n.translate('xpack.alertingV2.ruleForm.reasonUnknownColumnWarning', {
+        defaultMessage: 'The query does not return a column for {name}, so it will be empty.',
+        values: { name },
+      });
+    case 'ruleField':
+      return i18n.translate('xpack.alertingV2.ruleForm.reasonUnknownRuleFieldWarning', {
+        defaultMessage: '{name} is not a rule field, so it will be empty.',
+        values: { name },
+      });
+    case 'namespace':
+      return i18n.translate('xpack.alertingV2.ruleForm.reasonUnknownNamespaceWarning', {
+        defaultMessage:
+          '{name} will be empty. Read query columns as {dataExample} and rule fields as {ruleExample}.',
+        values: { name, dataExample: 'data.<column>', ruleExample: 'rule.name' },
+      });
+  }
+};
+
+/**
+ * Underlines in the editor what is wrong with the template: the part the engine fails to parse, as
+ * an error, or else the variables that will render empty, as warnings that do not block saving.
+ */
+const setMarkers = (model: monaco.editor.ITextModel, columnNames: readonly string[]): void => {
   const template = model.getValue();
   const parsed = template.trim() === '' ? undefined : parseReasonTemplate(template);
-  if (!parsed || parsed.valid) {
+  if (!parsed) {
     monaco.editor.setModelMarkers(model, MARKERS_OWNER, []);
+    return;
+  }
+
+  if (parsed.valid) {
+    monaco.editor.setModelMarkers(
+      model,
+      MARKERS_OWNER,
+      findUnknownVariables(template, columnNames).map((variable) => ({
+        severity: monaco.MarkerSeverity.Warning,
+        message: getUnknownVariableMessage(variable),
+        ...variable.range,
+      }))
+    );
     return;
   }
 
@@ -95,35 +133,6 @@ const setSyntaxMarkers = (model: monaco.editor.ITextModel): void => {
   ]);
 };
 
-/** Warns, without blocking, about variables the query does not return: they render as empty text. */
-const UnknownVariablesWarning = ({ variables }: { variables: readonly string[] }) => {
-  if (variables.length === 0) {
-    return null;
-  }
-  return (
-    <>
-      <EuiSpacer size="s" />
-      <EuiCallOut
-        size="s"
-        color="warning"
-        iconType="warning"
-        data-test-subj="ruleReasonUnknownVariablesWarning"
-        title={i18n.translate('xpack.alertingV2.ruleForm.reasonUnknownVariablesTitle', {
-          defaultMessage:
-            '{count, plural, one {This variable} other {These variables}} will be empty: {variables}',
-          values: { count: variables.length, variables: variables.join(', ') },
-        })}
-      >
-        {i18n.translate('xpack.alertingV2.ruleForm.reasonUnknownVariablesDescription', {
-          defaultMessage:
-            'The query does not return them as columns and they are not rule fields. Read query columns as {dataExample} and rule fields as {ruleExample}.',
-          values: { dataExample: 'data.<column>', ruleExample: 'rule.name' },
-        })}
-      </EuiCallOut>
-    </>
-  );
-};
-
 export const ReasonField = () => {
   const { control } = useFormContext<FormValues>();
   const { data } = useRuleFormServices();
@@ -134,17 +143,30 @@ export const ReasonField = () => {
     search: data.search.search,
     dropNullColumns: false,
   });
+
+  // The markers are computed from the model and the columns of the query as they are now, so they
+  // are refreshed when either changes. The editor callbacks read the columns through this ref.
   const columnNames = columns.map(({ name }) => name);
+  const columnNamesRef = useRef<string[]>([]);
+  columnNamesRef.current = columnNames;
+  const modelRef = useRef<monaco.editor.ITextModel | null>(null);
 
   // The completion provider is registered once per editor and reads this ref on every request, so
   // it always offers the columns of the query as it is now.
   const variablesRef = useRef<ReasonTemplateVariable[]>([]);
   variablesRef.current = buildReasonTemplateVariables(columns);
 
-  const { run: updateSyntaxMarkers, cancel: cancelSyntaxMarkers } = useDebounceFn(
-    setSyntaxMarkers,
+  const { run: updateMarkers, cancel: cancelMarkers } = useDebounceFn(
+    (model: monaco.editor.ITextModel) => setMarkers(model, columnNamesRef.current),
     MARKERS_DEBOUNCE_OPTIONS
   );
+
+  const columnsKey = columnNames.join('\n');
+  useEffect(() => {
+    if (modelRef.current) {
+      setMarkers(modelRef.current, columnNamesRef.current);
+    }
+  }, [columnsKey]);
 
   const handleEditorDidMount = (editor: monaco.editor.IStandaloneCodeEditor) => {
     // `liquid` is shared by every editor of that language, so the provider is scoped to this
@@ -156,20 +178,23 @@ export const ReasonField = () => {
         getModel: () => editor.getModel(),
       })
     );
-    // Syntax errors are underlined while the user types. The markers are computed from the model, so
-    // they also follow changes made from outside the editor, like loading a rule.
+    // Syntax errors and unknown variables are underlined while the user types. The markers are
+    // computed from the model, so they also follow changes made from outside the editor, like
+    // loading a rule.
     const model = editor.getModel();
+    modelRef.current = model;
     const contentListener = model
-      ? editor.onDidChangeModelContent(() => updateSyntaxMarkers(model))
+      ? editor.onDidChangeModelContent(() => updateMarkers(model))
       : undefined;
     if (model) {
-      setSyntaxMarkers(model);
+      setMarkers(model, columnNamesRef.current);
     }
 
     editor.onDidDispose(() => {
       provider.dispose();
       contentListener?.dispose();
-      cancelSyntaxMarkers();
+      cancelMarkers();
+      modelRef.current = null;
     });
   };
 
@@ -194,57 +219,54 @@ export const ReasonField = () => {
       control={control}
       rules={{ validate: validateReasonTemplate }}
       render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
-        <>
-          <EuiFormRow
-            id={REASON_ROW_ID}
-            label={i18n.translate('xpack.alertingV2.ruleForm.reasonLabel', {
-              defaultMessage: 'Reason',
-            })}
-            labelAppend={OPTIONAL_LABEL}
-            helpText={i18n.translate('xpack.alertingV2.ruleForm.reasonHelpText', {
-              defaultMessage:
-                'Explains why the alert fired. Type {trigger} to insert query columns ({dataExample}) or rule fields ({ruleExample}).',
-              values: {
-                trigger: '{{',
-                dataExample: 'data.<column>',
-                ruleExample: 'rule.name',
-              },
-            })}
-            fullWidth
-            isInvalid={!!error}
-            error={error?.message}
+        <EuiFormRow
+          id={REASON_ROW_ID}
+          label={i18n.translate('xpack.alertingV2.ruleForm.reasonLabel', {
+            defaultMessage: 'Reason',
+          })}
+          labelAppend={OPTIONAL_LABEL}
+          helpText={i18n.translate('xpack.alertingV2.ruleForm.reasonHelpText', {
+            defaultMessage:
+              'Explains why the alert fired. Type {trigger} to insert query columns ({dataExample}) or rule fields ({ruleExample}).',
+            values: {
+              trigger: '{{',
+              dataExample: 'data.<column>',
+              ruleExample: 'rule.name',
+            },
+          })}
+          fullWidth
+          isInvalid={!!error}
+          error={error?.message}
+        >
+          <div
+            css={[
+              frameCss,
+              error &&
+                css`
+                  border-color: ${euiTheme.colors.danger};
+                `,
+            ]}
           >
-            <div
-              css={[
-                frameCss,
-                error &&
-                  css`
-                    border-color: ${euiTheme.colors.danger};
-                  `,
-              ]}
-            >
-              <CodeEditor
-                languageId={LIQUID_LANGUAGE_ID}
-                value={value ?? ''}
-                onChange={onChange}
-                onBlur={onBlur}
-                editorDidMount={handleEditorDidMount}
-                height={EDITOR_HEIGHT}
-                width="100%"
-                placeholder={i18n.translate('xpack.alertingV2.ruleForm.reasonPlaceholder', {
-                  defaultMessage: 'Example: CPU on {host} was {cpu}%',
-                  values: { host: '{{ data.host.name }}', cpu: '{{ data.cpu_pct }}' },
-                })}
-                options={EDITOR_OPTIONS}
-                dataTestSubj="ruleReasonInput"
-                aria-label={i18n.translate('xpack.alertingV2.ruleForm.reasonAriaLabel', {
-                  defaultMessage: 'Reason template',
-                })}
-              />
-            </div>
-          </EuiFormRow>
-          <UnknownVariablesWarning variables={findUnknownVariables(value ?? '', columnNames)} />
-        </>
+            <CodeEditor
+              languageId={LIQUID_LANGUAGE_ID}
+              value={value ?? ''}
+              onChange={onChange}
+              onBlur={onBlur}
+              editorDidMount={handleEditorDidMount}
+              height={EDITOR_HEIGHT}
+              width="100%"
+              placeholder={i18n.translate('xpack.alertingV2.ruleForm.reasonPlaceholder', {
+                defaultMessage: 'Example: CPU on {host} was {cpu}%',
+                values: { host: '{{ data.host.name }}', cpu: '{{ data.cpu_pct }}' },
+              })}
+              options={EDITOR_OPTIONS}
+              dataTestSubj="ruleReasonInput"
+              aria-label={i18n.translate('xpack.alertingV2.ruleForm.reasonAriaLabel', {
+                defaultMessage: 'Reason template',
+              })}
+            />
+          </div>
+        </EuiFormRow>
       )}
     />
   );

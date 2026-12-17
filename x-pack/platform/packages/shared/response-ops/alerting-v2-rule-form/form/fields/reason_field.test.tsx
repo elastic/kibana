@@ -239,52 +239,94 @@ describe('ReasonField', () => {
     });
   });
 
-  describe('variables the query does not return', () => {
+  describe('variables that will render empty', () => {
+    const OWNER = 'alertingV2ReasonTemplate';
     const mockColumns = (names: string[]) =>
       mockUseQueryColumns.mockReturnValue({
         data: names.map((name) => ({ name, type: 'keyword' })),
       } as unknown as ReturnType<typeof useQueryColumns>);
 
-    it('warns about a variable that is not a column, without making the field invalid', () => {
-      mockColumns(['host.name']);
-      render(<ReasonField />, {
-        wrapper: createFormWrapper({ reason: { template: '{{ data.host.name }} {{ data.p95 }}' } }),
+    const renderWithTemplate = (template: string) => {
+      const model = createModel(template);
+      mockEditor.getModel.mockReturnValue(model);
+      const view = render(<ReasonField />, {
+        wrapper: createFormWrapper({ reason: { template } }),
       });
+      return { model, ...view };
+    };
 
-      expect(screen.getByTestId('ruleReasonUnknownVariablesWarning')).toHaveTextContent('data.p95');
-      expect(screen.getByTestId('ruleReasonUnknownVariablesWarning')).not.toHaveTextContent(
-        'data.host.name'
-      );
+    it('underlines a variable that is not a column as a warning, where it is', () => {
+      mockColumns(['host.name']);
+      const { model } = renderWithTemplate('Delay: {{ data.p95 }} on {{ data.host.name }}');
+
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, [
+        expect.objectContaining({
+          severity: monaco.MarkerSeverity.Warning,
+          message: expect.stringContaining('data.p95'),
+          startLineNumber: 1,
+          startColumn: 11,
+          endLineNumber: 1,
+          endColumn: 19,
+        }),
+      ]);
+    });
+
+    it('does not make the field invalid', () => {
+      mockColumns(['host.name']);
+      renderWithTemplate('{{ data.p95 }}');
+
       expect(screen.getByTestId('ruleReasonInput')).not.toHaveAttribute('aria-invalid', 'true');
     });
 
-    it('warns about a variable outside the data and rule namespaces', () => {
+    it('underlines a variable outside the data and rule namespaces', () => {
       mockColumns(['host.name']);
-      render(<ReasonField />, {
-        wrapper: createFormWrapper({ reason: { template: '{{ flight.delay }}' } }),
-      });
+      const { model } = renderWithTemplate('{{ flight.delay }}');
 
-      expect(screen.getByTestId('ruleReasonUnknownVariablesWarning')).toHaveTextContent(
-        'flight.delay'
-      );
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, [
+        expect.objectContaining({
+          severity: monaco.MarkerSeverity.Warning,
+          message: expect.stringContaining('flight.delay'),
+        }),
+      ]);
     });
 
-    it('does not warn when every variable is a column', () => {
+    it('sets no markers when every variable is a column', () => {
       mockColumns(['host.name', 'p95']);
-      render(<ReasonField />, {
-        wrapper: createFormWrapper({ reason: { template: '{{ data.host.name }} {{ data.p95 }}' } }),
-      });
+      const { model } = renderWithTemplate('{{ data.host.name }} {{ data.p95 }}');
 
-      expect(screen.queryByTestId('ruleReasonUnknownVariablesWarning')).not.toBeInTheDocument();
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, []);
     });
 
-    it('does not warn while the columns are not known', () => {
+    it('does not check the data variables while the columns are not known', () => {
       mockColumns([]);
-      render(<ReasonField />, {
-        wrapper: createFormWrapper({ reason: { template: '{{ data.p95 }}' } }),
-      });
+      const { model } = renderWithTemplate('{{ data.p95 }}');
 
-      expect(screen.queryByTestId('ruleReasonUnknownVariablesWarning')).not.toBeInTheDocument();
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, []);
+    });
+
+    it('shows the syntax error and no warnings when the template does not parse', () => {
+      mockColumns(['host.name']);
+      const { model } = renderWithTemplate('{{ data.p95 }} {{ data.x');
+
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, [
+        expect.objectContaining({ severity: monaco.MarkerSeverity.Error }),
+      ]);
+    });
+
+    it('refreshes the markers when the columns of the query change', () => {
+      mockColumns([]);
+      const { model, rerender } = renderWithTemplate('{{ data.p95 }}');
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, []);
+
+      mockColumns(['host.name']);
+      rerender(<ReasonField />);
+
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, OWNER, [
+        expect.objectContaining({
+          severity: monaco.MarkerSeverity.Warning,
+          message: expect.stringContaining('data.p95'),
+        }),
+      ]);
     });
 
     it('reads the columns without dropping the ones with no values', () => {
