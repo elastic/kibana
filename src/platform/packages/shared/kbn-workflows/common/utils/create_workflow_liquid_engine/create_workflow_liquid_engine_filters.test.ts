@@ -255,6 +255,14 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       ).toBe('hello');
     });
 
+    it('round-trips a large value', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const value = 'x'.repeat(4 * 1024 * 1024);
+      expect(
+        engine.evalValueSync('value | aes_gcm_encrypt: key | aes_gcm_decrypt: key', { value, key })
+      ).toBe(value);
+    });
+
     it('uses a fresh IV for every encryption', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
       const context = { value: plaintext, key };

@@ -19,10 +19,12 @@ const KEY_LENGTHS = new Set([16, 24, 32]);
 // Base64 length of a 32-byte key; longer keys are rejected before decoding.
 const MAX_ENCODED_KEY_LENGTH = 44;
 // forge.util.decode64 skips invalid characters, so the input is validated first.
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 const decodeBase64 = (value: unknown): string | undefined =>
-  typeof value === 'string' && BASE64.test(value) ? forge.util.decode64(value) : undefined;
+  typeof value === 'string' && value.length % 4 === 0 && BASE64.test(value)
+    ? forge.util.decode64(value)
+    : undefined;
 
 const requireText = (filter: string, value: unknown): string => {
   const resolved: unknown = toValue(value);
