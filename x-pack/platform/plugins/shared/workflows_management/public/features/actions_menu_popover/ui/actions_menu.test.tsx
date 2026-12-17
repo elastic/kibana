@@ -95,7 +95,7 @@ jest.mock('../lib/get_action_options', () => ({
 
 jest.mock('../../../trigger_schemas', () => ({
   triggerSchemas: {
-    getTriggerSchemaOptions: jest.fn(() => ({ includePageTrigger: false })),
+    getTriggerSchemaOptions: jest.fn(() => ({ includeFormTrigger: false })),
     getTriggerDefinitions: jest.fn(() => []),
   },
 }));
@@ -405,7 +405,7 @@ describe('ActionsMenu', () => {
     });
   });
 
-  describe('page trigger', () => {
+  describe('form trigger', () => {
     const { getActionOptions: getRealActionOptions } = jest.requireActual<
       typeof import('../lib/get_action_options')
     >('../lib/get_action_options');
@@ -422,9 +422,9 @@ describe('ActionsMenu', () => {
       fireEvent.click(screen.getByText('Choose which event starts a workflow.'));
     };
 
-    it('lists Page under Triggers with pages on', () => {
+    it('lists Form under Triggers with forms on', () => {
       (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
-        includePageTrigger: true,
+        includeFormTrigger: true,
       });
       renderComponent();
       openTriggers();
@@ -433,9 +433,9 @@ describe('ActionsMenu', () => {
       ).toBeInTheDocument();
     });
 
-    it('does not list Page with pages off', () => {
+    it('does not list Form with forms off', () => {
       (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
-        includePageTrigger: false,
+        includeFormTrigger: false,
       });
       renderComponent();
       openTriggers();
