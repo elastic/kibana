@@ -29,7 +29,7 @@ import {
   ALERTZERO_ACTION_ADD_RULE_EXCEPTION_WORKFLOW_ID,
   ALERTZERO_ACTION_EDIT_RULE_WORKFLOW_ID,
   ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
-  ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
+  ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
   ALERTZERO_RULE_CREATION_WORKFLOW_ID,
   ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
   ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID,
@@ -49,7 +49,7 @@ const DETECTION_WORKFLOW_IDS = [
   ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
-  ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
+  ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
 ];
 
 const getManagedYaml = (workflowId: string): string => {
@@ -2406,7 +2406,7 @@ describe('detection rule workflows', () => {
           const inputs = call.with?.inputs as Record<string, unknown>;
 
           expect(call.type).toBe('workflow.executeAsync');
-          expect(call.with?.['workflow-id']).toBe(ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW_ID);
+          expect(call.with?.['workflow-id']).toBe(ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW_ID);
           expect(call.with?.['run-as-mode']).toBe('inherit');
           expect(call['on-failure']).toEqual({ continue: true });
           expect(resolveExpression(inputs.action_workflow_ids, context)).toEqual(actions);

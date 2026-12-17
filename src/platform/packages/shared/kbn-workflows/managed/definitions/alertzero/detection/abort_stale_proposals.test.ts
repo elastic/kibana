@@ -8,7 +8,7 @@
  */
 
 import { parse } from 'yaml';
-import { ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW } from '..';
+import { ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW } from '..';
 import { createWorkflowLiquidEngine } from '../../../../common/utils';
 
 interface YamlStep {
@@ -37,7 +37,7 @@ const flatten = (steps: YamlStep[] = []): YamlStep[] =>
     ...(step.cases ?? []).flatMap(({ steps: caseSteps }) => flatten(caseSteps)),
   ]);
 
-const workflow = parse(ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW.yaml) as YamlWorkflow;
+const workflow = parse(ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW.yaml) as YamlWorkflow;
 const allSteps = flatten(workflow.steps);
 const { consts } = workflow;
 const step = (name: string) => allSteps.find((s) => s.name === name)!;
@@ -89,7 +89,7 @@ const tuningFooter =
 
 describe('abort_stale_proposals', () => {
   it('is billable, like every Detection Watch rule workflow', () => {
-    expect(ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW.billable).toBe(true);
+    expect(ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW.billable).toBe(true);
   });
 
   // The sweeps don't wait for it, so a slow run must not overlap the next one.
@@ -103,7 +103,7 @@ describe('abort_stale_proposals', () => {
       await render(concurrency.key, {
         inputs: { action_workflow_ids: [editAction, exceptionAction] },
       })
-    ).toBe(`abort-stale-proposals-${editAction},${exceptionAction}`);
+    ).toBe(`rule-abort-stale-proposals-${editAction},${exceptionAction}`);
     expect(concurrency.strategy).toBe('drop');
     expect(concurrency.max).toBe(1);
   });
