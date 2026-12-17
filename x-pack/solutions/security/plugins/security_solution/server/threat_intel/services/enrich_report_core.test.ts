@@ -13,6 +13,8 @@ import { z } from '@kbn/zod/v4';
 import {
   ENRICH_REPORT_CORE_MAX_ARTIFACTS as MAX_REPORT_ARTIFACTS,
   ENRICH_REPORT_CORE_MAX_BEHAVIORS as MAX_REPORT_BEHAVIORS,
+  ENRICH_REPORT_CORE_MAX_TECHNOLOGIES as MAX_REPORT_TECHNOLOGIES,
+  TECHNOLOGY_KINDS,
   enrichReportCoreResponseSchema,
 } from '../../../common/threat_intel';
 import {
@@ -61,6 +63,7 @@ const OUTPUT: ReportCoreModelOutput = {
     },
   ],
   artifacts: [{ type: 'filename', value: 'Stage2.exe', context: 'staged payload' }],
+  technologies: [],
 };
 
 const buildModel = (invoke: jest.Mock) => {
@@ -72,6 +75,99 @@ const buildModel = (invoke: jest.Mock) => {
 };
 
 describe('reportCoreModelOutputSchema', () => {
+  describe('technologies', () => {
+    const technology = {
+      vendor: 'Siemens',
+      product: 'SIMATIC S7-1500',
+      kind: 'ot_ics_device' as const,
+      platforms: [],
+      evidence_quote: 'the SIMATIC S7-1500 PLC',
+    };
+
+    it('keeps a valid entry', () => {
+      const parsed = reportCoreModelOutputSchema.parse({ ...OUTPUT, technologies: [technology] });
+      expect(parsed.technologies).toEqual([technology]);
+    });
+
+    it('tolerates null or missing vendor, platforms and quote inside an entry', () => {
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { vendor: null, product: 'Gizmo PLC', kind: 'host_software' },
+          {
+            product: ' Widget ',
+            kind: 'saas',
+            vendor: ' Acme ',
+            platforms: null,
+            evidence_quote: null,
+          },
+        ],
+      });
+      expect(parsed.technologies).toEqual([
+        {
+          vendor: '',
+          product: 'Gizmo PLC',
+          kind: 'host_software',
+          platforms: [],
+          evidence_quote: '',
+        },
+        { vendor: 'Acme', product: 'Widget', kind: 'saas', platforms: [], evidence_quote: '' },
+      ]);
+    });
+
+    it('treats a missing field as not assessed instead of failing the parse', () => {
+      const { technologies: _technologies, ...withoutTechnologies } = OUTPUT;
+      expect(reportCoreModelOutputSchema.parse(withoutTechnologies).technologies).toBeUndefined();
+    });
+
+    it('reads a null list as not assessed and a null or missing kind as host_software', () => {
+      expect(
+        reportCoreModelOutputSchema.parse({ ...OUTPUT, technologies: null }).technologies
+      ).toBeNull();
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { ...technology, kind: null },
+          { vendor: 'Acme', product: 'Widget' },
+        ],
+      });
+      expect(parsed.technologies?.map(({ kind }) => kind)).toEqual([
+        'host_software',
+        'host_software',
+      ]);
+    });
+
+    it('drops empty platform strings', () => {
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [{ ...technology, platforms: ['', ' ', 'windows', 'windows ', ''] }],
+      });
+      expect(parsed.technologies?.[0].platforms).toEqual(['windows']);
+    });
+
+    it('maps an unknown or oddly cased kind to host_software instead of failing the parse', () => {
+      const parsed = reportCoreModelOutputSchema.parse({
+        ...OUTPUT,
+        technologies: [
+          { ...technology, kind: 'firmware' },
+          { ...technology, kind: ' Network_Appliance ' },
+        ],
+      });
+      expect(parsed.technologies?.map(({ kind }) => kind)).toEqual([
+        'host_software',
+        'network_appliance',
+      ]);
+    });
+
+    it('accepts every kind in the closed set', () => {
+      for (const kind of TECHNOLOGY_KINDS) {
+        expect(() =>
+          reportCoreModelOutputSchema.parse({ ...OUTPUT, technologies: [{ ...technology, kind }] })
+        ).not.toThrow();
+      }
+    });
+  });
+
   it('canonicalizes slash-separated and lowercase ATT&CK technique ids', () => {
     const parsed = reportCoreModelOutputSchema.parse({
       ...OUTPUT,
@@ -210,6 +306,129 @@ describe('enrichReportCore', () => {
         MAX_REPORT_ARTIFACTS + 5
       } artifacts; keeping the first ${MAX_REPORT_ARTIFACTS}`
     );
+  });
+
+  it('returns technologies, and an explicit empty list when none are named', async () => {
+    const technology = {
+      vendor: 'Siemens',
+      product: 'SIMATIC S7-1500',
+      kind: 'ot_ics_device' as const,
+      platforms: [],
+      evidence_quote: 'the SIMATIC S7-1500 PLC',
+    };
+    const named = jest.fn().mockResolvedValue({
+      raw: { response_metadata: {} },
+      parsed: { ...OUTPUT, technologies: [technology] },
+    });
+    const none = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    const params = {
+      text: `The attacker downloaded ${URL}. It targets the SIMATIC S7-1500 PLC.`,
+      iocs,
+    };
+
+    const withTech = await enrichReportCore(buildModel(named), logger, params);
+    const withoutTech = await enrichReportCore(buildModel(none), logger, params);
+
+    expect(withTech.technologies).toEqual([technology]);
+    expect(withoutTech.technologies).toEqual([]);
+    expect(() => enrichReportCoreResponseSchema.validate(withTech)).not.toThrow();
+  });
+
+  describe('technology evidence checks', () => {
+    const entry = (
+      product: string,
+      evidence_quote: string,
+      kind: 'host_software' | 'ot_ics_device' | 'network_appliance' = 'host_software'
+    ) => ({ vendor: 'Acme', product, kind, platforms: [], evidence_quote });
+    const TEXT =
+      'Attackers exploited the Widget Server admin console and the Gizmo PLC. Patch now.';
+    const run = async (
+      technologies: Array<ReturnType<typeof entry>>,
+      options: { title?: string; degraded?: boolean; text?: string } = {}
+    ) => {
+      const overflow = new InferenceTaskError(
+        ChatCompletionErrorCode.ContextLengthExceededError,
+        'context window exceeded',
+        {}
+      );
+      const answer = { raw: { response_metadata: {} }, parsed: { ...OUTPUT, technologies } };
+      // An overflow makes the service retry with a shrunk article, which marks the context degraded.
+      const invoke = options.degraded
+        ? jest.fn().mockRejectedValueOnce(overflow).mockResolvedValueOnce(answer)
+        : jest.fn().mockResolvedValue(answer);
+      const text = options.degraded ? `${TEXT} ${'filler '.repeat(60_000)}` : TEXT;
+      return enrichReportCore(buildModel(invoke), loggingSystemMock.createLogger(), {
+        text: options.text ?? text,
+        iocs,
+        title: options.title,
+      });
+    };
+    it('keeps a device whose quote and product appear in the text, ignoring case and spacing', async () => {
+      const result = await run([entry('Gizmo PLC', 'the  GIZMO plc', 'ot_ics_device')]);
+      expect(result.technologies).toHaveLength(1);
+    });
+
+    it('treats a null list from the model as not assessed', async () => {
+      const invoke = jest.fn().mockResolvedValue({
+        raw: { response_metadata: {} },
+        parsed: { ...OUTPUT, technologies: null },
+      });
+      const result = await enrichReportCore(buildModel(invoke), loggingSystemMock.createLogger(), {
+        text: TEXT,
+        iocs,
+      });
+      expect(result.technologies).toBeNull();
+    });
+
+    it('returns null, as not assessed, when the model saw only part of the report', async () => {
+      const result = await run([entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device')], {
+        degraded: true,
+      });
+      expect(result.context.mode).toBe('degraded_context');
+      expect(result.technologies).toBeNull();
+    });
+  });
+
+  it('caps technologies in model order and logs a warning when it drops any', async () => {
+    const warnLogger = loggingSystemMock.createLogger();
+    const invoke = jest.fn().mockResolvedValue({
+      raw: { response_metadata: {} },
+      parsed: {
+        ...OUTPUT,
+        technologies: Array.from({ length: MAX_REPORT_TECHNOLOGIES + 3 }, (_, index) => ({
+          vendor: 'Acme',
+          product: `product-${index}`,
+          kind: 'host_software' as const,
+          platforms: [],
+          evidence_quote: `product-${index}`,
+        })),
+      },
+    });
+    const result = await enrichReportCore(buildModel(invoke), warnLogger, {
+      text: `The attacker downloaded ${URL}. ${Array.from(
+        { length: MAX_REPORT_TECHNOLOGIES + 3 },
+        (_, index) => `product-${index}`
+      ).join(' ')}`,
+      iocs,
+    });
+
+    expect(result.technologies).toHaveLength(MAX_REPORT_TECHNOLOGIES);
+    expect(result.technologies?.[0].product).toBe('product-0');
+    expect(() => enrichReportCoreResponseSchema.validate(result)).not.toThrow();
+    expect(warnLogger.warn).toHaveBeenCalledWith(
+      `extract_technologies has ${
+        MAX_REPORT_TECHNOLOGIES + 3
+      } technologies; keeping the first ${MAX_REPORT_TECHNOLOGIES}`
+    );
+  });
+
+  it('asks the model for technologies with the closed set of kinds', async () => {
+    const invoke = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    await enrichReportCore(buildModel(invoke), logger, { text: `Text ${URL}.`, iocs });
+
+    const prompt = String(invoke.mock.calls[0][0]);
+    expect(prompt).toContain('Technologies are the products');
+    expect(prompt).toContain(JSON.stringify(TECHNOLOGY_KINDS));
   });
 
   it('does not warn when behaviors and artifacts are within the caps', async () => {
