@@ -116,11 +116,24 @@ const computesPercentAsHundreds = (queries: string[], column: string): boolean =
     /\b100(\.0*)?\s*\*|\*\s*100(\.0*)?\b/.test(getAssignedExpression(query, column) ?? '')
   );
 
-/** True when a table color gives values their own colors: a categorical mapping, or absolute steps. */
-const hasColorPerValue = (color: unknown): boolean =>
-  isRecord(color) &&
-  ((color.mode === 'categorical' && Array.isArray(color.mapping) && color.mapping.length > 0) ||
-    (color.type === 'dynamic' && color.range === 'absolute'));
+const hasExplicitMappingsOrAbsoluteSteps = (color: unknown): boolean => {
+  if (!isRecord(color)) {
+    return false;
+  }
+  if (color.type === 'dynamic') {
+    return color.range === 'absolute';
+  }
+  // Lens assigns entries with empty values by position, even alongside explicit mappings.
+  const { mode, mapping } = color;
+  return (
+    mode === 'categorical' &&
+    Array.isArray(mapping) &&
+    mapping.length > 0 &&
+    mapping.every(
+      (entry) => isRecord(entry) && Array.isArray(entry.values) && entry.values.length > 0
+    )
+  );
+};
 
 const hasAreaLayer = (config: Record<string, unknown>): boolean =>
   Array.isArray(config.layers) &&
@@ -235,18 +248,6 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
       if (decorated.length === 0) {
         return undefined;
       }
-      // A column the query groups by labels the rows, so it may carry a decoration only when its
-      // color gives each value its own, as codes or levels colored by what each means do.
-      const groupedBy = getGroupByColumns(panel);
-      const grouped = decorated.find(
-        ({ name, entry: { color } }) => groupedBy.has(name) && !hasColorPerValue(color)
-      );
-      if (grouped) {
-        return {
-          detail: `decorates "${grouped.name}", which the query groups by, without a color per value`,
-          path: `${grouped.path}.apply_color_to`,
-        };
-      }
       if (decorated.length > 1) {
         return {
           detail: `decorates ${decorated.length} columns (${decorated
@@ -255,14 +256,22 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
           path: `${decorated[1].path}.apply_color_to`,
         };
       }
-      // One decorated column is left.
-      const [
-        {
-          name,
-          path,
-          entry: { apply_color_to: applyColorTo, color },
-        },
-      ] = decorated;
+      const { name, path, entry } = decorated[0];
+      const { apply_color_to: applyColorTo, color } = entry;
+      if (getGroupByColumns(panel).has(name)) {
+        if (applyColorTo !== 'badge') {
+          return {
+            detail: `only a badge may decorate "${name}", which the query groups by`,
+            path: `${path}.apply_color_to`,
+          };
+        }
+        if (!hasExplicitMappingsOrAbsoluteSteps(color)) {
+          return {
+            detail: `badge on grouping "${name}" requires explicit value mappings or absolute steps`,
+            path: `${path}.color`,
+          };
+        }
+      }
       // `color` may be omitted, and a decorated column without a palette is exported as `auto`.
       // Both leave the colors to Lens's defaults.
       // Progress bars are left out: the table guidance has no rule for their color yet.
@@ -275,25 +284,7 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
           path: `${path}.apply_color_to`,
         };
       }
-      // A categorical color names a color per value and one for the rest (`unassigned`, which a
-      // stored config omits when Lens loops the palette). Values it leaves out get the palette's
-      // colors in order, which say nothing about the value.
-      if (!isRecord(color) || color.mode !== 'categorical') {
-        return undefined;
-      }
-      const { mapping, unassigned } = color;
-      if (!Array.isArray(mapping) || mapping.length === 0) {
-        return {
-          detail: `"${name}" maps no values to colors, so Lens colors them in the palette's order`,
-          path: `${path}.color.mapping`,
-        };
-      }
-      return unassigned === undefined
-        ? {
-            detail: `"${name}" has no unassigned color, so Lens colors unmapped values in the palette's order`,
-            path: `${path}.color.unassigned`,
-          }
-        : undefined;
+      return undefined;
     },
   }),
   legacy_palette: panelRule('legacy_palette', {
