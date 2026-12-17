@@ -9,13 +9,14 @@ import React from 'react';
 import { css } from '@emotion/react';
 import { useEuiTheme } from '@elastic/eui';
 import { useIsMobile } from '../../../hooks/use_is_mobile';
+import { useAutomationConnections } from '../connections/use_automation_connections';
 import type { AutomationTemplate } from './automation_templates';
 import { TemplateCard } from './template_card';
 import { useAddTemplateAutomation } from './use_add_template_automation';
 
 interface TemplatesGalleryProps {
   templates: readonly AutomationTemplate[];
-  /** Opens the form prefilled from the template, for review before saving. */
+  /** Opens the form prefilled from the template, where missing tools can be connected. */
   onUseTemplate: (template: AutomationTemplate) => void;
   onHighlight?: (template: AutomationTemplate | undefined) => void;
   columns: number;
@@ -33,6 +34,7 @@ export const TemplatesGallery = ({
   const { euiTheme } = useEuiTheme();
   const isMobile = useIsMobile();
   const { add, isAdded, addingId } = useAddTemplateAutomation();
+  const { isReady } = useAutomationConnections();
 
   return (
     <div
@@ -48,7 +50,7 @@ export const TemplatesGallery = ({
           key={template.id}
           template={template}
           onAdd={(selected) => {
-            if (!add(selected)) onUseTemplate(selected);
+            if (!isReady(selected.requirements) || !add(selected)) onUseTemplate(selected);
           }}
           onCustomize={onUseTemplate}
           onHighlight={onHighlight}
