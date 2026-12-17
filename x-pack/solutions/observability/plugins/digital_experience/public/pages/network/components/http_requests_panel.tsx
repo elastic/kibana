@@ -21,7 +21,7 @@ import {
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import type { HttpRequestGroup } from '../../../../common/types/network';
+import type { HostTraceCoverage, HttpRequestGroup } from '../../../../common/types/network';
 import { useTraceFlyout } from '../../../hooks/use_trace_flyout';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { formatDurationMs } from '../../../utils/format_duration';
@@ -75,9 +75,15 @@ const TRACE_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests
 /** The requests the browser made the most, by method and URL, with their duration and failures. */
 export function HttpRequestsPanel({
   requests,
+  coverage = [],
+  coverageLoading,
+  coverageError,
   isLoading,
 }: {
   requests: HttpRequestGroup[];
+  coverage?: HostTraceCoverage[];
+  coverageLoading?: boolean;
+  coverageError?: boolean;
   isLoading: boolean;
 }) {
   const { traceAction, flyout } = useTraceFlyout();
@@ -167,40 +173,30 @@ export function HttpRequestsPanel({
         scrollableInline
         sorting={{ sort: { field: 'count', direction: 'desc' } }}
       />
-      <HostCoverage requests={requests} />
+      {coverageLoading ? (
+        <EuiProgress size="xs" />
+      ) : coverageError ? (
+        <EuiText size="s" color="subdued">
+          {i18n.translate('xpack.digitalExperience.network.coverageError', {
+            defaultMessage: 'Backend coverage is unavailable. Refresh to try again.',
+          })}
+        </EuiText>
+      ) : (
+        <HostCoverage hosts={coverage} />
+      )}
       {flyout}
     </DataPanel>
   );
 }
 
-function HostCoverage({ requests }: { requests: HttpRequestGroup[] }) {
+function HostCoverage({ hosts }: { hosts: HostTraceCoverage[] }) {
   const { formatPercent } = useFormatters();
-  const hosts = new Map<string, Map<string, number | null>>();
-  for (const { url, slowestRequest, slowestFailedRequest } of requests) {
-    if (!URL.canParse(url)) continue;
-    const { host } = new URL(url);
-    if (!host) continue;
-    const traces = hosts.get(host) ?? new Map<string, number | null>();
-    for (const sample of [slowestRequest, slowestFailedRequest]) {
-      if (sample)
-        traces.set(JSON.stringify([sample.cluster, sample.traceId]), sample.backendSpanCount);
-    }
-    if (traces.size) hosts.set(host, traces);
-  }
-  if (!hosts.size) return null;
-
-  const rows = Array.from(hosts, ([host, traces]) => {
-    const counts = Array.from(traces.values()).filter((count) => count !== null);
-    const reached = counts.filter((count) => count > 0).length;
-    return {
-      host,
-      reached,
-      checked: counts.length,
-      unchecked: traces.size - counts.length,
-      coverage: counts.length ? reached / counts.length : null,
-    };
-  });
-  const title = i18n.translate('xpack.digitalExperience.network.sampleCoverageTitle', {
+  if (!hosts.length) return null;
+  const rows = hosts.map((row) => ({
+    ...row,
+    coverage: row.checked ? row.reached / row.checked : null,
+  }));
+  const title = i18n.translate('xpack.digitalExperience.network.hostCoverageTitle', {
     defaultMessage: 'Backend coverage by host',
   });
   const columns: Array<EuiBasicTableColumn<(typeof rows)[number]>> = [
@@ -269,14 +265,14 @@ function HostCoverage({ requests }: { requests: HttpRequestGroup[] }) {
       </EuiTitle>
       <EuiSpacer size="xs" />
       <EuiText size="s" color="subdued">
-        {i18n.translate('xpack.digitalExperience.network.sampleCoverageHelp', {
+        {i18n.translate('xpack.digitalExperience.network.hostCoverageHelp', {
           defaultMessage:
-            'Share of checked traces with backend spans. Each host counts unique traces from the slowest and slowest failed requests above. Unchecked traces are excluded.',
+            'Share of checked traces with backend spans. Each host counts every unique trace across all matching requests. Unchecked traces are excluded.',
         })}
       </EuiText>
       <EuiSpacer size="s" />
       <EuiInMemoryTable
-        pagination={false}
+        pagination={rows.length > 10}
         tableCaption={title}
         items={rows}
         columns={columns}

@@ -150,3 +150,10 @@ export interface ApplicationNetworkResponse {
   /** The environments with browser data, whatever the `environment` filter, for the picker. */
   environments: string[];
 }
+
+export interface HostTraceCoverage {
+  host: string;
+  checked: number;
+  reached: number;
+  unchecked: number;
+}

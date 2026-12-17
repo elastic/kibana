@@ -232,6 +232,24 @@ test.describe('Digital Experience sessions', { tag: DIGITAL_EXPERIENCE_TAGS }, (
       );
     });
 
+    await test.step('opens the cart request waterfall and returns to the same visit', async () => {
+      const cart = digitalExperience.sessionPageVisits.filter({
+        hasText: DETAILED_SESSION.pages[2],
+      });
+      await cart
+        .getByTestId('digitalExperienceActivityRequest')
+        .getByRole('button', { name: /POST/ })
+        .click();
+      const trigger = cart.getByTestId('digitalExperienceRequestTraceLink');
+      await trigger.press('Enter');
+      const flyout = page.getByTestId('digitalExperienceTraceFlyout');
+      await expect(flyout.getByTestId('waterfall')).toContainText('Cart handler');
+      await page.keyboard.press('Escape');
+      await expect(flyout).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await expect(digitalExperience.sessionSummary).toContainText(DETAILED_SESSION.id);
+    });
+
     await test.step('goes back to the list with its filters and time range', async () => {
       // The header's back, not the breadcrumb: serverless renders breadcrumbs in its project
       // header. Both lead back to the same list; unit tests cover the breadcrumb's link.

@@ -282,7 +282,7 @@ test.describe(
       );
       await expect(
         coverage.getByRole('row').filter({ hasText: 'otel-shop.example.com' })
-      ).toContainText('50%');
+      ).toContainText('20%');
       await expect(coverage.getByRole('link', { name: /EDOT Browser setup/ })).toBeVisible();
       await expect(digitalExperience.networkSlowestResources).toContainText('app.js');
       await expect(digitalExperience.networkSlowestResources).toContainText('Render-blocking');

@@ -9,7 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { apmSharedMock } from '@kbn/apm-shared/public/mocks';
-import type { HttpRequestGroup } from '../../../../common/types/network';
+import type { HostTraceCoverage, HttpRequestGroup } from '../../../../common/types/network';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
@@ -71,10 +71,17 @@ const toDiscoverHref = jest.fn((traceId: string | null) =>
 );
 
 /** Renders the panel with every row's View trace menu open, so its items can be found. */
-const renderPanel = (requests = REQUESTS, isLoading = false) => {
-  const result = render(<HttpRequestsPanel requests={requests} isLoading={isLoading} />, {
-    wrapper: EuiProvider,
-  });
+const renderPanel = (
+  requests = REQUESTS,
+  isLoading = false,
+  coverage: HostTraceCoverage[] = []
+) => {
+  const result = render(
+    <HttpRequestsPanel coverage={coverage} requests={requests} isLoading={isLoading} />,
+    {
+      wrapper: EuiProvider,
+    }
+  );
   screen.queryAllByTestId('digitalExperienceNetworkTraceMenuButton').forEach((button) => {
     fireEvent.click(button);
   });
@@ -103,10 +110,9 @@ describe('HttpRequestsPanel', () => {
       SLOWEST_FAILED.traceId
     );
   });
-  it('counts each trace once per host and separates failed checks', () => {
-    renderPanel([
-      { ...REQUESTS[0], slowestFailedRequest: SLOWEST },
-      { ...REQUESTS[1], slowestRequest: { ...SLOWEST_FAILED, backendSpanCount: null } },
+  it('shows the checked share separately from failed checks', () => {
+    renderPanel(REQUESTS, false, [
+      { host: 'api.example.com', checked: 1, reached: 1, unchecked: 1 },
     ]);
     const coverage = within(screen.getByTestId('digitalExperienceHostCoverage'));
     expect(coverage.getByText('api.example.com')).toBeVisible();
@@ -119,17 +125,9 @@ describe('HttpRequestsPanel', () => {
   });
 
   it('distinguishes unchecked traces from checked traces without backend spans', () => {
-    renderPanel([
-      {
-        ...REQUESTS[0],
-        slowestRequest: { ...SLOWEST, backendSpanCount: null },
-        slowestFailedRequest: null,
-      },
-      {
-        ...REQUESTS[1],
-        url: 'https://other.example.com/path',
-        slowestRequest: { ...SLOWEST, backendSpanCount: 0 },
-      },
+    renderPanel(REQUESTS, false, [
+      { host: 'api.example.com', checked: 0, reached: 0, unchecked: 1 },
+      { host: 'other.example.com', checked: 1, reached: 0, unchecked: 0 },
     ]);
     const coverage = within(screen.getByTestId('digitalExperienceHostCoverage'));
     expect(coverage.getByRole('row', { name: /api.example.com/ })).toHaveTextContent('Unavailable');

@@ -22,7 +22,7 @@ export const APPLICATIONS_PATH = 'internal/digital_experience/applications';
  */
 export const applicationTabPath = (
   serviceName: string,
-  tabPath: 'usage' | 'errors' | 'network',
+  tabPath: 'usage' | 'errors' | 'network' | 'network/coverage',
   environment?: string,
   /** Params of the route besides the range and the environment, e.g. the usage's `withSegments`. */
   extraQuery: Record<string, string> = {}

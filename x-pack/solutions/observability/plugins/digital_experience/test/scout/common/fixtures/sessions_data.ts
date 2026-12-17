@@ -70,6 +70,11 @@ export const FRUSTRATED_TARGET = '#pay';
 /** Sessions on Firefox: every third one. */
 export const FIREFOX_SESSIONS = 4;
 
+const REQUEST_INDEX = 'traces-generic.otel-default';
+const TRANSACTION_INDEX = 'traces-apm-dx183';
+const SESSION_TRACE_ID = '00000000000000000000000000000b83';
+const REQUEST_ID = 'dx-session-request';
+const TRANSACTION_ID = 'dx-session-transaction';
 const RAW_EVENTS_INDEX = 'logs-generic.otel-default';
 const SECOND_MS = 1000;
 const DAY_MS = 24 * 60 * 60 * SECOND_MS;
@@ -235,6 +240,40 @@ export const ingestSessionsData = async (esClient: EsClient, kbnClient: KbnClien
         },
         summary,
       ]),
+      { create: { _index: REQUEST_INDEX, _id: REQUEST_ID } },
+      {
+        '@timestamp': at(sessionsStartMs, 110 * SECOND_MS),
+        trace_id: SESSION_TRACE_ID,
+        span_id: '0000000000000b83',
+        kind: 'Client',
+        name: 'POST',
+        duration: 50000000,
+        resource: {
+          attributes: { 'service.name': SESSIONS_APP, 'telemetry.sdk.language': 'webjs' },
+        },
+        attributes: {
+          'session.id': DETAILED_SESSION.id,
+          'http.request.method': 'POST',
+          'http.response.status_code': 500,
+          'url.full': 'https://api.example.com/cart',
+        },
+      },
+      { create: { _index: TRANSACTION_INDEX, _id: TRANSACTION_ID } },
+      {
+        '@timestamp': at(sessionsStartMs, 110 * SECOND_MS + 10),
+        trace: { id: SESSION_TRACE_ID },
+        processor: { event: 'transaction', name: 'transaction' },
+        transaction: {
+          id: '0000000000000c83',
+          name: 'Cart handler',
+          type: 'request',
+          sampled: true,
+          duration: { us: 30000 },
+        },
+        event: { duration: 30000000, outcome: 'failure' },
+        service: { name: 'cart-api' },
+        agent: { name: 'nodejs', version: '4.0.0' },
+      },
       ...rawEventsOfDetailedSession(sessionsStartMs).flatMap((event, index) => [
         { create: { _index: RAW_EVENTS_INDEX, _id: rawEventId(index) } },
         event,
@@ -352,8 +391,8 @@ export const deleteSessionsData = async (esClient: EsClient, kbnClient: KbnClien
   await deleteSessionsIndices(esClient);
   await deleteSessionsTemplate(esClient);
   await esClient.deleteByQuery({
-    index: RAW_EVENTS_INDEX,
-    query: { ids: { values: RAW_EVENT_IDS } },
+    index: [RAW_EVENTS_INDEX, REQUEST_INDEX, TRANSACTION_INDEX],
+    query: { ids: { values: [...RAW_EVENT_IDS, REQUEST_ID, TRANSACTION_ID] } },
     refresh: true,
     ignore_unavailable: true,
   });

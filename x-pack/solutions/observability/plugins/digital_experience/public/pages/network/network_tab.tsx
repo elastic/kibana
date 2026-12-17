@@ -15,7 +15,7 @@ import {
   NETWORK_FILTER_NAMES,
   type NetworkFilterName,
 } from '../../../common/tab_facets';
-import type { ApplicationNetworkResponse } from '../../../common/types/network';
+import type { HostTraceCoverage, ApplicationNetworkResponse } from '../../../common/types/network';
 import type { FacetConfig } from '../../components/facet_controls';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { TabFilterToolbar } from '../../components/tab_filter_toolbar';
@@ -103,7 +103,31 @@ export function NetworkTab({ serviceName }: { serviceName: string }) {
       }),
     [sharedParam, networkFacets]
   );
+  const coverageRequest = useCallback<ApplicationRequest<HostTraceCoverage[]>>(
+    (apiClient, { signal, params: { path, query } }) =>
+      apiClient.fetch(
+        'GET /internal/digital_experience/applications/{serviceName}/network/coverage',
+        {
+          signal,
+          params: {
+            path,
+            query: {
+              ...query,
+              ...(sharedParam && { filters: sharedParam }),
+              ...(networkFacets && { networkFacets }),
+            },
+          },
+        }
+      ),
+    [sharedParam, networkFacets]
+  );
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, networkRequest);
+  const {
+    response: coverage,
+    refresh: refreshCoverage,
+    error: coverageError,
+    isLoading: coverageLoading,
+  } = useApplicationData(serviceName, coverageRequest);
   const options = useLastTabOptions(serviceName, response);
   const resources = response?.slowestResources ?? [];
   // A relative time range keeps the same strings on Refresh, so the chart is told to reload.
@@ -111,7 +135,8 @@ export function NetworkTab({ serviceName }: { serviceName: string }) {
   const onRefresh = useCallback(() => {
     setLastReloadRequestTime(Date.now());
     refresh();
-  }, [refresh]);
+    refreshCoverage();
+  }, [refresh, refreshCoverage]);
 
   return (
     <>
@@ -152,7 +177,13 @@ export function NetworkTab({ serviceName }: { serviceName: string }) {
             lastReloadRequestTime={lastReloadRequestTime}
           />
           <EuiSpacer size="m" />
-          <HttpRequestsPanel requests={response?.httpRequests ?? []} isLoading={isLoading} />
+          <HttpRequestsPanel
+            coverage={coverage}
+            coverageLoading={coverageLoading}
+            coverageError={Boolean(coverageError)}
+            requests={response?.httpRequests ?? []}
+            isLoading={isLoading}
+          />
           <EuiSpacer size="m" />
           <SlowestResourcesPanel resources={resources} isLoading={isLoading} />
         </>

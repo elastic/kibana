@@ -164,7 +164,7 @@ export interface BackendTracesResult {
 }
 
 /** Whether every shard and cluster of a search answered in time. */
-const isSearchComplete = ({
+export const isSearchComplete = ({
   timed_out: timedOut,
   _shards: shards,
   _clusters: clusters,

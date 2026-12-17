@@ -1000,11 +1000,15 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     tooltip saying why. It reads the indices the spans were counted in, which the response names in
     `traceIndices` for such a trace (APM's settings, custom indices included), and
     `traces-*.otel-*` for the browser's own spans. No link shows to a user who can't open Discover.
-  - **Backend coverage by host** divides distinct checked sample traces with at least one backend
-    span by all distinct checked sample traces for the URL host (including non-default port).
-    Each cluster and trace ID pair counts once per host. Unchecked traces are listed separately.
-    The slowest and slowest failed samples favor slow traffic. This is a diagnostic sample, not
-    an estimate of the fraction of all requests that reach a backend.
+  - **Backend coverage by host** counts distinct traces across all matching HTTP requests,
+    including URLs outside the top rows. A trace counts once per URL host (including non-default
+    port) even when it contains multiple requests to the host. Coverage divides the number of
+    checked traces with at least one backend span anywhere in the trace by all checked traces.
+    Unchecked traces are listed separately. A backend span does not prove that a particular
+    request propagated its trace context.
+    An independent search pages through 20,000 distinct trace ID and URL pairs at a time,
+    ordered by trace ID so deduplication can continue across page boundaries. Each page needs
+    one backend lookup. A failed coverage search leaves the request table available.
   - **Cross-origin requests:** allow propagation only to explicit trusted API origins in the
     browser instrumentation. For example, match only `https://api.example.com/` with an anchored
     pattern including the trailing slash. Never enable propagation to arbitrary third parties.
@@ -1038,6 +1042,13 @@ the request cache disabled.
 
 These are synthetic warm-cache measurements. They exclude UI rendering, transport, cold tiers,
 cross-cluster overhead and the larger session lookup.
+
+For full host coverage, a separate benchmark used five hosts, 1,000 paths and one trace per
+request. Median elapsed time in the server function, including local Elasticsearch transport
+and deduplication, was **341 ms for 70,000 traces** (7 days) and **1,582 ms for 300,000 traces**
+(30 days). Each host had 50% coverage, with 7,000 of 14,000 and 30,000 of 60,000 traces
+respectively. These were five runs after warm-up with the Elasticsearch request cache disabled
+on the same node configuration. Cost grows with trace and URL cardinality.
 
 ### Frustration (`/{serviceName}/frustration?source=otel`)
 
