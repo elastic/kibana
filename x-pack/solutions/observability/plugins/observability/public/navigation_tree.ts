@@ -31,6 +31,7 @@ import {
   getSavedViewsExpanded$,
   getEntityNavCounts$,
   getAwsReinventEnabled$,
+  getSavedViewsInHeader$,
   buildSavedViewInventoryQuerySuffix,
   maybeAutoExpandSavedViewsForActiveView,
   SAVED_VIEWS_COLLAPSED_LIMIT,
@@ -94,6 +95,7 @@ function createNavTree({
     maintenanceByCategory: {},
   },
   awsReinventEnabled = false,
+  savedViewsInHeader = false,
   toAbsoluteHref = (path: string) => path,
 }: {
   coreStart: CoreStart;
@@ -128,6 +130,8 @@ function createNavTree({
   entityNavCounts?: EntityNavCounts;
   /** ElasticOn variant: group EC2, Lambda, and S3 under an AWS nav section. */
   awsReinventEnabled?: boolean;
+  /** Saved views are a header selector, so the left-nav list stays hidden. */
+  savedViewsInHeader?: boolean;
   // Free-text nav filter for the super-short-term integrations panel; matches
   // integration names across both the starred and installed lists.
   integrationsSearchQuery?: string;
@@ -160,16 +164,16 @@ function createNavTree({
         defaultMessage: 'Infrastructure',
       })
     : latestEnabled
-    ? i18n.translate('xpack.observability.obltNav.inventory', {
-        defaultMessage: 'Inventory',
-      })
-    : infraPanelMode
-    ? i18n.translate('xpack.observability.obltNav.infrastructure', {
-        defaultMessage: 'Infrastructure',
-      })
-    : i18n.translate('xpack.observability.obltNav.entities', {
-        defaultMessage: 'Entities',
-      });
+      ? i18n.translate('xpack.observability.obltNav.inventory', {
+          defaultMessage: 'Inventory',
+        })
+      : infraPanelMode
+        ? i18n.translate('xpack.observability.obltNav.infrastructure', {
+            defaultMessage: 'Infrastructure',
+          })
+        : i18n.translate('xpack.observability.obltNav.entities', {
+            defaultMessage: 'Entities',
+          });
 
   // Super-short-term: the "Infrastructure" panel becomes an integrations hub
   // mirroring the design mockup. A top group shows the existing Infrastructure
@@ -515,11 +519,10 @@ function createNavTree({
   // read directly from localStorage since we're outside React context.
   // Default is 'phase1' (null when key absent), so only phase3 is NOT phase1.
   const isPhase1Nav =
-    typeof window !== 'undefined' &&
-    window.localStorage.getItem('elasticOn_v_phase') !== 'phase3';
+    typeof window !== 'undefined' && window.localStorage.getItem('elasticOn_v_phase') !== 'phase3';
 
   const savedViewsSection =
-    latestEnabled && orderedSavedViews.length > 0
+    latestEnabled && !savedViewsInHeader && orderedSavedViews.length > 0
       ? (() => {
           // Auto-expand when the currently loaded view sits past the collapsed
           // window (no-ops if the user already chose Show less for that view).
@@ -600,13 +603,11 @@ function createNavTree({
     ],
   };
 
-  // Latest: while a saved view is loaded (`?loadView` present) the highlighted
-  // item should be the saved view, not the category page it happens to open on.
-  // Category nodes rely on default deep-link URL matching, which would light up
-  // e.g. "Kubernetes" alongside the view — so in Latest we give them an explicit
-  // getIsActive that yields to the saved view (returns false) whenever a view is
-  // loaded, and otherwise reproduces the normal path match. Scoped to Latest;
-  // the other entity-centric modes keep the standard nodes untouched.
+  // Latest: while a saved view is listed in the left nav and loaded
+  // (`?loadView` present), highlight that view instead of the category it
+  // opens on. Category nodes would otherwise light up alongside it. When saved
+  // views live in the header there is no view row to highlight, so the section
+  // stays active. Scoped to Latest; other modes keep the standard nodes.
   const isLoadingSavedView = (location: Location): boolean =>
     new URLSearchParams(location.search).get('loadView') !== null;
 
@@ -621,7 +622,7 @@ function createNavTree({
       prepend: (path: string) => string;
       location: Location;
     }): boolean => {
-      if (isLoadingSavedView(location)) return false;
+      if (!savedViewsInHeader && isLoadingSavedView(location)) return false;
       const target = prepend(appPath);
       // "All entities" (`/entities`) is a prefix of every category route, so it
       // must match exactly; the distinct category segments can use `startsWith`.
@@ -656,7 +657,7 @@ function createNavTree({
   // Avoid flashing "All resources (0)" before streams publishes real counts.
   const navCountsReady = Object.keys(entityNavCounts.byCategory).length > 0;
   const categoryCount = (categoryId: string): number | undefined =>
-    navCountsReady ? entityNavCounts.byCategory[categoryId] ?? 0 : undefined;
+    navCountsReady ? (entityNavCounts.byCategory[categoryId] ?? 0) : undefined;
   const categoryAlertingCount = (categoryId: string): number | undefined => {
     if (!navCountsReady) return undefined;
     return entityNavCounts.alertingByCategory[categoryId] ?? 0;
@@ -1035,62 +1036,64 @@ function createNavTree({
   const entitiesPanelChildren = superShortTermMode
     ? superShortTermPanelChildren
     : infraShortTermMode
-    ? [
-        entitiesAllSection,
-        {
-          children: [
-            hostsCategoryNode,
-            kubernetesCategoryNode,
-            databasesCategoryNode,
-            storageCategoryNode,
-          ],
-        },
-      ]
-    : elasticOnEnabled
-    ? [
-        // ElasticOn: Saved views, All entities, then a single category section
-        // (flat categories + a single Cloud link), then Manage entity types.
-        // Cloud provider filter lives on the Cloud page itself.
-        ...(savedViewsSection ? [savedViewsSection] : []),
-        ...(latestEntitiesAllSection.children.length > 0 ? [latestEntitiesAllSection] : []),
-        ...(awsNavNode || elasticOnCategoryChildren.length > 0
-          ? [{ children: [...(awsNavNode ? [awsNavNode] : []), ...elasticOnCategoryChildren] }]
-          : []),
-        ...(isPhase1Nav ? [] : [manageEntityTypesSection]),
-      ]
-    : latestEnabled
-    ? [
-        // Latest leads with the "Saved views" section (when non-empty), then
-        // "All entities", the first category group, the collapsible "Cloud"
-        // section (in its original ordinal spot), and the remaining categories.
-        // The search box can filter any of these down to nothing, so only
-        // include groups/sections that still have children — an empty group
-        // would render a stray container. "Manage entity types" always stays
-        // (it isn't a category).
-        ...(savedViewsSection ? [savedViewsSection] : []),
-        ...(latestEntitiesAllSection.children.length > 0 ? [latestEntitiesAllSection] : []),
-        ...(latestCategoryChildrenTop.length > 0 ? [{ children: latestCategoryChildrenTop }] : []),
-        ...(latestCategoryChildrenMiddle.length > 0
-          ? [{ children: latestCategoryChildrenMiddle }]
-          : []),
-        ...(latestCategoryChildrenBottom.length > 0
-          ? [{ children: latestCategoryChildrenBottom }]
-          : []),
-        ...(latestApmServicesChildren.length > 0
-          ? [{ children: latestApmServicesChildren }]
-          : []),
-        ...(isPhase1Nav ? [] : [manageEntityTypesSection]),
-      ]
-    : [
-        entitiesAllSection,
-        {
-          children: entityCentricCategoryChildren,
-        },
-        {
-          children: [servicesCategoryNode],
-        },
-        ...(isPhase1Nav ? [] : [manageEntityTypesSection]),
-      ];
+      ? [
+          entitiesAllSection,
+          {
+            children: [
+              hostsCategoryNode,
+              kubernetesCategoryNode,
+              databasesCategoryNode,
+              storageCategoryNode,
+            ],
+          },
+        ]
+      : elasticOnEnabled
+        ? [
+            // ElasticOn: Saved views, All entities, then a single category section
+            // (flat categories + a single Cloud link), then Manage entity types.
+            // Cloud provider filter lives on the Cloud page itself.
+            ...(savedViewsSection ? [savedViewsSection] : []),
+            ...(latestEntitiesAllSection.children.length > 0 ? [latestEntitiesAllSection] : []),
+            ...(awsNavNode || elasticOnCategoryChildren.length > 0
+              ? [{ children: [...(awsNavNode ? [awsNavNode] : []), ...elasticOnCategoryChildren] }]
+              : []),
+            ...(isPhase1Nav ? [] : [manageEntityTypesSection]),
+          ]
+        : latestEnabled
+          ? [
+              // Latest leads with the "Saved views" section (when non-empty), then
+              // "All entities", the first category group, the collapsible "Cloud"
+              // section (in its original ordinal spot), and the remaining categories.
+              // The search box can filter any of these down to nothing, so only
+              // include groups/sections that still have children — an empty group
+              // would render a stray container. "Manage entity types" always stays
+              // (it isn't a category).
+              ...(savedViewsSection ? [savedViewsSection] : []),
+              ...(latestEntitiesAllSection.children.length > 0 ? [latestEntitiesAllSection] : []),
+              ...(latestCategoryChildrenTop.length > 0
+                ? [{ children: latestCategoryChildrenTop }]
+                : []),
+              ...(latestCategoryChildrenMiddle.length > 0
+                ? [{ children: latestCategoryChildrenMiddle }]
+                : []),
+              ...(latestCategoryChildrenBottom.length > 0
+                ? [{ children: latestCategoryChildrenBottom }]
+                : []),
+              ...(latestApmServicesChildren.length > 0
+                ? [{ children: latestApmServicesChildren }]
+                : []),
+              ...(isPhase1Nav ? [] : [manageEntityTypesSection]),
+            ]
+          : [
+              entitiesAllSection,
+              {
+                children: entityCentricCategoryChildren,
+              },
+              {
+                children: [servicesCategoryNode],
+              },
+              ...(isPhase1Nav ? [] : [manageEntityTypesSection]),
+            ];
 
   // Universal Profiling stays available under the "Infrastructure" item in every
   // mode. Extracted so ElasticOn can append it beneath the relocated inventory
@@ -2010,6 +2013,7 @@ export const createDefinition = (
       // ElasticOn / Latest: inventoriable entity counts for left-nav labels.
       getEntityNavCounts$(),
       getAwsReinventEnabled$(),
+      getSavedViewsInHeader$(),
     ]).pipe(
       map(
         ([
@@ -2025,6 +2029,7 @@ export const createDefinition = (
           savedViewsExpanded,
           entityNavCounts,
           awsReinventEnabled,
+          savedViewsInHeader,
         ]) =>
           createNavTree({
             coreStart,
@@ -2049,6 +2054,7 @@ export const createDefinition = (
             savedViewsExpanded,
             entityNavCounts,
             awsReinventEnabled,
+            savedViewsInHeader,
             installedIntegrations: getInstalledIntegrations(),
             // Chrome requires nav `href`s to be absolute URLs; prepend the origin
             // to the basePath-qualified app path.

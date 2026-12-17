@@ -20,7 +20,8 @@ import {
   isDisabled,
 } from '../utils';
 import { AppMenuPopover } from './app_menu_popover';
-import type { AppMenuItemType } from '../types';
+import { SplitButtonWithNotification } from './split_button_with_notification';
+import type { AppMenuItemType, AppMenuSplitButtonProps } from '../types';
 import { asPlainText } from '../as_plain_text';
 import { getAppMenuItemTestSubj } from '../test_subjects';
 
@@ -38,6 +39,7 @@ export const AppMenuItem = ({
   testId,
   ebt,
   iconType,
+  iconSide,
   disableButton,
   href,
   target,
@@ -53,6 +55,7 @@ export const AppMenuItem = ({
   badge,
   onPopoverToggle,
   onPopoverClose,
+  ...rest
 }: AppMenuItemProps) => {
   const { euiTheme } = useEuiTheme();
 
@@ -60,10 +63,15 @@ export const AppMenuItem = ({
   const { title, content } = getTooltip({ tooltipContent, tooltipTitle });
   const showTooltip = Boolean(content || title);
   const hasItems = items && items.length > 0;
+  const splitButtonProps: AppMenuSplitButtonProps | undefined =
+    'splitButtonProps' in rest ? rest.splitButtonProps : undefined;
+  const splitButtonItems =
+    splitButtonProps && 'items' in splitButtonProps ? splitButtonProps.items : undefined;
+  const hasSplitItems = Boolean(splitButtonItems && splitButtonItems.length > 0);
   const anchorDomElementRef = useRef<HTMLElement | null>(null);
 
   const handleClick = (event: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => {
-    if (isDisabled(disableButton)) return;
+    if (isDisabled(disableButton) || splitButtonProps?.isMainButtonDisabled) return;
 
     if (hasItems) {
       anchorDomElementRef.current = event.currentTarget;
@@ -76,6 +84,24 @@ export const AppMenuItem = ({
       triggerElement,
       returnFocus: createReturnFocus(triggerElement),
     });
+  };
+
+  const handleSecondaryButtonClick = (event: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => {
+    if (isDisabled(splitButtonProps?.isSecondaryButtonDisabled)) return;
+
+    if (hasSplitItems) {
+      anchorDomElementRef.current = event.currentTarget;
+      onPopoverToggle();
+      return;
+    }
+
+    const triggerElement = event.currentTarget;
+    if (splitButtonProps && 'run' in splitButtonProps) {
+      splitButtonProps.run?.({
+        triggerElement,
+        returnFocus: createReturnFocus(triggerElement),
+      });
+    }
   };
 
   const linkProps =
@@ -95,6 +121,28 @@ export const AppMenuItem = ({
     };
   `;
 
+  const splitButton = splitButtonProps ? (
+    <SplitButtonWithNotification
+      secondaryButtonAriaLabel={splitButtonProps.secondaryButtonAriaLabel}
+      isMainButtonDisabled={splitButtonProps.isMainButtonDisabled}
+      isSecondaryButtonDisabled={splitButtonProps.isSecondaryButtonDisabled}
+      secondaryButtonTooltipContent={splitButtonProps.secondaryButtonTooltipContent}
+      showNotificationIndicator={splitButtonProps.showNotificationIndicator}
+      notificationIndicatorTooltipContent={splitButtonProps.notificationIndicatorTooltipContent}
+      id={htmlId}
+      data-test-subj={testId || getAppMenuItemTestSubj(id)}
+      {...getAppMenuEbtDomProps(ebt)}
+      iconType={iconType}
+      label={itemText}
+      isDisabled={isDisabled(disableButton)}
+      isLoading={isLoading}
+      isSelected={isPopoverOpen}
+      onClick={handleClick}
+      onSecondaryButtonClick={handleSecondaryButtonClick}
+      aria-haspopup={hasSplitItems ? 'menu' : undefined}
+    />
+  ) : null;
+
   const headerLink = (
     <EuiHeaderLink
       id={htmlId}
@@ -106,7 +154,7 @@ export const AppMenuItem = ({
       target={href ? target : undefined}
       isLoading={isLoading}
       size="s"
-      iconSide="left"
+      iconSide={iconSide ?? 'left'}
       iconSize="m"
       color="text"
       aria-haspopup={hasItems ? 'menu' : undefined}
@@ -131,10 +179,10 @@ export const AppMenuItem = ({
           <EuiBadge color={badge.color} data-test-subj={badge['data-test-subj']}>
             {badge.label}
           </EuiBadge>
-          {headerLink}
+          {splitButton ?? headerLink}
         </span>
       ) : (
-        headerLink
+        (splitButton ?? headerLink)
       )}
     </EuiHideFor>
   );
@@ -145,7 +193,7 @@ export const AppMenuItem = ({
    * So we only wrap in tooltip if there are no items (no popover).
    */
   const button =
-    showTooltip && !hasItems ? (
+    showTooltip && !hasItems && !splitButtonProps ? (
       <EuiToolTip content={content} title={title}>
         {buttonComponent}
       </EuiToolTip>
@@ -164,6 +212,22 @@ export const AppMenuItem = ({
         isOpen={isPopoverOpen}
         popoverWidth={popoverWidth}
         popoverTestId={popoverTestId}
+        onClose={onPopoverClose}
+      />
+    );
+  }
+
+  if (hasSplitItems && splitButtonItems) {
+    return (
+      <AppMenuPopover
+        items={splitButtonItems}
+        anchorElement={button}
+        anchorDomElement={anchorDomElementRef.current ?? undefined}
+        isOpen={isPopoverOpen}
+        popoverWidth={popoverWidth}
+        popoverTestId={popoverTestId}
+        anchorPosition="downRight"
+        repositionToCrossAxis={false}
         onClose={onPopoverClose}
       />
     );

@@ -23,10 +23,15 @@ import {
   EuiSpacer,
   EuiSwitch,
   EuiText,
+  EuiTextArea,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { SavedView, SavedViewState } from './use_saved_views';
+import {
+  MAX_VIEW_DESCRIPTION_LENGTH,
+  type SavedView,
+  type SavedViewState,
+} from './use_saved_views';
 
 /**
  * "Save view" toolbar action for the Latest lab.
@@ -64,13 +69,19 @@ interface Props {
    * was the default (no-op otherwise). `storeTime` reflects the "Store time with
    * view" toggle: when `true` the parent captures the current time range.
    */
-  readonly onUpdate: (state: SavedViewState, makeDefault: boolean, storeTime: boolean) => void;
+  readonly onUpdate: (
+    state: SavedViewState,
+    makeDefault: boolean,
+    storeTime: boolean,
+    description?: string
+  ) => void;
   /** Save the given state as a brand-new named view (parent then switches to it). */
   readonly onSaveAsNew: (
     name: string,
     state: SavedViewState,
     makeDefault: boolean,
-    storeTime: boolean
+    storeTime: boolean,
+    description?: string
   ) => void;
   /** Show the "Set as default" toggle (ElasticOn only). */
   readonly showMakeDefault?: boolean;
@@ -88,6 +99,12 @@ interface Props {
   readonly hideButton?: boolean;
   /** Increment to open the modal. Ignored until it changes to a value above 0. */
   readonly openRequest?: number;
+  /**
+   * Mode selected when `openRequest` opens the modal. `new` selects
+   * "Save as a new view". Omitted keeps the usual default (update when a
+   * view is loaded).
+   */
+  readonly openMode?: SaveMode;
 }
 
 export const SaveViewButton = ({
@@ -103,36 +120,42 @@ export const SaveViewButton = ({
   disabled = false,
   hideButton = false,
   openRequest = 0,
+  openMode,
 }: Props) => {
   const [isOpen, setIsOpen] = useState(false);
   // When a view is loaded the modal opens on the update/new choice; default to
   // "update" since the user is editing the view they're looking at.
   const [mode, setMode] = useState<SaveMode>('update');
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
   const [makeDefault, setMakeDefault] = useState(false);
   const [storeTime, setStoreTime] = useState(false);
   const titleId = useGeneratedHtmlId({ prefix: 'entityCentricLabSaveViewButtonTitle' });
 
-  const openModal = useCallback(() => {
-    setMode(loadedView ? 'update' : 'new');
-    // Seed the name for the "save as new" path with a helpful copy suffix when
-    // forking a loaded view, else empty.
-    setName(loadedView ? `${loadedView.name} (copy)`.slice(0, MAX_VIEW_NAME_LENGTH) : '');
-    // Pre-check the toggle when re-saving a view that's already the default so
-    // an "update" doesn't silently drop its default status.
-    setMakeDefault(Boolean(loadedView) && isLoadedViewDefault);
-    // Reflect the loaded view's stored-time preference so an "update" preserves
-    // it unless the user flips the toggle.
-    setStoreTime(Boolean(loadedView?.state.storeTime));
-    setIsOpen(true);
-  }, [loadedView, isLoadedViewDefault]);
+  const openModal = useCallback(
+    (modeOverride?: SaveMode) => {
+      setMode(modeOverride ?? (loadedView ? 'update' : 'new'));
+      // Seed the name for the "save as new" path with a helpful copy suffix when
+      // forking a loaded view, else empty.
+      setName(loadedView ? `${loadedView.name} (copy)`.slice(0, MAX_VIEW_NAME_LENGTH) : '');
+      setDescription(loadedView?.description ?? '');
+      // Pre-check the toggle when re-saving a view that's already the default so
+      // an "update" doesn't silently drop its default status.
+      setMakeDefault(Boolean(loadedView) && isLoadedViewDefault);
+      // Reflect the loaded view's stored-time preference so an "update" preserves
+      // it unless the user flips the toggle.
+      setStoreTime(Boolean(loadedView?.state.storeTime));
+      setIsOpen(true);
+    },
+    [loadedView, isLoadedViewDefault]
+  );
 
   const openRequestRef = useRef(openRequest);
   useEffect(() => {
     if (openRequest === openRequestRef.current) return;
     openRequestRef.current = openRequest;
-    if (openRequest > 0) openModal();
-  }, [openModal, openRequest]);
+    if (openRequest > 0) openModal(openMode);
+  }, [openModal, openMode, openRequest]);
 
   const closeModal = useCallback(() => setIsOpen(false), []);
 
@@ -149,19 +172,21 @@ export const SaveViewButton = ({
   }, [isOpen, mode]);
 
   const handleConfirm = useCallback(() => {
+    const nextDescription = description.trim().slice(0, MAX_VIEW_DESCRIPTION_LENGTH) || undefined;
     if (loadedView && mode === 'update') {
-      onUpdate(currentState, showMakeDefault && makeDefault, storeTime);
+      onUpdate(currentState, showMakeDefault && makeDefault, storeTime, nextDescription);
       setIsOpen(false);
       return;
     }
     const trimmed = name.trim().slice(0, MAX_VIEW_NAME_LENGTH);
     if (!trimmed) return;
-    onSaveAsNew(trimmed, currentState, showMakeDefault && makeDefault, storeTime);
+    onSaveAsNew(trimmed, currentState, showMakeDefault && makeDefault, storeTime, nextDescription);
     setIsOpen(false);
   }, [
     loadedView,
     mode,
     name,
+    description,
     onUpdate,
     onSaveAsNew,
     currentState,
@@ -176,32 +201,35 @@ export const SaveViewButton = ({
   return (
     <>
       {hideButton ? null : (
-      <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
-        {loadedView && isModified ? (
+        <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+          {loadedView && isModified ? (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="warning" data-test-subj="entityCentricLabSaveViewUnsavedBadge">
+                {i18n.translate(
+                  'xpack.streams.entityCentricLab.savedViews.saveViewButton.unsaved',
+                  {
+                    defaultMessage: 'Unsaved changes in {viewName}',
+                    values: { viewName: loadedView.name },
+                  }
+                )}
+              </EuiBadge>
+            </EuiFlexItem>
+          ) : null}
           <EuiFlexItem grow={false}>
-            <EuiBadge color="warning" data-test-subj="entityCentricLabSaveViewUnsavedBadge">
-              {i18n.translate('xpack.streams.entityCentricLab.savedViews.saveViewButton.unsaved', {
-                defaultMessage: 'Unsaved changes in {viewName}',
-                values: { viewName: loadedView.name },
+            <EuiButton
+              iconType="save"
+              size={compact ? 's' : 'm'}
+              color={neutral ? 'text' : 'primary'}
+              onClick={openModal}
+              disabled={disabled}
+              data-test-subj="entityCentricLabSaveViewButton"
+            >
+              {i18n.translate('xpack.streams.entityCentricLab.savedViews.saveViewButton.label', {
+                defaultMessage: 'Save view',
               })}
-            </EuiBadge>
+            </EuiButton>
           </EuiFlexItem>
-        ) : null}
-        <EuiFlexItem grow={false}>
-          <EuiButton
-            iconType="save"
-            size={compact ? 's' : 'm'}
-            color={neutral ? 'text' : 'primary'}
-            onClick={openModal}
-            disabled={disabled}
-            data-test-subj="entityCentricLabSaveViewButton"
-          >
-            {i18n.translate('xpack.streams.entityCentricLab.savedViews.saveViewButton.label', {
-              defaultMessage: 'Save view',
-            })}
-          </EuiButton>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+        </EuiFlexGroup>
       )}
 
       {isOpen ? (
@@ -289,6 +317,24 @@ export const SaveViewButton = ({
                 />
               </EuiFormRow>
             ) : null}
+            <EuiSpacer size="m" />
+            <EuiFormRow
+              label={i18n.translate(
+                'xpack.streams.entityCentricLab.savedViews.saveViewButton.descriptionLabel',
+                { defaultMessage: 'Description' }
+              )}
+              fullWidth
+            >
+              <EuiTextArea
+                fullWidth
+                compressed
+                rows={3}
+                maxLength={MAX_VIEW_DESCRIPTION_LENGTH}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                data-test-subj="entityCentricLabSaveViewButtonDescription"
+              />
+            </EuiFormRow>
             {showMakeDefault ? (
               <>
                 <EuiSpacer size="m" />

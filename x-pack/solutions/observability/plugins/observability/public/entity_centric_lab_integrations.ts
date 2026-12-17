@@ -509,10 +509,7 @@ export const setSavedViewsExpanded = (expanded: boolean): void => {
     expanded: false,
     suppressedLoadViewId: loadViewId,
   };
-  if (
-    prev.expanded === next.expanded &&
-    prev.suppressedLoadViewId === next.suppressedLoadViewId
-  ) {
+  if (prev.expanded === next.expanded && prev.suppressedLoadViewId === next.suppressedLoadViewId) {
     return;
   }
   state.subject.next(next);
@@ -523,9 +520,7 @@ export const setSavedViewsExpanded = (expanded: boolean): void => {
  * No-ops when the user has explicitly collapsed while that same view is
  * loaded (see {@link setSavedViewsExpanded}).
  */
-export const maybeAutoExpandSavedViewsForActiveView = (
-  orderedViewIds: readonly string[]
-): void => {
+export const maybeAutoExpandSavedViewsForActiveView = (orderedViewIds: readonly string[]): void => {
   const loadViewId =
     typeof window !== 'undefined'
       ? new URLSearchParams(window.location.search).get('loadView')
@@ -623,3 +618,39 @@ const getAwsNavVariantState = (): AwsNavVariantSharedState => {
 /** RxJS stream of the AWS Re-invent left-nav section flag. */
 export const getAwsReinventEnabled$ = (): Observable<boolean> =>
   getAwsNavVariantState().subject.asObservable();
+
+// ---------------------------------------------------------------------------
+// Saved-view placement (mirrors streams_app saved_view_placement.ts)
+// ---------------------------------------------------------------------------
+
+/** Must match `SAVED_VIEW_PLACEMENT_GLOBAL_KEY` in streams_app. */
+const SAVED_VIEW_PLACEMENT_GLOBAL_KEY = '__kbnEntityCentricLabSavedViewPlacement$__';
+const SAVED_VIEW_PLACEMENT_STORAGE_KEY = 'elasticOn_v_savedViewPlacement';
+
+const readSavedViewsInHeader = (): boolean => {
+  if (typeof window === 'undefined') return true;
+  try {
+    // Header is the default, so only an explicit Left nav choice is stored.
+    return window.localStorage.getItem(SAVED_VIEW_PLACEMENT_STORAGE_KEY) !== 'leftNav';
+  } catch {
+    return true;
+  }
+};
+
+interface SavedViewPlacementSharedState {
+  readonly subject: BehaviorSubject<boolean>;
+}
+
+const getSavedViewPlacementState = (): SavedViewPlacementSharedState => {
+  const root = globalThis as unknown as Record<string, SavedViewPlacementSharedState | undefined>;
+  let state = root[SAVED_VIEW_PLACEMENT_GLOBAL_KEY];
+  if (!state) {
+    state = { subject: new BehaviorSubject<boolean>(readSavedViewsInHeader()) };
+    root[SAVED_VIEW_PLACEMENT_GLOBAL_KEY] = state;
+  }
+  return state;
+};
+
+/** True when saved views are listed in the header instead of the left nav. */
+export const getSavedViewsInHeader$ = (): Observable<boolean> =>
+  getSavedViewPlacementState().subject.asObservable();

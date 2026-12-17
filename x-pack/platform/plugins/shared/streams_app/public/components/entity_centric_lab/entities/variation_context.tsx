@@ -137,6 +137,9 @@ export const VariationProvider = ({ children }: PropsWithChildren<{}>) => {
     void import('./aws_nav_variant').then(({ publishAwsNavVariant }) => {
       publishAwsNavVariant();
     });
+    void import('./saved_view_placement').then(({ publishSavedViewPlacement }) => {
+      publishSavedViewPlacement();
+    });
   }, []);
 
   const get = useCallback(
@@ -171,6 +174,11 @@ export const VariationProvider = ({ children }: PropsWithChildren<{}>) => {
         });
         void import('./entity_nav_counts').then(({ refreshEntityNavCounts }) => {
           refreshEntityNavCounts();
+        });
+      }
+      if (dimensionId === 'savedViewPlacement') {
+        void import('./saved_view_placement').then(({ publishSavedViewPlacement }) => {
+          publishSavedViewPlacement();
         });
       }
       // When the phase changes, clear persisted state that is

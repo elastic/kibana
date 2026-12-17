@@ -330,6 +330,27 @@ export const SUMMARY_CARDS_DIMENSION: VariationDimension = {
   ],
 };
 
+/** Where saved views are listed. Save view itself stays in the header. */
+export type SavedViewPlacementVariation = 'leftNav' | 'header';
+
+export const SAVED_VIEW_PLACEMENT_DIMENSION: VariationDimension = {
+  id: 'savedViewPlacement',
+  label: 'Saved views',
+  defaultOption: 'header',
+  options: [
+    {
+      id: 'header',
+      label: 'Header',
+      description: 'View selector in the header. The left nav list is hidden.',
+    },
+    {
+      id: 'leftNav',
+      label: 'Left nav',
+      description: 'List saved views in the left navigation',
+    },
+  ],
+};
+
 /** Inventory and alert counts on the Observability left-nav links. */
 export const NAV_BADGES_DIMENSION: VariationDimension = {
   id: 'navBadges',
@@ -410,6 +431,7 @@ export const VARIATION_DIMENSIONS: readonly VariationDimension[] = [
   COLOR_PALETTE_DIMENSION,
   TABLE_FONT_SIZE_DIMENSION,
   NAV_BADGES_DIMENSION,
+  SAVED_VIEW_PLACEMENT_DIMENSION,
   SUMMARY_CARDS_DIMENSION,
   COLLAPSED_GAUGE_DIMENSION,
   HEX_TOOLTIP_DIMENSION,

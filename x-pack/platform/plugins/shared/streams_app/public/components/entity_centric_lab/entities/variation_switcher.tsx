@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.45';
+export const PROTOTYPE_VERSION = '1.46';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-17',
+    summary: 'Saved views live in the header by default, and a view can carry a description.',
+    details:
+      'The header selector lists saved views and Manage, and reads View plus the open view name. Save view is a split button: Save as opens the same dialog with Save as a new view selected, and Reset changes restores the saved setup. The page title is the section, then the view name. In the header variant the left nav highlights that section. A description can be set when saving, updating, or editing a view, and it shows under the name in the selector. Manage opens as a flyout: edit stays in the flyout, and delete confirms on the row. Bump to v1.46.',
+  },
   {
     date: '2026-12-17',
     summary: 'A saved view stores the Alerts filter without copying it onto the section.',

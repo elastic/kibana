@@ -170,6 +170,7 @@ import { entityAlertBadgePresentation, entityInMaintenanceCount } from './entity
 import { EntityGroupByControls } from './entity_group_by_controls';
 import { labThing, labThings, labThingsLabel } from '../lab_terminology';
 import { VariationProvider, useVariation, useVariationContext } from './variation_context';
+import { openManageSavedViews } from './nav_latest';
 import { VariationSwitcher } from './variation_switcher';
 import type {
   DataVariation,
@@ -1298,12 +1299,14 @@ const AllEntitiesViewInner = ({
     | 'list'
     | 'listWithPreview';
   const showDashboardThumbnails = useVariation('dashboardThumbnails') === 'show';
+  const savedViewsInHeader = useVariation('savedViewPlacement') === 'header';
   const scenarioVariation = useVariation('scenario');
   const variationCtx = useVariationContext();
 
   // Feature tour state: auto-starts after transition switch
   const [tourStep, setTourStep] = useState(0);
   const [saveViewRequest, setSaveViewRequest] = useState(0);
+  const [saveViewOpenMode, setSaveViewOpenMode] = useState<'update' | 'new' | undefined>(undefined);
   const [isTourActive, setIsTourActive] = useState(false);
   const tourStepCount = 5;
 
@@ -3315,10 +3318,13 @@ const AllEntitiesViewInner = ({
   }, [preferenceScopeKey]);
 
   const handleUpdateLoadedView = useCallback(
-    (state: SavedViewState, makeDefault: boolean, storeTime: boolean) => {
+    (state: SavedViewState, makeDefault: boolean, storeTime: boolean, description?: string) => {
       if (!loadedView) return;
       restoreSectionAlertsFilter();
       savedViewsApi.updateViewState(loadedView.id, withStoredTime(state, storeTime));
+      if ((loadedView.description ?? '') !== (description ?? '')) {
+        savedViewsApi.setViewDescription(loadedView.id, description);
+      }
       // Reflect the "Set as default" toggle: promote to default when checked,
       // and demote when unchecked but this view was the standing default. Leave
       // an unrelated default untouched.
@@ -3335,10 +3341,16 @@ const AllEntitiesViewInner = ({
   // at the new id so it becomes the loaded view (and highlights in the nav). The
   // new view's category is the current category, so only the query changes.
   const handleSaveAsNewView = useCallback(
-    (name: string, state: SavedViewState, makeDefault: boolean, storeTime: boolean) => {
+    (
+      name: string,
+      state: SavedViewState,
+      makeDefault: boolean,
+      storeTime: boolean,
+      description?: string
+    ) => {
       const persisted = withStoredTime(state, storeTime);
       restoreSectionAlertsFilter();
-      const view = savedViewsApi.saveView(name, persisted);
+      const view = savedViewsApi.saveView(name, persisted, description);
       if (makeDefault) savedViewsApi.setDefaultView(view.id);
       const params = new URLSearchParams(location.search);
       params.delete(ALERTS_FILTER_QUERY_PARAM);
@@ -3454,7 +3466,7 @@ const AllEntitiesViewInner = ({
     : VIEW_MODE_OPTIONS;
   const effectiveViewMode: ViewMode = isElasticOn && viewMode === 'geomap' ? 'grid' : viewMode;
 
-  const inventoryTitle =
+  const sectionTitle =
     headerLabel ??
     (isElasticOn
       ? i18n.translate('xpack.streams.entityCentricLab.entities.titleResources', {
@@ -3463,6 +3475,12 @@ const AllEntitiesViewInner = ({
       : i18n.translate('xpack.streams.entityCentricLab.entities.title', {
           defaultMessage: 'All entities',
         }));
+  const inventoryTitle = loadedView
+    ? i18n.translate('xpack.streams.entityCentricLab.entities.titleWithView', {
+        defaultMessage: '{section} - {viewName}',
+        values: { section: sectionTitle, viewName: loadedView.name },
+      })
+    : sectionTitle;
 
   const inventoryTabs = useMemo<AppHeaderTab[] | undefined>(() => {
     if (isLatest) return undefined;
@@ -3489,10 +3507,71 @@ const AllEntitiesViewInner = ({
     ];
   }, [categoryTab, isLatest, scopedEntities.length]);
 
+  const openSaveViewModal = useCallback((mode?: 'update' | 'new') => {
+    setSaveViewOpenMode(mode);
+    setSaveViewRequest((current) => current + 1);
+  }, []);
+
+  const handleResetLoadedView = useCallback(() => {
+    if (!loadedView) return;
+    applyViewStateSnapshot(loadedView.state);
+  }, [applyViewStateSnapshot, loadedView]);
+
   const inventoryMenu = useMemo<AppHeaderMenu | undefined>(() => {
     if (isInfraShortTerm) return undefined;
     const items: NonNullable<AppHeaderMenu['items']> = [];
     if (isElasticOn) {
+      if (savedViewsInHeader && savedViewsList.length > 0) {
+        items.push({
+          id: 'savedViews',
+          order: 0,
+          label: loadedView
+            ? i18n.translate('xpack.streams.entityCentricLab.savedViews.headerSelector.loaded', {
+                defaultMessage: 'View: {viewName}',
+                values: { viewName: loadedView.name },
+              })
+            : i18n.translate('xpack.streams.entityCentricLab.savedViews.headerSelector.label', {
+                defaultMessage: 'View: -',
+              }),
+          iconType: 'chevronSingleDown',
+          iconSide: 'right',
+          testId: 'entityCentricLabSavedViewsSelector',
+          popoverWidth: 320,
+          popoverTestId: 'entityCentricLabSavedViewsSelectorPopover',
+          items: [
+            ...savedViewsList.map((view) => ({
+              id: `savedView-${view.id}`,
+              label: view.name,
+              description: view.description,
+              isSelected: loadedView?.id === view.id,
+              labelBadgeText:
+                defaultViewId === view.id
+                  ? i18n.translate(
+                      'xpack.streams.entityCentricLab.savedViews.headerSelector.default',
+                      { defaultMessage: 'Default' }
+                    )
+                  : undefined,
+              run: () => handleApplyView(view),
+              testId: `entityCentricLabSavedViewsSelector-${view.id}`,
+            })),
+            {
+              id: 'manageSavedViews',
+              label: i18n.translate(
+                'xpack.streams.entityCentricLab.savedViews.headerSelector.manage',
+                { defaultMessage: 'Manage saved views' }
+              ),
+              iconType: 'gear',
+              separator: 'above',
+              run: () =>
+                openManageSavedViews({
+                  showDefault: true,
+                  getTime: () => ({ from: rangeFrom, to: rangeTo }),
+                }),
+              testId: 'entityCentricLabSavedViewsSelectorManage',
+            },
+          ],
+        });
+      }
       items.push(
         {
           id: 'saveView',
@@ -3501,9 +3580,40 @@ const AllEntitiesViewInner = ({
             defaultMessage: 'Save view',
           }),
           iconType: 'save',
-          run: () => setSaveViewRequest((current) => current + 1),
+          run: () => openSaveViewModal(),
           disableButton: isCategoryEmptyState,
           testId: 'entityCentricLabSaveViewButton',
+          popoverWidth: 240,
+          popoverTestId: 'entityCentricLabSaveViewMenu',
+          splitButtonProps: {
+            secondaryButtonAriaLabel: i18n.translate(
+              'xpack.streams.entityCentricLab.savedViews.saveViewButton.moreOptions',
+              { defaultMessage: 'More save options' }
+            ),
+            items: [
+              {
+                id: 'saveAs',
+                label: i18n.translate(
+                  'xpack.streams.entityCentricLab.savedViews.saveViewButton.saveAs',
+                  { defaultMessage: 'Save as' }
+                ),
+                iconType: 'save',
+                run: () => openSaveViewModal('new'),
+                testId: 'entityCentricLabSaveViewSaveAs',
+              },
+              {
+                id: 'resetChanges',
+                label: i18n.translate(
+                  'xpack.streams.entityCentricLab.savedViews.saveViewButton.resetChanges',
+                  { defaultMessage: 'Reset changes' }
+                ),
+                iconType: 'undo',
+                disableButton: !loadedView || !isLoadedViewModified,
+                run: () => handleResetLoadedView(),
+                testId: 'entityCentricLabSaveViewReset',
+              },
+            ],
+          },
           badge:
             loadedView && isLoadedViewModified
               ? {
@@ -3564,14 +3674,22 @@ const AllEntitiesViewInner = ({
     return menu;
   }, [
     canRevertToClassicUx,
+    defaultViewId,
+    handleApplyView,
+    handleResetLoadedView,
     handleToggleNewExperience,
     isCategoryEmptyState,
     isLoadedViewModified,
     isElasticOn,
     loadedView,
+    rangeFrom,
+    rangeTo,
+    savedViewsInHeader,
+    savedViewsList,
     isInfraShortTerm,
     isPhase1,
     newInfraEnabled,
+    openSaveViewModal,
     router,
     startScenarioTour,
   ]);
@@ -3710,6 +3828,7 @@ const AllEntitiesViewInner = ({
           <SaveViewButton
             hideButton
             openRequest={saveViewRequest}
+            openMode={saveViewOpenMode}
             currentState={currentViewState}
             loadedView={loadedView}
             isModified={isLoadedViewModified}

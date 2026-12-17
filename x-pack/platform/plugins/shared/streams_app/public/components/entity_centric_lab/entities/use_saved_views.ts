@@ -139,9 +139,14 @@ export interface SavedViewState {
   readonly alertsFilter?: AlertsFilterId;
 }
 
+/** Cap for the optional note shown under a view name in the selector. */
+export const MAX_VIEW_DESCRIPTION_LENGTH = 160;
+
 export interface SavedView {
   readonly id: string;
   readonly name: string;
+  /** Optional note shown under the name in the view selector. */
+  readonly description?: string;
   readonly createdAt: number;
   readonly updatedAt: number;
   readonly state: SavedViewState;
@@ -314,6 +319,12 @@ export const parseSavedViewState = (value: unknown): SavedViewState | undefined 
   };
 };
 
+const parseDescription = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim().slice(0, MAX_VIEW_DESCRIPTION_LENGTH);
+  return trimmed || undefined;
+};
+
 const parseView = (value: unknown): SavedView | undefined => {
   if (!value || typeof value !== 'object') return undefined;
   const source = value as Record<string, unknown>;
@@ -323,6 +334,7 @@ const parseView = (value: unknown): SavedView | undefined => {
   return {
     id: source.id,
     name: source.name,
+    description: parseDescription(source.description),
     createdAt: typeof source.createdAt === 'number' ? source.createdAt : Date.now(),
     updatedAt: typeof source.updatedAt === 'number' ? source.updatedAt : Date.now(),
     state,
@@ -501,8 +513,10 @@ export interface UseSavedViewsResult {
   readonly currentView: SavedView | undefined;
   /** The view marked as the session-landing default, or `null` when unset. */
   readonly defaultViewId: string | null;
-  readonly saveView: (name: string, state: SavedViewState) => SavedView;
+  readonly saveView: (name: string, state: SavedViewState, description?: string) => SavedView;
   readonly updateViewState: (id: string, state: SavedViewState) => void;
+  /** Set or clear the note shown under the view name. Empty clears it. */
+  readonly setViewDescription: (id: string, description?: string) => void;
   readonly renameView: (id: string, name: string) => void;
   /** Toggle a view's "store time" flag; pass `timeRange` when enabling. */
   readonly setViewStoreTime: (
@@ -553,17 +567,35 @@ export const useSavedViews = (): UseSavedViewsResult => {
     };
   }, []);
 
-  const saveView = useCallback((name: string, state: SavedViewState): SavedView => {
-    const now = Date.now();
-    const view: SavedView = { id: generateId(), name, createdAt: now, updatedAt: now, state };
-    writeViews([...readViews(), view]);
-    writeCurrentViewId(view.id);
-    return view;
-  }, []);
+  const saveView = useCallback(
+    (name: string, state: SavedViewState, description?: string): SavedView => {
+      const now = Date.now();
+      const view: SavedView = {
+        id: generateId(),
+        name,
+        description: parseDescription(description),
+        createdAt: now,
+        updatedAt: now,
+        state,
+      };
+      writeViews([...readViews(), view]);
+      writeCurrentViewId(view.id);
+      return view;
+    },
+    []
+  );
 
   const updateViewState = useCallback((id: string, state: SavedViewState) => {
     const next = readViews().map((view) =>
       view.id === id ? { ...view, state, updatedAt: Date.now() } : view
+    );
+    writeViews(next);
+  }, []);
+
+  const setViewDescription = useCallback((id: string, description?: string) => {
+    const nextDescription = parseDescription(description);
+    const next = readViews().map((view) =>
+      view.id === id ? { ...view, description: nextDescription, updatedAt: Date.now() } : view
     );
     writeViews(next);
   }, []);
@@ -635,6 +667,7 @@ export const useSavedViews = (): UseSavedViewsResult => {
     defaultViewId,
     saveView,
     updateViewState,
+    setViewDescription,
     renameView,
     setViewStoreTime,
     deleteView,

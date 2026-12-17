@@ -17,7 +17,6 @@ import {
   EuiFlyoutHeader,
   EuiInMemoryTable,
   EuiModalFooter,
-  EuiPortal,
   EuiTitle,
   EuiToolTip,
 } from '@elastic/eui';
@@ -150,51 +149,51 @@ export function ManageViewsFlyout<TSavedViewState extends SavedViewItem>({
   ];
 
   return (
-    <EuiPortal>
-      <EuiFlyout
-        onClose={handleCloseFlyout}
-        data-test-subj="loadViewsFlyout"
-        aria-label={i18n.translate('xpack.infra.openView.flyout.ariaLabel', {
-          defaultMessage: 'Manage saved views dialog',
-        })}
-      >
-        <EuiFlyoutHeader>
-          <EuiTitle size="m">
-            <h2>
-              <FormattedMessage
-                defaultMessage="Manage saved views"
-                id="xpack.infra.openView.flyoutHeader"
-              />
-            </h2>
-          </EuiTitle>
-        </EuiFlyoutHeader>
-        <EuiFlyoutBody>
-          <EuiInMemoryTable
-            items={namedViews}
-            columns={columns}
-            loading={loading}
-            search={searchConfig}
-            pagination={true}
-            sorting={true}
-            tableCaption={i18n.translate('xpack.infra.openView.table.tableCaption', {
-              defaultMessage: 'Saved views',
-            })}
-            data-test-subj="savedViews-viewsTable"
-          />
-        </EuiFlyoutBody>
-        <EuiModalFooter>
-          <EuiButtonEmpty
-            aria-label={i18n.translate('xpack.infra.manageViewsFlyout.cancelButton.ariaLabel', {
-              defaultMessage: 'Cancel',
-            })}
-            data-test-subj="cancelSavedViewModal"
-            onClick={onClose}
-          >
-            <FormattedMessage defaultMessage="Cancel" id="xpack.infra.openView.cancelButton" />
-          </EuiButtonEmpty>
-        </EuiModalFooter>
-      </EuiFlyout>
-    </EuiPortal>
+    <EuiFlyout
+      type="overlay"
+      ownFocus
+      onClose={handleCloseFlyout}
+      data-test-subj="loadViewsFlyout"
+      aria-label={i18n.translate('xpack.infra.openView.flyout.ariaLabel', {
+        defaultMessage: 'Manage saved views dialog',
+      })}
+    >
+      <EuiFlyoutHeader>
+        <EuiTitle size="m">
+          <h2>
+            <FormattedMessage
+              defaultMessage="Manage saved views"
+              id="xpack.infra.openView.flyoutHeader"
+            />
+          </h2>
+        </EuiTitle>
+      </EuiFlyoutHeader>
+      <EuiFlyoutBody>
+        <EuiInMemoryTable
+          items={namedViews}
+          columns={columns}
+          loading={loading}
+          search={searchConfig}
+          pagination={true}
+          sorting={true}
+          tableCaption={i18n.translate('xpack.infra.openView.table.tableCaption', {
+            defaultMessage: 'Saved views',
+          })}
+          data-test-subj="savedViews-viewsTable"
+        />
+      </EuiFlyoutBody>
+      <EuiModalFooter>
+        <EuiButtonEmpty
+          aria-label={i18n.translate('xpack.infra.manageViewsFlyout.cancelButton.ariaLabel', {
+            defaultMessage: 'Cancel',
+          })}
+          data-test-subj="cancelSavedViewModal"
+          onClick={onClose}
+        >
+          <FormattedMessage defaultMessage="Cancel" id="xpack.infra.openView.cancelButton" />
+        </EuiButtonEmpty>
+      </EuiModalFooter>
+    </EuiFlyout>
   );
 }
 

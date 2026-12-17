@@ -202,6 +202,11 @@ interface AppMenuItemBase {
     color?: EuiBadgeProps['color'];
     'data-test-subj'?: string;
   };
+  /**
+   * Which side of the label the icon sits on when the item is shown inline.
+   * Defaults to the left.
+   */
+  iconSide?: 'left' | 'right';
 }
 
 type AppMenuLinkItem = AppMenuItemBase & {
@@ -251,15 +256,19 @@ type AppMenuButtonItem = AppMenuItemBase & {
    */
   items?: never;
   /**
-   * Width of the popover in pixels.
-   * Only used if `run` and `href` is not provided.
+   * Turns the inline button into a split button. `run` stays the primary click.
+   * The secondary control runs `splitButtonProps.run` or opens `splitButtonProps.items`.
    */
-  popoverWidth?: never;
+  splitButtonProps?: AppMenuSplitButtonProps;
+  /**
+   * Width of the popover in pixels. Used when `splitButtonProps.items` is provided.
+   */
+  popoverWidth?: number;
   /**
    * A unique identifier for the popover, used for testing purposes. Maps to `data-test-subj` attribute.
-   * Only used if `run` and `href` is not provided.
+   * Used when `splitButtonProps.items` is provided.
    */
-  popoverTestId?: never;
+  popoverTestId?: string;
 };
 
 type AppMenuItemWithPopover = AppMenuItemBase & {
