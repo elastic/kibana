@@ -230,7 +230,11 @@ export const PanelMessage = ({
       >
         <EuiText
           size="s"
-          color={NARROW_SEVERITY_STYLES[severity].color}
+          color={
+            NARROW_SEVERITY_STYLES[severity].color === 'primary'
+              ? euiTheme.colors.textPrimary
+              : NARROW_SEVERITY_STYLES[severity].color
+          }
           css={styles.narrowTitle}
           title={title}
         >
