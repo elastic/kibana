@@ -64,6 +64,7 @@ export const useAttachmentUploads = ({
     handlePasteFile: handlePasteImage,
     handleAfterInput: handleAfterImageInput,
     handleRemoveAttachment: handleRemoveImageAttachment,
+    removeAllImages,
   } = useImageUpload({
     addErrorToast,
     messageEditorController,
@@ -229,5 +230,6 @@ export const useAttachmentUploads = ({
     handleRemoveAttachment,
     handleRemoveLoadingFile,
     adoptAttachments,
+    removeAllImages,
   };
 };

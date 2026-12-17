@@ -33,6 +33,8 @@ export interface UseImageUploadResult {
   handlePasteFile?: (file: File) => string | undefined;
   handleAfterInput: () => void;
   handleRemoveAttachment?: (attachment: ConversationAttachment) => void;
+  /** Removes every image, uploading ones included. Returns false when there was none. */
+  removeAllImages: () => boolean;
 }
 
 export const useImageUpload = ({
@@ -42,7 +44,7 @@ export const useImageUpload = ({
 }: UseImageUploadParams): UseImageUploadResult => {
   const { filesClient } = useAgentBuilderServices();
   const { services } = useKibana();
-  const { attachments, conversationId, upsertAttachments, removeAttachment } =
+  const { attachments, conversationId, upsertAttachments, removeAttachment, removeAttachments } =
     useConversationContext();
   const [uploadingNames, setUploadingNames] = useState<Set<string>>(new Set());
   const uploadControllers = useRef<Map<string, AbortController>>(new Map());
@@ -195,10 +197,32 @@ export const useImageUpload = ({
     [removeAttachment, messageEditorController]
   );
 
+  const removeAllImages = useCallback((): boolean => {
+    const images = (attachmentsRef.current ?? []).flatMap((a) =>
+      !('items' in a) && a.type === AttachmentType.image ? [a] : []
+    );
+    const uploads = uploadControllers.current;
+    if (images.length === 0 && uploads.size === 0) return false;
+
+    for (const [name, controller] of uploads) {
+      controller.abort();
+      messageEditorController.removePlaceholderByName(name, 'image');
+    }
+    uploads.clear();
+    setUploadingNames(new Set());
+    for (const image of images) {
+      const name = (image.data as { name?: string }).name;
+      if (name) messageEditorController.removePlaceholderByName(name, 'image');
+    }
+    removeAttachments?.(images);
+    return true;
+  }, [removeAttachments, messageEditorController]);
+
   return {
     uploadingNames,
     handlePasteFile,
     handleAfterInput,
     handleRemoveAttachment,
+    removeAllImages,
   };
 };

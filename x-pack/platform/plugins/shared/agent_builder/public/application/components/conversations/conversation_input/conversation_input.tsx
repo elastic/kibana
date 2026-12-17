@@ -16,7 +16,6 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { CHAT_MESSAGE_MAX_LENGTH, STEER_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
-import { AttachmentType, type ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import { i18n } from '@kbn/i18n';
 import type { PropsWithChildren } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,7 +24,7 @@ import {
   ConversationInputShell,
   formatAgentBuilderErrorMessage,
 } from '@kbn/agent-builder-browser';
-import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useCurrentUser } from '../../../hooks/use_current_user';
@@ -67,7 +66,6 @@ import { getFileMimeType, getFilePickerAccept } from './file_type';
 import { reportFileRejected } from './file_events';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useModelSupportsImages } from '../../../hooks/chat/use_model_supports_images';
-import { useConnectorSelection } from '../../../hooks/chat/use_connector_selection';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -227,32 +225,14 @@ const filePasteWhileRunningMessage = i18n.translate(
   }
 );
 
-const imagesNotSupportedTitle = i18n.translate(
-  'xpack.agentBuilder.conversationInput.imagesNotSupported.title',
-  {
+const imagesRemovedToast = {
+  title: i18n.translate('xpack.agentBuilder.conversationInput.imagesRemoved.title', {
     defaultMessage: "The selected model doesn't support images",
-  }
-);
-const imagesNotSupportedText = i18n.translate(
-  'xpack.agentBuilder.conversationInput.imagesNotSupported.text',
-  {
-    defaultMessage: 'Remove the images or choose a model that supports images to send the message.',
-  }
-);
-// For when the model is set by the agent or the admin, and the picker is locked.
-const imagesNotSupportedRemoveText = i18n.translate(
-  'xpack.agentBuilder.conversationInput.imagesNotSupported.removeText',
-  {
-    defaultMessage: 'Remove the images to send the message.',
-  }
-);
-
-const hasImageAttachment = (attachments: readonly ConversationAttachment[] = []): boolean =>
-  attachments.some((attachment) =>
-    'items' in attachment
-      ? attachment.items.some(({ type }) => type === AttachmentType.image)
-      : attachment.type === AttachmentType.image
-  );
+  }),
+  text: i18n.translate('xpack.agentBuilder.conversationInput.imagesRemoved.text', {
+    defaultMessage: 'The attached images were removed.',
+  }),
+};
 
 const disabledPlaceholder = (agentId?: string) =>
   i18n.translate('xpack.agentBuilder.conversationInput.textArea.disabledPlaceholder', {
@@ -418,10 +398,6 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const shouldRefuseFiles = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
   // No model runs a post to the team, so it can carry images whatever model is selected.
   const modelSupportsImages = useModelSupportsImages() || triggerMode === ChatTriggerMode.Never;
-  // Images added before the user switched to a model that cannot read them. During a run they are
-  // the sent ones, and a steer carries text only.
-  const hasImagesModelCannotRead =
-    !modelSupportsImages && !isResponseLoading && hasImageAttachment(attachments);
 
   const {
     uploadingNames,
@@ -435,11 +411,19 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     handleRemoveAttachment,
     handleRemoveLoadingFile,
     adoptAttachments,
+    removeAllImages,
   } = useAttachmentUploads({
     addErrorToast,
     messageEditorController,
     modelSupportsImages,
   });
+
+  // Images added before the user switched to a model that cannot read them. During a run they are
+  // the sent ones, and a steer carries text only.
+  useEffect(() => {
+    if (modelSupportsImages || isResponseLoading) return;
+    if (removeAllImages()) addErrorToast(imagesRemovedToast);
+  }, [modelSupportsImages, isResponseLoading, attachments, removeAllImages, addErrorToast]);
   const refuseFilePaste = (file: File): undefined => {
     addErrorToast(filePasteWhileRunningMessage);
     reportFileRejected(services.analytics.reportEvent, {
@@ -453,9 +437,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
 
   const validateAgentId = useValidateAgentId();
   const isAgentIdValid = validateAgentId(agentId);
-  const { isLoading: isAgentModelLoading, isLocked: isModelSetByAgent } = useAgentModel(agentId);
-  const { defaultConnectorOnly } = useConnectorSelection();
-  const canChangeModel = !isModelSetByAgent && !defaultConnectorOnly;
+  const { isLoading: isAgentModelLoading } = useAgentModel(agentId);
 
   const { agent: agentById, isLoading: isLoadingAgentById } = useAgentBuilderAgentById(
     !isAgentIdValid && isFetched && Boolean(agentId) ? agentId : undefined
@@ -489,8 +471,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isBoundAgentForbidden ||
     isAgentModelLoading ||
     isAwaitingPrompt ||
-    isUploading ||
-    hasImagesModelCannotRead;
+    isUploading;
 
   const placeholder = isAgentDeleted
     ? disabledPlaceholder(agentId)
@@ -818,17 +799,6 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
             removable
             onRemoveAttachment={handleRemoveAttachment}
             hoveredAttachmentName={hoveredAttachmentName}
-          />
-        </EuiFlexItem>
-      )}
-      {hasImagesModelCannotRead && (
-        <EuiFlexItem grow={false}>
-          <KbnWarningCallout
-            announceOnMount
-            size="s"
-            title={imagesNotSupportedTitle}
-            text={canChangeModel ? imagesNotSupportedText : imagesNotSupportedRemoveText}
-            data-test-subj="agentBuilderImagesNotSupportedCallout"
           />
         </EuiFlexItem>
       )}

@@ -311,6 +311,62 @@ describe('useAttachmentUploads', () => {
     });
   });
 
+  describe('removeAllImages', () => {
+    it('removes added and uploading images with their chips, and keeps other files', async () => {
+      const signals = new Map<string, AbortSignal | undefined>();
+      jest
+        .mocked(processImageFile)
+        .mockImplementation(({ name, upsertAttachments, abortSignal }) => {
+          signals.set(name, abortSignal);
+          if (name === 'slow.png') return new Promise(() => {});
+          upsertAttachments([{ id: name, type: 'image', data: { name, file_id: `file-${name}` } }]);
+          return Promise.resolve(true);
+        });
+      const { result } = renderUploads();
+
+      paste(result, [
+        createFile('done.png', 'image/png'),
+        createFile('slow.png', 'image/png'),
+        createFile('b.md'),
+      ]);
+      await waitFor(() =>
+        expect(getNames(result.current.attachments).sort()).toEqual(['b.md', 'done.png'])
+      );
+
+      let removed = false;
+      act(() => {
+        removed = result.current.uploads.removeAllImages();
+      });
+
+      expect(removed).toBe(true);
+      expect(getNames(result.current.attachments)).toEqual(['b.md']);
+      expect(result.current.uploads.uploadingNames.size).toBe(0);
+      expect(signals.get('slow.png')?.aborted).toBe(true);
+      expect(messageEditorController.removePlaceholderByName).toHaveBeenCalledWith(
+        'done.png',
+        'image'
+      );
+      expect(messageEditorController.removePlaceholderByName).toHaveBeenCalledWith(
+        'slow.png',
+        'image'
+      );
+    });
+
+    it('returns false and changes nothing when there is no image', async () => {
+      const { result } = renderUploads();
+      paste(result, [createFile('b.md')]);
+      await waitFor(() => expect(result.current.attachments).toHaveLength(1));
+
+      let removed = true;
+      act(() => {
+        removed = result.current.uploads.removeAllImages();
+      });
+
+      expect(removed).toBe(false);
+      expect(result.current.attachments).toHaveLength(1);
+    });
+  });
+
   describe('many images in one paste', () => {
     it('accepts 10 images and rejects the rest with a toast', () => {
       jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
