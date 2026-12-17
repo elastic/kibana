@@ -5,11 +5,11 @@
  * 2.0.
  */
 
+import { renderInvestigationSlackMessage } from '@kbn/nightshift-isomer';
 import type { JsonObject } from '@kbn/utility-types';
 import { z } from '@kbn/zod/v4';
 import { InvalidNotificationDestinationError } from '../../client/errors';
 import type { NotificationHandler } from './notification_delivery';
-import { renderInvestigationSlackMessage } from './investigation_slack_composition';
 
 const slackNotificationParamsSchema = z.strictObject({
   channel: z.string().min(1).max(500),
@@ -38,7 +38,7 @@ export const slackNotificationHandler: NotificationHandler = {
   validateParams: (params) => {
     parseSlackNotificationParams(params);
   },
-  prepareDelivery: ({
+  prepareDelivery: async ({
     notificationDestination,
     investigation,
     url,
@@ -50,7 +50,7 @@ export const slackNotificationHandler: NotificationHandler = {
     const { channel, thread_ts: threadTs } = parseSlackNotificationParams(
       notificationDestination.params
     );
-    const { text, blocks } = renderInvestigationSlackMessage({
+    const { text, blocks } = await renderInvestigationSlackMessage({
       runtime,
       investigation,
       url,

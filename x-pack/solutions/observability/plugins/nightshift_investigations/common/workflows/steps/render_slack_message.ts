@@ -9,8 +9,8 @@ import { lazySchema, z } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
+import { notificationPhaseSchema } from '@kbn/nightshift-shared';
 import { MAX_KEYWORD_LENGTH } from '../..';
-import { notificationPhaseSchema } from '../../schemas';
 
 export const renderSlackMessageStepInputSchema = lazySchema(() =>
   z.object({

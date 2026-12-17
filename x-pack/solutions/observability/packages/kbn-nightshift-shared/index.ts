@@ -218,3 +218,8 @@ export {
 } from './src/service_accounts/service_account';
 
 export { APPLIED_WRITE_STORES, type AppliedWriteStore } from './src/applied_write_stores';
+
+/** Bound for investigation ids, concurrency keys, and other keyword-sized strings. */
+export const MAX_KEYWORD_LENGTH = 500;
+
+export { notificationPhaseSchema, type NotificationPhase } from './src/notification_phase';

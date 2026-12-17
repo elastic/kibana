@@ -5,9 +5,12 @@
  * 2.0.
  */
 
-import type { NotifiableInvestigation } from './notification_delivery';
-import { testIsomerRuntime as runtime } from './notification_routing.mock';
-import { renderInvestigationSlackMessage } from './investigation_slack_composition';
+import { createKibanaIsomerRuntime } from '@kbn/isomer';
+import { componentsPack } from '@kbn/isomer-components';
+import type { NotifiableInvestigation } from './types';
+import { renderInvestigationSlackMessage } from './investigation_slack_message';
+
+const runtime = createKibanaIsomerRuntime({ packs: [componentsPack] });
 
 const URL = 'https://kibana.example.com/app/nightshift?investigationId=inv-1';
 
@@ -29,32 +32,35 @@ const completed = (overrides: Partial<NotifiableInvestigation> = {}): Notifiable
   ...overrides,
 });
 
+type Message = Awaited<ReturnType<typeof renderInvestigationSlackMessage>>;
+
 const render = (
   params: Partial<Parameters<typeof renderInvestigationSlackMessage>[0]> = {}
-): ReturnType<typeof renderInvestigationSlackMessage> =>
+): Promise<Message> =>
   renderInvestigationSlackMessage({ runtime, investigation: completed(), url: URL, ...params });
 
-const sectionTitles = ({ blocks }: ReturnType<typeof render>): string[] =>
+const sectionTitles = ({ blocks }: Message): string[] =>
   blocks
     .filter(({ type }) => type === 'container')
     .map((block) => (block.title as { text: string }).text);
 
 const FRAME_TYPES = ['header', 'context', 'container', 'divider', 'actions'];
 
-const leadsOf = ({ blocks }: ReturnType<typeof render>): string =>
+const leadsOf = ({ blocks }: Message): string =>
   JSON.stringify(blocks.filter((block) => !FRAME_TYPES.includes(block.type)));
 
-const detailsOf = ({ blocks }: ReturnType<typeof render>): string =>
+const detailsOf = ({ blocks }: Message): string =>
   JSON.stringify(blocks.find(({ type }) => type === 'container'));
 
 describe('renderInvestigationSlackMessage', () => {
-  it('shows a lead sentence per finding, and the rest in one closed full-width card', () => {
-    const message = render({ automationName: 'Prod critical alerts' });
+  it('shows a lead sentence per finding, and the rest in one closed full-width card', async () => {
+    const message = await render({ automationName: 'Prod critical alerts' });
     const { blocks } = message;
     const container = blocks.findIndex(({ type }) => type === 'container');
 
     expect(blocks.slice(0, 2).map(({ type }) => type)).toEqual(['header', 'context']);
     expect(blocks.slice(container).map(({ type }) => type)).toEqual(['container', 'actions']);
+    expect(blocks.slice(2, container)).toHaveLength(3);
     expect(sectionTitles(message)).toEqual(['Investigation details']);
     expect(blocks[container]).toMatchObject({
       is_collapsible: true,
@@ -75,9 +81,9 @@ describe('renderInvestigationSlackMessage', () => {
     expect(detailsOf(message)).toContain('It started after the deploy');
   });
 
-  it('keeps only the first sentence of a finding visible, stripping any list marker first', () => {
+  it('keeps only the first sentence of a finding visible, stripping any list marker first', async () => {
     const summary = '1. The pool saturated. '.concat('The pool saturated. '.repeat(39)).trim();
-    const message = render({ investigation: completed({ summary }) });
+    const message = await render({ investigation: completed({ summary }) });
     const leads = leadsOf(message);
 
     expect(leads).not.toContain('"1."');
@@ -85,8 +91,8 @@ describe('renderInvestigationSlackMessage', () => {
     expect(detailsOf(message)).toContain('The pool saturated.');
   });
 
-  it('does not repeat a lead that another finding already states', () => {
-    const message = render({
+  it('does not repeat a lead that another finding already states', async () => {
+    const message = await render({
       investigation: completed({
         summary: 'Connection pool exhausted.',
         verdict: 'Connection pool exhausted. More detail follows.',
@@ -97,8 +103,8 @@ describe('renderInvestigationSlackMessage', () => {
     expect(detailsOf(message)).toContain('More detail follows.');
   });
 
-  it('quotes the conclusion lead, keeps a conclusion list together, and renders markdown in leads and details', () => {
-    const message = render({
+  it('quotes the conclusion lead, keeps a conclusion list together, and renders markdown in leads and details', async () => {
+    const message = await render({
       investigation: completed({
         verdict:
           'Connection pool exhausted.\n\n- **Tested:** pool stats.\n- Nothing was ruled out.',
@@ -116,8 +122,8 @@ describe('renderInvestigationSlackMessage', () => {
     expect(text).toContain('View Full Investigation: ' + URL);
   });
 
-  it('shows each hypothesis with its result under it, without how it was tested', () => {
-    const message = render({
+  it('shows each hypothesis with its result under it, without how it was tested', async () => {
+    const message = await render({
       investigation: completed({
         hypotheses: [
           {
@@ -153,13 +159,13 @@ describe('renderInvestigationSlackMessage', () => {
     expect(details).not.toContain('"type":"table"');
   });
 
-  it('shows at most three confirmed hypotheses, most confident first', () => {
+  it('shows at most three confirmed hypotheses, most confident first', async () => {
     const hypothesis = (candidate: string, confidence: number, status: string) => ({
       candidate,
       confidence,
       status,
     });
-    const { blocks } = render({
+    const { blocks } = await render({
       investigation: completed({
         hypotheses: [
           hypothesis('A', 0.6, 'confirmed'),
@@ -178,8 +184,8 @@ describe('renderInvestigationSlackMessage', () => {
     expect(text).not.toContain('"D"');
   });
 
-  it('falls back to the leading open hypothesis and never shows dismissed ones', () => {
-    const { blocks } = render({
+  it('falls back to the leading open hypothesis and never shows dismissed ones', async () => {
+    const { blocks } = await render({
       investigation: completed({
         hypotheses: [
           { candidate: 'Gone', confidence: 0.99, status: 'dismissed' },
@@ -197,8 +203,8 @@ describe('renderInvestigationSlackMessage', () => {
     expect(json).not.toContain('Less likely');
   });
 
-  it('shows the result of an open hypothesis, not how it would be settled', () => {
-    const message = render({
+  it('shows the result of an open hypothesis, not how it would be settled', async () => {
+    const message = await render({
       investigation: completed({
         hypotheses: [
           {
@@ -218,8 +224,8 @@ describe('renderInvestigationSlackMessage', () => {
     expect(details).not.toContain('retries stay flat');
   });
 
-  it('lists every pending proposal in the details, not in the leads', () => {
-    const message = render({
+  it('lists every pending proposal in the details, not in the leads', async () => {
+    const message = await render({
       investigation: completed({
         recommendations: [
           {
@@ -242,9 +248,9 @@ describe('renderInvestigationSlackMessage', () => {
     expect(leadsOf(message)).not.toContain('Roll back');
   });
 
-  it('keeps the affected entities when the impact text is long', () => {
+  it('keeps the affected entities when the impact text is long', async () => {
     const summary = `Checkout failed. ${'Orders were rejected after the deploy. '.repeat(60)}`;
-    const message = render({
+    const message = await render({
       investigation: completed({ impact: { summary, entities: [{ name: 'checkout' }] } }),
     });
 
@@ -252,10 +258,10 @@ describe('renderInvestigationSlackMessage', () => {
     expect(detailsOf(message)).toContain('Affected');
   });
 
-  it('caps the impact entities', () => {
+  it('caps the impact entities', async () => {
     const entities = Array.from({ length: 8 }, (_, index) => ({ name: `svc-${index}` }));
     const json = JSON.stringify(
-      render({ investigation: completed({ impact: { entities } }) }).blocks
+      (await render({ investigation: completed({ impact: { entities } }) })).blocks
     );
 
     expect(json).toContain('svc-4');
@@ -263,8 +269,8 @@ describe('renderInvestigationSlackMessage', () => {
     expect(json).toContain('+3 more');
   });
 
-  it('leaves out sections without data', () => {
-    const message = render({
+  it('leaves out sections without data', async () => {
+    const message = await render({
       investigation: completed({
         summary: undefined,
         impact: undefined,
@@ -277,9 +283,9 @@ describe('renderInvestigationSlackMessage', () => {
     expect(message.blocks.map(({ type }) => type)).toEqual(['header', 'actions']);
   });
 
-  it('clamps overlong inputs and keeps the fallback text under the Slack limit', () => {
+  it('clamps overlong inputs and keeps the fallback text under the Slack limit', async () => {
     const long = 'w'.repeat(1500);
-    const { blocks, text } = render({
+    const { blocks, text } = await render({
       automationName: 'a'.repeat(1000),
       investigation: completed({
         title: 'x'.repeat(500),
@@ -301,9 +307,9 @@ describe('renderInvestigationSlackMessage', () => {
     expect(text.length).toBeLessThanOrEqual(4000);
   });
 
-  it('shows time tags in the findings and hypotheses as readable UTC times', () => {
+  it('shows time tags in the findings and hypotheses as readable UTC times', async () => {
     const tag = '<time datetime="2026-08-09T14:02:00Z"></time>';
-    const message = render({
+    const message = await render({
       investigation: completed({
         summary: `p99 latency on checkout rose after the deploy at ${tag}.`,
         verdict: `Connection pool exhausted. It filled up at ${tag}.`,
@@ -326,9 +332,9 @@ describe('renderInvestigationSlackMessage', () => {
     expect(output.match(/Aug 9(, 2026)?, 14:02 UTC/g)?.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('does not let agent text broadcast or link through Slack control sequences', () => {
+  it('does not let agent text broadcast or link through Slack control sequences', async () => {
     const hostile = '<!channel> <!here> <https://evil.example|click> &amp;';
-    const { blocks, text } = render({
+    const { blocks, text } = await render({
       automationName: hostile,
       investigation: completed({
         title: hostile,
@@ -350,8 +356,8 @@ describe('renderInvestigationSlackMessage', () => {
     expect(text).toContain('&lt;!channel&gt;');
   });
 
-  it('announces a started investigation without findings', () => {
-    const { blocks } = render({
+  it('announces a started investigation without findings', async () => {
+    const { blocks } = await render({
       investigation: completed({ verdict: 'Not yet' }),
       phase: 'started',
       automationName: 'Alerts',
@@ -366,8 +372,8 @@ describe('renderInvestigationSlackMessage', () => {
   it.each([
     { phase: 'failed' as const, reason: 'Agent timed out', expected: 'Agent timed out' },
     { phase: 'timed_out' as const, reason: ' \n ', expected: 'Investigation timed out' },
-  ])('reports $phase outcome', ({ phase, reason, expected }) => {
-    const message = render({
+  ])('reports $phase outcome', async ({ phase, reason, expected }) => {
+    const message = await render({
       investigation: completed({ error: '  ' }),
       phase,
       reason,

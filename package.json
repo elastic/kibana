@@ -993,6 +993,7 @@
     "@kbn/nightshift-detection-plugin": "workspace:*",
     "@kbn/nightshift-investigation-evaluators": "workspace:*",
     "@kbn/nightshift-investigations-plugin": "workspace:*",
+    "@kbn/nightshift-isomer": "workspace:*",
     "@kbn/nightshift-plugin": "workspace:*",
     "@kbn/nightshift-shared": "workspace:*",
     "@kbn/nightshift-sources-plugin": "workspace:*",

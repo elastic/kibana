@@ -150,7 +150,7 @@ const prepareDestinationDelivery = async (
       : (getSentMessageTs(routing, executionId, destination, 'started') ?? ownRootTs);
   let delivery: NotificationDelivery | undefined;
   try {
-    delivery = prepareNotificationDelivery({
+    delivery = await prepareNotificationDelivery({
       runtime: await getIsomerRuntime(),
       investigation,
       url: investigationUrl,

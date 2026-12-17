@@ -1,0 +1,7 @@
+{
+  "type": "shared-common",
+  "id": "@kbn/nightshift-isomer",
+  "owner": ["@elastic/nightshift"],
+  "group": "observability",
+  "visibility": "private"
+}
