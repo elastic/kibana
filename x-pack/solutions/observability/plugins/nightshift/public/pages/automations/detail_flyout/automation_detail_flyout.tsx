@@ -36,7 +36,11 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { useHistory, useLocation } from 'react-router-dom';
 import { cloneActionIcon, deleteActionIcon } from '../action_menu_icons';
-import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_DETAILS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../common/ebt_constants';
 import {
   AUTOMATION_RUN_INVESTIGATION_EXECUTION_PARAM,
   AUTOMATION_RUN_INVESTIGATION_STARTED_PARAM,
@@ -463,6 +467,10 @@ export const AutomationDetailFlyout = ({
               size="xs"
               color="text"
               data-test-subj="automationRunDetailBack"
+              {...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.BACK_TO_AUTOMATION_RUNS,
+                element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+              })}
               onClick={() => {
                 setSelectedRunId(undefined);
                 navigate(`/automations/${automation.id}/runs`);
@@ -549,6 +557,13 @@ export const AutomationDetailFlyout = ({
                               showLabel={false}
                               label={labels.enabled}
                               checked={automation.isEnabled}
+                              {...getEbtProps({
+                                action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTOMATION,
+                                element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                                detail: automation.isEnabled
+                                  ? NIGHTSHIFT_EBT_DETAILS.PAUSE
+                                  : NIGHTSHIFT_EBT_DETAILS.ENABLE,
+                              })}
                               disabled={
                                 !canManage ||
                                 Boolean(toggleDisabledReason) ||
@@ -624,6 +639,12 @@ export const AutomationDetailFlyout = ({
                       <EuiTab
                         key={label}
                         isSelected={Boolean(index) === isRunsTab}
+                        {...getEbtProps({
+                          action: index
+                            ? NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATION_RUNS
+                            : NIGHTSHIFT_EBT_ACTIONS.VIEW_AUTOMATION_OVERVIEW,
+                          element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT_TABS,
+                        })}
                         onClick={() => {
                           setSelectedRunId(undefined);
                           navigate(`/automations/${automation.id}${index ? '/runs' : ''}`);
@@ -803,6 +824,10 @@ export const AutomationDetailFlyout = ({
                         button={
                           <EuiButton
                             data-test-subj="automationActionsButton"
+                            {...getEbtProps({
+                              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION_ACTIONS_MENU,
+                              element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+                            })}
                             size="s"
                             fill
                             iconType="chevronSingleDown"
@@ -896,6 +921,14 @@ export const AutomationDetailFlyout = ({
           }}
           cancelButtonText={labels.keepEditing}
           confirmButtonText={labels.discard}
+          cancelButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.KEEP_EDITING_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+          })}
+          confirmButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.DISCARD_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+          })}
           buttonColor="danger"
         >
           {i18n.translate('xpack.nightshift.automations.detail.discardBody', {

@@ -773,6 +773,8 @@ describe('edotBrowser', () => {
           backendSpans: false,
           impatience: 1,
           persistentHits: new Map(),
+          featureFlags: [],
+          clicks: true,
         },
         { pageViews, dwell: DWELL, hardNavigationRate }
       );

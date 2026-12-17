@@ -113,6 +113,7 @@ async function createAutomation(
     isUniversalAlertingAvailable,
     getSlackChannelBindingChecker,
     getInvestigatorServiceAccountService,
+    notifyAutomationListening,
     context,
     logger,
   }: NightshiftInvestigationsRouteHandlerResources,
@@ -250,6 +251,13 @@ async function createAutomation(
       })
     );
   }
+
+  void notifyAutomationListening({
+    request,
+    spaceId,
+    automationId: created.id,
+    after: attributes,
+  });
 
   return { id: created.id, ...attributes, workflowId };
 }

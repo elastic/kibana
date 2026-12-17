@@ -99,6 +99,7 @@ node scripts/jest x-pack/platform/packages/shared/kbn-evals-suite-alerting-v2
 
 - `evals/rule_authoring/rule_authoring.spec.ts` — skill routing + rule composition
 - `evals/rule_authoring/action_policy.spec.ts` — notification / action-policy flow
+- `evals/failure_diagnosis/failure_diagnosis.spec.ts` — failed rule execution diagnosis (the Execution history "Diagnose" action)
 
 Example ground truth lives entirely under `output` (skills, tools, attachments, criteria).
 Evaluators receive that object as `expected`. Omit a field to skip the matching scorer.
