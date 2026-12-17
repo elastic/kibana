@@ -48,6 +48,7 @@ import { formatSecrets } from '../../synthetics_service/utils/secrets';
 import { mapSavedObjectToMonitor } from './formatters/saved_object_to_monitor';
 import { getBrowserTimeoutWarningForMonitor } from './monitor_warnings';
 import { isSecretConnectionsEnabled } from '../../config';
+import { SecretConnectionError } from '../../synthetics_service/get_secret_connection';
 
 // Simplify return promise type and type it with runtime_types
 export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => ({
@@ -268,7 +269,8 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
       if (
         error instanceof InvalidLocationError ||
         error instanceof InvalidScheduleError ||
-        error instanceof InvalidMaintenanceWindowError
+        error instanceof InvalidMaintenanceWindowError ||
+        error instanceof SecretConnectionError
       ) {
         return response.badRequest({ body: { message: error.message } });
       }

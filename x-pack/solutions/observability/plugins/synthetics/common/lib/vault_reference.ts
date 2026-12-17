@@ -43,3 +43,16 @@ export const parseVaultReference = (value?: string): VaultReferenceParts | undef
 
 export const buildVaultReference = ({ connection, path, field }: VaultReferenceParts): string =>
   `${VAULT_PREFIX}${connection.trim()}@${trimSlashes(path)}#${field.trim()}`;
+
+const IPV4_LOOPBACK_REGEX =
+  /^127\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+/** Whether a Vault URL targets a loopback host (`localhost`, `127.0.0.0/8`, or `::1`). */
+export const isLoopbackVaultAddress = (address: string): boolean => {
+  try {
+    const host = new URL(address.trim()).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    return host === 'localhost' || host === '::1' || IPV4_LOOPBACK_REGEX.test(host);
+  } catch {
+    return false;
+  }
+};

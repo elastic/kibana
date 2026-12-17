@@ -15,6 +15,7 @@ import type {
   SyntheticsMonitorWithSecretsAttributes,
 } from '../../../common/runtime_types';
 import { getRouteContextMock } from '../../mocks/route_context_mock';
+import { SecretConnectionError } from '../../synthetics_service/get_secret_connection';
 
 jest.mock('@kbn/fleet-plugin/server/services/package_policy', () => ({
   getPackagePolicySavedObjectType: jest.fn().mockResolvedValue('fleet-package-policies'),
@@ -312,6 +313,75 @@ describe('editSyntheticsMonitorRoute', () => {
           }),
         })
       );
+    });
+  });
+
+  it('returns 400 Bad Request when syncing fails with SecretConnectionError', async () => {
+    const { assertCanPerformMonitorBulkActionInAllSpaces } = jest.requireMock(
+      './monitor_locations_utils'
+    );
+    assertCanPerformMonitorBulkActionInAllSpaces.mockResolvedValue(undefined);
+    const { validateMonitor } = jest.requireMock('./monitor_validation');
+    const privateLocations = [
+      { id: 'pl-1', label: 'PL 1', isServiceManaged: false, agentPolicyId: 'ap-1' },
+    ];
+    validateMonitor.mockImplementation((m: Record<string, unknown>) => ({
+      valid: true,
+      reason: '',
+      details: '',
+      payload: m,
+      decodedMonitor: { ...m, id: monitorId, locations: privateLocations },
+    }));
+
+    const { routeContext } = getRouteContextMock();
+    routeContext.request = {
+      params: { id: monitorId },
+      query: {},
+      body: { [ConfigKey.ENABLED]: true },
+    } as any;
+    routeContext.spaceId = 'default';
+    routeContext.response = {
+      badRequest: jest.fn((r) => r),
+      customError: jest.fn((r) => r),
+    } as any;
+    routeContext.monitorConfigRepository.getDecrypted = jest.fn().mockResolvedValue({
+      decryptedMonitor: {
+        id: monitorId,
+        type: 'synthetics-monitor',
+        namespaces: ['default'],
+        attributes: { locations: privateLocations },
+      },
+      normalizedMonitor: {
+        id: monitorId,
+        attributes: {
+          origin: 'ui',
+          [ConfigKey.MONITOR_TYPE]: 'http',
+          locations: privateLocations,
+        },
+      },
+    });
+    routeContext.monitorConfigRepository.update = jest.fn().mockResolvedValue({
+      id: monitorId,
+      type: 'synthetics-monitor',
+      attributes: {},
+      references: [],
+    });
+    routeContext.syntheticsMonitorClient.getMaintenanceWindows = jest.fn().mockResolvedValue([]);
+    routeContext.syntheticsMonitorClient.editMonitors = jest.fn().mockResolvedValue({
+      failedPolicyUpdates: [
+        {
+          monitorId,
+          error: new SecretConnectionError('Fleet secret storage is not enabled'),
+        },
+      ],
+      publicSyncErrors: [],
+    });
+
+    await editSyntheticsMonitorRoute().handler(routeContext);
+
+    expect(routeContext.response.customError).not.toHaveBeenCalled();
+    expect(routeContext.response.badRequest).toHaveBeenCalledWith({
+      body: { message: 'Fleet secret storage is not enabled' },
     });
   });
 });

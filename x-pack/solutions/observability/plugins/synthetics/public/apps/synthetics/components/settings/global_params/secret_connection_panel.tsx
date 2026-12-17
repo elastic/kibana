@@ -59,6 +59,7 @@ import {
   MAX_ALLOWED_MONITOR_HOSTS,
   normalizeAllowedMonitorHost,
 } from '../../../../../../common/lib/allowed_monitor_hosts';
+import { isLoopbackVaultAddress } from '../../../../../../common/lib/vault_reference';
 import { SYNTHETICS_API_URLS } from '../../../../../../common/constants';
 import { getAffectedMonitors, testSecretConnection } from '../../../state/settings/api';
 import {
@@ -163,6 +164,9 @@ export const SecretConnectionPanel = () => {
     false) as boolean;
 
   const [connections, setConnections] = useState<SecretConnectionStatus[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const initializedOpen = useRef(false);
   const [affectedBySaved, setAffectedBySaved] = useState<SecretConnectionAffectedMonitors>({});
   const [editing, setEditing] = useState<FormState | null>(null);
   const [saving, setSaving] = useState(false);
@@ -214,7 +218,12 @@ export const SecretConnectionPanel = () => {
   const load = useCallback(async () => {
     try {
       const res = await http.get<SecretConnectionStatus[]>(SYNTHETICS_API_URLS.SECRET_CONNECTION);
-      setConnections(Array.isArray(res) ? res : []);
+      const next = Array.isArray(res) ? res : [];
+      setConnections(next);
+      if (!initializedOpen.current) {
+        initializedOpen.current = true;
+        setIsOpen(next.length === 0);
+      }
       // Advisory and slower than the list, so it fills in when it arrives. It needs the same
       // privilege as editing a connection.
       if (canManage) {
@@ -226,6 +235,8 @@ export const SecretConnectionPanel = () => {
       // Surface the failure rather than showing an empty list (which reads as
       // "no connections configured").
       notifications?.toasts.addError(e as Error, { title: LOAD_ERROR_TOAST });
+    } finally {
+      setLoaded(true);
     }
   }, [http, notifications, canManage]);
 
@@ -237,6 +248,15 @@ export const SecretConnectionPanel = () => {
     // A field change invalidates any prior or pending test result.
     invalidateTest();
     setEditing((f) => (f ? { ...f, [key]: value } : f));
+  };
+
+  const onAddressChange = (value: string) => {
+    invalidateTest();
+    setEditing((f) => {
+      if (!f) return f;
+      const resetTlsSkip = f.isNew && f.tlsSkipVerify && !isLoopbackVaultAddress(value);
+      return { ...f, address: value, ...(resetTlsSkip && { tlsSkipVerify: false }) };
+    });
   };
 
   const onTest = async () => {
@@ -388,11 +408,17 @@ export const SecretConnectionPanel = () => {
     },
   ];
 
+  const totalAffected = Object.values(affectedBySaved).reduce((sum, { total }) => sum + total, 0);
+  const isLoopbackAddress = editing ? isLoopbackVaultAddress(editing.address) : false;
+
   return (
     <EuiPanel hasBorder paddingSize="m">
       <EuiAccordion
         id={accordionId}
-        initialIsOpen={connections.length === 0}
+        isLoading={!loaded}
+        forceState={isOpen ? 'open' : 'closed'}
+        onToggle={setIsOpen}
+        buttonProps={{ 'data-test-subj': 'syntheticsVaultAccordionToggle' }}
         buttonContent={
           <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
             <EuiFlexItem grow={false}>
@@ -408,6 +434,20 @@ export const SecretConnectionPanel = () => {
                 })}
               </EuiBadge>
             </EuiFlexItem>
+            {!isOpen && totalAffected > 0 && (
+              <EuiFlexItem grow={false}>
+                <EuiBadge
+                  color="warning"
+                  iconType="warning"
+                  data-test-subj="syntheticsVaultHeaderAffectedBadge"
+                >
+                  {i18n.translate('xpack.synthetics.secretConnection.headerAffectedBadge', {
+                    defaultMessage: '{total, plural, one {# monitor} other {# monitors}} down',
+                    values: { total: totalAffected },
+                  })}
+                </EuiBadge>
+              </EuiFlexItem>
+            )}
           </EuiFlexGroup>
         }
       >
@@ -507,7 +547,7 @@ export const SecretConnectionPanel = () => {
                         data-test-subj="syntheticsVaultAddress"
                         placeholder="https://vault.internal:8200"
                         value={editing.address}
-                        onChange={(e) => set('address', e.target.value)}
+                        onChange={(e) => onAddressChange(e.target.value)}
                       />
                     </EuiFormRow>
                   </EuiFlexItem>
@@ -522,6 +562,16 @@ export const SecretConnectionPanel = () => {
                     </EuiFormRow>
                   </EuiFlexItem>
                 </EuiFlexGroup>
+                <EuiSpacer size="m" />
+                <EuiFormRow fullWidth label={NAMESPACE_LABEL} helpText={NAMESPACE_HELP}>
+                  <EuiFieldText
+                    fullWidth
+                    data-test-subj="syntheticsVaultNamespace"
+                    placeholder="admin/team"
+                    value={editing.namespace}
+                    onChange={(e) => set('namespace', e.target.value)}
+                  />
+                </EuiFormRow>
                 <EuiSpacer size="m" />
                 <EuiFormRow fullWidth label={AUTH_METHOD_LABEL}>
                   <EuiSelect
@@ -587,6 +637,7 @@ export const SecretConnectionPanel = () => {
                     label={TLS_SKIP_LABEL}
                     data-test-subj="syntheticsVaultTlsSkip"
                     checked={editing.tlsSkipVerify}
+                    disabled={!isLoopbackAddress && !editing.tlsSkipVerify}
                     onChange={(e) => set('tlsSkipVerify', e.target.checked)}
                   />
                 </EuiFormRow>
@@ -744,6 +795,12 @@ const AUTH_METHOD_LABEL = i18n.translate('xpack.synthetics.secretConnection.auth
 const KV_MOUNT_LABEL = i18n.translate('xpack.synthetics.secretConnection.kvMount', {
   defaultMessage: 'KV v2 mount',
 });
+const NAMESPACE_LABEL = i18n.translate('xpack.synthetics.secretConnection.namespace', {
+  defaultMessage: 'Namespace',
+});
+const NAMESPACE_HELP = i18n.translate('xpack.synthetics.secretConnection.namespaceHelp', {
+  defaultMessage: 'Optional. Vault Enterprise namespace.',
+});
 const TOKEN_LABEL = i18n.translate('xpack.synthetics.secretConnection.token', {
   defaultMessage: 'Token',
 });
@@ -757,7 +814,8 @@ const TLS_SKIP_LABEL = i18n.translate('xpack.synthetics.secretConnection.tlsSkip
   defaultMessage: 'Skip TLS verification (dev only)',
 });
 const TLS_SKIP_HELP = i18n.translate('xpack.synthetics.secretConnection.tlsSkipHelp', {
-  defaultMessage: 'Disables certificate validation. Use only against development Vault servers.',
+  defaultMessage:
+    'Only allowed for loopback addresses (localhost, 127.0.0.1, ::1). For other hosts, trust the Vault CA in the Elastic Agent host trust store.',
 });
 const ALLOWED_MONITOR_HOSTS_LABEL = i18n.translate(
   'xpack.synthetics.secretConnection.allowedMonitorHosts',

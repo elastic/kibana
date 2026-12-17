@@ -95,8 +95,7 @@ export const ManagePrivateLocations = () => {
   }, [dispatch]);
 
   // Warn when Fleet secret storage is off AND this space has Vault connections:
-  // in that case the delivered Vault credentials are stored unencrypted in the
-  // agent policy rather than as a Fleet secret.
+  // policy generation fails closed rather than writing Vault credentials unencrypted.
   const { http } = services;
   const [showSecretStorageWarning, setShowSecretStorageWarning] = useState(false);
   useEffect(() => {
@@ -187,13 +186,13 @@ export const ManagePrivateLocations = () => {
 
 const SECRET_STORAGE_WARNING_TITLE = i18n.translate(
   'xpack.synthetics.privateLocations.secretStorageWarning.title',
-  { defaultMessage: 'Vault credentials may be stored unencrypted' }
+  { defaultMessage: 'Fleet secret storage is not enabled' }
 );
 const SECRET_STORAGE_WARNING_BODY = i18n.translate(
   'xpack.synthetics.privateLocations.secretStorageWarning.body',
   {
     defaultMessage:
-      'Fleet secret storage is not enabled, so HashiCorp Vault connection credentials delivered to private-location agents are stored unencrypted in the agent policy. Secret storage turns on once all Fleet Servers meet the minimum required version — upgrade your Fleet Server(s) to secure these credentials.',
+      'Monitors that reference HashiCorp Vault secrets cannot be deployed to private locations until Fleet secret storage is enabled, because Vault credentials are not written to unencrypted agent policies. Secret storage turns on once all Fleet Servers meet the minimum required version — upgrade your Fleet Server(s) to deploy Vault-backed monitors.',
   }
 );
 
