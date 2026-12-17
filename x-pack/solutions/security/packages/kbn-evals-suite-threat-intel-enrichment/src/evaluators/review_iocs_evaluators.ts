@@ -100,8 +100,9 @@ export const createNotHuntedEvaluator = (options: ReviewEvaluatorOptions): Revie
  * Null for a row with none. A model that approves nothing fails this.
  *
  * With `weak`, the evaluator is reported and not gated: it scores only `weak_attribution` rows
- * (a value the source ties to the attacker only loosely) over their model-decided values, and
- * returns `metadata: { hits, total }` so a run's score is the sum of hits over the sum of totals.
+ * (a value the source ties to the attacker only loosely) over their model-decided values. The
+ * score is each row's own share, so the reported mean weights every row equally whatever its
+ * address count. `metadata: { hits, total }` carries the counts for an address-level sum.
  * Without it, those rows score null.
  */
 export const createHuntedEvaluator = (
