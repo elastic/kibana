@@ -190,6 +190,21 @@ describe('finalizeSecurityAlertCandidates', () => {
     ]);
   });
 
+  it('only searches the current space alerts index, never an index from the payload', async () => {
+    const searchMock = jest.fn().mockResolvedValue({ hits: { hits: [] } });
+
+    await finalizeSecurityAlertCandidates(
+      [
+        { id: 'a-1', index: '.alerts-security.alerts-other-space' },
+        { id: 'a-2', index: '.kibana_security_solution' },
+      ],
+      makeFinalizerContext(searchMock)
+    );
+
+    expect(searchMock).toHaveBeenCalledTimes(1);
+    expect(searchMock.mock.calls[0][0].index).toEqual(['.alerts-security.alerts-default']);
+  });
+
   it('truncates candidates beyond maxAlerts and reports truncatedCount', async () => {
     const candidates: ChatAlertCandidate[] = Array.from({ length: 8 }, (_, i) => ({
       id: `alert-${i}`,

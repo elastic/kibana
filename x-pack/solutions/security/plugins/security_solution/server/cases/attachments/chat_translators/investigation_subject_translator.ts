@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ChatAttachmentTranslator } from '../chat_attachment_translator_registry';
+import type { ChatAttachmentTranslator } from '@kbn/cases-plugin/server';
 
 const INVESTIGATION_SUBJECT_AB_TYPE = 'investigation_subject';
 

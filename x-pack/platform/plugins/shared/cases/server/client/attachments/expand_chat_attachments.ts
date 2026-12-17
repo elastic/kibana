@@ -15,6 +15,7 @@ import {
 import { apiPrivileges } from '@kbn/agent-builder-plugin/common/features';
 import {
   CHAT_ATTACHMENT_TYPE,
+  MAX_ALERTS_PER_CASE,
   MAX_BULK_CREATE_ATTACHMENTS,
   MAX_TITLE_LENGTH,
 } from '../../../common/constants';
@@ -282,6 +283,16 @@ export const expandChatAttachmentsOnWrite = async ({
     chatIds: chatAttachments.flatMap((attachment) => getConversationId(attachment) ?? []),
   });
 
+  // Alerts already on the case count against the per-case limit, so the translators only get
+  // what is left; otherwise a case near the limit fails the whole bulk create.
+  const remainingAlertBudget =
+    expansionMode === 'none'
+      ? undefined
+      : Math.max(
+          0,
+          MAX_ALERTS_PER_CASE - (await attachmentService.getter.getAllAlertIds({ caseId })).size
+        );
+
   const seenSingleKeys = collectInitialSingleKeys(attachments);
   let conversationsClient;
   try {
@@ -322,6 +333,8 @@ export const expandChatAttachmentsOnWrite = async ({
           esClient,
           logger,
           expansionMode,
+          owner: attachment.owner,
+          remainingAlertBudget,
         });
 
         enrichedPrimary.push(mergePrimaryChatMetadata(attachment, translated.attachments));

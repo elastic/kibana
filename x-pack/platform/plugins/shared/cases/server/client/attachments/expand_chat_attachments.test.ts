@@ -16,6 +16,7 @@ import {
 import {
   CHAT_ATTACHMENT_TYPE,
   DASHBOARD_ATTACHMENT_TYPE,
+  MAX_ALERTS_PER_CASE,
   MAX_TITLE_LENGTH,
   SECURITY_ALERT_ATTACHMENT_TYPE,
 } from '../../../common/constants';
@@ -24,6 +25,7 @@ import {
   MAX_CHAT_TEMPLATE_ID_LENGTH,
 } from '../../../common/types/domain/attachment/chat/v2';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
+import type { ChatAlertFinalizer } from '../../attachment_framework/chat_attachment_translator_registry';
 import { ChatAttachmentTranslatorRegistry } from '../../attachment_framework/chat_attachment_translator_registry';
 import { registerPlatformChatAttachmentTranslators } from '../../attachment_framework/chat_translators/platform_translators';
 import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
@@ -78,6 +80,8 @@ const makeClientArgs = ({
   getScopedClientError,
   hasAgentBuilderPrivilege,
   alreadyAttachedChatIds = [],
+  alertsOnCase = 0,
+  finalizerImpl,
   ensureAuthorized = jest.fn().mockResolvedValue(undefined),
 }: {
   conversation?: ConversationWithPermissions;
@@ -87,11 +91,26 @@ const makeClientArgs = ({
   /** When defined, RBAC is enforced for the request and this is the privilege check result. */
   hasAgentBuilderPrivilege?: boolean;
   alreadyAttachedChatIds?: string[];
+  /** Number of alerts that are already attached to the case. */
+  alertsOnCase?: number;
+  finalizerImpl?: ChatAlertFinalizer;
   ensureAuthorized?: jest.Mock;
 } = {}): CasesClientArgs => {
   const translatorRegistry = new ChatAttachmentTranslatorRegistry();
   registerPlatformChatAttachmentTranslators(translatorRegistry);
-  translatorRegistry.registerAlertFinalizer(async (candidates) => ({
+  // Stand-in for the Security-owned `investigation_subject` translator.
+  translatorRegistry.registerTranslator({
+    id: 'test.investigation_subject',
+    supportedTypes: ['investigation_subject'],
+    translate: async (items, ctx) => {
+      ctx.addAlertCandidates(
+        items.map((item) => ({ id: (item.data as { subjectId: string }).subjectId }))
+      );
+      return { attachments: [] };
+    },
+  });
+  translatorRegistry.registerAlertFinalizer(async (candidates, ctx) => finalizer(candidates, ctx));
+  const finalizer = finalizerImpl ?? (async (candidates) => ({
     attachments: [
       {
         type: SECURITY_ALERT_ATTACHMENT_TYPE,
@@ -135,6 +154,9 @@ const makeClientArgs = ({
       attachmentService: {
         getter: {
           getAttachedChatIds: jest.fn().mockResolvedValue(new Set(alreadyAttachedChatIds)),
+          getAllAlertIds: jest
+            .fn()
+            .mockResolvedValue(new Set(Array.from({ length: alertsOnCase }, (_, i) => `a-${i}`))),
         },
       },
     },
@@ -484,5 +506,35 @@ describe('expandChatAttachmentsOnWrite', () => {
     expect(result).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ attachmentId: 'dash-2' })])
     );
+  });
+
+  it('hands the finalizer only the alert budget that is left on the case', async () => {
+    const finalizerImpl = jest.fn().mockResolvedValue({ attachments: [], truncatedCount: 0 });
+
+    await expandChatAttachmentsOnWrite({
+      attachments: [
+        { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+      ],
+      clientArgs: makeClientArgs({ alertsOnCase: 3, finalizerImpl }),
+      expansionMode: 'all',
+    });
+
+    expect(finalizerImpl).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 'alert-1' })],
+      expect.objectContaining({ maxAlerts: MAX_ALERTS_PER_CASE - 3 })
+    );
+  });
+
+  it('does not resolve alerts for a case whose owner does not support them', async () => {
+    const finalizerImpl = jest.fn();
+
+    const result = await expandChatAttachmentsOnWrite({
+      attachments: [{ type: CHAT_ATTACHMENT_TYPE, owner: 'observability', attachmentId: 'conv-1' }],
+      clientArgs: makeClientArgs({ finalizerImpl }),
+      expansionMode: 'all',
+    });
+
+    expect(finalizerImpl).not.toHaveBeenCalled();
+    expect(result.some((item) => item.type === SECURITY_ALERT_ATTACHMENT_TYPE)).toBe(false);
   });
 });

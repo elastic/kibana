@@ -241,18 +241,12 @@ const mergeAlertCandidatesById = (
   return mergedById;
 };
 
-const collectAlertSearchIndices = (
-  mergedById: ReadonlyMap<string, MergedAlertMeta>,
-  spaceId: string
-): string[] => {
-  const searchIndices = new Set<string>([getAlertsIndex(spaceId)]);
-  for (const entry of mergedById.values()) {
-    if (entry.index && !isNonLocalIndexName(entry.index)) {
-      searchIndices.add(entry.index);
-    }
-  }
-  return [...searchIndices];
-};
+/**
+ * Candidate ids are resolved against the current space's alerts index only. The `_index` that
+ * comes with a candidate originates from the chat payload (model or user) and is never searched,
+ * otherwise it could be used to read another space's alerts or non-alert documents.
+ */
+const collectAlertSearchIndices = (spaceId: string): string[] => [getAlertsIndex(spaceId)];
 
 const fetchResolvedAlertBatch = async ({
   idBatch,
@@ -344,7 +338,7 @@ export const finalizeSecurityAlertCandidates: ChatAlertFinalizer = async (candid
     return { attachments: [], truncatedCount: 0 };
   }
 
-  const searchIndices = collectAlertSearchIndices(mergedById, ctx.spaceId);
+  const searchIndices = collectAlertSearchIndices(ctx.spaceId);
   const resolvedById = new Map<string, ResolvedAlertRecord>();
   const allIds = [...mergedById.keys()];
 

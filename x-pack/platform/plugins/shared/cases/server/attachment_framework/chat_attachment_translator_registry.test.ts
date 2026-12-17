@@ -467,4 +467,38 @@ describe('formatConversationCaseDescription', () => {
     expect(formatConversationCaseDescription({ description: 'Only desc' })).toBe('Only desc');
     expect(formatConversationCaseDescription({ summary: '  ', description: '' })).toBeUndefined();
   });
+
+  describe('registration', () => {
+    const translator = (id: string, supportedTypes: string[]) => ({
+      id,
+      supportedTypes,
+      translate: async () => ({ attachments: [] }),
+    });
+
+    it('throws when two translators claim the same attachment type', () => {
+      const registry = new ChatAttachmentTranslatorRegistry();
+      registry.registerTranslator(translator('first', ['a', 'b']));
+
+      expect(() => registry.registerTranslator(translator('second', ['c', 'b']))).toThrow(
+        /'b' is already handled by translator 'first'/
+      );
+    });
+
+    it('does not partially register a translator that is rejected', () => {
+      const registry = new ChatAttachmentTranslatorRegistry();
+      registry.registerTranslator(translator('first', ['b']));
+      expect(() => registry.registerTranslator(translator('second', ['c', 'b']))).toThrow();
+
+      expect(() => registry.registerTranslator(translator('third', ['c']))).not.toThrow();
+    });
+
+    it('throws when a second alert finalizer is registered', () => {
+      const registry = new ChatAttachmentTranslatorRegistry();
+      registry.registerAlertFinalizer(async () => ({ attachments: [], truncatedCount: 0 }));
+
+      expect(() =>
+        registry.registerAlertFinalizer(async () => ({ attachments: [], truncatedCount: 0 }))
+      ).toThrow(/already registered/);
+    });
+  });
 });

@@ -14,7 +14,9 @@ import {
   MAX_BULK_CREATE_ATTACHMENTS,
   MAX_DESCRIPTION_LENGTH,
   MAX_TITLE_LENGTH,
+  SECURITY_ALERT_ATTACHMENT_TYPE,
 } from '../../common/constants';
+import { isTypeAllowedForOwner } from '../../common/utils/attachments';
 import { isAlertAttachmentType } from '../../common/utils/attachments/v2_type_guards';
 import {
   MAX_CHAT_AGENT_ID_LENGTH,
@@ -190,11 +192,22 @@ export class ChatAttachmentTranslatorRegistry {
 
   public registerTranslator(translator: ChatAttachmentTranslator): void {
     for (const type of translator.supportedTypes) {
+      const existing = this.translatorsByType.get(type);
+      if (existing) {
+        throw new Error(
+          `Chat attachment type '${type}' is already handled by translator '${existing.id}', cannot register '${translator.id}'.`
+        );
+      }
+    }
+    for (const type of translator.supportedTypes) {
       this.translatorsByType.set(type, translator);
     }
   }
 
   public registerAlertFinalizer(finalizer: ChatAlertFinalizer): void {
+    if (this.alertFinalizer) {
+      throw new Error('A chat alert finalizer is already registered.');
+    }
     this.alertFinalizer = finalizer;
   }
 
@@ -289,10 +302,12 @@ export class ChatAttachmentTranslatorRegistry {
     alertCandidates,
     baseCtx,
     expansionMode,
+    maxAlerts,
   }: {
     alertCandidates: readonly ChatAlertCandidate[];
     baseCtx: Omit<ChatAttachmentTranslationContext, 'addAlertCandidates'>;
     expansionMode: Exclude<ChatExpansionMode, 'none'>;
+    maxAlerts: number;
   }): Promise<ChatAlertFinalizerResult> {
     if (alertCandidates.length === 0 || !this.alertFinalizer) {
       return { attachments: [], truncatedCount: 0 };
@@ -305,7 +320,7 @@ export class ChatAttachmentTranslatorRegistry {
           : alertCandidates;
       return await this.alertFinalizer(effectiveCandidates, {
         ...baseCtx,
-        maxAlerts: MAX_ALERTS_PER_CASE,
+        maxAlerts,
       });
     } catch (error) {
       baseCtx.logger.warn(
@@ -324,6 +339,8 @@ export class ChatAttachmentTranslatorRegistry {
     esClient,
     logger,
     expansionMode = 'all',
+    owner,
+    remainingAlertBudget = MAX_ALERTS_PER_CASE,
   }: {
     conversation: ConversationWithPermissions;
     request: KibanaRequest;
@@ -331,6 +348,10 @@ export class ChatAttachmentTranslatorRegistry {
     esClient: ElasticsearchClient;
     logger: Logger;
     expansionMode?: ChatExpansionMode;
+    /** Owner of the case the chat is attached to; alerts are only expanded where they are supported. */
+    owner?: string;
+    /** How many more alerts the case can take (`MAX_ALERTS_PER_CASE` minus the alerts it has). */
+    remainingAlertBudget?: number;
   }): Promise<TranslateChatAttachmentsResponse> {
     const { summary, description, assignees } = extractConversationMetadata(conversation);
 
@@ -393,11 +414,26 @@ export class ChatAttachmentTranslatorRegistry {
       expansionMode,
     });
 
-    const finalizedAlerts = await this.finalizeAlerts({
-      alertCandidates,
-      baseCtx,
-      expansionMode,
-    });
+    // Alerts are only supported on cases whose owner may hold them; skip the lookup otherwise
+    // instead of resolving alerts that would be dropped (or attached to the wrong solution).
+    const alertsSupported =
+      owner === undefined || isTypeAllowedForOwner(SECURITY_ALERT_ATTACHMENT_TYPE, owner);
+    if (!alertsSupported && alertCandidates.length > 0) {
+      translatorSkipped.push({
+        id: conversation.id,
+        type: SECURITY_ALERT_ATTACHMENT_TYPE,
+        reason: 'alerts_not_supported_for_owner',
+      });
+    }
+
+    const finalizedAlerts = alertsSupported
+      ? await this.finalizeAlerts({
+          alertCandidates,
+          baseCtx,
+          expansionMode,
+          maxAlerts: Math.max(0, remainingAlertBudget),
+        })
+      : { attachments: [], truncatedCount: 0 };
 
     const boundedAttachments = [
       chatAttachment,
