@@ -40,6 +40,7 @@ import {
   MAX_ALERT_GROUPS,
   MAX_ALERT_LOOKBACK,
   MOBILE_FREEZE_KINDS,
+  RELEASE_REGRESSION_METRICS,
   TRAFFIC_DROP_METRICS,
   durationToMs,
   getAlertTemplateComparison,
@@ -145,6 +146,15 @@ const baseRuleShape = () => ({
   maxGroups: z.number().int().min(1).max(MAX_ALERT_GROUPS).optional(),
 });
 
+// The release query scans beyond `MAX_ALERT_LOOKBACK`, so its schedule and lookback stay fixed.
+const releaseRegressionShape = () => ({
+  templateId: z.literal('release_regression'),
+  serviceName: serviceNameParam(),
+  environment: environmentParam().optional(),
+  metric: z.enum(RELEASE_REGRESSION_METRICS),
+  threshold: z.number().finite().positive().optional(),
+});
+
 // In code points, as the mobile filters take a release: a code point is one or two UTF-16 units.
 const releaseParam = () =>
   boundedString({ maxLength: MAX_RELEASE_LENGTH * 2 })
@@ -153,15 +163,19 @@ const releaseParam = () =>
       message: `Release must be at most ${MAX_RELEASE_LENGTH} characters`,
     });
 
-const baseCreateShape = () => ({
-  ...baseRuleShape(),
+const createMetadataShape = () => ({
   name: displayName({ maxLength: MAX_NAME_LENGTH })
     .trim()
     .refine((value) => value.length > 0, { message: 'Name must not be blank' })
     .optional(),
-  recoveryThreshold: z.number().finite().nonnegative().optional(),
   routingTags: tagsSchema.optional(),
   enabled: z.boolean().optional(),
+});
+
+const baseCreateShape = () => ({
+  ...baseRuleShape(),
+  ...createMetadataShape(),
+  recoveryThreshold: z.number().finite().nonnegative().optional(),
 });
 
 const webCreateShape = () => ({
@@ -200,6 +214,10 @@ const createAlertRuleBody = () =>
         templateId: z.literal('traffic_drop'),
         metric: z.enum(TRAFFIC_DROP_METRICS).optional(),
       }),
+      z.strictObject({
+        ...releaseRegressionShape(),
+        ...createMetadataShape(),
+      }),
       z.object({
         ...mobileCreateShape(),
         templateId: z.literal('mobile_crash_free_sessions'),
@@ -215,7 +233,7 @@ const createAlertRuleBody = () =>
       }),
     ])
     .superRefine((data, ctx) => {
-      if (data.recoveryThreshold === undefined) {
+      if (data.templateId === 'release_regression' || data.recoveryThreshold === undefined) {
         return;
       }
       const defaults = getAlertTemplateDefaults(data.templateId, {
