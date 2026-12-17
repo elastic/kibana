@@ -20,6 +20,7 @@ import {
   createConnectorSpecProvider,
   filterSpecActionsBySelection,
   formatSchemaForLlm,
+  listDynamicSubActions,
 } from '@kbn/agent-builder-server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import {
@@ -101,9 +102,24 @@ export const createConnectorAttachmentType = ({
           // Looked up here, not in format(), which tool selection calls for every attachment each turn.
           const specProvider = createSpecProvider(await getActionsStart(), request);
           const spec = await specProvider.getSpecDetail(connectorType);
-          const subActionEntries = spec
+          const staticEntries = spec
             ? filterSpecActionsBySelection(spec.actions, selectedActions)
             : [];
+          const summary = specProvider.getSpec(connectorType);
+          // Tools the server offers at runtime; their descriptions and schemas are looked up live.
+          const dynamic =
+            spec && summary?.hasDynamicActions
+              ? await listDynamicSubActions(
+                  await (await getActionsStart()).getActionsClientWithRequest(request),
+                  {
+                    connectorId,
+                    discoveryAction: summary.dynamicDiscoveryAction,
+                    selectedActions,
+                    knownNames: new Set(spec.actions.map(({ name }) => name)),
+                  }
+                )
+              : { subActions: [] };
+          const subActionEntries = [...staticEntries, ...dynamic.subActions];
           const description = spec?.description ?? connectorType;
           const toolId = platformCoreTools.executeConnectorSubAction;
 
@@ -125,10 +141,17 @@ export const createConnectorAttachmentType = ({
             if (Array.isArray(selectedActions)) {
               parts.push('Note: only selected sub-actions are enabled; do not call others.');
             }
-            for (const action of subActionEntries) {
+            for (const action of staticEntries) {
               const paramsSummary = formatSchemaForLlm(action.inputSchema);
               parts.push(`  - ${formatConnectorActionLine(action.name, action)}`);
               parts.push(`    Parameters: ${paramsSummary}`);
+            }
+            for (const { name, description: toolDescription, params } of dynamic.subActions) {
+              parts.push(`  - ${name}: ${toolDescription}`);
+              parts.push(`    Parameters: ${params}`);
+            }
+            if (dynamic.note) {
+              parts.push(`Note: ${dynamic.note}`);
             }
 
             if (spec?.skill) {
@@ -162,7 +185,14 @@ export const createConnectorAttachmentType = ({
         connectorType
       );
       const actionNames = spec
-        ? filterSpecActionsBySelection(spec.actions, selectedActions).map(({ name }) => name)
+        ? [
+            ...filterSpecActionsBySelection(spec.actions, selectedActions).map(({ name }) => name),
+            ...(spec.hasDynamicActions && Array.isArray(selectedActions)
+              ? selectedActions.filter(
+                  (name) => !spec.actions.some((action) => action.name === name)
+                )
+              : []),
+          ]
         : [];
       const typeName = spec?.displayName ?? connectorType;
       const description = spec?.description;

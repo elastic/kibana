@@ -13,6 +13,7 @@ import {
   getFinitePositiveNumber,
   getHeaderValue,
   isSelectedActionEnabled,
+  isSpecificActionsSelection,
   type SelectedActions,
 } from '@kbn/connector-specs';
 import { clientTypes as defaultClientTypes } from '@kbn/connector-specs/server';
@@ -156,6 +157,7 @@ const isClientUserError = (error: unknown, clientType: ClientTypeSpec<unknown>):
 export const generateExecutorFunction = ({
   connectorTypeId,
   actions,
+  dynamicActions,
   getAxiosInstanceWithAuth,
   getCredential,
   getClientLeasePool,
@@ -168,6 +170,7 @@ export const generateExecutorFunction = ({
 }: {
   connectorTypeId?: string;
   actions: ConnectorSpec['actions'];
+  dynamicActions?: ConnectorSpec['dynamicActions'];
   /** The spec's declared token URLs, by auth type id, from `getDeclaredTokenUrls`. */
   declaredTokenUrls?: Readonly<Record<string, readonly string[]>>;
   getJwtSigner?: (connectorId: string) => ActionContext['signJwt'];
@@ -226,14 +229,30 @@ export const generateExecutorFunction = ({
         : {}),
     });
 
-    if (!actions[subAction]) {
+    const selectedActions = config.selectedActions as SelectedActions;
+
+    // A dynamic action must be named in an explicit selection, so "all actions" never means
+    // "any name the caller makes up".
+    const dynamicAction =
+      !actions[subAction] && dynamicActions && isSpecificActionsSelection(selectedActions)
+        ? dynamicActions
+        : undefined;
+    const action =
+      actions[subAction] ??
+      (dynamicAction && {
+        handler: (ctx: ActionContext, input: unknown) =>
+          dynamicAction.handler(ctx, subAction, input),
+        responseSizeHeader: undefined,
+      });
+
+    if (!action) {
       const errorMessage = `[Action][ExternalService] Unsupported subAction type ${subAction}.`;
       logger.error(errorMessage);
       throw new Error(errorMessage);
     }
 
-    const selectedActions = config.selectedActions as SelectedActions;
-    if (!isSelectedActionEnabled(subAction, selectedActions)) {
+    const isDiscoveryAction = dynamicActions?.discoveryAction === subAction;
+    if (!isDiscoveryAction && !isSelectedActionEnabled(subAction, selectedActions)) {
       const errorMessage = `[Action][ExternalService] Action '${subAction}' is not enabled for this connector.`;
       logger.error(errorMessage);
       throw new Error(errorMessage);
@@ -352,7 +371,7 @@ export const generateExecutorFunction = ({
 
     try {
       let data = {};
-      const res = await actions[subAction].handler(actionContext, subActionParams);
+      const res = await action.handler(actionContext, subActionParams);
 
       if (res != null) {
         data = res as Record<string, unknown>;
@@ -367,7 +386,7 @@ export const generateExecutorFunction = ({
       const errorMessage = error instanceof Error ? error.message : String(error);
       const contentLengthBytes = getResponseSizeHeaderBytes({
         error,
-        headerName: actions[subAction].responseSizeHeader ?? DEFAULT_RESPONSE_SIZE_HEADER,
+        headerName: action.responseSizeHeader ?? DEFAULT_RESPONSE_SIZE_HEADER,
       });
       const errorMeta = getErrorMeta({ error, contentLengthBytes });
       const retryDate = getRetryDate(error);

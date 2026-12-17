@@ -18,6 +18,7 @@ export enum WidgetType {
   Hidden = 'hidden',
   Object = 'object',
   FileUpload = 'fileUpload',
+  KeyValue = 'keyValue',
 }
 
 export interface BaseWidgetProps<

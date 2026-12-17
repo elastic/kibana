@@ -18,7 +18,11 @@ import {
   getToolRunContext,
   resolveAllowedConnectorIds,
 } from '@kbn/agent-builder-server';
-import { isSelectedActionEnabled, type SelectedActions } from '@kbn/connector-specs';
+import {
+  isSelectedActionEnabled,
+  isSpecificActionsSelection,
+  type SelectedActions,
+} from '@kbn/connector-specs';
 import type { ConnectorToolsOptions } from './types';
 
 const connectorIdValidationMessage =
@@ -188,8 +192,16 @@ export const createExecuteConnectorSubActionTool = ({
       };
     }
 
-    // Reject workflow-only actions — isTool: false actions are not callable by agents.
-    if (!spec.actions.some(({ name, isTool }) => name === subAction && isTool)) {
+    // Reject workflow-only actions — isTool: false actions are not callable by agents. Actions
+    // discovered at runtime are not in the spec; they are callable only when explicitly selected.
+    const isSelectedDynamicAction =
+      spec.hasDynamicActions === true &&
+      isSpecificActionsSelection(selectedActions) &&
+      selectedActions.includes(subAction);
+    if (
+      !isSelectedDynamicAction &&
+      !spec.actions.some(({ name, isTool }) => name === subAction && isTool)
+    ) {
       return {
         results: [
           createErrorResult({

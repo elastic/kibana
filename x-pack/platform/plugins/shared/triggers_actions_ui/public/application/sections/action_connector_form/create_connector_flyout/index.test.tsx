@@ -709,6 +709,63 @@ describe('CreateConnectorFlyout', () => {
       });
     });
 
+    describe('saving the connector from a field before the flyout is saved', () => {
+      const fillAndSaveFromField = async () => {
+        appMockRenderer.coreStart.http.put = jest.fn().mockResolvedValue(createConnectorResponse);
+        appMockRenderer.render(
+          <CreateConnectorFlyout
+            actionTypeRegistry={actionTypeRegistry}
+            onClose={onClose}
+            onConnectorCreated={onConnectorCreated}
+          />
+        );
+
+        await userEvent.click(await screen.findByTestId(`${actionTypeModel.id}-card`));
+        await userEvent.click(await screen.findByTestId('nameInput'));
+        await userEvent.paste('My test');
+        await userEvent.click(await screen.findByTestId('test-connector-text-field'));
+        await userEvent.paste('My text field');
+        await userEvent.click(screen.getByTestId('test-connector-secret-text-field'));
+        await userEvent.paste('My secret');
+
+        await userEvent.click(screen.getByTestId('test-connector-save-and-continue'));
+        await waitFor(() => expect(appMockRenderer.coreStart.http.post).toHaveBeenCalledTimes(1));
+      };
+
+      it('creates the connector but keeps the same form open, without telling the host yet', async () => {
+        await fillAndSaveFromField();
+
+        expect(screen.getByTestId('create-connector-flyout')).toBeInTheDocument();
+        expect(screen.queryByTestId('edit-connector-flyout')).not.toBeInTheDocument();
+        expect(screen.getByTestId('test-connector-secret-text-field')).toHaveValue('My secret');
+        expect(onConnectorCreated).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+      });
+
+      it('updates the connector instead of creating another, then closes', async () => {
+        await fillAndSaveFromField();
+
+        await userEvent.click(screen.getByTestId('create-connector-flyout-save-btn'));
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(appMockRenderer.coreStart.http.post).toHaveBeenCalledTimes(1);
+        expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledWith(
+          expect.stringContaining('/connector/123'),
+          expect.anything()
+        );
+        expect(onConnectorCreated).toHaveBeenCalledTimes(1);
+      });
+
+      it('tells the host about the created connector when the flyout is closed', async () => {
+        await fillAndSaveFromField();
+
+        await userEvent.click(screen.getByTestId('create-connector-flyout-close-btn'));
+
+        expect(onConnectorCreated).toHaveBeenCalledTimes(1);
+        expect(onClose).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('keeps the flyout open and shows webhook URL and ingest token after inbound create', async () => {
       appMockRenderer.coreStart.actions.isInboundEventsEnabled = true;
       appMockRenderer.coreStart.http.post = jest.fn().mockImplementation((path: string) => {

@@ -450,6 +450,16 @@ export interface ConnectorSandbox {
   hostsFromConfig?: readonly string[];
 }
 
+export interface DynamicActionsDefinition {
+  /**
+   * The action that lists the dynamic actions. Kibana calls it to fill the picker, workflow steps
+   * and agent attachments, so it stays callable whatever `selectedActions` holds.
+   */
+  discoveryAction?: string;
+  /** Runs the action called `actionName` with the caller's params. */
+  handler: (ctx: ActionContext, actionName: string, input: unknown) => Promise<unknown>;
+}
+
 export interface ConnectorSpec {
   metadata: ConnectorMetadata;
 
@@ -478,6 +488,13 @@ export interface ConnectorSpec {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- record of actions with different input types (contravariance)
   actions: Record<string, ActionDefinition<any, any, any>>;
+
+  /**
+   * For servers whose operations are only known at runtime (e.g. MCP tools). Any action name in
+   * `config.selectedActions` that is not in `actions` runs through this handler, so only the names
+   * are stored; descriptions and input schemas are looked up live.
+   */
+  dynamicActions?: DynamicActionsDefinition;
 
   test: ConnectorTest;
 

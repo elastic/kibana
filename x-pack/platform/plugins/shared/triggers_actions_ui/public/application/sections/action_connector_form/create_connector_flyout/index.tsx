@@ -27,7 +27,12 @@ import {
   EuiSpacer,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
-import type { ConnectorFormHiddenSection } from '@kbn/alerts-ui-shared';
+import {
+  ConnectorFormFlowContext,
+  type ConnectorFormFlow,
+  type ConnectorFormHiddenSection,
+  type ConnectorFormNextStep,
+} from '@kbn/alerts-ui-shared';
 import { i18n } from '@kbn/i18n';
 import {
   AgentBuilderConnectorFeatureId,
@@ -225,13 +230,17 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   const resetActionType = useCallback(() => setActionType(null), []);
 
   const [connectorToTest, setConnectorToTest] = useState<ActionConnector | null>(null);
+  // Set once a field that needs a saved connector (listing a server's tools, authorizing) has had
+  // the connector created from this form. The form stays as it is; saving it again updates it.
+  const [savedConnector, setSavedConnector] = useState<ActionConnector>();
+  const [pendingStep, setPendingStep] = useState<ConnectorFormNextStep>();
   const [editTab, setEditTab] = useState(EditConnectorTabs.Test);
   const [isFormModified, setIsFormModified] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const { isLoading: isRotating, rotateIngress } = useRotateInboundIngress();
 
   const testConnector = useCallback(async () => {
-    const createdConnector = await validateAndCreateConnector();
+    const createdConnector = await validateAndCreateConnector(savedConnector?.id);
 
     if (!createdConnector) {
       return;
@@ -268,6 +277,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
     setConnectorToTest(connectorForTest);
   }, [
     validateAndCreateConnector,
+    savedConnector?.id,
     onConnectorCreated,
     onTestConnector,
     rotateIngress,
@@ -275,7 +285,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   ]);
 
   const onSubmit = useCallback(async () => {
-    const createdConnector = await validateAndCreateConnector();
+    const createdConnector = await validateAndCreateConnector(savedConnector?.id);
     if (createdConnector) {
       if (onConnectorCreated) {
         onConnectorCreated(createdConnector);
@@ -307,11 +317,48 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
     }
   }, [
     validateAndCreateConnector,
+    savedConnector?.id,
     onClose,
     onConnectorCreated,
     rotateIngress,
     isClusterInboundEventsEnabled,
   ]);
+
+  // Create the connector now so the field can reach its server. Hosts hear about it when the
+  // flyout is saved or closed, because many close the flyout as soon as they are told.
+  const saveAndContinue = useCallback(
+    async (step: ConnectorFormNextStep) => {
+      const saved = await validateAndCreateConnector(savedConnector?.id);
+      if (!saved) {
+        return;
+      }
+      setSavedConnector(saved);
+      setPendingStep(step);
+    },
+    [validateAndCreateConnector, savedConnector?.id]
+  );
+
+  const consumePendingStep = useCallback(() => setPendingStep(undefined), []);
+  const formFlow = useMemo<ConnectorFormFlow>(
+    () => ({
+      saveAndContinue,
+      pendingStep,
+      consumePendingStep,
+      savedConnectorId: savedConnector?.id,
+    }),
+    [saveAndContinue, pendingStep, consumePendingStep, savedConnector?.id]
+  );
+
+  const closeFlyout = useCallback(() => {
+    try {
+      if (savedConnector) {
+        onConnectorCreated?.(savedConnector);
+      }
+    } finally {
+      // A host that throws while handling the new connector must not leave the flyout open.
+      onClose();
+    }
+  }, [savedConnector, onConnectorCreated, onClose]);
 
   const handleSearchValueChange = useCallback((newValue: string) => {
     setSearchValue(newValue);
@@ -465,12 +512,12 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   }
 
   return (
-    <>
+    <ConnectorFormFlowContext.Provider value={formFlow}>
       <EuiFlyout
         // The setup guide opens as a managed child flyout, so the main flyout must then start a
         // session. EUI closes a flyout that switches from standard to managed, so remount instead.
         key={hasSetupGuide ? 'managed' : 'standard'}
-        onClose={onClose}
+        onClose={closeFlyout}
         {...managedFlyoutProps}
         data-test-subj="create-connector-flyout"
         aria-label={i18n.translate('xpack.triggersActionsUI.createConnectorFlyout', {
@@ -694,8 +741,9 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
         <FlyoutFooter
           hasConnectorTypeSelected={hasConnectorTypeSelected}
           onBack={resetActionType}
-          onCancel={onClose}
-          isUsingInitialConnector={isUsingInitialConnector}
+          onCancel={closeFlyout}
+          // Once created, going back to the type list would orphan the connector, so only Close is shown.
+          isUsingInitialConnector={isUsingInitialConnector || Boolean(savedConnector)}
           onTestConnector={onTestConnector}
           disabled={disabled}
           isSaving={isSaving || isRotating}
@@ -705,7 +753,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
         />
       </EuiFlyout>
       {setupGuideFlyout}
-    </>
+    </ConnectorFormFlowContext.Provider>
   );
 };
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isSelectedActionEnabled } from '@kbn/connector-specs';
+import { isSelectedActionEnabled, isSpecificActionsSelection } from '@kbn/connector-specs';
 import type { SelectedActions } from '@kbn/connector-specs';
 import type {
   ConnectorSpecProvider,
@@ -29,6 +29,10 @@ interface MinimalActionsClient {
     actionTypeId: string;
     config?: Record<string, unknown>;
   }>;
+  execute?(opts: {
+    actionId: string;
+    params: Record<string, unknown>;
+  }): Promise<{ status: string; data?: unknown; message?: string; serviceMessage?: string }>;
 }
 
 export interface ConnectorSummary {
@@ -50,7 +54,76 @@ export interface ConnectorDetail {
   type: string;
   description: string;
   subActions: ConnectorSubActionDetail[];
+  /** Why part of the sub-action list may be missing, e.g. a failed live tool lookup. */
+  note?: string;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Resolves the selected tools of a connector whose actions come from the server at runtime,
+ * with the live description and input schema. A failed lookup keeps the names and adds a note.
+ */
+export const listDynamicSubActions = async (
+  actionsClient: MinimalActionsClient,
+  {
+    connectorId,
+    discoveryAction,
+    selectedActions,
+    knownNames,
+  }: {
+    connectorId: string;
+    discoveryAction?: string;
+    selectedActions: SelectedActions;
+    knownNames: ReadonlySet<string>;
+  }
+): Promise<{ subActions: ConnectorSubActionDetail[]; note?: string }> => {
+  if (!isSpecificActionsSelection(selectedActions)) return { subActions: [] };
+  const names = selectedActions.filter((name) => !knownNames.has(name));
+  if (names.length === 0) return { subActions: [] };
+
+  const byName = new Map<string, { description?: string; inputSchema?: Record<string, unknown> }>();
+  let note: string | undefined;
+  if (!discoveryAction || !actionsClient.execute) {
+    note = 'The tool list could not be looked up, so only the selected tool names are shown.';
+  } else {
+    try {
+      const result = await actionsClient.execute({
+        actionId: connectorId,
+        params: { subAction: discoveryAction, subActionParams: {} },
+      });
+      if (result.status !== 'ok') {
+        // `message` is generic; the cause, such as a missing authorization, is in `serviceMessage`.
+        const reason = result.serviceMessage ?? result.message ?? 'unknown error';
+        note = `Looking up the tools failed: ${reason}. Only the selected tool names are shown.`;
+      } else if (Array.isArray(result.data)) {
+        result.data.forEach((tool) => {
+          if (isRecord(tool) && typeof tool.name === 'string') {
+            byName.set(tool.name, {
+              description: typeof tool.description === 'string' ? tool.description : undefined,
+              inputSchema: isRecord(tool.inputSchema) ? tool.inputSchema : undefined,
+            });
+          }
+        });
+      }
+    } catch (error) {
+      note = `Looking up the tools failed: ${(error as Error).message}. Only the selected tool names are shown.`;
+    }
+  }
+
+  return {
+    subActions: names.map((name) => {
+      const tool = byName.get(name);
+      return {
+        name,
+        description: tool?.description ?? name,
+        params: tool?.inputSchema ? formatSchemaForLlm(tool.inputSchema) : 'unknown',
+      };
+    }),
+    ...(note ? { note } : {}),
+  };
+};
 
 /**
  * Resolves the connector allow-list for a run. When an agent configuration is present,
@@ -113,11 +186,22 @@ export const getAgentConnectorDetail = async (
       params: formatSchemaForLlm(inputSchema),
     }));
 
+  const summary = specProvider.getSpec(connector.actionTypeId);
+  const dynamic = summary?.hasDynamicActions
+    ? await listDynamicSubActions(actionsClient, {
+        connectorId,
+        discoveryAction: summary.dynamicDiscoveryAction,
+        selectedActions,
+        knownNames: new Set(spec.actions.map(({ name }) => name)),
+      })
+    : { subActions: [] };
+
   return {
     id: connector.id,
     name: connector.name,
     type: connector.actionTypeId,
     description: spec.description ?? connector.name,
-    subActions,
+    subActions: [...subActions, ...dynamic.subActions],
+    ...(dynamic.note ? { note: dynamic.note } : {}),
   };
 };

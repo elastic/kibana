@@ -120,6 +120,7 @@ const ConnectorFormComponent: React.FC<Props> = ({
         authMode={connector.authMode}
         settingsTitleAction={settingsTitleAction}
         hiddenSections={hiddenSections}
+        connectorId={isEdit ? connector.id : undefined}
         settingsContent={
           connectorTypePublishesKeys(connector.actionTypeId) ? (
             <>

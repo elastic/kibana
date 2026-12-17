@@ -764,3 +764,51 @@ export const KUBERNETES_AKS_HELP_TEXT = i18n.translate(
       'Requires an AKS cluster with Microsoft Entra ID integration. The service principal must be authorized on the cluster, for example via Azure RBAC for Kubernetes or an in-cluster RBAC binding.',
   }
 );
+
+export const CUSTOM_HEADERS_AUTH_LABEL = i18n.translate('connectorSpecs.customHeadersAuth.label', {
+  defaultMessage: 'Custom headers',
+});
+
+export const CUSTOM_HEADERS_LABEL = i18n.translate(
+  'connectorSpecs.customHeadersAuth.headers.label',
+  { defaultMessage: 'Headers' }
+);
+
+export const CUSTOM_HEADERS_HELP_TEXT = i18n.translate(
+  'connectorSpecs.customHeadersAuth.headers.helpText',
+  {
+    defaultMessage:
+      'Headers sent with every request. The values are encrypted. To change a header, enter all headers again.',
+  }
+);
+
+export const CUSTOM_HEADERS_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.customHeadersAuth.headers.requiredMessage',
+  { defaultMessage: 'At least one header is required' }
+);
+
+export const CUSTOM_HEADERS_TOO_MANY_MESSAGE = (max: number) =>
+  i18n.translate('connectorSpecs.customHeadersAuth.headers.tooManyMessage', {
+    defaultMessage: 'At most {max} headers are allowed',
+    values: { max },
+  });
+
+export const CUSTOM_HEADERS_INVALID_NAME_MESSAGE = i18n.translate(
+  'connectorSpecs.customHeadersAuth.headers.invalidNameMessage',
+  { defaultMessage: 'The header name contains characters that are not allowed' }
+);
+
+export const CUSTOM_HEADERS_RESERVED_NAME_MESSAGE = i18n.translate(
+  'connectorSpecs.customHeadersAuth.headers.reservedNameMessage',
+  { defaultMessage: 'This header is set by the HTTP client and cannot be overridden' }
+);
+
+export const CUSTOM_HEADERS_VALUE_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.customHeadersAuth.headers.valueRequiredMessage',
+  { defaultMessage: 'A header value is required' }
+);
+
+export const CUSTOM_HEADERS_INVALID_VALUE_MESSAGE = i18n.translate(
+  'connectorSpecs.customHeadersAuth.headers.invalidValueMessage',
+  { defaultMessage: 'A header value must be a single line' }
+);

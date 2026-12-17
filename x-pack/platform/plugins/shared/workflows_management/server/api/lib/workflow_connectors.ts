@@ -12,7 +12,7 @@ import { connectorSpecHasEvents, connectorsSpecs } from '@kbn/connector-specs';
 import type { KibanaRequest } from '@kbn/core/server';
 import { brandSpaceId } from '@kbn/core-spaces-common';
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { ConnectorTypeInfo } from '@kbn/workflows';
+import type { ConnectorSubAction, ConnectorTypeInfo } from '@kbn/workflows';
 import type {
   ConnectorInstanceConfig,
   GetAvailableConnectorsResponse,
@@ -25,6 +25,112 @@ const eventConnectorTypeIds = new Set(
     .filter(connectorSpecHasEvents)
     .map((spec) => spec.metadata.id)
 );
+
+// Connector type id -> the action that lists its runtime-discovered actions.
+const discoveryActionByTypeId = new Map(
+  Object.values(connectorsSpecs).flatMap(({ metadata, dynamicActions }) =>
+    dynamicActions?.discoveryAction ? [[metadata.id, dynamicActions.discoveryAction] as const] : []
+  )
+);
+
+interface DiscoveredTool {
+  name: string;
+  description?: string;
+  inputSchema?: Record<string, unknown>;
+}
+
+// A slow server must not hold up listing connectors.
+const LIST_TOOLS_TIMEOUT_MS = 5000;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const toDiscoveredTools = (data: unknown): DiscoveredTool[] =>
+  Array.isArray(data)
+    ? data.flatMap((tool) =>
+        isRecord(tool) && typeof tool.name === 'string' && tool.name !== ''
+          ? [
+              {
+                name: tool.name,
+                ...(typeof tool.description === 'string' ? { description: tool.description } : {}),
+                ...(isRecord(tool.inputSchema) ? { inputSchema: tool.inputSchema } : {}),
+              },
+            ]
+          : []
+      )
+    : [];
+
+// Not cached across requests: what a server lists can depend on who is asking (per-user
+// authorization), and a failing or slow server must not break listing connectors; its selected
+// tools stay available by name.
+const listRemoteTools = async (
+  actionsClient: PublicMethodsOf<ActionsClient>,
+  connectorId: string,
+  discoveryAction: string
+): Promise<DiscoveredTool[]> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([
+      actionsClient.execute({
+        actionId: connectorId,
+        params: { subAction: discoveryAction, subActionParams: {} },
+      }),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), LIST_TOOLS_TIMEOUT_MS);
+      }),
+    ]);
+    return result?.status === 'ok' ? toDiscoveredTools(result.data) : [];
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/**
+ * Adds the selected tools of connectors whose actions are discovered at runtime as sub-actions,
+ * enriched with the live description and input schema when the server can be reached.
+ */
+const addDynamicSubActions = async (
+  actionsClient: PublicMethodsOf<ActionsClient>,
+  connectorTypes: Record<string, ConnectorTypeInfo>
+): Promise<void> => {
+  await Promise.all(
+    Object.values(connectorTypes).map(async (connectorType) => {
+      const discoveryAction = discoveryActionByTypeId.get(connectorType.actionTypeId);
+      if (!discoveryAction) return;
+      const instances = connectorType.instances.filter(
+        ({ config }) => (config?.selectedActions?.length ?? 0) > 0
+      );
+      const known = new Set((connectorType.subActions ?? []).map(({ name }) => name));
+      const added = new Map<string, ConnectorSubAction>();
+      await Promise.all(
+        instances.map(async ({ id, config }) => {
+          const tools = new Map(
+            (await listRemoteTools(actionsClient, id, discoveryAction)).map((tool) => [
+              tool.name,
+              tool,
+            ])
+          );
+          (config?.selectedActions ?? [])
+            .filter((name) => !known.has(name) && !added.has(name))
+            .forEach((name) => {
+              const tool = tools.get(name);
+              added.set(name, {
+                name,
+                displayName: name,
+                ...(tool?.description ? { description: tool.description } : {}),
+                ...(tool?.inputSchema ? { inputSchema: tool.inputSchema } : {}),
+              });
+            });
+        })
+      );
+      if (added.size > 0) {
+        connectorType.subActions = [...(connectorType.subActions ?? []), ...added.values()];
+      }
+    })
+  );
+};
 
 type ListedActionType = Awaited<ReturnType<PublicMethodsOf<ActionsClient>['listTypes']>>[number];
 
@@ -115,6 +221,8 @@ export const getAvailableConnectors = async (params: {
       });
     }
   });
+
+  await addDynamicSubActions(actionsClientWithRequest, connectorTypes);
 
   return { connectorTypes, totalConnectors: connectors.length };
 };

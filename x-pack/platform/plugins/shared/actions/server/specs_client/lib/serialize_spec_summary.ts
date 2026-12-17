@@ -65,4 +65,12 @@ export const serializeSpecSummary = ({ spec, type }: RegisteredSpec): ConnectorS
   isInboundOnly: isInboundOnlyConnectorSpec(spec),
   isEarsExperimental: isEarsExperimentalSpec(spec),
   actions: Object.entries(spec.actions).map(([name, def]) => serializeSpecActionSummary(name, def)),
+  ...(spec.dynamicActions
+    ? {
+        hasDynamicActions: true,
+        ...(spec.dynamicActions.discoveryAction
+          ? { dynamicDiscoveryAction: spec.dynamicActions.discoveryAction }
+          : {}),
+      }
+    : {}),
 });

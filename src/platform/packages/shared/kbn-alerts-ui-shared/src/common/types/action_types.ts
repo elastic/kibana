@@ -44,6 +44,8 @@ export interface ActionConnectorFieldsProps {
   authMode?: 'shared' | 'per-user';
   /** Sections to hide. Hidden fields stay registered, so their value is still submitted. */
   hiddenSections?: ConnectorFormHiddenSection[];
+  /** Id of the saved connector being edited; undefined while creating. */
+  connectorId?: string;
 }
 
 export interface ActionConnectorProps<Config, Secrets> {

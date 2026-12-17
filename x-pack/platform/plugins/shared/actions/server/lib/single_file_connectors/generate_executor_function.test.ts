@@ -1820,6 +1820,95 @@ describe('generateExecutorFunction', () => {
     });
   });
 
+  describe('dynamicActions', () => {
+    const mockDynamicHandler = jest.fn();
+
+    const makeDynamicExecutor = () =>
+      generateExecutorFunction({
+        actions: makeActions(),
+        dynamicActions: { handler: mockDynamicHandler },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+    beforeEach(() => {
+      mockDynamicHandler.mockReset().mockResolvedValue({ dynamic: true });
+    });
+
+    it('runs a selected unknown action through the dynamic handler with its name', async () => {
+      const opts = makeExecOptions({ subAction: 'remote_tool', subActionParams: { q: 'x' } });
+
+      const result = await makeDynamicExecutor()({
+        ...opts,
+        config: { selectedActions: ['remote_tool'] },
+      });
+
+      expect(result).toEqual({ status: 'ok', data: { dynamic: true }, actionId: connectorId });
+      expect(mockDynamicHandler).toHaveBeenCalledWith(expect.anything(), 'remote_tool', { q: 'x' });
+    });
+
+    it('rejects an unknown action that is not in selectedActions', async () => {
+      const opts = makeExecutorOptionsForUnknown();
+
+      await expect(
+        makeDynamicExecutor()({ ...opts, config: { selectedActions: ['other_tool'] } })
+      ).rejects.toThrow("Action 'remote_tool' is not enabled for this connector.");
+      expect(mockDynamicHandler).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, null])(
+      'rejects an unknown action when selectedActions is %s (no implicit "any name")',
+      async (selectedActions) => {
+        const opts = makeExecutorOptionsForUnknown();
+
+        await expect(
+          makeDynamicExecutor()({ ...opts, config: { selectedActions } })
+        ).rejects.toThrow('Unsupported subAction type remote_tool');
+        expect(mockDynamicHandler).not.toHaveBeenCalled();
+      }
+    );
+
+    it('runs the discovery action even when selectedActions excludes it', async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(),
+        dynamicActions: { discoveryAction: 'testAction', handler: mockDynamicHandler },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+      const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
+
+      const result = await executor({ ...opts, config: { selectedActions: ['remote_tool'] } });
+
+      expect(result.status).toBe('ok');
+    });
+
+    it('still blocks other actions outside selectedActions when a discovery action is set', async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(),
+        dynamicActions: { discoveryAction: 'someOtherAction', handler: mockDynamicHandler },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+      const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
+
+      await expect(
+        executor({ ...opts, config: { selectedActions: ['remote_tool'] } })
+      ).rejects.toThrow("Action 'testAction' is not enabled for this connector.");
+    });
+
+    const makeExecutorOptionsForUnknown = () =>
+      makeExecOptions({ subAction: 'remote_tool', subActionParams: {} });
+  });
+
   describe('selectedActions enforcement', () => {
     it('allows all actions when selectedActions is undefined (unset)', async () => {
       const executor = generateExecutorFunction({

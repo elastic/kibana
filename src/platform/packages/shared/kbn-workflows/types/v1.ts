@@ -661,6 +661,10 @@ export interface WorkflowAggsDto {
 export interface ConnectorSubAction {
   name: string;
   displayName: string;
+  /** Set for actions discovered from a remote service at runtime. */
+  description?: string;
+  /** JSON Schema of the action's params, for actions discovered at runtime. */
+  inputSchema?: Record<string, unknown>;
 }
 
 export interface ConnectorInstance {

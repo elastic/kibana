@@ -27,6 +27,7 @@ import {
 } from '@kbn/workflows';
 import type { StepExposure } from '@kbn/workflows-extensions/common';
 import { z } from '@kbn/zod/v4';
+import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
 
 // Import the singleton instance of StepSchemas
 import { stepSchemas } from './step_schemas';
@@ -230,7 +231,14 @@ function convertDynamicConnectorsToContractsInternal(
           // Create type name: actionTypeId.subActionName (e.g., "inference.completion")
           const subActionType = `${connectorTypeName}.${subAction.name}`;
 
-          const paramsSchema = getSubActionParamsSchema(connectorType.actionTypeId, subAction.name);
+          // Actions discovered at runtime bring their own JSON Schema; fall back to the generic
+          // schema when it is missing or cannot be converted.
+          const discoveredParamsSchema = subAction.inputSchema
+            ? fromJSONSchema(subAction.inputSchema)
+            : undefined;
+          const paramsSchema =
+            discoveredParamsSchema ??
+            getSubActionParamsSchema(connectorType.actionTypeId, subAction.name);
           const outputSchema = getSubActionOutputSchema(connectorType.actionTypeId, subAction.name);
           const metadata = getSubActionMetadata(connectorType.actionTypeId, subAction.name);
 
@@ -242,7 +250,8 @@ function convertDynamicConnectorsToContractsInternal(
             paramsSchema,
             hasConnectorId,
             outputSchema,
-            description: `${connectorType.displayName} - ${subAction.displayName}`,
+            description:
+              subAction.description ?? `${connectorType.displayName} - ${subAction.displayName}`,
             instances: connectorType.instances,
             ...metadata,
           });

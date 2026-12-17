@@ -305,4 +305,92 @@ describe('getAvailableConnectors', () => {
     expect(order.indexOf('getAll:start')).toBeLessThan(order.indexOf('listTypes:end'));
     expect(order.indexOf('listTypes:start')).toBeLessThan(order.indexOf('getAll:end'));
   });
+  describe('connectors with actions discovered at runtime', () => {
+    const run = async ({
+      execute,
+      connectors,
+    }: {
+      execute: jest.Mock;
+      connectors: Array<Record<string, unknown>>;
+    }) => {
+      const actionsClient = { getAll: jest.fn().mockResolvedValue(connectors) };
+      const actionsClientWithRequest = {
+        listTypes: jest
+          .fn()
+          .mockResolvedValue([mockActionType({ id: '.mcp_server', name: 'MCP Server' })]),
+        execute,
+      };
+      return getAvailableConnectors({
+        getActionsClient: jest.fn().mockResolvedValue(actionsClient),
+        getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClientWithRequest),
+        spaceId: 'default',
+        request,
+      });
+    };
+
+    const mcpConnector = (id: string, selectedActions: string[]) =>
+      mockConnector({ id, name: id, actionTypeId: '.mcp_server', config: { selectedActions } });
+
+    it('adds each selected tool as a sub-action with its live description and schema', async () => {
+      const inputSchema = { type: 'object', properties: { q: { type: 'string' } } };
+      const execute = jest.fn().mockResolvedValue({
+        status: 'ok',
+        data: [
+          { name: 'search_docs', description: 'Search the docs', inputSchema },
+          { name: 'not_selected', description: 'Skipped' },
+        ],
+      });
+
+      const result = await run({
+        execute,
+        connectors: [mcpConnector('mcp-live', ['search_docs'])],
+      });
+
+      expect(execute).toHaveBeenCalledWith({
+        actionId: 'mcp-live',
+        params: { subAction: 'listTools', subActionParams: {} },
+      });
+      expect(result.connectorTypes['.mcp_server'].subActions).toContainEqual({
+        name: 'search_docs',
+        displayName: 'search_docs',
+        description: 'Search the docs',
+        inputSchema,
+      });
+      expect(result.connectorTypes['.mcp_server'].subActions.map(({ name }) => name)).not.toContain(
+        'not_selected'
+      );
+    });
+
+    it('keeps a selected tool available by name when the server cannot be reached', async () => {
+      const execute = jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED'));
+
+      const result = await run({
+        execute,
+        connectors: [mcpConnector('mcp-down', ['search_docs'])],
+      });
+
+      expect(result.connectorTypes['.mcp_server'].subActions).toContainEqual({
+        name: 'search_docs',
+        displayName: 'search_docs',
+      });
+    });
+
+    it('does not wait for a server that does not answer', async () => {
+      jest.useFakeTimers();
+      try {
+        const execute = jest.fn().mockReturnValue(new Promise(() => {}));
+        const pending = run({ execute, connectors: [mcpConnector('mcp-slow', ['search_docs'])] });
+
+        await jest.advanceTimersByTimeAsync(5000);
+        const result = await pending;
+
+        expect(result.connectorTypes['.mcp_server'].subActions).toContainEqual({
+          name: 'search_docs',
+          displayName: 'search_docs',
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
 });

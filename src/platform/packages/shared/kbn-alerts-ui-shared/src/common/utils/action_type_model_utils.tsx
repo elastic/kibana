@@ -17,8 +17,13 @@ import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { fromConnectorSpecSchema, narrowSecretsSchemaForAuthMode } from '@kbn/connector-specs';
 import type { ConnectorZodSchema } from '@kbn/connector-specs';
 import { getMeta, setMeta } from '@kbn/connector-specs';
-import { UseField, type FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
+import {
+  UseField,
+  useFormData,
+  type FieldHook,
+} from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { ConnectorActionSelector } from '../components/connector_action_selector';
+import { DynamicConnectorActionsField } from '../components/dynamic_connector_actions_field';
 import type {
   ConnectorActionDef,
   ConnectorSpecResponse,
@@ -113,7 +118,8 @@ function getIconFromSpec(spec: ConnectorSpecResponse): IconType {
 export function transformSpecToActionTypeModel(
   spec: ConnectorSpecResponse,
   docLinks: DocLinksStart,
-  uiSettings?: IUiSettingsClient
+  uiSettings?: IUiSettingsClient,
+  http?: HttpSetup
 ): ActionTypeModel {
   const registeredSpec = getConnectorSpec(spec.metadata.id);
 
@@ -163,11 +169,39 @@ export function transformSpecToActionTypeModel(
       // Keeps `config.selectedActions` registered (value and validation) while rendering nothing.
       const HiddenConnectorActionSelectorField = () => null;
 
+      // Tools of a dynamic connector come from the server, so the picker starts from a discovery.
+      const DynamicConnectorActionSelectorField = ({
+        field,
+        connectorId,
+        discoveryAction,
+        requiresAuthorization,
+        readOnly,
+      }: {
+        field: FieldHook<string[] | null>;
+        connectorId?: string;
+        discoveryAction?: string;
+        requiresAuthorization?: boolean;
+        readOnly?: boolean;
+      }) =>
+        http ? (
+          <DynamicConnectorActionsField
+            http={http}
+            connectorId={connectorId}
+            discoveryAction={discoveryAction}
+            requiresAuthorization={requiresAuthorization}
+            value={field.value ?? null}
+            onChange={field.setValue}
+            readOnly={readOnly}
+            errorMessage={field.errors[0]?.message}
+          />
+        ) : null;
+
       function SpecConnectorFormFields({
         readOnly,
         isEdit,
         authMode,
         hiddenSections,
+        connectorId,
       }: ActionConnectorFieldsProps) {
         const narrowedSchema = useMemo(
           () => narrowSecretsSchemaForAuthMode(connectorZodSchema, authMode),
@@ -181,7 +215,19 @@ export function transformSpecToActionTypeModel(
           metaFunctions: { getMeta, setMeta },
         });
 
-        if (specActions.length <= 1) {
+        const isDynamic = spec.hasDynamicActions === true;
+        // These connectors reach the server as the user who authorized them, so listing the
+        // server's tools has to wait for that authorization.
+        const [{ secrets: formSecrets, config: formConfig }] = useFormData<{
+          secrets?: { authType?: string };
+          config?: { authType?: string };
+        }>({ watch: ['secrets.authType', 'config.authType'] });
+        const selectedAuthType = formSecrets?.authType ?? formConfig?.authType;
+        const requiresAuthorization =
+          selectedAuthType === 'oauth_authorization_code' ||
+          selectedAuthType === 'ears' ||
+          authMode === 'per-user';
+        if (specActions.length <= 1 && !isDynamic) {
           return configFields;
         }
         const isActionsHidden = hiddenSections?.includes('actions') ?? false;
@@ -198,19 +244,37 @@ export function transformSpecToActionTypeModel(
                     validator: ({ value }) =>
                       Array.isArray(value) && (value as string[]).length === 0
                         ? {
-                            message: i18n.translate(
-                              'alertsUIShared.connectorActionSelector.emptySelectionError',
-                              { defaultMessage: 'Select at least one action, or enable All.' }
-                            ),
+                            message: isDynamic
+                              ? i18n.translate(
+                                  'alertsUIShared.connectorActionSelector.emptyToolSelectionError',
+                                  { defaultMessage: 'Select at least one tool.' }
+                                )
+                              : i18n.translate(
+                                  'alertsUIShared.connectorActionSelector.emptySelectionError',
+                                  { defaultMessage: 'Select at least one action, or enable All.' }
+                                ),
                           }
                         : undefined,
                   },
                 ],
               }}
               component={
-                isActionsHidden ? HiddenConnectorActionSelectorField : ConnectorActionSelectorField
+                isActionsHidden
+                  ? HiddenConnectorActionSelectorField
+                  : isDynamic
+                    ? DynamicConnectorActionSelectorField
+                    : ConnectorActionSelectorField
               }
-              componentProps={{ actions: specActions, readOnly }}
+              componentProps={
+                isDynamic
+                  ? {
+                      connectorId,
+                      discoveryAction: spec.dynamicDiscoveryAction,
+                      requiresAuthorization,
+                      readOnly,
+                    }
+                  : { actions: specActions, readOnly }
+              }
             />
           </>
         );

@@ -33,6 +33,8 @@ interface ConnectorFormFieldsProps {
   settingsTitleAction?: ReactNode;
   /** Sections of the connector fields to hide. */
   hiddenSections?: ConnectorFormHiddenSection[];
+  /** Id of the saved connector; undefined on the create form. */
+  connectorId?: string;
   /** Saved inbound setting. Used to warn when turning a live dual connector off. */
   savedIsInboundEventsEnabled?: boolean;
   /** False on the add modal, which closes before a one-time ingest token can be shown. */
@@ -47,6 +49,7 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
   settingsContent,
   settingsTitleAction,
   hiddenSections,
+  connectorId,
   savedIsInboundEventsEnabled = false,
   showInboundEvents = true,
 }) => {
@@ -89,6 +92,7 @@ const ConnectorFormFieldsComponent: React.FC<ConnectorFormFieldsProps> = ({
             registerPreSubmitValidator={registerPreSubmitValidator}
             authMode={authMode}
             hiddenSections={hiddenSections}
+            connectorId={connectorId}
           />
         </Suspense>
       </EuiErrorBoundary>

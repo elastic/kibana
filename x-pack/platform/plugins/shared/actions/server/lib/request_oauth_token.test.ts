@@ -373,6 +373,27 @@ describe('requestOAuthToken', () => {
     expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('non-JSON response'));
   });
 
+  test('names the token URL, not the page, when a failing endpoint returns HTML', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 404,
+      data: '<!DOCTYPE html><html><head><title>Page not found</title></head></html>',
+    });
+
+    const request = requestOAuthToken<TestOAuthRequestParams>(
+      'https://user:pass@github.com/login/oauth/token?code=secret',
+      'authorization_code',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'id', client_secret: 'secret' }
+    );
+
+    await expect(request).rejects.toThrow(
+      'OAuth token request to https://github.com/login/oauth/token failed (HTTP 404) with a non-JSON response.'
+    );
+    await expect(request).rejects.not.toThrow(/DOCTYPE|user:pass|secret/);
+  });
+
   test('throws when access_token is missing from the response', async () => {
     const configurationUtilities = actionsConfigMock.create();
     axiosInstanceMock.mockReturnValueOnce({
