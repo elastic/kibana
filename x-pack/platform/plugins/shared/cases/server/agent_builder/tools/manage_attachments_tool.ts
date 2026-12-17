@@ -240,10 +240,14 @@ export const manageAttachmentsTool = (
                 },
               ],
               chatExpansionMode: expansion_mode ?? 'all',
-              liveChatAttachments: {
-                conversationId: targetConversationId,
-                attachments: toolContext.attachments.getAll(),
-              },
+              // The live attachments belong to the running conversation only.
+              liveChatAttachments:
+                targetConversationId === agentEntry?.conversationId
+                  ? {
+                      conversationId: targetConversationId,
+                      attachments: toolContext.attachments.getAll(),
+                    }
+                  : undefined,
             });
             return {
               results: [

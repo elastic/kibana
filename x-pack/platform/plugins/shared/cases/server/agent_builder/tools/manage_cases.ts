@@ -212,6 +212,11 @@ const attachConversationToCreatedCase = async ({
     return createdResult;
   }
 
+  const currentConversationId =
+    toolContext.runContext != null
+      ? getAgentFromRunContext(toolContext.runContext)?.conversationId
+      : undefined;
+
   try {
     const casesClient = await getCasesClientFn(toolContext.request, {
       actionSource: getAgentActionSource(toolContext),
@@ -226,10 +231,11 @@ const attachConversationToCreatedCase = async ({
         },
       ],
       chatExpansionMode: 'all',
-      liveChatAttachments: {
-        conversationId,
-        attachments: toolContext.attachments.getAll(),
-      },
+      // The live attachments belong to the running conversation only.
+      liveChatAttachments:
+        currentConversationId === conversationId
+          ? { conversationId, attachments: toolContext.attachments.getAll() }
+          : undefined,
     });
     return {
       results: [

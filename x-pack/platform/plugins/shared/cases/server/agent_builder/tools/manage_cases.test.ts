@@ -148,6 +148,73 @@ describe('manageCasesTool from_current_conversation', () => {
   });
 });
 
+describe('manageCasesTool conversation_id of another conversation', () => {
+  it('does not overlay the running conversation attachments onto a different conversation', async () => {
+    const casesClient = createCasesClientMock();
+    const createdCase = {
+      id: 'case-new-1',
+      title: 'Other',
+      description: 'desc',
+      status: 'open',
+      severity: 'low',
+      owner: 'securitySolution',
+      tags: [],
+      assignees: [],
+      totalAlerts: 0,
+      totalComment: 0,
+      connector: { id: 'none', name: 'none', type: '.none', fields: null },
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: null,
+      settings: { syncAlerts: true },
+    };
+    casesClient.cases.create.mockResolvedValue(createdCase as never);
+    casesClient.attachments.bulkCreateAndGetCase.mockResolvedValue(createdCase as never);
+    const getAgentBuilderStart = jest.fn().mockResolvedValue({
+      conversations: {
+        getScopedClient: jest.fn().mockResolvedValue({
+          get: jest.fn().mockResolvedValue({ id: 'conv-other', title: 'Other', metadata: {} }),
+        }),
+      },
+    } as unknown as AgentBuilderPluginStart);
+    const tool = manageCasesTool(
+      jest.fn().mockResolvedValue(casesClient),
+      false,
+      true,
+      getAgentBuilderStart
+    );
+    const toolContext = {
+      request: httpServerMock.createKibanaRequest(),
+      spaceId: 'default',
+      logger: loggingSystemMock.createLogger(),
+      attachments: {
+        add: jest.fn().mockResolvedValue({ id: 'att-1' }),
+        getActive: jest.fn().mockReturnValue([]),
+        getAll: jest.fn().mockReturnValue([{ id: 'live-1' }]),
+      },
+      events: { sendUiEvent: jest.fn() },
+      runContext: {
+        stack: [
+          {
+            type: 'agent',
+            agentId: 'alertzero',
+            agentName: 'AlertZero',
+            conversationId: 'conv-cur',
+          },
+        ],
+      },
+    } as unknown as ToolHandlerContext;
+
+    await tool.handler(
+      { mode: 'create', owner: 'securitySolution', conversation_id: 'conv-other' } as never,
+      toolContext
+    );
+
+    expect(casesClient.attachments.bulkCreateAndGetCase).toHaveBeenCalledWith(
+      expect.objectContaining({ liveChatAttachments: undefined })
+    );
+  });
+});
+
 describe('manageCasesTool create from a conversation: guards', () => {
   const createdCase = {
     id: 'case-new-1',
