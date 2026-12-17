@@ -24,7 +24,6 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { formatApdexThreshold } from '../../../../common/apdex';
-import { experienceSessions } from '../../../../common/experience_score';
 import type { VitalRatings } from '../../../../common/types/applications';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
@@ -350,7 +349,7 @@ export function WebApplicationsTable({
             <EuiFlexItem grow={false}>
               <ExperienceScore
                 score={score}
-                samples={experienceSessions(experience.counts)}
+                samples={experience.samples}
                 data-test-subj="digitalExperienceExperienceScoreValue"
               />
             </EuiFlexItem>

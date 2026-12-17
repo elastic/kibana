@@ -1082,12 +1082,14 @@ describe('ApplicationsListPage', () => {
       score: number | null,
       thresholdMs = 3000,
       isDefault = true,
-      sessions = 100
+      sessions = 100,
+      samples = sessions
     ): WebApplicationSummary['experience'] => ({
       score,
       thresholdMs,
       isDefault,
       counts: { good: score === null ? 0 : sessions, tolerating: 0, frustrated: 0 },
+      samples: score === null ? 0 : samples,
     });
     const scoreCells = () =>
       screen.getAllByTestId('digitalExperienceExperienceScore').map((cell) => cell.textContent);
@@ -1126,6 +1128,17 @@ describe('ApplicationsListPage', () => {
       const score = screen.getByTestId('digitalExperienceExperienceScoreValue');
       expect(score).toHaveTextContent('0.50');
       expect(score).toHaveAttribute('data-rating', 'unrated');
+    });
+
+    it('counts recorded sessions for the floor: 10 recorded standing for 100 stay unrated', async () => {
+      respondWith([app({ source: 'otel', experience: experienceOf(0.5, 3000, true, 100, 10) })]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      expect(screen.getByTestId('digitalExperienceExperienceScoreValue')).toHaveAttribute(
+        'data-rating',
+        'unrated'
+      );
     });
 
     it('explains the calculation in the column header, with the rule in T rather than one T', async () => {

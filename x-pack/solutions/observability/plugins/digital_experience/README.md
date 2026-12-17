@@ -1338,8 +1338,9 @@ page loads.
   summary keeps no more.
 - Summaries indexes created before the frustration counts were mapped can't rate by rage or dead
   clicks (see [Frustration signals](#frustration-signals)).
-- Counts are not weighted by the sampling rate: both scores are ratios of samples from the same
-  sessions.
+- The Session Apdex weights each session by `1 / session.sampling_rate`, as the session KPIs do, so
+  mixed rates (environments, or a range crossing a rate change) don't skew it; its 30-session
+  floor counts recorded sessions. The Top pages Apdex is not weighted yet (follow-up).
 - A score over fewer than 30 timed page loads (`APDEX_MIN_RATED_SAMPLES`) is shown in the default
   color and unrated, with "Too few page loads to rate" on hover: at 30 its 95% interval is up to
   about ±0.18, wider than a rating band. The Top pages response carries the count
@@ -1757,7 +1758,9 @@ task or index is needed.
 1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
 rate and read as 1. The Overview KPIs split the summaries' counts by rate and scale them up with
 `extrapolatedCount`, as the events' counts are, so that both sources count every session a sampled
-one stands for. Percentiles, sample counts and the latency stay those of the recorded sessions.
+one stands for. The Session Apdex weights each session by `1 / rate` too (`summaryWeightSum`),
+while its minimum-sample floor counts recorded sessions. Percentiles, sample counts and the latency
+stay those of the recorded sessions.
 
 **Histograms.** A percentile across sessions can't come from each session's own p75: on the
 synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP

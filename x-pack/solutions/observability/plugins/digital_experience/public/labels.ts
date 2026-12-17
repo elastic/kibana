@@ -257,11 +257,15 @@ export const percentagePointsLabel = (points: string): string =>
 /** Shown in place of a score without one. */
 export const NO_SCORE_LABEL = '—';
 
-/** The sessions of each rating that a Session Apdex is over, the worst first. */
+/** The sessions of each rating that a Session Apdex is over, the worst first, rounded to integers. */
 export const experienceCountsLabel = ({ frustrated, tolerating, good }: ExperienceCounts): string =>
   i18n.translate('xpack.digitalExperience.experienceCounts', {
     defaultMessage: '{frustrated} frustrated · {tolerating} tolerating · {good} good',
-    values: { frustrated, tolerating, good },
+    values: {
+      frustrated: Math.round(frustrated),
+      tolerating: Math.round(tolerating),
+      good: Math.round(good),
+    },
   });
 
 export const valueWithChangeLabel = (value: string, change: string): string =>

@@ -85,9 +85,9 @@ describe('getSessionApdexCounts', () => {
       aggregations: {
         experience: {
           buckets: {
-            good: { doc_count: 30 },
-            tolerating: { doc_count: 6 },
-            frustrated: { doc_count: 4 },
+            good: { doc_count: 30, weight: { value: 300.5 } },
+            tolerating: { doc_count: 6, weight: { value: 60 } },
+            frustrated: { doc_count: 4, weight: { value: 40 } },
           },
         },
       },
@@ -95,7 +95,10 @@ describe('getSessionApdexCounts', () => {
 
     const counts = await getSessionApdexCounts(esClient, { ...PARAMS, thresholdMs: 2500 });
 
-    expect(counts).toEqual({ good: 30, tolerating: 6, frustrated: 4 });
+    expect(counts).toEqual({
+      counts: { good: 300.5, tolerating: 60, frustrated: 40 },
+      samples: 40,
+    });
     expect(JSON.stringify(client.search.mock.calls[0][0])).toEqual(
       JSON.stringify(sessionsApdexSearch({ ...PARAMS, thresholdMs: 2500 }))
     );
@@ -107,7 +110,7 @@ describe('getSessionApdexCounts', () => {
 
     const counts = await getSessionApdexCounts(esClient, PARAMS);
 
-    expect(counts).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+    expect(counts).toEqual({ counts: { good: 0, tolerating: 0, frustrated: 0 }, samples: 0 });
     expect(JSON.stringify(client.search.mock.calls[0][0])).toEqual(
       JSON.stringify(sessionsApdexSearch({ ...PARAMS, thresholdMs: 3000 }))
     );

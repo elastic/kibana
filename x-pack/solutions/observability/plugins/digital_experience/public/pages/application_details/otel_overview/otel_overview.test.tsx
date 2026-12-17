@@ -334,6 +334,7 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
     sessionsWithErrors: 40,
     loadTimeSamples: pageLoads,
     experience: { good: 90, tolerating: 0, frustrated: 10 },
+    experienceSamples: 100,
     httpRequests: 8,
     failedHttpRequests: 2,
   },

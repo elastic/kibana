@@ -75,6 +75,7 @@ const KPIS: ApplicationOverviewKpisResponse = {
     sessionsWithErrors: 20,
     loadTimeSamples: 1500,
     experience: { good: 55, tolerating: 10, frustrated: 35 },
+    experienceSamples: 100,
     httpRequests: 400,
     failedHttpRequests: 50,
   },
@@ -212,13 +213,50 @@ describe('OverviewKpis', () => {
     renderKpis({
       kpis: {
         ...KPIS,
-        counts: { ...KPIS.counts, experience: { good: 10, tolerating: 2, frustrated: 0 } },
+        counts: {
+          ...KPIS.counts,
+          experience: { good: 10, tolerating: 2, frustrated: 0 },
+          experienceSamples: 12,
+        },
       },
     });
 
     expect(
       within(screen.getByTestId('digitalExperienceOverviewExperienceScoreValue')).getByText('0.60')
     ).toHaveAttribute('data-rating', 'unrated');
+  });
+
+  it('counts recorded sessions for the floor: 10 recorded at a rate of 0.1 stay unrated', () => {
+    renderKpis({
+      kpis: {
+        ...KPIS,
+        counts: {
+          ...KPIS.counts,
+          experience: { good: 50, tolerating: 40, frustrated: 10 },
+          experienceSamples: 10,
+        },
+      },
+    });
+
+    expect(
+      within(screen.getByTestId('digitalExperienceOverviewExperienceScoreValue')).getByText('0.60')
+    ).toHaveAttribute('data-rating', 'unrated');
+  });
+
+  it('rounds the weighted counts of the ratings line to integers', () => {
+    renderKpis({
+      kpis: {
+        ...KPIS,
+        counts: {
+          ...KPIS.counts,
+          experience: { good: 549.6, tolerating: 10.4, frustrated: 34.5 },
+        },
+      },
+    });
+
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts')).toHaveTextContent(
+      '35 frustrated · 10 tolerating · 550 good'
+    );
   });
 
   it('says a page filter or a query does not apply to the Session Apdex', () => {

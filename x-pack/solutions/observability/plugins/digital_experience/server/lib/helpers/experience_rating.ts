@@ -14,6 +14,7 @@ import {
   type ExperienceRating,
 } from '../../../common/experience_rating';
 import type { ExperienceCounts } from '../../../common/experience_score';
+import { summaryWeightSum } from '../otel/session_weight';
 
 const atLeastOne = (field: string): QueryDslQueryContainer => ({
   range: { [field]: { gte: 1 } },
@@ -74,25 +75,37 @@ export const webExperienceQuery = (
   }
 };
 
-/** A keyed `filters` aggregation with the web session summaries of each rating. */
+/**
+ * A keyed `filters` aggregation with the web session summaries of each rating, each bucket with
+ * the sessions it stands for (`weight`, each summary counting `1 / session.sampling_rate`).
+ */
 export const webExperienceAggregation = (thresholdMs: number) => ({
   filters: {
     filters: Object.fromEntries(
       EXPERIENCE_RATINGS.map((rating) => [rating, webExperienceQuery(rating, thresholdMs)])
     ) as Record<ExperienceRating, QueryDslQueryContainer>,
   },
+  aggs: { weight: summaryWeightSum() },
 });
 
 /** The keyed buckets of a `webExperienceAggregation`. */
 export interface ExperienceAggregation {
-  buckets: Record<ExperienceRating, { doc_count: number }>;
+  buckets: Record<ExperienceRating, { doc_count: number; weight?: { value: number | null } }>;
 }
 
+/** The estimated sessions of each rating: the summed weights, not rounded. */
 export const toExperienceCounts = (aggregation?: ExperienceAggregation): ExperienceCounts => ({
-  good: aggregation?.buckets.good?.doc_count ?? 0,
-  tolerating: aggregation?.buckets.tolerating?.doc_count ?? 0,
-  frustrated: aggregation?.buckets.frustrated?.doc_count ?? 0,
+  good: aggregation?.buckets.good?.weight?.value ?? 0,
+  tolerating: aggregation?.buckets.tolerating?.weight?.value ?? 0,
+  frustrated: aggregation?.buckets.frustrated?.weight?.value ?? 0,
 });
+
+/** The recorded sessions the ratings are over, which the minimum-sample floor counts. */
+export const toExperienceSamples = (aggregation?: ExperienceAggregation): number =>
+  EXPERIENCE_RATINGS.reduce(
+    (total, rating) => total + (aggregation?.buckets[rating]?.doc_count ?? 0),
+    0
+  );
 
 /** A crash, a perceived ANR or a hang; the crash is the one crash-free sessions counts. */
 export const MOBILE_FRUSTRATED_CONDITION =

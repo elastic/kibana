@@ -58,9 +58,9 @@ const trendBucket = (
   ...(experience && {
     experience: {
       buckets: {
-        good: { doc_count: experience.good },
-        tolerating: { doc_count: experience.tolerating },
-        frustrated: { doc_count: experience.frustrated },
+        good: { doc_count: experience.good, weight: { value: experience.good } },
+        tolerating: { doc_count: experience.tolerating, weight: { value: experience.tolerating } },
+        frustrated: { doc_count: experience.frustrated, weight: { value: experience.frustrated } },
       },
     },
   }),

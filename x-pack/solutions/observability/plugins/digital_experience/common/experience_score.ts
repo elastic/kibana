@@ -40,5 +40,8 @@ export const EXPERIENCE_SCORE_MIN_RATED_SESSIONS = 30;
 /** An application's Session Apdex, with the Apdex threshold T its web sessions are rated with. */
 export interface ApplicationExperience extends ApdexThreshold {
   score: number | null;
+  /** The estimated sessions of each rating, weighted by `1 / session.sampling_rate`. */
   counts: ExperienceCounts;
+  /** The recorded sessions the score is over, which the minimum-sample floor counts. */
+  samples: number;
 }

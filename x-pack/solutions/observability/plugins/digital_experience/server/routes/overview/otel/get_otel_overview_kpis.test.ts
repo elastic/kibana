@@ -176,7 +176,9 @@ interface RatingCounts {
 const mockSummariesRatings = (
   client: ReturnType<typeof createTracedEsClientMock>['client'],
   ratings: { current?: RatingCounts; previous?: RatingCounts } = {},
-  previousStart = DAY
+  previousStart = DAY,
+  /** The sessions each recorded one stands for (`1 / session.sampling_rate`). */
+  sessionsEach = 1
 ) => {
   const otherSearches = client.search.getMockImplementation();
   client.search.mockImplementation(((request: { index: string; query: unknown }) => {
@@ -187,7 +189,10 @@ const mockSummariesRatings = (
       `"${new Date(previousStart).toISOString()}"`
     );
     const periodRatings = isPrevious ? ratings.previous : ratings.current;
-    const bucket = (count = 0) => ({ doc_count: count });
+    const bucket = (count = 0) => ({
+      doc_count: count,
+      weight: { value: count * sessionsEach },
+    });
     return Promise.resolve({
       aggregations: {
         experience: {
@@ -236,6 +241,7 @@ describe('getOtelOverviewKpis', () => {
       sessionsWithErrors: 4,
       loadTimeSamples: 100,
       experience: { good: 0, tolerating: 0, frustrated: 0 },
+      experienceSamples: 0,
       httpRequests: 50,
       failedHttpRequests: 5,
     });
@@ -1035,6 +1041,19 @@ describe('getOtelOverviewKpis', () => {
       );
     });
 
+    it('weights the ratings by the sampling rate, and counts the recorded sessions as the samples', async () => {
+      const { client, esClient } = setup();
+      mockKpis(client, { summaries: SUMMARIES }, DAY);
+      // 10 recorded sessions at a rate of 0.1 stand for 100, but are still below the floor.
+      mockSummariesRatings(client, { current: { good: 5, tolerating: 4, frustrated: 1 } }, DAY, 10);
+
+      const kpis = await getOtelOverviewKpis({ indices: LOCAL_INDICES, esClient, ...DAY_RANGE });
+
+      expect(kpis.counts.experience).toEqual({ good: 50, tolerating: 40, frustrated: 10 });
+      expect(kpis.counts.experienceSamples).toBe(10);
+      expect(kpis.experienceScore.value).toBeCloseTo(0.7);
+    });
+
     it('has no previous Session Apdex when the previous period is not compared', async () => {
       const { client, esClient } = setup();
       client.search.mockResolvedValue({ hits: { hits: [] } } as never);
@@ -1179,6 +1198,7 @@ describe('getOtelOverviewKpis', () => {
         sessionsWithErrors: 4,
         loadTimeSamples: 100,
         experience: { good: 0, tolerating: 0, frustrated: 0 },
+      experienceSamples: 0,
         httpRequests: 50,
         failedHttpRequests: 5,
       });

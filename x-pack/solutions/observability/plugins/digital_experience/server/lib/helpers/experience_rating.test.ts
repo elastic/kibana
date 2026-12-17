@@ -9,9 +9,12 @@ import {
   MOBILE_FRUSTRATED_CONDITION,
   MOBILE_TOLERATING_CONDITION,
   toExperienceCounts,
+  toExperienceSamples,
   webExperienceAggregation,
   webExperienceQuery,
 } from './experience_rating';
+import { experienceScore } from '../../../common/experience_score';
+import { summaryWeightSum } from '../otel/session_weight';
 
 const frustratedClauses = {
   bool: {
@@ -69,7 +72,7 @@ describe('webExperienceQuery', () => {
 });
 
 describe('webExperienceAggregation', () => {
-  it('has a filter per rating, the same as webExperienceQuery', () => {
+  it('has a filter per rating, the same as webExperienceQuery, each with the weighted sessions', () => {
     expect(webExperienceAggregation(3000)).toEqual({
       filters: {
         filters: {
@@ -78,25 +81,59 @@ describe('webExperienceAggregation', () => {
           frustrated: webExperienceQuery('frustrated', 3000),
         },
       },
+      aggs: { weight: summaryWeightSum() },
     });
   });
 });
 
+const bucket = (doc_count: number, weight: number) => ({ doc_count, weight: { value: weight } });
+
 describe('toExperienceCounts', () => {
-  it('reads the sessions of each rating', () => {
+  it('reads the summed weights of each rating, not rounded', () => {
     expect(
       toExperienceCounts({
         buckets: {
-          good: { doc_count: 55 },
-          tolerating: { doc_count: 10 },
-          frustrated: { doc_count: 35 },
+          good: bucket(55, 550.5),
+          tolerating: bucket(10, 10),
+          frustrated: bucket(35, 35),
         },
       })
-    ).toEqual({ good: 55, tolerating: 10, frustrated: 35 });
+    ).toEqual({ good: 550.5, tolerating: 10, frustrated: 35 });
   });
 
   it('has no session without the aggregation', () => {
     expect(toExperienceCounts(undefined)).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+  });
+
+  it('weights each session by its rate: 0.1 and 1 give 0.891, not 0.625', () => {
+    // Prod: 1,000 sessions at 10% (100 recorded: 95 good, 5 frustrated, score 0.95), each standing
+    // for 10; staging: 100 sessions at 100% (30 good, 70 frustrated, score 0.30).
+    const aggregation = {
+      buckets: {
+        good: bucket(125, 95 * 10 + 30),
+        tolerating: bucket(0, 0),
+        frustrated: bucket(75, 5 * 10 + 70),
+      },
+    };
+    expect(experienceScore(toExperienceCounts(aggregation))).toBeCloseTo(980 / 1100, 3);
+    expect(experienceScore(toExperienceCounts(aggregation))).toBeCloseTo(0.891, 3);
+    expect(toExperienceSamples(aggregation)).toBe(200);
+    // The unweighted recorded counts would give 0.625.
+    expect(experienceScore({ good: 125, tolerating: 0, frustrated: 75 })).toBeCloseTo(0.625, 3);
+  });
+});
+
+describe('toExperienceSamples', () => {
+  it('sums the recorded sessions of the three buckets', () => {
+    expect(
+      toExperienceSamples({
+        buckets: { good: bucket(10, 100), tolerating: bucket(5, 50), frustrated: bucket(3, 30) },
+      })
+    ).toBe(18);
+  });
+
+  it('has none without the aggregation', () => {
+    expect(toExperienceSamples(undefined)).toBe(0);
   });
 });
 

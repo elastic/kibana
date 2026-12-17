@@ -8,7 +8,7 @@
 import { experienceScore } from '../../../../common/experience_score';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
 import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
-import { toExperienceCounts } from '../../../lib/helpers/experience_rating';
+import { toExperienceCounts, toExperienceSamples } from '../../../lib/helpers/experience_rating';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import type { TimeSeriesPoint, WebApplicationSummary } from '../../../../common/types/applications';
 import {
@@ -50,11 +50,10 @@ export const toSessionsApplication = (
     experience,
   } = bucket;
   const { thresholdMs, isDefault } = apdexThresholdOf(key);
-  const experienceCounts = toExperienceCounts(
-    isDefault
-      ? experience
-      : inEnvironment?.[savedExperienceAggregationKey(thresholdMs)]?.buckets[key]?.experience
-  );
+  const ratings = isDefault
+    ? experience
+    : inEnvironment?.[savedExperienceAggregationKey(thresholdMs)]?.buckets[key]?.experience;
+  const experienceCounts = toExperienceCounts(ratings);
 
   return {
     serviceName: key,
@@ -73,6 +72,7 @@ export const toSessionsApplication = (
     experience: {
       score: experienceScore(experienceCounts),
       counts: experienceCounts,
+      samples: toExperienceSamples(ratings),
       thresholdMs,
       isDefault,
     },

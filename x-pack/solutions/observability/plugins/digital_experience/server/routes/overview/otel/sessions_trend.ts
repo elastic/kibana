@@ -9,7 +9,6 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { DEFAULT_OVERVIEW_PERCENTILE } from '../../../../common/overview_filters';
-import { SESSION_SAMPLING_RATE } from '../../../../common/session_sampling';
 import { percentileOf, type PercentilesAggregation } from '../../../lib/helpers/aggregations';
 import {
   webExperienceAggregation,
@@ -17,6 +16,7 @@ import {
 } from '../../../lib/helpers/experience_rating';
 import { dateHistogram } from '../../../lib/helpers/time_series';
 import { otelSearchDefaults } from '../../../lib/otel/queries';
+import { summaryWeightSum } from '../../../lib/otel/session_weight';
 import { MAX_EDGE_SHARE } from '../../../services/sessions/summaries_cover';
 import type { OverviewSearchParams } from './search_requests';
 import type { TrendBucket } from './search_responses';
@@ -42,18 +42,7 @@ export interface SessionsTrend {
   minimums: Map<number, number>;
 }
 
-const weight = {
-  sum: {
-    field: 'page_load_count',
-    script: {
-      source: `
-        double rate = doc[params.rate].size() > 0 ? doc[params.rate].value : 1.0;
-        return rate > 0 && rate <= 1 ? _value / rate : _value;
-      `,
-      params: { rate: SESSION_SAMPLING_RATE },
-    },
-  },
-};
+const weight = summaryWeightSum('page_load_count');
 
 const trendSearch = (params: OverviewSearchParams): estypes.SearchRequest => {
   const {

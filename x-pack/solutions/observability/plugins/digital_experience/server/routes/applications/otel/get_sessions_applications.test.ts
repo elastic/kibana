@@ -69,11 +69,12 @@ const apdexThresholdOf: ApdexThresholdResolver = Object.assign(
   { savedThresholds: new Map([['strict-app', 2000]]) }
 );
 
-const ratings = (good: number, tolerating: number, frustrated: number) => ({
+/** The recorded sessions of each rating, each standing for `sessionsEach` sessions (1 / rate). */
+const ratings = (good: number, tolerating: number, frustrated: number, sessionsEach = 1) => ({
   buckets: {
-    good: { doc_count: good },
-    tolerating: { doc_count: tolerating },
-    frustrated: { doc_count: frustrated },
+    good: { doc_count: good, weight: { value: good * sessionsEach } },
+    tolerating: { doc_count: tolerating, weight: { value: tolerating * sessionsEach } },
+    frustrated: { doc_count: frustrated, weight: { value: frustrated * sessionsEach } },
   },
 });
 
@@ -205,6 +206,21 @@ describe('getSessionsApplications', () => {
       expect(experience).toEqual({
         score: expect.closeTo(0.6),
         counts: { good: 55, tolerating: 10, frustrated: 35 },
+        samples: 100,
+        thresholdMs: 3000,
+        isDefault: true,
+      });
+    });
+
+    it('scores the weighted sessions and reports the recorded ones as the samples', async () => {
+      // 10 recorded sessions at a rate of 0.1 stand for 100: below the floor of recorded sessions.
+      const [experience] = await experienceOf([
+        application('shop-web', { experience: ratings(5, 4, 1, 10) }),
+      ]);
+      expect(experience).toEqual({
+        score: expect.closeTo(0.7),
+        counts: { good: 50, tolerating: 40, frustrated: 10 },
+        samples: 10,
         thresholdMs: 3000,
         isDefault: true,
       });
@@ -221,6 +237,7 @@ describe('getSessionsApplications', () => {
         {
           score: 1,
           counts: { good: 10, tolerating: 0, frustrated: 0 },
+          samples: 10,
           thresholdMs: 2000,
           isDefault: false,
         },
@@ -234,6 +251,7 @@ describe('getSessionsApplications', () => {
         {
           score: null,
           counts: { good: 0, tolerating: 0, frustrated: 0 },
+          samples: 0,
           thresholdMs: 2000,
           isDefault: false,
         },
@@ -299,6 +317,7 @@ describe('getSessionsApplications', () => {
       const noSessions = {
         score: null,
         counts: { good: 0, tolerating: 0, frustrated: 0 },
+        samples: 0,
         thresholdMs: 3000,
         isDefault: true,
       };

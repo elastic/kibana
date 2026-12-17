@@ -15,6 +15,7 @@ import type { OverviewPercentile } from '../../../../common/overview_filters';
 import { runEsql } from '../../../lib/esql';
 import {
   toExperienceCounts,
+  toExperienceSamples,
   webExperienceAggregation,
   type ExperienceAggregation,
 } from '../../../lib/helpers/experience_rating';
@@ -117,8 +118,8 @@ export const sessionsKpisQuery = ({
 };
 
 /**
- * The search for the sessions that overlap the period by rating, with T. Each session counts once:
- * sessions' sampling does not weigh them, as the score is a ratio of samples from the same sessions.
+ * The search for the sessions that overlap the period by rating, with T. Each rating's sessions
+ * are weighted by `1 / session.sampling_rate` (`weight`), and `doc_count` is the recorded ones.
  */
 export const sessionsApdexSearch = ({
   indices,
@@ -133,13 +134,14 @@ export const sessionsApdexSearch = ({
 });
 
 /**
- * The sessions of the period by rating from the summaries, which rate a session whole, so no cover
- * of the period is needed. `undefined` when the user can't read them.
+ * The estimated sessions of the period by rating, and the recorded ones they are over, from the
+ * summaries, which rate a session whole, so no cover of the period is needed. `undefined` when the
+ * user can't read them.
  */
 export const getSessionApdexCounts = async (
   esClient: TracedElasticsearchClient,
   params: Omit<SessionsKpisParams, 'percentile'>
-): Promise<ExperienceCounts | undefined> => {
+): Promise<{ counts: ExperienceCounts; samples: number } | undefined> => {
   const { thresholdMs = DEFAULT_APDEX_THRESHOLD_MS, ...scope } = params;
   try {
     const { aggregations } = await esClient.search(
@@ -147,9 +149,8 @@ export const getSessionApdexCounts = async (
       sessionsApdexSearch({ ...scope, thresholdMs })
     );
     // `@kbn/es-types` infers a keyed `filters` aggregation's buckets as an array.
-    return toExperienceCounts(
-      aggregations?.experience as unknown as ExperienceAggregation | undefined
-    );
+    const experience = aggregations?.experience as unknown as ExperienceAggregation | undefined;
+    return { counts: toExperienceCounts(experience), samples: toExperienceSamples(experience) };
   } catch (error) {
     // The KPI route asks for the Overview's privileges, not the read of the summaries.
     if (isResponseError(error) && error.statusCode === 403) {

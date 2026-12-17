@@ -190,7 +190,7 @@ export type ComparedKpis = Omit<
   ApplicationOverviewKpisResponse,
   'discover' | 'experienceScore' | 'counts'
 > & {
-  counts: Omit<ApplicationOverviewKpisResponse['counts'], 'experience'>;
+  counts: Omit<ApplicationOverviewKpisResponse['counts'], 'experience' | 'experienceSamples'>;
 };
 
 const COMPARED_KPIS = [
@@ -372,6 +372,7 @@ const getSessionApdex = async ({
   summaries,
 }: KpisSearch): Promise<{
   current: ExperienceCounts;
+  samples: number;
   previous: ExperienceCounts | null;
 } | null> => {
   if (!canScoreSessions(start, summaries, filters, application.kuery)) {
@@ -391,7 +392,9 @@ const getSessionApdex = async ({
       ? getSessionApdexCounts(esClient, { ...params, ...previousPeriod })
       : undefined,
   ]);
-  return current ? { current, previous: previous ?? null } : null;
+  return current
+    ? { current: current.counts, samples: current.samples, previous: previous?.counts ?? null }
+    : null;
 };
 
 export const toSessionPeriodKpis = (row: SessionsKpisRow): PeriodKpis =>
@@ -440,7 +443,11 @@ export const getOtelOverviewKpis = async ({
       apdex ? experienceScore(apdex.current) : null,
       apdex?.previous ? experienceScore(apdex.previous) : null
     ),
-    counts: { ...comparedKpis.counts, experience: apdex?.current ?? NO_EXPERIENCE_COUNTS },
+    counts: {
+      ...comparedKpis.counts,
+      experience: apdex?.current ?? NO_EXPERIENCE_COUNTS,
+      experienceSamples: apdex?.samples ?? 0,
+    },
   };
   const covered = eventsCoverage ? withoutPrevious(compared) : compared;
   // No event up to the end of the range: nothing to count, which is not zero.

@@ -6,7 +6,10 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { SOURCE_SESSION_SAMPLING_RATE_FIELD } from '../../../common/session_sampling';
+import {
+  SESSION_SAMPLING_RATE,
+  SOURCE_SESSION_SAMPLING_RATE_FIELD,
+} from '../../../common/session_sampling';
 
 /** The runtime field with how many documents each one stands for. */
 export const SESSION_WEIGHT_FIELD = 'digital_experience_session_weight';
@@ -53,4 +56,33 @@ export const sessionWeightRuntimeMappings = (): estypes.MappingRuntimeFields => 
  */
 export const sessionWeightSum = (): estypes.AggregationsAggregationContainer => ({
   sum: { field: SESSION_WEIGHT_FIELD },
+});
+
+/** The rule of a session summary's weight: `1 / rate` for a rate in (0, 1], else 1. */
+const SUMMARY_WEIGHT_RATE = `
+  double rate = doc[params.rate].size() > 0 ? doc[params.rate].value : 1.0;
+  boolean valid = rate > 0 && rate <= 1;
+`;
+
+const SUMMARY_SESSIONS_SCRIPT = `${SUMMARY_WEIGHT_RATE}
+  return valid ? 1 / rate : 1.0;
+`;
+
+const SUMMARY_FIELD_SCRIPT = `${SUMMARY_WEIGHT_RATE}
+  return valid ? _value / rate : _value;
+`;
+
+/**
+ * A `sum` over session summaries, each weighted by `1 / session.sampling_rate` (1 without a rate
+ * or with one outside of (0, 1]). Without `field` it counts the sessions the summaries stand for;
+ * with one it scales that field's value (e.g. `page_load_count`).
+ */
+export const summaryWeightSum = (field?: string): estypes.AggregationsAggregationContainer => ({
+  sum: {
+    ...(field && { field }),
+    script: {
+      source: field ? SUMMARY_FIELD_SCRIPT : SUMMARY_SESSIONS_SCRIPT,
+      params: { rate: SESSION_SAMPLING_RATE },
+    },
+  },
 });

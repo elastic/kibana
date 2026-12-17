@@ -11,7 +11,7 @@ import { EuiText, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ApdexThreshold } from '../../../../../common/apdex';
 import { formatApdexThreshold } from '../../../../../common/apdex';
-import { experienceSessions, NO_EXPERIENCE_COUNTS } from '../../../../../common/experience_score';
+import { NO_EXPERIENCE_COUNTS } from '../../../../../common/experience_score';
 import type { OverviewPercentile } from '../../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../../common/types/overview';
 import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
@@ -52,6 +52,7 @@ const NO_COUNTS: KpiCounts = {
   sessionsWithErrors: 0,
   loadTimeSamples: 0,
   experience: NO_EXPERIENCE_COUNTS,
+  experienceSamples: 0,
   httpRequests: 0,
   failedHttpRequests: 0,
 };
@@ -148,7 +149,7 @@ const kpiPanels = ({
     title: SESSION_APDEX_LABEL,
     formatValue: (score) => formatDecimal(score, 2),
     renderValue: (score) => (
-      <ExperienceScore score={score} samples={experienceSessions(counts.experience)} />
+      <ExperienceScore score={score} samples={counts.experienceSamples} />
     ),
     emptyLabel: NO_SCORE_LABEL,
     changeUnit: 'score',

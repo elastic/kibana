@@ -66,6 +66,7 @@ const kpis = (values: KpiValues = {}): ApplicationOverviewKpisResponse => {
       sessionsWithErrors: 50,
       loadTimeSamples: 1000,
       experience: { good: 0, tolerating: 0, frustrated: 0 },
+      experienceSamples: 0,
       httpRequests: 500,
       failedHttpRequests: 5,
     },

@@ -25,9 +25,9 @@ const sessionsTrend = (
       ...bucket(key),
       experience: {
         buckets: {
-          good: { doc_count: counts.good },
-          tolerating: { doc_count: counts.tolerating },
-          frustrated: { doc_count: counts.frustrated },
+          good: { doc_count: counts.good, weight: { value: counts.good } },
+          tolerating: { doc_count: counts.tolerating, weight: { value: counts.tolerating } },
+          frustrated: { doc_count: counts.frustrated, weight: { value: counts.frustrated } },
         },
       },
     },
