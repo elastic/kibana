@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { existsSync } from 'fs';
 import { stringify } from 'querystring';
 import type { Env, IConfigService } from '@kbn/config';
 import { schema, ValidationError } from '@kbn/config-schema';
@@ -448,6 +449,20 @@ export class CoreAppsService {
       fromRoot(`node_modules/@elastic/charts/dist/`)
     );
     // });
+
+    // Expose the static files of EUI's loading ring (styles and script for the boot splash).
+    // Referenced in `getCommonStylesheetPaths` (render_utils.ts) and in the splash template
+    // (views/template.tsx). Limited to this one directory, like the charts above.
+    // The distributable has no `@elastic/eui`: the build copies the files into the assets below,
+    // which `/ui/{path*}` serves (see `CopyEuiStaticAssets`). A route to a missing directory
+    // would only hide them with a 404, so it is only registered where EUI is installed.
+    const euiLoadingRingDir = fromRoot(`node_modules/@elastic/eui/dist/loading_elastic_ring/`);
+    if (existsSync(euiLoadingRingDir)) {
+      core.http.registerStaticDir(
+        core.http.staticAssets.prependServerPath(`/ui/eui/{file}`),
+        euiLoadingRingDir
+      );
+    }
 
     /**
      * Serve UI from sha-scoped and not-sha-scoped paths to allow time for plugin code to migrate
