@@ -9,7 +9,7 @@ import { of } from 'rxjs';
 import type { IndexRequest } from '@elastic/elasticsearch/lib/api/types';
 import { coreMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
-import { NOTIFICATION_TYPES, SEVERITY } from '../../common';
+import { bold, NOTIFICATION_TYPES, richTitle, SEVERITY } from '../../common';
 import type { NotificationDocument } from '../../common/types';
 import { buildIdAndTimestamp, NotificationSubmitService } from './submit';
 import { NotificationValidationError } from './notification_validation_error';
@@ -96,6 +96,28 @@ describe('NotificationSubmitService', () => {
 
     const [request] = index.mock.calls[0];
     expect(appendedDocument(request).space_ids).toEqual(['*']);
+  });
+
+  it('stores title segments built with the title', async () => {
+    const { service, index } = setup();
+    const titled = richTitle`assigned you to a case ${bold('Phishing')} today`;
+
+    await service.submit(modelStatus, { ...content, ...titled });
+
+    const [request] = index.mock.calls[0];
+    expect(appendedDocument(request)).toEqual(expect.objectContaining(titled));
+  });
+
+  it('rejects title segments that do not join to the title and writes nothing', async () => {
+    const { service, index } = setup();
+
+    await expect(
+      service.submit(modelStatus, {
+        ...content,
+        title_segments: [{ text: 'other' }],
+      })
+    ).rejects.toBeInstanceOf(NotificationValidationError);
+    expect(index).not.toHaveBeenCalled();
   });
 
   it('stores a producer-provided severity', async () => {

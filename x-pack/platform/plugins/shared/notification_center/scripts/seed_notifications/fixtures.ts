@@ -20,6 +20,7 @@ import {
   isRegisteredNotificationRef,
   NOTIFICATION_TYPES,
 } from '../../common/notification_registry_utils';
+import { bold, richTitle } from '../../common/rich_title';
 import type { Cta, Notification, Severity } from '../../common/types';
 
 const MINUTE = 60 * 1000;
@@ -59,6 +60,7 @@ const modelStatus = (fixture: StateFixture): Notification => {
   };
 };
 
+const SECURITY_CASE_NAME = 'dec-1-incident';
 const SECURITY_CASE_ID = '88097810-f706-41d2-aaae-120afff2ff17';
 const TEST_USER_UID = 'u_EWATCHX9oIEsmcXj8aA1FkcaY3DE-XEpsiGTjrR2PmM_0';
 const NOTIFIED_PETE_UID = 'u_AbFGoTkJdUSTvej5vxWddBwcnj8kWFzxj9CvK1Yymus_0';
@@ -67,7 +69,8 @@ const NOTIFIED_USER_UID = 'u_aDvfj1o3-VnEwDoE47bRsYlRcpvsiymjaozvjhfqIFo_0';
 /**
  * One document addressed to several users: `profile_uid` is a keyword, so each recipient's `term`
  * filter matches it. The row renders `<sender> <title>`, so the title is a phrase that follows
- * the sender's name. `test_user` has an uploaded profile image, which the avatar should show.
+ * the sender's name, with the case name in bold. `test_user` has an uploaded profile image, which
+ * the avatar should show.
  */
 const caseAssignment = (): Notification => {
   const { namespace, type } = NOTIFICATION_TYPES.cases.assignment;
@@ -83,7 +86,7 @@ const caseAssignment = (): Notification => {
     event_timestamp: new Date(epochMs).toISOString(),
     namespace,
     type,
-    title: 'added you to a security case',
+    ...richTitle`assigned you to a security case ${bold(SECURITY_CASE_NAME)}`,
     severity: SEVERITY.info,
     sender: { id: TEST_USER_UID, name: 'Test User' },
     profile_uid: [NOTIFIED_PETE_UID, NOTIFIED_USER_UID],
@@ -209,7 +212,7 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     }),
     namespace: 'cases',
     type: 'caseInvite',
-    title: 'invited you to case dec-1-incident',
+    ...richTitle`invited you to case ${bold(SECURITY_CASE_NAME)}`,
     severity: SEVERITY.info,
     sender: { id: 'admin', name: 'Admin User' },
     cta: {

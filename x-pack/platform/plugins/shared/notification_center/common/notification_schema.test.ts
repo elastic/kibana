@@ -194,6 +194,18 @@ describe('notificationWriteSchema', () => {
     });
   });
 
+  it('accepts title segments that join to the title', () => {
+    const title = 'assigned you to a case Phishing today';
+    const titleSegments = [
+      { text: 'assigned you to a case ' },
+      { text: 'Phishing', style: 'bold' as const },
+      { text: ' today' },
+    ];
+    expect(
+      notificationWriteSchema.parse({ ...validInput, title, title_segments: titleSegments })
+    ).toEqual({ ...validInput, title, title_segments: titleSegments });
+  });
+
   it('rejects a description (title is the only body field)', () => {
     expect(() =>
       notificationWriteSchema.parse({ ...validInput, description: 'not supported' })
@@ -317,6 +329,17 @@ describe('notificationReadSchema', () => {
     expect(() =>
       notificationReadSchema.parse({ ...validDocument, [field]: 'not-a-date' })
     ).toThrow();
+  });
+
+  describe('title_segments', () => {
+    it('drops an unknown style instead of failing the read', () => {
+      expect(
+        notificationReadSchema.parse({
+          ...validDocument,
+          title_segments: [{ text: validDocument.title, style: 'italic' }],
+        }).title_segments
+      ).toEqual([{ text: validDocument.title }]);
+    });
   });
 
   describe('severity', () => {

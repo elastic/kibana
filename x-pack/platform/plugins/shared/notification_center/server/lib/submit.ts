@@ -99,7 +99,15 @@ export class NotificationSubmitService {
     { namespace, type, kind }: NotificationTypeTarget,
     input: NotificationSubmitPayload
   ): Promise<SubmitNotificationResult> {
-    const { title, severity, cta, profile_uid: profileUid, space_ids: spaceIds, sender } = input;
+    const {
+      title,
+      title_segments: titleSegments,
+      severity,
+      cta,
+      profile_uid: profileUid,
+      space_ids: spaceIds,
+      sender,
+    } = input;
     const { notification_id: notificationId, event_timestamp: eventTimestamp } =
       buildIdAndTimestamp(kind, namespace, type, input);
 
@@ -108,6 +116,7 @@ export class NotificationSubmitService {
       namespace,
       type,
       title,
+      ...(titleSegments && { title_segments: titleSegments }),
       severity,
       cta,
       ...(eventTimestamp && { event_timestamp: eventTimestamp }),

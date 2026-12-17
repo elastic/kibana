@@ -78,6 +78,9 @@ export type {
   NotificationNamespaceIcon,
 } from './notification_registry_types';
 
+export { richTitle, richTitleFromParts, bold, TITLE_SEGMENT_STYLES } from './rich_title';
+export type { TitleSegment, TitleSegmentStyle, TitlePart } from './rich_title';
+
 export type {
   Notification,
   NotificationListItem,
