@@ -170,36 +170,38 @@ async function resumeWorkflowWithRequest({
   // An execution interrupted before persisting a resumable checkpoint cannot enter
   // `workflowRuntime.resume()`. When cancellation was requested, finalize CANCELLED
   // through the shared direct finalizer so the resume task does not throw and flip to FAILED.
-  const canResumeCheckpoint =
-    typeof loadedExecution.currentNodeId === 'string' &&
-    loadedExecution.currentNodeId.length > 0 &&
-    Boolean(workflowExecutionGraph.getNode?.(loadedExecution.currentNodeId)) &&
-    Array.isArray(loadedExecution.stepExecutionIds);
-  if (loadedExecution.cancelRequested && !canResumeCheckpoint) {
-    workflowExecutionCursor.stop();
-    await finalizeCancelledExecution({
-      execution: loadedExecution,
-      workflowExecutionRepository,
-      stepExecutionRepository,
-      cancelChildExecution: (childExecutionId) =>
-        workflowsExecutionEngine.cancelWorkflowExecution(childExecutionId, spaceId, fakeRequest),
-      refreshForQueueDrain:
-        Boolean(loadedExecution.concurrencyGroupKey) &&
-        loadedExecution.workflowDefinition?.settings?.concurrency?.strategy === 'queue',
-    });
-    await eventQueue.flush({ signal });
-    await handlePostExecutionLoop({
-      workflowRunId,
-      spaceId,
-      logger,
-      workflowExecutionRepository,
-      stepExecutionRepository,
-      internalResumeWorkflowExecution,
-      workflowTaskManager,
-      meteringService,
-      cloudSetup: dependencies.cloudSetup,
-    });
-    return {};
+  if (loadedExecution.cancelRequested) {
+    const canResumeCheckpoint =
+      typeof loadedExecution.currentNodeId === 'string' &&
+      loadedExecution.currentNodeId.length > 0 &&
+      Boolean(workflowExecutionGraph.getNode(loadedExecution.currentNodeId)) &&
+      Array.isArray(loadedExecution.stepExecutionIds);
+    if (!canResumeCheckpoint) {
+      workflowExecutionCursor.stop();
+      await finalizeCancelledExecution({
+        execution: loadedExecution,
+        workflowExecutionRepository,
+        stepExecutionRepository,
+        cancelChildExecution: (childExecutionId) =>
+          workflowsExecutionEngine.cancelWorkflowExecution(childExecutionId, spaceId, fakeRequest),
+        refreshForQueueDrain:
+          Boolean(loadedExecution.concurrencyGroupKey) &&
+          loadedExecution.workflowDefinition?.settings?.concurrency?.strategy === 'queue',
+      });
+      await eventQueue.flush({ signal });
+      await handlePostExecutionLoop({
+        workflowRunId,
+        spaceId,
+        logger,
+        workflowExecutionRepository,
+        stepExecutionRepository,
+        internalResumeWorkflowExecution,
+        workflowTaskManager,
+        meteringService,
+        cloudSetup: dependencies.cloudSetup,
+      });
+      return {};
+    }
   }
 
   // If the run cannot use its secrets, `loadSecrets` has already ended the execution (failed,

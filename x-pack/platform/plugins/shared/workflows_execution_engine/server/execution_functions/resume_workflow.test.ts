@@ -7,7 +7,7 @@
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { ExecutionStatus, WORKFLOW_EXECUTE_STEP_TYPE } from '@kbn/workflows';
+import { ExecutionStatus, isTerminalStatus, WORKFLOW_EXECUTE_STEP_TYPE } from '@kbn/workflows';
 import { WORKFLOW_EXECUTION_FAILED_TRIGGER_ID } from '@kbn/workflows-extensions/server';
 
 import { mockContextDependencies } from './__mock__/context_dependencies';
@@ -277,7 +277,9 @@ describe('resumeWorkflow', () => {
         const updateWorkflowExecution = jest.fn().mockImplementation(async () => {
           callOrder.push('updateWorkflowExecution');
         });
-        const getStepExecutionsByWorkflowExecution = jest.fn().mockResolvedValue(persistedSteps);
+        const getNonTerminalStepExecutionsByWorkflowExecution = jest
+          .fn()
+          .mockResolvedValue(persistedSteps.filter((step) => !isTerminalStatus(step.status)));
         const bulkUpsertSteps = jest.fn().mockImplementation(async () => {
           callOrder.push('bulkUpsertSteps');
         });
@@ -325,7 +327,7 @@ describe('resumeWorkflow', () => {
           } as any,
           stepExecutionRepository: {
             ...mockStepExecutionRepositoryForResume,
-            getStepExecutionsByWorkflowExecution,
+            getNonTerminalStepExecutionsByWorkflowExecution,
             bulkUpsert: bulkUpsertSteps,
           } as any,
         });
@@ -335,7 +337,7 @@ describe('resumeWorkflow', () => {
         expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
         expect(saveState).not.toHaveBeenCalled();
         expect(cursorStop).toHaveBeenCalled();
-        expect(getStepExecutionsByWorkflowExecution).toHaveBeenCalledWith(
+        expect(getNonTerminalStepExecutionsByWorkflowExecution).toHaveBeenCalledWith(
           workflowRunId,
           execution.stepExecutionIds
         );

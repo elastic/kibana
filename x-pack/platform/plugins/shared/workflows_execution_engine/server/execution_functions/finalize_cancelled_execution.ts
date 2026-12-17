@@ -6,7 +6,7 @@
  */
 
 import type { EsWorkflowExecution } from '@kbn/workflows';
-import { ExecutionStatus, isTerminalStatus, WORKFLOW_EXECUTE_STEP_TYPE } from '@kbn/workflows';
+import { ExecutionStatus, WORKFLOW_EXECUTE_STEP_TYPE } from '@kbn/workflows';
 import { WorkflowExecutionNotFoundError } from '@kbn/workflows/common/errors';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
@@ -26,17 +26,10 @@ async function closeNonTerminalStepsOnCancel({
   finishedAt: string;
 }): Promise<void> {
   const nonTerminalSteps =
-    typeof stepExecutionRepository.getNonTerminalStepExecutionsByWorkflowExecution === 'function'
-      ? await stepExecutionRepository.getNonTerminalStepExecutionsByWorkflowExecution(
-          execution.id,
-          execution.stepExecutionIds
-        )
-      : (
-          await stepExecutionRepository.getStepExecutionsByWorkflowExecution(
-            execution.id,
-            execution.stepExecutionIds
-          )
-        ).filter((step) => !isTerminalStatus(step.status));
+    await stepExecutionRepository.getNonTerminalStepExecutionsByWorkflowExecution(
+      execution.id,
+      execution.stepExecutionIds
+    );
 
   // Durably cancel any synchronous child workflow referenced by a non-terminal
   // `workflow.execute` step before closing steps or publishing parent CANCELLED.
