@@ -430,6 +430,29 @@ describe('KnownFailuresGenerator', () => {
     }
   });
 
+  // Read as a failed backfill, a cancelled tick would be reported as a run that finished.
+  it('fails the window when the tick is cancelled while counting missing minutes', async () => {
+    const tick = new AbortController();
+    const countMinutes = jest.fn(
+      (_request: { query: string }, { signal }: { signal: AbortSignal }) =>
+        new Promise<never>((_resolve, reject) =>
+          signal.addEventListener('abort', () => reject(new Error('aborted')))
+        )
+    );
+    const generated = new KnownFailuresGenerator().generate({
+      ...createContext({
+        series: [createSeries({ countAt: (minute) => (minute === -30 ? undefined : 2) })],
+        countMinutes,
+      }),
+      abortSignal: tick.signal,
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(countMinutes).toHaveBeenCalledTimes(1);
+    tick.abort();
+
+    await expect(generated).rejects.toThrow('aborted');
+  });
+
   // A series that begins inside its window has no normal level or change point yet.
   it('notes a series that does not reach back to its window start, and judges nothing of it', async () => {
     const result = await new KnownFailuresGenerator().generate(
