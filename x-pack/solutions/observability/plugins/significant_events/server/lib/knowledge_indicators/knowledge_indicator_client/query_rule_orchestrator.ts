@@ -6,6 +6,7 @@
  */
 
 import pLimit from 'p-limit';
+import { Parser } from '@elastic/esql';
 import type { Logger } from '@kbn/core/server';
 import type { QueryLink, StreamQuery } from '@kbn/significant-events-schema';
 import { hasSameEsql, isFilterOnlyQuery } from '@kbn/streams-schema';
@@ -66,6 +67,8 @@ const formatRuleFailureDetails = ({
   `Created IDs: ${JSON.stringify(createdIds)}. Conflict IDs: ${JSON.stringify(
     conflictIds
   )}. Failed IDs: ${JSON.stringify(failedIds)}. Error: ${cause.message}`;
+
+const parses = (esql: string): boolean => Parser.parse(esql).errors.length === 0;
 
 export class QueryRuleOrchestrator {
   constructor(
@@ -544,11 +547,24 @@ export class QueryRuleOrchestrator {
       this.rulesManagementClient.findOwnedRuleIds(sourceId),
     ]);
 
+    const unparseableIds = links
+      .filter((link) => !parses(link.query.esql.query))
+      .map((link) => link.query.id);
+    if (unparseableIds.length > 0) {
+      this.logger.warn(
+        `Source "${sourceId}" has queries the ES|QL parser rejects, left untouched: ${JSON.stringify(
+          unparseableIds
+        )}`
+      );
+    }
+
     const liveSlugs = new Set(hits.map((f) => f.id));
     const candidateIds = links
       .filter((link) => {
-        // Can never be rule-backed, so durable ones go too.
-        if (!link.rule_backed && !isFilterOnlyQuery(link.query.esql.query)) return true;
+        const esql = link.query.esql.query;
+        // Rule-backed and durable ones go too. Unparseable ones stay: the bundled parser can lag
+        // behind the Elasticsearch grammar.
+        if (parses(esql) && !isFilterOnlyQuery(esql)) return true;
         if (!isExpirable(link)) return false;
         if (isExpired(link.expires_at)) return true;
         return link.query.features?.some(({ id }) => !liveSlugs.has(id));

@@ -605,8 +605,8 @@ describe('QueryRuleOrchestrator', () => {
         return writer;
       };
 
-      it('tombstones an unbacked durable one', async () => {
-        const link = withEsql('FROM logs-* | STATS c = COUNT(*)', { expires_at: undefined });
+      it('tombstones a rule-backed durable one', async () => {
+        const link = withEsql('FROM logs-*', { rule_backed: true, expires_at: undefined });
         expect((await reconcile(link)).bulk).toHaveBeenCalledWith(SOURCE, [
           { delete: { type: 'query', id: 'q-1' } },
         ]);
@@ -614,10 +614,7 @@ describe('QueryRuleOrchestrator', () => {
 
       it.each([
         ['a filter-only query', withEsql('FROM logs-* | WHERE level == "error"')],
-        [
-          'a rule-backed query',
-          withEsql('FROM logs-* | STATS c = COUNT(*)', { rule_backed: true }),
-        ],
+        ['an unparseable query', withEsql('FROM logs-* | WHERE (')],
       ])('keeps %s', async (_name, link) => {
         expect((await reconcile(link)).bulk).not.toHaveBeenCalled();
       });

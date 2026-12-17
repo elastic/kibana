@@ -130,6 +130,7 @@ export function toStoredQuery({
     query: {
       esql: query.esql.query,
       // The previous release filters on this field in ES|QL and drops revisions that lack it.
+      // Remove, with the StoredQuery field, once no supported release reads it.
       query_type: 'match',
       category: query.category,
       severity_score: query.severity_score,

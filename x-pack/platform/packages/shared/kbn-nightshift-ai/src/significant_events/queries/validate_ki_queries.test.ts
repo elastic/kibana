@@ -179,11 +179,14 @@ describe('validateKIQueries full-text argument gate', () => {
     expect(result.hasNonIntentFailures).toBe(false);
   });
 
-  it('rejects a query that parses but is not filter-only', async () => {
+  it('rejects a query that is not filter-only before the probe', async () => {
     const base = candidate('log.level == "error"');
-    const { run } = validate([{ ...base, esql: `${base.esql} | STATS metric_value = COUNT(*)` }]);
+    const { query, run } = validate([
+      { ...base, esql: `${base.esql} | STATS metric_value = COUNT(*)` },
+    ]);
     const result = await run;
 
+    expect(query).not.toHaveBeenCalled();
     expect(result.acceptedQueries).toEqual([]);
     expect(result.hasNonIntentFailures).toBe(true);
     expect(result.results[0]).toMatchObject({

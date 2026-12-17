@@ -306,6 +306,23 @@ export async function validateKIQueries({
           };
         }
 
+        const filterOnly = isFilterOnlyQuery(rewritten);
+        const rejectNotFilterOnly = (): QueryValidationResult => {
+          hasNonIntentFailures = true;
+          return {
+            query,
+            valid: false,
+            status: 'Failed to add',
+            failureReason: 'validation_error',
+            exactDuplicate,
+            error: NOT_FILTER_ONLY_ERROR,
+          };
+        };
+        // A query that does not parse goes to the probe, to report its syntax error instead.
+        if (!filterOnly && Parser.parse(rewritten).errors.length === 0) {
+          return rejectNotFilterOnly();
+        }
+
         const nonColumnFullTextArguments = findNonColumnFullTextArguments(rewritten);
         if (nonColumnFullTextArguments.length > 0) {
           hasNonIntentFailures = true;
@@ -352,17 +369,8 @@ export async function validateKIQueries({
           { signal, requestTimeout: queryValidationTimeoutMs }
         );
 
-        // After the probe, so a query that does not parse reports its syntax error instead.
-        if (!isFilterOnlyQuery(rewritten)) {
-          hasNonIntentFailures = true;
-          return {
-            query,
-            valid: false,
-            status: 'Failed to add',
-            failureReason: 'validation_error',
-            exactDuplicate,
-            error: NOT_FILTER_ONLY_ERROR,
-          };
+        if (!filterOnly) {
+          return rejectNotFilterOnly();
         }
 
         const queryFeatures: QueryFeature[] = validFeatureIds.map((id) => ({
