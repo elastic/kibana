@@ -71,6 +71,7 @@ describe('pattern chart comparison', () => {
     const { comparison, execute, params } = setup();
     expect(comparison.label).toBe('Selected pattern');
     expect(comparison.description).toBe(selection.label);
+    expect(comparison.approximateReason).toContain('Counts are approximate');
     expect(comparison.approximateReason).toContain('grouped under other patterns');
 
     const counts = await comparison.loadCounts(params);

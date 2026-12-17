@@ -19,7 +19,7 @@ export const selectedPatternLabel = i18n.translate('discover.histogramComparison
 
 export const approximateReason = i18n.translate('discover.histogramComparison.approximateReason', {
   defaultMessage:
-    'The chart counts messages that contain this pattern’s words. This can include messages grouped under other patterns, so counts may be higher than the pattern’s count.',
+    'Counts are approximate. The chart counts messages that contain this pattern’s words. This can include messages grouped under other patterns, so counts may be higher than the pattern’s count.',
 });
 
 export const compareWithTotalLabel = i18n.translate('discover.patternsProfile.compareWithTotal', {

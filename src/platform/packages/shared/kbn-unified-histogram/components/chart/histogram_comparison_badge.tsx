@@ -36,7 +36,8 @@ const clearLabel = i18n.translate('unifiedHistogram.comparison.clear', {
 });
 
 const cappedCountsExplanation = i18n.translate('unifiedHistogram.comparison.cappedCounts', {
-  defaultMessage: 'Some counts were higher than the bar totals and were capped to fit.',
+  defaultMessage:
+    'Counts are approximate. Some were higher than the bar totals and were capped to fit.',
 });
 
 const unavailableExplanation = i18n.translate(
@@ -48,9 +49,6 @@ const unavailableExplanation = i18n.translate(
 );
 
 const statusNotes: Partial<Record<HistogramComparisonStatus, string>> = {
-  approximate: i18n.translate('unifiedHistogram.comparison.approximate', {
-    defaultMessage: 'Approximate counts',
-  }),
   unavailable: i18n.translate('unifiedHistogram.comparison.unavailable', {
     defaultMessage: 'Comparison is unavailable.',
   }),

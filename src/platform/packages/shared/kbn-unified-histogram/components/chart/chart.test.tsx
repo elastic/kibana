@@ -630,7 +630,7 @@ describe('Chart', () => {
         return;
       }
       if (status === 'approximate') {
-        expect(note).toHaveTextContent('Approximate counts');
+        expect(note).not.toBeInTheDocument();
         expect(info).toBeInTheDocument();
         return;
       }
@@ -798,7 +798,9 @@ describe('Chart', () => {
       await loadHistogram();
 
       expectComparisonStatus('approximate');
-      await expectComparisonExplanation('Some counts were higher than the bar totals');
+      await expectComparisonExplanation(
+        'Counts are approximate. Some were higher than the bar totals and were capped to fit.'
+      );
     });
 
     it('does not count against a table loaded for previous fetch params', async () => {
