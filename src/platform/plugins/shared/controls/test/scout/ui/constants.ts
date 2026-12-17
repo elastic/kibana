@@ -11,6 +11,7 @@
 export const CONTROLS_DASHBOARD_ARCHIVE =
   'src/platform/test/functional/fixtures/kbn_archiver/dashboard/current/kibana';
 export const CONTROLS_DASHBOARD_TITLE = 'control group settings test dashboard';
+export const OPTIONS_LIST_DASHBOARD_TITLE = 'Test Options List Control';
 export const ANIMALS_DATA_VIEW_TITLE = 'animals-*';
 // Covers every document in the animals-* indices
 export const ANIMALS_TIME_RANGE = {
