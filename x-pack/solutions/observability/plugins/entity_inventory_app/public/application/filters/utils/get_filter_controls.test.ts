@@ -26,6 +26,24 @@ describe('getCategories', () => {
       'service',
     ]);
   });
+
+  it('groups a type by its declared category, whatever its id', () => {
+    const withCustom = [
+      ...types,
+      inventoryType({ type: 'custom.thing', name: 'Thing', category: 'hosts' }),
+    ];
+
+    expect(getCategories(withCustom)).toEqual(['hosts', 'kubernetes']);
+  });
+
+  it('does not infer the category from the id prefix', () => {
+    const withStatefulset = [
+      ...types,
+      inventoryType({ type: 'k8s.statefulset', name: 'Statefulset' }),
+    ];
+
+    expect(getCategories(withStatefulset)).toEqual(['hosts', 'kubernetes', 'k8s.statefulset']);
+  });
 });
 
 describe('getTypesInScope', () => {
@@ -36,6 +54,30 @@ describe('getTypesInScope', () => {
   it('is the types of the category', () => {
     expect(
       getTypesInScope({ types, selectedCategory: 'kubernetes' }).map(({ type }) => type)
+    ).toEqual(['k8s.deployment', 'k8s.pod']);
+  });
+
+  it('includes a type of the category whose id has no matching prefix', () => {
+    const withCustom = [
+      ...types,
+      inventoryType({ type: 'custom.thing', name: 'Thing', category: 'hosts' }),
+    ];
+
+    expect(
+      getTypesInScope({ types: withCustom, selectedCategory: 'hosts' }).map(({ type }) => type)
+    ).toEqual(['host', 'custom.thing']);
+  });
+
+  it('leaves out a type with a matching prefix but no category', () => {
+    const withStatefulset = [
+      ...types,
+      inventoryType({ type: 'k8s.statefulset', name: 'Statefulset' }),
+    ];
+
+    expect(
+      getTypesInScope({ types: withStatefulset, selectedCategory: 'kubernetes' }).map(
+        ({ type }) => type
+      )
     ).toEqual(['k8s.deployment', 'k8s.pod']);
   });
 
