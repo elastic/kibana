@@ -82,7 +82,7 @@ Do **not** use this skill when:
 
 3. **Call ${platformCoreTools.createVisualization}**
    - Provide:
-     - \`query\` (required, specific and field-accurate)
+     - \`query\` (required, specific and field-accurate). For a \`vis\` or \`vega\` chart, keep presentation in the user's words: pass on any limit, threshold or color request as the user gave it, and add no colors, palettes or styling they did not ask for. The chart author owns the rest of the presentation.
      - \`index\` (strongly recommended — pass the grounded index; omitting it forces auto-discovery, which fails for ungrounded/invented fields)
      - \`target\` (required) — one of:
        - \`{ "type": "vis", "chartType": <required>, "esql"?: <ES|QL from generate_esql or the user> }\` for a standard chart
@@ -147,11 +147,11 @@ ${
   - No Lens chart type fits — e.g. small multiples / faceting, layered or combination charts of **different measures** (bars plus an overlaid line), scatter / bubble plots with an encoded size dimension, or custom tooltips/encodings.
 - Pass \`target.type: "custom_content"\` only when **neither chart grammar** can express the request: an HTML/CSS layout such as a KPI scorecard with colored status badges, a health or status board, a panel mixing narrative text with live values, or when the user explicitly asks for a custom or HTML panel. Anything that is a standard time series, bar, pie, metric or table belongs on Lens; anything faceted, layered or scatter-shaped belongs on Vega. Reach for custom content last.
 - Otherwise pass \`target.type: "vis"\` with the required best-fitting \`chartType\`. Legend statistics of one series stay on Lens xy — see the average/min/max distinction above.
-- When updating an existing attachment, pass \`target.type: "attachment"\` with its \`attachment_id\` — edits keep the existing renderer.
+- When updating an existing attachment, pass \`target.type: "attachment"\` with its \`attachment_id\` — edits keep the existing renderer. An attachment you cannot edit (a copy of another panel type such as a map or saved search, or a Lens chart without ES|QL) cannot be updated: ask the user before recreating it as a new ES|QL visualization.
 
 ### Custom content
 
-Pass \`target.type: "custom_content"\` and describe the panel in \`query\` — layout, copy, and any values or fields to show. Do not write HTML, and never pass a template: the markup is generated server-side.
+Pass \`target.type: "custom_content"\` and describe the panel in \`query\` — layout, copy, and any values or fields to show. Do not write HTML, and never pass a template: the markup is generated server-side. The panel can also be made interactive: say in \`query\` that clicking a value should filter the dashboard (for example "click a host to filter the dashboard by it"), and only when the user asks for it.
 
 You always decide whether the panel has data and say so; there is no default:
 - Pass \`target.dataQueries\` for a panel with live data: one entry per query, each saying what ONE query returns, and a query is generated for it from \`query\` and the description (the common case). The entry can carry a query from ${
@@ -161,7 +161,7 @@ You always decide whether the panel has data and say so; there is no default:
 
 When a panel needs data of more than one shape — headline numbers above a ranked list, say — pass one \`dataQueries\` entry per query. The template reads the first as \`rows\` and the n-th as \`queries[n].rows\`. Each entry says what ONE query returns, not how it looks: \`{ "description": "total requests and the number of 5xx errors, as one row" }\`, then \`{ "description": "the five hosts with the most requests" }\`; \`query\` stays the layout and says how each query is used. Keep a panel to a few queries (at most ten). On an update, pass \`dataQueries\` only for the queries you change, in position order: an entry with \`description\` regenerates that query, \`esql\` replaces it, \`{}\` keeps it, and an entry past the current queries adds one; queries you do not list are kept, and \`removeAllQueries: true\` removes them all. A layout or style edit omits \`dataQueries\` and keeps every query.
 
-To change an existing panel, call this tool again with \`target: { "type": "attachment", "attachment_id": ... }\` and describe the update — do not read the attachment to edit the HTML. Layout, copy and style edits (colors, sizes, wording) keep the stored queries, so pass no \`dataQueries\`. Pass a \`dataQueries\` entry at the position of the query to change when the edit needs different data, such as a new measure, grouping, filter or time window ("also show the average bytes"): without it the stored query is kept and the new data can never appear, and with a \`description\` the stored query is regenerated, keeping what the request does not change. Give \`esql\` only when the user supplied one. If the generated query is rejected, correct \`query\` (or pass an \`esql\` from ${
+To change an existing panel, call this tool again with \`target: { "type": "attachment", "attachment_id": ... }\` and describe the update — do not read the attachment to edit the HTML. Layout, copy and style edits (colors, sizes, wording) keep the stored queries, so pass no \`dataQueries\`. Pass a \`dataQueries\` entry at the position of the query to change when the edit needs different data, such as a new measure, grouping, filter or time window ("also show the average bytes"): without it the stored query is kept and the new data can never appear, and with a \`description\` the stored query is regenerated, keeping what the request does not change. To make values clickable so that they filter the dashboard when the stored query renames the column they come from (\`BY host = host.keyword\`, or a \`RENAME\`), pass a \`dataQueries\` entry whose \`description\` says the grouping column keeps its field name: a click can only filter on a column that keeps it. Give \`esql\` only when the user supplied one. If the generated query is rejected, correct \`query\` (or pass an \`esql\` from ${
     platformCoreTools.generateEsql
   }) and retry; do not fall back to writing markup yourself.
 

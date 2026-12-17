@@ -21,7 +21,7 @@ import {
 import { withAvailabilityCheck } from '../utils/with_availability_check';
 
 export function registerGetRemovalImpactRoute(deps: RouteDependencies) {
-  const { router, api, spaces, audit } = deps;
+  const { router, api, audit } = deps;
   router.versioned
     .post({
       path: WORKFLOW_REMOVAL_IMPACT_ROUTE,
@@ -50,7 +50,7 @@ export function registerGetRemovalImpactRoute(deps: RouteDependencies) {
           if (!hasWorkflowReadPrivilege(request)) {
             return response.forbidden();
           }
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           const body = await api.getWorkflowRemovalImpact(request.body.ids, spaceId, request, {
             allowManagedWorkflowRead: canReadManagedWorkflows(request),
           });

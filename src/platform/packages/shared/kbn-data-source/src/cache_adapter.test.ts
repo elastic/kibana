@@ -7,8 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { HttpStart } from '@kbn/core/public';
 import type { DatatableColumn } from '@kbn/expressions-plugin/common';
 import { ESQL_TYPE } from '@kbn/data-view-utils';
+import { TIMEFIELD_ROUTE } from '@kbn/esql-types';
 import { KBN_FIELD_TYPES } from '@kbn/field-types';
 import { getESQLAdHocDataviewId } from '@kbn/esql-utils';
 import {
@@ -34,7 +36,7 @@ const datasetColumns = [
   makeColumn('message', 'string', 'text'),
 ];
 
-/** Resolves the schema of `FROM <title>`, as the LIMIT 0 request would. */
+/** Resolves the schema of `FROM <title>`, as the DESCRIBE request would. */
 const seedDataset = (
   title: string,
   timeFieldName?: string,
@@ -198,13 +200,29 @@ describe('registerEsqlSourceInDataViewsCache', () => {
     expect(await registerEsqlSourceInDataViewsCache(dataViews, source)).toBe(legacy);
   });
 
+  it('has the fields of the dataset, without http, when the source resolved its own time field', async () => {
+    const dataViews = createMockDataViewsService();
+    const http = {
+      post: jest.fn(async (path: string) =>
+        path === TIMEFIELD_ROUTE
+          ? { timeField: '@timestamp' }
+          : { columns: ['@timestamp', 'extension'].map((name) => ({ name, esType: 'keyword' })) }
+      ),
+    } as unknown as HttpStart;
+    const source = await EsqlSource.create({ query: 'FROM own-time-field-*', http });
+
+    const dataView = await registerEsqlSourceInDataViewsCache(dataViews, source);
+
+    expect(fieldNames(dataView)).toEqual(['@timestamp', 'extension']);
+  });
+
   it('retries the dataset schema when it could not be resolved', async () => {
     const dataViews = createMockDataViewsService();
     const first = await EsqlSource.create({ query: 'FROM retry-* | KEEP bytes' });
     const emptyDataView = await registerEsqlSourceInDataViewsCache(dataViews, first);
     expect(fieldNames(emptyDataView)).toEqual([]);
 
-    // EsqlSource does not cache a failed LIMIT 0 lookup either.
+    // EsqlSource does not cache a failed schema lookup either.
     EsqlSource.clearCache();
     await seedDataset('retry-*');
     const second = await EsqlSource.create({ query: 'FROM retry-* | KEEP message' });

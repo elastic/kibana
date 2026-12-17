@@ -1,5 +1,5 @@
 {
-  "sha1": "6636e3888bf7ac50e017a3d87d8e8657c0a860f5",
+  "sha1": "13c74eece12f16948cec76ab5c4c0edf07e1559d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -43,7 +43,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/service_account_editor.spec.ts",
         "line": 57,
-        "column": 21
+        "column": 15
       }
     },
     {
@@ -57,7 +57,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/service_account_editor.spec.ts",
         "line": 57,
-        "column": 21
+        "column": 15
       }
     },
     {
@@ -155,6 +155,20 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/service_account_replacement.spec.ts",
         "line": 13,
+        "column": 14
+      }
+    },
+    {
+      "id": "cdecf0b8dfa8873-f07c721dc718650",
+      "title": "Workflow form an anonymous visitor fills the form and submits it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/workflow_form.spec.ts",
+        "line": 41,
         "column": 14
       }
     }

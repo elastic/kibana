@@ -413,8 +413,8 @@ export const MondayCom: ConnectorSpec = {
       input: CreateNotificationInputSchema,
       handler: async (ctx, input: CreateNotificationInput) => {
         return callToolJson(ctx, 'create_notification', {
-          user_id: input.userId,
-          target_id: input.targetId,
+          user_id: String(input.userId),
+          target_id: String(input.targetId),
           text: input.text,
           target_type: input.targetType,
         });

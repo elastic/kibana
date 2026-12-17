@@ -12,7 +12,7 @@
  * one screen that fires one request, no widgets and no spans of its own, so the data holds only
  * what the SDKs record by themselves. One session per minute, spread over many installations.
  *
- * Scenario options: those of `digital_experience_mobile` (platform, scale, seed;
+ * Scenario options: those of `digital_experience_mobile` (platform, scale, seed, trafficCurve;
  * withManualSpans has no effect).
  *
  * Run:

@@ -25,7 +25,10 @@ import type { DecisionTreeStore } from '../decision_trees/store';
 import type { MemoryPageStore } from '../memory/page_store';
 import type { KnowledgePurgeClient } from '../purge/purge_client';
 import type { KnowledgePurgeTasks } from '../purge/purge_task';
+import type { AlertOutcomeServices } from '../alert_outcomes/deps';
 import type { GetTriggerEmitter, SlackChannelBindingChecker } from '../types';
+import type { NotifyAutomationListening } from '../lib/automations/notify_automation_listening';
+import type { NightshiftSandboxStart } from '../sandbox_audit';
 import type { InvestigatorServiceAccountService } from '../lib/service_account/investigator_service_account';
 import type { NotificationRoutingClient } from '../lib/notifications/notification_routing_client';
 
@@ -77,6 +80,7 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   getUserProfileService: () => Promise<CoreStart['userProfile']>;
   isUniversalAlertingAvailable: () => boolean;
   getSlackChannelBindingChecker: () => SlackChannelBindingChecker | undefined;
+  notifyAutomationListening: NotifyAutomationListening;
   getWikiPageStore: GetWikiPageStore;
   isWikiEnabled: () => boolean;
   listSandboxConnectors: ListSandboxConnectors;
@@ -93,4 +97,7 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   getSpaceId: (request: KibanaRequest) => string;
   getKnowledgePurgeClient: GetKnowledgePurgeClient;
   knowledgePurgeTasks: KnowledgePurgeTasks;
+  getAlertOutcomeServices: () => AlertOutcomeServices;
+  getSandboxStart: () => NightshiftSandboxStart | undefined;
+  assertCanAccessConversation: (request: KibanaRequest, conversationId: string) => Promise<void>;
 }

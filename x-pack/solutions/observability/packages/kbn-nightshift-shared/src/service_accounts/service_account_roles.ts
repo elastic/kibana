@@ -96,6 +96,18 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
         privileges: ['read', 'view_index_metadata', 'read_view_metadata'],
         allow_restricted_indices: false,
       },
+      {
+        // Each signal's evidence query reads alert indices as this account; we exclude Security.
+        names: ['.alerts-observability.*', '.alerts-stack.*', '.alerts-ml.*'],
+        privileges: ['read', 'view_index_metadata'],
+        allow_restricted_indices: false,
+      },
+      {
+        // The engine reads the SLO behind an SLO burn rate alert.
+        names: ['.slo-observability.*'],
+        privileges: ['read', 'view_index_metadata'],
+        allow_restricted_indices: false,
+      },
     ],
     applications: [
       {
@@ -103,6 +115,7 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
         privileges: [
           // `manage_nightshift`, which every detection engine route requires.
           'feature_nightshift.minimal_all',
+          'feature_slo.read',
           // The KI extraction `ai.agent` step runs agents as the account.
           'feature_agentBuilder.read',
           // The stack connectors a run may name: the LLM lookup lists them through Actions, and a

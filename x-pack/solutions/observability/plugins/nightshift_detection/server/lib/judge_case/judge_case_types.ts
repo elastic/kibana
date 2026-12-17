@@ -6,6 +6,7 @@
  */
 
 import type { DetectionSignal } from '../../../common/detection_signal';
+import type { JoinCandidate } from '../../../common/join_candidates';
 import type { ActivityLog } from '../activity/activity_log';
 import type { EvidenceReader } from './evidence_reader';
 import type { EmptyEvidence, ErroredEvidence } from './evidence_types';
@@ -48,7 +49,8 @@ type KeptDataField = 'title' | 'description' | 'importance' | 'entity' | 'strate
  * engine's ids and internals are left out. An entity named by an id is
  * given the source's title (which `details.source_title` then no longer repeats). `details` is as
  * stored, whatever the strategy, except that `details.ki_id` is the `ki_id` of the evidence item
- * E1; `details.linked_feature_ids` stays for the judge's tools.
+ * E1; `details.linked_feature_ids` stays for the judge's tools and for join scoring, which reads
+ * it as the signal's nodes.
  */
 export type CaseSignalView = Omit<CaseSignal, DroppedSignalField | 'data'> &
   Pick<CaseSignal['data'], KeptDataField> & {
@@ -70,6 +72,8 @@ export interface CaseMember {
   title: string;
   /** The query that reproduces the member's reading; it becomes an evidence item's query. */
   evidence_esql: string;
+  /** The source the member was read from; the judge tells a cross-source join from a same-name one by it. */
+  source_id: string;
   entity: DetectionSignal['data']['entity'];
   strategy: string;
   unit: string;
@@ -99,22 +103,14 @@ export type CaseEventSummary = Omit<CaseEvent, 'members'> & {
   members: CaseMemberSummary[];
 };
 
-/** An existing event the signal could join, with the reasons for it. */
-export interface CaseCandidate {
-  event: CaseEvent;
-  /** How the signal relates to the event; a plain string until join scoring (#2074) defines them. */
-  relation: string;
-  score: number;
-  reasons: string[];
-}
+/**
+ * An existing event the signal could join: join scoring's candidate with the event it names. The
+ * judge needs `via` and `minutes_apart` to tell a cascade from a coincidence.
+ */
+export type CaseCandidate = Omit<JoinCandidate, 'event_id'> & { event: CaseEvent };
 
 /** A candidate as the case shows it. */
-export interface CaseCandidateSummary {
-  event: CaseEventSummary;
-  relation: string;
-  score: number;
-  reasons: string[];
-}
+export type CaseCandidateSummary = Omit<CaseCandidate, 'event'> & { event: CaseEventSummary };
 
 /** What identifies an evidence item and where it came from. */
 interface CaseEvidenceBase {
