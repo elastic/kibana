@@ -113,11 +113,11 @@ export const getComparableJobPairs = (spaceId: string): ComparableJobPairs => {
           detectors: [{ function: 'count' }],
           influencers: [],
         },
-        'bucket_time'
+        '@timestamp'
       ),
       esqlDatafeed: esqlDatafeed(
         countEsql,
-        `FROM ${FAREQUOTE_INDEX} | STATS event_count = COUNT(*) BY bucket_time = BUCKET(@timestamp, 15 minutes)`,
+        `FROM ${FAREQUOTE_INDEX} | STATS event_count = COUNT(*) BY @timestamp = BUCKET(@timestamp, 15 minutes)`,
         true
       ),
     },
