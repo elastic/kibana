@@ -9,7 +9,9 @@
 
 import { ComposerQuery, isColumn, isFunctionExpression, Parser, Walker } from '@elastic/esql';
 import { v4 as uuidv4 } from 'uuid';
-import { escapeEsqlColumnName, escapeStringValue } from '@kbn/esql-utils';
+import { escapeEsqlColumnName, escapeStringValue, getCategorizeField } from '@kbn/esql-utils';
+
+type CascadeQueryArgs = Parameters<typeof import('@kbn/esql-utils').constructCascadeQuery>[0];
 
 const groupingCommands = (field: string, timeField?: string) => {
   const sparkline = timeField
@@ -98,3 +100,16 @@ export const getMatchingMessagesQuery = (
     `DROP ${highlighted}`,
   ].join('\n  | ');
 };
+
+export function getFindPatternsRowQuery({
+  query,
+  nodeType,
+  nodePath,
+  nodePathMap,
+}: Pick<CascadeQueryArgs, 'query' | 'nodeType' | 'nodePath' | 'nodePathMap'>) {
+  if (nodeType !== 'leaf' || nodePath.length !== 1 || nodePath[0] !== 'pattern') return;
+  const field = getCategorizeField(query.esql)[0];
+  const pattern = nodePathMap.pattern;
+  const esql = field && pattern && getMatchingMessagesQuery(query.esql, field, pattern);
+  return esql ? { ...query, esql } : undefined;
+}

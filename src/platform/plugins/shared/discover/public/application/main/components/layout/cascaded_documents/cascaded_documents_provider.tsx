@@ -57,7 +57,11 @@ export interface CascadedDocumentsContext extends Pick<
   setDataGridUiState: (nodeId: string, uiState: Partial<UnifiedDataTableRestorableState>) => void;
   cascadeGroupingChangeHandler: (cascadeGrouping: string[]) => void;
   onUpdateESQLQuery: UpdateESQLQueryFn;
-  openInNewTab: (...args: Parameters<typeof internalStateActions.openInNewTab>) => Promise<void>;
+  openInNewTab: (
+    params: Parameters<typeof internalStateActions.openInNewTab>[0] & {
+      inheritEsqlSettings?: boolean;
+    }
+  ) => Promise<void>;
 }
 
 const cascadedDocumentsContext = createContext<CascadedDocumentsContext | undefined>(undefined);
