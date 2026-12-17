@@ -395,7 +395,7 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         let invocationResult: Awaited<ReturnType<typeof runnable.invoke>> | undefined;
         const failures: string[] = [];
         // Token usage of failed attempts. An attempt whose usage is unknown (a thrown
-        // OutputParserException, or a parsed: null reply without usage_metadata) is counted
+        // OutputParserException, or any reply after a re-ask without usage_metadata) is counted
         // instead, so the metadata shows that `usage` leaves out a billed attempt.
         let failedUsage: UsageMetadata | undefined;
         let attemptsWithoutUsage = 0;
@@ -403,6 +403,8 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
           const merged = failedUsage
             ? { ...raw, usage_metadata: addUsage(failedUsage, raw.usage_metadata) }
             : raw;
+          // After a re-ask, a successful reply without usage is also left out of `usage`.
+          if (failures.length && !raw.usage_metadata) attemptsWithoutUsage++;
           if (!attemptsWithoutUsage) return merged;
           return {
             ...merged,

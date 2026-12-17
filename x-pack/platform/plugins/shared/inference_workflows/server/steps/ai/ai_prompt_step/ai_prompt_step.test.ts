@@ -733,7 +733,13 @@ describe('aiPromptStepDefinition', () => {
                 usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
               }),
             })
-            .mockResolvedValueOnce(good);
+            .mockResolvedValueOnce({
+              ...good,
+              raw: {
+                ...good.raw,
+                usage_metadata: { input_tokens: 20, output_tokens: 7, total_tokens: 27 },
+              },
+            });
 
           const result = await handler(schemaContext());
 
@@ -810,6 +816,15 @@ describe('aiPromptStepDefinition', () => {
           const result = await handler(schemaContext());
 
           expect(result.output.metadata.usage).toMatchObject({ inputTokens: 10, outputTokens: 5 });
+          expect(result.output.metadata.structuredAttemptsWithoutUsage).toBe(1);
+        });
+
+        it('does not count a first-try reply without usage', async () => {
+          mockRunnable.invoke.mockResolvedValueOnce(good);
+
+          const result = await handler(schemaContext());
+
+          expect(result.output.metadata).not.toHaveProperty('structuredAttemptsWithoutUsage');
         });
 
         it('fails when both attempts return no parsed response', async () => {
