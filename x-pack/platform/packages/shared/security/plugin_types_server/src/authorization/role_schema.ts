@@ -6,72 +6,76 @@
  */
 import _ from 'lodash';
 
-import { boundedString, spaceId, z } from '@kbn/zod';
+import { boundedString, spaceId, z, lazySchema } from '@kbn/zod';
 
 import { GLOBAL_RESOURCE } from './constants';
 
 const roleString = (label: string, description: string) =>
   boundedString.warn({ label, maxLength: 4096 }).meta({ description });
 
-const dataSourcePrivilegesEntrySchema = z
-  .strictObject({
-    names: z
-      .array(
-        boundedString({ maxLength: 1000 }).meta({
+const dataSourcePrivilegesEntrySchema = lazySchema(() =>
+  z
+    .strictObject({
+      names: z
+        .array(
+          boundedString({ maxLength: 1000 }).meta({
+            description:
+              'A list of data source names or wildcard patterns to which the permissions in this entry apply.',
+          })
+        )
+        .min(1)
+        .max(1000),
+      privileges: z
+        .array(z.enum(['create', 'read_metadata', 'delete', 'read', 'manage']))
+        .min(1)
+        .max(5)
+        .meta({
           description:
-            'A list of data source names or wildcard patterns to which the permissions in this entry apply.',
-        })
-      )
-      .min(1)
-      .max(1000),
-    privileges: z
-      .array(z.enum(['create', 'read_metadata', 'delete', 'read', 'manage']))
-      .min(1)
-      .max(5)
-      .meta({
-        description:
-          'The data source privileges that role members have for the specified data sources.',
-      }),
-  })
-  .meta({
-    id: 'security_role_data_source_privileges',
-    description: 'The data source privileges entry.',
-  });
+            'The data source privileges that role members have for the specified data sources.',
+        }),
+    })
+    .meta({
+      id: 'security_role_data_source_privileges',
+      description: 'The data source privileges entry.',
+    })
+);
 
 const applicationsSchema = (description: string) =>
   z.array(boundedString({ maxLength: 100 }).meta({ description })).max(1000);
 
-const globalPrivilegeEntrySchema = z
-  .strictObject({
-    application: z
-      .strictObject({
-        manage: z
-          .strictObject({
-            applications: applicationsSchema(
-              'A list of application names that the role can manage at the global privilege scope.'
-            ),
-          })
-          .optional(),
-      })
-      .optional(),
-    profile: z
-      .strictObject({
-        write: z
-          .strictObject({
-            applications: applicationsSchema(
-              'A list of application names whose user profile data the role can write at the global privilege scope.'
-            ),
-          })
-          .optional(),
-      })
-      .optional(),
-    role: z.looseObject({}).meta({ description: 'Global role privileges.' }).optional(),
-    data_source: z.array(dataSourcePrivilegesEntrySchema).max(1000).optional(),
-  })
-  .meta({
-    id: 'security_role_global_privileges',
-    description: 'Global privileges for the role.',
-  });
+const globalPrivilegeEntrySchema = lazySchema(() =>
+  z
+    .strictObject({
+      application: z
+        .strictObject({
+          manage: z
+            .strictObject({
+              applications: applicationsSchema(
+                'A list of application names that the role can manage at the global privilege scope.'
+              ),
+            })
+            .optional(),
+        })
+        .optional(),
+      profile: z
+        .strictObject({
+          write: z
+            .strictObject({
+              applications: applicationsSchema(
+                'A list of application names whose user profile data the role can write at the global privilege scope.'
+              ),
+            })
+            .optional(),
+        })
+        .optional(),
+      role: z.looseObject({}).meta({ description: 'Global role privileges.' }).optional(),
+      data_source: z.array(dataSourcePrivilegesEntrySchema).max(1000).optional(),
+    })
+    .meta({
+      id: 'security_role_global_privileges',
+      description: 'Global privileges for the role.',
+    })
+);
 
 const fieldSecuritySchema = z.partialRecord(
   z.enum(['grant', 'except']),
@@ -233,19 +237,21 @@ export const elasticsearchRoleSchema = z
   })
   .prefault({});
 
-const spacesSchema = z
-  .union([
-    z.array(z.literal(GLOBAL_RESOURCE)).length(1),
-    z
-      .array(
-        spaceId
-          .warn({ label: 'security.role.space' })
-          .regex(/^[a-z0-9_-]+$/, "must be lower case, a-z, 0-9, '_', and '-' are allowed")
-          .meta({ description: 'A space that the privilege applies to.' })
-      )
-      .max(1000),
-  ])
-  .default([GLOBAL_RESOURCE]);
+const spacesSchema = lazySchema(() =>
+  z
+    .union([
+      z.array(z.literal(GLOBAL_RESOURCE)).length(1),
+      z
+        .array(
+          spaceId
+            .warn({ label: 'security.role.space' })
+            .regex(/^[a-z0-9_-]+$/, "must be lower case, a-z, 0-9, '_', and '-' are allowed")
+            .meta({ description: 'A space that the privilege applies to.' })
+        )
+        .max(1000),
+    ])
+    .default([GLOBAL_RESOURCE])
+);
 
 const featureNameValueSchema = (description: string) =>
   boundedString

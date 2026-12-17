@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { boundedString, z } from '@kbn/zod';
+import { boundedString, z, lazySchema } from '@kbn/zod';
 
 import { elasticsearchRoleSchema, getKibanaRoleSchema } from '../../authorization';
 
@@ -20,11 +20,10 @@ const MAX_ROLE_DESCRIPTOR_NAME_LENGTH = 1024;
 /** Index names are capped at 255 bytes; leaves room for long `/regex/` patterns over them. */
 const MAX_INDEX_NAME_EXPRESSION_LENGTH = 4096;
 
-const roleDescriptorsSchema = z.record(
-  boundedString({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }),
-  z.looseObject({})
+const roleDescriptorsSchema = lazySchema(() =>
+  z.record(boundedString({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }), z.looseObject({}))
 );
-const metadataSchema = z.looseObject({});
+const metadataSchema = lazySchema(() => z.looseObject({}));
 const accessSchema = z
   .looseObject({
     search: z
@@ -50,13 +49,15 @@ const accessSchema = z
   })
   .prefault({});
 
-export const restApiKeySchema = z.strictObject({
-  type: z.literal('rest').optional(),
-  name: boundedString({ maxLength: MAX_API_KEY_NAME_LENGTH }),
-  expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
-  role_descriptors: roleDescriptorsSchema.default({}),
-  metadata: metadataSchema.optional(),
-});
+export const restApiKeySchema = lazySchema(() =>
+  z.strictObject({
+    type: z.literal('rest').optional(),
+    name: boundedString({ maxLength: MAX_API_KEY_NAME_LENGTH }),
+    expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+    role_descriptors: roleDescriptorsSchema.default({}),
+    metadata: metadataSchema.optional(),
+  })
+);
 
 export const getRestApiKeyWithKibanaPrivilegesSchema = (
   getBasePrivilegeNames: Parameters<typeof getKibanaRoleSchema>[0]
@@ -75,32 +76,38 @@ export const getRestApiKeyWithKibanaPrivilegesSchema = (
     ),
   });
 
-export const crossClusterApiKeySchema = z.strictObject({
-  type: z.literal('cross_cluster'),
-  name: boundedString({ maxLength: MAX_API_KEY_NAME_LENGTH }),
-  expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
-  metadata: metadataSchema.optional(),
-  certificate_identity: boundedString({ maxLength: 1024 }).optional(),
-  access: accessSchema,
-});
+export const crossClusterApiKeySchema = lazySchema(() =>
+  z.strictObject({
+    type: z.literal('cross_cluster'),
+    name: boundedString({ maxLength: MAX_API_KEY_NAME_LENGTH }),
+    expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+    metadata: metadataSchema.optional(),
+    certificate_identity: boundedString({ maxLength: 1024 }).optional(),
+    access: accessSchema,
+  })
+);
 
-export const updateRestApiKeySchema = z.strictObject({
-  id: boundedString({ maxLength: MAX_API_KEY_ID_LENGTH }),
-  type: z.literal('rest').optional(),
-  expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
-  role_descriptors: roleDescriptorsSchema.default({}),
-  metadata: metadataSchema.optional(),
-});
+export const updateRestApiKeySchema = lazySchema(() =>
+  z.strictObject({
+    id: boundedString({ maxLength: MAX_API_KEY_ID_LENGTH }),
+    type: z.literal('rest').optional(),
+    expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+    role_descriptors: roleDescriptorsSchema.default({}),
+    metadata: metadataSchema.optional(),
+  })
+);
 
-export const updateCrossClusterApiKeySchema = z.strictObject({
-  id: boundedString({ maxLength: MAX_API_KEY_ID_LENGTH }),
-  type: z.literal('cross_cluster'),
-  expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
-  metadata: metadataSchema.optional(),
-  // `null` explicitly clears a previously assigned certificate identity.
-  certificate_identity: boundedString({ maxLength: 1024 }).nullable().optional(),
-  access: accessSchema,
-});
+export const updateCrossClusterApiKeySchema = lazySchema(() =>
+  z.strictObject({
+    id: boundedString({ maxLength: MAX_API_KEY_ID_LENGTH }),
+    type: z.literal('cross_cluster'),
+    expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+    metadata: metadataSchema.optional(),
+    // `null` explicitly clears a previously assigned certificate identity.
+    certificate_identity: boundedString({ maxLength: 1024 }).nullable().optional(),
+    access: accessSchema,
+  })
+);
 
 export const getUpdateRestApiKeyWithKibanaPrivilegesSchema = (
   getBasePrivilegeNames: Parameters<typeof getKibanaRoleSchema>[0]
