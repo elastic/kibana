@@ -192,7 +192,12 @@ function OccurrenceLinks({
   const traceHref = useTraceHref();
   const { sessionId, traceId, timestamp, browser, version } = occurrence;
   const discover = useTraceDiscoverHref();
-  const source = { ...occurrence, startTime: timestamp, durationMs: 0 };
+  const source = {
+    ...occurrence,
+    title: occurrence.type ?? undefined,
+    startTime: timestamp,
+    durationMs: 0,
+  };
   const href = traceHref(traceId, { startTime: timestamp, durationMs: 0 });
   return (
     <EuiFlexGroup alignItems="center" responsive={false} gutterSize="s" wrap>

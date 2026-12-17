@@ -391,7 +391,8 @@ describe('ErrorsTab', () => {
     fireEvent.click(await screen.findByTestId('digitalExperienceError'));
     fireEvent.click(screen.getByRole('tab', { name: 'Group overview' }));
     expect(fetch).toHaveBeenCalledTimes(2);
-    fireEvent.click(screen.getByRole('tab', { name: 'Occurrences' }));
+    fireEvent.click(screen.getByTestId('digitalExperienceInspectOccurrences'));
+    expect(screen.getByRole('tab', { name: 'Occurrences' })).toHaveFocus();
     expect(await screen.findByText('#pay')).toBeVisible();
     expect(screen.getByRole('link', { name: 'View trace' })).toHaveAttribute(
       'href',

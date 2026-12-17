@@ -6,11 +6,23 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiInMemoryTable, EuiText } from '@elastic/eui';
+import {
+  useGeneratedHtmlId,
+  EuiHorizontalRule,
+  EuiSpacer,
+  EuiTitle,
+  EuiProgress,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiBadge,
+  EuiInMemoryTable,
+  EuiText,
+} from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { HttpRequestGroup } from '../../../../common/types/network';
+import { useTraceFlyout } from '../../../hooks/use_trace_flyout';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { formatDurationMs } from '../../../utils/format_duration';
 import {
@@ -18,6 +30,7 @@ import {
   metricColumnPreset,
   textActionColumnPreset,
 } from '../../../utils/column_presets';
+import { TraceHelp } from '../../../components/trace_help';
 import { DataPanel } from '../../../components/data_panel';
 import { TruncatedUrl } from '../../../components/truncated_url';
 import { requestTraceActions, TRACE_COLUMN_DESCRIPTION } from './request_traces';
@@ -28,7 +41,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.title
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.network.httpRequests.subtitle', {
   defaultMessage:
-    'The fetch and XHR calls made the most. A failure is an error status or no response. Open the trace of a slow or failed call to see what the backend did; a call whose trace has no backend spans is not linked, and one APM cannot open opens in Discover.',
+    'Most frequent fetch and XHR requests. Failures include HTTP errors and requests without a response. Select View trace to investigate a slow or failed request.',
 });
 
 const METHOD_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.method', {
@@ -67,6 +80,8 @@ export function HttpRequestsPanel({
   requests: HttpRequestGroup[];
   isLoading: boolean;
 }) {
+  const { traceAction, flyout } = useTraceFlyout();
+  const prefix = useGeneratedHtmlId({ prefix: 'requestTrace' });
   const { formatNumber, formatPercent } = useFormatters();
 
   const columns: Array<EuiBasicTableColumn<HttpRequestGroup>> = [
@@ -127,7 +142,10 @@ export function HttpRequestsPanel({
       ...textActionColumnPreset<HttpRequestGroup>(),
       name: TRACE_LABEL,
       description: TRACE_COLUMN_DESCRIPTION,
-      actions: requestTraceActions<HttpRequestGroup>(),
+      actions: requestTraceActions<HttpRequestGroup>({
+        traceAction,
+        triggerId: (row) => `${prefix}-${requests.indexOf(row)}`,
+      }),
     },
   ];
 
@@ -141,7 +159,6 @@ export function HttpRequestsPanel({
       showInstrumentationDocs
       data-test-subj="digitalExperienceNetworkHttpRequests"
     >
-      <HostCoverage requests={requests} />{' '}
       <EuiInMemoryTable<HttpRequestGroup>
         tableCaption={TITLE}
         items={requests}
@@ -150,6 +167,8 @@ export function HttpRequestsPanel({
         scrollableInline
         sorting={{ sort: { field: 'count', direction: 'desc' } }}
       />
+      <HostCoverage requests={requests} />
+      {flyout}
     </DataPanel>
   );
 }
@@ -169,34 +188,120 @@ function HostCoverage({ requests }: { requests: HttpRequestGroup[] }) {
     if (traces.size) hosts.set(host, traces);
   }
   if (!hosts.size) return null;
+
+  const rows = Array.from(hosts, ([host, traces]) => {
+    const counts = Array.from(traces.values()).filter((count) => count !== null);
+    const reached = counts.filter((count) => count > 0).length;
+    return {
+      host,
+      reached,
+      checked: counts.length,
+      unchecked: traces.size - counts.length,
+      coverage: counts.length ? reached / counts.length : null,
+    };
+  });
+  const title = i18n.translate('xpack.digitalExperience.network.sampleCoverageTitle', {
+    defaultMessage: 'Backend coverage by host',
+  });
+  const columns: Array<EuiBasicTableColumn<(typeof rows)[number]>> = [
+    {
+      field: 'host',
+      name: i18n.translate('xpack.digitalExperience.network.host', {
+        defaultMessage: 'Request host',
+      }),
+      sortable: true,
+      render: (host: string) => <span css={{ overflowWrap: 'anywhere' }}>{host}</span>,
+    },
+    {
+      field: 'coverage',
+      name: i18n.translate('xpack.digitalExperience.network.coverage', {
+        defaultMessage: 'Backend coverage',
+      }),
+      sortable: true,
+      render: (coverage: number | null) =>
+        coverage === null ? (
+          <EuiText size="s" color="subdued">
+            {i18n.translate('xpack.digitalExperience.network.unavailable', {
+              defaultMessage: 'Unavailable',
+            })}
+          </EuiText>
+        ) : (
+          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+            <EuiFlexItem>
+              <div aria-hidden="true">
+                <EuiProgress size="s" color="primary" value={coverage} max={1} />
+              </div>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>{formatPercent(coverage)}</EuiFlexItem>
+          </EuiFlexGroup>
+        ),
+    },
+    {
+      field: 'reached',
+      name: i18n.translate('xpack.digitalExperience.network.reached', {
+        defaultMessage: 'With backend spans',
+      }),
+      sortable: true,
+      dataType: 'number',
+    },
+    {
+      field: 'checked',
+      name: i18n.translate('xpack.digitalExperience.network.checked', {
+        defaultMessage: 'Checked',
+      }),
+      sortable: true,
+      dataType: 'number',
+    },
+    {
+      field: 'unchecked',
+      name: i18n.translate('xpack.digitalExperience.network.unchecked', {
+        defaultMessage: 'Unchecked',
+      }),
+      sortable: true,
+      dataType: 'number',
+    },
+  ];
   return (
-    <EuiText size="s" data-test-subj="digitalExperienceHostCoverage">
-      <strong>
-        {i18n.translate('xpack.digitalExperience.network.sampleCoverageTitle', {
-          defaultMessage: 'Backend coverage of sampled traces by host',
+    <section data-test-subj="digitalExperienceHostCoverage" aria-label={title}>
+      <EuiHorizontalRule margin="m" />
+      <EuiTitle size="xxs">
+        <h3>{title}</h3>
+      </EuiTitle>
+      <EuiSpacer size="xs" />
+      <EuiText size="s" color="subdued">
+        {i18n.translate('xpack.digitalExperience.network.sampleCoverageHelp', {
+          defaultMessage:
+            'Share of checked traces with backend spans. Each host counts unique traces from the slowest and slowest failed requests above. Unchecked traces are excluded.',
         })}
-      </strong>
-      <ul>
-        {Array.from(hosts, ([host, traces]) => {
-          const counts = Array.from(traces.values()).filter((count) => count !== null);
-          const reached = counts.filter((count) => count > 0).length;
-          return (
-            <li key={host}>
-              {i18n.translate('xpack.digitalExperience.network.sampleCoverage', {
-                defaultMessage:
-                  '{host} · {ratio} ({reached}/{total} checked, {unknownCount} unchecked)',
-                values: {
-                  host,
-                  ratio: counts.length ? formatPercent(reached / counts.length) : '—',
-                  reached,
-                  total: counts.length,
-                  unknownCount: traces.size - counts.length,
-                },
-              })}
-            </li>
-          );
-        })}
-      </ul>
-    </EuiText>
+      </EuiText>
+      <EuiSpacer size="s" />
+      <EuiInMemoryTable
+        pagination={false}
+        tableCaption={title}
+        items={rows}
+        columns={columns}
+        compressed
+        rowHeader="host"
+        scrollableInline
+        sorting={{ sort: { field: 'host', direction: 'asc' } }}
+      />
+      {rows.some((row) => row.unchecked > 0) && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="s" color="subdued">
+            {i18n.translate('xpack.digitalExperience.network.uncheckedHelp', {
+              defaultMessage:
+                'Some traces could not be checked. Retry the search or check your access to backend trace data.',
+            })}
+          </EuiText>
+        </>
+      )}
+      {rows.some((row) => row.reached < row.checked) && (
+        <>
+          <EuiSpacer size="s" />
+          <TraceHelp />
+        </>
+      )}
+    </section>
   );
 }

@@ -67,6 +67,7 @@ apiTest.describe('Digital Experience network API', { tag: DIGITAL_EXPERIENCE_TAG
       // Its spans are read in the indices of APM's settings, which include the OTel trace indices.
       const checkoutTrace = {
         ...OTEL_SHOP_NETWORK.checkoutTrace,
+        statusCode: 500,
         traceIndices: expect.stringContaining('traces-*.otel-*'),
       };
       expect(checkout.slowestRequest).toStrictEqual(checkoutTrace);

@@ -239,16 +239,26 @@ test.describe(
           source: 'otel',
         });
         await digitalExperience.networkTab.click();
-        await digitalExperience.networkHttpRequests
+        const trigger = digitalExperience.networkHttpRequests
           .getByRole('row')
           .filter({ hasText: '/api/checkout' })
-          .getByTestId('digitalExperienceNetworkTraceMenuButton')
-          .click();
-        await page.getByTestId('digitalExperienceNetworkSlowestTraceLink').click();
+          .getByTestId('digitalExperienceNetworkTraceMenuButton');
+        await trigger.press('Enter');
+        await page.getByTestId('digitalExperienceNetworkSlowestTraceLink').press('Enter');
+        const flyout = page.getByTestId('digitalExperienceTraceFlyout');
+        await expect(flyout.getByRole('heading', { name: 'POST /api/checkout' })).toBeVisible();
+        await expect(flyout).toContainText('HTTP 500');
+        await expect(flyout).toContainText('50 ms');
         await expect(
           page.getByTestId('digitalExperienceTraceFlyout').getByTestId('waterfall')
         ).toContainText('Checkout handler');
         await expect(page).toHaveURL(/otel-shop\/network/);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(flyout.getByTestId('waterfall')).toContainText('Checkout handler');
+        await expect(flyout.getByTestId('digitalExperienceCopyTraceId')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(flyout).toBeHidden();
+        await expect(trigger).toBeFocused();
       } finally {
         await cleanup();
       }
@@ -267,9 +277,13 @@ test.describe(
         'https://otel-shop.example.com/api/checkout'
       );
       await expect(digitalExperience.networkHttpRequests).toContainText('100% (1)');
+      const coverage = digitalExperience.networkHttpRequests.getByTestId(
+        'digitalExperienceHostCoverage'
+      );
       await expect(
-        digitalExperience.networkHttpRequests.getByTestId('digitalExperienceHostCoverage')
-      ).toContainText('otel-shop.example.com · 50% (1/2 checked, 0 unchecked)');
+        coverage.getByRole('row').filter({ hasText: 'otel-shop.example.com' })
+      ).toContainText('50%');
+      await expect(coverage.getByRole('link', { name: /EDOT Browser setup/ })).toBeVisible();
       await expect(digitalExperience.networkSlowestResources).toContainText('app.js');
       await expect(digitalExperience.networkSlowestResources).toContainText('Render-blocking');
     });

@@ -17,7 +17,7 @@ import {
 } from '@elastic/eui';
 import { getEbtProps, type EbtClickAttrs } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { useTraceFlyout } from '../../../hooks/use_trace_flyout';
+import type { useTraceFlyout } from '../../../hooks/use_trace_flyout';
 import type { SampleRequest } from '../../../../common/types/network';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, NETWORK_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
@@ -32,7 +32,7 @@ export const TRACE_COLUMN_DESCRIPTION = i18n.translate(
   'xpack.digitalExperience.network.httpRequests.traceColumnDescription',
   {
     defaultMessage:
-      'Open the trace of the slowest request in the time range, or of the slowest request that failed, in APM or Discover. Each opens in a new tab.',
+      'Inspect the slowest request or the slowest failed request. Traces with an APM transaction open in a waterfall. Other spans are available in Discover.',
   }
 );
 
@@ -237,6 +237,8 @@ const toTraceTarget = (
 
 /** A table row with the requests whose traces its Trace menu opens. */
 interface WithSampleRequests {
+  url?: string;
+  method?: string;
   slowestRequest: SampleRequest | null;
   slowestFailedRequest: SampleRequest | null;
 }
@@ -247,11 +249,18 @@ interface WithSampleRequests {
  * shows without a target.
  */
 function RequestTracesMenu({
+  traceAction,
+  triggerId,
+  url,
+  method,
   slowestRequest,
   slowestFailedRequest,
   hasOwnSpan,
-}: WithSampleRequests & { hasOwnSpan: boolean }) {
-  const { traceAction, flyout } = useTraceFlyout();
+}: WithSampleRequests & {
+  hasOwnSpan: boolean;
+  traceAction?: ReturnType<typeof useTraceFlyout>['traceAction'];
+  triggerId?: string;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useGeneratedHtmlId({ prefix: 'requestTraces' });
   const toTraceHref = useTraceHref();
@@ -283,7 +292,11 @@ function RequestTracesMenu({
         </EuiContextMenuItem>
       );
     }
-    const showTrace = traceAction(target.waterfallRequest, target.href);
+    const showTrace = traceAction?.(
+      target.waterfallRequest && { ...target.waterfallRequest, url, method },
+      target.href,
+      triggerId
+    );
     return (
       <EuiContextMenuItem
         key={kind}
@@ -304,34 +317,32 @@ function RequestTracesMenu({
   });
 
   return (
-    <>
-      {flyout}
-      <EuiPopover
-        id={panelId}
-        isOpen={isOpen}
-        closePopover={close}
-        panelPaddingSize="none"
-        anchorPosition="downRight"
-        aria-label={VIEW_TRACE}
-        button={
-          <EuiButtonEmpty
-            size="xs"
-            iconType="chevronSingleDown"
-            iconSide="right"
-            onClick={() => setIsOpen((previous) => !previous)}
-            data-test-subj="digitalExperienceNetworkTraceMenuButton"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_TRACE_MENU,
-              element: NETWORK_EBT_ELEMENTS.TRACE_MENU,
-            })}
-          >
-            {VIEW_TRACE}
-          </EuiButtonEmpty>
-        }
-      >
-        <EuiContextMenuPanel items={items} />
-      </EuiPopover>
-    </>
+    <EuiPopover
+      id={panelId}
+      isOpen={isOpen}
+      closePopover={close}
+      panelPaddingSize="none"
+      anchorPosition="downRight"
+      aria-label={VIEW_TRACE}
+      button={
+        <EuiButtonEmpty
+          id={triggerId}
+          size="xs"
+          iconType="chevronSingleDown"
+          iconSide="right"
+          onClick={() => setIsOpen((previous) => !previous)}
+          data-test-subj="digitalExperienceNetworkTraceMenuButton"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_TRACE_MENU,
+            element: NETWORK_EBT_ELEMENTS.TRACE_MENU,
+          })}
+        >
+          {VIEW_TRACE}
+        </EuiButtonEmpty>
+      }
+    >
+      <EuiContextMenuPanel items={items} />
+    </EuiPopover>
   );
 }
 
@@ -341,7 +352,11 @@ function RequestTracesMenu({
  */
 export const requestTraceActions = <T extends WithSampleRequests>({
   hasOwnSpan = false,
+  traceAction,
+  triggerId,
 }: {
+  traceAction?: ReturnType<typeof useTraceFlyout>['traceAction'];
+  triggerId?: (row: T) => string;
   /**
    * Whether the request's own span is worth opening without backend spans, e.g. a mobile app's
    * request to an uninstrumented API; the browser's tab keeps its marker.
@@ -351,10 +366,11 @@ export const requestTraceActions = <T extends WithSampleRequests>({
   {
     available: ({ slowestRequest, slowestFailedRequest }) =>
       slowestRequest !== null || slowestFailedRequest !== null,
-    render: ({ slowestRequest, slowestFailedRequest }) => (
+    render: (row) => (
       <RequestTracesMenu
-        slowestRequest={slowestRequest}
-        slowestFailedRequest={slowestFailedRequest}
+        {...row}
+        traceAction={traceAction}
+        triggerId={triggerId?.(row)}
         hasOwnSpan={hasOwnSpan}
       />
     ),

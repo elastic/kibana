@@ -34,7 +34,8 @@ import {
   SESSIONS_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { formatBytes } from '../../../utils/format_bytes';
-import { NOT_IN_APM_REASON, NO_BACKEND_REASONS } from '../../../utils/trace_messages';
+import { TraceHelp } from '../../../components/trace_help';
+import { NOT_IN_APM_REASON } from '../../../utils/trace_messages';
 import { formatElapsed } from '../utils/visit_activity';
 
 const PHASES: ReadonlyArray<{ id: keyof SessionRequestPhases; label: string }> = [
@@ -349,10 +350,14 @@ export function TraceLink({
     return (
       <>
         <EuiSpacer size="s" />
-        <EuiText size="xs" color="subdued" data-test-subj={`${dataTestSubj}NoBackend`}>
-          <EuiIcon type="minusCircle" size="s" aria-hidden={true} /> {NO_BACKEND_SPANS_LABEL}{' '}
-          {NO_BACKEND_REASONS}
-        </EuiText>
+        <div data-test-subj={`${dataTestSubj}NoBackend`}>
+          <EuiText size="s">
+            <EuiIcon type="minusCircle" size="s" aria-hidden={true} />{' '}
+            <strong>{NO_BACKEND_SPANS_LABEL}</strong>
+          </EuiText>
+          <EuiSpacer size="xs" />
+          <TraceHelp showReasons />
+        </div>
       </>
     );
   }

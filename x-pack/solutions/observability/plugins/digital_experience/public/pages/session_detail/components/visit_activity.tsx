@@ -541,7 +541,7 @@ function EventRow({
   const { euiTheme } = useEuiTheme();
   const toTraceHref = useTraceHref();
   const discover = useTraceDiscoverHref();
-  const source = { ...event, startTime: event.timestamp, durationMs: 0 };
+  const source = { ...event, title: event.name, startTime: event.timestamp, durationMs: 0 };
   const isError = event.kind === 'error';
   const isFrustration = event.kind === 'frustration';
   const isDanger = isError || isFrustration;

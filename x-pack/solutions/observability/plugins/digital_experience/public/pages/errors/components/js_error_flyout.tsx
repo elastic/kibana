@@ -28,12 +28,7 @@ import { KbnInfoCallout } from '@kbn/ui-callout';
 import type { ApplicationErrorsResponse, JsErrorGroup } from '../../../../common/types/errors';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
-import {
-  LAST_SEEN_LABEL,
-  OCCURRENCES_LABEL,
-  SESSIONS_LABEL,
-  UNKNOWN_ERROR_TYPE_LABEL,
-} from '../../../labels';
+import { LAST_SEEN_LABEL, OCCURRENCES_LABEL, UNKNOWN_ERROR_TYPE_LABEL } from '../../../labels';
 import { ErrorChange } from './error_change';
 import { ErrorOccurrences } from './error_occurrences';
 import { ErrorTimeline } from './error_timeline';
@@ -156,7 +151,14 @@ export function JsErrorFlyout({
         ]
       : []),
     ...(sessions !== undefined
-      ? [{ title: SESSIONS_LABEL, description: formatNumber(sessions) }]
+      ? [
+          {
+            title: i18n.translate('xpack.digitalExperience.errors.flyout.affectedSessions', {
+              defaultMessage: 'Affected sessions',
+            }),
+            description: formatNumber(sessions),
+          },
+        ]
       : []),
     ...(firstSeen
       ? [
@@ -174,17 +176,39 @@ export function JsErrorFlyout({
   const overview = (
     <>
       <EuiDescriptionList type="column" compressed listItems={details} />
-      <EuiSpacer size="m" />
-      {range && (
-        <>
-          <ErrorTimeline compact histogram={error.histogram} range={range} />
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <ErrorStacktrace {...error} message={message ? null : error.message} />
       {serviceName && range && (
         <>
-          <EuiSpacer size="l" />
+          <EuiSpacer size="s" />
+          <EuiButtonEmpty
+            size="s"
+            flush="left"
+            iconType="chevronSingleRight"
+            iconSide="right"
+            data-test-subj="digitalExperienceInspectOccurrences"
+            onClick={() => {
+              setTab('occurrences');
+              document.getElementById(occurrencesId)?.focus();
+            }}
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_TAB,
+              element: ERRORS_EBT_ELEMENTS.OCCURRENCES_TAB,
+            })}
+          >
+            {i18n.translate('xpack.digitalExperience.errors.flyout.investigate', {
+              defaultMessage: 'Explore occurrences, sessions and traces',
+            })}
+          </EuiButtonEmpty>
+        </>
+      )}
+      {range && (
+        <>
+          <EuiSpacer size="m" />
+          <ErrorTimeline compact histogram={error.histogram} range={range} />
+        </>
+      )}
+      {serviceName && range && (
+        <>
+          <EuiSpacer size="m" />
           <JsErrorGroupDetails
             serviceName={serviceName}
             range={range}
@@ -193,6 +217,8 @@ export function JsErrorFlyout({
           />
         </>
       )}
+      <EuiSpacer size="m" />
+      <ErrorStacktrace {...error} message={message ? null : error.message} />
     </>
   );
   return (

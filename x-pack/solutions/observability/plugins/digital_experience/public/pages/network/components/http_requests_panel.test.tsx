@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { apmSharedMock } from '@kbn/apm-shared/public/mocks';
 import type { HttpRequestGroup } from '../../../../common/types/network';
@@ -98,6 +98,7 @@ describe('HttpRequestsPanel', () => {
       .mockReturnValue({ ...services, apmShared: apmSharedMock.createStartContract() });
     renderPanel();
     fireEvent.click(screen.getByTestId('digitalExperienceNetworkFailedTraceLink'));
+    expect(screen.getByRole('heading', { name: 'GET /products' })).toBeVisible();
     expect(screen.getByTestId('trace-waterfall-with-fetching')).toHaveTextContent(
       SLOWEST_FAILED.traceId
     );
@@ -107,9 +108,32 @@ describe('HttpRequestsPanel', () => {
       { ...REQUESTS[0], slowestFailedRequest: SLOWEST },
       { ...REQUESTS[1], slowestRequest: { ...SLOWEST_FAILED, backendSpanCount: null } },
     ]);
-    expect(screen.getByTestId('digitalExperienceHostCoverage')).toHaveTextContent(
-      'api.example.com · 100% (1/1 checked, 1 unchecked)'
-    );
+    const coverage = within(screen.getByTestId('digitalExperienceHostCoverage'));
+    expect(coverage.getByText('api.example.com')).toBeVisible();
+    expect(coverage.getByText('100%')).toBeVisible();
+    expect(
+      within(coverage.getByRole('row', { name: /api.example.com/ })).getAllByRole('cell', {
+        name: '1',
+      })
+    ).toHaveLength(3);
+  });
+
+  it('distinguishes unchecked traces from checked traces without backend spans', () => {
+    renderPanel([
+      {
+        ...REQUESTS[0],
+        slowestRequest: { ...SLOWEST, backendSpanCount: null },
+        slowestFailedRequest: null,
+      },
+      {
+        ...REQUESTS[1],
+        url: 'https://other.example.com/path',
+        slowestRequest: { ...SLOWEST, backendSpanCount: 0 },
+      },
+    ]);
+    const coverage = within(screen.getByTestId('digitalExperienceHostCoverage'));
+    expect(coverage.getByRole('row', { name: /api.example.com/ })).toHaveTextContent('Unavailable');
+    expect(coverage.getByRole('row', { name: /other.example.com/ })).toHaveTextContent('0%');
   });
 
   it('shows a row per method and URL with its count, p95 and failures', () => {

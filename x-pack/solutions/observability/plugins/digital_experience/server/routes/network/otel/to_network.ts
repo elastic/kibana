@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { DURATION } from '@kbn/apm-types';
+import { DURATION, HTTP_RESPONSE_STATUS_CODE } from '@kbn/apm-types';
 import { OTEL_TRACE_ID } from '../../../../common/otel_data';
 import type {
   HttpRequestGroup,
@@ -24,6 +24,7 @@ const toSampleRequest = ({ request }: RequestBucket['slowest']): SampleRequest |
   const fields = request.hits.hits[0]?.fields;
   const traceId = fields?.[OTEL_TRACE_ID]?.[0];
   const startTime = fields?.['@timestamp']?.[0];
+  const statusCode = fields?.[HTTP_RESPONSE_STATUS_CODE]?.[0];
   const duration = fields?.[DURATION]?.[0];
   if (
     typeof traceId !== 'string' ||
@@ -35,6 +36,7 @@ const toSampleRequest = ({ request }: RequestBucket['slowest']): SampleRequest |
   return {
     traceId,
     startTime,
+    ...(typeof statusCode === 'number' && statusCode > 0 ? { statusCode } : {}),
     durationMs: duration / NANOSECONDS_PER_MILLISECOND,
     backendSpanCount: null,
     openableInApm: null,

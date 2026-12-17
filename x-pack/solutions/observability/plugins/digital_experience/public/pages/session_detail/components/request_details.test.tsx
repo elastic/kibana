@@ -58,8 +58,18 @@ const renderDetails = (
 
 describe('RequestDetails trace', () => {
   it('shows the request waterfall and keeps a link to the full trace', () => {
-    renderDetails({ backendSpanCount: 1, openableInApm: true }, TRACE_HREF);
+    renderDetails(
+      {
+        backendSpanCount: 1,
+        openableInApm: true,
+        url: 'https://shop.example.com/api/items?token=private#detail',
+      },
+      TRACE_HREF
+    );
     fireEvent.click(screen.getByTestId('digitalExperienceRequestTraceLink'));
+    expect(screen.getByRole('heading', { name: 'GET /api/items' })).toBeVisible();
+    expect(screen.getByTestId('digitalExperienceTraceFlyout')).toHaveTextContent('HTTP 200');
+    expect(screen.getByTestId('digitalExperienceTraceFlyout')).not.toHaveTextContent('private');
     expect(screen.getByTestId('trace-waterfall-with-fetching')).toHaveTextContent('a'.repeat(32));
     expect(screen.getByRole('link', { name: 'Open in APM' })).toHaveAttribute('href', TRACE_HREF);
   });

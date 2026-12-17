@@ -68,6 +68,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
+  COPY_TRACE_ID: 'copyTraceId',
   COPY_ERROR_LINK: 'copyErrorLink',
   SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
@@ -147,6 +148,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 
 /** Elements that more than one page shows. */
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
+  TRACE_ID: 'traceId',
   OPEN_TRACE_IN_APM: 'openTraceInApm',
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
