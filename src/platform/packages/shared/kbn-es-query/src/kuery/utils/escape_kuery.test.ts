@@ -111,6 +111,8 @@ describe('escapeKuery', () => {
     'line\nother',
     'nothing to see',
     '(special) *chars* and not <more>',
+    'IN{SI}DE',
+    '{"json": "yaml}'
   ])('should produce a value that parses back to the original: %p', (value) => {
     const expected = nodeTypes.function.buildNodeWithArgumentNodes('is', [
       nodeTypes.literal.buildNode('message'),
