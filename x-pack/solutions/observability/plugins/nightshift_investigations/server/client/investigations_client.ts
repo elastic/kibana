@@ -252,6 +252,14 @@ const withDerivedSubjectSummary = (
   return { ...subject, summary };
 };
 
+/**
+ * The question a manual or Slack run was started with, which stands in for its title when the run
+ * fails before Agent Builder titles it, as the list already shows it. An alert's summary is not a
+ * question, so an alert run has none.
+ */
+const questionOf = ([first]: WorkflowSubjectInput[]): string | undefined =>
+  first && first.type !== 'alert' ? first.summary?.trim() || undefined : undefined;
+
 const MAX_SLACK_THREAD_TITLE_LENGTH = 80;
 const DEFAULT_SLACK_THREAD_TITLE = 'Slack investigation';
 
@@ -1182,8 +1190,9 @@ export class NightshiftInvestigationsClient {
       throw new InvestigationNotFoundError(investigationId);
     }
 
-    // Agent Builder titles the conversation on the run's first round; the run's `title` input
-    // becomes its title only when the run fails before that (see `titleUntitledInvestigation`).
+    // Agent Builder titles the conversation on the run's first round; the run's `title` input, or
+    // else its question, becomes its title only when the run fails before that (see
+    // `titleUntitledInvestigation`).
     const conversations = await agentBuilder.conversations.getScopedClient({
       request: this.request,
     });
@@ -1213,9 +1222,14 @@ export class NightshiftInvestigationsClient {
         : {}),
     });
 
+    const subjects = recoverSubjectsFromInputs(inputs, investigationId);
     let failureEventError: Error | undefined;
     if (failureReason !== undefined) {
-      await this.titleUntitledInvestigation(conversations, conversation, inputs?.title);
+      await this.titleUntitledInvestigation(
+        conversations,
+        conversation,
+        asString(inputs?.title) ?? questionOf(subjects)
+      );
       failureEventError = await this.recordInvestigationRunFailure({
         conversations,
         conversationId: conversation.id,
@@ -1229,7 +1243,6 @@ export class NightshiftInvestigationsClient {
       });
     }
 
-    const subjects = recoverSubjectsFromInputs(inputs, investigationId);
     if (subjects.length > 0) {
       const subjectsClient = agenticInvestigations.getSubjectsClient(this.request);
       const recorded = conversation.created
@@ -1270,16 +1283,17 @@ export class NightshiftInvestigationsClient {
 
   /**
    * Gives an investigation whose run failed before Agent Builder titled it the title the run
-   * started with, so lists show and search it by that instead of the placeholder. Agent Builder
-   * titles only an untitled conversation, so this happens only on failure: a run that succeeds
-   * keeps the title Agent Builder generates. A failure here is logged and does not fail the caller.
+   * started with, or its question, so lists show and search it by that instead of the placeholder.
+   * Agent Builder titles only an untitled conversation, so this happens only on failure: a run that
+   * succeeds keeps the title Agent Builder generates. A failure here is logged and does not fail
+   * the caller.
    */
   private async titleUntitledInvestigation(
     conversations: ConversationPublicClient,
     { id, title }: InvestigationConversation,
-    runTitle: unknown
+    runTitle: string | undefined
   ): Promise<void> {
-    const trimmed = typeof runTitle === 'string' ? runTitle.trim() : '';
+    const trimmed = runTitle?.trim() ?? '';
     if (!isInvestigationTitlePending(title) || trimmed.length === 0) {
       return;
     }

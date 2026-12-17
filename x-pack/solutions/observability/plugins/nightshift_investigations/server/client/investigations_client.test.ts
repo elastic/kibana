@@ -2635,6 +2635,25 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
     );
   });
 
+  it('titles a failed investigation started without a title with its question', async () => {
+    // The start panel sends no title, so the question it derived as the subject summary stands in.
+    withExecution({
+      inputs: {
+        investigation_id: 'inv-1',
+        subjects: [{ type: 'manual', id: 'manual', summary: 'Is checkout dropping requests?' }],
+      },
+    });
+    withConversations(
+      makeConversation({ id: 'inv-1', title: DEFAULT_CONVERSATION_TITLE, owner: false })
+    );
+
+    await makeClient().ensureForFailure('inv-1', 'exec-1', 'Deadline exceeded');
+
+    expect(conversations.update.mock.calls).toEqual([
+      [{ id: 'inv-1', title: 'Is checkout dropping requests?' }, { access: 'converse' }],
+    ]);
+  });
+
   describe('getNotCreatedNoticeContext', () => {
     const notificationDestinations = [
       { type: 'slack', connector_id: 'slack-1', params: { channel: '#alerts' } },
