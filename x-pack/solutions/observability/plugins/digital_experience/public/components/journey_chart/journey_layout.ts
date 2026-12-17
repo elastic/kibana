@@ -21,6 +21,8 @@ export interface JourneyNode {
   value: number;
   /** Stands for the nodes of its column that were left out, e.g. `4 more events`. */
   isOther?: boolean;
+  /** Stands for the sessions that ended before this step, or started after it. */
+  boundary?: 'exit' | 'entry';
 }
 
 /** The nodes that are the same number of steps away from the step the journey is about. */

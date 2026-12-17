@@ -1166,6 +1166,19 @@ describe('sessions routes', () => {
       }
     });
 
+    it('reads the session ids of a journey step, and rejects a list the app does not write', () => {
+      expect(querySchemaOf().parse({ ...range, sessionIds: 'a,b' })).toMatchObject({
+        sessionIds: ['a', 'b'],
+      });
+      expect(querySchemaOf().safeParse({ ...range, sessionIds: 'a,,b' }).success).toBe(false);
+      expect(
+        querySchemaOf().safeParse({
+          ...range,
+          sessionIds: Array.from({ length: 101 }, (_, index) => `s${index}`).join(','),
+        }).success
+      ).toBe(false);
+    });
+
     it('accepts an environment up to 1024 characters', () => {
       const withEnvironment = (length: number) =>
         querySchemaOf().safeParse({ ...range, environment: 'x'.repeat(length) }).success;

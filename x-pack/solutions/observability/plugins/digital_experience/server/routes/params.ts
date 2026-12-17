@@ -14,10 +14,12 @@ import {
   type OverviewFilterName,
 } from '../../common/overview_filters';
 import {
+  decodeJourneyPath,
   decodeJourneyStep,
   DEFAULT_JOURNEY_DIRECTION,
   DEFAULT_JOURNEY_STEPS,
   JOURNEY_DIRECTIONS,
+  MAX_JOURNEY_PATH_PARAM_LENGTH,
   MAX_JOURNEY_STEP_PARAM_LENGTH,
   MAX_JOURNEY_STEPS,
   MIN_JOURNEY_STEPS,
@@ -176,6 +178,20 @@ const journeyStepParam = () =>
       return step;
     });
 
+/** Nodes of a journey as `encodeJourneyPath` encodes them, read as the nodes they name. */
+const journeyPathParam = () =>
+  z
+    .string()
+    .max(MAX_JOURNEY_PATH_PARAM_LENGTH)
+    .transform((raw, ctx) => {
+      const path = decodeJourneyPath(raw);
+      if (!path) {
+        ctx.addIssue({ code: 'custom', message: 'Invalid journey path' });
+        return z.NEVER;
+      }
+      return path;
+    });
+
 /** The query of the journey route: `journeyStepsTimeRangeQuery`'s and the journey's settings. */
 export const journeyTimeRangeQuery = () =>
   z
@@ -191,5 +207,15 @@ export const journeyTimeRangeQuery = () =>
         .max(MAX_JOURNEY_STEPS)
         .default(DEFAULT_JOURNEY_STEPS),
       combineRepeated: z.union([z.boolean(), z.stringbool()]).default(true),
+      // Only the sessions through each of these nodes; every session when left out.
+      through: journeyPathParam().optional(),
     })
     .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
+
+/** The query of the route of one node of a journey: the journey's, and the node as a path of one. */
+export const journeyStepTimeRangeQuery = () =>
+  journeyTimeRangeQuery().safeExtend({
+    node: journeyPathParam().refine((path) => path.length === 1, {
+      message: 'A node is a path of one',
+    }),
+  });

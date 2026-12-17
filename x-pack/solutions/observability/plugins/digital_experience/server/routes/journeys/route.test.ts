@@ -7,9 +7,10 @@
 
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import { applicationRouteTestCases } from '../application_route.test_helpers';
-import { getJourney, getJourneySteps } from './get_journey';
+import { getJourney, getJourneyStep, getJourneySteps } from './get_journey';
 import {
   APPLICATION_JOURNEY_ENDPOINT,
+  APPLICATION_JOURNEY_STEP_ENDPOINT,
   APPLICATION_JOURNEY_STEPS_ENDPOINT,
   journeysRouteRepository,
 } from './route';
@@ -130,5 +131,93 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
         combineRepeated: true,
       })
     );
+  });
+
+  it('reads the nodes it is narrowed to, and rejects a path it cannot read', () => {
+    expect(
+      parseQuery(APPLICATION_JOURNEY_ENDPOINT, { through: '[[1,"page:/checkout"],[2,"exit"]]' })
+    ).toMatchObject({
+      success: true,
+      data: {
+        query: {
+          through: [
+            { offset: 1, id: 'page:/checkout' },
+            { offset: 2, id: 'exit' },
+          ],
+        },
+      },
+    });
+    expect(parseQuery(APPLICATION_JOURNEY_ENDPOINT, { through: 'page:/checkout' }).success).toBe(
+      false
+    );
+    expect(
+      parseQuery(APPLICATION_JOURNEY_ENDPOINT, { through: `[[1,"${'x'.repeat(4100)}"]]` }).success
+    ).toBe(false);
+  });
+});
+
+describe(APPLICATION_JOURNEY_STEP_ENDPOINT, () => {
+  const NODE = '[[1,"exit"]]';
+
+  it('is internal and requires the Digital Experience and APM privileges, like the tab', () => {
+    // As the shared route cases read them: the route's type leaves out what it was created with.
+    const route: { options?: unknown; security?: unknown } =
+      journeysRouteRepository[APPLICATION_JOURNEY_STEP_ENDPOINT];
+    expect(route.options).toEqual({ access: 'internal' });
+    expect(route.security).toEqual({
+      authz: { requiredPrivileges: ['read_digital_experience', 'apm'] },
+    });
+  });
+
+  it('passes the journey settings and the node with the search', async () => {
+    const response = {
+      sessions: 0,
+      evidence: {} as never,
+      sessionIds: [],
+    };
+    jest.mocked(getJourneyStep).mockResolvedValue(response);
+    const handler = journeysRouteRepository[APPLICATION_JOURNEY_STEP_ENDPOINT].handler as (
+      resources: unknown
+    ) => Promise<unknown>;
+    const { data } = parseQuery(APPLICATION_JOURNEY_STEP_ENDPOINT, {
+      anchor: 'page:/cart',
+      through: '[[1,"page:/checkout"]]',
+      node: '[[2,"exit"]]',
+    });
+
+    await expect(
+      handler({
+        params: data,
+        context: {
+          core: Promise.resolve({
+            elasticsearch: { client: { asCurrentUser: {} } },
+            featureFlags: { getBooleanValue: async () => true },
+          }),
+        },
+        request: { events: { aborted$: { subscribe: () => ({ unsubscribe: () => {} }) } } },
+        plugins: {},
+        logger: { debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
+        isCrossProjectSearch: () => false,
+      })
+    ).resolves.toBe(response);
+    expect(getJourneyStep).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        serviceName: 'shop',
+        anchor: { type: 'page', key: '/cart' },
+        through: [{ offset: 1, id: 'page:/checkout' }],
+        node: { offset: 2, id: 'exit' },
+      })
+    );
+  });
+
+  it('takes one node, as a path of one', () => {
+    expect(parseQuery(APPLICATION_JOURNEY_STEP_ENDPOINT, { node: NODE })).toMatchObject({
+      success: true,
+      data: { query: { node: [{ offset: 1, id: 'exit' }] } },
+    });
+    expect(parseQuery(APPLICATION_JOURNEY_STEP_ENDPOINT, {}).success).toBe(false);
+    expect(
+      parseQuery(APPLICATION_JOURNEY_STEP_ENDPOINT, { node: '[[1,"exit"],[2,"page:/a"]]' }).success
+    ).toBe(false);
   });
 });

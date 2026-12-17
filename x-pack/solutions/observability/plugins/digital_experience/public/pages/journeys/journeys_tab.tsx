@@ -5,37 +5,48 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { omit } from 'lodash';
 import {
+  EuiBadge,
+  EuiButtonEmpty,
   EuiEmptyPrompt,
   EuiFlexGroup,
+  EuiFlexItem,
   EuiLoadingChart,
   EuiPanel,
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import {
+  encodeJourneyPath,
   encodeJourneyStep,
   JOURNEY_MAX_SESSION_EVENTS,
   JOURNEY_MAX_SESSIONS,
   type ApplicationJourneyResponse,
   type ApplicationJourneyStepsResponse,
+  type JourneyNodeRef,
 } from '../../../common/journeys';
+import { APPLICATION_SOURCE } from '../../../common/application_source';
 import { PAGE_FILTER_NAMES } from '../../../common/overview_filters';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import { ApplicationTabToolbar } from '../../components/application_tab_toolbar';
-import { JourneyChart } from '../../components/journey_chart/journey_chart';
+import {
+  JourneyChart,
+  type JourneyElementEvent,
+} from '../../components/journey_chart/journey_chart';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
-import { JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useApplicationData, type ApplicationRequest } from '../../hooks/use_application_data';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useLastEnvironments } from '../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../hooks/use_overview_search';
 import { JourneyConfigBar } from './journey_config_bar';
-import { toJourneyChart } from './to_journey_chart';
+import { JourneyStepFlyout, type SelectedJourneyNode } from './journey_step_flyout';
+import { journeyColumnTitle, JOURNEY_BOUNDARY_LABELS, toJourneyChart } from './to_journey_chart';
 import { useJourneySettings, type JourneySettings } from './use_journey_settings';
 
 const CHART_HEIGHT = 560;
@@ -108,6 +119,72 @@ function EmptyJourney({ settings }: { settings: JourneySettings }) {
   );
 }
 
+const NARROWED_LABEL = i18n.translate('xpack.digitalExperience.journeys.narrowed.label', {
+  defaultMessage: 'Sessions through',
+});
+
+/** The nodes the journey is narrowed to, each removable, and a button that removes them all. */
+function NarrowedPath({
+  through,
+  labelOf,
+  onChange,
+}: {
+  through: JourneyNodeRef[];
+  labelOf: (node: JourneyNodeRef) => string;
+  onChange: (through: JourneyNodeRef[]) => void;
+}) {
+  return (
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="center"
+      wrap
+      responsive={false}
+      data-test-subj="digitalExperienceJourneysNarrowed"
+    >
+      <EuiFlexItem grow={false}>
+        <EuiText size="xs">
+          <strong>{NARROWED_LABEL}</strong>
+        </EuiText>
+      </EuiFlexItem>
+      {through.map((node) => {
+        const label = labelOf(node);
+        return (
+          <EuiFlexItem grow={false} key={node.offset} css={{ maxInlineSize: '100%' }}>
+            <EuiBadge
+              color="hollow"
+              iconType="cross"
+              iconSide="right"
+              iconOnClick={() => onChange(through.filter(({ offset }) => offset !== node.offset))}
+              iconOnClickAriaLabel={i18n.translate(
+                'xpack.digitalExperience.journeys.narrowed.remove',
+                { defaultMessage: 'Remove {label}', values: { label } }
+              )}
+              data-test-subj={`digitalExperienceJourneysNarrowed-${node.offset}`}
+            >
+              {label}
+            </EuiBadge>
+          </EuiFlexItem>
+        );
+      })}
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          size="xs"
+          onClick={() => onChange([])}
+          data-test-subj="digitalExperienceJourneysNarrowedClear"
+          {...getEbtProps({
+            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_FILTERS,
+            element: JOURNEYS_EBT_ELEMENTS.CLEAR_NARROWING,
+          })}
+        >
+          {i18n.translate('xpack.digitalExperience.journeys.narrowed.clear', {
+            defaultMessage: 'Show all sessions',
+          })}
+        </EuiButtonEmpty>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+}
+
 function JourneySummary({ journey }: { journey: ApplicationJourneyResponse }) {
   const { formatNumber } = useFormatters();
   const { sessions, matchingSessions, cappedSessions } = journey;
@@ -167,7 +244,9 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
       }),
     [filtersParam, kuery]
   );
-  const { direction, anchor, steps, combineRepeated } = settings;
+  const { direction, anchor, steps, combineRepeated, through } = settings;
+  const hasAnchor = anchor !== undefined;
+  const [selected, setSelected] = useState<SelectedJourneyNode>();
   const journeyRequest = useCallback<ApplicationRequest<ApplicationJourneyResponse>>(
     (apiClient, { signal, params: { path, query } }) =>
       apiClient.fetch('GET /internal/digital_experience/applications/{serviceName}/journey', {
@@ -182,20 +261,46 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             ...(anchor && { anchor: encodeJourneyStep(anchor) }),
             steps: String(steps),
             combineRepeated: String(combineRepeated),
+            ...(through.length > 0 && { through: encodeJourneyPath(through) }),
           },
         },
       }),
-    [filtersParam, kuery, direction, anchor, steps, combineRepeated]
+    [filtersParam, kuery, direction, anchor, steps, combineRepeated, through]
   );
   const stepOptions = useApplicationData(serviceName, stepsRequest);
   const journey = useApplicationData(serviceName, journeyRequest);
   const environments = useLastEnvironments(serviceName, stepOptions.response);
   const chart = useMemo(
     () =>
-      journey.response
-        ? toJourneyChart(journey.response, { direction, hasAnchor: anchor !== undefined })
-        : undefined,
-    [journey.response, direction, anchor]
+      journey.response ? toJourneyChart(journey.response, { direction, hasAnchor }) : undefined,
+    [journey.response, direction, hasAnchor]
+  );
+
+  const columnTitleOf = useCallback(
+    (offset: number) => journeyColumnTitle(offset, { direction, hasAnchor }),
+    [direction, hasAnchor]
+  );
+  const onNodeClick = useCallback(
+    ({ node, column }: JourneyElementEvent) => {
+      const index = chart?.columns.findIndex(({ id }) => id === column.id) ?? -1;
+      const offset = journey.response?.columns[index]?.offset;
+      if (offset !== undefined) {
+        setSelected({ offset, node, columnTitle: column.title });
+      }
+    },
+    [chart, journey.response]
+  );
+  // A narrowed node is in every narrowed journey, so its label is there to read.
+  const labelOf = useCallback(
+    ({ offset, id }: JourneyNodeRef) => {
+      const node = journey.response?.columns
+        .find((column) => column.offset === offset)
+        ?.nodes.find((candidate) => candidate.id === id);
+      const label =
+        node?.step?.key ?? (node?.boundary ? JOURNEY_BOUNDARY_LABELS[node.boundary].label : id);
+      return `${columnTitleOf(offset)}: ${label}`;
+    },
+    [journey.response, columnTitleOf]
   );
 
   const { refresh: refreshSteps } = stepOptions;
@@ -241,6 +346,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
           columns={chart.columns}
           links={chart.links}
           height={CHART_HEIGHT}
+          onNodeClick={onNodeClick}
           aria-label={chartLabel(settings)}
           data-test-subj="digitalExperienceJourneysChart"
         />
@@ -276,9 +382,43 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             </EuiText>
           </>
         )}
+        {through.length > 0 && (
+          <>
+            <EuiSpacer size="s" />
+            <NarrowedPath
+              through={through}
+              labelOf={labelOf}
+              onChange={(next) => setSettings({ through: next })}
+            />
+          </>
+        )}
         <EuiSpacer size="m" />
         {renderBody()}
       </EuiPanel>
+      {selected && (
+        <JourneyStepFlyout
+          serviceName={serviceName}
+          source={APPLICATION_SOURCE.otel}
+          selected={selected}
+          settings={settings}
+          filtersParam={filtersParam}
+          kuery={kuery}
+          onNarrow={
+            through.some(({ offset, id }) => offset === selected.offset && id === selected.node.id)
+              ? undefined
+              : () => {
+                  setSettings({
+                    through: [
+                      ...through.filter(({ offset }) => offset !== selected.offset),
+                      { offset: selected.offset, id: selected.node.id },
+                    ],
+                  });
+                  setSelected(undefined);
+                }
+          }
+          onClose={() => setSelected(undefined)}
+        />
+      )}
     </>
   );
 }

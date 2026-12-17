@@ -76,6 +76,22 @@ describe('toJourneyChart', () => {
     ]);
   });
 
+  it('draws the sessions that ended as an exit node', () => {
+    const chart = toJourneyChart(
+      {
+        columns: [
+          { offset: 1, sessions: 2, nodes: [{ id: 'exit', sessions: 2, boundary: 'exit' }] },
+        ],
+        links: [],
+      },
+      { direction: 'startsWith', hasAnchor: true }
+    );
+
+    expect(chart.columns[0].nodes).toEqual([
+      { id: 'exit', kind: 'Exit', label: 'Session ended', value: 2, boundary: 'exit' },
+    ]);
+  });
+
   it.each([
     [0, 'startsWith', true, 'Start'],
     [0, 'startsWith', false, 'Entry page'],

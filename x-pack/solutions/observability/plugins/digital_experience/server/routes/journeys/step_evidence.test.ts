@@ -1,0 +1,109 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { LOCAL_INDICES } from '../../../common/indices';
+import {
+  EVENT_DEAD_CLICK,
+  EVENT_EXCEPTION,
+  EVENT_RAGE_CLICK,
+  EVENT_WEB_VITAL,
+} from '../../../common/otel_data';
+import type { StepVisit } from './build_journey';
+import { stepEvidenceQuery, toStepEvidence, type StepEvidenceRow } from './step_evidence';
+
+const T0 = Date.parse('2026-12-17T10:00:00.000Z');
+const minute = (count: number) => T0 + count * 60_000;
+
+const row = (
+  session: string,
+  at: number,
+  event: string,
+  fields: Partial<StepEvidenceRow> = {}
+): StepEvidenceRow => ({
+  session,
+  '@timestamp': new Date(at).toISOString(),
+  step: 'page:/checkout',
+  event,
+  error_type: null,
+  error_message: null,
+  selector: null,
+  vital: null,
+  vital_value: null,
+  ...fields,
+});
+
+const visits: StepVisit[] = [
+  { session: 'a', step: 'page:/checkout', at: minute(1), until: minute(5) },
+  { session: 'b', step: 'page:/checkout', at: minute(1) },
+  { session: 'c', step: 'page:/checkout', at: minute(1), until: minute(2) },
+];
+
+describe('toStepEvidence', () => {
+  it('counts what happened during each visit, on its page, until the session went on', () => {
+    const { evidence, troubledSessions } = toStepEvidence(visits, [
+      row('a', minute(2), EVENT_EXCEPTION, {
+        error_type: 'TypeError',
+        error_message: 'x is undefined',
+      }),
+      row('a', minute(3), EVENT_EXCEPTION, {
+        error_type: 'TypeError',
+        error_message: 'x is undefined',
+      }),
+      // After `a` went on to its next step.
+      row('a', minute(6), EVENT_EXCEPTION, { error_type: 'Error', error_message: 'later' }),
+      // Before `b` got to the step, and on another page after it.
+      row('b', minute(0), EVENT_RAGE_CLICK, { selector: '#buy' }),
+      row('b', minute(3), EVENT_RAGE_CLICK, { selector: '#buy', step: 'page:/home' }),
+      row('b', minute(3), EVENT_DEAD_CLICK, { selector: '#apply' }),
+      row('c', minute(1), EVENT_WEB_VITAL, { vital: 'lcp', vital_value: 5000 }),
+      row('a', minute(1), EVENT_WEB_VITAL, { vital: 'lcp', vital_value: 1000 }),
+      row('a', minute(1), EVENT_WEB_VITAL, { vital: 'inp', vital_value: 120 }),
+    ]);
+
+    expect(evidence).toEqual({
+      sessions: 3,
+      jsErrorSessions: 1,
+      topErrors: [{ type: 'TypeError', message: 'x is undefined', sessions: 1 }],
+      frustratedSessions: 1,
+      rageClicks: 0,
+      deadClicks: 1,
+      errorClicks: 0,
+      topTargets: [{ selector: '#apply', sessions: 1 }],
+      lcpP75Ms: 5000,
+      inpP75Ms: 120,
+      poorLcpSessions: 1,
+    });
+    expect([...troubledSessions].sort()).toEqual(['a', 'b']);
+  });
+
+  it('counts an event without a page only when the end of the visit is known', () => {
+    const { evidence } = toStepEvidence(visits, [
+      row('a', minute(2), EVENT_EXCEPTION, { step: null }),
+      row('b', minute(2), EVENT_EXCEPTION, { step: null }),
+    ]);
+
+    expect(evidence.jsErrorSessions).toBe(1);
+  });
+});
+
+describe('stepEvidenceQuery', () => {
+  it('reads the errors, frustration signals, LCPs and INPs of the sessions of the application', () => {
+    const { query } = stepEvidenceQuery({
+      serviceName: 'shop',
+      indices: LOCAL_INDICES,
+      sessionIds: ['a', 'b"c'],
+    }).toRequest();
+
+    expect(query).toContain('resource.attributes.service.name == "shop"');
+    expect(query).toContain('attributes.session.id IN ("a", "b\\"c")');
+    expect(query).toContain(
+      `event_name IN ("${EVENT_EXCEPTION}", "elastic.frustration.rage_click", "elastic.frustration.dead_click", "elastic.frustration.error_click", "${EVENT_WEB_VITAL}")`
+    );
+    expect(query).toContain('vital IN ("lcp", "inp")');
+    expect(query).toContain('step = CONCAT("page:", page)');
+  });
+});

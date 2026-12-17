@@ -21,6 +21,8 @@ import {
   SESSIONS_LIST_MAX_DURATION_MS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
   SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH,
+  SESSIONS_LIST_MAX_SESSION_IDS,
+  decodeSessionIds,
   SESSIONS_LIST_MAX_PAGE,
   SESSIONS_LIST_MAX_PER_PAGE,
   SESSIONS_LIST_MAX_SEARCH_LENGTH,
@@ -493,6 +495,18 @@ const sessionFilterFields = () => ({
   frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
   visitedPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  sessionIds: z
+    .string()
+    .max(SESSIONS_LIST_MAX_SESSION_IDS * (SESSIONS_MAX_ID_LENGTH + 1))
+    .transform((value, ctx) => {
+      const ids = decodeSessionIds(value);
+      if (!ids) {
+        ctx.addIssue({ code: 'custom', message: 'Invalid session ids' });
+        return z.NEVER;
+      }
+      return ids;
+    })
+    .optional(),
   minDurationMs: durationMs(),
   maxDurationMs: durationMs(),
 });
@@ -540,6 +554,7 @@ const filterParamsOf = ({
   frustrationTarget,
   frustrationPage,
   visitedPage,
+  sessionIds,
   minDurationMs,
   maxDurationMs,
   ...rest
@@ -563,6 +578,7 @@ const filterParamsOf = ({
       frustrationTarget,
       frustrationPage,
       visitedPage,
+      sessionIds,
       minDurationMs,
       maxDurationMs,
     },

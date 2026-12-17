@@ -404,6 +404,16 @@ describe('buildListSessionsRequest', () => {
     });
   });
 
+  it('filters to the sessions of a journey step, by their ids', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      filters: { sessionIds: ['a', 'b'] },
+    });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ terms: { 'session.id': ['a', 'b'] } }] },
+    });
+  });
+
   it('counts a selected entry page by its path or by its route, as the list matches it', () => {
     const request = buildListSessionsRequest({
       ...baseParams,

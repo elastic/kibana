@@ -41,7 +41,7 @@ describe('journeyQuery', () => {
     );
     expect(query).toContain('WHERE @timestamp >= anchor_at');
     expect(query).toContain(
-      `steps = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "asc", step), events = COUNT(*) BY session`
+      `steps = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "asc", step), step_times = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "asc"), events = COUNT(*) BY session`
     );
   });
 
@@ -77,7 +77,7 @@ describe('journeyQuery', () => {
     expect(query).toContain('INLINE STATS matching_sessions = COUNT(*)');
     expect(query).toMatch(/EVAL sample_key = MD5\(session\)\s*\| SORT sample_key/);
     expect(query).toContain(`LIMIT ${JOURNEY_MAX_SESSIONS}`);
-    expect(query).toContain('KEEP steps, events, matching_sessions');
+    expect(query).toContain('KEEP session, steps, step_times, events, matching_sessions');
   });
 
   it('narrows the events by the selected filters', () => {

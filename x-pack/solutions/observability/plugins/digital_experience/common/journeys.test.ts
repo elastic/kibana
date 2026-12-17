@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { decodeJourneyStep, encodeJourneyStep, type JourneyStep } from './journeys';
+import {
+  decodeJourneyPath,
+  decodeJourneyStep,
+  encodeJourneyPath,
+  encodeJourneyStep,
+  type JourneyStep,
+} from './journeys';
 
 describe('journey steps', () => {
   it.each<JourneyStep>([
@@ -23,4 +29,27 @@ describe('journey steps', () => {
       expect(decodeJourneyStep(value)).toBeUndefined();
     }
   );
+});
+
+describe('journey paths', () => {
+  it('reads back the nodes it encodes', () => {
+    const path = [
+      { offset: 1, id: 'page:/checkout' },
+      { offset: 3, id: 'exit' },
+      { offset: -2, id: 'page:/a,b' },
+    ];
+    expect(decodeJourneyPath(encodeJourneyPath(path))).toEqual(path);
+  });
+
+  it.each([
+    ['not JSON', 'page:/x'],
+    ['not a list', '{"offset":1}'],
+    ['a node without an id', '[[1]]'],
+    ['an offset that is not a whole number', '[[1.5,"page:/x"]]'],
+    ['an offset past the longest journey', '[[10,"page:/x"]]'],
+    ['two nodes of one column', '[[1,"page:/x"],[1,"page:/y"]]'],
+    ['an empty id', '[[1,""]]'],
+  ])('reads %s as no path', (_, value) => {
+    expect(decodeJourneyPath(value)).toBeUndefined();
+  });
 });

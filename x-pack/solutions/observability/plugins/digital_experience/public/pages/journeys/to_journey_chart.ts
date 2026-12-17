@@ -8,6 +8,7 @@
 import { i18n } from '@kbn/i18n';
 import type {
   ApplicationJourneyResponse,
+  JourneyBoundary,
   JourneyDirection,
   JourneyNodeData,
   JourneyStepType,
@@ -34,6 +35,24 @@ export const JOURNEY_STEP_KINDS: Record<JourneyStepType, string> = {
 const OTHER_STEPS_KIND = i18n.translate('xpack.digitalExperience.journeys.kind.other', {
   defaultMessage: 'Other steps',
 });
+
+/** What a boundary node is, and what it says, as a card shows them. */
+export const JOURNEY_BOUNDARY_LABELS: Record<JourneyBoundary, { kind: string; label: string }> = {
+  exit: {
+    kind: i18n.translate('xpack.digitalExperience.journeys.kind.exit', { defaultMessage: 'Exit' }),
+    label: i18n.translate('xpack.digitalExperience.journeys.exitLabel', {
+      defaultMessage: 'Session ended',
+    }),
+  },
+  entry: {
+    kind: i18n.translate('xpack.digitalExperience.journeys.kind.entry', {
+      defaultMessage: 'Entry',
+    }),
+    label: i18n.translate('xpack.digitalExperience.journeys.entryLabel', {
+      defaultMessage: 'Session started',
+    }),
+  },
+};
 
 /** The title of the column `offset` steps from the anchor. */
 export const journeyColumnTitle = (
@@ -68,19 +87,30 @@ export const journeyColumnTitle = (
       });
 };
 
-const toNode = ({ id, step, sessions, otherSteps = 0 }: JourneyNodeData): JourneyNode =>
-  step
-    ? { id, type: step.type, kind: JOURNEY_STEP_KINDS[step.type], label: step.key, value: sessions }
-    : {
-        id,
-        kind: OTHER_STEPS_KIND,
-        label: i18n.translate('xpack.digitalExperience.journeys.otherSteps', {
-          defaultMessage: '{count, plural, one {# more step} other {# more steps}}',
-          values: { count: otherSteps },
-        }),
-        value: sessions,
-        isOther: true,
-      };
+const toNode = ({ id, step, sessions, otherSteps = 0, boundary }: JourneyNodeData): JourneyNode => {
+  if (step) {
+    return {
+      id,
+      type: step.type,
+      kind: JOURNEY_STEP_KINDS[step.type],
+      label: step.key,
+      value: sessions,
+    };
+  }
+  if (boundary) {
+    return { id, ...JOURNEY_BOUNDARY_LABELS[boundary], value: sessions, boundary };
+  }
+  return {
+    id,
+    kind: OTHER_STEPS_KIND,
+    label: i18n.translate('xpack.digitalExperience.journeys.otherSteps', {
+      defaultMessage: '{count, plural, one {# more step} other {# more steps}}',
+      values: { count: otherSteps },
+    }),
+    value: sessions,
+    isOther: true,
+  };
+};
 
 const columnIdOf = (index: number) => `column-${index}`;
 

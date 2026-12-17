@@ -11,6 +11,7 @@ import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import {
   JOURNEY_MAX_SESSIONS,
   type ApplicationJourneyResponse,
+  type ApplicationJourneyStepResponse,
   type ApplicationJourneyStepsResponse,
 } from '../../../common/journeys';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
@@ -31,16 +32,28 @@ jest.mock('../../hooks/use_time_range', () => ({
 }));
 // The chart draws with React Flow, which needs a real layout; its own tests cover it.
 jest.mock('../../components/journey_chart/journey_chart', () => ({
-  JourneyChart: ({ columns, 'aria-label': label }: JourneyChartProps) => (
+  JourneyChart: ({ columns, onNodeClick, 'aria-label': label }: JourneyChartProps) => (
     <div data-test-subj="journeyChart" aria-label={label}>
-      {columns.map(({ id, title }) => (
-        <span key={id}>{title}</span>
+      {columns.map((column) => (
+        <div key={column.id}>
+          <span>{column.title}</span>
+          {column.nodes.map((node) => (
+            <button
+              key={node.id}
+              data-test-subj={`journeyChartNode-${node.id}`}
+              onClick={() => onNodeClick?.({ node, column })}
+            >
+              {node.label}
+            </button>
+          ))}
+        </div>
       ))}
     </div>
   ),
 }));
 
 const JOURNEY_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/journey';
+const STEP_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/journey/step';
 const STEPS_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/journey/steps';
 
 const STEPS: ApplicationJourneyStepsResponse = {
@@ -79,10 +92,32 @@ const JOURNEY: ApplicationJourneyResponse = {
 const timeRange = { rangeFrom: '2021-01-18T12:00:00.000Z', rangeTo: '2021-01-18T13:00:00.000Z' };
 const fetch = jest.fn();
 
+const EVIDENCE = {
+  sessions: 2,
+  jsErrorSessions: 1,
+  topErrors: [{ type: 'TypeError', message: 'x is undefined', sessions: 1 }],
+  frustratedSessions: 1,
+  rageClicks: 1,
+  deadClicks: 0,
+  errorClicks: 0,
+  topTargets: [{ selector: '#buy', sessions: 1 }],
+  lcpP75Ms: 1800,
+  inpP75Ms: 120,
+  poorLcpSessions: 0,
+};
+
+const STEP: ApplicationJourneyStepResponse = {
+  sessions: 2,
+  evidence: EVIDENCE,
+  sessionIds: ['s1', 's2'],
+};
+
 const respondWith = (journey: ApplicationJourneyResponse) =>
-  fetch.mockImplementation(async (endpoint: string) =>
-    endpoint === STEPS_ENDPOINT ? STEPS : journey
-  );
+  fetch.mockImplementation(async (endpoint: string) => {
+    if (endpoint === STEPS_ENDPOINT) return STEPS;
+    if (endpoint === STEP_ENDPOINT) return STEP;
+    return journey;
+  });
 
 const journeyQueries = () =>
   fetch.mock.calls
@@ -102,6 +137,7 @@ beforeEach(() => {
     .mocked(useTimeRange)
     .mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange: jest.fn() });
   jest.mocked(useKibanaServices).mockReturnValue({
+    application: { getUrlForApp: (_appId: string, { path }: { path: string }) => `/app/dx${path}` },
     http: {},
     notifications: { toasts: { addWarning: jest.fn() } },
     uiSettings: createUiSettingsMock(),
@@ -162,6 +198,40 @@ describe('JourneysTab', () => {
 
     expect(await screen.findByTestId('digitalExperienceJourneysEmpty')).toHaveTextContent(
       'No sessions reached /cart'
+    );
+  });
+
+  it('opens what the sessions of a step ran into, to watch them or narrow the journey to them', async () => {
+    const history = renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+    fireEvent.click(await screen.findByTestId('journeyChartNode-page:/checkout'));
+
+    const flyout = await screen.findByTestId('digitalExperienceJourneyStepFlyout');
+    expect(await screen.findByTestId('digitalExperienceJourneyStepMetrics')).toHaveTextContent(
+      'Hit a JS error50% (1 session)'
+    );
+    expect(flyout).toHaveTextContent('TypeError x is undefined');
+    const stepQuery = fetch.mock.calls.find(([endpoint]) => endpoint === STEP_ENDPOINT)?.[1].params
+      .query;
+    expect(stepQuery).toEqual(
+      expect.objectContaining({ anchor: 'page:/cart', node: '[[1,"page:/checkout"]]' })
+    );
+    expect(screen.getByTestId('digitalExperienceJourneyStepWatch')).toHaveAttribute(
+      'href',
+      expect.stringContaining('sessionIds=s1%2Cs2')
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneyStepNarrow'));
+
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyThrough')).toBe(
+        '[[1,"page:/checkout"]]'
+      )
+    );
+    expect(await screen.findByTestId('digitalExperienceJourneysNarrowed')).toHaveTextContent(
+      '1 step after: /checkout'
+    );
+    expect(journeyQueries().at(-1)).toEqual(
+      expect.objectContaining({ through: '[[1,"page:/checkout"]]' })
     );
   });
 

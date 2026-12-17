@@ -29,8 +29,11 @@ import { esqlDocumentConditions, esqlFilterEvals } from '../../../common/overvie
 
 /** The columns of a row of `journeyQuery`: one session of the sample. */
 export interface JourneySessionRow {
+  session: string;
   /** Its encoded steps from the anchor on, or back from it; one value is not a list. */
   steps: string | string[] | null;
+  /** When it got to each of `steps`, as ISO dates in the same order. */
+  step_times: string | string[] | null;
   /** Its page events from the anchor on, or back from it, of which `steps` has the first ones. */
   events: number;
   /** Every session that reached the anchor, the same on every row. */
@@ -75,6 +78,15 @@ const PAGE_KEY_EVALS = [
 ];
 
 /**
+ * Each event's session and the page it is on as a step, encoded as `encodeJourneyStep` encodes it;
+ * `null` for an event without a URL.
+ */
+export const pageStepEvals = (): string[] => [
+  ...PAGE_KEY_EVALS.map((expression) => `| EVAL ${expression}`),
+  `| EVAL session = TO_STRING(${SOURCE_SESSION_ID_FIELD}), step = CONCAT("page:", page)`,
+];
+
+/**
  * The page events of one application's sessions, each with its session and its step, encoded as
  * `encodeJourneyStep` encodes it, in `filters`.
  */
@@ -90,9 +102,8 @@ const pageSteps = ({ serviceName, filters = {}, indices }: JourneyQueryParams): 
     ].join(' AND ')}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
-    ...PAGE_KEY_EVALS.map((expression) => `| EVAL ${expression}`),
-    `| WHERE page IS NOT NULL`,
-    `| EVAL session = TO_STRING(${SOURCE_SESSION_ID_FIELD}), step = CONCAT("page:", page)`,
+    ...pageStepEvals(),
+    `| WHERE step IS NOT NULL`,
   ];
 };
 
@@ -129,21 +140,23 @@ export const journeyQuery = ({
   direction: JourneyDirection;
   /** From the session's entry, or back from its exit, when unset. */
   anchor?: JourneyStep;
-}): ComposerQuery =>
-  esql(
+}): ComposerQuery => {
+  const order = direction === 'startsWith' ? '"asc"' : '"desc"';
+  return esql(
     [
       ...pageSteps(params),
       ...fromAnchor(direction, anchor),
-      `| STATS steps = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, ${
-        direction === 'startsWith' ? '"asc"' : '"desc"'
-      }, step), events = COUNT(*) BY session`,
+      `| STATS steps = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, ${order}, step),
+          step_times = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, ${order}),
+          events = COUNT(*) BY session`,
       `| INLINE STATS matching_sessions = COUNT(*)`,
       `| EVAL sample_key = MD5(session)`,
       `| SORT sample_key`,
       `| LIMIT ${JOURNEY_MAX_SESSIONS}`,
-      `| KEEP steps, events, matching_sessions`,
+      `| KEEP session, steps, step_times, events, matching_sessions`,
     ].join('\n')
   ).addSetCommand('unmapped_fields', 'nullify');
+};
 
 /** The steps of the most sessions, for the anchor picker. */
 export const journeyStepsQuery = (params: JourneyQueryParams): ComposerQuery =>

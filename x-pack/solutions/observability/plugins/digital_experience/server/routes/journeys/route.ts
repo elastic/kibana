@@ -7,17 +7,19 @@
 
 import type {
   ApplicationJourneyResponse,
+  ApplicationJourneyStepResponse,
   ApplicationJourneyStepsResponse,
 } from '../../../common/journeys';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
   journeyApplicationTabRouteParams,
+  journeyStepApplicationTabRouteParams,
   journeyStepsApplicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
-import { getJourney, getJourneySteps } from './get_journey';
+import { getJourney, getJourneyStep, getJourneySteps } from './get_journey';
 
 export const APPLICATION_JOURNEY_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/journey';
@@ -25,19 +27,42 @@ export const APPLICATION_JOURNEY_ENDPOINT =
 export const APPLICATION_JOURNEY_STEPS_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/journey/steps';
 
+export const APPLICATION_JOURNEY_STEP_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/journey/step';
+
 const journeyRoute = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_JOURNEY_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: journeyApplicationTabRouteParams,
   handler: async (resources): Promise<ApplicationJourneyResponse> => {
-    const { direction, anchor, steps, combineRepeated } = resources.params.query;
+    const { direction, anchor, steps, combineRepeated, through } = resources.params.query;
     return getJourney({
       ...(await toApplicationSearch(resources)),
       direction,
       anchor,
       steps,
       combineRepeated,
+      through,
+    });
+  },
+});
+
+const journeyStepRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_JOURNEY_STEP_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: journeyStepApplicationTabRouteParams,
+  handler: async (resources): Promise<ApplicationJourneyStepResponse> => {
+    const { direction, anchor, steps, combineRepeated, through, node } = resources.params.query;
+    return getJourneyStep({
+      ...(await toApplicationSearch(resources)),
+      direction,
+      anchor,
+      steps,
+      combineRepeated,
+      through,
+      node: node[0],
     });
   },
 });
@@ -52,4 +77,8 @@ const journeyStepsRoute = createDigitalExperienceServerRoute({
 });
 
 /** The Journeys tab's routes, keyed by their endpoints; `plugin.ts` registers them. */
-export const journeysRouteRepository = { ...journeyRoute, ...journeyStepsRoute };
+export const journeysRouteRepository = {
+  ...journeyRoute,
+  ...journeyStepsRoute,
+  ...journeyStepRoute,
+};

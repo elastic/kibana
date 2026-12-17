@@ -305,6 +305,11 @@ export const REPORTS_EBT_ELEMENTS = {
 export const JOURNEYS_EBT_ELEMENTS = {
   RETRY: 'journeysRetry',
   STEPS: 'journeysSteps',
+  STEP_ERRORS: 'journeysStepErrors',
+  STEP_TARGET: 'journeysStepTarget',
+  STEP_NARROW: 'journeysStepNarrow',
+  STEP_WATCH: 'journeysStepWatch',
+  CLEAR_NARROWING: 'journeysClearNarrowing',
 } as const;
 
 export const NETWORK_EBT_ELEMENTS = {
@@ -346,6 +351,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   VISITED_PAGE_FILTER: 'sessionsVisitedPageFilter',
+  SESSION_IDS_FILTER: 'sessionsSessionIdsFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
   BROWSER_FILTER: 'sessionsBrowserFilter',
   OS_FILTER: 'sessionsOsFilter',

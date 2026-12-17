@@ -75,6 +75,7 @@ const FILTER_BADGES: ReadonlyArray<{
     | 'frustrationTarget'
     | 'frustrationPage'
     | 'visitedPage'
+    | 'sessionIds'
     | 'duration'
     | 'withReplay'
     | 'withoutUser';
@@ -134,6 +135,16 @@ const FILTER_BADGES: ReadonlyArray<{
       i18n.translate('xpack.digitalExperience.sessions.filters.visitedPageBadge', {
         defaultMessage: 'Viewed: {page}',
         values: { page },
+      }),
+  },
+  {
+    param: 'sessionIds',
+    dataTestSubj: 'digitalExperienceSessionsPill-sessionIds',
+    ebtElement: SESSIONS_EBT_ELEMENTS.SESSION_IDS_FILTER,
+    label: (ids) =>
+      i18n.translate('xpack.digitalExperience.sessions.filters.sessionIdsPillLabel', {
+        defaultMessage: 'From a journey: {count, plural, one {# session} other {# sessions}}',
+        values: { count: ids.split(',').length },
       }),
   },
 ];

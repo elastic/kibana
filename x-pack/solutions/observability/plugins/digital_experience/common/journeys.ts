@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { SESSIONS_LIST_MAX_SESSION_IDS } from './sessions';
+
 /**
  * What a step of a journey or a funnel can be: a page (its route, or the path of its URL without
  * one, as Top pages names it), a click (the CSS selector of the element) or an action (the name of
@@ -84,20 +86,83 @@ export const JOURNEY_COLUMN_NODES = 6;
 /** The id of the node that stands for the steps of a column that are not shown on their own. */
 export const JOURNEY_OTHER_NODE_ID = 'other';
 
+/**
+ * The id of the node of the sessions that ended before a step of a journey that starts with the
+ * anchor, and of those that started after one of a journey that ends with it.
+ */
+export const JOURNEY_EXIT_NODE_ID = 'exit';
+export const JOURNEY_ENTRY_NODE_ID = 'entry';
+
 /** The most steps the anchor picker lists, the steps of the most sessions first. */
 export const JOURNEY_STEP_OPTIONS = 100;
 
-/** A step of a column: one place, or the places not shown on their own. */
+/** The most sessions of a step whose errors, frustration and web vitals are read. */
+export const JOURNEY_EVIDENCE_SESSIONS = 500;
+
+/** The most sessions of a step that "Watch sessions" lists: as many as the list filters by. */
+export const JOURNEY_WATCH_SESSIONS = SESSIONS_LIST_MAX_SESSION_IDS;
+
+/** Where the session was before or after the journey: its end, or its start. */
+export type JourneyBoundary = 'exit' | 'entry';
+
+/** A step of a column: one place, the places not shown on their own, or where sessions ended. */
 export interface JourneyNodeData {
-  /** The encoded step, or `JOURNEY_OTHER_NODE_ID`; unique in its column. */
+  /** The encoded step, `JOURNEY_OTHER_NODE_ID`, `JOURNEY_EXIT_NODE_ID` or `JOURNEY_ENTRY_NODE_ID`. */
   id: string;
-  /** Unset for the node of the other steps. */
+  /** Unset for the node of the other steps and for a boundary. */
   step?: JourneyStep;
   /** The sessions that went through it at this step. */
   sessions: number;
   /** How many steps the node of the other steps stands for. */
   otherSteps?: number;
+  /** Set for the sessions that ended before this step, or started after it. */
+  boundary?: JourneyBoundary;
 }
+
+/** A node of a journey: its column, as steps from the anchor, and its id in that column. */
+export interface JourneyNodeRef {
+  offset: number;
+  id: string;
+}
+
+/** The longest list of nodes a journey is narrowed to, as `encodeJourneyPath` encodes it. */
+export const MAX_JOURNEY_PATH_PARAM_LENGTH = 4096;
+
+/** The nodes a journey is narrowed to as one string, for the URL and the routes. */
+export const encodeJourneyPath = (path: readonly JourneyNodeRef[]): string =>
+  JSON.stringify(path.map(({ offset, id }) => [offset, id]));
+
+/**
+ * The nodes an encoded path names, or `undefined` for one that is not a list of `[offset, id]`
+ * pairs of at most `MAX_JOURNEY_STEPS` nodes, each in a column of its own.
+ */
+export const decodeJourneyPath = (value: string): JourneyNodeRef[] | undefined => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(parsed) || parsed.length > MAX_JOURNEY_STEPS) {
+    return undefined;
+  }
+  const path: JourneyNodeRef[] = [];
+  for (const entry of parsed) {
+    if (
+      !Array.isArray(entry) ||
+      entry.length !== 2 ||
+      !Number.isInteger(entry[0]) ||
+      Math.abs(entry[0]) >= MAX_JOURNEY_STEPS ||
+      typeof entry[1] !== 'string' ||
+      entry[1] === ''
+    ) {
+      return undefined;
+    }
+    path.push({ offset: entry[0], id: entry[1] });
+  }
+  const offsets = new Set(path.map(({ offset }) => offset));
+  return offsets.size === path.length ? path : undefined;
+};
 
 /** The sessions' steps the same number of steps from the anchor. */
 export interface JourneyColumnData {
@@ -132,6 +197,55 @@ export interface ApplicationJourneyResponse {
    * journey can lack steps when repeats are combined.
    */
   cappedSessions: number;
+}
+
+/** A JS error that sessions hit at a step, as its type and message read. */
+export interface JourneyStepError {
+  type: string | null;
+  message: string | null;
+  sessions: number;
+}
+
+/** An element that sessions were frustrated by at a step, by its CSS selector. */
+export interface JourneyStepTarget {
+  selector: string;
+  sessions: number;
+}
+
+/** What the sessions of a step ran into while they were on it. */
+export interface JourneyStepEvidence {
+  /** The sessions it was read from: at most `JOURNEY_EVIDENCE_SESSIONS`. */
+  sessions: number;
+  /** Sessions with at least one JS error on the step. */
+  jsErrorSessions: number;
+  /** The errors of the most sessions first. */
+  topErrors: JourneyStepError[];
+  /** Sessions with a rage, dead or error click on the step. */
+  frustratedSessions: number;
+  rageClicks: number;
+  deadClicks: number;
+  errorClicks: number;
+  /** The elements of the most frustrated sessions first. */
+  topTargets: JourneyStepTarget[];
+  /** The 75th percentile of the LCP and INP the step reported, `null` without one. */
+  lcpP75Ms: number | null;
+  inpP75Ms: number | null;
+  /** Sessions whose LCP on the step was poor (above 4 s). */
+  poorLcpSessions: number;
+}
+
+export interface ApplicationJourneyStepResponse {
+  /** The sessions of the sample that went through the node. */
+  sessions: number;
+  /**
+   * For a step, what its sessions ran into while on it. For the node of the sessions that ended,
+   * what they ran into on their last step, and `continued` what the sessions that went on from the
+   * same column ran into on theirs; for the node of those that started, their first step.
+   */
+  evidence: JourneyStepEvidence;
+  continued?: JourneyStepEvidence;
+  /** Sessions to watch, those with errors or frustration on the step first. */
+  sessionIds: string[];
 }
 
 /** A step the anchor picker offers, with the sessions that went through it. */

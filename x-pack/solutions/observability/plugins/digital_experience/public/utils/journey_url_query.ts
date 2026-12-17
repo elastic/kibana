@@ -8,7 +8,9 @@
 import * as t from 'io-ts';
 import { inRangeFromStringRt } from '@kbn/io-ts-utils';
 import {
+  decodeJourneyPath,
   decodeJourneyStep,
+  MAX_JOURNEY_PATH_PARAM_LENGTH,
   MAX_JOURNEY_STEP_PARAM_LENGTH,
   MAX_JOURNEY_STEPS,
   MIN_JOURNEY_STEPS,
@@ -22,6 +24,14 @@ const journeyStepParamRt = t.refinement(
   'JourneyStepParam'
 );
 
+/** Nodes of a journey as `encodeJourneyPath` encodes them, as long as the journey route takes them. */
+const journeyPathParamRt = t.refinement(
+  t.string,
+  (value) =>
+    value.length <= MAX_JOURNEY_PATH_PARAM_LENGTH && decodeJourneyPath(value) !== undefined,
+  'JourneyPathParam'
+);
+
 /**
  * The Journeys tab's settings in the URL, so a reload, Share or a link from a funnel shows the same
  * journey: the default of each when unset. The router drops a value the journey route would reject.
@@ -33,6 +43,8 @@ export const journeyUrlQueryProps = {
   journeySteps: inRangeFromStringRt(MIN_JOURNEY_STEPS, MAX_JOURNEY_STEPS).pipe(t.Int),
   // Repeats are combined unless this is `false`.
   journeyCombine: t.literal('false'),
+  // The nodes the journey is narrowed to; every session when unset.
+  journeyThrough: journeyPathParamRt,
 };
 
 export const JOURNEY_URL_QUERY_KEYS = Object.keys(journeyUrlQueryProps) as Array<

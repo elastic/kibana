@@ -288,6 +288,25 @@ export const SESSIONS_LIST_MAX_FACET_LENGTHS = {
 } as const;
 /** The longest frustrated element selector or page path the list filters by: the summaries' keyword `ignore_above`. */
 export const SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH = SESSIONS_MAX_KEYWORD_LENGTH;
+/** The most sessions the list filters by id, e.g. those of a step of a journey. */
+export const SESSIONS_LIST_MAX_SESSION_IDS = 100;
+
+/**
+ * Session ids as one param, comma separated, or `undefined` for a list that is empty, too long or
+ * has an id that is empty, too long or holds a comma.
+ */
+export const encodeSessionIds = (ids: readonly string[]): string | undefined =>
+  ids.length > 0 &&
+  ids.length <= SESSIONS_LIST_MAX_SESSION_IDS &&
+  ids.every((id) => id !== '' && id.length <= SESSIONS_MAX_ID_LENGTH && !id.includes(','))
+    ? ids.join(',')
+    : undefined;
+
+/** The ids of a param of `encodeSessionIds`, or `undefined` for one it would not write. */
+export const decodeSessionIds = (value: string): string[] | undefined => {
+  const ids = value.split(',');
+  return encodeSessionIds(ids) === value ? ids : undefined;
+};
 
 export type SessionWebVitals = Record<CoreWebVital, number | null>;
 

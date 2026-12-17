@@ -64,6 +64,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'frustrationTarget',
   'frustrationPage',
   'visitedPage',
+  'sessionIds',
   'duration',
   'sortField',
   'sortDirection',
@@ -73,6 +74,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'journeyAnchor',
   'journeySteps',
   'journeyCombine',
+  'journeyThrough',
 ] as const;
 
 export type DigitalExperienceLocatorQueryKey =

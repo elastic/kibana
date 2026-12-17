@@ -24,6 +24,7 @@ import {
   errorsTimeRangeQuery,
   filteredTimeRangeQuery,
   journeyStepsTimeRangeQuery,
+  journeyStepTimeRangeQuery,
   journeyTimeRangeQuery,
   networkTimeRangeQuery,
   serviceNameParam,
@@ -99,6 +100,11 @@ export const journeyStepsApplicationTabRouteParams = lazySchema(() =>
 /** The params of the Journeys tab's route: the anchor picker's and the journey's settings. */
 export const journeyApplicationTabRouteParams = lazySchema(() =>
   filteredApplicationTabRouteParams.extend({ query: journeyTimeRangeQuery() })
+);
+
+/** The params of the route of one node of a journey: the journey's and the node's. */
+export const journeyStepApplicationTabRouteParams = lazySchema(() =>
+  filteredApplicationTabRouteParams.extend({ query: journeyStepTimeRangeQuery() })
 );
 
 /**
