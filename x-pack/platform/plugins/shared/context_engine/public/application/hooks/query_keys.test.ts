@@ -189,3 +189,18 @@ describe('contextEngineQueryKeys.aiIndex.kiHistogram', () => {
     ]);
   });
 });
+
+describe('contextEngineQueryKeys.aiIndex.kiConnections', () => {
+  it('sits under the viewed KI key, so the KI mutation invalidation covers it', () => {
+    const key = contextEngineQueryKeys.aiIndex.kiConnections('idx', 'ki-1');
+
+    expect(key.slice(0, 4)).toEqual(['context_engine', 'ai_index', 'idx', 'ki']);
+    expect(key).toEqual(['context_engine', 'ai_index', 'idx', 'ki', 'ki-1', '_connections']);
+  });
+
+  it('differs per KI', () => {
+    expect(contextEngineQueryKeys.aiIndex.kiConnections('idx', 'ki-1')).not.toEqual(
+      contextEngineQueryKeys.aiIndex.kiConnections('idx', 'ki-2')
+    );
+  });
+});
