@@ -6,7 +6,7 @@
  */
 
 import { elasticsearchRoleSchema } from '@kbn/security-plugin-types-server';
-import { z, lazySchema } from '@kbn/zod';
+import { lazySchema, z } from '@kbn/zod';
 
 const metadataSchema = lazySchema(() =>
   z.record(

@@ -8,7 +8,7 @@
 import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { AuthzDisabled } from '@kbn/core-security-server';
 import type { AccessPolicy } from '@kbn/ols';
-import { savedObjectType, z, lazySchema } from '@kbn/zod';
+import { lazySchema, savedObjectType, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '../..';
 import type { ScopedOlsServiceContract } from '../../../authorization/ols/scoped_ols_service';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { boundedString, z, lazySchema } from '@kbn/zod';
+import { boundedString, lazySchema, z } from '@kbn/zod';
 
 import { elasticsearchRoleSchema, getKibanaRoleSchema } from '../../authorization';
 

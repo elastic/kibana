@@ -6,7 +6,7 @@
  */
 import _ from 'lodash';
 
-import { boundedString, spaceId, z, lazySchema } from '@kbn/zod';
+import { boundedString, lazySchema, spaceId, z } from '@kbn/zod';
 
 import { GLOBAL_RESOURCE } from './constants';
 
