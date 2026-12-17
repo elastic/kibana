@@ -47,7 +47,7 @@ const isAtGate = (gate: ReviewGate, { title }: Proposal, entryProposalTitle: str
   gate === 'entry_proposal' ? title === entryProposalTitle : title !== entryProposalTitle;
 
 /** Waits for the review to raise its proposal at `gate`, and returns the proposal id. */
-const waitForGateProposal = ({
+export const waitForGateProposal = ({
   apiClient,
   headers,
   spaceId,
