@@ -17,8 +17,7 @@ import type { HuntBehaviorResult } from './types';
  * the query dropped), which a retry would reproduce. A technique also counts when it was
  * `collapsed` onto a sibling, which `huntBehavior` only does once that sibling's query executed
  * conclusively. A technique that failed, was refused, or lost the budget has not been searched and
- * stays out, so it is tried again. So does one whose match was not tied to the report: see
- * `isUnlinkedMatch`.
+ * stays out, so it is tried again, as does one whose match was not tied to the report.
  */
 export const getSearchedTechniqueIds = ({
   behaviors,

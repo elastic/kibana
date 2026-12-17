@@ -377,9 +377,8 @@ const buildRecommendationProposal = ({
 });
 
 /**
- * One per Investigation and set of matched techniques, apart from the Analyst recommendation. A
- * rerun that matches the same techniques settles onto the pending one. A rerun that matches others
- * opens its own, because a pending recommendation's text is never revised and would not list them.
+ * One per Investigation and set of matched techniques. A rerun with other techniques opens its
+ * own, because a pending recommendation's text is never revised.
  */
 const buildMatchReviewSubjectKey = (conversationId: string, matches: UnconfirmedMatch[]): string =>
   uuidv5(
@@ -407,8 +406,7 @@ export const buildMatchReviewProposal = ({
 
 /**
  * One match per behavior whose rows nothing ties to the report, on a technique no confirmed
- * finding corroborated. Read from the coordinator's behaviors, so a "Needs review" finding that
- * did not attach or parse still leaves its match here, without hosts.
+ * finding corroborated. Read from the behaviors, so a finding that did not attach still leaves one.
  */
 export const collectUnconfirmedMatches = ({
   behaviors = [],
@@ -436,9 +434,9 @@ export const collectUnconfirmedMatches = ({
 
 /**
  * What packaging does with a run's matches:
- * - `as_today`: nothing new; the run packages exactly as it would with no match.
- * - `review_beside_hit`: today's confirmed packaging, plus the review recommendation.
- * - `review_without_hit`: no dismissal; the review recommendation is the run's only Proposal.
+ * - `as_today`: nothing new.
+ * - `review_beside_hit`: confirmed packaging plus the review recommendation.
+ * - `review_without_hit`: no dismissal; the review recommendation is the only Proposal.
  */
 export type MatchHandling = 'as_today' | 'review_beside_hit' | 'review_without_hit';
 

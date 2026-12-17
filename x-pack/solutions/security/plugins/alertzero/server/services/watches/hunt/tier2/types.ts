@@ -22,10 +22,7 @@ export type SeverityLevel = 'critical' | 'high' | 'medium' | 'low';
 export interface BehaviorExecution {
   /** Dry-run passed and an execute call was attempted. */
   executed: boolean;
-  /**
-   * Required-index rows tied to the report. Under `unlinked_to_report` it is the rows that
-   * matched and were not.
-   */
+  /** Required-index rows tied to the report (none under `unlinked_to_report`). */
   row_count: number;
   /** True when at least one required-index row is tied to the report. */
   hit: boolean;
@@ -112,7 +109,7 @@ export interface ValidatedBehavior {
   affected_users_truncated?: boolean;
   /** Required-index execute rows; same Discover-ref shape as Tier 1 `hits[]`. */
   hits?: HuntForThreatHit[];
-  /** The rows of an `unlinked_to_report` execution. None of them reaches the fields above. */
+  /** The rows of an `unlinked_to_report` execution. */
   unlinked_match?: HuntUnlinkedMatch;
 }
 

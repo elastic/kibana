@@ -26,7 +26,6 @@ describe('getPendingTechniqueIds', () => {
   });
 
   it('lists a technique whose match was not tied to the report', () => {
-    // A retry that skipped it would report no gap for it and read as clean.
     expect(
       getPendingTechniqueIds({
         behaviors: [

@@ -360,11 +360,9 @@ interface TrustedColumns {
 }
 
 /**
- * Whether a returned row is on a host where IOC Hunt matched an indicator, or names no host and
- * is by a user it matched one on. A user name does not tie a row on another host: `root` is the
- * same name on every machine. A row whose host the query did not return is not tied here, nor is
- * one whose column the query wrote itself (`EVAL host.name = ...`), which says nothing about the
- * document it came from. Any one value of a multi-valued field is enough.
+ * Whether a row is on a host where IOC Hunt matched an indicator, or has no host and a user it
+ * matched one on. A user does not tie a row on another host (`root` is on every machine), and a
+ * column the query wrote itself ties nothing.
  */
 const isOnIndicatorAsset = (
   row: unknown[],
@@ -387,10 +385,7 @@ const nameTerm = (field: string, value: string): QueryDslQueryContainer => ({
 const nonEmpty = (names: string[]): string[] =>
   names.map((name) => name.trim()).filter((name) => name.length > 0);
 
-/**
- * The rule of {@link isOnIndicatorAsset} as a filter the query runs under, with one difference.
- * A document whose `host.name` is an empty string has a host here, so its user does not tie it.
- */
+/** {@link isOnIndicatorAsset} as a query filter; an empty `host.name` counts as a host here. */
 const onIndicatorAssetFilter = ({
   iocHuntHosts,
   iocHuntUsers,
@@ -456,9 +451,8 @@ const hitRefsOf = (
 };
 
 /**
- * The hosts, users and first rows of a match. The stored result is validated whole, so a value
- * outside the bounds a finding stores, or a failure collecting them, drops them with a warning
- * and leaves the match as its `execution` records it.
+ * The hosts, users and first rows of a match. A value out of bounds, or a failed collection,
+ * drops them with a warning because the stored result is validated whole.
  */
 const unlinkedMatchOf = (
   view: RowView,
@@ -571,15 +565,13 @@ const executeValidatedEsql = async ({
       );
     }
 
-    // A column the query wrote itself (`EVAL host.name = ...`) is not the document's, and a
-    // query this cannot read may have written any of them.
+    // A column the query wrote itself (`EVAL host.name = ...`) is not the document's.
     const rewritten = rewrittenColumns(prepared);
     const trusted: TrustedColumns = {
       host: rewritten !== undefined && !rewritten.has('host.name'),
       user: rewritten !== undefined && !rewritten.has('user.name'),
     };
-    // What a match may report about where it happened and what it saw, from the document's
-    // columns only. A query this cannot read may have written any of them.
+    // An unreadable query may have written any column.
     const withheld: ReadonlySet<string> = new Set(
       rewritten ?? ['host.name', 'user.name', ...HUNT_EVIDENCE_FIELD_KEYS]
     );
@@ -594,11 +586,8 @@ const executeValidatedEsql = async ({
           isOnIndicatorAsset(row, asWritten, iocHuntHosts, iocHuntUsers, trusted)
         ),
       };
-      // The returned rows settle it only when they are all the matches and each shows its host
-      // as the document holds it, or its user when it has no host. A query at its row cap may hold a match on an
-      // indicator host past the cap, and one that returns no host column, or a rewritten one,
-      // says nothing about where its rows are, so the query runs again held to the hosts and
-      // users IOC Hunt matched.
+      // The rows settle it only when they are all the matches and each shows its own host (or user
+      // when it has none). Otherwise the query runs again held to the IOC Hunt hosts and users.
       const everyRowShowsItsHost = asWritten.requiredRows.every(
         (row) => loweredValues(row, asWritten.hostCol).length > 0
       );
@@ -613,8 +602,7 @@ const executeValidatedEsql = async ({
         iocHuntHosts.size + iocHuntUsers.size > 0 &&
         !rowsSettleIt
       ) {
-        // A failed second look leaves the match as the first run found it, not tied to the
-        // report, rather than losing it to the failure.
+        // A failed second look keeps the match untied rather than losing it.
         try {
           const narrowed = await run({
             bool: { filter: [inWindow, onIndicatorAssetFilter(reportLink)] },
@@ -1478,7 +1466,6 @@ export const huntBehavior = async (
       const executeReason = executed.execution.inconclusive_reason;
       if (executeReason === 'unlinked_to_report') {
         const { row_count: rowCount, row_limit_reached: rowLimitReached } = executed.execution;
-        // Written before the run knows whether it retires the report, so the same on every run.
         gap(
           behavior.technique_id,
           executeReason,
@@ -1489,7 +1476,6 @@ export const huntBehavior = async (
             `report. A review item opens for them if a run that retires the report finds them.`
         );
         if (executed.second_look_failed) {
-          // A match tied to the report may exist that the rows could not show, so a later run should look again.
           gap(
             behavior.technique_id,
             'execute_failed',

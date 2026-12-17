@@ -426,9 +426,8 @@ const REGEXP_LEADING_WILDCARD = /^\^?(?:\.[*+?])+/;
 const REGEXP_TRAILING_WILDCARD = /(?:\.[*+?])+\$?$/;
 
 /**
- * Whether `text` holds `ioc` fenced in by literal characters that are not part of a word, or by
- * its own start or end. A wildcard beside the indicator lets it grow (`1.2.3.4*` also matches
- * `1.2.3.40`), so one there, or one the surrounding regex leaves open at an edge, is no fence.
+ * Whether `text` holds `ioc` fenced in by non-word literals or its own edges. A wildcard beside it
+ * is no fence (`1.2.3.4*` also matches `1.2.3.40`).
  */
 const holdsFencedIoc = (
   text: string,
@@ -452,11 +451,7 @@ const holdsFencedIoc = (
   return false;
 };
 
-/**
- * Whether a `LIKE` / `RLIKE` literal hunts a whole indicator. Each regex alternative has to hold
- * one fenced in, since any alternative alone returns rows. `RLIKE` reads its pattern against the
- * whole value, so a core with no wildcard around it is an exact match.
- */
+/** Whether a `LIKE` / `RLIKE` literal hunts a whole indicator; every regex alternative has to, since any one returns rows. */
 const patternHoldsWholeIoc = (
   operator: string,
   literal: string,
@@ -745,7 +740,6 @@ export const assertEsqlGroundedInReport = (
         return true;
       }
       if (wholeIocsOnly) {
-        // Fixed text around a whole indicator only narrows the rows further.
         return [...groundingIocs].some((ioc) => appearsAsTerm(value, ioc));
       }
       // Blanking only term occurrences leaves a rejected value readable inside a longer token
@@ -771,8 +765,7 @@ export const assertEsqlGroundedInReport = (
       if (wholeIocsOnly && PATTERN_OPERATORS.has(operator)) {
         return patternHoldsWholeIoc(operator, normalize(literal), groundingIocs, excludedSet);
       }
-      // A phrase's words all have to match, in order, so the words beside a whole indicator only
-      // narrow the rows. Read word by word, `curl <url>` would fail on `curl`.
+      // Read word by word, `curl <url>` would fail on `curl`.
       const requirements =
         wholeIocsOnly && operator === 'match_phrase'
           ? [[literal]]
@@ -845,11 +838,7 @@ export const assertEsqlGroundedInReport = (
   };
 };
 
-/**
- * Whether a query's row filters hold it to an extracted IOC, with no help from the report text.
- * Stricter than grounding: a pattern has to carry the whole indicator, because a piece of one
- * (`*update*` out of a URL) matches rows that have nothing to do with it.
- */
+/** Whether a query's row filters hold it to an extracted IOC. Stricter than grounding: a piece of one (`*update*`) is not enough. */
 export const esqlHuntsExtractedIoc = (
   query: string,
   iocs: { iocValues: string[]; excludedIocValues?: string[] }
@@ -938,11 +927,8 @@ const OPAQUE_COLUMN_COMMANDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The columns a query writes into rather than reads from the document: assigned by `EVAL` or
- * `STATS`, or the target of a `RENAME`. A row's value in one of these is the query's own, so it
- * says nothing about the document the row came from. Returns `undefined` when the query cannot
- * be read, or uses a command that may add columns under names this cannot see, and every column
- * should then be taken as rewritten.
+ * The columns a query assigns (`EVAL`, `STATS`, `RENAME` target) instead of reading from the
+ * document. `undefined` when the query cannot be read, meaning any column may be rewritten.
  */
 export const rewrittenColumns = (query: string): ReadonlySet<string> | undefined => {
   const { root, errors } = Parser.parse(query);

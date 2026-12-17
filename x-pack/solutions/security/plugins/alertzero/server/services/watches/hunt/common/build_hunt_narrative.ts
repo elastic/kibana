@@ -115,8 +115,7 @@ const matchesNeedReview = (count: number): string =>
 const describeBehavior = (behavior: ValidatedBehavior): string => {
   const label = `**${behavior.technique_id} ${behavior.technique_name}**`.trim();
   const { execution } = behavior;
-  // A match's extraction severity and confidence are what made the false criticals, so its line
-  // gives only the title.
+  // Extraction severity and confidence made the false criticals, so a match line gives only the title.
   if (execution?.executed && isUnlinkedExecution(execution)) {
     const title = behavior.title ? ` ("${behavior.title}")` : '';
     return `- ${label}${title}: needs review. Its query matched ${
@@ -354,8 +353,6 @@ const distinctGaps = (result: HuntCoordinatorCoreResult): HuntIncompleteness[] =
   });
 };
 
-// A match nothing ties to the report is recorded as a gap so the run is not read as clean, but
-// the query behind it did run.
 const isUnlinked = ({ reason }: HuntIncompleteness): boolean => isUnlinkedMatch(reason);
 
 /** The run's gaps, read once for each narrative or headline. */
@@ -389,15 +386,12 @@ const describeCoverage = (
   const unlinkedLines =
     unlinked.length > 0
       ? [
-          // Written before the run knows whether it retires the report, so the same on every run.
           '**Needs review.** These queries ran and matched rows that nothing ties to this report. A review item opens for them if a run that retires the report finds them. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.',
           ...unlinked.map(({ detail }) => `- ${detail}`),
         ]
       : [];
   if (onlyUnlinkedMatchesLeft) return unlinkedLines;
-  // A retryable run can carry final gaps too. Only the ones a later run picks up belong under the
-  // heading that calls them transient: a final reason, or a technique the run gave up on, is not
-  // searched again.
+  // Only gaps a later run picks up belong under the transient heading, not final ones.
   const retryable = result.completeness === 'incomplete_retryable';
   const carriedForward =
     result.pending_technique_ids === undefined ? undefined : new Set(result.pending_technique_ids);

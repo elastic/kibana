@@ -311,10 +311,7 @@ const describeMatch = (match: UnconfirmedMatch): string =>
     match
   )}${describeMatchHosts(match)}.`;
 
-/**
- * The review recommendation's body: one Why line true of every match, then one line per match.
- * A list too long for a comment keeps whole lines and ends with a count of the matches left out.
- */
+/** The review recommendation's body: one Why line, then one line per match, cut to whole lines with a count. */
 export const buildMatchReviewComment = (matches: UnconfirmedMatch[]): string => {
   const header = [
     '**Action:** Analyst follow-up. No automated action is proposed.',

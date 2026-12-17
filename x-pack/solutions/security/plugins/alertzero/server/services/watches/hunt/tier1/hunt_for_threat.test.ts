@@ -603,7 +603,6 @@ describe('huntForThreat', () => {
         affected_hosts: {
           buckets: [
             { key: 'web-host', doc_count: 5, indicator_matches: { doc_count: 2 } },
-            // Only on alerts that carry one of the report's technique ids.
             { key: 'build-host', doc_count: 4, indicator_matches: { doc_count: 0 } },
           ],
         },

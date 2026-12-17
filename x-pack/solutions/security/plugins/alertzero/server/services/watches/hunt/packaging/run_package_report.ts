@@ -161,7 +161,6 @@ const buildNoHitClosureSummary = ({
   const found = unfinished
     ? `Hunt for report ${reportId} did not finish, so it is unknown whether the environment has a hit`
     : `Hunt for report ${reportId} found no confirmed hits`;
-  // The run recorded that no search ran at all, whatever else it also could not search.
   const nothingSearched = gaps?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false;
   if (dismissHold !== 'none') {
     const unlinkedPhrase = gaps ? unlinkedConsequencePhrase(gaps) : undefined;
@@ -198,11 +197,7 @@ const buildNoHitClosureSummary = ({
   return `${found}, but ${consequence}.${namedGapLists(gaps)} Closing: ${retiredPhrase(gaps)}.`;
 };
 
-/**
- * How many matches the review recommendation holds: all of them once it exists (minted now, open
- * on this Investigation already, or raised by another), none when it could not be settled, so the
- * Worker never says matches were flagged for a recommendation that is not there.
- */
+/** How many matches the review recommendation holds: all once it exists, none when it could not be settled. */
 const flaggedMatchCount = ({
   review,
   matches,
@@ -224,10 +219,8 @@ const flaggedMatchCount = ({
 };
 
 /**
- * A run that retired the report with no confirmed hit and left matches nothing ties to it: one
- * review recommendation keeps the Investigation open, so it is never dismissed and never waits on
- * an earlier Proposal. Its closure summary is the retired no-hit one, written when the
- * recommendation is settled, plus a sentence that says where the matches went.
+ * A retired run with no confirmed hit and matches nothing ties to it: one review recommendation
+ * keeps the Investigation open, so it is never dismissed and never waits on an earlier Proposal.
  */
 const packageMatchReview = async ({
   spaceId,
@@ -319,8 +312,7 @@ const packageMatchReview = async ({
  * partial `attach_sse` foreach), and when a hunt that did not complete and will be retried left
  * nothing to package. A no-hit hunt that settled packages as a dismissal: `success` as a clean
  * one, `retired_incomplete` as one that names what was never searched. A `retired_incomplete` run
- * that left Behavior Hunt matches nothing ties to the report also proposes one review
- * recommendation that lists them, and is not dismissed.
+ * with untied Behavior Hunt matches also proposes one review recommendation and is not dismissed.
  */
 export const runPackageReport = async ({
   spaceId,
@@ -541,7 +533,6 @@ export const runPackageReport = async ({
           logger: deps.logger,
         })
       : undefined;
-  // Settled through the same call as the confirmed candidates, so the run has one settlement count.
   const matchReview =
     matchHandling === 'review_beside_hit'
       ? buildMatchReviewProposal({ conversationId: investigationConversationId, matches })
@@ -574,7 +565,6 @@ export const runPackageReport = async ({
         });
   const { proposals, converged, alreadyOpenCount, alreadyOpenSubjectKeys, mintSuppression } =
     resolved;
-  // The confirmed side's summary reads as it would with no match.
   const isConfirmed = (subjectKey: string): boolean => subjectKey !== matchReview?.subjectKey;
 
   // A confirmed hit still reaches here when the hunt retired the report

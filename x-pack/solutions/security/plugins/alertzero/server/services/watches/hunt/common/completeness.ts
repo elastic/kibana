@@ -57,11 +57,8 @@ export const isRetryableIncompleteReason = (reason: HuntIncompleteReason): boole
   RETRYABLE_REASONS.has(reason);
 
 /**
- * Whether a gap is a match the hunt could not tie to the report. The query ran, so nothing was
- * left unsearched, and the same rows come back, so it never keeps a report retryable. It is not
- * settled either: when the report is retried for another reason the technique is searched again,
- * because IOC Hunt may have matched an indicator on that host by then, and a retry that skipped
- * it would report no gap for it and read as clean.
+ * Whether a gap is a match the hunt could not tie to the report. It never keeps a report
+ * retryable, but a retry for another reason searches it again, since IOC Hunt may match by then.
  */
 export const isUnlinkedMatch = (reason: HuntIncompleteReason): boolean =>
   isUnlinkedExecution({ inconclusive_reason: reason });

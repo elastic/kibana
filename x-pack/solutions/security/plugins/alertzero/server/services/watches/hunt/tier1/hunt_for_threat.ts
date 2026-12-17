@@ -291,19 +291,13 @@ const indicatorFilter = (namedClauses: NamedIocClause[]): Record<string, unknown
   bool: { should: namedClauses.map((c) => c.clause), minimum_should_match: 1 },
 });
 
-/**
- * Counts, per affected host or user, the hits that matched an indicator. The search also matches
- * alerts that only carry one of the report's technique ids, and an asset seen on those alone
- * says nothing about the report's indicators.
- */
+/** Per affected host or user, the hits that matched an indicator (not those on a technique id alone). */
 const buildIndicatorMatchesAgg = (namedClauses: NamedIocClause[]): Record<string, unknown> =>
   namedClauses.length === 0 ? {} : { indicator_matches: { filter: indicatorFilter(namedClauses) } };
 
 /**
- * Buckets hosts and users over the indicator matches alone. `affected_hosts` and `affected_users`
- * keep the busiest assets by every hit, alerts that only carry a technique id included, so a
- * host with a few indicator matches can fall off them, and it is the one that ties a Behavior
- * Hunt match to the report.
+ * Buckets hosts and users over the indicator matches alone. `affected_hosts` keeps the busiest by
+ * every hit, so a host with few indicator matches can fall off it yet still tie a Behavior Hunt match.
  */
 const buildIndicatorAssetsAgg = (
   namedClauses: NamedIocClause[],
@@ -704,9 +698,8 @@ export const huntForThreat = async (
       users.push(asset);
     }
   }
-  // An asset that matched an indicator but is not among the busiest is added here. Its indicator
-  // matches are the only hits counted for it. A listed asset takes the higher of its two counts,
-  // because its own count misses a shard that left it out of its top terms.
+  // Add assets that matched an indicator but are not among the busiest. A listed asset takes the
+  // higher of its two counts, because a shard may have left it out of its top terms.
   const byName = (assets: AffectedAsset[]): Map<string, AffectedAsset> =>
     new Map(assets.map((asset) => [asset.name, asset]));
   const listedHosts = byName(hosts);

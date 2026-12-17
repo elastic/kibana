@@ -1183,8 +1183,6 @@ describe('huntBehavior', () => {
       );
     });
 
-    // Written before the run knows whether it retires the report, so it never says a review item
-    // opened, and never calls the rows cleared.
     it('words the gap as a match that needs review, with its row count', async () => {
       executeEsqlMock.mockResolvedValue(matchedRows);
       const huntWithLimit = (rowLimit: number) =>

@@ -260,11 +260,7 @@ export interface HuntCoordinatorResult extends HuntCoordinatorCoreResult {
 const DEFAULT_TIER2_SAMPLE_EVENTS = 5;
 /** Matches the OpenAPI `HuntBehaviorArticleContext.matched_indices` maxItems; `per_index` can carry far more buckets. */
 const MAX_MATCHED_INDICES = 50;
-/**
- * Matches the OpenAPI `HuntBehaviorArticleContext` maxItems for `affected_hosts` and
- * `affected_users`. They only steer generation, so the busiest are enough. The indicator lists
- * decide the link to the report and are never cut.
- */
+/** Matches the OpenAPI `HuntBehaviorArticleContext` maxItems; the indicator lists that decide the link are never cut. */
 const MAX_CONTEXT_ASSETS = 50;
 
 /**
@@ -368,13 +364,11 @@ const buildArticleContext = (
       .slice(0, MAX_CONTEXT_ASSETS);
     if (hosts.length > 0) context.affected_hosts = hosts;
     if (users.length > 0) context.affected_users = users;
-    // An asset seen only on alerts that carry a technique id matched no indicator, so it does
-    // not tie a Behavior Hunt match to the report.
+    // An asset seen only on technique-id alerts matched no indicator, so it ties nothing.
     const onIndicator = ({ name, indicator_hit_count: count = 0 }: AffectedAsset): boolean =>
       name.length > 0 && count > 0;
     const indicatorHosts = tier1.affected_assets.hosts.filter(onIndicator).map((h) => h.name);
-    // A role or service account is a `user.name` in the documents Behavior Hunt reads, so one
-    // IOC Hunt matched on an indicator ties a match the same way a person does.
+    // Behavior Hunt reads a role or service account as `user.name`, so it ties a match like a person.
     const indicatorUsers = [...tier1.affected_assets.users, ...tier1.affected_assets.services]
       .filter(onIndicator)
       .map((u) => u.name);
@@ -1137,8 +1131,7 @@ const huntCoordinatorCore = async (
     });
   }
 
-  // A match that nothing ties to the report is a gap only for a technique this run did not
-  // corroborate. A corroborated one has its confirmed finding, so no review item stands behind it.
+  // An untied match is a gap only for a technique the run did not corroborate.
   const withoutCorroboratedMatchGaps = (tier2Raw.incomplete ?? []).filter(
     ({ reason, technique_id: techniqueId }) =>
       !(

@@ -671,7 +671,6 @@ describe('runPackageReport', () => {
           deps: deps({ writeCoverageKis }),
         });
 
-        // What the no-findings branch writes for the same coordinator result.
         const unsearched = dedupeCoverageGaps(unlinked);
         const noFindingsSubjects = deriveCleanCoverageSubjects({
           spaceId: 'default',
@@ -1780,7 +1779,6 @@ describe('runPackageReport', () => {
     it('stays incomplete when a confirmed finding did not attach, counting confirmed findings alone', async () => {
       const { confirmed, unconfirmed } = findingsOf(CONFIRMED_PLUS_MATCH);
 
-      // One more confirmed finding prepared than attached, and one match finding attached.
       const result = await runPackageReport({
         spaceId: 'default',
         reportId,
@@ -1960,7 +1958,6 @@ describe('runPackageReport', () => {
         expect(rerun.expectedProposalCount).toBe(
           first.proposals.length + confirmedProposals.length
         );
-        // The confirmed side's summary counts the confirmed Proposals alone.
         const [subjects] = writeCoverageKis.mock.calls[0];
         expect(subjects[0].investigationSummary).not.toContain('already open');
       });

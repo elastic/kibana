@@ -750,7 +750,6 @@ describe('buildHuntNarrative', () => {
       });
     });
 
-    // The results message is written before the run knows whether it retires the report.
     it.each(['incomplete_final', 'incomplete_retryable'] as const)(
       'uses the one wording for matches on an %s run',
       (completeness) => {

@@ -161,8 +161,7 @@ export interface CurrentRunFinding {
 }
 
 /**
- * Staged current-run Investigation state packaging reads, from confirmed findings only. Scoped by
- * `runId`; never accumulated attachments from prior runs.
+ * Current-run Investigation state packaging reads from confirmed findings only, scoped by `runId`.
  */
 export interface CurrentRunState {
   runId: string;

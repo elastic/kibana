@@ -18,8 +18,7 @@
  * coordinator's own recommendations; every other `maps_to_proposal` field
  * stays unset until packaging mints.
  *
- * `buildUnconfirmedSseData` returns the "Needs review" entries for a run's matches, in a list of
- * their own that the hunt child attaches only on a run that retires the report.
+ * `buildUnconfirmedSseData` returns the "Needs review" entries, attached only on a run that retires the report.
  */
 
 import { createHash } from 'crypto';
@@ -160,7 +159,7 @@ export type SseEntryKind = 'confirmed' | 'unconfirmed';
  * Subject-stable SSE attachment id: `sse-{sha256(JSON [space, reportId, technique|null])}`.
  * Omitting `technique` gives the report-scoped fallback id used when no
  * technique was corroborated. An `unconfirmed` entry adds its kind to the subject, so it never
- * lands on a confirmed finding, while a confirmed id stays the one earlier runs wrote.
+ * lands on a confirmed finding.
  *
  * The parts are JSON-encoded rather than joined on a delimiter because nothing constrains a
  * report id's characters: with `|`, the report `r|T1078.004` and the pair (`r`, `T1078.004`)
@@ -598,10 +597,7 @@ const mergeTierHitRefs = ({
 const boundedEntityNames = (names: string[]): string[] =>
   names.slice(0, MAX_BEHAVIOR_ENTITIES).map((name) => name.slice(0, MAX_ENTITY_NAME_LENGTH));
 
-/**
- * The match's rows, held to the bounds the finding stores. The hunt already drops rows outside
- * them, but one that slipped through would cost the whole attachment.
- */
+/** The match's rows, held to the bounds the finding stores so one stray row cannot cost the attachment. */
 const boundedUnlinkedMatch = (behavior: CoordinatorBehavior): HuntUnlinkedMatch | undefined => {
   const parsed = HuntUnlinkedMatch.safeParse(behavior.unlinked_match);
   return parsed.success ? parsed.data : undefined;
@@ -1136,10 +1132,7 @@ const needsReviewBullet = ({ technique_id: techniqueId, execution }: Coordinator
     execution?.row_limit_reached ? 'at least ' : ''
   }${execution?.row_count ?? 0} row(s), and nothing ties them to this report.`;
 
-/**
- * Every host, user and ref comes from the match's own rows. IOC Hunt keeps only its status and
- * counts, which are the report's, so its hits, assets and indicators never read as this match's.
- */
+/** Hosts, users and refs come from the match's own rows; IOC Hunt keeps only its status and counts. */
 const buildUnconfirmedEntry = ({
   result,
   reportId,
@@ -1199,7 +1192,6 @@ const buildUnconfirmedEntry = ({
       evidence_for: [needsReviewBullet(behavior)],
       evidence_against: [],
       evaluation_record_ref: `eval:hunt:${reportId}:${result.run_id}`.slice(0, 512),
-      // Written empty: the reader derives an absent array from the whole report.
       detections: [],
       source_watch: SOURCE_WATCH_MANAGED_ID,
       capability: CAPABILITY_ID,
@@ -1223,9 +1215,8 @@ const buildUnconfirmedEntry = ({
 };
 
 /**
- * One "Needs review" entry per technique whose query matched rows that nothing ties to the
- * report and that the run did not corroborate another way. Pure, like `buildSseData`, and never
- * part of it: the confirmed entries and their impact are the same whether a run has matches or not.
+ * One "Needs review" entry per technique whose query matched rows nothing ties to the report and
+ * the run did not corroborate. Pure and separate from `buildSseData`.
  */
 export const buildUnconfirmedSseData = (
   result: HuntCoordinatorCoreResult,

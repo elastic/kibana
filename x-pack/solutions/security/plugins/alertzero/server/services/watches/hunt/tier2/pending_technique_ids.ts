@@ -15,8 +15,7 @@ import type { HuntBehaviorResult } from './types';
  * The techniques a Tier 2 run could not search but a later run still should: the ones named by a
  * gap that `completeness.ts` classes as retryable. The caller records them on the report, so the next
  * run keeps them as pending work even when its own extraction no longer returns them. A technique
- * whose match was not tied to the report is listed too. It does not make the run retryable, but
- * when another gap does, the retry has to account for it.
+ * whose match was not tied to the report is listed too, so a retry for another gap accounts for it.
  *
  * A technique this run did search is never pending, even when another candidate for the same id
  * left a gap (an ungrounded quote next to a grounded one). `treatAsFinal` carries the reasons the
