@@ -10,7 +10,6 @@ import {
   ATTACK_DISCOVERY_ADHOC_ALERTS_COMMON_INDEX_PREFIX,
   ATTACK_DISCOVERY_ALERTS_COMMON_INDEX_PREFIX,
   getOriginalAlertIds,
-  
   type Replacements,
 } from '@kbn/elastic-assistant-common';
 import type {

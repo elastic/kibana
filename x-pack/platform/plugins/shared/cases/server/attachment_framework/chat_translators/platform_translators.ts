@@ -19,11 +19,7 @@ import type {
   ChatAttachmentTranslator,
   ChatAttachmentTranslatorRegistry,
 } from '../chat_attachment_translator_registry';
-import type {
-  SkippedChatAttachment,
-  TranslatedCaseAttachment,
-} from '../chat_translation_types';
-
+import type { SkippedChatAttachment, TranslatedCaseAttachment } from '../chat_translation_types';
 
 interface SavedObjectTranslatorRule {
   caseAttachmentType: typeof DISCOVER_SESSION_ATTACHMENT_TYPE | typeof DASHBOARD_ATTACHMENT_TYPE;

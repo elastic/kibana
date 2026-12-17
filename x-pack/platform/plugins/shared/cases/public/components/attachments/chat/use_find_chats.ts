@@ -18,7 +18,13 @@ export type FoundChatConversation = Pick<ConversationWithoutRounds, 'id'> &
   Partial<
     Pick<
       ConversationWithoutRounds,
-      'title' | 'agent_id' | 'template_id' | 'updated_at' | 'created_at' | 'metadata' | 'attachments'
+      | 'title'
+      | 'agent_id'
+      | 'template_id'
+      | 'updated_at'
+      | 'created_at'
+      | 'metadata'
+      | 'attachments'
     >
   >;
 

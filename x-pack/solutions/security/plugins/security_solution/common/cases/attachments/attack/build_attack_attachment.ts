@@ -88,7 +88,10 @@ const snapshotNarrative = (
 export type AttackAttachmentWithoutOwner = Omit<AttackAttachmentPayload, 'owner'>;
 
 /** De-anonymises before deduping, since distinct anonymised ids can resolve to the same alert. */
-export const getDistinctOriginalAlertIds = ({ alertIds, replacements }: AttackToAttach): string[] => [
+export const getDistinctOriginalAlertIds = ({
+  alertIds,
+  replacements,
+}: AttackToAttach): string[] => [
   ...new Set(getOriginalAlertIds({ alertIds: alertIds ?? [], replacements })),
 ];
 

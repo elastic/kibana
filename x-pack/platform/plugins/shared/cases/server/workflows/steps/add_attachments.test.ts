@@ -182,10 +182,7 @@ describe('addAttachmentsStepDefinition', () => {
     const liveChatAttachments = { conversationId: 'conv-1', attachments: [] };
 
     await definition.handler(
-      createContext(
-        { ...input, chat_expansion_mode: 'alerts_only' },
-        { liveChatAttachments }
-      )
+      createContext({ ...input, chat_expansion_mode: 'alerts_only' }, { liveChatAttachments })
     );
 
     expect(bulkCreateAndGetCase).toHaveBeenCalledWith(

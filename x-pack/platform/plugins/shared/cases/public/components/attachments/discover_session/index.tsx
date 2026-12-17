@@ -6,9 +6,11 @@
  */
 
 import React from 'react';
-import { DISCOVER_SESSION_AGENT_BUILDER_TYPE,
+import {
+  DISCOVER_SESSION_AGENT_BUILDER_TYPE,
   DISCOVER_SESSION_ATTACHMENT_TYPE,
-  DISCOVER_SESSION_SO_TYPE } from '../../../../common/constants/attachments';
+  DISCOVER_SESSION_SO_TYPE,
+} from '../../../../common/constants/attachments';
 import {
   DiscoverSessionAttachmentPayloadSchema,
   type SavedObjectReferenceMetadata,

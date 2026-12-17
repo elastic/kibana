@@ -87,7 +87,9 @@ describe('ChatAttachmentsTable', () => {
       wrapperProps: { permissions: buildCasesPermissions({ delete: true }) },
     });
 
-    expect(screen.getByTestId('cases-chat-attachments-table-delete-att-chat-1')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('cases-chat-attachments-table-delete-att-chat-1')
+    ).toBeInTheDocument();
     expect(screen.queryByTestId('cases-so-attachments-table-delete-att-chat-1')).toBeNull();
   });
 });

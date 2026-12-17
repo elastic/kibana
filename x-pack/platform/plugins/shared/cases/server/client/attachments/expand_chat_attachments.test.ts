@@ -110,16 +110,18 @@ const makeClientArgs = ({
     },
   });
   translatorRegistry.registerAlertFinalizer(async (candidates, ctx) => finalizer(candidates, ctx));
-  const finalizer = finalizerImpl ?? (async (candidates) => ({
-    attachments: [
-      {
-        type: SECURITY_ALERT_ATTACHMENT_TYPE,
-        attachmentId: candidates.map((c) => c.id),
-        metadata: { index: candidates.map(() => '.alerts-security.alerts-default') },
-      },
-    ],
-    truncatedCount: 0,
-  }));
+  const finalizer =
+    finalizerImpl ??
+    (async (candidates) => ({
+      attachments: [
+        {
+          type: SECURITY_ALERT_ATTACHMENT_TYPE,
+          attachmentId: candidates.map((c) => c.id),
+          metadata: { index: candidates.map(() => '.alerts-security.alerts-default') },
+        },
+      ],
+      truncatedCount: 0,
+    }));
 
   const getConversation = getError
     ? jest.fn().mockRejectedValue(getError)

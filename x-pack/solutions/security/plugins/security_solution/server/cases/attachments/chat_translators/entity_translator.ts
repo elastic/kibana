@@ -271,7 +271,8 @@ const buildEntityAttachments = (
       seenEntityStoreIds.add(entityStoreId);
 
       const metadata: EntityAttachmentMetadata = {
-        entityName: trimAndTruncate(candidate.entityName, MAX_ENTITY_NAME_LENGTH) ?? candidate.entityName,
+        entityName:
+          trimAndTruncate(candidate.entityName, MAX_ENTITY_NAME_LENGTH) ?? candidate.entityName,
         entityType: candidate.entityType,
         index: ENTITY_STORE_INDEX_PATTERN,
         ...(candidate.riskScore != null ? { riskScore: candidate.riskScore } : {}),
