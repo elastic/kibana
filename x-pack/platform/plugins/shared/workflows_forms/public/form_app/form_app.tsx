@@ -108,6 +108,8 @@ const componentStyles = {
     margin: '0 auto',
     textWrap: 'balance',
   }),
+  // Keeps the line breaks of a multi-line message, such as a YAML block scalar.
+  description: css({ whiteSpace: 'pre-wrap' }),
 };
 
 /**
@@ -276,7 +278,7 @@ export const FormApp = ({
           <>
             <EuiSpacer size="s" />
             <EuiText color="subdued" data-test-subj="workflowFormDescription">
-              <p>{loadState.definition.description}</p>
+              <p css={styles.description}>{loadState.definition.description}</p>
             </EuiText>
           </>
         )}

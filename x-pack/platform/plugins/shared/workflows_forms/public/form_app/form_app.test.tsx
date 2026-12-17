@@ -64,6 +64,15 @@ describe('FormApp', () => {
     expect(notice).toHaveTextContent(PHISHING_NOTICE_WARNING);
   });
 
+  it('keeps the line breaks of a multi-line description', async () => {
+    setup({ ...definition, description: '1. Check the order\n2. Approve the refund' });
+
+    const description = await screen.findByTestId('workflowFormDescription');
+    const paragraph = description.querySelector('p');
+    expect(paragraph?.textContent).toBe('1. Check the order\n2. Approve the refund');
+    expect(paragraph).toHaveStyle({ whiteSpace: 'pre-wrap' });
+  });
+
   it('shows the not found prompt when the definition API returns 404', async () => {
     const http = httpServiceMock.createSetupContract();
     http.get.mockRejectedValue({ response: { status: 404 } });
