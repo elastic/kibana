@@ -22,6 +22,7 @@ import {
   resolveFeatureIdFromFeatures,
   type SearchInferenceEndpointsPluginStart,
 } from '@kbn/search-inference-endpoints/server';
+import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   AGGREGATE_BY_REQUIRES_PLUGIN_ID_MESSAGE,
@@ -31,15 +32,26 @@ import {
 import type { InferenceWorkflowsStartDeps } from '../../../types';
 import { AI_PROMPT_FEATURE_ID } from '../ai_feature_ids';
 import { resolveConnectorId } from '../utils/resolve_connector_id';
+import {
+  addUsage,
+  buildReaskMessages,
+  describeMissingStructuredResponse,
+  describeParserFailure,
+  getParserFailureReply,
+  STRUCTURED_OUTPUT_TOOL_NAME,
+  STRUCTURED_REASK_RETRIES,
+  type UsageMetadata,
+} from './structured_reask';
 
 interface MessageWithUsage {
   response_metadata?: Record<string, unknown>;
-  usage_metadata?: {
-    input_tokens: number;
-    output_tokens: number;
-    input_token_details?: { cache_read?: number };
-  };
+  usage_metadata?: UsageMetadata;
 }
+
+type StructuredOutputRaw = MessageWithUsage & {
+  content?: unknown;
+  tool_calls?: Array<{ name: string }>;
+};
 
 /**
  * The model's response metadata plus the token usage and connector under `usage`, the shape the
@@ -62,8 +74,6 @@ const buildMetadata = (
     },
   };
 };
-
-const STRUCTURED_OUTPUT_ATTEMPTS = 2;
 
 const isObjectSchema = (schema: unknown): schema is Record<string, unknown> =>
   typeof schema === 'object' && schema !== null && (schema as { type?: unknown }).type === 'object';
@@ -300,38 +310,75 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
             ? { type: 'object', properties: { response: schema }, required: ['response'] }
             : schema,
           {
-            name: 'extract_structured_response',
+            name: STRUCTURED_OUTPUT_TOOL_NAME,
             includeRaw: true,
             method: 'jsonMode',
           }
         );
 
-        for (let attempt = 1; attempt <= STRUCTURED_OUTPUT_ATTEMPTS; attempt++) {
-          let invocationResult: { parsed: Record<string, unknown> | null; raw: MessageWithUsage };
+        let messages = modelInput;
+        const failures: string[] = [];
+        // Token usage of failed attempts. An attempt whose usage is unknown (a thrown
+        // OutputParserException, or a reply without usage_metadata) is counted instead, so the
+        // metadata shows that `usage` leaves out a billed attempt.
+        let failedUsage: UsageMetadata | undefined;
+        let attemptsWithoutUsage = 0;
+        for (let attempt = 0; attempt <= STRUCTURED_REASK_RETRIES; attempt++) {
+          let previousReply: string;
+          let reason: string;
           try {
-            invocationResult = await runnable.invoke(modelInput, {
-              signal: context.abortSignal,
-            });
+            const {
+              parsed,
+              raw,
+            }: { parsed: Record<string, unknown> | null; raw: StructuredOutputRaw } =
+              await runnable.invoke(messages, { signal: context.abortSignal });
+            const { usage_metadata: rawUsage } = raw;
+            if (parsed) {
+              if (failures.length && !rawUsage) attemptsWithoutUsage++;
+              const usage = addUsage(failedUsage, rawUsage);
+              const metadata = buildMetadata(
+                { response_metadata: raw.response_metadata, usage_metadata: usage },
+                resolvedConnectorId
+              );
+              return {
+                output: {
+                  content: wrapped ? parsed.response : parsed,
+                  metadata: attemptsWithoutUsage
+                    ? { ...metadata, structuredAttemptsWithoutUsage: attemptsWithoutUsage }
+                    : metadata,
+                },
+              };
+            }
+            // With includeRaw, a reply without the structured-output tool call parses to null
+            // instead of throwing.
+            if (rawUsage) {
+              failedUsage = addUsage(failedUsage, rawUsage);
+            } else {
+              attemptsWithoutUsage++;
+            }
+            reason = describeMissingStructuredResponse(raw);
+            previousReply = typeof raw.content === 'string' ? raw.content : '';
           } catch (error) {
-            if (
-              !(error instanceof OutputParserException) ||
-              attempt === STRUCTURED_OUTPUT_ATTEMPTS
-            ) {
+            if (!(error instanceof OutputParserException) || context.abortSignal?.aborted) {
               throw error;
             }
-            continue;
+            attemptsWithoutUsage++;
+            reason = describeParserFailure(error);
+            previousReply = getParserFailureReply(error);
           }
-          const { parsed, raw } = invocationResult;
-          if (parsed) {
-            return {
-              output: {
-                content: wrapped ? parsed.response : parsed,
-                metadata: buildMetadata(raw, resolvedConnectorId),
-              },
-            };
+          failures.push(reason);
+          if (attempt < STRUCTURED_REASK_RETRIES) {
+            context.logger.debug(`ai.prompt structured reply unusable, re-asking: ${reason}`);
+            messages = [...modelInput, ...buildReaskMessages(previousReply, reason)];
           }
         }
-        throw new Error('The model did not return a response that matches the schema');
+        throw new ExecutionError({
+          type: 'InvalidModelResponse',
+          message: [
+            `The model gave no usable structured response after ${failures.length} attempts.`,
+            ...failures.map((failure, i) => `Attempt ${i + 1}: ${failure.trim()}`),
+          ].join('\n'),
+        });
       }
 
       const invocationResult = await chatModel.invoke(modelInput, {

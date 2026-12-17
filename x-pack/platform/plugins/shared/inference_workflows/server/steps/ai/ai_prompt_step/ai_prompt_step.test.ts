@@ -5,8 +5,10 @@
  * 2.0.
  */
 
+import { AIMessage } from '@langchain/core/messages';
 import { OutputParserException } from '@langchain/core/output_parsers';
 import { INVALID_SPAN_CONTEXT, TraceFlags, trace } from '@opentelemetry/api';
+import { ExecutionError } from '@kbn/workflows/server';
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { InferenceConnectorType, type InferenceConnector } from '@kbn/inference-common';
@@ -420,41 +422,200 @@ describe('aiPromptStepDefinition', () => {
           },
         });
 
-        it('retries once after a parse error', async () => {
+        const good = { parsed: { verdict: 'tp' }, raw: new AIMessage({ content: '' }) };
+        const goodWithUsage = {
+          parsed: { verdict: 'tp' },
+          raw: new AIMessage({
+            content: '',
+            usage_metadata: { input_tokens: 20, output_tokens: 7, total_tokens: 27 },
+          }),
+        };
+        const lastTwoMessages = (call: number) => mockRunnable.invoke.mock.calls[call][0].slice(-2);
+
+        it('re-asks once after a text-only reply, sending the reply back', async () => {
           mockRunnable.invoke
-            .mockRejectedValueOnce(new OutputParserException('invalid tool call arguments'))
-            .mockResolvedValueOnce({ parsed: { verdict: 'tp' }, raw: { response_metadata: {} } });
+            .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: 'plain text' }) })
+            .mockResolvedValueOnce(good);
 
           const result = await handler(contextWithSchema());
 
-          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
           expect(result.output.content).toEqual({ verdict: 'tp' });
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
+          const [assistant, user] = lastTwoMessages(1);
+          expect(assistant).toEqual({ role: 'assistant', content: 'plain text' });
+          expect(user.content).toContain(
+            'it called no tool; it replied with 10 characters of text'
+          );
+          expect(user.content).toContain('Call extract_structured_response exactly once');
+          const firstMessages = mockRunnable.invoke.mock.calls[0][0];
+          expect(mockRunnable.invoke.mock.calls[1][0].slice(0, firstMessages.length)).toEqual(
+            firstMessages
+          );
         });
 
-        it('retries once when no structured response was parsed', async () => {
+        it('re-asks once after an OutputParserException, quoting the raw tool arguments', async () => {
           mockRunnable.invoke
-            .mockResolvedValueOnce({ parsed: null, raw: { response_metadata: {} } })
-            .mockResolvedValueOnce({ parsed: { verdict: 'fp' }, raw: { response_metadata: {} } });
+            .mockRejectedValueOnce(
+              new OutputParserException(
+                'Failed to parse. Error: Failed parsing arguments',
+                JSON.stringify([
+                  {
+                    toolCallId: 't1',
+                    function: { name: 'extract_structured_response', arguments: '{"a":1}}' },
+                  },
+                ])
+              )
+            )
+            .mockResolvedValueOnce(good);
 
           const result = await handler(contextWithSchema());
 
-          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
-          expect(result.output.content).toEqual({ verdict: 'fp' });
+          expect(result.output.content).toEqual({ verdict: 'tp' });
+          expect(lastTwoMessages(1)[0].content).toBe('{"a":1}}');
         });
 
-        it('fails the step when the retry does not match either', async () => {
+        it('re-asks with an empty reply when the parser failed on an empty tool-call list', async () => {
           mockRunnable.invoke
-            .mockResolvedValueOnce({ parsed: null, raw: { response_metadata: {} } })
-            .mockRejectedValueOnce(new OutputParserException('invalid tool call arguments'));
+            .mockRejectedValueOnce(new OutputParserException('Failed to parse', '[]'))
+            .mockResolvedValueOnce(good);
 
-          await expect(handler(contextWithSchema())).rejects.toThrow('invalid tool call arguments');
+          await handler(contextWithSchema());
+
+          expect(lastTwoMessages(1)[0].content).toBe('(empty reply)');
+        });
+
+        it('names the tools a structured reply called instead', async () => {
+          mockRunnable.invoke.mockResolvedValue({
+            parsed: null,
+            raw: new AIMessage({
+              content: '',
+              tool_calls: [{ name: 'other_tool', args: {}, id: 'c1' }],
+            }),
+          });
+
+          await expect(handler(contextWithSchema())).rejects.toThrow(
+            'it called other_tool instead of extract_structured_response'
+          );
+        });
+
+        it('keeps the model output out of the error and the re-ask reason', async () => {
+          const text = '{"secret":"alert data"}';
+          mockRunnable.invoke.mockRejectedValue(
+            new OutputParserException(`Failed to parse. Text: "${text}". Error: bad`, text)
+          );
+
+          const error = await handler(contextWithSchema()).catch((e: Error) => e);
+
+          expect(error).toBeInstanceOf(ExecutionError);
+          expect((error as Error).message).toContain(
+            `Failed to parse. Text: "<${text.length} characters of model output>". Error: bad`
+          );
+          expect((error as Error).message).not.toContain('alert data');
+          const [assistant, user] = lastTwoMessages(1);
+          expect(assistant.content).toBe(text);
+          expect(user.content).not.toContain('alert data');
+        });
+
+        it('fails with an InvalidModelResponse naming both attempts when the re-ask fails too', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: 'first' }) })
+            .mockRejectedValueOnce(new OutputParserException('second failure'));
+
+          const error = await handler(contextWithSchema()).catch((e: ExecutionError) => e);
+
+          expect(error).toBeInstanceOf(ExecutionError);
+          expect(error.type).toBe('InvalidModelResponse');
+          expect(error.message).toMatch(
+            /after 2 attempts\.\nAttempt 1: .*replied with 5 characters of text\nAttempt 2: second failure/
+          );
           expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
         });
 
-        it('fails the step without a retry on other errors', async () => {
+        it('adds the failed attempt token usage to the step usage', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: {
+                  input_tokens: 10,
+                  output_tokens: 5,
+                  total_tokens: 15,
+                  input_token_details: { cache_read: 4 },
+                },
+              }),
+            })
+            .mockResolvedValueOnce({
+              parsed: { verdict: 'tp' },
+              raw: new AIMessage({
+                content: '',
+                usage_metadata: {
+                  input_tokens: 20,
+                  output_tokens: 7,
+                  total_tokens: 27,
+                  input_token_details: { cache_read: 6 },
+                },
+              }),
+            });
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.metadata.usage).toMatchObject({
+            inputTokens: 30,
+            outputTokens: 12,
+            cachedTokens: 10,
+          });
+          expect(result.output.metadata).not.toHaveProperty('structuredAttemptsWithoutUsage');
+        });
+
+        it('counts a failed attempt whose usage is unknown', async () => {
+          mockRunnable.invoke
+            .mockRejectedValueOnce(new OutputParserException('Failed to parse'))
+            .mockResolvedValueOnce(goodWithUsage);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.metadata.structuredAttemptsWithoutUsage).toBe(1);
+          expect(result.output.metadata.usage).toMatchObject({ inputTokens: 20, outputTokens: 7 });
+        });
+
+        it('keeps the first attempt usage when the re-ask reply has none', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              }),
+            })
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.metadata.usage).toMatchObject({ inputTokens: 10, outputTokens: 5 });
+          expect(result.output.metadata.structuredAttemptsWithoutUsage).toBe(1);
+        });
+
+        it('does not count a first-try reply without usage', async () => {
+          mockRunnable.invoke.mockResolvedValueOnce(good);
+
+          const result = await handler(contextWithSchema());
+
+          expect(result.output.metadata).not.toHaveProperty('structuredAttemptsWithoutUsage');
+        });
+
+        it('does not re-ask on errors that are not parser failures', async () => {
           mockRunnable.invoke.mockRejectedValueOnce(new Error('connector unavailable'));
 
           await expect(handler(contextWithSchema())).rejects.toThrow('connector unavailable');
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not re-ask once aborted', async () => {
+          mockAbortController.abort();
+          mockRunnable.invoke.mockRejectedValue(new OutputParserException('bad'));
+
+          await expect(handler(contextWithSchema())).rejects.toThrow('bad');
           expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
         });
       });
