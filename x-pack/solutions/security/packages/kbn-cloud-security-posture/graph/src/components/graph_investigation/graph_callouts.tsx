@@ -12,7 +12,7 @@ import { i18n } from '@kbn/i18n';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
 import { DISMISSED_GRAPH_CALLOUTS_STORAGE_KEY } from '../../common/constants';
 import type { NodeViewModel } from '../types';
-import { isEntityNode } from '../utils';
+import { isEntityNode, isEntityNodeEnriched } from '../utils';
 import {
   GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID,
   GRAPH_CALLOUT_NO_DATA_ID,
@@ -45,7 +45,7 @@ const GraphCallout: React.FC<GraphCalloutProps> = ({
         data-test-subj={dataTestSubj}
         size="s"
         iconType="info"
-        announceOnMount={false}
+        announceOnMount
         onDismiss={onDismiss}
         text={
           <span>
@@ -77,13 +77,13 @@ const NO_DATA_DESCRIPTION = i18n.translate(
 );
 const NO_RELATIONSHIPS_HEADING = i18n.translate(
   'securitySolutionPackages.csp.graph.investigation.noRelationshipsCalloutHeading',
-  { defaultMessage: 'No resolution group found' }
+  { defaultMessage: 'No connections found' }
 );
 const NO_RELATIONSHIPS_DESCRIPTION = i18n.translate(
   'securitySolutionPackages.csp.graph.investigation.noRelationshipsCalloutDescription',
   {
     defaultMessage:
-      ' · This entity is not part of a resolution group yet. It may be added automatically as more data is processed.',
+      ' · No events or relationships were found for this entity. They may appear as more data is processed.',
   }
 );
 const METADATA_UNAVAILABLE_HEADING = i18n.translate(
@@ -115,21 +115,6 @@ const isUnknownTargetNode = (node: NodeViewModel): boolean =>
   // the unknown-target placeholder lacks a tag.
   isEntityNode(node) && !node.tag;
 
-/** Returns true when an entity node has none of the 6 metadata fields shown on its card. */
-const isEntityMissingAllMetadata = (node: NodeViewModel): boolean => {
-  if (!isEntityNode(node) || isUnknownTargetNode(node)) return false;
-  const subType = node.documentsData?.[0]?.entity?.sub_type;
-  const sources = node.documentsData?.flatMap((doc) => doc?.entity?.sources ?? []) ?? [];
-  return (
-    !subType &&
-    sources.length === 0 &&
-    !node.ips?.length &&
-    !node.countryCodes?.length &&
-    !node.assetCriticality?.length &&
-    !node.riskScore
-  );
-};
-
 type GraphCalloutKind = 'noData' | 'noRelationships' | 'metadataUnavailable' | 'unknownEntities';
 
 type DismissedGraphCallouts = Partial<Record<GraphCalloutKind, boolean>>;
@@ -156,7 +141,8 @@ export const GraphCallouts: React.FC<GraphCalloutsProps> = ({ nodes, isFetching 
       return {
         hasNoNodes: isSettled && nodes.length === 0,
         hasOnlyEntityNodes: hasNodes && nodes.every(isEntityNode),
-        hasEntityMissingAllMetadata: hasNodes && nodes.some(isEntityMissingAllMetadata),
+        // A single enriched entity means the Entity Store has already processed this data.
+        hasEntityMissingAllMetadata: hasNodes && !nodes.some(isEntityNodeEnriched),
         hasUnknownEntities: hasNodes && nodes.some(isUnknownTargetNode),
       };
     }, [nodes, isFetching]);

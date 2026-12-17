@@ -25,8 +25,17 @@ const createEntityNode = (overrides: Partial<EntityNodeViewModel> = {}): EntityN
   kind: 'entity',
   tag: 'User',
   riskScore: { min: 50, max: 50 },
+  documentsData: [{ id: 'user:alice', type: 'entity', entity: { availableInEntityStore: true } }],
   ...overrides,
 });
+
+const createNotEnrichedEntityNode = (): EntityNodeViewModel =>
+  createEntityNode({
+    id: 'user:bob',
+    label: 'bob',
+    riskScore: undefined,
+    documentsData: [{ id: 'user:bob', type: 'entity', entity: { availableInEntityStore: false } }],
+  });
 
 const createUnknownTargetNode = (): EntityNodeViewModel => ({
   id: 'unknown-1',
@@ -95,7 +104,7 @@ describe('GraphCallouts', () => {
       renderCallouts([createEntityNode()]);
 
       expect(screen.getByTestId(GRAPH_CALLOUT_NO_RELATIONSHIPS_ID)).toHaveTextContent(
-        'No resolution group found'
+        'No connections found · No events or relationships were found for this entity.'
       );
       expect(screen.queryByTestId(GRAPH_CALLOUT_NO_DATA_ID)).not.toBeInTheDocument();
     });
@@ -116,41 +125,28 @@ describe('GraphCallouts', () => {
   });
 
   describe('entity metadata unavailable callout', () => {
-    it('renders when an entity is missing all metadata fields', () => {
-      renderCallouts([createEntityNode({ riskScore: undefined }), createLabelNode()]);
+    it('renders when no entity is enriched by the Entity Store', () => {
+      renderCallouts([createNotEnrichedEntityNode(), createLabelNode(), createUnknownTargetNode()]);
 
       expect(screen.getByTestId(GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID)).toHaveTextContent(
         'Entity metadata not available yet'
       );
     });
 
-    it.each<[string, Partial<EntityNodeViewModel>]>([
-      [
-        'sub type',
-        { documentsData: [{ id: 'doc-1', type: 'entity', entity: { sub_type: 'IAM User' } }] },
-      ],
-      [
-        'source',
-        { documentsData: [{ id: 'doc-1', type: 'entity', entity: { sources: ['aws'] } }] },
-      ],
-      ['IP address', { ips: ['10.0.0.1'] }],
-      ['geolocation', { countryCodes: ['US'] }],
-      ['asset criticality', { assetCriticality: [{ level: 'high_impact', count: 1 }] }],
-      ['risk score', { riskScore: { min: 10, max: 10 } }],
-    ])('does not render when the entity has a %s', (_field, metadata) => {
-      renderCallouts([createEntityNode({ riskScore: undefined, ...metadata }), createLabelNode()]);
+    it('does not render when at least one entity is enriched', () => {
+      renderCallouts([createEntityNode(), createLabelNode(), createNotEnrichedEntityNode()]);
 
       expect(screen.queryByTestId(GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID)).not.toBeInTheDocument();
     });
 
-    it('does not render for unknown target nodes', () => {
+    it('does not render when every other entity is an unknown target', () => {
       renderCallouts([createEntityNode(), createLabelNode(), createUnknownTargetNode()]);
 
       expect(screen.queryByTestId(GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID)).not.toBeInTheDocument();
     });
 
     it('hides after being dismissed', () => {
-      renderCallouts([createEntityNode({ riskScore: undefined }), createLabelNode()]);
+      renderCallouts([createNotEnrichedEntityNode(), createLabelNode()]);
 
       dismissCallout(GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID);
 
@@ -174,11 +170,7 @@ describe('GraphCallouts', () => {
     });
 
     it('hides after being dismissed without affecting other callouts', () => {
-      renderCallouts([
-        createEntityNode({ riskScore: undefined }),
-        createLabelNode(),
-        createUnknownTargetNode(),
-      ]);
+      renderCallouts([createNotEnrichedEntityNode(), createLabelNode(), createUnknownTargetNode()]);
 
       dismissCallout(GRAPH_CALLOUT_UNKNOWN_ENTITIES_ID);
 
@@ -194,7 +186,7 @@ describe('GraphCallouts', () => {
       [
         'entity metadata unavailable',
         GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID,
-        [createEntityNode({ riskScore: undefined }), createLabelNode()],
+        [createNotEnrichedEntityNode(), createLabelNode()],
       ],
       [
         'unknown entities',
@@ -212,11 +204,7 @@ describe('GraphCallouts', () => {
     });
 
     it('keeps other callouts visible after the graph is reopened', () => {
-      const nodes = [
-        createEntityNode({ riskScore: undefined }),
-        createLabelNode(),
-        createUnknownTargetNode(),
-      ];
+      const nodes = [createNotEnrichedEntityNode(), createLabelNode(), createUnknownTargetNode()];
       const { unmount } = renderCallouts(nodes);
       dismissCallout(GRAPH_CALLOUT_UNKNOWN_ENTITIES_ID);
       unmount();
