@@ -70,7 +70,7 @@ steps:
 
 spaceTest.describe(
   'data.set accumulation performance',
-  { tag: [...tags.deploymentAgnostic, ...tags.performance] },
+  { tag: tags.performance },
   () => {
     let workflowsApi: WorkflowsApiService;
     let workflowId: string;
@@ -91,11 +91,14 @@ spaceTest.describe(
       spaceTest.setTimeout(RUN_TIMEOUT_MS + 30_000);
 
       const { workflowExecutionId } = await workflowsApi.run(workflowId, {});
-      const execution = await workflowsApi.waitForStatus({
+      const execution = await workflowsApi.waitForTermination({
         workflowExecutionId,
-        status: ExecutionStatus.COMPLETED,
         timeout: RUN_TIMEOUT_MS,
       });
+      if (!execution) {
+        throw new Error(`Execution ${workflowExecutionId} was not found`);
+      }
+      expect(execution.status, JSON.stringify(execution.error)).toBe(ExecutionStatus.COMPLETED);
 
       const durationMs =
         execution.duration ??
@@ -103,8 +106,6 @@ spaceTest.describe(
       const output = execution.context?.output as
         | { results?: number[]; count?: number }
         | undefined;
-
-      expect(execution.status, JSON.stringify(execution.error)).toBe(ExecutionStatus.COMPLETED);
       expect(output?.count).toBe(ITEM_COUNT);
       expect(output?.results).toStrictEqual(ITEMS);
       expect(durationMs).toBeLessThan(MAX_DURATION_MS);
