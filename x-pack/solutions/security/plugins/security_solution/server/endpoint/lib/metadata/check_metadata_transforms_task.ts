@@ -118,11 +118,43 @@ export class CheckMetadataTransformsTask {
       return;
     }
 
+    if (await this.isBackingOffReinstallBeforeV2(taskManager)) {
+      this.logger.debug(
+        'missing transforms reinstall backing off since before task state v2, the task runs at its retry time'
+      );
+      return;
+    }
+
     // an upgrade that keeps the package version never reinstalls the transforms, so a united
     // transform source that disagrees with the current outputs is checked soon instead of waiting
     // for the next interval. The service retries the request while a run claimed before this start
     // (which skips every check) is still running
     this.endpointAppContext.service.requestMetadataTransformsCheck();
+  };
+
+  /**
+   * Whether the task was stored before task state v2 while backing off a failed missing transforms
+   * reinstall. That backoff only lives in the task's `runAt`, which a requested run would overwrite
+   * and so retry early, using up an attempt. Left alone, the retry reinstalls every transform, which
+   * also fixes the united transform source. A restart backoff is not held back: the requested run
+   * is what repairs a source that fails the transform, and a successful repair resets the restarts.
+   */
+  private isBackingOffReinstallBeforeV2 = async (
+    taskManager: TaskManagerStartContract
+  ): Promise<boolean> => {
+    try {
+      const { stateVersion, state, runAt } = await taskManager.get(this.getTaskId());
+      const { reinstallAttempts = 0 } = state as Partial<LatestTaskStateSchema>;
+      return (
+        (stateVersion ?? 0) < 2 &&
+        reinstallAttempts > 0 &&
+        reinstallAttempts <= MAX_ATTEMPTS &&
+        runAt.getTime() > Date.now()
+      );
+    } catch (e) {
+      this.logger.debug(`Error reading the task, received ${e.message}`);
+      return false;
+    }
   };
 
   private runTask = async (taskInstance: ConcreteTaskInstance, core: CoreSetup) => {

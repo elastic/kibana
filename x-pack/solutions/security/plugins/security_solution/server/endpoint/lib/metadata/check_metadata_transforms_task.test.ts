@@ -140,6 +140,56 @@ describe('check metadata transforms task', () => {
       expect(mockTaskManagerStart.runSoon).not.toHaveBeenCalled();
     });
 
+    it.each([
+      {
+        name: 'not request a check for a task stored before v2 that backs off a failed reinstall',
+        task: { stateVersion: 1, reinstallAttempts: 2, restartAttempts: {}, inMinutes: 25 },
+        requested: false,
+      },
+      {
+        name: 'request a check for a task stored before v2 whose reinstall backoff has passed',
+        task: { stateVersion: 1, reinstallAttempts: 2, restartAttempts: {}, inMinutes: -1 },
+        requested: true,
+      },
+      {
+        name: 'request a check for a task stored before v2 whose reinstall attempts are exhausted',
+        task: { stateVersion: 1, reinstallAttempts: 6, restartAttempts: {}, inMinutes: 120 },
+        requested: true,
+      },
+      {
+        // the requested run is what repairs a united transform source that fails the transform
+        name: 'request a check for a task stored before v2 that backs off transform restarts',
+        task: {
+          stateVersion: 1,
+          reinstallAttempts: 0,
+          restartAttempts: { [failedTransformId]: 3 },
+          inMinutes: 125,
+        },
+        requested: true,
+      },
+      {
+        // v2 keeps the backoff in the state, so the requested run skips the reinstall itself
+        name: 'request a check for a v2 task that backs off a failed reinstall',
+        task: { stateVersion: 2, reinstallAttempts: 2, restartAttempts: {}, inMinutes: 25 },
+        requested: true,
+      },
+    ])('should $name', async ({ task, requested }) => {
+      const { stateVersion, reinstallAttempts, restartAttempts, inMinutes } = task;
+      const mockTaskManagerStart = tmStartMock();
+      mockTaskManagerStart.get.mockResolvedValue({
+        ...MOCK_TASK_INSTANCE,
+        stateVersion,
+        state: { reinstallAttempts, restartAttempts },
+        runAt: new Date(Date.now() + inMinutes * 60000),
+      });
+
+      await mockTask.start({ taskManager: mockTaskManagerStart });
+
+      expect(mockEndpointAppContext.service.requestMetadataTransformsCheck).toHaveBeenCalledTimes(
+        requested ? 1 : 0
+      );
+    });
+
     it('should not request a check when scheduling fails', async () => {
       const mockTaskManagerStart = tmStartMock();
       mockTaskManagerStart.ensureScheduled.mockRejectedValue(new Error('scheduling failed'));
