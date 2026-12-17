@@ -12,11 +12,16 @@ import {
 } from '@kbn/core-test-helpers-kbn-server';
 import type {
   ConcreteTaskInstance,
+  RruleSchedule,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
-import { throwRetryableError } from '@kbn/task-manager-plugin/server';
+import {
+  calculateNextRunAtFromSchedule,
+  throwRetryableError,
+} from '@kbn/task-manager-plugin/server';
 import { TaskManagerPlugin } from '@kbn/task-manager-plugin/server/plugin';
 import type { TaskClaimingOpts } from '@kbn/task-manager-plugin/server/queries/task_claiming';
+import { Frequency } from '@kbn/rrule';
 import { isNewAttempt, type RenderRetryState } from '../render_retry';
 
 const mockTaskType = 'reporting:attempts-contract';
@@ -125,5 +130,51 @@ describe('Task Manager behavior that report render retries rely on', () => {
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
 
     expect(mockRun.mock.calls.map(([task]) => task.runAt)).toEqual([runAt, runAt]);
+  });
+
+  describe('a recurring task that hands back or reschedules', () => {
+    const schedule: RruleSchedule = { rrule: { freq: Frequency.HOURLY, interval: 1, tzid: 'UTC' } };
+    const topOfHour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
+    const nextOccurrence = new Date(topOfHour.getTime() + 3_600_000);
+
+    it('keeps its state between runs and takes the explicit runAt the finished run returns', async () => {
+      mockRun.mockClear();
+      mockRuns.length = 0;
+      const occurrenceRunAt = topOfHour.getTime();
+      mockRun
+        // A reschedule moves the task's runAt away from the occurrence.
+        .mockImplementationOnce(() => ({
+          runAt: new Date(Date.now() + 1_000),
+          state: { queued: true, reportId: 'report-1', occurrenceRunAt },
+        }))
+        // The finished run returns the occurrence's own next runAt, as the scheduled report task does.
+        .mockImplementationOnce(() => ({
+          state: {},
+          runAt: new Date(
+            calculateNextRunAtFromSchedule({
+              schedule,
+              startDate: new Date(occurrenceRunAt),
+              previousRunAt: new Date(occurrenceRunAt),
+            })
+          ),
+        }));
+
+      const { id } = await taskManager.schedule({
+        taskType: mockTaskType,
+        params: {},
+        state: {},
+        schedule,
+        runAt: topOfHour,
+      });
+      await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
+
+      expect(mockRuns[1].state).toEqual({ queued: true, reportId: 'report-1', occurrenceRunAt });
+      // The task still exists and its next run is the next occurrence, not shifted by the reschedule.
+      await waitFor(async () => {
+        const task = await taskManager.get(id!);
+        expect(task.state).toEqual({});
+        expect(task.runAt).toEqual(nextOccurrence);
+      });
+    });
   });
 });

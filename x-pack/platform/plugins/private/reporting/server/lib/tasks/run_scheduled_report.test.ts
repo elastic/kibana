@@ -17,6 +17,7 @@ import {
   JOB_STATUS,
   KibanaShuttingDownError,
   QueueTimeoutError,
+  RenderRequestRejectedError,
   RenderServiceSaturatedError,
 } from '@kbn/reporting-common';
 import type { ReportDocument, TaskRunResult } from '@kbn/reporting-common/types';
@@ -861,59 +862,267 @@ describe('Run Scheduled Report Task', () => {
     });
   });
 
-  it('fails a run that found page-render-service busy instead of rescheduling it', async () => {
-    const busyRunTask = jest.fn().mockRejectedValue(new RenderServiceSaturatedError('busy'));
-    mockReporting.getExportTypesRegistry().register({
-      id: 'test2',
-      name: 'Test2',
-      setup: jest.fn(),
-      start: jest.fn(),
-      createJob: () => new Promise(() => {}),
-      runTask: busyRunTask,
-      shouldNotifyUsage: () => true,
-      getFeatureUsageName: () => 'Reporting: test2 scheduled export',
-      notifyUsage: jest.fn(),
-      jobContentEncoding: 'base64',
-      jobType: 'test2',
-      validLicenses: [],
-    } as unknown as ExportType);
-    const store = await mockReporting.getStore();
-    const thisSavedReport = new SavedReport({ ...savedReportData, jobtype: 'test2' });
-    store.addReport = jest.fn().mockImplementation(async () => thisSavedReport);
-    store.setReportFailed = jest.fn().mockResolvedValue({});
-    store.setReportError = jest.fn();
+  describe('page-render-service retries', () => {
+    // The top of the current hour: the next occurrence is never computed in the past.
+    const occurrence = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
+    const schedule = { rrule: { freq: Frequency.HOURLY, interval: 1, tzid: 'UTC' } };
+    let runTask: jest.Mock;
+    let store: ReportingStore;
+    let thisSavedReport: SavedReport;
 
-    const task = new RunScheduledReportTask({
-      reporting: mockReporting,
-      config: configType,
-      logger,
+    beforeEach(() => {
+      // Half a minute into the occurrence: a resumed run is within the 10 minutes it may wait.
+      jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 30_000);
     });
-    await task.init(taskManagerMock.createStart(), emailNotificationService);
-    const taskRunner = task.getTaskDefinition().createTaskRunner({
-      taskInstance: {
-        id: 'report-so-id',
-        runAt: new Date('2023-10-01T00:00:00Z'),
-        params: {
-          id: 'report-so-id',
-          jobtype: 'test2',
-          schedule: { rrule: { freq: Frequency.DAILY, interval: 2, tzid: 'UTC' } },
-        },
-      },
-      fakeRequest: fakeRawRequest,
-    } as unknown as RunContext);
 
-    await expect(taskRunner.run()).rejects.toBeInstanceOf(RenderServiceSaturatedError);
-    // So the render waits out the whole run rather than a minute of it.
-    expect(busyRunTask.mock.calls[0][0].taskInstanceFields.canHandBack).toBe(false);
-    expect(store.setReportFailed).toHaveBeenCalledWith(
-      thisSavedReport,
-      expect.objectContaining({
-        output: expect.objectContaining({
-          content: `Can't generate this report because the rendering service is busy. Try again later.`,
-          error_code: 'render_service_saturated_error',
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    const registerExportType = async () => {
+      mockReporting.getExportTypesRegistry().register({
+        id: 'test2',
+        name: 'Test2',
+        setup: jest.fn(),
+        start: jest.fn(),
+        createJob: () => new Promise(() => {}),
+        runTask,
+        shouldNotifyUsage: () => true,
+        getFeatureUsageName: () => 'Reporting: test2 scheduled export',
+        notifyUsage: jest.fn(),
+        jobContentEncoding: 'base64',
+        jobType: 'test2',
+        validLicenses: [],
+      } as unknown as ExportType);
+      store = await mockReporting.getStore();
+      thisSavedReport = new SavedReport({
+        ...savedReportData,
+        jobtype: 'test2',
+        created_at: occurrence.toISOString(),
+      });
+      store.addReport = jest.fn().mockImplementation(async () => thisSavedReport);
+      store.findReportFromTask = jest.fn().mockImplementation(async () => thisSavedReport);
+      store.setReportClaimed = jest.fn().mockResolvedValue({ _seq_no: 1, _primary_term: 1 });
+      store.setReportFailed = jest.fn().mockResolvedValue({});
+      store.setReportError = jest.fn();
+    };
+
+    const createRunner = async (taskInstance: Record<string, unknown>) => {
+      const task = new RunScheduledReportTask({
+        reporting: mockReporting,
+        config: configType,
+        logger,
+      });
+      jest
+        // @ts-expect-error TS compilation fails: this overrides a private method of the task
+        .spyOn(task, 'completeJob')
+        .mockResolvedValue({ _id: 'test', jobtype: 'test2', status: 'completed' } as never);
+      await task.init(taskManagerMock.createStart(), emailNotificationService);
+      return task.getTaskDefinition().createTaskRunner({
+        taskInstance: {
+          id: 'report-so-id',
+          runAt: occurrence,
+          attempts: 1,
+          schedule,
+          params: { id: 'report-so-id', jobtype: 'test2' },
+          ...taskInstance,
+        },
+        fakeRequest: fakeRawRequest,
+      } as unknown as RunContext);
+    };
+
+    it('hands back to Task Manager with the occurrence in the task state when page-render-service is busy', async () => {
+      runTask = jest.fn().mockRejectedValue(new RenderServiceSaturatedError('busy'));
+      await registerExportType();
+
+      const result = await (await createRunner({ state: {} })).run();
+
+      expect(runTask.mock.calls[0][0].taskInstanceFields.canHandBack).toBe(true);
+      // Keeps its place in the queue.
+      expect(result).toEqual({
+        runAt: occurrence,
+        state: expect.objectContaining({
+          queued: true,
+          reportId: thisSavedReport._id,
+          reportIndex: thisSavedReport._index,
+          occurrenceRunAt: occurrence.getTime(),
         }),
-      })
-    );
+      });
+      expect(store.setReportFailed).not.toHaveBeenCalled();
+      expect(store.setReportError).not.toHaveBeenCalled();
+    });
+
+    it('resumes the report of the occurrence instead of creating another', async () => {
+      runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+      await registerExportType();
+      // A reschedule moved the task's runAt away from the occurrence.
+      const laterRunAt = new Date(occurrence.getTime() + 15_000);
+
+      await (
+        await createRunner({
+          runAt: laterRunAt,
+          attempts: 1,
+          state: {
+            queued: true,
+            reportId: thisSavedReport._id,
+            reportIndex: thisSavedReport._index,
+            occurrenceRunAt: occurrence.getTime(),
+          },
+        })
+      ).run();
+
+      expect(store.addReport).not.toHaveBeenCalled();
+      expect(store.findReportFromTask).toHaveBeenCalledWith({
+        id: thisSavedReport._id,
+        index: thisSavedReport._index,
+      });
+      // It was only queuing, so the claim is not a new attempt.
+      expect(store.setReportClaimed).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ attempts: thisSavedReport.attempts })
+      );
+    });
+
+    it('fails the report of an occurrence that waited past the ceiling and starts a new one', async () => {
+      runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+      await registerExportType();
+      const staleOccurrence = occurrence.getTime() - 11 * 60_000;
+
+      await (
+        await createRunner({
+          state: {
+            queued: true,
+            waitingSince: staleOccurrence,
+            reportId: thisSavedReport._id,
+            reportIndex: thisSavedReport._index,
+            occurrenceRunAt: staleOccurrence,
+          },
+        })
+      ).run();
+
+      expect(store.setReportFailed).toHaveBeenCalledWith(
+        thisSavedReport,
+        expect.objectContaining({ output: expect.anything() })
+      );
+      expect(store.addReport).toHaveBeenCalledTimes(1);
+      // It starts now, not at the occurrence that expired.
+      expect((store.addReport as jest.Mock).mock.calls[0][0].created_at).toBe(
+        new Date(occurrence.getTime() + 30_000).toISOString()
+      );
+      // The new occurrence does not inherit the old one's wait.
+      expect(runTask.mock.calls[0][0].taskInstanceFields.report.waitingSince).toBeUndefined();
+    });
+
+    it('starts a new occurrence when the pending report has already finished', async () => {
+      runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+      await registerExportType();
+      store.findReportFromTask = jest
+        .fn()
+        .mockResolvedValue(new SavedReport({ ...savedReportData, status: JOB_STATUS.FAILED }));
+
+      await (
+        await createRunner({
+          state: { queued: true, reportId: 'gone', reportIndex: '.reporting-x' },
+        })
+      ).run();
+
+      expect(store.addReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails the report and keeps the schedule when the render can not be recovered', async () => {
+      runTask = jest.fn().mockRejectedValue(new RenderRequestRejectedError('rejected'));
+      await registerExportType();
+
+      const result = await (await createRunner({ state: {} })).run();
+
+      // Returning normally leaves the schedule in place; an unrecoverable error would delete it.
+      expect(result).toEqual({ state: {} });
+      expect(store.setReportFailed).toHaveBeenCalledWith(
+        thisSavedReport,
+        expect.objectContaining({ output: expect.anything() })
+      );
+    });
+
+    it('keeps the age of the report across runs, so the 10-minute ceiling counts from the occurrence', async () => {
+      runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+      await registerExportType();
+
+      await (
+        await createRunner({
+          runAt: new Date(occurrence.getTime() + 9 * 60_000),
+          state: {
+            queued: true,
+            waitingSince: occurrence.getTime() + 60_000,
+            reportId: thisSavedReport._id,
+            reportIndex: thisSavedReport._index,
+            occurrenceRunAt: occurrence.getTime(),
+          },
+        })
+      ).run();
+
+      const { report } = runTask.mock.calls[0][0].taskInstanceFields;
+      expect(report.createdAt).toEqual(occurrence);
+      expect(report.waitingSince).toEqual(new Date(occurrence.getTime() + 60_000));
+    });
+
+    it('sends the email once, after the run that completes the report, with the occurrence filename', async () => {
+      runTask = jest
+        .fn()
+        .mockRejectedValueOnce(new RenderServiceSaturatedError('busy'))
+        .mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+      await registerExportType();
+      (emailNotificationService.notify as jest.Mock).mockClear();
+
+      const handedBack = await (await createRunner({ state: {} })).run();
+      expect(emailNotificationService.notify).not.toHaveBeenCalled();
+
+      await (
+        await createRunner({
+          // A reschedule or a later claim moved the task's runAt off the occurrence.
+          runAt: new Date(occurrence.getTime() + 30_000),
+          state: (handedBack as { state: Record<string, unknown> }).state,
+        })
+      ).run();
+
+      expect(emailNotificationService.notify).toHaveBeenCalledTimes(1);
+      expect(emailNotificationService.notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          filename: expect.stringContaining(occurrence.toISOString()),
+        })
+      );
+    });
+
+    it('keeps handling a failure that is not from page-render-service as before', async () => {
+      configType = createMockConfigSchema({ capture: { maxAttempts: 2 } });
+      mockReporting = await createMockReportingCore(configType);
+      runTask = jest.fn().mockRejectedValue(new Error('csv failure'));
+      await registerExportType();
+
+      await expect((await createRunner({ state: {} })).run()).rejects.toThrow('csv failure');
+
+      // Retried within the run, then failed for good without handing back or deleting anything.
+      expect(runTask).toHaveBeenCalledTimes(2);
+      expect(store.setReportFailed).toHaveBeenCalled();
+    });
+
+    it('returns the next occurrence of the schedule when a rescheduled run finishes', async () => {
+      runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+      await registerExportType();
+
+      const result = await (
+        await createRunner({
+          runAt: new Date(occurrence.getTime() + 15_000),
+          state: {
+            queued: true,
+            reportId: thisSavedReport._id,
+            reportIndex: thisSavedReport._index,
+            occurrenceRunAt: occurrence.getTime(),
+          },
+        })
+      ).run();
+
+      expect(result).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
+    });
   });
 
   it('fails without running the export type when a serverless feature flag has disabled it', async () => {
