@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { compact, pick } from 'lodash';
 import type { IlmPolicyPhases } from '@kbn/streams-schema';
 import type {
   IlmExplainLifecycleLifecycleExplain,
@@ -25,19 +24,28 @@ export function ilmPhases({
 }) {
   const phaseWithName = (name: keyof IlmPolicyPhases, phase?: IlmPhase) => {
     if (!phase) return undefined;
-    return { ...pick(phase, ['min_age'], ['actions']), name };
+
+    return {
+      min_age: phase.min_age,
+      actions: phase.actions,
+      name,
+    };
   };
 
   const ilmDetails = Object.values(indicesIlmDetails);
-  const phasesWithName = compact([
+  const phasesWithName = [
     phaseWithName('hot' as const, policy.phases.hot),
     phaseWithName('warm' as const, policy.phases.warm),
     phaseWithName('cold' as const, policy.phases.cold),
     phaseWithName('frozen' as const, policy.phases.frozen),
     phaseWithName('delete' as const, policy.phases.delete),
-  ]);
+  ];
 
   return phasesWithName.reduce((phases, phase) => {
+    if (!phase) {
+      return phases;
+    }
+
     if (phase.name === 'delete') {
       phases[phase.name] = { name: phase.name, min_age: phase.min_age!.toString() };
       return phases;

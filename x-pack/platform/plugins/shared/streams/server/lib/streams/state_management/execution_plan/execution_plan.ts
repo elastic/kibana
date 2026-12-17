@@ -281,7 +281,7 @@ export class ExecutionPlan {
     );
   }
 
-  private async unlinkSystems(actions: UnlinkSystemsAction[]) {
+  private async unlinkSystems(_actions: UnlinkSystemsAction[]) {
     // Systems have been removed; this is a no-op kept for backward compatibility
     // with existing execution plans that may contain unlink_systems actions.
   }
@@ -538,6 +538,6 @@ function dotDocumentActionToBulkOperation(
   };
 }
 
-function assertEmptyObject(object: Record<string, never>) {
+function assertEmptyObject(_object: Record<string, never>) {
   // This is for type checking only
 }
