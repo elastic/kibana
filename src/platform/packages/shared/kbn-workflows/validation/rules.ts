@@ -244,7 +244,7 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'warning';
     values: { stepName: string };
   };
-  /** The workflow sets `settings.timezone` without a trigger quota. */
+  /** The workflow `settings.timezone`, which never had an effect. */
   ignoredTimezoneSetting: {
     owner: 'deprecated-step-validation';
     defaultSeverity: 'warning';

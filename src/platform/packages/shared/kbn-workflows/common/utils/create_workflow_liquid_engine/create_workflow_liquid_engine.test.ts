@@ -154,7 +154,8 @@ describe('createWorkflowLiquidEngine', () => {
     });
   });
 
-  // `settings.timezone` affects quota resets, not the `date` filter.
+  // The workflow-wide `settings.timezone` is deprecated and has no effect; the `date` filter's
+  // timezone argument is the documented replacement, so pin that behavior.
   describe('date filter timezone argument', () => {
     const engine = createWorkflowLiquidEngine();
     const context = { instant: '2024-01-15T12:00:00Z' };

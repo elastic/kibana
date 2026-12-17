@@ -51,13 +51,13 @@ describe('trigger quota admission', () => {
     expect(countQuotaUsage).toHaveBeenCalledWith([
       expect.objectContaining({
         key: 'alerts',
-        start: '2026-03-08T05:00:00.000Z',
-        resetsAt: '2026-03-09T04:00:00.000Z',
+        start: '2026-03-08T00:00:00.000Z',
+        resetsAt: '2026-03-09T00:00:00.000Z',
       }),
     ]);
     expect(classic.quotaKey).toBe('alerts');
     expect(universal.status).toBe(ExecutionStatus.SKIPPED);
-    expect(universal.cancellationReason).toContain('2026-03-09T04:00:00.000Z');
+    expect(universal.cancellationReason).toContain('2026-03-09T00:00:00.000Z');
     expect(universal.quotaKey).toBeUndefined();
     expect(recovery.status).toBe(ExecutionStatus.PENDING);
     expect(recovery.quotaKey).toBeUndefined();
@@ -138,7 +138,7 @@ describe('trigger quota admission', () => {
     expect(runs[0].status).toBe(ExecutionStatus.SKIPPED);
   });
 
-  it('displays each shared key once and preserves actual usage above the limit', async () => {
+  it('reports each shared key once with actual usage and a UTC reset despite settings.timezone', async () => {
     countQuotaUsage.mockResolvedValue([7, 0]);
     const result = await getTriggerQuotaUsage(
       repository,
@@ -150,8 +150,8 @@ describe('trigger quota admission', () => {
     );
     expect(result).toEqual({
       checkout: [
-        { ...quota, key: 'alerts', used: 7, resetsAt: expect.any(String) },
-        { ...quota, key: 'manual', used: 0, resetsAt: expect.any(String) },
+        { ...quota, key: 'alerts', used: 7, resetsAt: expect.stringMatching(/T00:00:00\.000Z$/) },
+        { ...quota, key: 'manual', used: 0, resetsAt: expect.stringMatching(/T00:00:00\.000Z$/) },
       ],
       empty: [],
     });

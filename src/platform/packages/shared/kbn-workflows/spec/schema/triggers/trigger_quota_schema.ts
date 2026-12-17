@@ -9,7 +9,6 @@
 
 import { fromKueryExpression } from '@kbn/es-query';
 import { lazySchema, z } from '@kbn/zod/v4';
-import { timezoneNames } from './timezone_names';
 import { IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
 import { parseQuotaWindow } from '../../../common/quota_window';
 import { MAX_DURATION_LENGTH } from '../../../common/utils/duration/duration';
@@ -23,7 +22,9 @@ export const TriggerQuotaSchema = lazySchema(() =>
       .refine((window) => parseQuotaWindow(window) !== undefined, {
         message: 'Use 1d, 1w or a shorter duration that divides a day evenly, such as 15m or 6h.',
       })
-      .describe('Local day (1d), ISO week (1w) or a duration that divides a day evenly.'),
+      .describe(
+        'UTC day (1d), ISO week (1w, Monday 00:00 UTC) or a duration that divides a day evenly.'
+      ),
     key: z
       .string()
       .min(1)
@@ -57,71 +58,45 @@ export interface TriggerQuotaUsage {
   resetsAt: string;
 }
 
-export const validateTriggerQuotas = lazySchema(() =>
-  z.superRefine<{
-    triggers?: Array<{ type: string; quota?: TriggerQuota }>;
-    settings?: unknown;
-  }>(
-    (workflow, ctx) => {
-      if (!Array.isArray(workflow?.triggers)) {
-        return;
+export const validateTriggerQuotas = (
+  triggers: ReadonlyArray<{ type: string; quota?: TriggerQuota }>,
+  ctx: z.RefinementCtx
+): void => {
+  const buckets = new Map<string, TriggerQuota>();
+  const firstByType = new Map<string, TriggerQuota | undefined>();
+  triggers.forEach(({ type, quota }, index) => {
+    const key = quota?.key ?? type;
+
+    // The engine selects the first trigger of these types, even for different schedules.
+    if (type === 'manual' || type === 'alert' || type === 'scheduled') {
+      const first = firstByType.get(type);
+      if (!firstByType.has(type)) {
+        firstByType.set(type, quota);
+      } else if (
+        Boolean(first) !== Boolean(quota) ||
+        (first?.key ?? type) !== key ||
+        first?.condition !== quota?.condition
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index, 'quota'],
+          message: `All "${type}" triggers must use the same quota or omit it.`,
+        });
       }
-      const buckets = new Map<string, TriggerQuota>();
-      const firstByType = new Map<string, TriggerQuota | undefined>();
-      workflow.triggers.forEach((trigger, index) => {
-        const { type, quota } = trigger ?? {};
-        const key = quota?.key ?? type;
+    }
 
-        // The engine selects the first trigger of these types, even for different schedules.
-        if (type === 'manual' || type === 'alert' || type === 'scheduled') {
-          const first = firstByType.get(type);
-          if (!firstByType.has(type)) {
-            firstByType.set(type, quota);
-          } else if (
-            Boolean(first) !== Boolean(quota) ||
-            (first?.key ?? type) !== key ||
-            first?.condition !== quota?.condition
-          ) {
-            ctx.addIssue({
-              code: 'custom',
-              path: ['triggers', index, 'quota'],
-              message: `All "${type}" triggers must use the same quota or omit it.`,
-            });
-          }
-        }
-
-        if (!quota) {
-          return;
-        }
-        const existing = buckets.get(key);
-        if (!existing) {
-          buckets.set(key, quota);
-        } else if (existing.max !== quota.max || existing.window !== quota.window) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['triggers', index, 'quota'],
-            message: `Triggers sharing quota "${key}" must have the same max and window.`,
-          });
-        }
+    if (!quota) {
+      return;
+    }
+    const existing = buckets.get(key);
+    if (!existing) {
+      buckets.set(key, quota);
+    } else if (existing.max !== quota.max || existing.window !== quota.window) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [index, 'quota'],
+        message: `Triggers sharing quota "${key}" must have the same max and window.`,
       });
-
-      // The lightweight schema leaves settings unparsed.
-      const { settings } = workflow;
-      if (buckets.size && settings && typeof settings === 'object' && 'timezone' in settings) {
-        const { timezone } = settings;
-        if (
-          timezone !== undefined &&
-          (typeof timezone !== 'string' || !timezoneNames.includes(timezone))
-        ) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['settings', 'timezone'],
-            message: 'Use a valid IANA time zone for trigger quotas.',
-          });
-        }
-      }
-    },
-    // The YAML parser can ignore unrelated type errors on templated step inputs.
-    { when: () => true }
-  )
-);
+    }
+  });
+};

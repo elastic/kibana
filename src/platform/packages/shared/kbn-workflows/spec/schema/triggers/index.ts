@@ -9,10 +9,10 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { AlertRuleTriggerSchema } from './alert_trigger_schema';
-import { FormTriggerSchema } from './form_trigger_schema';
+import { FormTriggerSchema, validateFormTriggers } from './form_trigger_schema';
 import { ManualTriggerSchema } from './manual_trigger_schema';
 import { ScheduledTriggerSchema } from './scheduled_trigger_schema';
-import { TriggerQuotaSchema } from './trigger_quota_schema';
+import { TriggerQuotaSchema, validateTriggerQuotas } from './trigger_quota_schema';
 import { CONNECTOR_ID_MAX_LENGTH, IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
 
 export { AlertRuleTriggerSchema } from './alert_trigger_schema';
@@ -85,6 +85,14 @@ const CustomTriggerShapeSchema = lazySchema(() =>
  * `connector-id` is required in the Zod schema when `requiresConnectorId` is set.
  */
 export type CustomTrigger = z.infer<typeof CustomTriggerShapeSchema>;
+
+export const validateTriggers = (
+  triggers: ReadonlyArray<Trigger | CustomTrigger>,
+  ctx: z.RefinementCtx
+): void => {
+  validateFormTriggers(triggers, ctx);
+  validateTriggerQuotas(triggers, ctx);
+};
 
 export interface CustomTriggerSchemaConfig {
   id: string;

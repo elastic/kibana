@@ -19,7 +19,6 @@ import type { WorkflowExecutionForInputRendering } from '../workflow_context_man
 type QuotaReader = Pick<WorkflowExecutionRepository, 'countQuotaUsage'>;
 interface QuotaDefinition {
   triggers: ReadonlyArray<WorkflowYaml['triggers'][number] | CustomTrigger>;
-  settings?: { timezone?: string };
 }
 type Execution = Omit<WorkflowExecutionForInputRendering, 'workflowDefinition'> & {
   workflowDefinition?: QuotaDefinition;
@@ -53,7 +52,6 @@ const resolveTrigger = ({ workflowDefinition, triggeredBy, metadata, context }: 
 const quotaBucket = (
   { spaceId, workflowId, workflowUid }: Pick<Execution, 'spaceId' | 'workflowId' | 'workflowUid'>,
   { key, max, window }: Pick<TriggerQuotaUsage, 'key' | 'max' | 'window'>,
-  timezone: string | undefined,
   now: Date
 ) => ({
   spaceId,
@@ -62,7 +60,7 @@ const quotaBucket = (
   key,
   max,
   window,
-  ...getQuotaWindow(window, timezone, now),
+  ...getQuotaWindow(window, now),
 });
 type QuotaBucket = ReturnType<typeof quotaBucket>;
 
@@ -87,14 +85,7 @@ export const getTriggerQuotaUsage = async (
       const key = quota?.key ?? type;
       if (!quota || keys.has(key)) return;
       keys.add(key);
-      buckets.push(
-        quotaBucket(
-          { spaceId, workflowId: id, workflowUid },
-          { ...quota, key },
-          definition.settings?.timezone,
-          now
-        )
-      );
+      buckets.push(quotaBucket({ spaceId, workflowId: id, workflowUid }, { ...quota, key }, now));
     });
   });
   if (buckets.length) {
@@ -154,12 +145,7 @@ export const withExecutionAdmission = async <T>(
       async () => {
         const now = new Date();
         execution.createdAt = now.toISOString();
-        const bucket = quotaBucket(
-          execution,
-          quota,
-          execution.workflowDefinition?.settings?.timezone,
-          now
-        );
+        const bucket = quotaBucket(execution, quota, now);
         const [used] = await repository.countQuotaUsage([bucket]);
         admit(execution, bucket, used);
         return persist();
@@ -178,18 +164,13 @@ export const applyTriggerQuotas = async (
   executions.forEach((execution) => {
     const quota = matchingQuota(execution);
     if (!quota) return;
-    const { spaceId, workflowId, workflowUid, workflowDefinition, createdAt } = execution;
+    const { spaceId, workflowId, workflowUid, createdAt } = execution;
     const id = JSON.stringify([spaceId, workflowId, workflowUid, quota.key]);
     const group = groups.get(id);
     if (group) {
       group.runs.push(execution);
     } else {
-      const bucket = quotaBucket(
-        execution,
-        quota,
-        workflowDefinition?.settings?.timezone,
-        new Date(createdAt)
-      );
+      const bucket = quotaBucket(execution, quota, new Date(createdAt));
       groups.set(id, { bucket, runs: [execution] });
     }
   });

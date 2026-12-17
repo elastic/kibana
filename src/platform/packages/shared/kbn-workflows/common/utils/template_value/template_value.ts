@@ -98,11 +98,7 @@ const getValueAtPath = (
  */
 export function isIssueOnTemplateValue(issue: ValidationIssue, root: unknown): boolean {
   // Admission checks quotas before the workflow renders templates.
-  const [section, field, property] = issue.path ?? [];
-  if (
-    (section === 'triggers' && property === 'quota') ||
-    (section === 'settings' && field === 'timezone')
-  ) {
+  if (issue.path?.[0] === 'triggers' && issue.path[2] === 'quota') {
     return false;
   }
   // An empty path is the value itself, for example a union nested in a union branch.

@@ -171,8 +171,6 @@ Event payload is available in workflows as `context.event`.
 Add `quota` to a trigger to limit how many runs it can start in a time window. For example, these two triggers share a limit of 20 runs per day for active alerts. Other status changes can still start runs and do not count.
 
 ```yaml
-settings:
-  timezone: Europe/Rome
 triggers:
   - type: alerting.v1.alertStatusChanged
     quota:
@@ -189,7 +187,7 @@ triggers:
 ```
 
 - `max` (required): A positive integer. The quota counts admitted runs, even if they later fail. At the limit, matching runs get the `skipped` status. Skipped runs do not count. Counts are approximate: simultaneous requests can exceed the limit.
-- `window` (required): `1d` resets at local midnight, including on daylight saving time changes. `1w` resets on Monday at local midnight. Shorter durations must divide a day evenly and start from midnight, such as `15m` or `6h`. You cannot use `7h`, `24h`, or `3d`. `settings.timezone` sets the IANA time zone for resets (default: UTC). Use `rrule.tzid` separately for schedules.
+- `window` (required): All quota windows use UTC. `1d` resets at 00:00 UTC. `1w` resets on Monday at 00:00 UTC. Shorter windows start at 00:00 UTC and must divide a day evenly, for example `15m` or `6h`. You cannot use `7h`, `24h`, or `3d`. A schedule's `rrule.tzid` does not change quota resets.
 - `key` (optional): A static string. The default is the trigger type. Triggers in the same workflow with the same key must have the same `max` and `window`.
 - `condition` (optional): A KQL query on `event.*`. After `on.condition` passes, only matching events use the quota. Omit `quota.condition` to count all admitted runs for that trigger.
 

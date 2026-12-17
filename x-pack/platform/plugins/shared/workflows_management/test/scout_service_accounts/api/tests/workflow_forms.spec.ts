@@ -332,6 +332,43 @@ ${authenticationStep}`,
       }
     );
 
+    apiTest(
+      'a form quota skips excess runs without changing the public response',
+      async ({ apiClient }) => {
+        apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
+        const { accountId, headers } = getContext();
+        const { id, path } = await createPublishedForm(apiClient, {
+          yaml: formYaml(accountId).replace(
+            'type: form',
+            'type: form\n    quota: { max: 1, window: 1d }'
+          ),
+        });
+        for (const summary of ['First', 'Second']) {
+          const response = await submit(apiClient, path, { summary });
+          expect(response).toHaveStatusCode(200);
+          expect(response.body).toStrictEqual({ submitted: true });
+        }
+        await expect
+          .poll(
+            async () => {
+              const runs = await listExecutions(apiClient, id);
+              return runs
+                .filter((run) => run.triggeredBy === 'form')
+                .map((run) => run.status)
+                .sort();
+            },
+            { timeout: 60_000 }
+          )
+          .toStrictEqual(['completed', 'skipped']);
+        const usage = await apiClient.post('api/workflows/quotas', {
+          headers,
+          body: { ids: [id] },
+          responseType: 'json',
+        });
+        expect(usage.body[id]).toMatchObject([{ key: 'form', used: 1 }]);
+      }
+    );
+
     apiTest('a queued form run keeps the service account', async ({ apiClient }) => {
       apiTest.setTimeout(RUN_TEST_TIMEOUT_MS * 2);
       const { accountId, wait } = getContext();

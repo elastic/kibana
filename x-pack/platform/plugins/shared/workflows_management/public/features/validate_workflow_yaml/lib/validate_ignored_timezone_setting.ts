@@ -6,7 +6,7 @@
  */
 
 import type { Document, LineCounter } from 'yaml';
-import { isMap, isPair, isScalar, isSeq } from 'yaml';
+import { isMap, isPair, isScalar } from 'yaml';
 import { DEPRECATED_SETTINGS_TIMEZONE_MESSAGE } from '@kbn/workflows';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
 
@@ -16,11 +16,6 @@ export function validateIgnoredTimezoneSetting(
 ): YamlValidationResult[] {
   const settings = yamlDocument.get('settings', true);
   if (!isMap(settings)) {
-    return [];
-  }
-
-  const triggers = yamlDocument.get('triggers', true);
-  if (isSeq(triggers) && triggers.items.some((trigger) => isMap(trigger) && trigger.has('quota'))) {
     return [];
   }
 

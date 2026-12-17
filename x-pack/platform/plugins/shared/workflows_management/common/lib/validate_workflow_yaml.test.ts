@@ -698,7 +698,7 @@ steps:
     });
   });
 
-  describe('settings.timezone', () => {
+  describe('deprecated settings.timezone', () => {
     const buildYaml = (settings: string) => `
 version: '1'
 name: timezone-setting
@@ -713,7 +713,7 @@ steps:
       message: hi
 `;
 
-    it('warns without invalidating a workflow that sets a time zone without quotas', async () => {
+    it('warns without invalidating a workflow that still sets settings.timezone', async () => {
       const result = await validateWorkflowYaml(
         buildYaml('settings:\n  timezone: Europe/Rome'),
         schema

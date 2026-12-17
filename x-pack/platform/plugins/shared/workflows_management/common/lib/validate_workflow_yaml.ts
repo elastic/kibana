@@ -220,7 +220,7 @@ const collectDeprecationDiagnostics = (workflow: WorkflowYaml): WorkflowDiagnost
     ruleId: 'ignoredFetcherSetting',
   }));
 
-  if (workflow.settings?.timezone !== undefined && !workflow.triggers.some(({ quota }) => quota)) {
+  if (workflow.settings?.timezone !== undefined) {
     diagnostics.push({
       severity: 'warning',
       message: DEPRECATED_SETTINGS_TIMEZONE_MESSAGE,

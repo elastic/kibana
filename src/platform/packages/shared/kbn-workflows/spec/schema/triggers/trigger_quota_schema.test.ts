@@ -39,6 +39,10 @@ describe('TriggerQuotaSchema', () => {
     expect(TriggerQuotaSchema.safeParse({ ...quota, max }).success).toBe(false);
   });
 
+  it('rejects a time zone override', () => {
+    expect(TriggerQuotaSchema.safeParse({ ...quota, timezone: 'Europe/Rome' }).success).toBe(false);
+  });
+
   it.each(['', ' ', 'x'.repeat(513), '{{ event.id }}', 'abc-${{ inputs.x }}', '{% if true %}'])(
     'rejects an empty, long or dynamic key',
     (key) => {
@@ -71,11 +75,7 @@ describe.each([
       { type: 'scheduled', with: { every: '5m' }, quota },
       { type: 'form', title: 'Submit', quota },
     ];
-    expect(
-      schema.parse({ ...workflow, triggers, settings: { timezone: 'Europe/Rome' } })
-    ).toMatchObject({
-      triggers,
-    });
+    expect(schema.parse({ ...workflow, triggers })).toMatchObject({ triggers });
   });
 
   it.each([
@@ -116,13 +116,9 @@ describe.each([
     expect(schema.safeParse({ ...workflow, triggers: [null] }).success).toBe(false);
   });
 
-  it('requires a valid time zone only when the workflow has a quota', () => {
+  it('does not validate the deprecated workflow time zone for quotas', () => {
     const settings = { timezone: 'Bad/Zone' };
-    const result = schema.safeParse({ ...workflow, settings });
-    expect(result.error?.issues).toMatchObject([{ path: ['settings', 'timezone'] }]);
-    expect(
-      schema.safeParse({ ...workflow, settings, triggers: [{ type: 'manual' }] }).success
-    ).toBe(true);
+    expect(schema.safeParse({ ...workflow, settings }).success).toBe(true);
   });
 });
 
@@ -144,7 +140,6 @@ it.each([connectorSchema, lightweightSchema])(
 it('keeps static quota errors when YAML validation ignores template values', () => {
   const definition = {
     ...workflow,
-    settings: { timezone: '{{ inputs.zone }}' },
     triggers: [
       {
         type: 'manual',
@@ -158,6 +153,5 @@ it('keeps static quota errors when YAML validation ignores template values', () 
     ['triggers', 0, 'quota', 'max'],
     ['triggers', 0, 'quota', 'window'],
     ['triggers', 0, 'quota', 'key'],
-    ['settings', 'timezone'],
   ]);
 });

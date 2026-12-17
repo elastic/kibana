@@ -223,7 +223,7 @@ describe('getCompletionItemProvider', () => {
       expect(byLabel['already-quoted']).toBe("'#/kibana/definitions/alertingV2NotificationGroup'");
     });
 
-    describe('timezone suggestions', () => {
+    describe('deprecated settings keys', () => {
       const getTags = async (yamlLines: string[], cursorLine: number) => {
         (mockModel.getLineContent as jest.Mock).mockImplementation((n: number) => yamlLines[n - 1]);
         const lastColumn = yamlLines[cursorLine - 1].length + 1;
@@ -251,11 +251,11 @@ describe('getCompletionItemProvider', () => {
         );
       };
 
-      it('does not mark the quota timezone as deprecated under settings', async () => {
+      it('strikes through timezone, but not the settings that work, when typing under settings', async () => {
         const tags = await getTags(['name: x', 'settings:', '  timeout: 5m', '  ti'], 4);
 
         expect(tags).toEqual({
-          timezone: undefined,
+          timezone: [monaco.languages.CompletionItemTag.Deprecated],
           timeout: undefined,
         });
       });

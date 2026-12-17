@@ -187,8 +187,8 @@ test.describe(
 
       // Create all 4 workflows via bulk API in a single request
       const { created } = await apiServices.workflows.bulkCreate([
-        getPrintAlertsWorkflowYaml(singleWorkflowName),
-        getPrintAlertsWorkflowYaml(multipleWorkflowName),
+        getPrintAlertsWorkflowYaml(singleWorkflowName, mockAlerts.length),
+        getPrintAlertsWorkflowYaml(multipleWorkflowName, 1),
         getCreateAlertRuleYaml(createAlertRuleWorkflowName, alertsIndex),
         getTriggerAlertWorkflowYaml(triggerAlertWorkflowName, alertsIndex),
       ]);
@@ -221,6 +221,10 @@ test.describe(
 
       const singleWorkflowExecutions = page.testSubj.locator('workflowExecutionListItem');
       await expect(singleWorkflowExecutions).toHaveCount(mockAlerts.length, {
+        timeout: ALERT_PROPAGATION_TIMEOUT,
+      });
+      const quota = page.testSubj.locator('workflowTriggerQuotaUsage');
+      await expect(quota).toHaveText('Quota: 2 / 2 (alert)', {
         timeout: ALERT_PROPAGATION_TIMEOUT,
       });
 
@@ -257,6 +261,9 @@ test.describe(
 
       const multipleWorkflowExecutions = page.testSubj.locator('workflowExecutionListItem');
       await expect(multipleWorkflowExecutions).toHaveCount(1, {
+        timeout: ALERT_PROPAGATION_TIMEOUT,
+      });
+      await expect(quota).toHaveText('Quota: 1 / 1 (alert)', {
         timeout: ALERT_PROPAGATION_TIMEOUT,
       });
 

@@ -40,9 +40,8 @@ import {
   type CustomTriggerSchemaInput,
   getTriggerSchema,
   type TriggerSchemaOptions,
-  validateFormTriggers,
+  validateTriggers,
 } from '../schema/triggers';
-import { validateTriggerQuotas } from '../schema/triggers/trigger_quota_schema';
 
 export function getStepId(stepName: string): string {
   // Using step name as is, don't do any escaping to match the workflow engine behavior
@@ -89,15 +88,14 @@ export function generateYamlSchemaFromConnectors(
   }
 
   const triggerSchema = getTriggerSchema(sortedTriggers, triggerSchemaOptions);
-  // Apply the check before the final extension so Zod keeps the editor's root fields inline.
-  return WorkflowSchemaBase.extend({
+  const workflowBaseWithTriggers = WorkflowSchemaBase.extend({
+    triggers: z.array(triggerSchema).min(1).superRefine(validateTriggers),
+  });
+
+  return workflowBaseWithTriggers.extend({
     settings: getWorkflowSettingsSchema(recursiveStepSchema, loose).optional(),
     steps: z.array(recursiveStepSchema).min(1),
-  })
-    .check(validateTriggerQuotas)
-    .safeExtend({
-      triggers: z.array(triggerSchema).min(1).superRefine(validateFormTriggers),
-    });
+  });
 }
 
 /**
@@ -111,16 +109,16 @@ export function generateLightweightYamlSchema(
   // Trigger schemas are lightweight: custom IDs add literal trigger variants and do
   // not materialize connector or step-definition schemas.
   const triggerSchema = getTriggerSchema(triggers, triggerSchemaOptions);
-  return WorkflowSchemaBase.extend({
+  const workflowBaseWithTriggers = WorkflowSchemaBase.extend({
+    triggers: z.array(triggerSchema).min(1).superRefine(validateTriggers),
+  });
+
+  return workflowBaseWithTriggers.extend({
     // WorkflowSchemaBase validates settings with step-aware fallback schemas. Keep the
     // trusted startup path step-agnostic so it does not duplicate the step schema SOT.
     settings: z.unknown().optional(),
     steps: z.array(z.unknown()).min(1),
-  })
-    .check(validateTriggerQuotas)
-    .safeExtend({
-      triggers: z.array(triggerSchema).min(1).superRefine(validateFormTriggers),
-    });
+  });
 }
 
 function createRecursiveStepSchema(

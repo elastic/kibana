@@ -1,5 +1,5 @@
 {
-  "sha1": "9fa6ed5d54d15f23c7c2e89972b924a2c3df20ba",
+  "sha1": "89e350b7dfe4d76627370065f37bf97075029c89",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -606,6 +606,26 @@
       }
     },
     {
+      "id": "41fe4b4e1c53194-9f3fea41d806cde",
+      "title": "Scheduled workflow execution skips excess scheduled runs without using the manual quota",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
+        "line": 138,
+        "column": 24
+      }
+    },
+    {
       "id": "c1d5a20d386d463-5234e877cb74062",
       "title": "Sync sub-workflow identity after child HITL approval child continues as the approver while the parent keeps the original runner identity",
       "expectedStatus": "passed",
@@ -641,8 +661,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
-        "line": 61,
-        "column": 5
+        "line": 58,
+        "column": 31
       }
     },
     {
@@ -681,8 +701,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
-        "line": 122,
-        "column": 19
+        "line": 125,
+        "column": 24
       }
     },
     {
@@ -863,8 +883,8 @@
       }
     },
     {
-      "id": "00697926f59342f-71ac8908c1a2400",
-      "title": "Workflow error trigger (workflows.failed) filter by workflow name: handler runs when name matches condition",
+      "id": "00697926f59342f-7b92ddaf5635eb2",
+      "title": "Workflow error trigger (workflows.failed) a full event quota still admits failures outside its condition",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -880,6 +900,23 @@
       }
     },
     {
+      "id": "00697926f59342f-71ac8908c1a2400",
+      "title": "Workflow error trigger (workflows.failed) filter by workflow name: handler runs when name matches condition",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
+        "line": 267,
+        "column": 26
+      }
+    },
+    {
       "id": "00697926f59342f-0bf21c42a062476",
       "title": "Workflow error trigger (workflows.failed) filter by workflow name: handler does not run when name does not match",
       "expectedStatus": "passed",
@@ -892,8 +929,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 222,
-        "column": 25
+        "line": 278,
+        "column": 13
       }
     },
     {
@@ -909,8 +946,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 246,
-        "column": 13
+        "line": 304,
+        "column": 15
       }
     },
     {
@@ -926,8 +963,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 271,
-        "column": 31
+        "line": 333,
+        "column": 33
       }
     },
     {

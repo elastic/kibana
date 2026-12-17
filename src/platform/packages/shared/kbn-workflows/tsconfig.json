@@ -9,7 +9,6 @@
     "@kbn/entity-access-control",
     "@kbn/i18n",
     "@kbn/zod",
-    "@kbn/es-date-rounding",
     "@kbn/es-query",
     "@kbn/utility-types",
     "@kbn/core",

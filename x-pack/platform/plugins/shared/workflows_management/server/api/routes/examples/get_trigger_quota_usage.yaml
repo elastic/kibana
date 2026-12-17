@@ -27,7 +27,7 @@ responses:
                   description: 'Maximum number of runs per window.'
                 window:
                   type: string
-                  description: 'Window aligned to the workflow time zone (UTC by default).'
+                  description: 'Quota window in UTC. Daily windows reset at midnight and weekly windows reset on Monday at midnight.'
                 used:
                   type: integer
                   description: 'Number of runs that counted toward this quota in the current window.'

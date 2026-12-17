@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import moment from 'moment-timezone';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { ExecutionStatus } from '@kbn/workflows/types/latest';
@@ -14,13 +13,9 @@ import { spaceTest } from '../../fixtures';
 
 const INDEX_REFRESH_TIMEOUT = 20_000;
 
-// Keep the test away from local midnight so the quota cannot reset between runs.
-const timezone = moment.utc().hour() < 12 ? 'Asia/Tokyo' : 'America/New_York';
 const reportYaml = `
 name: Publish daily report
 enabled: true
-settings:
-  timezone: ${timezone}
 triggers:
   - type: manual
     quota:
@@ -34,11 +29,15 @@ steps:
       message: Report published
 `;
 
-const quota = {
-  key: 'reports',
-  max: 1,
-  window: '1d',
-  resetsAt: moment.tz(timezone).add(1, 'day').startOf('day').toISOString(),
+const quota = () => {
+  const reset = new Date();
+  reset.setUTCHours(24, 0, 0, 0);
+  return {
+    key: 'reports',
+    max: 1,
+    window: '1d',
+    resetsAt: reset.toISOString(),
+  };
 };
 
 const exhaustQuota = async (workflowsApi: WorkflowsApiService) => {
@@ -51,7 +50,7 @@ const exhaustQuota = async (workflowsApi: WorkflowsApiService) => {
     .poll(async () => (await workflowsApi.rawGetQuotas([id])).data, {
       timeout: INDEX_REFRESH_TIMEOUT,
     })
-    .toStrictEqual({ [id]: [{ ...quota, used: 1 }] });
+    .toStrictEqual({ [id]: [{ ...quota(), used: 1 }] });
   return id;
 };
 
@@ -88,8 +87,8 @@ spaceTest.describe('Workflow trigger quotas', { tag: tags.deploymentAgnostic }, 
       const other = await workflowsApi.create(reportYaml);
       const { data } = await workflowsApi.rawGetQuotas([id, other.id]);
       expect(data).toStrictEqual({
-        [id]: [{ ...quota, used: 1 }],
-        [other.id]: [{ ...quota, used: 0 }],
+        [id]: [{ ...quota(), used: 1 }],
+        [other.id]: [{ ...quota(), used: 0 }],
       });
     }
   );
@@ -143,7 +142,7 @@ steps:
       const ids = [...Array.from({ length: 99 }, (_, i) => `missing-${i}`), id];
       const { status, data } = await workflowsApi.rawGetQuotas(ids);
       expect(status).toBe(200);
-      expect(data).toStrictEqual({ [id]: [{ ...quota, used: 0 }] });
+      expect(data).toStrictEqual({ [id]: [{ ...quota(), used: 0 }] });
       expect((await workflowsApi.rawGetQuotas([...ids, 'extra'])).status).toBe(400);
       expect((await workflowsApi.rawGetQuotas([])).status).toBe(400);
     }
