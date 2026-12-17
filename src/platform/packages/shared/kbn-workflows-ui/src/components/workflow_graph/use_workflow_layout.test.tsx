@@ -898,6 +898,40 @@ describe('useWorkflowLayout', () => {
           expect(continuedOf(fromFallback)).toBeFalsy();
         });
 
+        it('lights the empty branch of an if inside a loop in the lane of a step that continued', () => {
+          // The bypass of a one-sided `if` inside a `foreach` belongs to the lane: its edges are
+          // not ways out of it, so the branch the gate took is lit.
+          const workflow = withFallback([
+            {
+              name: 'loop',
+              type: 'foreach',
+              foreach: '["a","b"]',
+              steps: [
+                {
+                  name: 'gate',
+                  type: 'if',
+                  condition: '${{ false }}',
+                  steps: [{ name: 'inner', type: 'console' }],
+                },
+              ],
+            },
+          ]);
+          const stepExecutions = [
+            stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('loop', ExecutionStatus.COMPLETED),
+            stepExec('gate', ExecutionStatus.COMPLETED),
+          ];
+          const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+            .current;
+
+          const intoBypass = edges.filter(
+            (e) => e.source === 'gate' && e.target.includes('bypass')
+          );
+          expect(intoBypass).toHaveLength(1);
+          expect(traversedOf(intoBypass[0])).toBe(true);
+        });
+
         it('re-evaluates the lane exit when the marker arrives after the fallback ran', () => {
           // A live run: the fallback has finished, and the engine writes the marker a moment later.
           const workflow = withFallback([{ name: 'notify', type: 'console' }]);
