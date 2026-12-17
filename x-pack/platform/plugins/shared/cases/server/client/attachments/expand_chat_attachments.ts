@@ -19,7 +19,7 @@ import {
   MAX_BULK_CREATE_ATTACHMENTS,
   MAX_TITLE_LENGTH,
 } from '../../../common/constants';
-import type { TranslatedCaseAttachment } from '../../../common/types/api/chat_translation';
+import type { TranslatedCaseAttachment } from '../../attachment_framework/chat_translation_types';
 import {
   MAX_CHAT_AGENT_ID_LENGTH,
   MAX_CHAT_TEMPLATE_ID_LENGTH,
@@ -327,6 +327,13 @@ export const expandChatAttachmentsOnWrite = async ({
           remainingAlertBudget,
         });
 
+        if (translated.skipped.length > 0) {
+          logger.debug(
+            `Chat '${conversationId}' attachments that were not attached: ${translated.skipped
+              .map(({ type, reason }) => `${type} (${reason})`)
+              .join(', ')}`
+          );
+        }
         enrichedPrimary.push(mergePrimaryChatMetadata(attachment, translated.attachments));
         expandedChildren.push(
           ...collectExpandedChildren({

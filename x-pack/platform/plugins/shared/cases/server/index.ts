@@ -72,4 +72,4 @@ export type {
 export type {
   SkippedChatAttachment,
   TranslatedCaseAttachment,
-} from '../common/types/api/chat_translation';
+} from './attachment_framework/chat_translation_types';

@@ -29,7 +29,7 @@ import type {
   TranslateChatAttachmentsResponse,
   TranslatedCaseAttachment,
   TranslatedConversationInfo,
-} from '../../common/types/api/chat_translation';
+} from './chat_translation_types';
 
 /** Agent Builder attachment types that are internal UI/routing context and never transferred. */
 const EXCLUDED_AGENT_BUILDER_ATTACHMENT_TYPES = new Set<string>([

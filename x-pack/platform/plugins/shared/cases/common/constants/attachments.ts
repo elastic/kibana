@@ -35,6 +35,12 @@ export const AIOPS_LOG_RATE_ANALYSIS_ATTACHMENT_TYPE = 'aiops.log_rate_analysis'
 
 export const DASHBOARD_ATTACHMENT_TYPE = 'dashboard';
 export const DISCOVER_SESSION_ATTACHMENT_TYPE = 'discoverSession';
+/**
+ * Agent Builder attachment type of a Discover session. Mirrors `DISCOVER_SESSION_ATTACHMENT_TYPE`
+ * in `@kbn/discover-plugin/common/agent_builder`, which Cases cannot import without a circular
+ * project reference. The dashboard counterpart comes from `@kbn/agent-builder-dashboards-common`.
+ */
+export const DISCOVER_SESSION_AGENT_BUILDER_TYPE = 'discover.session';
 export const MAP_ATTACHMENT_TYPE = 'map';
 export const CHAT_ATTACHMENT_TYPE = 'chat';
 

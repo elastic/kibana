@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { DASHBOARD_ATTACHMENT_TYPE as DASHBOARD_AGENT_BUILDER_TYPE } from '@kbn/agent-builder-dashboards-common';
 import { DASHBOARD_ATTACHMENT_TYPE, DASHBOARD_SO_TYPE } from '../../../../common/constants';
 import {
   DashboardAttachmentPayloadSchema,
@@ -75,7 +76,7 @@ export const getDashboardAttachmentType = () =>
     getAttachmentList: () => ({ children: DashboardAttachmentsTab }),
     getCountLabel: ({ count }) => i18n.DASHBOARDS_COUNT(count),
     chatAttachmentPreview: {
-      agentBuilderTypes: ['platform.dashboard.dashboard_state'],
+      agentBuilderTypes: [DASHBOARD_AGENT_BUILDER_TYPE],
       iconType: 'dashboardApp',
       order: 50,
     },

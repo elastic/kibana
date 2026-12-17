@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import { DASHBOARD_ATTACHMENT_TYPE as DASHBOARD_AGENT_BUILDER_TYPE } from '@kbn/agent-builder-dashboards-common';
 import {
   DASHBOARD_ATTACHMENT_TYPE,
   DASHBOARD_SO_TYPE,
+  DISCOVER_SESSION_AGENT_BUILDER_TYPE,
   DISCOVER_SESSION_ATTACHMENT_TYPE,
   DISCOVER_SESSION_SO_TYPE,
   MAX_TITLE_LENGTH,
@@ -20,10 +22,8 @@ import type {
 import type {
   SkippedChatAttachment,
   TranslatedCaseAttachment,
-} from '../../../common/types/api/chat_translation';
+} from '../chat_translation_types';
 
-const DISCOVER_SESSION_AB_TYPE = 'discover.session';
-const DASHBOARD_STATE_AB_TYPE = 'platform.dashboard.dashboard_state';
 
 interface SavedObjectTranslatorRule {
   caseAttachmentType: typeof DISCOVER_SESSION_ATTACHMENT_TYPE | typeof DASHBOARD_ATTACHMENT_TYPE;
@@ -31,11 +31,11 @@ interface SavedObjectTranslatorRule {
 }
 
 const SAVED_OBJECT_RULES: Readonly<Record<string, SavedObjectTranslatorRule>> = {
-  [DISCOVER_SESSION_AB_TYPE]: {
+  [DISCOVER_SESSION_AGENT_BUILDER_TYPE]: {
     caseAttachmentType: DISCOVER_SESSION_ATTACHMENT_TYPE,
     soType: DISCOVER_SESSION_SO_TYPE,
   },
-  [DASHBOARD_STATE_AB_TYPE]: {
+  [DASHBOARD_AGENT_BUILDER_TYPE]: {
     caseAttachmentType: DASHBOARD_ATTACHMENT_TYPE,
     soType: DASHBOARD_SO_TYPE,
   },
