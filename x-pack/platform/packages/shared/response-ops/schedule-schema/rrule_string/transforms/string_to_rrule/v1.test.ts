@@ -132,11 +132,7 @@ describe('parseRruleString', () => {
         'DTSTART;TZID=Mars/Olympus:20261117T090000\nRRULE:FREQ=DAILY',
         'Invalid time zone specified',
       ],
-      [
-        'an invalid TZID part',
-        'RRULE:FREQ=DAILY;TZID=Mars/Olympus',
-        'Invalid TZID "Mars/Olympus"',
-      ],
+      ['an invalid TZID part', 'RRULE:FREQ=DAILY;TZID=Mars/Olympus', 'Invalid TZID "Mars/Olympus"'],
     ])('rejects %s', (_, value, expectedError) => {
       const { rrule, error } = parseRruleString(value);
       expect(rrule).toBeUndefined();
