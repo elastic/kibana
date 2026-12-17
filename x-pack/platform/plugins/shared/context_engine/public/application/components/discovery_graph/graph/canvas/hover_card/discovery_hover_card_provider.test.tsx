@@ -11,10 +11,9 @@ import userEvent from '@testing-library/user-event';
 import { ReactFlowProvider } from '@xyflow/react';
 import React, { useContext } from 'react';
 import { toLayout } from '../../layout/pack_layout';
-import { getCardPosition } from './discovery_hover_card';
 import { DiscoveryHoverCardProvider, HOVER_DELAY_MS } from './discovery_hover_card_provider';
-import { HoverCardActionsContext, type HoverPoint } from './hover_card_context';
-import { AI_INDEX_ID, makeDomRect, makeGroupNode, makeKiNode, makeTypeNode } from './test_utils';
+import { HoverCardActionsContext } from './hover_card_context';
+import { AI_INDEX_ID, makeGroupNode, makeKiNode, makeTypeNode } from './test_utils';
 
 jest.mock('./group_card_body', () => ({
   GroupCardBody: () => <span>mock-group-card-body</span>,
@@ -57,49 +56,49 @@ const HoverCardActionsProbe = () => {
       <button
         type="button"
         data-test-subj="show-group"
-        onClick={() => show(groupNode.id, { x: 100, y: 200 })}
+        onClick={(event) => show(groupNode.id, event.currentTarget)}
       >
         show group
       </button>
       <button
         type="button"
         data-test-subj="show-type"
-        onClick={() => show(typeNode.id, { x: 100, y: 200 })}
+        onClick={(event) => show(typeNode.id, event.currentTarget)}
       >
         show type
       </button>
       <button
         type="button"
         data-test-subj="show-ki"
-        onClick={() => show(kiNode.id, { x: 100, y: 200 })}
+        onClick={(event) => show(kiNode.id, event.currentTarget)}
       >
         show ki
       </button>
       <button
         type="button"
         data-test-subj="show-missing"
-        onClick={() => show('missing-node', { x: 50, y: 50 })}
+        onClick={(event) => show('missing-node', event.currentTarget)}
       >
         show missing
       </button>
       <button
         type="button"
         data-test-subj="show-type-replace"
-        onClick={() => show(typeNode.id, { x: 300, y: 400 })}
+        onClick={(event) => show(typeNode.id, event.currentTarget)}
       >
         show type replace
       </button>
       <button
         type="button"
         data-test-subj="show-on-focus-ki"
-        onClick={() => showOnFocus(kiNode.id, { x: 80, y: 90 })}
+        onClick={(event) => showOnFocus(kiNode.id, event.currentTarget)}
       >
         show on focus ki
       </button>
       <button
         type="button"
         data-test-subj="focus-target-for-ki"
-        onFocus={() => showOnFocus(kiNode.id, { x: 80, y: 90 })}
+        onFocus={(event) => showOnFocus(kiNode.id, event.currentTarget)}
       >
         focus target
       </button>
@@ -125,16 +124,6 @@ const advanceHoverDelay = (ms: number) => {
   act(() => {
     jest.advanceTimersByTime(ms);
   });
-};
-
-const MOCK_CARD_SIZE = { width: 120, height: 90 };
-
-const expectedTransform = (point: HoverPoint): string => {
-  const { x, y } = getCardPosition(point, MOCK_CARD_SIZE, {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
-  return `translate(${x}px, ${y}px)`;
 };
 
 describe('DiscoveryHoverCardProvider', () => {
@@ -319,32 +308,31 @@ describe('DiscoveryHoverCardProvider', () => {
     expect(screen.queryByTestId('contextDiscoveryGraphHoverCard')).not.toBeInTheDocument();
   });
 
-  it('show follows the pointer and showOnFocus keeps a fixed anchor', async () => {
+  it('retargets the card body when show is called for another node; pointermove does not change it', async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-    const getBoundingClientRectSpy = jest
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockReturnValue(makeDomRect(MOCK_CARD_SIZE.width, MOCK_CARD_SIZE.height));
-
     renderProvider();
 
-    const mouseAnchor = { x: 100, y: 200 };
     await user.click(screen.getByTestId('show-group'));
     advanceHoverDelay(HOVER_DELAY_MS);
 
-    const card = screen.getByTestId('contextDiscoveryGraphHoverCard');
-    expect(card.style.transform).toBe(expectedTransform(mouseAnchor));
+    expect(screen.getByText('mock-group-card-body')).toBeInTheDocument();
 
-    const pointerAfterMove = { x: 250, y: 300 };
     act(() => {
       window.dispatchEvent(
         new MouseEvent('pointermove', {
-          clientX: pointerAfterMove.x,
-          clientY: pointerAfterMove.y,
+          clientX: 250,
+          clientY: 300,
           bubbles: true,
         })
       );
     });
-    expect(card.style.transform).toBe(expectedTransform(pointerAfterMove));
+    expect(screen.getByText('mock-group-card-body')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('show-type-replace'));
+    advanceHoverDelay(HOVER_DELAY_MS);
+
+    expect(screen.getByText('mock-type-card-body')).toBeInTheDocument();
+    expect(screen.queryByText('mock-group-card-body')).not.toBeInTheDocument();
 
     act(() => {
       fireEvent.keyDown(window, { key: 'Tab' });
@@ -354,16 +342,14 @@ describe('DiscoveryHoverCardProvider', () => {
     });
     advanceHoverDelay(HOVER_DELAY_MS);
 
-    const focusAnchor = { x: 80, y: 90 };
-    expect(card.style.transform).toBe(expectedTransform(focusAnchor));
+    expect(screen.getByText('mock-ki-card-body')).toBeInTheDocument();
+    expect(screen.queryByText('mock-type-card-body')).not.toBeInTheDocument();
 
     act(() => {
       window.dispatchEvent(
         new MouseEvent('pointermove', { clientX: 400, clientY: 500, bubbles: true })
       );
     });
-    expect(card.style.transform).toBe(expectedTransform(focusAnchor));
-
-    getBoundingClientRectSpy.mockRestore();
+    expect(screen.getByText('mock-ki-card-body')).toBeInTheDocument();
   });
 });

@@ -387,21 +387,9 @@ describe('ShapeNode', () => {
     );
 
     const button = screen.getByRole('button', { name: 'Facts' });
-    const rect: DOMRect = {
-      left: 100,
-      top: 200,
-      width: 40,
-      height: 40,
-      right: 140,
-      bottom: 240,
-      x: 100,
-      y: 200,
-      toJSON: () => ({}),
-    };
-    jest.spyOn(button, 'getBoundingClientRect').mockReturnValue(rect);
 
     await user.tab();
-    expect(hoverActions.showOnFocus).toHaveBeenCalledWith(nodeId, { x: 120, y: 220 });
+    expect(hoverActions.showOnFocus).toHaveBeenCalledWith(nodeId, button);
   });
 
   it('renders nothing for a dot node', () => {

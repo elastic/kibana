@@ -11,22 +11,17 @@ import type { NodeMouseHandler } from '@xyflow/react';
 import type { DiscoveryLayout, DiscoveryNode } from '../../../types';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 
-/** Viewport coordinates, as in `MouseEvent.clientX` and `clientY`. */
-export interface HoverPoint {
-  x: number;
-  y: number;
-}
-
 export interface HoverCardBodyProps {
   node: DiscoveryNode;
   layout: DiscoveryLayout;
   aiIndexId: string;
 }
 
+/** `anchor` is the shape element the card is placed next to. */
 export interface HoverCardActions {
-  show: (nodeId: string, point: HoverPoint) => void;
+  show: (nodeId: string, anchor: HTMLElement) => void;
   /** Like `show`, but ignored after pointer input: a click focuses the shape too. */
-  showOnFocus: (nodeId: string, point: HoverPoint) => void;
+  showOnFocus: (nodeId: string, anchor: HTMLElement) => void;
   hide: () => void;
   /** Id of the card element, for `aria-describedby`. */
   cardId?: string;
@@ -62,9 +57,10 @@ export const useHoverCardFlowHandlers = (): HoverCardFlowHandlers => {
   const { show, hide } = useContext(HoverCardActionsContext);
 
   const onNodeMouseEnter = useCallback<NodeMouseHandler<DiscoveryFlowNode>>(
-    ({ clientX, clientY }, { id, data }) => {
-      if (hasHoverCard(data)) {
-        show(id, { x: clientX, y: clientY });
+    ({ target }, { id, data }) => {
+      // Node wrappers and labels ignore the pointer, so the target is the shape or the dot.
+      if (hasHoverCard(data) && target instanceof HTMLElement) {
+        show(id, target);
       }
     },
     [show]
@@ -91,10 +87,7 @@ export const useHoverCardFocusHandlers = (
   }
 
   return {
-    onFocus: ({ currentTarget }) => {
-      const { left, top, width, height } = currentTarget.getBoundingClientRect();
-      showOnFocus(nodeId, { x: left + width / 2, y: top + height / 2 });
-    },
+    onFocus: ({ currentTarget }) => showOnFocus(nodeId, currentTarget),
     onBlur: hide,
     'aria-describedby': cardId,
   };

@@ -8,13 +8,7 @@
 import { act, screen } from '@testing-library/react';
 import React from 'react';
 import { toLayout } from '../../layout/pack_layout';
-import {
-  DiscoveryHoverCard,
-  getCardPosition,
-  POINTER_OFFSET_PX,
-  VIEWPORT_MARGIN_PX,
-} from './discovery_hover_card';
-import type { HoverPoint } from './hover_card_context';
+import { DiscoveryHoverCard } from './discovery_hover_card';
 import {
   AI_INDEX_ID,
   makeDomRect,
@@ -40,70 +34,30 @@ const HOVER_CARD_ID = 'context-discovery-hover-card-test';
 
 const layout = toLayout([makeGroupNode(), makeTypeNode(), makeKiNode()]);
 
-const defaultPoint: HoverPoint = { x: 50, y: 60 };
-
-describe('getCardPosition', () => {
-  const viewport = { width: 400, height: 300 };
-  const cardSize = { width: 100, height: 80 };
-
-  it('places the card below and to the right of the pointer by default', () => {
-    const point = { x: 100, y: 120 };
-    expect(getCardPosition(point, cardSize, viewport)).toEqual({
-      x: point.x + POINTER_OFFSET_PX,
-      y: point.y + POINTER_OFFSET_PX,
-    });
-  });
-
-  it('flips to the left when the card would overflow the right edge', () => {
-    const point = { x: 330, y: 40 };
-    expect(getCardPosition(point, cardSize, viewport)).toEqual({
-      x: point.x - POINTER_OFFSET_PX - cardSize.width,
-      y: point.y + POINTER_OFFSET_PX,
-    });
-  });
-
-  it('flips above the pointer when the card would overflow the bottom edge', () => {
-    const point = { x: 40, y: 250 };
-    expect(getCardPosition(point, cardSize, viewport)).toEqual({
-      x: point.x + POINTER_OFFSET_PX,
-      y: point.y - POINTER_OFFSET_PX - cardSize.height,
-    });
-  });
-
-  it('flips on both axes when the card would overflow the bottom-right corner', () => {
-    const point = { x: 330, y: 250 };
-    expect(getCardPosition(point, cardSize, viewport)).toEqual({
-      x: point.x - POINTER_OFFSET_PX - cardSize.width,
-      y: point.y - POINTER_OFFSET_PX - cardSize.height,
-    });
-  });
-
-  it('does not flip when the default position fits exactly against the viewport margins', () => {
-    const point = { x: 278, y: 198 };
-    expect(getCardPosition(point, cardSize, viewport)).toEqual({
-      x: point.x + POINTER_OFFSET_PX,
-      y: point.y + POINTER_OFFSET_PX,
-    });
-  });
-
-  it('clamps to the margin when a flip would place the card past the left edge', () => {
-    const narrowViewport = { width: 150, height: 300 };
-    const point = { x: 120, y: 50 };
-    expect(getCardPosition(point, cardSize, narrowViewport)).toEqual({
-      x: VIEWPORT_MARGIN_PX,
-      y: point.y + POINTER_OFFSET_PX,
-    });
-  });
-
-  it('clamps when the card is larger than the viewport', () => {
-    const oversized = { width: 500, height: 400 };
-    const point = { x: 10, y: 10 };
-    expect(getCardPosition(point, oversized, viewport)).toEqual({
-      x: VIEWPORT_MARGIN_PX,
-      y: VIEWPORT_MARGIN_PX,
-    });
-  });
+const makePositionedDomRect = (
+  left: number,
+  top: number,
+  width: number,
+  height: number
+): DOMRect => ({
+  x: left,
+  y: top,
+  left,
+  top,
+  width,
+  height,
+  right: left + width,
+  bottom: top + height,
+  toJSON: () => ({}),
 });
+
+const parseTranslate = (transform: string): { left: number; top: number } => {
+  const match = transform.match(/translate\(([-\d.]+)px,\s*([-\d.]+)px\)/);
+  if (match === null) {
+    throw new Error(`Unexpected transform: ${transform}`);
+  }
+  return { left: Number(match[1]), top: Number(match[2]) };
+};
 
 describe('DiscoveryHoverCard', () => {
   const nativeResizeObserver = global.ResizeObserver;
@@ -111,6 +65,10 @@ describe('DiscoveryHoverCard', () => {
   let resizeObserverCallback: ResizeObserverCallback | undefined;
   const resizeObserverDisconnect = jest.fn();
   const resizeObserverObserve = jest.fn();
+
+  let anchorElement: HTMLDivElement;
+  let anchorRect: DOMRect;
+  let cardSize: { width: number; height: number };
 
   class ResizeObserverStub {
     constructor(callback: ResizeObserverCallback) {
@@ -121,53 +79,122 @@ describe('DiscoveryHoverCard', () => {
     unobserve = jest.fn();
   }
 
+  const mockBoundingClientRects = (): void => {
+    getBoundingClientRectSpy = jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function mockGetBoundingClientRect(this: HTMLElement) {
+        if (this === anchorElement) {
+          return anchorRect;
+        }
+        if (this.dataset.testSubj === 'contextDiscoveryGraphHoverCard') {
+          return makeDomRect(cardSize.width, cardSize.height);
+        }
+        return makeDomRect(0, 0);
+      });
+  };
+
   beforeEach(() => {
     resizeObserverCallback = undefined;
     resizeObserverDisconnect.mockClear();
     resizeObserverObserve.mockClear();
     global.ResizeObserver = ResizeObserverStub;
 
-    getBoundingClientRectSpy = jest
-      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockReturnValue(makeDomRect(120, 90));
+    cardSize = { width: 120, height: 90 };
+    anchorElement = document.createElement('div');
+    anchorRect = makePositionedDomRect(100, 50, 40, 40);
+    mockBoundingClientRects();
   });
 
   afterEach(() => {
     getBoundingClientRectSpy.mockRestore();
     global.ResizeObserver = nativeResizeObserver;
+    anchorElement.remove();
   });
 
-  const renderCard = (
-    node = makeGroupNode(),
-    point: HoverPoint = defaultPoint,
-    followsPointer = true
-  ) =>
+  const renderCard = (node = makeGroupNode(), anchor: HTMLElement = anchorElement) =>
     renderWithProviders(
       <DiscoveryHoverCard
         id={HOVER_CARD_ID}
         node={node}
-        point={point}
-        followsPointer={followsPointer}
+        anchor={anchor}
         layout={layout}
         aiIndexId={AI_INDEX_ID}
       />
     );
 
-  const cardTransform = (): string =>
-    screen.getByTestId('contextDiscoveryGraphHoverCard').style.transform;
+  const cardElement = (): HTMLElement => screen.getByTestId('contextDiscoveryGraphHoverCard');
 
-  it('positions and shows the card on mount without waiting for pointermove', () => {
+  it('shows the card to the right of the anchor when there is room', () => {
     renderCard();
 
-    const expected = getCardPosition(
-      defaultPoint,
-      { width: 120, height: 90 },
-      { width: window.innerWidth, height: window.innerHeight }
+    const card = cardElement();
+    expect(card.style.visibility).toBe('visible');
+
+    const { left: cardLeft } = parseTranslate(card.style.transform);
+    expect(cardLeft).toBeGreaterThanOrEqual(anchorRect.right);
+  });
+
+  it('flips the card to the left when the anchor is near the right viewport edge', () => {
+    anchorRect = makePositionedDomRect(900, 50, 40, 40);
+    renderCard();
+
+    const { left: cardLeft } = parseTranslate(cardElement().style.transform);
+    expect(cardLeft + cardSize.width).toBeLessThanOrEqual(anchorRect.left);
+  });
+
+  it('re-places when the anchor prop changes', () => {
+    const leftAnchor = document.createElement('div');
+    const rightAnchor = document.createElement('div');
+    anchorRect = makePositionedDomRect(100, 50, 40, 40);
+    anchorElement = leftAnchor;
+
+    const view = renderCard(makeGroupNode(), leftAnchor);
+    const leftPlacement = parseTranslate(cardElement().style.transform);
+
+    anchorElement = rightAnchor;
+    anchorRect = makePositionedDomRect(900, 50, 40, 40);
+    view.rerender(
+      <DiscoveryHoverCard
+        id={HOVER_CARD_ID}
+        node={makeGroupNode()}
+        anchor={rightAnchor}
+        layout={layout}
+        aiIndexId={AI_INDEX_ID}
+      />
     );
 
-    const card = screen.getByTestId('contextDiscoveryGraphHoverCard');
-    expect(card.style.visibility).toBe('visible');
-    expect(card.style.transform).toBe(`translate(${expected.x}px, ${expected.y}px)`);
+    const rightPlacement = parseTranslate(cardElement().style.transform);
+    expect(rightPlacement.left).not.toBe(leftPlacement.left);
+    expect(rightPlacement.left + cardSize.width).toBeLessThanOrEqual(anchorRect.left);
+
+    leftAnchor.remove();
+    rightAnchor.remove();
+  });
+
+  it('re-places when ResizeObserver fires after the card size changes', () => {
+    renderCard();
+
+    const transformAfterMount = cardElement().style.transform;
+
+    cardSize = { width: 200, height: 100 };
+    const card = cardElement();
+    const observerEntry: ResizeObserverEntry = {
+      target: card,
+      contentRect: makeDomRect(200, 100),
+      borderBoxSize: [],
+      contentBoxSize: [],
+      devicePixelContentBoxSize: [],
+    };
+
+    act(() => {
+      resizeObserverCallback?.([observerEntry], new ResizeObserverStub(() => {}));
+    });
+
+    expect(cardElement().style.visibility).toBe('visible');
+    expect(cardElement().style.transform).not.toBe(transformAfterMount);
+    expect(parseTranslate(cardElement().style.transform).left).toBeGreaterThanOrEqual(
+      anchorRect.right
+    );
   });
 
   it('renders the group card body for a group node', () => {
@@ -185,121 +212,11 @@ describe('DiscoveryHoverCard', () => {
     expect(screen.getByText('mock-ki-card-body')).toBeInTheDocument();
   });
 
-  it('updates transform on pointermove when followsPointer is true', () => {
-    renderCard(makeGroupNode(), defaultPoint, true);
-
-    const lastPointer = { x: 210, y: 250 };
-    const expectedAfterMove = getCardPosition(
-      lastPointer,
-      { width: 120, height: 90 },
-      { width: window.innerWidth, height: window.innerHeight }
-    );
-
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('pointermove', {
-          clientX: lastPointer.x,
-          clientY: lastPointer.y,
-          bubbles: true,
-        })
-      );
-    });
-
-    expect(cardTransform()).toBe(`translate(${expectedAfterMove.x}px, ${expectedAfterMove.y}px)`);
-  });
-
-  it('does not update transform on pointermove when followsPointer is false on mount', () => {
-    renderCard(makeGroupNode(), defaultPoint, false);
-
-    const initialTransform = cardTransform();
-
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('pointermove', {
-          clientX: 300,
-          clientY: 400,
-          bubbles: true,
-        })
-      );
-    });
-
-    expect(cardTransform()).toBe(initialTransform);
-  });
-
-  it('stops following the pointer after followsPointer becomes false', () => {
-    const view = renderCard(makeGroupNode(), defaultPoint, true);
-
-    const transformAfterMount = cardTransform();
-
-    view.rerender(
-      <DiscoveryHoverCard
-        id={HOVER_CARD_ID}
-        node={makeGroupNode()}
-        point={defaultPoint}
-        followsPointer={false}
-        layout={layout}
-        aiIndexId={AI_INDEX_ID}
-      />
-    );
-
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('pointermove', {
-          clientX: 400,
-          clientY: 500,
-          bubbles: true,
-        })
-      );
-    });
-
-    expect(cardTransform()).toBe(transformAfterMount);
-  });
-
-  it('re-measures and re-positions when ResizeObserver fires and disconnects on unmount', () => {
+  it('disconnects the ResizeObserver on unmount', () => {
     const view = renderCard();
-
     expect(resizeObserverObserve).toHaveBeenCalled();
-    const card = screen.getByTestId('contextDiscoveryGraphHoverCard');
-
-    getBoundingClientRectSpy.mockReturnValue(makeDomRect(200, 100));
-
-    const observerEntry: ResizeObserverEntry = {
-      target: card,
-      contentRect: makeDomRect(200, 100),
-      borderBoxSize: [],
-      contentBoxSize: [],
-      devicePixelContentBoxSize: [],
-    };
-
-    act(() => {
-      resizeObserverCallback?.([observerEntry], new ResizeObserverStub(() => {}));
-    });
-
-    const expected = getCardPosition(
-      defaultPoint,
-      { width: 200, height: 100 },
-      { width: window.innerWidth, height: window.innerHeight }
-    );
-    expect(card.style.transform).toBe(`translate(${expected.x}px, ${expected.y}px)`);
 
     view.unmount();
     expect(resizeObserverDisconnect).toHaveBeenCalled();
-  });
-
-  it('does not throw when pointermove fires after unmount', () => {
-    const view = renderCard(makeGroupNode(), defaultPoint, true);
-    view.unmount();
-
-    expect(() => {
-      act(() => {
-        window.dispatchEvent(
-          new MouseEvent('pointermove', {
-            clientX: 100,
-            clientY: 200,
-            bubbles: true,
-          })
-        );
-      });
-    }).not.toThrow();
   });
 });

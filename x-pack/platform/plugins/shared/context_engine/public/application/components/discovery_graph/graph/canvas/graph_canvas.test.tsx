@@ -177,12 +177,11 @@ describe('DiscoveryGraphCanvas', () => {
       { show, showOnFocus: jest.fn(), hide }
     );
 
-    fireEvent.mouseEnter(screen.getByTestId('mockDiscoveryNode-group-hover'), {
-      clientX: 42,
-      clientY: 84,
-    });
+    const nodeButton = screen.getByTestId('mockDiscoveryNode-group-hover');
 
-    expect(show).toHaveBeenCalledWith('group-hover', { x: 42, y: 84 });
+    fireEvent.mouseEnter(nodeButton);
+
+    expect(show).toHaveBeenCalledWith('group-hover', nodeButton);
   });
 
   it('calls onFocusUp when the pane is clicked on empty space', () => {

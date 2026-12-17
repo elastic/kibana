@@ -15,7 +15,7 @@ import {
   useHoverCardFlowHandlers,
   useHoverCardFocusHandlers,
 } from './hover_card_context';
-import { makeDomRect, makeGroupNode, makeTypeNode } from './test_utils';
+import { makeGroupNode, makeTypeNode } from './test_utils';
 
 const nodeData = (overrides: Partial<DiscoveryNodeData> = {}): DiscoveryNodeData => ({
   level: 'type',
@@ -66,12 +66,12 @@ const renderWithActions = (ui: React.ReactElement) =>
 describe('useHoverCardFlowHandlers', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('shows the card at the pointer on enter and hides it on leave', () => {
+  it('shows the card anchored to the shape on enter and hides it on leave', () => {
     renderWithActions(<FlowProbe data={nodeData()} />);
     const probe = screen.getByTestId('flowProbe');
 
-    fireEvent.mouseEnter(probe, { clientX: 15, clientY: 25 });
-    expect(actions.show).toHaveBeenCalledWith('node-id', { x: 15, y: 25 });
+    fireEvent.mouseEnter(probe);
+    expect(actions.show).toHaveBeenCalledWith('node-id', probe);
 
     fireEvent.mouseLeave(probe);
     expect(actions.hide).toHaveBeenCalled();
@@ -89,13 +89,12 @@ describe('useHoverCardFlowHandlers', () => {
 describe('useHoverCardFocusHandlers', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('shows the card at the shape centre on focus and hides it on blur', () => {
+  it('shows the card anchored to the shape on focus and hides it on blur', () => {
     renderWithActions(<FocusProbe data={nodeData()} />);
     const probe = screen.getByTestId('focusProbe');
-    jest.spyOn(probe, 'getBoundingClientRect').mockReturnValue(makeDomRect(20, 30));
 
     fireEvent.focus(probe);
-    expect(actions.showOnFocus).toHaveBeenCalledWith('node-id', { x: 10, y: 15 });
+    expect(actions.showOnFocus).toHaveBeenCalledWith('node-id', probe);
     expect(probe).toHaveAttribute('aria-describedby', 'card-id');
 
     fireEvent.blur(probe);

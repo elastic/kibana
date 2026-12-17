@@ -10,19 +10,13 @@ import { useOnViewportChange } from '@xyflow/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DiscoveryLayout, DiscoveryNode } from '../../../types';
 import { DiscoveryHoverCard } from './discovery_hover_card';
-import {
-  HoverCardActionsContext,
-  type HoverCardActions,
-  type HoverPoint,
-} from './hover_card_context';
+import { HoverCardActionsContext, type HoverCardActions } from './hover_card_context';
 
 export const HOVER_DELAY_MS = 120;
 
 interface HoverTarget {
   nodeId: string;
-  point: HoverPoint;
-  /** Whether the card trails the pointer. */
-  followsPointer: boolean;
+  anchor: HTMLElement;
 }
 
 export interface DiscoveryHoverCardProviderProps {
@@ -57,25 +51,20 @@ export const DiscoveryHoverCardProvider = ({
   }, [clearTimer]);
 
   const schedule = useCallback(
-    (nodeId: string, point: HoverPoint, followsPointer: boolean) => {
+    (nodeId: string, anchor: HTMLElement) => {
       clearTimer();
       timerRef.current = setTimeout(() => {
         timerRef.current = undefined;
-        setTarget({ nodeId, point, followsPointer });
+        setTarget({ nodeId, anchor });
       }, HOVER_DELAY_MS);
     },
     [clearTimer]
   );
 
-  const show = useCallback(
-    (nodeId: string, point: HoverPoint) => schedule(nodeId, point, true),
-    [schedule]
-  );
-
   const showOnFocus = useCallback(
-    (nodeId: string, point: HoverPoint) => {
+    (nodeId: string, anchor: HTMLElement) => {
       if (isKeyboardInputRef.current) {
-        schedule(nodeId, point, false);
+        schedule(nodeId, anchor);
       }
     },
     [schedule]
@@ -83,12 +72,12 @@ export const DiscoveryHoverCardProvider = ({
 
   const actions = useMemo<HoverCardActions>(
     () => ({
-      show,
+      show: schedule,
       showOnFocus,
       hide,
       cardId,
     }),
-    [show, showOnFocus, hide, cardId]
+    [schedule, showOnFocus, hide, cardId]
   );
 
   useEffect(() => {
@@ -126,8 +115,7 @@ export const DiscoveryHoverCardProvider = ({
         <DiscoveryHoverCard
           id={cardId}
           node={hoveredNode}
-          point={target.point}
-          followsPointer={target.followsPointer}
+          anchor={target.anchor}
           layout={layout}
           aiIndexId={aiIndexId}
         />
