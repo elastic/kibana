@@ -22,6 +22,7 @@ import {
   type DashboardAttachmentData,
 } from '@kbn/agent-builder-dashboards-common';
 import type { VisualizationAttachmentData } from '@kbn/agent-builder-visualizations-common';
+import { getCustomContentFingerprint, type CustomContentState } from '@kbn/custom-content-common';
 
 import {
   arrangeDashboardLayout,
@@ -101,7 +102,14 @@ const getLinkedCopyData = (
     : undefined;
 };
 
-/** Edits of a panel whose linked copy is a draft from the panel editor start from the draft. */
+const isDraftOf = (copy: VisualizationAttachmentData, panel: { config: unknown }): boolean =>
+  Boolean(copy.context?.draft) &&
+  copy.context?.draft === getCustomContentFingerprint(panel.config as CustomContentState);
+
+/**
+ * Edits of a panel whose linked copy is a draft from the panel editor start from the draft, unless
+ * the panel changed since the draft was made.
+ */
 const withLinkedDrafts =
   (
     resolvePanelContent: ResolvePanelContent,
@@ -112,7 +120,9 @@ const withLinkedDrafts =
     const { existingPanel } = request;
     const copy =
       existingPanel && getLinkedCopyData(attachments, dashboardAttachmentId, existingPanel.id);
-    if (!existingPanel || !copy?.context?.draft) return resolvePanelContent(request);
+    if (!existingPanel || !copy || !isDraftOf(copy, existingPanel)) {
+      return resolvePanelContent(request);
+    }
     const { type, config } = toPanelContent(copy);
     if (type !== existingPanel.type) return resolvePanelContent(request);
     const { title, ...draftConfig } = config as Record<string, unknown>;
@@ -124,7 +134,8 @@ const withLinkedDrafts =
 
 /**
  * Writes a new version of the chat's linked copy of each updated panel, from the panel's new config.
- * The copy keeps its query, time range and context. Returns the copies that changed.
+ * The copy keeps its query, time range and context. A draft the update left unused stays as it is.
+ * Returns the copies that changed.
  */
 const syncLinkedCopies = async ({
   attachments,
@@ -149,7 +160,7 @@ const syncLinkedCopies = async ({
     const previousVersion =
       record && isAttachmentActive(record) ? getLatestVersion(record) : undefined;
     const previous = previousVersion?.data as VisualizationAttachmentData | undefined;
-    if (!previousVersion || !previous) continue;
+    if (!previousVersion || !previous || isDraftOf(previous, panel)) continue;
     const { query, time_range: timeRange, context: previousContext } = previous;
     const { draft, ...context } = previousContext ?? {};
     try {

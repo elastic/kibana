@@ -327,7 +327,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               draftTemplate: string,
               newEsqlQueries: string[]
             ) => {
-              if (!uiActions.hasAction(ADD_TO_CHAT_ACTION_ID)) return;
               const action = await uiActions.getAction(ADD_TO_CHAT_ACTION_ID);
               const context = getAddToChatContext(api, FLYOUT_ADD_TO_CHAT_PATHWAY, {
                 template: draftTemplate,
@@ -338,6 +337,13 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               closeFlyout();
               await action.execute(context);
             };
+
+            const canGenerateWithChat =
+              uiActions.hasAction(ADD_TO_CHAT_ACTION_ID) &&
+              (await uiActions
+                .getAction(ADD_TO_CHAT_ACTION_ID)
+                .then((action) => action.isCompatible(getAddToChatContext(api)))
+                .catch(() => false));
 
             function FlyoutWithReactiveState() {
               const [timeRange, setTimeRange] = useState(effectiveTimeRange$.getValue());
@@ -376,7 +382,9 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
                   onSave={handleSave}
                   onClose={handleClose}
                   onRunPreview={(html) => previewHtml$.next(html)}
-                  onGenerateWithChat={handleGenerateWithChatFromFlyout}
+                  onGenerateWithChat={
+                    canGenerateWithChat ? handleGenerateWithChatFromFlyout : undefined
+                  }
                 />
               );
             }

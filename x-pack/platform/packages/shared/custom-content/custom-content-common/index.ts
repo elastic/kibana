@@ -35,6 +35,7 @@ export type {
   CustomContentQueryChanges,
 } from './schema';
 export { toEsqlQueryState } from './esql_query_state';
+export { getCustomContentFingerprint } from './custom_content_fingerprint';
 export {
   fitsEsqlQueriesTotalLength,
   ESQL_QUERIES_TOTAL_LENGTH_MESSAGE,

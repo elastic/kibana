@@ -11,7 +11,11 @@ import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { AnalyticsServiceStart } from '@kbn/core/public';
-import { CUSTOM_CONTENT_EMBEDDABLE_TYPE, type CustomContentState } from '@kbn/custom-content-common';
+import {
+  CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+  getCustomContentFingerprint,
+  type CustomContentState,
+} from '@kbn/custom-content-common';
 import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toAsCodeQuery } from '@kbn/as-code-shared-transforms';
 import {
@@ -224,7 +228,10 @@ const buildPanelCopy = (
     ...getPageContext(embeddable),
     ...dashboardContext?.context,
     ...(link && { dashboard_attachment_id: link.dashboardAttachmentId, panel_id: link.panelId }),
-    ...(link && draft && { draft: true }),
+    ...(link &&
+      draft && {
+        draft: getCustomContentFingerprint(getPanelState(embeddable) as CustomContentState),
+      }),
   };
   return {
     ...copy,
