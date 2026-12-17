@@ -146,7 +146,10 @@ const toFrustratedPages = (frustration?: Frustration): FrustratedPage[] => {
 
 type UsageMetrics = UsageAggregations['inEnvironment'];
 
-/** A routed page with no web vitals or JS errors in the range: none measured, not unknown. */
+/**
+ * A routed page with no web vitals or JS errors among the pages that have them, when every such page
+ * was counted: none measured, not unknown.
+ */
 const NO_MEASURED_SIGNALS = {
   lcpP75Ms: null,
   inpP75Ms: null,
@@ -164,6 +167,10 @@ const NO_MEASURED_SIGNALS = {
  */
 const toTopPages = (metrics?: UsageMetrics): TopPage[] => {
   const pageSignals = toPageSignals(metrics?.pageSignals);
+  // A page outside the routes with the most signals has unknown ones, unless every route was counted
+  const allSignalsCounted = (metrics?.pageSignals?.pages.sum_other_doc_count ?? 0) === 0;
+  const missingSignalsOf = (routed: boolean) =>
+    routed && allSignalsCounted ? NO_MEASURED_SIGNALS : NO_PAGE_SIGNALS;
   return (metrics?.pageViews?.pages.buckets ?? []).map(
     ({ key, pageLoads, routeChanges, routed }) => {
       const url = String(key);
@@ -172,7 +179,7 @@ const toTopPages = (metrics?: UsageMetrics): TopPage[] => {
         pageLoads: pageLoads.doc_count,
         routeChanges: routeChanges.doc_count,
         loadTimeP75Ms: getP75(pageLoads.loadTime),
-        ...(pageSignals.get(url) ?? (routed.doc_count > 0 ? NO_MEASURED_SIGNALS : NO_PAGE_SIGNALS)),
+        ...(pageSignals.get(url) ?? missingSignalsOf(routed.doc_count > 0)),
       };
     }
   );

@@ -215,6 +215,17 @@ describe('toUsage', () => {
     });
   });
 
+  it('does not know the vitals of a routed page outside the routes with the most of them', () => {
+    const [page] = toUsage(
+      withPages([viewedPage('/checkout', { pageLoads: 3 })], {
+        doc_count: 500,
+        pages: { ...termsAggregate([]), sum_other_doc_count: 500 },
+      })
+    ).topPages;
+
+    expect(page).toMatchObject(NO_SIGNALS);
+  });
+
   it('counts the route changes of each page apart from its page loads, in the order of views', () => {
     const pages = toUsage(
       withPages([
