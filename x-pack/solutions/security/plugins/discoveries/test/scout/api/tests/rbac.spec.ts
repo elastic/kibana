@@ -172,7 +172,7 @@ apiTest.describe('Workflow schedule API - RBAC', { tag: SCHEDULE_TAGS }, () => {
   );
 
   // Run-triggering route (least-privilege matrix, bead kibana-5wd6.1): the
-  // internal `_generate` route requires workflows read + execute. The `viewer`
+  // internal `_generate` route requires workflows execute (not read). The `viewer`
   // role has workflows read but NOT execute, so route-level authorization
   // rejects the request with a synchronous 403 before the pipeline is
   // dispatched.
