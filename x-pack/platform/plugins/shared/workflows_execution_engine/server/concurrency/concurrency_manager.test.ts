@@ -284,6 +284,65 @@ describe('ConcurrencyManager', () => {
     });
   });
 
+  describe('getOverflowSkip', () => {
+    const countMock = () =>
+      mockWorkflowExecutionRepository.countExecutionsByConcurrencyGroupAndStatuses;
+
+    it('skips a queue run when the slots and the queue are full', async () => {
+      countMock().mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+
+      const skip = await concurrencyManager.getOverflowSkip(
+        { key: 'g', strategy: 'queue', max: 1, 'queue-size': 2 },
+        'g',
+        'default'
+      );
+
+      expect(skip).toEqual(
+        expect.objectContaining({
+          status: ExecutionStatus.SKIPPED,
+          cancellationReason: 'Queue full (queue-size: 2)',
+          cancelledBy: 'system',
+        })
+      );
+    });
+
+    it('admits a queue run while the queue has room', async () => {
+      countMock().mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+
+      await expect(
+        concurrencyManager.getOverflowSkip(
+          { key: 'g', strategy: 'queue', max: 1, 'queue-size': 2 },
+          'g',
+          'default'
+        )
+      ).resolves.toBeUndefined();
+    });
+
+    it('skips a drop run when the slots are full, without counting the queue', async () => {
+      countMock().mockResolvedValueOnce(2);
+
+      const skip = await concurrencyManager.getOverflowSkip(
+        { key: 'g', strategy: 'drop', max: 2 },
+        'g',
+        'default'
+      );
+
+      expect(skip?.cancellationReason).toBe('Dropped due to concurrency limit (max: 2)');
+      expect(countMock()).toHaveBeenCalledTimes(1);
+    });
+
+    it('never skips cancel-in-progress runs', async () => {
+      await expect(
+        concurrencyManager.getOverflowSkip(
+          { key: 'g', strategy: 'cancel-in-progress', max: 1 },
+          'g',
+          'default'
+        )
+      ).resolves.toBeUndefined();
+      expect(countMock()).not.toHaveBeenCalled();
+    });
+  });
+
   describe('checkConcurrency', () => {
     it('should allow execution when no concurrency settings', async () => {
       const result = await concurrencyManager.checkConcurrency(
