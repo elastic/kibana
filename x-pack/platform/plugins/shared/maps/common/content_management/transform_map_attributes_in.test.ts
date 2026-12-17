@@ -147,15 +147,8 @@ describe('transformMapIn', () => {
         stored_key: 'stored',
       }));
       const sourceDescriptor = { type: 'my_registered_source', some_key: 'value' };
-      const right = { type: 'my_registered_join', some_key: 'value' };
-      const [layer] = getStoredLayers([
-        { sourceDescriptor, joins: [{ left_field: 'iso2', right }] },
-      ]);
+      const [layer] = getStoredLayers([{ sourceDescriptor }]);
       expect(layer.sourceDescriptor).toEqual({ ...sourceDescriptor, stored_key: 'stored' });
-      expect(layer.joins[0].right).toEqual({ ...right, stored_key: 'stored' });
-      expect(transformRegisteredSourceIn).not.toHaveBeenCalledWith(
-        expect.objectContaining({ type: SOURCE_TYPES.ES_SEARCH })
-      );
     });
 
     test('should store non maps owned join right descriptors as provided', () => {

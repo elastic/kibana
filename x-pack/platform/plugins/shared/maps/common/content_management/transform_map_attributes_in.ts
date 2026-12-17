@@ -47,7 +47,7 @@ function convertLayerToCamelCase(
               { ...join, right: undefined },
               SKIP_CAMEL_CASE_KEYS
             ),
-            right: transformRegisteredSourceIn(join.right),
+            right: join.right,
           }
         : convertSnakeCasedKeysToCamelCase(join, SKIP_CAMEL_CASE_KEYS)
     );
