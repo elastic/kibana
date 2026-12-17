@@ -11,7 +11,7 @@ import { of } from 'rxjs';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { ChangeHistoryModalContext } from '@kbn/change-history-ui';
 import { useWorkflowsCapabilities, type WorkflowsManagementCapabilities } from '@kbn/workflows-ui';
-import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
+import { createMockWorkflowApi, createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { WorkflowDetailHeader, type WorkflowDetailHeaderProps } from './workflow_detail_header';
 import { PLUGIN_ID } from '../../../../common';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
@@ -35,6 +35,7 @@ const mockUseWorkflowUrlState = jest.fn();
 const mockUseSaveYaml = jest.fn();
 const mockUseUpdateWorkflow = jest.fn();
 const mockUseMemoCss = jest.fn();
+const mockWorkflowApi = createMockWorkflowApi();
 let mockNavigateToApp: jest.Mock;
 
 jest.mock('../../../hooks/use_kibana', () => ({
@@ -53,6 +54,7 @@ jest.mock('@elastic/eui', () => ({
 }));
 jest.mock('@kbn/workflows-ui', () => ({
   ...jest.requireActual('@kbn/workflows-ui'),
+  useWorkflowsApi: () => mockWorkflowApi,
   useWorkflowsCapabilities: jest.fn(),
 }));
 
@@ -253,21 +255,40 @@ describe('WorkflowDetailHeader', () => {
         steps: [],
       },
     };
-    const post = jest.fn();
-
-    beforeEach(() => {
-      post.mockReset();
-      const { services } = mockUseKibana();
-      mockUseKibana.mockReturnValue({ services: { ...services, http: { post } } });
-    });
+    const { getTriggerQuotaUsage } = mockWorkflowApi;
 
     afterEach(() => {
       jest.useRealTimers();
     });
 
+    it.each([
+      { managed: false, canReadWorkflowExecution: false },
+      { managed: true, canReadWorkflowExecution: true },
+    ])(
+      'does not load or show quotas without execution access (managed: $managed)',
+      ({ managed, canReadWorkflowExecution }) => {
+        mockUseWorkflowsCapabilities.mockReturnValue({
+          ...defaultWorkflowsCapabilities,
+          canReadWorkflowExecution,
+          canReadManagedWorkflowExecution: false,
+        });
+        const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+        act(() => {
+          store.dispatch(setWorkflow({ ...savedWorkflow, managed }));
+        });
+        expect(getTriggerQuotaUsage).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('workflowTriggerQuotaUsage')).not.toBeInTheDocument();
+        expect(screen.queryByText('Quota usage unavailable')).not.toBeInTheDocument();
+      }
+    );
+
     it('loads and refreshes usage only for the saved trigger quotas', async () => {
       jest.useFakeTimers();
-      post
+      mockUseWorkflowsCapabilities.mockReturnValue({
+        ...defaultWorkflowsCapabilities,
+        canReadManagedWorkflowExecution: false,
+      });
+      getTriggerQuotaUsage
         .mockResolvedValueOnce({ 'test-123': [usage] })
         .mockResolvedValueOnce({ 'test-123': [{ ...usage, used: 5 }] });
       const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
@@ -281,20 +302,17 @@ describe('WorkflowDetailHeader', () => {
           )
         );
       });
-      expect(post).not.toHaveBeenCalled();
+      expect(getTriggerQuotaUsage).not.toHaveBeenCalled();
       expect(screen.queryByTestId('workflowTriggerQuotaUsage')).not.toBeInTheDocument();
 
       act(() => {
         store.dispatch(setWorkflow(savedWorkflow));
       });
       expect(await screen.findByText('Quota: 3 / 5 (manual)')).toBeInTheDocument();
-      expect(post).toHaveBeenCalledWith(
-        '/api/workflows/quotas',
-        expect.objectContaining({
-          body: JSON.stringify({ ids: ['test-123'] }),
-          version: '2023-10-31',
-        })
-      );
+      expect(getTriggerQuotaUsage).toHaveBeenCalledWith({
+        ids: ['test-123'],
+        signal: expect.any(AbortSignal),
+      });
       fireEvent.mouseOver(screen.getByTestId('workflowTriggerQuotaUsage'));
       expect(
         await screen.findByText(/manual: 3 \/ 5 runs per 1d\. Resets at .*UTC/)
@@ -312,11 +330,11 @@ describe('WorkflowDetailHeader', () => {
       act(() => {
         jest.advanceTimersByTime(30_000);
       });
-      expect(post).toHaveBeenCalledTimes(2);
+      expect(getTriggerQuotaUsage).toHaveBeenCalledTimes(2);
     });
 
     it('shows when usage is unavailable instead of reporting zero', async () => {
-      post.mockRejectedValueOnce(new Error('Usage request failed'));
+      getTriggerQuotaUsage.mockRejectedValueOnce(new Error('Usage request failed'));
       const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
       act(() => {
         store.dispatch(setWorkflow(savedWorkflow));

@@ -9,7 +9,11 @@ import { EuiThemeProvider } from '@elastic/eui';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
-import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflows';
+import {
+  buildTriggerQuotaSkipReason,
+  ExecutionStatus,
+  type WorkflowExecutionListItemDto,
+} from '@kbn/workflows';
 import {
   EXECUTION_HISTORY_COLUMN_WIDTHS,
   getExecutionHistoryColumns,
@@ -134,7 +138,12 @@ describe('execution history columns', () => {
   });
 
   it('shows the quota skip reason beside the status', async () => {
-    const cancellationReason = 'Skipped: trigger quota reached (max 20 per 1d, key "alerts")';
+    const cancellationReason = buildTriggerQuotaSkipReason({
+      max: 20,
+      window: '1d',
+      key: 'alerts',
+      resetsAt: '2026-01-02T00:00:00.000Z',
+    });
     renderColumns({ ...baseExecution, status: ExecutionStatus.SKIPPED, cancellationReason });
     fireEvent.mouseOver(screen.getByText('Reason for skipped execution'));
     expect(await screen.findByText(cancellationReason)).toBeInTheDocument();

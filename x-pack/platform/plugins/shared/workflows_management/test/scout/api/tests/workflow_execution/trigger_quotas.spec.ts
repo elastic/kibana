@@ -9,6 +9,7 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { ExecutionStatus } from '@kbn/workflows/types/latest';
 import type { WorkflowsApiService } from '../../../common/apis/workflows';
+import { waitForQuotaWindow } from '../../../common/utils/wait_for_quota_window';
 import { spaceTest } from '../../fixtures';
 
 const INDEX_REFRESH_TIMEOUT = 20_000;
@@ -55,6 +56,8 @@ const exhaustQuota = async (workflowsApi: WorkflowsApiService) => {
 };
 
 spaceTest.describe('Workflow trigger quotas', { tag: tags.deploymentAgnostic }, () => {
+  spaceTest.beforeEach(waitForQuotaWindow);
+
   spaceTest.afterAll(async ({ apiServices }) => {
     await apiServices.workflowsApi.deleteAll();
   });
@@ -84,11 +87,11 @@ spaceTest.describe('Workflow trigger quotas', { tag: tags.deploymentAgnostic }, 
           timeout: INDEX_REFRESH_TIMEOUT,
         })
         .toBe(runs.length + 1);
-      const other = await workflowsApi.create(reportYaml);
-      const { data } = await workflowsApi.rawGetQuotas([id, other.id]);
+      const otherWorkflow = await workflowsApi.create(reportYaml);
+      const { data } = await workflowsApi.rawGetQuotas([id, otherWorkflow.id]);
       expect(data).toStrictEqual({
         [id]: [{ ...quota(), used: 1 }],
-        [other.id]: [{ ...quota(), used: 0 }],
+        [otherWorkflow.id]: [{ ...quota(), used: 0 }],
       });
     }
   );

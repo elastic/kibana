@@ -1,5 +1,5 @@
 {
-  "sha1": "89e350b7dfe4d76627370065f37bf97075029c89",
+  "sha1": "c90579184c5d674b073ad6e5d9148e0b25715572",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -561,7 +561,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 52,
+        "line": 53,
         "column": 27
       }
     },
@@ -581,7 +581,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 86,
+        "line": 87,
         "column": 5
       }
     },
@@ -601,7 +601,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 112,
+        "line": 113,
         "column": 21
       }
     },
@@ -621,7 +621,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/scheduled_workflow.spec.ts",
-        "line": 138,
+        "line": 139,
         "column": 24
       }
     },
@@ -661,7 +661,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
-        "line": 58,
+        "line": 61,
         "column": 31
       }
     },
@@ -681,8 +681,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
-        "line": 91,
-        "column": 34
+        "line": 94,
+        "column": 42
       }
     },
     {
@@ -701,7 +701,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/trigger_quotas.spec.ts",
-        "line": 125,
+        "line": 128,
         "column": 24
       }
     },
@@ -878,7 +878,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 183,
+        "line": 184,
         "column": 27
       }
     },
@@ -895,7 +895,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 211,
+        "line": 212,
         "column": 38
       }
     },
@@ -912,8 +912,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 267,
-        "column": 26
+        "line": 270,
+        "column": 20
       }
     },
     {
@@ -929,7 +929,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 278,
+        "line": 281,
         "column": 13
       }
     },
@@ -946,7 +946,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 304,
+        "line": 307,
         "column": 15
       }
     },
@@ -963,7 +963,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 333,
+        "line": 336,
         "column": 33
       }
     },

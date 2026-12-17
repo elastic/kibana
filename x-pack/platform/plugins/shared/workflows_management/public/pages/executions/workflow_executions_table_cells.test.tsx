@@ -7,7 +7,11 @@
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { ExecutionStatus, type WorkflowExecutionListItemDto } from '@kbn/workflows';
+import {
+  buildTriggerQuotaSkipReason,
+  ExecutionStatus,
+  type WorkflowExecutionListItemDto,
+} from '@kbn/workflows';
 import {
   WorkflowExecutionDurationCell,
   WorkflowExecutionRunNameCell,
@@ -113,7 +117,12 @@ describe('WorkflowExecutionWorkflowCell', () => {
   });
 
   it('shows why a workflow execution was skipped', async () => {
-    const cancellationReason = 'Skipped: trigger quota reached (max 5 per 1d, key "manual")';
+    const cancellationReason = buildTriggerQuotaSkipReason({
+      max: 20,
+      window: '1d',
+      key: 'alerts',
+      resetsAt: '2026-01-02T00:00:00.000Z',
+    });
     const execution = createExecution({
       workflowName: 'Deploy',
       status: ExecutionStatus.SKIPPED,

@@ -18,6 +18,8 @@ describe('getQuotaWindow', () => {
     ['1w', '2026-01-01T12:00Z', '2025-12-29T00:00Z', '2026-01-05T00:00Z'],
     ['6h', '2026-01-01T00:00+05:45', '2025-12-31T18:00Z', '2026-01-01T00:00Z'],
     ['15m', '2026-01-01T00:15Z', '2026-01-01T00:15Z', '2026-01-01T00:30Z'],
+    ['60000ms', '2026-01-01T00:01Z', '2026-01-01T00:01Z', '2026-01-01T00:02Z'],
+    ['90s', '2026-01-01T00:02Z', '2026-01-01T00:01:30Z', '2026-01-01T00:03Z'],
     ['1h30m', '2026-01-01T04:29Z', '2026-01-01T03:00Z', '2026-01-01T04:30Z'],
   ])('aligns %s to UTC at %s', (window, now, start, resetsAt) => {
     expect(getQuotaWindow(window, new Date(now))).toEqual({
@@ -26,7 +28,7 @@ describe('getQuotaWindow', () => {
     });
   });
 
-  it('rejects invalid windows', () => {
-    expect(() => getQuotaWindow('24h', new Date())).toThrow('Invalid quota window');
+  it.each(['30s', '24h'])('rejects the invalid window %s', (window) => {
+    expect(() => getQuotaWindow(window, new Date())).toThrow('Invalid quota window');
   });
 });

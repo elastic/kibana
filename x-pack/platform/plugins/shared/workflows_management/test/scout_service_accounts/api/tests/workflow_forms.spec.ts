@@ -10,6 +10,7 @@ import type { ApiClientFixture } from '@kbn/scout';
 import { apiTest, AUDIT_LOG_PATH } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
+import { waitForQuotaWindow } from '../../../scout/common/utils/wait_for_quota_window';
 import { deleteBoundWorkflow } from '../fixtures/bound_workflows';
 import {
   authenticationStep,
@@ -336,7 +337,8 @@ ${authenticationStep}`,
       'a form quota skips excess runs without changing the public response',
       async ({ apiClient }) => {
         apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
-        const { accountId, headers } = getContext();
+        await waitForQuotaWindow();
+        const { accountId } = getContext();
         const { id, path } = await createPublishedForm(apiClient, {
           yaml: formYaml(accountId).replace(
             'type: form',
@@ -357,14 +359,15 @@ ${authenticationStep}`,
                 .map((run) => run.status)
                 .sort();
             },
-            { timeout: 60_000 }
+            { timeout: RUN_TEST_TIMEOUT_MS / 2 }
           )
           .toStrictEqual(['completed', 'skipped']);
-        const usage = await apiClient.post('api/workflows/quotas', {
-          headers,
+        const usage = await apiClient.post('internal/workflows/quotas', {
+          headers: internal(),
           body: { ids: [id] },
           responseType: 'json',
         });
+        expect(usage).toHaveStatusCode(200);
         expect(usage.body[id]).toMatchObject([{ key: 'form', used: 1 }]);
       }
     );

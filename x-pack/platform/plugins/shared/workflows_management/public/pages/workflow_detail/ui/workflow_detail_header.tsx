@@ -154,7 +154,6 @@ export const WorkflowDetailHeader = React.memo(
 
     const workflow = useSelector(selectWorkflow);
     const editorDefinition = useSelector(selectEditorWorkflowDefinition);
-    const quotaBadges = useTriggerQuotaBadges(workflowId, workflow);
     const canUpdateWorkflow = hasUpdatePrivilege && workflow?.permissions?.edit !== false;
     const canManageAccess = hasUpdatePrivilege && workflow?.permissions?.manage === true;
     // The form API checks this workflow's ACL, like Run and Test do.
@@ -170,6 +169,11 @@ export const WorkflowDetailHeader = React.memo(
     const isSettingsReadOnly = !isVisualEditorEnabled || isEditorReadOnly;
     const canReadVisibleWorkflowExecution =
       canReadWorkflowExecution && (!isManagedWorkflow || canReadManagedWorkflowExecution);
+    const quotaBadges = useTriggerQuotaBadges(
+      workflowId,
+      workflow,
+      canReadVisibleWorkflowExecution
+    );
 
     const executionsTabDisabledTooltip = isManagedWorkflow
       ? executionsTabReadManagedExecutionDisabledTooltip

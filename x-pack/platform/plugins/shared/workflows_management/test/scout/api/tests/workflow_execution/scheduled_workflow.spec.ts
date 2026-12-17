@@ -10,6 +10,7 @@ import { expect } from '@kbn/scout/api';
 import { ExecutionStatus } from '@kbn/workflows/types/latest';
 import type { WorkflowsApiService } from '../../../common/apis/workflows';
 import { waitForConditionOrThrow } from '../../../common/utils/wait_for_condition';
+import { waitForQuotaWindow } from '../../../common/utils/wait_for_quota_window';
 import { spaceTest } from '../../fixtures';
 
 // Minimum allowed interval is 60s — see ScheduledTriggerSchema validation.
@@ -174,6 +175,7 @@ spaceTest.describe('Scheduled workflow execution', { tag: tags.deploymentAgnosti
   });
 
   spaceTest('skips excess scheduled runs without using the manual quota', async () => {
+    await waitForQuotaWindow();
     const { id } = await workflowsApi.create(`
 name: Scheduled workflow with trigger quotas
 enabled: true
@@ -195,12 +197,11 @@ steps:
       action: () => workflowsApi.getExecutions(id),
       condition: ({ results: runs }) => runs.some((run) => run.status === ExecutionStatus.SKIPPED),
       interval: 5000,
-      // Allow an extra run if the quota resets between runs.
-      timeout: SCHEDULED_WORKFLOW_INTERVAL_MS * 4,
+      timeout: SCHEDULED_WORKFLOW_INTERVAL_MS * 3,
       errorMessage: () => 'Expected the scheduled quota to skip a run',
     });
     expect(results.every((run) => run.triggeredBy === 'scheduled')).toBe(true);
-    expect(results.some((run) => run.status === ExecutionStatus.COMPLETED)).toBe(true);
+    expect(results.filter((run) => run.status === ExecutionStatus.COMPLETED)).toHaveLength(1);
     const skipped = results.find((run) => run.status === ExecutionStatus.SKIPPED);
     expect(skipped?.cancellationReason).toContain('Trigger quota reached');
     expect((await workflowsApi.rawGetQuotas([id])).data[id]).toMatchObject([

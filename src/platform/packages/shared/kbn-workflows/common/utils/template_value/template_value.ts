@@ -83,7 +83,7 @@ const getValueAtPath = (
  * value is expected, so it can't be judged before the template renders. The issue path is relative
  * to `root`, the parsed value it points into.
  *
- * Returns true for an issue on a runtime template, whatever its code. That covers a discriminated
+ * Returns true for an issue on a template value, whatever its code. That covers a discriminated
  * union that cannot pick a branch: zod reports `invalid_union` on the discriminator with no branch
  * errors.
  *
@@ -97,7 +97,8 @@ const getValueAtPath = (
  * A branch's `.refine()` does not run when a template fails first either.
  */
 export function isIssueOnTemplateValue(issue: ValidationIssue, root: unknown): boolean {
-  // Admission checks quotas before the workflow renders templates.
+  // The YAML parser filters template errors after schema validation. Keep quota errors here
+  // because admission checks quotas before the workflow renders templates.
   if (issue.path?.[0] === 'triggers' && issue.path[2] === 'quota') {
     return false;
   }

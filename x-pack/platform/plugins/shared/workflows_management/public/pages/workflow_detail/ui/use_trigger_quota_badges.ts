@@ -9,9 +9,8 @@ import { useMemo } from 'react';
 import type { AppHeaderBadge } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { useQuery } from '@kbn/react-query';
-import type { TriggerQuotaUsage, WorkflowDetailDto } from '@kbn/workflows';
-import { WORKFLOW_QUOTAS_PATH, WORKFLOWS_API_VERSION } from '../../../../common/lib/api_constants';
-import { useKibana } from '../../../hooks/use_kibana';
+import type { WorkflowDetailDto } from '@kbn/workflows';
+import { useWorkflowsApi } from '@kbn/workflows-ui';
 
 const resetTime = new Intl.DateTimeFormat(i18n.getLocale(), {
   timeZone: 'UTC',
@@ -24,23 +23,22 @@ const resetTime = new Intl.DateTimeFormat(i18n.getLocale(), {
 
 export const useTriggerQuotaBadges = (
   workflowId: string | undefined,
-  workflow: WorkflowDetailDto | undefined
+  workflow: WorkflowDetailDto | undefined,
+  canReadExecution: boolean
 ): AppHeaderBadge[] => {
-  const { http } = useKibana().services;
-  const enabled = Boolean(
+  const api = useWorkflowsApi();
+  const ids =
+    canReadExecution &&
     workflowId &&
     workflow?.id === workflowId &&
     workflow.definition?.triggers?.some((trigger) => trigger.quota)
-  );
+      ? [workflowId]
+      : [];
+  const enabled = ids.length > 0;
   const { data, isError } = useQuery({
     queryKey: ['workflows', workflowId, 'quotas'],
     enabled,
-    queryFn: ({ signal }) =>
-      http.post<Record<string, TriggerQuotaUsage[]>>(WORKFLOW_QUOTAS_PATH, {
-        version: WORKFLOWS_API_VERSION,
-        body: JSON.stringify({ ids: [workflowId] }),
-        signal,
-      }),
+    queryFn: ({ signal }) => api.getTriggerQuotaUsage({ ids, signal }),
     refetchInterval: 30_000,
   });
 

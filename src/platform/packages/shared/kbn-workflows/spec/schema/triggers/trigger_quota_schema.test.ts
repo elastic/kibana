@@ -24,8 +24,15 @@ const workflow = {
 };
 
 describe('TriggerQuotaSchema', () => {
-  it.each(['1d', '1w', '1h30m', '6h', '15m', '90s', '500ms'])('accepts %s', (window) => {
-    expect(TriggerQuotaSchema.safeParse({ ...quota, window }).success).toBe(true);
+  it.each(['1d', '1w', '1h30m', '6h', '15m', '90s', '1m', '60s', '60000ms'])(
+    'accepts %s',
+    (window) => {
+      expect(TriggerQuotaSchema.safeParse({ ...quota, window }).success).toBe(true);
+    }
+  );
+
+  it.each(['500ms', '1s', '30s', '59999ms'])('rejects windows below one minute: %s', (window) => {
+    expect(TriggerQuotaSchema.safeParse({ ...quota, window }).success).toBe(false);
   });
 
   it.each(['', '0m', '-1h', '7h', '13m', '24h', '1440m', '1d0h', '36h', '3d', '7d', '2w', '1M'])(
@@ -50,7 +57,22 @@ describe('TriggerQuotaSchema', () => {
     }
   );
 
-  it.each(['invalid (', 'x'.repeat(IF_CONDITION_MAX_LENGTH + 1)])(
+  it('accepts KQL comparisons, wildcard values and Boolean operators', () => {
+    const condition =
+      'event.status: (act* or pending) and not (event.score < 10 or event.error: *)';
+    expect(TriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(true);
+  });
+
+  it.each([
+    'active',
+    'event.*: active',
+    'event.score > *',
+    'event.id: 1 or not event: { status: active }',
+  ])('rejects KQL that the quota evaluator cannot evaluate: %s', (condition) => {
+    expect(TriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(false);
+  });
+
+  it.each(['invalid (', `event.id: ${'x'.repeat(IF_CONDITION_MAX_LENGTH)}`])(
     'rejects invalid or long KQL',
     (condition) => {
       expect(TriggerQuotaSchema.safeParse({ ...quota, condition }).success).toBe(false);

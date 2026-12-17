@@ -407,7 +407,9 @@ describe('bulkScheduleWorkflow', () => {
     const quota = { max: 2, window: '1d', key: 'daily' };
     const quotaWorkflow = (id: string, settings?: WorkflowSettings) => {
       const workflow = createWorkflow(id);
-      if (!workflow.definition) throw new Error('Missing definition');
+      if (!workflow.definition) {
+        throw new Error('Missing definition');
+      }
       workflow.definition.triggers = [
         { type: 'alert', quota },
         { type: 'manual', quota },
@@ -415,15 +417,11 @@ describe('bulkScheduleWorkflow', () => {
       workflow.definition.settings = settings;
       return workflow;
     };
-    const keyless = quotaWorkflow('keyless');
-    const keyed = quotaWorkflow('keyed', {
+    const withoutConcurrency = quotaWorkflow('keyless');
+    const withConcurrency = quotaWorkflow('keyed', {
       concurrency: { key: 'group', max: 1, strategy: 'cancel-in-progress' },
     });
     const context = { spaceId: 'default' };
-    const pair = [
-      { workflow: keyless, context },
-      { workflow: keyed, context },
-    ];
 
     beforeEach(() => {
       mockEvaluateConcurrencyKey.mockReturnValue('group');
@@ -440,7 +438,7 @@ describe('bulkScheduleWorkflow', () => {
       mockBulkCreateWorkflowExecutions.mockImplementationOnce(async (runs: EsWorkflowExecution[]) =>
         runs.map(({ id }) => ({ id }))
       );
-      const items = Array.from({ length: 100 }, () => ({ workflow: keyless, context }));
+      const items = Array.from({ length: 100 }, () => ({ workflow: withoutConcurrency, context }));
 
       const results = await pluginStart.bulkScheduleWorkflow(items, request);
 
@@ -503,7 +501,11 @@ describe('bulkScheduleWorkflow', () => {
       async (method) => {
         mockCountQuotaUsage.mockResolvedValueOnce([quota.max]);
 
-        const { workflowExecutionId } = await pluginStart[method](keyed, context, request);
+        const { workflowExecutionId } = await pluginStart[method](
+          withConcurrency,
+          context,
+          request
+        );
 
         expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -519,15 +521,94 @@ describe('bulkScheduleWorkflow', () => {
       }
     );
 
-    it('does not persist or schedule the batch if the quota lookup fails', async () => {
+    it('does not persist or schedule any run that needs a failed quota lookup', async () => {
       mockCountQuotaUsage.mockRejectedValueOnce(new Error('Quota lookup failed'));
-      await expect(pluginStart.bulkScheduleWorkflow(pair, request)).rejects.toThrow(
-        'Quota lookup failed'
+      const results = await pluginStart.bulkScheduleWorkflow(
+        [{ workflow: withoutConcurrency, context }],
+        request
       );
+      expect(results).toEqual([{ status: 'error', error: { message: 'Quota lookup failed' } }]);
       expect(mockBulkCreateWorkflowExecutions).not.toHaveBeenCalled();
       expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
       expect(mockConcurrencyCheckConcurrency).not.toHaveBeenCalled();
       expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
+    });
+
+    it('keeps unrelated runs and result order when the shared lookup fails', async () => {
+      const conditional = createWorkflow('conditional');
+      if (!conditional.definition) {
+        throw new Error('Missing definition');
+      }
+      conditional.definition.triggers = [
+        { type: 'alert', quota: { ...quota, condition: 'event.status: active' } },
+      ];
+      mockGetWorkflowExecutionStates.mockResolvedValueOnce(
+        new Map(
+          ['plain', 'keyless', 'conditional', 'keyed'].map((id) => [
+            `default:${id}`,
+            { enabled: true },
+          ])
+        )
+      );
+      mockCountQuotaUsage
+        .mockRejectedValueOnce(new Error('Quota lookup failed'))
+        .mockResolvedValueOnce([0]);
+      mockBulkCreateWorkflowExecutions.mockImplementationOnce(async (runs: EsWorkflowExecution[]) =>
+        runs.map(({ id }) => ({ id }))
+      );
+      const results = await pluginStart.bulkScheduleWorkflow(
+        [
+          { workflow: createWorkflow('plain'), context },
+          { workflow: withoutConcurrency, context },
+          { workflow: conditional, context: { ...context, event: { status: 'recovered' } } },
+          { workflow: withConcurrency, context },
+        ],
+        request
+      );
+      expect(results.map(({ status }) => status)).toEqual([
+        'scheduled',
+        'error',
+        'scheduled',
+        'scheduled',
+      ]);
+      expect(results[1]).toEqual({ status: 'error', error: { message: 'Quota lookup failed' } });
+      expect(mockBulkCreateWorkflowExecutions.mock.calls[0][0]).toMatchObject([
+        { workflowId: 'plain' },
+        { workflowId: 'conditional' },
+      ]);
+      expect(taskManager.bulkSchedule.mock.calls[0][0]).toHaveLength(3);
+    });
+
+    it('releases the quota lock after the refreshed write but before checking concurrency', async () => {
+      const order: string[] = [];
+      mockWithConcurrencyGroupLock.mockImplementation(async (_lock, _spaceId, key, fn) => {
+        const scope = key === 'group' ? 'concurrency' : 'quota';
+        order.push(`enter ${scope}`);
+        const result = await fn();
+        order.push(`exit ${scope}`);
+        return result;
+      });
+      mockCountQuotaUsage.mockImplementationOnce(async () => {
+        order.push('count');
+        return [0];
+      });
+      mockCreateWorkflowExecution.mockImplementationOnce(async (_execution, { refresh }) => {
+        order.push(`create ${refresh}`);
+      });
+      mockConcurrencyCheckConcurrency.mockImplementationOnce(async () => {
+        order.push('check');
+        return true;
+      });
+      await pluginStart.bulkScheduleWorkflow([{ workflow: withConcurrency, context }], request);
+      expect(order).toEqual([
+        'enter concurrency',
+        'enter quota',
+        'count',
+        'create wait_for',
+        'exit quota',
+        'check',
+        'exit concurrency',
+      ]);
     });
   });
 

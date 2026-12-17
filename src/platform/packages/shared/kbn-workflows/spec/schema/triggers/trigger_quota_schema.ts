@@ -7,11 +7,33 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { fromKueryExpression } from '@kbn/es-query';
+import type { KueryNode } from '@kbn/es-query';
+import { fromKueryExpression, nodeTypes } from '@kbn/es-query';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { IF_CONDITION_MAX_LENGTH } from '../../../common/constants';
 import { parseQuotaWindow } from '../../../common/quota_window';
 import { MAX_DURATION_LENGTH } from '../../../common/utils/duration/duration';
+
+// @kbn/eval-kql returns false for unsupported functions, which would let runs bypass the quota.
+const isSupportedQuotaCondition = (node: KueryNode): boolean => {
+  if (!nodeTypes.function.isNode(node)) {
+    return false;
+  }
+  if (node.function === 'and' || node.function === 'or' || node.function === 'not') {
+    return node.arguments.every((arg) => isSupportedQuotaCondition(arg as KueryNode));
+  }
+  if (node.function !== 'is' && node.function !== 'range') {
+    return false;
+  }
+
+  const field = node.arguments[0] as KueryNode;
+  return (
+    nodeTypes.literal.isNode(field) &&
+    field.value !== null &&
+    field.value !== '' &&
+    (node.function === 'is' || nodeTypes.literal.isNode(node.arguments[2] as KueryNode))
+  );
+};
 
 export const TriggerQuotaSchema = lazySchema(() =>
   z.strictObject({
@@ -20,10 +42,11 @@ export const TriggerQuotaSchema = lazySchema(() =>
       .string()
       .max(MAX_DURATION_LENGTH)
       .refine((window) => parseQuotaWindow(window) !== undefined, {
-        message: 'Use 1d, 1w or a shorter duration that divides a day evenly, such as 15m or 6h.',
+        message:
+          'Use 1d, 1w or a duration of at least 1m and less than 1d that divides a day evenly.',
       })
       .describe(
-        'UTC day (1d), ISO week (1w, Monday 00:00 UTC) or a duration that divides a day evenly.'
+        'UTC day (1d), ISO week (1w, Monday 00:00 UTC) or a shorter duration of at least 1m that divides a day evenly.'
       ),
     key: z
       .string()
@@ -37,12 +60,11 @@ export const TriggerQuotaSchema = lazySchema(() =>
       .max(IF_CONDITION_MAX_LENGTH, { abort: true })
       .refine((condition) => {
         try {
-          fromKueryExpression(condition);
-          return true;
+          return isSupportedQuotaCondition(fromKueryExpression(condition));
         } catch {
           return false;
         }
-      }, 'Use a valid KQL condition.')
+      }, 'Use KQL comparisons with explicit field names, optionally combined with AND, OR or NOT.')
       .optional()
       .describe('Only runs that match this KQL condition count toward the quota.'),
   })

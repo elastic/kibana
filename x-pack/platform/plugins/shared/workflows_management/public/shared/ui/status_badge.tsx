@@ -151,21 +151,19 @@ export const getExecutionStatusIcon = (euiTheme: EuiThemeComputed, status: Execu
   );
 };
 
-export const ExecutionSkipReason = ({ execution }: { execution: WorkflowExecutionListItemDto }) => {
+export const getExecutionSkipReasonIcon = (execution: WorkflowExecutionListItemDto) => {
   if (execution.status !== ExecutionStatus.SKIPPED || !execution.cancellationReason) {
     return null;
   }
 
   return (
-    <EuiFlexItem grow={false}>
-      <EuiIconTip
-        type="info"
-        aria-label={i18n.translate('workflows.executionListItem.skipReason', {
-          defaultMessage: 'Reason for skipped execution',
-        })}
-        content={execution.cancellationReason}
-      />
-    </EuiFlexItem>
+    <EuiIconTip
+      type="info"
+      aria-label={i18n.translate('workflows.executionListItem.skipReason', {
+        defaultMessage: 'Reason for skipped execution',
+      })}
+      content={execution.cancellationReason}
+    />
   );
 };
 

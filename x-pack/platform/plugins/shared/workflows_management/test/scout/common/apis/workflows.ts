@@ -193,13 +193,14 @@ export class WorkflowsApiService {
     return response.data;
   }
 
-  /** POST /api/workflows/quotas — get usage for the requested workflows. */
+  /** POST /internal/workflows/quotas — get usage for the requested workflows. */
   async rawGetQuotas(
     ids: string[]
   ): Promise<KbnClientResponse<Record<string, TriggerQuotaUsage[]>>> {
     return this.kbnClient.request({
       method: 'POST',
-      path: `/s/${this.spaceId}/api/workflows/quotas`,
+      path: `/s/${this.spaceId}/internal/workflows/quotas`,
+      headers: { 'elastic-api-version': '1' },
       body: { ids },
       ignoreErrors: [400],
     });

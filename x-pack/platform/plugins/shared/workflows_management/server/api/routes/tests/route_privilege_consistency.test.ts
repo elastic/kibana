@@ -39,6 +39,8 @@ import { registerWorkflowRoutes } from '../workflows';
 interface CapturedRoute {
   method: string;
   path: string;
+  access: string;
+  version: string;
   security: {
     authc?: { enabled?: boolean };
     authz?: { enabled?: boolean; requiredPrivileges?: any[] };
@@ -84,7 +86,7 @@ const PRIVILEGE_SCOPE: Record<string, PrivilegeScope> = {
   [WorkflowsManagementApiActions.readExecution]: {
     reads: [WORKFLOWS_EXECUTIONS_INDEX, WORKFLOWS_STEP_EXECUTIONS_INDEX],
     writes: [],
-    delegates: ['eventLoggerService'],
+    delegates: ['eventLoggerService', 'getTriggerQuotaUsage'],
   },
   [WorkflowsManagementApiActions.readManagedExecution]: {
     reads: [WORKFLOWS_EXECUTIONS_INDEX, WORKFLOWS_STEP_EXECUTIONS_INDEX],
@@ -337,7 +339,7 @@ const ROUTE_REQUEST_FIXTURES: Record<string, { params?: any; body?: any; query?:
   'GET:/api/workflows/schema': { query: { loose: false } },
   'POST:/api/workflows/export': { body: { ids: ['test-workflow-id'] } },
   'POST:/api/workflows/mget': { body: { ids: ['test-workflow-id'] } },
-  'POST:/api/workflows/quotas': { body: { ids: ['test-workflow-id'] } },
+  'POST:/internal/workflows/quotas': { body: { ids: ['test-workflow-id'] } },
   'POST:/api/workflows/validate': { body: { yaml: 'name: Test\nenabled: true' } },
   'POST:/api/workflows/workflow/{id}/run': {
     params: { id: 'test-workflow-id' },
@@ -514,8 +516,13 @@ function assertOperationsConsistent(
     }
   }
 
-  const engineCalled = Object.values(executionEngineMethods).some(
-    (fn) => fn.mock?.calls?.length > 0
+  const { getTriggerQuotaUsage, ...otherEngineMethods } = executionEngineMethods;
+  if (getTriggerQuotaUsage.mock.calls.length > 0 && !allowedDelegates.has('getTriggerQuotaUsage')) {
+    violations.push('Quota usage lookup not covered by execution read privileges');
+  }
+
+  const engineCalled = Object.values(otherEngineMethods).some(
+    (fn) => jest.isMockFunction(fn) && fn.mock.calls.length > 0
   );
   if (engineCalled && !allowedDelegates.has('executionEngine')) {
     violations.push('Execution engine delegation not covered by privileges');
@@ -659,10 +666,12 @@ describe('Route privilege/ES-operation consistency', () => {
     // ── Capturing mock router ──
 
     const createVersionedRoute = (method: string, path: string, config: any) => ({
-      addVersion: jest.fn().mockImplementation((_versionConfig: unknown, handler: any) => {
+      addVersion: jest.fn().mockImplementation(({ version }: { version: string }, handler: any) => {
         capturedRoutes.set(`${method}:${path}`, {
           method,
           path,
+          access: config.access,
+          version,
           security: config.security,
           handler,
         });
@@ -708,10 +717,17 @@ describe('Route privilege/ES-operation consistency', () => {
     registerExecutionRoutes(deps);
   });
 
-  it('should discover all expected public routes', () => {
+  it('should discover all expected workflow and execution routes', () => {
     expect(Array.from(capturedRoutes.keys()).sort()).toEqual(
       Object.keys(ROUTE_REQUEST_FIXTURES).sort()
     );
+  });
+
+  it('registers quota usage as an internal version 1 route', () => {
+    expect(capturedRoutes.get('POST:/internal/workflows/quotas')).toMatchObject({
+      access: 'internal',
+      version: '1',
+    });
   });
 
   it('should have security config on every route', () => {
@@ -881,6 +897,19 @@ describe('Route privilege/ES-operation consistency', () => {
       expect(() =>
         assertOperationsConsistent(
           'TEST:/fake',
+          [WorkflowsManagementApiActions.read],
+          [],
+          noopEngine,
+          jest.fn()
+        )
+      ).toThrow();
+    });
+
+    it('requires execution read access for quota usage', async () => {
+      await noopEngine.getTriggerQuotaUsage([], 'default');
+      expect(() =>
+        assertOperationsConsistent(
+          'POST:/internal/workflows/quotas',
           [WorkflowsManagementApiActions.read],
           [],
           noopEngine,

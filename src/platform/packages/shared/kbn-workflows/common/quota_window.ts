@@ -9,6 +9,7 @@
 
 import { isValidDuration, parseDuration } from './utils/duration/duration';
 
+const MIN_WINDOW_MS = 60_000;
 const DAY_MS = 86_400_000;
 
 /** Return the window length in milliseconds for a supported UTC window. */
@@ -20,7 +21,7 @@ export const parseQuotaWindow = (window: string): number | undefined => {
   if (
     window === '1d' ||
     window === '1w' ||
-    (widthMs > 0 && widthMs < DAY_MS && DAY_MS % widthMs === 0)
+    (widthMs >= MIN_WINDOW_MS && widthMs < DAY_MS && DAY_MS % widthMs === 0)
   ) {
     return widthMs;
   }

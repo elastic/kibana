@@ -54,9 +54,11 @@ export class WorkflowExecutionRepository {
       resetsAt: string;
     }>
   ): Promise<number[]> {
-    if (!buckets.length) return [];
-    const starts = buckets.map(({ start }) => start).sort();
-    const resets = buckets.map(({ resetsAt }) => resetsAt).sort();
+    if (!buckets.length) {
+      return [];
+    }
+    const windowStarts = buckets.map(({ start }) => start).sort();
+    const windowResets = buckets.map(({ resetsAt }) => resetsAt).sort();
     const filters = buckets.map(({ spaceId, workflowId, workflowUid, key, start, resetsAt }) => ({
       bool: {
         filter: [
@@ -76,7 +78,7 @@ export class WorkflowExecutionRepository {
           filter: [
             { terms: { spaceId: [...new Set(buckets.map(({ spaceId }) => spaceId))] } },
             { terms: { workflowId: [...new Set(buckets.map(({ workflowId }) => workflowId))] } },
-            { range: { createdAt: { gte: starts[0], lt: resets.at(-1) } } },
+            { range: { createdAt: { gte: windowStarts[0], lt: windowResets.at(-1) } } },
             { exists: { field: 'quotaKey' } },
           ],
           must_not: [{ term: { status: ExecutionStatus.SKIPPED } }],

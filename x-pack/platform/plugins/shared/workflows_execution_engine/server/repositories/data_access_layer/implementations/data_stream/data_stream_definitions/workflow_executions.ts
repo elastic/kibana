@@ -36,6 +36,7 @@ const DATASTREAM_WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS = {
 
 export const WORKFLOW_EXECUTIONS_DATA_STREAM_DEFINITION = {
   name: WORKFLOWS_EXECUTIONS_DATA_STREAM,
+  // Version 2 rolled out `executedByUser`, version 3 `workflowUid`. Version 4 rolls out `executionChain`.
   // Version 5 adds `quotaKey` to existing write indices.
   version: 5,
   hidden: true,

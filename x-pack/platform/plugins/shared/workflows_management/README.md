@@ -211,7 +211,6 @@ Public HTTP APIs live under `/api/workflows` (space-aware in docs as `/s/{space_
 | POST | `/api/workflows` | Bulk create workflows. |
 | DELETE | `/api/workflows` | Bulk delete workflows. |
 | POST | `/api/workflows/mget` | Get multiple workflows by ID. |
-| POST | `/api/workflows/quotas` | Get current [trigger quota usage](../workflows_extensions/dev_docs/TRIGGERS.md#trigger-quotas) for up to 100 workflows. |
 | POST | `/api/workflows/export` | Export workflows. |
 | GET | `/api/workflows/stats` | Workflow statistics. |
 | GET | `/api/workflows/aggs` | Workflow aggregations. |
@@ -243,6 +242,7 @@ These routes use `access: internal` and are **not** included in the public OpenA
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/internal/workflows/config` | Execution engine feature flags for the plugin. |
+| POST | `/internal/workflows/quotas` | Get current [trigger quota usage](../workflows_extensions/dev_docs/TRIGGERS.md#trigger-quotas) for up to 100 workflows. |
 | POST | `/internal/workflows/disable` | Disable all workflows (administrative). |
 | POST | `/api/workflows/validate` | Validate a workflow YAML definition without saving. |
 | GET | `/internal/workflows/library/templates` | List Workflow Template library catalog rows (optional `solution` / `category` / `search` filters). Gated by the `workflowsManagement:library:enabled` global uiSetting; returns `503` when off. |

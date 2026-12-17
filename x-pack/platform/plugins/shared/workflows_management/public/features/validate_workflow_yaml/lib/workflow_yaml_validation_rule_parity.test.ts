@@ -229,7 +229,7 @@ const ruleParityCases: RuleParityCase[] = [
     getServerRuleIds: () => getServerRuleIds(KIBANA_FETCHER_YAML),
   },
   {
-    name: 'deprecated settings.timezone',
+    name: 'settings.timezone even when a trigger has a quota',
     expectedRuleId: 'ignoredTimezoneSetting',
     getClientRuleIds: () => {
       const lineCounter = new LineCounter();

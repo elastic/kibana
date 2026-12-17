@@ -6,7 +6,8 @@
  */
 
 import { ExecutionStatus } from '@kbn/workflows';
-import { applyTriggerQuotas, getTriggerQuotaUsage } from './trigger_quotas';
+import { applyTriggerQuotas, getTriggerQuotaUsage, withExecutionAdmission } from './trigger_quotas';
+import { setConcurrencyGroupLock } from '../concurrency/concurrency_group_lock';
 
 type Run = Parameters<typeof applyTriggerQuotas>[1][number];
 const quota = { max: 1, window: '1d' };
@@ -57,10 +58,78 @@ describe('trigger quota admission', () => {
     ]);
     expect(classic.quotaKey).toBe('alerts');
     expect(universal.status).toBe(ExecutionStatus.SKIPPED);
-    expect(universal.cancellationReason).toContain('2026-03-09T00:00:00.000Z');
+    expect(universal.cancellationReason).toBe(
+      'Trigger quota reached (max 1 per 1d, key "alerts"). Resets at 2026-03-09T00:00:00.000Z.'
+    );
     expect(universal.quotaKey).toBeUndefined();
     expect(recovery.status).toBe(ExecutionStatus.PENDING);
     expect(recovery.quotaKey).toBeUndefined();
+  });
+
+  it('admits only 20 of 200 simultaneous alerts with distinct concurrency keys', async () => {
+    const triggeredBy = 'alerting.alertStatusChanged';
+    const runs = Array.from({ length: 200 }, (_, index) =>
+      run({
+        id: `run-${index}`,
+        concurrencyGroupKey: `alert-${index}`,
+        triggeredBy,
+        metadata: { eventTriggerId: triggeredBy },
+        context: { event: { alert: { status: 'active' } } },
+        workflowDefinition: { triggers: [{ type: triggeredBy, quota: { ...alerts, max: 20 } }] },
+      })
+    );
+    // Queue only calls with the same lock ID, so a missing or per-alert quota lock fails the test.
+    const locks = new Map<string, Promise<void>>();
+    setConcurrencyGroupLock({
+      withLock(id, callback) {
+        const result = (locks.get(id) ?? Promise.resolve()).then(callback);
+        locks.set(
+          id,
+          result.then(() => undefined)
+        );
+        return result;
+      },
+    });
+    const saved: Run[] = [];
+    countQuotaUsage.mockImplementation(async () => [saved.filter((item) => item.quotaKey).length]);
+    try {
+      await Promise.all(
+        runs.map((item) =>
+          withExecutionAdmission(
+            repository,
+            item,
+            async () => {
+              saved.push(item);
+            },
+            async () => item.status
+          )
+        )
+      );
+      expect(saved).toHaveLength(200);
+      expect(saved.filter((item) => item.quotaKey === 'alerts')).toHaveLength(20);
+      expect(saved.filter((item) => item.status === ExecutionStatus.SKIPPED)).toHaveLength(180);
+    } finally {
+      setConcurrencyGroupLock(undefined);
+    }
+  });
+
+  it('reports a broken stored condition only for that run, never as a quota bypass', async () => {
+    const broken = run({
+      workflowDefinition: {
+        triggers: [{ type: 'manual', quota: { ...quota, condition: 'event.status: (' } }],
+      },
+    });
+    const valid = run();
+    countQuotaUsage.mockResolvedValue([0]);
+    const errors = await applyTriggerQuotas(repository, [broken, valid]);
+    const message = 'Failed to evaluate the trigger quota condition';
+    expect([...errors]).toEqual([[broken, message]]);
+    expect(valid.quotaKey).toBe('manual');
+    const create = jest.fn();
+    await expect(withExecutionAdmission(repository, broken, create, jest.fn())).rejects.toThrow(
+      message
+    );
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('uses the exact connector before the wildcard for repeated trigger types', async () => {

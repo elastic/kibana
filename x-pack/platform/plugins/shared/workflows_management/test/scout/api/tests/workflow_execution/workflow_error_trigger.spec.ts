@@ -11,6 +11,7 @@ import { isTerminalStatus } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows/types/latest';
 import type { WorkflowsApiService } from '../../../common/apis/workflows';
 import { waitForConditionOrThrow } from '../../../common/utils/wait_for_condition';
+import { waitForQuotaWindow } from '../../../common/utils/wait_for_quota_window';
 import { spaceTest } from '../../fixtures';
 
 const FAILING_WORKFLOW_YAML = `
@@ -238,7 +239,9 @@ spaceTest.describe(
     );
 
     spaceTest('a full event quota still admits failures outside its condition', async () => {
-      spaceTest.setTimeout(120_000);
+      const handlerTimeoutMs = 30_000;
+      spaceTest.setTimeout(4 * handlerTimeoutMs);
+      await waitForQuotaWindow();
       const handler = await workflowsApi.create(`
 name: Conditional failure handler
 enabled: true
@@ -264,7 +267,7 @@ steps:
           action: () => getHandlerExecutionsFor(workflowsApi, handler.id, workflowExecutionId),
           condition: (ids) => ids.length === 1,
           interval: 1000,
-          timeout: 30_000,
+          timeout: handlerTimeoutMs,
           errorMessage: () => `Expected a handler execution for ${workflowExecutionId}`,
         });
         expect((await waitForExecution(workflowsApi, handlerId))?.status).toBe(status);

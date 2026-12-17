@@ -5,21 +5,17 @@
  * 2.0.
  */
 
-import path from 'path';
 import { schema } from '@kbn/config-schema';
 import { WORKFLOW_QUOTAS_PATH } from '../../../../common/lib/api_constants';
 import type { RouteDependencies } from '../types';
-import {
-  API_VERSION,
-  AVAILABILITY,
-  MAX_WORKFLOW_ENTITY_ID_LENGTH,
-  OAS_TAG,
-} from '../utils/route_constants';
+import { INTERNAL_API_VERSION, MAX_WORKFLOW_ENTITY_ID_LENGTH } from '../utils/route_constants';
 import { handleRouteError } from '../utils/route_error_handlers';
 import {
   assertCanReadManagedWorkflow,
+  assertCanReadManagedWorkflowExecution,
+  hasWorkflowExecutionReadPrivilege,
   hasWorkflowReadPrivilege,
-  WORKFLOW_READ_WITH_MANAGED_SECURITY,
+  WORKFLOW_QUOTA_READ_SECURITY,
 } from '../utils/route_security';
 import { withAvailabilityCheck } from '../utils/with_availability_check';
 
@@ -40,40 +36,46 @@ export function registerGetTriggerQuotaUsageRoute({
   router.versioned
     .post({
       path: WORKFLOW_QUOTAS_PATH,
-      access: 'public',
-      security: WORKFLOW_READ_WITH_MANAGED_SECURITY,
+      access: 'internal',
+      security: WORKFLOW_QUOTA_READ_SECURITY,
       summary: 'Get workflow trigger quota usage',
       description:
-        'Get current trigger quota usage by workflow ID for up to 100 workflows. Triggers that share a quota key have one usage count. The response omits missing workflows and workflows excluded by access control. Managed workflows require managed workflow read access.',
-      options: { tags: [OAS_TAG], availability: AVAILABILITY },
+        'Get current trigger quota usage for up to 100 workflows. Triggers that share a quota key have one usage count. The response omits missing workflows and workflows excluded by object access control. The caller must be able to read workflow definitions and executions. A managed workflow requires both managed read privileges or the entire request fails.',
     })
     .addVersion(
       {
-        version: API_VERSION,
-        options: {
-          oasOperationObject: () =>
-            path.join(__dirname, '../examples/get_trigger_quota_usage.yaml'),
-        },
+        version: INTERNAL_API_VERSION,
         validate: { request: { body: triggerQuotaUsageRequest } },
       },
       withAvailabilityCheck(async (context, request, response) => {
+        const { ids } = request.body;
+        const logFailure = () =>
+          audit.logWorkflowQuotaRead(request, {
+            requestedCount: ids.length,
+            returnedCount: 0,
+            outcome: 'failure',
+          });
+        if (!hasWorkflowReadPrivilege(request) || !hasWorkflowExecutionReadPrivilege(request)) {
+          logFailure();
+          return response.forbidden();
+        }
         try {
-          if (!hasWorkflowReadPrivilege(request)) {
-            return response.forbidden();
-          }
           const { spaceId } = request;
-          const { ids } = request.body;
           const workflows = await api.getWorkflowsByIds(ids, spaceId, request);
-          workflows.forEach((workflow) => assertCanReadManagedWorkflow(request, workflow));
+          for (const workflow of workflows) {
+            assertCanReadManagedWorkflow(request, workflow);
+            assertCanReadManagedWorkflowExecution(request, workflow);
+          }
           const engine = await workflowsService.getWorkflowsExecutionEngine();
           const usage = await engine.getTriggerQuotaUsage(workflows, spaceId);
-          audit.logWorkflowMget(request, {
+          audit.logWorkflowQuotaRead(request, {
             requestedCount: ids.length,
-            returnedCount: workflows.length,
+            returnedCount: Object.keys(usage).length,
+            outcome: 'success',
           });
           return response.ok({ body: usage });
         } catch (error) {
-          audit.logWorkflowMget(request, { error });
+          logFailure();
           return handleRouteError(response, error);
         }
       })

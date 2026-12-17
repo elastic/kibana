@@ -316,6 +316,26 @@ describe('WorkflowManagementAuditLog', () => {
       expect(l2.mock.calls[0][0].event.action).toBe(WorkflowManagementAuditActions.MGET);
     });
 
+    it.each([
+      { outcome: 'success', returnedCount: 3, verb: 'read' },
+      { outcome: 'failure', returnedCount: 0, verb: 'failed to read' },
+    ] as const)(
+      'logs workflow quota read $outcome with counts only',
+      async ({ outcome, returnedCount, verb }) => {
+        const { audit, request, log } = await createAuditHarness();
+        audit.logWorkflowQuotaRead(request, { requestedCount: 5, returnedCount, outcome });
+        expect(log).toHaveBeenCalledWith({
+          message: `User ${verb} workflow trigger quota usage: requested 5, returned ${returnedCount}`,
+          event: {
+            action: 'workflow_quota_read',
+            category: ['database'],
+            type: ['access'],
+            outcome,
+          },
+        });
+      }
+    );
+
     it('logWorkflowRun (success and failure)', async () => {
       const { audit, request, log } = await createAuditHarness();
       audit.logWorkflowRun(request, {

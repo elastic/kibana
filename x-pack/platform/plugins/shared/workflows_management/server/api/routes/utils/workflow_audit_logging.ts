@@ -35,6 +35,7 @@ export const WorkflowManagementAuditActions = {
   CLONE: 'workflow_clone',
   EXPORT: 'workflow_export',
   MGET: 'workflow_mget',
+  QUOTA_READ: 'workflow_quota_read',
   GET: 'workflow_get',
   RUN: 'workflow_run',
   TEST: 'workflow_test',
@@ -423,6 +424,20 @@ export class WorkflowManagementAuditLog implements WorkflowFormAuditLog {
         ? `User failed workflows mget: ${String(error)}`
         : `User requested workflows by ids: requested ${requestedCount}, returned ${returnedCount}`;
     this.log(request, createEvent(WorkflowManagementAuditActions.MGET, 'access', message, error));
+  }
+
+  logWorkflowQuotaRead(
+    request: KibanaRequest,
+    params: { requestedCount: number; returnedCount: number; outcome: 'success' | 'failure' }
+  ): void {
+    const { requestedCount, returnedCount, outcome } = params;
+    const verb = outcome === 'success' ? 'read' : 'failed to read';
+    const event = createEvent(
+      WorkflowManagementAuditActions.QUOTA_READ,
+      'access',
+      `User ${verb} workflow trigger quota usage: requested ${requestedCount}, returned ${returnedCount}`
+    );
+    this.log(request, { ...event, event: { ...event.event, outcome } });
   }
 
   logWorkflowRun(

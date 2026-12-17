@@ -7,6 +7,7 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { waitForQuotaWindow } from '../../../common/utils/wait_for_quota_window';
 import type { WorkflowsApiServicesFixture } from '../../fixtures';
 import { spaceTest as test } from '../../fixtures';
 import { cleanupWorkflowsAndRules } from '../../fixtures/cleanup';
@@ -159,6 +160,7 @@ test.describe(
       scoutSpace,
     }) => {
       test.setTimeout(ALERT_TRIGGER_TEST_TIMEOUT);
+      await waitForQuotaWindow();
       const getCreateAlertRuleYaml = getCreateAlertRuleWorkflow(config.projectType);
       const alertsIndex = getTestAlertsIndex(scoutSpace.id);
 
@@ -210,11 +212,18 @@ test.describe(
 
       await pageObjects.workflowExecution.waitForExecutionStatus('completed', EXECUTION_TIMEOUT);
 
-      await fireAlertsAndStopRule({
-        apiServices,
-        spaceId: scoutSpace.id,
-        targetWorkflowIds: [singleWorkflow.id, multipleWorkflow.id],
-      });
+      const targetWorkflowIds = [singleWorkflow.id, multipleWorkflow.id];
+      await fireAlertsAndStopRule({ apiServices, spaceId: scoutSpace.id, targetWorkflowIds });
+
+      // Open each page with the final counts instead of waiting for the badge to refresh.
+      await expect
+        .poll(async () => (await apiServices.workflows.rawGetQuotas(targetWorkflowIds)).data, {
+          timeout: ALERT_PROPAGATION_TIMEOUT,
+        })
+        .toMatchObject({
+          [singleWorkflow.id]: [{ key: 'alert', used: mockAlerts.length }],
+          [multipleWorkflow.id]: [{ key: 'alert', used: 1 }],
+        });
 
       // Validate single-alert workflow executions (one alert per execution)
       await pageObjects.workflowEditor.gotoWorkflowExecutions(singleWorkflow.id);
@@ -224,9 +233,7 @@ test.describe(
         timeout: ALERT_PROPAGATION_TIMEOUT,
       });
       const quota = page.testSubj.locator('workflowTriggerQuotaUsage');
-      await expect(quota).toHaveText('Quota: 2 / 2 (alert)', {
-        timeout: ALERT_PROPAGATION_TIMEOUT,
-      });
+      await expect(quota).toHaveText('Quota: 2 / 2 (alert)');
 
       // Security detection alerts embed the original document, so we can assert on alert_id.
       // Generic alerting alerts (obs/ESS) contain Kibana alert metadata without original doc fields,
@@ -263,9 +270,7 @@ test.describe(
       await expect(multipleWorkflowExecutions).toHaveCount(1, {
         timeout: ALERT_PROPAGATION_TIMEOUT,
       });
-      await expect(quota).toHaveText('Quota: 1 / 1 (alert)', {
-        timeout: ALERT_PROPAGATION_TIMEOUT,
-      });
+      await expect(quota).toHaveText('Quota: 1 / 1 (alert)');
 
       await multipleWorkflowExecutions.click();
 
