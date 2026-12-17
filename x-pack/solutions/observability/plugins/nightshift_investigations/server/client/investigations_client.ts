@@ -1284,8 +1284,14 @@ export class NightshiftInvestigationsClient {
       return;
     }
     try {
-      // Cut, because a run started outside the start API may bring a longer title.
-      await conversations.update({ id, title: trimmed.slice(0, MAX_TITLE_LENGTH) });
+      // Cut, because a run started outside the start API may bring a longer title. With `converse`
+      // access: the start creates the conversation as its caller (a user or the automations
+      // account), while this runs as the agent account, which only converses in it, as it does for
+      // every other write to a public investigation.
+      await conversations.update(
+        { id, title: trimmed.slice(0, MAX_TITLE_LENGTH) },
+        { access: 'converse' }
+      );
     } catch (error) {
       this.logger.warn(
         `Could not title failed investigation "${id}" with its run's title: ${

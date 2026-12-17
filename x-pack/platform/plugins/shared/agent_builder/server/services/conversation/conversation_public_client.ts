@@ -94,8 +94,11 @@ export const createConversationPublicClient = ({
       });
       return { conversation, changedFields };
     },
-    update: async ({ id, title }) => {
-      return await client.update({ id, title }, { access: 'owner', retryOnConflict: true, source });
+    update: async ({ id, title }, options) => {
+      return await client.update(
+        { id, title },
+        { access: options?.access ?? 'owner', retryOnConflict: true, source }
+      );
     },
   };
 };

@@ -2620,15 +2620,18 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
     ['leaves a working run to Agent Builder', 'ensure', DEFAULT_CONVERSATION_TITLE, false],
   ] as const)('%s', async (_, call, title, titled) => {
     withExecution();
-    withConversations(makeConversation({ id: 'inv-1', title }));
+    // Created by the start's caller, so the agent account this runs as is not its owner.
+    withConversations(makeConversation({ id: 'inv-1', title, owner: false }));
     const client = makeClient();
 
     await (call === 'failure'
       ? client.ensureForFailure('inv-1', 'exec-1', 'Deadline exceeded')
       : client.ensureOrCreate('inv-1', 'exec-1'));
 
+    // With converse access: the start created the conversation as its caller, not as the agent
+    // account this runs as, so an owner-only rename would be refused.
     expect(conversations.update.mock.calls).toEqual(
-      titled ? [[{ id: 'inv-1', title: 'Latency is too high' }]] : []
+      titled ? [[{ id: 'inv-1', title: 'Latency is too high' }, { access: 'converse' }]] : []
     );
   });
 
