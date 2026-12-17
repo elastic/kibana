@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { url as urlUtils } from '@kbn/kibana-utils-plugin/public';
+import { url as urlUtils } from '@kbn/kibana-utils-browser';
 import { coreServices } from '../../services/kibana_services';
 import { ExternalLinkStrings } from './external_link_strings';
 

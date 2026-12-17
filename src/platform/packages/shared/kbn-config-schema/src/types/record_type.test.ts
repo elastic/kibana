@@ -365,6 +365,159 @@ test('meta', () => {
   expect(result).toBe(stringSchema.getSchema());
 });
 
+describe('#minSize', () => {
+  test('returns value when enough entries', () => {
+    expect(
+      schema.recordOf(schema.string(), schema.string(), { minSize: 1 }).validate({ a: 'foo' })
+    ).toEqual({ a: 'foo' });
+  });
+
+  test('returns error when fewer entries', () => {
+    expect(() =>
+      schema.recordOf(schema.string(), schema.string(), { minSize: 2 }).validate({ a: 'foo' })
+    ).toThrowErrorMatchingInlineSnapshot(`"record size is [1], but cannot be smaller than [2]"`);
+  });
+});
+
+describe('#maxSize', () => {
+  test('returns value when few enough entries', () => {
+    expect(
+      schema.recordOf(schema.string(), schema.string(), { maxSize: 2 }).validate({ a: 'foo' })
+    ).toEqual({ a: 'foo' });
+  });
+
+  test('returns error when more entries', () => {
+    expect(() =>
+      schema
+        .recordOf(schema.string(), schema.string(), { maxSize: 1 })
+        .validate({ a: 'foo', b: 'bar' })
+    ).toThrowErrorMatchingInlineSnapshot(`"record size is [2], but cannot be greater than [1]"`);
+  });
+
+  test('rejects an oversized record before validating any entry', () => {
+    const validateValue = jest.fn();
+    const type = schema.recordOf(schema.string(), schema.string({ validate: validateValue }), {
+      maxSize: 1,
+    });
+
+    expect(() => type.validate({ a: 'foo', b: 'bar' })).toThrow();
+    expect(validateValue).not.toHaveBeenCalled();
+  });
+
+  test('rejects an oversized record before validating any entry, even with abortEarly: false', () => {
+    const validateValue = jest.fn();
+    const joiSchema = schema
+      .recordOf(schema.string(), schema.string({ validate: validateValue }), { maxSize: 1 })
+      .getSchema();
+
+    const { error } = joiSchema.validate({ a: 'foo', b: 'bar' }, { abortEarly: false });
+    expect(error?.message).toBe('record size is [2], but cannot be greater than [1]');
+    expect(validateValue).not.toHaveBeenCalled();
+  });
+
+  test('rejects an invalid limit when building the schema', () => {
+    expect(() =>
+      schema.recordOf(schema.string(), schema.string(), { maxSize: -1 }).getSchema()
+    ).toThrow(/maxSize/);
+    expect(() =>
+      schema.recordOf(schema.string(), schema.string(), { minSize: 1.5 }).getSchema()
+    ).toThrow(/minSize/);
+  });
+
+  test('rejects a numeric string limit when building the schema', () => {
+    const options = JSON.parse('{ "maxSize": "2" }');
+    expect(() => schema.recordOf(schema.string(), schema.string(), options).getSchema()).toThrow(
+      /maxSize/
+    );
+  });
+
+  test('rejects minSize greater than maxSize when building the schema', () => {
+    expect(() =>
+      schema.recordOf(schema.string(), schema.string(), { minSize: 2, maxSize: 1 }).getSchema()
+    ).toThrowErrorMatchingInlineSnapshot(`"minSize [2] cannot be greater than maxSize [1]"`);
+  });
+
+  test('accepts equal minSize and maxSize', () => {
+    const type = schema.recordOf(schema.string(), schema.string(), { minSize: 0, maxSize: 0 });
+    expect(type.validate({})).toEqual({});
+    expect(() => type.validate({ a: 'foo' })).toThrowErrorMatchingInlineSnapshot(
+      `"record size is [1], but cannot be greater than [0]"`
+    );
+  });
+
+  test('applies to records parsed from a JSON string', () => {
+    expect(() =>
+      schema
+        .recordOf(schema.string(), schema.string(), { maxSize: 1 })
+        .validate('{"a":"1","b":"2"}')
+    ).toThrowErrorMatchingInlineSnapshot(`"record size is [2], but cannot be greater than [1]"`);
+  });
+
+  test('includes the path when nested', () => {
+    const type = schema.object({
+      nested: schema.recordOf(schema.string(), schema.string(), { maxSize: 1 }),
+    });
+    expect(() =>
+      type.validate({ nested: { a: 'foo', b: 'bar' } })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[nested]: record size is [2], but cannot be greater than [1]"`
+    );
+  });
+});
+
+test('rejects arrays whose prototype is Object.prototype', () => {
+  const type = schema.recordOf(schema.string(), schema.string());
+  const value = Object.setPrototypeOf(['foo'], Object.prototype);
+  expect(() => type.validate(value)).toThrowErrorMatchingInlineSnapshot(
+    `"expected value of type [object] but got [Array]"`
+  );
+});
+
+describe('recursive values', () => {
+  const node = schema.object(
+    { name: schema.string(), children: schema.maybe(schema.arrayOf(schema.lazy('node'))) },
+    { meta: { id: 'node' } }
+  );
+  const type = schema.recordOf(schema.string(), node);
+
+  test('validates values using schema.lazy', () => {
+    const value = { a: { name: 'x', children: [{ name: 'y' }] } };
+    expect(type.validate(value)).toEqual(value);
+  });
+
+  test('reports unresolvable links as entry validation errors', () => {
+    const invalid = schema.recordOf(
+      schema.string(),
+      schema.object({ child: schema.maybe(schema.lazy('missing')) })
+    );
+    expect(() => invalid.validate({ a: { child: {} } })).toThrowErrorMatchingInlineSnapshot(
+      `"[a]: \\"child\\" contains link reference \\"ref:local:missing\\" which is outside of schema boundaries"`
+    );
+  });
+
+  test('resolves links against the value schema when another schema shares its id', () => {
+    const extended = node.extends({ extra: schema.string() });
+    const withBoth = schema.object({ a: node, r: schema.recordOf(schema.string(), extended) });
+
+    expect(() =>
+      withBoth.validate({
+        a: { name: 'a', children: [{ name: 'b' }] },
+        r: { k: { name: 'c', extra: 'e', children: [{ name: 'd' }] } },
+      })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[r.k.children.0.extra]: expected value of type [string] but got [undefined]"`
+    );
+  });
+
+  test('reports the full path of errors in nested values', () => {
+    expect(() =>
+      type.validate({ a: { name: 'x', children: [{ name: 1 }] } })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[a.children.0.name]: expected value of type [string] but got [number]"`
+    );
+  });
+});
+
 test('handles references', () => {
   const type = schema.recordOf(
     schema.string(),

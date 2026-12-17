@@ -51,7 +51,6 @@ export {
   type FeatureUpsert,
   type FeatureWithFilter,
   type IgnoredFeature,
-  CODE_ANALYSIS_FEATURE_TYPE,
   COMPUTED_FEATURE_TYPES,
   DATASET_ANALYSIS_FEATURE_TYPE,
   ERROR_LOGS_FEATURE_TYPE,
@@ -79,6 +78,26 @@ export { type AggregatedFeature, groupFeaturesAcrossSources } from './src/featur
 
 export { FeatureAccumulator } from './src/feature_accumulator';
 
+export {
+  type TopologyEdge,
+  type TopologyEdgeVariant,
+  type TopologyEdgeResolution,
+  type TopologyNode,
+  type TopologyNodeType,
+  type TopologyProvenance,
+  type TopologySnapshotProperties,
+  MAX_TOPOLOGY_PROVENANCE,
+  TOPOLOGY_EDGE_RESOLUTIONS,
+  TOPOLOGY_NODE_TYPES,
+  TOPOLOGY_SERVICE_SUBTYPE,
+  isTopologyServiceSubtype,
+  topologyEdgeSchema,
+  topologyEdgeVariantSchema,
+  topologyNodeSchema,
+  topologyProvenanceSchema,
+  topologySnapshotPropertiesSchema,
+} from './src/topology';
+
 export type { IterationResult } from './src/api/features';
 
 export { tokenCountSchema, iterationResultSchema } from './src/api/features';
@@ -93,12 +112,11 @@ export {
   type SignificantEventResponse,
   type SignificantEventStatus,
   type SignificantEventManualStatus,
+  type SignificantEventCloseReason,
   type SignificantEventsTuningConfig,
   type TuningConfigFieldBounds,
   DEFAULT_SIGNIFICANT_EVENTS_TUNING_CONFIG,
   SIGNIFICANT_EVENTS_TUNING_FIELD_BOUNDS,
-  type SignificantEventInvestigation,
-  type InvestigationRunStatus,
   SIGNIFICANT_EVENT_STATUS_OPTIONS,
   SIGNIFICANT_EVENT_LIVE_STATUS_OPTIONS,
   SIGNIFICANT_EVENTS_ALERT_SOURCE,
@@ -110,7 +128,7 @@ export {
   severitySchema,
   SEVERITY_OPTIONS,
   SEVERITY_CONTRACT_RULE,
-  UNCONFIRMED_EVENT_MAX_CONFIDENCE,
+  CONFIDENCE_CONTRACT_RULE,
   getSeverityLabel,
   detectionSchema,
   detectionSkipSchema,
@@ -136,13 +154,14 @@ export {
   significantEventStatusSchema,
   significantEventManualStatusSchema,
   SIGNIFICANT_EVENT_MANUAL_STATUS_OPTIONS,
+  significantEventCloseReasonSchema,
   operatorFallbackAssessmentNote,
+  severitySyncAssessmentNote,
   MAX_DEACTIVATION_REASON_LENGTH,
   INACTIVE_SERIES_LOOKBACK_HOURS,
   significantEventsTuningConfigSchema,
   validateSignificantEventsTuningConfig,
   resolveSignificantEventsTuningConfig,
-  significantEventInvestigationSchema,
   MAX_SHORT_STRING_LENGTH,
   MAX_MEDIUM_STRING_LENGTH,
   MAX_ARRAY_LENGTH,
@@ -163,11 +182,20 @@ export type {
   KIsOnboardingFeaturesResult,
   KIsOnboardingQueriesResult,
   KIsOnboardingStatusResult,
+  OnboardingBlocker,
+  OnboardingBlockerCode,
 } from './src/onboarding';
 
-export { KIsOnboardingStep, KIS_ONBOARDING_IN_PROGRESS_STATUSES } from './src/onboarding';
+export {
+  KIsOnboardingStep,
+  KIS_ONBOARDING_IN_PROGRESS_STATUSES,
+  ONBOARDING_BLOCKER_CODES,
+} from './src/onboarding';
 
-export type { SignificantEventsWorkflowStatusResult } from './src/workflows';
+export type {
+  SignificantEventsWorkflowCancellation,
+  SignificantEventsWorkflowStatusResult,
+} from './src/workflows';
 
 export { SignificantEventsWorkflowStatus } from './src/workflows';
 
@@ -179,5 +207,12 @@ export {
 
 export { NightshiftModelBlockedError } from './src/nightshift_model_blocked_error';
 export { NightshiftModelNotFoundError } from './src/nightshift_model_not_found_error';
+export { NightshiftNoModelAvailableError } from './src/nightshift_no_model_available_error';
 
-export { NIGHTSHIFT_DEFAULT_MODELS, type NightshiftModelStep } from './src/nightshift_models';
+export {
+  NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_INFERENCE_FEATURE_IDS,
+  NIGHTSHIFT_INFERENCE_PARENT_FEATURE_ID,
+  NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
+  type NightshiftModelStep,
+} from './src/nightshift_models';

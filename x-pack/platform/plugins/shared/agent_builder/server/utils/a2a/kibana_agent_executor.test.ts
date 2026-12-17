@@ -22,7 +22,7 @@ describe('KibanaAgentExecutor', () => {
       off: jest.fn(),
       once: jest.fn(),
       removeAllListeners: jest.fn(),
-    } as unknown as jest.Mocked<ExecutionEventBus>);
+    }) as unknown as jest.Mocked<ExecutionEventBus>;
 
   const createUserMessage = (): Message => ({
     kind: 'message',
@@ -50,7 +50,7 @@ describe('KibanaAgentExecutor', () => {
   ) => {
     const logger = { debug: jest.fn(), error: jest.fn() } as any;
     const kibanaRequest = { headers: {} } as unknown as KibanaRequest;
-    const getInternalServices = () => ({ execution } as any);
+    const getInternalServices = () => ({ execution }) as any;
     return new KibanaAgentExecutor({
       logger,
       getInternalServices,
@@ -73,6 +73,19 @@ describe('KibanaAgentExecutor', () => {
     expect(execution.executeAgent).toHaveBeenCalledTimes(1);
     expect(execution.executeAgent).toHaveBeenCalledWith(
       expect.objectContaining({ useTaskManager: false })
+    );
+  });
+
+  it('runs the agent in non-interactive mode', async () => {
+    const execution = createExecutionMock();
+    const executor = createExecutor(execution);
+    const eventBus = createEventBusMock();
+    const requestContext = new RequestContext(createUserMessage(), 'task-1', 'ctx-1');
+
+    await executor.execute(requestContext, eventBus);
+
+    expect(execution.executeAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ interactive: { enabled: false } })
     );
   });
 

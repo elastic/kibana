@@ -38,14 +38,14 @@ import type { LensAttributesV2 } from '../../../common/content_management/v2';
 export type LensAttributes = TypeOf<typeof lensItemAttributesSchemaV3>;
 export type LensItem = TypeOf<typeof lensItemSchemaV3>;
 
-export type LensCreateOptions = TypeOf<typeof lensCMCreateOptionsSchema>;
-export type LensUpdateOptions = TypeOf<typeof lensCMUpdateOptionsSchema>;
-export type LensSearchOptions = TypeOf<typeof lensCMSearchOptionsSchema>;
+type LensCreateOptions = TypeOf<typeof lensCMCreateOptionsSchema>;
+type LensUpdateOptions = TypeOf<typeof lensCMUpdateOptionsSchema>;
+type LensSearchOptions = TypeOf<typeof lensCMSearchOptionsSchema>;
 
 export type LensSavedObject = SOWithMetadata<LensAttributes>;
-export type LensPartialSavedObject = SOWithMetadataPartial<LensAttributes>;
+type LensPartialSavedObject = SOWithMetadataPartial<LensAttributes>;
 
-export type LensGetIn = GetIn<LENS_CONTENT_TYPE>;
+type LensGetIn = GetIn<LENS_CONTENT_TYPE>;
 export type LensGetOut = GetResultSO<LensSavedObject>;
 
 export type LensCreateIn = CreateIn<
@@ -63,8 +63,8 @@ export type LensUpdateIn = UpdateIn<
 >;
 export type LensUpdateOut = UpdateResult<LensPartialSavedObject>;
 
-export type LensDeleteIn = DeleteIn<LENS_CONTENT_TYPE>;
-export type LensDeleteOut = DeleteResult;
+type LensDeleteIn = DeleteIn<LENS_CONTENT_TYPE>;
+type LensDeleteOut = DeleteResult;
 
 export type LensSearchIn = SearchIn<LENS_CONTENT_TYPE, LensSearchOptions>;
 export type LensSearchOut = SearchResult<LensSavedObject>;

@@ -32,6 +32,7 @@ export const readExceptionListItemRoute = (router: ListsPluginRouter): void => {
           requiredPrivileges: [EXCEPTIONS_API_READ],
         },
       },
+      spaceIsolated: false,
     })
     .addVersion(
       {

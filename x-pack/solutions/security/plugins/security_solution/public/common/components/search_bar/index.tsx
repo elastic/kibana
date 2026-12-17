@@ -66,6 +66,12 @@ interface SiemSearchBarProps {
    * Controls the search bar's padding and border. Use 'inPage' to align it with the page content.
    */
   displayStyle?: 'inPage' | 'detached' | 'withBorders';
+  /**
+   * Forwarded to Unified SearchBar. Renders inline after the query input and before the date
+   * picker, e.g. to offer preset ranges next to the Refresh button (pair with `hideDatePicker`).
+   * Keep the reference stable (memoize it): a new function re-renders the search bar.
+   */
+  renderQueryInputAppend?: () => React.ReactNode;
 }
 
 export const SearchBarComponent = memo<SiemSearchBarProps & PropsFromRedux>(
@@ -84,6 +90,7 @@ export const SearchBarComponent = memo<SiemSearchBarProps & PropsFromRedux>(
     id,
     isLoading = false,
     queries,
+    renderQueryInputAppend,
     savedQuery,
     setSavedQuery,
     setSearchBarFilter,
@@ -189,6 +196,9 @@ export const SearchBarComponent = memo<SiemSearchBarProps & PropsFromRedux>(
 
     const onRefresh = useCallback(
       (payload: { dateRange: TimeRange }) => {
+        const refetchQueries = () =>
+          queries.forEach((q) => q.refetch && (q.refetch as inputsModel.Refetch)());
+
         if (payload.dateRange.from.includes('now') || payload.dateRange.to.includes('now')) {
           updateSearch({
             id,
@@ -200,11 +210,19 @@ export const SearchBarComponent = memo<SiemSearchBarProps & PropsFromRedux>(
             filterManager,
             setTablesActivePageToZero,
           });
+          // A rounded range such as "Today" resolves to the same bounds, so updating the time
+          // above changes nothing and does not re-run the queries (e.g. on auto-refresh ticks).
+          if (
+            start === formatDate(payload.dateRange.from) &&
+            end === formatDate(payload.dateRange.to, { roundUp: true })
+          ) {
+            refetchQueries();
+          }
         } else {
-          queries.forEach((q) => q.refetch && (q.refetch as inputsModel.Refetch)());
+          refetchQueries();
         }
       },
-      [updateSearch, id, filterManager, queries, setTablesActivePageToZero]
+      [updateSearch, id, filterManager, queries, setTablesActivePageToZero, start, end]
     );
 
     const onSaved = useCallback(
@@ -357,6 +375,7 @@ export const SearchBarComponent = memo<SiemSearchBarProps & PropsFromRedux>(
           allowSavingQueries
           dataTestSubj={dataTestSubj}
           displayStyle={displayStyle}
+          renderQueryInputAppend={renderQueryInputAppend}
         />
       </div>
     ) : null;
@@ -375,6 +394,7 @@ export const SearchBarComponent = memo<SiemSearchBarProps & PropsFromRedux>(
     prevProps.updateSearch === nextProps.updateSearch &&
     prevProps.dataTestSubj === nextProps.dataTestSubj &&
     prevProps.displayStyle === nextProps.displayStyle &&
+    prevProps.renderQueryInputAppend === nextProps.renderQueryInputAppend &&
     deepEqual(prevProps.queries, nextProps.queries) &&
     deepEqual(prevProps.dataView, nextProps.dataView) &&
     deepEqual(prevProps.additionalSources, nextProps.additionalSources)

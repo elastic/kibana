@@ -56,7 +56,7 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
   const router = core.http.createRouter();
 
   routes.forEach((route) => {
-    const { endpoint, handler, security } = route;
+    const { endpoint, handler, security, responses } = route;
 
     const params = 'params' in route ? route.params : undefined;
 
@@ -186,7 +186,9 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
             access,
           },
           security,
-          validate: validationObject,
+          validate: responses
+            ? { request: validationObject, response: responses }
+            : validationObject,
         },
         wrappedHandler
       );
@@ -197,12 +199,14 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
         summary: options.summary,
         description: options.description,
         operationId: options.operationId,
+        spaceIsolated: options.spaceIsolated,
         options: omit(
           options,
           'access',
           'description',
           'summary',
           'operationId',
+          'spaceIsolated',
           'deprecated',
           'discontinued'
         ),
@@ -213,6 +217,7 @@ export function registerRoutes<TDependencies extends Record<string, any>>({
           options,
           validate: {
             request: validationObject,
+            ...(responses ? { response: responses } : {}),
           },
         },
         wrappedHandler

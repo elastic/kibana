@@ -32,7 +32,6 @@ import type { DownloadSource, FleetProxy } from '../../../../types';
 import { MAX_FLYOUT_WIDTH } from '../../../../constants';
 import { useBreadcrumbs, useFleetStatus, useStartServices } from '../../../../hooks';
 import { ProxyWarning } from '../fleet_proxies_table/proxy_warning';
-import { ExperimentalFeaturesService } from '../../../../services';
 
 import { SSLFormSection } from '../edit_output_flyout/ssl_form_section';
 
@@ -70,7 +69,6 @@ export const EditDownloadSourceFlyout: React.FunctionComponent<EditDownloadSourc
     password: false,
     apiKey: false,
   });
-  const { enableSSLSecrets } = ExperimentalFeaturesService.get();
 
   const fleetStatus = useFleetStatus();
   if (fleetStatus.isSSLSecretsStorageEnabled !== undefined && secretsToggleState === 'disabled') {
@@ -89,7 +87,7 @@ export const EditDownloadSourceFlyout: React.FunctionComponent<EditDownloadSourc
     if (!isFirstLoad) return;
     setIsFirstLoad(false);
     // populate the secret input with the value of the plain input in order to re-save the download source with secret storage
-    if (useSecretsStorage && enableSSLSecrets) {
+    if (useSecretsStorage) {
       const newConvertedState = { ...isConvertedToSecret };
 
       if (inputs.sslKeyInput.value && !inputs.sslKeySecretInput.value) {
@@ -123,7 +121,6 @@ export const EditDownloadSourceFlyout: React.FunctionComponent<EditDownloadSourc
     isFirstLoad,
     setIsFirstLoad,
     isConvertedToSecret,
-    enableSSLSecrets,
   ]);
 
   const onToggleSecretAndClearValue = (secretEnabled: boolean) => {
@@ -240,7 +237,7 @@ export const EditDownloadSourceFlyout: React.FunctionComponent<EditDownloadSourc
           <EuiSpacer size="m" />
           <AuthenticationFormSection
             inputs={inputs}
-            useSecretsStorage={enableSSLSecrets && useSecretsStorage}
+            useSecretsStorage={useSecretsStorage}
             isConvertedToSecretPassword={isConvertedToSecret.password}
             isConvertedToSecretApiKey={isConvertedToSecret.apiKey}
             onToggleSecretAndClearValuePassword={onToggleSecretAndClearValuePassword}
@@ -303,9 +300,31 @@ export const EditDownloadSourceFlyout: React.FunctionComponent<EditDownloadSourc
             />
           </EuiFormRow>
           <EuiSpacer size="m" />
+          <EuiFormRow
+            fullWidth
+            {...inputs.reserveDiskspaceInput.formRowProps}
+            helpText={
+              <FormattedMessage
+                id="xpack.fleet.settings.editDownloadSourcesFlyout.reserveDiskspaceHelpText"
+                defaultMessage="Before an upgrade, agents reserve disk space for the new agent package so the upgrade fails early if there isn't enough space. Applies to agent policies that use this host as their primary agent binary source. Turn off if this causes upgrade issues."
+              />
+            }
+          >
+            <EuiSwitch
+              data-test-subj="editDownloadSourcesFlyout.reserveDiskspaceSwitch"
+              {...inputs.reserveDiskspaceInput.props}
+              label={
+                <FormattedMessage
+                  id="xpack.fleet.settings.editDownloadSourcesFlyout.reserveDiskspaceSwitchLabel"
+                  defaultMessage="Reserve disk space before upgrading agents"
+                />
+              }
+            />
+          </EuiFormRow>
+          <EuiSpacer size="m" />
           <SSLFormSection
             inputs={inputs}
-            useSecretsStorage={enableSSLSecrets && useSecretsStorage}
+            useSecretsStorage={useSecretsStorage}
             isConvertedToSecret={isConvertedToSecret.sslKey}
             onToggleSecretAndClearValue={onToggleSecretAndClearValue}
             type="download_source"

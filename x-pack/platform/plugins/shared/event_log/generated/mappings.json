@@ -264,6 +264,16 @@
                                 }
                             }
                         },
+                        "event_loop": {
+                            "properties": {
+                                "max_delay": {
+                                    "type": "long"
+                                },
+                                "blocked_duration": {
+                                    "type": "long"
+                                }
+                            }
+                        },
                         "data": {
                             "type": "flattened"
                         }
@@ -765,6 +775,14 @@
                                     "meta": {
                                         "isArray": "true"
                                     }
+                                },
+                                "grouping_mode": {
+                                    "type": "keyword",
+                                    "ignore_above": 1024
+                                },
+                                "throttle_strategy": {
+                                    "type": "keyword",
+                                    "ignore_above": 1024
                                 },
                                 "execution": {
                                     "properties": {

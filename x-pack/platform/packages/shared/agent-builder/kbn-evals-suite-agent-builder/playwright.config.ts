@@ -10,10 +10,13 @@ import { createPlaywrightEvalsConfig } from '@kbn/evals';
 export default createPlaywrightEvalsConfig({
   testDir: Path.resolve(__dirname, './evals'),
   // The `esql-generation` suite (`esql.playwright.config.ts`) owns specs
-  // under `evals/esql/`. Excluding them here prevents the recursive
-  // `testDir` walk from picking them up and double-running them in the
-  // agent-builder weekly cycle.
-  testIgnore: ['**/esql/**', '**/skill_selection/**'],
+  // under `evals/esql/`, and the `agent-builder-regression` suite
+  // (`regression.playwright.config.ts`) owns `evals/regression/`. Excluding
+  // them here prevents the recursive `testDir` walk from picking them up and
+  // double-running them in the agent-builder weekly cycle. Specs under
+  // `evals/isolated/` need a Kibana to themselves and run in the
+  // `agent-builder-isolated` suite (`isolated.playwright.config.ts`).
+  testIgnore: ['**/esql/**', '**/skill_selection/**', '**/regression/**', '**/isolated/**'],
   // CI job timeout is ~1h; keep default low and use EVAL_REPETITIONS
   // for longer/higher-confidence runs.
   repetitions: 1,

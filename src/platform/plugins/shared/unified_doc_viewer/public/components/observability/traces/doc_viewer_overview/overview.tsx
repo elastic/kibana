@@ -24,7 +24,7 @@ import {
 import { getFlattenedTraceDocumentOverview } from '@kbn/discover-utils';
 import type { ObservabilityIndexes } from '@kbn/discover-utils/src';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
-import type { DocViewActions } from '@kbn/unified-doc-viewer/src/services/types';
+import type { DocViewActions } from '@kbn/unified-doc-viewer/types';
 import type { RestorableStateProviderProps } from '@kbn/restorable-state';
 import React, { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
 import { DataSourcesProvider } from '../../../../hooks/use_data_sources';

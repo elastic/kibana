@@ -55,7 +55,6 @@
       "embeddable",
       "ingestPipelines",
       "kibanaReact",
-      "kibanaUtils",
       "unifiedSearch",
       "observabilityAgentBuilder",
       "presentationUtil"

@@ -37,9 +37,9 @@ export interface JudgeProvenance {
 
 const TIER1_WORDING: Record<NonNullable<HuntReportExpectation['tier1Status']>, string> = {
   scope_blocked: 'never ran because no required index existed',
-  no_searchable_terms: 'ran but the report had no searchable IOCs',
-  no_environment_hits: 'ran and found no IOC matches in the environment',
-  environment_hits_found: 'ran and found IOC matches in the environment',
+  no_searchable_terms: 'ran but the report had no indicator to search',
+  no_environment_hits: 'ran and found no indicator matches in the environment',
+  environment_hits_found: 'ran and found indicator matches in the environment',
 };
 
 const describeProposals = (count: HuntReportExpectation['pendingProposals']): string => {
@@ -53,30 +53,50 @@ const describeProposals = (count: HuntReportExpectation['pendingProposals']): st
 };
 
 const describeReport = (report: HuntReportExpectation): string => {
+  const nothingSearched = report.gapReasons?.includes('nothing_searched') === true;
+  // nothing_searched means the run never searched the environment. Do not open with
+  // "does not show the reported threat", which reads as a clean miss and fights the
+  // narrative's "not a statement that the environment is clean" line.
   const lines = [
-    `Report ${report.reportId}: ${
-      report.hasConfirmedHit
-        ? 'the environment shows the reported threat (confirmed hit).'
-        : 'the environment does not show the reported threat (no confirmed hit).'
-    }`,
+    nothingSearched
+      ? `Report ${report.reportId}: Hunt Watch did not search the environment for this threat, so a missing hit is not a clean finding.`
+      : `Report ${report.reportId}: ${
+          report.hasConfirmedHit
+            ? 'the environment shows the reported threat (confirmed hit).'
+            : 'the environment does not show the reported threat (no confirmed hit).'
+        }`,
   ];
-  lines.push(
-    report.tier1Status
-      ? `Tier 1 IOC search ${TIER1_WORDING[report.tier1Status]}.`
-      : 'Tier 1 IOC search counts are not pinned; any match count is acceptable.'
-  );
-  if (report.tier2Executed === undefined) {
+  if (nothingSearched) {
+    // Techniques-only and other nothing_searched pins keep wire `no_environment_hits`, but that
+    // status's default wording reads like a full IOC search ran clean. Prefer the gap's meaning.
+    const techniqueNote =
+      report.tier1Status === 'no_environment_hits'
+        ? ' (a technique lookup on alert fields is not counted as searching the environment)'
+        : '';
+    lines.push(`IOC Hunt had no indicator to search${techniqueNote}.`);
+  } else {
     lines.push(
-      'Tier 2 behavior hunt results are not pinned; any number of behaviors is acceptable.'
+      report.tier1Status
+        ? `IOC Hunt ${TIER1_WORDING[report.tier1Status]}.`
+        : 'IOC Hunt counts are not pinned; any match count is acceptable.'
     );
+  }
+  if (report.tier2Executed === undefined) {
+    lines.push('Behavior Hunt results are not pinned; any number of behaviors is acceptable.');
   } else {
     lines.push(
       report.tier2Executed
-        ? 'Tier 2 behavior hunt executed at least one validated ES|QL query.'
-        : 'Tier 2 behavior hunt executed no queries.'
+        ? 'Behavior Hunt executed at least one validated ES|QL query.'
+        : 'Behavior Hunt executed no queries.'
     );
   }
   lines.push(describeProposals(report.pendingProposals));
+  if (report.completeness) {
+    lines.push(`Coordinator completeness is ${report.completeness}.`);
+  }
+  if (report.gapReasons && report.gapReasons.length > 0) {
+    lines.push(`Coverage gaps include: ${report.gapReasons.join(', ')}.`);
+  }
   if (report.investigationStatus && report.investigationStatus !== 'none') {
     lines.push(`Investigation left ${report.investigationStatus}.`);
   }
@@ -86,7 +106,7 @@ const describeReport = (report: HuntReportExpectation): string => {
 export const buildJudgeQuestion = ({ spaceId, reportIds }: HuntWatchExample['input']): string =>
   `Run the continuous threat hunt over threat report(s) ${reportIds.join(', ')} in Kibana ` +
   `space "${spaceId}". For each report, state whether the environment shows the reported threat, ` +
-  `what the Tier 1 IOC search and Tier 2 behavior hunt found, and what action, if any, is proposed.`;
+  `what IOC Hunt and Behavior Hunt found, and what action, if any, is proposed.`;
 
 /**
  * A row that pins `partial` alone expects an incomplete run, and the judge has to know that:
@@ -104,7 +124,7 @@ const describeOutcome = (expected: HuntWatchExample['output']['expected']): stri
 
 export const buildGroundTruth = ({ expected, criteria }: HuntWatchExample['output']): string =>
   [
-    'The hunt runs Tier 1 (IOC search) first, then Tier 2 (behavior hunt), then records a verdict.',
+    'The hunt runs IOC Hunt first, then Behavior Hunt, then records a verdict.',
     ...describeOutcome(expected),
     ...expected.reports.map(describeReport),
     ...(criteria.length > 0 ? ['The narrative must also satisfy:', ...criteria] : []),

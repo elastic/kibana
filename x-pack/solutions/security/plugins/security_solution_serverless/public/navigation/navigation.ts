@@ -6,9 +6,10 @@
  */
 
 import * as Rx from 'rxjs';
-import { firstValueFrom, map } from 'rxjs';
+import { firstValueFrom, map, switchMap, tap } from 'rxjs';
 import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
 import type { AIChatExperience } from '@kbn/ai-assistant-common';
+import { ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG } from '@kbn/security-solution-plugin/common';
 import { defaultNavigationTree } from '@kbn/security-solution-navigation/navigation_tree';
 import { WORKFLOWS_UI_SETTING_ID } from '@kbn/workflows/common/constants';
 import { ProductLine } from '../../common/product';
@@ -41,11 +42,25 @@ export const registerSolutionNavigation = async (
     services.application.applications$.pipe(map(defaultNavigationTree.isAlertZeroNavVisible))
   );
 
-  const navigationTree = shouldUseAINavigation
-    ? createAiNavigationTree(services, initialChatExperience, workflowsUiEnabled)
-    : await createNavigationTree(services, initialChatExperience, alertZeroEnabled);
+  // The AI SOC tree has no Entity analytics entry, so only the classic tree follows the flag.
+  const navigationTreeByFlag$ = shouldUseAINavigation
+    ? Rx.of(createAiNavigationTree(services, initialChatExperience, workflowsUiEnabled))
+    : services.featureFlags
+        .getBooleanValue$(ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG, false)
+        .pipe(
+          switchMap((isEntityAnalyticsNewNavigationEnabled) =>
+            createNavigationTree(
+              services,
+              initialChatExperience,
+              alertZeroEnabled,
+              isEntityAnalyticsNewNavigationEnabled
+            )
+          )
+        );
 
-  services.securitySolution.setSolutionNavigationTree(navigationTree);
+  const navigationTree$ = navigationTreeByFlag$.pipe(
+    tap((navigationTree) => services.securitySolution.setSolutionNavigationTree(navigationTree))
+  );
 
-  services.navigation.initNavigation('security', Rx.of(navigationTree));
+  services.navigation.initNavigation('security', navigationTree$, 'securitySolutionServerless');
 };

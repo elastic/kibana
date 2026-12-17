@@ -25,6 +25,7 @@ import {
   createRuntimeStateManager,
   selectTabSavedSearch,
   selectAllTabs,
+  TabInitializationStatus,
 } from './redux';
 import type { History } from 'history';
 import { createBrowserHistory, createMemoryHistory } from 'history';
@@ -44,12 +45,8 @@ import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { waitFor } from '@testing-library/react';
 import { FetchStatus } from '../../types';
 import { dataViewAdHoc, dataViewComplexMock } from '../../../__mocks__/data_view_complex';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import {
-  createKbnUrlStateStorage,
-  setStateToKbnUrl,
-  Storage,
-} from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { createKbnUrlStateStorage, setStateToKbnUrl, Storage } from '@kbn/kibana-utils-browser';
 import { scopedHistoryMock } from '@kbn/core/public/mocks';
 import { mockCustomizationContext } from '../../../customizations/__mocks__/customization_context';
 import { createDataViewDataSource, createEsqlDataSource } from '../../../../common/data_sources';
@@ -76,6 +73,8 @@ import {
   type ProfileStateDefinition,
 } from '../../../../common/context_awareness';
 import type { DiscoverSessionApiClassicTab } from '@kbn/as-code-discover-schema';
+import type { ControlPanelsState } from '@kbn/control-group-renderer';
+import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import type { DiscoverSessionApiResponse, DiscoverSessionWarning } from '../../../../server';
 import {
   discoverSessionInternalDataSchema,
@@ -398,6 +397,103 @@ describe('Discover state', () => {
         expect(services.core.notifications.toasts.addWarning).toHaveBeenCalledTimes(toastCount);
       }
     );
+  });
+
+  describe('Initial data view list', () => {
+    test('reinitializes with a newly created data view after finding no data views', async () => {
+      const toolkit = getDiscoverInternalStateMock({ persistedDataViews: [dataViewMock] });
+      await toolkit.initializeTabs();
+      const { internalState, runtimeStateManager, services } = toolkit;
+      const tabId = toolkit.getCurrentTab().id;
+      internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId,
+          appState: { query: { language: 'kuery', query: '' } },
+        })
+      );
+      jest.mocked(services.dataViews.hasData.hasDataView).mockResolvedValue(false);
+      jest.mocked(services.dataViews.hasData.hasESData).mockResolvedValue(true);
+
+      await toolkit.initializeSingleTab({ tabId, skipWaitForDataFetching: true });
+
+      expect(toolkit.getCurrentTab().initializationState.initializationStatus).toBe(
+        TabInitializationStatus.NoData
+      );
+
+      internalState.dispatch(
+        internalStateActions.setInitializationState({ hasESData: true, hasDataView: true })
+      );
+      await toolkit.initializeSingleTab({ tabId, skipWaitForDataFetching: true });
+
+      expect(toolkit.getCurrentTab().initializationState.initializationStatus).toBe(
+        TabInitializationStatus.Complete
+      );
+      expect(getTabDataView(selectTabRuntimeState(runtimeStateManager, tabId))).toBe(dataViewMock);
+      expect(services.dataViews.hasData.hasDataView).toHaveBeenCalledTimes(1);
+
+      internalState.dispatch(internalStateActions.disconnectTab({ tabId }));
+    });
+
+    test('initializes a persisted data view spec without a prefetched data view list', async () => {
+      const toolkit = getDiscoverInternalStateMock({ persistedDataViews: [dataViewMock] });
+      await toolkit.initializeTabs();
+      const { internalState, runtimeStateManager, services } = toolkit;
+      internalState.dispatch(
+        internalStateActions.loadDataViewList.fulfilled([], 'clear-data-views', undefined)
+      );
+      jest.mocked(services.dataViews.getIdsWithTitle).mockClear();
+
+      const tabId = toolkit.getCurrentTab().id;
+      await toolkit.initializeSingleTab({
+        tabId,
+        dataViewSpec: dataViewMock.toSpec(),
+        skipWaitForDataFetching: true,
+      });
+
+      expect(services.dataViews.getIdsWithTitle).toHaveBeenCalledTimes(1);
+      expect(getTabDataView(selectTabRuntimeState(runtimeStateManager, tabId))).toBe(dataViewMock);
+
+      internalState.dispatch(internalStateActions.disconnectTab({ tabId }));
+    });
+
+    test('loads the data view list once per Discover instance', async () => {
+      const { internalState, services } = getDiscoverInternalStateMock({
+        persistedDataViews: [dataViewMock],
+      });
+
+      services.dataViews.getIdsWithTitle = jest.fn(async () => []);
+
+      const firstRequest = internalState.dispatch(internalStateActions.loadDataViewListOnce());
+      const secondRequest = internalState.dispatch(internalStateActions.loadDataViewListOnce());
+
+      expect(secondRequest).toBe(firstRequest);
+
+      await firstRequest;
+
+      expect(services.dataViews.getIdsWithTitle).toHaveBeenCalledTimes(1);
+    });
+
+    test('retries loading the data view list after a failed request', async () => {
+      const { internalState, services } = getDiscoverInternalStateMock({
+        persistedDataViews: [dataViewMock],
+      });
+
+      jest
+        .mocked(services.dataViews.getIdsWithTitle)
+        .mockRejectedValueOnce(new Error('Failed to load data views'));
+
+      await internalState.dispatch(internalStateActions.loadDataViewListOnce());
+
+      expect(services.dataViews.getIdsWithTitle).toHaveBeenCalledTimes(1);
+      expect(internalState.getState().savedDataViews).toEqual([]);
+
+      await internalState.dispatch(internalStateActions.loadDataViewListOnce());
+
+      expect(services.dataViews.getIdsWithTitle).toHaveBeenCalledTimes(2);
+      expect(internalState.getState().savedDataViews).toEqual([
+        expect.objectContaining({ id: dataViewMock.id }),
+      ]);
+    });
   });
 
   describe('Loading a session with an inline data view', () => {
@@ -728,17 +824,15 @@ describe('Discover state', () => {
         return cloneDeep(savedResponse);
       };
       const apiClient: jest.Mocked<DiscoverSessionClient> = {
+        search: jest.fn(),
         create: jest.fn(respondToSave),
         upsert: jest.fn((_id: string, data: DiscoverSessionClientRequestData) =>
           respondToSave(data)
         ),
         get: jest.fn(async (_id: string) => ({ ...cloneDeep(savedResponse), resolve: {} })),
+        delete: jest.fn(),
       };
-      const discoverSessionService = createDiscoverSessionService({
-        apiClient,
-        legacyClient: services.savedSearch,
-        useHttpApi: true,
-      });
+      const discoverSessionService = createDiscoverSessionService({ apiClient });
       jest
         .spyOn(services.discoverSessionService, 'save')
         .mockImplementation(discoverSessionService.save);
@@ -1205,6 +1299,54 @@ describe('Discover state', () => {
   });
 
   describe('Test discover state actions', () => {
+    test('initializeSingleTab normalizes legacy ES|QL controls from the locator', async () => {
+      const { state, customizationService } = await getState('/');
+      await state.internalState.dispatch(internalStateActions.loadDataViewList());
+
+      // pre 9.4 shape, as an old link would carry it
+      const legacyControls = {
+        'service-control': {
+          order: 0,
+          type: 'esqlControl',
+          width: 'medium',
+          grow: false,
+          controlType: 'STATIC_VALUES',
+          availableOptions: ['api', 'web'],
+          selectedOptions: ['api'],
+          singleSelect: true,
+          variableName: 'service',
+          variableType: 'values',
+        },
+      } as unknown as ControlPanelsState<OptionsListESQLControlState>;
+
+      await state.internalState.dispatch(
+        state.injectCurrentTab(internalStateActions.initializeSingleTab)({
+          initializeSingleTabParams: {
+            customizationService,
+            dataViewSpec: undefined,
+            defaultUrlState: undefined,
+            esqlControls: legacyControls,
+            dataStateContainer: createDataStateContainer(state),
+          },
+        })
+      );
+
+      const { attributes, esqlVariables } = state.getCurrentTab();
+      expect(attributes.controlGroupState?.['service-control']).toEqual({
+        order: 0,
+        type: 'esql_control',
+        width: 'medium',
+        grow: false,
+        control_type: 'STATIC_VALUES',
+        available_options: ['api', 'web'],
+        selected_options: ['api'],
+        single_select: true,
+        variable_name: 'service',
+        variable_type: 'values',
+      });
+      expect(esqlVariables).toEqual([{ key: 'service', type: 'values', value: 'api' }]);
+    });
+
     test('fetchData', async () => {
       const { state, customizationService } = await getState('/');
       await state.internalState.dispatch(internalStateActions.loadDataViewList());

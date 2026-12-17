@@ -10,7 +10,7 @@ import {
   getModelName,
   getModelCreator,
   getModelTitle,
-  getProviderKeyForCreator,
+  getTaskTypeCategoryLabel,
   groupEndpointsByModel,
   getProviderOptions,
   filterGroupedModels,
@@ -30,7 +30,7 @@ const makeEndpoint = (
     service: 'elastic',
     service_settings: { model_id: '' },
     ...overrides,
-  } as EisInferenceEndpoint);
+  }) as EisInferenceEndpoint;
 
 const makeGroupedModel = (overrides: Partial<GroupedModel> = {}): GroupedModel => ({
   service: 'elastic',
@@ -58,12 +58,13 @@ describe('isTemplateRequiredEisEndpoint', () => {
 describe('utils', () => {
   describe('TASK_TYPE_CATEGORY', () => {
     it.each([
-      ['chat_completion', 'LLM'],
-      ['completion', 'LLM'],
+      ['chat_completion', 'Generative'],
+      ['completion', 'Generative'],
       ['text_embedding', 'Embedding'],
       ['sparse_embedding', 'Embedding'],
       ['embedding', 'Embedding'],
       ['rerank', 'Rerank'],
+      ['decision', 'Decision'],
     ] as const)('%s → %s', (taskType, expectedCategory) => {
       expect(TASK_TYPE_CATEGORY[taskType]).toBe(expectedCategory);
     });
@@ -76,6 +77,7 @@ describe('utils', () => {
       ['text_embedding', 'text embedding'],
       ['sparse_embedding', 'sparse embedding'],
       ['rerank', 'rerank'],
+      ['decision', 'decision'],
     ] as const)('%s → %s', (taskType, expectedName) => {
       expect(TASK_TYPE_DISPLAY_NAME[taskType]).toBe(expectedName);
     });
@@ -83,7 +85,23 @@ describe('utils', () => {
 
   describe('MODEL_TYPE_FILTERS', () => {
     it('covers all expected categories in order', () => {
-      expect(MODEL_TYPE_FILTERS.map((f) => f.key)).toEqual(['LLM', 'Embedding', 'Rerank']);
+      expect(MODEL_TYPE_FILTERS.map((f) => f.key)).toEqual([
+        'Generative',
+        'Embedding',
+        'Rerank',
+        'Decision',
+      ]);
+    });
+  });
+
+  describe('getTaskTypeCategoryLabel', () => {
+    it.each([
+      ['Generative', 'Generative'],
+      ['Embedding', 'Embedding'],
+      ['Rerank', 'Rerank'],
+      ['Decision', 'Decision'],
+    ] as const)('%s → %s', (category, expectedLabel) => {
+      expect(getTaskTypeCategoryLabel(category)).toBe(expectedLabel);
     });
   });
 
@@ -161,26 +179,21 @@ describe('utils', () => {
     });
   });
 
-  describe('getProviderKeyForCreator', () => {
-    it.each([
-      ['Anthropic', 'anthropic'],
-      ['Elastic', 'elastic'],
-      ['Google', 'googleaistudio'],
-      ['OpenAI', 'openai'],
-      ['Jina', 'jinaai'],
-      ['Microsoft', 'azureopenai'],
-    ])('%s → %s', (creator, expectedKey) => {
-      expect(getProviderKeyForCreator(creator)).toBe(expectedKey);
-    });
-
-    it('returns undefined for unknown creators', () => {
-      expect(getProviderKeyForCreator('UnknownCorp')).toBeUndefined();
-    });
-  });
-
   describe('groupEndpointsByModel', () => {
     it('returns empty array for empty input', () => {
       expect(groupEndpointsByModel([])).toEqual([]);
+    });
+
+    it('assigns the Decision category to decision endpoints', () => {
+      const [model] = groupEndpointsByModel([
+        makeEndpoint({
+          inference_id: '.typesafe-jev-1.13_decision',
+          task_type: 'decision' as EisInferenceEndpoint['task_type'],
+          service_settings: { model_id: 'typesafe-jev-1.13' },
+        }),
+      ]);
+      expect(model.taskTypes).toEqual(['decision']);
+      expect(model.categories).toEqual(['Decision']);
     });
 
     it('groups by service + model name, aggregating task types and categories', () => {
@@ -203,7 +216,7 @@ describe('utils', () => {
         modelName: '.multilingual-e5-small',
         modelCreator: expect.any(String),
         taskTypes: ['text_embedding', 'chat_completion'],
-        categories: ['Embedding', 'LLM'],
+        categories: ['Embedding', 'Generative'],
       });
       expect(result[0].endpoints).toHaveLength(2);
     });
@@ -377,7 +390,7 @@ describe('utils', () => {
       makeGroupedModel({
         modelName: 'rainbow-sprinkle-completion',
         taskTypes: ['chat_completion'],
-        categories: ['LLM'],
+        categories: ['Generative'],
       }),
       makeGroupedModel({
         modelName: 'rerank-v1',
@@ -424,7 +437,7 @@ describe('utils', () => {
           expectedModels: ['.multilingual-e5-small'],
         },
         {
-          categories: ['LLM'] as TaskTypeCategory[],
+          categories: ['Generative'] as TaskTypeCategory[],
           expectedModels: ['rainbow-sprinkle-completion'],
         },
         { categories: ['Rerank'] as TaskTypeCategory[], expectedModels: ['rerank-v1'] },
@@ -433,7 +446,7 @@ describe('utils', () => {
           expectedModels: ['.multilingual-e5-small', 'rerank-v1'],
         },
         {
-          categories: ['LLM', 'Embedding', 'Rerank'] as TaskTypeCategory[],
+          categories: ['Generative', 'Embedding', 'Rerank'] as TaskTypeCategory[],
           expectedModels: ['.multilingual-e5-small', 'rainbow-sprinkle-completion', 'rerank-v1'],
         },
       ])('$categories → $expectedModels', ({ categories, expectedModels }) => {
@@ -442,6 +455,41 @@ describe('utils', () => {
           selectedTaskTypes: new Set(categories),
         });
         expect(result.map((m) => m.modelName)).toEqual(expectedModels);
+      });
+    });
+
+    describe('decision category filter', () => {
+      const decisionModel = makeGroupedModel({
+        modelName: 'TypeSafe Jev 1.13',
+        taskTypes: ['decision'],
+        categories: ['Decision'],
+      });
+
+      it('returns only decision models when Decision is selected', () => {
+        const result = filterGroupedModels([...models, decisionModel], {
+          ...noFilters,
+          selectedTaskTypes: new Set<TaskTypeCategory>(['Decision']),
+        });
+        expect(result.map((m) => m.modelName)).toEqual(['TypeSafe Jev 1.13']);
+      });
+
+      it('returns both decision and generative models when both are selected', () => {
+        const result = filterGroupedModels([...models, decisionModel], {
+          ...noFilters,
+          selectedTaskTypes: new Set<TaskTypeCategory>(['Generative', 'Decision']),
+        });
+        expect(result.map((m) => m.modelName)).toEqual([
+          'rainbow-sprinkle-completion',
+          'TypeSafe Jev 1.13',
+        ]);
+      });
+
+      it('excludes decision models when another category is selected', () => {
+        const result = filterGroupedModels([...models, decisionModel], {
+          ...noFilters,
+          selectedTaskTypes: new Set<TaskTypeCategory>(['Generative']),
+        });
+        expect(result.map((m) => m.modelName)).toEqual(['rainbow-sprinkle-completion']);
       });
     });
 
@@ -464,7 +512,7 @@ describe('utils', () => {
     it('applies all filters together', () => {
       const result = filterGroupedModels(models, {
         searchQuery: 'rainbow',
-        selectedTaskTypes: new Set<TaskTypeCategory>(['LLM']),
+        selectedTaskTypes: new Set<TaskTypeCategory>(['Generative']),
         selectedProviders: ['Elastic'],
       });
       expect(result.map((m) => m.modelName)).toEqual(['rainbow-sprinkle-completion']);
@@ -583,7 +631,7 @@ describe('utils', () => {
         modelName: 'us-model',
         modelCreator: 'Anthropic',
         taskTypes: ['chat_completion'],
-        categories: ['LLM'],
+        categories: ['Generative'],
         endpoints: [
           makeEndpoint({
             inference_id: 'us-model',
@@ -598,7 +646,7 @@ describe('utils', () => {
         modelName: 'eu-model',
         modelCreator: 'OpenRouter',
         taskTypes: ['chat_completion'],
-        categories: ['LLM'],
+        categories: ['Generative'],
         endpoints: [
           makeEndpoint({
             inference_id: 'eu-model',
@@ -665,7 +713,7 @@ describe('utils', () => {
         expect(
           filterGroupedModels(regionModels, {
             searchQuery: 'us-model',
-            selectedTaskTypes: new Set<TaskTypeCategory>(['LLM']),
+            selectedTaskTypes: new Set<TaskTypeCategory>(['Generative']),
             selectedProviders: ['Anthropic'],
             selectedRegionOptions: ['geo-us'],
           }).map((m) => m.modelName)

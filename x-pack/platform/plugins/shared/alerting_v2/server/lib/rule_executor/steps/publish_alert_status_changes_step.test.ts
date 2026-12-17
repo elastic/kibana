@@ -21,6 +21,7 @@ import {
 import { PublishAlertStatusChangesStep } from './publish_alert_status_changes_step';
 
 const rule = createRuleResponse({
+  version: 3,
   id: 'rule-1',
   kind: 'alert',
   metadata: { name: 'CPU above 90%', tags: ['k8s'] },
@@ -76,7 +77,7 @@ describe('PublishAlertStatusChangesStep', () => {
           previousStatus: 'pending',
           severity: null,
         },
-        rule: { id: 'rule-1', name: 'CPU above 90%', tags: ['k8s'] },
+        rule: { id: 'rule-1', name: 'CPU above 90%', version: 3, tags: ['k8s'] },
         execution: { executionId: 'execution-1', scheduledAt: '2025-01-01T00:00:00.000Z' },
       },
     ]);
@@ -122,6 +123,49 @@ describe('PublishAlertStatusChangesStep', () => {
 
       expect(publisher.publishAlertStatusChanges).toHaveBeenCalledWith([
         expect.objectContaining({ alert: expect.objectContaining({ severity: null }) }),
+      ]);
+    });
+
+    it.each<{ severities: Array<AlertEventSeverity | undefined>; expected: AlertEventSeverity }>([
+      { severities: ['critical', 'info', undefined], expected: 'critical' },
+      { severities: [undefined, 'info', 'critical'], expected: 'critical' },
+      { severities: ['low', undefined, 'info'], expected: 'low' },
+    ])(
+      'reports the highest stored severity regardless of row order: $severities',
+      async ({ severities, expected }) => {
+        const changed = transition();
+        const state = createRulePipelineState({
+          rule,
+          alertStatusTransitions: [changed],
+          storedAlertEvents: severities.map((severity) => ({ ...storedEvent(changed), severity })),
+        });
+
+        await collectStreamResults(step.executeStream(createPipelineStream([state])));
+
+        expect(publisher.publishAlertStatusChanges).toHaveBeenCalledWith([
+          expect.objectContaining({
+            alert: expect.objectContaining({
+              severity: expected,
+            }),
+          }),
+        ]);
+      }
+    );
+
+    it('does not revise severity when a later batch has a higher value', async () => {
+      const changed = transition();
+      await collectStreamResults(
+        step.executeStream(
+          createPipelineStream([
+            stateWithSeverity(changed, 'low'),
+            stateWithSeverity(changed, 'critical'),
+          ])
+        )
+      );
+
+      expect(publisher.publishAlertStatusChanges).toHaveBeenCalledTimes(1);
+      expect(publisher.publishAlertStatusChanges).toHaveBeenCalledWith([
+        expect.objectContaining({ alert: expect.objectContaining({ severity: 'low' }) }),
       ]);
     });
 

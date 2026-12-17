@@ -39,6 +39,7 @@ import type { DocViewerRestorableState, DocViewerShareableState } from '@kbn/uni
 import type { SerializedError } from '@reduxjs/toolkit';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import type { DataCascadeRestorableState } from '@kbn/shared-ux-document-data-cascade';
+import type { NodeAggregatedValues, SkippedAggregateFilter } from '@kbn/esql-utils';
 import type { DiscoverDataSource } from '../../../../../common/data_sources';
 import type { ExpandedDocRef } from '../../utils/expanded_doc';
 import type { DiscoverLayoutRestorableState } from '../../components/layout/discover_layout_restorable_state';
@@ -50,6 +51,12 @@ import type { CascadedDocumentsDataGridUiStateMap } from '../../components/layou
 export interface ExpandedDocCascadePath {
   nodePath: string[];
   nodePathMap: Record<string, string>;
+  /**
+   * The values the expanded row displayed for its aggregates. Without them the query rebuilt for a
+   * shared link is narrowed by the group alone, so it reopens a broader set of documents than the
+   * one the link was copied from.
+   */
+  nodeAggregatedValues?: NodeAggregatedValues;
 }
 
 export interface InternalStateDataRequestParams {
@@ -57,6 +64,7 @@ export interface InternalStateDataRequestParams {
   timeRangeRelative: TimeRange | undefined;
   searchSessionId: string | undefined;
   isSearchSessionRestored: boolean;
+  replayCacheLastFetched?: string;
 }
 
 export interface TabStateGlobalState {
@@ -165,10 +173,19 @@ export interface DiscoverAppState {
   docViewerState?: DocViewerShareableState;
 }
 
+export interface CascadedDocumentsEntry {
+  records: DataTableRecord[];
+  /**
+   * The aggregates whose displayed values did not constrain the documents fetched for this node,
+   * stored alongside the records so both clear together when the query changes.
+   */
+  skippedAggregateFilters: SkippedAggregateFilter[];
+}
+
 export interface CascadedDocumentsState {
   availableCascadeGroups: string[];
   selectedCascadeGroups: string[];
-  cascadedDocumentsMap: Record<string, DataTableRecord[] | undefined>;
+  cascadedDocumentsMap: Record<string, CascadedDocumentsEntry | undefined>;
 }
 
 export enum TabInitializationStatus {
@@ -178,6 +195,7 @@ export enum TabInitializationStatus {
   NoData = 'NoData',
   Disconnected = 'Disconnected',
   Error = 'Error',
+  MissingDataView = 'MissingDataView',
 }
 
 export const PROFILE_APP_STATE_DEFAULT_FIELDS = [
@@ -193,7 +211,7 @@ export type ProfileAppStateDefaultField = (typeof PROFILE_APP_STATE_DEFAULT_FIEL
 
 type NonEmptyProfileAppStateDefaultFields = [
   ProfileAppStateDefaultField,
-  ...ProfileAppStateDefaultField[]
+  ...ProfileAppStateDefaultField[],
 ];
 
 export type ProfileAppStateDefaultFields = 'all' | 'none' | NonEmptyProfileAppStateDefaultFields;
@@ -222,8 +240,15 @@ export const HEAVY_STATE_KEYS = [
 
 export interface TabState extends TabItem {
   initializationState:
-    | { initializationStatus: Exclude<TabInitializationStatus, TabInitializationStatus.Error> }
-    | { initializationStatus: TabInitializationStatus.Error; error: Error | SerializedError };
+    | {
+        initializationStatus: Exclude<
+          TabInitializationStatus,
+          TabInitializationStatus.Error | TabInitializationStatus.MissingDataView
+        >;
+      }
+    | { initializationStatus: TabInitializationStatus.Error; error: Error | SerializedError }
+    // The saved data view of the tab no longer exists, so the user has to pick a replacement
+    | { initializationStatus: TabInitializationStatus.MissingDataView; missingDataViewId: string };
 
   // Indicates the tab was created via "+" and should not auto-fetch on init.
   skipInitialFetch?: boolean;

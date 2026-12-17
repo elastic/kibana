@@ -9,6 +9,8 @@ import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { Condition } from '@kbn/streamlang';
 import { entityStoreConditionToESQL as conditionToESQL } from '../../../common/esql/condition_to_esql';
 import { HASH_ALG } from '../../../common/domain/euid';
+import { ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD } from '../../../common/domain/entity_content_hash';
+import { getUnmappedLatestFieldPlaceholders } from '../../../common/domain/latest_index_added_fields';
 import { recentData } from '../../../common/domain/definitions/esql';
 import { esqlIsNotNullOrEmpty } from '../../../common/esql/strings';
 import {
@@ -19,6 +21,11 @@ import {
   type ManagedEntityDefinition,
 } from '../../../common/domain/definitions/entity_schema';
 import { getEuidEsqlEvaluation, getFieldEvaluationsEsql } from '../../../common/domain/euid/esql';
+import {
+  STORED_LAST_SEEN_COLUMN,
+  STORED_TIMESTAMP_COLUMN,
+  CHANGE_DETECTION_STORED_COLUMNS,
+} from './change_detection';
 
 import {
   buildExtractionSourceClause,
@@ -37,7 +44,8 @@ import {
   aggregationStats,
   fieldsToKeep,
   extractPaginationParams,
-  buildPaginationSection,
+  buildPaginationCursorFilter,
+  buildPaginationSortAndLimit,
   mapPostAggFilterFieldsToRecentForEsql,
   NULLIFY_UNMAPPED_FIELDS_SETTING,
 } from './query_builder_commons';
@@ -56,6 +64,7 @@ const FIELDS_TO_KEEP = [
   ENGINE_METADATA_UNTYPED_ID_FIELD,
   HASHED_ID_FIELD,
   ENGINE_METADATA_TYPE_FIELD,
+  ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD,
 ];
 
 interface LogsExtractionQueryParams {
@@ -70,6 +79,8 @@ interface LogsExtractionQueryParams {
   logsPageCursorEnd?: LogSlicePaginationParams;
   samplingRate?: number;
 }
+
+const LAST_SEEN_FIELD = 'entity.lifecycle.last_seen';
 
 export function buildLogsExtractionEsqlQuery({
   indexPatterns,
@@ -126,6 +137,11 @@ export function buildLogsExtractionEsqlQuery({
     parts.push(`| EVAL ${fieldEvalsEsql ? `${fieldEvalsEsql},\n ${euidEsql}` : euidEsql}`);
   }
 
+  // Entity ids at or before the cursor were already emitted by an earlier page, so their rows
+  // are dropped before STATS, LOOKUP JOIN and postAggFilter spend work on them. It must sit
+  // after the EVAL that computes the id and before anything that aggregates by it.
+  parts.push(...buildPaginationCursorFilter(MAIN_EXTRACTION_PAGINATION_FIELDS, pagination));
+
   if (extraction.whenConditionTrueSetFieldsPreAgg?.length) {
     for (const entry of extraction.whenConditionTrueSetFieldsPreAgg) {
       parts.push(buildSetFieldsByCondition(entry));
@@ -141,7 +157,7 @@ export function buildLogsExtractionEsqlQuery({
   // If there is no post aggregation filter we can paginate before the lookup join
   // and save some performance
   if (!postAggFilter) {
-    parts.push(...buildPaginationSection(docsLimit, MAIN_EXTRACTION_PAGINATION_FIELDS, pagination));
+    parts.push(...buildPaginationSortAndLimit(docsLimit, MAIN_EXTRACTION_PAGINATION_FIELDS));
   }
 
   // Builds the main entity id
@@ -152,9 +168,26 @@ export function buildLogsExtractionEsqlQuery({
     )}`
   );
 
+  // The aggregation leaves only `recent.*` columns, so these names are free until the join. An older
+  // latest index lacks them, and the join resolves every column the query names; where it maps them,
+  // its value replaces the null.
+  parts.push(...getUnmappedLatestFieldPlaceholders(fields.map(({ destination }) => destination)));
+  // The content hash is set to null here in case the latest index does not have it yet; the join
+  // replaces the null with the stored value when the index does.
+  parts.push(`| EVAL ${ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD} = TO_STRING(null)`);
+
   // Lookup join to the latest index to perform data retention
   parts.push(`| LOOKUP JOIN _coordinator:${latestIndex}
       ON ${recentData(MAIN_ENTITY_ID_FIELD)} == ${MAIN_ENTITY_ID_FIELD}`);
+
+  // Add the stored `@timestamp` and `entity.lifecycle.last_seen` as two extra columns,
+  // so they can be used on the change detection comparison.
+  const carriesStoredTimestamps = fields.some(({ destination }) => destination === LAST_SEEN_FIELD);
+  if (carriesStoredTimestamps) {
+    parts.push(
+      `| EVAL ${STORED_TIMESTAMP_COLUMN} = ${TIMESTAMP_FIELD}, ${STORED_LAST_SEEN_COLUMN} = ${LAST_SEEN_FIELD}`
+    );
+  }
 
   if (postAggFilter) {
     // If it has post aggregation filter, we filter it right after lookup join
@@ -162,7 +195,7 @@ export function buildLogsExtractionEsqlQuery({
       buildPostAggFilter(mapPostAggFilterFieldsToRecentForEsql(postAggFilter, entityDefinition))
     );
     // then we can paginate after the post aggregation filter
-    parts.push(...buildPaginationSection(docsLimit, MAIN_EXTRACTION_PAGINATION_FIELDS, pagination));
+    parts.push(...buildPaginationSortAndLimit(docsLimit, MAIN_EXTRACTION_PAGINATION_FIELDS));
   }
 
   if (extraction.whenConditionTrueSetFieldsAfterStats?.length) {
@@ -187,7 +220,14 @@ export function buildLogsExtractionEsqlQuery({
     ${recentData(ENGINE_METADATA_UNTYPED_ID_FIELD)} AS ${ENGINE_METADATA_UNTYPED_ID_FIELD}`);
 
   // keep recent data fields
-  parts.push(`| KEEP ${fieldsToKeep(fields, FIELDS_TO_KEEP)}`);
+  parts.push(
+    `| KEEP ${fieldsToKeep(
+      fields,
+      carriesStoredTimestamps
+        ? [...FIELDS_TO_KEEP, ...CHANGE_DETECTION_STORED_COLUMNS]
+        : FIELDS_TO_KEEP
+    )}`
+  );
 
   // join everything together
   return parts.join('\n');
@@ -212,9 +252,11 @@ function mergedFieldStats(idFieldName: string, fields: EntityField[]): string {
 
       switch (retention.operation) {
         case 'collect_values':
-          return `${dest} = MV_SLICE(MV_UNION(${recentDest}, ${dest}), 0, ${
+          // No new values leaves the column null, so the write skips it and a longer list
+          // written by a maintainer or the API is not cut to the cap.
+          return `${dest} = CASE(${recentDest} IS NOT NULL, MV_SLICE(MV_UNION(${recentDest}, ${dest}), 0, ${
             MAX_COLLECTED_VALUES_PER_FIELD - 1
-          })`;
+          }))`;
         case 'prefer_newest_value':
           return `${dest} = COALESCE(${recentDest}, ${dest})`;
         case 'prefer_oldest_value':

@@ -8,9 +8,15 @@
  */
 
 import Path from 'path';
-import type { BuildRun, TestFramework } from '@kbn/scout-reporting';
+import {
+  verdictOf,
+  type BuildRun,
+  type BuildVerdict,
+  type TestFramework,
+} from '@kbn/scout-reporting';
 import {
   FLAKY_TEST_SUITE_METADATA_PREFIX,
+  readFlakySuiteIssueMetadata,
   SKIP_TIP,
   suiteIssueTitle,
   type FlakySuiteIssueMetadata,
@@ -21,13 +27,16 @@ import {
   formatFullFailureMessage,
   FRAMEWORK_LABELS,
   inlineCode,
+  issueList,
   KIBANA_BLOB_URL,
   plural,
+  scopeEnvironment,
   table,
   targetEnvironment,
-  testDashboardUrl,
+  type PreviousIssues,
 } from '../flaky_test_issues/markdown';
-import { updateIssueMetadata } from './issue_metadata';
+import { getIssueMetadata, updateIssueMetadata } from './issue_metadata';
+import { testHistoryUrl } from './test_history_dashboard';
 
 const KIBANA_COMPARE_URL = 'https://github.com/elastic/kibana/compare';
 
@@ -47,8 +56,8 @@ export interface FailingTarget {
 }
 
 /**
- * A test file whose tests failed every attempt of the latest builds of one pipeline and branch
- * after passing before: a break rather than flakiness.
+ * A test file whose tests broke on one pipeline and branch: after passing they failed every
+ * attempt of one build and failed in another close by, a break rather than flakiness.
  */
 export interface FailingSuite {
   filePath: string;
@@ -64,18 +73,31 @@ export interface FailingSuite {
   targets: FailingTarget[];
   owners: string[];
   tests: FailingTest[];
-  /** The builds of the streak, oldest first. */
+  /** The builds the tests failed in since the break began, oldest first. */
   failingBuilds: BuildRun[];
-  /** The last build in which the tests passed, when it is on record. */
+  /** The last build the tests passed in before those, when it is on record. */
   lastPassingBuild?: BuildRun;
 }
 
 export interface FailingSuiteIssueContext {
   pipeline: string;
   branch: string;
+  /** The run scope the failing builds share, when the history was read for one. */
+  runScope?: string;
   /** Numbers of issues that mention the suite's file or are about some of its tests. */
   relatedIssues?: number[];
+  /** The per-test issues of its tests closed as its duplicates once it is filed. */
+  previousIssues?: PreviousIssues;
+  /** When the issue is filed, recorded as the break's first post for its `postedAtKey`. */
+  postedAt?: Date;
 }
+
+/**
+ * When a break of the suite was last posted on the issue, by `<pipeline> <branch> <run scope>`: the
+ * body that filed it, then each comment of the consistent failure check. Kept in the
+ * `flaky-test-suite` metadata, which the daily flaky report merges into rather than replaces.
+ */
+export type FailingPostedAt = Record<string, string>;
 
 /** The suite metadata a failing suite issue records, the fields a break knows. */
 export type FailingSuiteIssueMetadata = Pick<
@@ -86,7 +108,31 @@ export type FailingSuiteIssueMetadata = Pick<
   | 'suite.testIds'
   | 'suite.branches'
   | 'suite.pipelines'
->;
+> & { 'failing.postedAt'?: FailingPostedAt };
+
+/** The key of a pipeline, branch and run scope, when the build has one, in `failing.postedAt`. */
+export const postedAtKey = ({
+  pipeline,
+  branch,
+  runScope,
+}: Pick<FailingSuiteIssueContext, 'pipeline' | 'branch' | 'runScope'>): string =>
+  runScope ? `${pipeline} ${branch} ${runScope}` : `${pipeline} ${branch}`;
+
+/** `failing.postedAt` of an issue body, empty when it records none. */
+export const failingPostedAt = (body: string): FailingPostedAt => {
+  const value: unknown = getIssueMetadata(
+    body,
+    'failing.postedAt',
+    undefined,
+    FLAKY_TEST_SUITE_METADATA_PREFIX
+  );
+  if (typeof value !== 'object' || value === null) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+  );
+};
 
 /** `Failing Scout UI suite: Discover ES|QL mode`, or the file name without a suite title. */
 export const failingSuiteIssueTitle = (suite: FailingSuite): string =>
@@ -98,7 +144,7 @@ export const failingSuiteIssueTitle = (suite: FailingSuite): string =>
  */
 export const failingSuiteIssueMetadata = (
   suite: FailingSuite,
-  { pipeline, branch }: FailingSuiteIssueContext
+  { pipeline, branch, runScope, postedAt }: FailingSuiteIssueContext
 ): FailingSuiteIssueMetadata => ({
   'suite.filePath': suite.filePath,
   ...(suite.suiteTitle ? { 'suite.title': suite.suiteTitle } : {}),
@@ -106,7 +152,42 @@ export const failingSuiteIssueMetadata = (
   'suite.testIds': suite.tests.map((test) => test.testId),
   'suite.branches': [branch],
   'suite.pipelines': [pipeline],
+  ...(postedAt
+    ? {
+        'failing.postedAt': {
+          [postedAtKey({ pipeline, branch, runScope })]: postedAt.toISOString(),
+        },
+      }
+    : {}),
 });
+
+/**
+ * The suite metadata of an issue a break is posted on, with the break's tests, branch and pipeline
+ * added to what it recorded: `/skip` skips the suite on every recorded branch, so a suite filed for
+ * `main` that breaks on `9.6` gets skipped there too. The pipeline moves last, as the failed-test
+ * alerts read the latest failure last.
+ */
+export const breakSuiteMetadata = (
+  body: string,
+  suite: FailingSuite,
+  { pipeline, branch }: Pick<FailingSuiteIssueContext, 'pipeline' | 'branch'>
+): Pick<FailingSuiteIssueMetadata, 'suite.testIds' | 'suite.branches' | 'suite.pipelines'> => {
+  const recorded = readFlakySuiteIssueMetadata(body);
+  const pipelines = recorded?.['suite.pipelines'] ?? [];
+  return {
+    'suite.testIds': [
+      ...new Set([
+        ...(recorded?.['suite.testIds'] ?? []),
+        ...suite.tests.map(({ testId }) => testId),
+      ]),
+    ],
+    'suite.branches': [...new Set([...(recorded?.['suite.branches'] ?? []), branch])],
+    'suite.pipelines': [
+      ...pipelines.filter((recordedPipeline) => recordedPipeline !== pipeline),
+      pipeline,
+    ],
+  };
+};
 
 const blobLink = (repoRelativePath: string): string =>
   `[${inlineCode(repoRelativePath)}](${KIBANA_BLOB_URL}/${repoRelativePath})`;
@@ -114,20 +195,35 @@ const blobLink = (repoRelativePath: string): string =>
 const buildLink = ({ build, buildUrl }: BuildRun): string =>
   buildUrl ? `[#${build}](${buildUrl})` : `#${build}`;
 
+/** `` `a` ``, `` `a` and `b` `` or `` `a`, `b` and `c` ``. */
+const listOf = (items: readonly string[]): string =>
+  items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0];
+
+/** What the attempts of a failing build did, in the order the issue names them. */
+const FAILING_VERDICTS: ReadonlyArray<[BuildVerdict, string]> = [
+  ['failed', 'failed every attempt'],
+  ['recovered', 'passed on retry'],
+  ['pending', 'failed with the retry pending'],
+];
+
+/** Failing builds the issue names one by one; more are counted. */
+const MAX_NAMED_BUILDS = 5;
+
 /**
- * `` `kibana-on-merge` builds [#123](…) and [#124](…) on `main` ``, or, for a longer streak,
- * `` the last 4 `kibana-on-merge` builds on `main`, [#121](…) to [#124](…) ``.
+ * `[#123](…) failed every attempt, [#124](…) passed on retry`, or, for more builds,
+ * `7 builds from [#121](…) to [#130](…) (5 failed every attempt, 2 passed on retry)`.
  */
-const describeBuilds = (
-  builds: readonly BuildRun[],
-  { pipeline, branch }: FailingSuiteIssueContext
-): string => {
-  const first = buildLink(builds[0]);
-  const last = buildLink(builds[builds.length - 1]);
-  return builds.length > 2
-    ? `the last ${builds.length} ${inlineCode(pipeline)} builds on ${inlineCode(branch)}, ` +
-        `${first} to ${last}`
-    : `${inlineCode(pipeline)} builds ${first} and ${last} on ${inlineCode(branch)}`;
+const describeBuilds = (builds: readonly BuildRun[]): string => {
+  const groups = FAILING_VERDICTS.map(([verdict, text]) => ({
+    text,
+    links: builds.filter((run) => verdictOf(run) === verdict).map(buildLink),
+  })).filter(({ links }) => links.length > 0);
+  if (builds.length > MAX_NAMED_BUILDS) {
+    const counts = groups.map(({ text, links }) => `${links.length} ${text}`).join(', ');
+    const last = builds[builds.length - 1];
+    return `${builds.length} builds from ${buildLink(builds[0])} to ${buildLink(last)} (${counts})`;
+  }
+  return groups.map(({ text, links }) => `${listOf(links)} ${text}`).join(', ');
 };
 
 /** `[abc1234...def5678](…/compare/abc1234…...def5678…)`, when both commits are known. */
@@ -138,35 +234,56 @@ const compareLink = (from: BuildRun, to: BuildRun): string | undefined =>
     : undefined;
 
 /**
- * What happened, in one callout: how many tests, where, in which builds, since when, and the
- * commits between the last pass and the first failure when both are known.
+ * Where the tests are failing (`` on `main` in `kibana-on-merge` ``), the last build they passed
+ * in, what the failing builds' attempts did and the commits in between.
+ * A run scope with its own environment is named: `… with Elasticsearch 9.7`.
+ */
+const breakDetails = (suite: FailingSuite, ctx: FailingSuiteIssueContext) => {
+  const { failingBuilds, lastPassingBuild } = suite;
+  const environment = scopeEnvironment(ctx.runScope);
+  return {
+    where:
+      `on ${inlineCode(ctx.branch)} in ${inlineCode(ctx.pipeline)}` +
+      (environment ? ` with ${environment}` : ''),
+    builds: describeBuilds(failingBuilds),
+    before: lastPassingBuild
+      ? `after passing in ${buildLink(lastPassingBuild)}`
+      : 'with no earlier passing run on record',
+    compare: lastPassingBuild ? compareLink(lastPassingBuild, failingBuilds[0]) : undefined,
+  };
+};
+
+/**
+ * What happened, in one callout: how many tests, where, since when, what the failing builds'
+ * attempts did, and the commits between the last pass and the first failure when both are known.
  */
 const opening = (suite: FailingSuite, ctx: FailingSuiteIssueContext): string => {
-  const { failingBuilds, lastPassingBuild } = suite;
   const file = `[${inlineCode(Path.basename(suite.filePath))}](${KIBANA_BLOB_URL}/${
     suite.filePath
   })`;
-  const where = describeBuilds(failingBuilds, ctx);
-  const before = lastPassingBuild
-    ? `after passing in ${buildLink(lastPassingBuild)}`
-    : `with no earlier passing run on ${inlineCode(ctx.branch)} on record`;
-  const compare = lastPassingBuild ? compareLink(lastPassingBuild, failingBuilds[0]) : undefined;
+  const { where, before, builds, compare } = breakDetails(suite, ctx);
   const cause = compare
     ? `; the changes between the last passing and the first failing build are ${compare}.`
     : '.';
+  const count = suite.tests.length;
   return (
     '> [!IMPORTANT]\n' +
-    `> ${plural(suite.tests.length, 'test')} in ${file} failed every attempt of ${where}, ` +
-    `${before}. This looks like a break rather than a flaky test${cause}`
+    `> ${plural(count, 'test')} in ${file} ${count === 1 ? 'is' : 'are'} failing ` +
+    `${where}, ${before}: ${builds}. This looks like a break rather than a flaky test${cause}`
   );
 };
 
-const testsList = (suite: FailingSuite): string =>
+/** One line per test, with the issues it was tracked in before, if any. */
+const testsList = (suite: FailingSuite, { previousIssues }: FailingSuiteIssueContext): string =>
   [
-    'Tests that failed every attempt:',
-    ...suite.tests.map(
-      (test) => `- ${inlineCode(test.title)} · [history](${testDashboardUrl(test.testId)})`
-    ),
+    'Failing tests:',
+    ...suite.tests.map((test) => {
+      const previous = previousIssues?.get(test.testId) ?? [];
+      return (
+        `- ${inlineCode(test.title)} · [history](${testHistoryUrl(test.testId)})` +
+        (previous.length > 0 ? ` · previously tracked in ${issueList(previous)}` : '')
+      );
+    }),
   ].join('\n');
 
 const suiteDetails = (suite: FailingSuite): string => {
@@ -199,9 +316,27 @@ const lastFailure = (suite: FailingSuite): string | undefined => {
 };
 
 const relatedIssues = ({ relatedIssues: numbers }: FailingSuiteIssueContext): string | undefined =>
-  numbers && numbers.length > 0
-    ? `Possibly related: ${numbers.map((number) => `#${number}`).join(', ')}.`
-    : undefined;
+  numbers && numbers.length > 0 ? `Possibly related: ${issueList(numbers)}.` : undefined;
+
+/**
+ * The comment on an issue that already tracks the suite, when the check finds its tests broken:
+ * which tests, on which pipeline and branch, since when, what the failing builds' attempts did,
+ * and the commits between the last pass and the first failure. The red circle tells it apart
+ * from the daily report's flaky comments at a glance.
+ */
+export const renderFailingSuiteComment = (
+  suite: FailingSuite,
+  ctx: FailingSuiteIssueContext
+): string => {
+  const { where, before, builds, compare } = breakDetails(suite, ctx);
+  const tests = suite.tests.map((test) => inlineCode(test.title));
+  const lead =
+    tests.length === 1
+      ? `${tests[0]} is failing ${where}, ${before}: ${builds}.`
+      : `${plural(tests.length, 'test')} are failing ${where}, ${before}: ${builds}. ` +
+        `Failing tests: ${listOf(tests)}.`;
+  return `🔴 ${lead}${compare ? ` Changes in between: ${compare}.` : ''}`;
+};
 
 /** Full issue body for a new failing suite issue, including the hidden metadata. */
 export const renderFailingSuiteIssueBody = (
@@ -211,7 +346,7 @@ export const renderFailingSuiteIssueBody = (
   updateIssueMetadata(
     [
       opening(suite, ctx),
-      testsList(suite),
+      testsList(suite, ctx),
       suiteDetails(suite),
       lastFailure(suite),
       relatedIssues(ctx),

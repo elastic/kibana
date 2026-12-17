@@ -181,6 +181,14 @@ export const getEuiContextMapping = (): EuiTokensObject => {
       defaultMessage: 'Select a color',
       description: 'ARIA label for the color picker button',
     }),
+    'euiColorPicker.openButtonLabel': i18n.translate('core.euiColorPicker.openButtonLabel', {
+      defaultMessage: 'Open color selection dialog',
+      description: 'ARIA label for the button that opens the color selection dialog',
+    }),
+    'euiColorPicker.closeButtonLabel': i18n.translate('core.euiColorPicker.closeButtonLabel', {
+      defaultMessage: 'Close color selection dialog',
+      description: 'ARIA label for the button that closes the color selection dialog',
+    }),
     'euiColorPicker.colorLabel': i18n.translate('core.euiColorPicker.colorLabel', {
       defaultMessage: 'Color value',
     }),
@@ -302,6 +310,21 @@ export const getEuiContextMapping = (): EuiTokensObject => {
     'euiComboBox.listboxAriaLabel': i18n.translate('core.euiComboBox.listboxAriaLabel', {
       defaultMessage: 'Choose from the following options',
     }),
+    'euiComboBoxInput.collapsedSelections': ({ count }: EuiValues) =>
+      i18n.translate('core.euiComboBoxInput.collapsedSelections', {
+        defaultMessage: 'Show {count} hidden selections',
+        values: { count },
+        description:
+          'ARIA label for the badge that opens a popover with the combo box selections that do not fit on one line',
+      }),
+    'euiComboBoxInput.collapsedSelectionsDialog': i18n.translate(
+      'core.euiComboBoxInput.collapsedSelectionsDialog',
+      {
+        defaultMessage: 'Hidden selections',
+        description:
+          'ARIA label for the popover listing the combo box selections that do not fit on one line',
+      }
+    ),
     'euiComboBoxOptionsList.allOptionsSelected': i18n.translate(
       'core.euiComboBoxOptionsList.allOptionsSelected',
       {
@@ -846,6 +869,24 @@ export const getEuiContextMapping = (): EuiTokensObject => {
     'euiLoadingStrings.ariaLabel': i18n.translate('core.euiLoadingStrings.ariaLabel', {
       defaultMessage: 'Loading',
     }),
+    'euiLoadingText.loading': i18n.translate('core.euiLoadingText.loading', {
+      defaultMessage: 'Loading',
+      description: 'Default screen reader announcement while text is loading',
+    }),
+    'euiLoadingText.finished': ({ label }: EuiValues) =>
+      i18n.translate('core.euiLoadingText.finished', {
+        defaultMessage: '{label} finished',
+        values: { label },
+        description:
+          'Screen reader announcement when loading text finishes, `label` is the loading announcement',
+      }),
+    'euiLoadingDots.finished': ({ label }: EuiValues) =>
+      i18n.translate('core.euiLoadingDots.finished', {
+        defaultMessage: '{label} finished',
+        values: { label },
+        description:
+          'Screen reader announcement when the loading indicator finishes, `label` is the loading announcement',
+      }),
     'euiMark.highlightStart': i18n.translate('core.euiMark.highlightStart', {
       defaultMessage: 'highlight start',
     }),
@@ -1905,6 +1946,16 @@ export const getEuiContextMapping = (): EuiTokensObject => {
     ),
     'euiKeyboardShortcuts.copyTitle': i18n.translate('core.euiKeyboardShortcuts.copyTitle', {
       defaultMessage: 'C',
+    }),
+    'euiFlyoutMenu.maximize': i18n.translate('core.euiFlyoutMenu.maximize', {
+      defaultMessage: 'Maximize',
+    }),
+    'euiFlyoutMenu.restore': i18n.translate('core.euiFlyoutMenu.restore', {
+      defaultMessage: 'Restore',
+    }),
+    'euiExpression.invalid': i18n.translate('core.euiExpression.invalid', {
+      defaultMessage: 'Invalid expression',
+      description: 'Screen reader label for the warning icon shown on an invalid EuiExpression',
     }),
   };
 };

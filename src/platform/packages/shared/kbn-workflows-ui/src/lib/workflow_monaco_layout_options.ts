@@ -8,9 +8,9 @@
  */
 
 import { transparentize } from '@elastic/eui';
+import type { UseEuiTheme } from '@elastic/eui';
 import chroma from 'chroma-js';
-import { monaco } from '@kbn/code-editor';
-import type { KbnCodeEditorChromeOverrides } from '@kbn/code-editor';
+import type { KbnCodeEditorChromeOverrides, monaco } from '@kbn/code-editor';
 
 /** Shared Monaco layout defaults for workflow YAML surfaces (editor + read-only previews). */
 export const WORKFLOW_MONACO_LAYOUT_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions = {
@@ -38,33 +38,6 @@ export const WORKFLOW_MONACO_LAYOUT_OPTIONS: monaco.editor.IStandaloneEditorCons
   },
 };
 
-export const WORKFLOW_READ_ONLY_MONACO_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions =
-  {
-    ...WORKFLOW_MONACO_LAYOUT_OPTIONS,
-    readOnly: true,
-    domReadOnly: true,
-    contextmenu: false,
-    glyphMargin: false, // read-only surfaces have no glyph decorations
-    lightbulb: { enabled: monaco.editor.ShowLightbulbIconMode.Off },
-    quickSuggestions: false,
-    suggestOnTriggerCharacters: false,
-    hover: { enabled: 'off' },
-    parameterHints: { enabled: false },
-  };
-
-/**
- * Read-only Monaco for change history preview (single-version view).
- * Disables folding and glyph margin so the gutter width stays stable.
- */
-export const WORKFLOW_CHANGE_HISTORY_PREVIEW_MONACO_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions =
-  {
-    ...WORKFLOW_READ_ONLY_MONACO_OPTIONS,
-    glyphMargin: false,
-    folding: false,
-    showFoldingControls: 'never',
-    lineNumbersMinChars: 2,
-  };
-
 /** Read-only editors need explicit squiggle + hover options; Monaco defaults hide them when readOnly. */
 export const getWorkflowValidationDisplayOptions = (
   highlightValidationErrors: boolean
@@ -73,76 +46,15 @@ export const getWorkflowValidationDisplayOptions = (
   hover: { enabled: highlightValidationErrors ? 'on' : 'off' },
 });
 
-/** Global editor options applied to diff child editors via `updateOptions`. */
-export const WORKFLOW_CHANGE_HISTORY_DIFF_GLOBAL_EDITOR_OPTIONS: Pick<
-  monaco.editor.IGlobalEditorOptions,
-  'tabSize' | 'insertSpaces'
-> = {
-  tabSize: 2,
-  insertSpaces: true,
-};
-
-/** Shared read-only diff defaults; do not reuse the editable-editor option bundle. */
-export const WORKFLOW_CHANGE_HISTORY_DIFF_MONACO_BASE_OPTIONS: monaco.editor.IStandaloneDiffEditorConstructionOptions =
-  {
-    readOnly: true,
-    domReadOnly: true,
-    contextmenu: false,
-    automaticLayout: true,
-    minimap: { enabled: false },
-    scrollBeyondLastLine: false,
-    glyphMargin: false,
-    folding: false,
-    showFoldingControls: 'never',
-    lineNumbersMinChars: 2,
-    fontSize: 14,
-    lineHeight: 23,
-    renderWhitespace: 'none',
-    roundedSelection: false,
-    guides: { indentation: true },
-    wordWrap: 'on',
-    wordWrapColumn: 80,
-    wrappingIndent: 'indent',
-    padding: {
-      top: 24,
-      bottom: 16,
-    },
-    lightbulb: { enabled: monaco.editor.ShowLightbulbIconMode.Off },
-    quickSuggestions: false,
-    suggestOnTriggerCharacters: false,
-    hover: { enabled: 'off' },
-    parameterHints: { enabled: false },
-    renderOverviewRuler: false,
-    overviewRulerLanes: 0,
-    renderIndicators: false,
-    renderMarginRevertIcon: false,
-    hideUnchangedRegions: {
-      enabled: false,
-    },
-  };
-
-/** Inline unified diff: no gutter; original pane is hidden via preview CSS. */
-export const WORKFLOW_CHANGE_HISTORY_UNIFIED_DIFF_EDITOR_OPTIONS: monaco.editor.IEditorOptions = {
-  lineNumbers: 'off',
-  lineDecorationsWidth: 0,
-  lineNumbersMinChars: 0,
-};
-
-/** Inline unified diff: modified pane shows line numbers (original is hidden). */
-export const WORKFLOW_CHANGE_HISTORY_UNIFIED_DIFF_MODIFIED_EDITOR_OPTIONS: monaco.editor.IEditorOptions =
-  {
-    lineNumbers: 'on',
-    lineNumbersMinChars: 2,
-    lineDecorationsWidth: 24,
-  };
-
-/** Side-by-side diff: show line numbers in each pane. */
-export const WORKFLOW_CHANGE_HISTORY_SPLIT_DIFF_EDITOR_OPTIONS: monaco.editor.IEditorOptions = {
-  lineNumbers: 'on',
-  lineNumbersMinChars: 2,
-  // Wider than Monaco default (10) so +/- diff indicators are not flush with line numbers.
-  lineDecorationsWidth: 24,
-};
+/**
+ * The selection colour of the workflows editors. Ten percent of the primary colour reads on a
+ * light surface, but is nearly invisible on a dark one, so it is stronger there.
+ */
+export const getWorkflowsEditorSelectionColor = (
+  euiTheme: UseEuiTheme['euiTheme'],
+  colorMode: UseEuiTheme['colorMode']
+): string =>
+  chroma(transparentize(euiTheme.colors.primary, colorMode === 'DARK' ? 0.3 : 0.1)).hex();
 
 /**
  * Per-instance chrome for workflows Monaco editors: widget surfaces, gutter, selection and diff
@@ -155,7 +67,10 @@ export const WORKFLOW_CHANGE_HISTORY_SPLIT_DIFF_EDITOR_OPTIONS: monaco.editor.IE
  * Syntax (token) colors are a different layer: they come from the language's registered theme
  * resolver and cannot be changed here.
  */
-export const workflowsEditorChromeOverrides: KbnCodeEditorChromeOverrides = ({ euiTheme }) => ({
+export const workflowsEditorChromeOverrides: KbnCodeEditorChromeOverrides = ({
+  euiTheme,
+  colorMode,
+}) => ({
   'list.hoverForeground': euiTheme.colors.textPrimary,
   'list.hoverBackground': euiTheme.colors.backgroundBaseInteractiveSelect,
   'editorSuggestWidget.foreground': euiTheme.colors.textParagraph,
@@ -183,7 +98,7 @@ export const workflowsEditorChromeOverrides: KbnCodeEditorChromeOverrides = ({ e
   'editorIndentGuide.activeBackground1': euiTheme.colors.borderBaseDisabled,
   // Transparent backgrounds, they are set by the styles of the editor container behind.
   'editor.background': 'transparent',
-  'editor.selectionBackground': chroma(transparentize(euiTheme.colors.primary, 0.1)).hex(),
+  'editor.selectionBackground': getWorkflowsEditorSelectionColor(euiTheme, colorMode),
   'editor.wordHighlightTextBackground': chroma(transparentize(euiTheme.colors.primary, 0.1)).hex(),
   'editor.wordHighlightBackground': chroma(transparentize(euiTheme.colors.primary, 0.1)).hex(),
   'editor.wordHighlightStrongBackground': chroma(

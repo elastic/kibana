@@ -10,8 +10,8 @@
     "browser": false,
     "server": true,
     "configPath": ["xpack", "entityInventory"],
-    "requiredPlugins": ["entityStore"],
-    "optionalPlugins": [],
+    "requiredPlugins": ["entityStore", "spaces"],
+    "optionalPlugins": ["alertingVTwo"],
     "requiredBundles": []
   }
 }

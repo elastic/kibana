@@ -10,7 +10,8 @@
 import { commandStep, gateStep } from '../helpers.ts';
 import {
   agentZones,
-  hyperdiskBalanced,
+  minimalImage,
+  withHyperdisk,
   onDemandAgent,
   retry,
   spotAgent,
@@ -18,8 +19,6 @@ import {
   usZones,
 } from '../presets.ts';
 import type { Step } from '../types.ts';
-
-const minimalImage = 'family/kibana-minimal-ubuntu-2604';
 
 export const prBaseEnv = { KBN_ES_SNAPSHOT_USE_CACHED: 'true' } as const;
 
@@ -45,7 +44,7 @@ export const prBaseSteps = (): readonly Step[] => [
   gateStep({
     command: '.buildkite/scripts/steps/quick_checks.sh',
     label: 'Quick Checks',
-    agents: spotAgent('n2d-standard-8', spotZones.n2dPreemptible),
+    agents: spotAgent('n2-standard-8', spotZones.n2),
     key: 'quick_checks',
     timeout_in_minutes: 60,
     retry: retry.agentLoss,
@@ -54,17 +53,14 @@ export const prBaseSteps = (): readonly Step[] => [
     command: '.buildkite/scripts/steps/checks.sh',
     label: 'Checks',
     key: 'checks',
-    agents: spotAgent('n2d-standard-2', spotZones.n2dPreemptible),
+    agents: spotAgent('n2-standard-2', spotZones.n2),
     timeout_in_minutes: 60,
     retry: retry.agentLoss,
   }),
   gateStep({
     command: '.buildkite/scripts/steps/lint.sh',
     label: 'Linting',
-    agents: {
-      ...spotAgent('n4-standard-16', spotZones.allUS),
-      ...hyperdiskBalanced,
-    },
+    agents: withHyperdisk(spotAgent('n4-standard-16', spotZones.n4)),
     key: 'linting',
     timeout_in_minutes: 60,
     retry: retry.agentLoss,
@@ -72,10 +68,7 @@ export const prBaseSteps = (): readonly Step[] => [
   gateStep({
     command: '.buildkite/scripts/steps/lint_with_types.sh',
     label: 'Linting (with types)',
-    agents: {
-      ...spotAgent('n4-standard-32', spotZones.allUS),
-      ...hyperdiskBalanced,
-    },
+    agents: withHyperdisk(spotAgent('n4-standard-32', spotZones.n4)),
     key: 'linting_with_types',
     timeout_in_minutes: 60,
     retry: retry.agentLoss,
@@ -83,10 +76,7 @@ export const prBaseSteps = (): readonly Step[] => [
   gateStep({
     command: '.buildkite/scripts/steps/typecheck/check_types.sh',
     label: 'Check Types',
-    agents: {
-      ...spotAgent('n4-highcpu-32', spotZones.allUS),
-      ...hyperdiskBalanced,
-    },
+    agents: withHyperdisk(spotAgent('n4-highcpu-32', spotZones.allUS)),
     key: 'check_types',
     timeout_in_minutes: 60,
     env: {
