@@ -73,6 +73,15 @@ const typeDescriptionSchema = schema.maybe(
   })
 );
 
+const relationshipEndSchema = (description: string) =>
+  schema.maybe(
+    schema.arrayOf(typeSchema('An entity type of the dreaming config.'), {
+      minSize: 1,
+      maxSize: MAX_DREAMING_ENTITY_TYPES,
+      meta: { description },
+    })
+  );
+
 const validateWholeNumber = (value: number): string | undefined =>
   Number.isInteger(value) ? undefined : 'Must be a whole number.';
 
@@ -263,6 +272,12 @@ export const dreamingConfigSchema = schema.object(
               'The relationship type, such as `member_of`, stored on the relationship KI as `attributes["relationship.relation"]`.'
             ),
             description: typeDescriptionSchema,
+            from: relationshipEndSchema(
+              'Entity types the relationship may go from. Omitted: any entity type.'
+            ),
+            to: relationshipEndSchema(
+              'Entity types the relationship may go to. Omitted: any entity type.'
+            ),
           }),
           {
             maxSize: MAX_DREAMING_RELATIONSHIP_TYPES,

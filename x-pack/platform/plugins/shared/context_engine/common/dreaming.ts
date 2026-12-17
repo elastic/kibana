@@ -93,6 +93,8 @@ export interface DreamingEntities {
 export interface DreamingRelationshipType {
   type: string;
   description?: string;
+  from?: string[];
+  to?: string[];
 }
 
 export const DEFAULT_MAINTENANCE_INTERVAL = '24h';
@@ -360,7 +362,7 @@ const findDuplicate = (values: readonly string[]): string | undefined =>
 
 /**
  * What is wrong with a config beyond the shape of its fields, or `undefined` when nothing is: a
- * type named twice, or an attribute listed twice.
+ * type named twice, an attribute listed twice, or a relationship end that is not an entity type.
  */
 export const validateDreamingTypes = ({
   facts,
@@ -389,6 +391,28 @@ export const validateDreamingTypes = ({
   const duplicateRelationship = findDuplicate(relationshipTypes);
   if (duplicateRelationship !== undefined) {
     return `Relationship type '${duplicateRelationship}' is listed twice.`;
+  }
+  const entityTypes = new Set(nodes.map(({ type }) => type));
+  for (const { type, from, to } of relationships ?? []) {
+    for (const [end, endTypes] of [
+      ['from', from],
+      ['to', to],
+    ] as const) {
+      if (endTypes === undefined) {
+        continue;
+      }
+      if (endTypes.length === 0) {
+        return `Relationship type '${type}' lists no entity types to link ${end}.`;
+      }
+      const unknown = endTypes.find((endType) => !entityTypes.has(endType));
+      if (unknown !== undefined) {
+        return `Relationship type '${type}' links ${end} '${unknown}', which is not an entity type.`;
+      }
+      const duplicateEnd = findDuplicate(endTypes);
+      if (duplicateEnd !== undefined) {
+        return `Relationship type '${type}' lists '${duplicateEnd}' twice to link ${end}.`;
+      }
+    }
   }
   return undefined;
 };

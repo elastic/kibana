@@ -19,7 +19,6 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type {
   OverviewFilterInclusion,
-  OverviewFilters,
   OverviewSearchParams,
 } from '../../../../../common/overview_filters';
 import { PAGE_MIN_VITAL_SAMPLES, passingDistance } from '../../../../../common/page_assessment';
@@ -46,7 +45,7 @@ import { CoreWebVitalsCell } from './core_web_vitals_cell';
 import { PageDetailsFlyout } from './page_details_flyout';
 import { pageEntryColumns, type PageEntries } from './page_entries';
 import { NOT_REPORTED, StackedValue, UnknownValue } from './top_page_cells';
-import { useCreateAlert } from '../../../alerts/create_alert_context';
+import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 import { PageSloCell } from '../../../slos/application_slo_chips';
 import type { DigitalExperienceSlo } from '../../../slos/slo_items';
@@ -178,7 +177,7 @@ export function TopPagesPanel({
   selectedUrls: readonly string[];
   /** Includes the page in the filter, or removes it when it is included already. */
   onSelectPage: (url: string) => void;
-  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  alertContext?: OverviewAlertContext;
   /** The SLOs of the application, whose status of a page is shown on its row. */
   slos?: readonly DigitalExperienceSlo[];
   /**

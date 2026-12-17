@@ -17,6 +17,7 @@ import { FULL_HASH_RANGE, HASH_SPACE } from './hash_ranges';
 import {
   SESSION_ATTRIBUTE_GROUPS,
   attributeColumn,
+  attributeQueryParts,
   browserSessionEvents,
   bucketDigitsOf,
   changedSessionIdsQuery,
@@ -26,6 +27,26 @@ import {
 
 const WINDOW = { changedFrom: '2026-11-10T10:00:00.000Z', changedTo: '2026-11-10T10:01:00.000Z' };
 const REBUILD = { changedTo: WINDOW.changedTo, rebuildFrom: '2026-11-09T10:00:00.000Z' };
+
+describe('attributeQueryParts', () => {
+  it('cleans shared raw fields once and coalesces only cleaned columns in priority order', () => {
+    const { cleanedEvals, evals } = attributeQueryParts(
+      { first: ['source.a', 'source.b'], second: ['source.b', 'source.c'] },
+      { group: ['first', 'second'] }
+    );
+
+    expect(cleanedEvals).toEqual(
+      ['a', 'b', 'c'].map(
+        (field) =>
+          `c_raw_source_${field} = CASE(TRIM(TO_STRING(raw_source_${field})) IN ("", "null"), null, TRIM(TO_STRING(raw_source_${field})))`
+      )
+    );
+    expect(evals).toEqual([
+      'attribute_first = COALESCE(c_raw_source_a, c_raw_source_b)',
+      'attribute_second = COALESCE(c_raw_source_b, c_raw_source_c)',
+    ]);
+  });
+});
 
 describe('SESSION_ATTRIBUTE_FIELDS geo', () => {
   it('reads the ECS names of an ingest pipeline before the OTel names of the collector', () => {
@@ -196,7 +217,7 @@ describe('sessionSummaryQuery', () => {
       '| EVAL page_ref = CONCAT(COALESCE(TO_STRING(page_route), ""), "\\t", COALESCE(TO_STRING(page_url), ""))'
     );
     expect(query).toMatch(
-      /BY service, session\n\| EVAL [^|]+\n\| EVAL [^|]+\n\| DROP raw_\*\n\| LIMIT 10000$/
+      /BY service, session\n\| EVAL [^|]+\n\| EVAL [^|]+\n\| EVAL [^|]+\n\| DROP raw_\*, c_raw_\*\n\| LIMIT 10000$/
     );
   });
 
@@ -368,9 +389,10 @@ describe('sessionSummaryQuery', () => {
 
     expect(query.slice(0, lastStage)).not.toContain('TRIM(');
     expect(query.slice(lastStage)).toContain(
-      `${attributeColumn(
-        'browser'
-      )} = COALESCE(CASE(TRIM(TO_STRING(raw_resource_attributes_browser_name))`
+      'c_raw_resource_attributes_browser_name = CASE(TRIM(TO_STRING(raw_resource_attributes_browser_name))'
+    );
+    expect(query.slice(lastStage)).toContain(
+      `${attributeColumn('browser')} = COALESCE(c_raw_resource_attributes_browser_name,`
     );
   });
 
