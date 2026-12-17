@@ -32,12 +32,14 @@ const isStatusErrorLike = (error: unknown): error is StatusError =>
 
 /**
  * The writes that stay reachable outside the default space, so a space set up on an earlier build
- * can be taken back down: pausing maintenance stops the work it was left with, and the reset
- * deletes what it was left with.
+ * can be taken back down: pausing maintenance stops the work it was left with, the reset deletes
+ * what it was left with, and the source reconcile retires a deleted or disabled source (it refuses
+ * an enabled one there itself).
  */
 const SPACE_GATE_EXEMPT_ENDPOINTS: ReadonlySet<string> = new Set([
   'POST /internal/significant_events/maintenance/_pause',
   'POST /internal/significant_events/maintenance/_reset',
+  'POST /internal/streams/{sourceId}/_reconcile_source',
 ]);
 
 const createPlainSignificantEventsServerRoute =
