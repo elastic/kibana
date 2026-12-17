@@ -10,6 +10,12 @@
 import type { JSONSchema7 } from 'json-schema';
 import { z } from '@kbn/zod/v4';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
+import {
+  getAllConditionalFields,
+  hasConditionalRules,
+  resolveConditionalSchema,
+  validateAgainstSpec,
+} from './conditional_inputs';
 import { resolveRef } from './field_conversion';
 
 const schemaTypeList = (jsonSchema: JSONSchema7): string[] => {
@@ -179,12 +185,8 @@ export function convertJsonSchemaToZodWithRefs(
   return convertJsonSchemaToZod(schemaToConvert);
 }
 
-/**
- * Builds a Zod validator for workflow fields (inputs or outputs) from a normalized JSON Schema
- * (object with properties, required, etc.). Handles required/optional, defaults, and $ref resolution.
- * Use after normalizeFieldsToJsonSchema when validating field payloads.
- */
-export function buildFieldsZodValidator(
+// The validator of a fields schema without `if`/`then`/`else` rules.
+function buildFlatFieldsZodValidator(
   schema: RootSchemaType | null | undefined
 ): z.ZodType<Record<string, unknown>> {
   const jsonRoot = schema as JSONSchema7 | null | undefined;
@@ -232,4 +234,54 @@ export function buildFieldsZodValidator(
   return enrichZodSchema(schema as JSONSchema7, z.object(shape), (valueSchema) =>
     convertJsonSchemaToZodWithRefs(valueSchema, schema)
   ) as z.ZodType<Record<string, unknown>>;
+}
+
+/**
+ * Validates values against a fields schema with `if`/`then`/`else` rules. The Zod check of the
+ * fields of the active branches comes first, so the messages match a schema without rules. The
+ * spec check of the whole schema comes last. The values of fields that only an inactive branch
+ * declares are dropped.
+ */
+const buildConditionalFieldsZodValidator = (
+  schema: NonNullable<RootSchemaType>
+): z.ZodType<Record<string, unknown>> =>
+  z.record(z.string(), z.unknown()).transform((values, ctx) => {
+    const resolved = resolveConditionalSchema(schema, values);
+    const result = buildFlatFieldsZodValidator(resolved).safeParse(values);
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        ctx.issues.push({ ...issue, input: values } as (typeof ctx.issues)[number]);
+      }
+      return z.NEVER;
+    }
+    const specIssues = validateAgainstSpec(schema as Record<string, unknown>, result.data);
+    for (const { path, message } of specIssues) {
+      ctx.issues.push({ code: 'custom', path, message, input: result.data });
+    }
+    return specIssues.length > 0 ? z.NEVER : result.data;
+  }) as unknown as z.ZodType<Record<string, unknown>>;
+
+/**
+ * Builds a Zod validator for workflow fields (inputs or outputs) from a normalized JSON Schema
+ * (object with properties, required, etc.). Handles required/optional, defaults, $ref resolution,
+ * and root `if`/`then`/`else` rules. Use after normalizeFieldsToJsonSchema when validating field
+ * payloads. To type references to the fields, use {@link buildFieldsZodShape}.
+ */
+export function buildFieldsZodValidator(
+  schema: RootSchemaType | null | undefined
+): z.ZodType<Record<string, unknown>> {
+  return schema && hasConditionalRules(schema)
+    ? buildConditionalFieldsZodValidator(schema)
+    : buildFlatFieldsZodValidator(schema);
+}
+
+/**
+ * The shape of the fields for typing references such as `inputs.*`: every root field, and every
+ * field of a conditional branch as optional. Do not use it to validate values: it ignores the
+ * `if`/`then`/`else` rules.
+ */
+export function buildFieldsZodShape(
+  schema: RootSchemaType | null | undefined
+): z.ZodType<Record<string, unknown>> {
+  return buildFlatFieldsZodValidator(getAllConditionalFields(schema));
 }

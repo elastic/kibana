@@ -15,39 +15,52 @@ import { isValidJsonSchema } from '../../lib/validate_json_schema';
 // Uses the narrower JsonModelRootShapeSchema so that only object-level keywords
 // (properties, required, definitions, etc.) are suggested at the root.
 // Each property definition must match JsonModelShapeSchema (see isValidJsonSchema).
+interface FieldsBlock {
+  properties?: Record<string, unknown>;
+  required?: string[];
+}
+
+// The root and every `then`/`else` branch: each declares fields and can require fields.
+const getFieldsBlocks = (data: z.infer<typeof JsonModelRootShapeSchema>): FieldsBlock[] => {
+  const blocks: FieldsBlock[] = [data];
+  for (const rule of [data, ...(data.allOf ?? [])]) {
+    if (rule.then) {
+      blocks.push(rule.then);
+    }
+    if (rule.else) {
+      blocks.push(rule.else);
+    }
+  }
+  return blocks;
+};
+
+// $ref objects are valid JSON Schema but can't be validated in isolation
+// since they reference definitions that exist in the parent schema
+const isValidField = (value: unknown): boolean =>
+  (typeof value === 'object' && value !== null && '$ref' in value) || isValidJsonSchema(value);
+
 export const JsonModelSchema = JsonModelRootShapeSchema.refine(
-  (data) => {
-    // Validate that properties is a valid JSON Schema object
-    if (data.properties) {
-      // Validate each property is a valid JSON Schema
-      for (const value of Object.values(data.properties)) {
-        // $ref objects are valid JSON Schema but can't be validated in isolation
-        // since they reference definitions that exist in the parent schema
-        if (typeof value === 'object' && value !== null && '$ref' in value) {
-          // $ref is a valid JSON Schema construct, skip validation
-          // eslint-disable-next-line no-continue
-          continue;
-        }
-        if (!isValidJsonSchema(value)) {
-          return false;
-        }
-      }
-    }
-    return true;
-  },
+  (data) =>
+    getFieldsBlocks(data).every(({ properties }) =>
+      Object.values(properties ?? {}).every(isValidField)
+    ),
   { message: 'properties must contain valid JSON Schema definitions' }
-).refine(
-  (data) => {
-    // Validate that required fields exist in properties
-    if (data.required && data.properties) {
-      for (const field of data.required) {
-        if (!(field in data.properties)) {
-          return false;
-        }
-      }
-    }
-    return true;
-  },
-  { message: 'required fields must exist in properties' }
-);
+)
+  .refine(
+    // A required field must be declared by the root, or by the branch that requires it.
+    (data) =>
+      getFieldsBlocks(data).every(
+        ({ properties, required }) =>
+          !required ||
+          (!data.properties && !properties) ||
+          required.every(
+            (field) =>
+              Object.hasOwn(data.properties ?? {}, field) || Object.hasOwn(properties ?? {}, field)
+          )
+      ),
+    { message: 'required fields must exist in properties' }
+  )
+  .refine((data) => !(data.then || data.else) || data.if !== undefined, {
+    message: '`then` and `else` need an `if`',
+  });
 export type JsonModelSchemaType = z.infer<typeof JsonModelSchema>;

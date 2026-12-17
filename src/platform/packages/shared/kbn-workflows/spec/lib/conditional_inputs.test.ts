@@ -1,0 +1,350 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import type { JSONSchema7 } from 'json-schema';
+import { buildFieldsZodShape, buildFieldsZodValidator } from './build_fields_zod_validator';
+import {
+  getAllConditionalFields,
+  getConditionalRules,
+  matchesCondition,
+  mergeSchemas,
+  resolveConditionalSchema,
+  validateAgainstSpec,
+} from './conditional_inputs';
+import { validatePageInputs } from './page_inputs';
+import { JsonModelSchema } from '../schema/common/json_model_schema';
+
+// A bug report asks for steps, a feature request asks for a use case.
+const reportSchema = {
+  type: 'object',
+  properties: {
+    kind: { type: 'string', enum: ['bug', 'feature'] },
+    title: { type: 'string', maxLength: 20 },
+  },
+  required: ['kind'],
+  allOf: [
+    {
+      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+      then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+      else: { properties: { use_case: { type: 'string' } } },
+    },
+  ],
+} as const;
+
+const validate = (schema: object, values: unknown) =>
+  buildFieldsZodValidator(schema as never).safeParse(values);
+
+describe('getConditionalRules', () => {
+  it('reads the root `if` and the rules of the root `allOf`', () => {
+    const rules = getConditionalRules({
+      if: { required: ['a'] },
+      then: { required: ['b'] },
+      allOf: [{ if: { required: ['c'] }, else: { required: ['d'] } }, { required: ['e'] }],
+    });
+    expect(rules).toHaveLength(2);
+    expect(rules[1].else).toEqual({ required: ['d'] });
+  });
+
+  it('returns no rules for a schema without them', () => {
+    expect(getConditionalRules({ properties: { a: { type: 'string' } } })).toEqual([]);
+    expect(getConditionalRules(undefined)).toEqual([]);
+  });
+});
+
+describe('matchesCondition', () => {
+  it('fails an `if` with only `required` when the field is missing', () => {
+    // The page-only code matched this condition for any values.
+    expect(matchesCondition({ required: ['email'] }, {})).toBe(false);
+    expect(matchesCondition({ required: ['email'] }, { email: 'a@b.c' })).toBe(true);
+  });
+
+  it('matches `anyOf` as the spec says', () => {
+    const condition: JSONSchema7 = {
+      anyOf: [
+        { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+        { properties: { urgent: { const: true } }, required: ['urgent'] },
+      ],
+    };
+    expect(matchesCondition(condition, { kind: 'feature', urgent: true })).toBe(true);
+    expect(matchesCondition(condition, { kind: 'feature' })).toBe(false);
+  });
+
+  it('matches `enum` and nested `properties`', () => {
+    const condition: JSONSchema7 = {
+      properties: {
+        contact: {
+          properties: { channel: { enum: ['email', 'sms'] } },
+          required: ['channel'],
+        },
+      },
+      required: ['contact'],
+    };
+    expect(matchesCondition(condition, { contact: { channel: 'sms' } })).toBe(true);
+    expect(matchesCondition(condition, { contact: { channel: 'fax' } })).toBe(false);
+    expect(matchesCondition(condition, { contact: {} })).toBe(false);
+  });
+
+  it('matches a property that is absent, as the spec says, when `if` does not require it', () => {
+    expect(matchesCondition({ properties: { kind: { const: 'bug' } } }, {})).toBe(true);
+  });
+
+  it('resolves a `$ref` against the root definitions', () => {
+    const root = { definitions: { Bug: { const: 'bug' } } };
+    const condition: JSONSchema7 = {
+      properties: { kind: { $ref: '#/definitions/Bug' } },
+      required: ['kind'],
+    };
+    expect(matchesCondition(condition, { kind: 'bug' }, root)).toBe(true);
+    expect(matchesCondition(condition, { kind: 'feature' }, root)).toBe(false);
+  });
+
+  it('takes a boolean condition as is', () => {
+    expect(matchesCondition(true, {})).toBe(true);
+    expect(matchesCondition(false, {})).toBe(false);
+  });
+});
+
+describe('mergeSchemas', () => {
+  it('merges nested object properties instead of replacing them', () => {
+    const merged = mergeSchemas(
+      {
+        properties: {
+          contact: {
+            type: 'object',
+            properties: { name: { type: 'string' } },
+            required: ['name'],
+          },
+        },
+      },
+      {
+        properties: {
+          contact: { properties: { phone: { type: 'string' } }, required: ['phone'] },
+        },
+      }
+    );
+    expect(merged).toEqual({
+      properties: {
+        contact: {
+          type: 'object',
+          properties: { name: { type: 'string' }, phone: { type: 'string' } },
+          required: ['name', 'phone'],
+        },
+      },
+    });
+  });
+
+  it('joins `required` without duplicates', () => {
+    expect(mergeSchemas({ required: ['a', 'b'] }, { required: ['b', 'c'] })).toEqual({
+      required: ['a', 'b', 'c'],
+    });
+  });
+});
+
+describe('resolveConditionalSchema', () => {
+  it('adds `then` when the values match, else `else`', () => {
+    const bug = resolveConditionalSchema(reportSchema, { kind: 'bug' });
+    expect(Object.keys(bug.properties)).toEqual(['kind', 'title', 'steps']);
+    expect(bug.required).toEqual(['kind', 'steps']);
+    expect(bug).not.toHaveProperty('allOf');
+
+    const feature = resolveConditionalSchema(reportSchema, { kind: 'feature' });
+    expect(Object.keys(feature.properties)).toEqual(['kind', 'title', 'use_case']);
+    expect(feature.required).toEqual(['kind']);
+  });
+
+  it('applies every rule of the `allOf`, and the root `if`', () => {
+    const resolved = resolveConditionalSchema(
+      {
+        properties: { a: { type: 'boolean' }, b: { type: 'boolean' } },
+        if: { properties: { a: { const: true } }, required: ['a'] },
+        then: { properties: { a_details: { type: 'string' } } },
+        allOf: [
+          {
+            if: { properties: { b: { const: true } }, required: ['b'] },
+            then: { properties: { b_details: { type: 'string' } } },
+          },
+        ],
+      },
+      { a: true, b: true }
+    );
+    expect(Object.keys(resolved.properties ?? {})).toEqual(['a', 'b', 'a_details', 'b_details']);
+  });
+
+  it('lets a rule follow the default of a root field', () => {
+    const schema: { required?: string[] } & Record<string, unknown> = {
+      properties: { kind: { type: 'string', enum: ['bug', 'feature'], default: 'bug' } },
+      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+      then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+    };
+    expect(resolveConditionalSchema(schema, {}).required).toEqual(['steps']);
+  });
+
+  it('returns a schema without rules as is', () => {
+    const schema = { properties: { a: { type: 'string' } } };
+    expect(resolveConditionalSchema(schema, {})).toBe(schema);
+  });
+});
+
+describe('getAllConditionalFields', () => {
+  it('lists the fields of every branch, and requires only the root ones', () => {
+    const all = getAllConditionalFields(reportSchema);
+    expect(Object.keys(all.properties)).toEqual(['kind', 'title', 'steps', 'use_case']);
+    expect(all.required).toEqual(['kind']);
+    expect(all).not.toHaveProperty('allOf');
+  });
+});
+
+describe('validateAgainstSpec', () => {
+  it('reports a missing required field at the field path', () => {
+    expect(validateAgainstSpec(reportSchema, { kind: 'bug' })).toEqual([
+      { path: ['steps'], message: 'Required' },
+    ]);
+  });
+
+  it('applies a root keyword and a branch keyword together', () => {
+    const schema = {
+      properties: { kind: { type: 'string' }, note: { type: 'string', maxLength: 10 } },
+      if: { properties: { kind: { const: 'short' } }, required: ['kind'] },
+      then: { properties: { note: { minLength: 5 } } },
+    };
+    expect(validateAgainstSpec(schema, { kind: 'short', note: 'abc' })).toEqual([
+      { path: ['note'], message: expect.stringContaining('too short') },
+    ]);
+    expect(validateAgainstSpec(schema, { kind: 'short', note: 'abcdefghijkl' })).toEqual([
+      { path: ['note'], message: expect.stringContaining('too long') },
+    ]);
+  });
+});
+
+describe('buildFieldsZodValidator with rules', () => {
+  it('requires the fields of the active branch', () => {
+    const result = validate(reportSchema, { kind: 'bug' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map(({ path }) => path)).toEqual([['steps']]);
+  });
+
+  it('passes the values of the active branch, and drops the inactive ones', () => {
+    const result = validate(reportSchema, {
+      kind: 'feature',
+      use_case: 'export',
+      steps: 'not asked for a feature',
+    });
+    expect(result).toEqual({ success: true, data: { kind: 'feature', use_case: 'export' } });
+  });
+
+  it('keeps the Zod messages of the root fields', () => {
+    const result = validate(reportSchema, { kind: 'bug', steps: 'x', title: 'a'.repeat(21) });
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ path: ['title'], code: 'too_big' }),
+    ]);
+  });
+
+  it('requires a nested field that a branch adds to a root object', () => {
+    const schema = {
+      properties: {
+        notify: { type: 'boolean' },
+        contact: { type: 'object', properties: { name: { type: 'string' } } },
+      },
+      if: { properties: { notify: { const: true } }, required: ['notify'] },
+      then: {
+        properties: { contact: { properties: { email: { type: 'string' } }, required: ['email'] } },
+        required: ['contact'],
+      },
+    };
+    expect(validate(schema, { notify: false }).success).toBe(true);
+    const result = validate(schema, { notify: true, contact: { name: 'Ann' } });
+    expect(result.error?.issues.map(({ path }) => path)).toEqual([['contact', 'email']]);
+    expect(validate(schema, { notify: true, contact: { name: 'Ann', email: 'a@b.c' } })).toEqual({
+      success: true,
+      data: { notify: true, contact: { name: 'Ann', email: 'a@b.c' } },
+    });
+  });
+
+  it('fills the default of a branch field', () => {
+    const schema = {
+      properties: { kind: { type: 'string' } },
+      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+      then: { properties: { severity: { type: 'string', default: 'low' } } },
+    };
+    expect(validate(schema, { kind: 'bug' })).toEqual({
+      success: true,
+      data: { kind: 'bug', severity: 'low' },
+    });
+    expect(validate(schema, { kind: 'idea' })).toEqual({ success: true, data: { kind: 'idea' } });
+  });
+});
+
+describe('buildFieldsZodShape', () => {
+  it('types the fields of every branch as optional', () => {
+    const shape = buildFieldsZodShape(reportSchema as never);
+    expect(shape.safeParse({ kind: 'bug' }).success).toBe(true);
+    expect(shape.safeParse({ kind: 'bug', steps: 1 }).success).toBe(false);
+  });
+});
+
+describe('validatePageInputs with rules', () => {
+  it('reports a missing branch field as required', () => {
+    expect(validatePageInputs(reportSchema as never, { kind: 'bug' })).toEqual({
+      success: false,
+      issues: [{ path: ['steps'], message: 'This field is required' }],
+    });
+  });
+
+  it('keeps the branch fields that apply', () => {
+    expect(validatePageInputs(reportSchema as never, { kind: 'bug', steps: '1. open' })).toEqual({
+      success: true,
+      data: { kind: 'bug', steps: '1. open' },
+    });
+  });
+});
+
+describe('JsonModelSchema with rules', () => {
+  it('keeps `if`/`then`/`else` and the root `allOf`', () => {
+    const parsed = JsonModelSchema.parse(reportSchema);
+    expect(parsed.allOf).toHaveLength(1);
+    expect(
+      JsonModelSchema.parse({ ...reportSchema, allOf: undefined, ...reportSchema.allOf[0] })
+    ).toMatchObject({ if: reportSchema.allOf[0].if, then: reportSchema.allOf[0].then });
+  });
+
+  it('accepts a branch that requires its own field or a root field', () => {
+    expect(
+      JsonModelSchema.safeParse({
+        properties: { a: { type: 'string' } },
+        if: { required: ['a'] },
+        then: { properties: { b: { type: 'string' } }, required: ['a', 'b'] },
+      }).success
+    ).toBe(true);
+  });
+
+  it('rejects a branch that requires an undeclared field', () => {
+    const result = JsonModelSchema.safeParse({
+      properties: { a: { type: 'string' } },
+      if: { required: ['a'] },
+      then: { required: ['missing'] },
+    });
+    expect(result.error?.issues[0].message).toBe('required fields must exist in properties');
+  });
+
+  it('rejects a `then` without an `if`', () => {
+    const result = JsonModelSchema.safeParse({
+      properties: { a: { type: 'string' } },
+      then: { properties: { b: { type: 'string' } } },
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an `allOf` item without an `if`', () => {
+    const result = JsonModelSchema.safeParse({
+      properties: { a: { type: 'string' } },
+      allOf: [{ then: { properties: { b: { type: 'string' } } } }],
+    });
+    expect(result.success).toBe(false);
+  });
+});

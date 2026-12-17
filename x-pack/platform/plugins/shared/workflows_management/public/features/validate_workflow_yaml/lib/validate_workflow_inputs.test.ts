@@ -320,6 +320,51 @@ describe('validateWorkflowInputs', () => {
     });
   });
 
+  describe('if/then/else rules of the child inputs', () => {
+    const workflows: WorkflowsResponse = {
+      totalWorkflows: 1,
+      workflows: {
+        'child-wf': {
+          id: 'child-wf',
+          name: 'Child Workflow',
+          inputsSchema: {
+            properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
+            required: ['kind'],
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { steps: { type: 'string' } }, required: ['steps'] },
+          } as WorkflowsResponse['workflows'][string]['inputsSchema'],
+        },
+      },
+    };
+    const validate = (inputs: Record<string, unknown>) =>
+      validateWorkflowInputs(
+        { steps: { 'my-step': createWorkflowExecuteStep('my-step', 'child-wf', inputs) } },
+        workflows,
+        mockLineCounter
+      );
+
+    it('requires a field of the branch that the static values select', () => {
+      const results = validate({ kind: 'bug' });
+      expect(results).toHaveLength(1);
+      expect(results[0]).toMatchObject({ ruleId: 'missingRequiredInput' });
+      expect(results[0].message).toContain('steps');
+    });
+
+    it('knows a branch field, and requires nothing more when the branch does not apply', () => {
+      expect(validate({ kind: 'bug', steps: 'open it' })).toEqual([]);
+      expect(validate({ kind: 'idea' })).toEqual([]);
+    });
+
+    it('requires only the root fields when a value is a template', () => {
+      expect(validate({ kind: '${{ inputs.kind }}' })).toEqual([]);
+      expect(
+        validate({ kind: '{{ inputs.kind }}' }).filter(
+          ({ ruleId }) => ruleId === 'missingRequiredInput'
+        )
+      ).toEqual([]);
+    });
+  });
+
   describe('combined unknown and missing required', () => {
     it('should report both unknown keys and missing required fields', () => {
       const lookup: WorkflowLookup = {

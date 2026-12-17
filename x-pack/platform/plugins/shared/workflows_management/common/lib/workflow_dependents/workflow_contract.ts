@@ -8,6 +8,7 @@
 import type { JSONSchema7 } from 'json-schema';
 import { isEqual, omit } from 'lodash';
 import type { WorkflowYaml } from '@kbn/workflows';
+import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
 import {
   applyInputDefaults,
   getInputsFromDefinition,
@@ -50,7 +51,10 @@ const toFields = (
   }
   // A draft being typed can hold anything here.
   const required = new Set(Array.isArray(schema.required) ? schema.required : []);
-  for (const [name, rawProperty] of Object.entries(schema.properties ?? {})) {
+  // A field that only a `then`/`else` branch declares is a known input, and optional.
+  for (const [name, rawProperty] of Object.entries(
+    getAllConditionalFields(schema).properties ?? {}
+  )) {
     const property = resolveProperty(rawProperty, schema);
     fields[name] = {
       name,

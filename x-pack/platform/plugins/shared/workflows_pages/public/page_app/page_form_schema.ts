@@ -9,6 +9,11 @@ import type { RJSFSchema, UiSchema, Widget } from '@rjsf/utils';
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 import { i18n } from '@kbn/i18n';
 import { mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema } from '@kbn/workflows/spec/builtin_workflow_input_definitions';
+import {
+  getConditionalRules,
+  hasConditionalRules,
+  resolveConditionalSchema,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
 import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type {
   PageInputs,
@@ -197,6 +202,55 @@ const toFormFields = (properties: unknown): FieldSchemas =>
       isSchemaObject(field) ? { title: toSentenceCase(name), ...toFormField(field) } : field,
     ])
   );
+
+/**
+ * The field order of inputs with `if`/`then`/`else` rules: the root fields, with the fields of
+ * each rule's branches right after the last field that its `if` checks. Without this order, RJSF
+ * would add the branch fields at the end of the form.
+ */
+const conditionalFieldOrder = (inputs: PageInputs): string[] => {
+  const order = Object.keys(toFieldSchemas(inputs.properties));
+  const branchFields = new Set<string>();
+  for (const rule of getConditionalRules(inputs)) {
+    const anchors = isSchemaObject(rule.if as JSONSchema7Definition)
+      ? Object.keys(toFieldSchemas((rule.if as JSONSchema7).properties))
+      : [];
+    let at = Math.max(-1, ...anchors.map((name) => order.indexOf(name)));
+    at = at < 0 ? order.length : at + 1;
+    // After the fields that an earlier rule put after the same field.
+    while (at < order.length && branchFields.has(order[at])) {
+      at++;
+    }
+    const added = [rule.then, rule.else]
+      .flatMap((branch) => Object.keys(toFieldSchemas(branch?.properties)))
+      .filter((name, index, names) => !order.includes(name) && names.indexOf(name) === index);
+    added.forEach((name) => branchFields.add(name));
+    order.splice(at, 0, ...added);
+  }
+  return order;
+};
+
+/**
+ * The inputs that the form shows for these values: the `if`/`then`/`else` rules are applied, so
+ * the fields of the active branches show and the others hide. The page validator still checks
+ * the values against the whole inputs, the same as the server.
+ */
+export const toActiveInputs = (
+  inputs: PageInputs | undefined,
+  values: unknown
+): PageInputs | undefined => {
+  if (!inputs || !hasConditionalRules(inputs)) {
+    return inputs;
+  }
+  const resolved = resolveConditionalSchema(inputs, values);
+  const fields = toFieldSchemas(resolved.properties);
+  const properties = Object.fromEntries(
+    conditionalFieldOrder(inputs)
+      .filter((name) => Object.hasOwn(fields, name))
+      .map((name) => [name, fields[name]])
+  );
+  return { ...resolved, properties } as PageInputs;
+};
 
 /**
  * The schema RJSF renders: the page inputs, where a field without a `title` gets its name in

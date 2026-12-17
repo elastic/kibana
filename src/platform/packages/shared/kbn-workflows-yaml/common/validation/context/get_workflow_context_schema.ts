@@ -10,7 +10,7 @@
 import type { Document } from 'yaml';
 import type { WorkflowYaml } from '@kbn/workflows';
 import { DynamicWorkflowContextSchema, EventTimestampSchema, isTriggerType } from '@kbn/workflows';
-import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import { buildFieldsZodShape } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   extractNormalizedInputsFromYaml,
   normalizeFieldsToJsonSchema,
@@ -107,8 +107,7 @@ export function getWorkflowContextSchema(
   const outputs = extractFieldFromYaml(definition.outputs, yamlDocument, 'outputs');
 
   const normalizedInputs = normalizeFieldsToJsonSchema(inputs);
-  const inputsZodSchema: z.ZodType<Record<string, unknown>> =
-    buildFieldsZodValidator(normalizedInputs);
+  const inputsZodSchema: z.ZodType<Record<string, unknown>> = buildFieldsZodShape(normalizedInputs);
   const normalizedOutputs = normalizeFieldsToJsonSchema(outputs);
 
   const eventSchema = buildEventSchemaFromTriggers(registry, triggers ?? [], inputsZodSchema);
@@ -118,9 +117,9 @@ export function getWorkflowContextSchema(
     inputs: inputsZodSchema,
     // Page submissions are untrusted, so they get their own `page.inputs` key, apart from `inputs`.
     ...(pageTrigger && {
-      page: z.object({ inputs: buildFieldsZodValidator(pageTrigger.inputs) }),
+      page: z.object({ inputs: buildFieldsZodShape(pageTrigger.inputs) }),
     }),
-    output: buildFieldsZodValidator(normalizedOutputs),
+    output: buildFieldsZodShape(normalizedOutputs),
     consts: z.object({
       ...Object.fromEntries(
         Object.entries(definition.consts ?? {}).map(([key, value]) => [

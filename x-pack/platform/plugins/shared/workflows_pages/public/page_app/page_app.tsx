@@ -33,7 +33,7 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { WorkflowPageDefinition, WorkflowPageSubmitErrorAttributes } from '../../common';
 import { getWorkflowPageApiPath, parseWorkflowPagePath } from '../../common';
 import { ElasticWordmark } from './elastic_wordmark';
-import { toFormSchema, toFormUiSchema } from './page_form_schema';
+import { toActiveInputs, toFormSchema, toFormUiSchema } from './page_form_schema';
 import type { PageFormData } from './page_form_validator';
 import { PageFormValidator, toErrorSchema } from './page_form_validator';
 import type { PageFormContext } from './page_templates';
@@ -134,9 +134,19 @@ export const PageApp = ({
 
   const definition = loadState.status === 'ready' ? loadState.definition : undefined;
   const inputs = definition?.inputs;
-  const schema = useMemo(() => toFormSchema(inputs), [inputs]);
+  // The `if`/`then`/`else` rules pick the fields to show. The text key keeps the schema the same
+  // object while the picked fields do not change, so RJSF does not rebuild the form on each key.
+  const activeInputsKey = JSON.stringify(toActiveInputs(inputs, formData) ?? null);
+  const activeInputs = useMemo(
+    () => JSON.parse(activeInputsKey) ?? undefined,
+    [activeInputsKey]
+  ) as typeof inputs;
+  const schema = useMemo(() => toFormSchema(activeInputs), [activeInputs]);
   const validator = useMemo(() => new PageFormValidator(inputs), [inputs]);
-  const uiSchema = useMemo(() => toFormUiSchema(inputs, definition?.ui), [inputs, definition?.ui]);
+  const uiSchema = useMemo(
+    () => toFormUiSchema(activeInputs, definition?.ui),
+    [activeInputs, definition?.ui]
+  );
 
   const formContext = useMemo<PageFormContext>(() => ({ isSubmitting }), [isSubmitting]);
 

@@ -195,6 +195,45 @@ describe('validateWorkflowInputs', () => {
     });
   });
 
+  describe('with if/then/else rules', () => {
+    const conditionalSchema = {
+      properties: { kind: { type: 'string', enum: ['bug', 'idea'] } },
+      required: ['kind'],
+      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+      then: {
+        properties: {
+          steps: { type: 'string' },
+          severity: { type: 'string', default: 'low' },
+        },
+        required: ['steps'],
+      },
+    } as JsonModelSchemaType;
+
+    it('fails the run when a field that the active branch requires is missing', async () => {
+      setInputsSchema(conditionalSchema);
+
+      const result = await callValidate(createWorkflowExecution({ inputs: { kind: 'bug' } }));
+
+      expect(result).toBe(false);
+      expect(mockRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: ExecutionStatus.FAILED,
+          error: expect.objectContaining({ message: expect.stringContaining('steps') }),
+        })
+      );
+    });
+
+    it('passes when the branch does not apply, and fills the defaults of an active branch', async () => {
+      setInputsSchema(conditionalSchema);
+      expect(await callValidate(createWorkflowExecution({ inputs: { kind: 'idea' } }))).toBe(true);
+      expect(mockRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+
+      const execution = createWorkflowExecution({ inputs: { kind: 'bug', steps: 'open it' } });
+      expect(await callValidate(execution)).toBe(true);
+      expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
+    });
+  });
+
   it('refreshes a failed concurrency-group execution so the next admission does not count it', async () => {
     setInputsSchema({
       properties: {

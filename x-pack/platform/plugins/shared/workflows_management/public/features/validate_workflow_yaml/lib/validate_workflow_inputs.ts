@@ -9,8 +9,13 @@ import type { JSONSchema7 } from 'json-schema';
 import type { LineCounter } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import { convertJsonSchemaToZodWithRefs } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import {
+  getAllConditionalFields,
+  hasConditionalRules,
+  resolveConditionalSchema,
+} from '@kbn/workflows/spec/lib/conditional_inputs';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
-import { isDynamicValue } from '@kbn/workflows-yaml';
+import { isDynamicValue, isReferenceValue } from '@kbn/workflows-yaml';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
 import type { WorkflowsResponse } from '../../../entities/workflows/model/types';
 import {
@@ -188,15 +193,41 @@ function validateInputValueType(
   return null;
 }
 
+/**
+ * The inputs that the child workflow requires for these values. A `then`/`else` branch can require
+ * more inputs, but only when every input value is static: a template value is known only at run time.
+ */
+function getRequiredInputNames(
+  schema: JsonModelSchemaType,
+  inputEntries: Array<[string, StepInfo['propInfos'][string]]>
+): Set<string> {
+  if (!hasConditionalRules(schema)) {
+    return new Set(schema.required ?? []);
+  }
+  const values: Record<string, unknown> = {};
+  for (const [propKey, propInfo] of inputEntries) {
+    const inputPath = propKey.slice(WITH_INPUTS_PREFIX.length);
+    if (inputPath !== '' && !inputPath.includes('.')) {
+      const value = getValueFromValueNode(propInfo.valueNode);
+      if (isReferenceValue(value)) {
+        return new Set(schema.required ?? []);
+      }
+      values[inputPath] = value;
+    }
+  }
+  return new Set(resolveConditionalSchema(schema, values).required ?? []);
+}
+
 function validateStepInputs(
   step: StepInfo,
   childWorkflow: { id: string; name: string },
-  schema: JsonModelSchemaType,
+  conditionalSchema: JsonModelSchemaType,
   lineCounter: LineCounter
 ): YamlValidationResult[] {
   const results: YamlValidationResult[] = [];
+  // Every input that a branch can declare is a known input.
+  const schema = getAllConditionalFields(conditionalSchema);
   const schemaPropertyNames = new Set(Object.keys(schema.properties ?? {}));
-  const requiredNames = new Set(schema.required ?? []);
   const providedInputNames = new Set<string>();
   const workflowIdProp = step.propInfos['with.workflow-id'];
   if (!workflowIdProp) return results;
@@ -212,6 +243,7 @@ function validateStepInputs(
   const inputEntries = Object.entries(step.propInfos).filter(([key]) =>
     key.startsWith(WITH_INPUTS_PREFIX)
   );
+  const requiredNames = getRequiredInputNames(conditionalSchema, inputEntries);
 
   for (const [propKey, propInfo] of inputEntries) {
     const inputPath = propKey.slice(WITH_INPUTS_PREFIX.length);
