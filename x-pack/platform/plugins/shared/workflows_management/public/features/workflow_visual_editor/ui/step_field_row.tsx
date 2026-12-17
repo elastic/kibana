@@ -706,7 +706,7 @@ export function StepFieldRow({
       return wrapRow(
         <StepValidatedFormRow {...rowProps}>
           {codeTakesData && source === 'data' ? (
-            renderDataBox()
+            renderDataBox({ onExpand: expandFromData })
           ) : (
             <CodeField
               field={codeField}

@@ -245,6 +245,29 @@ describe('ReferenceValueBox', () => {
       expect(onChange).toHaveBeenLastCalledWith('a{{ consts.tags }}b');
     });
 
+    it('opens the expanded editor for a value on several lines, instead of flattening it', () => {
+      const multiline = '{% liquid\n  assign a = "x"\n  echo a\n%}';
+      const onExpand = jest.fn();
+      const { onChange } = renderBox(multiline, { onExpand });
+
+      fireEvent.click(input());
+      fireEvent.focusIn(input());
+
+      expect(onExpand).toHaveBeenCalledTimes(1);
+      expect(onChange).not.toHaveBeenCalled();
+      expect(input()).toHaveAttribute('data-mode', 'read');
+    });
+
+    it('still types in place for a value on one line when the expanded editor is offered', () => {
+      const onExpand = jest.fn();
+      const { onChange } = renderBox('abc', { onExpand });
+
+      type('abcd');
+
+      expect(onChange).toHaveBeenLastCalledWith('abcd');
+      expect(onExpand).not.toHaveBeenCalled();
+    });
+
     it('reports blur', () => {
       const { onBlur } = renderBox(undefined);
       fireEvent.focusIn(input());

@@ -3012,6 +3012,24 @@ with:
       );
     });
 
+    it('opens the expanded editor from Items on Data, which holds a Liquid block as it is', () => {
+      const { onFragmentChange } = renderMapper(
+        'name: mapper\ntype: data.map\nitems: |-\n  {% liquid\n    assign a = "x"\n  %}\nwith:\n  fields:\n    id: x\n'
+      );
+      expect(screen.getByTestId('workflowStepConfigField-items-source-data')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+
+      // The one-line input would flatten the lines: a click opens the expanded editor instead.
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-items'));
+      const textarea = screen.getByTestId(
+        'workflowFieldEditorSubFlyoutTextarea'
+      ) as HTMLTextAreaElement;
+      expect(textarea.value).toBe('{% liquid\n  assign a = "x"\n%}');
+      expect(lastFragment(onFragmentChange)).toContain('{% liquid\n    assign a = "x"\n  %}');
+    });
+
     it('keeps a literal list of items in the JSON editor, with the switch to Data available', () => {
       renderMapper(
         'name: mapper\ntype: data.map\nitems:\n  - id: 1\nwith:\n  fields:\n    id: x\n'

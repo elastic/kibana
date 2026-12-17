@@ -65,6 +65,9 @@ export function ReferenceValueBox({
   // The text a Fixed control kept is shown and edited like any other. What is not text (a number, a
   // yes/no, a list) has no text to show: the box is empty and the first edit replaces it.
   const text = typeof value === 'string' ? value : '';
+  // The input is one line: what spans several (a Liquid block) is shown as it is, and the expanded
+  // editor, which keeps its lines, takes the edit.
+  const isMultiline = text.includes('\n') && onExpand !== undefined;
   const whole = parseWholeReference(text);
   const typeLabel = whole ? lookupReferenceTypeLabel(catalog, whole.expression) : undefined;
   const needsKeepType =
@@ -175,6 +178,7 @@ export function ReferenceValueBox({
                 onChange={bind.reportChange}
                 testSubj={dataTestSubj}
                 warnContainersInSentence={false}
+                onEditRequest={isMultiline ? onExpand : undefined}
               />
             )}
           </ReferenceCapableField>
