@@ -95,6 +95,7 @@ const UpgradePrebuiltRulesTableFiltersComponent = () => {
               hasActiveFilters={enabled === true}
               onClick={() => handleEnabledChange(true)}
               data-test-subj="upgradeRulesEnabledRulesFilterButton"
+              withNext
             >
               {ENABLED_RULES}
             </EuiFilterButton>
