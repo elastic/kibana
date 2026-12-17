@@ -39,7 +39,8 @@ export function getConnectorType(): ConnectorTypeModel<
     selectMessage: i18n.translate(
       'xpack.stackConnectors.security.crowdstrike.config.selectMessageText',
       {
-        defaultMessage: 'Execute actions on CrowdStrike managed endpoints via Elastic Response Console. Not compatible with Workflows or Agent Builder.',
+        defaultMessage:
+          'Execute actions on CrowdStrike managed endpoints via Elastic Response Console. Not compatible with Workflows or Agent Builder.',
       }
     ),
     validateParams: async (
