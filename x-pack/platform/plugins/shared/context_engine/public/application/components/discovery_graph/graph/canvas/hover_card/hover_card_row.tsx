@@ -30,7 +30,7 @@ export const HoverCardRow = ({
   const { euiTheme } = useEuiTheme();
 
   return (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+    <EuiFlexGroup gutterSize="xs" alignItems="flexStart" responsive={false}>
       <EuiFlexItem grow={false}>
         <LegendShape shape={shape} color={color} />
       </EuiFlexItem>
