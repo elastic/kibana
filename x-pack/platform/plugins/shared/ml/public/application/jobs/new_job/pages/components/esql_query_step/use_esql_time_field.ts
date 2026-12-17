@@ -9,9 +9,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { getESQLQueryColumnsRaw } from '@kbn/esql-utils';
 import { useMlKibana } from '../../../../../contexts/kibana';
 import { extractSourceQuery } from './extract_source_query';
+import { getEsqlTimeColumns, type EsqlTimeColumns } from './get_esql_time_columns';
 
 const DEFAULT_TIME_FIELD = '@timestamp';
-const DATE_FIELD_TYPES = new Set(['date', 'date_nanos', 'datetime']);
 // wait for typing to pause before asking Elasticsearch for the query's columns
 const COLUMNS_DEBOUNCE_MS = 500;
 
@@ -30,9 +30,16 @@ const pickTimeField = (dateFields: string[], currentTimeField: string): string =
   return dateFields[0] ?? '';
 };
 
+const EMPTY_TIME_COLUMNS: EsqlTimeColumns = {
+  timeFields: [],
+  sourceDateFields: [],
+  renamedTimeColumns: [],
+};
+
 /**
- * Lists the date columns the query returns and keeps the selected time field valid.
- * While the query can't be run, e.g. part way through typing, the last list is kept.
+ * Lists the date columns the query returns that keep the name of a source date field, and keeps
+ * the selected time field valid. While the query can't be run, e.g. part way through typing, the
+ * last lists are kept.
  */
 export const useEsqlTimeField = ({
   query,
@@ -44,18 +51,25 @@ export const useEsqlTimeField = ({
   timeField: string;
   onTimeFieldChange: (timeField: string) => void;
   projectRouting?: string;
-}): { timeFieldOptions: TimeFieldOption[]; hasSourceQuery: boolean; isLoading: boolean } => {
+}): {
+  timeFieldOptions: TimeFieldOption[];
+  hasSourceQuery: boolean;
+  isLoading: boolean;
+  sourceDateFields: string[];
+  renamedTimeColumns: string[];
+} => {
   const {
     services: { data },
   } = useMlKibana();
-  const hasSourceQuery = useMemo(() => extractSourceQuery(query) !== '', [query]);
+  const sourceQuery = useMemo(() => extractSourceQuery(query), [query]);
+  const hasSourceQuery = sourceQuery !== '';
   const trimmedQuery = query.trim();
-  const [dateFields, setDateFields] = useState<string[]>([]);
+  const [timeColumns, setTimeColumns] = useState<EsqlTimeColumns>(EMPTY_TIME_COLUMNS);
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
     if (!hasSourceQuery) {
-      setDateFields([]);
+      setTimeColumns(EMPTY_TIME_COLUMNS);
       setIsLoading(false);
       return;
     }
@@ -65,19 +79,19 @@ export const useEsqlTimeField = ({
 
     const timeout = setTimeout(async () => {
       try {
-        const columns = await getESQLQueryColumnsRaw({
-          esqlQuery: trimmedQuery,
-          search: data.search.search,
-          signal: abortController.signal,
-          projectRouting,
-        });
+        // the source's columns show which output columns keep a source field's name
+        const [outputColumns, sourceColumns] = await Promise.all(
+          [trimmedQuery, sourceQuery].map((esqlQuery) =>
+            getESQLQueryColumnsRaw({
+              esqlQuery,
+              search: data.search.search,
+              signal: abortController.signal,
+              projectRouting,
+            })
+          )
+        );
         if (!abortController.signal.aborted) {
-          setDateFields(
-            columns
-              .filter(({ type }) => DATE_FIELD_TYPES.has(type))
-              .map(({ name }) => name)
-              .sort()
-          );
+          setTimeColumns(getEsqlTimeColumns(outputColumns, sourceColumns));
         }
       } catch {
         // the query is invalid or incomplete, so keep the previous columns
@@ -92,22 +106,28 @@ export const useEsqlTimeField = ({
       clearTimeout(timeout);
       abortController.abort();
     };
-  }, [hasSourceQuery, trimmedQuery, data.search.search, projectRouting]);
+  }, [hasSourceQuery, trimmedQuery, sourceQuery, data.search.search, projectRouting]);
 
   useEffect(() => {
     if (!hasSourceQuery || isLoading) {
       return;
     }
-    const nextTimeField = pickTimeField(dateFields, timeField);
+    const nextTimeField = pickTimeField(timeColumns.timeFields, timeField);
     if (nextTimeField !== timeField) {
       onTimeFieldChange(nextTimeField);
     }
-  }, [hasSourceQuery, isLoading, dateFields, timeField, onTimeFieldChange]);
+  }, [hasSourceQuery, isLoading, timeColumns, timeField, onTimeFieldChange]);
 
   const timeFieldOptions = useMemo(
-    () => dateFields.map((name) => ({ value: name, text: name })),
-    [dateFields]
+    () => timeColumns.timeFields.map((name) => ({ value: name, text: name })),
+    [timeColumns]
   );
 
-  return { timeFieldOptions, hasSourceQuery, isLoading };
+  return {
+    timeFieldOptions,
+    hasSourceQuery,
+    isLoading,
+    sourceDateFields: timeColumns.sourceDateFields,
+    renamedTimeColumns: timeColumns.renamedTimeColumns,
+  };
 };

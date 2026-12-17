@@ -14,10 +14,18 @@ export interface EsqlQueryProblem {
    * - `unnamedColumn`: an expression that creates a column without a name, e.g. `STATS COUNT(*)`.
    * - `unsupportedStatsColumn`: a STATS column that is not a single supported aggregation.
    * - `changedAfterStats`: an EVAL or RENAME command after the last STATS.
+   * - `renamedTimeColumn`: a date column that does not keep the name of a source date field, so
+   *   cannot be the job's time field, e.g. `t = BUCKET(@timestamp, 1 hour)`.
    */
-  readonly type: 'unnamedColumn' | 'unsupportedStatsColumn' | 'changedAfterStats';
+  readonly type:
+    | 'unnamedColumn'
+    | 'unsupportedStatsColumn'
+    | 'changedAfterStats'
+    | 'renamedTimeColumn';
   /** The query text of the expression or command, e.g. `COUNT(*)`. */
   readonly expression: string;
+  /** A corrected expression, e.g. `@timestamp = BUCKET(@timestamp, 1 hour)`. */
+  readonly example?: string;
   /** Errors stop the query from being used. Warnings let the advanced wizard use it. */
   readonly severity: 'error' | 'warning';
 }
@@ -50,6 +58,32 @@ const isUnnamed = (item: ESQLAstItem): item is AstNode => {
   return !isAssignment && expression.type !== 'column';
 };
 
+// Functions that floor a date field, whose column must keep the field's name to be the time field
+const TIME_FUNCTIONS: readonly string[] = ['bucket', 'date_trunc'];
+
+// TBUCKET buckets the @timestamp field without naming it
+const TBUCKET_FIELD = '@timestamp';
+
+// The field a time function reads, e.g. `@timestamp` in `BUCKET(@timestamp, 1 hour)`
+const getTimeFunctionField = (query: string, node: AstNode | ESQLCommand): string | undefined => {
+  if (node.type !== 'function') {
+    return undefined;
+  }
+  const name = node.name.toLowerCase();
+  if (name === 'tbucket') {
+    return TBUCKET_FIELD;
+  }
+  if (!TIME_FUNCTIONS.includes(name)) {
+    return undefined;
+  }
+  const column = node.args
+    .flat()
+    .find((arg): arg is AstNode => isNode(arg) && arg.type === 'column');
+  return column === undefined
+    ? undefined
+    : query.slice(column.location.min, column.location.max + 1);
+};
+
 const getColumnExpressions = ({ args }: ESQLCommand): ESQLAstItem[] =>
   args.flatMap((arg) =>
     isNode(arg) && arg.type === 'option' ? (arg.name === 'by' ? arg.args : []) : [arg]
@@ -75,11 +109,16 @@ export const validateEsqlQuery = (
     }
     const toProblem =
       (type: EsqlQueryProblem['type']) =>
-      ({ location }: AstNode | ESQLCommand): EsqlQueryProblem => ({
-        type,
-        expression: query.slice(location.min, location.max + 1),
-        severity: type === 'unnamedColumn' || isAdvanced === false ? 'error' : 'warning',
-      });
+      (node: AstNode | ESQLCommand): EsqlQueryProblem => {
+        const expression = query.slice(node.location.min, node.location.max + 1);
+        const timeField = type === 'unnamedColumn' ? getTimeFunctionField(query, node) : undefined;
+        return {
+          type,
+          expression,
+          ...(timeField === undefined ? {} : { example: `${timeField} = ${expression}` }),
+          severity: type === 'unnamedColumn' || isAdvanced === false ? 'error' : 'warning',
+        };
+      };
 
     const unnamed = root.commands
       .filter(({ name }) => COLUMN_COMMANDS.includes(name.toLowerCase()))
@@ -97,4 +136,67 @@ export const validateEsqlQuery = (
   } catch {
     return [];
   }
+};
+
+// The source date field a time expression reads, e.g. `@timestamp` in `BUCKET(@timestamp, 1 hour)`
+const getSourceDateField = (
+  query: string,
+  expression: AstNode,
+  sourceDateFields: ReadonlySet<string>
+): string | undefined => {
+  if (expression.type !== 'function') {
+    return undefined;
+  }
+  if (expression.name.toLowerCase() === 'tbucket') {
+    return sourceDateFields.has(TBUCKET_FIELD) ? TBUCKET_FIELD : undefined;
+  }
+  const column = expression.args
+    .flat()
+    .find(
+      (arg): arg is AstNode =>
+        isNode(arg) && arg.type === 'column' && sourceDateFields.has(arg.name)
+    );
+  return column === undefined
+    ? undefined
+    : query.slice(column.location.min, column.location.max + 1);
+};
+
+/**
+ * Explains why date columns of the query cannot be the job's time field. Elasticsearch filters the
+ * source on the job's time field and reads the output column of the same name, so a date column
+ * named differently from its source field, e.g. `t = BUCKET(@timestamp, 1 hour)`, returns no data.
+ * Where the column is a STATS grouping, the problem suggests the grouping named after its field.
+ */
+export const getRenamedTimeColumnProblems = (
+  query: string,
+  renamedTimeColumns: readonly string[],
+  sourceDateFields: readonly string[]
+): EsqlQueryProblem[] => {
+  if (renamedTimeColumns.length === 0) {
+    return [];
+  }
+  let groupExpressions: Readonly<Record<string, AstNode>> = {};
+  try {
+    const { root, errors } = Parser.parse(query);
+    if (errors.length === 0) {
+      groupExpressions = getStatsColumns(root).groupExpressions;
+    }
+  } catch {
+    // without the groupings, the problems name the columns only
+  }
+  const sourceDateFieldSet = new Set(sourceDateFields);
+  return renamedTimeColumns.map((column): EsqlQueryProblem => {
+    const expression = groupExpressions[column];
+    if (expression === undefined) {
+      return { type: 'renamedTimeColumn', expression: column, severity: 'error' };
+    }
+    const expressionText = query.slice(expression.location.min, expression.location.max + 1);
+    const field = getSourceDateField(query, expression, sourceDateFieldSet);
+    return {
+      type: 'renamedTimeColumn',
+      expression: `${column} = ${expressionText}`,
+      example: field === undefined ? undefined : `${field} = ${expressionText}`,
+      severity: 'error',
+    };
+  });
 };

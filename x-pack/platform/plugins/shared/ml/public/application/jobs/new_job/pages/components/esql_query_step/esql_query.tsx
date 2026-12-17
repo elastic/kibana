@@ -58,7 +58,11 @@ import { TimeRangePicker } from '../../../common/components';
 import { useEsqlTimeField } from './use_esql_time_field';
 import { extractSourceQuery } from './extract_source_query';
 import { getEsqlSummaryCountField } from './get_esql_summary_count_field';
-import { validateEsqlQuery, type EsqlQueryProblem } from './validate_esql_query';
+import {
+  getRenamedTimeColumnProblems,
+  validateEsqlQuery,
+  type EsqlQueryProblem,
+} from './validate_esql_query';
 import { getEsqlBucketSpan, getEsqlColumnFunctions } from './esql_stats_columns';
 import { useEsqlQueryExecution } from './use_esql_query_execution';
 import { EsqlResultsTable } from './esql_results_table';
@@ -89,7 +93,7 @@ const QueryProblemMessage: FC<{ problem: EsqlQueryProblem }> = ({ problem }) => 
           defaultMessage="Name the column created by {expression}, for example {example}."
           values={{
             expression,
-            example: <EuiCode>{`my_column = ${problem.expression}`}</EuiCode>,
+            example: <EuiCode>{problem.example ?? `my_column = ${problem.expression}`}</EuiCode>,
           }}
         />
       );
@@ -124,6 +128,20 @@ const QueryProblemMessage: FC<{ problem: EsqlQueryProblem }> = ({ problem }) => 
           id="xpack.ml.newJob.wizard.esqlQueryStep.changedAfterStatsProblem"
           defaultMessage="Remove {expression}, or move it before the last {stats} command. Its columns cannot be changed afterwards."
           values={{ expression, stats: <EuiCode>STATS</EuiCode> }}
+        />
+      );
+    case 'renamedTimeColumn':
+      return problem.example !== undefined ? (
+        <FormattedMessage
+          id="xpack.ml.newJob.wizard.esqlQueryStep.renamedTimeColumnProblem"
+          defaultMessage="Name the time column after the field it is created from, for example {example} instead of {expression}. The job reads data by the time field, which must be a field of the source with the same name."
+          values={{ expression, example: <EuiCode>{problem.example}</EuiCode> }}
+        />
+      ) : (
+        <FormattedMessage
+          id="xpack.ml.newJob.wizard.esqlQueryStep.renamedTimeColumnNoExampleProblem"
+          defaultMessage="{expression} cannot be the time field, as the source has no date field with that name. The job reads data by the time field, so it must keep the name of a source date field."
+          values={{ expression }}
         />
       );
   }
@@ -198,7 +216,13 @@ export const EsqlQueryStep: FC<StepProps> = ({ setCurrentStep, isCurrentStep }) 
     [jobCreator, jobCreatorUpdate]
   );
 
-  const { timeFieldOptions, hasSourceQuery } = useEsqlTimeField({
+  const {
+    timeFieldOptions,
+    hasSourceQuery,
+    isLoading: isLoadingTimeFields,
+    sourceDateFields,
+    renamedTimeColumns,
+  } = useEsqlTimeField({
     query: query.esql,
     timeField,
     onTimeFieldChange,
@@ -250,14 +274,28 @@ export const EsqlQueryStep: FC<StepProps> = ({ setCurrentStep, isCurrentStep }) 
 
   const isAdvanced = isEsqlAdvancedJobCreator(jobCreator);
   const queryProblems = useMemo(
-    () => validateEsqlQuery(query.esql, { isAdvanced }),
-    [query.esql, isAdvanced]
+    () => [
+      ...validateEsqlQuery(query.esql, { isAdvanced }),
+      // only when the query has no usable time field, as other date columns can stay
+      ...(timeFieldOptions.length === 0 && !isLoadingTimeFields
+        ? getRenamedTimeColumnProblems(query.esql, renamedTimeColumns, sourceDateFields)
+        : []),
+    ],
+    [
+      query.esql,
+      isAdvanced,
+      timeFieldOptions,
+      isLoadingTimeFields,
+      renamedTimeColumns,
+      sourceDateFields,
+    ]
   );
   const queryErrors = queryProblems.filter(({ severity }) => severity === 'error');
   const queryWarnings = queryProblems.filter(({ severity }) => severity === 'warning');
   // the advanced wizard can use the query when its only errors are columns it allows
   const isUsableWhenAdvanced =
-    isAdvanced === false && queryErrors.every(({ type }) => type !== 'unnamedColumn');
+    isAdvanced === false &&
+    queryErrors.every(({ type }) => type !== 'unnamedColumn' && type !== 'renamedTimeColumn');
 
   const navigateToMlManagement = useNavigateToManagementMlLink('anomaly_detection');
   const convertToAdvanced = useCallback(() => {

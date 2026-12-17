@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { validateEsqlQuery } from './validate_esql_query';
+import { getRenamedTimeColumnProblems, validateEsqlQuery } from './validate_esql_query';
 
 const unnamed = (expression: string) => ({ type: 'unnamedColumn', expression, severity: 'error' });
 const unsupported = (expression: string, severity = 'error') => ({
@@ -37,7 +37,13 @@ describe('validateEsqlQuery', () => {
       validateEsqlQuery(
         'FROM farequote | STATS COUNT(*), m = AVG(responsetime) BY BUCKET(@timestamp, 1 hour), airline'
       )
-    ).toEqual([unnamed('COUNT(*)'), unnamed('BUCKET(@timestamp, 1 hour)')]);
+    ).toEqual([
+      unnamed('COUNT(*)'),
+      {
+        ...unnamed('BUCKET(@timestamp, 1 hour)'),
+        example: '@timestamp = BUCKET(@timestamp, 1 hour)',
+      },
+    ]);
   });
 
   it('rejects filtered aggregations, reporting unnamed ones once', () => {
@@ -114,5 +120,66 @@ describe('validateEsqlQuery', () => {
   it('leaves queries with syntax errors to the editor', () => {
     expect(validateEsqlQuery('FROM logs | STATS COUNT(*) BY')).toEqual([]);
     expect(validateEsqlQuery('')).toEqual([]);
+  });
+
+  it('suggests naming unnamed time groupings after their field', () => {
+    expect(
+      validateEsqlQuery('FROM logs | STATS c = COUNT(*) BY TBUCKET(1 hour), DATE_TRUNC(1 day, ts)')
+    ).toEqual([
+      { ...unnamed('TBUCKET(1 hour)'), example: '@timestamp = TBUCKET(1 hour)' },
+      { ...unnamed('DATE_TRUNC(1 day, ts)'), example: 'ts = DATE_TRUNC(1 day, ts)' },
+    ]);
+  });
+});
+
+describe('getRenamedTimeColumnProblems', () => {
+  const renamed = (expression: string, example?: string) => ({
+    type: 'renamedTimeColumn',
+    expression,
+    example,
+    severity: 'error',
+  });
+
+  it('suggests naming a BUCKET grouping after its field', () => {
+    expect(
+      getRenamedTimeColumnProblems(
+        'FROM kibana_sample_data_logs | STATS doc_count = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)',
+        ['bucket'],
+        ['@timestamp', 'timestamp']
+      )
+    ).toEqual([
+      renamed('bucket = BUCKET(@timestamp, 1 minute)', '@timestamp = BUCKET(@timestamp, 1 minute)'),
+    ]);
+  });
+
+  it('suggests @timestamp for a TBUCKET grouping when the source has it', () => {
+    expect(
+      getRenamedTimeColumnProblems(
+        'FROM logs | STATS c = COUNT(*) BY t = TBUCKET(1 hour)',
+        ['t'],
+        ['@timestamp']
+      )
+    ).toEqual([renamed('t = TBUCKET(1 hour)', '@timestamp = TBUCKET(1 hour)')]);
+  });
+
+  it('names the column only when it is not a STATS grouping of a source date field', () => {
+    expect(
+      getRenamedTimeColumnProblems(
+        'FROM logs | EVAL t = @timestamp | KEEP t',
+        ['t'],
+        ['@timestamp']
+      )
+    ).toEqual([{ type: 'renamedTimeColumn', expression: 't', severity: 'error' }]);
+    expect(
+      getRenamedTimeColumnProblems(
+        'FROM logs | STATS c = COUNT(*) BY t = BUCKET(other_date, 1 hour)',
+        ['t'],
+        ['@timestamp']
+      )
+    ).toEqual([renamed('t = BUCKET(other_date, 1 hour)')]);
+  });
+
+  it('returns no problems when no date column is renamed', () => {
+    expect(getRenamedTimeColumnProblems('FROM logs', [], ['@timestamp'])).toEqual([]);
   });
 });
