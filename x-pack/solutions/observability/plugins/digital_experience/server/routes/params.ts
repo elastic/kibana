@@ -9,9 +9,19 @@ import moment from 'moment-timezone';
 import { isoDateTime, z } from '@kbn/zod/v4';
 import {
   OVERVIEW_KUERY_MAX_LENGTH,
+  PAGE_FILTER_NAMES,
   URL_FILTER_NAMES,
   type OverviewFilterName,
 } from '../../common/overview_filters';
+import {
+  decodeJourneyStep,
+  DEFAULT_JOURNEY_DIRECTION,
+  DEFAULT_JOURNEY_STEPS,
+  JOURNEY_DIRECTIONS,
+  MAX_JOURNEY_STEP_PARAM_LENGTH,
+  MAX_JOURNEY_STEPS,
+  MIN_JOURNEY_STEPS,
+} from '../../common/journeys';
 import { FILTERS_PARAM_MAX_LENGTH, type FiltersParamCodec } from '../../common/filters_param';
 import { overviewFiltersParam } from '../../common/overview_filters_param';
 import { environmentParam, serviceNameParam } from '../../common/param_schemas';
@@ -140,5 +150,46 @@ export const networkTimeRangeQuery = () =>
         'pageContains',
       ]),
       networkFacets: tabFacetsParam('network'),
+    })
+    .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
+
+/**
+ * The query of a route over a time range, an optional environment and the Overview's filters but
+ * those on a page: a journey reads every page of a session, which a page filter would leave out.
+ */
+export const journeyStepsTimeRangeQuery = () =>
+  z
+    .object(filteredTimeRangeShape(PAGE_FILTER_NAMES))
+    .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
+
+/** A step as `encodeJourneyStep` encodes it, e.g. `page:/checkout`, read as the step it names. */
+const journeyStepParam = () =>
+  z
+    .string()
+    .max(MAX_JOURNEY_STEP_PARAM_LENGTH)
+    .transform((raw, ctx) => {
+      const step = decodeJourneyStep(raw);
+      if (!step) {
+        ctx.addIssue({ code: 'custom', message: 'Invalid journey step' });
+        return z.NEVER;
+      }
+      return step;
+    });
+
+/** The query of the journey route: `journeyStepsTimeRangeQuery`'s and the journey's settings. */
+export const journeyTimeRangeQuery = () =>
+  z
+    .object({
+      ...filteredTimeRangeShape(PAGE_FILTER_NAMES),
+      direction: z.enum(JOURNEY_DIRECTIONS).default(DEFAULT_JOURNEY_DIRECTION),
+      // The session's entry, or its exit for a journey that ends with it, when left out.
+      anchor: journeyStepParam().optional(),
+      steps: z.coerce
+        .number()
+        .int()
+        .min(MIN_JOURNEY_STEPS)
+        .max(MAX_JOURNEY_STEPS)
+        .default(DEFAULT_JOURNEY_STEPS),
+      combineRepeated: z.union([z.boolean(), z.stringbool()]).default(true),
     })
     .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);

@@ -69,6 +69,13 @@ jest.mock('../errors/errors_tab', () => {
     },
   };
 });
+jest.mock('../journeys/journeys_tab', () => {
+  return {
+    JourneysTab: ({ serviceName }: { serviceName: string }) => {
+      return <div data-test-subj="journeysTab">{serviceName}</div>;
+    },
+  };
+});
 jest.mock('../network/network_tab', () => {
   return {
     NetworkTab: ({ serviceName }: { serviceName: string }) => {
@@ -167,6 +174,7 @@ const LINKS: ReturnType<typeof useApplicationLinks> = {
   overviewPath: '/my-app?source=classic',
   errorsHref: '/errors-href',
   networkHref: '/network-href',
+  journeysHref: '/journeys-href',
   reportsHref: '/reports-href',
   frustrationHref: '/frustration-href',
   versionsHref: '/versions-href',
@@ -379,7 +387,7 @@ describe('ApplicationPage', () => {
     expect(screen.queryByTestId('digitalExperienceOverviewEmpty')).not.toBeInTheDocument();
   });
 
-  it('links the Overview, Sessions, Errors, Network and Reports tabs of an EDOT Browser application', () => {
+  it('links the Overview, Sessions, Journeys, Errors, Network and Reports tabs of an EDOT Browser application', () => {
     useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
 
     render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="overview" />);
@@ -392,6 +400,7 @@ describe('ApplicationPage', () => {
     ).toEqual([
       'digitalExperienceTab-overview',
       'digitalExperienceTab-sessions',
+      'digitalExperienceTab-journeys',
       'digitalExperienceTab-errors',
       'digitalExperienceTab-network',
       'digitalExperienceTab-reports',
@@ -404,10 +413,23 @@ describe('ApplicationPage', () => {
     ).toEqual([
       '/overview-href',
       '/sessions-href',
+      '/journeys-href',
       '/errors-href',
       '/network-href',
       '/reports-href',
       '/alerts-href',
+    ]);
+  });
+
+  it('renders the journeys of the application on the Journeys tab', () => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="journeys" />);
+
+    expect(screen.getByTestId('journeysTab')).toHaveTextContent('my-app');
+    expect(useRouteBreadcrumb).toHaveBeenCalledWith([
+      { text: 'my-app', href: '/overview-href' },
+      { text: 'Journeys' },
     ]);
   });
 

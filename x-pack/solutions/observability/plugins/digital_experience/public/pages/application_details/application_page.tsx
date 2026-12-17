@@ -40,6 +40,7 @@ import { AlertsTab } from '../alerts/alerts_tab';
 import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
 import { useCreateSloMenuItem } from '../slos/use_create_slo_menu_item';
 import { ErrorsTab } from '../errors/errors_tab';
+import { JourneysTab } from '../journeys/journeys_tab';
 import { NetworkTab } from '../network/network_tab';
 import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
@@ -244,6 +245,7 @@ function WebApplicationPage({
     overviewPath,
     errorsHref,
     networkHref,
+    journeysHref,
     reportsHref,
     alertsHref,
     scorecardReportHref,
@@ -287,6 +289,7 @@ function WebApplicationPage({
     network: networkHref,
     reports: reportsHref,
     sessions: sessionsHref(),
+    journeys: journeysHref,
     alerts: alertsHref,
   };
 
@@ -332,6 +335,8 @@ function WebApplicationPage({
         return withPagePadding(<NetworkTab serviceName={serviceName} />);
       case 'sessions':
         return renderSessions();
+      case 'journeys':
+        return withPagePadding(<JourneysTab serviceName={serviceName} />);
       case 'reports':
         return withPagePadding(
           report === 'scorecard' ? (

@@ -28,6 +28,7 @@ export type ApplicationType = (typeof APPLICATION_TYPES)[number];
 export const APPLICATION_TAB_IDS = [
   'overview',
   'sessions',
+  'journeys',
   'errors',
   'network',
   'reports',
@@ -41,6 +42,7 @@ export type ApplicationTabId = (typeof APPLICATION_TAB_IDS)[number];
 export const WEB_APPLICATION_TAB_IDS = [
   'overview',
   'sessions',
+  'journeys',
   'errors',
   'network',
   'reports',

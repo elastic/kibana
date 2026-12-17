@@ -146,6 +146,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SELECT_JOURNEY_NODE: 'selectJourneyNode',
   /** The user zooms a journey in or out, or fits all of it in view. */
   ZOOM_JOURNEY: 'zoomJourney',
+  CONFIGURE_JOURNEY: 'configureJourney',
 } as const;
 
 /*
@@ -299,6 +300,11 @@ export const REPORTS_EBT_ELEMENTS = {
   SCHEDULED_REPORT_CONNECTORS_REFRESH: 'reportsScheduledReportConnectorsRefresh',
   SCHEDULED_REPORT_CANCEL: 'reportsScheduledReportCancel',
   SCHEDULED_REPORT_SAVE: 'reportsScheduledReportSave',
+} as const;
+
+export const JOURNEYS_EBT_ELEMENTS = {
+  RETRY: 'journeysRetry',
+  STEPS: 'journeysSteps',
 } as const;
 
 export const NETWORK_EBT_ELEMENTS = {
