@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { CoreStart } from '@kbn/core/public';
 import type { SharePublicStart } from '@kbn/share-plugin/public/plugin';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -18,11 +18,7 @@ jest.mock('../../../hooks/use_time_range', () => ({
 jest.mock('../../../context/time_range_metadata/time_range_metadata_context', () => ({
   TimeRangeMetadataContextProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock('./request_flyout_level', () => ({
-  RequestFlyoutLevel: ({ title }: { title: string }) => (
-    <div data-test-subj="requestFlyoutLevel">{title}</div>
-  ),
-}));
+jest.mock('./request_flyout_level');
 
 const deps = {
   core: { uiSettings: {} } as unknown as CoreStart,
@@ -51,6 +47,7 @@ describe('RequestFlyout', () => {
     );
 
     expect(screen.getByTestId('requestFlyoutLevel')).toHaveTextContent('frontend → postgresql');
+    expect(screen.queryByTestId('requestFlyoutDirectionSwitch')).not.toBeInTheDocument();
   });
 
   it('shows the no metrics message for a connection without metrics', () => {
@@ -63,7 +60,86 @@ describe('RequestFlyout', () => {
       </I18nProvider>
     );
 
+    expect(screen.getByTestId('requestFlyoutLevel')).toBeInTheDocument();
     expect(screen.getByTestId('requestFlyoutNoMetricsMessage')).toBeInTheDocument();
-    expect(screen.queryByTestId('requestFlyoutLevel')).not.toBeInTheDocument();
+  });
+
+  it('switches a bidirectional service edge to the other source and resources', () => {
+    render(
+      <I18nProvider>
+        <RequestFlyout
+          {...baseProps}
+          connection={{
+            sourceServiceName: 'checkout',
+            sourceLabel: 'checkout',
+            targetLabel: 'payments',
+            targetServiceName: 'payments',
+            dependencies: ['payments:3000'],
+          }}
+          reverseConnection={{
+            sourceServiceName: 'payments',
+            sourceLabel: 'payments',
+            targetLabel: 'checkout',
+            targetServiceName: 'checkout',
+            dependencies: ['checkout:3000'],
+          }}
+        />
+      </I18nProvider>
+    );
+
+    expect(screen.getByTestId('requestFlyoutTitle')).toHaveTextContent('checkout → payments');
+    expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent(
+      'checkout:payments:3000'
+    );
+
+    const directionSwitch = screen.getByTestId('requestFlyoutDirectionSwitch');
+    expect(directionSwitch).toHaveTextContent('Switch direction');
+    fireEvent.click(directionSwitch);
+
+    expect(screen.getByTestId('requestFlyoutTitle')).toHaveTextContent('payments → checkout');
+    expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent(
+      'payments:checkout:3000'
+    );
+    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveAttribute(
+      'aria-label',
+      'Switch to checkout → payments'
+    );
+  });
+
+  it('switches a service → queue edge to the queue direction and back', () => {
+    render(
+      <I18nProvider>
+        <RequestFlyout
+          {...baseProps}
+          connection={{
+            sourceServiceName: 'orders',
+            sourceLabel: 'orders',
+            targetLabel: 'kafka/orders',
+            dependencyName: 'kafka/orders',
+            dependencies: ['kafka/orders'],
+          }}
+          reverseConnection={{ sourceLabel: 'kafka/orders', targetLabel: 'orders' }}
+        />
+      </I18nProvider>
+    );
+
+    fireEvent.click(screen.getByTestId('requestFlyoutDirectionSwitch'));
+
+    expect(screen.getByTestId('requestFlyoutLevel')).toBeInTheDocument();
+    expect(screen.getByTestId('requestFlyoutNoMetricsMessage')).toBeInTheDocument();
+    expect(screen.queryByTestId('requestFlyoutQueriedConnection')).not.toBeInTheDocument();
+    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveTextContent(
+      'Switch direction'
+    );
+    expect(screen.getByTestId('requestFlyoutDirectionSwitch')).toHaveAttribute(
+      'aria-label',
+      'Switch to orders → kafka/orders'
+    );
+
+    fireEvent.click(screen.getByTestId('requestFlyoutDirectionSwitch'));
+
+    expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent(
+      'orders:kafka/orders'
+    );
   });
 });

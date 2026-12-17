@@ -22,12 +22,14 @@ export const REQUEST_FLYOUT_EBT_ELEMENTS = {
   ERROR_TABS: 'requestFlyoutErrorTabs',
   DETAIL_LINK: 'requestFlyoutDetailLink',
   NO_METRICS_MESSAGE: 'requestFlyoutNoMetricsMessage',
+  DIRECTION_SWITCH: 'requestFlyoutDirectionSwitch',
 } as const;
 
 export const REQUEST_FLYOUT_EBT_ACTIONS = {
   VIEW_CHILD: 'viewRequestFlyoutChild',
   VIEW_ERROR_TAB: 'viewRequestFlyoutErrorTab',
   OPEN_DOCUMENTATION: 'openRequestFlyoutDocumentation',
+  SWITCH_DIRECTION: 'switchRequestFlyoutDirection',
 } as const;
 
 export const REQUEST_FLYOUT_EBT_DETAILS = {

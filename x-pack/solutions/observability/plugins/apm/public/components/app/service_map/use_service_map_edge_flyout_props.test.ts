@@ -12,7 +12,10 @@ import {
   SPAN_DESTINATION_SERVICE_RESOURCE,
   SPAN_TYPE,
 } from '../../../../common/es_fields/apm';
-import { useServiceMapEdgeFlyoutProps } from './use_service_map_edge_flyout_props';
+import {
+  useServiceMapEdgeFlyoutProps,
+  useServiceMapReverseEdgeFlyoutProps,
+} from './use_service_map_edge_flyout_props';
 
 // Minimal EdgeMarker shape required by ServiceMapEdge
 const EDGE_MARKER = {
@@ -161,6 +164,99 @@ describe('useServiceMapEdgeFlyoutProps', () => {
     );
 
     expect(connection).toEqual({ sourceLabel: 'kafka', targetLabel: 'opbeans-node' });
+  });
+
+  describe('useServiceMapReverseEdgeFlyoutProps', () => {
+    const renderReverse = (edge: ServiceMapEdge) =>
+      renderHook(() => useServiceMapReverseEdgeFlyoutProps({ selectedEdgeForFlyout: edge })).result
+        .current;
+
+    it('returns null for an edge without another direction', () => {
+      expect(
+        renderReverse(
+          makeEdge({ sourceData: SOURCE_SERVICE_NODE, targetData: TARGET_SERVICE_NODE })
+        )
+      ).toBeNull();
+    });
+
+    it('maps the other direction of a service → service edge', () => {
+      const connection = renderReverse(
+        makeEdge({
+          isBidirectional: true,
+          sourceData: SOURCE_SERVICE_NODE,
+          targetData: TARGET_SERVICE_NODE,
+          resources: ['node-resource'],
+          reverse: {
+            sourceData: TARGET_SERVICE_NODE,
+            targetData: SOURCE_SERVICE_NODE,
+            sourceLabel: 'Node app',
+            targetLabel: 'Java app',
+            resources: ['java-resource'],
+          },
+        })
+      );
+
+      expect(connection).toMatchObject({
+        sourceServiceName: 'opbeans-node',
+        targetServiceName: 'opbeans-java',
+        sourceLabel: 'Node app',
+        targetLabel: 'Java app',
+        dependencies: ['java-resource'],
+      });
+    });
+
+    it('maps the producer direction of a queue → service edge', () => {
+      const queue = {
+        id: 'kafka',
+        [SPAN_DESTINATION_SERVICE_RESOURCE]: 'kafka/orders',
+        [SPAN_TYPE]: 'messaging',
+        'span.subtype': 'kafka',
+      };
+
+      const connection = renderReverse(
+        makeEdge({
+          isBidirectional: true,
+          sourceData: queue,
+          targetData: SOURCE_SERVICE_NODE,
+          reverse: {
+            sourceData: SOURCE_SERVICE_NODE,
+            targetData: queue,
+            sourceLabel: 'opbeans-java',
+            targetLabel: 'kafka/orders',
+            resources: ['kafka/orders'],
+          },
+        })
+      );
+
+      expect(connection).toMatchObject({
+        sourceServiceName: 'opbeans-java',
+        dependencies: ['kafka/orders'],
+        dependencyName: 'kafka/orders',
+      });
+    });
+
+    it('maps a grouped bidirectional edge back to the group, without metrics', () => {
+      const connection = renderReverse(
+        makeEdge(
+          {
+            isBidirectional: true,
+            isGrouped: true,
+            groupedConnections: [
+              { id: '>k1', label: 'kafka/1', spanType: 'messaging', spanSubtype: 'kafka' },
+              { id: '>k2', label: 'kafka/2', spanType: 'messaging', spanSubtype: 'kafka' },
+              { id: '>k3', label: 'kafka/3', spanType: 'messaging', spanSubtype: 'kafka' },
+              { id: '>k4', label: 'kafka/4', spanType: 'messaging', spanSubtype: 'kafka' },
+            ],
+          },
+          { source: 'orders', target: 'resourceGroup{orders}' }
+        )
+      );
+
+      expect(connection).toEqual({
+        sourceLabel: '4 kafka resources',
+        targetLabel: 'orders',
+      });
+    });
   });
 
   describe('grouped edge (service → "N resources" node)', () => {

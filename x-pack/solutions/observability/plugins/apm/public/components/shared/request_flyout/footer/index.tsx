@@ -18,7 +18,7 @@ import {
 } from '../../flyout_footer_menu/get_flyout_footer_menu_item';
 import { useDiscoverHref } from '../../links/discover_links/use_discover_href';
 import { REQUEST_FLYOUT_EBT_ELEMENTS } from '../ebt_constants';
-import { useRequestFlyoutContext } from '../request_flyout_context';
+import { useOptionalRequestFlyoutContext } from '../request_flyout_context';
 
 export const REQUEST_FLYOUT_ACTIONS_MENU_PREFIX = 'requestFlyoutActionsMenu';
 
@@ -51,10 +51,12 @@ export function useLinksMenuPanels(
 
 /** The "Actions" menu of the request flyout: its dependency in APM, and its traces in Discover. */
 export function useRequestFlyoutFooterMenu() {
-  const {
-    connection: { sourceServiceName, dependencyName },
-    filters: { environment, rangeFrom, rangeTo },
-  } = useRequestFlyoutContext();
+  const context = useOptionalRequestFlyoutContext();
+  const sourceServiceName = context?.connection.sourceServiceName ?? '';
+  const dependencyName = context?.connection.dependencyName;
+  const environment = context?.filters.environment ?? 'ENVIRONMENT_ALL';
+  const rangeFrom = context?.filters.rangeFrom ?? '';
+  const rangeTo = context?.filters.rangeTo ?? '';
 
   const { link } = useApmRouter();
 
@@ -101,7 +103,7 @@ export function useRequestFlyoutFooterMenu() {
             },
           ]
         : []),
-      ...(discoverHref
+      ...(context && discoverHref
         ? [
             {
               id: 'exploreTraces',
@@ -117,7 +119,7 @@ export function useRequestFlyoutFooterMenu() {
           ]
         : []),
     ],
-    [dependencyOverviewHref, discoverHref]
+    [context, dependencyOverviewHref, discoverHref]
   );
 
   return useLinksMenuPanels(actions, REQUEST_FLYOUT_ACTIONS_MENU_PREFIX);

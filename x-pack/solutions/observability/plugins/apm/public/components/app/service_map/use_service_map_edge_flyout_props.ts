@@ -101,3 +101,33 @@ export function useServiceMapEdgeFlyoutProps({
     };
   }, [selectedEdgeForFlyout]);
 }
+
+/** The connection of the other direction of a bidirectional edge: null when the edge has none. */
+export function useServiceMapReverseEdgeFlyoutProps({
+  selectedEdgeForFlyout,
+}: {
+  selectedEdgeForFlyout: ServiceMapEdgeType | null;
+}): RequestFlyoutConnection | RequestFlyoutNoMetricsConnection | null {
+  const reverseEdge = useMemo(() => {
+    const reverse = selectedEdgeForFlyout?.data?.reverse;
+    return selectedEdgeForFlyout && reverse
+      ? {
+          ...selectedEdgeForFlyout,
+          source: selectedEdgeForFlyout.target,
+          target: selectedEdgeForFlyout.source,
+          data: { isBidirectional: true, ...reverse },
+        }
+      : null;
+  }, [selectedEdgeForFlyout]);
+  const connection = useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout });
+  const reverseConnection = useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout: reverseEdge });
+
+  return useMemo(() => {
+    const { isGrouped, isBidirectional } = selectedEdgeForFlyout?.data ?? {};
+    // The group → service side of a resource group has no exit spans to measure.
+    if (isGrouped && isBidirectional && connection) {
+      return { sourceLabel: connection.targetLabel, targetLabel: connection.sourceLabel };
+    }
+    return reverseConnection;
+  }, [selectedEdgeForFlyout, connection, reverseConnection]);
+}

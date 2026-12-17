@@ -204,6 +204,12 @@ export type ConnectionNodeLegacy =
   | Omit<ServiceConnectionNode, 'id'>
   | Omit<ExternalConnectionNode, 'id'>;
 
+/** The other direction of a bidirectional edge, kept so the flyout can show it. */
+export type ServiceMapEdgeDirection = Pick<
+  ConnectionEdge,
+  'sourceLabel' | 'targetLabel' | 'sourceData' | 'targetData' | 'resources'
+>;
+
 export interface ConnectionEdge {
   id: string;
   source: ConnectionNode['id'];
@@ -216,6 +222,8 @@ export interface ConnectionEdge {
   targetData?: ConnectionNode;
   sourceLabel?: string;
   targetLabel?: string;
+  /** Set on the edge that stays when the opposite edge is dropped. */
+  reverse?: ServiceMapEdgeDirection;
 }
 
 export type NodeItem = {
@@ -406,6 +414,8 @@ export interface ServiceMapEdgeData extends Record<string, unknown> {
   sourceLabel?: string;
   targetLabel?: string;
   resources?: string[];
+  /** The other direction, present when `isBidirectional` and that direction was kept. */
+  reverse?: ServiceMapEdgeDirection;
   /** The resources behind a grouped edge (edge to a "N resources" node). */
   groupedConnections?: GroupedConnectionInfo[];
 }

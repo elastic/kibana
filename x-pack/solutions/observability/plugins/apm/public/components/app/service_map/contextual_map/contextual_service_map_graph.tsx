@@ -58,7 +58,10 @@ import type { ServiceFlyoutOptions } from '../../../shared/service_flyout/types'
 import { useServiceMapFlyoutProps } from '../use_service_map_flyout_props';
 import { useApmPluginContext } from '../../../../context/apm_plugin/use_apm_plugin_context';
 import { RequestFlyout } from '../../../shared/request_flyout';
-import { useServiceMapEdgeFlyoutProps } from '../use_service_map_edge_flyout_props';
+import {
+  useServiceMapEdgeFlyoutProps,
+  useServiceMapReverseEdgeFlyoutProps,
+} from '../use_service_map_edge_flyout_props';
 
 type ServiceMapServiceNode = Node<ServiceNodeData>;
 
@@ -139,6 +142,9 @@ function ContextualGraphInner({
     null
   );
   const edgeFlyoutConnection = useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout });
+  const edgeFlyoutReverseConnection = useServiceMapReverseEdgeFlyoutProps({
+    selectedEdgeForFlyout,
+  });
   const selectedServiceNodeForFlyoutRef = useRef<ServiceMapServiceNode | null>(null);
   selectedServiceNodeForFlyoutRef.current = selectedServiceNodeForFlyout;
   const selectedEdgeForFlyoutRef = useRef<string | null>(null);
@@ -451,6 +457,7 @@ function ContextualGraphInner({
                 key={selectedEdgeForFlyout?.id}
                 deps={requestFlyoutDeps}
                 connection={edgeFlyoutConnection}
+                reverseConnection={edgeFlyoutReverseConnection}
                 environment={environment}
                 rangeFrom={start}
                 rangeTo={end}

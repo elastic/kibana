@@ -13,7 +13,7 @@ import type {
   ExternalConnectionNode,
   ServiceConnectionNode,
 } from './types';
-import type { EdgeMarker } from './types';
+import type { EdgeMarker, ServiceMapEdgeDirection } from './types';
 import {
   AGENT_NAME,
   SERVICE_ENVIRONMENT,
@@ -107,6 +107,17 @@ export function getExternalConnectionNode(event: ServiceMapExitSpan): ExternalCo
 
 export function getEdgeId(sourceId: string, destinationId: string) {
   return `${sourceId}~${destinationId}`;
+}
+
+/** The ends of an edge, kept as the `reverse` of the opposite edge it is merged into. */
+export function getEdgeDirection({
+  sourceLabel,
+  targetLabel,
+  sourceData,
+  targetData,
+  resources,
+}: ServiceMapEdgeDirection): ServiceMapEdgeDirection {
+  return { sourceLabel, targetLabel, sourceData, targetData, resources };
 }
 
 export function getExitSpanNodeId(span: ExternalConnectionNode) {

@@ -110,7 +110,10 @@ import type { ServiceFlyoutOptions } from '../../shared/service_flyout/types';
 import { useServiceMapFlyoutProps } from './use_service_map_flyout_props';
 import { ServiceMapDiagnosticButton } from './service_map_diagnostic_button';
 import { RequestFlyout } from '../../shared/request_flyout';
-import { useServiceMapEdgeFlyoutProps } from './use_service_map_edge_flyout_props';
+import {
+  useServiceMapEdgeFlyoutProps,
+  useServiceMapReverseEdgeFlyoutProps,
+} from './use_service_map_edge_flyout_props';
 
 type ServiceMapServiceNode = Node<ServiceNodeData>;
 
@@ -251,6 +254,9 @@ function GraphInner({
     null
   );
   const edgeFlyoutConnection = useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout });
+  const edgeFlyoutReverseConnection = useServiceMapReverseEdgeFlyoutProps({
+    selectedEdgeForFlyout,
+  });
   const serviceMapId = useGeneratedHtmlId({ prefix: 'serviceMap' });
   const mapRegionRef = useRef<HTMLDivElement | null>(null);
 
@@ -1197,6 +1203,7 @@ function GraphInner({
                 key={selectedEdgeForFlyout?.id}
                 deps={requestFlyoutDeps}
                 connection={edgeFlyoutConnection}
+                reverseConnection={edgeFlyoutReverseConnection}
                 environment={environment}
                 rangeFrom={rangeFrom ?? start}
                 rangeTo={rangeTo ?? end}

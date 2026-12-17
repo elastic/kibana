@@ -222,6 +222,48 @@ describe('groupServiceNodes', () => {
     expect(betweenGroups[0].markerEnd).toBeDefined();
   });
 
+  it('keeps the other direction when opposite edges merge onto groups', () => {
+    const nodes = [
+      serviceNode('checkout'),
+      serviceNode('cart'),
+      serviceNode('billing'),
+      serviceNode('ledger'),
+      ...ILLUSTRATION_GROUPING.services
+        .filter((name) => !['checkout', 'cart', 'billing', 'ledger'].includes(name))
+        .map((name) => serviceNode(name)),
+    ];
+    const shopToFinance = edge('checkout', 'billing');
+    shopToFinance.data = {
+      isBidirectional: false,
+      sourceLabel: 'checkout',
+      targetLabel: 'billing',
+      resources: ['billing:8080'],
+    };
+    const financeToShop = edge('ledger', 'cart');
+    financeToShop.data = {
+      isBidirectional: false,
+      sourceLabel: 'ledger',
+      targetLabel: 'cart',
+      resources: ['cart:8080'],
+    };
+
+    const { edges: nextEdges } = groupServiceNodes(
+      nodes,
+      [shopToFinance, financeToShop],
+      ILLUSTRATION_GROUPING
+    );
+    const betweenGroups = nextEdges.filter((nextEdge) => nextEdge.data?.isBidirectional);
+
+    expect(betweenGroups).toHaveLength(1);
+    expect(betweenGroups[0].data?.reverse).toEqual({
+      sourceLabel: 'ledger',
+      targetLabel: 'cart',
+      resources: ['cart:8080'],
+      sourceData: undefined,
+      targetData: undefined,
+    });
+  });
+
   it('keeps the transaction type with the most requests', () => {
     const grouping: ServiceMapGrouping = {
       services: ['alpha', 'beta'],

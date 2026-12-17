@@ -7,17 +7,20 @@
 
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { FlyoutTemplate } from '@kbn/flyout-template';
-import React from 'react';
+import React, { type ReactNode } from 'react';
 import { REQUEST_FLYOUT_EBT_ELEMENTS } from './ebt_constants';
 import { ACTIONS_BUTTON_LABEL, useRequestFlyoutFooterMenu } from './footer';
+import { RequestFlyoutNoMetricsMessage } from './no_metrics_message';
 import { renderRequestFlyoutChild } from './render_request_flyout_child';
 import { RequestFlyoutChildProvider } from './request_flyout_child';
 import { RequestFlyoutBody } from './request_flyout_content';
-import { useRequestFlyoutContext } from './request_flyout_context';
+import { useOptionalRequestFlyoutContext } from './request_flyout_context';
 import type { RequestFlyoutChildSession } from './types';
 
 interface RequestFlyoutLevelProps {
-  title: string;
+  title: ReactNode;
+  /** Plain-text title for the EUI flyout menu, when `title` is not a string. */
+  titleText?: string;
   onClose: () => void;
   /** How this flyout is attached to the EUI flyout session. */
   session: 'start' | 'inherit';
@@ -35,6 +38,7 @@ interface RequestFlyoutLevelProps {
  */
 export function RequestFlyoutLevel({
   title,
+  titleText,
   onClose,
   session,
   size,
@@ -42,13 +46,15 @@ export function RequestFlyoutLevel({
   historyKey,
   'data-test-subj': dataTestSubj,
 }: RequestFlyoutLevelProps) {
-  const context = useRequestFlyoutContext();
+  const context = useOptionalRequestFlyoutContext();
   const panels = useRequestFlyoutFooterMenu();
 
   return (
     <RequestFlyoutChildProvider
       render={(child, close) =>
-        renderRequestFlyoutChild({ child, close, context, childSession, historyKey })
+        context
+          ? renderRequestFlyoutChild({ child, close, context, childSession, historyKey })
+          : null
       }
     >
       <FlyoutTemplate
@@ -61,9 +67,9 @@ export function RequestFlyoutLevel({
         session={session}
         historyKey={historyKey}
       >
-        <FlyoutTemplate.Header title={title} />
+        <FlyoutTemplate.Header title={title} titleText={titleText} />
         <FlyoutTemplate.Body>
-          <RequestFlyoutBody />
+          {context ? <RequestFlyoutBody /> : <RequestFlyoutNoMetricsMessage />}
         </FlyoutTemplate.Body>
         <FlyoutTemplate.Footer>
           <FlyoutTemplate.Footer.PrimaryActionMenu
