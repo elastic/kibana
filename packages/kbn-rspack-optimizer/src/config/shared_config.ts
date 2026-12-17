@@ -490,9 +490,9 @@ export function getSharedModuleRules(
     getImageLoaderRule(),
     getFontLoaderRule(),
     getTextLoaderRule(),
-    // The MapLibre worker imports the shared module by relative filename.
+    // The MapLibre worker is self-contained and loaded by URL.
     {
-      test: /[\\/]maplibre-gl[\\/]dist[\\/]maplibre-gl-(?:worker|shared)\.mjs$/,
+      test: /[\\/]maplibre-gl[\\/]dist[\\/]maplibre-gl-worker\.mjs$/,
       resourceQuery: /asUrl/,
       type: 'asset/resource',
       sideEffects: true,
