@@ -322,6 +322,12 @@ export function useWorkflowLayout({
     transformed.fallbackLanes.forEach(({ owner, nodes }) =>
       nodes.forEach((nodeId) => addToLane(owner, nodeId))
     );
+    // So do the bypasses and joins of the forks inside a loop of the lane: they stay on the loop,
+    // not on the lane, and would otherwise read as ways out of it.
+    transformed.foreachGroups.forEach((g) => {
+      const owner = fallbackOwnerByNode.get(g.id);
+      if (owner !== undefined) g.bypassLaneNodes.forEach((n) => addToLane(owner, n.id));
+    });
 
     const allEdges = [
       ...transformed.edges,
