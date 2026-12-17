@@ -156,14 +156,14 @@ describe('<KibanaErrorBoundary>', () => {
           <BadComponent />
         </Template>
       );
-      await user.click(await findByTestId('clickForErrorBtn'));
-      await user.click(await findByTestId('errorBoundaryFatalShowDetailsBtn'));
+      await userEvent.click(await findByTestId('clickForErrorBtn'));
+      await userEvent.click(await findByTestId('errorBoundaryFatalShowDetailsBtn'));
 
       const detailsText = (await findByTestId('errorBoundaryFatalDetailsErrorString')).textContent;
       const copyButton = await findByRole('button', {
         name: strings.details.copyToClipboardButton(),
       });
-      await user.click(copyButton);
+      await userEvent.click(copyButton);
 
       expect(copiedText).toBe(detailsText);
       expect(copiedText).toContain('Error: This is an error to show the test user!');
