@@ -5,10 +5,13 @@
  * 2.0.
  */
 
-import type { DataStreamsBoostProfile } from '../../../common/types';
+import type { CompleteDataStreamsBoostProfile } from '../../../common/types';
 import { formatAge, formatPeriodAges, getBoostPeriods, parseAge } from './boost_periods';
 
-const createProfile = (recentMaxAge: string, standardMaxAge: string): DataStreamsBoostProfile => ({
+const createProfile = (
+  recentMaxAge: string,
+  standardMaxAge: string
+): CompleteDataStreamsBoostProfile => ({
   name: 'logs',
   is_builtin: false,
   type: 'data_streams',
@@ -17,7 +20,7 @@ const createProfile = (recentMaxAge: string, standardMaxAge: string): DataStream
   background: { min_boost: 0, max_boost: 1 },
 });
 
-const describePeriods = (profile: DataStreamsBoostProfile) =>
+const describePeriods = (profile: CompleteDataStreamsBoostProfile) =>
   getBoostPeriods(profile).map((period) => ({
     id: period.id,
     ages: formatPeriodAges(period),

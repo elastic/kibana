@@ -7,10 +7,10 @@
 
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
-import type { DataStreamsBoostProfile } from '../../../common/types';
+import type { CompleteDataStreamsBoostProfile } from '../../../common/types';
 import { BoostTimeline } from './boost_timeline';
 
-const profile: DataStreamsBoostProfile = {
+const profile: CompleteDataStreamsBoostProfile = {
   name: 'logs-recent-week',
   is_builtin: false,
   type: 'data_streams',

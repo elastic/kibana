@@ -6,29 +6,47 @@
  */
 
 import type { EsClient } from '@kbn/scout';
+import type { ProfileFieldAccess } from '../../../common/profile_restrictions';
 import type { BoostLimitsByType } from '../../../common/types';
 import type { ValidBoosts } from './elasticsearch';
-import { getEsBoostLimits, getValidBoosts } from './elasticsearch';
+import {
+  getEsBoostLimits,
+  getEsProfileFieldAccess,
+  getValidBoosts,
+  withPublicSettings,
+} from './elasticsearch';
 
-/** The settings of an indices profile with the boosts. */
-export const getIndicesSettings = ({ minBoost, maxBoost }: ValidBoosts) =>
-  ({
-    type: 'indices',
-    min_boost: minBoost,
-    max_boost: maxBoost,
-    prewarm: true,
-    pinned: false,
-  }) as const;
+/** The public settings of an indices profile with the boosts. */
+export const getIndicesSettings = (
+  { minBoost, maxBoost }: ValidBoosts,
+  fieldAccess: ProfileFieldAccess
+) =>
+  withPublicSettings(
+    {
+      type: 'indices',
+      min_boost: minBoost,
+      max_boost: maxBoost,
+      prewarm: true,
+      pinned: false,
+    } as const,
+    fieldAccess
+  );
 
-/** The settings of a data streams profile, with the boosts in each period. */
-export const getDataStreamsSettings = ({ minBoost, maxBoost }: ValidBoosts) => {
+/** The public settings of a data streams profile, with the boosts in each period. */
+export const getDataStreamsSettings = (
+  { minBoost, maxBoost }: ValidBoosts,
+  fieldAccess: ProfileFieldAccess
+) => {
   const period = { min_boost: minBoost, max_boost: maxBoost };
-  return {
-    type: 'data_streams',
-    recent: { ...period, max_age: '1d' },
-    standard: { ...period, max_age: '7d' },
-    background: period,
-  } as const;
+  return withPublicSettings(
+    {
+      type: 'data_streams',
+      recent: { ...period, max_age: '1d' },
+      standard: { ...period, max_age: '7d' },
+      background: period,
+    } as const,
+    fieldAccess
+  );
 };
 
 /** Deletes the rules, then the profiles, since Elasticsearch keeps a profile that rules use. */
@@ -91,9 +109,9 @@ export const getBoostTestData = (namespace: string) => {
   const profileNames = [indicesProfile, dataStreamsProfile];
 
   /** The profiles, with boosts that the limits Elasticsearch sets accept. */
-  const getProfiles = (limits: BoostLimitsByType) => ({
-    [indicesProfile]: getIndicesSettings(getValidBoosts(limits.indices)),
-    [dataStreamsProfile]: getDataStreamsSettings(getValidBoosts(limits.data_streams)),
+  const getProfiles = (limits: BoostLimitsByType, fieldAccess: ProfileFieldAccess) => ({
+    [indicesProfile]: getIndicesSettings(getValidBoosts(limits.indices), fieldAccess),
+    [dataStreamsProfile]: getDataStreamsSettings(getValidBoosts(limits.data_streams), fieldAccess),
   });
 
   const rules = {
@@ -140,7 +158,10 @@ export const getBoostTestData = (namespace: string) => {
   };
 
   const create = async (esClient: EsClient) => {
-    const profiles = getProfiles(await getEsBoostLimits(esClient));
+    const profiles = getProfiles(
+      await getEsBoostLimits(esClient),
+      await getEsProfileFieldAccess(esClient)
+    );
     for (const [name, body] of Object.entries(profiles)) {
       await esClient.transport.request({ method: 'PUT', path: `/_boost/profile/${name}`, body });
     }

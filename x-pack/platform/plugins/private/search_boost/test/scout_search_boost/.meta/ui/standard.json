@@ -1,5 +1,5 @@
 {
-  "sha1": "859f7f20d8fdbfa8aeebb8ba533f6ffd3ba5d593",
+  "sha1": "f5212bbdf849f84f17819fd0b8ceba5614e19a01",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -213,6 +213,19 @@
       }
     },
     {
+      "id": "ca9563e3cb71358-9da60ececca0749",
+      "title": "Search boost save as new confirms changes to a profile in use, or saves them as a new profile",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save_as_new.spec.ts",
+        "line": 28,
+        "column": 11
+      }
+    },
+    {
       "id": "6e61113a6ce98c2-05a6ab0d06a60f7",
       "title": "Search boost create and edit creates and edits an indices profile",
       "expectedStatus": "passed",
@@ -221,7 +234,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 68,
+        "line": 91,
         "column": 8
       }
     },
@@ -234,7 +247,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 105,
+        "line": 145,
         "column": 13
       }
     },
@@ -247,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 138,
-        "column": 28
+        "line": 176,
+        "column": 7
       }
     },
     {
@@ -260,8 +273,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 166,
-        "column": 9
+        "line": 208,
+        "column": 14
       }
     },
     {
@@ -273,8 +286,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 194,
-        "column": 24
+        "line": 236,
+        "column": 9
       }
     },
     {

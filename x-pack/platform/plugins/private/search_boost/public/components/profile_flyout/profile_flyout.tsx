@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   EuiBadge,
   EuiButton,
@@ -28,12 +28,11 @@ import {
 import { css } from '@emotion/react';
 import { useController, useForm } from 'react-hook-form';
 
-import {
-  PROFILE_FIELD_FLAGS,
-  hasVisibleProfileFields,
-  resolveProfileFieldFlags,
-} from '../../../common/profile_fields';
-import type { ProfileFieldFlags } from '../../../common/profile_fields';
+import type {
+  IndicesFieldDefaults,
+  ProfileFieldAccess,
+} from '../../../common/profile_restrictions';
+import { areAllPeriodFieldsShown, withReadOnlyHidden } from '../../../common/profile_restrictions';
 import { getBoostInputBounds, isBoostFixed } from '../../../common/profile_validation';
 import type {
   BoostLimitsByType,
@@ -45,9 +44,14 @@ import type {
 import { validateName } from '../../../common/validation';
 import { CANCEL_BUTTON_LABEL, PROFILE_TYPE_LABELS } from '../../translations';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
-import { BoostFields } from './boost_fields';
+import { BoostFields, hasShownBoostFields } from './boost_fields';
 import { CardLabel, FLYOUT_PADDING_SIZE, FormSection, FullWidthRule } from './form_layout';
-import { IndicesOptions } from './indices_options';
+import {
+  IndicesOptions,
+  getResetIndicesOptions,
+  hasShownIndicesOptions,
+  withoutReadOnlyIndicesOptions,
+} from './indices_options';
 import type { ProfileFormValues } from './profile_form_values';
 import {
   getDefaultMinBoost,
@@ -71,6 +75,7 @@ import {
   getBoostDescription,
   getFixedBoostDescription,
 } from './translations';
+import { ResetOptionsModal } from './reset_options_modal';
 
 export interface ProfileSaveButton {
   /** Tells the buttons apart, and adds a suffix to their `data-test-subj`. */
@@ -100,8 +105,12 @@ export interface ProfileFlyoutProps {
   /** What the profile applies to, shown above the buttons along with `storageSizeInBytes`. */
   matches?: readonly BoostRuleMatch[];
   storageSizeInBytes?: number;
-  /** Which of the optional indices fields to show. Hidden ones aren't sent on save. */
-  fieldFlags?: ProfileFieldFlags;
+  /**
+   * Which fields to show and send. A read-only field shows disabled and a private one is hidden;
+   * neither is sent.
+   */
+  fieldAccess: ProfileFieldAccess;
+  indicesDefaults: IndicesFieldDefaults;
   /** Left to right. The last one is the primary button. */
   saveButtons: readonly ProfileSaveButton[];
   isSaving?: boolean;
@@ -119,6 +128,11 @@ export interface ProfileFlyoutContentProps extends ProfileFlyoutProps {
 
 const PROFILE_TYPES: readonly BoostProfileType[] = ['indices', 'data_streams'];
 
+interface PendingSave {
+  button: ProfileSaveButton;
+  input: BoostProfileInput;
+}
+
 const fillStyles = css`
   flex-grow: 1;
 `;
@@ -127,9 +141,12 @@ const getInitialValues = (
   profile: BoostProfile | undefined,
   name: string,
   type: BoostProfileType,
-  limits: BoostLimitsByType
+  limits: BoostLimitsByType,
+  indicesDefaults: IndicesFieldDefaults
 ): ProfileFormValues => ({
-  ...(profile ? toProfileFormValues(profile, limits) : getDefaultValues(type, limits)),
+  ...(profile
+    ? toProfileFormValues(profile, limits, indicesDefaults)
+    : getDefaultValues(type, limits, indicesDefaults)),
   name,
 });
 
@@ -148,7 +165,8 @@ export const ProfileFlyoutContent = ({
   docsUrl,
   matches,
   storageSizeInBytes,
-  fieldFlags: fieldFlagsProp = PROFILE_FIELD_FLAGS,
+  fieldAccess,
+  indicesDefaults,
   saveButtons,
   isSaving = false,
   isNameTaken = false,
@@ -160,17 +178,22 @@ export const ProfileFlyoutContent = ({
     prefix: 'searchBoostProfileFlyoutType',
   });
   const isEditing = profile !== undefined;
-  const fieldFlags = useMemo(() => resolveProfileFieldFlags(fieldFlagsProp), [fieldFlagsProp]);
   const isTypeFixed = isTypeFixedProp || duplicateOf !== undefined;
+  const shownFieldAccess = isEditing ? fieldAccess : withReadOnlyHidden(fieldAccess);
   const [initialValues] = useState(() =>
     getInitialValues(
-      profile ?? duplicateOf,
+      profile ?? (duplicateOf && withoutReadOnlyIndicesOptions(duplicateOf, fieldAccess.indices)),
       profile?.name ?? initialName,
       duplicateOf?.type ?? initialType,
-      limits
+      limits,
+      indicesDefaults
     )
   );
   const [savingButtonId, setSavingButtonId] = useState<string>();
+  const [pendingSave, setPendingSave] = useState<PendingSave>();
+  const resetOptions = profile
+    ? getResetIndicesOptions(profile, fieldAccess.indices, indicesDefaults)
+    : [];
 
   const { control, handleSubmit, setError, watch } = useForm<ProfileFormValues>({
     mode: 'onTouched',
@@ -200,10 +223,22 @@ export const ProfileFlyoutContent = ({
     }
   }, [isNameTaken, isSaving, isEditing, setError]);
 
-  const save = ({ id, onSave }: ProfileSaveButton) =>
+  const commitSave = ({ button: { id, onSave }, input }: PendingSave) => {
+    setSavingButtonId(id);
+    onSave(input);
+  };
+
+  const save = (button: ProfileSaveButton) =>
     handleSubmit((submitted) => {
-      setSavingButtonId(id);
-      onSave(toProfileInput({ ...submitted, name: profile?.name ?? submitted.name }, fieldFlags));
+      const input = toProfileInput(
+        { ...submitted, name: profile?.name ?? submitted.name },
+        shownFieldAccess
+      );
+      if (resetOptions.length > 0) {
+        setPendingSave({ button, input });
+      } else {
+        commitSave({ button, input });
+      }
     });
 
   const typeLimits = limits[type];
@@ -331,20 +366,32 @@ export const ProfileFlyoutContent = ({
             </EuiFlexGroup>
           </FormSection>
         ) : null}
-        <FormSection
-          title={BOOST_TITLE}
-          description={boostDescription}
-          hasRule={!isEditing}
-          data-test-subj="searchBoostProfileFlyoutBoostSection"
-        >
-          <BoostFields control={control} type={type} limits={typeLimits} isDisabled={isSaving} />
-        </FormSection>
-        {type === 'indices' && hasVisibleProfileFields(fieldFlags) ? (
+        {hasShownBoostFields(type, shownFieldAccess) ? (
+          <FormSection
+            title={BOOST_TITLE}
+            description={boostDescription}
+            hasRule={!isEditing}
+            data-test-subj="searchBoostProfileFlyoutBoostSection"
+          >
+            <BoostFields
+              control={control}
+              type={type}
+              limits={typeLimits}
+              fieldAccess={shownFieldAccess}
+              isDisabled={isSaving}
+            />
+          </FormSection>
+        ) : null}
+        {type === 'indices' && hasShownIndicesOptions(shownFieldAccess.indices) ? (
           <FormSection
             title={ADDITIONAL_OPTIONS_TITLE}
             data-test-subj="searchBoostProfileFlyoutOptionsSection"
           >
-            <IndicesOptions control={control} isDisabled={isSaving} fieldFlags={fieldFlags} />
+            <IndicesOptions
+              control={control}
+              isDisabled={isSaving}
+              fieldAccess={shownFieldAccess.indices}
+            />
           </FormSection>
         ) : null}
       </EuiFlyoutBody>
@@ -355,8 +402,11 @@ export const ProfileFlyoutContent = ({
               type={type}
               matches={matches}
               storageSizeInBytes={storageSizeInBytes}
+              // A hidden field holds a default, which the timeline would show as real.
               profile={
-                type === 'data_streams' ? toTimelineProfile(values, initialValues) : undefined
+                type === 'data_streams' && areAllPeriodFieldsShown(shownFieldAccess)
+                  ? toTimelineProfile(values, initialValues)
+                  : undefined
               }
             />
             <FullWidthRule margin="s" />
@@ -394,6 +444,18 @@ export const ProfileFlyoutContent = ({
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlyoutFooter>
+      {pendingSave && profile?.type === 'indices' ? (
+        <ResetOptionsModal
+          profile={profile}
+          options={resetOptions}
+          defaults={indicesDefaults}
+          onCancel={() => setPendingSave(undefined)}
+          onConfirm={() => {
+            setPendingSave(undefined);
+            commitSave(pendingSave);
+          }}
+        />
+      ) : null}
     </>
   );
 };
