@@ -46,7 +46,7 @@ const ERROR_TYPE_BY_DIRECTION: Readonly<Record<LensTransformDirection, string>> 
 
 /**
  * Runs a Lens API format transform. When the API format feature flag is enabled (builder.isEnabled)
- * a failure is reported to APM RUM and rethrown as a LensTransformError; otherwise the original error is rethrown.
+ * the original failure is reported to APM RUM and rethrown as a LensTransformError; otherwise the original error is rethrown.
  */
 export const withLensTransformErrorReporting = <T>(
   {
@@ -70,17 +70,19 @@ export const withLensTransformErrorReporting = <T>(
       throw error;
     }
 
+    const panelError = error instanceof LensPanelTransformError ? error : undefined;
     // label every path with the Lens visualizationType (lnsXY), whatever format it started from
-    const resolvedChartType = builder.getVisualizationType(
-      chartType ?? (error instanceof LensPanelTransformError ? error.chartType : undefined)
-    );
+    const resolvedChartType = builder.getVisualizationType(chartType ?? panelError?.chartType);
     const transformError = new LensTransformError({
       direction,
       source,
       chartType: resolvedChartType,
       cause: error,
     });
-    apm.captureError(transformError, {
+    // RUM drops object-valued error properties such as `cause`, and APM groups errors by type and
+    // stack frames, so report the original error and carry the context in the labels
+    const originalError = panelError ? panelError.cause : error;
+    apm.captureError(originalError instanceof Error ? originalError : transformError, {
       labels: {
         error_type: ERROR_TYPE_BY_DIRECTION[direction],
         source,

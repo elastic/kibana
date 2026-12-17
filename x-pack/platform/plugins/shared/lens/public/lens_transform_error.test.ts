@@ -28,7 +28,7 @@ describe('withLensTransformErrorReporting', () => {
     expect(captureError).not.toHaveBeenCalled();
   });
 
-  it('reports to APM and throws a LensTransformError when the flag is enabled', () => {
+  it('reports the original error to APM and throws a LensTransformError when the flag is enabled', () => {
     const cause = new Error('boom');
     const run = () =>
       withLensTransformErrorReporting(
@@ -45,7 +45,7 @@ describe('withLensTransformErrorReporting', () => {
 
     expect(run).toThrow(LensTransformError);
     expect(run).toThrow('Unable to transform from the Lens API format: boom');
-    expect(captureError).toHaveBeenCalledWith(expect.any(LensTransformError), {
+    expect(captureError).toHaveBeenCalledWith(cause, {
       labels: {
         error_type: 'LensTransformFromApiFailure',
         source: 'embeddable',
@@ -55,15 +55,16 @@ describe('withLensTransformErrorReporting', () => {
   });
 
   it('uses the to_api error type and an unknown chart type by default', () => {
+    const cause = new Error('boom');
     expect(() =>
       withLensTransformErrorReporting(
         { builder: enabledBuilder, direction: 'to_api', source: 'lens_client_create' },
         () => {
-          throw new Error('boom');
+          throw cause;
         }
       )
     ).toThrow(LensTransformError);
-    expect(captureError).toHaveBeenCalledWith(expect.any(LensTransformError), {
+    expect(captureError).toHaveBeenCalledWith(cause, {
       labels: {
         error_type: 'LensTransformToApiFailure',
         source: 'lens_client_create',
@@ -73,6 +74,7 @@ describe('withLensTransformErrorReporting', () => {
   });
 
   it('labels an API chart type with its Lens visualization type', () => {
+    const cause = new Error('boom');
     expect(() =>
       withLensTransformErrorReporting(
         {
@@ -82,11 +84,11 @@ describe('withLensTransformErrorReporting', () => {
           chartType: 'treemap',
         },
         () => {
-          throw new Error('boom');
+          throw cause;
         }
       )
     ).toThrow(LensTransformError);
-    expect(captureError).toHaveBeenCalledWith(expect.any(LensTransformError), {
+    expect(captureError).toHaveBeenCalledWith(cause, {
       labels: {
         error_type: 'LensTransformFromApiFailure',
         source: 'lens_client_get',
@@ -95,26 +97,47 @@ describe('withLensTransformErrorReporting', () => {
     });
   });
 
-  it('takes the chart type from a LensPanelTransformError cause', () => {
+  it('reports the cause of a LensPanelTransformError, labelled with its chart type', () => {
+    const cause = new Error('boom');
     expect(() =>
       withLensTransformErrorReporting(
         { builder: enabledBuilder, direction: 'to_api', source: 'legacy_url_transform' },
         () => {
-          throw new LensPanelTransformError({
-            direction: 'to_api',
-            chartType: 'xy',
-            cause: 'boom',
-          });
+          throw new LensPanelTransformError({ direction: 'to_api', chartType: 'xy', cause });
         }
       )
     ).toThrow(LensTransformError);
-    expect(captureError).toHaveBeenCalledWith(expect.any(LensTransformError), {
+    expect(captureError).toHaveBeenCalledWith(cause, {
       labels: {
         error_type: 'LensTransformToApiFailure',
         source: 'legacy_url_transform',
         chart_type: 'lnsXY',
       },
     });
+  });
+
+  it.each([
+    ['a thrown value that is not an Error', 'boom'],
+    [
+      'a LensPanelTransformError whose cause is not an Error',
+      new LensPanelTransformError({ direction: 'to_api', chartType: 'xy', cause: 'boom' }),
+    ],
+  ])('reports the LensTransformError for %s', (_, thrown) => {
+    expect(() =>
+      withLensTransformErrorReporting(
+        { builder: enabledBuilder, direction: 'to_api', source: 'embeddable' },
+        () => {
+          throw thrown;
+        }
+      )
+    ).toThrow(LensTransformError);
+    expect(captureError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'LensTransformError',
+        message: expect.stringContaining('boom'),
+      }),
+      expect.any(Object)
+    );
   });
 
   it('rethrows the original error without reporting when the flag is disabled', () => {
