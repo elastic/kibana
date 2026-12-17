@@ -1416,6 +1416,7 @@ x-pack/platform/test_plugins/workflows_inbound_hub/plugins/inbound_hub_connector
 x-pack/solutions/observability/packages/alert-details @elastic/nightshift-sre-agent-team
 x-pack/solutions/observability/packages/alerting-test-data @elastic/nightshift-sre-agent-team
 x-pack/solutions/observability/packages/get-padded-alert-time-range-util @elastic/nightshift-sre-agent-team
+x-pack/solutions/observability/packages/kbn-alerting-scaffold @elastic/nightshift
 x-pack/solutions/observability/packages/kbn-alerts-grouping @elastic/response-ops
 x-pack/solutions/observability/packages/kbn-apm-embeddable-common @elastic/obs-signals-traces-team
 x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations @elastic/nightshift
