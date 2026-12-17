@@ -11470,7 +11470,7 @@ packages:
       react-dom: ^17.0 || ^18.0
 
   '@elastic/eui@file:elastic_eui_124.1.0_breakpoint_container.tgz':
-    resolution: {integrity: sha512-xOVGHLZsWCmw3BWDsBpKE6psL2OwzI6oia7EOu58wqB1NmTbrGMuAPLRjDXCPGGaLW4wwbnP81YDxy69NZ+mhA==, tarball: file:elastic_eui_124.1.0_breakpoint_container.tgz}
+    resolution: {integrity: sha512-Mspg3iBUjCFs1RliWfNTPQ2qDARXYFpB2fhUCSh1L6sm+mkO535+pCEXD/fbKARlZb85Y6VEJj3CWD3LMMWwpA==, tarball: file:elastic_eui_124.1.0_breakpoint_container.tgz}
     version: 124.1.0
     engines: {node: 16.x || 18.x || >=20.x}
     peerDependencies:
