@@ -37,36 +37,39 @@ export interface GetSourcesByNameOptions {
   signal?: AbortSignal;
 }
 
-// Elasticsearch rejects request lines above 4096 bytes by default.
-const MAX_NAMES_LENGTH_PER_REQUEST = 3000;
+// Elasticsearch rejects request lines above 4096 bytes by default. The names are URL-encoded in
+// the request path, which leaves the rest for the query string.
+const MAX_ENCODED_NAMES_LENGTH_PER_REQUEST = 2500;
+const ENCODED_COMMA_LENGTH = encodeURIComponent(',').length;
+// Elasticsearch answers with these when it rejects a name: an invalid one, one it does not let the
+// user resolve, or one on an unknown remote cluster.
+const REJECTED_NAME_STATUS_CODES = [400, 403, 404];
 
 const getClusterName = (name: string): string => {
   const separatorIndex = name.indexOf(':');
   return separatorIndex > 0 ? name.slice(0, separatorIndex) : '';
 };
 
-// An unknown remote cluster fails the whole request, so each cluster gets its own.
-const groupNamesByRequest = (names: string[]): string[][] => {
-  const namesByCluster = new Map<string, string[]>();
-  for (const name of names) {
-    const cluster = getClusterName(name);
-    namesByCluster.set(cluster, [...(namesByCluster.get(cluster) ?? []), name]);
-  }
+// Leaves out the names that Elasticsearch expands to other sources (wildcards, `_all`), that
+// exclude sources (`-name`), or that would change the request path (`.`, `..`).
+const canResolveName = (name: string): boolean => {
+  const indexName = name.slice(name.indexOf(':') + 1);
+  return (
+    !name.includes('*') && !name.startsWith('-') && !['', '_all', '.', '..'].includes(indexName)
+  );
+};
 
+const splitNamesByRequestLength = (names: string[]): string[][] => {
   const groups: string[][] = [];
-  for (const clusterNames of namesByCluster.values()) {
-    let group: string[] = [];
-    let length = 0;
-    for (const name of clusterNames) {
-      if (group.length && length + name.length > MAX_NAMES_LENGTH_PER_REQUEST) {
-        groups.push(group);
-        group = [];
-        length = 0;
-      }
-      group.push(name);
-      length += name.length + 1;
+  let length = 0;
+  for (const name of names) {
+    const nameLength = encodeURIComponent(name).length + ENCODED_COMMA_LENGTH;
+    if (!groups.length || length + nameLength > MAX_ENCODED_NAMES_LENGTH_PER_REQUEST) {
+      groups.push([]);
+      length = 0;
     }
-    groups.push(group);
+    groups[groups.length - 1].push(name);
+    length += nameLength;
   }
 
   return groups;
@@ -207,40 +210,47 @@ export class EsqlService {
     const { client } = this.options;
 
     const namesToResolve = [...new Set(names)].filter(
-      (name) =>
-        name &&
-        !name.includes('*') &&
-        !name.startsWith('-') &&
-        (scope === 'all' || !getClusterName(name))
+      (name) => canResolveName(name) && (scope === 'all' || !getClusterName(name))
     );
     const cpsParams = projectRouting ? { project_routing: projectRouting } : {};
 
-    const responses = await Promise.all(
-      groupNamesByRequest(namesToResolve).map(async (group): Promise<ResolveIndexResponse> => {
-        try {
-          return (await client.indices.resolveIndex(
-            {
-              name: group,
-              ignore_unavailable: true,
-              filter_path: [
-                'indices.name',
-                'indices.mode',
-                'indices.attributes',
-                'aliases.name',
-                'data_streams.name',
-              ],
-              ...cpsParams,
-            } as Parameters<typeof client.indices.resolveIndex>[0],
-            { signal }
-          )) as ResolveIndexResponse;
-        } catch (error) {
-          if (error instanceof errors.ResponseError && error.statusCode === 404) {
-            return {};
-          }
-          throw error;
+    const resolveNames = async (group: string[]): Promise<ResolveIndexResponse[]> => {
+      try {
+        const response = await client.indices.resolveIndex(
+          {
+            name: group,
+            ignore_unavailable: true,
+            filter_path: [
+              'indices.name',
+              'indices.mode',
+              'indices.attributes',
+              'aliases.name',
+              'data_streams.name',
+            ],
+            ...cpsParams,
+          } as Parameters<typeof client.indices.resolveIndex>[0],
+          { signal }
+        );
+        return [response as ResolveIndexResponse];
+      } catch (error) {
+        const isRejectedName =
+          error instanceof errors.ResponseError &&
+          REJECTED_NAME_STATUS_CODES.includes(error.statusCode ?? 0);
+        if (!isRejectedName) throw error;
+        if (group.length === 1) return [];
+
+        // A rejected name fails the request for every name sent with it, so ask for each alone.
+        const responses: ResolveIndexResponse[] = [];
+        for (const name of group) {
+          responses.push(...(await resolveNames([name])));
         }
-      })
-    );
+        return responses;
+      }
+    };
+
+    const responses = (
+      await Promise.all(splitNamesByRequestLength(namesToResolve).map(resolveNames))
+    ).flat();
 
     return responses.flatMap(({ indices, aliases, data_streams: dataStreams }) => [
       ...this.processSuggestedIndices(

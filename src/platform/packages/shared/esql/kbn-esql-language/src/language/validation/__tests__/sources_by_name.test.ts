@@ -47,16 +47,35 @@ describe('validation with getSourcesByName', () => {
     const { getSourcesByName, validate } = setup();
 
     expect(await validate('FROM logs-*, remote-*:logs, .ds-logs-000001, -excluded')).toEqual([]);
+    expect(await validate('FROM "-excluded"')).toEqual([]);
 
     expect(getSourcesByName).not.toHaveBeenCalled();
   });
 
+  it('leaves the excluded sources out of a quoted list', async () => {
+    const { getSourcesByName, validate } = setup(['logs']);
+
+    await validate('FROM "logs,-excluded"');
+
+    expect(getSourcesByName).toHaveBeenCalledWith(['logs']);
+  });
+
+  it('asks once for a source that the query names twice', async () => {
+    const { getSourcesByName, validate } = setup(['logs']);
+
+    expect(await validate('FROM logs, logs')).toEqual([]);
+
+    expect(getSourcesByName).toHaveBeenCalledWith(['logs']);
+  });
+
   it('looks up remote, quoted and failure store sources by their clean name', async () => {
-    const { getSourcesByName, validate } = setup(['remote:logs', 'a', 'b', 'events']);
+    const { getSourcesByName, validate } = setup(['remote:logs', 'a', 'b', 'events', 'metrics']);
 
-    expect(await validate('FROM remote:logs, "a,b", events::failures')).toEqual([]);
+    expect(
+      await validate('FROM remote:logs, "a,b", events::failures, "metrics::failures"')
+    ).toEqual([]);
 
-    expect(getSourcesByName).toHaveBeenCalledWith(['remote:logs', 'a', 'b', 'events']);
+    expect(getSourcesByName).toHaveBeenCalledWith(['remote:logs', 'a', 'b', 'events', 'metrics']);
   });
 
   it('collects the sources of TS, EQL, subqueries and LET bodies', async () => {
@@ -92,11 +111,13 @@ describe('validation with getSourcesByName', () => {
     expect(errors).toHaveLength(1);
   });
 
-  it('reports unknown sources when only getSourcesByName is provided', async () => {
-    const getSourcesByName = jest.fn(async () => []);
+  it('validates the sources when only getSourcesByName is provided', async () => {
+    const getSourcesByName = jest.fn(async () => toSources(['logs']));
 
-    const { errors } = await validateQuery('FROM missing', { getSourcesByName });
+    const { errors } = await validateQuery('FROM logs, missing', { getSourcesByName });
 
-    expect(errors).toHaveLength(1);
+    expect(errors.map((error) => ('text' in error ? error.text : error.message))).toEqual([
+      'Unknown data source "missing"',
+    ]);
   });
 });

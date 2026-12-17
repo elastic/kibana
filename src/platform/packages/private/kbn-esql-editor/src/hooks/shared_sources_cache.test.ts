@@ -8,11 +8,11 @@
  */
 
 import type { CoreStart } from '@kbn/core/public';
-import type { ESQLSourceResult } from '@kbn/esql-types';
+import { SOURCES_TYPES, type ESQLSourceResult } from '@kbn/esql-types';
 import { getESQLSources } from '@kbn/esql-utils';
 import { CACHE_INVALIDATE_DELAY } from './use_memoized_caches';
 import {
-  EMPTY_SOURCES_CACHE_DELAY,
+  SOURCES_WITHOUT_INDICES_CACHE_DELAY,
   clearSharedSources,
   fetchSharedSources,
   getLoadedSharedSources,
@@ -79,11 +79,19 @@ describe('shared sources cache', () => {
     expect(getESQLSourcesMock).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps an empty list for a shorter time', async () => {
-    getESQLSourcesMock.mockResolvedValue([]);
+  it.each([
+    ['an empty list', []],
+    [
+      'a list with integrations only',
+      [{ name: 'nginx', hidden: false, type: SOURCES_TYPES.INTEGRATION }],
+    ],
+  ])('keeps %s for a shorter time and does not report it as loaded', async (_, sources) => {
+    getESQLSourcesMock.mockResolvedValue(sources);
     await fetchFor({});
 
-    jest.advanceTimersByTime(EMPTY_SOURCES_CACHE_DELAY);
+    expect(getLoadedSharedSources()).toBeUndefined();
+
+    jest.advanceTimersByTime(SOURCES_WITHOUT_INDICES_CACHE_DELAY);
     await fetchFor({});
 
     expect(getESQLSourcesMock).toHaveBeenCalledTimes(2);

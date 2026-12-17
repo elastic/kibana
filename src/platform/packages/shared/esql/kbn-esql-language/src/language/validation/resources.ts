@@ -7,12 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import type { ESQLCallbacks } from '@kbn/esql-types';
-import type {
-  ESQLAstAllCommands,
-  ESQLAstEqlCommand,
-  ESQLCommand,
-  ESQLSource,
-} from '@elastic/esql/types';
+import type { ESQLAstAllCommands, ESQLCommand, ESQLSource } from '@elastic/esql/types';
 import { isSource, Walker } from '@elastic/esql';
 import { getSourceNamesToCheck } from '../../commands/definitions/utils/validation';
 import { INDEX_PATTERN_COMMANDS } from '../../constants';
@@ -43,10 +38,8 @@ export async function retrievePolicies(
   return createMapFromList(policies);
 }
 
-const getCommandSources = (command: ESQLCommand): ESQLSource[] =>
-  command.name === 'eql'
-    ? (command as ESQLAstEqlCommand).sources
-    : command.args.filter((arg): arg is ESQLSource => !Array.isArray(arg) && isSource(arg));
+const getCommandSources = ({ args }: ESQLCommand): ESQLSource[] =>
+  args.filter((arg): arg is ESQLSource => !Array.isArray(arg) && isSource(arg));
 
 export async function retrieveSources(
   commands: ESQLAstAllCommands[],

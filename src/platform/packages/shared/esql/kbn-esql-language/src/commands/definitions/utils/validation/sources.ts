@@ -47,7 +47,7 @@ const getCheckedSourceName = (source: ESQLSource): string | undefined => {
 export const getSourceNamesToCheck = (sources: ESQLSource[]): string[] =>
   sources.flatMap((source) => {
     const sourceName = getCheckedSourceName(source);
-    if (!sourceName || sourceName.startsWith('-')) return [];
+    if (!sourceName) return [];
 
     return sourceName
       .split(',')

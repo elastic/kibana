@@ -9,12 +9,15 @@
 
 import type { CoreStart } from '@kbn/core/public';
 import type { ILicense } from '@kbn/licensing-types';
-import type { ESQLSourceResult } from '@kbn/esql-types';
+import { SOURCES_TYPES, type ESQLSourceResult } from '@kbn/esql-types';
 import { getESQLSources } from '@kbn/esql-utils';
 import { CACHE_INVALIDATE_DELAY } from './use_memoized_caches';
 
-// An empty list can be a failed request, which getESQLSources reports as no sources.
-export const EMPTY_SOURCES_CACHE_DELAY = 60 * 1000;
+// A list without indices can be a failed request, which getESQLSources reports as no indices.
+export const SOURCES_WITHOUT_INDICES_CACHE_DELAY = 60 * 1000;
+
+const hasIndices = (sources: ESQLSourceResult[]): boolean =>
+  sources.some(({ type }) => type !== SOURCES_TYPES.INTEGRATION);
 
 interface SharedSourcesEntry {
   result: Promise<ESQLSourceResult[]>;
@@ -69,7 +72,9 @@ export const fetchSharedSources = ({
   entry.result.then(
     (loaded) => {
       entry.loaded = loaded;
-      if (!loaded.length) entry.expiresAt = Date.now() + EMPTY_SOURCES_CACHE_DELAY;
+      if (!hasIndices(loaded)) {
+        entry.expiresAt = Date.now() + SOURCES_WITHOUT_INDICES_CACHE_DELAY;
+      }
     },
     () => {
       if (entriesByProjectRouting.get(key) === entry) entriesByProjectRouting.delete(key);
@@ -79,9 +84,11 @@ export const fetchSharedSources = ({
   return entry.result;
 };
 
-/** Returns the shared sources when they are already loaded. */
-export const getLoadedSharedSources = (projectRouting?: string): ESQLSourceResult[] | undefined =>
-  getEntry(projectRouting)?.loaded;
+/** Returns the shared sources when they are already loaded and include indices. */
+export const getLoadedSharedSources = (projectRouting?: string): ESQLSourceResult[] | undefined => {
+  const loaded = getEntry(projectRouting)?.loaded;
+  return loaded && hasIndices(loaded) ? loaded : undefined;
+};
 
 /** Aborts the sources requests that only the given consumer was waiting for. */
 export const releaseSharedSources = (consumer: object): void => {

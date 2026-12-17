@@ -98,7 +98,7 @@ export const useEsqlCallbacks = ({
   const getSourcesByName = useCallback(
     async (names: string[]) => {
       const loadedSources = getLoadedSharedSources(projectRouting);
-      if (loadedSources?.length) {
+      if (loadedSources) {
         return loadedSources;
       }
 

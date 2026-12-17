@@ -11,7 +11,7 @@ import { renderHook } from '@testing-library/react';
 import type { CoreStart } from '@kbn/core/public';
 import type { MapCache } from 'lodash';
 import type { FavoritesClient } from '@kbn/content-management-favorites-public';
-import type { MemoizedCaches } from './use_memoized_caches';
+import { CACHE_INVALIDATE_DELAY, type MemoizedCaches } from './use_memoized_caches';
 import { useEsqlCallbacks } from './use_esql_callbacks';
 import * as sharedSourcesCache from './shared_sources_cache';
 import type { StarredQueryMetadata } from '../editor_footer/esql_starred_queries_service';
@@ -123,7 +123,9 @@ describe('useEsqlCallbacks', () => {
 
       unmount();
 
-      expect(releaseSpy).toHaveBeenCalledWith(consumer);
+      // The same object, and not just an equal one: the cache identifies the editor by it.
+      expect(releaseSpy.mock.calls).toHaveLength(1);
+      expect(releaseSpy.mock.calls[0][0]).toBe(consumer);
     });
 
     it('keeps the shared sources request when the fields cache is replaced', async () => {
@@ -179,14 +181,19 @@ describe('useEsqlCallbacks', () => {
       expect(params.caches.sourcesByName).not.toHaveBeenCalled();
     });
 
-    it('asks for the named sources when the full list is empty', async () => {
+    it('asks again for named sources that are older than the invalidate time', async () => {
       const params = createDefaultParams();
-      jest.spyOn(sharedSourcesCache, 'getLoadedSharedSources').mockReturnValue([]);
+      jest.spyOn(sharedSourcesCache, 'getLoadedSharedSources').mockReturnValue(undefined);
+      params.caches.sourcesByName.cache.set('logs', {
+        timestamp: Date.now() - (CACHE_INVALIDATE_DELAY + 1),
+        result: Promise.resolve([]),
+      });
       mockSourcesByName(params, Promise.resolve([logs]));
 
       const { result } = renderHook(() => useEsqlCallbacks(params));
+      await result.current.getSourcesByName!(['logs']);
 
-      expect(await result.current.getSourcesByName!(['logs'])).toEqual([logs]);
+      expect(params.caches.sourcesByName.cache.delete).toHaveBeenCalledWith('logs');
     });
 
     it('returns no sources when the request fails', async () => {

@@ -117,10 +117,10 @@ describe('EsqlService.getAllIndices', () => {
 });
 
 describe('EsqlService.getSourcesByName', () => {
-  const notFound = () =>
+  const responseError = (statusCode: number) =>
     new errors.ResponseError({
-      statusCode: 404,
-      body: { error: { type: 'no_such_remote_cluster_exception' } },
+      statusCode,
+      body: {},
       warnings: [],
       headers: {},
       meta: {} as DiagnosticResult['meta'],
@@ -151,13 +151,27 @@ describe('EsqlService.getSourcesByName', () => {
     ]);
   });
 
-  it('does not look up wildcard or excluded names', async () => {
+  it.each(['*', 'logs-*', '*:logs', 'remote:*', '-logs', '_all', 'remote:_all', '.', '..', ''])(
+    'does not look up the name "%s"',
+    async (name) => {
+      const resolveIndex = jest.fn().mockResolvedValue(emptyResponse);
+      const service = new EsqlService({ client: makeClient(resolveIndex) });
+
+      await service.getSourcesByName([name], { scope: 'all' });
+
+      expect(resolveIndex).not.toHaveBeenCalled();
+    }
+  );
+
+  it('asks for a name once', async () => {
     const resolveIndex = jest.fn().mockResolvedValue(emptyResponse);
     const service = new EsqlService({ client: makeClient(resolveIndex) });
 
-    await service.getSourcesByName(['*', 'logs-*', '*:logs', '-logs'], { scope: 'all' });
+    await service.getSourcesByName(['logs', 'logs']);
 
-    expect(resolveIndex).not.toHaveBeenCalled();
+    expect(resolveIndex).toHaveBeenCalledWith(expect.objectContaining({ name: ['logs'] }), {
+      signal: undefined,
+    });
   });
 
   it('does not look up remote names when the scope is local', async () => {
@@ -172,31 +186,39 @@ describe('EsqlService.getSourcesByName', () => {
     });
   });
 
-  it('keeps the sources of the other clusters when a remote cluster is unknown', async () => {
+  it.each([
+    ['an unknown remote cluster', 'unknown:logs', 404],
+    ['an invalid name', '_invalid', 400],
+    ['a name the user may not resolve', ':logs', 403],
+  ])('keeps the other sources when the request has %s', async (_, rejectedName, statusCode) => {
     const resolveIndex = jest.fn(async ({ name }: { name: string[] }) => {
-      if (name[0].startsWith('unknown:')) throw notFound();
+      if (name.includes(rejectedName)) throw responseError(statusCode);
       return { indices: name.map((indexName) => ({ name: indexName })) };
     });
     const service = new EsqlService({ client: makeClient(resolveIndex) });
 
-    const sources = await service.getSourcesByName(
-      ['logs', 'unknown:logs', 'remote:logs', 'remote:metrics'],
-      { scope: 'all' }
-    );
+    const sources = await service.getSourcesByName(['logs', rejectedName, 'remote:logs'], {
+      scope: 'all',
+    });
 
     expect(resolveIndex.mock.calls.map(([{ name }]) => name)).toEqual([
+      ['logs', rejectedName, 'remote:logs'],
       ['logs'],
-      ['unknown:logs'],
-      ['remote:logs', 'remote:metrics'],
+      [rejectedName],
+      ['remote:logs'],
     ]);
-    expect(sources.map(({ name }) => name)).toEqual(['logs', 'remote:logs', 'remote:metrics']);
+    expect(sources.map(({ name }) => name)).toEqual(['logs', 'remote:logs']);
   });
 
-  it('propagates errors other than not found', async () => {
-    const resolveIndex = jest.fn().mockRejectedValue(new Error('boom'));
+  it.each([
+    ['a failed request', new Error('boom')],
+    ['an Elasticsearch error that is not about a name', responseError(503)],
+  ])('propagates %s', async (_, error) => {
+    const resolveIndex = jest.fn().mockRejectedValue(error);
     const service = new EsqlService({ client: makeClient(resolveIndex) });
 
-    await expect(service.getSourcesByName(['logs'])).rejects.toThrow('boom');
+    await expect(service.getSourcesByName(['logs', 'metrics'])).rejects.toBe(error);
+    expect(resolveIndex).toHaveBeenCalledTimes(1);
   });
 
   it('leaves out closed indices', async () => {
@@ -224,7 +246,22 @@ describe('EsqlService.getSourcesByName', () => {
     expect(requestedNames.length).toBeGreaterThan(1);
     expect(requestedNames.flat()).toEqual(names);
     for (const group of requestedNames) {
-      expect(group.join(',').length).toBeLessThanOrEqual(3000);
+      expect(encodeURIComponent(group.join(',')).length).toBeLessThanOrEqual(2500);
+    }
+  });
+
+  it('sizes the requests by the URL-encoded length of the names', async () => {
+    const resolveIndex = jest.fn().mockResolvedValue(emptyResponse);
+    const service = new EsqlService({ client: makeClient(resolveIndex) });
+    // 1000 characters in total, which take about 9000 once encoded.
+    const names = Array.from({ length: 10 }, (_, i) => `${'日'.repeat(99)}${i}`);
+
+    await service.getSourcesByName(names);
+
+    const requestedNames = resolveIndex.mock.calls.map(([{ name }]) => name as string[]);
+    expect(requestedNames.length).toBeGreaterThan(1);
+    for (const group of requestedNames) {
+      expect(encodeURIComponent(group.join(',')).length).toBeLessThanOrEqual(2500);
     }
   });
 
