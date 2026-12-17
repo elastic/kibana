@@ -286,6 +286,33 @@ describe('Policy Advanced Settings section', () => {
       expect(policy.mac.advanced).toEqual(policyBeforeEdit.mac.advanced);
       expect(policy.windows.advanced).toBeUndefined();
     });
+
+    it('keeps the input controlled when a cleared field leaves its parent object in place', async () => {
+      const key = 'linux.advanced.agent.connection_delay';
+      set(formProps.policy, key, '66');
+      // A sibling keeps `linux.advanced.agent` alive once `connection_delay` is deleted
+      set(formProps.policy, 'linux.advanced.agent.sibling_key', 'keep');
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      try {
+        await render(true);
+        expect(renderResult.getByTestId<HTMLInputElement>(key).value).toBe('66');
+
+        await userEvent.clear(renderResult.getByTestId(key));
+        const policy = updatedPolicyFromLastChange();
+        rerenderWithPolicy(policy);
+
+        expect(policy.linux.advanced.agent).toEqual({ sibling_key: 'keep' });
+        expect(renderResult.getByTestId<HTMLInputElement>(key).value).toBe('');
+        expect(
+          consoleErrorSpy.mock.calls.filter(([message]) =>
+            String(message).includes('changing a controlled input to be uncontrolled')
+          )
+        ).toEqual([]);
+      } finally {
+        consoleErrorSpy.mockRestore();
+      }
+    });
   });
 
   describe('custom YARA signatures advanced settings', () => {

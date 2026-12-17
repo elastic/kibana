@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { EuiFieldTextProps } from '@elastic/eui';
 import {
@@ -203,7 +203,7 @@ export const AdvancedSection = memo<AdvancedSectionProps>(
     // The change handler reads the latest policy from a ref so that its identity stays stable
     // across policy updates, which lets the memoized rows skip re-rendering.
     const policyRef = useRef(policy);
-    useEffect(() => {
+    useLayoutEffect(() => {
       policyRef.current = policy;
     }, [policy]);
 
