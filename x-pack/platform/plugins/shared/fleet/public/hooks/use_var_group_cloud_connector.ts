@@ -11,6 +11,7 @@ import type { NewPackagePolicy, RegistryVarGroup } from '../../common';
 import {
   getCloudConnectorOption,
   getCloudConnectorVars,
+  getUnlistedCloudConnectorCredentialVars,
   getIacTemplateUrlFromVarGroupSelection,
   getAccountTypeFromVarGroupOrInputs,
   type VarGroupSelection,
@@ -31,6 +32,11 @@ export interface CloudConnectorInfo {
   iacTemplateUrl?: string;
   /** Set of variable names handled by cloud connector (should be hidden from regular var fields) */
   cloudConnectorVars: Set<string>;
+  /**
+   * Credential variable names of the selected provider that the selected option does not list
+   * (they do not apply to it and should be hidden from regular var fields)
+   */
+  unlistedCredentialVars: Set<string>;
   /** Callback compatible with CloudConnectorSetup component */
   handleCloudConnectorUpdate: UpdatePolicy;
 }
@@ -84,6 +90,12 @@ export const useVarGroupCloudConnector = ({
     [varGroups, varGroupSelections]
   );
 
+  // Get the provider's credential vars that the selected cloud connector option leaves out
+  const unlistedCredentialVars = useMemo(
+    () => getUnlistedCloudConnectorCredentialVars(varGroups, varGroupSelections),
+    [varGroups, varGroupSelections]
+  );
+
   const accountType = useMemo(
     () =>
       getAccountTypeFromVarGroupOrInputs(
@@ -109,6 +121,7 @@ export const useVarGroupCloudConnector = ({
     accountType,
     iacTemplateUrl,
     cloudConnectorVars,
+    unlistedCredentialVars,
     handleCloudConnectorUpdate,
   };
 };
