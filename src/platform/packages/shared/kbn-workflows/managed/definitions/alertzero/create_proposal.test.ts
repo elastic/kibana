@@ -17,6 +17,7 @@ interface WorkflowStep {
   name?: string;
   type?: string;
   condition?: string;
+  'on-failure'?: { continue?: boolean | string };
   with?: Record<string, unknown>;
   steps?: WorkflowStep[];
   else?: WorkflowStep[];
@@ -262,8 +263,44 @@ describe('AlertZero create proposal bridge', () => {
       const emitted = steps.find((step) => step.type === 'workflow.output')!;
       const { name: forwardName } = forwardIn(steps);
       for (const { name } of gate.outputs ?? []) {
-        expect(emitted.with?.[name]).toBe(`{{ steps.${forwardName}.output.${name} }}`);
+        const fallback = name === 'status' ? " | default: 'aborted'" : '';
+        expect(emitted.with?.[name]).toBe(`{{ steps.${forwardName}.output.${name}${fallback} }}`);
       }
+    });
+  });
+
+  // An aborted proposal cancels its gate, which leaves the forward with an error and no output.
+  describe('a cancelled gate', () => {
+    const forwards: Array<[string, () => WorkflowStep[]]> = [
+      ['worker', workerSteps],
+      ['caller', callerSteps],
+    ];
+
+    it.each(forwards)('goes on past it from the %s forward, not past a failed one', (_, steps) => {
+      const condition = forwardIn(steps())['on-failure']?.continue;
+      const goesOn = (message: string) => evaluate(condition, { error: { message } });
+
+      expect(goesOn('Sub-workflow execution cancelled: Cancelled by user')).toBe(true);
+      expect(goesOn("Sub-workflow execution failed at step 'create_proposal'")).toBe(false);
+    });
+
+    it.each(forwards)('reports aborted with no decision from the %s forward', (_, branchSteps) => {
+      const steps = branchSteps();
+      const emitted = steps.find((step) => step.type === 'workflow.output')!;
+      const { name } = forwardIn(steps);
+      const render = (key: string, forwarded: object) =>
+        createWorkflowLiquidEngine().parseAndRenderSync(String(emitted.with?.[key]), {
+          steps: { [String(name)]: forwarded },
+        });
+      const cancelled = { error: { message: 'Sub-workflow execution cancelled: Cancelled by user' } };
+      const expired = { output: { proposalId: 'p1', status: 'expired', decision: '' } };
+
+      expect(['proposalId', 'status', 'decision'].map((key) => render(key, cancelled))).toEqual([
+        '',
+        'aborted',
+        '',
+      ]);
+      expect(render('status', expired)).toBe('expired');
     });
   });
 
