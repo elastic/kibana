@@ -27,9 +27,13 @@ import { resolveHuntScope } from './common/resolve_index_scope';
 import { needsModelDatasetMatch, resolveTier2Targets } from './common/resolve_tier2_targets';
 import type { Tier2Targets, Tier2TargetSource } from './common/resolve_tier2_targets';
 import {
+  countTechnologyDatasetMatches,
+  curatedNetworkDatasets,
   curatedOtDatasets,
   decideTechnologyApplicability,
+  isGenericDataset,
 } from './common/decide_technology_applicability';
+import { buildNoDataGapDetail } from './common/no_data_gap_detail';
 import type { DatasetMatchAnswer } from './common/decide_technology_applicability';
 import { generateRecommendations } from './common/build_recommendations';
 import { selectHuntCallModel } from './common/select_hunt_call_model';
@@ -485,7 +489,7 @@ const coordinatorGaps = ({
   if (skipReason === 'no_data_for_technology') {
     gaps.push({
       reason: 'no_data_for_technology',
-      detail: skipGapDetail ?? skipDetail ?? 'This environment has no data for the technology.',
+      detail: skipGapDetail ?? 'This environment has no data for the technology.',
     });
   }
 
@@ -1020,19 +1024,6 @@ const huntCoordinatorCore = async (
     };
   }
 
-  // Nothing to point Tier 2 at is not a failure to run it: every signal came up empty,
-  // and a later run over the same data finds the same. `always` does not override it,
-  // because a query with no allowed index could only be refused at the source gate.
-  //
-  // That only holds when every signal was consulted. Choosing a dataset by model is the last
-  // one, and without a model for that call it never ran, so "no targets" says nothing
-  // about this report and a run with the model restored may find some. The call uses the
-  // Efficient tier unless a Cyber domain model is saved. Either one counts: a saved Cyber
-  // model that found nothing is `no_tier2_targets`, not a missing Efficient tier. A call
-  // that never ran stays retryable, and is not a report to retire.
-  //
-  // The same holds for a call that ran and failed: no answer is not an empty answer, so it stays
-  // retryable too. Only a call that answered and found nothing retires the report.
   // Whether this environment holds data for the technology the report is about. Every input is
   // already computed, and a report that gets no Behavior Hunt saves its model spend. Only a
   // positive "no data" skips; anything unclear hunts as today.
@@ -1041,13 +1032,16 @@ const huntCoordinatorCore = async (
     report: {
       technologies,
       categories: reportContext?.categories ?? [],
-      hasTechniqueIds: (reportContext?.techniques.length ?? 0) > 0,
+      hasTechniqueIds: techniques.length > 0 || (reportContext?.has_technique_behaviors ?? false),
       // A report without a loaded context has no history to read, which is not "never hunted".
       huntedBefore: reportContext?.hunted_before ?? true,
     },
     trigger,
+    callerSuppliedInputs:
+      callerText !== undefined || callerIocs !== undefined || callerTechniques !== undefined,
     ioc: {
       hitIndexCount: Math.max(tier1Raw.per_index.length, tier1Raw.has_confirmed_hit ? 1 : 0),
+      searched: tier1SearchedEnvironment(tier1Raw),
       gapReasons: [...(tier1Raw.incomplete ?? []), ...inputGaps(true)].map(({ reason }) => reason),
     },
     environment: {
@@ -1057,10 +1051,14 @@ const huntCoordinatorCore = async (
       plainIndexCount: scope.visibility?.plain_index_count ?? 0,
       aliasCount: scope.visibility?.alias_count ?? 0,
       droppedPatternCount: scopeGaps.length,
+      unparsedDataStreamCount: scope.visibility?.unparsed_data_stream_count ?? 0,
       datasetCount: scope.discovered.length,
+      genericDatasetCount: scope.discovered.filter(isGenericDataset).length,
       otDatasets: curatedOtDatasets(scope.discovered),
+      networkDatasets: curatedNetworkDatasets(scope.discovered),
     },
-    reportMatchCount: scope.report_matches.length,
+    reportMatchCount:
+      scope.report_matches.length + countTechnologyDatasetMatches(technologies, scope.discovered),
     datasetMatch: datasetMatchAnswerOf(targets),
   });
   if (reportId !== undefined && technologies.status === 'named') {
@@ -1081,13 +1079,26 @@ const huntCoordinatorCore = async (
     return tier1Only({
       reason: 'no_data_for_technology',
       message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no data for this technology in this environment: ${technology}).`,
-      nextStep: `This environment has no data for the technology the report is about (${technology}), so Behavior Hunt was skipped and the report is retired without a coverage item. To hunt it, onboard its logs, then run a hunt on this report.`,
+      nextStep: `This environment has no data for the technology the report is about (${technology}), so Behavior Hunt was skipped and the report is retired. To hunt it, onboard its logs, then run a hunt on this report.`,
       skipDetail: technology,
-      skipGapDetail: `${technology}. Checked: ${checked.join('; ')}.`,
+      skipGapDetail: buildNoDataGapDetail(technology, checked),
       surfaceSkipDetail: true,
     });
   }
 
+  // Nothing to point Tier 2 at is not a failure to run it: every signal came up empty,
+  // and a later run over the same data finds the same. `always` does not override it,
+  // because a query with no allowed index could only be refused at the source gate.
+  //
+  // That only holds when every signal was consulted. Choosing a dataset by model is the last
+  // one, and without a model for that call it never ran, so "no targets" says nothing
+  // about this report and a run with the model restored may find some. The call uses the
+  // Efficient tier unless a Cyber domain model is saved. Either one counts: a saved Cyber
+  // model that found nothing is `no_tier2_targets`, not a missing Efficient tier. A call
+  // that never ran stays retryable, and is not a report to retire.
+  //
+  // The same holds for a call that ran and failed: no answer is not an empty answer, so it stays
+  // retryable too. Only a call that answered and found nothing retires the report.
   if (targets.tier2_targets.length === 0) {
     if (targets.dataset_match?.status === 'failed') {
       const failure = targets.dataset_match.message ?? 'the model call failed';

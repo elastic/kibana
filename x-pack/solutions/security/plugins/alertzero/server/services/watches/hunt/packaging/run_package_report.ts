@@ -34,6 +34,7 @@ import {
   isHuntUnfinished,
 } from './dedupe_coverage_gaps';
 import { buildCoverageSubject } from './coverage_ki_id';
+import { parseNoDataGapDetail } from '../common/no_data_gap_detail';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { deriveCoverageSubjects } from './derive_coverage_subjects';
 import type { EsReportContextClient } from './load_report_hunt_context';
@@ -132,6 +133,7 @@ const buildNoHitClosureSummary = ({
   retired,
   unfinished,
   nothingSearched,
+  noDataForTechnology,
   gapPhrase,
   gapDescription,
 }: {
@@ -141,6 +143,8 @@ const buildNoHitClosureSummary = ({
   unfinished: boolean;
   /** The run recorded that no search ran at all, whatever else it also could not search. */
   nothingSearched: boolean;
+  /** The technology the run skipped Behavior Hunt for because the environment has no data for it. */
+  noDataForTechnology?: string;
   gapPhrase?: string;
   /** What was not searched, bounded; this closure summary is the Investigation's own summary. */
   gapDescription?: string;
@@ -169,7 +173,11 @@ const buildNoHitClosureSummary = ({
     return `${found}. Closing: the report is retired without a finished hunt.`;
   }
   if (nothingSearched) {
-    return 'Hunt Watch searched nothing for this report. This is not a statement that the environment is clean.';
+    const why =
+      noDataForTechnology === undefined
+        ? ''
+        : ` Behavior Hunt was skipped because this environment has no data for ${noDataForTechnology}.`;
+    return `Hunt Watch searched nothing for this report.${why} This is not a statement that the environment is clean.`;
   }
   const unsearched = gapPhrase
     ? `${gapPhrase} left part of the report unsearched`
@@ -322,9 +330,8 @@ export const runPackageReport = async ({
       // A report about a technology this environment holds no data for gives a rule nothing to
       // query, so the coverage item would only ask Detection Watch for a rule that cannot work.
       // The subjects are returned as skipped so the output still says what was not written.
-      const hasNoDataForTechnology =
-        unsearched?.gaps.some(({ reason }) => reason === 'no_data_for_technology') ?? false;
-      const coverage: CoverageWriteResult = hasNoDataForTechnology
+      const noDataGap = unsearched?.gaps.find(({ reason }) => reason === 'no_data_for_technology');
+      const coverage: CoverageWriteResult = noDataGap
         ? {
             written: [],
             skipped: subjects.map(({ kiId, reportId: subjectReportId, technique }) => ({
@@ -351,6 +358,10 @@ export const runPackageReport = async ({
           unfinished: isHuntUnfinished(unsearched),
           nothingSearched:
             unsearched?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false,
+          noDataForTechnology: noDataGap
+            ? (parseNoDataGapDetail(noDataGap.detail)?.technology ??
+              'the technology the report is about')
+            : undefined,
           gapPhrase: hasGaps ? gapCountPhrase(unsearched) : undefined,
           gapDescription: hasGaps ? describeGaps(unsearched, MAX_CLOSURE_GAP_CHARS) : undefined,
         }),

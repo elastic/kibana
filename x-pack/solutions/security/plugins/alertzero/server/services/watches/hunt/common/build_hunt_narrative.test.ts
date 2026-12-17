@@ -11,6 +11,7 @@ import {
   buildHuntNarrative,
   MAX_HUNT_NARRATIVE_CHARS,
 } from './build_hunt_narrative';
+import { buildNoDataGapDetail } from './no_data_gap_detail';
 import type {
   HuntCoordinatorCoreResult,
   HuntCoordinatorTier1,
@@ -1171,7 +1172,10 @@ describe('a hunt that skipped Behavior Hunt for want of data for the technology'
   const technology = 'Siemens RUGGEDCOM APE1808';
   const noDataGap = {
     reason: 'no_data_for_technology' as const,
-    detail: `${technology}. Checked: IOC Hunt found no match; no dataset matched the report's vendor or product.`,
+    detail: buildNoDataGapDetail(technology, [
+      'IOC Hunt found no match',
+      "no dataset matched the report's vendor or product",
+    ]),
   };
   const noData = (overrides: Partial<HuntCoordinatorCoreResult> = {}): HuntCoordinatorCoreResult =>
     result({
@@ -1227,8 +1231,24 @@ describe('a hunt that skipped Behavior Hunt for want of data for the technology'
 
     expect(narrative).toContain('### Hunt Watch searched nothing for this report');
     expect(narrative).toContain(
-      'The report has no indicator IOC Hunt could search, and this environment has no data for the technology the report is about.'
+      `The report has no indicator IOC Hunt could search, and this environment has no data for ${technology}.`
     );
+  });
+
+  it('names no technology in the short message when the skip detail is absent', () => {
+    expect(buildHuntNarrative(noIndicator({ tier2_skip_detail: undefined }), ctx)).toContain(
+      'this environment has no data for the technology the report is about.'
+    );
+  });
+
+  it('falls back to the generic coverage lead when the gap detail is not in the shape the coordinator writes', () => {
+    const narrative = buildHuntNarrative(
+      noData({ incomplete: [{ ...noDataGap, detail: 'something else' }] }),
+      ctx
+    );
+
+    expect(narrative).toContain('Part of the search did not run');
+    expect(narrative).toContain('- no data for technology: something else');
   });
 
   it('never says the product is absent and never gives a clean verdict', () => {

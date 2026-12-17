@@ -9,7 +9,6 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { Logger } from '@kbn/core/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import type { HuntIoc } from '@kbn/alertzero-common';
-import { withEmptyAnswer } from './dataset_match_answer';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
 import { invokeHuntStructured } from './invoke_hunt_structured';
 import {
@@ -191,6 +190,17 @@ export type MatchDatasetsWithModelResult =
   | { status: 'empty' }
   | { status: 'failed'; message?: string };
 
+/**
+ * What an `empty` answer meant. The result stays `{ status: 'empty' }` for all three, so the
+ * meaning is reported through `onEmptyAnswer`:
+ *
+ * - `named_nothing`: the model answered and named no dataset. The only one that supports "no data".
+ * - `named_unusable`: the model named a dataset the code dropped (not in the list, or below the
+ *   confidence floor).
+ * - `no_datasets`: nothing was offered to choose from, so the model was never called.
+ */
+export type EmptyDatasetAnswer = 'named_nothing' | 'named_unusable' | 'no_datasets';
+
 /** Keeps the failure detail short enough for a narrative; the full text stays in the warn log. */
 const MAX_FAILURE_MESSAGE_CHARS = 200;
 
@@ -270,6 +280,7 @@ export const matchDatasetsWithModel = async ({
   datasets,
   report,
   logger,
+  onEmptyAnswer,
 }: {
   model: ScopedModel;
   /** Tier model used when the gateway rejects the pinned template. */
@@ -277,8 +288,13 @@ export const matchDatasetsWithModel = async ({
   datasets: DiscoveredDataset[];
   report: HuntScopeReportContext;
   logger?: Logger;
+  /** Called with what an `empty` result meant, just before it is returned. */
+  onEmptyAnswer?: (answer: EmptyDatasetAnswer) => void;
 }): Promise<MatchDatasetsWithModelResult> => {
-  if (datasets.length === 0) return withEmptyAnswer({ status: 'empty' }, 'no_datasets');
+  if (datasets.length === 0) {
+    onEmptyAnswer?.('no_datasets');
+    return { status: 'empty' };
+  }
 
   const ranked = rankOptionsForModel(datasets, report);
   const options =
@@ -372,10 +388,8 @@ export const matchDatasetsWithModel = async ({
     if (hallucinated === 0 && belowThreshold === 0) {
       logger?.debug('Hunt dataset model matching returned no datasets');
     }
-    return withEmptyAnswer(
-      { status: 'empty' },
-      output.datasets.length === 0 ? 'named_nothing' : 'named_unusable'
-    );
+    onEmptyAnswer?.(output.datasets.length === 0 ? 'named_nothing' : 'named_unusable');
+    return { status: 'empty' };
   }
 
   const scored = matches.flatMap((dataset) => {

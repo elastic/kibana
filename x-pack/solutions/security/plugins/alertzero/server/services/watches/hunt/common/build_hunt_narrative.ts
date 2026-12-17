@@ -13,6 +13,7 @@ import type {
 import type { HuntModelTier } from '../types';
 import type { ValidatedBehavior } from '../tier2/types';
 import { isRetryableIncompleteReason } from './completeness';
+import { parseNoDataGapDetail } from './no_data_gap_detail';
 import { tier1SearchedEnvironment } from './searched_environment';
 import { TIER2_MODEL_TIERS, describeModelTiers } from './hunt_model_tiers';
 import { MAX_LISTED, code, codeList, listOf, plural } from './text_lists';
@@ -332,11 +333,11 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
     : gaps.find(({ reason }) => reason === 'no_data_for_technology');
   const noDataParts =
     noData && result.completeness === 'incomplete_final'
-      ? /^(.*?)\. Checked: (.*)$/s.exec(noData.detail)
-      : null;
+      ? parseNoDataGapDetail(noData.detail)
+      : undefined;
   const lines: string[] = [
     noDataParts
-      ? `**Coverage: incomplete.** Behavior Hunt was skipped because this environment has no data for ${noDataParts[1]}. The report is retired, and this is not a statement that the environment is clean.`
+      ? `**Coverage: incomplete.** Behavior Hunt was skipped because this environment has no data for ${noDataParts.technology}. The report is retired, and this is not a statement that the environment is clean.`
       : result.completeness === 'incomplete_retryable'
         ? result.has_confirmed_hit
           ? '**Coverage: incomplete, retryable.** The confirmed hit stands, but part of the search did not run for a transient reason, so this run is not a statement about everything the report describes.'
@@ -351,7 +352,7 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
     seen.add(key);
     lines.push(
       noDataParts && gap === noData
-        ? `- Checked: ${noDataParts[2]}`
+        ? `- Checked: ${noDataParts.checked}`
         : `- ${gap.reason.replace(/_/g, ' ')}: ${gap.detail}`
     );
   }
@@ -563,7 +564,9 @@ const describeNothingSearchedBehaviors = (result: HuntCoordinatorCoreResult): st
     case 'no_tier2_targets':
       return 'Behavior Hunt could not select a data source to run on';
     case 'no_data_for_technology':
-      return 'this environment has no data for the technology the report is about';
+      return `this environment has no data for ${
+        result.tier2_skip_detail ?? 'the technology the report is about'
+      }`;
     case 'no_report_text':
       return 'the report has no body text for Behavior Hunt';
     case 'tier2_failed':

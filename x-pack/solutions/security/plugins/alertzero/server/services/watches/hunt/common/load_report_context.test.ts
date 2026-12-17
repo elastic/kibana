@@ -871,7 +871,21 @@ describe('loadReportHuntContext', () => {
         status: 'named',
         label: 'Siemens RUGGEDCOM APE1808',
         deviceOnly: true,
+        hasNetworkAppliance: false,
+        entries: [{ vendor: 'Siemens', product: 'RUGGEDCOM APE1808' }],
       });
+    });
+
+    it('reads a list written under a technologies_version it does not know as not assessed', async () => {
+      esClient.search.mockResolvedValue(
+        withExtracted({
+          technologies: [
+            { vendor: 'Siemens', product: 'RUGGEDCOM APE1808', kind: 'ot_ics_device' },
+          ],
+          technologies_version: 2,
+        })
+      );
+      expect((await load())?.technologies).toEqual({ status: 'not_assessed' });
     });
 
     it('reads a list with an os entry beside the device as not device only', async () => {
@@ -891,7 +905,54 @@ describe('loadReportHuntContext', () => {
     it('asks the index for the field', async () => {
       await load();
       const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
-      expect(source).toEqual(expect.arrayContaining(['extracted.technologies']));
+      expect(source).toEqual(
+        expect.arrayContaining(['extracted.technologies', 'extracted.technologies_version'])
+      );
+    });
+  });
+
+  describe('the behaviors enrich mapped to a technique', () => {
+    const withBehaviors = (behaviors: unknown) =>
+      respond([
+        {
+          ...reportHit,
+          _source: {
+            ...reportHit._source,
+            extracted: { ...reportHit._source.extracted, behaviors },
+          },
+        },
+      ]);
+    const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
+
+    it('is false when the report has no behaviors', async () => {
+      expect((await load())?.has_technique_behaviors).toBe(false);
+    });
+
+    it('is true when a behavior carries a technique id', async () => {
+      esClient.search.mockResolvedValue(
+        withBehaviors([{ description: 'lateral movement', technique_id: 'T1021.001' }])
+      );
+      expect((await load())?.has_technique_behaviors).toBe(true);
+    });
+
+    it.each([
+      ['an empty technique id, which enrich stores for a behavior it could not map', ''],
+      ['a technique id that is not ATT&CK', 'CVE-2026-1'],
+      ['a technique id of the wrong type', 7],
+    ])('is false for %s', async (_label, techniqueId) => {
+      esClient.search.mockResolvedValue(withBehaviors([{ technique_id: techniqueId }, null, 'x']));
+      expect((await load())?.has_technique_behaviors).toBe(false);
+    });
+
+    it('is false when behaviors is not a list', async () => {
+      esClient.search.mockResolvedValue(withBehaviors({ technique_id: 'T1190' }));
+      expect((await load())?.has_technique_behaviors).toBe(false);
+    });
+
+    it('asks the index for the technique id of the behaviors', async () => {
+      await load();
+      const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
+      expect(source).toEqual(expect.arrayContaining(['extracted.behaviors.technique_id']));
     });
   });
 

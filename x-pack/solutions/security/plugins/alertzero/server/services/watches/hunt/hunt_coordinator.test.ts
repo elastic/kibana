@@ -15,7 +15,6 @@ import { huntCoordinator } from './hunt_coordinator';
 import { buildHuntHeadline, buildHuntNarrative } from './common/build_hunt_narrative';
 import type { HuntCoordinatorParams } from './hunt_coordinator';
 import { SUMMARIZE_HIT_SOURCE_FIELDS } from './common/summarize_hit';
-import { withEmptyAnswer } from './common/dataset_match_answer';
 
 /** The universe the routes hand the coordinator: the space's default data view. */
 const INDEX_PATTERNS = ['logs-*', 'filebeat-*', '-*elastic-cloud-logs-*'];
@@ -3704,27 +3703,37 @@ describe('huntCoordinator: a report about a technology this environment holds no
   );
   const models = allTiers({} as ScopedModel);
 
-  const windowsDataset = {
-    index_pattern: 'logs-endpoint.events.process-*',
-    dataset: 'endpoint.events.process',
-    vendor: 'endpoint',
-    data_streams: ['logs-endpoint.events.process-default'],
-    search_patterns: ['logs-endpoint.events.process-*'],
-  };
-  const cloudtrailDataset = {
-    index_pattern: 'logs-aws.cloudtrail-*',
-    dataset: 'aws.cloudtrail',
-    vendor: 'aws',
-    data_streams: ['logs-aws.cloudtrail-default'],
-    search_patterns: ['logs-aws.cloudtrail-*'],
-  };
+  const dataset = (name: string, vendor: string) => ({
+    index_pattern: `logs-${name}-*`,
+    dataset: name,
+    vendor,
+    data_streams: [`logs-${name}-default`],
+    search_patterns: [`logs-${name}-*`],
+  });
+  const windowsDataset = dataset('endpoint.events.process', 'endpoint');
+  const cloudtrailDataset = dataset('aws.cloudtrail', 'aws');
+  const visibility = (overrides: Record<string, unknown> = {}) => ({
+    plain_index_count: 0,
+    alias_count: 0,
+    remote_entry: false,
+    unparsed_data_stream_count: 0,
+    ...overrides,
+  });
   /** Windows endpoint process data and CloudTrail, every visible index a data stream. */
   const dataStreamScope = (overrides: Record<string, unknown> = {}) => ({
     ...okScope,
     report_matches: [],
     actionable_indices: ['logs-endpoint.events.process-default*'],
     discovered: [windowsDataset, cloudtrailDataset],
-    visibility: { plain_index_count: 0, alias_count: 0, remote_entry: false },
+    visibility: visibility(),
+    ...overrides,
+  });
+  const deviceTechnologies = (overrides: Record<string, unknown> = {}) => ({
+    status: 'named',
+    label: 'Siemens RUGGEDCOM APE1808',
+    deviceOnly: true,
+    hasNetworkAppliance: false,
+    entries: [{ vendor: 'Siemens', product: 'RUGGEDCOM APE1808' }],
     ...overrides,
   });
   const otReport = (overrides: Record<string, unknown> = {}) => ({
@@ -3734,8 +3743,9 @@ describe('huntCoordinator: a report about a technology this environment holds no
     extraction_pending: false,
     already_searched_technique_ids: [],
     pending_technique_ids: [],
-    technologies: { status: 'named', label: 'Siemens RUGGEDCOM APE1808', deviceOnly: true },
+    technologies: deviceTechnologies(),
     categories: ['vulnerability', 'ot-ics'],
+    has_technique_behaviors: false,
     hunted_before: false,
     ...overrides,
   });
@@ -3761,9 +3771,12 @@ describe('huntCoordinator: a report about a technology this environment holds no
       searched_ioc_count: 0,
       resolved_iocs: [],
     });
-  const modelNamedNothing = () =>
-    mockModelMatch.mockImplementationOnce(async () =>
-      withEmptyAnswer({ status: 'empty' }, 'named_nothing')
+  const modelAnswers = (answer: 'named_nothing' | 'named_unusable' | 'no_datasets') =>
+    mockModelMatch.mockImplementation(
+      async ({ onEmptyAnswer }: { onEmptyAnswer?: (a: string) => void }) => {
+        onEmptyAnswer?.(answer);
+        return { status: 'empty' };
+      }
     );
 
   const run = (overrides: Partial<HuntCoordinatorParams> = {}, runModels: HuntModels = models) =>
@@ -3782,25 +3795,33 @@ describe('huntCoordinator: a report about a technology this environment holds no
     report = otReport(),
     tier1 = tier1Searched(),
   }: { scope?: unknown; report?: unknown; tier1?: unknown } = {}) => {
-    mockScope.mockResolvedValueOnce(scope);
-    mockReport.mockResolvedValueOnce(report);
-    mockT1.mockResolvedValueOnce(tier1);
-    modelNamedNothing();
+    mockScope.mockResolvedValue(scope);
+    mockReport.mockResolvedValue(report);
+    mockT1.mockResolvedValue(tier1);
   };
+
+  /** The decision the coordinator logged, which says why a run hunted. */
+  const decisionLogged = (outcome: string, reason: RegExp) =>
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringMatching(
+        new RegExp(
+          `technology applicability for report ot-report-1 .*: ${outcome} - .*${reason.source}`
+        )
+      )
+    );
 
   beforeEach(() => {
     mockT2.mockClear();
-    // A run that never reaches the model leaves its queued answer behind.
     mockModelMatch.mockReset();
-    mockModelMatch.mockResolvedValue({ status: 'empty' });
+    modelAnswers('named_nothing');
     mockScope.mockReset();
-    mockScope.mockResolvedValue(okScope);
+    mockReport.mockReset();
+    mockT1.mockReset();
+    setUp();
     (logger.info as jest.Mock).mockClear();
   });
 
   it('skips Behavior Hunt, retires the report as final, and names the reason', async () => {
-    setUp();
-
     const result = await run();
 
     expect(mockT2).not.toHaveBeenCalled();
@@ -3811,18 +3832,17 @@ describe('huntCoordinator: a report about a technology this environment holds no
     expect(result.completed_successfully).toBe(true);
     expect(result.retryable_reasons).toEqual([]);
     expect(result.incomplete?.map(({ reason }) => reason)).toEqual(['no_data_for_technology']);
-    expect(result.incomplete?.map(({ reason }) => reason)).not.toContain('generation_failed');
+    expect(result.incomplete?.[0].detail).toContain('IOC Hunt found no match in any index');
     expect(result.message).toContain('no data for this technology in this environment');
     expect(result.next_step).toContain('onboard its logs');
     expect(result.next_step).toContain('run a hunt on this report');
+    expect(result.next_step).not.toMatch(/coverage item/i);
     expect(result.narrative).toContain(
-      'Behavior Hunt was skipped because this environment has no data'
+      'Behavior Hunt was skipped because this environment has no data for Siemens RUGGEDCOM APE1808.'
     );
   });
 
   it('logs the decision at info with the technology and the outcome', async () => {
-    setUp();
-
     await run();
 
     expect(logger.info).toHaveBeenCalledWith(
@@ -3839,7 +3859,7 @@ describe('huntCoordinator: a report about a technology this environment holds no
     expect(result.tier2_targets).toEqual([]);
   });
 
-  it('also records nothing_searched when the report had no indicator to search, as it does today', async () => {
+  it('also records nothing_searched when the report had no indicator to search, and says so in the gap', async () => {
     setUp({ tier1: tier1NoIndicator() });
 
     const result = await run();
@@ -3849,14 +3869,27 @@ describe('huntCoordinator: a report about a technology this environment holds no
       'no_data_for_technology',
       'nothing_searched',
     ]);
+    expect(result.incomplete?.[0].detail).toContain(
+      'the report had no indicator for IOC Hunt to search'
+    );
+    expect(result.incomplete?.[0].detail).not.toContain('found no match in any index');
     expect(result.completeness).toBe('incomplete_final');
     expect(result.narrative).toContain('Hunt Watch searched nothing for this report');
     expect(result.narrative).toContain(
-      'and this environment has no data for the technology the report is about.'
+      'and this environment has no data for Siemens RUGGEDCOM APE1808.'
     );
   });
 
-  describe('hunts as today when any condition fails', () => {
+  describe('hunts as today when any condition fails, and says why', () => {
+    const hunts = async (overrides: Partial<HuntCoordinatorParams> = {}) => {
+      const result = await run(overrides);
+      expect(mockT2).toHaveBeenCalledTimes(1);
+      expect(result.incomplete?.map((gap) => gap.reason) ?? []).not.toContain(
+        'no_data_for_technology'
+      );
+      return result;
+    };
+
     it('hunts when IOC Hunt hit an index', async () => {
       setUp({
         tier1: tier1Searched({
@@ -3868,157 +3901,204 @@ describe('huntCoordinator: a report about a technology this environment holds no
           ],
         }),
       });
-      const result = await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
-      expect(result.tier2_skipped_reason).toBeUndefined();
+      await hunts();
+      decisionLogged('applicable', /IOC Hunt hit an index/);
     });
 
-    it("hunts when a dataset matched the report's vendor or product", async () => {
+    it("hunts when a dataset matched the report's vulnerability vendor or product", async () => {
       setUp({ scope: dataStreamScope({ report_matches: ['logs-aws.cloudtrail-*'] }) });
-      await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
+      await hunts();
+      decisionLogged('applicable', /a dataset matched the report's vendor or product/);
+    });
+
+    it('hunts when a dataset matches the vendor of a technology the report names, with no vulnerability block', async () => {
+      setUp({
+        scope: dataStreamScope({
+          discovered: [windowsDataset, dataset('fortinet_fortigate.log', 'fortinet')],
+        }),
+        report: otReport({
+          technologies: deviceTechnologies({
+            label: 'Fortinet FortiOS',
+            hasNetworkAppliance: true,
+            entries: [{ vendor: 'Fortinet', product: 'FortiOS' }],
+          }),
+        }),
+      });
+      await hunts();
+      decisionLogged('applicable', /a dataset matched the report's vendor or product/);
     });
 
     it('hunts when a curated OT dataset is present', async () => {
       setUp({
         scope: dataStreamScope({
-          discovered: [
-            windowsDataset,
-            {
-              index_pattern: 'logs-claroty_ctd.alert-*',
-              dataset: 'claroty_ctd.alert',
-              vendor: 'claroty_ctd',
-              data_streams: ['logs-claroty_ctd.alert-default'],
-              search_patterns: ['logs-claroty_ctd.alert-*'],
-            },
-          ],
+          discovered: [windowsDataset, dataset('claroty_ctd.alert', 'claroty_ctd')],
         }),
       });
-      await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
+      await hunts();
+      decisionLogged('applicable', /OT or IoT telemetry is present/);
+    });
+
+    it('hunts a network appliance report when network telemetry is present, and an OT device report does not', async () => {
+      const withZeek = dataStreamScope({
+        discovered: [windowsDataset, dataset('zeek.conn', 'zeek')],
+      });
+      setUp({
+        scope: withZeek,
+        report: otReport({ technologies: deviceTechnologies({ hasNetworkAppliance: true }) }),
+      });
+      await hunts();
+      decisionLogged('applicable', /network telemetry is present/);
+
+      mockT2.mockClear();
+      setUp({ scope: withZeek });
+      const result = await run();
+      expect(result.tier2_skipped_reason).toBe('no_data_for_technology');
     });
 
     it('hunts when the dataset-match model named a dataset the code dropped', async () => {
-      mockScope.mockResolvedValueOnce(dataStreamScope());
-      mockReport.mockResolvedValueOnce(otReport());
-      mockT1.mockResolvedValueOnce(tier1Searched());
-      mockModelMatch.mockImplementationOnce(async () =>
-        withEmptyAnswer({ status: 'empty' }, 'named_unusable')
-      );
-      await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
+      modelAnswers('named_unusable');
+      await hunts();
+      decisionLogged('unknown', /the dataset-match model named a dataset that could not be used/);
     });
 
     it('does not skip when the dataset-match model call failed, and stays retryable as no_inference', async () => {
-      mockScope.mockResolvedValueOnce(dataStreamScope({ actionable_indices: [] }));
-      mockReport.mockResolvedValueOnce(otReport());
-      mockT1.mockResolvedValueOnce(tier1Searched());
-      mockModelMatch.mockResolvedValueOnce({ status: 'failed', message: 'connector down' });
+      setUp({ scope: dataStreamScope({ actionable_indices: [] }) });
+      mockModelMatch.mockReset();
+      mockModelMatch.mockResolvedValue({ status: 'failed', message: 'connector down' });
       const result = await run();
       expect(result.tier2_skipped_reason).toBe('no_inference');
       expect(result.completeness).toBe('incomplete_retryable');
     });
 
     it('hunts on a manual run, which names the report', async () => {
-      setUp();
-      await run({ trigger: 'manual' });
-      expect(mockT2).toHaveBeenCalledTimes(1);
+      await hunts({ trigger: 'manual' });
+      decisionLogged('unknown', /manual run/);
+    });
+
+    it.each([
+      ['techniques', { techniques: ['T1190'] }],
+      ['text', { text: 'text of its own' }],
+      ['indicators', { iocs: [{ type: 'ip' as const, value: '198.51.100.7' }] }],
+    ])('hunts a scheduled run whose caller supplied %s of its own', async (_label, overrides) => {
+      await hunts(overrides);
+      decisionLogged('unknown', /.+/);
     });
 
     it('hunts when this space already hunted the report', async () => {
       setUp({ report: otReport({ hunted_before: true }) });
-      await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
+      await hunts();
+      decisionLogged('unknown', /this space already hunted the report/);
     });
 
-    it('hunts a report that is not assessed, names no technology, or names software beside the device', async () => {
-      for (const technologies of [
-        { status: 'not_assessed' },
-        { status: 'none_named' },
-        { status: 'named', label: 'X', deviceOnly: false },
-      ]) {
-        mockT2.mockClear();
-        setUp({ report: otReport({ technologies }) });
-        await run();
-        expect(mockT2).toHaveBeenCalledTimes(1);
-      }
+    it.each([
+      ['not assessed', { status: 'not_assessed' }],
+      ['assessed with none named', { status: 'none_named' }],
+    ])('hunts a report that is %s', async (_label, technologies) => {
+      setUp({ report: otReport({ technologies }) });
+      await hunts();
     });
 
-    it('hunts when the environment is not fully data streams', async () => {
-      setUp({
-        scope: dataStreamScope({
-          visibility: { plain_index_count: 1, alias_count: 0, remote_entry: false },
-        }),
-      });
-      await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
+    it('hunts a report that names software beside the device', async () => {
+      setUp({ report: otReport({ technologies: deviceTechnologies({ deviceOnly: false }) }) });
+      await hunts();
+      decisionLogged('unknown', /software, an operating system or a service/);
+    });
+
+    it.each([
+      ['a plain index', { plain_index_count: 1 }, /plain indices/],
+      ['an alias', { alias_count: 1 }, /aliases/],
+      ['a remote entry', { remote_entry: true }, /remote cluster/],
+      [
+        'a data stream discovery cannot name',
+        { unparsed_data_stream_count: 1 },
+        /cannot name a dataset/,
+      ],
+    ])('hunts when the environment holds %s', async (_label, counts, reason) => {
+      setUp({ scope: dataStreamScope({ visibility: visibility(counts) }) });
+      await hunts();
+      decisionLogged('unknown', reason);
     });
 
     it('hunts when the scope reports no visibility at all', async () => {
       setUp({ scope: dataStreamScope({ visibility: undefined }) });
-      await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
+      await hunts();
+      decisionLogged('unknown', /index scope was not fully resolved/);
     });
 
     it('hunts when cross-project search is on', async () => {
-      setUp();
-      await run({ crossProjectSearch: true });
-      expect(mockT2).toHaveBeenCalledTimes(1);
+      await hunts({ crossProjectSearch: true });
+      decisionLogged('unknown', /cross-project search is on/);
     });
 
     it('hunts when the scope dropped a name from the search', async () => {
       setUp({
         scope: dataStreamScope({ missing: ['custom-edr-1'], index_patterns: [...INDEX_PATTERNS] }),
       });
-      await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
+      await hunts();
+      decisionLogged('unknown', /part of the data view could not be searched/);
+    });
+
+    it('hunts when discovery found no dataset', async () => {
+      setUp({ scope: dataStreamScope({ discovered: [] }) });
+      await hunts();
+      decisionLogged('unknown', /no dataset was discovered/);
+    });
+
+    it('hunts when more datasets were discovered than the model is offered', async () => {
+      setUp({
+        scope: dataStreamScope({
+          discovered: Array.from({ length: 201 }, (_value, index) =>
+            dataset(`vendor${index}.log`, `vendor${index}`)
+          ),
+        }),
+      });
+      await hunts();
+      decisionLogged('unknown', /more than 200 datasets/);
+    });
+
+    it('hunts when the environment holds generic log datasets that do not name their product', async () => {
+      setUp({
+        scope: dataStreamScope({
+          discovered: [windowsDataset, dataset('udp.generic', 'udp')],
+        }),
+      });
+      await hunts();
+      decisionLogged('unknown', /generic log datasets/);
     });
 
     it.each([
       ['search_partial', 'A shard failed.'],
       ['index_unavailable', 'An index went away.'],
-    ])('hunts, with no no-data gap, when IOC Hunt reports %s', async (reason, detail) => {
+    ])('hunts when IOC Hunt reports %s', async (reason, detail) => {
       setUp({ tier1: tier1Searched({ incomplete: [{ reason, detail }] }) });
-      const result = await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
-      expect(result.incomplete?.map((gap) => gap.reason) ?? []).not.toContain(
-        'no_data_for_technology'
-      );
+      await hunts();
+      decisionLogged('unknown', /IOC Hunt did not search everything it had/);
     });
 
-    it('hunts, with no no-data gap, when search terms were dropped for length', async () => {
-      setUp({
-        report: otReport({ truncated: { iocs: { kept: 100, dropped: 5 } } }),
-      });
-      const result = await run();
-      expect(mockT2).toHaveBeenCalledTimes(1);
-      expect(result.incomplete?.map((gap) => gap.reason) ?? []).not.toContain(
-        'no_data_for_technology'
-      );
+    it('hunts when search terms were dropped for length', async () => {
+      setUp({ report: otReport({ truncated: { iocs: { kept: 100, dropped: 5 } } }) });
+      await hunts();
+      decisionLogged('unknown', /IOC Hunt did not search everything it had/);
     });
 
-    it('hunts a report that carries technique ids or an adversary category', async () => {
-      for (const report of [
-        otReport({ techniques: ['T1190'] }),
-        otReport({ categories: ['ot-ics', 'apt'] }),
-      ]) {
-        mockT2.mockClear();
-        setUp({ report });
-        await run();
-        expect(mockT2).toHaveBeenCalledTimes(1);
-      }
+    it.each([
+      ['carries technique ids', { techniques: ['T1190'] }],
+      ['has behaviors enrich mapped to a technique', { has_technique_behaviors: true }],
+      ['has the category apt', { categories: ['ot-ics', 'apt'] }],
+      ['has the category zero-day', { categories: ['vulnerability', 'zero-day'] }],
+      ['has no category', { categories: [] }],
+    ])('hunts a report that %s', async (_label, overrides) => {
+      setUp({ report: otReport(overrides) });
+      await hunts();
+      decisionLogged('unknown', /the report may describe adversary activity/);
     });
 
     it('keeps no_inference when no model is configured', async () => {
-      mockScope.mockResolvedValueOnce(dataStreamScope());
-      mockReport.mockResolvedValueOnce(otReport());
-      mockT1.mockResolvedValueOnce(tier1Searched());
       const result = await run({}, {});
       expect(result.tier2_skipped_reason).toBe('no_inference');
     });
 
     it('keeps no_environment_hits under on_hits when IOCs were searched and nothing hit', async () => {
-      setUp();
       const result = await run({ tier2_when: 'on_hits' });
       expect(result.tier2_skipped_reason).toBe('no_environment_hits');
     });

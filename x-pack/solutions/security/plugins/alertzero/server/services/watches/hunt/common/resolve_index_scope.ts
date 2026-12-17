@@ -16,7 +16,7 @@ import {
 } from '../../../../../common/remote_cluster';
 import { classifyActionableIndices } from './classify_actionable_indices';
 import { HUNT_RESOLVE_INDEX_OPTIONS } from './hunt_resolve_index_options';
-import { discoverHuntDatasets } from './discover_hunt_datasets';
+import { discoverHuntDatasets, parseDataStreamName } from './discover_hunt_datasets';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
 import { scopeGuardPatterns } from './cps_scope';
 import { buildMatchesRequired } from './matches_required';
@@ -56,6 +56,12 @@ export interface UniverseVisibility {
   alias_count: number;
   /** A universe entry or a resolved name lives on a remote cluster. */
   remote_entry: boolean;
+  /**
+   * Data streams discovery drops because their name is not `<type>-<dataset>-<namespace>`
+   * (`filebeat-8.14.0`). Their data is in the universe but is never offered as a dataset.
+   * Hidden (dot-prefixed) names are not counted.
+   */
+  unparsed_data_stream_count: number;
 }
 
 const isHiddenName = (name: string): boolean => splitRemoteCluster(name).index.startsWith('.');
@@ -68,6 +74,9 @@ const universeVisibility = (
     ({ name, data_stream: dataStream }) => dataStream === undefined && !isHiddenName(name)
   ).length,
   alias_count: resolved.aliases.filter(({ name }) => !isHiddenName(name)).length,
+  unparsed_data_stream_count: resolved.data_streams.filter(
+    ({ name }) => !isHiddenName(name) && parseDataStreamName(name) === undefined
+  ).length,
   remote_entry:
     universe.some((entry) => parseIndexScopeEntry(entry).cluster !== undefined) ||
     [

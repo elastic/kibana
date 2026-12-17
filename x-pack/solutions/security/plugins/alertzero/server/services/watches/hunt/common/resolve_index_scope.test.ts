@@ -752,7 +752,28 @@ describe('resolveHuntScope', () => {
     it('counts nothing for a universe of data streams alone', async () => {
       expect(
         await resolveVisibility(resolveResponse({ dataStreams: ['logs-okta.system-default'] }))
-      ).toEqual({ plain_index_count: 0, alias_count: 0, remote_entry: false });
+      ).toEqual({
+        plain_index_count: 0,
+        alias_count: 0,
+        remote_entry: false,
+        unparsed_data_stream_count: 0,
+      });
+    });
+
+    it('counts a data stream discovery cannot read a dataset from, such as a Beats 8 stream', async () => {
+      expect(
+        await resolveVisibility(
+          resolveResponse({ dataStreams: ['logs-okta.system-default', 'filebeat-8.14.0'] })
+        )
+      ).toEqual(expect.objectContaining({ unparsed_data_stream_count: 1 }));
+    });
+
+    it('does not count a hidden data stream that discovery cannot read', async () => {
+      expect(
+        await resolveVisibility(
+          resolveResponse({ dataStreams: ['logs-okta.system-default', '.fleet-actions-results'] })
+        )
+      ).toEqual(expect.objectContaining({ unparsed_data_stream_count: 0 }));
     });
 
     it('counts a plain index', async () => {

@@ -35,9 +35,20 @@ describe('readReportTechnologies', () => {
       ])
     ).toEqual({
       status: 'named',
-      label: 'Siemens RUGGEDCOM APE1808',
+      label: 'Siemens RUGGEDCOM APE1808 and 1 more',
       deviceOnly: true,
+      hasNetworkAppliance: true,
+      entries: [
+        { vendor: 'Siemens', product: 'RUGGEDCOM APE1808' },
+        { vendor: 'Siemens', product: 'F5 BIG-IP' },
+      ],
     });
+  });
+
+  it('says a device-only list has no network appliance when every entry is an OT device', () => {
+    expect(readReportTechnologies([device('RUGGEDCOM APE1808')])).toEqual(
+      expect.objectContaining({ deviceOnly: true, hasNetworkAppliance: false })
+    );
   });
 
   it.each([['os'], ['host_software'], ['cloud_service'], ['saas'], ['library']])(
@@ -66,12 +77,37 @@ describe('readReportTechnologies', () => {
       status: 'named',
       label: 'the technology the report names',
       deviceOnly: true,
+      hasNetworkAppliance: false,
+      entries: [],
     });
   });
 
-  it('bounds the label so a malformed entry cannot flood a narrative', () => {
+  it('bounds the label and every entry so a malformed entry cannot flood a narrative', () => {
     const result = readReportTechnologies([device('x'.repeat(5000))]);
     expect(result.status).toBe('named');
-    if (result.status === 'named') expect(result.label.length).toBeLessThanOrEqual(120);
+    if (result.status !== 'named') return;
+    expect(result.label.length).toBeLessThanOrEqual(120);
+    expect(result.entries[0].product?.length).toBeLessThanOrEqual(120);
   });
+
+  it('keeps at most ten entries to match against datasets', () => {
+    const result = readReportTechnologies(Array.from({ length: 25 }, (_, i) => device(`P${i}`)));
+    expect(result.status === 'named' && result.entries).toHaveLength(10);
+  });
+
+  it.each([[2], ['2'], [0], ['v1']])(
+    'reads a list written as technologies_version %p as not assessed, because its kinds may mean something else',
+    (version) => {
+      expect(readReportTechnologies([device('RUGGEDCOM APE1808')], version)).toEqual({
+        status: 'not_assessed',
+      });
+    }
+  );
+
+  it.each([[undefined], [null], [1], ['1']])(
+    'reads a list written as technologies_version %p',
+    (version) => {
+      expect(readReportTechnologies([device('RUGGEDCOM APE1808')], version).status).toBe('named');
+    }
+  );
 });

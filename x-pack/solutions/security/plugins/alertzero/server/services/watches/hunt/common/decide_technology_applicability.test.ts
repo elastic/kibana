@@ -7,20 +7,30 @@
 
 import type { TechnologyApplicabilityInput } from './decide_technology_applicability';
 import {
+  countTechnologyDatasetMatches,
+  curatedNetworkDatasets,
   curatedOtDatasets,
   decideTechnologyApplicability,
+  isGenericDataset,
 } from './decide_technology_applicability';
 
 /** Every condition holds: a device-only report, first scheduled hunt, a plain data-stream environment. */
 const noDataInput = (): TechnologyApplicabilityInput => ({
   report: {
-    technologies: { status: 'named', label: 'Siemens RUGGEDCOM APE1808', deviceOnly: true },
+    technologies: {
+      status: 'named',
+      label: 'Siemens RUGGEDCOM APE1808',
+      deviceOnly: true,
+      hasNetworkAppliance: false,
+      entries: [{ vendor: 'Siemens', product: 'RUGGEDCOM APE1808' }],
+    },
     categories: ['vulnerability', 'ot-ics'],
     hasTechniqueIds: false,
     huntedBefore: false,
   },
   trigger: 'scheduled',
-  ioc: { hitIndexCount: 0, gapReasons: [] },
+  callerSuppliedInputs: false,
+  ioc: { hitIndexCount: 0, searched: true, gapReasons: [] },
   environment: {
     scopeOk: true,
     crossProjectSearch: false,
@@ -28,8 +38,11 @@ const noDataInput = (): TechnologyApplicabilityInput => ({
     plainIndexCount: 0,
     aliasCount: 0,
     droppedPatternCount: 0,
+    unparsedDataStreamCount: 0,
     datasetCount: 2,
+    genericDatasetCount: 0,
     otDatasets: [],
+    networkDatasets: [],
   },
   reportMatchCount: 0,
   datasetMatch: 'named_nothing',
@@ -39,12 +52,45 @@ describe('decideTechnologyApplicability', () => {
   it('returns no_data when every condition holds, naming the technology and what was checked', () => {
     const result = decideTechnologyApplicability(noDataInput());
 
-    expect(result.outcome).toBe('no_data');
-    if (result.outcome !== 'no_data') return;
-    expect(result.technology).toBe('Siemens RUGGEDCOM APE1808');
-    expect(result.checked.length).toBeGreaterThanOrEqual(4);
-    expect(result.checked.join(' ')).toMatch(/IOC Hunt/);
-    expect(result.checked.join(' ')).toMatch(/2 datasets/);
+    expect(result).toEqual({
+      outcome: 'no_data',
+      technology: 'Siemens RUGGEDCOM APE1808',
+      checked: [
+        'IOC Hunt found no match in any index',
+        "no dataset matched the report's vendor or product",
+        'none of the 2 datasets in the default data view is OT or IoT telemetry',
+        'the dataset-match model named no dataset',
+      ],
+    });
+  });
+
+  it('says so when IOC Hunt had no indicator to search, rather than claiming a search', () => {
+    const input = noDataInput();
+    input.ioc.searched = false;
+    const result = decideTechnologyApplicability(input);
+    expect(result.outcome === 'no_data' && result.checked[0]).toBe(
+      'the report had no indicator for IOC Hunt to search'
+    );
+  });
+
+  it('says one dataset in the singular', () => {
+    const input = noDataInput();
+    input.environment.datasetCount = 1;
+    const result = decideTechnologyApplicability(input);
+    expect(result.outcome === 'no_data' && result.checked[2]).toBe(
+      'none of the 1 dataset in the default data view is OT or IoT telemetry'
+    );
+  });
+
+  it('names network telemetry among what was checked for a report with a network appliance', () => {
+    const input = noDataInput();
+    if (input.report.technologies.status === 'named') {
+      input.report.technologies.hasNetworkAppliance = true;
+    }
+    const result = decideTechnologyApplicability(input);
+    expect(result.outcome === 'no_data' && result.checked[2]).toBe(
+      'none of the 2 datasets in the default data view is OT, IoT or network telemetry'
+    );
   });
 
   describe('each condition flipped alone never gives no_data', () => {
@@ -68,7 +114,13 @@ describe('decideTechnologyApplicability', () => {
       [
         'a non-device entry beside the device',
         (i) => {
-          i.report.technologies = { status: 'named', label: 'X', deviceOnly: false };
+          i.report.technologies = {
+            status: 'named',
+            label: 'X',
+            deviceOnly: false,
+            hasNetworkAppliance: false,
+            entries: [],
+          };
         },
         'unknown',
       ],
@@ -79,19 +131,77 @@ describe('decideTechnologyApplicability', () => {
         },
         'unknown',
       ],
-      [
-        'the category apt alone',
+      ...[
+        'apt',
+        'nation-state',
+        'malware',
+        'ransomware',
+        'cybercrime',
+        'phishing',
+        'insider-threat',
+        'data-breach',
+        'zero-day',
+        'supply-chain',
+        'financial',
+        'cloud-security',
+      ].map((category): [string, (input: TechnologyApplicabilityInput) => void, 'unknown'] => [
+        `the category ${category} beside an advisory category`,
         (i) => {
-          i.report.categories = ['ot-ics', 'apt'];
+          i.report.categories = ['ot-ics', category];
+        },
+        'unknown',
+      ]),
+      [
+        'a category this build does not know',
+        (i) => {
+          i.report.categories = ['ot-ics', 'some-future-category'];
         },
         'unknown',
       ],
       [
-        'the category ransomware alone',
+        'no category at all',
         (i) => {
-          i.report.categories = ['ransomware'];
+          i.report.categories = [];
         },
         'unknown',
+      ],
+      [
+        'the caller supplied inputs of its own',
+        (i) => {
+          i.callerSuppliedInputs = true;
+        },
+        'unknown',
+      ],
+      [
+        'IOC Hunt left a gap of any reason',
+        (i) => {
+          i.ioc.gapReasons = ['index_not_searched'];
+        },
+        'unknown',
+      ],
+      [
+        'a data stream discovery cannot name a dataset for',
+        (i) => {
+          i.environment.unparsedDataStreamCount = 1;
+        },
+        'unknown',
+      ],
+      [
+        'a generic log dataset',
+        (i) => {
+          i.environment.genericDatasetCount = 1;
+        },
+        'unknown',
+      ],
+      [
+        'network telemetry present for a report with a network appliance',
+        (i) => {
+          i.environment.networkDatasets = ['zeek.conn'];
+          if (i.report.technologies.status === 'named') {
+            i.report.technologies.hasNetworkAppliance = true;
+          }
+        },
+        'applicable',
       ],
       [
         'manual trigger',
@@ -265,25 +375,30 @@ describe('decideTechnologyApplicability', () => {
     });
   });
 
-  it('boundaries: exactly 1 and exactly 200 datasets still give no_data', () => {
-    for (const datasetCount of [1, 200]) {
-      const input = noDataInput();
-      input.environment.datasetCount = datasetCount;
-      expect(decideTechnologyApplicability(input).outcome).toBe('no_data');
-    }
+  it.each([[1], [200]])('boundaries: exactly %d datasets still give no_data', (datasetCount) => {
+    const input = noDataInput();
+    input.environment.datasetCount = datasetCount;
+    expect(decideTechnologyApplicability(input).outcome).toBe('no_data');
   });
 
-  it('tolerates category values it does not know and an empty category list', () => {
-    for (const categories of [['some-future-category', 'ot-ics'], []]) {
-      const input = noDataInput();
-      input.report.categories = categories;
-      expect(decideTechnologyApplicability(input).outcome).toBe('no_data');
-    }
+  it.each([
+    [['vulnerability']],
+    [['iot-ot']],
+    [['iot']],
+    [['ot-ics']],
+    [['vulnerability', 'iot-ot', 'ot-ics', 'iot']],
+    [['vulnerability', 'ot-ics', 'iot-ot', 'general']],
+    [['ot-ics', 'iot-ot', 'vulnerability', 'government-policy', 'general']],
+  ])('skips for the advisory categories %p', (categories) => {
+    const input = noDataInput();
+    input.report.categories = categories;
+    expect(decideTechnologyApplicability(input).outcome).toBe('no_data');
   });
 
-  it('is still no_data when names the scope removes by policy are present and the report text is long', () => {
-    // Neither is an input at all: policy-removed names never reach the decision, and the text length does not either.
-    expect(decideTechnologyApplicability(noDataInput()).outcome).toBe('no_data');
+  it('does not use network telemetry to speak for an OT device', () => {
+    const input = noDataInput();
+    input.environment.networkDatasets = ['zeek.conn'];
+    expect(decideTechnologyApplicability(input).outcome).toBe('no_data');
   });
 });
 
@@ -296,32 +411,120 @@ describe('curatedOtDatasets', () => {
     search_patterns: [`logs-${name}-*`],
   });
 
-  it('names the OT and IoT telemetry datasets present, by vendor or ICS protocol', () => {
-    expect(
-      curatedOtDatasets([
-        dataset('claroty_ctd.alert'),
-        dataset('nozomi_networks.alert'),
-        dataset('dragos.notification'),
-        dataset('armis.alert'),
-        dataset('zeek.modbus'),
-        dataset('zeek.dnp3'),
-        dataset('windows.sysmon_operational'),
-        dataset('aws.cloudtrail'),
-        dataset('zeek.dns'),
-      ])
-    ).toEqual([
-      'claroty_ctd.alert',
-      'nozomi_networks.alert',
-      'dragos.notification',
-      'armis.alert',
-      'zeek.modbus',
-      'zeek.dnp3',
-    ]);
+  it.each([
+    ['claroty_ctd.alert'],
+    ['claroty_xdome.alert'],
+    ['nozomi_networks.alert'],
+    ['dragos.notification'],
+    ['armis.alert'],
+    ['zeek.modbus'],
+    ['zeek.dnp3'],
+    ['zeek.s7comm'],
+    ['zeek.bacnet'],
+    ['zeek.enip'],
+    ['zeek.iec104'],
+    ['zeek.modbus-prod'],
+  ])('names %s as OT or IoT telemetry', (name) => {
+    expect(curatedOtDatasets([dataset(name)])).toEqual([name]);
   });
+
+  it.each([['windows.sysmon_operational'], ['aws.cloudtrail'], ['zeek.dns'], ['zeek.modbusx']])(
+    'does not name %s as OT or IoT telemetry',
+    (name) => {
+      expect(curatedOtDatasets([dataset(name)])).toEqual([]);
+    }
+  );
 
   it('names nothing for an environment of endpoint and cloud datasets', () => {
     expect(
       curatedOtDatasets([dataset('endpoint.events.process'), dataset('aws.cloudtrail')])
     ).toEqual([]);
+  });
+});
+
+describe('curatedNetworkDatasets', () => {
+  const dataset = (name: string) => ({
+    dataset: name,
+    vendor: name.split(/[.-]/)[0],
+    index_pattern: `logs-${name}-*`,
+    data_streams: [`logs-${name}-default`],
+    search_patterns: [`logs-${name}-*`],
+  });
+
+  it('names the network sensor datasets and leaves OT protocols to the OT list', () => {
+    expect(
+      curatedNetworkDatasets([
+        dataset('zeek.conn'),
+        dataset('suricata.eve'),
+        dataset('network_traffic.flow'),
+        dataset('zeek.modbus'),
+        dataset('aws.cloudtrail'),
+      ])
+    ).toEqual(['zeek.conn', 'suricata.eve', 'network_traffic.flow']);
+  });
+});
+
+describe('isGenericDataset', () => {
+  const dataset = (name: string) => ({
+    dataset: name,
+    vendor: name.split(/[.-]/)[0],
+    index_pattern: `logs-${name}-*`,
+    data_streams: [`logs-${name}-default`],
+    search_patterns: [`logs-${name}-*`],
+  });
+
+  it.each([['generic'], ['udp.generic'], ['tcp.generic'], ['filestream.generic'], ['log.log']])(
+    'reads %s as generic logs',
+    (name) => {
+      expect(isGenericDataset(dataset(name))).toBe(true);
+    }
+  );
+
+  it.each([['endpoint.events.process'], ['system.auth'], ['aws.cloudtrail'], ['fortinet.log']])(
+    'does not read %s as generic logs',
+    (name) => {
+      expect(isGenericDataset(dataset(name))).toBe(false);
+    }
+  );
+});
+
+describe('countTechnologyDatasetMatches', () => {
+  const dataset = (name: string) => ({
+    dataset: name,
+    vendor: name.split(/[.-]/)[0],
+    index_pattern: `logs-${name}-*`,
+    data_streams: [`logs-${name}-default`],
+    search_patterns: [`logs-${name}-*`],
+  });
+  const named = (...entries: Array<{ vendor?: string; product?: string }>) => ({
+    status: 'named' as const,
+    label: 'x',
+    deviceOnly: true,
+    hasNetworkAppliance: true,
+    entries,
+  });
+
+  it('counts the datasets a technology vendor matches, as the vulnerability vendor already does', () => {
+    expect(
+      countTechnologyDatasetMatches(named({ vendor: 'Fortinet', product: 'FortiOS' }), [
+        dataset('fortinet_fortigate.log'),
+        dataset('aws.cloudtrail'),
+      ])
+    ).toBe(1);
+  });
+
+  it('adds up the matches of every entry', () => {
+    expect(
+      countTechnologyDatasetMatches(named({ vendor: 'Fortinet' }, { vendor: 'Cisco' }), [
+        dataset('fortinet_fortigate.log'),
+        dataset('cisco_asa.log'),
+      ])
+    ).toBe(2);
+  });
+
+  it('counts nothing for a report with no named technology or no vendor to match', () => {
+    const datasets = [dataset('fortinet_fortigate.log')];
+    expect(countTechnologyDatasetMatches({ status: 'not_assessed' }, datasets)).toBe(0);
+    expect(countTechnologyDatasetMatches(named({}), datasets)).toBe(0);
   });
 });

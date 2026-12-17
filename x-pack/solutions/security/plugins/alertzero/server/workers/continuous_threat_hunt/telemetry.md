@@ -66,7 +66,7 @@ Emitted by Hunt packaging for one threat report, once packaging has run.
 | `proposals_dispatch_failed` | long | yes | Proposal gates that failed to launch |
 | `mint_suppression` | keyword | yes | Why packaging held back its Proposals: `none`, `existing_proposals` or `check_failed` |
 | `coverage_kis_written` | long | yes | Coverage knowledge items written for Detection Watch |
-| `coverage_kis_skipped` | long | yes | Coverage knowledge items not written |
+| `coverage_kis_skipped` | long | yes | Coverage knowledge items not written: refused, failed, or deliberately skipped for a report about a technology the environment has no data for |
 | `investigation_id` | keyword | no | The report's Investigation. It joins to the close and the reopen. Absent only when `package_status` is `run_incomplete`, because the Worker could not find or create the Investigation |
 
 The epic's sweep counts (reports swept, Tier 2 invoked, findings reviewable or clean, coverage written) are sums of these events by `run_id`.

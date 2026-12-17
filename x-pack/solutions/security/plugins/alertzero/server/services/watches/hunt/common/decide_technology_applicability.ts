@@ -7,7 +7,11 @@
 
 import type { HuntIncompleteReason } from '@kbn/alertzero-common';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
-import { normalizeVendorToken } from './match_hunt_datasets';
+import {
+  MAX_MODEL_DATASET_OPTIONS,
+  matchDatasetsDeterministic,
+  normalizeVendorToken,
+} from './match_hunt_datasets';
 import type { ReportTechnologies } from './report_technologies';
 
 /** Whether this environment holds data for the technology a report is about. */
@@ -36,15 +40,19 @@ export interface TechnologyApplicabilityInput {
   report: {
     technologies: ReportTechnologies;
     categories: readonly string[];
-    /** The report carries ATT&CK technique ids of its own. */
+    /** The run hunts ATT&CK technique ids: the report's own, behaviors enrich mapped, or the caller's. */
     hasTechniqueIds: boolean;
     /** This space already hunted the report. */
     huntedBefore: boolean;
   };
   trigger: 'manual' | 'scheduled';
+  /** The caller passed indicators, techniques or text of its own, so the run is not a plain sweep of the report. */
+  callerSuppliedInputs: boolean;
   ioc: {
     /** Indices IOC Hunt hit. */
     hitIndexCount: number;
+    /** IOC Hunt had an indicator to search and searched the environment. */
+    searched: boolean;
     /** Reasons of the gaps IOC Hunt and the input bounds recorded; any of them means a cut-short search. */
     gapReasons: readonly HuntIncompleteReason[];
   };
@@ -58,35 +66,32 @@ export interface TechnologyApplicabilityInput {
     aliasCount: number;
     /** Names the scope dropped from the search. */
     droppedPatternCount: number;
+    /** Visible data streams whose name discovery cannot read as `<type>-<dataset>-<namespace>`. */
+    unparsedDataStreamCount: number;
     datasetCount: number;
+    /** Discovered datasets that carry arbitrary logs, so the product behind them is not named (`isGenericDataset`). */
+    genericDatasetCount: number;
     /** Discovered datasets that carry OT or IoT telemetry (`curatedOtDatasets`). */
     otDatasets: readonly string[];
+    /** Discovered datasets that carry network telemetry (`curatedNetworkDatasets`). */
+    networkDatasets: readonly string[];
   };
   /** Datasets the report's own vendor or product matched. */
   reportMatchCount: number;
   datasetMatch: DatasetMatchAnswer;
 }
 
-/** The categories that say a report describes adversary activity rather than a product advisory. */
-const ADVERSARY_ACTIVITY_CATEGORIES: ReadonlySet<string> = new Set([
-  'apt',
-  'nation-state',
-  'malware',
-  'ransomware',
-  'cybercrime',
-  'phishing',
-  'insider-threat',
-  'data-breach',
-]);
-
-/** Discovery is uncapped but the model is offered at most this many datasets. */
-const MAX_DATASETS_FOR_DECISION = 200;
-
-/** Gap reasons that mean IOC Hunt did not search everything it had. */
-const IOC_CUT_SHORT_REASONS: ReadonlySet<HuntIncompleteReason> = new Set([
-  'search_partial',
-  'index_unavailable',
-  'input_truncated',
+/**
+ * The only categories a product advisory carries. A report skips only when it has categories and
+ * every one is here, so a category added later, or none, never reads as "no adversary activity".
+ */
+const ADVISORY_CATEGORIES: ReadonlySet<string> = new Set([
+  'vulnerability',
+  'iot-ot',
+  'iot',
+  'ot-ics',
+  'general',
+  'government-policy',
 ]);
 
 /** Dataset vendor tokens of OT and IoT network monitoring products. Extend when a live run shows a miss. */
@@ -110,29 +115,74 @@ const OT_PROTOCOL_DATASETS: ReadonlySet<string> = new Set([
   'zeek.iec104',
 ]);
 
+/** Dataset vendor tokens of network sensors, which see the traffic of a network appliance. */
+const NETWORK_TELEMETRY_VENDORS: ReadonlySet<string> = new Set([
+  'zeek',
+  'suricata',
+  'snort',
+  'corelight',
+  'networktraffic',
+]);
+
+/** A dataset is its ICS protocol dataset, or a namespace that leaked into its name (`zeek.modbus-prod`). */
+const isOtProtocolDataset = (dataset: string): boolean =>
+  [...OT_PROTOCOL_DATASETS].some((name) => dataset === name || dataset.startsWith(`${name}-`));
+
 /** The discovered datasets that carry OT or IoT telemetry, in discovery order. */
 export const curatedOtDatasets = (datasets: readonly DiscoveredDataset[]): string[] =>
   datasets
     .filter(
       ({ dataset, vendor }) =>
-        OT_PROTOCOL_DATASETS.has(dataset) || OT_TELEMETRY_VENDORS.has(normalizeVendorToken(vendor))
+        isOtProtocolDataset(dataset) || OT_TELEMETRY_VENDORS.has(normalizeVendorToken(vendor))
     )
     .map(({ dataset }) => dataset);
 
-const unknown = (why: string): TechnologyApplicability => ({ outcome: 'unknown', why });
+/** The discovered datasets that carry network telemetry, OT protocol datasets excluded. */
+export const curatedNetworkDatasets = (datasets: readonly DiscoveredDataset[]): string[] =>
+  datasets
+    .filter(
+      ({ dataset, vendor }) =>
+        !isOtProtocolDataset(dataset) && NETWORK_TELEMETRY_VENDORS.has(normalizeVendorToken(vendor))
+    )
+    .map(({ dataset }) => dataset);
 
 /**
- * Decides whether this environment holds data for the technology the report is about. One
- * principle runs through it: only a positive conclusion skips. A signal that is missing, cut
- * short, failed or not fully visible gives `unknown`, and `unknown` hunts as today. Evidence that
- * the technology is here gives `applicable`. `no_data` needs every condition at once.
- *
- * Pure: no Elasticsearch, no model, nothing from the wire.
+ * A dataset of arbitrary logs (custom logs, UDP, TCP, filestream): its name does not say which
+ * product wrote them, so an appliance's syslog can sit in one.
  */
+export const isGenericDataset = ({ dataset, vendor }: DiscoveredDataset): boolean =>
+  dataset === 'generic' ||
+  dataset.endsWith('.generic') ||
+  ['generic', 'log', 'logs'].includes(normalizeVendorToken(vendor));
+
+/** How many datasets the report's technologies match by vendor or product. */
+export const countTechnologyDatasetMatches = (
+  technologies: ReportTechnologies,
+  datasets: DiscoveredDataset[]
+): number =>
+  technologies.status === 'named'
+    ? technologies.entries.reduce(
+        (count, { vendor, product }) =>
+          count + matchDatasetsDeterministic({ datasets, vendor, product }).length,
+        0
+      )
+    : 0;
+
+const unknown = (why: string): TechnologyApplicability => ({ outcome: 'unknown', why });
+
+/** Decides whether the environment holds data for the report's technology; only a positive "no data" skips, and anything unclear hunts as today. */
 export const decideTechnologyApplicability = (
   input: TechnologyApplicabilityInput
 ): TechnologyApplicability => {
-  const { report, trigger, ioc, environment, reportMatchCount, datasetMatch } = input;
+  const {
+    report,
+    trigger,
+    callerSuppliedInputs,
+    ioc,
+    environment,
+    reportMatchCount,
+    datasetMatch,
+  } = input;
   const { technologies } = report;
 
   // 1. The report names only devices or appliances, and describes no adversary activity.
@@ -147,13 +197,15 @@ export const decideTechnologyApplicability = (
   }
   if (
     report.hasTechniqueIds ||
-    report.categories.some((c) => ADVERSARY_ACTIVITY_CATEGORIES.has(c))
+    report.categories.length === 0 ||
+    !report.categories.every((category) => ADVISORY_CATEGORIES.has(category))
   ) {
-    return unknown('the report describes adversary activity');
+    return unknown('the report may describe adversary activity');
   }
 
-  // 2. A manual run names the report and always hunts it.
+  // 2. A manual run names the report and always hunts it, and so does a run with inputs of its own.
   if (trigger === 'manual') return unknown('manual run');
+  if (callerSuppliedInputs) return unknown('the caller supplied inputs of its own');
 
   // 3. Only the report's first hunt in this space.
   if (report.huntedBefore) return unknown('this space already hunted the report');
@@ -162,9 +214,7 @@ export const decideTechnologyApplicability = (
   if (ioc.hitIndexCount > 0) {
     return { outcome: 'applicable', basis: 'IOC Hunt hit an index in this environment' };
   }
-  if (ioc.gapReasons.some((reason) => IOC_CUT_SHORT_REASONS.has(reason))) {
-    return unknown('IOC Hunt did not search everything it had');
-  }
+  if (ioc.gapReasons.length > 0) return unknown('IOC Hunt did not search everything it had');
 
   // 5. The environment was fully visible to discovery.
   if (!environment.scopeOk) return unknown('the index scope was not fully resolved');
@@ -175,9 +225,15 @@ export const decideTechnologyApplicability = (
   if (environment.droppedPatternCount > 0) {
     return unknown('part of the data view could not be searched');
   }
+  if (environment.unparsedDataStreamCount > 0) {
+    return unknown('the data view includes data streams discovery cannot name a dataset for');
+  }
   if (environment.datasetCount < 1) return unknown('no dataset was discovered');
-  if (environment.datasetCount > MAX_DATASETS_FOR_DECISION) {
-    return unknown(`more than ${MAX_DATASETS_FOR_DECISION} datasets were discovered`);
+  if (environment.datasetCount > MAX_MODEL_DATASET_OPTIONS) {
+    return unknown(`more than ${MAX_MODEL_DATASET_OPTIONS} datasets were discovered`);
+  }
+  if (environment.genericDatasetCount > 0) {
+    return unknown('the data view includes generic log datasets that do not name their product');
   }
 
   // 6. No dataset matched the report's vendor or product.
@@ -185,11 +241,17 @@ export const decideTechnologyApplicability = (
     return { outcome: 'applicable', basis: "a dataset matched the report's vendor or product" };
   }
 
-  // 7. No curated OT or IoT telemetry dataset is present.
+  // 7. No curated OT or IoT telemetry dataset is present, nor network telemetry for an appliance.
   if (environment.otDatasets.length > 0) {
     return {
       outcome: 'applicable',
       basis: `OT or IoT telemetry is present (${environment.otDatasets.join(', ')})`,
+    };
+  }
+  if (technologies.hasNetworkAppliance && environment.networkDatasets.length > 0) {
+    return {
+      outcome: 'applicable',
+      basis: `network telemetry is present (${environment.networkDatasets.join(', ')})`,
     };
   }
 
@@ -215,11 +277,15 @@ export const decideTechnologyApplicability = (
     outcome: 'no_data',
     technology: technologies.label,
     checked: [
-      'IOC Hunt found no match in any index',
+      ioc.searched
+        ? 'IOC Hunt found no match in any index'
+        : 'the report had no indicator for IOC Hunt to search',
       "no dataset matched the report's vendor or product",
       `none of the ${environment.datasetCount} ${
         environment.datasetCount === 1 ? 'dataset' : 'datasets'
-      } in the default data view is OT or IoT telemetry`,
+      } in the default data view is ${
+        technologies.hasNetworkAppliance ? 'OT, IoT or network' : 'OT or IoT'
+      } telemetry`,
       'the dataset-match model named no dataset',
     ],
   };

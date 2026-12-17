@@ -7,7 +7,6 @@
 
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { loggerMock } from '@kbn/logging-mocks';
-import { withEmptyAnswer } from './dataset_match_answer';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
 import { buildMatchesRequired } from './matches_required';
 import { matchDatasetsWithModel } from './match_hunt_datasets';
@@ -153,6 +152,7 @@ describe('resolveTier2Targets', () => {
         datasets: [oktaDataset],
         report,
         logger,
+        onEmptyAnswer: expect.any(Function),
       });
       expect(result).toEqual({
         tier2_targets: ['logs-okta.system-*', 'logs-endpoint.events.process-default*'],
@@ -226,9 +226,10 @@ describe('resolveTier2Targets', () => {
     it.each([['named_nothing'], ['named_unusable'], ['no_datasets']] as const)(
       'carries what an empty answer meant (%s) beside the result',
       async (answer) => {
-        matchDatasetsWithModelMock.mockResolvedValueOnce(
-          withEmptyAnswer({ status: 'empty' }, answer)
-        );
+        matchDatasetsWithModelMock.mockImplementationOnce(async ({ onEmptyAnswer }) => {
+          onEmptyAnswer?.(answer);
+          return { status: 'empty' };
+        });
 
         const result = await resolveTier2Targets({
           scope: emptyScope,

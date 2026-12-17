@@ -902,6 +902,39 @@ describe('runPackageReport', () => {
       ]);
     });
 
+    it('names the technology in the closure when the run also searched nothing', async () => {
+      const result = await run([
+        noDataGap,
+        {
+          reason: 'nothing_searched',
+          detail: 'IOC Hunt mapped no searchable term and Behavior Hunt executed no query.',
+        },
+      ]);
+
+      expect(result.status === 'packaged' && result.closureSummary).toBe(
+        'Hunt Watch searched nothing for this report. Behavior Hunt was skipped because this environment has no data for Siemens RUGGEDCOM APE1808. This is not a statement that the environment is clean.'
+      );
+    });
+
+    it('names the technology generically when the gap detail is not in the shape the coordinator writes', async () => {
+      const result = await run([
+        { ...noDataGap, detail: 'something else' },
+        { reason: 'nothing_searched', detail: 'no query ran.' },
+      ]);
+
+      expect(result.status === 'packaged' && result.closureSummary).toContain(
+        'no data for the technology the report is about.'
+      );
+    });
+
+    it('leaves the closure of a run that only searched nothing as it was', async () => {
+      const result = await run([{ reason: 'nothing_searched', detail: 'no query ran.' }]);
+
+      expect(result.status === 'packaged' && result.closureSummary).toBe(
+        'Hunt Watch searched nothing for this report. This is not a statement that the environment is clean.'
+      );
+    });
+
     it('is not packaged when the hunt is only partial: the report stays eligible and nothing is written', async () => {
       const result = await run([noDataGap], { huntStatus: 'partial' });
 

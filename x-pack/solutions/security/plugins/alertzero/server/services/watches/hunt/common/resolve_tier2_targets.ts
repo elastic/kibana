@@ -11,12 +11,10 @@ import type { HuntForThreatResult } from '@kbn/alertzero-common';
 import { parseIndexScopeEntry, splitRemoteCluster } from '../../../../../common/remote_cluster';
 import { boundTargetPatterns, collapseIndexName } from './classify_actionable_indices';
 import { scopeGuardPatterns } from './cps_scope';
-import { emptyAnswerOf } from './dataset_match_answer';
-import type { EmptyDatasetAnswer } from './dataset_match_answer';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
 import { clusterCovers, exclusionReachesCluster, literalPrefix } from './index_glob';
 import { matchDatasetsWithModel } from './match_hunt_datasets';
-import type { HuntScopeReportContext } from './match_hunt_datasets';
+import type { EmptyDatasetAnswer, HuntScopeReportContext } from './match_hunt_datasets';
 import type { ResolvedHuntScope } from './resolve_index_scope';
 import { fitsRequestPath } from './scope_bounds';
 
@@ -238,11 +236,13 @@ export const resolveTier2Targets = async ({
       datasets: scope.discovered,
       report,
       logger,
+      onEmptyAnswer: (answer) => {
+        emptyAnswer = answer;
+      },
     });
     if (matched.status === 'matched') {
       modelMatches = uniq(matched.matches.flatMap((dataset) => dataset.search_patterns));
     }
-    if (matched.status === 'empty') emptyAnswer = emptyAnswerOf(matched);
     datasetMatch =
       matched.status === 'failed'
         ? { status: 'failed', ...(matched.message ? { message: matched.message } : {}) }

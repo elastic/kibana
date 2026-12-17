@@ -72,6 +72,11 @@ export interface ReportHuntContext {
   /** The report's `extracted.categories`, unknown values included. */
   categories: string[];
   /**
+   * Enrich mapped at least one behavior of the report to an ATT&CK technique
+   * (`extracted.behaviors[].technique_id`). Enrich writes this rather than `ttps.techniques`.
+   */
+  has_technique_behaviors: boolean;
+  /**
    * True when this space already hunted the report: its evidence element for the space carries a
    * hunt stamp or a technique in either ledger array. Another space's element does not count.
    */
@@ -108,6 +113,8 @@ interface StoredReportSource {
   extracted?: {
     categories?: unknown;
     technologies?: unknown;
+    technologies_version?: unknown;
+    behaviors?: unknown;
     iocs?: Array<{ type?: string; value?: string; tier?: unknown; deferred_unreviewed?: unknown }>;
     ttps?: { techniques?: string[] };
     vulnerability?: { vendor?: string; product?: string };
@@ -216,6 +223,8 @@ export const loadReportHuntContext = async ({
       'evidence.pending_technique_ids',
       'extracted.categories',
       'extracted.technologies',
+      'extracted.technologies_version',
+      'extracted.behaviors.technique_id',
       'extracted.iocs',
       'extracted.ttps.techniques',
       'extracted.vulnerability.vendor',
@@ -319,13 +328,26 @@ export const loadReportHuntContext = async ({
   const huntedBefore =
     ledger !== undefined &&
     (typeof ledger.last_hunted_at === 'string' || alreadySearched.length > 0 || pending.length > 0);
+  const hasTechniqueBehaviors =
+    Array.isArray(source.extracted?.behaviors) &&
+    source.extracted.behaviors.some(
+      (behavior: unknown) =>
+        typeof behavior === 'object' &&
+        behavior !== null &&
+        typeof (behavior as { technique_id?: unknown }).technique_id === 'string' &&
+        (behavior as { technique_id: string }).technique_id.startsWith('T')
+    );
   const categories = (
     Array.isArray(source.extracted?.categories) ? source.extracted.categories : []
   ).filter((category): category is string => typeof category === 'string' && category.length > 0);
   return {
     extraction_pending: extractionPending,
-    technologies: readReportTechnologies(source.extracted?.technologies),
+    technologies: readReportTechnologies(
+      source.extracted?.technologies,
+      source.extracted?.technologies_version
+    ),
     categories,
+    has_technique_behaviors: hasTechniqueBehaviors,
     hunted_before: huntedBefore,
     already_searched_technique_ids: alreadySearched,
     pending_technique_ids: pending,
