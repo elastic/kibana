@@ -80,7 +80,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       elasticsearchBillingManagingCosts: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/elasticsearch-billing-dimensions#elasticsearch-billing-managing-elasticsearch-costs`,
       syntheticsBillingDimensions: {
         cloudHosted: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/cloud-hosted-deployment-billing-dimensions#synthetics`,
-        serverless: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/elastic-observability-billing-dimensions#synthetics`,
+        serverless: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/elastic-observability-billing-dimensions#synthetics-billing`,
       },
       indexManagement: `${ELASTIC_DOCS}manage-data/lifecycle/index-lifecycle-management/migrate-index-management`,
       cloudConnect: `${ELASTIC_DOCS}deploy-manage/cloud-connect`,
