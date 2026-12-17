@@ -28,4 +28,31 @@ describe('Intro', () => {
       'npx skills add elastic/agent-skills'
     );
   });
+
+  it('lists what the sample app includes', () => {
+    renderWithHomeContext(<Intro />);
+
+    expect(screen.getByText('Quick setup')).toBeInTheDocument();
+    expect(screen.getByText('Example queries')).toBeInTheDocument();
+    expect(screen.getByText('Customizable')).toBeInTheDocument();
+    expect(
+      screen.getByText('Clone the repository, add your credentials, and start a demo.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Try semantic, hybrid, multimodal, and retrieval-augmented queries.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Point the demos at your own data instead of the sample set.')
+    ).toBeInTheDocument();
+  });
+
+  it('shows the sample app screenshot', () => {
+    renderWithHomeContext(<Intro />);
+
+    expect(screen.getByTestId('elasticsearchHomeReferenceAppScreenshot')).toHaveAttribute(
+      'alt',
+      'The Met Collection sample app showing image similarity results, including Sunset at Sea'
+    );
+    expect(screen.queryByText('Screenshot coming soon')).not.toBeInTheDocument();
+  });
 });
