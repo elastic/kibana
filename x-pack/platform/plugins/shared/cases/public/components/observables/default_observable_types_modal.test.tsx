@@ -5,7 +5,8 @@
  * 2.0.
  */
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { DefaultObservableTypesModal } from './default_observable_types_modal';
 import { TestProviders } from '../../common/mock';
 
@@ -30,5 +31,29 @@ describe('DefaultObservableTypesModal', () => {
     expect(
       await screen.findByTestId('default-observable-types-modal-header-title')
     ).toBeInTheDocument();
+  });
+
+  it('lists the fields that auto-extraction reads, with the custom types', async () => {
+    render(<DefaultObservableTypesModal />, { wrapper: TestProviders });
+
+    await userEvent.click(screen.getByTestId('default-observable-types-modal-button'));
+    const body = within(await screen.findByTestId('default-observable-types-modal-body'));
+
+    expect(body.getByTestId('default-observable-type-observable-type-agent-id')).toHaveTextContent(
+      'agent.id'
+    );
+    expect(body.getByTestId('default-observable-type-observable-type-url')).toHaveTextContent(
+      'Not auto-extracted'
+    );
+  });
+
+  it('links to the case settings for a user with the settings permission', async () => {
+    render(<DefaultObservableTypesModal />, { wrapper: TestProviders });
+
+    await userEvent.click(screen.getByTestId('default-observable-types-modal-button'));
+
+    expect(
+      await screen.findByTestId('default-observable-types-modal-manage-link')
+    ).toHaveTextContent('Manage in Case settings');
   });
 });

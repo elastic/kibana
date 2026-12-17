@@ -5,53 +5,50 @@
  * 2.0.
  */
 
-/* eslint-disable @kbn/compat/react-display-name */
-
-import React, { type ComponentType } from 'react';
+import React, { memo, useMemo } from 'react';
 import { UseField } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import { TextField } from '@kbn/es-ui-shared-plugin/static/forms/components';
-import {
-  OBSERVABLE_TYPE_DOMAIN,
-  OBSERVABLE_TYPE_EMAIL,
-  OBSERVABLE_TYPE_IPV4,
-  OBSERVABLE_TYPE_IPV6,
-  OBSERVABLE_TYPE_URL,
-} from '../../../common/constants';
-import { fieldsConfig } from './fields_config';
+import { fieldsConfig, normalizeValueType, validationsFactory } from './fields_config';
 import * as i18n from './translations';
 
-const sharedProps = {
-  path: 'value',
-  componentProps: {
-    euiFieldProps: {
-      'data-test-subj': 'observable-value-field',
-      placeholder: i18n.SELECT_OBSERVABLE_VALUE_PLACEHOLDER,
-    },
-  },
-  component: TextField,
-} as const;
+const GENERIC_TYPE_KEY = 'generic';
 
-const cachedComponents = Object.freeze({
-  generic: () => <UseField {...sharedProps} config={fieldsConfig.value.generic} />,
-  [OBSERVABLE_TYPE_EMAIL.key]: () => (
-    <UseField {...sharedProps} config={fieldsConfig.value[OBSERVABLE_TYPE_EMAIL.key]} />
-  ),
-  [OBSERVABLE_TYPE_URL.key]: () => (
-    <UseField {...sharedProps} config={fieldsConfig.value[OBSERVABLE_TYPE_URL.key]} />
-  ),
-  [OBSERVABLE_TYPE_IPV4.key]: () => (
-    <UseField {...sharedProps} config={fieldsConfig.value[OBSERVABLE_TYPE_IPV4.key]} />
-  ),
-  [OBSERVABLE_TYPE_IPV6.key]: () => (
-    <UseField {...sharedProps} config={fieldsConfig.value[OBSERVABLE_TYPE_IPV6.key]} />
-  ),
-  [OBSERVABLE_TYPE_DOMAIN.key]: () => (
-    <UseField {...sharedProps} config={fieldsConfig.value[OBSERVABLE_TYPE_DOMAIN.key]} />
-  ),
-} as const) as Record<string, ComponentType>;
+const euiFieldProps = {
+  'data-test-subj': 'observable-value-field',
+  placeholder: i18n.SELECT_OBSERVABLE_VALUE_PLACEHOLDER,
+};
 
-/*
- * Returns value component with validation config matching the type (or generic value component if the specialized field is not found).
+export interface ObservableValueFieldProps {
+  typeKey: string;
+  typeLabel?: string;
+}
+
+/**
+ * Renders the value field with the validation of the observable type.
+ * The error message names the type, so the user knows which format the value must have.
  */
-export const getDynamicValueField = (observableType: string) =>
-  cachedComponents[observableType] ?? cachedComponents.generic;
+export const ObservableValueField = memo(({ typeKey, typeLabel }: ObservableValueFieldProps) => {
+  const normalizedTypeKey = normalizeValueType(typeKey);
+
+  const config = useMemo(
+    () => ({
+      ...fieldsConfig.value[normalizedTypeKey],
+      validations: validationsFactory(
+        normalizedTypeKey === GENERIC_TYPE_KEY ? undefined : normalizedTypeKey,
+        i18n.INVALID_VALUE(typeLabel ?? i18n.GENERIC_OBSERVABLE_TYPE)
+      ),
+    }),
+    [normalizedTypeKey, typeLabel]
+  );
+
+  return (
+    <UseField
+      path="value"
+      component={TextField}
+      componentProps={{ euiFieldProps }}
+      config={config}
+    />
+  );
+});
+
+ObservableValueField.displayName = 'ObservableValueField';

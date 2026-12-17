@@ -6,7 +6,7 @@
  */
 
 import { normalizeValueType, fieldsConfig } from './fields_config';
-import { OBSERVABLE_TYPE_DOMAIN } from '../../../common/constants';
+import { OBSERVABLE_TYPE_DOMAIN, OBSERVABLE_TYPE_IPV4 } from '../../../common/constants';
 
 describe('fields_config.ts', () => {
   describe('normalizeValueType', () => {
@@ -31,6 +31,21 @@ describe('fields_config.ts', () => {
       const valueConfigs = fieldsConfig.value;
 
       expect(Object.keys(valueConfigs).length).toBeGreaterThan(0);
+    });
+
+    it('names the observable type in the error of an invalid value', async () => {
+      const [, formatValidation] = fieldsConfig.value[OBSERVABLE_TYPE_IPV4.key].validations;
+
+      const result = await formatValidation.validator({
+        value: 'not an ip',
+        path: 'value',
+      } as Parameters<typeof formatValidation.validator>[0]);
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          message: "This value doesn't match the expected format for IPv4.",
+        })
+      );
     });
   });
 });
