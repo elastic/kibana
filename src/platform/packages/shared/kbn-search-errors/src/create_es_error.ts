@@ -17,6 +17,8 @@ import { UnknownIndexError } from './unknown_index_error';
 import { getEsqlUnknownIndexNames } from './get_esql_unknown_index_names';
 import { PainlessError } from './painless_error';
 import { TsdbError } from './tsdb_error';
+import { MissingVariableError, getMissingVariables } from './missing_variable_error';
+import type { EsqlRequestContext } from './get_esql_variable_problems';
 
 export interface Services {
   application: ApplicationStart;
@@ -37,10 +39,10 @@ export function createEsError(
   err: IEsError,
   openInInspector: () => void,
   services: Services,
-  dataView?: AbstractDataView
+  dataView?: AbstractDataView,
+  esqlRequest?: EsqlRequestContext
 ) {
   const rootCauses = err.attributes?.error ? getNestedCauses(err.attributes?.error) : [];
-
   const painlessCause = rootCauses.find((errorCause) => {
     return errorCause.lang && errorCause.lang === 'painless';
   });
@@ -67,6 +69,11 @@ export function createEsError(
   const unknownIndexNames = getEsqlUnknownIndexNames(err);
   if (unknownIndexNames.length) {
     return new UnknownIndexError(err, message, openInInspector, unknownIndexNames);
+  }
+
+  const missingVariables = getMissingVariables(err, rootCauses, esqlRequest);
+  if (missingVariables) {
+    return new MissingVariableError(err, message, openInInspector, missingVariables);
   }
 
   return new EsError(err, message, openInInspector);

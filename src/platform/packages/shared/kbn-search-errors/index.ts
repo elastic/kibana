@@ -10,5 +10,7 @@
 export { createEsError } from './src/create_es_error';
 export { isEsError, EsError } from './src/es_error';
 export { UnknownIndexError } from './src/unknown_index_error';
+export { MissingVariableError } from './src/missing_variable_error';
+export type { EsqlRequestContext, EsqlVariableProblems } from './src/get_esql_variable_problems';
 export { renderSearchError } from './src/render_search_error';
 export type { IEsError } from './src/types';
