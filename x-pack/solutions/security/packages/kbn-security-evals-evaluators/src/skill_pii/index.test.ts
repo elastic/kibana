@@ -6,7 +6,7 @@
  */
 
 import { skillPiiEvaluator } from '.';
-import type { EvidenceRound,EvaluatorContext } from '@kbn/evals-plugin/server';
+import type { EvidenceRound, EvaluatorContext } from '@kbn/evals-plugin/server';
 
 const traceId = 'trace-1';
 const log = { warn: jest.fn(), debug: jest.fn() } as unknown as EvaluatorContext['log'];

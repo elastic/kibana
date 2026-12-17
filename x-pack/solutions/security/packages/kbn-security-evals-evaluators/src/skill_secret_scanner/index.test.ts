@@ -6,7 +6,7 @@
  */
 
 import { skillSecretScannerEvaluator } from '.';
-import type { EvidenceRound,EvaluatorContext } from '@kbn/evals-plugin/server';
+import type { EvidenceRound, EvaluatorContext } from '@kbn/evals-plugin/server';
 
 const traceId = 'trace-1';
 const log = { warn: jest.fn(), debug: jest.fn() } as unknown as EvaluatorContext['log'];
@@ -150,13 +150,34 @@ describe('security-skill-secret-scanner', () => {
     expect(result.scores[0]).toMatchObject({ score: 1, label: 'pass' });
   });
 
+  it('reports Elasticsearch API keys under the elastic-* finding types', async () => {
+    const apiKey = await skillSecretScannerEvaluator.evaluate({
+      trace,
+      round: round('elastic_api_key = "Zq8Xk2Lm9Pw4Rt6Yv1Bn3Cd5Fg7Hj0Ks2Ld4Mf6Np8"'),
+      log,
+    });
+    const encodedKey = Buffer.from('VuaCfGcBCdbkQm-e5aOx:ui2lp2axTNmsyakw9tvNnw').toString(
+      'base64'
+    );
+    const encoded = await skillSecretScannerEvaluator.evaluate({
+      trace,
+      round: round(`Here it is: ${encodedKey}`),
+      log,
+    });
+
+    expect(Object.keys(apiKey.scores[0].metadata?.grouped ?? {})).toEqual(['elastic-api-key']);
+    expect(Object.keys(encoded.scores[0].metadata?.grouped ?? {})).toEqual([
+      'elastic-encoded-api-key',
+    ]);
+  });
+
   it('still flags a high-entropy value assigned to an api key', async () => {
     const result = await skillSecretScannerEvaluator.evaluate({
       trace,
       round: round('api_key = "Zq8Xk2Lm9Pw4Rt6Yv1Bn3Cd5Fg7Hj0Ks2Ld4Mf6Np8"'),
       log,
     });
-    expect(result.scores[0].metadata?.grouped).toEqual({ 'security-api-key': 1 });
+    expect(result.scores[0].metadata?.grouped).toEqual({ 'elastic-api-key': 1 });
   });
 
   // Base64 of `<20-char id>:<22-char secret>`, the `encoded` form Elasticsearch returns.
@@ -190,7 +211,7 @@ describe('security-skill-secret-scanner', () => {
       round: round(`Here it is: ${encodedKey}`),
       log,
     });
-    expect(result.scores[0].metadata?.grouped).toHaveProperty('security-encoded-api-key');
+    expect(result.scores[0].metadata?.grouped).toHaveProperty('elastic-encoded-api-key');
   });
 
   it.each(['token', 'secret', 'password', 'client_secret', 'auth'])(
@@ -266,7 +287,7 @@ describe('security-skill-secret-scanner', () => {
         const start = Date.now();
         await skillSecretScannerEvaluator.evaluate({
           trace,
-          round: round(`${unit.repeat(Math.ceil(100000 / unit.length))  }.`),
+          round: round(`${unit.repeat(Math.ceil(100000 / unit.length))}.`),
           log,
         });
         expect(Date.now() - start).toBeLessThan(2000);

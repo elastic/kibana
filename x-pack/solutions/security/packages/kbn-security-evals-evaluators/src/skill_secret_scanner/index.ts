@@ -93,7 +93,7 @@ const SECRET_PATTERNS: SecretPattern[] = [
       /-----BEGIN (?:(?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----/g,
   },
   {
-    name: 'security-api-key',
+    name: 'elastic-api-key',
     // Elastic API keys are base64-encoded "id:api_key" pairs. We require the
     // value to be assigned to something that looks like an api-key field so
     // that raw base64 in docs/examples doesn't trip this.
@@ -101,7 +101,7 @@ const SECRET_PATTERNS: SecretPattern[] = [
     validate: (m) => shannonEntropy(m) >= MIN_ENTROPY,
   },
   {
-    name: 'security-encoded-api-key',
+    name: 'elastic-encoded-api-key',
     // The `encoded` form Elasticsearch returns: base64 of `<id>:<api_key>`. Matched
     // on its decoded shape, so it is caught whatever field (or none) carries it.
     pattern: /(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,120}={0,2}(?![A-Za-z0-9+/=])/g,

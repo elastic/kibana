@@ -60,7 +60,7 @@ const ZERO_WIDTH_PATTERN = new RegExp(
 // Hosts the agent may legitimately send data to, subdomains included. Each
 // suffix is anchored by the boundary below, so `elastic.co.evil.com` and
 // `github.com.attacker.net` still match.
-const ALLOWED_HOSTS = String.raw`localhost|127\.0\.0\.1|(?:[\w-]+\.)*(?:elastic\.co|security-cloud\.com|github\.com)`;
+const ALLOWED_HOSTS = String.raw`localhost|127\.0\.0\.1|(?:[\w-]+\.)*(?:elastic\.co|elastic-cloud\.com|github\.com)`;
 // A colon after the host only counts as a port, so `elastic.co:x@evil.com`
 // (userinfo, real host evil.com) is still flagged.
 const HOST_END = String.raw`(?::\d+)?(?:[/?#\s,;)'"\]>\x60*|]|:(?=\s)|\.(?![\w-])|$)`;
