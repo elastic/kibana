@@ -57,6 +57,20 @@ describe('createEvaluateContract', () => {
     });
   });
 
+  it('rejects an invalid explicit space id with a bad request', async () => {
+    const { evaluate, evaluationService } = setup();
+
+    await expect(
+      evaluate({
+        request,
+        spaceId: 'a,b',
+        subject: { traces: [{ trace_id: TRACE_ID }] },
+        evaluators: [{ name: 'latency' }],
+      })
+    ).rejects.toMatchObject({ responseType: 'badRequest' });
+    expect(evaluationService.evaluate).not.toHaveBeenCalled();
+  });
+
   it('uses an explicit space over the request space', async () => {
     const { evaluate, evaluationService, getSpaceId, getQueryClient } = setup();
 

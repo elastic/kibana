@@ -13,6 +13,7 @@ import {
   type EvaluateResult,
 } from '@kbn/evals-common';
 import { lazySchema, z } from '@kbn/zod/v4';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { EvaluationExecutionError } from './evaluation_execution_error';
 import type { EvaluationService } from './evaluation_service';
 
@@ -100,6 +101,15 @@ export const createEvaluateContract =
       );
     }
     const spaceId = params.spaceId ?? getSpaceId(request);
+    if (params.spaceId !== undefined) {
+      // Validates here rather than at the client boundary, so an invalid id is a 400 on
+      // `_evaluate` and a clean evaluation error in workflow and evidence runs.
+      try {
+        asSpaceId(spaceId);
+      } catch {
+        throw new EvaluationExecutionError('Invalid space id', 'badRequest');
+      }
+    }
 
     if (params.evidence) {
       const { evaluators, evidence } = parseOrThrow(
