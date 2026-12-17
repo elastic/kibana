@@ -18,6 +18,7 @@ export type CsvSearchModeParams =
       isEsqlMode: false;
       searchSource: SerializedSearchSourceFields;
       columns: string[] | undefined;
+      locatorParams?: LocatorParams[];
     }
   | {
       isEsqlMode: true;
@@ -66,6 +67,7 @@ export const getSearchCsvJobParams = ({
       ...commonJobParams,
       columns: searchModeParams.columns,
       searchSource: searchModeParams.searchSource,
+      ...(searchModeParams.locatorParams ? { locatorParams: searchModeParams.locatorParams } : {}),
     }),
   };
 };
