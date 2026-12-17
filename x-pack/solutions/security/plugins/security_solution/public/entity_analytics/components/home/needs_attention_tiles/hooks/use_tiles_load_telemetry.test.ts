@@ -33,7 +33,7 @@ type Props = Parameters<typeof useTilesLoadTelemetry>[0];
 const props = (tiles: Record<string, TileLoadState>, overrides: Partial<Props> = {}): Props => ({
   skip: false,
   runKey: '24h:{}',
-  page: 'home',
+  page: 'all_entities',
   withTrends: true,
   timeRange: '24h',
   hasEntityFilters: false,
@@ -77,7 +77,7 @@ describe('useTilesLoadTelemetry', () => {
       key3: 'count_errors',
       value3: 0,
       meta: {
-        page: 'home',
+        page: 'all_entities',
         with_trends: true,
         time_range: '24h',
         has_entity_filters: false,
