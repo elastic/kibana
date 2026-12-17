@@ -22,7 +22,7 @@ describe('PutSpaceSettingsRequestSchema', () => {
     ).toThrowErrorMatchingInlineSnapshot(`"[allowed_namespace_prefixes.1]: Must not contain -"`);
   });
 
-  it.each(['test_prefix', 'prefix.with.dots', 'team1', 'a'])(
+  it.each(['test_prefix', 'prefix.with.dots', 'team1', 'a', 'a'.repeat(100)])(
     'should accept the valid prefix %s',
     (prefix) => {
       expect(() =>
@@ -42,10 +42,19 @@ describe('PutSpaceSettingsRequestSchema', () => {
     ['test#', 'Invalid prefix: Namespace contains invalid characters'],
     ['', 'Invalid prefix: Namespace is required'],
     [' ', 'Invalid prefix: Namespace is required'],
-    ['a'.repeat(101), 'Invalid prefix: Namespace cannot be more than 100 bytes'],
   ])('should not accept the invalid prefix "%s"', (prefix, message) => {
     expect(() =>
       PutSpaceSettingsRequestSchema.body.validate({ allowed_namespace_prefixes: ['ok', prefix] })
     ).toThrow(`[allowed_namespace_prefixes.1]: ${message}`);
+  });
+
+  it('should not accept a prefix longer than 100 characters', () => {
+    expect(() =>
+      PutSpaceSettingsRequestSchema.body.validate({
+        allowed_namespace_prefixes: ['ok', 'a'.repeat(101)],
+      })
+    ).toThrow(
+      '[allowed_namespace_prefixes.1]: value has length [101] but it must have a maximum length of [100]'
+    );
   });
 });

@@ -226,6 +226,7 @@ export const PutSpaceSettingsRequestSchema = {
     allowed_namespace_prefixes: schema.maybe(
       schema.arrayOf(
         schema.string({
+          maxLength: 100,
           validate: (v) => {
             if (v.includes('-')) {
               return 'Must not contain -';
