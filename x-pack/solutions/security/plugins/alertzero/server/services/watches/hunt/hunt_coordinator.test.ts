@@ -2060,7 +2060,8 @@ describe('huntCoordinator', () => {
         hit_count: 100 - i,
         ...over,
       }));
-    const articleContextFor = async (affectedAssets: Record<string, Array<{ name: string }>>) => {
+    interface Asset { name: string; hit_count: number; indicator_hit_count?: number }
+    const articleContextFor = async (affectedAssets: Record<string, Asset[]>) => {
       mockT2.mockClear();
       mockT1.mockResolvedValueOnce({
         status: 'environment_hits_found',
