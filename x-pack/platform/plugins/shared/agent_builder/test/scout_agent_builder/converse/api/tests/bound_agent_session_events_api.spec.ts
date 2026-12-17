@@ -12,8 +12,7 @@ import type { RoleApiCredentials } from '@kbn/scout';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { createLlmProxy, type LlmProxy } from '@kbn/ftr-llm-proxy';
-import { agentBuilderDefaultAiIndexId, serviceAccountUserId } from '@kbn/agent-builder-common';
-import { smlIndexName } from '@kbn/agent-builder-sml-plugin/server';
+import { serviceAccountUserId } from '@kbn/agent-builder-common';
 import { CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import {
   createGenAiConnectorForProxy,
@@ -35,6 +34,10 @@ import {
 const STATEFUL_ONLY = tags.stateful.classic;
 
 const AGENT_PATH = (id: string) => `${API_AGENT_BUILDER}/agents/${encodeURIComponent(id)}`;
+const AI_INDEX_PATH = '/api/context_engine/ai_index';
+const AI_INDEX_BY_ID_PATH = (id: string) => `${AI_INDEX_PATH}/${encodeURIComponent(id)}`;
+const AI_INDEX_DREAMING_PATH = (id: string) =>
+  `/internal/context_engine/ai_index/${encodeURIComponent(id)}/dreaming`;
 const SERVICE_ACCOUNTS_PATH = '/internal/security/service_account';
 // Binding has no public API; the Scout test plugin exposes the agent registry call on this route.
 const BIND_TEST_PATH = (id: string) =>
@@ -61,6 +64,15 @@ apiTest.describe(
     const runId = randomUUID();
     const agentId = `bound-session-events-agent-${runId}`;
     const serviceAccountRole = `bound-session-events-role-${runId}`;
+    // The account can write the first AI index and only read the second.
+    const aiIndexId = `bound-session-events-ai-index-${runId}`;
+    const aiIndexDest = `ai-index-idx-bound-session-events-${runId}`;
+    const readOnlyAiIndexId = `bound-session-events-read-only-ai-index-${runId}`;
+    const readOnlyAiIndexDest = `ai-index-idx-bound-session-events-read-only-${runId}`;
+    const aiIndices = [
+      { id: aiIndexId, dest: aiIndexDest },
+      { id: readOnlyAiIndexId, dest: readOnlyAiIndexDest },
+    ];
 
     let admin: RoleApiCredentials;
     let adminCookieHeader: Record<string, string>;
@@ -117,8 +129,26 @@ apiTest.describe(
         });
         await kbnClient.uiSettings.waitForEventualCacheRefresh();
 
-        // Context Engine checks these against the account: its write privilege and write access to
-        // the AI index the agent lists.
+        // A round is tagged only with the AI indices that take memories (dreaming on) and that the
+        // account can write.
+        for (const { id, dest } of aiIndices) {
+          const aiIndex = await apiClient.post(AI_INDEX_PATH, {
+            headers: adminHeaders(),
+            body: { id, dest: { type: 'index', value: dest }, automations: [], sources: [] },
+            responseType: 'json',
+          });
+          expect(aiIndex, JSON.stringify(aiIndex.body)).toHaveStatusCode(201);
+
+          const dreaming = await apiClient.put(AI_INDEX_DREAMING_PATH(id), {
+            headers: { ...COMMON_HEADERS, ...admin.apiKeyHeader, 'elastic-api-version': '1' },
+            body: { enabled: true, facts: [{ type: 'preference' }] },
+            responseType: 'json',
+          });
+          expect(dreaming, JSON.stringify(dreaming.body)).toHaveStatusCode(200);
+        }
+
+        // The run resolves the agent's AI indices as the account, which needs to read them, and
+        // Context Engine checks its write privilege and write access to each AI index it tags.
         await kbnClient.request({
           method: 'PUT',
           path: `/api/security/role/${serviceAccountRole}`,
@@ -127,7 +157,8 @@ apiTest.describe(
             elasticsearch: {
               cluster: [],
               indices: [
-                { names: [smlIndexName], privileges: ['write'], allow_restricted_indices: true },
+                { names: [aiIndexDest], privileges: ['read', 'write'] },
+                { names: [readOnlyAiIndexDest], privileges: ['read'] },
               ],
             },
             kibana: [
@@ -160,7 +191,7 @@ apiTest.describe(
             configuration: {
               instructions: 'Answer briefly.',
               tools: [],
-              ai_indices: [agentBuilderDefaultAiIndexId],
+              ai_indices: [aiIndexId, readOnlyAiIndexId],
             },
           },
           responseType: 'json',
@@ -183,6 +214,14 @@ apiTest.describe(
           headers: adminHeaders(),
           responseType: 'json',
         });
+        for (const { id } of aiIndices) {
+          await kbnClient.request({
+            method: 'DELETE',
+            path: AI_INDEX_BY_ID_PATH(id),
+            headers: adminHeaders(),
+            ignoreErrors: [404],
+          });
+        }
         await deleteConnectorById(kbnClient, connectorId);
         await deleteConversationsByIds(kbnClient, conversationIds);
         if (serviceAccountId) {
@@ -235,10 +274,11 @@ apiTest.describe(
         )
         .toStrictEqual(['assistant', 'user']);
 
+      // Tagged with the AI index the account can write, not the one it can only read.
       const events = await findSessionEvents(conversationId);
       for (const event of events) {
         expect(event.user_id).toBe(serviceAccountUserId(serviceAccountId));
-        expect(event.ai_index_id).toStrictEqual([agentBuilderDefaultAiIndexId]);
+        expect(event.ai_index_id).toStrictEqual([aiIndexId]);
       }
     });
   }

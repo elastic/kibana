@@ -42,7 +42,8 @@ import {
   metricColumnPreset,
   timeColumnPreset,
 } from '../../../utils/column_presets';
-import { renderLastSeen } from '../components/render_last_seen';
+import { ApplicationAlerts } from '../components/application_alerts';
+import { renderLastSeen } from '../../../utils/render_last_seen';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
 
@@ -89,6 +90,7 @@ export function MobileApplicationsTable({
   isLoading,
   noItemsMessage,
   ingest,
+  activeAlertCounts,
 }: {
   items: MobileApplicationSummary[];
   searchTerm: string;
@@ -97,6 +99,8 @@ export function MobileApplicationsTable({
   noItemsMessage: ReactNode;
   /** The rows' ingest, which loads apart from them. */
   ingest: IngestColumnState;
+  /** Active Universal Alerting episode counts keyed by application `serviceName`. */
+  activeAlertCounts?: Readonly<Record<string, number>>;
 }) {
   const { application } = useKibanaServices();
   const router = useDigitalExperienceRouter();
@@ -144,6 +148,12 @@ export function MobileApplicationsTable({
                 platforms={platforms}
               />
             </EuiFlexItem>
+            <ApplicationAlerts
+              serviceName={serviceName}
+              platforms={platforms}
+              listQuery={listQuery}
+              activeAlertCount={activeAlertCounts?.[serviceName]}
+            />
           </EuiFlexGroup>
         ),
       },
@@ -209,7 +219,16 @@ export function MobileApplicationsTable({
         render: renderLastSeen(formatters),
       },
     ],
-    [application, router, listQuery, searchTerm, formatters, formatNumber, ingest]
+    [
+      application,
+      router,
+      listQuery,
+      searchTerm,
+      formatters,
+      formatNumber,
+      ingest,
+      activeAlertCounts,
+    ]
   );
 
   return (

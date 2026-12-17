@@ -13,12 +13,17 @@ import { EuiFlexGrid, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import type { EmbeddableComponentProps } from '@kbn/lens-plugin/public';
-import { ACTION_INSPECT_PANEL, type QuickActionIds } from '@kbn/embeddable-plugin/public';
+import {
+  ACTION_INSPECT_PANEL,
+  ADD_TO_CHAT_ACTION_ID,
+  type QuickActionIds,
+} from '@kbn/embeddable-plugin/public';
 import {
   DiscoverFlyouts,
   dismissAllFlyoutsExceptFor,
   type MetricsGridSettings,
 } from '@kbn/discover-utils';
+import { EXEMPLARS_OVERLAY_PROVIDER_ID } from '@kbn/metrics-exemplars-common';
 import { getFieldSearchMatchingHighlight } from '@kbn/field-utils';
 import { stableStringify } from '@kbn/std';
 import type { Dimension, UnifiedMetricsGridProps, ParsedMetricItem } from '../../../types';
@@ -78,6 +83,7 @@ const METRICS_QUICK_ACTION_IDS: QuickActionIds = [
   ACTION_INSPECT_PANEL,
   ACTION_VIEW_DETAILS,
   ACTION_COPY_TO_DASHBOARD,
+  ADD_TO_CHAT_ACTION_ID,
 ];
 
 export type MetricsGridProps = Pick<
@@ -370,6 +376,11 @@ const ChartItem = React.memo(
       [euiTheme.colors.vis]
     );
     const color = useMemo(() => colorPalette[index % colorPalette.length], [index, colorPalette]);
+    // `true` doesn't force exemplars on, it leaves the decision to the provider's own rules.
+    const xyOverlayProviders = useMemo(
+      () => ({ [EXEMPLARS_OVERLAY_PROVIDER_ID]: gridSettings.showExemplars }),
+      [gridSettings.showExemplars]
+    );
 
     const recordExploredMetric = useCallback<React.MouseEventHandler<HTMLDivElement>>(
       (event) => {
@@ -526,6 +537,7 @@ const ChartItem = React.memo(
           quickActionIds={METRICS_QUICK_ACTION_IDS}
           userMessages={userMessages}
           profileId={profileId}
+          xyOverlayProviders={xyOverlayProviders}
         />
       </A11yGridCell>
     );

@@ -66,9 +66,12 @@ jest.mock('./versions', () => {
   };
 });
 jest.mock('../spaces/helpers');
-jest.mock('timers/promises', () => ({
-  setTimeout: jest.fn().mockResolvedValue(undefined),
-}));
+
+/** Flushes p-retry's backoff without sleeping on the real clock. */
+const settleRetries = async <T>(promise: Promise<T>): Promise<T> => {
+  const [result] = await Promise.all([promise, jest.runAllTimersAsync()]);
+  return result;
+};
 
 const mockedAuditLoggingService = auditLoggingService as jest.Mocked<typeof auditLoggingService>;
 const isSpaceAwarenessEnabledMock = _isSpaceAwarenessEnabled as jest.Mock;
@@ -777,40 +780,47 @@ describe('Agents CRUD test', () => {
       });
 
       it('should retry on transient es errors', async () => {
-        const errorWithShardException = new Error('no_shard_available_action_exception: null');
+        jest.useFakeTimers();
+        try {
+          const errorWithShardException = new Error('no_shard_available_action_exception: null');
 
-        searchMock
-          .mockRejectedValueOnce(errorWithShardException)
-          .mockResolvedValueOnce(getEsResponse(['1', '2'], 2, 'online'));
+          searchMock
+            .mockRejectedValueOnce(errorWithShardException)
+            .mockResolvedValueOnce(getEsResponse(['1', '2'], 2, 'online'));
 
-        const result = await getAgentsByKuery(esClientMock, soClientMock, {
-          showAgentless: true,
-          showInactive: false,
-        });
+          const result = await settleRetries(
+            getAgentsByKuery(esClientMock, soClientMock, {
+              showAgentless: true,
+              showInactive: false,
+            })
+          );
 
-        expect(searchMock).toHaveBeenCalledTimes(2);
+          expect(searchMock).toHaveBeenCalledTimes(2);
 
-        expect(result).toEqual({
-          agents: [
-            {
-              access_api_key: undefined,
-              id: '1',
-              packages: [],
-              policy_revision: undefined,
-              status: 'online',
-            },
-            {
-              access_api_key: undefined,
-              id: '2',
-              packages: [],
-              policy_revision: undefined,
-              status: 'online',
-            },
-          ],
-          page: 1,
-          perPage: 20,
-          total: 2,
-        });
+          expect(result).toEqual({
+            agents: [
+              {
+                access_api_key: undefined,
+                id: '1',
+                packages: [],
+                policy_revision: undefined,
+                status: 'online',
+              },
+              {
+                access_api_key: undefined,
+                id: '2',
+                packages: [],
+                policy_revision: undefined,
+                status: 'online',
+              },
+            ],
+            page: 1,
+            perPage: 20,
+            total: 2,
+          });
+        } finally {
+          jest.useRealTimers();
+        }
       });
 
       it('should not retry on non-transient errors', async () => {

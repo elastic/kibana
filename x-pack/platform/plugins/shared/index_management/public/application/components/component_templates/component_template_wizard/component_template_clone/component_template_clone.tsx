@@ -11,6 +11,7 @@ import type { RouteComponentProps } from 'react-router-dom';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+import { getClonedComponentTemplate } from '../../../../lib/component_templates';
 import { PageLoading, attemptToURIDecode } from '../../shared_imports';
 import { useComponentTemplatesContext } from '../../component_templates_context';
 import { ComponentTemplateCreate } from '../component_template_create';
@@ -57,7 +58,10 @@ export const ComponentTemplateClone: FunctionComponent<RouteComponentProps<Param
     // We still show the create form (unpopulated) even if we were not able to load the
     // selected component template data.
     const sourceComponentTemplate = componentTemplateToClone
-      ? { ...componentTemplateToClone, name: `${componentTemplateToClone.name}-copy` }
+      ? getClonedComponentTemplate(
+          componentTemplateToClone,
+          `${componentTemplateToClone.name}-copy`
+        )
       : undefined;
 
     return <ComponentTemplateCreate {...props} sourceComponentTemplate={sourceComponentTemplate} />;

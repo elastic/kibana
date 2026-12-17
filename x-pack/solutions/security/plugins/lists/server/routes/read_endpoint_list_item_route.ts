@@ -32,6 +32,7 @@ export const readEndpointListItemRoute = (router: ListsPluginRouter): void => {
           requiredPrivileges: [LISTS_API_READ],
         },
       },
+      spaceIsolated: false,
     })
     .addVersion(
       {

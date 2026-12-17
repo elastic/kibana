@@ -8,7 +8,7 @@
  */
 
 import type { DashboardApiDataInput } from '@kbn/as-code-dashboard-schema';
-import { spaceTest, tags } from '@kbn/scout';
+import { spaceTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
 type DashboardPanel = NonNullable<DashboardApiDataInput['panels']>[number];
@@ -72,7 +72,17 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
   },
 ];
 
-spaceTest.describe('Panel messages (dashboard)', { tag: tags.deploymentAgnostic }, () => {
+// Local only: MKI runs with cross-project search, where Elasticsearch names only the first
+// missing FROM source and returns a 403 for names the viewer can't read.
+// Re-enable the test when https://github.com/elastic/esql-planning/issues/3167 is fixed.
+const LOCAL_TAGS = [
+  '@local-stateful-classic',
+  '@local-serverless-search',
+  '@local-serverless-observability_complete',
+  '@local-serverless-security_complete',
+];
+
+spaceTest.describe('Panel messages (dashboard)', { tag: LOCAL_TAGS }, () => {
   let dashboardId: string;
 
   spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
