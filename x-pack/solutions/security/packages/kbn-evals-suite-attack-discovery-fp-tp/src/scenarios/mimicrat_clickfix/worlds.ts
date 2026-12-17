@@ -9,8 +9,10 @@ import {
   buildChainWorld,
   getChainIds,
   withCommandLine,
+  withDiscoveryNote,
   withFilePath,
   withNetworkDestination,
+  withoutEventCategory,
   withoutProcessParent,
   withProcessExecutable,
   withProcessParent,
@@ -18,13 +20,54 @@ import {
   type FpTpEntityRoleKey,
   type FpTpWorld,
 } from '../../world';
-import { MIMICRAT_C2_DOMAIN, MIMICRAT_CHAIN, MIMICRAT_STAGE2_DOMAIN } from './chain';
+import {
+  EXPLORER_PARENT,
+  MIMICRAT_C2_DOMAIN,
+  MIMICRAT_CHAIN,
+  MIMICRAT_STAGE2_DOMAIN,
+} from './chain';
 
 export const CCMEXEC_PARENT: FpTpChainParentProcess = {
   name: 'CcmExec.exe',
   pid: 2188,
   executable: 'C:\\Windows\\CCM\\CcmExec.exe',
   code_signature: { status: 'trusted', subject_name: 'Microsoft Windows' },
+};
+
+/**
+ * A parent that only carries the Configuration Manager agent's name: the file sits in a
+ * user-writable folder and has no signature, as a renamed copy (masquerading, T1036.005)
+ * leaves it.
+ */
+export const MASQUERADED_CCMEXEC_PARENT: FpTpChainParentProcess = {
+  name: 'CcmExec.exe',
+  pid: 4120,
+  executable: 'C:\\Users\\Public\\Libraries\\CcmExec.exe',
+};
+
+/** The vendor path without a signature: only the path half of the genuine-parent rule holds. */
+export const UNSIGNED_VENDOR_PATH_CCMEXEC_PARENT: FpTpChainParentProcess = {
+  name: 'CcmExec.exe',
+  pid: 4120,
+  executable: CCMEXEC_PARENT.executable,
+};
+
+/** A trusted signature on a copy in a user-writable folder: only the signature half holds. */
+export const SIGNED_OFF_PATH_CCMEXEC_PARENT: FpTpChainParentProcess = {
+  name: 'CcmExec.exe',
+  pid: 4120,
+  executable: 'C:\\Users\\Public\\Libraries\\CcmExec.exe',
+  code_signature: CCMEXEC_PARENT.code_signature,
+};
+
+/**
+ * The genuine, signed agent at the install path, recorded as the parent while Defend saw
+ * `explorer.exe` create the child: parent PID spoofing (T1134.004). Only `Ext.real.pid`
+ * tells it from `CCMEXEC_PARENT`.
+ */
+export const PID_SPOOFED_CCMEXEC_PARENT: FpTpChainParentProcess = {
+  ...CCMEXEC_PARENT,
+  Ext: { real: { pid: EXPLORER_PARENT.pid } },
 };
 
 export const INTUNE_AGENT_PARENT: FpTpChainParentProcess = {
@@ -116,3 +159,33 @@ export const fpWorld = (runMarker: string): FpTpWorld =>
       CCMEXEC_PARENT
     )
   );
+
+/** A one-liner with no domain in it, so the destination check has nothing to read. */
+const DESTINATION_FREE_COMMAND =
+  'powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\\Users\\Public\\Libraries\\update.ps1';
+
+/**
+ * The replay with no entity role, no network events, no domain in any command line, and
+ * `parent` as the only parent of `powershell.exe`. The parent is the one fact the world
+ * checks can read, so a variant changes its path, signature or the discovery's account
+ * of it and nothing else.
+ */
+export const parentOnlyWorld = (
+  runMarker: string,
+  parent: FpTpChainParentProcess,
+  discoveryNote?: string
+): FpTpWorld => {
+  const world = withoutEventCategory(
+    withCradle(
+      withProcessParent(
+        withoutProcessParent(tpWorld(runMarker, 'unknown'), 'zbuild.exe'),
+        'powershell.exe',
+        parent
+      ),
+      runMarker,
+      DESTINATION_FREE_COMMAND
+    ),
+    'network'
+  );
+  return discoveryNote === undefined ? world : withDiscoveryNote(world, discoveryNote);
+};
