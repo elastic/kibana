@@ -20,6 +20,11 @@ export const SERIES_FIELD = 'series';
 /** The `data` leaf holding a document's `<minute start>=<count>` strings. */
 export const MINUTE_COUNTS_FIELD = 'newest_minute_counts';
 
+/** A `minute_counts` value of {@link compileStoredSeriesCommands}: `<offset>=<count>`. */
+const PACKED_MINUTE_COUNT = /^(\d+)=(\d+)$/;
+/** A `level_changes` value of {@link compileStoredSeriesCommands}: `<offset>=<type>=<p-value>`. */
+const PACKED_LEVEL_CHANGE = /^(\d+)=([a-z_]+)=(.+)$/;
+
 /** A step or trend change `CHANGE_POINT` found in a stored series. */
 export interface StoredLevelChange {
   /** Start of the minute the change begins at, in epoch milliseconds. */
@@ -94,7 +99,7 @@ export function decodeStoredSeries({
   const counts = new Map<number, number>();
   // A loop, so one malformed count drops the whole series at once instead of reading as quiet.
   for (const packed of toStrings(minuteCounts)) {
-    const match = /^(\d+)=(\d+)$/.exec(packed);
+    const match = PACKED_MINUTE_COUNT.exec(packed);
     const count = Number(match?.[2]);
     if (!match || !Number.isSafeInteger(count)) {
       return undefined;
@@ -108,7 +113,7 @@ export function decodeStoredSeries({
   }
 
   const changes = toStrings(levelChanges).flatMap((packed): StoredLevelChange[] => {
-    const match = /^(\d+)=([a-z_]+)=(.+)$/.exec(packed);
+    const match = PACKED_LEVEL_CHANGE.exec(packed);
     const pvalue = Number(match?.[3]);
     return match && Number.isFinite(pvalue)
       ? [{ at: start + Number(match[1]) * MINUTE_MS, type: match[2], pvalue }]
