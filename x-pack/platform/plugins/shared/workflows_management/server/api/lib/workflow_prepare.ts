@@ -9,11 +9,12 @@ import { randomUUID } from 'crypto';
 import type { Logger } from '@kbn/logging';
 import {
   collectIgnoredKibanaFetcherOccurrences,
+  findRunAsMode,
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
-import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
-import { parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
+import type { EsWorkflow, EsWorkflowCreate, RunAsMode, WorkflowYaml } from '@kbn/workflows';
+import { InvalidYamlSchemaError, parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 
 import { generateWorkflowId } from '../../../common/lib/import';
@@ -72,6 +73,30 @@ export const workflowYamlDeclaresTopLevelEnabled = (yamlString: string): boolean
   return Object.prototype.hasOwnProperty.call(parsed.json, 'enabled');
 };
 
+export const getRunAsModeUnavailableMessage = (mode: RunAsMode): string =>
+  `Run as ${mode} isn't available yet. Set settings.run_as to a service account id, or remove it.`;
+
+/**
+ * Refuses YAML whose `settings.run_as` names a Run as mode. Other schema errors save the workflow
+ * as an invalid draft; this one must store nothing, because versions without Run as modes read any
+ * `settings.run_as` value as a service account id.
+ */
+export const assertRunAsModeAvailable = (yamlString: string): void => {
+  const parsed = parseYamlToJSONWithoutValidation(yamlString);
+  if (!parsed.success || parsed.json == null || typeof parsed.json !== 'object') {
+    return;
+  }
+  const { settings } = parsed.json as Record<string, unknown>;
+  if (settings == null || typeof settings !== 'object') {
+    return;
+  }
+  const { run_as: runAs } = settings as Record<string, unknown>;
+  const mode = typeof runAs === 'string' ? findRunAsMode(runAs) : undefined;
+  if (mode) {
+    throw new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode));
+  }
+};
+
 /**
  * Reads `name`/`description`/`tags` straight off the YAML without requiring it to pass
  * schema validation, so a workflow that fails strict validation still keeps its
@@ -127,6 +152,8 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     workflowUid,
     isManaged,
   } = params;
+
+  assertRunAsModeAvailable(yaml);
 
   const looseMetadata = extractLooseMetadataFields(yaml);
   let workflowToCreate: EsWorkflowCreate = {

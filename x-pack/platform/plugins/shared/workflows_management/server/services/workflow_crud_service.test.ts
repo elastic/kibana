@@ -1061,6 +1061,25 @@ describe('WorkflowCrudService', () => {
       );
     });
 
+    it.each(['owner', 'initiator'] as const)(
+      'refuses settings.run_as: %s without writing a document',
+      async (runAs) => {
+        const { deps, client } = makeDeps();
+        client.search.mockResolvedValue({ hits: { hits: [] } });
+        const service = new WorkflowCrudService(deps);
+
+        await expect(
+          service.createWorkflow(
+            { yaml: `${validYaml}\nsettings:\n  run_as: ${runAs}` },
+            'default',
+            request
+          )
+        ).rejects.toThrow(workflowPrepare.getRunAsModeUnavailableMessage(runAs));
+        expect(client.index).not.toHaveBeenCalled();
+        expect(client.bulk).not.toHaveBeenCalled();
+      }
+    );
+
     it('indexes a new workflow and returns the resulting DTO', async () => {
       const { deps, client } = makeDeps();
       // No existing workflow for the generated id.
@@ -1536,6 +1555,28 @@ describe('WorkflowCrudService', () => {
 
       expect(result).toEqual({ created: [], failed: [] });
       expect(client.bulk).not.toHaveBeenCalled();
+    });
+
+    it('fails an item with settings.run_as: owner and writes nothing for it', async () => {
+      const { deps, client } = makeDeps();
+      client.search.mockResolvedValue({ hits: { hits: [] } });
+      const service = new WorkflowCrudService(deps);
+
+      const result = await service.bulkCreateWorkflows(
+        [{ id: 'reserved', yaml: `${validYaml('Reserved')}\nsettings:\n  run_as: owner` }],
+        'default',
+        request
+      );
+
+      expect(result.created).toEqual([]);
+      expect(result.failed).toEqual([
+        expect.objectContaining({
+          id: 'reserved',
+          error: workflowPrepare.getRunAsModeUnavailableMessage('owner'),
+        }),
+      ]);
+      expect(client.bulk).not.toHaveBeenCalled();
+      expect(client.index).not.toHaveBeenCalled();
     });
 
     it.each([false, true])(
@@ -2651,6 +2692,40 @@ describe('WorkflowCrudService', () => {
       expect(client.index).not.toHaveBeenCalled();
     });
 
+    it('refuses YAML with settings.run_as: initiator and keeps the stored version', async () => {
+      const { deps, client } = makeDeps();
+      const stored = makeSource({ name: 'Before', yaml: 'name: Before', valid: true });
+      client.search.mockResolvedValue({
+        hits: { hits: [{ _id: 'wf-1', _source: stored, _seq_no: 5, _primary_term: 1 }] },
+      });
+      const service = new WorkflowCrudService(deps);
+
+      await expect(
+        service.updateWorkflow(
+          'wf-1',
+          {
+            yaml: [
+              'name: After',
+              'settings:',
+              '  run_as: initiator',
+              'triggers:',
+              '  - type: manual',
+              'steps:',
+              '  - name: log',
+              '    type: console',
+              '    with:',
+              '      message: hi',
+            ].join('\n'),
+          },
+          'default',
+          request,
+          { isManaged: false }
+        )
+      ).rejects.toThrow(workflowPrepare.getRunAsModeUnavailableMessage('initiator'));
+      expect(client.index).not.toHaveBeenCalled();
+      expect(client.bulk).not.toHaveBeenCalled();
+    });
+
     it('patches fields and indexes the merged document', async () => {
       const { deps, client } = makeDeps();
       client.search.mockResolvedValue({
@@ -3367,6 +3442,30 @@ describe('WorkflowCrudService', () => {
 
       expect(definition).toMatchObject({ name: 'Parsed Workflow', enabled: false });
       jest.restoreAllMocks();
+    });
+
+    it('previews a draft with settings.run_as: owner, so the save impact check reaches the save that refuses it', async () => {
+      const service = new WorkflowCrudService(makeDeps().deps);
+
+      const definition = await service.getDefinitionToStore(
+        [
+          'name: Nightly triage',
+          'settings:',
+          '  run_as: owner',
+          'triggers:',
+          '  - type: manual',
+          'steps:',
+          '  - name: log',
+          '    type: console',
+          '    with:',
+          '      message: hi',
+        ].join('\n'),
+        { id: 'wf-1', enabled: true, managed: false },
+        'default',
+        request
+      );
+
+      expect(definition).toMatchObject({ settings: { run_as: 'owner' } });
     });
 
     it('field-only enabled toggle syncs definition.enabled in the persisted document', async () => {

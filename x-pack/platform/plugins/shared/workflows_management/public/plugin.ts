@@ -53,6 +53,7 @@ import { stepSchemas } from '../common/step_schemas';
 interface WorkflowsManagementPublicConfig {
   pages: { enabled: boolean };
   import: { maxPayloadBytes?: number };
+  runAsModes: { enabled: boolean };
 }
 
 export class WorkflowsPlugin implements Plugin<

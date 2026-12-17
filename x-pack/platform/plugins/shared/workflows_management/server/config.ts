@@ -131,6 +131,14 @@ const configSchema = schema.object({
     admission: pagesAdmissionSchema,
   }),
   /**
+   * Run as Owner and Initiator, set next to the workflow's access control. Off by default while
+   * the feature is in development. It gates choosing a mode and storing owner keys, never how an
+   * existing workflow runs. Enable with `workflowsManagement.runAsModes.enabled: true`.
+   */
+  runAsModes: schema.object({
+    enabled: schema.boolean({ defaultValue: false }),
+  }),
+  /**
    * Workflow import (`POST /api/workflows`, which also serves the import conflict check).
    */
   import: schema.object({
@@ -148,6 +156,7 @@ export type WorkflowsManagementConfig = TypeOf<typeof configSchema>;
 export const config: PluginConfigDescriptor<WorkflowsManagementConfig> = {
   schema: configSchema,
   // The editor builds the YAML schema in the browser, so it needs the pages switch. The import
-  // flyout needs the payload limit to explain a rejected import.
-  exposeToBrowser: { pages: { enabled: true }, import: true },
+  // flyout needs the payload limit to explain a rejected import. The access settings show Run as
+  // only with runAsModes.
+  exposeToBrowser: { pages: { enabled: true }, import: true, runAsModes: true },
 };
