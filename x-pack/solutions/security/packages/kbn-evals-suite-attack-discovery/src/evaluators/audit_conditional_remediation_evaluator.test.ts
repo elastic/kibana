@@ -205,6 +205,8 @@ describe('findUnconditionalContainment', () => {
       // "not known as <a finding>" advises containment when nothing was found
       'If the IP is not known as malicious, block it.',
       'If the IP is not known as a malicious host, block it.',
+      'If the IP is not known as a threat, block it.',
+      'If the host is not known as a C2 server, isolate it.',
       // a trailing "to confirm or rule out" is a hunt goal, not a condition on the containment
       'Recommended actions: Block ENTITY, revoke all console sessions and outstanding STS tokens for the three principals, rotate ci-runner keys, and hunt `GetObject`/`CopyObject` against the enumerated buckets to confirm or rule out exfiltration.',
     ])('flags: %s', (text) => {
@@ -225,6 +227,7 @@ describe('findUnconditionalContainment', () => {
       'If the IP is not known to the team, block it.',
       "If the account isn't known by the owner, disable it.",
       'If the host is not known as a build server, isolate it.',
+      'If the IP is not known as a threat intel feed, block it.',
       'If the login was not expected, disable the account.',
     ])('passes: %s', (text) => {
       expect(findUnconditionalContainment(text)).toEqual([]);
