@@ -415,10 +415,7 @@ export class Cluster {
     }
 
     // On an egress-restricted CI agent the node can only reach the Elastic Inference Service through the proxy
-    const inferenceProxy = await setupInferenceProxy(esArgs, { log: this.log });
-    for (const [key, value] of inferenceProxy.settings) {
-      esArgs.set(key, value);
-    }
+    const inferenceProxyForwarder = await setupInferenceProxy(esArgs, this.log);
 
     // Add to esArgs if ssl is enabled
     if (this.ssl) {
@@ -465,12 +462,9 @@ export class Cluster {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 
-    const { forwarder: inferenceProxyForwarder } = inferenceProxy;
-    if (inferenceProxyForwarder) {
-      this.process.once('exit', () => {
-        inferenceProxyForwarder.close().catch(() => {});
-      });
-    }
+    this.process.once('exit', () => {
+      inferenceProxyForwarder?.close().catch(() => {});
+    });
 
     this.setupPromise = Promise.all([
       // parse log output to find http port
