@@ -10,6 +10,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import type { DataGridControlColumn } from './data_grid_column';
+import type { TestRow } from './data_grid.test.helpers';
 import {
   cleanupDataGridTestState,
   columnsWithAriaLabel,
@@ -20,6 +22,15 @@ import {
   renderGrid,
   resetDataGridTestState,
 } from './data_grid.test.helpers';
+
+// The header and cells render text, so tests can tell whether copied text includes them.
+const selectColumn: DataGridControlColumn<TestRow> = {
+  id: 'select',
+  ariaLabel: 'Select row',
+  header: 'Decorative header',
+  width: 32,
+  renderCell: ({ rowId }) => `Select ${rowId}`,
+};
 
 describe('DataGrid accessibility', () => {
   beforeEach(resetDataGridTestState);
@@ -195,6 +206,26 @@ describe('DataGrid accessibility', () => {
 
     expect(fireEvent.copy(cells[0], { clipboardData: { setData } })).toBe(false);
     expect(setData).toHaveBeenCalledWith('text/plain', 'Name 0\t0\nName 1\t1');
+  });
+
+  it('leaves control columns out of a multi-cell text selection, header included', () => {
+    renderGrid({ leadingControlColumns: [selectColumn] });
+    const [headerRow] = screen.getAllByRole('row');
+    const lastCellText = screen.getByRole('gridcell', { name: '1' }).firstChild;
+    if (!lastCellText?.textContent) {
+      throw new Error('Expected the last selected cell to render text content.');
+    }
+
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.setStart(headerRow, 0);
+    range.setEnd(lastCellText, lastCellText.textContent.length);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    const setData = jest.fn();
+
+    expect(fireEvent.copy(headerRow, { clipboardData: { setData } })).toBe(false);
+    expect(setData).toHaveBeenCalledWith('text/plain', 'Name\tValue\nName 0\t0\nName 1\t1');
   });
 
   it('announces copy failure without moving focus', async () => {

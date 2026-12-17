@@ -1,5 +1,5 @@
 {
-  "sha1": "199e9f49d89b37b2f1f425620ec258163acc987f",
+  "sha1": "d1c52e1ff4e6a41cd16203c49bc6a241a52ed584",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -73,6 +73,20 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_os_settings.spec.ts",
         "line": 50,
         "column": 15
+      }
+    },
+    {
+      "id": "53ef2b52316a0fb-44e16946664ab94",
+      "title": "Policy settings on Security Complete with Endpoint Complete as t3_analyst opens the policy settings without a save button",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_settings_read_only_t3_analyst.spec.ts",
+        "line": 15,
+        "column": 35
       }
     },
     {

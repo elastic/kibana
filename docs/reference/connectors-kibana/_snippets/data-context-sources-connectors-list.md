@@ -45,6 +45,7 @@
 - [Jira Cloud](/reference/connectors-kibana/jira-cloud-action-type.md): Search issues with JQL, retrieve project and issue details, and look up users in Jira Cloud.
 - [Kubernetes](/reference/connectors-kibana/kubernetes-action-type.md): Read and modify resources in a Kubernetes cluster through its REST API.
 - [Mattermost](/reference/connectors-kibana/mattermost-action-type.md): Search posts, read threads, and find teams, channels, and users in Mattermost, and post updates and manage channels, memberships, reactions, and users in workflows.
+- [Microsoft Graph](/reference/connectors-kibana/microsoft-graph-action-type.md): Call Microsoft Graph from a workflow with the permissions of a Microsoft Entra app.
 - [Microsoft SQL Server](/reference/connectors-kibana/microsoft-sql-server-action-type.md): Query tables, search rows, explore schema, and execute SQL in a Microsoft SQL Server database.
 - [Microsoft Teams](/reference/connectors-kibana/microsoft-teams-action-type.md): Search messages and browse teams, channels, and chats in Microsoft Teams, and start a workflow from channel, chat, and team events.
 - [Monday.com](/reference/connectors-kibana/monday-com-action-type.md): Search boards, read and create items, post updates, and manage workspaces in Monday.com.
@@ -102,6 +103,7 @@
 - [Microsoft Defender XDR](/reference/connectors-kibana/microsoft-defender-xdr-action-type.md): Manage incidents and alerts, run advanced hunting KQL queries, and triage threats in Microsoft Defender XDR.
 - [SentinelOne (v2)](/reference/connectors-kibana/sentinelone-v2-action-type.md): Find and isolate endpoints, triage and mitigate threats, run remote scripts, retrieve files, and manage blocklists, exclusions, indicators, firewall and detection rules.
 - [Sophos Central](/reference/connectors-kibana/sophos-central-action-type.md): Manage alerts, isolate and scan endpoints, maintain the IOC block list, monitor tamper protection status, and query XDR detections in Sophos Central.
+- [Tenable Vulnerability Management](/reference/connectors-kibana/tenable-vm-action-type.md): Search assets and vulnerabilities, run and stop scans, export findings and scan reports, and tag assets.
 - [TrendAI Vision One](/reference/connectors-kibana/trend-vision-one-action-type.md): Read Workbench alerts, Observed Attack Techniques detections, endpoints, response tasks, and sandbox analysis results.
 
 **Email security**
@@ -112,6 +114,7 @@
 **Network security**
 
 - [Cisco Secure Firewall Management Center](/reference/connectors-kibana/cisco-fmc-action-type.md): Block addresses with network groups and access rules, review staged changes, and deploy them to managed firewalls.
+- [Cisco FTD](/reference/connectors-kibana/cisco-ftd-action-type.md): Block IP addresses and manage access rules, network objects, network groups and deployments on a Cisco FTD device managed by Firewall Device Manager.
 - [Forescout DEX](/reference/connectors-kibana/forescout-dex-action-type.md): Update host properties and add or remove values in Forescout lists to drive policy enforcement.
 - [Cato Networks](/reference/connectors-kibana/cato-action-type.md): Block domains and IP addresses, quarantine users, isolate hosts, revoke sessions, and read XDR stories, events and policy rules in Cato SASE Cloud.
 - [Forescout eyeSight](/reference/connectors-kibana/forescout-eyesight-action-type.md): Find endpoints by IP address, MAC address, or policy, and read their properties, policies, and host fields.
@@ -120,6 +123,7 @@
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
+- [Cloudflare](/reference/connectors-kibana/cloudflare-action-type.md): Block or challenge attackers at the Cloudflare edge, manage WAF custom rules, IP lists and DNS records, purge the cache, and read firewall events.
 
 **Threat intelligence**
 

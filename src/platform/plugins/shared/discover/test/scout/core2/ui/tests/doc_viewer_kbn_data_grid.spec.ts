@@ -12,10 +12,10 @@
  * `@kbn/discover-data-grid`, selected through the internal
  * `discover.kbnDataGridEnabled` feature flag.
  *
- * The new renderer is intentionally incomplete (no pin control or scroll
- * restoration yet), so this spec only covers what the foundation owns: grid
- * semantics, bounded virtualization, keyboard navigation to off-screen rows,
- * cell actions and details, and accessibility.
+ * The new renderer is intentionally incomplete, so this spec only covers what
+ * the foundation owns: grid semantics, bounded virtualization, scroll
+ * restoration, keyboard navigation to off-screen rows, pinning with the
+ * keyboard, cell actions and details, and accessibility.
  *
  * These tests will be moved to the parallel datagrid tests when the feature flag is removed.
  */
@@ -35,8 +35,35 @@ const ROW_OVERSCAN = 5;
 const waitForFieldsGrid = async (page: ScoutPage) => {
   const grid = page.testSubj.locator(FIELDS_GRID_TEST_SUBJ);
   await expect(grid).toHaveAttribute('role', 'grid');
-  await expect(grid.getByRole('gridcell', { name: /@timestamp/ })).toBeVisible();
+  await expect(grid.getByRole('rowheader', { name: /@timestamp/ })).toBeVisible();
   return grid;
+};
+
+// The field of the row at the top of the visible rows, just below the sticky header, or null until
+// that row is rendered.
+const getFieldAtTop = (grid: Locator): Promise<string | null> =>
+  grid.evaluate((element) => {
+    const [headerRowGroup, bodyRowGroup] = element.querySelectorAll('[role="rowgroup"]');
+    const lineBelowHeader = headerRowGroup.getBoundingClientRect().bottom + 1;
+    const rowAtTop = Array.from(bodyRowGroup.children).find((row) => {
+      const { top, bottom } = row.getBoundingClientRect();
+      return top <= lineBelowHeader && bottom > lineBelowHeader;
+    });
+    const valueTestSubj = rowAtTop
+      ?.querySelector('[data-test-subj^="tableDocViewRow-"][data-test-subj$="-value"]')
+      ?.getAttribute('data-test-subj');
+    return valueTestSubj?.slice('tableDocViewRow-'.length, -'-value'.length) ?? null;
+  });
+
+// Scrolls the fields table halfway and returns the field at its top, once the rows there render.
+const scrollHalfway = async (grid: Locator): Promise<string | null> => {
+  await grid.evaluate((element) => {
+    element.scrollTop = (element.scrollHeight - element.clientHeight) / 2;
+  });
+  await expect.poll(() => getFieldAtTop(grid)).not.toBeNull();
+  const fieldAtTop = await getFieldAtTop(grid);
+  expect(fieldAtTop).not.toBe('@timestamp');
+  return fieldAtTop;
 };
 
 // The value cell of a field, which the doc viewer marks with a test subject per field.
@@ -99,6 +126,22 @@ test.describe(
       expect(mountedRowCount).toBeLessThanOrEqual(maxMountedRowCount);
     });
 
+    test('starts at the same field after switching to another Discover tab and back', async ({
+      page,
+      pageObjects,
+    }) => {
+      const { discover, unifiedTabs } = pageObjects;
+      const grid = await waitForFieldsGrid(page);
+      const fieldAtTop = await scrollHalfway(grid);
+
+      await discover.createNewTabAndSearch();
+      await unifiedTabs.selectTab(0);
+      await discover.waitUntilTabIsLoaded();
+
+      await expect(grid).toHaveAttribute('role', 'grid');
+      await expect.poll(() => getFieldAtTop(grid)).toBe(fieldAtTop);
+    });
+
     test('moves focus to the off-screen last row with Ctrl+End', async ({ page }) => {
       const grid = await waitForFieldsGrid(page);
       // Rows are sorted by field name, so `xss` is last and initially not mounted. Ctrl+End moves
@@ -106,13 +149,40 @@ test.describe(
       const lastCell = grid
         .getByRole('gridcell')
         .filter({ has: page.testSubj.locator('tableDocViewRow-xss-value') });
-      await grid.getByRole('gridcell', { name: /@timestamp/ }).click();
+      await grid.getByRole('rowheader', { name: /@timestamp/ }).click();
       await expect(lastCell).toHaveCount(0);
 
       await page.keyboard.press('Control+End');
 
       await expect(lastCell).toBeFocused();
       await expect(lastCell).toBeInViewport();
+    });
+
+    test('pins a field with the keyboard, which moves it to the first row with focus on its pin cell', async ({
+      page,
+    }) => {
+      const grid = await waitForFieldsGrid(page);
+      // `xss` is the last field, so pinning it moves it from the bottom of the grid to the top.
+      const pinButton = page.testSubj.locator('unifiedDocViewer_pinControlButton_xss');
+      const pinCell = grid.getByRole('gridcell').filter({ has: pinButton });
+      const valueCell = grid
+        .getByRole('gridcell')
+        .filter({ has: page.testSubj.locator('tableDocViewRow-xss-value') });
+      const xssRow = grid.getByRole('row').filter({ has: pinButton });
+      await grid.getByRole('rowheader', { name: /@timestamp/ }).click();
+
+      // Ctrl+End moves to the value of `xss` once its row renders, and Home to its pin cell, where
+      // Enter pins the field.
+      await page.keyboard.press('Control+End');
+      await expect(valueCell).toBeFocused();
+      await page.keyboard.press('Home');
+      await expect(pinCell).toBeFocused();
+      await page.keyboard.press('Enter');
+
+      await expect(pinButton).toHaveAttribute('aria-label', 'Unpin field');
+      await expect(xssRow).toHaveAttribute('aria-rowindex', '2');
+      await expect(pinCell).toBeFocused();
+      await expect(pinCell).toBeInViewport();
     });
 
     test("filters for a value from its cell's details with the keyboard", async ({
