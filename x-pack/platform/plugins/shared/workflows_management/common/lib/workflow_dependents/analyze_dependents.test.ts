@@ -1935,6 +1935,56 @@ describe('analyzeDependents with if/then/else inputs', () => {
     expect(statusById(analysis)).toEqual({ bug: 'safe' });
   });
 
+  it('checks a nested root field only against the branch that the call picks', () => {
+    const child = (elseValue: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: { kind: { type: 'string' }, config: { type: 'object' } },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { config: { properties: { value: { type: 'string' } } } } },
+            else: { properties: { config: { properties: { value: elseValue } } } },
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const idea = workflow('idea', [
+      callStep('ctx', { inputs: { kind: 'idea', config: { value: 42 } } }),
+    ]);
+    const analysis = analyzeWith([idea], child({ type: 'number' }), child({}));
+    expect(statusById(analysis)).toEqual({ idea: 'safe' });
+  });
+
+  it('checks the default of a null input against the branch schema', () => {
+    const child = (thenBlock: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: {
+              kind: { type: 'string' },
+              note: { type: 'string', default: 'long' },
+            },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: thenBlock,
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug', note: null } })]);
+    const analysis = analyzeWith(
+      [bug],
+      child({ properties: { note: { maxLength: 3 } } }),
+      child({})
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'breaking' });
+  });
+
   it('checks a branch default against the branch field', () => {
     const bugOnly = workflow('bug-only', [callStep('ctx', { inputs: { kind: 'bug' } })]);
     const analysis = analyzeWith(

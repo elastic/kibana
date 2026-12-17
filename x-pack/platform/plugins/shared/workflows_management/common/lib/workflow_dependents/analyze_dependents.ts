@@ -451,10 +451,19 @@ const getActiveBranch = (
   );
   const required = new Set(resolved.required ?? []);
   const properties = isRecord(resolved.properties) ? resolved.properties : {};
+  const rootProperties = isRecord(inputsSchema.properties) ? inputsSchema.properties : {};
   const fields: Record<string, ContractField> = {};
   const branchFields: Record<string, ContractField> = {};
   for (const [name, field] of Object.entries(contract.inputs)) {
-    fields[name] = { ...field, required: required.has(name) };
+    // The root check uses the root schema only: the contract adds the nested fields of every
+    // branch, and the branch check covers the fields of the picked branches.
+    const rootProperty = getOwn(rootProperties, name);
+    const rootSchema = isRecord(rootProperty)
+      ? rootProperty.$ref
+        ? field.schema
+        : (rootProperty as FieldSchema)
+      : undefined;
+    fields[name] = { ...field, required: required.has(name), schema: rootSchema };
     const property = getOwn(properties, name);
     if (isRecord(property) && !property.$ref) {
       branchFields[name] = { ...fields[name], schema: property as FieldSchema };
@@ -499,17 +508,24 @@ const evaluateInputs = (
       const resolved = resolveConsts(value, scope.consts);
       const defaultValue = getOwn(defaults, name);
       const isOmitted = resolved === undefined || (resolved === null && defaultValue !== undefined);
-      // A run fills the nested defaults of the picked branches before it checks the value.
+      // A run fills the defaults of the picked branches, nested ones too, before it checks the
+      // value. The value must match the root schema and the schema of the branch.
       const checkedValue = activeBranch ? getOwn(activeBranch.values, name) : value;
-      const check = isOmitted
-        ? { issue: checkOmittedInput(stepName, field, defaultValue, contract), isUnknown: false }
-        : checkInputValue(stepName, name, checkedValue, field, contract, scope);
-      // The value must also match the schema of the branch.
+      const checkAgainst = (target: ContractField) =>
+        isOmitted
+          ? {
+              issue: checkOmittedInput(
+                stepName,
+                target,
+                activeBranch ? checkedValue : defaultValue,
+                contract
+              ),
+              isUnknown: false,
+            }
+          : checkInputValue(stepName, name, checkedValue, target, contract, scope);
+      const check = checkAgainst(field);
       const branchField = activeBranch && getOwn(activeBranch.branchFields, name);
-      const branchIssue =
-        isOmitted || !branchField
-          ? undefined
-          : checkInputValue(stepName, name, checkedValue, branchField, contract, scope).issue;
+      const branchIssue = branchField ? checkAgainst(branchField).issue : undefined;
       issue =
         check.issue ??
         branchIssue ??
