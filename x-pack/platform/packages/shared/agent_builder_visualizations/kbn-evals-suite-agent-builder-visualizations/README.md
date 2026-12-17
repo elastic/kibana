@@ -23,8 +23,6 @@ Per [issue #277136](https://github.com/elastic/kibana/issues/277136), "correct" 
 
 Evaluators that have nothing to check for an example (no gold renderer, chart form, or structural config) return `score: null` with label `skipped`, so they drop out of averages instead of inflating them. The same applies to harness-side failures: a gold query that does not run (`gold-execution-failure`) or a judge that returns no verdict for any of the charts (`judge-failure`) abstain with `score: null` rather than being booked as agent failures, and are logged with the same context as a low score so the outage is visible in the run log.
 
-A standalone ES|QL Validity evaluator also exists in this suite (`createEsqlValidityEvaluator`) but is not in the default set — execution already covers AST validation.
-
 Not yet covered (tracked as follow-up increments in the issue): recovery cases and an MLLM visual-fidelity judge.
 
 ## Running
