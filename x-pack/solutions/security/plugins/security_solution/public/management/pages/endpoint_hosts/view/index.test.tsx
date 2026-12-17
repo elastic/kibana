@@ -661,25 +661,85 @@ describe('when on the endpoint list page', () => {
         expect(firstPolicyRevElement.textContent).toEqual(`rev. ${firstPolicyRev}`);
       });
     });
-  });
 
-  // FLAKY: https://github.com/elastic/kibana/issues/75721
-  describe.skip('when polling on Endpoint List', () => {
-    beforeEach(() => {
-      reactTestingLibrary.act(() => {
-        const hostListData = mockEndpointResultList({ total: 4 }).data;
+    describe('when an endpoint policy no longer exists', () => {
+      it('should show "Policy no longer available!" and no link only on that endpoint row', async () => {
+        const [hostWithPolicy, hostWithoutPolicy] = mockEndpointResultList({ total: 2 }).data;
+        const existingPolicy = docGenerator.generatePolicyPackagePolicy();
+        existingPolicy.id = hostWithPolicy.metadata.Endpoint.policy.applied.id;
 
         setEndpointListApiMockImplementation(coreStart.http, {
-          endpointsResults: hostListData,
+          endpointsResults: [
+            hostWithPolicy,
+            {
+              ...hostWithoutPolicy,
+              metadata: {
+                ...hostWithoutPolicy.metadata,
+                Endpoint: {
+                  ...hostWithoutPolicy.metadata.Endpoint,
+                  policy: {
+                    ...hostWithoutPolicy.metadata.Endpoint.policy,
+                    applied: {
+                      ...hostWithoutPolicy.metadata.Endpoint.policy.applied,
+                      id: 'deleted-policy-id',
+                    },
+                  },
+                },
+              },
+            },
+          ],
+          // `_bulk_get` only returns the first host's policy
+          endpointPackagePolicies: [existingPolicy],
         });
 
-        const pollInterval = 10;
-        store.dispatch({
-          type: 'userUpdatedEndpointListRefreshOptions',
-          payload: {
-            autoRefreshInterval: pollInterval,
-          },
+        const nonExistingPoliciesReturned = middlewareSpy.waitForAction(
+          'serverReturnedEndpointNonExistingPolicies'
+        );
+        render();
+        await act(async () => {
+          await nonExistingPoliciesReturned;
         });
+
+        // The not-found message is a sibling of `policyNameCellLink`, so scope to the table cell
+        const [policyCellWithPolicy, policyCellWithoutPolicy] = (
+          await renderResult.findAllByTestId('policyNameCellLink')
+        ).map((policyNameCellLink) => policyNameCellLink.closest('td') as HTMLElement);
+
+        expect(
+          reactTestingLibrary.within(policyCellWithPolicy).getByTestId('policyNameCellLink-link')
+        ).toBeInTheDocument();
+        expect(
+          reactTestingLibrary
+            .within(policyCellWithPolicy)
+            .queryByTestId('policyNameCellLink-policyNotFoundMsg')
+        ).not.toBeInTheDocument();
+
+        expect(
+          reactTestingLibrary
+            .within(policyCellWithoutPolicy)
+            .getByTestId('policyNameCellLink-policyNotFoundMsg')
+        ).toHaveTextContent('Policy no longer available!');
+        expect(
+          reactTestingLibrary
+            .within(policyCellWithoutPolicy)
+            .queryByTestId('policyNameCellLink-link')
+        ).not.toBeInTheDocument();
+        expect(policyCellWithoutPolicy.querySelector('a')).toBeNull();
+      });
+    });
+  });
+
+  describe('when polling on Endpoint List', () => {
+    beforeEach(() => {
+      setEndpointListApiMockImplementation(coreStart.http, {
+        endpointsResults: mockEndpointResultList({ total: 4 }).data,
+      });
+
+      store.dispatch({
+        type: 'userUpdatedEndpointListRefreshOptions',
+        payload: {
+          autoRefreshInterval: 10,
+        },
       });
     });
     afterEach(() => {
@@ -688,25 +748,31 @@ describe('when on the endpoint list page', () => {
 
     it('should update data after some time', async () => {
       render();
-      await reactTestingLibrary.act(async () => {
-        await middlewareSpy.waitForAction('serverReturnedEndpointList');
-      });
-      const total = await renderResult.findAllByTestId('endpointListTableTotal');
-      expect(total[0].textContent).toEqual('4 Hosts');
+
+      expect((await renderResult.findByTestId('endpointListTableTotal')).textContent).toEqual(
+        'Showing 4 endpoints'
+      );
 
       setEndpointListApiMockImplementation(coreStart.http, {
         endpointsResults: mockEndpointResultList({ total: 1 }).data,
       });
 
-      await reactTestingLibrary.act(async () => {
-        await middlewareSpy.waitForAction('appRequestedEndpointList');
-        await middlewareSpy.waitForAction('serverReturnedEndpointList');
-      });
+      // With a 10ms poll, a request made before the mock above changed can still be in flight,
+      // so wait for the table to show the new total instead of waiting for the next actions.
+      await reactTestingLibrary.waitFor(
+        () => {
+          expect(renderResult.getByTestId('endpointListTableTotal').textContent).toEqual(
+            'Showing 1 endpoint'
+          );
+        },
+        { timeout: 3000 }
+      );
 
-      render();
-
-      const updatedTotal = await renderResult.findAllByTestId('endpointListTableTotal');
-      expect(updatedTotal[0].textContent).toEqual('1 Host');
+      expect(
+        middlewareSpy.dispatchSpy.calls.some(
+          ([action]) => action.type === 'appRequestedEndpointList'
+        )
+      ).toBe(true);
     });
   });
 
