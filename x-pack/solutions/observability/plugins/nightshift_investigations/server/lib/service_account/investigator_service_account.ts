@@ -19,7 +19,11 @@ import { isAgentNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import { isLockAcquisitionError, type LockManagerService } from '@kbn/lock-manager';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import { NonTerminalExecutionStatuses } from '@kbn/workflows';
+import {
+  NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import {
@@ -49,6 +53,7 @@ import {
 import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
 import { generateWorkflowYaml } from '../automations/generate_workflow_yaml';
 import type { NightshiftAutomationAttributes } from '../automations/types';
+import { getWorkflowsManagementUnavailableMessage } from '../../routes/error_messages';
 
 type PluginScopedManagedWorkflows = Awaited<
   ReturnType<WorkflowsExtensionsServerPluginStart['initManagedWorkflowsClient']>
@@ -608,6 +613,25 @@ export const createInvestigatorServiceAccountService = ({
     logger.info('No space has nightshift set up; removed the telemetry tasks');
   };
 
+  /** Removes the per-space sweep of an earlier setup, so it and the bound sweep don't both report. */
+  const uninstallLegacyFailureSweep = async (
+    request: KibanaRequest,
+    spaceId: string
+  ): Promise<void> => {
+    try {
+      const client = await workflowsExtensions.getClient(request);
+      await client.managedWorkflows.uninstall(
+        NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER,
+        NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+        { spaceId, workflowIdSuffix: spaceId }
+      );
+    } catch (error) {
+      logger.warn(
+        `Nightshift setup in space [${spaceId}] could not remove the legacy failure sweep: ${error}`
+      );
+    }
+  };
+
   const runEnable = async (
     request: KibanaRequest,
     spaceId: string,
@@ -652,6 +676,7 @@ export const createInvestigatorServiceAccountService = ({
       status = await getStatus(request, spaceId);
     }
     assertAllBound(status, spaceId, serviceAccountIds.agent);
+    await uninstallLegacyFailureSweep(request, spaceId);
     await withTaskLifecycleLock(() => scheduleTelemetryTasks(request)).catch((error) => {
       logger.error(`Failed to schedule the telemetry tasks: ${error.message}`);
     });
@@ -717,8 +742,32 @@ export const createInvestigatorServiceAccountService = ({
         )
       );
     }
-    // The agent goes first: a failure after it leaves the space reading as not set up, never a
-    // space reading as removed whose agent still runs as the account.
+    if (!workflowsManagement) {
+      throw Boom.serverUnavailable(getWorkflowsManagementUnavailableMessage());
+    }
+    for (const id of BOUND_WORKFLOW_IDS) {
+      const { total } = await workflowsManagement.management.getWorkflowExecutions(
+        {
+          workflowId: `${id}-${spaceId}`,
+          statuses: [...NonTerminalExecutionStatuses],
+          size: 1,
+          request,
+        },
+        spaceId
+      );
+      if (total > 0) {
+        throw Boom.badRequest(
+          i18n.translate(
+            'xpack.nightshiftInvestigations.serviceAccount.runningInvestigationsErrorMessage',
+            {
+              defaultMessage:
+                'Cannot remove the Nightshift service account setup while investigations or related workflows are running. Wait for them to finish and try again.',
+            }
+          )
+        );
+      }
+    }
+    // Keep the workflows when unbinding fails.
     await unbindAgent(request, spaceId);
     const client = await workflowsExtensions.getClient(request);
     // The entry point goes first, so the space stops reading as set up before anything else goes.

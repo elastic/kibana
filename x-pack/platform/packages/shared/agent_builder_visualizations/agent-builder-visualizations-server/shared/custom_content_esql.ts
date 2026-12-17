@@ -22,6 +22,7 @@ These rules replace the chart defaults above for this panel:
 - Use LIMIT 100 unless the user named a number (for example "top 5"), then use that number. Do NOT default to LIMIT 10, and do not truncate a board or a diagram to a few items.
 - Return the rows in the order the content needs. For ordinal content such as funnel steps or stages, keep the order the user listed (for example with an EVAL column holding the step number and a SORT on it); never sort a funnel by its values. Sort by a measure only for a ranking or when the user asks.
 - Group by the dimensions the content shows, including the ones the user named for each card, row or hop.
+- Group by a field under its exact name, \`.keyword\` included: \`BY host.keyword\`. Never give a grouping column another name, not even the name of its parent field (\`BY host = host.keyword\`) or a readable one (\`BY host_name = host.keyword\`), and never RENAME it later in the query. This holds even when the request names the column ("with columns host and request count"): the template shows its own labels. A click on the column then filters every panel that reads that field, which a renamed column does not do. Aliases are for measures and computed values: the human-readable aliases above do not apply to grouping columns.
 - When each item needs its own filter and is not a value of one field (funnel steps), never compute them as columns of one STATS row. Use FORK with one branch per item, each returning the same columns, and put any time filter before the FORK. For a funnel of total, delayed and cancelled flights:
 FROM kibana_sample_data_flights
 | FORK (STATS flights = COUNT(*) | EVAL step_no = 1, step = "Total flights") (WHERE FlightDelay == true | STATS flights = COUNT(*) | EVAL step_no = 2, step = "Delayed flights") (WHERE Cancelled == true | STATS flights = COUNT(*) | EVAL step_no = 3, step = "Cancelled flights")
@@ -41,7 +42,7 @@ This query is one of several that feed the same panel, and the template reads ea
 
 These rules replace the one-row-per-item rule above where they apply:
 - When the description is a set of headline numbers (totals, a rate, a count of errors), return ONE row with one column per number.
-- Name every column after what it holds, in short snake_case: the template refers to each column by its exact name.
+- Name every measure and computed column after what it holds, in short snake_case: the template refers to each column by its exact name. A grouping column keeps its field name, as above.
 - For anything else, follow the rules above.
 `;
 

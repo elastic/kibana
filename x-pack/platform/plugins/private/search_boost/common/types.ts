@@ -31,9 +31,9 @@ export interface IndicesBoostProfile extends BoostProfileBase {
   type: 'indices';
   min_boost: number;
   max_boost: number;
-  availability: BoostAvailability;
-  prewarm: boolean;
-  pinned: boolean;
+  availability?: BoostAvailability;
+  prewarm?: boolean;
+  pinned?: boolean;
 }
 
 export interface DataStreamsBoostProfile extends BoostProfileBase {
@@ -137,6 +137,8 @@ export interface SimulateBoostResponse {
   /** Left out if any data stream couldn't be sized. */
   periodSizes?: BoostPeriodSizes;
   storageSizes: Record<string, number>;
+  /** Empty when simulating a profile. */
+  outrankedByRuleNames: Record<string, string>;
 }
 
 export interface AffectedTarget {

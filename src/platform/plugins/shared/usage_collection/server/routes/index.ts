@@ -13,7 +13,7 @@ import type { Observable } from 'rxjs';
 import type { ICollectorSet } from '../collector';
 import { registerUiCountersRoute } from './ui_counters';
 import { registerStatsRoute } from './stats';
-import type { UsageCountersServiceSetup } from '../usage_counters';
+import type { InternalUsageCountersServiceSetup } from '../usage_counters';
 export function setupRoutes({
   router,
   usageCounters,
@@ -22,7 +22,7 @@ export function setupRoutes({
 }: {
   router: IRouter;
   getSavedObjects: () => ISavedObjectsRepository | undefined;
-  usageCounters: UsageCountersServiceSetup;
+  usageCounters: InternalUsageCountersServiceSetup;
   config: {
     allowAnonymous: boolean;
     kibanaIndex: string;

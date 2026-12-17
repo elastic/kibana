@@ -13,6 +13,8 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { ApplicationsListPage } from './applications_list_page';
+import { useCreateAlert } from '../alerts/create_alert_context';
+import { RecommendedAlerts } from '../alerts/recommended_alerts';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { useTimeRange } from '../../hooks/use_time_range';
@@ -35,11 +37,19 @@ import { useSourceFilter } from '../../hooks/use_source_filter';
 import { usePlatformFilter } from '../../hooks/use_platform_filter';
 import { useApplicationType } from '../../hooks/use_application_type';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
-import type { SessionsStatus } from '../../../common/sessions';
+import type { SessionsStatus, SessionsStatusResponse } from '../../../common/sessions';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
 import type { SessionsStatusState } from '../sessions/hooks/use_sessions_status';
 
 jest.mock('../../application/sessions_status_provider');
+jest.mock('../alerts/create_alert_context', () => ({ useCreateAlert: jest.fn() }));
+jest.mock('../alerts/recommended_alerts', () => ({ RecommendedAlerts: jest.fn(() => null) }));
+jest.mock('../../hooks/use_remote_clusters_settings_menu', () => ({
+  useRemoteClustersSettingsMenu: () => ({ menuItem: undefined, flyout: null }),
+}));
+jest.mock('../../components/remote_clusters/remote_clusters_callout', () => ({
+  RemoteClustersCallout: () => null,
+}));
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_environment');
@@ -68,12 +78,17 @@ const INGEST_ENDPOINT = 'GET /internal/digital_experience/applications/ingest';
 // The list and its ingest are fetched apart, so each has its own mock and call count.
 const mockFetch = jest.fn();
 const mockIngestFetch = jest.fn();
+const mockActiveAlertsFetch = jest.fn();
 jest.mock('@kbn/server-route-repository-client', () => ({
   createRepositoryClient: jest.fn(() => ({
-    fetch: (endpoint: string, ...args: unknown[]) =>
-      endpoint === INGEST_ENDPOINT
+    fetch: (endpoint: string, ...args: unknown[]) => {
+      if (endpoint === 'GET /internal/digital_experience/alerts/active') {
+        return mockActiveAlertsFetch(endpoint, ...args);
+      }
+      return endpoint === INGEST_ENDPOINT
         ? mockIngestFetch(endpoint, ...args)
-        : mockFetch(endpoint, ...args),
+        : mockFetch(endpoint, ...args);
+    },
   })),
 }));
 
@@ -116,6 +131,7 @@ const HEALTHY_SESSIONS: SessionsStatus = {
   summarizedUntil: '2026-10-20T10:05:00.000Z',
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
+  lastWriteAt: null,
   lastError: null,
   retentionError: null,
   enabledBy: null,
@@ -138,12 +154,21 @@ const NOT_SET_UP: SessionsStatus = {
 const enableSessions = jest.fn();
 const refreshSessionsStatus = jest.fn();
 
-const mockSessionsStatus = (overrides: Partial<SessionsStatusState> = {}) =>
+/** The browser status, with healthy mobile summaries unless it says otherwise. */
+const withMobile = (
+  status: SessionsStatus | SessionsStatusResponse | undefined
+): SessionsStatusResponse | undefined => status && { mobile: HEALTHY_SESSIONS, ...status };
+
+const mockSessionsStatus = (
+  overrides: Omit<Partial<SessionsStatusState>, 'status'> & {
+    status?: SessionsStatus | SessionsStatusResponse;
+  } = {}
+) =>
   jest.mocked(useSessionsStatus).mockReturnValue({
-    status: HEALTHY_SESSIONS,
     loading: false,
     error: undefined,
     refresh: refreshSessionsStatus,
+    refreshIfIdle: refreshSessionsStatus,
     enable: enableSessions,
     enabling: false,
     enableError: undefined,
@@ -151,6 +176,7 @@ const mockSessionsStatus = (overrides: Partial<SessionsStatusState> = {}) =>
     disabling: false,
     disableError: undefined,
     ...overrides,
+    status: withMobile('status' in overrides ? overrides.status : HEALTHY_SESSIONS),
   });
 
 const mockPlatformFilter = (platformFilter?: MobilePlatform) =>
@@ -239,6 +265,23 @@ const respondWith = (
     mobileAvailability,
   });
 
+const navigateToUrl = jest.fn();
+
+const mockAlertPermissions = ({
+  canReadRules = false,
+  canManageRules = false,
+  canReadAlerts = false,
+} = {}) =>
+  jest.mocked(useCreateAlert).mockReturnValue({
+    available: true,
+    canReadRules,
+    canManageRules,
+    canReadAlerts,
+    isStatusLoading: false,
+    openCreateAlert: jest.fn(),
+    rulesRevision: 0,
+  });
+
 // `isServerless` leaves out the ux plugin, as serverless does.
 const renderPage = ({
   isServerless = false,
@@ -248,6 +291,7 @@ const renderPage = ({
     application: {
       capabilities: { digital_experience: { show: true } },
       getUrlForApp: (appId: string, { path }: { path: string }) => `/app/${appId}${path}`,
+      navigateToUrl,
     },
     http: {},
     uiSettings: createUiSettingsMock({ 'dateFormat:tz': timeZoneSetting }),
@@ -267,6 +311,7 @@ const renderPage = ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAlertPermissions();
   respondWithIngest();
   // The visible columns are kept in local storage.
   window.localStorage.clear();
@@ -298,6 +343,80 @@ const mobileApp = (
 
 const webApp = () => app({ serviceName: 'web-app', source: 'otel', pageLoads: 5 });
 
+describe('ApplicationsListPage recommended alerts', () => {
+  const setup = { name: /Set up recommended alerts/ };
+
+  it('opens setup only for EDOT Browser and follows the active alert badge after creation', async () => {
+    mockAlertPermissions({ canReadRules: true, canManageRules: true, canReadAlerts: true });
+    mockActiveAlertsFetch.mockResolvedValue({ countsByServiceName: { 'web-app': 2 } });
+    mockEnvironment('production');
+    respondWith([app(), webApp()]);
+    renderPage();
+
+    const badge = await screen.findByTestId('digitalExperienceApplicationActiveAlerts');
+    expect(badge).toHaveTextContent('2 alerts');
+    expect(RecommendedAlerts).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', setup));
+
+    const flyout = await screen.findByTestId('digitalExperienceRecommendedAlertsFlyout');
+    expect(flyout).toHaveTextContent('web-app');
+    expect(flyout).toHaveTextContent('production');
+    const [[props]] = jest.mocked(RecommendedAlerts).mock.calls;
+    expect(props).toMatchObject({
+      serviceName: 'web-app',
+      isMobile: false,
+      environment: 'production',
+    });
+    expect(props.platforms).toBeUndefined();
+    act(() => props.onCreated([]));
+    expect(navigateToUrl).toHaveBeenCalledWith(badge.getAttribute('href'));
+    expect(badge).toHaveAttribute(
+      'href',
+      '/app/digital_experience/web-app/alerts?environment=production&rangeFrom=now-15m&rangeTo=now&source=otel'
+    );
+  });
+
+  it('passes the mobile platforms and opens the mobile Alerts tab for existing rules', async () => {
+    mockAlertPermissions({ canReadRules: true, canManageRules: true });
+    respondWith([mobileApp()]);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', setup));
+    const [[props]] = jest.mocked(RecommendedAlerts).mock.calls;
+    expect(props).toMatchObject({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      platforms: ['android', 'ios'],
+    });
+    expect(props.environment).toBeUndefined();
+    act(() => props.onViewRules?.());
+    expect(navigateToUrl).toHaveBeenCalledWith(
+      '/app/digital_experience/shop-mobile/alerts?applicationType=mobile&rangeFrom=now-15m&rangeTo=now&source=otel'
+    );
+  });
+
+  it('keeps the mobile alert badge without offering setup to read-only users', async () => {
+    mockAlertPermissions({ canReadRules: true, canReadAlerts: true });
+    mockActiveAlertsFetch.mockResolvedValue({ countsByServiceName: { 'shop-mobile': 1 } });
+    respondWith([mobileApp()]);
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceApplicationActiveAlerts')).toHaveTextContent(
+      '1 alert'
+    );
+    expect(screen.queryByRole('button', setup)).not.toBeInTheDocument();
+  });
+
+  it('hides setup without rule read access', async () => {
+    mockAlertPermissions({ canManageRules: true });
+    respondWith([webApp()]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceApplicationLink');
+    expect(screen.queryByRole('button', setup)).not.toBeInTheDocument();
+  });
+});
+
 describe('ApplicationsListPage mobile applications', () => {
   it('opens the Mobile tab, next to an empty Web one, when there are no web applications', async () => {
     respondWith([mobileApp()]);
@@ -310,6 +429,52 @@ describe('ApplicationsListPage mobile applications', () => {
       screen.getByTestId('digitalExperienceApplicationTypeTab-mobile').getAttribute('aria-selected')
     ).toBe('true');
   });
+
+  it.each([
+    [
+      'opens the Mobile tab before the mobile summaries are built, when there are mobile events',
+      true,
+      'true',
+    ],
+    [
+      'keeps the Web tab before the mobile summaries are built, without mobile events',
+      false,
+      'false',
+    ],
+  ])('%s', async (_title, mobileHasEvents, mobileSelected) => {
+    mockSessionsStatus({
+      status: {
+        ...HEALTHY_SESSIONS,
+        mobile: { ...HEALTHY_SESSIONS, rebuilding: true },
+        mobileHasEvents,
+      },
+    });
+    respondWith([]);
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceApplicationTypeTab-web')).toHaveTextContent(
+      'Web0'
+    );
+    expect(
+      screen.getByTestId('digitalExperienceApplicationTypeTab-mobile').getAttribute('aria-selected')
+    ).toBe(mobileSelected);
+  });
+
+  it.each([
+    ['being built', { ...HEALTHY_SESSIONS, rebuilding: true }, 'as mobile sessions are built'],
+    ['not set up', { ...HEALTHY_SESSIONS, installed: false }, 'once mobile sessions are set up'],
+  ])(
+    'says mobile applications show up later, not to instrument them, while the mobile summaries are %s',
+    async (_state, mobile, text) => {
+      mockApplicationType('mobile');
+      mockSessionsStatus({ status: { ...HEALTHY_SESSIONS, mobile, mobileHasEvents: true } });
+      respondWith([]);
+      renderPage();
+
+      expect(await screen.findByText(new RegExp(text))).toBeVisible();
+      expect(screen.queryByTestId('digitalExperienceMobileApplicationsEmpty')).toBeNull();
+    }
+  );
 
   it('shows both tabs, without counts, while the applications load', () => {
     mockFetch.mockReturnValue(new Promise(() => {}));
@@ -346,17 +511,34 @@ describe('ApplicationsListPage mobile applications', () => {
     }
   );
 
-  it('requests no sessions status on the Mobile tab the URL picks, and keeps a Web tab for their setup', async () => {
+  it('requests the sessions status on the Mobile tab the URL picks, and explains mobile summaries being built', async () => {
     mockApplicationType('mobile');
-    // Never fetched, as nothing asked for it on this visit
-    mockSessionsStatus({ status: undefined });
+    mockSessionsStatus({
+      status: { ...HEALTHY_SESSIONS, mobile: { ...HEALTHY_SESSIONS, rebuilding: true } },
+    });
     respondWith([mobileApp()]);
     renderPage();
 
     expect(await screen.findByTestId('digitalExperienceMobileApplicationsTable')).toBeVisible();
-    expect(useSessionsStatus).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
-    // Sessions may still need setting up, which the Web tab offers
+    expect(useSessionsStatus).toHaveBeenLastCalledWith();
+    expect(screen.getByTestId('digitalExperienceMobileSummariesRebuilding')).toBeVisible();
     expect(screen.getByTestId('digitalExperienceApplicationTypeTab-web')).toBeVisible();
+  });
+
+  it('fetches the applications again once the mobile summaries are built', async () => {
+    mockApplicationType('mobile');
+    mockSessionsStatus({
+      status: { ...HEALTHY_SESSIONS, mobile: { ...HEALTHY_SESSIONS, rebuilding: true } },
+    });
+    respondWith([mobileApp()]);
+    const { rerender } = renderPage();
+    expect(await screen.findByTestId('digitalExperienceMobileApplicationsTable')).toBeVisible();
+    const calls = mockFetch.mock.calls.length;
+
+    mockSessionsStatus();
+    rerender(<ApplicationsListPage />);
+
+    await waitFor(() => expect(mockFetch.mock.calls.length).toBeGreaterThan(calls));
   });
 
   it('requests the sessions status on the Mobile tab it opens by itself, to show their Web applications once built', async () => {
@@ -364,7 +546,7 @@ describe('ApplicationsListPage mobile applications', () => {
     renderPage();
 
     expect(await screen.findByTestId('digitalExperienceMobileApplicationsTable')).toBeVisible();
-    expect(useSessionsStatus).toHaveBeenLastCalledWith({ enabled: true });
+    expect(useSessionsStatus).toHaveBeenLastCalledWith();
   });
 
   it('shows the Web applications by itself once the sessions it opened the Mobile tab without are built', async () => {
@@ -387,11 +569,11 @@ describe('ApplicationsListPage mobile applications', () => {
   });
 
   it.each([
-    ['Mobile', 'mobile' as const, false],
-    ['Web', 'web' as const, true],
+    ['Mobile', 'mobile' as const],
+    ['Web', 'web' as const],
   ])(
     'checks the sessions status again on refresh on the %s tab: %s',
-    async (_tab, applicationType, refreshesStatus) => {
+    async (_tab, applicationType) => {
       mockApplicationType(applicationType);
       respondWith([mobileApp(), webApp()]);
       renderPage();
@@ -402,7 +584,7 @@ describe('ApplicationsListPage mobile applications', () => {
       act(() => onRefresh());
 
       await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2));
-      expect(refreshSessionsStatus).toHaveBeenCalledTimes(refreshesStatus ? 1 : 0);
+      expect(refreshSessionsStatus).toHaveBeenCalledTimes(1);
     }
   );
 

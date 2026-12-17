@@ -6,7 +6,7 @@
  */
 
 import { esql } from '@elastic/esql';
-import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../../common/otel_data';
+import { toSources, type DigitalExperienceIndices } from '../../../../common/indices';
 import type { SessionSummary } from '../../../../common/sessions';
 
 /** Before the summarized start, as the timeline loads events from a minute earlier. */
@@ -14,12 +14,15 @@ const BEFORE_START_MS = 60_000;
 /** After the summarized end, as raw events can be newer than the summary. */
 const AFTER_END_MS = 5 * 60_000;
 
-/** Every raw event of the session, in time order: for what the session page doesn't show. */
-export const sessionEsqlQuery = ({
-  serviceName,
-  sessionId,
-}: Pick<SessionSummary, 'serviceName' | 'sessionId'>): string =>
-  esql.from(OTEL_TRACES_INDEX, OTEL_LOGS_INDEX)
+/**
+ * Every raw event of the session, in time order: for what the session page doesn't show. It reads
+ * the indices it is given, those of the cluster the session lives on.
+ */
+export const sessionEsqlQuery = (
+  { serviceName, sessionId }: Pick<SessionSummary, 'serviceName' | 'sessionId'>,
+  indices: DigitalExperienceIndices
+): string =>
+  esql.from([...toSources(indices.traces), ...toSources(indices.logs)])
     .pipe`WHERE session.id == ${sessionId} AND service.name == ${serviceName}`
     .pipe`SORT @timestamp ASC`.print('wrapping');
 
