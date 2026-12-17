@@ -103,7 +103,7 @@ const getHeroTitle = ({
 
   return i18n.translate('xpack.nightshift.hero.needsYouTitle', {
     defaultMessage:
-      '{count, plural, one {# {severity} investigation needs you} other {# {severity} investigations need you}}',
+      '{severity, select, critical {{count, plural, one {# critical investigation needs you} other {# critical investigations need you}}} high {{count, plural, one {# high investigation needs you} other {# high investigations need you}}} medium {{count, plural, one {# medium investigation needs you} other {# medium investigations need you}}} low {{count, plural, one {# low investigation needs you} other {# low investigations need you}}} other {{count, plural, one {# investigation needs you} other {# investigations need you}}}}',
     values: { count: mostSevere.count, severity: mostSevere.severity },
   });
 };
