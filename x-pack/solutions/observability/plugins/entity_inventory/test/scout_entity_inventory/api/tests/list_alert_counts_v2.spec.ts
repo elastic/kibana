@@ -35,13 +35,15 @@ const TEST_SPACE_COUNT = 2;
 
 const RULES_PATH = 'api/alerting/v2/rules';
 
+interface AlertCounts {
+  byEntityId: Record<string, number>;
+  inMaintenanceByEntityId: Record<string, number>;
+  errors: Array<{ indexPattern: string; kind: string; status: number | null; reason: string }>;
+}
+
 interface AlertCountsResponse {
-  alertCounts?: { errors: unknown[] };
-  alertCountsV2?: {
-    byEntityId: Record<string, number>;
-    inMaintenanceByEntityId: Record<string, number>;
-    errors: Array<{ indexPattern: string; kind: string; status: number | null; reason: string }>;
-  };
+  alertCounts?: AlertCounts;
+  alertCountsBySystem?: { classic: AlertCounts; v2?: AlertCounts };
 }
 
 apiTest.describe(
@@ -109,20 +111,26 @@ apiTest.describe(
         });
 
         expect(response).toHaveStatusCode(200);
-        const { alertCountsV2, alertCounts }: AlertCountsResponse = response.body;
-        expect(alertCountsV2?.byEntityId[CART_API_ID]).toBe(TEST_SPACE_COUNT);
-        expect(alertCountsV2?.inMaintenanceByEntityId).toStrictEqual({});
-        expect(alertCountsV2?.errors).toStrictEqual([]);
+        const { alertCounts, alertCountsBySystem }: AlertCountsResponse = response.body;
+        expect(alertCountsBySystem?.v2?.byEntityId[CART_API_ID]).toBe(TEST_SPACE_COUNT);
+        expect(alertCountsBySystem?.v2?.inMaintenanceByEntityId).toStrictEqual({});
+        expect(alertCountsBySystem?.v2?.errors).toStrictEqual([]);
         // The classic count is a separate query and sees none of these alerts.
+        expect(alertCountsBySystem?.classic.byEntityId[CART_API_ID]).toBeUndefined();
+        expect(alertCountsBySystem?.classic.errors).toStrictEqual([]);
+        // The one count of the response adds both systems, so it is the v2 count here.
+        expect(alertCounts?.byEntityId[CART_API_ID]).toBe(TEST_SPACE_COUNT);
+        expect(alertCounts?.inMaintenanceByEntityId).toStrictEqual({});
         expect(alertCounts?.errors).toStrictEqual([]);
       }
     );
 
-    apiTest('returns no v2 alert counts without includeAlertCounts', async ({ apiClient }) => {
+    apiTest('returns no alert counts without includeAlertCounts', async ({ apiClient }) => {
       const response = await postList(apiClient, `s/${SPACE_ID}/`, WINDOW);
 
       expect(response).toHaveStatusCode(200);
-      expect('alertCountsV2' in response.body).toBe(false);
+      expect('alertCounts' in response.body).toBe(false);
+      expect('alertCountsBySystem' in response.body).toBe(false);
     });
   }
 );
