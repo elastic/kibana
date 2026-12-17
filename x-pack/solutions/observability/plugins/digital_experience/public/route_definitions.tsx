@@ -111,6 +111,8 @@ export const createDigitalExperienceRoutes = (
                 crashKind: t.literal('freezes'),
                 // The Crashes tab's KQL query, apart from the Overview's: other fields.
                 crashesKuery: overviewQueryProps.kuery,
+                // The Network tab's KQL query, apart from the Overview's: the request spans' fields.
+                networkKuery: overviewQueryProps.kuery,
               }),
             ]),
           }),

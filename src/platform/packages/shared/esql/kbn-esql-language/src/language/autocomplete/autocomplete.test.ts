@@ -90,6 +90,9 @@ describe('autocomplete', () => {
   });
 
   const sourceCommands = esqlCommandRegistry.getSourceCommandNames();
+  const visibleSourceCommands = sourceCommands.filter(
+    (name) => !esqlCommandRegistry.getCommandByName(name)?.metadata.hidden
+  );
   const headerCommands = esqlCommandRegistry
     .getAllCommands()
     .filter(({ metadata }) => metadata.type === 'header' && !metadata.hidden)
@@ -98,7 +101,7 @@ describe('autocomplete', () => {
   const getSourceAndHeaderCommands = () => {
     return [
       ...headerCommands.map((name) => name.toUpperCase() + ' '),
-      ...sourceCommands.map((name) => name.toUpperCase() + ' '),
+      ...visibleSourceCommands.map((name) => name.toUpperCase() + ' '),
     ];
   };
 
