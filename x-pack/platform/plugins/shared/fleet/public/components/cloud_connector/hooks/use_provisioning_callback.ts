@@ -25,8 +25,19 @@ import type { AccountType, CloudProvider } from '../../../../common/types/models
 import { IAC_PROVISIONER_API_ROUTES } from '../../../../common/constants';
 
 export const PROVISIONING_CALLBACK_POLL_INTERVAL_MS = 3_000;
+/**
+ * Time the user gets in the AWS console to review the stack and acknowledge IAM capabilities.
+ * The browser's clock starts at Launch, before the console opens; the stack's starts at deploy.
+ */
+export const PROVISIONING_CALLBACK_CONSOLE_ALLOWANCE_MS = 2 * 60 * 1000;
+/**
+ * Time the stack gets to report once deployed. Its custom resources give up after 3 minutes
+ * (`ServiceTimeout` in the workload identity federation blueprint), so nothing arrives later.
+ */
+export const PROVISIONING_CALLBACK_STACK_TIMEOUT_MS = 3 * 60 * 1000;
 /** Stop polling after this even if the record has not expired yet. */
-export const PROVISIONING_CALLBACK_POLL_TIMEOUT_MS = 3 * 60 * 1000;
+export const PROVISIONING_CALLBACK_POLL_TIMEOUT_MS =
+  PROVISIONING_CALLBACK_CONSOLE_ALLOWANCE_MS + PROVISIONING_CALLBACK_STACK_TIMEOUT_MS;
 /** How much longer to wait each time the deadline finds the stack's report still being applied. */
 export const PROVISIONING_CALLBACK_RECEIVING_GRACE_MS = 60 * 1000;
 
