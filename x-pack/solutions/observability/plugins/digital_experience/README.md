@@ -1308,7 +1308,11 @@ mobile Tolerating tier.
   time by its `load_time.histogram` bucket, which is up to about 1% off (2% buckets), so a load within
   1% of T or 4T can fall in the next band. The scores from raw events (Top pages, and the fallbacks
   without summaries) compare exact load times.
-- There is no minimum number of page loads: the tile shows how many the score is over.
+- A score over fewer than 30 timed page loads (`APDEX_MIN_RATED_SAMPLES`) is shown in the default
+  color and unrated, with "Too few page loads to rate" on hover: at 30 its 95% interval is up to
+  about ±0.18, wider than a rating band. The tile also shows how many page loads its score is over,
+  and the Applications list and Top pages responses carry the count (`apdex.samples`,
+  `topPages[].apdexSamples`).
 
 ## Sessions
 

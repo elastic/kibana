@@ -346,7 +346,11 @@ export function WebApplicationsTable({
             data-test-subj="digitalExperienceApdex"
           >
             <EuiFlexItem grow={false}>
-              <ApdexScore score={score} data-test-subj="digitalExperienceApdexScore" />
+              <ApdexScore
+                score={score}
+                samples={apdex.samples}
+                data-test-subj="digitalExperienceApdexScore"
+              />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiText size="xs" color="subdued">

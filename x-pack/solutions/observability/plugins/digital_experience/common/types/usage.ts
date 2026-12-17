@@ -39,6 +39,8 @@ export interface TopPage {
   jsErrors: number | null;
   /** The Apdex of the page's loads at the application's T, from 0 to 1; `null` without a timed page load. */
   apdex: number | null;
+  /** The timed page loads `apdex` is over. */
+  apdexSamples: number;
 }
 
 /** A browser, operating system, device or country and the page loads from it. */

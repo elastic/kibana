@@ -173,6 +173,7 @@ describe('toUsage', () => {
         routeChanges: 0,
         loadTimeP75Ms: 1200.5,
         apdex: 0.625,
+        apdexSamples: 4,
         ...NO_SIGNALS,
       },
       {
@@ -181,6 +182,7 @@ describe('toUsage', () => {
         routeChanges: 0,
         loadTimeP75Ms: null,
         apdex: null,
+        apdexSamples: 0,
         ...NO_SIGNALS,
       },
     ]);
@@ -217,6 +219,7 @@ describe('toUsage', () => {
         routeChanges: 0,
         loadTimeP75Ms: 1200,
         apdex: null,
+        apdexSamples: 0,
         lcpP75Ms: 2100,
         inpP75Ms: 180,
         clsP75: null,
@@ -232,6 +235,7 @@ describe('toUsage', () => {
         routeChanges: 0,
         loadTimeP75Ms: 900,
         apdex: null,
+        apdexSamples: 0,
         ...NO_SIGNALS,
       },
     ]);

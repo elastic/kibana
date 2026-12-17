@@ -25,7 +25,7 @@ describe('ApdexScore', () => {
     [0.8, '0.80', 'fair', 'Fair'],
     [0.51, '0.51', 'poor', 'Poor'],
   ])('shows %s as %s, rated %s', async (score, text, rating, label) => {
-    render(<ApdexScore score={score} data-test-subj="score" />);
+    render(<ApdexScore score={score} samples={30} data-test-subj="score" />);
 
     const element = screen.getByTestId('score');
     expect(element).toHaveTextContent(text);
@@ -33,5 +33,18 @@ describe('ApdexScore', () => {
 
     fireEvent.mouseOver(element);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(label);
+  });
+
+  it('shows the score unrated below the minimum page loads, with their count on hover', async () => {
+    render(<ApdexScore score={0.51} samples={29} data-test-subj="score" />);
+
+    const element = screen.getByTestId('score');
+    expect(element).toHaveTextContent('0.51');
+    expect(element).toHaveAttribute('data-rating', 'unrated');
+
+    fireEvent.mouseOver(element);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Too few page loads to rate (29 page loads)'
+    );
   });
 });

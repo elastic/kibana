@@ -1074,10 +1074,16 @@ describe('ApplicationsListPage', () => {
   });
 
   describe('Apdex column', () => {
-    const apdexOf = (score: number | null, thresholdMs = 3000, isDefault = true) => ({
+    const apdexOf = (
+      score: number | null,
+      thresholdMs = 3000,
+      isDefault = true,
+      samples = 100
+    ) => ({
       score,
       thresholdMs,
       isDefault,
+      samples: score === null ? 0 : samples,
     });
     const apdexCells = () =>
       screen.getAllByTestId('digitalExperienceApdex').map((cell) => cell.textContent);
@@ -1102,6 +1108,18 @@ describe('ApplicationsListPage', () => {
           .getAllByTestId('digitalExperienceApdexScore')
           .map((score) => score.getAttribute('data-rating'))
       ).toEqual(expect.arrayContaining(['fair', 'poor']));
+    });
+
+    it('leaves a score over too few page loads unrated', async () => {
+      respondWith([app({ source: 'otel', apdex: apdexOf(0.5, 3000, true, 12) })]);
+      renderPage();
+
+      await screen.findByTestId('digitalExperienceApplicationsTable');
+      expect(screen.getByTestId('digitalExperienceApdexScore')).toHaveTextContent('0.50');
+      expect(screen.getByTestId('digitalExperienceApdexScore')).toHaveAttribute(
+        'data-rating',
+        'unrated'
+      );
     });
 
     it('explains the calculation in the column header, with T per application rather than one T', async () => {

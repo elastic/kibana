@@ -10,6 +10,7 @@ import { isResponseError } from '@kbn/es-errors';
 import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import {
+  apdexSamples,
   apdexScore,
   DEFAULT_APDEX_THRESHOLD,
   DEFAULT_APDEX_THRESHOLD_MS,
@@ -106,7 +107,7 @@ const toKpis = (
     failedHttpRatio: ratioOf(failedHttpRequests, httpRequests),
     requestLatency: row?.request_latency_ms !== undefined ? row.request_latency_ms : eventsLatency,
     apdex: apdexScore(apdexCounts),
-    apdexSamples: apdexCounts.satisfied + apdexCounts.tolerating + apdexCounts.frustrated,
+    apdexSamples: apdexSamples(apdexCounts),
   };
 };
 

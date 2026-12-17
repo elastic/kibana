@@ -305,11 +305,15 @@ export function TopPagesPanel({
       dataType: 'number',
       sortable: true,
       ...metricColumnPreset<TopPage>(),
-      render: (apdex: number | null) => {
+      render: (apdex: number | null, { apdexSamples }: TopPage) => {
         return apdex === null ? (
           <EmptyCellValue />
         ) : (
-          <ApdexScore score={apdex} data-test-subj="digitalExperienceTopPageApdex" />
+          <ApdexScore
+            score={apdex}
+            samples={apdexSamples}
+            data-test-subj="digitalExperienceTopPageApdex"
+          />
         );
       },
     },

@@ -248,6 +248,7 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
       clsSamples: null,
       jsErrors: null,
       apdex: null,
+      apdexSamples: 0,
     },
   ],
   breakdowns: {

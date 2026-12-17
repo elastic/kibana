@@ -195,7 +195,7 @@ describe('getSessionsApplications', () => {
 
     it('scores 700 satisfied, 200 tolerating and 100 frustrated page loads at T = 3 s as 0.8', async () => {
       expect(await apdexOf([application('shop-web', { apdex: bands(700, 200, 100) })])).toEqual([
-        { score: 0.8, thresholdMs: 3000, isDefault: true },
+        { score: 0.8, samples: 1000, thresholdMs: 3000, isDefault: true },
       ]);
     });
 
@@ -206,12 +206,12 @@ describe('getSessionsApplications', () => {
             buckets: { 'strict-app': { apdex: bands(10, 0, 0) } },
           },
         })
-      ).toEqual([{ score: 1, thresholdMs: 2000, isDefault: false }]);
+      ).toEqual([{ score: 1, samples: 10, thresholdMs: 2000, isDefault: false }]);
     });
 
     it('has no score for an application with its own T that its saved bucket misses', async () => {
       expect(await apdexOf([application('strict-app', { apdex: bands(10, 0, 0) })])).toEqual([
-        { score: null, thresholdMs: 2000, isDefault: false },
+        { score: null, samples: 0, thresholdMs: 2000, isDefault: false },
       ]);
     });
 
@@ -222,8 +222,8 @@ describe('getSessionsApplications', () => {
           application('no-bucket'),
         ])
       ).toEqual([
-        { score: null, thresholdMs: 3000, isDefault: true },
-        { score: null, thresholdMs: 3000, isDefault: true },
+        { score: null, samples: 0, thresholdMs: 3000, isDefault: true },
+        { score: null, samples: 0, thresholdMs: 3000, isDefault: true },
       ]);
     });
   });

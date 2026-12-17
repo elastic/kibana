@@ -61,8 +61,6 @@ const APDEX_LABEL = i18n.translate('xpack.digitalExperience.overview.kpis.apdexL
 
 const NO_SCORE_LABEL = '—';
 
-const renderApdexScore = (score: number) => <ApdexScore score={score} />;
-
 const apdexTargetLabel = ({ thresholdMs, isDefault }: ApdexThreshold) => {
   const threshold = formatApdexThreshold(thresholdMs);
   return isDefault
@@ -134,7 +132,7 @@ const kpiPanels = ({
     'data-test-subj': 'digitalExperienceOverviewApdex',
     title: APDEX_LABEL,
     formatValue: (score) => formatDecimal(score, 2),
-    renderValue: renderApdexScore,
+    renderValue: (score) => <ApdexScore score={score} samples={counts.apdexSamples} />,
     emptyLabel: NO_SCORE_LABEL,
     changeUnit: 'score',
     higherIsBetter: true,

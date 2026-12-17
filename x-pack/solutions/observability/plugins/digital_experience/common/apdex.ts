@@ -34,13 +34,25 @@ export const DEFAULT_APDEX_THRESHOLD: ApdexThreshold = {
 
 export interface ApplicationApdex extends ApdexThreshold {
   score: number | null;
+  /** The timed page loads the score is over. */
+  samples: number;
 }
 
+/** The timed page loads of the counts. */
+export const apdexSamples = ({ satisfied, tolerating, frustrated }: ApdexCounts): number =>
+  satisfied + tolerating + frustrated;
+
 /** (satisfied + tolerating / 2) / timed page loads, or `null` without any timed page load. */
-export const apdexScore = ({ satisfied, tolerating, frustrated }: ApdexCounts): number | null => {
-  const total = satisfied + tolerating + frustrated;
-  return total > 0 ? (satisfied + tolerating / 2) / total : null;
+export const apdexScore = (counts: ApdexCounts): number | null => {
+  const total = apdexSamples(counts);
+  return total > 0 ? (counts.satisfied + counts.tolerating / 2) / total : null;
 };
+
+/**
+ * Below this many timed page loads a score is shown without its rating: at 30 its 95% interval is
+ * up to about ±0.18, wider than a rating band.
+ */
+export const APDEX_MIN_RATED_SAMPLES = 30;
 
 /** The lowest score rated good. */
 export const APDEX_GOOD_MIN = 0.85;

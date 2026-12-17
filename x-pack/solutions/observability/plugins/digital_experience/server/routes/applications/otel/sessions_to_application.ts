@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { apdexScore } from '../../../../common/apdex';
+import { apdexSamples, apdexScore } from '../../../../common/apdex';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
 import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
 import { toApdexCounts } from '../../../lib/helpers/apdex';
@@ -53,6 +53,7 @@ export const toSessionsApplication = (
   const apdexBands = isDefault
     ? apdex
     : inEnvironment?.[savedApdexAggregationKey(thresholdMs)]?.buckets[key]?.apdex;
+  const apdexCounts = toApdexCounts(apdexBands);
 
   return {
     serviceName: key,
@@ -69,7 +70,8 @@ export const toSessionsApplication = (
       ttfb: toSummedVitalAggregation(ttfb, p75s?.ttfb),
     }),
     apdex: {
-      score: apdexScore(toApdexCounts(apdexBands)),
+      score: apdexScore(apdexCounts),
+      samples: apdexSamples(apdexCounts),
       thresholdMs,
       isDefault,
     },
