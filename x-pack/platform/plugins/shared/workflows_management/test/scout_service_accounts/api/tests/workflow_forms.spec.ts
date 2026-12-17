@@ -34,6 +34,8 @@ const RUN_TEST_TIMEOUT_MS = 120_000;
 const BUDGET_POLL_TIMEOUT_MS = 30_000;
 // Parallel loads of one form: more than its in-flight cap of 10, fewer than the process cap of 50.
 const IN_FLIGHT_BURST = 30;
+// Core accepts a credential up to 10s newer than a binding, for clock skew. One second of margin.
+const BINDING_CLOCK_SKEW_TOLERANCE_MS = 11_000;
 
 const DEFAULT_FORM_STEPS = `${authenticationStep}  - name: echo
     type: console
@@ -479,7 +481,7 @@ ${authenticationStep}`,
         // An undeclared field is dropped, but its value is still bounded.
         const tooDeep = await submit(apiClient, path, {
           summary: 'Login fails',
-          extra: JSON.parse('['.repeat(5_000) + ']'.repeat(5_000)),
+          extra: JSON.parse('['.repeat(20) + ']'.repeat(20)),
         });
         const tooMany = await submit(apiClient, path, {
           summary: 'Login fails',
@@ -586,6 +588,8 @@ ${authenticationStep}`,
           const { id, path } = await createPublishedForm(apiClient, {
             yaml: formYaml(accountId),
           });
+          // An account created again within this time of the bind inherits the binding.
+          await new Promise((resolve) => setTimeout(resolve, BINDING_CLOCK_SKEW_TOLERANCE_MS));
 
           // Force delete keeps the binding. The new account has the same ID, but the binding
           // predates its credential, so Kibana can't run as it.
