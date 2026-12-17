@@ -144,23 +144,25 @@ describe('DeferredDataClientBundle persistence', () => {
 
   const createdAt = '2024-01-01T00:00:00.000Z';
 
-  const bulkResponse = (request?: {
-    operations?: Array<{ create?: { _id?: string; _index?: string } }>;
-  }) =>
-    ({
+  const bulkResponse = (request?: { operations?: readonly unknown[] }) => {
+    const action = request?.operations?.[0] as
+      | { create?: { _id?: string; _index?: string } }
+      | undefined;
+    return {
       errors: false,
       took: 1,
       items: [
         {
           create: {
-            _id: request?.operations?.[0]?.create?._id,
-            _index: request?.operations?.[0]?.create?._index,
+            _id: action?.create?._id,
+            _index: action?.create?._index,
             result: 'created',
             status: 201,
           },
         },
       ],
-    }) as never;
+    } as never;
+  };
 
   async function startedBundle(options?: {
     drainTimeoutMs?: number;
@@ -205,7 +207,7 @@ describe('DeferredDataClientBundle persistence', () => {
 
   it('waits for an in-flight bulk create before closing storage', async () => {
     const { bundle, esClient } = await startedBundle();
-    let resolveBulk!: (value: never) => void;
+    let resolveBulk!: () => void;
     esClient.bulk.mockImplementation(
       (request) =>
         new Promise((resolve) => {
@@ -243,7 +245,7 @@ describe('DeferredDataClientBundle persistence', () => {
   it('resolves after the drain timeout when a bulk create hangs', async () => {
     const logger = loggerMock.create();
     const { bundle, esClient } = await startedBundle({ drainTimeoutMs: 20, logger });
-    let resolveBulk!: (value: never) => void;
+    let resolveBulk!: () => void;
     esClient.bulk.mockImplementation(
       (request) =>
         new Promise((resolve) => {

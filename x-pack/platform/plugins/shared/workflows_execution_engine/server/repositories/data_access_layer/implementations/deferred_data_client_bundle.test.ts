@@ -228,7 +228,7 @@ describe('DeferredDataClientBundle', () => {
       innerBundle.createStepDataClient.mockReturnValue(stepClient);
 
       const stepExecutionsDataClient = (
-        MockIoLifecycle.mock.calls.at(-1)?.[0] as {
+        MockIoLifecycle.mock.calls.at(-1)?.[0] as unknown as {
           stepExecutionsDataClient: () => StepExecutionsDataClient;
         }
       ).stepExecutionsDataClient;

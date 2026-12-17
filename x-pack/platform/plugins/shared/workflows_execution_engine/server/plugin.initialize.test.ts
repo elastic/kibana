@@ -74,7 +74,7 @@ describe('WorkflowsExecutionEnginePlugin — executions DAL lifecycle', () => {
     );
   });
 
-  it('calls initStart and exposes the execution data access during start', () => {
+  it('calls initStart and exposes the execution data access during start', async () => {
     const plugin = createPlugin();
     const setup = coreMock.createSetup() as any;
     setup.dataStreams = { registerDataStream: jest.fn() };
@@ -98,7 +98,7 @@ describe('WorkflowsExecutionEnginePlugin — executions DAL lifecycle', () => {
     expect(startContract.__internalStorage.workflowExecutionsDataClient).toBeDefined();
     expect(startContract.__internalStorage.stepExecutionsDataClient).toBeDefined();
     expect(startContract.__internalStorage.executionsIoDataClient).toBeDefined();
-    plugin.stop();
+    await plugin.stop();
   });
 
   it('awaits storage shutdown', async () => {
@@ -133,7 +133,7 @@ describe('WorkflowsExecutionEnginePlugin — executions DAL lifecycle', () => {
     expect(settled).toBe(true);
   });
 
-  it('switches the data client when the storage source feature flag changes', () => {
+  it('switches the data client when the storage source feature flag changes', async () => {
     const initializerContext = coreMock.createPluginInitializerContext({
       logging: { console: false },
       eventDriven: { enabled: true, logEvents: true, maxChainDepth: 10 },
@@ -176,7 +176,7 @@ describe('WorkflowsExecutionEnginePlugin — executions DAL lifecycle', () => {
     expect(bundle.switchSource).toHaveBeenCalledTimes(1);
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('elasticsearch'));
 
-    plugin.stop();
+    await plugin.stop();
     source$.next('plain_index');
     expect(bundle.switchSource).toHaveBeenCalledTimes(1);
   });
