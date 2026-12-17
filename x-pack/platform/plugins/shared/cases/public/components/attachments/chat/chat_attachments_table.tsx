@@ -130,7 +130,11 @@ export const ChatAttachmentsTable: React.FC<CommonAttachmentListViewProps> = ({
           {
             name: i18n.ACTIONS_COLUMN,
             render: (row: ExtractedChatRow) => (
-              <SavedObjectDeleteButton caseId={caseData.id} commentId={row.id} />
+              <SavedObjectDeleteButton
+                caseId={caseData.id}
+                commentId={row.id}
+                testSubjectPrefix="cases-chat-attachments-table-delete"
+              />
             ),
           },
         ],

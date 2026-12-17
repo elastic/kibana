@@ -17,11 +17,14 @@ import { useCasesContext } from '../../../cases_context/use_cases_context';
 interface SavedObjectDeleteButtonProps {
   caseId: string;
   commentId: string;
+  /** Prefix of the button's test subject, which is suffixed with the comment id. */
+  testSubjectPrefix?: string;
 }
 
 const SavedObjectDeleteButtonComponent: React.FC<SavedObjectDeleteButtonProps> = ({
   caseId,
   commentId,
+  testSubjectPrefix = 'cases-so-attachments-table-delete',
 }) => {
   const { permissions } = useCasesContext();
   const { isLoading, mutate: deleteComment } = useDeleteComment();
@@ -48,7 +51,7 @@ const SavedObjectDeleteButtonComponent: React.FC<SavedObjectDeleteButtonProps> =
           color="danger"
           isDisabled={isLoading}
           onClick={onModalOpen}
-          data-test-subj={`cases-so-attachments-table-delete-${commentId}`}
+          data-test-subj={`${testSubjectPrefix}-${commentId}`}
           buttonRef={buttonRef}
         />
       </EuiToolTip>

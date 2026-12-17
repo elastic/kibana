@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import type { IconType } from '@elastic/eui';
 import type { ApplicationStart } from '@kbn/core/public';
 import { CHAT_ATTACHMENT_TYPE } from '../../../../common/constants/attachments';
@@ -12,9 +13,8 @@ import type { ChatAttachmentMetadata } from '../../../../common/types/domain/att
 import type { AttachmentUIV2 } from '../../../../common/ui/types';
 import { isTypeAllowedForOwner } from '../../../../common/utils/attachments';
 import type { RegisteredUnifiedAttachmentType } from '../../../client/attachment_framework/types';
-import type { FoundChatAttachmentSummary } from './use_find_chats';
+import type { FoundChatConversation } from './use_find_chats';
 
-const AGENT_BUILDER_APP_ID = 'agent_builder';
 const CONVERSATION_DETAILS_SEARCH = 'openConversationDetails=true&sidebarCollapsed=true';
 export const INVESTIGATION_TEMPLATE_ID = 'investigation';
 
@@ -99,7 +99,7 @@ export const getSupportedChatAttachmentCounts = ({
   registeredTypes,
   owner,
 }: {
-  attachments?: readonly FoundChatAttachmentSummary[];
+  attachments?: NonNullable<FoundChatConversation['attachments']>;
   registeredTypes: readonly RegisteredUnifiedAttachmentType[];
   owner: string;
 }): ChatAttachmentCountBadge[] => {

@@ -81,4 +81,13 @@ describe('ChatAttachmentsTable', () => {
       '/app/agent_builder/agents/elastic-ai-agent/conversations/conv-2?openConversationDetails=true&sidebarCollapsed=true'
     );
   });
+
+  it('gives the delete buttons a chat specific test subject', () => {
+    renderWithTestingProviders(<ChatAttachmentsTable caseData={caseWithChats} />, {
+      wrapperProps: { permissions: buildCasesPermissions({ delete: true }) },
+    });
+
+    expect(screen.getByTestId('cases-chat-attachments-table-delete-att-chat-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('cases-so-attachments-table-delete-att-chat-1')).toBeNull();
+  });
 });

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ConversationWithoutRounds } from '@kbn/agent-builder-common';
 import { useQuery } from '@kbn/react-query';
 import { useKibana, useToasts } from '../../../common/lib/kibana';
 import * as i18n from './translations';
@@ -12,21 +13,14 @@ import * as i18n from './translations';
 const LIST_CONVERSATIONS_URL = '/api/agent_builder/conversations';
 const SEARCH_CONVERSATIONS_URL = '/internal/agent_builder/conversations/_search';
 
-export interface FoundChatAttachmentSummary {
-  id: string;
-  type: string;
-}
-
-export interface FoundChatConversation {
-  id: string;
-  title?: string;
-  agent_id?: string;
-  template_id?: string;
-  updated_at?: string;
-  created_at?: string;
-  metadata?: Record<string, unknown>;
-  attachments?: FoundChatAttachmentSummary[];
-}
+/** The fields of an Agent Builder conversation (listed without its rounds) the picker reads. */
+export type FoundChatConversation = Pick<ConversationWithoutRounds, 'id'> &
+  Partial<
+    Pick<
+      ConversationWithoutRounds,
+      'title' | 'agent_id' | 'template_id' | 'updated_at' | 'created_at' | 'metadata' | 'attachments'
+    >
+  >;
 
 export interface FindChatsResponse {
   results: FoundChatConversation[];
