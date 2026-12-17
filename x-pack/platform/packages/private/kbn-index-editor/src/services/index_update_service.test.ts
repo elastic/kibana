@@ -264,17 +264,26 @@ describe('IndexUpdateService', () => {
 
   describe('resetIndexMapping', () => {
     it('should recreate index, refresh dataview, discard changes and refetch when index is created', async () => {
-      service.setIndexName('my-index');
+      service.setIndexName('my+index');
       service.setIndexCreated(true);
 
       await service.resetIndexMapping();
 
       // Verify the recreate endpoint was called
-      expect(http.post).toHaveBeenCalledWith(`${LOOKUP_INDEX_RECREATE_ROUTE}/my-index`);
+      expect(http.post).toHaveBeenCalledWith(`${LOOKUP_INDEX_RECREATE_ROUTE}/my%2Bindex`);
 
       // Verify unsaved changes were discarded
       const hasChangesAfterReset = await firstValueFrom(service.hasUnsavedChanges$);
       expect(hasChangesAfterReset).toBe(false);
+    });
+
+    it.each(['', '.', '..', 'logs-*'])('rejects invalid index name %j', async (indexName) => {
+      service.setIndexName(indexName);
+      service.setIndexCreated(true);
+
+      await expect(service.resetIndexMapping()).rejects.toThrow('Invalid lookup index name');
+
+      expect(http.post).not.toHaveBeenCalled();
     });
 
     it('should not call recreate endpoint if index is not created', async () => {

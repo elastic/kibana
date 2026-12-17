@@ -53,7 +53,7 @@ const CONFIG: FacetConfig<SessionFacetName> = {
   prefix: 'digitalExperienceSessions',
   buttonPrefix: 'digitalExperienceSessionsFacet',
   names: SESSION_FACET_NAMES,
-  pinned: ['browser', 'country', 'entryPage'],
+  pinned: ['browser', 'country', 'appVersion', 'entryPage'],
   labels: {
     ...OVERVIEW_FILTER_LABELS,
     entryPage: i18n.translate('xpack.digitalExperience.sessions.filters.entryPageLabel', {
@@ -64,6 +64,7 @@ const CONFIG: FacetConfig<SessionFacetName> = {
     browser: SESSIONS_EBT_ELEMENTS.BROWSER_FILTER,
     os: SESSIONS_EBT_ELEMENTS.OS_FILTER,
     country: SESSIONS_EBT_ELEMENTS.COUNTRY_FILTER,
+    appVersion: SESSIONS_EBT_ELEMENTS.APP_VERSION_FILTER,
     entryPage: SESSIONS_EBT_ELEMENTS.ENTRY_PAGE_FILTER,
   },
   actions: SESSIONS_EBT_ELEMENTS,

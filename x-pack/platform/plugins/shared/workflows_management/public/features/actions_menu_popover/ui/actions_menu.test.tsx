@@ -13,10 +13,15 @@ import { triggerSchemas } from '../../../trigger_schemas';
 import { getActionOptions } from '../lib/get_action_options';
 import type { ActionGroup, ActionOption, ActionOptionData } from '../types';
 
+const mockUseWorkflowsExperimentalUiSetting = jest.fn().mockReturnValue(false);
+jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
+  useWorkflowsExperimentalUiSetting: () => mockUseWorkflowsExperimentalUiSetting(),
+}));
 jest.mock('../../../hooks/use_kibana');
 
+const mockGetWorkflowJsonSchema = jest.fn().mockReturnValue({ jsonSchema: {}, uri: null });
 jest.mock('../../validate_workflow_yaml/model/use_workflow_json_schema', () => ({
-  useWorkflowJsonSchema: () => ({ jsonSchema: {}, uri: null }),
+  useGetWorkflowJsonSchema: () => mockGetWorkflowJsonSchema,
 }));
 
 const mockLeafOption: ActionOption = {
@@ -52,7 +57,23 @@ const mockFlowControlOption: ActionOption = {
   iconColor: '#54B399',
 };
 
-const mockOptions: ActionOptionData[] = [mockGroup, mockFlowControlOption];
+const mockHttpOption: ActionOption = {
+  id: 'http',
+  label: 'HTTP Request',
+  description: 'Make an HTTP request',
+  iconType: 'globe',
+};
+
+const mockFlowControlGroup: ActionGroup = {
+  id: 'flowControl',
+  label: 'Flow control',
+  description: 'Branch and loop steps',
+  iconType: 'branch',
+  iconColor: '#54B399',
+  options: [mockFlowControlOption],
+};
+
+const mockOptions: ActionOptionData[] = [mockGroup, mockHttpOption, mockFlowControlGroup];
 
 jest.mock('../lib/get_action_options', () => ({
   getActionOptions: jest.fn(() => mockOptions),
@@ -74,7 +95,7 @@ jest.mock('../lib/get_action_options', () => ({
 
 jest.mock('../../../trigger_schemas', () => ({
   triggerSchemas: {
-    getTriggerSchemaOptions: jest.fn(() => ({ includePageTrigger: false })),
+    getTriggerSchemaOptions: jest.fn(() => ({ includeFormTrigger: false })),
     getTriggerDefinitions: jest.fn(() => []),
   },
 }));
@@ -99,44 +120,40 @@ describe('ActionsMenu', () => {
   it('renders top-level options', () => {
     renderComponent();
     expect(screen.getByText('Triggers')).toBeInTheDocument();
-    expect(screen.getByText('If Condition')).toBeInTheDocument();
+    expect(screen.getByText('HTTP Request')).toBeInTheDocument();
+    expect(screen.getByText('Flow control')).toBeInTheDocument();
   });
 
   it('renders option descriptions', () => {
     renderComponent();
     expect(screen.getByText('Choose which event starts a workflow')).toBeInTheDocument();
-    expect(screen.getByText('Define condition with KQL to execute the action')).toBeInTheDocument();
+    expect(screen.getByText('Make an HTTP request')).toBeInTheDocument();
   });
 
   it('calls onActionSelected when a leaf option is clicked', () => {
     const onActionSelected = jest.fn();
     renderComponent({ onActionSelected });
 
-    // EuiSelectable renders options with role="option"
     const options = screen.getAllByRole('option');
-    // Click the "If Condition" option (second in the list)
-    const ifOption = options.find((opt) => opt.textContent?.includes('If Condition'));
-    expect(ifOption).toBeDefined();
-    fireEvent.click(ifOption!);
+    const httpOption = options.find((opt) => opt.textContent?.includes('HTTP Request'));
+    expect(httpOption).toBeDefined();
+    fireEvent.click(httpOption!);
 
     expect(onActionSelected).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'if', label: 'If Condition' })
+      expect.objectContaining({ id: 'http', label: 'HTTP Request' })
     );
   });
 
   it('navigates into a group when a group option is clicked', () => {
     renderComponent();
 
-    // EuiSelectable renders options with role="option"
     const options = screen.getAllByRole('option');
     const triggersOption = options.find((opt) => opt.textContent?.includes('Triggers'));
     expect(triggersOption).toBeDefined();
     fireEvent.click(triggersOption!);
 
-    // Should now show the child options
     expect(screen.getByText('Manual')).toBeInTheDocument();
     expect(screen.getByText('Alert')).toBeInTheDocument();
-    // Should show breadcrumbs
     expect(screen.getByText('All actions')).toBeInTheDocument();
     expect(screen.getByText('Triggers')).toBeInTheDocument();
   });
@@ -144,31 +161,26 @@ describe('ActionsMenu', () => {
   it('navigates back from a group when All actions breadcrumb is clicked', () => {
     renderComponent();
 
-    // Navigate into the group
     const options = screen.getAllByRole('option');
     const triggersOption = options.find((opt) => opt.textContent?.includes('Triggers'));
     fireEvent.click(triggersOption!);
     expect(screen.getByText('All actions')).toBeInTheDocument();
 
-    // Click All actions breadcrumb
     fireEvent.click(screen.getByText('All actions'));
 
-    // Should show top-level options again
     expect(screen.getByText('Actions menu')).toBeInTheDocument();
     expect(screen.getByText('Triggers')).toBeInTheDocument();
-    expect(screen.getByText('If Condition')).toBeInTheDocument();
+    expect(screen.getByText('HTTP Request')).toBeInTheDocument();
   });
 
   it('calls onActionSelected when a child leaf option is selected within a group', () => {
     const onActionSelected = jest.fn();
     renderComponent({ onActionSelected });
 
-    // Navigate into "Triggers"
     const options = screen.getAllByRole('option');
     const triggersOption = options.find((opt) => opt.textContent?.includes('Triggers'));
     fireEvent.click(triggersOption!);
 
-    // Select "Manual" from the sub-options
     const childOptions = screen.getAllByRole('option');
     const manualOption = childOptions.find((opt) => opt.textContent?.includes('Manual'));
     expect(manualOption).toBeDefined();
@@ -183,6 +195,15 @@ describe('ActionsMenu', () => {
     renderComponent();
     const searchInput = screen.getByPlaceholderText('Search step, command or # to go to a step');
     expect(searchInput).toBeInTheDocument();
+  });
+
+  it('builds the workflow schema only when Download schema is clicked', () => {
+    mockGetWorkflowJsonSchema.mockClear();
+    renderComponent();
+    expect(mockGetWorkflowJsonSchema).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download schema' }));
+    expect(mockGetWorkflowJsonSchema).toHaveBeenCalledTimes(1);
   });
 
   it('allows text selection in the preview pane', () => {
@@ -219,7 +240,7 @@ describe('ActionsMenu', () => {
 
       fireEvent.keyDown(searchInput, { key: 'ArrowUp' });
       // Wrap: from first Up goes to last actionable root item
-      expect(getKeyboardActiveLabel()).toContain('If Condition');
+      expect(getKeyboardActiveLabel()).toContain('Flow control');
     });
 
     it('scrolls each newly active option into view', () => {
@@ -252,7 +273,7 @@ describe('ActionsMenu', () => {
       searchInput.focus();
 
       fireEvent.keyDown(searchInput, { key: 'ArrowUp' });
-      expect(getKeyboardActiveLabel()).toContain('If Condition');
+      expect(getKeyboardActiveLabel()).toContain('Flow control');
 
       fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
       expect(getKeyboardActiveLabel()).toContain('Triggers');
@@ -296,7 +317,7 @@ describe('ActionsMenu', () => {
 
       fireEvent.keyDown(searchInput, { key: 'ArrowLeft' });
 
-      expect(screen.getByText('If Condition')).toBeInTheDocument();
+      expect(screen.getByText('HTTP Request')).toBeInTheDocument();
       expect(getKeyboardActiveLabel()).toContain('Triggers');
     });
 
@@ -308,11 +329,11 @@ describe('ActionsMenu', () => {
 
       fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
       fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
-      expect(getKeyboardActiveLabel()).toContain('If Condition');
+      expect(getKeyboardActiveLabel()).toContain('HTTP Request');
 
       fireEvent.keyDown(searchInput, { key: 'ArrowRight' });
 
-      expect(getKeyboardActiveLabel()).toContain('If Condition');
+      expect(getKeyboardActiveLabel()).toContain('HTTP Request');
       expect(screen.queryByText('Manual')).not.toBeInTheDocument();
       expect(onActionSelected).not.toHaveBeenCalled();
     });
@@ -328,7 +349,7 @@ describe('ActionsMenu', () => {
       fireEvent.keyDown(searchInput, { key: 'Enter' });
 
       expect(onActionSelected).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'if', label: 'If Condition' })
+        expect.objectContaining({ id: 'http', label: 'HTTP Request' })
       );
     });
 
@@ -339,11 +360,11 @@ describe('ActionsMenu', () => {
       searchInput.focus();
 
       fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
-      fireEvent.mouseMove(screen.getByText('If Condition'));
+      fireEvent.mouseMove(screen.getByText('HTTP Request'));
       fireEvent.keyDown(searchInput, { key: 'Enter' });
 
       expect(onActionSelected).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'if', label: 'If Condition' })
+        expect.objectContaining({ id: 'http', label: 'HTTP Request' })
       );
     });
 
@@ -384,7 +405,7 @@ describe('ActionsMenu', () => {
     });
   });
 
-  describe('page trigger', () => {
+  describe('form trigger', () => {
     const { getActionOptions: getRealActionOptions } = jest.requireActual<
       typeof import('../lib/get_action_options')
     >('../lib/get_action_options');
@@ -401,9 +422,9 @@ describe('ActionsMenu', () => {
       fireEvent.click(screen.getByText('Choose which event starts a workflow.'));
     };
 
-    it('lists Page under Triggers with pages on', () => {
+    it('lists Form under Triggers with forms on', () => {
       (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
-        includePageTrigger: true,
+        includeFormTrigger: true,
       });
       renderComponent();
       openTriggers();
@@ -412,9 +433,9 @@ describe('ActionsMenu', () => {
       ).toBeInTheDocument();
     });
 
-    it('does not list Page with pages off', () => {
+    it('does not list Form with forms off', () => {
       (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
-        includePageTrigger: false,
+        includeFormTrigger: false,
       });
       renderComponent();
       openTriggers();
@@ -424,4 +445,91 @@ describe('ActionsMenu', () => {
       ).not.toBeInTheDocument();
     });
   });
+});
+
+describe('ActionsMenu — insertion context', () => {
+  const clickOption = (text: string) => {
+    const option = screen.getAllByRole('option').find((opt) => opt.textContent?.includes(text));
+    expect(option).toBeDefined();
+    fireEvent.click(option!);
+  };
+
+  it('step mode hides the Triggers group and shows the context label', () => {
+    renderComponent({ insertionContext: { mode: 'step' } });
+    expect(screen.getByTestId('actionsMenuContextLabel')).toHaveTextContent('Inserting a step');
+    expect(screen.queryByText('Triggers')).not.toBeInTheDocument();
+    expect(screen.getByText('HTTP Request')).toBeInTheDocument();
+  });
+
+  it('error mode hides Triggers and Flow control', () => {
+    renderComponent({ insertionContext: { mode: 'error' } });
+    expect(screen.getByTestId('actionsMenuContextLabel')).toHaveTextContent(
+      'Adding an error-handling route'
+    );
+    expect(screen.queryByText('Triggers')).not.toBeInTheDocument();
+    expect(screen.queryByText('Flow control')).not.toBeInTheDocument();
+    expect(screen.queryByText('If Condition')).not.toBeInTheDocument();
+    expect(screen.getByText('HTTP Request')).toBeInTheDocument();
+  });
+
+  it('trigger mode lists trigger leaves at the root', () => {
+    renderComponent({ insertionContext: { mode: 'trigger' } });
+    expect(screen.getByTestId('actionsMenuContextLabel')).toHaveTextContent('Adding a trigger');
+    expect(screen.getByText('Manual')).toBeInTheDocument();
+    expect(screen.getByText('Alert')).toBeInTheDocument();
+    expect(screen.queryByText('HTTP Request')).not.toBeInTheDocument();
+    expect(screen.queryByText('Triggers')).not.toBeInTheDocument();
+  });
+
+  it('trigger mode hides Manual when it is listed in disabledTriggerIds', () => {
+    renderComponent({ insertionContext: { mode: 'trigger' }, disabledTriggerIds: ['manual'] });
+    expect(screen.queryByText('Manual')).not.toBeInTheDocument();
+    expect(screen.getByText('Alert')).toBeInTheDocument();
+  });
+
+  it('hides Manual from the Triggers group when disabledTriggerIds lists it', () => {
+    renderComponent({ disabledTriggerIds: ['manual'] });
+    clickOption('Triggers');
+    expect(screen.queryByText('Manual')).not.toBeInTheDocument();
+    expect(screen.getByText('Alert')).toBeInTheDocument();
+  });
+
+  it('selecting a step fires onActionSelected immediately', () => {
+    const onActionSelected = jest.fn();
+    renderComponent({
+      insertionContext: { mode: 'step' },
+      onActionSelected,
+    });
+    clickOption('HTTP Request');
+    expect(onActionSelected).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'http', label: 'HTTP Request' })
+    );
+  });
+
+  it('selecting a trigger fires onActionSelected immediately', () => {
+    const onActionSelected = jest.fn();
+    renderComponent({ insertionContext: { mode: 'trigger' }, onActionSelected });
+    clickOption('Manual');
+    expect(onActionSelected).toHaveBeenCalledWith(expect.objectContaining({ id: 'manual' }));
+  });
+});
+
+describe('ActionsMenu — experimental features', () => {
+  afterEach(() => {
+    mockUseWorkflowsExperimentalUiSetting.mockReturnValue(false);
+  });
+
+  it.each([true, false])(
+    'asks for the catalog display names only while the experimental features are on (%s)',
+    (enabled) => {
+      mockUseWorkflowsExperimentalUiSetting.mockReturnValue(enabled);
+      renderComponent();
+
+      expect(getActionOptions).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ useCatalogDisplayNames: enabled })
+      );
+    }
+  );
 });
