@@ -84,6 +84,8 @@ export const MOBILE_FILTER_VALUES: MobileFilterValues = {
     )}, ${nonEmpty(mobileColumn('otelCountryIso'))}, ${nonEmpty(
       mobileColumn('otelResourceCountryIso')
     )})`,
+  // The screen an event happened on, where the summaries keep the screens a session showed.
+  screen: () => mobileColumn('screenName'),
 };
 
 /**

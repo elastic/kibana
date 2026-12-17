@@ -22,6 +22,7 @@ dependsOn:
   - '@kbn/shared-ux-utility'
   - '@kbn/chart-icons'
   - '@kbn/search-errors'
+  - '@kbn/kibana-utils-common'
 tags:
   - shared-browser
   - package

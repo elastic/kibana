@@ -215,6 +215,9 @@ export const getExportProviderAccountKeyError = (
   return undefined;
 };
 
+/** The blob path Kibana chooses for an export: one blob per action */
+export const getExportPath = (actionId: string): string => `${actionId}/upload.zip`;
+
 /** Days an export SAS stays valid for uploading after its response action expires */
 export const EXPORT_SAS_UPLOAD_WINDOW_DAYS = 1;
 
