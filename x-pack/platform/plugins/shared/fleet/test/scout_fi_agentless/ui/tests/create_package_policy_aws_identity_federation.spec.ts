@@ -419,6 +419,16 @@ test.describe(
           [ENABLE_IAC_PROVISIONER_FLAG]: false,
         },
       });
+      let availabilityCalls = 0;
+      await page.route(callbackAvailabilityRoute, (route) => {
+        availabilityCalls += 1;
+        return route.fulfill({
+          json: { available: true, kibana_url: 'https://kibana.example.com' },
+        });
+      });
+      const record = await mockCallbackRecord(page, {
+        report: { cloud_connector_id: 'connector-cb', role_arn: roleArn, stack_arn: stackArn },
+      });
       await mockStaticTemplateOnIdentityFederationOption(page);
       await openAgentlessGuardDuty(page);
       await selectIdentityFederation(page);
@@ -434,6 +444,19 @@ test.describe(
           return new URLSearchParams(query).get('templateURL');
         })
         .toBe(staticTemplate);
+      await expect(page.getByTestId('awsIdentityFederationSetup-manualEntry')).toBeVisible();
+      await page.getByTestId('awsIdentityFederationSetup-connectorName').fill('Manual identity');
+      const popupPromise = page.waitForEvent('popup');
+      await launch.click();
+      const popup = await popupPromise;
+      await popup.waitForURL(awsConsole);
+      const stackParams = new URLSearchParams(new URL(popup.url()).hash.split('?')[1]);
+      expect(stackParams.get('templateURL')).toBe(staticTemplate);
+      expect(stackParams.has('param_ElasticCallbackUrl')).toBe(false);
+      expect(stackParams.has('param_ElasticCallbackToken')).toBe(false);
+      expect(availabilityCalls).toBe(0);
+      expect(record.created).toHaveLength(0);
+      await expect(page.getByTestId('awsIdentityFederationSetup-callbackPending')).toHaveCount(0);
       await expect(page.getByTestId(saveButton)).toBeDisabled();
     });
 

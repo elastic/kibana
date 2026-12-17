@@ -383,7 +383,7 @@ describe('AwsIdentityFederationSetup', () => {
       });
     });
 
-    it('counts the manual identity as one the callback could not make here, once the server made it', async () => {
+    it('counts the manual identity with the callback disabled once the server made it', async () => {
       const succeed = createCanSucceed();
       const user = userEvent.setup();
       renderSetup({ cloud });
@@ -399,7 +399,7 @@ describe('AwsIdentityFederationSetup', () => {
       expect(mockReportEvent).toHaveBeenCalledWith(MANUAL_CREATE, {
         provider: 'aws',
         surface: 'onboarding',
-        reason: 'callback_unavailable',
+        reason: 'callback_disabled',
       });
       expect(mockReportEvent).toHaveBeenCalledTimes(1);
     });
@@ -727,29 +727,25 @@ describe('AwsIdentityFederationSetup', () => {
       });
     });
 
-    it('starts the callback without template details for a static launch with the provisioner off', async () => {
+    it('uses manual entry without a callback when the provisioner is off', async () => {
       mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: false });
-      const user = userEvent.setup();
+      mockUseCloudConnectorTemplate.mockReturnValue(staticTemplateHookResult);
+      mockUseProvisioningCallback.mockReturnValue(callbackState({ available: false }));
       renderSetup({ cloud });
-      await user.type(
-        screen.getByTestId('awsIdentityFederationSetup-connectorName'),
-        'my-identity'
-      );
 
       expect(mockUseProvisioningCallback).toHaveBeenCalledWith({
-        enabled: true,
+        enabled: false,
         provider: 'aws',
         surface: 'onboarding',
       });
-      const { getLaunchStackParams } = mockUseCloudConnectorTemplate.mock.lastCall![0];
-      await act(async () => {
-        await getLaunchStackParams?.(undefined);
-      });
-
-      expect(mockCallbackStart).toHaveBeenCalledWith({
-        connectorName: 'my-identity',
-        accountType: 'single-account',
-      });
+      expect(mockUseCloudConnectorTemplate.mock.lastCall![0].getLaunchStackParams).toBeUndefined();
+      expect(mockCallbackStart).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('awsIdentityFederationSetup-callbackUnavailable')).toBeNull();
+      expect(screen.getByTestId('awsIdentityFederationSetup-manualEntryToggle')).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+      expectManualEntryUnlocked();
     });
 
     it('does not pass getLaunchStackParams to the template hook when the callback is not available', () => {

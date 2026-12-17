@@ -283,7 +283,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     start: startCallback,
     cancel: cancelCallback,
   } = useProvisioningCallback({
-    enabled: isAwsIdentityFederationEnabled,
+    enabled: isAwsIdentityFederationEnabled && isIacProvisionerEnabled,
     provider: 'aws',
     surface: telemetrySurface ?? 'onboarding',
   });
@@ -393,7 +393,8 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     // undefined → static template: opened directly with the provisioner off, or through the
     // hook's missing-context fallback (with fallback telemetry) with it on.
     integrations,
-    getLaunchStackParams: isCallbackAvailable ? getLaunchStackParams : undefined,
+    getLaunchStackParams:
+      isIacProvisionerEnabled && isCallbackAvailable ? getLaunchStackParams : undefined,
   });
 
   // Each successful render is a launch the host keeps until an identity exists: the setup is
@@ -553,13 +554,14 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // Why the identity is being typed in rather than made from a stack's report, for telemetry:
   // the feature is off, the callback cannot be used here, a wait ended without an identity, or
   // the user chose to while the callback was available.
-  const manualCreateReason: IacCallbackManualCreateReason = !isAwsIdentityFederationEnabled
-    ? 'callback_disabled'
-    : hasCallbackGivenUp
-      ? 'callback_gave_up'
-      : !isCallbackAvailable
-        ? 'callback_unavailable'
-        : 'user_choice';
+  const manualCreateReason: IacCallbackManualCreateReason =
+    !isAwsIdentityFederationEnabled || !isIacProvisionerEnabled
+      ? 'callback_disabled'
+      : hasCallbackGivenUp
+        ? 'callback_gave_up'
+        : !isCallbackAvailable
+          ? 'callback_unavailable'
+          : 'user_choice';
 
   const handleCreate = useCallback(async () => {
     // A record the deadline could not retire is still live, so retire it first: a late report
@@ -654,7 +656,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
             data-test-subj="awsIdentityFederationSetup-connectorName"
           />
           <EuiSpacer size="m" />
-          {!isCallbackAvailable && !isCallbackChecking && (
+          {isIacProvisionerEnabled && !isCallbackAvailable && !isCallbackChecking && (
             <>
               <KbnWarningCallout
                 announceOnMount
