@@ -9,18 +9,39 @@
 
 import type { ISavedObjectsRepository } from '@kbn/core/server';
 import moment from 'moment';
-import { chain, sumBy } from 'lodash';
 import type { ReportSchemaType } from './schema';
 import { storeApplicationUsage } from './store_application_usage';
-import { type UsageCountersServiceSetup } from '../usage_counters';
+import type { InternalUsageCountersServiceSetup } from '../usage_counters';
+
+/**
+ * The counter name becomes part of the usage counter's saved object ID, which Elasticsearch caps at 512 bytes.
+ */
+export const MAX_USER_AGENT_COUNTER_NAME_BYTES = 256;
+
+/** Truncates the string to at most `maxBytes` UTF-8 bytes without splitting a character. */
+export const truncateToUtf8Bytes = (value: string, maxBytes: number): string => {
+  if (Buffer.byteLength(value) <= maxBytes) {
+    return value;
+  }
+  let truncated = '';
+  let bytes = 0;
+  for (const character of value) {
+    bytes += Buffer.byteLength(character);
+    if (bytes > maxBytes) {
+      break;
+    }
+    truncated += character;
+  }
+  return truncated;
+};
 
 export async function storeUiReport(
   internalRepository: ISavedObjectsRepository,
-  usageCounters: UsageCountersServiceSetup,
+  usageCounters: InternalUsageCountersServiceSetup,
   report: ReportSchemaType
 ) {
-  const uiCounters = report.uiCounter ? Object.entries(report.uiCounter) : [];
-  const userAgents = report.userAgent ? Object.entries(report.userAgent) : [];
+  const uiCounters = report.uiCounter ? Object.values(report.uiCounter) : [];
+  const userAgents = report.userAgent ? Object.values(report.userAgent) : [];
   const appUsages = report.application_usage ? Object.values(report.application_usage) : [];
 
   const momentTimestamp = moment();
@@ -28,44 +49,16 @@ export async function storeUiReport(
 
   return Promise.allSettled([
     // User Agent
-    ...userAgents.map(async ([key, metric]) => {
-      const { userAgent } = metric;
-      const savedObjectId = `${key}:${userAgent}`;
-      return await internalRepository.create(
-        'ui-metric',
-        { count: 1 },
-        {
-          id: savedObjectId,
-          overwrite: true,
-          refresh: false,
-        }
-      );
+    ...userAgents.map(async ({ appName, type, userAgent }) => {
+      usageCounters.incrementCounter(appName, {
+        counterName: truncateToUtf8Bytes(userAgent, MAX_USER_AGENT_COUNTER_NAME_BYTES),
+        counterType: type,
+        source: 'ui',
+      });
     }),
-    // Deprecated UI metrics, Use data from UI Counters.
-    ...chain(report.uiCounter)
-      .groupBy((e) => `${e.appName}:${e.eventName}`)
-      .entries()
-      .map(([savedObjectId, metric]) => {
-        return {
-          savedObjectId,
-          incrementBy: sumBy(metric, 'total'),
-        };
-      })
-      .map(async ({ savedObjectId, incrementBy }) => {
-        return await internalRepository.incrementCounter('ui-metric', savedObjectId, [
-          { fieldName: 'count', incrementBy },
-        ]);
-      })
-      .value(),
     // UI Counters
-    ...uiCounters.map(async ([, metric]) => {
-      const { appName, eventName, total, type } = metric;
-
-      const counter =
-        usageCounters.getUsageCounterByDomainId(appName) ??
-        usageCounters.createUsageCounter(appName);
-
-      counter.incrementCounter({
+    ...uiCounters.map(async ({ appName, eventName, total, type }) => {
+      usageCounters.incrementCounter(appName, {
         counterName: eventName,
         counterType: type,
         incrementBy: total,

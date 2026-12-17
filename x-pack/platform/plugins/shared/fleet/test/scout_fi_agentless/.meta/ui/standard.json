@@ -1,5 +1,5 @@
 {
-  "sha1": "93973a54485fb92fa46efebd9efa99978263703f",
+  "sha1": "2f50f5c1769febc7c418b73d96c363ffe75f6ce2",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,8 +13,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 358,
-        "column": 10
+        "line": 366,
+        "column": 19
       }
     },
     {
@@ -26,8 +26,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 367,
-        "column": 43
+        "line": 378,
+        "column": 45
       }
     },
     {
@@ -39,7 +39,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 389,
+        "line": 399,
         "column": 13
       }
     },
@@ -52,8 +52,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 457,
-        "column": 10
+        "line": 467,
+        "column": 50
       }
     },
     {
@@ -65,8 +65,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 477,
-        "column": 69
+        "line": 488,
+        "column": 9
       }
     },
     {
@@ -78,8 +78,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 500,
-        "column": 13
+        "line": 513,
+        "column": 31
       }
     },
     {
@@ -91,21 +91,86 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 612,
-        "column": 18
+        "line": 583,
+        "column": 22
       }
     },
     {
-      "id": "589c46b714999b6-a4c317f023ba619",
-      "title": "AWS Identity Federation on the create package policy page holds Save for an existing identity that needs a stack update, then saves and records the template",
+      "id": "589c46b714999b6-47a15eb0e19f7df",
+      "title": "AWS Identity Federation on the create package policy page holds Save for an existing identity that needs a stack update, and leaves the template to the stack’s report once it is launched",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 656,
-        "column": 13
+        "line": 627,
+        "column": 7
+      }
+    },
+    {
+      "id": "589c46b714999b6-5cbdfc8119629c6",
+      "title": "AWS Identity Federation on the create package policy page waits for the updated stack of an existing identity to report, then says it did",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 702,
+        "column": 21
+      }
+    },
+    {
+      "id": "589c46b714999b6-ed130614908b4e9",
+      "title": "AWS Identity Federation on the create package policy page launches the update without callback parameters, and waits for nothing, when Kibana cannot receive the report",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 749,
+        "column": 9
+      }
+    },
+    {
+      "id": "589c46b714999b6-51aec2e705f0efe",
+      "title": "AWS Identity Federation on the create package policy page closes the console tab and shows the error when the update record cannot be created",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 802,
+        "column": 21
+      }
+    },
+    {
+      "id": "589c46b714999b6-73a89804053dea8",
+      "title": "AWS Identity Federation on the create package policy page drops the update wait when another identity is selected, and never shows the first one's report on it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 839,
+        "column": 10
+      }
+    },
+    {
+      "id": "589c46b714999b6-0ed8effa3c9ef77",
+      "title": "AWS Identity Federation on the create package policy page locks the inputs while the update waits to be reported, and unlocks them when the wait is stopped",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
+        "line": 884,
+        "column": 50
       }
     },
     {
@@ -117,8 +182,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 719,
-        "column": 22
+        "line": 923,
+        "column": 12
       }
     },
     {
@@ -130,8 +195,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 762,
-        "column": 12
+        "line": 964,
+        "column": 11
       }
     },
     {
@@ -143,8 +208,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 819,
-        "column": 76
+        "line": 1023,
+        "column": 13
       }
     },
     {
@@ -156,8 +221,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/create_package_policy_aws_identity_federation.spec.ts",
-        "line": 862,
-        "column": 11
+        "line": 1064,
+        "column": 10
       }
     },
     {
@@ -169,8 +234,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 351,
-        "column": 7
+        "line": 393,
+        "column": 12
       }
     },
     {
@@ -182,8 +247,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 383,
-        "column": 13
+        "line": 426,
+        "column": 50
       }
     },
     {
@@ -195,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 411,
-        "column": 13
+        "line": 452,
+        "column": 22
       }
     },
     {
@@ -208,7 +273,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 440,
+        "line": 483,
         "column": 13
       }
     },
@@ -221,8 +286,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 532,
-        "column": 21
+        "line": 508,
+        "column": 33
       }
     },
     {
@@ -234,8 +299,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 506,
-        "column": 20
+        "line": 540,
+        "column": 99
       }
     },
     {
@@ -247,8 +312,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 523,
-        "column": 45
+        "line": 556,
+        "column": 7
       }
     },
     {
@@ -260,8 +325,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 546,
-        "column": 9
+        "line": 585,
+        "column": 7
       }
     },
     {
@@ -273,8 +338,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 575,
-        "column": 13
+        "line": 614,
+        "column": 72
       }
     },
     {
@@ -286,8 +351,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 598,
-        "column": 9
+        "line": 639,
+        "column": 22
       }
     },
     {
@@ -299,8 +364,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 620,
-        "column": 95
+        "line": 656,
+        "column": 55
       }
     },
     {
@@ -312,8 +377,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 639,
-        "column": 61
+        "line": 673,
+        "column": 13
       }
     },
     {
@@ -325,8 +390,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 673,
-        "column": 96
+        "line": 699,
+        "column": 7
       }
     },
     {
@@ -338,8 +403,99 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 700,
-        "column": 13
+        "line": 738,
+        "column": 11
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-647d34de5e8dc6e",
+      "title": "AWS Identity Federation on the edit package policy page waits for the updated stack to report, then says it did, without writing the identity itself",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 772,
+        "column": 32
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-e9bcb5e30be2736",
+      "title": "AWS Identity Federation on the edit package policy page launches without callback parameters, and waits for nothing, when Kibana cannot receive the report",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 798,
+        "column": 1
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-ef9e27890b69ccd",
+      "title": "AWS Identity Federation on the edit package policy page closes the console tab and shows the error when the record cannot be created",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 841,
+        "column": 14
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-0c58e8d59dff55f",
+      "title": "AWS Identity Federation on the edit package policy page drops the wait when another identity is selected, and never shows the first one's report on it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 874,
+        "column": 14
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-573c84a9850076b",
+      "title": "AWS Identity Federation on the edit package policy page locks the inputs while the update waits to be reported, and unlocks them when the wait is stopped",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 1028,
+        "column": 21
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-b0a1bdf0d540d7d",
+      "title": "AWS Identity Federation on the edit package policy page leaves the identity as the report recorded it when the edit is cancelled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 932,
+        "column": 92
+      }
+    },
+    {
+      "id": "3226ce79bb8150a-cd7802d1227b5fe",
+      "title": "AWS Identity Federation on the edit package policy page saves after the stack reported without writing the template again",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
+        "line": 961,
+        "column": 32
       }
     },
     {
@@ -351,7 +507,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 729,
+        "line": 988,
         "column": 22
       }
     },
@@ -364,8 +520,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/tests/edit_package_policy_aws_identity_federation.spec.ts",
-        "line": 756,
-        "column": 74
+        "line": 1011,
+        "column": 14
       }
     }
   ]

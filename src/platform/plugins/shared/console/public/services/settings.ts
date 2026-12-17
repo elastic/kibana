@@ -27,6 +27,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   selectedHost: null as string | null,
 });
 
+/**
+ * Editor line height as a multiple of the font size. Monaco treats `lineHeight` values below 8 as a
+ * multiplier (see the `lineHeight` option description in Monaco's editorOptions). 1.5 keeps the 21px
+ * line height at Console's default 14px font size.
+ */
+export const EDITOR_LINE_HEIGHT_RATIO = 1.5;
+
 export interface DevToolsSettings {
   fontSize: number;
   wrapMode: boolean;
