@@ -6,6 +6,7 @@
  */
 
 import type { AvailabilityContext } from '@kbn/agent-builder-server/availability';
+import { createNightshiftSpaceGate } from '@kbn/nightshift-shared';
 import { createToolAvailability } from './tool_availability';
 
 const contextOf = (spaceId: string): AvailabilityContext => ({ spaceId }) as AvailabilityContext;
@@ -13,8 +14,10 @@ const contextOf = (spaceId: string): AvailabilityContext => ({ spaceId }) as Ava
 const setup = (reason?: 'license') => {
   const getUnavailableReason = jest.fn().mockResolvedValue(reason);
   const logger = { warn: jest.fn() };
+  const spaceGate = createNightshiftSpaceGate();
   const availability = createToolAvailability({
     getAvailability: () => ({ getUnavailableReason }),
+    spaceGate: () => spaceGate,
     logger,
   });
   return { availability, getUnavailableReason, logger };

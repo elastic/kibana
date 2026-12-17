@@ -176,11 +176,13 @@ describe('module', () => {
     );
   });
 
-  it('registers the triager type and its tools at setup and installs the agent at start', () => {
+  it('registers the triager type and its tools at setup and installs the agent at start', async () => {
     const { container, agentBuilderSetup, agentBuilderStart } = createContainer();
 
     container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
     container.getAll(OnStart).forEach((onStart) => onStart(container));
+    // `OnStart` does not await the install, which first asks the space gate.
+    await new Promise((resolve) => setImmediate(resolve));
 
     expect(agentBuilderSetup.agents.registerType).toHaveBeenCalledWith(
       expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID })

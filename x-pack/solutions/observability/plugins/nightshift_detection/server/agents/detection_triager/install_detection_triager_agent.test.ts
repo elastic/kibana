@@ -6,6 +6,7 @@
  */
 
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import { createNightshiftSpaceGate } from '@kbn/nightshift-shared';
 import { installDetectionTriagerAgent } from './install_detection_triager_agent';
 
 describe('installDetectionTriagerAgent', () => {
@@ -14,7 +15,11 @@ describe('installDetectionTriagerAgent', () => {
     const agentBuilder = { agents: { ensure } } as unknown as AgentBuilderPluginStart;
 
     await expect(
-      installDetectionTriagerAgent({ agentBuilder, spaceId: 'marketing' })
+      installDetectionTriagerAgent({
+        agentBuilder,
+        spaceId: 'marketing',
+        spaceGate: createNightshiftSpaceGate(),
+      })
     ).rejects.toThrow(/only available in the "default" space/);
     expect(ensure).not.toHaveBeenCalled();
   });

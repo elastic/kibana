@@ -13,6 +13,7 @@ import { registerDetectionTriagerAgentType } from '../agents/detection_triager';
 import { CaseRunRegistry } from '../agents/detection_triager/case_run_registry';
 import { installDetectionTriagerAgent } from '../agents/detection_triager/install_detection_triager_agent';
 import { AvailabilityService } from '../lib/availability/availability_service';
+import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
 import { createDetectionReadCaseEvidenceTool } from '../tools/detection_read_case_evidence/tool';
 import { createLookupServiceTopologyTool } from '../tools/lookup_service_topology/tool';
 import { createToolAvailability } from '../tools/tool_availability';
@@ -30,6 +31,7 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
       // The service needs start contracts, so it resolves when the first check runs.
       const availability = createToolAvailability({
         getAvailability: () => container.get(AvailabilityService),
+        spaceGate: () => container.get(NightshiftSpaceGate),
         logger,
       });
       registerDetectionTriagerAgentType(agentBuilder);
@@ -41,15 +43,17 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
 
   // `OnStart` is not awaited: a failed install is logged and the next start retries it.
   bind(OnStart).toResolvedValue(
-    (agentBuilder, logger) => () => {
-      installDetectionTriagerAgent({ agentBuilder, spaceId: DEFAULT_SPACE_ID }).catch((error) => {
-        logger.error(
-          `Could not install the detection triager agent: ${
-            error instanceof Error ? (error.stack ?? error.message) : String(error)
-          }`
-        );
-      });
+    (agentBuilder, spaceGate, logger) => () => {
+      installDetectionTriagerAgent({ agentBuilder, spaceId: DEFAULT_SPACE_ID, spaceGate }).catch(
+        (error) => {
+          logger.error(
+            `Could not install the detection triager agent: ${
+              error instanceof Error ? (error.stack ?? error.message) : String(error)
+            }`
+          );
+        }
+      );
     },
-    [PluginStart<AgentBuilderPluginStart>('agentBuilder'), Logger]
+    [PluginStart<AgentBuilderPluginStart>('agentBuilder'), NightshiftSpaceGate, Logger]
   );
 }

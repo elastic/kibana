@@ -6,36 +6,36 @@
  */
 
 import type { ToolAvailabilityConfig } from '@kbn/agent-builder-server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { Logger } from '@kbn/core/server';
+import type { NightshiftSpaceGate } from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE } from '@kbn/nightshift-shared';
 import type { AvailabilityService } from '../lib/availability/availability_service';
 
 export const AVAILABILITY_CACHE_TTL_SECONDS = 60;
 
 /**
- * Lists the tools only where detection can run: the default space, and a deployment that meets
- * the engine's requirements. `getAvailability` is lazy because the service depends on start
+ * Lists the tools only where detection can run: a space Nightshift runs in, and a deployment that
+ * meets the engine's requirements. `getAvailability` is lazy because the service depends on start
  * contracts that do not exist when the tools are registered at setup.
  */
 export const createToolAvailability = ({
   getAvailability,
+  spaceGate,
   logger,
 }: {
   getAvailability: () => Pick<AvailabilityService, 'getUnavailableReason'>;
+  spaceGate: () => Pick<NightshiftSpaceGate, 'isSupportedSpace'>;
   logger: Pick<Logger, 'warn'>;
 }): ToolAvailabilityConfig => ({
   cacheMode: 'space',
   // A failed check is cached as `unavailable` like any result, so keep the window short.
   cacheTtl: AVAILABILITY_CACHE_TTL_SECONDS,
   handler: async ({ spaceId }) => {
-    if (spaceId !== DEFAULT_SPACE_ID) {
-      return {
-        status: 'unavailable',
-        reason: `Nightshift detection only runs in the "${DEFAULT_SPACE_ID}" space.`,
-      };
-    }
     // A rejection here would fail the whole tool listing, so a failed check hides only these tools.
     try {
+      if (!(await spaceGate().isSupportedSpace(spaceId))) {
+        return { status: 'unavailable', reason: NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE };
+      }
       const reason = await getAvailability().getUnavailableReason();
       return reason === undefined
         ? { status: 'available' }
