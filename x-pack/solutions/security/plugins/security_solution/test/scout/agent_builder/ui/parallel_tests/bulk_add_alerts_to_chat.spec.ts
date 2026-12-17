@@ -7,15 +7,19 @@
 
 import { createToolCallMessage } from '@kbn/ftr-llm-proxy';
 import { expect } from '@kbn/scout-security/ui';
-import { CUSTOM_QUERY_RULE, FULL_KIBANA_SECURITY_ROLE } from '@kbn/scout-security';
-import { AUDITBEAT_ARCHIVE_INDEX, spaceTest, tags } from '../fixtures';
+import {
+  CUSTOM_QUERY_RULE,
+  FULL_KIBANA_SECURITY_ROLE,
+  getPlaywrightTagsFor,
+} from '@kbn/scout-security';
+import { AUDITBEAT_ARCHIVE_INDEX, spaceTest } from '../fixtures';
 
 const ALERT_COUNT = 3;
 
 spaceTest.describe(
   'Bulk add alerts to chat',
-  // Serverless excluded: agent builder feature not yet available on serverless
-  { tag: [...tags.stateful.classic] },
+  // Local stateful only: the LLM proxy binds to the runner's loopback, unreachable from a Cloud Kibana.
+  { tag: getPlaywrightTagsFor('stateful', 'classic', 'local') },
   () => {
     // One rule name per created rule; the first is used as the anchor to wait for page readiness.
     const ruleNames: string[] = [];
