@@ -46,7 +46,7 @@
                 "order": {
                   "_key": "asc"
                 },
-                "exclude": "lo|veth.*|cali.*|cilium.*|lxc.*|docker.*|br-.*|virbr.*|cni.*|flannel.*|vxlan.*|genev.*|tunl.*|kube-.*|tap.*|vnet.*|tun.*|wg.*"
+                "exclude": "lo[0-9]*|veth.*|cali.*|cilium.*|lxc.*|docker.*|br-.*|virbr.*|cni.*|flannel.*|vxlan.*|genev.*|tunl.*|kube-.*|tap.*|vnet.*|tun.*|wg.*"
               },
               "aggregations": {
                 "out_last": {

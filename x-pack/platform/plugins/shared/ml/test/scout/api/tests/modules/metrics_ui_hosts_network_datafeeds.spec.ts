@@ -81,7 +81,13 @@ const scenarios: HostScenario[] = [
   },
   {
     host: 'virtual-interfaces',
-    counters: (t) => ({ eth0: 100 * t, lo: 1000 * t, cali0a1b2c: 1000 * t, veth0a1b2c: 1000 * t }),
+    counters: (t) => ({
+      eth0: 100 * t,
+      lo: 1000 * t,
+      lo0: 1000 * t,
+      cali0a1b2c: 1000 * t,
+      veth0a1b2c: 1000 * t,
+    }),
     expected: [fullBucket(100), fullBucket(100), fullBucket(100)],
   },
 ];
