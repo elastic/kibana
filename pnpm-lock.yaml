@@ -415,8 +415,8 @@ importers:
         specifier: 4.49.0
         version: 4.49.0
       '@elastic/eui':
-        specifier: file:./eui_124.1.0_visual_refresh_2_01.tgz
-        version: file:eui_124.1.0_visual_refresh_2_01.tgz(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@file:eui_theme_borealis_8.5.0_visual_refresh_2_01.tgz(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@elastic/eui-theme-common@file:eui_theme_common_10.3.0_visual_refresh_2_01.tgz(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
+        specifier: file:./eui_124.1.0_visual_refresh_2_02.tgz
+        version: file:eui_124.1.0_visual_refresh_2_02.tgz(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@file:eui_theme_borealis_8.5.0_visual_refresh_2_01.tgz(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@elastic/eui-theme-common@file:eui_theme_common_10.3.0_visual_refresh_2_01.tgz(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
       '@elastic/eui-illustrations':
         specifier: 1.1.0-snapshot.1797494721657
         version: 1.1.0-snapshot.1797494721657
@@ -11467,8 +11467,8 @@ packages:
       react: ^17.0 || ^18.0
       react-dom: ^17.0 || ^18.0
 
-  '@elastic/eui@file:eui_124.1.0_visual_refresh_2_01.tgz':
-    resolution: {integrity: sha512-RWZB1M4JDEnQY1kxNB4P2Y/7p8MMezLgR4eByDftnkvJ6VQEkp8tqGi5SzIkSPNytC2VKi1mpLP0SXZdwoK8LA==, tarball: file:eui_124.1.0_visual_refresh_2_01.tgz}
+  '@elastic/eui@file:eui_124.1.0_visual_refresh_2_02.tgz':
+    resolution: {integrity: sha512-pyNjle8WREkMv4Bta7voplo0N+T5cZiJRgWoY4yp5WDph2GjZdHUfEScaq3t/oyKYgeE9PgBbLPfWJBUeOmGvA==, tarball: file:eui_124.1.0_visual_refresh_2_02.tgz}
     version: 124.1.0
     engines: {node: 16.x || 18.x || >=20.x}
     peerDependencies:
@@ -27292,7 +27292,7 @@ snapshots:
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
 
-  '@elastic/eui@file:eui_124.1.0_visual_refresh_2_01.tgz(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@file:eui_theme_borealis_8.5.0_visual_refresh_2_01.tgz(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@elastic/eui-theme-common@file:eui_theme_common_10.3.0_visual_refresh_2_01.tgz(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
+  '@elastic/eui@file:eui_124.1.0_visual_refresh_2_02.tgz(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@file:eui_theme_borealis_8.5.0_visual_refresh_2_01.tgz(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@elastic/eui-theme-common@file:eui_theme_common_10.3.0_visual_refresh_2_01.tgz(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
     dependencies:
       '@elastic/datemath': 5.0.3(moment@2.31.0)
       '@elastic/eui-theme-borealis': file:eui_theme_borealis_8.5.0_visual_refresh_2_01.tgz(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
