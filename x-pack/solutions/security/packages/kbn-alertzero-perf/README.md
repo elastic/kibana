@@ -8,8 +8,10 @@ into one results store so runs can be compared.
 There are two kinds of run:
 
 - **Capacity runs** (`--llm mock`) route every model tier, and Agent Builder's Fast models
-  (`agent_builder_fast`), to the mock LLM server (`@kbn/security-mock-llm-server`). They show whether Task Manager and workflows keep up with a
-  given alert rate, and how many Worker runs a day that rate produces, without LLM spend.
+  (`agent_builder_fast`), to the mock LLM server (`@kbn/security-mock-llm-server`) through an
+  Elasticsearch inference endpoint, so calls take the same Kibana to Elasticsearch path EIS calls
+  do. They show whether Task Manager and workflows keep up with a given alert rate, and how many
+  Worker runs a day that rate produces, without LLM spend.
 - **Cost runs** (`--llm eis`) leave the project on its default EIS models, at a low alert rate and
   for a short time. They measure tokens and dollars per Worker run with real tool calling
   behaviour, which the mock cannot reproduce. `collect` prices those tokens from the public
@@ -17,7 +19,7 @@ There are two kinds of run:
   output; `>200k` / `>272k` tiers chosen from average prompt size so tiered models are not $0) and
   writes `estimated_cost_usd` plus an `estimated_cost_summary` row (per-alert and per-Worker-run).
   Mock rows stay a prompt-size / call-count signal only (`cost_estimate_kind: prompt_size_signal`).
-  Calls in a capacity run that still bypass the mock connector keep their real model id and are
+  Calls in a capacity run that still bypass the mock keep their real model id and are
   priced, so a capacity run's summary `estimated_cost_usd` is the real spend that leaked past the
   mock. Agent Builder conversation titles used to be one (elastic/kibana#311482) until Fast models
   was pinned too.
@@ -69,7 +71,7 @@ start Kibana with both:
 node scripts/es serverless --projectType security
 node scripts/kibana --dev --serverless=security --xpack.security.serviceAccounts.enabled=true \
   '--xpack.securitySolutionServerless.productTypes=[{"product_line":"security","product_tier":"complete"},{"product_line":"endpoint","product_tier":"complete"},{"product_line":"cloud","product_tier":"complete"}]'
-node x-pack/solutions/security/packages/kbn-security-mock-llm-server/scripts/start.cjs --port 8090
+node x-pack/solutions/security/packages/kbn-security-mock-llm-server/scripts/start.cjs --port 8090 --host 0.0.0.0
 ```
 
 Local serverless Elasticsearch serves HTTPS with the dev CA, which Node has to trust:
@@ -77,19 +79,24 @@ Local serverless Elasticsearch serves HTTPS with the dev CA, which Node has to t
 ```sh
 export NODE_EXTRA_CA_CERTS=src/platform/packages/shared/kbn-dev-utils/certs/ca.crt
 export ALERTZERO_PERF_TARGET_USERNAME=elastic_serverless ALERTZERO_PERF_TARGET_PASSWORD=changeme
-export ALERTZERO_PERF_MOCK_LLM_URL=http://127.0.0.1:8090/v1/chat/completions
+export ALERTZERO_PERF_MOCK_LLM_URL=http://host.docker.internal:8090/v1/chat/completions
 export ALERTZERO_PERF_MOCK_LLM_API_KEY=<the key the mock was started with>
 node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs up --skip-load \
   --kibana-url http://localhost:5601 --es-url https://localhost:9200
 ```
+
+Elasticsearch calls the mock through the inference endpoint, and local serverless Elasticsearch
+runs in Docker, hence `host.docker.internal` and the mock's `--host 0.0.0.0`. With
+`--mock-route connector`, Kibana calls the mock and `http://127.0.0.1:8090` works.
 
 If `config/kibana.dev.yml` sets `server.basePath` without `server.rewriteBasePath: true`, every
 Worker step that calls Kibana answers 404: the workflow engine sends its calls with the base path
 straight to the server, which expects a proxy to have stripped it. Set `server.rewriteBasePath:
 true` alongside it, or remove the base path.
 
-`up` can run again against the same target: it reuses the mock connector and service accounts,
-and skips advanced settings a `uiSettings.overrides` entry pins.
+`up` can run again against the same target: it recreates the mock inference endpoint, reuses the
+mock connector and service accounts, and skips advanced settings a `uiSettings.overrides` entry
+pins.
 
 `up` does the following:
 
@@ -99,8 +106,11 @@ and skips advanced settings a `uiSettings.overrides` entry pins.
    workflows (generation fails in every batch without it), Context Engine (Rule Coverage records
    its decisions there) and token usage tracking.
 3. For mock runs, deploys the run's own mock LLM (see below) unless `ALERTZERO_PERF_MOCK_LLM_URL`
-   names one, creates an OpenAI compatible connector for it, and pins the efficient, balanced,
-   frontier and template tiers, and Agent Builder's Fast models, to it.
+   names one, creates the `alertzero-perf-mock-llm` Elasticsearch inference endpoint (`openai`
+   service, the mock's URL and key) for it, and pins the efficient, balanced, frontier and
+   template tiers, and Agent Builder's Fast models, to it. `--mock-route connector` creates a
+   `.gen-ai` connector instead, which leaves Elasticsearch out of the LLM path; that connector type
+   is deprecated. Result rows record the route as `mock_route`.
 4. Installs the prebuilt rules and enables up to 500 KQL and EQL rules, the ones Geneve can trigger.
 5. Creates each Worker's service account and enables the Worker, with short-run schedule overrides
    (Alert Triage `1m`; Attack Discovery, Rule Coverage and Rule Tuning `15m`). At its `24h`
@@ -125,8 +135,8 @@ runs never read each other's keys. The service:
 - runs the image in `ALERTZERO_PERF_MOCK_LLM_IMAGE`, pushed to the `alertzero-perf` Artifact
   Registry repository, as `alertzero-mock-llm@<gcp project>`, a service account with no project
   roles that can only read the mock's secret;
-- allows unauthenticated calls, because Kibana connectors cannot authenticate to Google; the API
-  key, required on every route but `/health`, is the access control;
+- allows unauthenticated calls, because Elasticsearch inference endpoints and Kibana connectors
+  cannot authenticate to Google; the API key, required on every route but `/health`, is the access control;
 - runs on at most one instance and scales to zero, and carries the obc cost labels plus
   `alertzero_perf_run=<run id>`.
 

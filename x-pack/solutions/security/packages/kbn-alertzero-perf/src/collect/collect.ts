@@ -53,6 +53,7 @@ export const buildRunLabels = (
   region: manifest.project.kind === 'cloud' ? manifest.project.region : null,
   kibana_image: manifest.project.kind === 'cloud' ? (manifest.project.kibanaImage ?? null) : null,
   llm_mode: manifest.llm.mode,
+  mock_route: manifest.llm.mockRoute ?? null,
   mock_image: manifest.llm.mockService?.image ?? null,
   mock_latency_p50_ms: manifest.llm.mockService?.latencyP50Ms ?? null,
   mock_latency_p95_ms: manifest.llm.mockService?.latencyP95Ms ?? null,

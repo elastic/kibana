@@ -54,6 +54,7 @@ describe('buildRunLabels', () => {
       region: 'gcp-us-central1',
       kibana_image: null,
       llm_mode: 'eis',
+      mock_route: null,
       mock_image: null,
       mock_latency_p50_ms: null,
       mock_latency_p95_ms: null,
@@ -66,11 +67,12 @@ describe('buildRunLabels', () => {
     });
   });
 
-  it('labels mock runs with the mock image and latencies', () => {
+  it('labels mock runs with the mock route, image and latencies', () => {
     const mockManifest: RunManifest = {
       ...manifest,
       llm: {
         mode: 'mock',
+        mockRoute: 'inference',
         mockService: {
           name: 'az-perf-20261210-153000-mock-llm',
           gcpProject: 'sec-eng-prod',
@@ -84,6 +86,7 @@ describe('buildRunLabels', () => {
     };
     expect(buildRunLabels(mockManifest, window, '2026-12-11T16:05:00.000Z')).toMatchObject({
       llm_mode: 'mock',
+      mock_route: 'inference',
       mock_image: 'us-central1-docker.pkg.dev/p/r/mock:1',
       mock_latency_p50_ms: 2000,
       mock_latency_p95_ms: 8000,

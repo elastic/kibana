@@ -16,6 +16,7 @@ import { ToolingLog } from '@kbn/tooling-log';
 import type { KibanaRequester } from './auth';
 import {
   PERF_WORKER_SCHEDULE_INTERVALS,
+  createMockLlmInferenceEndpoint,
   enableAlertZeroSettings,
   enableWorkers,
   pinModelTiers,
@@ -89,7 +90,7 @@ describe('pinModelTiers', () => {
       });
     const kbn: KibanaRequester = { request: request as KibanaRequester['request'] };
 
-    await pinModelTiers({ kbn, log: new ToolingLog(), connectorId: 'mock' });
+    await pinModelTiers({ kbn, log: new ToolingLog(), modelId: 'mock' });
 
     const put = request.mock.calls.find(([{ method }]) => method === 'PUT')?.[0];
     expect(put.body.features).toEqual([
@@ -100,6 +101,67 @@ describe('pinModelTiers', () => {
       { feature_id: 'alertzero_template_models', endpoints: [{ id: 'mock' }] },
       { feature_id: 'agent_builder_fast', endpoints: [{ id: 'mock' }] },
     ]);
+  });
+});
+
+describe('createMockLlmInferenceEndpoint', () => {
+  const originalFetch = global.fetch;
+  const endpointUrl = 'https://es.example/_inference/chat_completion/alertzero-perf-mock-llm';
+  const options = {
+    esUrl: 'https://es.example/',
+    auth: { Authorization: 'ApiKey es-key' },
+    log: new ToolingLog(),
+    url: 'https://mock.example/v1/chat/completions',
+    apiKey: 'mock-key',
+  };
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  const mockFetch = (...statuses: number[]) => {
+    const fetchMock = jest.fn();
+    for (const status of statuses) {
+      fetchMock.mockResolvedValueOnce(new Response('{}', { status }));
+    }
+    global.fetch = fetchMock;
+    return fetchMock;
+  };
+
+  it('creates an openai chat_completion endpoint pointing at the mock', async () => {
+    const fetchMock = mockFetch(404, 200);
+
+    await expect(createMockLlmInferenceEndpoint(options)).resolves.toBe('alertzero-perf-mock-llm');
+
+    expect(fetchMock.mock.calls.map(([url, { method }]) => [url, method])).toEqual([
+      [endpointUrl, 'GET'],
+      [endpointUrl, 'PUT'],
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+      service: 'openai',
+      service_settings: {
+        url: 'https://mock.example/v1/chat/completions',
+        api_key: 'mock-key',
+        model_id: 'mock-llm',
+      },
+    });
+    expect(fetchMock.mock.calls[1][1].headers).toMatchObject({ Authorization: 'ApiKey es-key' });
+  });
+
+  it('recreates an existing endpoint so it gets the current URL and key', async () => {
+    const fetchMock = mockFetch(200, 200, 200);
+
+    await createMockLlmInferenceEndpoint(options);
+
+    expect(fetchMock.mock.calls.map(([, { method }]) => method)).toEqual(['GET', 'DELETE', 'PUT']);
+  });
+
+  it('fails when Elasticsearch refuses the endpoint', async () => {
+    mockFetch(404, 403);
+
+    await expect(createMockLlmInferenceEndpoint(options)).rejects.toThrow(
+      'Creating inference endpoint alertzero-perf-mock-llm failed with 403'
+    );
   });
 });
 

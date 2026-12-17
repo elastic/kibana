@@ -12,6 +12,10 @@ import { z, lazySchema } from '@kbn/zod';
 export const LLM_MODES = ['mock', 'eis'] as const;
 export type LlmMode = (typeof LLM_MODES)[number];
 
+/** How Kibana reaches the mock: an Elasticsearch inference endpoint, or a `.gen-ai` connector. */
+export const MOCK_ROUTES = ['inference', 'connector'] as const;
+export type MockRoute = (typeof MOCK_ROUTES)[number];
+
 /**
  * Everything a later `collect` or `down` needs to find the run again. It holds no secrets:
  * credentials for a cloud project are reset again when needed, and credentials for an existing
@@ -41,7 +45,9 @@ export const runManifestSchema = lazySchema(() =>
     ]),
     llm: z.object({
       mode: z.enum(LLM_MODES),
+      mockRoute: z.enum(MOCK_ROUTES).optional(),
       connectorId: z.string().optional(),
+      inferenceEndpointId: z.string().optional(),
       /** The Cloud Run mock `up` deploys for this run; recorded before the deploy starts. */
       mockService: z
         .object({

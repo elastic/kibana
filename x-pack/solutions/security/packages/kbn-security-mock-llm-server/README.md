@@ -77,7 +77,7 @@ gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
   --labels division=engineering,org=security,team=alertzero-common-layer,project=alertzero-perf
 ```
 
-- `--allow-unauthenticated` lets Kibana connectors call it with only the API key. Serverless
+- `--allow-unauthenticated` lets Elasticsearch and Kibana call it with only the API key. Serverless
   projects have no static egress IPs, so the key is the access control. Every route except
   `/health` requires it, because `/_mock/requests` returns recent prompts.
 - Without `--service-account`, Cloud Run runs as the Compute Engine default service account,
@@ -91,7 +91,28 @@ gcloud run deploy alertzero-mock-llm --project <project> --region us-central1 \
 
 ## Point Kibana at it
 
-Create an OpenAI connector that uses the `Other` provider:
+Create an Elasticsearch inference endpoint with the `openai` service and the mock's URL. Kibana
+takes a `chat_completion` endpoint id anywhere it takes a connector id, and calls through it go
+via Elasticsearch, as EIS calls do:
+
+```http
+PUT _inference/chat_completion/mock-llm
+{
+  "service": "openai",
+  "service_settings": {
+    "url": "http://127.0.0.1:8090/v1/chat/completions",
+    "api_key": "mock",
+    "model_id": "mock-llm"
+  }
+}
+```
+
+Elasticsearch makes the calls, so the URL has to be reachable from Elasticsearch. A local
+serverless Elasticsearch runs in Docker: start the mock with `--host 0.0.0.0` and use
+`http://host.docker.internal:8090/v1/chat/completions`.
+
+A `.gen-ai` connector with the `Other` provider also works, and keeps Elasticsearch out of the
+path, but that connector type is deprecated:
 
 ```http
 POST kbn:/api/actions/connector
@@ -108,7 +129,7 @@ POST kbn:/api/actions/connector
 }
 ```
 
-Then select the connector where the feature picks its model. For AlertZero, assign it in GenAI
+Then select the endpoint or connector where the feature picks its model. For AlertZero, assign it in GenAI
 Settings > Model Settings to the efficient, balanced, frontier and template models tiers, and to
 Agent Builder's **Fast models** (`agent_builder_fast`). Agent Builder sends conversation titles
 and skill selection to Fast models, not to the model a workflow step binds, and when nothing is
@@ -121,11 +142,11 @@ curl -X PUT "$KIBANA_URL/s/<space>/internal/search_inference_endpoints/settings"
   -H 'elastic-api-version: 1' -H 'kbn-xsrf: true' -H 'x-elastic-internal-origin: kibana' \
   -H 'content-type: application/json' -d '{
     "features": [
-      { "feature_id": "alertzero_efficient",       "endpoints": [{ "id": "<connector id>" }] },
-      { "feature_id": "alertzero_balanced",        "endpoints": [{ "id": "<connector id>" }] },
-      { "feature_id": "alertzero_frontier",        "endpoints": [{ "id": "<connector id>" }] },
-      { "feature_id": "alertzero_template_models", "endpoints": [{ "id": "<connector id>" }] },
-      { "feature_id": "agent_builder_fast",        "endpoints": [{ "id": "<connector id>" }] }
+      { "feature_id": "alertzero_efficient",       "endpoints": [{ "id": "<endpoint id>" }] },
+      { "feature_id": "alertzero_balanced",        "endpoints": [{ "id": "<endpoint id>" }] },
+      { "feature_id": "alertzero_frontier",        "endpoints": [{ "id": "<endpoint id>" }] },
+      { "feature_id": "alertzero_template_models", "endpoints": [{ "id": "<endpoint id>" }] },
+      { "feature_id": "agent_builder_fast",        "endpoints": [{ "id": "<endpoint id>" }] }
     ]
   }'
 ```

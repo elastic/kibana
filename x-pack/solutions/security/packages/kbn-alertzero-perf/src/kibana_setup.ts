@@ -33,7 +33,7 @@ import {
   GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING,
   SECURITY_SOLUTION_ALERT_ANALYSIS_WORKFLOW_ENABLED,
 } from '@kbn/management-settings-ids';
-import type { KibanaRequester } from './auth';
+import type { AuthHeaders, KibanaRequester } from './auth';
 
 /**
  * The Workers a serverless project can run. Continuous Threat Hunt is left out: its enable is
@@ -81,6 +81,8 @@ const PUBLIC_API_VERSION = '2023-10-31';
 const INTERNAL_API_VERSION = '1';
 const SETTINGS_PATH = '/internal/kibana/settings';
 const MOCK_LLM_CONNECTOR_NAME = 'AlertZero perf mock LLM';
+const MOCK_LLM_INFERENCE_ENDPOINT_ID = 'alertzero-perf-mock-llm';
+const MOCK_LLM_MODEL_ID = 'mock-llm';
 const GEN_AI_CONNECTOR_TYPE = '.gen-ai';
 const INFERENCE_SETTINGS_PATH = '/internal/search_inference_endpoints/settings';
 const RULES_FIND_PATH = '/api/detection_engine/rules/_find';
@@ -180,6 +182,68 @@ export const enableAlertZeroSettings = async (
   });
 };
 
+/**
+ * Creates, or recreates with the current URL and key, an Elasticsearch `openai` inference endpoint
+ * for the mock. Kibana takes a `chat_completion` endpoint id anywhere it takes a connector id, and
+ * calls through it go via Elasticsearch, as EIS calls do. Elasticsearch must be able to reach `url`.
+ */
+export const createMockLlmInferenceEndpoint = async ({
+  esUrl,
+  auth,
+  log,
+  url,
+  apiKey,
+}: {
+  esUrl: string;
+  auth: AuthHeaders;
+  log: ToolingLog;
+  url: string;
+  apiKey: string;
+}): Promise<string> => {
+  const endpointUrl = `${esUrl.replace(/\/$/, '')}/_inference/chat_completion/${MOCK_LLM_INFERENCE_ENDPOINT_ID}`;
+  const headers = { ...auth, 'Content-Type': 'application/json' };
+
+  const existing = await fetch(endpointUrl, { method: 'GET', headers });
+  if (existing.ok) {
+    log.info(
+      `Recreating inference endpoint ${MOCK_LLM_INFERENCE_ENDPOINT_ID} for ${new URL(url).host}`
+    );
+    const deleted = await fetch(endpointUrl, { method: 'DELETE', headers });
+    if (!deleted.ok) {
+      throw new Error(
+        `Deleting inference endpoint ${MOCK_LLM_INFERENCE_ENDPOINT_ID} failed with ${
+          deleted.status
+        }: ${(await deleted.text()).slice(0, 500)}`
+      );
+    }
+  } else if (existing.status !== 404) {
+    throw new Error(
+      `Reading inference endpoint ${MOCK_LLM_INFERENCE_ENDPOINT_ID} failed with ${existing.status}`
+    );
+  } else {
+    log.info(
+      `Creating inference endpoint ${MOCK_LLM_INFERENCE_ENDPOINT_ID} for ${new URL(url).host}`
+    );
+  }
+
+  const created = await fetch(endpointUrl, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify({
+      service: 'openai',
+      service_settings: { url, api_key: apiKey, model_id: MOCK_LLM_MODEL_ID },
+    }),
+  });
+  if (!created.ok) {
+    throw new Error(
+      `Creating inference endpoint ${MOCK_LLM_INFERENCE_ENDPOINT_ID} failed with ${
+        created.status
+      }: ${(await created.text()).slice(0, 500)}`
+    );
+  }
+  return MOCK_LLM_INFERENCE_ENDPOINT_ID;
+};
+
 export const createMockLlmConnector = async ({
   kbn,
   log,
@@ -196,7 +260,7 @@ export const createMockLlmConnector = async ({
     config: {
       apiProvider: 'Other',
       apiUrl: url,
-      defaultModel: 'mock-llm',
+      defaultModel: MOCK_LLM_MODEL_ID,
       enableNativeFunctionCalling: true,
     },
     secrets: { apiKey },
@@ -234,18 +298,19 @@ interface InferenceSettings {
 }
 
 /**
- * Points every AlertZero model tier, and Agent Builder's Fast models, at one connector. They
- * ignore the global default connector, so they are pinned through the inference settings, as an
- * operator would.
+ * Points every AlertZero model tier, and Agent Builder's Fast models, at one connector or
+ * inference endpoint. They ignore the global default connector, so they are pinned through the
+ * inference settings, as an operator would.
  */
 export const pinModelTiers = async ({
   kbn,
   log,
-  connectorId,
+  modelId,
 }: {
   kbn: KibanaRequester;
   log: ToolingLog;
-  connectorId: string;
+  /** A connector id or a `chat_completion` inference endpoint id. */
+  modelId: string;
 }): Promise<void> => {
   let existing: InferenceSettings['features'] = [];
   try {
@@ -258,7 +323,7 @@ export const pinModelTiers = async ({
   } catch (error) {
     if (statusOf(error) !== 404) throw error;
   }
-  log.info(`Pinning the AlertZero model tiers to connector ${connectorId}`);
+  log.info(`Pinning the AlertZero model tiers to ${modelId}`);
   await kbn.request({
     method: 'PUT',
     path: INFERENCE_SETTINGS_PATH,
@@ -268,12 +333,12 @@ export const pinModelTiers = async ({
         ...existing.filter(({ feature_id: featureId }) => !TIER_FEATURE_IDS.includes(featureId)),
         ...TIER_FEATURE_IDS.map((featureId) => ({
           feature_id: featureId,
-          endpoints: [{ id: connectorId }],
+          endpoints: [{ id: modelId }],
         })),
       ],
     },
   });
-  await updateSettings(kbn, log, { [GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR]: connectorId });
+  await updateSettings(kbn, log, { [GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR]: modelId });
 };
 
 /** Installs the prebuilt rules and enables up to `max` KQL and EQL rules for Geneve to target. */

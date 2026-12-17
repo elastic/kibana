@@ -14,6 +14,7 @@ import type { FlagsReader } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
 import { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
+import type { KibanaRequester, TargetAuth } from './auth';
 import { isLocalUrl, resolveTargetAuth, withAuth } from './auth';
 import { CloudProjectsClient } from './cloud_projects';
 import {
@@ -41,6 +42,7 @@ import { deleteMockLlm, deployMockLlm, getMockLlmServiceName } from './mock_llm_
 import {
   DEFAULT_WORKER_IDS,
   createMockLlmConnector,
+  createMockLlmInferenceEndpoint,
   enableAlertZeroSettings,
   enableDetectionRules,
   enableWorkers,
@@ -53,8 +55,15 @@ import { fetchPriceCatalog } from './collect/price_catalog';
 import { buildMetricQueries } from './collect/queries';
 import { withCanonicalWorkflowIds } from './collect/workflow_id_map';
 import { parseDrainMs, sleepDrain } from './drain';
-import type { LlmMode, RunManifest } from './manifest';
-import { LLM_MODES, createRunId, getManifestPath, readManifest, writeManifest } from './manifest';
+import type { LlmMode, MockRoute, RunManifest } from './manifest';
+import {
+  LLM_MODES,
+  MOCK_ROUTES,
+  createRunId,
+  getManifestPath,
+  readManifest,
+  writeManifest,
+} from './manifest';
 
 const RUN_SCRIPT = 'node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs';
 
@@ -65,6 +74,17 @@ interface Context {
 
 const isLlmMode = (value: string): value is LlmMode =>
   (LLM_MODES as readonly string[]).includes(value);
+
+const isMockRoute = (value: string): value is MockRoute =>
+  (MOCK_ROUTES as readonly string[]).includes(value);
+
+const readMockRoute = (flagsReader: FlagsReader): MockRoute => {
+  const route = flagsReader.string('mock-route') ?? 'inference';
+  if (!isMockRoute(route)) {
+    throw createFlagError(`--mock-route must be one of ${MOCK_ROUTES.join(', ')}`);
+  }
+  return route;
+};
 
 /** An absent `--workers` flag reads as an empty list, which means every Worker. */
 const readWorkerIds = (flags: string[] = []): readonly string[] => {
@@ -143,6 +163,37 @@ const readMockLlmPlan = (
     latency: { p50Ms, p95Ms },
     seed,
   };
+};
+
+/** Creates the inference endpoint or connector for the mock and pins the model tiers to it. */
+const routeModelTiersToMock = async ({
+  route,
+  mockLlm,
+  kbn,
+  esUrl,
+  auth,
+  log,
+}: {
+  route: MockRoute;
+  mockLlm: MockLlmEndpoint;
+  kbn: KibanaRequester;
+  esUrl: string;
+  auth: TargetAuth;
+  log: ToolingLog;
+}): Promise<Pick<RunManifest['llm'], 'connectorId' | 'inferenceEndpointId'>> => {
+  if (route === 'connector') {
+    const connectorId = await createMockLlmConnector({ kbn, log, ...mockLlm });
+    await pinModelTiers({ kbn, log, modelId: connectorId });
+    return { connectorId };
+  }
+  const inferenceEndpointId = await createMockLlmInferenceEndpoint({
+    esUrl,
+    auth: auth.es,
+    log,
+    ...mockLlm,
+  });
+  await pinModelTiers({ kbn, log, modelId: inferenceEndpointId });
+  return { inferenceEndpointId };
 };
 
 /**
@@ -275,6 +326,7 @@ export const runCli = (): Promise<void> =>
           'mock-latency-p50',
           'mock-latency-p95',
           'mock-seed',
+          'mock-route',
         ],
         boolean: ['skip-load'],
         help: `
@@ -289,6 +341,9 @@ export const runCli = (): Promise<void> =>
           --mock-latency-p50     median latency of the deployed mock LLM in ms, defaults to ${DEFAULTS.mockLatencyP50Ms}
           --mock-latency-p95     95th percentile latency of the deployed mock LLM in ms, defaults to ${DEFAULTS.mockLatencyP95Ms}
           --mock-seed            seed for the deployed mock LLM answers and delays, defaults to 0
+          --mock-route           how Kibana reaches the mock LLM: inference (an Elasticsearch
+                                 inference endpoint, the way EIS is reached) or connector (a
+                                 deprecated .gen-ai connector, Kibana only), defaults to inference
           --kibana-url, --es-url set up this existing stack instead of creating a project; it is
                                  authenticated with ${ENV.targetApiKey}, or with
                                  ${ENV.targetUsername} and ${ENV.targetPassword}
@@ -303,6 +358,7 @@ export const runCli = (): Promise<void> =>
         assertTriggersPerSecond(triggersPerSecond);
         const runId = flagsReader.string('run-id') ?? createRunId();
         const mockLlmPlan = llm === 'mock' ? readMockLlmPlan(flagsReader, runId) : undefined;
+        const mockRoute = readMockRoute(flagsReader);
         const geneve = flagsReader.boolean('skip-load')
           ? undefined
           : readGeneveOptions(flagsReader.string('finish-within'));
@@ -323,7 +379,7 @@ export const runCli = (): Promise<void> =>
           runId,
           createdAt,
           project,
-          llm: { mode: llm },
+          llm: { mode: llm, ...(mockLlmPlan ? { mockRoute } : {}) },
           workers: [...workerIds],
           ...(runnerCommit ? { runnerCommit } : {}),
         };
@@ -346,9 +402,17 @@ export const runCli = (): Promise<void> =>
 
         await enableAlertZeroSettings(kbn, log);
         if (mockLlm) {
-          const connectorId = await createMockLlmConnector({ kbn, log, ...mockLlm });
-          await pinModelTiers({ kbn, log, connectorId });
-          manifest.llm.connectorId = connectorId;
+          Object.assign(
+            manifest.llm,
+            await routeModelTiersToMock({
+              route: mockRoute,
+              mockLlm,
+              kbn,
+              esUrl: project.esUrl,
+              auth,
+              log,
+            })
+          );
         }
         await enableDetectionRules({ kbn, log });
         await enableWorkers({ kbn, log, workerIds });
