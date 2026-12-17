@@ -73,6 +73,7 @@ export {
   appendFilteringWhereClauseForCascadeLayout,
   getStatsGroupFieldType,
   getFieldParamDefinition,
+  isAggregateFilteringFunction,
   getESQLSources,
   getEsqlColumns,
   getEsqlSourceColumns,
@@ -90,6 +91,7 @@ export {
   getChangePointOutputColumnNames,
   getChangePointSeriesColumns,
   getChangePointByColumns,
+  getChangePointTableColumns,
   buildChangePointLineDataQuery,
   narrowChangePointEsqlToEntity,
   appendEntityFiltersToChangePointLineEsql,
@@ -99,13 +101,20 @@ export {
   formatEsqlEntityPredicate,
   isComputedColumn,
   getQuerySummary,
+  getComputedColumnsInOutput,
   resolveSourceField,
   getColumnsWithHighlights,
   buildRenameSourceFieldMap,
   convertFiltersToESQLExpression,
+  convertEsqlFiltersToESQLExpression,
+  appendEsqlFiltersToESQLQuery,
   convertQueryToESQLExpression,
   injectWhereClauseAfterSourceCommand,
   type ESQLStatsQueryMeta,
+  type ESQLStatsQueryMetaExclusionReason,
+  type NodeAggregatedValues,
+  type SkippedAggregateFilter,
+  type SkippedAggregateFilterReason,
   type ESQLColumnsWithHighlights,
   type ESQLHighlightTags,
   type ESQLIndexPatterns,
@@ -132,3 +141,11 @@ export {
 } from './src';
 
 export { ENABLE_ESQL, GROUP_NOT_SET_VALUE } from './constants';
+
+export {
+  AiRequestFailure,
+  getConnectorsUrl,
+  isNoAiConnectorError,
+  readRequestErrorMessage,
+  toAiRequestFailure,
+} from './src/utils/ai_connector';

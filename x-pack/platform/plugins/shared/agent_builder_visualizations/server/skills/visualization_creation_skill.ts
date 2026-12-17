@@ -72,17 +72,17 @@ Do **not** use this skill when:
    - Default path: pass the natural-language \`query\` to ${
      platformCoreTools.createVisualization
    } and let it generate the ES|QL. This is the right choice for almost every request — do **not** call ${
-    platformCoreTools.generateEsql
-  } first just to build a query.
+     platformCoreTools.generateEsql
+   } first just to build a query.
    - Only for genuinely complex aggregations or joins you want to control precisely: pre-generate with ${
      platformCoreTools.generateEsql
    }, optionally validate the shape with ${platformCoreTools.executeEsql}, then hand the query to ${
-    platformCoreTools.createVisualization
-  } via \`target.esql\`.
+     platformCoreTools.createVisualization
+   } via \`target.esql\`.
 
 3. **Call ${platformCoreTools.createVisualization}**
    - Provide:
-     - \`query\` (required, specific and field-accurate)
+     - \`query\` (required, specific and field-accurate). For a \`vis\` or \`vega\` chart, keep presentation in the user's words: pass on any limit, threshold or color request as the user gave it, and add no colors, palettes or styling they did not ask for. The chart author owns the rest of the presentation.
      - \`index\` (strongly recommended — pass the grounded index; omitting it forces auto-discovery, which fails for ungrounded/invented fields)
      - \`target\` (required) — one of:
        - \`{ "type": "vis", "chartType": <required>, "esql"?: <ES|QL from generate_esql or the user> }\` for a standard chart
@@ -147,11 +147,11 @@ ${
   - No Lens chart type fits — e.g. small multiples / faceting, layered or combination charts of **different measures** (bars plus an overlaid line), scatter / bubble plots with an encoded size dimension, or custom tooltips/encodings.
 - Pass \`target.type: "custom_content"\` only when **neither chart grammar** can express the request: an HTML/CSS layout such as a KPI scorecard with colored status badges, a health or status board, a panel mixing narrative text with live values, or when the user explicitly asks for a custom or HTML panel. Anything that is a standard time series, bar, pie, metric or table belongs on Lens; anything faceted, layered or scatter-shaped belongs on Vega. Reach for custom content last.
 - Otherwise pass \`target.type: "vis"\` with the required best-fitting \`chartType\`. Legend statistics of one series stay on Lens xy — see the average/min/max distinction above.
-- When updating an existing attachment, pass \`target.type: "attachment"\` with its \`attachment_id\` — edits keep the existing renderer.
+- When updating an existing attachment, pass \`target.type: "attachment"\` with its \`attachment_id\` — edits keep the existing renderer. An attachment you cannot edit (a copy of another panel type such as a map or saved search, or a Lens chart without ES|QL) cannot be updated: ask the user before recreating it as a new ES|QL visualization.
 
 ### Custom content
 
-Pass \`target.type: "custom_content"\` and describe the panel in \`query\` — layout, copy, and any values or fields to show. Do not write HTML, and never pass a template: the markup is generated server-side.
+Pass \`target.type: "custom_content"\` and describe the panel in \`query\` — layout, copy, and any values or fields to show. Do not write HTML, and never pass a template: the markup is generated server-side. The panel can also be made interactive: say in \`query\` that clicking a value should filter the dashboard (for example "click a host to filter the dashboard by it"), and only when the user asks for it.
 
 You always decide whether the panel has data and say so; there is no default:
 - Pass \`target.dataQueries\` for a panel with live data: one entry per query, each saying what ONE query returns, and a query is generated for it from \`query\` and the description (the common case). The entry can carry a query from ${

@@ -31,9 +31,10 @@ const CODE_BY_STATUS: Readonly<Record<NlToEsqlResultStatus, NlToEsqlCode>> = {
 
 type NlRoute = 'nl_to_esql' | 'suggest_fix';
 
-const LOG_PREFIX: Readonly<Record<NlRoute, string>> = {
-  nl_to_esql: 'NL to ES|QL',
-  suggest_fix: 'ES|QL suggest fix',
+/** What each route does, as its log lines name it: `ES|QL <action> failed: …` and `ES|QL <action> <code>`. */
+export const NL_ROUTE_ACTION: Readonly<Record<NlRoute, string>> = {
+  nl_to_esql: 'natural language to ES|QL',
+  suggest_fix: 'suggest fix',
 };
 
 export interface NlErrorClassification {
@@ -56,8 +57,6 @@ export interface NlOutcome {
   status?: NlToEsqlResultStatus;
   attempts?: number;
   errorType?: string;
-  /** Message of a caught exception. The record is then written as the route's existing error line. */
-  errorMessage?: string;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -162,8 +161,8 @@ const getEventOutcome = (code: NlToEsqlCode): string => {
   return code === 'aborted' ? 'unknown' : 'failure';
 };
 
-/** Writes the single, content-free log record for an NL request. */
-export const logNlOutcome = (logger: Logger, outcome: NlOutcome): void => {
+/** The content-free meta of the single log record for an NL request. */
+export const getNlOutcomeMeta = (outcome: NlOutcome): LogMeta => {
   const {
     route,
     mode,
@@ -175,10 +174,9 @@ export const logNlOutcome = (logger: Logger, outcome: NlOutcome): void => {
     status,
     attempts,
     errorType,
-    errorMessage,
   } = outcome;
 
-  const meta: LogMeta = {
+  return {
     event: {
       action: 'esql_nl_request',
       outcome: getEventOutcome(code),
@@ -196,10 +194,12 @@ export const logNlOutcome = (logger: Logger, outcome: NlOutcome): void => {
       ...(attempts !== undefined ? { esql_nl_attempts: attempts } : {}),
     },
   };
+};
 
-  if (errorMessage !== undefined) {
-    logger.error(`${LOG_PREFIX[route]} failed: ${errorMessage}`, meta);
-    return;
-  }
-  logger.info(`${LOG_PREFIX[route]} ${code}`, meta);
+/**
+ * Writes the log record for an NL request that did not throw. Caught exceptions are logged by
+ * `failureResponse` with {@link getNlOutcomeMeta}.
+ */
+export const logNlOutcome = (logger: Logger, outcome: NlOutcome): void => {
+  logger.info(`ES|QL ${NL_ROUTE_ACTION[outcome.route]} ${outcome.code}`, getNlOutcomeMeta(outcome));
 };

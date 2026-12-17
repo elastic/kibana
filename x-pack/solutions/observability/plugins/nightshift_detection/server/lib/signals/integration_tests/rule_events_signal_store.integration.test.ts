@@ -18,8 +18,8 @@ import { getSeriesKey } from '../../strategies/series_key';
 import type { DetectionSignalReading } from '../../strategies/types';
 import { RuleEventsSignalStore } from '../rule_events_signal_store';
 import { wrapReading } from '../wrap_reading';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 const WINDOW_START = Date.UTC(2026, 10, 13, 10, 0);
 
 function createSignal({
@@ -206,6 +206,23 @@ describe('RuleEventsSignalStore reading from .rule-events', () => {
 
     expect(history.get(getSeriesKey({ fingerprint: 'twice' }))?.map(({ value }) => value)).toEqual([
       6,
+    ]);
+  });
+
+  it('reads the newest signal of each series, the later minute of a tick first', async () => {
+    // One tick writes both minutes of a series under the same schedule time; minutes 9 and 10 are
+    // later than anything the other cases write, so these two series are the newest in the space.
+    await seed([
+      createSignal({ fingerprint: 'newest-a', minute: 0, value: 1, writtenAtMinute: 10 }),
+      createSignal({ fingerprint: 'newest-a', minute: 1, value: 2, writtenAtMinute: 10 }),
+      createSignal({ fingerprint: 'newest-b', minute: 0, value: 3, writtenAtMinute: 9 }),
+    ]);
+
+    const signals = await store.readNewest({ spaceId: 'default', limit: 2 });
+
+    expect(signals.map(({ data }) => [data.fingerprint, data.value])).toEqual([
+      ['newest-a', 2],
+      ['newest-b', 3],
     ]);
   });
 });

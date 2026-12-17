@@ -11,7 +11,7 @@ import { Router } from '@kbn/shared-ux-router';
 import { QueryClientProvider } from '@kbn/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { AppMountParameters, CoreStart } from '@kbn/core/public';
 import type { AppPluginStartDependencies } from './types';
 import { OsqueryApp } from './components/app';

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { Liquid } from 'liquidjs';
+import { createSafeLiquidEngine } from '@kbn/liquid-engine';
 import { evaluateKql } from './eval_kql';
 import {
   decodeKqlTemplateValues,
@@ -59,7 +59,10 @@ describe('kql template values', () => {
     describe('with Liquid nil, empty and blank', () => {
       const render = (template: string): string =>
         decodeKqlTemplateValues(
-          new Liquid({ outputEscape: encodeKqlTemplateValue }).parseAndRenderSync(template)
+          createSafeLiquidEngine({
+            outputEscape: encodeKqlTemplateValue,
+            allowedTags: [],
+          }).parseAndRenderSync(template)
         );
 
       it.each(['nil', 'empty', 'blank'])('renders `default: %s` as an empty string', (literal) => {

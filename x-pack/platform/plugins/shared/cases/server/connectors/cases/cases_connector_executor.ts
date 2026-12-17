@@ -370,11 +370,14 @@ export class CasesConnectorExecutor {
   }
 
   private generateNoGroupAlertGrouping = (groupingBy: string[]) => {
-    const noGroupedGrouping = groupingBy.reduce((acc, field) => {
-      acc[field] = 'unknown';
+    const noGroupedGrouping = groupingBy.reduce(
+      (acc, field) => {
+        acc[field] = 'unknown';
 
-      return acc;
-    }, {} as Record<string, string>);
+        return acc;
+      },
+      {} as Record<string, string>
+    );
 
     return noGroupedGrouping;
   };
@@ -1559,7 +1562,7 @@ export class CasesConnectorExecutor {
 
     // A rule authored in the v2 UI stores the v2 templateId and its version — resolve it directly.
     if (params.templateVersion) {
-      const v2Template = await resolveV2Template(
+      const resolvedTemplate = await resolveV2Template(
         this.casesClient,
         params.templateId,
         params.templateVersion,
@@ -1567,9 +1570,11 @@ export class CasesConnectorExecutor {
         this.logger
       );
 
-      if (!v2Template) {
+      if (!resolvedTemplate) {
         return emptyResult;
       }
+
+      const { definition: v2Template, templateVersion } = resolvedTemplate;
 
       const [{ extendedFields, legacyKeysWithV2Values }, resolvedConnector] = await Promise.all([
         buildExtendedFieldsFromTemplate(
@@ -1584,7 +1589,7 @@ export class CasesConnectorExecutor {
       return {
         v2Template,
         extendedFields,
-        templateRef: { id: params.templateId, version: Number(params.templateVersion) },
+        templateRef: { id: params.templateId, version: templateVersion },
         resolvedConnector,
         legacyKeysWithV2Values,
       };

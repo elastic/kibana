@@ -11,7 +11,7 @@ import { errors } from '@elastic/elasticsearch';
 import type { CoreSetup, IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { registerNLtoESQLRoute } from './nl_to_esql_route';
-import { NL_TO_ESQL_ROUTE } from '@kbn/esql-types';
+import { NL_TO_ESQL_ROUTE, NO_AI_CONNECTOR_ERROR_CODE } from '@kbn/esql-types';
 import type { EsqlServerPluginStart } from '../types';
 
 jest.mock('@kbn/agent-builder-genai-utils', () => ({
@@ -116,7 +116,10 @@ describe('registerNLtoESQLRoute', () => {
     request.body = { nlInstruction: 'count flights per carrier' };
     await handler(requestHandlerContext, request, response);
 
-    expect(response.badRequest).toHaveBeenCalled();
+    // The client recognizes a missing connector by this code
+    expect(response.badRequest).toHaveBeenCalledWith({
+      body: expect.objectContaining({ attributes: { code: NO_AI_CONNECTOR_ERROR_CODE } }),
+    });
     expect(generateEsql).not.toHaveBeenCalled();
   });
 
@@ -240,7 +243,10 @@ describe('registerNLtoESQLRoute', () => {
 
         const records = getRecords(logger);
         expect(records).toHaveLength(1);
-        expect(logger.info).toHaveBeenCalledWith(`NL to ES|QL ${expected.code}`, expect.anything());
+        expect(logger.info).toHaveBeenCalledWith(
+          `ES|QL natural language to ES|QL ${expected.code}`,
+          expect.anything()
+        );
         expect(records[0].meta).toMatchObject({
           event: { action: 'esql_nl_request', outcome: expected.outcome },
           http: { response: { status_code: 200 } },
@@ -311,7 +317,7 @@ describe('registerNLtoESQLRoute', () => {
 
       expect(getRecords(logger)).toHaveLength(1);
       expect(logger.error).toHaveBeenCalledWith(
-        'NL to ES|QL failed: license_expired',
+        'ES|QL natural language to ES|QL failed: license_expired',
         expect.objectContaining({
           error: { type: 'Error' },
           http: { response: { status_code: 403 } },
@@ -336,7 +342,9 @@ describe('registerNLtoESQLRoute', () => {
 
       expect(getRecords(logger)).toHaveLength(1);
       expect(logger.error).toHaveBeenCalledWith(
-        expect.stringMatching(/^NL to ES\|QL failed: Could not generate ESQL query: /),
+        expect.stringMatching(
+          /^ES\|QL natural language to ES\|QL failed: Could not generate ESQL query: /
+        ),
         expect.objectContaining({
           event: expect.objectContaining({ outcome: 'failure' }),
           error: { type: 'security_exception' },

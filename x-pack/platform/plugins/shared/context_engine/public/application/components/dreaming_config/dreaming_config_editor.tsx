@@ -22,9 +22,11 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React, { useState } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import {
   ABOUT_RELATIONSHIP_TYPE,
+  validateDreamingTypes,
+  type AiIndexDreamingConfig,
   type DreamingEntities,
   type DreamingEntityType,
   type DreamingFactType,
@@ -32,6 +34,16 @@ import {
   type DreamingTypesConfig,
 } from '../../../../common/dreaming';
 import { EntityTypeModal, FactTypeModal, RelationshipTypeModal } from './type_modals';
+
+const learnsNothingMessage = i18n.translate('xpack.contextEngine.dreamingTemplate.applyDisabled', {
+  defaultMessage:
+    'Add a fact type, or turn on entities and add an entity type, for dreaming to learn something.',
+});
+
+const invalidDraftMessage = i18n.translate('xpack.contextEngine.dreamingTemplate.invalidDraft', {
+  defaultMessage:
+    'A relationship type has an end with no entity types left. Edit it to pick some, or to allow any.',
+});
 
 /** The fact, entity and relationship types being edited, before they are saved. */
 export interface DreamingConfigDraft {
@@ -81,6 +93,31 @@ export const draftBuildsAnything = (draft: DreamingConfigDraft): boolean => {
   return facts.length > 0 || entities !== null;
 };
 
+/** Whether a draft's types fit together, such as each relationship end naming existing entity types. */
+export const isDraftValid = ({
+  facts,
+  entities,
+  entitiesEnabled,
+  relationships,
+}: DreamingConfigDraft): boolean =>
+  validateDreamingTypes({ facts, ...(entitiesEnabled && { entities, relationships }) }) ===
+  undefined;
+
+/** Why a draft can't be saved, or `undefined` when it can. */
+export const draftErrorOf = (draft: DreamingConfigDraft): string | undefined => {
+  if (!isDraftValid(draft)) {
+    return invalidDraftMessage;
+  }
+  if (!draftBuildsAnything(draft)) {
+    return learnsNothingMessage;
+  }
+  return undefined;
+};
+
+/** Whether dreaming is set up: it runs, or it has types to build. */
+export const isDreamingSetUp = (dreaming: AiIndexDreamingConfig): boolean =>
+  dreaming.enabled || draftBuildsAnything(draftOf(dreaming));
+
 const editLabel = (type: string) =>
   i18n.translate('xpack.contextEngine.dreamingConfig.editAriaLabel', {
     defaultMessage: 'Edit {type}',
@@ -99,6 +136,7 @@ interface TypeCardProps {
   footer?: React.ReactNode;
   onEdit?: () => void;
   onDelete?: () => void;
+  isDisabled?: boolean;
   'data-test-subj': string;
 }
 
@@ -108,6 +146,7 @@ const TypeCard = ({
   footer,
   onEdit,
   onDelete,
+  isDisabled,
   'data-test-subj': dataTestSubj,
 }: TypeCardProps) => (
   <EuiPanel hasBorder paddingSize="m" data-test-subj={dataTestSubj}>
@@ -124,6 +163,7 @@ const TypeCard = ({
               iconType="pencil"
               color="text"
               onClick={onEdit}
+              isDisabled={isDisabled}
               aria-label={editLabel(type)}
               data-test-subj={`${dataTestSubj}-edit`}
             />
@@ -137,6 +177,7 @@ const TypeCard = ({
               iconType="trash"
               color="danger"
               onClick={onDelete}
+              isDisabled={isDisabled}
               aria-label={deleteLabel(type)}
               data-test-subj={`${dataTestSubj}-delete`}
             />
@@ -167,6 +208,7 @@ interface SectionProps {
   description: string;
   addLabel: string;
   onAdd?: () => void;
+  isDisabled?: boolean;
   emptyMessage: string;
   children: React.ReactNode;
   'data-test-subj': string;
@@ -178,6 +220,7 @@ const Section = ({
   description,
   addLabel,
   onAdd,
+  isDisabled,
   emptyMessage,
   children,
   'data-test-subj': dataTestSubj,
@@ -199,6 +242,7 @@ const Section = ({
             size="s"
             iconType="plus"
             onClick={onAdd}
+            isDisabled={isDisabled}
             data-test-subj={`${dataTestSubj}-add`}
           >
             {addLabel}
@@ -236,10 +280,71 @@ const replaced = <T,>(items: readonly T[], index: number | undefined, item: T): 
     ? [...items, item]
     : items.map((current, i) => (i === index ? item : current));
 
+/** Renames an entity type in the relationship ends that name it, or drops it without a new name. */
+const withEntityTypeReplaced = (
+  relationships: readonly DreamingRelationshipType[],
+  entityType: string,
+  replacement?: string
+): DreamingRelationshipType[] => {
+  const replace = (endTypes: string[]): string[] =>
+    replacement === undefined
+      ? endTypes.filter((type) => type !== entityType)
+      : endTypes.map((type) => (type === entityType ? replacement : type));
+  return relationships.map(({ from, to, ...rest }) => ({
+    ...rest,
+    ...(from && { from: replace(from) }),
+    ...(to && { to: replace(to) }),
+  }));
+};
+
+const anyEntityLabel = i18n.translate('xpack.contextEngine.dreamingConfig.anyEntityType', {
+  defaultMessage: 'any entity',
+});
+
+const RelationshipEnds = ({ from, to }: Pick<DreamingRelationshipType, 'from' | 'to'>) => {
+  if (from?.length === 0 || to?.length === 0) {
+    return (
+      <EuiText size="xs" color="danger">
+        <p>
+          {i18n.translate('xpack.contextEngine.dreamingConfig.relationshipEndsEmpty', {
+            defaultMessage:
+              'An end has no entity types left. Edit it to pick some, or to allow any.',
+          })}
+        </p>
+      </EuiText>
+    );
+  }
+  return (
+    <EuiText size="xs">
+      <p>
+        {i18n.translate('xpack.contextEngine.dreamingConfig.relationshipEnds', {
+          defaultMessage: '{from} → {to}',
+          values: {
+            from: from?.join(', ') ?? anyEntityLabel,
+            to: to?.join(', ') ?? anyEntityLabel,
+          },
+        })}
+      </p>
+    </EuiText>
+  );
+};
+
+/** The editor's blocks, for a layout that places them itself. Type sections are null while entities are off. */
+export interface DreamingConfigEditorParts {
+  facts: ReactNode;
+  entitiesSwitchLabel: string;
+  renderEntitiesSwitch: (options: { showLabel: boolean }) => ReactNode;
+  entityTypes: ReactNode;
+  relationshipTypes: ReactNode;
+}
+
 interface DreamingConfigEditorProps {
   draft: DreamingConfigDraft;
   onChange?: (draft: DreamingConfigDraft) => void;
   suggestedEntities?: DreamingEntities;
+  isDisabled?: boolean;
+  /** Replaces the default stacked layout. */
+  renderLayout?: (parts: DreamingConfigEditorParts) => ReactNode;
 }
 
 /** Edits the fact, entity and relationship types dreaming learns, each type in a modal. */
@@ -247,6 +352,8 @@ export const DreamingConfigEditor = ({
   draft,
   onChange,
   suggestedEntities,
+  isDisabled = false,
+  renderLayout,
 }: DreamingConfigEditorProps) => {
   const [editing, setEditing] = useState<Editing>();
   const { facts, entities, entitiesEnabled, relationships } = draft;
@@ -266,144 +373,175 @@ export const DreamingConfigEditor = ({
   const takenBy = (types: string[], index: number | undefined) =>
     types.filter((_, i) => i !== index);
 
+  const factsSection = (
+    <Section
+      title={i18n.translate('xpack.contextEngine.dreamingConfig.factsTitle', {
+        defaultMessage: 'Fact types',
+      })}
+      count={facts.length}
+      description={i18n.translate('xpack.contextEngine.dreamingConfig.factsDescription', {
+        defaultMessage: 'Statements worth remembering.',
+      })}
+      addLabel={i18n.translate('xpack.contextEngine.dreamingConfig.addFact', {
+        defaultMessage: 'Add fact type',
+      })}
+      isDisabled={isDisabled}
+      onAdd={readOnly ? undefined : () => setEditing({ kind: 'fact' })}
+      emptyMessage={i18n.translate('xpack.contextEngine.dreamingConfig.factsEmpty', {
+        defaultMessage: 'No fact types yet. Add one for dreaming to start writing facts.',
+      })}
+      data-test-subj="contextDreamingConfigFacts"
+    >
+      {facts.map(({ type, description }, index) => (
+        <EuiFlexItem key={type}>
+          <TypeCard
+            type={type}
+            description={description}
+            isDisabled={isDisabled}
+            {...(!readOnly && {
+              onEdit: () => setEditing({ kind: 'fact', index }),
+              onDelete: () => update({ facts: without(facts, index) }),
+            })}
+            data-test-subj={`contextDreamingConfigFact-${type}`}
+          />
+        </EuiFlexItem>
+      ))}
+    </Section>
+  );
+
+  const entitiesSwitchLabel = i18n.translate('xpack.contextEngine.dreamingConfig.entitiesSwitch', {
+    defaultMessage: 'Also learn entities and relationships',
+  });
+  const renderEntitiesSwitch = ({ showLabel }: { showLabel: boolean }) => (
+    <EuiSwitch
+      label={entitiesSwitchLabel}
+      showLabel={showLabel}
+      checked={entitiesEnabled}
+      disabled={readOnly || isDisabled}
+      onChange={(event) => toggleEntities(event.target.checked)}
+      data-test-subj="contextDreamingConfigEntitiesSwitch"
+    />
+  );
+
+  const entityTypesSection = entitiesEnabled ? (
+    <Section
+      title={i18n.translate('xpack.contextEngine.dreamingConfig.entitiesTitle', {
+        defaultMessage: 'Entity types',
+      })}
+      count={nodes.length}
+      description={i18n.translate('xpack.contextEngine.dreamingConfig.entitiesDescription', {
+        defaultMessage: 'The key nouns of your domain.',
+      })}
+      addLabel={i18n.translate('xpack.contextEngine.dreamingConfig.addEntity', {
+        defaultMessage: 'Add entity type',
+      })}
+      isDisabled={isDisabled}
+      onAdd={readOnly ? undefined : () => setEditing({ kind: 'entity' })}
+      emptyMessage={i18n.translate('xpack.contextEngine.dreamingConfig.entitiesEmpty', {
+        defaultMessage: 'No entity types yet. Add one, such as customer or product.',
+      })}
+      data-test-subj="contextDreamingConfigEntities"
+    >
+      {nodes.map(({ type, description, attributes = [] }, index) => (
+        <EuiFlexItem key={type}>
+          <TypeCard
+            type={type}
+            description={description}
+            footer={
+              attributes.length > 0 && (
+                <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
+                  {attributes.map((attribute) => (
+                    <EuiFlexItem grow={false} key={attribute}>
+                      <EuiCode>{attribute}</EuiCode>
+                    </EuiFlexItem>
+                  ))}
+                </EuiFlexGroup>
+              )
+            }
+            isDisabled={isDisabled}
+            {...(!readOnly && {
+              onEdit: () => setEditing({ kind: 'entity', index }),
+              onDelete: () =>
+                update({
+                  entities: { nodes: without(nodes, index) },
+                  relationships: withEntityTypeReplaced(relationships, type),
+                }),
+            })}
+            data-test-subj={`contextDreamingConfigEntity-${type}`}
+          />
+        </EuiFlexItem>
+      ))}
+    </Section>
+  ) : null;
+
+  const relationshipTypesSection = entitiesEnabled ? (
+    <Section
+      title={i18n.translate('xpack.contextEngine.dreamingConfig.relationshipsTitle', {
+        defaultMessage: 'Relationship types',
+      })}
+      count={relationships.length}
+      description={i18n.translate('xpack.contextEngine.dreamingConfig.relationshipsDescription', {
+        defaultMessage: 'Links between entities.',
+      })}
+      addLabel={i18n.translate('xpack.contextEngine.dreamingConfig.addRelationship', {
+        defaultMessage: 'Add relationship type',
+      })}
+      isDisabled={isDisabled}
+      onAdd={readOnly ? undefined : () => setEditing({ kind: 'relationship' })}
+      emptyMessage={i18n.translate('xpack.contextEngine.dreamingConfig.relationshipsEmpty', {
+        defaultMessage: 'No relationship types yet. Without one, dreaming links nothing.',
+      })}
+      data-test-subj="contextDreamingConfigRelationships"
+    >
+      {relationships.map(({ type, description, from, to }, index) => (
+        <EuiFlexItem key={type}>
+          <TypeCard
+            type={type}
+            description={description}
+            footer={
+              (from !== undefined || to !== undefined) && <RelationshipEnds from={from} to={to} />
+            }
+            isDisabled={isDisabled}
+            {...(!readOnly && {
+              onEdit: () => setEditing({ kind: 'relationship', index }),
+              onDelete: () => update({ relationships: without(relationships, index) }),
+            })}
+            data-test-subj={`contextDreamingConfigRelationship-${type}`}
+          />
+        </EuiFlexItem>
+      ))}
+    </Section>
+  ) : null;
+
+  const parts: DreamingConfigEditorParts = {
+    facts: factsSection,
+    entitiesSwitchLabel,
+    renderEntitiesSwitch,
+    entityTypes: entityTypesSection,
+    relationshipTypes: relationshipTypesSection,
+  };
+
   return (
     <div data-test-subj="contextDreamingConfigEditor">
-      <Section
-        title={i18n.translate('xpack.contextEngine.dreamingConfig.factsTitle', {
-          defaultMessage: 'Fact types',
-        })}
-        count={facts.length}
-        description={i18n.translate('xpack.contextEngine.dreamingConfig.factsDescription', {
-          defaultMessage:
-            'What dreaming writes down: the kinds of knowledge your agent can recall later.',
-        })}
-        addLabel={i18n.translate('xpack.contextEngine.dreamingConfig.addFact', {
-          defaultMessage: 'Add fact type',
-        })}
-        onAdd={readOnly ? undefined : () => setEditing({ kind: 'fact' })}
-        emptyMessage={i18n.translate('xpack.contextEngine.dreamingConfig.factsEmpty', {
-          defaultMessage: 'No fact types yet. Add one for dreaming to start writing facts.',
-        })}
-        data-test-subj="contextDreamingConfigFacts"
-      >
-        {facts.map(({ type, description }, index) => (
-          <EuiFlexItem key={type}>
-            <TypeCard
-              type={type}
-              description={description}
-              {...(!readOnly && {
-                onEdit: () => setEditing({ kind: 'fact', index }),
-                onDelete: () => update({ facts: without(facts, index) }),
-              })}
-              data-test-subj={`contextDreamingConfigFact-${type}`}
-            />
-          </EuiFlexItem>
-        ))}
-      </Section>
-      <EuiHorizontalRule margin="l" />
-      <EuiSwitch
-        label={i18n.translate('xpack.contextEngine.dreamingConfig.entitiesSwitch', {
-          defaultMessage: 'Also learn entities',
-        })}
-        checked={entitiesEnabled}
-        disabled={readOnly}
-        onChange={(event) => toggleEntities(event.target.checked)}
-        data-test-subj="contextDreamingConfigEntitiesSwitch"
-      />
-      <EuiSpacer size="s" />
-      <EuiText size="xs" color="subdued">
-        <p>
-          {i18n.translate('xpack.contextEngine.dreamingConfig.entitiesSwitchDescription', {
-            defaultMessage:
-              'Entities are the things your memories are about, each with a summary of what is known about it. Turn them on once facts are useful, or now.',
-          })}
-        </p>
-      </EuiText>
-      {entitiesEnabled && (
+      {renderLayout ? (
+        renderLayout(parts)
+      ) : (
         <>
-          <EuiSpacer size="l" />
-          <Section
-            title={i18n.translate('xpack.contextEngine.dreamingConfig.entitiesTitle', {
-              defaultMessage: 'Entity types',
-            })}
-            count={nodes.length}
-            description={i18n.translate('xpack.contextEngine.dreamingConfig.entitiesDescription', {
-              defaultMessage: 'The things your agent remembers: the nouns of your domain.',
-            })}
-            addLabel={i18n.translate('xpack.contextEngine.dreamingConfig.addEntity', {
-              defaultMessage: 'Add entity type',
-            })}
-            onAdd={readOnly ? undefined : () => setEditing({ kind: 'entity' })}
-            emptyMessage={i18n.translate('xpack.contextEngine.dreamingConfig.entitiesEmpty', {
-              defaultMessage: 'No entity types yet. Add one, such as customer or product.',
-            })}
-            data-test-subj="contextDreamingConfigEntities"
-          >
-            {nodes.map(({ type, description, attributes = [] }, index) => (
-              <EuiFlexItem key={type}>
-                <TypeCard
-                  type={type}
-                  description={description}
-                  footer={
-                    attributes.length > 0 && (
-                      <EuiFlexGroup gutterSize="xs" wrap responsive={false}>
-                        {attributes.map((attribute) => (
-                          <EuiFlexItem grow={false} key={attribute}>
-                            <EuiCode>{attribute}</EuiCode>
-                          </EuiFlexItem>
-                        ))}
-                      </EuiFlexGroup>
-                    )
-                  }
-                  {...(!readOnly && {
-                    onEdit: () => setEditing({ kind: 'entity', index }),
-                    onDelete: () => update({ entities: { nodes: without(nodes, index) } }),
-                  })}
-                  data-test-subj={`contextDreamingConfigEntity-${type}`}
-                />
-              </EuiFlexItem>
-            ))}
-          </Section>
-        </>
-      )}
-      {entitiesEnabled && (
-        <>
-          <EuiHorizontalRule margin="xl" />
-          <Section
-            title={i18n.translate('xpack.contextEngine.dreamingConfig.relationshipsTitle', {
-              defaultMessage: 'Relationship types',
-            })}
-            count={relationships.length}
-            description={i18n.translate(
-              'xpack.contextEngine.dreamingConfig.relationshipsDescription',
-              {
-                defaultMessage:
-                  'How the entities dreaming writes are linked, such as member_of or uses. Facts link to the entities they are about with the built-in "about" type. Each relationship is stored as its own knowledge item.',
-              }
-            )}
-            addLabel={i18n.translate('xpack.contextEngine.dreamingConfig.addRelationship', {
-              defaultMessage: 'Add relationship type',
-            })}
-            onAdd={readOnly ? undefined : () => setEditing({ kind: 'relationship' })}
-            emptyMessage={i18n.translate('xpack.contextEngine.dreamingConfig.relationshipsEmpty', {
-              defaultMessage: 'No relationship types yet. Without one, dreaming links nothing.',
-            })}
-            data-test-subj="contextDreamingConfigRelationships"
-          >
-            {relationships.map(({ type, description }, index) => (
-              <EuiFlexItem key={type}>
-                <TypeCard
-                  type={type}
-                  description={description}
-                  {...(!readOnly && {
-                    onEdit: () => setEditing({ kind: 'relationship', index }),
-                    onDelete: () => update({ relationships: without(relationships, index) }),
-                  })}
-                  data-test-subj={`contextDreamingConfigRelationship-${type}`}
-                />
-              </EuiFlexItem>
-            ))}
-          </Section>
+          {factsSection}
+          <EuiHorizontalRule margin="l" />
+          {renderEntitiesSwitch({ showLabel: true })}
+          {entityTypesSection && (
+            <>
+              <EuiSpacer size="l" />
+              {entityTypesSection}
+            </>
+          )}
+          {relationshipTypesSection && (
+            <>
+              <EuiHorizontalRule margin="xl" />
+              {relationshipTypesSection}
+            </>
+          )}
         </>
       )}
       {editing?.kind === 'fact' && (
@@ -428,7 +566,14 @@ export const DreamingConfigEditor = ({
             editing.index
           )}
           onSave={(entity) => {
-            update({ entities: { nodes: replaced(nodes, editing.index, entity) } });
+            const previous = editing.index !== undefined ? nodes[editing.index] : undefined;
+            update({
+              entities: { nodes: replaced(nodes, editing.index, entity) },
+              ...(previous &&
+                previous.type !== entity.type && {
+                  relationships: withEntityTypeReplaced(relationships, previous.type, entity.type),
+                }),
+            });
             close();
           }}
           onClose={close}
@@ -444,6 +589,7 @@ export const DreamingConfigEditor = ({
               editing.index
             ),
           ]}
+          entityTypes={nodes.map(({ type }) => type)}
           onSave={(relationship) => {
             update({ relationships: replaced(relationships, editing.index, relationship) });
             close();

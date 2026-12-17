@@ -32,10 +32,15 @@ import type {
   SupportsJsonExport,
 } from '@kbn/presentation-publishing';
 import type {
-  DiscoverSessionTab,
+  DiscoverSessionApiEmbeddableOverrides,
+  DiscoverSessionApiEmbeddableTab,
+} from '@kbn/as-code-discover-schema';
+import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
+import type {
+  DiscoverSessionTabTypeState,
   SavedSearch,
-  SerializableSavedSearch,
 } from '@kbn/saved-search-plugin/common/types';
+import type { VIEW_MODE } from '@kbn/saved-search-plugin/common';
 import type { EsqlSource } from '@kbn/data-source';
 import type { BehaviorSubject } from 'rxjs';
 import type { IDslPagination } from '@kbn/search-types';
@@ -45,6 +50,7 @@ import type {
   NonPersistedDisplayOptions,
   SearchEmbeddablePanelApiState,
 } from '../../common/embeddable/types';
+import type { StoredTableSettings } from '../../common/session/search_and_table_mapping';
 
 export type { SearchEmbeddablePanelApiState };
 
@@ -55,20 +61,16 @@ export type SearchEmbeddableInputState = SearchEmbeddablePanelApiState & {
   nonPersistedDisplayOptions?: NonPersistedDisplayOptions;
 };
 
-export type SearchEmbeddablePublicState = Pick<
-  SerializableSavedSearch,
-  | 'rowHeight'
-  | 'rowsPerPage'
-  | 'headerRowHeight'
-  | 'columns'
-  | 'sort'
-  | 'sampleSize'
-  | 'viewMode'
-  | 'grid'
-  | 'density'
-  | 'documentsDisplayMode'
-  | 'jsonModeSettings'
-> & {
+/** The table settings and view mode the panel uses. */
+export type SearchEmbeddableTableState = StoredTableSettings & { viewMode?: VIEW_MODE };
+
+/** The search and table settings the panel starts with when it loads a tab. */
+export type SearchEmbeddableTabInitState = SearchEmbeddableTableState & {
+  serializedSearchSource: SerializedSearchSourceFields;
+  tabTypeState?: DiscoverSessionTabTypeState;
+};
+
+type SearchEmbeddablePublicState = SearchEmbeddableTableState & {
   rows: DataTableRecord[];
   /** The ES|QL source of the fetched rows, with the result columns. */
   resultDataSource: EsqlSource | undefined;
@@ -84,28 +86,33 @@ export type SearchEmbeddableStateManager = {
   >;
 };
 
-export type SearchEmbeddableSerializedAttributes = Omit<
-  SearchEmbeddablePublicState,
-  | 'rows'
-  | 'resultDataSource'
-  | 'totalHitCount'
-  | 'searchSource'
-  | 'inspectorAdapters'
-  | 'pagination'
-  | 'isLoadingMore'
-> &
-  Pick<SerializableSavedSearch, 'serializedSearchSource' | 'tabTypeState'>;
+/** A session tab as a linked panel shows it. */
+export interface SearchEmbeddableSessionTab {
+  id: string;
+  label: string;
+  /** Undefined for a Classic tab saved without a Data View, which the panel cannot show */
+  tab?: DiscoverSessionApiEmbeddableTab;
+  /** ID of the tab's inline Data View, so filters that reference the view still match it */
+  inlineDataViewId?: string;
+}
 
-export type SearchEmbeddableRuntimeState = SearchEmbeddableSerializedAttributes &
-  SerializedTitles &
+/** The tab a panel shows, which its changes update and its search and table derive from. */
+export type SearchEmbeddablePanelTab = Omit<SearchEmbeddableSessionTab, 'id' | 'label'>;
+
+export type SearchEmbeddableRuntimeState = SerializedTitles &
   SerializedTimeRange &
   SerializedDrilldowns & {
     savedObjectTitle?: string;
     savedObjectId?: string;
     savedObjectDescription?: string;
     nonPersistedDisplayOptions?: NonPersistedDisplayOptions;
+    /** The by-value tab, or the selected session tab with the overrides of a linked panel */
+    panelTab: SearchEmbeddablePanelTab;
     selectedTabId?: string;
-    tabs?: DiscoverSessionTab[];
+    /** Session tabs of a linked panel */
+    tabs?: SearchEmbeddableSessionTab[];
+    /** Overrides of a linked panel, as stored by the dashboard */
+    overrides?: DiscoverSessionApiEmbeddableOverrides;
   };
 
 export type SearchEmbeddableApi = DefaultEmbeddableApi<SearchEmbeddablePanelApiState> &

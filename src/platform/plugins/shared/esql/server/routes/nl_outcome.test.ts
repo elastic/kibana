@@ -14,7 +14,13 @@ import {
   createInferenceProviderError,
   createInferenceRequestAbortedError,
 } from '@kbn/inference-common';
-import { classifyNlError, getResultCode, getResultStatus, logNlOutcome } from './nl_outcome';
+import {
+  classifyNlError,
+  getNlOutcomeMeta,
+  getResultCode,
+  getResultStatus,
+  logNlOutcome,
+} from './nl_outcome';
 import type { NlOutcome } from './nl_outcome';
 
 const createResponseError = (statusCode: number, type: string) =>
@@ -161,7 +167,7 @@ describe('logNlOutcome', () => {
 
     expect(logger.error).not.toHaveBeenCalled();
     expect(logger.info).toHaveBeenCalledTimes(1);
-    expect(logger.info).toHaveBeenCalledWith('NL to ES|QL ok', {
+    expect(logger.info).toHaveBeenCalledWith('ES|QL natural language to ES|QL ok', {
       event: { action: 'esql_nl_request', outcome: 'success', duration: expect.any(Number) },
       http: { response: { status_code: 200 } },
       labels: {
@@ -176,40 +182,45 @@ describe('logNlOutcome', () => {
     });
   });
 
-  it('writes the existing error line for a caught exception', () => {
+  it('names the suggest-fix route by its action', () => {
     const logger = loggerMock.create();
 
-    logNlOutcome(logger, {
-      ...baseOutcome,
-      route: 'suggest_fix',
-      mode: 'fix',
-      code: 'internal',
-      stage: 'setup',
-      statusCode: 500,
-      status: undefined,
-      attempts: undefined,
-      errorType: 'Error',
-      errorMessage: 'boom',
-    });
+    logNlOutcome(logger, { ...baseOutcome, route: 'suggest_fix', mode: 'fix' });
 
-    expect(logger.info).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalledTimes(1);
-    expect(logger.error).toHaveBeenCalledWith(
-      'ES|QL suggest fix failed: boom',
-      expect.objectContaining({
-        event: expect.objectContaining({ outcome: 'failure' }),
-        error: { type: 'Error' },
-        http: { response: { status_code: 500 } },
+    expect(logger.info).toHaveBeenCalledWith('ES|QL suggest fix ok', expect.anything());
+  });
+
+  it('builds the meta of a caught exception with its error type', () => {
+    expect(
+      getNlOutcomeMeta({
+        ...baseOutcome,
+        route: 'suggest_fix',
+        mode: 'fix',
+        code: 'internal',
+        stage: 'setup',
+        statusCode: 500,
+        status: undefined,
+        attempts: undefined,
+        errorType: 'Error',
       })
-    );
+    ).toEqual({
+      event: { action: 'esql_nl_request', outcome: 'failure', duration: expect.any(Number) },
+      error: { type: 'Error' },
+      http: { response: { status_code: 500 } },
+      labels: {
+        esql_nl_route: 'suggest_fix',
+        esql_nl_mode: 'fix',
+        esql_nl_code: 'internal',
+        esql_nl_stage: 'setup',
+        esql_nl_current_query_has_source: true,
+      },
+    });
   });
 
   it('reports aborted requests with an unknown outcome', () => {
-    const logger = loggerMock.create();
-
-    logNlOutcome(logger, { ...baseOutcome, code: 'aborted', statusCode: 500, errorMessage: 'x' });
-
-    expect(logger.error.mock.calls[0][1]).toMatchObject({ event: { outcome: 'unknown' } });
+    expect(getNlOutcomeMeta({ ...baseOutcome, code: 'aborted', statusCode: 500 })).toMatchObject({
+      event: { outcome: 'unknown' },
+    });
   });
 
   it('reports the duration in nanoseconds', () => {

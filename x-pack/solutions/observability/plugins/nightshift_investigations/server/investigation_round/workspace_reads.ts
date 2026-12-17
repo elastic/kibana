@@ -212,10 +212,14 @@ const isInPlaceEditSegment = (verb: string, unquotedSegment: string): boolean =>
 const recordBashCommandReads = (
   command: string,
   acc: MutableReads,
-  workingDirectory?: string
+  workingDirectory?: string,
+  treeReadsOnly = false
 ): void => {
-  // Decision tree attribution includes both reads and edits anywhere in the command.
-  recordDecisionTreeFileMatches(command, acc);
+  // Decision tree attribution includes both reads and edits anywhere in the command, unless the
+  // caller wants only the trees that a reading command (not `ls`, `stat`, an edit) names.
+  if (!treeReadsOnly) {
+    recordDecisionTreeFileMatches(command, acc);
+  }
 
   for (const { segment, cwd, scriptBody } of splitBashSegmentsWithCwd(command, workingDirectory)) {
     if (scriptBody) {
@@ -259,9 +263,13 @@ const recordBashCommandReads = (
  *
  * Failed tool calls (`step.isError === true` or non-zero bash exit code) and write-only operations
  * are excluded so a failed read or blind overwrite never counts as an impression.
+ *
+ * With `treeReadsOnly`, a Decision Tree counts only when a command that reads files names it, so
+ * `ls -l`, `stat` and in-place edits of a tree no longer count as opening it.
  */
 export const extractWorkspaceReads = (
-  steps: readonly InvestigationTranscriptStep[]
+  steps: readonly InvestigationTranscriptStep[],
+  options: { treeReadsOnly?: boolean } = {}
 ): WorkspaceReadsSummary => {
   const acc: MutableReads = {
     wikiIds: new Set<string>(),
@@ -292,7 +300,7 @@ export const extractWorkspaceReads = (
     ) {
       const workingDirectory =
         typeof params.working_directory === 'string' ? params.working_directory : undefined;
-      recordBashCommandReads(params.command, acc, workingDirectory);
+      recordBashCommandReads(params.command, acc, workingDirectory, options.treeReadsOnly);
     }
   }
 

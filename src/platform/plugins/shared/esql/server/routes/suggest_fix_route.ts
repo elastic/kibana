@@ -14,7 +14,21 @@ import type { NlToEsqlErrorAttributes, NlToEsqlStage } from '@kbn/esql-types';
 import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import type { EsqlServerPluginStart } from '../types';
 import { createScopedModel, resolveConnectorId } from './helpers';
-import { classifyNlError, getResultCode, getResultStatus, logNlOutcome } from './nl_outcome';
+import {
+  failureResponse,
+  getFailureStatusCode,
+  inferenceUnavailableResponse,
+  noConnectorResponse,
+} from './ai_route_utils';
+import { routeSecurity } from './route_security';
+import {
+  NL_ROUTE_ACTION,
+  classifyNlError,
+  getNlOutcomeMeta,
+  getResultCode,
+  getResultStatus,
+  logNlOutcome,
+} from './nl_outcome';
 
 const buildSuggestFixContext = (queryString: string, errorMessage: string): string =>
   [
@@ -46,12 +60,7 @@ export const registerSuggestFixRoute = (
           errorCode: schema.maybe(schema.nullable(schema.string({ maxLength: 1000 }))),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (requestHandlerContext, request, response) => {
       const logger = context.logger.get();
@@ -70,19 +79,9 @@ export const registerSuggestFixRoute = (
         const [, { inference, searchInferenceEndpoints }] = await getStartServices();
 
         if (!inference) {
-          logNlOutcome(logger, {
-            ...outcome,
-            code: 'inference_unavailable',
-            stage,
-            statusCode: 503,
-          });
-          return response.customError({
-            statusCode: 503,
-            body: {
-              message: 'Inference plugin is unavailable.',
-              attributes: { code: 'inference_unavailable' },
-            },
-          });
+          const attributes: NlToEsqlErrorAttributes = { code: 'inference_unavailable' };
+          logNlOutcome(logger, { ...outcome, code: attributes.code, stage, statusCode: 503 });
+          return inferenceUnavailableResponse(response, attributes);
         }
 
         // Load after the inference guard: @kbn/agent-builder-genai-utils pulls in
@@ -102,12 +101,7 @@ export const registerSuggestFixRoute = (
             stage,
             statusCode: 400,
           });
-          return response.badRequest({
-            body: {
-              message: 'No AI connector available.',
-              attributes: { code: NO_AI_CONNECTOR_ERROR_CODE },
-            },
-          });
+          return noConnectorResponse(response);
         }
 
         const model = await createScopedModel({ inference, request, connectorId });
@@ -138,31 +132,22 @@ export const registerSuggestFixRoute = (
           body: { content: result.query },
         });
       } catch (error) {
-        const failureMessage = error instanceof Error ? error.message : String(error);
-        const isLicenseError =
-          error instanceof Error &&
-          'reason' in error &&
-          typeof (error as { reason: string }).reason === 'string' &&
-          (error as { reason: string }).reason.startsWith('license_');
         const { code, stage: errorStage, errorType } = classifyNlError(error, signal.aborted);
         const failedStage = errorStage ?? stage;
         const attributes: NlToEsqlErrorAttributes = { code, stage: failedStage };
-        logNlOutcome(logger, {
-          ...outcome,
-          code,
-          stage: failedStage,
-          statusCode: isLicenseError ? 403 : 500,
-          errorType,
-          errorMessage: failureMessage,
-        });
-        if (isLicenseError) {
-          return response.forbidden({
-            body: { message: failureMessage, attributes },
-          });
-        }
-        return response.customError({
-          statusCode: 500,
-          body: { message: failureMessage, attributes },
+        return failureResponse({
+          error,
+          action: NL_ROUTE_ACTION[outcome.route],
+          logger,
+          response,
+          attributes,
+          logMeta: getNlOutcomeMeta({
+            ...outcome,
+            code,
+            stage: failedStage,
+            statusCode: getFailureStatusCode(error),
+            errorType,
+          }),
         });
       }
     }

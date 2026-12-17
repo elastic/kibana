@@ -1,5 +1,5 @@
 {
-  "sha1": "9506f1fcb3a9d08351721efa585b73acd23a97f2",
+  "sha1": "3c92cb87c32f17c02e2a8fd081ef1a3c6882ef02",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -428,7 +428,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_inheritance.spec.ts",
         "line": 620,
-        "column": 19
+        "column": 13
       }
     },
     {
@@ -865,6 +865,162 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/service_account_workload_names.spec.ts",
         "line": 33,
         "column": 80
+      }
+    },
+    {
+      "id": "650cf63e82ed778-45f25cabf1f2d0d",
+      "title": "[NON-MKI] Workflow pages: public routes a valid secret does not open another workflow, page, or space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 178,
+        "column": 9
+      }
+    },
+    {
+      "id": "650cf63e82ed778-4502bed882ae482",
+      "title": "[NON-MKI] Workflow pages: public routes a submitted expression stays literal and the identity holds through a resume and a child run",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 243,
+        "column": 13
+      }
+    },
+    {
+      "id": "650cf63e82ed778-874ea5f8139a699",
+      "title": "[NON-MKI] Workflow pages: public routes a queued page run keeps the service account",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 291,
+        "column": 3
+      }
+    },
+    {
+      "id": "650cf63e82ed778-942e54c1100af35",
+      "title": "[NON-MKI] Workflow pages: public routes the page serves the app and its form, and a valid submission runs as the service account",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 315,
+        "column": 16
+      }
+    },
+    {
+      "id": "650cf63e82ed778-cc6d4b157567d3f",
+      "title": "[NON-MKI] Workflow pages: public routes invalid input returns the field issues and starts no run",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 366,
+        "column": 26
+      }
+    },
+    {
+      "id": "650cf63e82ed778-fc3d228962e5676",
+      "title": "[NON-MKI] Workflow pages: public routes every offline state returns the same 404, never a 401",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 378,
+        "column": 9
+      }
+    },
+    {
+      "id": "650cf63e82ed778-a360ccaad7764e9",
+      "title": "[NON-MKI] Workflow pages: public routes rotating the secret takes the old URL offline at once",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 431,
+        "column": 7
+      }
+    },
+    {
+      "id": "650cf63e82ed778-153d410b9aa23e2",
+      "title": "[NON-MKI] Workflow pages: public routes the kill switch takes every page offline without a restart",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 443,
+        "column": 16
+      }
+    },
+    {
+      "id": "650cf63e82ed778-91f4754a181f232",
+      "title": "[NON-MKI] Workflow pages: public routes a page with no inputs accepts an empty form",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 472,
+        "column": 13
+      }
+    },
+    {
+      "id": "650cf63e82ed778-a097ddb076a35da",
+      "title": "[NON-MKI] Workflow pages: public routes an author who can execute but not manage pages reads the page and cannot change it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 492,
+        "column": 55
+      }
+    },
+    {
+      "id": "650cf63e82ed778-06e9dfc571bb6df",
+      "title": "[NON-MKI] Workflow pages: public routes the status names a service account that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 529,
+        "column": 1
+      }
+    },
+    {
+      "id": "650cf63e82ed778-21218f6b127632f",
+      "title": "[NON-MKI] Workflow pages: public routes a page over its submit budget answers 429 with Retry-After and still serves the page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/api/tests/workflow_pages.spec.ts",
+        "line": 543,
+        "column": 24
       }
     }
   ]

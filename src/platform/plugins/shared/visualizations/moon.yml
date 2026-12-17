@@ -30,7 +30,6 @@ dependsOn:
   - '@kbn/inspector-plugin'
   - '@kbn/saved-objects-plugin'
   - '@kbn/saved-objects-tagging-oss-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/saved-search-plugin'
   - '@kbn/url-forwarding-plugin'
@@ -94,6 +93,8 @@ dependsOn:
   - '@kbn/cps-utils'
   - '@kbn/std'
   - '@kbn/visualizations-components'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

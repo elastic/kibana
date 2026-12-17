@@ -85,7 +85,7 @@ const expectedNamespacesFilterQuery = {
 const expectedAgentIdFilterQuery = {
   bool: {
     filter: [
-      // Space filter comes first (spaceFilter is prepended to the _joinFilters array)
+      // Space filter comes first (spaceFilter is prepended to the _joinAgentFilters array)
       expectedNamespacesFilterQuery,
       {
         bool: {
@@ -123,13 +123,13 @@ const expectedAgentIdFilterQuery = {
   },
 };
 
-// _joinFilters parses each input string into its own AST node before AND-joining them.
+// _joinAgentFilters parses each input string into its own AST node before AND-joining them.
 // 'status:online AND policy_id:policy1' is parsed as a single and-node, so the outer
 // bool.filter has exactly 2 members: [namespaceFilter, andNode(status, policy_id)].
 const expectedKueryFilterQuery = {
   bool: {
     filter: [
-      // Space filter comes first (spaceFilter is prepended to the _joinFilters array)
+      // Space filter comes first (spaceFilter is prepended to the _joinAgentFilters array)
       expectedNamespacesFilterQuery,
       // The user kuery 'status:online AND policy_id:policy1' is parsed as one AST node
       // whose inner AND is represented as a nested bool.filter.
@@ -343,10 +343,12 @@ describe('generateReportHandler', () => {
 
     it('should include runtime fields for agent status', async () => {
       const mockRuntimeScript = 'if (doc["last_checkin"].size() > 0) { emit("online") }';
+      const mockParams = { inactivityCutoffs: { policy1: 1234567890123 }, offlineCutoff: 1234567 };
       mockBuildAgentStatusRuntimeField.mockResolvedValue({
         status: {
           script: {
             source: mockRuntimeScript,
+            params: mockParams,
           },
         },
       });
@@ -365,6 +367,8 @@ describe('generateReportHandler', () => {
                   status: expect.objectContaining({
                     script: expect.objectContaining({
                       source: mockRuntimeScript,
+                      // the status script reads the inactivity cutoffs from its params
+                      params: mockParams,
                     }),
                   }),
                 }),
@@ -374,6 +378,35 @@ describe('generateReportHandler', () => {
         }),
         expect.any(Function)
       );
+    });
+  });
+
+  describe('status script scoping', () => {
+    const setSpace = (spaceId: string) => {
+      (mockContext as any).fleet = Promise.resolve({ spaceId });
+    };
+
+    it('only uses the inactivity timeouts of the current space when space awareness is enabled', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+      setSpace('space-a');
+
+      await generateReportHandler(mockContext, mockRequest, mockResponse);
+
+      // the script params end up in the report job payload, they must not list other spaces' policies
+      expect(mockBuildAgentStatusRuntimeField).toHaveBeenCalledWith(undefined, undefined, {
+        spaceId: 'space-a',
+      });
+    });
+
+    it('uses the inactivity timeouts of all spaces when space awareness is disabled', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
+      setSpace('space-a');
+
+      await generateReportHandler(mockContext, mockRequest, mockResponse);
+
+      expect(mockBuildAgentStatusRuntimeField).toHaveBeenCalledWith(undefined, undefined, {
+        spaceId: undefined,
+      });
     });
   });
 
@@ -416,7 +449,7 @@ describe('generateReportHandler', () => {
       await generateReportHandler(mockContext, mockRequest, mockResponse);
 
       const query = getFilterQuery();
-      // When space awareness is off, _joinFilters receives only the user kuery (no space filter),
+      // When space awareness is off, _joinAgentFilters receives only the user kuery (no space filter),
       // and returns it as a single node. The result must not be wrapped in a bool.filter
       // (which would indicate a spurious extra filter was applied), and the query must be
       // defined (i.e. the handler did not short-circuit).
@@ -428,6 +461,20 @@ describe('generateReportHandler', () => {
       expect(query.bool?.filter).toBeUndefined();
       expect(Array.isArray(query.bool?.should)).toBe(true);
       expect((query.bool?.should as unknown[]).length).toBe(2);
+    });
+
+    it('free text terms in the agents kuery are searched on agent fields only', async () => {
+      mockRequest = httpServerMock.createKibanaRequest({
+        body: { ...baseRequestBodyMock, agents: 'host*' },
+      });
+
+      await generateReportHandler(mockContext, mockRequest, mockResponse);
+
+      const serializedQuery = JSON.stringify(getFilterQuery());
+      expect(serializedQuery).not.toMatch(/"query_string":\{"query"/);
+      expect(serializedQuery).toContain(
+        '{"query_string":{"fields":["local_metadata.host.hostname"],"query":"host*"}}'
+      );
     });
 
     it('KQL metacharacters in array agent ids are escaped, not injected', async () => {

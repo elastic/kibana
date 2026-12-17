@@ -17,6 +17,7 @@ export function defineDeleteRolesRoutes({ router }: RouteDefinitionParams) {
   router.versioned
     .delete({
       path: '/api/security/role/{name}',
+      spaceIsolated: false,
       access: 'public',
       summary: `Delete a role`,
       description: 'Delete a Kibana role by its name.',

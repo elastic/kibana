@@ -11,6 +11,7 @@ import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import { JOIN_INDICES_AUTOCOMPLETE_ROUTE } from '@kbn/esql-types';
 import { EsqlService } from '@kbn/esql-server-utils';
+import { routeSecurity } from './route_security';
 
 export const registerGetJoinIndicesRoute = (
   router: IRouter,
@@ -26,12 +27,7 @@ export const registerGetJoinIndicesRoute = (
           projectRouting: schema.maybe(schema.string({ maxLength: 1024 })),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (requestHandlerContext, request, response) => {
       try {

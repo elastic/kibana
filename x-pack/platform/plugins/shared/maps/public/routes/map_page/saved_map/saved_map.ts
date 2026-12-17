@@ -20,6 +20,7 @@ import {
   fromStoredDataView as toAsCodeEmbeddedDataView,
   toStoredDataView as toDataViewSpec,
 } from '@kbn/as-code-data-views-transforms';
+import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { MapAttributes } from '../../../../server';
 import {
   APP_ID,
@@ -49,14 +50,13 @@ import {
   setHiddenLayers,
 } from '../../../actions';
 import { getIsLayerTOCOpen, getOpenTOCDetails } from '../../../selectors/ui_selectors';
-import type { SharingSavedObjectProps } from './load_from_library';
-import { loadFromLibrary } from './load_from_library';
+import { mapsLibraryClient } from '../../../library';
+import type { MapResolve } from '../../../library/maps_library_client';
 import { saveToLibrary } from './save_to_library';
 import {
   getCoreChrome,
   getIndexPatternService,
   getToasts,
-  getSavedObjectsTagging,
   getTimeFilter,
   getUsageCollection,
   getServerless,
@@ -79,9 +79,9 @@ import type {
 import { jumpTo } from '../../../reducers/non_serializable_instances';
 
 function setMapSettingsFromEncodedState(settings: Partial<MapSettings>) {
-  const decodedCustomIcons = settings.customIcons
+  const decodedCustomIcons = settings.custom_icons
     ? // base64 decode svg string
-      settings.customIcons.map((icon) => {
+      settings.custom_icons.map((icon) => {
         return { ...icon, svg: Buffer.from(icon.svg, 'base64').toString('utf-8') };
       })
     : [];
@@ -89,13 +89,13 @@ function setMapSettingsFromEncodedState(settings: Partial<MapSettings>) {
     ...settings,
     // Set projection to 'mercator' to avoid changing existing maps
     projection: !settings.projection ? 'mercator' : settings.projection,
-    customIcons: decodedCustomIcons,
+    custom_icons: decodedCustomIcons,
   });
 }
 
 export class SavedMap {
   private _attributes: Writable<MapAttributes> | null = null;
-  private _sharingSavedObjectProps: SharingSavedObjectProps | null = null;
+  private _resolve: MapResolve | null = null;
   private readonly _defaultLayers: LayerDescriptor[];
   private readonly _embeddableId?: string;
   private _initialLayerListConfig: LayerDescriptor[] = [];
@@ -215,18 +215,17 @@ export class SavedMap {
     await whenLicenseInitialized();
 
     if ((this._mapEmbeddableState as MapByReferenceState)?.savedObjectId) {
-      const { attributes, managed, references, sharingSavedObjectProps } = await loadFromLibrary(
-        (this._mapEmbeddableState as MapByReferenceState).savedObjectId!
+      const {
+        data: { tags, ...attributes },
+        meta,
+        resolve,
+      } = await mapsLibraryClient.get(
+        (this._mapEmbeddableState as MapByReferenceState).savedObjectId
       );
       this._attributes = attributes;
-      if (sharingSavedObjectProps) {
-        this._sharingSavedObjectProps = sharingSavedObjectProps;
-      }
-      this._managed = managed;
-      const savedObjectsTagging = getSavedObjectsTagging();
-      if (savedObjectsTagging && references && references.length) {
-        this._tags = savedObjectsTagging.ui.getTagIdsFromReferences(references);
-      }
+      this._resolve = resolve;
+      this._managed = Boolean(meta.managed);
+      this._tags = tags ?? [];
     } else {
       this._attributes = (this._mapEmbeddableState as MapByValueState)?.attributes
         ? (this._mapEmbeddableState as MapByValueState).attributes
@@ -394,13 +393,17 @@ export class SavedMap {
   }
 
   public getAutoFitToBounds(): boolean {
-    return this._mapEmbeddableState?.mapSettings?.autoFitToDataBounds !== undefined
-      ? this._mapEmbeddableState.mapSettings.autoFitToDataBounds
-      : this._attributes?.settings?.autoFitToDataBounds ?? false;
+    return this._mapEmbeddableState?.mapSettings?.auto_fit_to_data_bounds !== undefined
+      ? this._mapEmbeddableState.mapSettings.auto_fit_to_data_bounds
+      : (this._attributes?.settings?.auto_fit_to_data_bounds ?? false);
   }
 
-  public getSharingSavedObjectProps(): SharingSavedObjectProps | null {
-    return this._sharingSavedObjectProps;
+  /**
+   * Saved object resolve info (`outcome`, `aliasTargetId`, `aliasPurpose`) returned when the map
+   * was loaded from the library. `null` when the map is not loaded from the library.
+   */
+  public getResolve(): MapResolve | null {
+    return this._resolve;
   }
 
   public isManaged(): boolean {
@@ -457,12 +460,9 @@ export class SavedMap {
     let mapEmbeddableState: MapEmbeddableState | undefined;
     if (saveByReference) {
       try {
-        const savedObjectsTagging = getSavedObjectsTagging();
-        const tagReferences =
-          savedObjectsTagging && tags ? savedObjectsTagging.ui.updateTagsReferences([], tags) : [];
         const { id: savedObjectId } = await saveToLibrary(
           this._attributes,
-          tagReferences,
+          tags,
           newCopyOnSave
             ? undefined
             : (this._mapEmbeddableState as MapByReferenceState)?.savedObjectId
@@ -560,7 +560,7 @@ export class SavedMap {
     return {
       adHocDataViews: await this._serializeAdHocDataViews(),
       center: getMapCenter(state),
-      filters: getFilters(state),
+      filters: fromStoredFilters(getFilters(state)),
       isLayerTOCOpen: getIsLayerTOCOpen(state),
       layers: copyPersistentState(getLayerListRaw(state)),
       openTOCDetails: getOpenTOCDetails(state),
@@ -569,7 +569,7 @@ export class SavedMap {
       settings: {
         ...mapSettings,
         // base64 encode custom icons to avoid svg strings breaking saved object stringification/parsing.
-        customIcons: mapSettings.customIcons.map((icon) => {
+        custom_icons: mapSettings.custom_icons.map((icon) => {
           return { ...icon, svg: Buffer.from(icon.svg).toString('base64') };
         }),
       },

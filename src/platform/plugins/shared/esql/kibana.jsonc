@@ -22,14 +22,10 @@
       "dataViews",
       "uiActions",
       "contentManagement",
-      "share",
-      "fileUpload",
-      "fieldFormats",
       "kql"
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils"
     ]
   }
 }

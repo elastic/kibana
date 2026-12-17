@@ -9,12 +9,7 @@
 
 import { Query } from '@elastic/eui';
 import type { ParsedQuery, UrlStateSlices } from './types';
-import {
-  isAllowedSort,
-  isSortDirection,
-  type SortDirection,
-  type SortDirectionsByField,
-} from '../sorting';
+import { isSortDirection, type AllowedSorts, type SortDirection } from '../sorting';
 import { NO_CREATOR_USER_FILTER } from '../../item';
 const LEGACY_KEYS = ['s', 'title', 'filter', 'sort', 'sortdir', 'created_by', 'favorites'] as const;
 
@@ -39,18 +34,21 @@ const stringArray = (value: ParsedQuery[string]): string[] => {
 
 const resolveLegacySortField = (
   field: string,
-  sortDirectionsByField: SortDirectionsByField
+  isAllowed: AllowedSorts['isAllowed']
 ): string | undefined => {
+  const hasField = (name: string) =>
+    isAllowed({ field: name, direction: 'asc' }) || isAllowed({ field: name, direction: 'desc' });
+
   if (field === 'title') {
-    if (sortDirectionsByField.has('title')) {
+    if (hasField('title')) {
       return 'title';
     }
-    if (sortDirectionsByField.has('attributes.title')) {
+    if (hasField('attributes.title')) {
       return 'attributes.title';
     }
     return undefined;
   }
-  if ((field === 'updatedAt' || field === 'accessedAt') && sortDirectionsByField.has(field)) {
+  if ((field === 'updatedAt' || field === 'accessedAt') && hasField(field)) {
     return field;
   }
   return undefined;
@@ -98,13 +96,13 @@ const buildQueryText = ({
  * Decodes legacy URL parameters into a {@link UrlStateSlices} object.
  *
  * @param params - The parsed URL parameters.
- * @param sortDirectionsByField - The directions offered for each sortable field.
+ * @param isAllowed - Whether a sort is allowed.
  * @param onUnknownValue - A callback to call when an unknown value is encountered.
  * @returns A {@link LegacyDecodeResult} object.
  */
 export const decodeLegacyParams = (
   params: ParsedQuery,
-  sortDirectionsByField: SortDirectionsByField,
+  isAllowed: AllowedSorts['isAllowed'],
   onUnknownValue?: (key: string, value: unknown) => void
 ): LegacyDecodeResult | null => {
   const consumed = LEGACY_KEYS.filter((key) => params[key] !== undefined);
@@ -127,13 +125,13 @@ export const decodeLegacyParams = (
 
   const legacySort = firstString(params.sort);
   if (legacySort) {
-    const field = resolveLegacySortField(legacySort, sortDirectionsByField);
+    const field = resolveLegacySortField(legacySort, isAllowed);
     const directionParam = firstString(params.sortdir);
     const defaultDirection = legacySort === 'title' ? 'asc' : 'desc';
     const direction: SortDirection = isSortDirection(directionParam)
       ? directionParam
       : defaultDirection;
-    if (field && isAllowedSort(sortDirectionsByField, { field, direction })) {
+    if (field && isAllowed({ field, direction })) {
       state.sort = { field, direction };
     } else {
       onUnknownValue?.('sort', legacySort);

@@ -26,6 +26,7 @@ import { ConnectionHandle } from './connection_handle';
 import type { RoutingNode as RoutingNodeType, RoutingNodeRule } from '../types';
 import { ROUTING_NODE_WIDTH } from '../canvas_constants';
 import { getNodeCardStyles } from './node_card_styles';
+import { useIsUnsaved } from '../canvas_unsaved_marks';
 import { DESTINATION_SIGNAL_LABELS } from '../../../../streams_layout/destinations/destination_type_config';
 
 const copyLabel = i18n.translate('xpack.streams.canvas.routingNode.copyBadgeLabel', {
@@ -63,9 +64,12 @@ function RoutingDiagnosticsIcon({
   );
 }
 
+// Between EUI's thin (1px) and thick (2px) borders.
+const ROUTING_SEPARATOR_WIDTH = '1.5px';
+
 const getRoutingRowStyle = (euiTheme: UseEuiTheme['euiTheme']) => css`
   padding-left: ${euiTheme.size.xs};
-  border-top: 2px solid ${euiTheme.border.color};
+  border-top: ${ROUTING_SEPARATOR_WIDTH} solid ${euiTheme.border.color};
   &:first-child {
     border-top: 0;
   }
@@ -154,14 +158,15 @@ function RoutingRuleRow({ rule, id }: { rule: RoutingNodeRule; id: number }) {
         type="source"
         position={Position.Right}
         isConnectable
-        isConnectableStart={!rule.connected}
+        isConnectableStart
       />
     </div>
   );
 }
 
-export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeType>) {
+export function RoutingNode({ id, data, selected, dragging }: NodeProps<RoutingNodeType>) {
   const { euiTheme } = useEuiTheme();
+  const unsaved = useIsUnsaved(id, 'node');
 
   return (
     <>
@@ -171,14 +176,16 @@ export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeT
         // on the card, so Shift+click multi-select stays stable.
         className="nokey"
         hasShadow={false}
-        hasBorder
+        hasBorder={!unsaved}
         paddingSize="none"
         data-test-subj="streamsCanvasRoutingNode"
+        data-unsaved={unsaved || undefined}
         css={getNodeCardStyles(euiTheme, {
           width: ROUTING_NODE_WIDTH,
           selected,
           dragging,
           danger: data.diagnostics !== undefined,
+          unsaved,
         })}
       >
         <EuiFlexGroup gutterSize="none" alignItems="stretch" responsive={false}>
@@ -186,7 +193,7 @@ export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeT
             grow={false}
             css={css`
               padding: ${euiTheme.size.m};
-              border-right: 2px solid ${euiTheme.border.color};
+              border-right: ${ROUTING_SEPARATOR_WIDTH} solid ${euiTheme.border.color};
             `}
           >
             <EuiFlexGroup
@@ -199,6 +206,7 @@ export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeT
                 <EuiIcon
                   type="branch"
                   size="m"
+                  color="primary"
                   aria-hidden={true}
                   css={css`
                     transform: translateZ(0) rotate(90deg);
