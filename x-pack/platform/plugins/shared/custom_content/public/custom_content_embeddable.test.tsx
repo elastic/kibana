@@ -49,6 +49,8 @@ let capturedComponentProps:
   | undefined;
 
 const mockExecuteTriggerActions = jest.fn();
+const mockAddToChatAction = { isCompatible: jest.fn(), execute: jest.fn() };
+const mockHasAction = jest.fn();
 
 jest.mock('@kbn/custom-content-renderer', () => ({
   CustomContentComponent: (props: {
@@ -153,7 +155,11 @@ jest.mock('./services', () => ({
     agentBuilder: mockAgentBuilder,
     core: { http: { post: (...args: unknown[]) => mockHttpPost(...args) } },
     search: jest.fn(),
-    uiActions: { executeTriggerActions: mockExecuteTriggerActions },
+    uiActions: {
+      executeTriggerActions: mockExecuteTriggerActions,
+      hasAction: mockHasAction,
+      getAction: async () => mockAddToChatAction,
+    },
     filterManager: { getAppFilters: () => [] },
     nowProvider: { get: () => mockSessionStart },
   }),
@@ -929,22 +935,6 @@ describe('customContentEmbeddableFactory', () => {
         return { embeddable, openChat, isFetchPaused$ };
       };
 
-      it('keeps the button on the empty panel, and opens the chat with the controls once they load', async () => {
-        const { openChat, isFetchPaused$ } = await setUp();
-        expect(capturedComponentProps?.isAiAvailable).toBe(true);
-
-        act(() => {
-          capturedComponentProps?.onGenerateWithChat?.();
-        });
-        await flush();
-        expect(openChat).not.toHaveBeenCalled();
-
-        await act(async () => isFetchPaused$.next(false));
-
-        await waitFor(() => expect(openChat).toHaveBeenCalledWith(withRegion));
-        expect(openChat).toHaveBeenCalledTimes(1);
-      });
-
       it('waits for the controls when the chat is opened from the edit flyout', async () => {
         const { embeddable, openChat, isFetchPaused$ } = await setUp();
         await act(async () => embeddable.api.onEdit({ isNewPanel: true }));
@@ -1346,7 +1336,9 @@ describe('customContentEmbeddableFactory', () => {
 
       const { embeddable } = await buildEmbeddable(baseState);
       await act(async () => render(<embeddable.Component />));
-      await act(async () => capturedComponentProps?.onGenerateWithChat?.());
+      await act(async () => embeddable.api.onEdit());
+      await renderFlyoutContent();
+      await act(async () => capturedFlyoutProps?.onGenerateWithChat?.('draft', []));
       await act(async () => {
         openChat.mock.calls[0][0].onSubmit();
         await flush();
@@ -1530,7 +1522,9 @@ describe('customContentEmbeddableFactory', () => {
 
       const { embeddable } = await buildEmbeddable(baseState);
       await act(async () => render(<embeddable.Component />));
-      await act(async () => capturedComponentProps?.onGenerateWithChat?.());
+      await act(async () => embeddable.api.onEdit());
+      await renderFlyoutContent();
+      await act(async () => capturedFlyoutProps?.onGenerateWithChat?.('draft', []));
 
       await act(async () => {
         openChat.mock.calls[0][0].onSubmit();
@@ -1551,104 +1545,76 @@ describe('customContentEmbeddableFactory', () => {
       );
     });
 
-    it('clicking "Generate with chat" from the empty prompt on a new panel does not remove it', async () => {
-      const removePanel = jest.fn();
-      const openChat = jest.fn();
-      mockApiIsPresentationContainer.mockReturnValue(true);
-      mockAgentBuilder = {
-        openChat,
-        events: {
-          ui: { activeConversation$: new BehaviorSubject(null) },
-          getChatEvents$: jest.fn(() => new Subject()),
-        },
-      };
-      // clearOverlays simulates overlay tracker closing the flyout
-      const clearOverlays = jest.fn(() => mockFlyoutClose());
-      const { embeddable } = await buildEmbeddable(baseState, {
-        removePanel,
-        clearOverlays,
-        openOverlay: jest.fn(),
-      });
-      await act(async () => render(<embeddable.Component />));
-
-      // Simulate new-panel flyout being open
-      await act(async () => embeddable.api.onEdit({ isNewPanel: true }));
-      await renderFlyoutContent();
-
-      // User clicks "Generate with chat" from the panel's empty state (not the flyout).
-      // handleGenerateWithChat sets isRetained=true then calls clearOverlays() which
-      // closes the flyout, resolving flyoutRef.onClose.
-      await act(async () => capturedComponentProps?.onGenerateWithChat?.());
-      await act(async () => mockFlyoutOnClose);
-
-      expect(openChat).toHaveBeenCalled();
-      expect(removePanel).not.toHaveBeenCalled();
-    });
-
-    it('opens the agent builder with the correct attachment', async () => {
-      const openChat = jest.fn();
-      mockAgentBuilder = {
-        openChat,
-        events: {
-          ui: { activeConversation$: new BehaviorSubject(null) },
-          getChatEvents$: jest.fn(() => new Subject()),
-        },
+    describe('from the empty prompt', () => {
+      const renderEmptyPanel = async (parentApi: Record<string, unknown> = {}) => {
+        mockHasAction.mockReturnValue(true);
+        mockAddToChatAction.isCompatible.mockResolvedValue(true);
+        const { embeddable } = await buildEmbeddable(
+          { ...baseState, template: undefined },
+          { openOverlay: jest.fn(), ...parentApi }
+        );
+        await act(async () => render(<embeddable.Component />));
+        return { embeddable };
       };
 
-      const { embeddable } = await buildEmbeddable(baseState);
-      await act(async () => render(<embeddable.Component />));
+      afterEach(() => mockHasAction.mockReset());
 
-      await act(async () => capturedComponentProps?.onGenerateWithChat?.());
+      it('offers the button when Add to chat accepts the panel', async () => {
+        const { embeddable } = await renderEmptyPanel();
 
-      expect(openChat).toHaveBeenCalledWith(
-        expect.objectContaining({
-          attachments: expect.arrayContaining([
-            expect.objectContaining({
-              data: expect.objectContaining({ embeddable_id: 'test-uuid' }),
-            }),
-          ]),
-          // Which stored conversation gets restored depends on the entry point the user last used,
-          // so refining always starts fresh; the attachments carry the state the agent needs.
-          newConversation: true,
-        })
-      );
-      expect(mockTelemetry.trackGenerateWithChatClicked).toHaveBeenCalledWith({
-        triggerSource: 'empty_panel',
-        hasExistingTemplate: false,
+        expect(capturedComponentProps?.isAiAvailable).toBe(true);
+        expect(mockAddToChatAction.isCompatible).toHaveBeenCalledWith(
+          expect.objectContaining({ embeddable: embeddable.api })
+        );
       });
-    });
 
-    it('clears overlays (closes edit flyout) before opening the agent builder', async () => {
-      const openChat = jest.fn();
-      const clearOverlays = jest.fn();
-      mockAgentBuilder = {
-        openChat,
-        events: {
-          ui: { activeConversation$: new BehaviorSubject(null) },
-          getChatEvents$: jest.fn(() => new Subject()),
-        },
-      };
+      it('hides the button when Add to chat does not accept the panel', async () => {
+        mockAddToChatAction.isCompatible.mockResolvedValue(false);
+        mockHasAction.mockReturnValue(true);
+        const { embeddable } = await buildEmbeddable({ ...baseState, template: undefined });
+        await act(async () => render(<embeddable.Component />));
 
-      const { embeddable } = await buildEmbeddable(baseState, {
-        clearOverlays,
-        openOverlay: jest.fn(),
+        expect(capturedComponentProps?.isAiAvailable).toBe(false);
       });
-      await act(async () => render(<embeddable.Component />));
 
-      await act(async () => capturedComponentProps?.onGenerateWithChat?.());
+      it('hides the button when Add to chat is not registered', async () => {
+        mockHasAction.mockReturnValue(false);
+        const { embeddable } = await buildEmbeddable({ ...baseState, template: undefined });
+        await act(async () => render(<embeddable.Component />));
 
-      expect(clearOverlays).toHaveBeenCalled();
-      expect(openChat).toHaveBeenCalled();
-    });
+        expect(capturedComponentProps?.isAiAvailable).toBe(false);
+        expect(mockAddToChatAction.isCompatible).not.toHaveBeenCalled();
+      });
 
-    it('does nothing when agentBuilder is unavailable (no throw)', async () => {
-      mockAgentBuilder = undefined;
-      const { embeddable } = await buildEmbeddable(baseState);
-      await act(async () => render(<embeddable.Component />));
+      it('adds the panel to the chat on the empty panel pathway', async () => {
+        const { embeddable } = await renderEmptyPanel();
 
-      await expect(
-        act(async () => capturedComponentProps?.onGenerateWithChat?.())
-      ).resolves.not.toThrow();
+        await act(async () => capturedComponentProps?.onGenerateWithChat?.());
+
+        expect(mockAddToChatAction.execute).toHaveBeenCalledWith(
+          expect.objectContaining({
+            embeddable: embeddable.api,
+            pathway: 'custom_content_empty_panel',
+          })
+        );
+      });
+
+      it('closes the edit flyout of a new panel without removing the panel', async () => {
+        const removePanel = jest.fn();
+        mockApiIsPresentationContainer.mockReturnValue(true);
+        // clearOverlays simulates overlay tracker closing the flyout
+        const clearOverlays = jest.fn(() => mockFlyoutClose());
+        const { embeddable } = await renderEmptyPanel({ removePanel, clearOverlays });
+        await act(async () => embeddable.api.onEdit({ isNewPanel: true }));
+        await renderFlyoutContent();
+
+        await act(async () => capturedComponentProps?.onGenerateWithChat?.());
+        await act(async () => mockFlyoutOnClose);
+
+        expect(clearOverlays).toHaveBeenCalled();
+        expect(mockAddToChatAction.execute).toHaveBeenCalled();
+        expect(removePanel).not.toHaveBeenCalled();
+      });
     });
   });
 });

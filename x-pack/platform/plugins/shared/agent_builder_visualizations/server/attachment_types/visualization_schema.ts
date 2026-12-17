@@ -113,7 +113,6 @@ const customContentVisualizationSchema = lazySchema(() =>
     visualization: z.object({
       template: z
         .string()
-        .min(1)
         .max(CUSTOM_CONTENT_MAX_TEMPLATE_SCHEMA_LENGTH)
         .refine(
           (template) => Buffer.byteLength(template, 'utf8') <= CUSTOM_CONTENT_MAX_TEMPLATE_BYTES,
@@ -146,6 +145,12 @@ const customContentVisualizationSchema = lazySchema(() =>
       .optional(),
     ...getSharedFields(),
   })
+    // an empty panel on a dashboard reaches the chat as an empty linked copy, for the agent to fill
+    .refine(
+      ({ visualization, context }) =>
+        visualization.template.length > 0 || Boolean(context?.dashboard_attachment_id),
+      { message: 'template must not be empty', path: ['visualization', 'template'] }
+    )
 );
 
 /** Any other Kibana panel, copied as its embeddable type and serialized state. */

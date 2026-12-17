@@ -6,13 +6,15 @@
  */
 
 import type { HttpStart } from '@kbn/core/public';
-import type {
-  DefaultEmbeddableApi,
-  EmbeddablePublicDefinition,
+import {
+  ADD_TO_CHAT_ACTION_ID,
+  type DefaultEmbeddableApi,
+  type EmbeddablePublicDefinition,
 } from '@kbn/embeddable-plugin/public';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type { HasInspectorAdapters } from '@kbn/inspector-plugin/public';
 import type {
+  EmbeddableApiContext,
   FetchContext,
   HasTypeDisplayName,
   HasEditCapabilities,
@@ -36,6 +38,7 @@ import {
   getViewModeSubject,
 } from '@kbn/presentation-publishing';
 import { openLazyFlyout, tracksOverlays } from '@kbn/presentation-util';
+import type { ActionExecutionContext } from '@kbn/ui-actions-plugin/public';
 import { i18n } from '@kbn/i18n';
 import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
@@ -144,6 +147,17 @@ const isToolCallForPanel = (event: BrowserChatEvent, panelId: string): boolean =
       typeof panel === 'object' && panel !== null && 'id' in panel && panel.id === panelId
   );
 };
+
+const EMPTY_PANEL_ADD_TO_CHAT_PATHWAY = 'custom_content_empty_panel';
+
+const getAddToChatContext = (
+  embeddable: EmbeddableApiContext['embeddable'],
+  pathway?: string
+): ActionExecutionContext<EmbeddableApiContext & { pathway?: string }> => ({
+  embeddable,
+  pathway,
+  trigger: { id: ADD_TO_CHAT_ACTION_ID },
+});
 
 const isCustomContentUpdatedUiEvent = (
   event: BrowserChatEvent
@@ -521,7 +535,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         const [
           esqlQueries,
           savedTemplate,
-          panelTitle,
           isApproximate,
           projectRouting,
           searchSessionId,
@@ -537,7 +550,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         ] = useBatchedPublishingSubjects(
           esqlQueries$,
           template$,
-          titleManager.api.title$,
           isApproximate$,
           projectRouting$,
           searchSessionId$,
@@ -633,29 +645,31 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           }
         }, []);
 
+        const [canGenerateWithChat, setCanGenerateWithChat] = useState(false);
+        useEffect(() => {
+          if (viewMode !== 'edit' || !uiActions.hasAction(ADD_TO_CHAT_ACTION_ID)) {
+            setCanGenerateWithChat(false);
+            return;
+          }
+          let isCurrent = true;
+          uiActions
+            .getAction(ADD_TO_CHAT_ACTION_ID)
+            .then((action) => action.isCompatible(getAddToChatContext(api)))
+            .then(
+              (isCompatible) => isCurrent && setCanGenerateWithChat(isCompatible),
+              () => isCurrent && setCanGenerateWithChat(false)
+            );
+          return () => {
+            isCurrent = false;
+          };
+        }, [viewMode]);
+
         const handleGenerateWithChat = useCallback(async () => {
-          if (!agentBuilder) return;
-          getTelemetry().trackGenerateWithChatClicked({
-            triggerSource: 'empty_panel',
-            hasExistingTemplate: false,
-          });
           isRetained = true;
           if (tracksOverlays(parentApi)) parentApi.clearOverlays();
-          await whenFetchContextReady();
-          agentBuilder.openChat({
-            newConversation: true,
-            ...createChatGeneratingCallbacks(),
-            attachments: [
-              buildCustomContentContextAttachment({
-                template: '',
-                embeddableId: uuid,
-                panelTitle: panelTitle ?? undefined,
-                panelHeight: measurePanelHeight(),
-                fetchContext: currentFetchContext(),
-              }),
-            ],
-          });
-        }, [panelTitle]);
+          const action = await uiActions.getAction(ADD_TO_CHAT_ACTION_ID);
+          await action.execute(getAddToChatContext(api, EMPTY_PANEL_ADD_TO_CHAT_PATHWAY));
+        }, []);
 
         return (
           <div
@@ -679,7 +693,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               esqlVariables={esqlVariables}
               isFetchContextReady={isFetchContextReady}
               previewHtml={previewHtml}
-              isAiAvailable={Boolean(agentBuilder) && viewMode === 'edit'}
+              isAiAvailable={canGenerateWithChat}
               isGenerating={isGenerating}
               isInteractive={viewMode !== 'non-interactive'}
               minHeight={0}
