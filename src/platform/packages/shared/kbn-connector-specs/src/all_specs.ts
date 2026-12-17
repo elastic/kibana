@@ -133,3 +133,4 @@ export * from './specs/supabase/supabase';
 export * from './specs/cortex_xdr/cortex_xdr';
 export * from './specs/cisco_secure_access/cisco_secure_access';
 export * from './specs/microsoft_exchange_online/microsoft_exchange_online';
+export * from './specs/cloudflare/cloudflare';
