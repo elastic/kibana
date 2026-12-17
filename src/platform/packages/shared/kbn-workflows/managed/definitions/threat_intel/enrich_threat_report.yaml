@@ -143,7 +143,6 @@ steps:
                 # A rejected report was not assessed, so a list from an earlier run must not survive
                 # (the write is a merge-patch).
                 technologies: null
-                technologies_version: null
               lineage:
                 extracted_at: "${{ now }}"
                 extraction_method: enrich_workflow_rejected
@@ -355,8 +354,6 @@ steps:
                 # Null when not assessed, so a successful retry clears an older list (the write is a
                 # merge-patch). A retry where enrich_report_core fails skips this step.
                 technologies: "${{ steps.enrich_report_core.output.technologies }}"
-                # Set by the service only together with `technologies`.
-                technologies_version: "${{ steps.enrich_report_core.output.technologies_version }}"
                 relevance: "${{ variables.relevance }}"
                 core:
                   model_id: "{{ steps.enrich_report_core.output.model_id }}"

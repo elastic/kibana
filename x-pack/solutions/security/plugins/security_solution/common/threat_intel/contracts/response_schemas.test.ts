@@ -113,7 +113,6 @@ const enrichReportCorePayload = {
   context: { mode: 'full', original_chars: 1_000, selected_chars: 1_000, coverage: 1 },
   model_id: 'test-connector',
   technologies: null,
-  technologies_version: null,
 };
 
 const classifySeverityPayload = {
@@ -219,30 +218,9 @@ describe('threat intel response schemas', () => {
       evidence_quote: 'Graphics Designer of SIMATIC WinCC before V8.2',
     };
 
-    it('accepts a numeric technologies_version', () => {
-      const payload = { ...enrichReportCorePayload, technologies: [], technologies_version: 1 };
-      expect(enrichReportCoreResponseSchema.validate(payload).technologies_version).toBe(1);
-    });
-
-    it('accepts null for both fields, which means not assessed', () => {
-      const payload = {
-        ...enrichReportCorePayload,
-        technologies: null,
-        technologies_version: null,
-      };
-      const validated = enrichReportCoreResponseSchema.validate(payload);
-      expect(validated.technologies).toBeNull();
-      expect(validated.technologies_version).toBeNull();
-    });
-
-    it('rejects a fractional technologies_version', () => {
-      expect(() =>
-        enrichReportCoreResponseSchema.validate({
-          ...enrichReportCorePayload,
-          technologies: [],
-          technologies_version: 1.5,
-        })
-      ).toThrow();
+    it('accepts null, which means not assessed', () => {
+      const payload = { ...enrichReportCorePayload, technologies: null };
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toBeNull();
     });
 
     it('accepts a payload that carries technologies', () => {
@@ -255,16 +233,10 @@ describe('threat intel response schemas', () => {
       expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([]);
     });
 
-    it.each(['technologies', 'technologies_version'])(
-      'reads a payload that leaves out %s as null, so the persisted write is never absent',
-      (field) => {
-        const { [field]: _omitted, ...payload } = enrichReportCorePayload as Record<
-          string,
-          unknown
-        >;
-        expect(enrichReportCoreResponseSchema.validate(payload)).toMatchObject({ [field]: null });
-      }
-    );
+    it('reads a payload that leaves out technologies as null, so the persisted write is never absent', () => {
+      const { technologies: _omitted, ...payload } = enrichReportCorePayload;
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toBeNull();
+    });
 
     it.each([
       'os',

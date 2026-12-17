@@ -109,7 +109,6 @@ const fullyMigratedReportMappings = () => ({
         },
         artifacts: {},
         technologies: {},
-        technologies_version: {},
         vulnerability: {},
         iocs: {
           properties: {
@@ -323,20 +322,16 @@ describe('index_templates — migrations', () => {
           evidence_quote: { type: 'text', index: false },
         },
       });
-      expect(extracted.technologies_version).toEqual({ type: 'integer' });
     });
 
-    it.each([['technologies'], ['technologies_version']])(
-      'adds extracted.%s to an index that lacks it',
-      async (field) => {
-        const mappings = fullyMigratedReportMappings();
-        delete (mappings.properties.extracted.properties as Record<string, unknown>)[field];
+    it('adds extracted.technologies to an index that lacks it', async () => {
+      const mappings = fullyMigratedReportMappings();
+      delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
 
-        const { patchedPaths } = await runMigrations({ reportMappings: mappings });
+      const { patchedPaths } = await runMigrations({ reportMappings: mappings });
 
-        expect(patchedPaths.some((p) => p.startsWith(`extracted.${field}`))).toBe(true);
-      }
-    );
+      expect(patchedPaths.some((p) => p.startsWith('extracted.technologies'))).toBe(true);
+    });
 
     it('declares extracted.technologies nested in the migration fragment', async () => {
       const mappings = fullyMigratedReportMappings();
@@ -357,13 +352,10 @@ describe('index_templates — migrations', () => {
     it('fails the install when the field is still missing after migrating', async () => {
       const mappings = fullyMigratedReportMappings();
       delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
-      delete (mappings.properties.extracted.properties as Record<string, unknown>)
-        .technologies_version;
 
       const { verificationError } = await runMigrations({ reportMappings: mappings });
 
       expect(verificationError?.message).toMatch(/extracted\.technologies/);
-      expect(verificationError?.message).toMatch(/extracted\.technologies_version/);
     });
 
     it('passes the install check when the field is present', async () => {

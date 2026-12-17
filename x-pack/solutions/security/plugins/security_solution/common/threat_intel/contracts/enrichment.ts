@@ -163,14 +163,6 @@ export const enrichReportCoreResponseSchema = schema.object({
   technologies: schema.nullable(
     schema.arrayOf(reportTechnologySchema, { maxSize: ENRICH_REPORT_CORE_MAX_TECHNOLOGIES })
   ),
-  // Set with `technologies` and never alone, so a report that was not assessed has null for both.
-  technologies_version: schema.nullable(
-    schema.number({
-      min: 1,
-      max: 1_000,
-      validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
-    })
-  ),
   context: schema.object({
     mode: schema.oneOf([schema.literal('full'), schema.literal('degraded_context')]),
     original_chars: schema.number(),

@@ -237,33 +237,28 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     );
   });
 
-  it('writes extracted.technologies and its mapping version from the enrich output', () => {
+  it('writes extracted.technologies from the enrich output', () => {
     const step = findStepByName(workflow.steps, 'persist_extractions') as {
       with?: {
         body?: {
-          doc?: { extracted?: { technologies?: string; technologies_version?: string | number } };
+          doc?: { extracted?: { technologies?: string } };
         };
       };
     };
     const extracted = step.with?.body?.doc?.extracted;
     expect(extracted?.technologies).toBe('${{ steps.enrich_report_core.output.technologies }}');
-    // The service stamps the version only when it returns the list, so the YAML hardcodes nothing.
-    expect(String(extracted?.technologies_version)).toBe(
-      '${{ steps.enrich_report_core.output.technologies_version }}'
-    );
   });
 
   it('clears an older technologies list when the gate rejects a report', () => {
     const step = findStepByName(workflow.steps, 'persist_gate_rejection') as {
       with?: {
         body?: {
-          doc?: { extracted?: { technologies?: unknown; technologies_version?: unknown } };
+          doc?: { extracted?: { technologies?: unknown } };
         };
       };
     };
     const extracted = step.with?.body?.doc?.extracted;
     expect(extracted?.technologies).toBeNull();
-    expect(extracted?.technologies_version).toBeNull();
   });
 
   it('gates find_related_reports on enrich_report_core succeeding too', () => {

@@ -168,18 +168,15 @@ export type TechnologyKind = (typeof TECHNOLOGY_KINDS)[number];
  * sit on a monitored host. A reader may skip only on a non-empty list where every entry is one of
  * these: an empty list means assessed and none named, and `[].every(...)` is true. The kind is the
  * model's judgment, so treat it as a strong hint, not a fact.
+ *
+ * Known limit: one correct `host_software` entry makes "every entry is a device" false, so a
+ * report that names a device plus the software that programs it does not skip. That keeps a
+ * mislabel from hiding a real threat, and costs recall.
  */
 export const DEVICE_TECHNOLOGY_KINDS = [
   'network_appliance',
   'ot_ics_device',
 ] as const satisfies readonly TechnologyKind[];
-
-/**
- * Written beside `extracted.technologies`. A report that was not fully read has null for both
- * (or no field on older documents), so readers decide on the list being present, not on this
- * version.
- */
-export const TECHNOLOGIES_MAPPING_VERSION = 1;
 
 export const THREAT_REGIONS = [
   'north-america',
