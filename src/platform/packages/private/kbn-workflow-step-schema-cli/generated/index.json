@@ -34,6 +34,7 @@
     ".cisco_ftd",
     ".cisco_ise",
     ".cisco_secure_access",
+    ".cloudflare",
     ".confluence-cloud",
     ".cortex_xdr",
     ".crowdstrike2",
@@ -597,6 +598,30 @@
     "cisco_secure_access.listVpnSessions",
     "cisco_secure_access.removeDestination",
     "cisco_secure_access.revokeDeviceTrust",
+    "cloudflare.addIpListItem",
+    "cloudflare.blockIp",
+    "cloudflare.challengeIp",
+    "cloudflare.createDnsRecord",
+    "cloudflare.createFirewallRule",
+    "cloudflare.createIpList",
+    "cloudflare.deleteDnsRecord",
+    "cloudflare.deleteFirewallRule",
+    "cloudflare.deleteIpAccessRule",
+    "cloudflare.deleteIpList",
+    "cloudflare.getFirewallEvents",
+    "cloudflare.getIpListBulkOperation",
+    "cloudflare.getZoneSecurityLevel",
+    "cloudflare.listDnsRecords",
+    "cloudflare.listFirewallRules",
+    "cloudflare.listIpAccessRules",
+    "cloudflare.listIpListItems",
+    "cloudflare.listIpLists",
+    "cloudflare.listZones",
+    "cloudflare.purgeCache",
+    "cloudflare.removeIpListItem",
+    "cloudflare.setZoneSecurityLevel",
+    "cloudflare.updateDnsRecord",
+    "cloudflare.updateFirewallRule",
     "confluence-cloud.getPage",
     "confluence-cloud.getSpace",
     "confluence-cloud.listPages",
@@ -2059,11 +2084,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "7f009ceca7cc5843db41e33f6510fb2999b62d233344a5b962a542e7704af459"
+      "sha256": "de31e2a4349f59af102827ac556dcabe6a86640ea99f50cec2058d204df50e80"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "74ca71b23c102896eafc38df8cd2459f615e60efd513a7c7d31fa26095a49754"
+      "sha256": "db51675044cd4eb5d89a1d4a556d51725d113025505ad751414e84f672938687"
     }
   }
 }
