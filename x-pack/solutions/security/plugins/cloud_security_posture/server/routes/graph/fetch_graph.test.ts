@@ -7,7 +7,7 @@
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { fetchGraph } from './fetch_graph';
+import { fetchGraph, MAX_AI_SUMMARY_ENTITIES } from './fetch_graph';
 import { fetchEvents } from './fetch_events_graph';
 import { fetchEntityRelationships, fetchEntities } from './fetch_entity_relationships_graph';
 import {
@@ -393,7 +393,7 @@ describe('fetchGraph', () => {
       expect(enrichmentMap.get(otherId)).not.toHaveProperty('aiSummary');
     });
 
-    it('never calls the reader when no entity is marked as origin (event mode)', async () => {
+    it('never calls the reader when there is no origin entity and no origin event actor', async () => {
       const aiSummaryReader = jest.fn().mockResolvedValue(aiSummary);
 
       await fetchGraph({
@@ -476,5 +476,208 @@ describe('fetchGraph', () => {
         expect(enrichmentMapPassedDownstream().get(originId)?.aiSummary).toEqual(aiSummary);
       }
     );
+  });
+
+  describe('Origin event actors AI summary', () => {
+    const actorId = 'user:actor@corp';
+    const secondActorId = 'user:second-actor@corp';
+    const nonOriginActorId = 'user:non-origin-actor@corp';
+    const targetId = 'host:target@corp';
+    const aiSummary: GraphAiSummary = { text: 'summary' };
+
+    const eventRow = ({
+      actorEntityId,
+      isOrigin,
+    }: {
+      actorEntityId: string | string[];
+      isOrigin: boolean;
+    }) => ({ actorEntityId, targetEntityId: targetId, isOrigin });
+
+    const mockEventRows = (rows: Array<ReturnType<typeof eventRow>>) =>
+      mockedFetchEvents.mockResolvedValue({ columns: [], records: rows } as any);
+
+    const mockEnrichmentOf = (ids: string[]) =>
+      mockedFetchEntityEnrichment.mockImplementation(
+        async () =>
+          new Map<string, EntityEnrichmentFields>(ids.map((id) => [id, { name: id, type: 'user' }]))
+      );
+
+    const enrichmentMapPassedDownstream = (): Map<string, EntityEnrichmentFields> =>
+      mockedEnrichEventDocData.mock.calls[0][1];
+
+    beforeEach(() => {
+      mockedFetchEntities.mockResolvedValue({ columns: [], records: [] } as any);
+      mockedFetchEntityRelationships.mockResolvedValue({ columns: [], records: [] } as any);
+    });
+
+    it('reads the summary of the origin event actor and attaches it to that entity only', async () => {
+      mockEventRows([eventRow({ actorEntityId: actorId, isOrigin: true })]);
+      mockEnrichmentOf([actorId, targetId]);
+      const aiSummaryReader = jest.fn().mockResolvedValue(aiSummary);
+
+      await fetchGraph({ ...baseParams, aiSummaryReader });
+
+      expect(aiSummaryReader).toHaveBeenCalledTimes(1);
+      expect(aiSummaryReader).toHaveBeenCalledWith(actorId);
+      const enrichmentMap = enrichmentMapPassedDownstream();
+      expect(enrichmentMap.get(actorId)).toEqual({ name: actorId, type: 'user', aiSummary });
+      expect(enrichmentMap.get(targetId)).not.toHaveProperty('aiSummary');
+    });
+
+    it('reads the summary of every origin event actor, including multi-value actors', async () => {
+      mockEventRows([eventRow({ actorEntityId: [actorId, secondActorId], isOrigin: true })]);
+      mockEnrichmentOf([actorId, secondActorId, targetId]);
+      const aiSummaryReader = jest.fn(async (id: string) => ({ text: `summary of ${id}` }));
+
+      await fetchGraph({ ...baseParams, aiSummaryReader });
+
+      expect(aiSummaryReader).toHaveBeenCalledTimes(2);
+      const enrichmentMap = enrichmentMapPassedDownstream();
+      expect(enrichmentMap.get(actorId)?.aiSummary).toEqual({ text: `summary of ${actorId}` });
+      expect(enrichmentMap.get(secondActorId)?.aiSummary).toEqual({
+        text: `summary of ${secondActorId}`,
+      });
+    });
+
+    it('does not read the actor of a non-origin event', async () => {
+      mockEventRows([
+        eventRow({ actorEntityId: actorId, isOrigin: true }),
+        eventRow({ actorEntityId: nonOriginActorId, isOrigin: false }),
+      ]);
+      mockEnrichmentOf([actorId, nonOriginActorId, targetId]);
+      const aiSummaryReader = jest.fn().mockResolvedValue(aiSummary);
+
+      await fetchGraph({ ...baseParams, aiSummaryReader });
+
+      expect(aiSummaryReader).toHaveBeenCalledTimes(1);
+      expect(aiSummaryReader).toHaveBeenCalledWith(actorId);
+      expect(enrichmentMapPassedDownstream().get(nonOriginActorId)).not.toHaveProperty('aiSummary');
+    });
+
+    it('never reads the target of an origin event', async () => {
+      mockEventRows([eventRow({ actorEntityId: actorId, isOrigin: true })]);
+      mockEnrichmentOf([actorId, targetId]);
+      const aiSummaryReader = jest.fn().mockResolvedValue(aiSummary);
+
+      await fetchGraph({ ...baseParams, aiSummaryReader });
+
+      expect(aiSummaryReader).not.toHaveBeenCalledWith(targetId);
+    });
+
+    it('does not add an entry for an origin event actor that is not in the entity store', async () => {
+      mockEventRows([
+        eventRow({ actorEntityId: actorId, isOrigin: true }),
+        eventRow({ actorEntityId: secondActorId, isOrigin: true }),
+      ]);
+      mockEnrichmentOf([actorId, targetId]);
+      const aiSummaryReader = jest.fn().mockResolvedValue(aiSummary);
+
+      await fetchGraph({ ...baseParams, aiSummaryReader });
+
+      // The read runs concurrently with the enrichment, so store membership is not known yet:
+      // the reader is called, but a summary is only ever merged into an existing entry.
+      const enrichmentMap = enrichmentMapPassedDownstream();
+      expect(enrichmentMap.has(secondActorId)).toBe(false);
+      expect(enrichmentMap.get(actorId)?.aiSummary).toEqual(aiSummary);
+    });
+
+    it('ignores empty actor ids', async () => {
+      mockEventRows([eventRow({ actorEntityId: ['', actorId], isOrigin: true })]);
+      mockEnrichmentOf([actorId, targetId]);
+      const aiSummaryReader = jest.fn().mockResolvedValue(aiSummary);
+
+      await fetchGraph({ ...baseParams, aiSummaryReader });
+
+      expect(aiSummaryReader).toHaveBeenCalledTimes(1);
+      expect(aiSummaryReader).toHaveBeenCalledWith(actorId);
+    });
+
+    it(`reads at most ${MAX_AI_SUMMARY_ENTITIES} summaries, in insertion order`, async () => {
+      const actorIds = Array.from(
+        { length: MAX_AI_SUMMARY_ENTITIES + 5 },
+        (_, index) => `user:actor-${index}@corp`
+      );
+      mockEventRows([eventRow({ actorEntityId: actorIds, isOrigin: true })]);
+      mockEnrichmentOf([...actorIds, targetId]);
+      const aiSummaryReader = jest.fn().mockResolvedValue(aiSummary);
+
+      await fetchGraph({ ...baseParams, aiSummaryReader });
+
+      expect(aiSummaryReader).toHaveBeenCalledTimes(MAX_AI_SUMMARY_ENTITIES);
+      expect(aiSummaryReader.mock.calls.map(([id]) => id)).toEqual(
+        actorIds.slice(0, MAX_AI_SUMMARY_ENTITIES)
+      );
+    });
+
+    it('reads the summaries concurrently', async () => {
+      mockEventRows([eventRow({ actorEntityId: [actorId, secondActorId], isOrigin: true })]);
+      mockEnrichmentOf([actorId, secondActorId, targetId]);
+      const resolvers: Array<(value: GraphAiSummary | undefined) => void> = [];
+      const aiSummaryReader = jest.fn(
+        () =>
+          new Promise<GraphAiSummary | undefined>((resolve) => {
+            resolvers.push(resolve);
+          })
+      );
+
+      const pending = fetchGraph({ ...baseParams, aiSummaryReader });
+      await new Promise((resolve) => setImmediate(resolve));
+
+      // Both reads were started before either resolved.
+      expect(aiSummaryReader).toHaveBeenCalledTimes(2);
+      resolvers.forEach((resolve) => resolve(aiSummary));
+      await pending;
+    });
+
+    it('keeps the other actor summary and the graph when one read rejects or throws', async () => {
+      mockEventRows([
+        eventRow({ actorEntityId: [actorId, secondActorId, 'user:third@corp'], isOrigin: true }),
+      ]);
+      mockEnrichmentOf([actorId, secondActorId, 'user:third@corp', targetId]);
+      const aiSummaryReader = jest.fn((id: string): Promise<GraphAiSummary | undefined> => {
+        if (id === actorId) return Promise.reject(new Error('read failed'));
+        if (id === secondActorId) throw new Error('client construction failed');
+        return Promise.resolve(aiSummary);
+      });
+
+      await expect(fetchGraph({ ...baseParams, aiSummaryReader })).resolves.toEqual(
+        expect.objectContaining({ events: expect.any(Array) })
+      );
+
+      const enrichmentMap = enrichmentMapPassedDownstream();
+      expect(enrichmentMap.get(actorId)).not.toHaveProperty('aiSummary');
+      expect(enrichmentMap.get(secondActorId)).not.toHaveProperty('aiSummary');
+      expect(enrichmentMap.get('user:third@corp')?.aiSummary).toEqual(aiSummary);
+      expect(logger.warn).toHaveBeenCalledWith('Failed to read entity AI summary: read failed');
+      expect(JSON.stringify(jest.mocked(logger.warn).mock.calls)).not.toContain(actorId);
+    });
+
+    it('reads nothing without a reader', async () => {
+      mockEventRows([eventRow({ actorEntityId: actorId, isOrigin: true })]);
+      mockEnrichmentOf([actorId, targetId]);
+
+      await fetchGraph({ ...baseParams });
+
+      expect(enrichmentMapPassedDownstream().get(actorId)).not.toHaveProperty('aiSummary');
+    });
+
+    it('reads both the origin entity and the origin event actors, once each', async () => {
+      const originEntityId = 'user:origin@corp';
+      mockEventRows([eventRow({ actorEntityId: [actorId, originEntityId], isOrigin: true })]);
+      mockedFetchEntities.mockResolvedValue({
+        columns: [],
+        records: [{ id: originEntityId }],
+      } as any);
+      mockEnrichmentOf([actorId, originEntityId, targetId]);
+      const aiSummaryReader = jest.fn().mockResolvedValue(aiSummary);
+
+      await fetchGraph({
+        ...baseParams,
+        entityIds: [{ id: originEntityId, isOrigin: true }],
+        aiSummaryReader,
+      });
+
+      expect(aiSummaryReader.mock.calls.map(([id]) => id)).toEqual([originEntityId, actorId]);
+    });
   });
 });

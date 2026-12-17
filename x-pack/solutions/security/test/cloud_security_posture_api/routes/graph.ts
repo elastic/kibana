@@ -2861,8 +2861,16 @@ export default function (providerContext: FtrProviderContext) {
             });
           });
 
-          describe('AI summary on the origin entity', () => {
+          describe('AI summary on the origin entity and the actors of the origin events', () => {
             const aiSummaryOriginId = 'user:relationships-test-user@gcp';
+            // Actor of the origin event `relationships-event-id-12345` (the target is the service
+            // `service:Relationships Target Service`, which has no summary).
+            const aiSummaryOriginEventActorId = aiSummaryOriginId;
+            const aiSummaryOriginEventId = 'relationships-event-id-12345';
+            // Actor of the event `multi-relationships-event-id-67890`, which the graph only shows
+            // through the `esQuery`, i.e. as a non-origin event.
+            const aiSummaryNonOriginActorId =
+              'user:gcp-compute-operator@my-gcp-project.iam.gserviceaccount.com@gcp';
             const aiSummaryResolvedOnlyId =
               'user:data-pipeline@my-gcp-project.iam.gserviceaccount.com@gcp';
             const metadataDataStream = `.entities.v2.metadata.${entitiesSpaceId}`;
@@ -2871,6 +2879,7 @@ export default function (providerContext: FtrProviderContext) {
               older: 'Older single-entity summary that must lose to the latest one.',
               resolved: 'Resolved-group summary, shown only when the resolved mode is requested.',
               resolvedOnly: 'Resolved-group summary of an entity without a single-entity summary.',
+              nonOriginActor: 'Single summary of an actor whose event is not an origin event.',
             };
             const aiSummaryGeneratedAt = Date.parse('2026-01-02T03:04:05.000Z');
 
@@ -2940,6 +2949,46 @@ export default function (providerContext: FtrProviderContext) {
                 entitiesSpaceId
               ).expect(result(200, logger));
 
+            const postOriginEventGraph = ({
+              aiSummaryMode = 'single',
+              includeNonOriginEvent = false,
+            }: {
+              /** `null` sends no `aiSummaryMode`, i.e. the caller does not ask for a summary. */
+              aiSummaryMode?: 'single' | 'resolved' | null;
+              /** Also shows the non-origin event `multi-relationships-event-id-67890`. */
+              includeNonOriginEvent?: boolean;
+            } = {}) =>
+              postGraph(
+                supertest,
+                {
+                  ...(aiSummaryMode ? { aiSummaryMode } : {}),
+                  query: {
+                    originEventIds: [{ id: aiSummaryOriginEventId, isAlert: false }],
+                    start: '2024-09-01T12:00:00.000Z',
+                    end: '2024-09-01T13:00:00.000Z',
+                    entityIds: [],
+                    ...(includeNonOriginEvent
+                      ? {
+                          esQuery: {
+                            bool: {
+                              filter: [
+                                {
+                                  match_phrase: {
+                                    'user.id':
+                                      'gcp-compute-operator@my-gcp-project.iam.gserviceaccount.com',
+                                  },
+                                },
+                              ],
+                            },
+                          },
+                        }
+                      : {}),
+                  },
+                },
+                undefined,
+                entitiesSpaceId
+              ).expect(result(200, logger));
+
             const getEntityDocs = (nodes: NodeDataModel[]) =>
               nodes
                 .filter(isEntityNode)
@@ -2993,6 +3042,11 @@ export default function (providerContext: FtrProviderContext) {
                   highlightTexts: [aiSummaryTexts.resolvedOnly],
                   variantId: 'resolved',
                 }),
+                buildAiSummaryDoc({
+                  entityId: aiSummaryNonOriginActorId,
+                  timestamp: '2026-01-02T03:04:05.000Z',
+                  highlightTexts: [aiSummaryTexts.nonOriginActor],
+                }),
               ].flatMap((doc) => [{ create: { _index: metadataDataStream } }, doc]);
 
               const bulkResponse = await es.bulk({ operations, refresh: 'wait_for' });
@@ -3007,7 +3061,15 @@ export default function (providerContext: FtrProviderContext) {
                   bool: {
                     filter: [
                       { term: { 'event.action': 'ai_summary_generated' } },
-                      { terms: { 'entity.id': [aiSummaryOriginId, aiSummaryResolvedOnlyId] } },
+                      {
+                        terms: {
+                          'entity.id': [
+                            aiSummaryOriginId,
+                            aiSummaryResolvedOnlyId,
+                            aiSummaryNonOriginActorId,
+                          ],
+                        },
+                      },
                     ],
                   },
                 },
@@ -3113,6 +3175,67 @@ export default function (providerContext: FtrProviderContext) {
                 entityDocs.forEach((doc) => {
                   expect(doc.entity).not.to.have.property('aiSummary');
                 });
+              });
+            });
+
+            it('returns the single summary on the actor of the origin event only, when opened from an event', async () => {
+              await retry.tryForTime(enrichmentRetryTimeout, async () => {
+                const response = await postOriginEventGraph();
+
+                const entityDocs = getEntityDocs(response.body.nodes);
+                const actorDoc = entityDocs.find((doc) => doc.id === aiSummaryOriginEventActorId);
+                expect(actorDoc).not.to.be(undefined);
+                expect(actorDoc!.entity?.aiSummary).to.eql({ text: aiSummaryTexts.latest });
+
+                // The target (and every other entity) of the origin event gets no summary.
+                const targetDoc = entityDocs.find(
+                  (doc) => doc.id === 'service:Relationships Target Service'
+                );
+                expect(targetDoc?.entity?.availableInEntityStore).to.be(true);
+                entityDocs
+                  .filter((doc) => doc.id !== aiSummaryOriginEventActorId)
+                  .forEach((doc) => {
+                    expect(doc.entity).not.to.have.property('aiSummary');
+                  });
+              });
+            });
+
+            it('omits aiSummary on the origin event actor when the request has no aiSummaryMode', async () => {
+              await retry.tryForTime(enrichmentRetryTimeout, async () => {
+                // Control: the same request does get the summary when a mode is requested.
+                const controlResponse = await postOriginEventGraph();
+                const controlDoc = getEntityDocs(controlResponse.body.nodes).find(
+                  (doc) => doc.id === aiSummaryOriginEventActorId
+                );
+                expect(controlDoc?.entity?.aiSummary?.text).to.equal(aiSummaryTexts.latest);
+
+                const response = await postOriginEventGraph({ aiSummaryMode: null });
+                const entityDocs = getEntityDocs(response.body.nodes);
+                const actorDoc = entityDocs.find((doc) => doc.id === aiSummaryOriginEventActorId);
+                expect(actorDoc?.entity?.availableInEntityStore).to.be(true);
+                entityDocs.forEach((doc) => {
+                  expect(doc.entity).not.to.have.property('aiSummary');
+                });
+              });
+            });
+
+            it('omits aiSummary on the actor of a non-origin event, even though it has a summary', async () => {
+              await retry.tryForTime(enrichmentRetryTimeout, async () => {
+                const response = await postOriginEventGraph({ includeNonOriginEvent: true });
+
+                const entityDocs = getEntityDocs(response.body.nodes);
+                // The origin event actor still gets its summary...
+                const originActorDoc = entityDocs.find(
+                  (doc) => doc.id === aiSummaryOriginEventActorId
+                );
+                expect(originActorDoc?.entity?.aiSummary?.text).to.equal(aiSummaryTexts.latest);
+                // ...while the actor of the non-origin event, which has a stored summary too,
+                // is in the graph and enriched but gets none.
+                const nonOriginActorDoc = entityDocs.find(
+                  (doc) => doc.id === aiSummaryNonOriginActorId
+                );
+                expect(nonOriginActorDoc?.entity?.availableInEntityStore).to.be(true);
+                expect(nonOriginActorDoc!.entity).not.to.have.property('aiSummary');
               });
             });
 

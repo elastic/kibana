@@ -99,12 +99,15 @@ export const defineGraphRoute = (router: CspRouter) =>
         }
 
         const { aiSummaryMode } = request.body;
+        // The graph is opened either from an entity (origin entity) or from an event (origin events,
+        // whose actor entities get the summary).
         const hasOriginEntity = entityIds?.some(({ isOrigin }) => isOrigin) ?? false;
+        const hasOriginEvents = (originEventIds?.length ?? 0) > 0;
         // Without an aiSummaryMode the caller did not ask for a summary: nothing is checked or read.
         // A failing privilege check only means no summary: it must never fail the graph.
         const canReadAiSummary =
           aiSummaryMode != null &&
-          hasOriginEntity &&
+          (hasOriginEntity || hasOriginEvents) &&
           license.hasAtLeast(AI_SUMMARY_MINIMUM_LICENSE) &&
           (await hasEntityAnalyticsPrivilege(cspContext, request));
         const aiSummaryReader: AiSummaryReader | undefined = canReadAiSummary

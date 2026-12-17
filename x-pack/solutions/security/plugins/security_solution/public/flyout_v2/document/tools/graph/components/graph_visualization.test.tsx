@@ -270,11 +270,11 @@ describe('GraphVisualization', () => {
       expect(jest.mocked(GraphInvestigation).mock.calls[0][0].aiSummaryMode).toBeUndefined();
     });
 
-    it('does not request a summary in event mode', async () => {
+    it('requests the single summary in event mode, for the actors of the origin events', async () => {
       render(<GraphVisualization {...EVENT_PROPS} />);
 
       await waitFor(() => expect(GraphInvestigation).toHaveBeenCalledTimes(1));
-      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].aiSummaryMode).toBeUndefined();
+      expect(jest.mocked(GraphInvestigation).mock.calls[0][0].aiSummaryMode).toBe('single');
     });
   });
 

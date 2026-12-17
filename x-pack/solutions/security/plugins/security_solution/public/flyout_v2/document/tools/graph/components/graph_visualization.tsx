@@ -346,7 +346,9 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = memo((props
                     projectRouting,
                   }
             }
-            aiSummaryMode={props.mode === 'entity' ? props.aiSummaryMode : undefined}
+            // An event graph has no entity flyout to follow: it shows the single summary of the origin
+            // events' actors.
+            aiSummaryMode={props.mode === 'entity' ? props.aiSummaryMode : 'single'}
             showInvestigateInTimeline={hasTimelineAccess}
             showToggleSearch={true}
             onInvestigateInTimeline={openTimelineCallback}

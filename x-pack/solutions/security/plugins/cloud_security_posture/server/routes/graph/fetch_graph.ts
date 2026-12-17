@@ -47,12 +47,16 @@ export interface FetchGraphParams {
   projectRouting?: ProjectRouting;
   integrationRuntimeEvalsEnabled?: boolean;
   /**
-   * Reads the origin entity's persisted AI summary as the current user. Set by the route only
+   * Reads the persisted AI summary of the origin entity, and of the actors of the origin events,
+   * as the current user. Set by the route only
    * when the license and privilege gates pass; when absent no summary is read. A failing reader
    * is tolerated: the graph is still returned, without a summary.
    */
   aiSummaryReader?: AiSummaryReader;
 }
+
+/** Upper bound on the AI summary reads of one graph request, so an origin event cannot fan out. */
+export const MAX_AI_SUMMARY_ENTITIES = 10;
 
 export interface FetchGraphResult {
   events: EventEdge[];
@@ -175,11 +179,21 @@ export const fetchGraph = async ({
     if (r.id) allEntityIds.add(r.id);
   }
 
-  // The summary is only shown for the (single) origin entity, and only when it is in the entity
-  // store (i.e. part of the ids being enriched). It runs concurrently with the enrichment pass.
+  // Summaries are shown for the (single) origin entity and for the actors of the origin events, and
+  // only for ids being enriched (the entity store). The reads run concurrently with the enrichment
+  // pass; the number of reads is capped, in insertion order (origin entity first).
   const originEntityId = entityIds?.find(({ isOrigin }) => isOrigin)?.id;
+  const aiSummaryCandidateIds = new Set<string>();
+  if (originEntityId != null) aiSummaryCandidateIds.add(originEntityId);
+  for (const r of eventsResult.records) {
+    if (r.isOrigin) addValuesToSet(aiSummaryCandidateIds, r.actorEntityId, { dropEmpty: true });
+  }
+  const aiSummaryEntityIds = [...aiSummaryCandidateIds]
+    .filter((id) => allEntityIds.has(id))
+    .slice(0, MAX_AI_SUMMARY_ENTITIES);
+
   // A failing read (rejection or synchronous throw) only means no summary, never a failed graph.
-  // The entity id is deliberately not logged: origin ids may contain PII.
+  // The entity id is deliberately not logged: entity ids may contain PII.
   const readAiSummary = async (
     reader: AiSummaryReader,
     entityId: string
@@ -191,10 +205,9 @@ export const fetchGraph = async ({
       return undefined;
     }
   };
-  const aiSummaryPromise =
-    aiSummaryReader && originEntityId != null && allEntityIds.has(originEntityId)
-      ? readAiSummary(aiSummaryReader, originEntityId)
-      : Promise.resolve(undefined);
+  const aiSummariesPromise = aiSummaryReader
+    ? Promise.all(aiSummaryEntityIds.map((id) => readAiSummary(aiSummaryReader, id)))
+    : Promise.resolve([]);
 
   const enrichmentPromise =
     allEntityIds.size > 0
@@ -209,14 +222,17 @@ export const fetchGraph = async ({
         })
       : Promise.resolve(new Map<string, EntityEnrichmentFields>());
 
-  const [enrichmentMap, aiSummary] = await Promise.all([enrichmentPromise, aiSummaryPromise]);
+  const [enrichmentMap, aiSummaries] = await Promise.all([enrichmentPromise, aiSummariesPromise]);
 
   // rebuildDocData emits the summary on the entity doc from here; no entry in the map means the
-  // origin is not in the entity store, so there is nothing to attach it to.
-  const originEnrichment = originEntityId != null ? enrichmentMap.get(originEntityId) : undefined;
-  if (aiSummary && originEntityId != null && originEnrichment) {
-    enrichmentMap.set(originEntityId, { ...originEnrichment, aiSummary });
-  }
+  // entity is not in the entity store, so there is nothing to attach the summary to.
+  aiSummaryEntityIds.forEach((entityId, index) => {
+    const aiSummary = aiSummaries[index];
+    const enrichment = enrichmentMap.get(entityId);
+    if (aiSummary && enrichment) {
+      enrichmentMap.set(entityId, { ...enrichment, aiSummary });
+    }
+  });
 
   return {
     events: enrichEventDocData(regroupEvents(eventsResult.records, enrichmentMap), enrichmentMap),

@@ -29,6 +29,8 @@ interface SetupOptions {
   privilegeCheckError?: Error;
   /** `null` omits `entityIds` from the request. */
   entityIds?: Array<{ id: string; isOrigin: boolean }> | null;
+  /** `null` omits `originEventIds` from the request. */
+  originEventIds?: Array<{ id: string; isAlert: boolean }> | null;
   /** `null` omits `aiSummaryMode` from the request; defaults to `single`. */
   aiSummaryMode?: AiSummaryVariantMode | null;
 }
@@ -38,6 +40,7 @@ const setup = ({
   grantedActions = [SECURITY_SOLUTION_PRIVILEGE_ACTION, ENTITY_ANALYTICS_PRIVILEGE_ACTION],
   privilegeCheckError,
   entityIds = [{ id: ORIGIN_ENTITY_ID, isOrigin: true }],
+  originEventIds = null,
   aiSummaryMode = 'single',
 }: SetupOptions = {}) => {
   const router = httpServiceMock.createRouter();
@@ -79,7 +82,12 @@ const setup = ({
     httpServerMock.createKibanaRequest({
       body: {
         ...(aiSummaryMode ? { aiSummaryMode } : {}),
-        query: { start: 'now-1d', end: 'now', ...(entityIds ? { entityIds } : {}) },
+        query: {
+          start: 'now-1d',
+          end: 'now',
+          ...(entityIds ? { entityIds } : {}),
+          ...(originEventIds ? { originEventIds } : {}),
+        },
       },
     }),
     { spaceId: Promise.resolve('my-space') }
@@ -184,6 +192,96 @@ describe('graph route AI summary gating', () => {
     ['no origin entity', [{ id: ORIGIN_ENTITY_ID, isOrigin: false }]],
   ])('does not pass a reader when the request has %s', async (_label, entityIds) => {
     const { invoke, passedReader, checkPrivileges } = setup({ entityIds });
+
+    await invoke();
+
+    expect(passedReader()).toBeUndefined();
+    expect(checkPrivileges).not.toHaveBeenCalled();
+  });
+
+  describe('when the graph is opened from an event (origin events, no origin entity)', () => {
+    const originEventIds = [{ id: 'event-1', isAlert: false }];
+
+    it.each([
+      ['an empty entity id list', []],
+      ['no entity ids', null],
+      ['no origin entity', [{ id: ORIGIN_ENTITY_ID, isOrigin: false }]],
+    ])('passes a reader and checks the privileges with %s', async (_label, entityIds) => {
+      const { invoke, passedReader, checkPrivileges, response } = setup({
+        entityIds,
+        originEventIds,
+      });
+
+      await invoke();
+
+      expect(passedReader()).toEqual(expect.any(Function));
+      expect(checkPrivileges).toHaveBeenCalledTimes(1);
+      expect(response.ok).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads nothing, and checks nothing, without an aiSummaryMode', async () => {
+      const { invoke, passedReader, checkPrivilegesDynamicallyWithRequest } = setup({
+        entityIds: [],
+        originEventIds,
+        aiSummaryMode: null,
+      });
+
+      await invoke();
+
+      expect(passedReader()).toBeUndefined();
+      expect(checkPrivilegesDynamicallyWithRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not pass a reader below the Enterprise license, but still serves the graph', async () => {
+      const { invoke, passedReader, response } = setup({
+        entityIds: [],
+        originEventIds,
+        hasEnterprise: false,
+      });
+
+      await invoke();
+
+      expect(passedReader()).toBeUndefined();
+      expect(response.ok).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not pass a reader when an entity analytics privilege is missing', async () => {
+      const { invoke, passedReader, response } = setup({
+        entityIds: [],
+        originEventIds,
+        grantedActions: [SECURITY_SOLUTION_PRIVILEGE_ACTION],
+      });
+
+      await invoke();
+
+      expect(passedReader()).toBeUndefined();
+      expect(response.ok).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the single variant as the current user from the request space', async () => {
+      const {
+        invoke,
+        passedReader,
+        asCurrentUser,
+        createEntityMetadataClient,
+        getLatestByEntityId,
+      } = setup({ entityIds: [], originEventIds, aiSummaryMode: 'single' });
+      await invoke();
+
+      await passedReader()?.(ORIGIN_ENTITY_ID);
+
+      expect(createEntityMetadataClient).toHaveBeenCalledWith(asCurrentUser, 'my-space');
+      expect(getLatestByEntityId).toHaveBeenCalledWith(
+        expect.objectContaining({ filter: buildAiSummaryVariantFilter('single') })
+      );
+    });
+  });
+
+  it('does not pass a reader when the request has neither an origin entity nor origin events', async () => {
+    const { invoke, passedReader, checkPrivileges } = setup({
+      entityIds: [{ id: ORIGIN_ENTITY_ID, isOrigin: false }],
+      originEventIds: [],
+    });
 
     await invoke();
 
