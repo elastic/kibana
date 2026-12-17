@@ -89,6 +89,7 @@ export {
 export {
   COVERAGE_TEST_TIMEOUT_MS,
   readCreationOutcome,
+  readReviewProposals,
   readGapStatus,
   rejectedDraftAnswer,
   uncopyableDraftAnswer,

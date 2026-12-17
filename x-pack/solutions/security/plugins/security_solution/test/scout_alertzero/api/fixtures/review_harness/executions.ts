@@ -34,6 +34,15 @@ const getExecution = async ({
   return response.body;
 };
 
+/** The id of the investigation the review opened, once it has. */
+export const readInvestigationId = (review: WorkflowExecutionDto): string | undefined => {
+  const conversationId = findStepOutputObject(
+    review,
+    'find_or_create_investigation'
+  )?.investigationConversationId;
+  return typeof conversationId === 'string' ? conversationId : undefined;
+};
+
 /** Waits for the review the worker starts in the space, and returns its execution id. */
 export const waitForReviewExecution = ({
   apiClient,
@@ -90,11 +99,8 @@ export const waitForInvestigation = ({
         return undefined;
       }
       // A review that proposes nothing can end before the first poll, with its investigation open.
-      const conversationId = findStepOutputObject(
-        execution,
-        'find_or_create_investigation'
-      )?.investigationConversationId;
-      if (typeof conversationId === 'string') {
+      const conversationId = readInvestigationId(execution);
+      if (conversationId) {
         return conversationId;
       }
       if (isTerminalStatus(execution.status)) {

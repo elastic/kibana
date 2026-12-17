@@ -47,16 +47,49 @@ export interface GateDecision {
 const isAtGate = (gate: ReviewGate, { title }: Proposal, entryProposalTitle: string): boolean =>
   gate === 'entry_proposal' ? title === entryProposalTitle : title !== entryProposalTitle;
 
-/** Waits for the review to raise its proposal at `gate`, and returns it. */
-const waitForGateProposal = ({
+/** The proposals of the investigation, or undefined while the route answers a transient status. */
+const fetchProposals = async ({
   apiClient,
   headers,
   spaceId,
+  conversationId,
+  status,
+}: SpaceArgs & { conversationId: string; status?: Proposal['status'] }): Promise<
+  Proposal[] | undefined
+> => {
+  const statusFilter = status ? `&status=${status}` : '';
+  const listed = await apiClient.get<ListProposalsResponse>(
+    spaceUrl(
+      `${PROPOSALS_INTERNAL_URL}?conversationId=${encodeURIComponent(
+        conversationId
+      )}${statusFilter}`,
+      spaceId
+    ),
+    { headers: { ...headers, ...INTERNAL_V1_HEADERS }, responseType: 'json' }
+  );
+  if (isTransientStatus(listed.statusCode)) {
+    return undefined;
+  }
+  expectStatus('List the proposals', listed);
+  return listed.body.proposals;
+};
+
+/** Lists every proposal of the investigation. Reading one whose gate run has ended settles it. */
+export const listProposals = (
+  args: SpaceArgs & { conversationId: string; timeoutMs: number }
+): Promise<Proposal[]> =>
+  pollFor(`the proposals of conversation ${args.conversationId}`, () => fetchProposals(args), {
+    timeoutMs: args.timeoutMs,
+  });
+
+/** Waits for the review to raise its proposal at `gate`, and returns it. */
+const waitForGateProposal = ({
   conversationId,
   gate,
   entryProposalTitle,
   timeoutMs,
   onPoll,
+  ...space
 }: SpaceArgs & {
   conversationId: string;
   gate: ReviewGate;
@@ -67,20 +100,8 @@ const waitForGateProposal = ({
   pollFor(
     `the ${gate} in conversation ${conversationId}`,
     async () => {
-      const listed = await apiClient.get<ListProposalsResponse>(
-        spaceUrl(
-          `${PROPOSALS_INTERNAL_URL}?conversationId=${encodeURIComponent(
-            conversationId
-          )}&status=pending`,
-          spaceId
-        ),
-        { headers: { ...headers, ...INTERNAL_V1_HEADERS }, responseType: 'json' }
-      );
-      if (isTransientStatus(listed.statusCode)) {
-        return undefined;
-      }
-      expectStatus('List the pending proposals', listed);
-      return listed.body.proposals.find((proposal) => isAtGate(gate, proposal, entryProposalTitle));
+      const pending = await fetchProposals({ ...space, conversationId, status: 'pending' });
+      return pending?.find((proposal) => isAtGate(gate, proposal, entryProposalTitle));
     },
     { timeoutMs, onPoll }
   );

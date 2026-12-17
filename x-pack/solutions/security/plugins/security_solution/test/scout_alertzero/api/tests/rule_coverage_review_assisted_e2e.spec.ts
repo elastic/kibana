@@ -14,6 +14,7 @@ import {
   getPlaywrightTagsFor,
   readCreationOutcome,
   readGapStatus,
+  readReviewProposals,
   rejectedDraftAnswer,
   runScriptedCoverageCase,
   startReviewHarness,
@@ -190,9 +191,12 @@ apiTest.describe(
             },
             reviewStatus: ExecutionStatus.FAILED,
           },
-          async ({ review, rules, indicatorId }) => {
+          async ({ review, rules, indicatorId, space }) => {
             expect(rules).toStrictEqual([]);
             expect(review.error?.message).toContain('rule creation failed');
+            // The proposal is not left in the inbox for the analyst to decide.
+            const proposals = await readReviewProposals(space, review);
+            expect(proposals.map(({ status }) => status)).toStrictEqual(['aborted']);
             expect(await readGapStatus(esClient, indicatorId)).toBe('pending');
           }
         );

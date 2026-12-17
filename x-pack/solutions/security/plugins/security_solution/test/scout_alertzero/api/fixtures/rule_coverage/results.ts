@@ -7,9 +7,17 @@
 
 import type { EsClient } from '@kbn/scout-security';
 import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
+import type { Proposal } from '@kbn/proposals-common';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import type { FindRulesResponse } from '../../../../../common/api/detection_engine/rule_management/find_rules/find_rules_route.gen';
-import { expectStatus, findStepOutputObject, type SpaceArgs } from '../review_harness';
+import {
+  expectStatus,
+  findStepOutputObject,
+  listProposals,
+  readInvestigationId,
+  STEP_TIMEOUT_MS,
+  type SpaceArgs,
+} from '../review_harness';
 import { GAP_INDICATOR_INDEX } from './common';
 
 export type ListedRule = FindRulesResponse['data'][number];
@@ -47,4 +55,16 @@ export const readCreationOutcome = (
     skipReason: String(output?.creation_skip_reason ?? ''),
     error: String(output?.creation_error ?? ''),
   };
+};
+
+/** The proposals of the investigation the review opened. */
+export const readReviewProposals = async (
+  space: SpaceArgs,
+  review: WorkflowExecutionDto
+): Promise<Proposal[]> => {
+  const conversationId = readInvestigationId(review);
+  if (!conversationId) {
+    throw new Error(`Review ${review.id} opened no investigation`);
+  }
+  return listProposals({ ...space, conversationId, timeoutMs: STEP_TIMEOUT_MS });
 };

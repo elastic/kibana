@@ -14,10 +14,11 @@ export {
   type SpaceArgs,
   type WorkerId,
 } from './api';
-export { cancelReviews } from './executions';
+export { cancelReviews, readInvestigationId } from './executions';
 export {
   driveReview,
   isDecidedAs,
+  listProposals,
   type GateDecision,
   type ReviewAction,
   type ReviewGate,
