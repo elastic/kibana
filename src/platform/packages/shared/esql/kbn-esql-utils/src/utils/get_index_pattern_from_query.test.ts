@@ -379,4 +379,51 @@ describe('getSourceTreeFromESQLQuery', () => {
     expect(getSourceTreeFromESQLQuery('ROW a = 1')).toBeUndefined();
     expect(getSourceTreeFromESQLQuery('')).toBeUndefined();
   });
+
+  it('reads a LET binding as a subquery with the sources of its body', () => {
+    const tree = getSourceTreeFromESQLQuery(
+      'LET base = (FROM logs-*, -logs-old | WHERE a > 1); FROM base, metrics-* | LIMIT 10'
+    );
+    expect(tree).toEqual({
+      sources: ['metrics-*'],
+      subqueries: [{ sources: ['logs-*', '-logs-old'], subqueries: [] }],
+    });
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['metrics-*', 'logs-*', '-logs-old']);
+  });
+
+  it('shares the tree of a binding read more than once', () => {
+    const tree = getSourceTreeFromESQLQuery(
+      'LET a = (FROM logs-*); LET b = (FROM a, metrics-*); FROM a, b'
+    );
+    expect(tree?.subqueries[1].subqueries[0]).toBe(tree?.subqueries[0]);
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['logs-*', 'metrics-*']);
+  });
+
+  it('reads only bindings declared before, and only by an unqualified name', () => {
+    expect(getSourceTreeFromESQLQuery('LET a = (FROM b); LET b = (FROM logs-*); FROM a')).toEqual({
+      sources: [],
+      subqueries: [{ sources: [], subqueries: [{ sources: [], subqueries: [] }] }],
+    });
+    expect(getSourceTreeFromESQLQuery('LET a = (FROM logs-*); FROM remote:a')).toEqual({
+      sources: ['remote:a'],
+      subqueries: [],
+    });
+  });
+
+  it('reads each source of a quoted list', () => {
+    expect(
+      getSourceTreeFromESQLQuery('FROM "cluster1:idx1, cluster2:idx2", "logs-*,-logs-old"')
+    ).toEqual({
+      sources: ['cluster1:idx1', 'cluster2:idx2', 'logs-*', '-logs-old'],
+      subqueries: [],
+    });
+  });
+
+  it('reads a LET chain as long as the query allows', () => {
+    const bindings = Array.from({ length: 2000 }, (_, i) => `LET b${i + 1} = (FROM b${i});`).join(
+      ' '
+    );
+    const tree = getSourceTreeFromESQLQuery(`LET b0 = (FROM logs-*); ${bindings} FROM b2000`);
+    expect(tree && flattenESQLSourceTree(tree)).toEqual(['logs-*']);
+  });
 });

@@ -15,13 +15,8 @@ import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/doc_base';
 import type { ToolEventEmitter } from '@kbn/agent-builder-server';
 import { buildServerESQLCallbacks } from '@kbn/esql-server-utils';
-import {
-  getProjectRoutingFromEsqlQuery,
-  hasSetInstructions,
-  setProjectRoutingInEsqlQuery,
-} from '@kbn/esql-utils';
+import { getProjectRoutingFromEsqlQuery, hasProjectRoutingInstruction } from '@kbn/esql-utils';
 import type { EsqlResponse } from '../utils/esql';
-import { validateEsqlQuery } from '../utils/esql';
 import type { ResolveResourceResponse } from '../utils/resources';
 import type { SourcePin } from './graph';
 import { checkSourcePin, createNlToEsqlGraph, requestDocumentationSchema } from './graph';
@@ -171,12 +166,12 @@ export interface GenerateEsqlOptions {
    * - `'llm_picker'` (default): a model picks one source from the catalog; no pick throws
    *   {@link GenerateEsqlNoDataError}.
    * - `'cascade'`: the current query's sources. The model keeps them, with their subquery
-   *   structure, source command and `SET project_routing`, unless the instruction asks for other
-   *   data; it may then switch to sources that exist (it is shown their names), and the query is
-   *   generated again over them. A final query whose only fault is its routing gets the original
-   *   routing back. Without usable current sources, or when the final query still breaks these
-   *   rules, the model picks one as with `'llm_picker'`. All passes share one `maxRetries`
-   *   budget; discovery after the cascade gets at least one generation.
+   *   structure and source command, unless the instruction asks for other data; it may then
+   *   switch to sources that exist (it is shown their names), and the query is generated again
+   *   over them. Every candidate gets the current query's `SET project_routing`, or none. Without
+   *   usable current sources, or when the final query still breaks these rules, the model picks
+   *   one as with `'llm_picker'`. All passes share one `maxRetries` budget; discovery after the
+   *   cascade gets at least one generation.
    */
   sourceResolution?: 'llm_picker' | 'cascade';
   /**
@@ -395,9 +390,11 @@ export const generateEsql = async ({
       !requestsOtherSourceCommand(nlQuery, sourceCommand);
     const exactPin: SourcePin = {
       ...(keepsSourceCommand ? { sourceCommand } : {}),
-      // Without routing in the current query, none may be added either. A `SET` header that
-      // cannot be read as routing (e.g. misspelled) leaves routing unchecked, so it can be fixed.
-      projectRouting: projectRouting ?? (hasSetInstructions(currentQuery) ? undefined : null),
+      // Without routing in the current query, none may be added either. A routing setting that
+      // cannot be read (e.g. `SET Project_Routing`) is left as the model writes it, so it can be
+      // fixed.
+      projectRouting:
+        projectRouting ?? (hasProjectRoutingInstruction(currentQuery) ? undefined : null),
     };
     // Switching is offered for instructions only, and not for queries with subqueries, where
     // which part to switch is ambiguous. Without a list of sources, the sources stay pinned.
@@ -483,25 +480,6 @@ export const generateEsql = async ({
       : undefined;
     if (!outState.query || sourceCheck?.status !== 'invalid') {
       return { response };
-    }
-
-    // Only the routing is wrong: put the original routing back rather than discard it by
-    // discovering a source without the pin.
-    if (sourceCheck.rules.every((rule) => rule === 'routing')) {
-      const repaired = setProjectRoutingInEsqlQuery(
-        outState.query,
-        sourcePin.projectRouting ?? undefined
-      );
-      if (checkSourcePin({ query: repaired, target, sourcePin }).status !== 'invalid') {
-        logger.debug('Restored the project routing of the current query');
-        return {
-          response: {
-            ...response,
-            query: repaired,
-            error: await validateEsqlQuery(repaired, esqlCallbacks),
-          },
-        };
-      }
     }
 
     // Retries ran out on a query that still reads other sources or uses another source command:

@@ -115,6 +115,26 @@ describe('listSourcesForPrompt', () => {
       'metrics-mixed.a-default',
     ]);
   });
+
+  it('does not collapse the rest of a family whose pattern would read the listed siblings', () => {
+    const names = Array.from({ length: 102 }, (_, i) => `logs-app-${String(i).padStart(3, '0')}`);
+
+    const listed = listSourcesForPrompt(names, 'logs-app-000', 101);
+
+    // 100 siblings are listed one by one, and `logs-app-*` for the other two would read them all.
+    expect(listed.filter((name) => name.includes('*'))).toEqual([]);
+    expect(listed[101]).toBe('[and 1 more]');
+  });
+
+  it('collapses thousands of families', () => {
+    const names = Array.from({ length: 5000 }, (_, i) => [`logs-f${i}-a`, `logs-f${i}-b`]).flat();
+
+    const listed = listSourcesForPrompt(names, 'orders');
+
+    expect(listed).toHaveLength(501);
+    expect(listed[0]).toBe('logs-f0-* (2 sources)');
+    expect(listed[500]).toBe('[and 4500 more]');
+  });
 });
 
 describe('getSwitchableSources', () => {

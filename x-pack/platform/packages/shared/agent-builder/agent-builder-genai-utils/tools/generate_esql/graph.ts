@@ -16,7 +16,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/doc_base';
 import { correctCommonEsqlMistakes } from '@kbn/inference-plugin/common';
 import type { QuerySourcesCheck } from '@kbn/esql-utils';
-import { checkQuerySources } from '@kbn/esql-utils';
+import { checkQuerySources, setProjectRoutingInEsqlQuery } from '@kbn/esql-utils';
 import { extractRefusal, extractTextContent } from '../../langchain/messages';
 import type { EsqlResponse } from '../utils/esql';
 import { resolveResourceForEsqlWithSamplingStats } from '../utils/resources';
@@ -95,9 +95,10 @@ export type StateType = typeof StateAnnotation.State;
 /**
  * Pins the generated query to its target: every candidate must read exactly the target's sources
  * and exclusions (with `referenceQuery`, in the same places), or, when `availableSources` is set,
- * may switch to other sources that all exist and that `allowSwitch` accepts. `sourceCommand` and
- * `projectRouting`, when set, must be kept too (a `null` routing: none may be added). A mismatch
- * is fed back to the model as a validation error; a switch ends the pass.
+ * may switch to other sources that all exist and that `allowSwitch` accepts. `sourceCommand`,
+ * when set, must be kept too. A mismatch is fed back to the model as a validation error; a switch
+ * ends the pass. `projectRouting`, when set, is applied to every candidate before it is checked
+ * (a `null` routing: any is removed), as the routing of an edited query is not the model's to change.
  */
 export interface SourcePin {
   /** The query being edited, whose subquery structure must be kept. */
@@ -306,12 +307,17 @@ export const createNlToEsqlGraph = ({
     }
 
     const correction = correctCommonEsqlMistakes(lastAction.query);
+    const pinnedRouting = sourcePin?.projectRouting;
+    const output =
+      pinnedRouting === undefined
+        ? correction.output
+        : setProjectRoutingInEsqlQuery(correction.output, pinnedRouting ?? undefined);
 
     const action: AutocorrectQueryAction = {
       type: 'autocorrect_query',
-      wasCorrected: correction.isCorrection,
+      wasCorrected: correction.isCorrection || output !== correction.output,
       input: correction.input,
-      output: correction.output,
+      output,
     };
 
     return {

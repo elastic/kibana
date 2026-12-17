@@ -483,15 +483,50 @@ describe('createNlToEsqlGraph — source pin', () => {
     expect(result.error).toContain('no longer reads "metrics-test"');
   });
 
-  it('rejects a query that adds a project routing when none is pinned', async () => {
-    const { chatModel } = createMockModel(
+  it('removes a project routing the model adds when none is pinned', async () => {
+    const { chatModel, generateModelInvoke } = createMockModel(
       '```esql\nSET project_routing = "_alias:*"; FROM logs-test | LIMIT 10\n```'
     );
     const graph = buildPinnedGraph(chatModel, { projectRouting: null });
 
     const result = await graph.invoke({ ...BASE_INPUT, maxRetries: 1 }, { recursionLimit: 25 });
 
-    expect(result.error).toContain('must not set project_routing');
+    expect(generateModelInvoke).toHaveBeenCalledTimes(1);
+    expect(result.error).toBeFalsy();
+    expect(result.query).toMatch(/^FROM logs-test\s*\| LIMIT 10$/);
+  });
+
+  it('executes and returns the query with the pinned routing instead of the generated one', async () => {
+    const { chatModel, generateModelInvoke } = createMockModel(
+      '```esql\nSET project_routing = "_alias:*"; FROM logs-test | LIMIT 10\n```'
+    );
+    const results = { columns: [{ name: 'count', type: 'long' as const }], values: [[42]] };
+    mockedExecuteEsql.mockResolvedValue(results);
+    const graph = buildPinnedGraph(chatModel, { projectRouting: '_alias:_origin' });
+
+    const result = await graph.invoke(
+      { ...BASE_INPUT, execute: 'data', maxRetries: 1 },
+      { recursionLimit: 25 }
+    );
+
+    const executedQuery = mockedExecuteEsql.mock.calls[0][0].query;
+    expect(generateModelInvoke).toHaveBeenCalledTimes(1);
+    expect(executedQuery).toMatch(/^SET project_routing = "_alias:_origin";\nFROM logs-test\b/);
+    expect(executedQuery).not.toContain('_alias:*');
+    expect(result.query).toBe(executedQuery);
+    expect(result.results).toEqual(results);
+    expect(result.error).toBeFalsy();
+  });
+
+  it('leaves the routing to the model when none is pinned', async () => {
+    const { chatModel } = createMockModel(
+      '```esql\nSET project_routing = "_alias:*"; FROM logs-test | LIMIT 10\n```'
+    );
+    const graph = buildPinnedGraph(chatModel, {});
+
+    const result = await graph.invoke({ ...BASE_INPUT, maxRetries: 1 }, { recursionLimit: 25 });
+
+    expect(result.query).toMatch(/^SET project_routing = "_alias:\*"; FROM logs-test\b/);
   });
 
   it('ends the pass when the model switches to sources that exist', async () => {

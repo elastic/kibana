@@ -83,22 +83,33 @@ const getFamilyPrefixes = (currentTarget: string): string[] =>
 /**
  * The pattern that reads exactly the members of a family among all visible names, e.g.
  * `logs-nginx.*-*` for `logs-nginx.access-default` and `logs-nginx.error-default`, which does not
- * read `logs-nginx_ingress_controller.*`. Undefined when no such pattern exists.
+ * read `logs-nginx_ingress_controller.*`. `familyNames` are the family's visible names, members
+ * or not: only they can match `{family}-*` or `{family}.*-*`. Undefined when no such pattern exists.
  */
 const getFamilyPattern = (
   family: string,
   members: string[],
-  visible: string[]
+  familyNames: string[]
 ): string | undefined => {
   const separators = new Set(members.map((member) => member[family.length]));
   if (separators.size !== 1) {
     return undefined;
   }
   const pattern = separators.has('.') ? `${family}.*-*` : `${family}-*`;
-  const matches = visible.filter((name) => matchWildcardPattern({ pattern, str: name }));
-  return matches.length === members.length && members.every((member) => matches.includes(member))
+  const matches = (name: string) => matchWildcardPattern({ pattern, str: name });
+  // The members are some of the family's names, so it is enough to compare the counts.
+  return members.every(matches) && familyNames.filter(matches).length === members.length
     ? pattern
     : undefined;
+};
+
+const addToGroup = (groups: Map<string, string[]>, key: string, name: string): void => {
+  const group = groups.get(key);
+  if (group) {
+    group.push(name);
+  } else {
+    groups.set(key, [name]);
+  }
 };
 
 /**
@@ -128,23 +139,29 @@ export const listSourcesForPrompt = (
     .slice(0, MAX_LISTED_SIBLINGS);
   const siblingSet = new Set(siblings);
 
+  // Every visible name by family, and the names to collapse: those not listed as siblings.
+  const familyNames = new Map<string, string[]>();
   const families = new Map<string, string[]>();
   const others: string[] = [];
-  for (const name of visible.filter((candidate) => !siblingSet.has(candidate))) {
+  for (const name of visible) {
     const family = DATA_STREAM_FAMILY.exec(name)?.[1];
-    if (!family) {
-      others.push(name);
+    if (family) {
+      addToGroup(familyNames, family, name);
+    }
+    if (siblingSet.has(name)) {
       continue;
     }
-    const members = families.get(family);
-    if (members) {
-      members.push(name);
+    if (family) {
+      addToGroup(families, family, name);
     } else {
-      families.set(family, [name]);
+      others.push(name);
     }
   }
   const collapsed = [...families.entries()].flatMap(([family, members]) => {
-    const pattern = members.length > 1 ? getFamilyPattern(family, members, visible) : undefined;
+    const pattern =
+      members.length > 1
+        ? getFamilyPattern(family, members, familyNames.get(family) ?? members)
+        : undefined;
     return pattern ? [`${pattern} (${members.length} sources)`] : members;
   });
 

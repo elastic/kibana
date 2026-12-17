@@ -9,7 +9,7 @@
 
 import {
   getProjectRoutingFromEsqlQuery,
-  hasSetInstructions,
+  hasProjectRoutingInstruction,
   setProjectRoutingInEsqlQuery,
 } from './set_instructions_helpers';
 
@@ -51,16 +51,22 @@ describe('set instructions helpers', () => {
     });
   });
 
-  describe('hasSetInstructions', () => {
-    it('is true for any SET instruction, including a misspelled routing', () => {
-      expect(hasSetInstructions('SET Project_Routing = "_alias:*"; FROM logs-*')).toBe(true);
+  describe('hasProjectRoutingInstruction', () => {
+    it('is true for a routing in any letter case, including one that cannot be read', () => {
+      expect(hasProjectRoutingInstruction('SET project_routing = "_alias:*"; FROM logs-*')).toBe(
+        true
+      );
+      expect(hasProjectRoutingInstruction('SET Project_Routing = "_alias:*"; FROM logs-*')).toBe(
+        true
+      );
       expect(getProjectRoutingFromEsqlQuery('SET Project_Routing = "_alias:*"; FROM logs-*')).toBe(
         undefined
       );
     });
 
-    it('is false without SET instructions', () => {
-      expect(hasSetInstructions('FROM logs-* | LIMIT 10')).toBe(false);
+    it('is false without a routing, other settings included', () => {
+      expect(hasProjectRoutingInstruction('FROM logs-* | LIMIT 10')).toBe(false);
+      expect(hasProjectRoutingInstruction('SET time_zone = "UTC"; FROM logs-*')).toBe(false);
     });
   });
 
@@ -87,6 +93,12 @@ describe('set instructions helpers', () => {
           undefined
         )
       ).toBe('FROM logs-* | LIMIT 10');
+    });
+
+    it('returns the query unchanged when it already has exactly this routing', () => {
+      const query = 'SET time_zone = "UTC";\nSET project_routing = "_alias:*"; FROM logs-*';
+      expect(setProjectRoutingInEsqlQuery(query, '_alias:*')).toBe(query);
+      expect(setProjectRoutingInEsqlQuery('  FROM logs-*', undefined)).toBe('  FROM logs-*');
     });
 
     it('escapes quotes in the value', () => {

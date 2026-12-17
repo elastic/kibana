@@ -316,7 +316,6 @@ describe('generateEsql — source from the current query', () => {
     (checkSourcePin as jest.Mock).mockReturnValueOnce({
       status: 'invalid',
       error: 'The query reads from "metrics-*"',
-      rules: ['sources'],
     });
     const { params } = base();
 
@@ -340,38 +339,24 @@ describe('generateEsql — source from the current query', () => {
     expect(result.query).toBe(mockGraphOutput.query);
   });
 
-  it('restores the routing instead of discovering a source when only the routing is wrong', async () => {
+  it('pins no routing when the current query only has other settings', async () => {
     (resolveQueryTarget as jest.Mock).mockResolvedValue({
       strategy: 'current_query',
       resource,
       sourceCommand: 'FROM',
-      projectRouting: '_alias:*',
     });
-    mockGraphInvoke.mockResolvedValueOnce({
-      query: 'FROM logs-* | STATS c = COUNT(*)',
-      error: 'The query must keep `SET project_routing = "_alias:*";`',
-      currentTry: 3,
-    });
-    (checkSourcePin as jest.Mock)
-      .mockReturnValueOnce({ status: 'invalid', error: 'routing', rules: ['routing'] })
-      .mockReturnValueOnce({ status: 'kept' });
     const { params } = base();
 
-    const result = await generateEsql({
+    await generateEsql({
       ...params,
-      currentQuery: 'SET project_routing = "_alias:*"; FROM logs-* | LIMIT 10',
+      currentQuery: 'SET time_zone = "UTC"; FROM logs-* | LIMIT 10',
     });
 
-    expect(indexExplorer).not.toHaveBeenCalled();
-    expect(result.query).toBe(
-      'SET project_routing = "_alias:*";\nFROM logs-* | STATS c = COUNT(*)'
-    );
-    expect(checkSourcePin).toHaveBeenLastCalledWith(
-      expect.objectContaining({ query: result.query })
-    );
+    const { sourcePin } = (createNlToEsqlGraph as jest.Mock).mock.calls[0][0];
+    expect(sourcePin.projectRouting).toBeNull();
   });
 
-  it('leaves the routing unchecked when the current query has a SET it cannot read', async () => {
+  it('leaves the routing unchecked when the current query has a routing it cannot read', async () => {
     (resolveQueryTarget as jest.Mock).mockResolvedValue({
       strategy: 'current_query',
       resource,

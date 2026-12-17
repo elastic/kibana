@@ -125,6 +125,22 @@ describe('validateQueryTarget', () => {
     expect(validateQueryTarget({ query, target: 'metrics-*' })).toBeUndefined();
   });
 
+  it('reads the sources of the LET bindings the query reads', () => {
+    const query = 'LET base = (FROM logs-*); FROM base | LIMIT 10';
+    expect(validateQueryTarget({ query, target: 'logs-*' })).toBeUndefined();
+    expect(validateQueryTarget({ query, target: 'metrics-*' })).toContain('reads from "logs-*"');
+  });
+
+  it('reads a quoted list as its sources, like the target', () => {
+    expect(
+      validateQueryTarget({
+        query: 'FROM "cluster1:idx1,cluster2:idx2" | LIMIT 10',
+        target: 'cluster1:idx1,cluster2:idx2',
+        requireAllSources: true,
+      })
+    ).toBeUndefined();
+  });
+
   it('rejects an added project routing when none is pinned', () => {
     const query = 'SET project_routing = "_alias:*"; FROM logs-* | LIMIT 10';
     expect(validateQueryTarget({ query, target: 'logs-*', projectRouting: null })).toContain(
@@ -172,14 +188,7 @@ describe('checkQuerySources', () => {
     ).toEqual({ status: 'switched', target: 'metrics-system.*' });
   });
 
-  it('accepts a switch to a part of the target, or one that adds an exclusion', () => {
-    expect(
-      checkQuerySources({
-        query: 'FROM logs-jan | LIMIT 10',
-        target: 'logs-jan,logs-feb',
-        availableSources,
-      })
-    ).toEqual({ status: 'switched', target: 'logs-jan' });
+  it('accepts a switch that only adds an exclusion', () => {
     expect(
       checkQuerySources({
         query: 'FROM logs-*,-logs-feb | LIMIT 10',
@@ -187,6 +196,65 @@ describe('checkQuerySources', () => {
         availableSources,
       })
     ).toEqual({ status: 'switched', target: 'logs-*,-logs-feb' });
+  });
+
+  it.each([
+    ['part of the target', 'FROM logs-jan | WHERE x == 1', 'logs-jan,logs-feb'],
+    [
+      'part of the target without its exclusion',
+      'FROM logs-* | LIMIT 10',
+      'logs-*,metrics-*,-logs-feb',
+    ],
+    [
+      'part of the target with a new exclusion',
+      'FROM logs-*,-logs-feb | LIMIT 10',
+      'logs-*,metrics-*',
+    ],
+  ])('rejects a query that reads %s and no new source', (_, query, target) => {
+    expect(checkQuerySources({ query, target, availableSources })).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining(`must read from exactly "${target}"`),
+    });
+  });
+
+  it('rejects a switch that drops an exclusion of a source it keeps', () => {
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-*, metrics-system.* | LIMIT 10',
+        target: 'logs-*,-logs-feb',
+        availableSources,
+      })
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('drops the exclusion "-logs-feb"'),
+    });
+    expect(
+      checkQuerySources({
+        query: 'FROM metrics-system.* | LIMIT 10',
+        target: 'logs-*,-logs-feb',
+        availableSources,
+      })
+    ).toEqual({ status: 'switched', target: 'metrics-system.*' });
+  });
+
+  it('checks only the added sources against the list, which has no remote names', () => {
+    expect(
+      checkQuerySources({
+        query: 'FROM remote:logs-*, logs-feb | LIMIT 10',
+        target: 'remote:logs-*',
+        availableSources,
+      })
+    ).toEqual({ status: 'switched', target: 'remote:logs-*,logs-feb' });
+    expect(
+      checkQuerySources({
+        query: 'FROM remote:metrics-* | LIMIT 10',
+        target: 'logs-jan',
+        availableSources,
+      })
+    ).toEqual({
+      status: 'invalid',
+      error: expect.stringContaining('"remote:metrics-*" matches no source'),
+    });
   });
 
   it('rejects sources that match nothing, with a generic message', () => {
@@ -199,7 +267,6 @@ describe('checkQuerySources', () => {
       status: 'invalid',
       error:
         '"mtrics-*" matches no source. Read only sources from the list of available sources, or keep reading "logs-jan".',
-      rules: ['sources'],
     });
   });
 
@@ -212,7 +279,6 @@ describe('checkQuerySources', () => {
     expect(check).toEqual({
       status: 'invalid',
       error: expect.stringContaining('drops the exclusion "-logs-feb"'),
-      rules: ['sources'],
     });
   });
 
@@ -220,7 +286,6 @@ describe('checkQuerySources', () => {
     expect(checkQuerySources({ query: 'FROM logs-feb | LIMIT 10', target: 'logs-jan' })).toEqual({
       status: 'invalid',
       error: expect.stringContaining('reads from "logs-feb"'),
-      rules: ['sources'],
     });
   });
 
@@ -235,7 +300,6 @@ describe('checkQuerySources', () => {
     ).toEqual({
       status: 'invalid',
       error: expect.stringContaining('TS source command'),
-      rules: ['command'],
     });
     expect(
       checkQuerySources({
@@ -247,11 +311,10 @@ describe('checkQuerySources', () => {
     ).toEqual({
       status: 'invalid',
       error: expect.stringContaining('must not set project_routing'),
-      rules: ['routing'],
     });
   });
 
-  it('reports a routing-only violation as such', () => {
+  it('rejects a query that drops the pinned routing', () => {
     expect(
       checkQuerySources({
         query: 'FROM logs-jan | LIMIT 10',
@@ -261,7 +324,6 @@ describe('checkQuerySources', () => {
     ).toEqual({
       status: 'invalid',
       error: expect.stringContaining('SET project_routing = "_alias:*"'),
-      rules: ['routing'],
     });
   });
 
@@ -277,7 +339,6 @@ describe('checkQuerySources', () => {
     ).toEqual({
       status: 'invalid',
       error: expect.stringContaining('does not ask for other data'),
-      rules: ['sources'],
     });
     expect(allowSwitch).toHaveBeenCalledWith('logs-feb');
   });
@@ -302,7 +363,6 @@ describe('checkQuerySources', () => {
     expect(check).toEqual({
       status: 'invalid',
       error: expect.stringContaining('moves sources or exclusions'),
-      rules: ['sources'],
     });
     expect(check.status === 'invalid' && check.error).toContain(
       '"FROM metrics-*, (FROM logs-*, -logs-test*)"'
@@ -329,7 +389,6 @@ describe('checkQuerySources', () => {
     ).toEqual({
       status: 'invalid',
       error: expect.stringContaining('reads from "d"'),
-      rules: ['sources'],
     });
   });
 
@@ -342,7 +401,6 @@ describe('checkQuerySources', () => {
     ).toEqual({
       status: 'invalid',
       error: expect.stringContaining('reads from "metrics-*"'),
-      rules: ['sources'],
     });
   });
 
@@ -358,7 +416,48 @@ describe('checkQuerySources', () => {
     ).toEqual({
       status: 'invalid',
       error: expect.stringContaining('matches no source'),
-      rules: ['sources'],
+    });
+  });
+
+  it('keeps the sources of a LET binding in the binding', () => {
+    const referenceQuery = 'LET base = (FROM logs-*, -logs-old); FROM base, metrics-* | LIMIT 10';
+    const target = 'metrics-*,logs-*,-logs-old';
+    expect(
+      checkQuerySources({
+        query: 'LET base = (FROM -logs-old, logs-*); FROM metrics-*, base | STATS c = COUNT(*)',
+        target,
+        referenceQuery,
+      })
+    ).toEqual({ status: 'kept' });
+    expect(
+      checkQuerySources({
+        query: 'FROM logs-*, -logs-old, metrics-* | LIMIT 10',
+        target,
+        referenceQuery,
+      })
+    ).toEqual({ status: 'invalid', error: expect.stringContaining('moves sources or exclusions') });
+  });
+
+  it('keeps an unchanged query that reads a quoted list', () => {
+    const query = 'FROM "cluster1:idx1,cluster2:idx2" | LIMIT 10';
+    expect(
+      checkQuerySources({
+        query,
+        target: 'cluster1:idx1,cluster2:idx2',
+        referenceQuery: query,
+        availableSources,
+      })
+    ).toEqual({ status: 'kept' });
+  });
+
+  it('compares queries with a LET chain as long as the query allows', () => {
+    const bindings = Array.from(
+      { length: 2000 },
+      (_, i) => `LET b${i + 1} = (FROM b${i}, b${i});`
+    ).join(' ');
+    const query = `LET b0 = (FROM logs-*); ${bindings} FROM b2000 | LIMIT 10`;
+    expect(checkQuerySources({ query, target: 'logs-*', referenceQuery: query })).toEqual({
+      status: 'kept',
     });
   });
 

@@ -65,12 +65,12 @@ const isProjectRoutingInstruction = (
   SettingNames.PROJECT_ROUTING;
 
 /**
- * Whether the query starts with any `SET` instruction, including ones
- * {@link getProjectRoutingFromEsqlQuery} cannot read, such as a misspelled `SET Project_Routing`.
+ * Whether the query sets `project_routing` in any letter case, including a setting
+ * {@link getProjectRoutingFromEsqlQuery} cannot read, such as `SET Project_Routing`.
  */
-export function hasSetInstructions(queryString: string): boolean {
+export function hasProjectRoutingInstruction(queryString: string): boolean {
   try {
-    return (EsqlQuery.fromSrc(queryString).ast.header ?? []).length > 0;
+    return (EsqlQuery.fromSrc(queryString).ast.header ?? []).some(isProjectRoutingInstruction);
   } catch {
     return false;
   }
@@ -79,7 +79,7 @@ export function hasSetInstructions(queryString: string): boolean {
 /**
  * Returns the query with its `SET project_routing` instructions (in any letter case) replaced by
  * one with the given value, or removed when the value is undefined. The rest of the text is kept
- * as written.
+ * as written, and a query that already has exactly this routing is returned unchanged.
  */
 export function setProjectRoutingInEsqlQuery(
   queryString: string,
@@ -90,6 +90,14 @@ export function setProjectRoutingInEsqlQuery(
     const routingInstructions = (EsqlQuery.fromSrc(queryString).ast.header ?? []).filter(
       isProjectRoutingInstruction
     );
+    const hasRouting =
+      projectRouting === undefined
+        ? routingInstructions.length === 0
+        : routingInstructions.length === 1 &&
+          getProjectRoutingFromEsqlQuery(queryString) === projectRouting;
+    if (hasRouting) {
+      return queryString;
+    }
     // Remove from the end, so earlier locations stay valid. Locations include the semicolon.
     for (const { location } of [...routingInstructions].reverse()) {
       withoutRouting =

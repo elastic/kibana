@@ -128,7 +128,7 @@ export {
 } from './utils/cascaded_documents_helpers/utils';
 export {
   getProjectRoutingFromEsqlQuery,
-  hasSetInstructions,
+  hasProjectRoutingInstruction,
   setProjectRoutingInEsqlQuery,
 } from './utils/set_instructions_helpers';
 export {
@@ -137,7 +137,6 @@ export {
   checkQuerySources,
   type CheckQuerySourcesParams,
   type QuerySourcesCheck,
-  type QuerySourcesRule,
 } from './utils/validate_query_target';
 export {
   isComputedColumn,
