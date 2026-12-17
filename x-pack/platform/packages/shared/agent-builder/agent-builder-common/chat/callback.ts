@@ -6,7 +6,7 @@
  */
 
 import type { SerializedExecutionError } from '../agents/execution_status';
-import type { ChatEvent, RoundCompleteEvent } from './events';
+import type { ChatEvent, RoundCompleteEvent, ToolResultEvent } from './events';
 import type { SurfacePayload } from './surface_payload';
 import type { ExecutionTerminatedEvent } from './timeline_events';
 
@@ -16,6 +16,11 @@ export interface ChatCallbackToolCall {
   intent?: string;
 }
 
+type ChatCallbackToolResultEvent = ToolResultEvent & {
+  /** The matching tool call's intent, when seen on this execution's stream. */
+  data: { intent?: string };
+};
+
 export type ChatCallbackExecutionTerminatedEvent = ExecutionTerminatedEvent & {
   surface_payload?: SurfacePayload;
   tool_calls?: ChatCallbackToolCall[];
@@ -23,7 +28,8 @@ export type ChatCallbackExecutionTerminatedEvent = ExecutionTerminatedEvent & {
 
 /** round_complete is not delivered: execution_terminated is the terminal event of a completed run. */
 export type ChatCallbackEvent =
-  | Exclude<ChatEvent, ExecutionTerminatedEvent | RoundCompleteEvent>
+  | Exclude<ChatEvent, ExecutionTerminatedEvent | RoundCompleteEvent | ToolResultEvent>
+  | ChatCallbackToolResultEvent
   | ChatCallbackExecutionTerminatedEvent;
 
 export interface ChatCallbackEventResponse {
