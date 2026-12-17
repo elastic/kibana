@@ -9,7 +9,6 @@ import { EuiButtonEmpty, EuiButtonIcon, EuiText, EuiToolTip, useEuiTheme } from 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useStableCallback } from '@kbn/react-hooks';
-import { isReferenceValue } from '@kbn/workflows-yaml';
 import { DataReferencePicker } from './data_reference_picker';
 import { ReferenceCapableField } from './reference_capable_field';
 import { ReferenceChip } from './reference_chip';
@@ -23,17 +22,13 @@ import {
   formatDataReferenceToken,
   formatValueReferenceToken,
 } from '../lib/build_data_reference_catalog';
-import { scanReferenceSpans } from '../lib/reference_grammar';
 import type { ReferenceForm } from '../lib/reference_value';
 import {
+  containsReference,
   isContainerReference,
   lookupReferenceTypeLabel,
   parseWholeReference,
 } from '../lib/reference_value';
-
-/** A whole reference, or text with a reference in it (a trailing space, surrounding text). */
-const containsReference = (value: unknown): boolean =>
-  isReferenceValue(value) || (typeof value === 'string' && scanReferenceSpans(value).length > 0);
 
 /**
  * The "Data" side of a Fixed | Data switch: one box holding a single reference chip that

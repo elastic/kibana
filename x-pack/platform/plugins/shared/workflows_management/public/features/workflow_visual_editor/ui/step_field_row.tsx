@@ -24,7 +24,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { stringify as stringifyYaml } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import { MAP_DIRECTIVE } from '@kbn/workflows-extensions/common';
-import { isRecord, isReferenceValue } from '@kbn/workflows-yaml';
+import { isRecord } from '@kbn/workflows-yaml';
 import { CodeField } from './code_field';
 import { ConnectorIdField } from './connector_id_field';
 import { KeyValueField } from './key_value_field';
@@ -43,6 +43,7 @@ import { containsMapDirective } from '../lib/contains_map_directive';
 import { asJsonField, fromTags, isTagValue, toTags } from '../lib/list_value';
 import type { ReferenceForm } from '../lib/reference_value';
 import {
+  containsReference,
   isContainerReference,
   isSingleValueReference,
   lookupReferenceTypeLabel,
@@ -146,7 +147,9 @@ export function StepFieldRow({
   const [forcedData, setForcedData] = useState(
     field.preferData === true && isEmptyFieldValue(value)
   );
-  const valueIsReference = isReferenceValue(value);
+  // Text with a reference in it is Data too: the Data box is what edits it, and the Fixed controls
+  // would show it as a plain value.
+  const valueIsReference = containsReference(value);
   const source: ValueSource = !fixedOnly && (valueIsReference || forcedData) ? 'data' : 'fixed';
 
   useEffect(() => {
