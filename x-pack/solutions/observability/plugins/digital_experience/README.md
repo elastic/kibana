@@ -117,8 +117,9 @@ Every 15 minutes, the rule orders `service.version` values by first sighting in 
 local EDOT logs and traces. It dates a version from the first event of the kind it measures
 (a web vital for LCP, INP and CLS; an exception or a page load for JavaScript errors).
 A version counts as a release once it has at least 50 such events (the release threshold), so a
-preview deploy or a local build pointing at the collector is never the newest release, nor the
-predecessor of one. The newest release must have appeared within the last 24 hours. While a newer
+preview deploy or a local build that sends only a few events is neither the newest release nor the
+predecessor of one. A build that sends 50 or more such events counts as a release. The newest
+release must have appeared within the last 24 hours. While a newer
 version is still below the release threshold, the previous release stays the newest.
 The rule compares that day's measurements with the immediate predecessor's over the same 24 hours.
 Both versions also need at least 50 recorded sessions that reported the measurement (the sample
