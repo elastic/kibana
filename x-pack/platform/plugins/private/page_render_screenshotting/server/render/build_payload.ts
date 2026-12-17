@@ -29,6 +29,10 @@ const FALLBACK_WIDTH = 1950;
 // The service measures the content and grows the viewport to fit it, so this height only sets the
 // first layout pass. It is the same initial height the screenshotting plugin opens its page with.
 const INITIAL_VIEWPORT_HEIGHT = 1200;
+// The measured width comes from the caller, and the service is shared between projects, so it is
+// capped below reporting's 14400px request limit. Covers ultrawide and 4K/5K windows; a wider request
+// lays out at this width instead. The total captured area is for page-render-service to bound.
+const MAX_CAPTURE_WIDTH = 7680;
 
 // Same as the screenshotting plugin's preserve_layout.css. Not used for the print layout.
 const PRESERVE_LAYOUT_CSS = `
@@ -118,11 +122,18 @@ function getCaptureViewport(
   }
 
   // The service accepts integer sizes only, and the screenshotting plugin rounds them the same way.
-  const width = Math.round(dimensions.width);
+  const measuredWidth = Math.round(dimensions.width);
   const height = Math.round(dimensions.height);
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
+  if (
+    !Number.isFinite(measuredWidth) ||
+    !Number.isFinite(height) ||
+    measuredWidth < 1 ||
+    height < 1
+  ) {
     return fallback;
   }
+
+  const width = Math.min(measuredWidth, MAX_CAPTURE_WIDTH);
 
   return { width, zoom: getBrowserZoom({ width, height }) };
 }
