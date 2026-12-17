@@ -41,12 +41,7 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
   `;
 
   return (
-    <EuiPanel
-      hasBorder
-      paddingSize="none"
-      role="region"
-      aria-label={title}
-    >
+    <EuiPanel hasBorder paddingSize="none" role="region" aria-label={title}>
       <EuiFlexGroup
         alignItems="center"
         gutterSize="m"
@@ -59,10 +54,12 @@ export const OverviewSection: React.FC<OverviewSectionProps> = ({
           <EuiTitle size="xs">
             <h2>{title}</h2>
           </EuiTitle>
-          <div css={css`
-            margin-top: ${euiTheme.size.xs};
-          `}>
-          {subtitle}
+          <div
+            css={css`
+              margin-top: ${euiTheme.size.xs};
+            `}
+          >
+            {subtitle}
           </div>
         </EuiFlexItem>
         {action ? <EuiFlexItem grow={false}>{action}</EuiFlexItem> : null}

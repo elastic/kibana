@@ -94,11 +94,7 @@ const useAlertSignals = ({
     watchlistedCount,
     hasCount,
   });
-  const {
-    alertsTrend,
-    watchlistedTrend,
-    isTrendLoading,
-  } = useAlertBasedTilesSeries({
+  const { alertsTrend, watchlistedTrend, isTrendLoading } = useAlertBasedTilesSeries({
     spaceId,
     timeRange,
     entityFilters,
@@ -175,12 +171,9 @@ const useAlertSignals = ({
   const watchlistedCard = useMemo(
     (): SignalCardData => ({
       id: 'watchlisted',
-      title: i18n.translate(
-        'xpack.securitySolution.entityAnalytics.home.tiles.watchlisted.title',
-        {
-          defaultMessage: 'Watchlisted & alerting',
-        }
-      ),
+      title: i18n.translate('xpack.securitySolution.entityAnalytics.home.tiles.watchlisted.title', {
+        defaultMessage: 'Watchlisted & alerting',
+      }),
       description: i18n.translate(
         'xpack.securitySolution.entityAnalytics.home.tiles.watchlisted.description',
         {
@@ -368,15 +361,8 @@ const useNewEntitySignal = ({
   skip,
   withTrends,
 }: SignalSourceOptions) => {
-  const {
-    count,
-    entityIds,
-    hasCount,
-    isLoading,
-    isCountPending,
-    isTimedOut,
-    error,
-  } = useNewEntityCount({ spaceId, timeRange, entityFilters, skip });
+  const { count, entityIds, hasCount, isLoading, isCountPending, isTimedOut, error } =
+    useNewEntityCount({ spaceId, timeRange, entityFilters, skip });
   const {
     delta,
     previous,
@@ -692,7 +678,7 @@ export const useNeedsAttentionSignals = ({
   readAccess,
   skip,
   withTrends = true,
-  page
+  page,
 }: {
   spaceId: string;
   timeRange: TimeRange;

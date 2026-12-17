@@ -110,4 +110,5 @@ export const formatTileNumber = (value: number): string =>
     : value.toLocaleString();
 
 /** Delta text formatted like the main number, e.g. `+3`, `+1,627` or `+10.5K`. */
-export const formatDelta = (delta: number): string => `${delta > 0 ? '+' : ''}${formatTileNumber(delta)}`;
+export const formatDelta = (delta: number): string =>
+  `${delta > 0 ? '+' : ''}${formatTileNumber(delta)}`;

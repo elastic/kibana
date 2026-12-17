@@ -105,7 +105,6 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ ti
       path: `?${new URLSearchParams(params).toString()}`,
     });
 
-
   const isWaitingForAccess =
     !spaceId ||
     readAccess.alerts === undefined ||

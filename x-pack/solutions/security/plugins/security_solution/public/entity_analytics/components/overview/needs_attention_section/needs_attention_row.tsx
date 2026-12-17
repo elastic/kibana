@@ -38,9 +38,12 @@ import {
 
 export type SignalStatus = 'pending' | 'unavailable' | 'ready';
 
-const SHOW_IN_ALL_ENTITIES = i18n.translate('xpack.securitySolution.entityAnalytics.overview.needsAttention.showInAllEntities', {
-  defaultMessage: 'Show them in All entities',
-});
+const SHOW_IN_ALL_ENTITIES = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.overview.needsAttention.showInAllEntities',
+  {
+    defaultMessage: 'Show them in All entities',
+  }
+);
 
 /** For a signal that settled without a count and without a reason: nothing could read its data. */
 const NO_DATA_ISSUE: TileCountIssue = {
@@ -78,7 +81,8 @@ const IssueIndicator: React.FC<{ issue: NonNullable<SignalCardData['countIssue']
   const tooltip = issue.kind === 'locked' ? issue.text : issue.tooltip;
   const title = issue.kind === 'locked' ? undefined : issue.text;
   const icon = issue.kind === 'locked' ? 'lock' : issue.icon;
-  const iconColor = icon === 'error' ? euiTheme.colors.textDanger : icon === 'warning' ? 'warning' : 'subdued';
+  const iconColor =
+    icon === 'error' ? euiTheme.colors.textDanger : icon === 'warning' ? 'warning' : 'subdued';
 
   return (
     <EuiIconTip
@@ -129,11 +133,29 @@ const ChangeIndicator: React.FC<{ card: SignalCardData; timeRange: TimeRange }> 
   }
 
   if (isDeltaUnavailable) {
-    return <IssueIndicator issue={{ kind: 'issue', cause: 'missing', icon: 'warning', text: notEnoughHistory, tooltip: getNotEnoughHistoryTooltip(timeRange) }} />;
+    return (
+      <IssueIndicator
+        issue={{
+          kind: 'issue',
+          cause: 'missing',
+          icon: 'warning',
+          text: notEnoughHistory,
+          tooltip: getNotEnoughHistoryTooltip(timeRange),
+        }}
+      />
+    );
   }
   if (deltaFailure) {
     return (
-      <IssueIndicator issue={{ kind: 'issue', cause: 'failed', icon: 'error', text: COMPARISON_UNAVAILABLE, tooltip: COMPARISON_FAILURE_TOOLTIP[deltaFailure] }} />
+      <IssueIndicator
+        issue={{
+          kind: 'issue',
+          cause: 'failed',
+          icon: 'error',
+          text: COMPARISON_UNAVAILABLE,
+          tooltip: COMPARISON_FAILURE_TOOLTIP[deltaFailure],
+        }}
+      />
     );
   }
   return null;
@@ -219,9 +241,12 @@ export const NeedsAttentionRow: React.FC<NeedsAttentionRowProps> = ({
               {NOT_AVAILABLE}
             </EuiText>
           ) : (
-            <EuiText size="m" css={css`
-              font-weight: ${euiTheme.font.weight.bold};
-            `}>
+            <EuiText
+              size="m"
+              css={css`
+                font-weight: ${euiTheme.font.weight.bold};
+              `}
+            >
               {formatTileNumber(card.value)}
             </EuiText>
           )}
