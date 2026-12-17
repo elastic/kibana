@@ -27,7 +27,7 @@ Chart presentation is checked on each panel's Lens Config API config, against th
   - xy legends sit outside at the bottom with `visibility` set, because unset hides the legend
   - pie panels leave `legend` to Lens
   - metrics color the value, never the background, and set a primary metric's `apply_color_to` only together with its `color`
-  - tables decorate at most one column (`apply_color_to`). A decorated grouping (`BY`) must use a badge with `range: "absolute"` steps or a nonempty categorical `mapping` with explicit `values` in every entry. Decorations other than progress bars require an explicit non-`auto` color. Dashboard Panel Edits checks scenario-specific column choices, colors and `unassigned` fallbacks and takes over for seeded tables whose gold lists `decoratedTableColumns`.
+  - tables decorate at most one column (`apply_color_to`), as a badge with an explicit non-`auto` color. A categorical color mapping needs explicit `values` in every entry, and a decorated grouping (`BY`) must use one or `range: "absolute"` steps. Dashboard Panel Edits checks scenario-specific column choices, colors and `unassigned` fallbacks and takes over for seeded tables whose gold lists `decoratedTableColumns`.
 - **Dashboard Color & Format** (`CODE`), checks:
   - no legacy palettes (`eui_amsterdam`, `kibana_v7_legacy`, `elastic_brand_2023`)
   - no static series or slice colors on charts that should use the default palette (reference lines and annotations may keep theirs, and so may a panel whose `panelEdits` gold asks for a color)

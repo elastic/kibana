@@ -137,8 +137,8 @@ describe('chart rules', () => {
         { values: ['404'], color: severityColor(3) },
         { values: ['503'], color: severityColor(4) },
       ],
+      unassigned: severityColor(5),
     };
-    const severityCategoricalPalette = { ...mappedCodes, unassigned: severityColor(5) };
     const os = { column: 'os' };
     const requests = { column: 'requests' };
     const badge = (
@@ -161,7 +161,7 @@ describe('chart rules', () => {
         metrics,
       });
 
-    it('accepts one badge whatever its palette or color steps', () => {
+    it('accepts one badge on a measure whatever its palette or steps', () => {
       expect(tableWith([os], [requests, badge('rate')])).toEqual([]);
       // The rule cannot see which direction is worse, so any explicit color passes.
       expect(
@@ -211,18 +211,54 @@ describe('chart rules', () => {
       );
     });
 
-    it('flags an empty mapping on a grouping in rows or metrics', () => {
-      const [inRows] = tableWith([badge('os', defaultCategoricalPalette)], [requests]);
-      expect(inRows?.detail).toBe(
-        'badge on grouping "os" requires explicit value mappings or absolute steps'
+    it.each(['value', 'background', 'progress_bar'])('flags %s, which is not a badge', (target) => {
+      const [found] = tableWith([os], [requests, { ...badge('rate'), apply_color_to: target }]);
+      expect(found?.detail).toBe(`"rate" is decorated as ${target}, not a badge`);
+      expect(found?.path).toBe('metrics[1].apply_color_to');
+    });
+
+    it('flags a badge left without a color', () => {
+      const [auto] = tableWith([os], [requests, badge('rate', { type: 'auto' })]);
+      expect(auto?.detail).toBe(
+        '"rate" is decorated without a color, so Lens applies its default palette'
       );
-      expect(inRows?.path).toBe('rows[0].color');
-      expect(tableWith([], [badge('os', defaultCategoricalPalette), requests])[0]?.path).toBe(
-        'metrics[0].color'
+      expect(auto?.path).toBe('metrics[1].apply_color_to');
+      expect(tableWith([os], [requests, { column: 'rate', apply_color_to: 'badge' }])).toHaveLength(
+        1
       );
     });
 
-    describe('codes and levels the query groups by', () => {
+    describe('color mapping', () => {
+      // Codes the query computes next to a count: the rule applies whether or not it groups by them.
+      const CODES_QUERY =
+        'FROM logs | STATS requests = COUNT(*), worst_code = TOP(response.keyword, 1, "desc") BY url = url.keyword';
+      const codesTable = (color: Record<string, unknown>) =>
+        tableWith([{ column: 'url' }], [requests, badge('worst_code', color)], CODES_QUERY);
+
+      it('accepts values in every entry, with or without a fallback color', () => {
+        expect(codesTable(mappedCodes)).toEqual([]);
+        expect(codesTable({ ...mappedCodes, unassigned: undefined })).toEqual([]);
+      });
+
+      it('flags a missing or empty mapping and automatic assignments', () => {
+        const [emptyMapping] = codesTable(defaultCategoricalPalette);
+        expect(emptyMapping?.detail).toBe(
+          'categorical color mapping on "worst_code" requires explicit values in every entry'
+        );
+        expect(emptyMapping?.path).toBe('metrics[1].color');
+        const automatic = { values: [], color: severityColor(0) };
+        const withoutValues = [
+          { mode: 'categorical', palette: 'severity' },
+          { ...mappedCodes, mapping: [automatic] },
+          { ...mappedCodes, mapping: [...mappedCodes.mapping, automatic] },
+        ];
+        withoutValues.forEach((color) => {
+          expect(codesTable(color)).toHaveLength(1);
+        });
+      });
+    });
+
+    describe('grouping', () => {
       // Codes the query groups by, next to a count: the codes are the column worth a badge.
       const BY_CODES_QUERY = 'FROM logs | STATS requests = COUNT(*) BY response.keyword';
       const severitySteps = (range: string) => ({
@@ -236,13 +272,9 @@ describe('chart rules', () => {
         ],
       });
 
-      it('accepts a color per value: a mapping on text codes, absolute steps on numeric ones', () => {
+      it('accepts value mappings on text codes and absolute steps on numeric ones', () => {
         expect(
-          tableWith(
-            [badge('response.keyword', severityCategoricalPalette)],
-            [requests],
-            BY_CODES_QUERY
-          )
+          tableWith([badge('response.keyword', mappedCodes)], [requests], BY_CODES_QUERY)
         ).toEqual([]);
         expect(
           tableWith(
@@ -253,118 +285,47 @@ describe('chart rules', () => {
         ).toEqual([]);
       });
 
-      it('accepts a mapped badge independently of the field name', () => {
-        const levels = {
-          ...severityCategoricalPalette,
-          mapping: [{ values: ['ERROR'], color: severityColor(3) }],
-        };
-        expect(
-          tableWith(
-            [badge('Severity', levels)],
-            [requests],
-            'FROM logs | STATS requests = COUNT(*) BY Severity = custom_level'
-          )
-        ).toEqual([]);
-      });
-
-      it.each(['background', 'value'])('rejects %s even with a fixed color per value', (target) => {
-        const column = {
-          ...badge('response.keyword', severityCategoricalPalette),
-          apply_color_to: target,
-        };
-        expect(tableWith([column], [requests], BY_CODES_QUERY)[0]?.path).toBe(
-          'rows[0].apply_color_to'
+      it('flags any other color, in rows or metrics', () => {
+        const otherColors = [
+          negativeDistributedPalette,
+          severitySteps('percentage'),
+          // A gradient orders the values it lists but gives none a color of its own.
+          { mode: 'gradient', palette: 'severity', mapping: [{ values: ['404'] }] },
+        ];
+        otherColors.forEach((color) => {
+          const [found] = tableWith([badge('response.keyword', color)], [requests], BY_CODES_QUERY);
+          expect(found?.detail).toBe(
+            'grouping "response.keyword" must be colored by value mappings or absolute steps'
+          );
+          expect(found?.path).toBe('rows[0].color');
+        });
+        expect(tableWith([], [badge('response.keyword'), requests], BY_CODES_QUERY)[0]?.path).toBe(
+          'metrics[0].color'
         );
       });
 
-      it('leaves the fallback color to scenario-specific checks', () => {
+      it('reads quoted, computed and inline group-by columns', () => {
         expect(
-          tableWith([badge('response.keyword', mappedCodes)], [requests], BY_CODES_QUERY)
-        ).toEqual([]);
-      });
-
-      it('rejects automatic assignments even alongside explicit mappings', () => {
-        const automatic = { values: [], color: severityColor(0) };
-        for (const mapping of [[automatic], [...mappedCodes.mapping, automatic]]) {
-          const color = { ...severityCategoricalPalette, mapping };
-          expect(
-            tableWith([badge('response.keyword', color)], [requests], BY_CODES_QUERY)
-          ).toHaveLength(1);
-        }
-      });
-
-      it('flags any other color: an empty mapping, a palette, auto or percentage steps', () => {
-        const otherColors = [
-          defaultCategoricalPalette,
-          negativeDistributedPalette,
-          { type: 'auto' },
-          severitySteps('percentage'),
-        ];
-        otherColors.forEach((color) => {
-          expect(
-            tableWith([badge('response.keyword', color)], [requests], BY_CODES_QUERY)[0]?.detail
-          ).toBe(
-            'badge on grouping "response.keyword" requires explicit value mappings or absolute steps'
-          );
-        });
-      });
-    });
-
-    it('reads quoted, computed and inline group-by columns', () => {
-      expect(
-        tableWith(
-          [badge('Operating system', defaultCategoricalPalette)],
-          [requests],
-          'FROM logs | STATS requests = COUNT(*) BY `Operating system` = machine.os.keyword'
-        )
-      ).toHaveLength(1);
-      expect(
-        tableWith(
-          [badge('BUCKET(@timestamp, 1 hour)')],
-          [requests],
-          'FROM logs | STATS requests = COUNT(*) BY BUCKET(@timestamp, 1 hour), host.keyword'
-        )
-      ).toHaveLength(1);
-      expect(
-        tableWith(
-          [badge('host.keyword', defaultCategoricalPalette)],
-          [requests],
-          'FROM logs | INLINE STATS requests = COUNT(*) BY host.keyword'
-        )
-      ).toHaveLength(1);
-    });
-
-    it('flags a badge left without a color', () => {
-      const [auto] = tableWith([os], [requests, badge('rate', { type: 'auto' })]);
-      expect(auto?.detail).toContain('"rate" is decorated without a color');
-      expect(auto?.path).toBe('metrics[1].apply_color_to');
-      expect(tableWith([os], [requests, { column: 'rate', apply_color_to: 'badge' }])).toHaveLength(
-        1
-      );
-    });
-
-    it('accepts a progress bar with no color', () => {
-      expect(tableWith([os], [{ column: 'rate', apply_color_to: 'progress_bar' }])).toEqual([]);
-    });
-
-    describe('categorical badge on a column of codes', () => {
-      // A column of codes the query computes next to a count.
-      const CODES_QUERY =
-        'FROM logs | STATS requests = COUNT(*), worst_code = TOP(response.keyword, 1, "desc") BY url = url.keyword';
-      const codesTable = (color: Record<string, unknown>) =>
-        tableWith([{ column: 'url' }], [requests, badge('worst_code', color)], CODES_QUERY);
-
-      it('accepts a mapping with an unassigned color', () => {
-        expect(codesTable(severityCategoricalPalette)).toEqual([]);
-      });
-
-      it('does not require explicit mappings outside a grouping', () => {
-        expect(codesTable(defaultCategoricalPalette)).toEqual([]);
-        expect(codesTable({ mode: 'categorical', palette: 'severity' })).toEqual([]);
-      });
-
-      it('does not require an unassigned color outside a grouping', () => {
-        expect(codesTable(mappedCodes)).toEqual([]);
+          tableWith(
+            [badge('Operating system')],
+            [requests],
+            'FROM logs | STATS requests = COUNT(*) BY `Operating system` = machine.os.keyword'
+          )
+        ).toHaveLength(1);
+        expect(
+          tableWith(
+            [badge('BUCKET(@timestamp, 1 hour)')],
+            [requests],
+            'FROM logs | STATS requests = COUNT(*) BY BUCKET(@timestamp, 1 hour), host.keyword'
+          )
+        ).toHaveLength(1);
+        expect(
+          tableWith(
+            [badge('host.keyword')],
+            [requests],
+            'FROM logs | INLINE STATS requests = COUNT(*) BY host.keyword'
+          )
+        ).toHaveLength(1);
       });
     });
   });
