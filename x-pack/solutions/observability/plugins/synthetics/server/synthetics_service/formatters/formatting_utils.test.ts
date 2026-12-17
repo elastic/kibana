@@ -44,6 +44,15 @@ describe('replaceStringWithParams', () => {
     });
   });
 
+  it.each([
+    ['an object', { major: 2 }],
+    ['an array', [2]],
+  ])('uses the default when a param value is %s and still resolves the others', (_n, version) => {
+    expect(
+      replaceStringWithParams('https://${host}/${version:v1}', { host: 'example.com', version })
+    ).toEqual('https://example.com/v1');
+  });
+
   it('works with dashes in the key', () => {
     const result = replaceStringWithParams(
       '${home-page-url}',
