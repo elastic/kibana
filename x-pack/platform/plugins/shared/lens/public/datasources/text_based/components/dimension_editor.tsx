@@ -74,10 +74,10 @@ export function TextBasedDimensionEditor(props: TextBasedDimensionEditorProps) {
     const controller = new AbortController();
     let cancelled = false;
 
-    async function fetchColumns() {
+    async function fetchColumns(esql: string) {
       try {
         const table = await fetchFieldsFromESQLExpression(
-          { esql: `${queryEsql} | limit 0` },
+          { esql },
           expressions,
           { from: dateRange.fromDate, to: dateRange.toDate },
           controller,
@@ -115,7 +115,7 @@ export function TextBasedDimensionEditor(props: TextBasedDimensionEditorProps) {
         }
       }
     }
-    fetchColumns();
+    fetchColumns(queryEsql);
 
     return () => {
       cancelled = true;

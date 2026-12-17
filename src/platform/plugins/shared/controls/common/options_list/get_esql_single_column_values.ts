@@ -57,6 +57,8 @@ interface GetESQLSingleColumnValuesParams {
   sessionId?: string;
   /** Sent in `x-opaque-id` so Elasticsearch can attribute the query to its caller. */
   executionContext?: ISearchOptions['executionContext'];
+  /** Resolves only the column of the query, without reading any data: the values are empty. */
+  schemaOnly?: boolean;
 }
 export const getESQLSingleColumnValues = async ({
   query,
@@ -69,6 +71,7 @@ export const getESQLSingleColumnValues = async ({
   projectRouting,
   sessionId,
   executionContext,
+  schemaOnly,
 }: GetESQLSingleColumnValuesParams): Promise<
   GetESQLSingleColumnValuesSuccess | GetESQLSingleColumnValuesFailure
 > => {
@@ -81,6 +84,7 @@ export const getESQLSingleColumnValues = async ({
         timeZone: timezone ? getTimeZoneFromSettings(timezone) : undefined,
         projectRouting,
         kibanaQueryContext: { timeRange, esqlVariables },
+        schemaOnly,
       },
       { abortSignal: signal, sessionId, executionContext }
     );

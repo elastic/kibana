@@ -46,9 +46,6 @@ export const useDataFields = ({
     queryKey: [...ruleFormKeys.dataFields(query), { withSearch: Boolean(search), projectRouting }],
     queryFn: async ({ signal }) => {
       // ES|QL column introspection path: avoids _field_caps, works for all FROM sources.
-      // getESQLQueryColumnsRaw is used without dropNullColumns so that `columns` always
-      // carries the full schema — some dataset types (e.g. Parquet, NDJSON) don't
-      // populate `all_columns`, which dropNullColumns:true relies on for schema recovery.
       if (search) {
         const rawColumns = await getESQLQueryColumnsRaw({
           esqlQuery: query,

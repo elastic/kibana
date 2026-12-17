@@ -41,6 +41,7 @@ interface Arguments {
   titleForInspector?: string;
   descriptionForInspector?: string;
   ignoreGlobalFilters?: boolean;
+  schemaOnly?: boolean;
 }
 
 export type EsqlExpressionFunctionDefinition = ExpressionFunctionDefinition<
@@ -110,6 +111,14 @@ export const getEsqlFn = ({ getStartDependencies }: EsqlFnArguments) => {
           defaultMessage: 'Whether to ignore or use global query and filters',
         }),
       },
+      schemaOnly: {
+        types: ['boolean'],
+        default: false,
+        help: i18n.translate('data.search.esql.schemaOnly.help', {
+          defaultMessage:
+            'Whether to resolve only the columns of the query, without reading any data',
+        }),
+      },
     },
     allowCache: {
       withSideEffects: (_, { inspectorAdapters }) => {
@@ -118,7 +127,15 @@ export const getEsqlFn = ({ getStartDependencies }: EsqlFnArguments) => {
     },
     async fn(
       input,
-      { query, timeField, locale, titleForInspector, descriptionForInspector, ignoreGlobalFilters },
+      {
+        query,
+        timeField,
+        locale,
+        titleForInspector,
+        descriptionForInspector,
+        ignoreGlobalFilters,
+        schemaOnly,
+      },
       { abortSignal, inspectorAdapters, getKibanaRequest, getSearchSessionId, getExecutionContext }
     ) {
       const { searchService, uiSettings } = await getStartDependencies(() => {
@@ -182,6 +199,7 @@ export const getEsqlFn = ({ getStartDependencies }: EsqlFnArguments) => {
           dropNullColumns: true,
           includeExecutionMetadata: true,
           columnMetadata: true,
+          schemaOnly,
         },
         {
           abortSignal,

@@ -138,3 +138,33 @@ describe('EsqlService ES|QL views', () => {
     await expect(service.getViews()).rejects.toBe(error);
   });
 });
+
+describe('EsqlService.getColumns', () => {
+  it('describes the query and returns one field per described column', async () => {
+    const query = jest.fn().mockResolvedValue({
+      columns: [
+        { name: 'name', type: 'keyword' },
+        { name: 'type', type: 'keyword' },
+        { name: 'role', type: 'keyword' },
+      ],
+      values: [
+        ['bytes', 'long', 'numeric'],
+        ['count', 'long', null],
+      ],
+    });
+    const service = new EsqlService({
+      client: { esql: { query } } as unknown as ElasticsearchClient,
+    });
+
+    await expect(
+      service.getColumns('FROM logs | STATS count = COUNT(*) BY bytes // by size')
+    ).resolves.toEqual([
+      { name: 'bytes', type: 'long', hasConflict: false, userDefined: false },
+      { name: 'count', type: 'long', hasConflict: false, userDefined: false },
+    ]);
+    expect(query).toHaveBeenCalledWith({
+      query: 'FROM logs | STATS count = COUNT(*) BY bytes // by size\n| DESCRIBE',
+      format: 'json',
+    });
+  });
+});

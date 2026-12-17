@@ -8,6 +8,8 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
+import type { ESQLSearchResponse } from '@kbn/es-types';
+import { getColumnsFromDescribeResponse } from '@kbn/esql-utils';
 import {
   type IndicesAutocompleteResult,
   type IndexAutocompleteItem,
@@ -293,25 +295,24 @@ export class EsqlService {
   }
 
   /**
-   * Get columns for an ES|QL query by executing it with LIMIT 0.
+   * Get columns for an ES|QL query by describing it, which reads no data.
    * @param esqlQuery The ES|QL query to get columns for.
    * @returns A promise that resolves to an array of ESQLFieldWithMetadata.
    */
   public async getColumns(esqlQuery: string): Promise<ESQLFieldWithMetadata[]> {
     const { client } = this.options;
 
-    const response = await client.esql.query({
-      query: `${esqlQuery} | LIMIT 0`,
+    const response = (await client.esql.query({
+      // On a line of its own, as the query may end with a line comment.
+      query: `${esqlQuery}\n| DESCRIBE`,
       format: 'json',
-    });
+    })) as unknown as ESQLSearchResponse;
 
-    return (
-      (response.columns as Array<{ name: string; type: string }>)?.map((c) => ({
-        name: c.name,
-        type: c.type as EsqlFieldType,
-        hasConflict: false,
-        userDefined: false,
-      })) ?? []
-    );
+    return getColumnsFromDescribeResponse(response).map(({ name, type }) => ({
+      name,
+      type: type as EsqlFieldType,
+      hasConflict: false,
+      userDefined: false,
+    }));
   }
 }

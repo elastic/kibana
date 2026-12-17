@@ -33,6 +33,8 @@ export function fetchFieldsFromESQLExpression(
     query,
     time,
     timeFieldName,
+    // Only the columns are needed, so no data is read
+    schemaOnly: true,
   })
     .then((ast) => {
       if (ast) {

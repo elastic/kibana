@@ -19,6 +19,7 @@ import type { ESQLControlVariable } from '@kbn/esql-types';
 import { getESQLQueryVariables } from './query_parsing_helpers';
 import { hasNamedParam } from './has_named_param';
 import { getGeoPrecisionParams, type GeoPrecisionParams } from './geo_precision_params';
+import { getColumnsFromDescribeResponse } from './get_columns_from_describe';
 
 export const hasStartEndParams = (query: string) =>
   hasNamedParam(query, '_tstart') || hasNamedParam(query, '_tend');
@@ -81,14 +82,15 @@ export function formatESQLColumns(columns: ESQLColumn[]): DatatableColumn[] {
   });
 }
 
-// Returns the columns exactly as being returned by the _query endpoint
-// Based on the search api from the data plugin
+/**
+ * Returns the columns of a query as the `_query` endpoint reports them, read with `DESCRIBE` so no data is
+ * read. Based on the search api from the data plugin.
+ */
 export async function getESQLQueryColumnsRaw({
   esqlQuery,
   search,
   signal,
   filter,
-  dropNullColumns,
   timeRange,
   variables,
   includeColumnMetadata,
@@ -97,7 +99,6 @@ export async function getESQLQueryColumnsRaw({
   esqlQuery: string;
   search: ISearchGeneric;
   signal?: AbortSignal;
-  dropNullColumns?: boolean;
   filter?: unknown;
   timeRange?: TimeRange;
   variables?: ESQLControlVariable[];
@@ -105,17 +106,16 @@ export async function getESQLQueryColumnsRaw({
   projectRouting?: ProjectRouting;
 }): Promise<ESQLColumn[]> {
   try {
-    // Columns are resolved with `LIMIT 0`, so any valid precision works.
+    // No data is read, so any valid precision works.
     const namedParams = getNamedParams(esqlQuery, timeRange, variables, { zoom: 0 });
     const response = await lastValueFrom(
       search(
         {
           params: {
             ...(filter ? { filter } : {}),
-            query: `${esqlQuery} | limit 0`,
-            ...(dropNullColumns ? { dropNullColumns: true } : {}),
+            // On a line of its own, as the query may end with a line comment.
+            query: `${esqlQuery}\n| DESCRIBE`,
             ...(namedParams.length ? { params: namedParams } : {}),
-            ...(includeColumnMetadata ? { settings: { column_metadata: true } } : {}),
           },
         },
         {
@@ -126,22 +126,10 @@ export async function getESQLQueryColumnsRaw({
       )
     );
 
-    const table = response.rawResponse as unknown as ESQLSearchResponse;
-    const hasEmptyColumns = table.all_columns && table.all_columns?.length > table.columns.length;
-    const lookup = new Set(hasEmptyColumns ? table.columns?.map(({ name }) => name) || [] : []);
-
-    const allColumns =
-      (table.all_columns ?? table.columns)?.map(({ name, type, original_types, _meta }) => {
-        return {
-          name,
-          type,
-          original_types,
-          isNull: hasEmptyColumns ? !lookup.has(name) : false,
-          ...(_meta !== undefined && { _meta }),
-        };
-      }) ?? [];
-
-    return allColumns ?? [];
+    const columns = getColumnsFromDescribeResponse(
+      response.rawResponse as unknown as ESQLSearchResponse
+    );
+    return includeColumnMetadata ? columns : columns.map(({ _meta, ...column }) => column);
   } catch (error) {
     throw new Error(
       i18n.translate('esqlUtils.columnsErrorMsg', {
@@ -159,7 +147,6 @@ export async function getESQLQueryColumns({
   search,
   signal,
   filter,
-  dropNullColumns,
   timeRange,
   variables,
   includeColumnMetadata,
@@ -169,7 +156,6 @@ export async function getESQLQueryColumns({
   search: ISearchGeneric;
   signal?: AbortSignal;
   filter?: unknown;
-  dropNullColumns?: boolean;
   timeRange?: TimeRange;
   variables?: ESQLControlVariable[];
   includeColumnMetadata?: boolean;
@@ -180,7 +166,6 @@ export async function getESQLQueryColumns({
       esqlQuery,
       search,
       filter,
-      dropNullColumns,
       signal,
       timeRange,
       variables,

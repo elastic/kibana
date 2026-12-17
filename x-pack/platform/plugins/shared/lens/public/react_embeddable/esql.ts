@@ -108,10 +108,8 @@ async function buildESQLAttributesFromDataView(
 ): Promise<LensSerializedState['attributes'] | undefined> {
   const defaultEsqlQuery = { esql: esqlQuery };
 
-  // For the suggestions api we need only the columns
-  // so we are requesting them with limit 0
-  // this is much more performant than requesting
-  // all the table
+  // For the suggestions api we need only the columns,
+  // which is much more performant than requesting all the table
   const abortController = new AbortController();
   const [columns, { suggestionsApi }] = await Promise.all([
     getESQLQueryColumns({

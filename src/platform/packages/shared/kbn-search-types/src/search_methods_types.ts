@@ -302,6 +302,13 @@ export interface IEsqlSearchParams extends BaseSearchParams {
   columnMetadata?: boolean;
 
   /**
+   * When true, only the columns of the query are resolved, with `DESCRIBE`, so no data is read. The
+   * result has the columns of the query, each with the `_meta` `DESCRIBE` reports, and no rows.
+   * `dropNullColumns` and `columnMetadata` do not apply.
+   */
+  schemaOnly?: boolean;
+
+  /**
    * When true, Elasticsearch includes a `profile` object on the response.
    * Use this for an explicit debug view. It is extra work on the cluster.
    */

@@ -19,6 +19,7 @@ interface Args extends QueryState {
   titleForInspector?: string;
   descriptionForInspector?: string;
   ignoreGlobalFilters?: boolean;
+  schemaOnly?: boolean;
 }
 
 /**
@@ -30,6 +31,7 @@ interface Args extends QueryState {
  * @param dataView
  * @param titleForInspector
  * @param descriptionForInspector
+ * @param schemaOnly resolves only the columns of the query, without reading any data
  */
 export function textBasedQueryStateToExpressionAst({
   filters,
@@ -40,6 +42,7 @@ export function textBasedQueryStateToExpressionAst({
   titleForInspector,
   descriptionForInspector,
   ignoreGlobalFilters,
+  schemaOnly,
 }: Args) {
   const kibana = buildExpressionFunction<ExpressionFunctionKibana>('kibana', {});
   let q;
@@ -60,6 +63,7 @@ export function textBasedQueryStateToExpressionAst({
       titleForInspector,
       descriptionForInspector,
       ignoreGlobalFilters,
+      schemaOnly,
     });
 
     if (esql) {
