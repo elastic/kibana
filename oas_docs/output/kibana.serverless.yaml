@@ -150435,7 +150435,6 @@ paths:
           required: true
           schema:
             maxLength: 128
-            minLength: 1
             type: string
       responses:
         '302':
