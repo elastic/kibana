@@ -109,6 +109,18 @@ export async function runKibanaServer(options: RunKibanaServerOptions) {
     kbnFlags = remapPluginPaths(kbnFlags, installDir);
   }
 
+  // THROWAWAY: Fleet's registry client ignores HTTPS_PROXY and only uses its own proxy setting, so
+  // on an agent that can only reach the network through the Citadel proxy it times out connecting
+  // to epr.elastic.co. Skipped when the test points Fleet at another registry (for example a local
+  // one), because Fleet's proxy agent has no bypass list and would send that traffic to the proxy.
+  if (
+    env.HTTPS_PROXY &&
+    getArgValue(kbnFlags, 'xpack.fleet.registryUrl') === undefined &&
+    getArgValue(kbnFlags, 'xpack.fleet.registryProxyUrl') === undefined
+  ) {
+    kbnFlags = parseRawFlags([...kbnFlags, `--xpack.fleet.registryProxyUrl=${env.HTTPS_PROXY}`]);
+  }
+
   const mainName = (useTaskRunner ? 'kbn-ui' : 'kibana') + (options.remote ? '-remote' : '');
   const promises = [
     // main process
