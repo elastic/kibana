@@ -33,7 +33,7 @@ export const TemplatesGallery = ({
 }: TemplatesGalleryProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const isMobile = useIsMobile();
-  const { add, isAdded, addingId } = useAddTemplateAutomation();
+  const { add, addingId } = useAddTemplateAutomation();
   const { isReady } = useAutomationConnections();
 
   return (
@@ -54,7 +54,6 @@ export const TemplatesGallery = ({
           }}
           onCustomize={onUseTemplate}
           onHighlight={onHighlight}
-          isAdded={isAdded(template)}
           isAdding={addingId === template.id}
           disabledReason={disabledReason}
         />

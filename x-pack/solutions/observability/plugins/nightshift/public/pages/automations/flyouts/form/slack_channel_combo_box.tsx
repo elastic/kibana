@@ -113,6 +113,23 @@ export const SlackChannelComboBox = ({
 
   return (
     <>
+      {!isEmpty && (
+        <>
+          <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}Scope`}>
+            {labels.scope}
+          </EuiText>
+          {!isLoading && !isError && (
+            <div data-test-subj={`${testSubject}ConnectAnother`}>
+              <ConnectSlackChannelButton
+                size="xs"
+                label={labels.connectAnother}
+                onConnected={addConnected}
+              />
+            </div>
+          )}
+          <EuiSpacer size="xs" />
+        </>
+      )}
       <EuiComboBox<string>
         compressed
         fullWidth
@@ -129,23 +146,6 @@ export const SlackChannelComboBox = ({
         customOptionText={labels.customOption}
         data-test-subj={testSubject}
       />
-      {!isEmpty && (
-        <>
-          <EuiSpacer size="xs" />
-          <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}Scope`}>
-            {labels.scope}
-          </EuiText>
-          {!isLoading && !isError && (
-            <div data-test-subj={`${testSubject}ConnectAnother`}>
-              <ConnectSlackChannelButton
-                size="xs"
-                label={labels.connectAnother}
-                onConnected={addConnected}
-              />
-            </div>
-          )}
-        </>
-      )}
       {(isError || isEmpty || isTruncated || unconnected.length > 0) && (
         <>
           <EuiSpacer size="xs" />

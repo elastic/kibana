@@ -7,7 +7,7 @@
 
 import { canSaveAutomation } from '../flyouts/form/validation';
 import { AUTOMATION_TEMPLATES } from './automation_templates';
-import { withDefaultChannel } from './use_add_template_automation';
+import { toUniqueName, withDefaultChannel } from './use_add_template_automation';
 
 describe('withDefaultChannel', () => {
   it.each(AUTOMATION_TEMPLATES.map((template) => [template.id, template] as const))(
@@ -22,5 +22,15 @@ describe('withDefaultChannel', () => {
     const values = template.toFormValues();
     const picked = { ...values, slackAction: { target: 'channel' as const, destination: 'C999' } };
     expect(withDefaultChannel(picked, 'C123').slackAction?.destination).toBe('C999');
+  });
+});
+
+describe('toUniqueName', () => {
+  it.each([
+    [[], 'Triage'],
+    [['Triage'], 'Triage (2)'],
+    [['Triage', 'Triage (2)'], 'Triage (3)'],
+  ])('with existing %j returns %s', (existing, expected) => {
+    expect(toUniqueName('Triage', new Set(existing))).toBe(expected);
   });
 });

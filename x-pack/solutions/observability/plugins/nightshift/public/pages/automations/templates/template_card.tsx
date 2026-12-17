@@ -28,9 +28,6 @@ const labels = {
   add: i18n.translate('xpack.nightshift.automations.templates.card.add', {
     defaultMessage: 'Automation',
   }),
-  added: i18n.translate('xpack.nightshift.automations.templates.card.added', {
-    defaultMessage: 'Added',
-  }),
   customize: i18n.translate('xpack.nightshift.automations.templates.card.customize', {
     defaultMessage: 'Customize',
   }),
@@ -46,7 +43,6 @@ interface TemplateCardProps {
   onAdd: (template: AutomationTemplate) => void;
   onCustomize: (template: AutomationTemplate) => void;
   onHighlight?: (template: AutomationTemplate | undefined) => void;
-  isAdded: boolean;
   isAdding: boolean;
   disabledReason?: string;
 }
@@ -80,7 +76,6 @@ export const TemplateCard = ({
   onAdd,
   onCustomize,
   onHighlight,
-  isAdded,
   isAdding,
   disabledReason,
 }: TemplateCardProps): React.ReactElement => {
@@ -88,23 +83,7 @@ export const TemplateCard = ({
   const { id, title, description, iconType, triggerIconType, triggerSummary } = template;
   const isDisabled = Boolean(disabledReason);
 
-  const addButton = isAdded ? (
-    <EuiFlexGroup
-      gutterSize="xs"
-      alignItems="center"
-      responsive={false}
-      data-test-subj={`nightshiftAutomationTemplateAdded-${id}`}
-    >
-      <EuiFlexItem grow={false}>
-        <EuiIcon type="checkCircleFill" color="success" aria-hidden={true} />
-      </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiText size="s" color="success">
-          {labels.added}
-        </EuiText>
-      </EuiFlexItem>
-    </EuiFlexGroup>
-  ) : (
+  const addButton = (
     <EuiButton
       size="s"
       color="text"

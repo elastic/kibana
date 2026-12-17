@@ -39,10 +39,17 @@ export const withDefaultChannel = (
   };
 };
 
+/** Returns the template title, numbered when an automation already uses it. */
+export const toUniqueName = (title: string, existingNames: ReadonlySet<string>): string => {
+  if (!existingNames.has(title)) return title;
+  let copy = 2;
+  while (existingNames.has(`${title} (${copy})`)) copy++;
+  return `${title} (${copy})`;
+};
+
 export interface AddTemplateAutomation {
   /** Creates the template as an enabled automation. Returns false when it needs the form first. */
   readonly add: (template: AutomationTemplate) => boolean;
-  readonly isAdded: (template: AutomationTemplate) => boolean;
   readonly addingId: string | undefined;
 }
 
@@ -58,7 +65,10 @@ export const useAddTemplateAutomation = (): AddTemplateAutomation => {
   );
 
   const add = (template: AutomationTemplate): boolean => {
-    const values = withDefaultChannel(template.toFormValues(), defaultChannel);
+    const values = {
+      ...withDefaultChannel(template.toFormValues(), defaultChannel),
+      name: toUniqueName(template.title, existingNames),
+    };
     const { trigger } = values;
     if (!trigger || !canSaveAutomation(values)) return false;
     setAddingId(template.id);
@@ -68,9 +78,5 @@ export const useAddTemplateAutomation = (): AddTemplateAutomation => {
     return true;
   };
 
-  return {
-    add,
-    isAdded: (template) => existingNames.has(template.title),
-    addingId,
-  };
+  return { add, addingId };
 };
