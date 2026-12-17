@@ -205,6 +205,7 @@
     "alertzero.reportWorkerOutcome",
     "alertzero.resolveProposals",
     "alertzero.resolveRemoteIndexTargets",
+    "alertzero.resolveWorkerRunVerdict",
     "alertzero.triage.groupFpCandidates",
     "alertzero.triage.headroom",
     "alertzero.triage.joinProposal",
@@ -2084,11 +2085,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "68d1850ff793b2460e87b10605093a390b70ae0da399d7516d3dd37630f40a09"
+      "sha256": "ac68f1a7377a227aa2997e83df9433a14ef60f7c5c936c63bbe4af4b16bb96c9"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "130b172e7d1c7626f79a8ddedbf26fdcb3efeebd126a7f8f4cccce14a412b973"
+      "sha256": "cea9fd289d5e85b277c1a5260f8559499babe39ed710a3e61d64474185545d58"
     }
   }
 }
