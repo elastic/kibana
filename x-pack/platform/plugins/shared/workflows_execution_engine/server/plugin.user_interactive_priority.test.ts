@@ -101,6 +101,7 @@ const scheduledPriority = (
 describe('user-interactive task priority', () => {
   let pluginStart: Awaited<ReturnType<WorkflowsExecutionEnginePlugin['start']>>;
   let taskManager: ReturnType<typeof taskManagerMock.createStart>;
+  let workflowsExtensions: ReturnType<typeof workflowsExtensionsMock.createStart>;
   const request = {} as KibanaRequest;
 
   beforeEach(async () => {
@@ -134,11 +135,12 @@ describe('user-interactive task priority', () => {
     taskManager.ensureScheduled.mockResolvedValue({ id: 'scheduled-task' } as any);
     taskManager.runSoon.mockResolvedValue({ id: 'scheduled-task', conflict: false } as any);
     taskManager.bulkGet.mockResolvedValue([]);
+    workflowsExtensions = workflowsExtensionsMock.createStart();
     pluginStart = plugin.start(coreStart, {
       taskManager,
       actions: {} as any,
       cloud: {} as any,
-      workflowsExtensions: workflowsExtensionsMock.createStart(),
+      workflowsExtensions,
       licensing: licensingMock.createStart(),
     });
   });
@@ -253,6 +255,37 @@ describe('user-interactive task priority', () => {
 
       expect(taskManager.schedule).toHaveBeenCalledTimes(1);
       expect(scheduledPriority(taskManager)).toBe(TaskPriority.UserInteractive);
+    });
+
+    it('checks whether the stored workflow is paused before starting a step test', async () => {
+      const workflow = createWorkflow('wf-step', { spaceId: 'test-space', isTestRun: true });
+      const storedWorkflow = {
+        managed: true,
+        managedBy: 'owner',
+        originManagedWorkflowId: 'managed-definition',
+      };
+      workflowsExtensions.canStartManagedWorkflow.mockResolvedValueOnce(false);
+
+      await expect(
+        pluginStart.executeWorkflowStep(workflow, 'step-1', undefined, {}, request, {
+          storedWorkflow,
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
+      expect(workflowsExtensions.canStartManagedWorkflow).toHaveBeenCalledWith(
+        storedWorkflow,
+        'test-space'
+      );
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+
+      await pluginStart.executeWorkflowStep(workflow, 'step-1', undefined, {}, request, {
+        storedWorkflow,
+      });
+      const [[execution]] = mockCreateWorkflowExecution.mock.calls;
+      expect(execution).toMatchObject({ isTestRun: true });
+      expect(execution.managed).not.toBe(true);
+      expect(execution.originManagedWorkflowId).toBeFalsy();
+      expect(taskManager.schedule).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -48,16 +48,22 @@ export type WorkflowStatus =
   | { status: 'missing' }
   | { status: 'unknown' };
 
-type WorkflowExecutionState = Pick<
+const workflowExecutionStateSource = [
+  'enabled',
+  'spaceId',
+  'owner_id',
+  'access_control',
+  'workflowUid',
+  'managed',
+  'managedBy',
+  'originManagedWorkflowId',
+] as const;
+
+type WorkflowExecutionAdmissionFields = Pick<
   EsWorkflow,
-  | 'enabled'
-  | 'owner_id'
-  | 'access_control'
-  | 'workflowUid'
-  | 'managed'
-  | 'managedBy'
-  | 'originManagedWorkflowId'
+  Exclude<(typeof workflowExecutionStateSource)[number], 'spaceId'>
 >;
+type WorkflowExecutionStateSource = WorkflowExecutionAdmissionFields & { spaceId?: string };
 
 export class WorkflowRepository {
   private options: WorkflowRepositoryOptions;
@@ -264,8 +270,8 @@ export class WorkflowRepository {
   async getWorkflowExecutionStates(
     refs: Array<{ workflowId: string; spaceId: string }>,
     options?: WorkflowLookupOptions
-  ): Promise<Map<string, WorkflowExecutionState>> {
-    const result = new Map<string, WorkflowExecutionState>();
+  ): Promise<Map<string, WorkflowExecutionAdmissionFields>> {
+    const result = new Map<string, WorkflowExecutionAdmissionFields>();
     if (refs.length === 0) {
       return result;
     }
@@ -303,16 +309,7 @@ export class WorkflowRepository {
     try {
       const response = await this.options.esClient.search({
         index: this.options.indexName,
-        _source: [
-          'enabled',
-          'spaceId',
-          'owner_id',
-          'access_control',
-          'workflowUid',
-          'managed',
-          'managedBy',
-          'originManagedWorkflowId',
-        ],
+        _source: [...workflowExecutionStateSource],
         allow_partial_search_results: false,
         size: uniqueKeys.size,
         track_total_hits: false,
@@ -336,7 +333,7 @@ export class WorkflowRepository {
       }, new Map<string, Set<string>>());
 
       for (const hit of response.hits.hits) {
-        const source = hit._source as (WorkflowExecutionState & { spaceId?: string }) | undefined;
+        const source = hit._source as WorkflowExecutionStateSource | undefined;
         if (source) {
           const workflowUid =
             typeof source.workflowUid === 'string' ? source.workflowUid : undefined;

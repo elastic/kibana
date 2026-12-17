@@ -12,6 +12,7 @@ import {
   apiTest,
   readSupplyStatus,
   runCleanupSteps,
+  setAlertZeroEnabledInSpace,
   setDefaultIndexInSpace,
   setHuntEnabled,
   setSupplyWorkflowEnabled,
@@ -119,7 +120,7 @@ apiTest.describe(
       ]);
     });
 
-    apiTest('reads the last sweep and reports the worker as degraded', async ({ apiClient }) => {
+    apiTest('honors the space setting after a sweep', async ({ apiClient, requestAuth }) => {
       const enabled = await setHuntEnabled({
         apiClient,
         headers: adminHeaders,
@@ -171,6 +172,40 @@ apiTest.describe(
       );
       expect(hunt?.state).toBe('degraded');
       expect(hunt?.stateReason).toContain(body.account_label);
+
+      const { apiKeyHeader } = await requestAuth.getApiKey('admin');
+      const runHunt = () =>
+        apiClient.post<{ workflowExecutionId: string }>(
+          spaceUrl(`api/workflows/workflow/${workflowId}/run`, SPACE),
+          {
+            headers: { ...withHuntHeaders(apiKeyHeader), 'elastic-api-version': '2023-10-31' },
+            body: { inputs: {} },
+            responseType: 'json',
+          }
+        );
+      try {
+        await setAlertZeroEnabledInSpace({
+          apiClient,
+          headers: adminHeaders,
+          spaceId: SPACE,
+          enabled: false,
+        });
+        const paused = await runHunt();
+        expect(paused).toHaveStatusCode(409);
+        expect(paused.body).toMatchObject({
+          message: expect.stringContaining('paused by its owner'),
+        });
+      } finally {
+        await setAlertZeroEnabledInSpace({
+          apiClient,
+          headers: adminHeaders,
+          spaceId: SPACE,
+          enabled: true,
+        });
+      }
+      const resumed = await runHunt();
+      expect(resumed).toHaveStatusCode(200);
+      expect(resumed.body.workflowExecutionId).toMatch(/\S/);
     });
   }
 );

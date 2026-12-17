@@ -11,6 +11,7 @@ import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { TaskPriority } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { WorkflowExecutionEngineModel } from '@kbn/workflows';
+import type { ManagedWorkflowExecutionSubject } from '@kbn/workflows-extensions/server';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 
 jest.mock('./repositories/data_access_layer', () => {
@@ -198,7 +199,10 @@ describe('bulkScheduleWorkflow', () => {
 
     await expect(
       pluginStart.executeWorkflow(workflow, { spaceId: 'paused-space' }, request)
-    ).rejects.toThrow('New executions of this managed workflow are paused in this space.');
+    ).rejects.toMatchObject({
+      message: 'New executions of this workflow are paused by its owner "owner" in this space.',
+      output: { statusCode: 409 },
+    });
     expect(workflowsExtensions.canStartManagedWorkflow).toHaveBeenCalledWith(
       stored,
       'paused-space'
@@ -209,32 +213,50 @@ describe('bulkScheduleWorkflow', () => {
 
   it('returns a per-item error when the saved workflow owner has paused bulk starts', async () => {
     const workflow = createWorkflow('worker');
+    const ordinaryWorkflow = createWorkflow('ordinary');
     const stored = {
       enabled: true,
       managed: true,
       managedBy: 'owner',
       originManagedWorkflowId: 'managed-definition',
     };
-    mockGetWorkflowExecutionStates.mockResolvedValue(new Map([['paused-space:worker', stored]]));
+    mockGetWorkflowExecutionStates.mockResolvedValue(
+      new Map<string, ManagedWorkflowExecutionSubject & { enabled: boolean }>([
+        ['paused-space:worker', stored],
+        ['paused-space:ordinary', { enabled: true }],
+      ])
+    );
+    mockBulkCreateWorkflowExecutions.mockImplementation(async (executions: Array<{ id: string }>) =>
+      executions.map(({ id }) => ({ id }))
+    );
     workflowsExtensions.canStartManagedWorkflow.mockResolvedValueOnce(false);
 
     await expect(
       pluginStart.bulkScheduleWorkflow(
-        [{ workflow, context: { spaceId: 'paused-space' } }],
+        [
+          { workflow, context: { spaceId: 'paused-space' } },
+          { workflow: ordinaryWorkflow, context: { spaceId: 'paused-space' } },
+        ],
         request
       )
     ).resolves.toEqual([
       {
         status: 'error',
-        error: { message: 'New executions of this managed workflow are paused in this space.' },
+        error: {
+          message: 'New executions of this workflow are paused by its owner "owner" in this space.',
+        },
       },
+      { status: 'scheduled', workflowExecutionId: expect.any(String) },
     ]);
     expect(workflowsExtensions.canStartManagedWorkflow).toHaveBeenCalledWith(
       stored,
       'paused-space'
     );
-    expect(mockBulkCreateWorkflowExecutions).not.toHaveBeenCalled();
-    expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
+    expect(mockBulkCreateWorkflowExecutions).toHaveBeenCalledWith(
+      [expect.objectContaining({ workflowId: 'ordinary' })],
+      { refresh: 'wait_for' }
+    );
+    expect(taskManager.bulkSchedule).toHaveBeenCalledTimes(1);
   });
 
   const enableBoundWorkflow = () => {

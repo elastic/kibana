@@ -39,6 +39,7 @@ import type {
 } from '@kbn/workflows';
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
 import { computeDefinitionBinding } from '@kbn/workflows/server';
+import type { ManagedWorkflowExecutionSubject } from '@kbn/workflows-extensions/server';
 import {
   getConcurrencyGroupLock,
   setConcurrencyGroupLock,
@@ -1209,6 +1210,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     spaceId
                   ))
                 ) {
+                  logger.debug(
+                    `Skipping scheduled workflow ${workflowId} in space ${spaceId}: its owner "${workflow.managedBy}" has paused executions.`
+                  );
                   stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
                     workflow_id: workflowId,
                     space_id: spaceId,
@@ -1616,11 +1620,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     };
 
     const ensureManagedWorkflowCanStart = async (
-      workflow: Pick<EsWorkflow, 'managed' | 'managedBy' | 'originManagedWorkflowId'>,
+      workflow: ManagedWorkflowExecutionSubject,
       spaceId: string
     ): Promise<void> => {
       if (!(await plugins.workflowsExtensions.canStartManagedWorkflow(workflow, spaceId))) {
-        throw Boom.conflict('New executions of this managed workflow are paused in this space.');
+        throw Boom.conflict(
+          `New executions of this workflow are paused by its owner "${workflow.managedBy}" in this space.`
+        );
       }
     };
 
@@ -2083,14 +2089,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           // the execution is written and before the later concurrency drain.
           refuseDelegatedIdentityWorkflow(item.workflow);
           const spaceId = spaceIdFor(item);
-          const state = item.workflow.isEphemeral
+          const storedWorkflowState = item.workflow.isEphemeral
             ? undefined
             : executionStates.get(`${spaceId}:${item.workflow.id}`);
           let workflowForExecution = item.workflow;
           if (!item.workflow.isEphemeral) {
             if (
-              state &&
-              !checkWorkflowAccess(state, profileId, {
+              storedWorkflowState &&
+              !checkWorkflowAccess(storedWorkflowState, profileId, {
                 core: coreStart,
                 request,
                 id: item.workflow.id,
@@ -2099,14 +2105,17 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             ) {
               throw new Error('You do not have permission to execute this workflow.');
             }
-            if (state == null || !state.enabled) {
+            if (!storedWorkflowState?.enabled) {
               throw new Error(
                 `Workflow is disabled: ${item.workflow.id}. Enable the workflow to run it.`
               );
             }
-            workflowForExecution = workflowWithStoredUid(item.workflow, state.workflowUid);
+            workflowForExecution = workflowWithStoredUid(
+              item.workflow,
+              storedWorkflowState.workflowUid
+            );
           }
-          await ensureManagedWorkflowCanStart(state ?? item.workflow, spaceId);
+          await ensureManagedWorkflowCanStart(storedWorkflowState ?? item.workflow, spaceId);
           const workflowExecution = await buildExecutionDocument({
             workflow: workflowForExecution,
             spaceId,
@@ -2342,7 +2351,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       stepId,
       executionContext,
       contextOverride,
-      request
+      request,
+      options
     ) => {
       await checkLicense(plugins.licensing);
       if (workflow.definition?.settings?.run_as) {
@@ -2353,7 +2363,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
 
       const spaceId = workflow.spaceId || 'default';
       await ensureWorkflowEnabled(workflow, spaceId);
-      await ensureManagedWorkflowCanStart(workflow, spaceId);
+      await ensureManagedWorkflowCanStart(options?.storedWorkflow ?? workflow, spaceId);
       const context: Record<string, unknown> = {
         ...(executionContext ?? {}),
         contextOverride,

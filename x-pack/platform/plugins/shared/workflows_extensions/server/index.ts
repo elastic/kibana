@@ -17,6 +17,7 @@ export async function plugin(initializerContext: PluginInitializerContext) {
 }
 
 export type {
+  ManagedWorkflowExecutionSubject,
   ServerTriggerDefinition,
   WorkflowsExtensionsRequestHandlerContext,
   WorkflowsExtensionsServerPluginSetup,

@@ -31,7 +31,8 @@ export const registerOwner = ({
       );
       // Bypass the local cache so writes on another Kibana instance take effect on the next run.
       const values = await settings.getUserProvided<boolean>(true);
-      return values[ALERTZERO_ENABLED_SETTING_ID]?.userValue === true;
+      const { userValue } = values[ALERTZERO_ENABLED_SETTING_ID] ?? {};
+      return (userValue ?? settings.getRegistered()[ALERTZERO_ENABLED_SETTING_ID]?.value) === true;
     },
   });
 };

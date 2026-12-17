@@ -70,6 +70,20 @@ describe('AlertZero managed workflow execution gate', () => {
     expect(firstSpaceSettings.getUserProvided).toHaveBeenNthCalledWith(2, true);
   });
 
+  it('uses the registered default when the space has no setting value', async () => {
+    const { core, canStartExecution } = setup();
+    const settings = uiSettingsServiceMock.createClient();
+    core.uiSettings.asScopedToClient.mockReturnValue(settings);
+    settings.getRegistered.mockReturnValue({ [ALERTZERO_ENABLED_SETTING_ID]: { value: true } });
+
+    await expect(
+      canStartExecution({
+        definitionId: SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
+        spaceId: 'default',
+      })
+    ).resolves.toBe(true);
+  });
+
   it('allows other managed definitions without reading the space setting', async () => {
     const { canStartExecution, getCoreStart } = setup();
 

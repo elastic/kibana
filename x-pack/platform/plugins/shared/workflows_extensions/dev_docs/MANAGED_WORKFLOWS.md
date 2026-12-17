@@ -719,6 +719,12 @@ await managed.execute(request, MY_WORKFLOW_ID, {
 });
 ```
 
+### Pausing new executions
+
+An owner can pass `canStartExecution` to `registerManagedWorkflowOwner`. The async check receives the registered `definitionId` and the execution `spaceId`. Keep this check inexpensive because the engine calls it for each new execution of the owner's managed workflows.
+
+When the check returns `false`, the engine skips the scheduled tick and keeps the schedule. Other individual requests receive a conflict, and bulk requests receive an error for that item. Runs admitted before the pause can continue.
+
 ### Global workflows at execution time
 
 Global workflows (`spaceId: '*'`) are visible from any space, but each execution must still be stamped with a real space so results stay scoped:

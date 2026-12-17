@@ -165,13 +165,16 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledTimes(1);
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        _source: expect.arrayContaining([
+        _source: [
+          'enabled',
+          'spaceId',
           'owner_id',
           'access_control',
+          'workflowUid',
           'managed',
           'managedBy',
           'originManagedWorkflowId',
-        ]),
+        ],
         allow_partial_search_results: false,
       })
     );

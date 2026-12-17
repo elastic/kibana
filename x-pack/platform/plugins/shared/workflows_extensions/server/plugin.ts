@@ -19,6 +19,7 @@ import type {
   WorkflowsClient,
   WorkflowsClientProvider,
 } from '@kbn/workflows/server/types';
+import { ManagedWorkflowOwnerRegistry } from './managed_workflow_owner_registry';
 import { registerGetStepDefinitionsRoute } from './routes/get_step_definitions';
 import { registerGetTriggerDefinitionsRoute } from './routes/get_trigger_definitions';
 import { ServerStepRegistry } from './step_registry';
@@ -26,7 +27,6 @@ import { registerInternalStepDefinitions } from './steps';
 import { TriggerRegistry } from './trigger_registry';
 import { registerInternalTriggerDefinitions } from './triggers';
 import type {
-  ManagedWorkflowExecutionGate,
   WorkflowsExtensionsRequestHandlerContext,
   WorkflowsExtensionsServerPluginSetup,
   WorkflowsExtensionsServerPluginSetupDeps,
@@ -43,10 +43,7 @@ export class WorkflowsExtensionsServerPlugin implements Plugin<
   private readonly logger: Logger;
   private readonly stepRegistry: ServerStepRegistry;
   private readonly triggerRegistry: TriggerRegistry;
-  private readonly managedWorkflowOwners = new Map<
-    string,
-    ManagedWorkflowExecutionGate | undefined
-  >();
+  private readonly managedWorkflowOwners = new ManagedWorkflowOwnerRegistry();
   private workflowsClientProvider: WorkflowsClientProvider | undefined;
   private managedWorkflowsSystemApiProvider: ManagedWorkflowsSystemApiProvider | undefined;
 
@@ -99,11 +96,7 @@ export class WorkflowsExtensionsServerPlugin implements Plugin<
         this.managedWorkflowsSystemApiProvider = provider;
       },
       registerManagedWorkflowOwner: (pluginId, options) => {
-        if (!pluginId) {
-          throw new Error('pluginId is required to register managed workflow owner');
-        }
-        const gate = options?.canStartExecution ?? this.managedWorkflowOwners.get(pluginId);
-        this.managedWorkflowOwners.set(pluginId, gate);
+        this.managedWorkflowOwners.register(pluginId, options?.canStartExecution);
       },
     };
   }
@@ -150,18 +143,9 @@ export class WorkflowsExtensionsServerPlugin implements Plugin<
 
         return this.createPluginScopedManagedWorkflowsClient(pluginId, systemClient);
       },
-      getManagedWorkflowPluginIds: () => Array.from(this.managedWorkflowOwners.keys()),
-      canStartManagedWorkflow: ({ managed, managedBy, originManagedWorkflowId }, spaceId) => {
-        if (managed !== true || !managedBy || !originManagedWorkflowId) {
-          return true;
-        }
-        return (
-          this.managedWorkflowOwners.get(managedBy)?.({
-            definitionId: originManagedWorkflowId,
-            spaceId,
-          }) ?? true
-        );
-      },
+      getManagedWorkflowPluginIds: () => this.managedWorkflowOwners.listOwnerIds(),
+      canStartManagedWorkflow: (workflow, spaceId) =>
+        this.managedWorkflowOwners.canStartExecution(workflow, spaceId),
     };
   }
 

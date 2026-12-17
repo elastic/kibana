@@ -1565,7 +1565,8 @@ steps:
         'step1',
         undefined,
         {},
-        mockRequest
+        mockRequest,
+        { storedWorkflow: undefined }
       );
       expect(mockWorkflowsExecutionEngine.executeWorkflowStep.mock.calls[0][0]).not.toHaveProperty(
         'workflowUid'
@@ -1611,7 +1612,8 @@ steps:
         'step1',
         undefined,
         {},
-        mockRequest
+        mockRequest,
+        { storedWorkflow: expect.objectContaining({ id: 'existing-workflow-id' }) }
       );
     });
 
@@ -1626,7 +1628,7 @@ steps:
         yaml: 'name: Changed Workflow',
         isManaged: false,
       },
-    ])('validates $testCase with isManaged=$isManaged', async ({ yaml, isManaged }) => {
+    ])('validates $testCase and checks saved-workflow admission', async ({ yaml, isManaged }) => {
       mockWorkflowsService.validateWorkflow.mockResolvedValue({
         valid: true,
         diagnostics: [],
@@ -1667,14 +1669,24 @@ steps:
       );
       expect(mockWorkflowsExecutionEngine.executeWorkflowStep).toHaveBeenCalledWith(
         expect.objectContaining({
-          managed: true,
-          managedBy: 'owner',
-          originManagedWorkflowId: 'managed-definition',
+          isTestRun: true,
+          isEphemeral: true,
+          spaceId: 'default',
         }),
         'step1',
         undefined,
         {},
-        mockRequest
+        mockRequest,
+        {
+          storedWorkflow: expect.objectContaining({
+            managed: true,
+            managedBy: 'owner',
+            originManagedWorkflowId: 'managed-definition',
+          }),
+        }
+      );
+      expect(mockWorkflowsExecutionEngine.executeWorkflowStep.mock.calls[0][0]).not.toHaveProperty(
+        'managed'
       );
     });
   });

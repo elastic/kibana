@@ -1401,16 +1401,14 @@ export class WorkflowsManagementApi {
           definition: workflowToCreate.definition,
           yaml: workflowYaml,
           workflowUid: existingWorkflow?.workflowUid,
-          managed: existingWorkflow?.managed,
-          managedBy: existingWorkflow?.managedBy,
-          originManagedWorkflowId: existingWorkflow?.originManagedWorkflowId,
         },
         { isTestRun: true, isEphemeral: true, spaceId }
       ),
       stepId,
       executionContext,
       contextOverride,
-      request
+      request,
+      { storedWorkflow: existingWorkflow ?? undefined }
     );
     return executeResponse.workflowExecutionId;
   }

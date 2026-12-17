@@ -23,10 +23,15 @@ import type { WorkflowsExtensionsStartContract } from '../common/types';
 export type ServerTriggerDefinition<EventSchema extends z.ZodType = z.ZodType> =
   CommonTriggerDefinition<EventSchema>;
 
-export type ManagedWorkflowExecutionGate = (params: {
+export type ManagedWorkflowExecutionSubject = Pick<
+  EsWorkflow,
+  'managed' | 'managedBy' | 'originManagedWorkflowId'
+>;
+
+export type CanStartManagedWorkflowExecution = (params: {
   definitionId: string;
   spaceId: string;
-}) => boolean | Promise<boolean>;
+}) => Promise<boolean>;
 
 /**
  * Server-side plugin setup contract.
@@ -68,11 +73,12 @@ export interface WorkflowsExtensionsServerPluginSetup {
   registerManagedWorkflowsSystemApiProvider(provider: ManagedWorkflowsSystemApiProvider): void;
 
   /**
-   * Register plugin id as a managed workflows owner during setup.
+   * Registers a managed workflow owner and an optional check that runs before each new execution.
+   * Returning false pauses new executions while keeping schedules and existing executions.
    */
   registerManagedWorkflowOwner(
     pluginId: string,
-    options?: { canStartExecution?: ManagedWorkflowExecutionGate }
+    options?: { canStartExecution?: CanStartManagedWorkflowExecution }
   ): void;
 }
 
@@ -116,9 +122,9 @@ export type WorkflowsExtensionsServerPluginStart =
 
     /** Checks whether the owner allows a new execution in the given space. */
     canStartManagedWorkflow(
-      workflow: Pick<EsWorkflow, 'managed' | 'managedBy' | 'originManagedWorkflowId'>,
+      workflow: ManagedWorkflowExecutionSubject,
       spaceId: string
-    ): boolean | Promise<boolean>;
+    ): Promise<boolean>;
   };
 
 /**

@@ -27,7 +27,7 @@ uiSettings.overrides:
   securitySolution:enableAlertZero: true
 ```
 
-The setting takes effect live. It is registered with `requiresPageReload: true`, so Advanced Settings prompts for a reload.
+The setting takes effect without reloading Kibana. Advanced Settings displays a reload prompt because the setting is registered with `requiresPageReload: true`.
 
 | Surface | When off |
 |---------|----------|
@@ -77,7 +77,9 @@ These availability checks gate **UI and API access only**. They do not stop, dis
 
 ### Worker lifecycle
 
-Workers install when a user enables one or saves settings on one. There is no Watch-level enablement switch. Turning the per-space advanced setting off pauses new runs. Runs already started can finish, and installed Workers retain their individual enablement and settings. Turning the setting back on lets enabled Workers run on their existing schedules. Turning `xpack.alertzero.enabled` off and restarting removes managed-workflow ownership, so orphan cleanup deletes the documents across every space.
+Workers install when a user enables one or saves settings on one. There is no Watch-level enablement switch. Turning the per-space advanced setting off pauses new runs. Worker runs and child workflows already started can finish, and installed Workers retain their individual enablement and settings. Turning the setting back on lets enabled Workers run on their existing schedules. Turning `xpack.alertzero.enabled` off and restarting removes managed-workflow ownership, so orphan cleanup deletes the documents across every space.
+
+The shared Threat Intelligence Supply and Alert Analysis workflows run independently of this setting. Turn off the space's AlertZero setting before switching from the Security or Classic solution view if you want to pause its Workers. Changing the view alone leaves them running.
 
 Managed-workflow ownership remains registered when optional runtime dependencies are missing, so their absence does not cause installed AlertZero workflows to be deleted as orphans.
 

@@ -317,9 +317,11 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       expect(result.isEnabled).toBe(true);
     });
 
-    it('registers ownership, feature privileges, and routes during setup', () => {
+    it('registers ownership, feature privileges, and routes during setup', async () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
       const coreSetup = coreMock.createSetup();
+      const coreStart = coreMock.createStart();
+      coreSetup.getStartServices.mockResolvedValue([coreStart, {}, {}]);
       const features = { registerKibanaFeature: jest.fn() };
       const workflowsExtensions = {
         registerManagedWorkflowOwner: jest.fn(),
@@ -360,6 +362,8 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         workflowsExtensions,
         getCoreStart: expect.any(Function),
       });
+      const [[{ getCoreStart }]] = jest.mocked(registerOwner).mock.calls;
+      await expect(getCoreStart()).resolves.toBe(coreStart);
       expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalled();
       expect(features.registerKibanaFeature).toHaveBeenCalledWith(
         expect.objectContaining({
