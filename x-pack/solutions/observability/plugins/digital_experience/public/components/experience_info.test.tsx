@@ -20,6 +20,7 @@ describe('ApdexInfo', () => {
 
     const content = screen.getByTestId('digitalExperienceApdexInfoContent');
     expect(content).toHaveTextContent('Apdex = (satisfied + tolerating / 2) / page loads');
+    expect(content).toHaveTextContent('Score: Good from 0.85, Fair from 0.70, Poor below 0.70.');
     expect(content).toHaveTextContent('Satisfied: load time up to 2.5 s (T)');
     expect(content).toHaveTextContent('Tolerating: above 2.5 s and up to 10 s (4T)');
     expect(content).toHaveTextContent('Frustrated: above 10 s');

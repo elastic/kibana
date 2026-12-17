@@ -12,7 +12,7 @@ import { DEFAULT_APDEX_THRESHOLD_MS, type ApdexCounts } from '../../../../common
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewPercentile } from '../../../../common/overview_filters';
 import { runEsql } from '../../../lib/esql';
-import { apdexAggregation, toApdexCounts, type ApdexAggregation } from '../../../lib/helpers/apdex';
+import { apdexAggregation, toInferredApdexCounts } from '../../../lib/helpers/apdex';
 import { otelSearchDefaults } from '../../../lib/otel/queries';
 import {
   crossingEdgesCondition,
@@ -137,8 +137,7 @@ const getSessionPeriodApdex = async (
       OVERVIEW_SESSIONS_APDEX_SPAN_NAME,
       sessionsApdexSearch({ ...scope, thresholdMs })
     );
-    // `@kbn/es-types` types a keyed `range` as its buckets, which Elasticsearch nests in `buckets`.
-    return toApdexCounts(aggregations?.apdex as unknown as ApdexAggregation | undefined);
+    return toInferredApdexCounts(aggregations?.apdex);
   } catch (error) {
     // The KPI route asks for the Overview's privileges, not the read of the summaries.
     if (isResponseError(error) && error.statusCode === 403) {

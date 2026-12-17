@@ -37,6 +37,8 @@ export interface ComparedKpiPanelProps {
   alertAction?: ReactNode;
   value: ComparedValue | undefined;
   formatValue: (value: number) => string;
+  /** Renders the current value in place of `formatValue`, e.g. colored by its rating. */
+  renderValue?: (value: number) => ReactNode;
   changeUnit: ChangeUnit;
   /** Colours the change: green when it goes the better way, red otherwise; neutral when unset. */
   higherIsBetter?: boolean;
@@ -92,6 +94,7 @@ export function ComparedKpiPanel({
   alertAction,
   value,
   formatValue,
+  renderValue = formatValue,
   changeUnit,
   higherIsBetter,
   emptyLabel = NOT_ENOUGH_DATA_LABEL,
@@ -116,7 +119,7 @@ export function ComparedKpiPanel({
       isEmpty={!value || value.value === null}
       value={
         <span data-test-subj={`${dataTestSubj}Value`}>
-          {!value || value.value === null ? emptyLabel : formatValue(value.value)}
+          {!value || value.value === null ? emptyLabel : renderValue(value.value)}
         </span>
       }
       change={

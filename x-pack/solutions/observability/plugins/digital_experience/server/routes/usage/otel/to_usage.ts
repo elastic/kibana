@@ -7,7 +7,7 @@
 
 import { apdexScore } from '../../../../common/apdex';
 import { toPagePath } from '../../../../common/sessions';
-import { toApdexCounts, type ApdexAggregation } from '../../../lib/helpers/apdex';
+import { toInferredApdexCounts } from '../../../lib/helpers/apdex';
 import {
   EVENT_DEAD_CLICK,
   EVENT_ERROR_CLICK,
@@ -181,8 +181,7 @@ const toTopPages = (metrics?: UsageMetrics): TopPage[] => {
         pageLoads: pageLoads.doc_count,
         routeChanges: routeChanges.doc_count,
         loadTimeP75Ms: getP75(pageLoads.loadTime),
-        // `@kbn/es-types` types a keyed `range` as its buckets, which Elasticsearch nests in `buckets`.
-        apdex: apdexScore(toApdexCounts(pageLoads.apdex as unknown as ApdexAggregation)),
+        apdex: apdexScore(toInferredApdexCounts(pageLoads.apdex)),
         ...(pageSignals.get(url) ?? missingSignalsOf(routed.doc_count > 0)),
       };
     }

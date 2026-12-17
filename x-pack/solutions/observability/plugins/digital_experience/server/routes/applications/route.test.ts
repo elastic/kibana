@@ -50,6 +50,7 @@ const runHandler = ({
       // No saved Apdex threshold: every application has the default.
       savedObjects: {
         client: {
+          getCurrentNamespace: () => undefined,
           createPointInTimeFinder: () => ({
             async *find() {},
             close: jest.fn(),

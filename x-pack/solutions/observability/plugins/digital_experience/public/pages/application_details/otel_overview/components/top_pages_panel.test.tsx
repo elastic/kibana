@@ -165,6 +165,11 @@ describe('TopPagesPanel', () => {
       expect(
         screen.getAllByTestId('digitalExperienceTopPageApdex').map((cell) => cell.textContent)
       ).toEqual(['0.80', '0.35', '0.95']);
+      expect(
+        screen
+          .getAllByTestId('digitalExperienceTopPageApdex')
+          .map((cell) => cell.getAttribute('data-rating'))
+      ).toEqual(['fair', 'poor', 'good']);
       expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     });
 

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../../common/feature';
@@ -195,6 +195,9 @@ describe('OverviewKpis', () => {
     expect(tiles[0]).toContainElement(kpi('Apdex'));
     expect(kpi('Apdex')).toHaveTextContent('Apdex');
     expect(screen.getByTestId('digitalExperienceOverviewApdexValue')).toHaveTextContent('0.80');
+    expect(
+      within(screen.getByTestId('digitalExperienceOverviewApdexValue')).getByText('0.80')
+    ).toHaveAttribute('data-rating', 'fair');
     expect(screen.getByTestId('digitalExperienceOverviewApdexChange')).toHaveTextContent('−0.04');
     expect(screen.getByTestId('digitalExperienceOverviewApdexChange')).toHaveAttribute(
       'data-color',

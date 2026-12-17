@@ -29,6 +29,7 @@ import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
 import { ApdexInfo } from '../../../components/experience_info';
+import { ApdexScore } from '../../../components/apdex_score';
 import { WebVitalValue } from '../../../components/web_vital_badges';
 import { VitalRatingShares } from '../../../components/vital_rating_shares';
 import {
@@ -350,7 +351,9 @@ export function WebApplicationsTable({
             alignItems="flexEnd"
             data-test-subj="digitalExperienceApdex"
           >
-            <EuiFlexItem grow={false}>{score.toFixed(2)}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <ApdexScore score={score} data-test-subj="digitalExperienceApdexScore" />
+            </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiText size="xs" color="subdued">
                 {apdex.isDefault

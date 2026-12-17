@@ -13,6 +13,8 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { ApdexThreshold } from '../../common/apdex';
 import {
+  APDEX_FAIR_MIN,
+  APDEX_GOOD_MIN,
   APDEX_TOLERATING_FACTOR,
   DEFAULT_APDEX_THRESHOLD_MS,
   formatApdexThreshold,
@@ -20,6 +22,7 @@ import {
 } from '../../common/apdex';
 import { MOBILE_TOLERATING_COLD_START_MS } from '../../common/experience_rating';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, DIGITAL_EXPERIENCE_EBT_ELEMENTS } from '../ebt_constants';
+import { APDEX_RATING_LABELS } from '../utils/apdex_rating';
 
 const contentCss = css({ maxWidth: 360 });
 
@@ -140,6 +143,19 @@ export const ApdexInfo = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) =
         {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFormula', {
           defaultMessage:
             'Apdex = (satisfied + tolerating / 2) / page loads, from 0 (all frustrated) to 1 (all satisfied).',
+        })}
+      </p>
+      <p data-test-subj="digitalExperienceApdexScale">
+        {i18n.translate('xpack.digitalExperience.experienceInfo.apdexScale', {
+          defaultMessage:
+            'Score: {good} from {goodMin}, {fair} from {fairMin}, {poor} below {fairMin}.',
+          values: {
+            good: APDEX_RATING_LABELS.good,
+            fair: APDEX_RATING_LABELS.fair,
+            poor: APDEX_RATING_LABELS.poor,
+            goodMin: APDEX_GOOD_MIN.toFixed(2),
+            fairMin: APDEX_FAIR_MIN.toFixed(2),
+          },
         })}
       </p>
       <ul>

@@ -50,12 +50,17 @@ export const getApdexThresholds = async (
     type: APPLICATION_SETTINGS_SO_TYPE,
     perPage: APPLICATION_SETTINGS_PAGE_SIZE,
   });
+  const namespace = client.getCurrentNamespace();
   try {
     for await (const { saved_objects: savedObjects } of finder.find()) {
-      for (const { attributes } of savedObjects) {
+      for (const { id, attributes } of savedObjects) {
         const { serviceName, apdexThresholdMs } =
           applicationSettingsAttributesSchema.validate(attributes);
-        thresholds.set(serviceName, apdexThresholdMs);
+        // The id is what `getApdexThreshold` reads, so an object under another id, such as one
+        // saved before the id held the space, is skipped rather than shown in the list alone.
+        if (id === applicationSettingsId(serviceName, namespace)) {
+          thresholds.set(serviceName, apdexThresholdMs);
+        }
       }
     }
   } finally {

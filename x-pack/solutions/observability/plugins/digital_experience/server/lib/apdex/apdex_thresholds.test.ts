@@ -117,20 +117,39 @@ describe('saveApdexThreshold', () => {
   });
 });
 
+/** A finder that yields `pages` of settings objects, each under the id `getApdexThreshold` reads. */
+const finderOf = (
+  pages: Array<Array<{ serviceName: string; apdexThresholdMs: number; id?: string }>>
+) => {
+  const close = jest.fn();
+  return {
+    close,
+    finder: {
+      close,
+      async *find() {
+        for (const page of pages) {
+          yield {
+            saved_objects: page.map(({ id, ...attributes }) => ({
+              id: id ?? applicationSettingsId(attributes.serviceName, 'marketing'),
+              attributes,
+            })),
+          };
+        }
+      },
+    } as never,
+  };
+};
+
 describe('getApdexThresholds', () => {
   it('reads every page of saved thresholds, and gives the default to the rest', async () => {
     const client = savedObjectsClientMock.create();
-    const close = jest.fn();
-    client.createPointInTimeFinder.mockReturnValue({
-      close,
-      async *find() {
-        yield {
-          saved_objects: [{ attributes: { serviceName: 'shop-web', apdexThresholdMs: 2000 } }],
-        };
-        // Past the first page, as a space can save more than a page of settings.
-        yield { saved_objects: [{ attributes: { serviceName: 'docs', apdexThresholdMs: 500 } }] };
-      },
-    } as never);
+    client.getCurrentNamespace.mockReturnValue('marketing');
+    // Past the first page, as a space can save more than a page of settings.
+    const { close, finder } = finderOf([
+      [{ serviceName: 'shop-web', apdexThresholdMs: 2000 }],
+      [{ serviceName: 'docs', apdexThresholdMs: 500 }],
+    ]);
+    client.createPointInTimeFinder.mockReturnValue(finder);
 
     const thresholdOf = await getApdexThresholds(client);
 
@@ -146,5 +165,20 @@ describe('getApdexThresholds', () => {
       ['shop-web', 2000],
       ['docs', 500],
     ]);
+  });
+
+  it('skips an object under another id, so the list agrees with the Overview', async () => {
+    const client = savedObjectsClientMock.create();
+    client.getCurrentNamespace.mockReturnValue('marketing');
+    // As saved before the id held the space: the Overview, reading by id, never finds it.
+    const { finder } = finderOf([
+      [{ serviceName: 'checkout-web', apdexThresholdMs: 2000, id: 'pre-space-id' }],
+    ]);
+    client.createPointInTimeFinder.mockReturnValue(finder);
+
+    const thresholdOf = await getApdexThresholds(client);
+
+    expect(thresholdOf('checkout-web')).toEqual(DEFAULT);
+    expect([...thresholdOf.savedThresholds]).toEqual([]);
   });
 });

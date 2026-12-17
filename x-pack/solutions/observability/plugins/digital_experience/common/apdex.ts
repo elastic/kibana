@@ -42,6 +42,22 @@ export const apdexScore = ({ satisfied, tolerating, frustrated }: ApdexCounts): 
   return total > 0 ? (satisfied + tolerating / 2) / total : null;
 };
 
+/** The lowest score rated good. */
+export const APDEX_GOOD_MIN = 0.85;
+
+/** The lowest score rated fair; anything below is poor. */
+export const APDEX_FAIR_MIN = 0.7;
+
+export type ApdexRating = 'good' | 'fair' | 'poor';
+
+/** Rates a score: good from 0.85, fair from 0.70, poor below. */
+export const apdexRating = (score: number): ApdexRating => {
+  if (score >= APDEX_GOOD_MIN) {
+    return 'good';
+  }
+  return score >= APDEX_FAIR_MIN ? 'fair' : 'poor';
+};
+
 export const isValidApdexThresholdMs = (value: number): boolean =>
   Number.isInteger(value) && value >= MIN_APDEX_THRESHOLD_MS && value <= MAX_APDEX_THRESHOLD_MS;
 

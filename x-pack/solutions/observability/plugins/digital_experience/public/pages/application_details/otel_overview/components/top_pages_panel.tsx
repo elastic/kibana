@@ -45,6 +45,7 @@ import { metricColumnPreset } from '../../../../utils/column_presets';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { DataPanel } from '../../../../components/data_panel';
 import { ApdexInfo } from '../../../../components/experience_info';
+import { ApdexScore } from '../../../../components/apdex_score';
 import { TruncatedCode } from '../../../../components/truncated_code';
 import { CoreWebVitalsCell } from './core_web_vitals_cell';
 import { PageDetailsFlyout } from './page_details_flyout';
@@ -316,7 +317,7 @@ export function TopPagesPanel({
         return apdex === null ? (
           <EmptyCellValue />
         ) : (
-          <span data-test-subj="digitalExperienceTopPageApdex">{apdex.toFixed(2)}</span>
+          <ApdexScore score={apdex} data-test-subj="digitalExperienceTopPageApdex" />
         );
       },
     },

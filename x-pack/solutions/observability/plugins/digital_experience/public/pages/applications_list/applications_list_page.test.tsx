@@ -1095,6 +1095,11 @@ describe('ApplicationsListPage', () => {
         ])
       );
       expect(screen.getByText('T = 2.5 s')).toBeInTheDocument();
+      expect(
+        screen
+          .getAllByTestId('digitalExperienceApdexScore')
+          .map((score) => score.getAttribute('data-rating'))
+      ).toEqual(expect.arrayContaining(['fair', 'poor']));
     });
 
     it('explains the calculation in the column header, with T per application rather than one T', async () => {

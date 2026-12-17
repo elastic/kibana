@@ -19,6 +19,7 @@ import {
   type ComparedKpiPanelProps,
 } from '../../../../components/compared_kpi_panel';
 import { ApdexInfo } from '../../../../components/experience_info';
+import { ApdexScore } from '../../../../components/apdex_score';
 import { OpenInDiscoverButton } from '../../../../components/open_in_discover_button';
 import { canSetApdexThreshold } from '../../../../capabilities';
 import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
@@ -62,6 +63,8 @@ const NO_SCORE_LABEL = '—';
 
 const formatApdexScore = (score: number) => score.toFixed(2);
 
+const renderApdexScore = (score: number) => <ApdexScore score={score} />;
+
 const apdexTargetLabel = ({ thresholdMs, isDefault }: ApdexThreshold) => {
   const threshold = formatApdexThreshold(thresholdMs);
   return isDefault
@@ -101,6 +104,7 @@ type KpiPanel = Pick<
   | 'title'
   | 'tooltip'
   | 'formatValue'
+  | 'renderValue'
   | 'changeUnit'
   | 'higherIsBetter'
   | 'emptyLabel'
@@ -124,6 +128,7 @@ const kpiPanels = ({
     'data-test-subj': 'digitalExperienceOverviewApdex',
     title: APDEX_LABEL,
     formatValue: formatApdexScore,
+    renderValue: renderApdexScore,
     emptyLabel: NO_SCORE_LABEL,
     changeUnit: 'score',
     higherIsBetter: true,

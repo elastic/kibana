@@ -35,6 +35,16 @@ export const apdexAggregation = (field: string, thresholdMs: number) => {
   };
 };
 
+/**
+ * An `apdexAggregation` as `@kbn/es-types` infers a keyed `range`: the buckets themselves, which
+ * Elasticsearch returns nested in `buckets`.
+ */
+export type InferredApdexAggregation = Partial<Record<ApdexBand, { doc_count: number }>>;
+
+/** The counts of an `apdexAggregation` from a typed search response, whose type misses `buckets`. */
+export const toInferredApdexCounts = (aggregation?: InferredApdexAggregation): ApdexCounts =>
+  toApdexCounts(aggregation as unknown as ApdexAggregation | undefined);
+
 export const toApdexCounts = (aggregation?: ApdexAggregation): ApdexCounts => ({
   satisfied: aggregation?.buckets.satisfied?.doc_count ?? 0,
   tolerating: aggregation?.buckets.tolerating?.doc_count ?? 0,

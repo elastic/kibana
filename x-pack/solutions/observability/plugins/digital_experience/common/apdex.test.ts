@@ -6,6 +6,7 @@
  */
 
 import {
+  apdexRating,
   apdexScore,
   formatApdexThreshold,
   isValidApdexThresholdMs,
@@ -51,5 +52,16 @@ describe('formatApdexThreshold', () => {
     expect(formatApdexThreshold(100)).toBe('0.1 s');
     expect(formatApdexThreshold(60000)).toBe('60 s');
     expect(formatApdexThreshold(2540)).toBe('2.5 s');
+  });
+});
+
+describe('apdexRating', () => {
+  it('rates good from 0.85, fair from 0.70 and poor below', () => {
+    expect(apdexRating(1)).toBe('good');
+    expect(apdexRating(0.85)).toBe('good');
+    expect(apdexRating(0.8499)).toBe('fair');
+    expect(apdexRating(0.7)).toBe('fair');
+    expect(apdexRating(0.6999)).toBe('poor');
+    expect(apdexRating(0)).toBe('poor');
   });
 });
