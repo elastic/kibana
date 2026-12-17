@@ -263,12 +263,16 @@ export const scoreHitConsistency = (expected: HuntExpected, artifacts: HuntArtif
       if (confirmed?.hit_sources.length === 0) {
         return fail('confirmed hit carries no hit_sources');
       }
+      // Findings are technique-scoped, so each pinned tier may be confirmed by a different one.
+      const confirmedTiers = new Set(
+        findings.filter((finding) => finding.has_confirmed_hit).flatMap((f) => f.hit_sources)
+      );
       const unconfirmedTiers = (report.hitSources ?? []).filter(
-        (tier) => !confirmed?.hit_sources.includes(tier)
+        (tier) => !confirmedTiers.has(tier)
       );
       if (unconfirmedTiers.length > 0) {
         return fail(
-          `hit_sources [${(confirmed?.hit_sources ?? []).join(', ')}] lack ${unconfirmedTiers.join(', ')}`
+          `hit_sources [${[...confirmedTiers].join(', ')}] lack ${unconfirmedTiers.join(', ')}`
         );
       }
       return pass(`hit=${actual.hunt.hit}`);

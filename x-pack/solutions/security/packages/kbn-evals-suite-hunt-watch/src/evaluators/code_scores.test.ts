@@ -564,6 +564,27 @@ describe('code scores', () => {
     ).toBe(score);
   });
 
+  it('scores the pinned tiers across every confirmed finding, in any order', () => {
+    expect(
+      scoreHitConsistency(
+        buildExpected({ hasConfirmedHit: true, hitSources: ['tier1', 'tier2'] }),
+        buildArtifacts({
+          hunt: { hit: true },
+          sseEvents: [
+            {
+              severity: 'high',
+              hunt_result: { ...CONFIRMED_HUNT_RESULT, hit_sources: ['tier1'] },
+            },
+            {
+              severity: 'high',
+              hunt_result: { ...CONFIRMED_HUNT_RESULT, hit_sources: ['tier1', 'tier2'] },
+            },
+          ],
+        })
+      ).score
+    ).toBe(1);
+  });
+
   it('scores 1 for no confirmed hit when the only finding needs review', () => {
     expect(
       scoreHitConsistency(
