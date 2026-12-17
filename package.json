@@ -1653,7 +1653,7 @@
     "mssql": "12.7.13",
     "murmurhash": "2.0.1",
     "mustache": "4.2.0",
-    "mysql2": "3.26.0",
+    "mysql2": "3.26.1",
     "node-diff3": "4.0.0",
     "node-fetch": "2.7.0",
     "node-forge": "1.4.4",
