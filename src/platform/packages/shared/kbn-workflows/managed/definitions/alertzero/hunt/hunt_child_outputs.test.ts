@@ -107,7 +107,6 @@ describe('the hunt child after its poll', () => {
 
     it.each([
       ['the write left coverage pending', written({ settledByCap: false })],
-      ['the ledger cap settled the run', written({ settledByCap: true })],
       ['the evidence write failed', { error: { message: 'HTTP 503' } }],
     ])(
       'is partial for a run with a confirmed hit and a retryable gap when %s',
@@ -121,7 +120,16 @@ describe('the hunt child after its poll', () => {
       }
     );
 
-    it('reports the confirmed hit of a partial run that the ledger cap settled', () => {
+    it('is retired_incomplete for a run with a confirmed hit and a retryable gap that the ledger cap settled', () => {
+      expect(
+        huntOutputs({
+          read: completed({ ...retryable, has_confirmed_hit: true }),
+          writeEvidence: written({ settledByCap: true }),
+        }).status
+      ).toBe('retired_incomplete');
+    });
+
+    it('reports the confirmed hit of a retired run that the ledger cap settled', () => {
       expect(
         huntOutputs({
           read: completed({ ...retryable, has_confirmed_hit: true }),
@@ -371,6 +379,11 @@ describe('the hunt child after its poll', () => {
         retryable,
         written({ settledByCap: true }),
       ],
+      [
+        'a retryable run with a confirmed hit that the ledger cap settled',
+        { ...retryable, has_confirmed_hit: true },
+        written({ settledByCap: true }),
+      ],
     ])('runs on %s, which retires the report', (_name, result, writeEvidence) => {
       const run = {
         read: completed({ ...result, unconfirmed_sse: [unconfirmedItem] }),
@@ -387,9 +400,9 @@ describe('the hunt child after its poll', () => {
       ['a retryable run that left coverage pending', retryable, written({ settledByCap: false })],
       ['a final run whose evidence write failed', final, { error: { message: 'HTTP 503' } }],
       [
-        'a retryable run with a confirmed hit',
+        'a retryable run with a confirmed hit that left coverage pending',
         { ...retryable, has_confirmed_hit: true },
-        written({ settledByCap: true }),
+        written({ settledByCap: false }),
       ],
     ])('does not run on %s, which is partial', (_name, result, writeEvidence) => {
       const run = {

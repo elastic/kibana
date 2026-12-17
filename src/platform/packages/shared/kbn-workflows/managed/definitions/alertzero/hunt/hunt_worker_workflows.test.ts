@@ -781,7 +781,7 @@ describe('Hunt Watch worker chain', () => {
       expect(status(completed, undefined, false)).toBe('partial');
     });
 
-    it('stays partial for a ledger-settled retryable run with a confirmed hit', () => {
+    it('is retired_incomplete for a ledger-settled retryable run with a confirmed hit, partial otherwise', () => {
       const completed = {
         data: {
           state: 'completed',
@@ -792,7 +792,8 @@ describe('Hunt Watch worker chain', () => {
           },
         },
       };
-      expect(status(completed, undefined, true)).toBe('partial');
+      expect(status(completed, undefined, true)).toBe('retired_incomplete');
+      expect(status(completed, undefined, false)).toBe('partial');
     });
 
     // What the coordinator writes when both tiers ran and the scope dropped an index.
