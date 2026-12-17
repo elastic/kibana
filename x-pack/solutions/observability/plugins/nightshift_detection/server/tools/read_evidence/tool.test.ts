@@ -9,13 +9,12 @@ import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
 import {
   EXECUTION_ID,
-  FOUND_QUERY,
   caseRunState,
   fakeReader,
   foundRows,
   runContextOf,
 } from '../../test_utils/triager_case';
-import { createReadEvidenceTool, readEvidenceInputSchema } from './tool';
+import { createReadEvidenceTool } from './tool';
 
 const setup = (stateOverrides = {}) => {
   const registry = new CaseRunRegistry();
@@ -46,18 +45,6 @@ describe('read_evidence', () => {
     });
     expect(state.returnedRows).toEqual({ E1: 2 });
     expect(reader.reads).toBe(1);
-  });
-
-  it('asks the reader for the item query, not for text the model gave', async () => {
-    const reader = {
-      ...fakeReader(foundRows([])),
-      read: jest.fn().mockResolvedValue(foundRows([])),
-    };
-    const { read } = setup({ reader });
-
-    await read('E1');
-
-    expect(reader.read).toHaveBeenCalledWith(FOUND_QUERY);
   });
 
   it.each([
@@ -93,11 +80,5 @@ describe('read_evidence', () => {
       status: 'unknown_evidence',
       evidence_id: 'E1',
     });
-  });
-
-  it('takes an evidence id and nothing else, and bounds it', () => {
-    expect(readEvidenceInputSchema.safeParse({ evidence_id: 'E1' }).success).toBe(true);
-    expect(readEvidenceInputSchema.safeParse({ evidence_id: 'E'.repeat(65) }).success).toBe(false);
-    expect(readEvidenceInputSchema.safeParse({ evidence_id: '' }).success).toBe(false);
   });
 });

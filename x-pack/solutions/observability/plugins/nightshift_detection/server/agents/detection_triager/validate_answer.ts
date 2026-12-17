@@ -12,6 +12,7 @@ import type {
   ValidationCorrection,
 } from '../../../common/detection_triager_answer';
 import {
+  ROW_REF_PATTERN,
   TRIAGER_ANSWER_LIMITS,
   TRIAGER_SEVERITIES,
   TRIAGER_SEVERITY_FLOOR,
@@ -47,15 +48,13 @@ export interface InvalidAnswer {
 
 export type ValidationResult = ValidatedAnswer | InvalidAnswer;
 
-const ROW_REF = /^(E[1-9][0-9]*)#([1-9][0-9]*)$/;
-
 const severityRank = (severity: TriagerSeverity): number => TRIAGER_SEVERITIES.indexOf(severity);
 
 const invalid = (reason: string): InvalidAnswer => ({ status: 'invalid', reason });
 
 /** A row ref `read_evidence` returned in this case, or why it is not one. */
 const unreturnedRowRef = (ref: string, returnedRows: ReturnedRows): string | undefined => {
-  const match = ROW_REF.exec(ref);
+  const match = ROW_REF_PATTERN.exec(ref);
   if (!match) return `${ref} is not a row ref`;
   const [, evidenceId, index] = match;
   return Number(index) <= (returnedRows[evidenceId] ?? 0)

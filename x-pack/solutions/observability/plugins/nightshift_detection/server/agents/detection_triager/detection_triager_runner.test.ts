@@ -52,10 +52,12 @@ const run = (runner: ReturnType<typeof setup>['runner']) =>
 
 describe('createDetectionTriagerRunner', () => {
   it('runs the agent on the case with a structured output schema, locally, and answers', async () => {
-    const { runner, executeAgent } = setup();
+    const { runner, registry, executeAgent } = setup();
 
     const outcome = await run(runner);
 
+    // The case is registered under the execution id for the run only.
+    expect(registry.get(executeAgent.mock.calls[0][0].executionId)).toBeUndefined();
     expect(outcome).toEqual({
       status: 'answered',
       answer: validAnswer,
@@ -74,15 +76,6 @@ describe('createDetectionTriagerRunner', () => {
         }),
       })
     );
-  });
-
-  it('registers the case under the execution id for the run only', async () => {
-    const { runner, registry, executeAgent } = setup();
-
-    await run(runner);
-
-    const { executionId } = executeAgent.mock.calls[0][0];
-    expect(registry.get(executionId)).toBeUndefined();
   });
 
   it('is refuted when the answer refutes the signal evidence E1 with a cited row', async () => {

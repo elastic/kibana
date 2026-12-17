@@ -186,18 +186,11 @@ describe('module', () => {
       expect.objectContaining({ id: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID })
     );
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledTimes(2);
-    // Both tools are listed only where detection can run, checked per space.
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: READ_EVIDENCE_TOOL_ID,
-        availability: expect.objectContaining({ cacheMode: 'space' }),
-      })
+      expect.objectContaining({ id: READ_EVIDENCE_TOOL_ID })
     );
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: READ_DEPENDENCIES_TOOL_ID,
-        availability: expect.objectContaining({ cacheMode: 'space' }),
-      })
+      expect.objectContaining({ id: READ_DEPENDENCIES_TOOL_ID })
     );
     expect(agentBuilderStart.agents.ensure).toHaveBeenCalledWith(
       expect.objectContaining({

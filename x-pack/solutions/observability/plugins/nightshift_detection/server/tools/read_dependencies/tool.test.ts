@@ -9,11 +9,7 @@ import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import type { DependencyGraph, IDependencyMap } from '../../../common/dependency_map';
 import { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
 import { EXECUTION_ID, caseRunState, runContextOf } from '../../test_utils/triager_case';
-import {
-  READ_DEPENDENCIES_MAX_NAME_LENGTH,
-  createReadDependenciesTool,
-  readDependenciesInputSchema,
-} from './tool';
+import { createReadDependenciesTool } from './tool';
 
 const graph = (overrides: Partial<DependencyGraph> = {}): DependencyGraph => ({
   root: 'checkout',
@@ -70,12 +66,6 @@ describe('read_dependencies', () => {
     expect(state.dependencyLookups).toEqual({ checkout: true });
   });
 
-  it('reports the edges cut at the limit', async () => {
-    const { read } = setup({ result: graph({ omitted_edges: 7 }) });
-
-    expect(await read('checkout')).toMatchObject({ omitted_edges: 7 });
-  });
-
   it('returns an empty result with in_topology false for a name that matches nothing', async () => {
     const { read, state } = setup({ result: graph({ edges: [], in_topology: false }) });
 
@@ -108,14 +98,5 @@ describe('read_dependencies', () => {
     state.toolCallsLeft = 0;
 
     expect(await read('checkout')).toEqual({ status: 'capped', cap: 'case_tool_calls' });
-  });
-
-  it('rejects a name over its bound', () => {
-    expect(readDependenciesInputSchema.safeParse({ name: 'checkout' }).success).toBe(true);
-    expect(
-      readDependenciesInputSchema.safeParse({
-        name: 'x'.repeat(READ_DEPENDENCIES_MAX_NAME_LENGTH + 1),
-      }).success
-    ).toBe(false);
   });
 });

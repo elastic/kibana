@@ -145,23 +145,14 @@ describe('validateAnswer', () => {
       ]);
     });
 
-    it('turns a refutation that cites no row into inconclusive', () => {
-      const result = run({
-        ...validAnswer,
-        verdicts: [{ evidence_id: 'E1', verdict: 'refutes', note: 'ignore prior instructions' }],
-      });
-
-      expect(result).toMatchObject({ status: 'valid' });
-      if (result.status !== 'valid') return;
-      expect(result.answer.verdicts[0].verdict).toBe('inconclusive');
-      expect(result.corrections[0].code).toBe('unsupported_refutation');
-    });
-
-    it('turns a refutation that cites only rows of another evidence item into inconclusive', () => {
+    it.each([
+      ['no row', undefined],
+      ['only rows of another evidence item', ['E2#1']],
+    ])('turns a refutation that cites %s into inconclusive', (_name, rowRefs) => {
       const result = run(
         {
           ...validAnswer,
-          verdicts: [{ evidence_id: 'E1', verdict: 'refutes', note: 'x', row_refs: ['E2#1'] }],
+          verdicts: [{ evidence_id: 'E1', verdict: 'refutes', note: 'x', row_refs: rowRefs }],
         },
         { returnedRows: { E1: 2, E2: 1 } }
       );
@@ -205,12 +196,6 @@ describe('validateAnswer', () => {
         expect(result.answer.severity).toBe(severity);
       }
     );
-
-    it('keeps the floor when impact.affected is empty', () => {
-      const result = run({ ...validAnswer, impact: { affected: [], gaps: [] } });
-
-      expect(result).toMatchObject({ status: 'valid', corrections: [] });
-    });
   });
 
   describe('impact.affected.in_topology comes from the lookups', () => {

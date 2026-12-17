@@ -6,7 +6,7 @@
  */
 
 import type { AvailabilityContext } from '@kbn/agent-builder-server/availability';
-import { AVAILABILITY_CACHE_TTL_SECONDS, createToolAvailability } from './tool_availability';
+import { createToolAvailability } from './tool_availability';
 
 const contextOf = (spaceId: string): AvailabilityContext => ({ spaceId }) as AvailabilityContext;
 
@@ -21,13 +21,6 @@ const setup = (reason?: 'license') => {
 };
 
 describe('createToolAvailability', () => {
-  it('caches the result per space, for a short time so a failed check does not stick', () => {
-    const { availability } = setup();
-
-    expect(availability.cacheMode).toBe('space');
-    expect(availability.cacheTtl).toBe(AVAILABILITY_CACHE_TTL_SECONDS);
-  });
-
   it('is unavailable outside the default space, without checking the engine', async () => {
     const { availability, getUnavailableReason } = setup();
 

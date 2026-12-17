@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import dedent from 'dedent';
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
   ASSESSMENT_NOTE_ROLE_RULE,
@@ -45,8 +46,12 @@ export const IMPACT_ROLES = ['origin', 'affected', 'unknown'] as const;
  */
 export const TRIAGER_SEVERITY_FLOOR = 'medium' as const;
 
-/** A row the triager cites: `E<n>#<index>`, the index 1-based, as `read_evidence` returned it. */
-const ROW_REF_PATTERN = /^E[1-9][0-9]*#[1-9][0-9]*$/;
+/**
+ * A row the triager cites: `E<n>#<index>`, the index 1-based, as `read_evidence` returned it. The
+ * groups capture the evidence id and the index; neither takes a leading zero, so `E01#1` cannot
+ * stand in for `E1#1`.
+ */
+export const ROW_REF_PATTERN = /^(E[1-9][0-9]*)#([1-9][0-9]*)$/;
 
 const rowRefsSchema = lazySchema(() =>
   z.array(z.string().regex(ROW_REF_PATTERN)).max(TRIAGER_ANSWER_LIMITS.max_row_refs)
@@ -73,14 +78,29 @@ const VERDICT_NOTE_RULE = `The observed row signature and its measured size and 
  * The narrative field contracts, appended once to the triager's instructions. They are Discovery's
  * own (its write tool carries the same text), so the evals grade both agents against one contract.
  */
-export const TRIAGER_FIELD_CONTRACTS = [
-  '## Field contracts',
-  `### summary\n\n${SUMMARY_ROLE_RULE}`,
-  `### symptom_hypothesis\n\n${SYMPTOM_HYPOTHESIS_ROLE_RULE}`,
-  `### assessment_note\n\n${ASSESSMENT_NOTE_ROLE_RULE}`,
-  `### verdict notes\n\n${VERDICT_NOTE_RULE}`,
-  `### Every text field\n\n${NO_RAW_SENSITIVE_VALUES_RULE}`,
-].join('\n\n');
+export const TRIAGER_FIELD_CONTRACTS = dedent`
+  ## Field contracts
+
+  ### summary
+
+  ${SUMMARY_ROLE_RULE}
+
+  ### symptom_hypothesis
+
+  ${SYMPTOM_HYPOTHESIS_ROLE_RULE}
+
+  ### assessment_note
+
+  ${ASSESSMENT_NOTE_ROLE_RULE}
+
+  ### verdict notes
+
+  ${VERDICT_NOTE_RULE}
+
+  ### Every text field
+
+  ${NO_RAW_SENSITIVE_VALUES_RULE}
+`;
 
 const triagerVerdictSchema = lazySchema(() =>
   z.object({

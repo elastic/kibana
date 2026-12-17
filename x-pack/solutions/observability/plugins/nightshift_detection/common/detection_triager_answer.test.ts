@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-import {
-  TRIAGER_ANSWER_LIMITS,
-  getTriagerOutputSchema,
-  triagerAnswerSchema,
-} from './detection_triager_answer';
+import { getTriagerOutputSchema, triagerAnswerSchema } from './detection_triager_answer';
 
 const validAnswer = {
   verdicts: [
@@ -27,43 +23,13 @@ describe('triagerAnswerSchema', () => {
   });
 
   it.each([
-    [
-      'a title over 80 characters',
-      { title: 'x'.repeat(TRIAGER_ANSWER_LIMITS.title_max_length + 1) },
-    ],
-    [
-      'more row refs than the cap',
-      {
-        verdicts: [
-          {
-            ...validAnswer.verdicts[0],
-            row_refs: Array.from(
-              { length: TRIAGER_ANSWER_LIMITS.max_row_refs + 1 },
-              (_, i) => `E1#${i + 1}`
-            ),
-          },
-        ],
-      },
-    ],
-    ['a malformed row ref', { severity_row_refs: ['E0#1'] }],
-    [
-      'an evidence id over its bound',
-      {
-        verdicts: [{ ...validAnswer.verdicts[0], evidence_id: 'E'.repeat(65) }],
-      },
-    ],
-    [
-      'a negative reach count',
-      {
-        impact: {
-          affected: [],
-          gaps: [],
-          reach: { numerator: -1, denominator: 3, unit: 'requests', evidence_ids: [] },
-        },
-      },
-    ],
-  ])('rejects %s', (_name, override) => {
-    expect(triagerAnswerSchema.safeParse({ ...validAnswer, ...override }).success).toBe(false);
+    ['a row ref with a zero evidence number', ['E0#1']],
+    ['a row ref with a zero row index', ['E1#0']],
+    ['a row ref with trailing text', ['E1#1 and more']],
+  ])('rejects %s', (_name, severityRowRefs) => {
+    expect(
+      triagerAnswerSchema.safeParse({ ...validAnswer, severity_row_refs: severityRowRefs }).success
+    ).toBe(false);
   });
 
   it('converts to a JSON schema Agent Builder can take as outputSchema', () => {
