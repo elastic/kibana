@@ -18,6 +18,7 @@ import { getChatAttachmentType } from './chat';
 export interface RegisterInternalAttachmentsOptions {
   hasDashboardPluginEnabled?: boolean;
   hasMapsPluginEnabled?: boolean;
+  hasAgentBuilderPluginEnabled?: boolean;
 }
 
 export const registerInternalAttachments = (
@@ -25,6 +26,7 @@ export const registerInternalAttachments = (
   {
     hasDashboardPluginEnabled = false,
     hasMapsPluginEnabled = false,
+    hasAgentBuilderPluginEnabled = false,
   }: RegisterInternalAttachmentsOptions = {}
 ) => {
   unifiedRegistry.register(getFileAttachmentType());
@@ -32,7 +34,9 @@ export const registerInternalAttachments = (
   unifiedRegistry.register(getCommentAttachmentType());
   unifiedRegistry.register(getStackAlertAttachmentType());
   unifiedRegistry.register(getDiscoverSessionAttachmentType());
-  unifiedRegistry.register(getChatAttachmentType());
+  if (hasAgentBuilderPluginEnabled) {
+    unifiedRegistry.register(getChatAttachmentType());
+  }
   if (hasDashboardPluginEnabled) {
     unifiedRegistry.register(getDashboardAttachmentType());
   }

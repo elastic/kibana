@@ -18,7 +18,7 @@ const createContext = (input: unknown, config: Record<string, unknown> = {}) =>
 
 const buildRegistry = () => {
   const registry = new UnifiedAttachmentTypeRegistry();
-  registerInternalAttachments(registry);
+  registerInternalAttachments(registry, { hasAgentBuilderPluginEnabled: true });
   return registry;
 };
 

@@ -528,7 +528,7 @@ describe('Unified Attachments', () => {
       expect(DocumentAttachmentAttributesSchemaV2.safeParse(unifiedAttack).success).toBe(true);
     });
 
-    it('accepts unified chat attributes without metadata.index so chats participate in dedup', () => {
+    it('does not treat chat as a document attachment, it is a plain unified reference', () => {
       const unifiedChat = {
         type: CHAT_ATTACHMENT_TYPE,
         attachmentId: 'conv-1',
@@ -541,7 +541,8 @@ describe('Unified Attachments', () => {
         pushed_by: null,
       };
 
-      expect(DocumentAttachmentAttributesSchemaV2.safeParse(unifiedChat).success).toBe(true);
+      expect(DocumentAttachmentAttributesSchemaV2.safeParse(unifiedChat).success).toBe(false);
+      expect(UnifiedAttachmentAttributesSchema.safeParse(unifiedChat).success).toBe(true);
     });
   });
 });
