@@ -16,6 +16,7 @@ import { headSchema, objectBodySchema } from './bucket_schemas';
 export const SECURITY_RULE_CONTENT_TYPE = 'security-rule';
 export const WRITE_BATCH_SIZE = 200;
 export const FETCH_CONCURRENCY = 20;
+export const MEMORY_SAMPLING_INTERVAL_MS = 50;
 
 export interface WriteCounters {
   written: number;
@@ -184,6 +185,61 @@ export function createMeteredReader(reader: BucketReader): MeteredBucketReader {
       return bytes;
     },
   };
+}
+
+export interface MemoryPeakDeltas {
+  heapUsed: number;
+  /** Memory of Buffers and other C++ objects bound to JS objects, includes `arrayBuffers`. */
+  external: number;
+  rss: number;
+}
+
+export interface MemorySampler {
+  /** Records current memory usage, call it right after synchronous allocation heavy steps. */
+  sample(): void;
+  /** Stops periodic sampling and returns peak usage growth over the baseline. */
+  stop(): MemoryPeakDeltas;
+}
+
+/**
+ * Tracks peak process memory growth during an operation. Memory usage is process wide, so concurrent
+ * work is included and the result is an upper bound of the memory consumed by the operation.
+ */
+export function createMemorySampler(intervalMs = MEMORY_SAMPLING_INTERVAL_MS): MemorySampler {
+  const baseline = process.memoryUsage();
+  const peak = { heapUsed: baseline.heapUsed, external: baseline.external, rss: baseline.rss };
+
+  function sample(): void {
+    const { heapUsed, external, rss } = process.memoryUsage();
+
+    peak.heapUsed = Math.max(peak.heapUsed, heapUsed);
+    peak.external = Math.max(peak.external, external);
+    peak.rss = Math.max(peak.rss, rss);
+  }
+
+  const timer = setInterval(sample, intervalMs);
+
+  timer.unref();
+
+  return {
+    sample,
+    stop() {
+      clearInterval(timer);
+      sample();
+
+      return {
+        heapUsed: peak.heapUsed - baseline.heapUsed,
+        external: peak.external - baseline.external,
+        rss: peak.rss - baseline.rss,
+      };
+    },
+  };
+}
+
+export function formatMemoryPeak({ heapUsed, external, rss }: MemoryPeakDeltas): string {
+  return `peak memory growth heap +${formatBytes(heapUsed)}, external +${formatBytes(
+    external
+  )}, rss +${formatBytes(rss)}`;
 }
 
 export function formatDuration(ms: number): string {

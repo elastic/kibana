@@ -10,6 +10,7 @@ import semver from 'semver';
 import type { Logger } from '@kbn/core/server';
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
 import type { BucketReader } from './bucket_reader';
+import type { MemoryPeakDeltas, MemorySampler } from './bucket_utils';
 import type {
   BucketEvent,
   BucketHead,
@@ -22,11 +23,13 @@ import {
   FETCH_CONCURRENCY,
   WRITE_BATCH_SIZE,
   chunk,
+  createMemorySampler,
   createMeteredReader,
   fetchHead,
   fetchObject,
   formatBytes,
   formatDuration,
+  formatMemoryPeak,
   mapWithConcurrency,
   readVerified,
   writeObjects,
@@ -41,6 +44,10 @@ export interface SyncParams {
   savedObjectsRepository: ISavedObjectsRepository;
   logger: Logger;
   now?: Date;
+}
+
+interface ApplyParams extends SyncParams {
+  memorySampler: MemorySampler;
 }
 
 export interface SyncResult {
@@ -87,21 +94,29 @@ export async function syncPrebuiltRulesFromObjectStorage(params: SyncParams): Pr
 
   const result: SyncResult = { appliedSeq: lastAppliedSeq, written: 0, revoked: 0, skipped: 0 };
   const snapshotSeq = head.snapshot?.seq ?? 0;
+  const memorySampler = createMemorySampler();
+  const applyParams: ApplyParams = { ...meteredParams, memorySampler };
   let appliedSeq = lastAppliedSeq;
+  let memoryPeak: MemoryPeakDeltas;
 
-  if (head.snapshot && lastAppliedSeq < snapshotSeq) {
-    logger.debug(`Applying snapshot at seq ${snapshotSeq}`);
-    await applySnapshot(meteredParams, head.snapshot, result);
-    appliedSeq = snapshotSeq;
+  try {
+    if (head.snapshot && lastAppliedSeq < snapshotSeq) {
+      logger.debug(`Applying snapshot at seq ${snapshotSeq}`);
+      await applySnapshot(applyParams, head.snapshot, result);
+      appliedSeq = snapshotSeq;
+    }
+
+    await applySegments(applyParams, head, appliedSeq, result);
+  } finally {
+    memoryPeak = memorySampler.stop();
   }
 
-  await applySegments(meteredParams, head, appliedSeq, result);
   result.appliedSeq = head.seq;
 
   const tookMs = Math.round(performance.now() - startedAt);
 
   logger.info(
-    `Channel [${channel}] synced from ${reader.source} to seq ${head.seq}: created ${result.written}, deleted ${result.revoked}, skipped ${result.skipped}; took ${formatDuration(tookMs)}, fetched ${reader.stats.files} file(s) / ${formatBytes(reader.stats.bytes)}`
+    `Channel [${channel}] synced from ${reader.source} to seq ${head.seq}: created ${result.written}, deleted ${result.revoked}, skipped ${result.skipped}; took ${formatDuration(tookMs)}, fetched ${reader.stats.files} file(s) / ${formatBytes(reader.stats.bytes)}, ${formatMemoryPeak(memoryPeak)}`
   );
 
   return result;
@@ -131,11 +146,11 @@ export function resolveChannel({
 }
 
 async function applySnapshot(
-  params: SyncParams,
+  params: ApplyParams,
   snapshot: NonNullable<BucketHead['snapshot']>,
   result: SyncResult
 ): Promise<void> {
-  const { reader, channel, stackVersion } = params;
+  const { reader, channel, stackVersion, memorySampler } = params;
   const dir = `v1/channels/${channel}/snapshots/${snapshot.seq}`;
   const manifestBytes = await readVerified(reader, `${dir}/manifest.json`, snapshot.manifest);
   const manifest: BucketManifest = manifestSchema.parse(JSON.parse(manifestBytes.toString('utf8')));
@@ -145,7 +160,13 @@ async function applySnapshot(
 
     const packBytes = await readVerified(reader, `${dir}/${pack.name}`, pack.hash, pack.size);
     const lines = gunzipSync(packBytes).toString('utf8').split('\n').filter(Boolean);
+
+    memorySampler.sample();
+
     const entries: BucketPackEntry[] = lines.map((line) => packEntrySchema.parse(JSON.parse(line)));
+
+    memorySampler.sample();
+
     const matching = entries.filter(({ event }) => matchesStack(event, stackVersion));
 
     result.skipped += entries.length - matching.length;
@@ -161,12 +182,12 @@ async function applySnapshot(
 }
 
 async function applySegments(
-  params: SyncParams,
+  params: ApplyParams,
   head: BucketHead,
   fromSeq: number,
   result: SyncResult
 ): Promise<void> {
-  const { reader, channel, stackVersion } = params;
+  const { reader, channel, stackVersion, memorySampler } = params;
   const pending = head.log.filter((ref) => ref.last_seq > fromSeq);
 
   if (pending.length === 0) {
@@ -192,6 +213,8 @@ async function applySegments(
     const bytes = await readVerified(reader, path, ref.hash, ref.size);
     const segment: BucketSegment = segmentSchema.parse(JSON.parse(bytes.toString('utf8')));
 
+    memorySampler.sample();
+
     if (previousRef && segment.prev !== previousRef) {
       throw new Error(`Log segment ${path} breaks the hash chain`);
     }
@@ -210,6 +233,8 @@ async function applySegments(
         event,
         body: event.op === 'revoke' ? null : await fetchObject(reader, event),
       }));
+
+      memorySampler.sample();
 
       await writeObjects(params.savedObjectsRepository, withBodies, result);
     }

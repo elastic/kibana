@@ -20,16 +20,19 @@ import type {
 } from './bucket_schemas';
 import { historySchema, manifestSchema, packEntrySchema, segmentSchema } from './bucket_schemas';
 import type { RuleVersionRef } from './find_missing_base_versions';
+import type { MemoryPeakDeltas, MemorySampler } from './bucket_utils';
 import {
   FETCH_CONCURRENCY,
   SECURITY_RULE_CONTENT_TYPE,
   WRITE_BATCH_SIZE,
   chunk,
+  createMemorySampler,
   createMeteredReader,
   fetchHead,
   fetchObject,
   formatBytes,
   formatDuration,
+  formatMemoryPeak,
   mapWithConcurrency,
   readVerified,
   writeObjects,
@@ -98,31 +101,58 @@ export async function syncMissingBaseVersionsFromObjectStorage(
   const wantedRuleIds = new Set(missing.map(({ ruleId }) => ruleId));
   const found = new Map<string, Candidate | null>();
   const currentEvents: CurrentEvents = new Map();
-
-  await collectFromSegments(reader, head, wanted, wantedRuleIds, found, currentEvents);
-
-  if ([...wanted].some((key) => !found.has(key))) {
-    await collectFromSnapshot(reader, head, wanted, wantedRuleIds, found, currentEvents, logger);
-  }
-
-  // older versions are not part of the log, they are reachable only via the rule history file
-  await collectFromHistory(reader, missing, found, currentEvents);
-
-  const available = [...found.values()].filter(
-    (candidate): candidate is Candidate => candidate !== null
-  );
-  const selected = available.slice(0, limit);
+  const memorySampler = createMemorySampler();
   const counters = { written: 0, revoked: 0, skipped: 0 };
+  let available: Candidate[];
+  let selected: Candidate[];
+  let memoryPeak: MemoryPeakDeltas;
 
-  for (const batch of chunk(selected, WRITE_BATCH_SIZE)) {
-    const withBodies = await mapWithConcurrency(batch, FETCH_CONCURRENCY, async (candidate) => ({
-      event: candidate.event,
-      body:
-        candidate.body ??
-        (await fetchObject(reader, { hash: candidate.event.hash, size: candidate.size })),
-    }));
+  try {
+    await collectFromSegments(
+      reader,
+      head,
+      wanted,
+      wantedRuleIds,
+      found,
+      currentEvents,
+      memorySampler
+    );
 
-    await writeObjects(savedObjectsRepository, withBodies, counters);
+    if ([...wanted].some((key) => !found.has(key))) {
+      await collectFromSnapshot(
+        reader,
+        head,
+        wanted,
+        wantedRuleIds,
+        found,
+        currentEvents,
+        memorySampler,
+        logger
+      );
+    }
+
+    // older versions are not part of the log, they are reachable only via the rule history file
+    await collectFromHistory(reader, missing, found, currentEvents);
+
+    available = [...found.values()].filter(
+      (candidate): candidate is Candidate => candidate !== null
+    );
+    selected = available.slice(0, limit);
+
+    for (const batch of chunk(selected, WRITE_BATCH_SIZE)) {
+      const withBodies = await mapWithConcurrency(batch, FETCH_CONCURRENCY, async (candidate) => ({
+        event: candidate.event,
+        body:
+          candidate.body ??
+          (await fetchObject(reader, { hash: candidate.event.hash, size: candidate.size })),
+      }));
+
+      memorySampler.sample();
+
+      await writeObjects(savedObjectsRepository, withBodies, counters);
+    }
+  } finally {
+    memoryPeak = memorySampler.stop();
   }
 
   const result: SyncMissingBaseVersionsResult = {
@@ -134,7 +164,7 @@ export async function syncMissingBaseVersionsFromObjectStorage(
   const tookMs = Math.round(performance.now() - startedAt);
 
   logger.info(
-    `Channel [${channel}] base versions from ${reader.source}: ${missing.length} missing, created ${result.written}, deferred ${result.deferred}, not in channel ${result.unresolvable}; took ${formatDuration(tookMs)}, fetched ${reader.stats.files} file(s) / ${formatBytes(reader.stats.bytes)}`
+    `Channel [${channel}] base versions from ${reader.source}: ${missing.length} missing, created ${result.written}, deferred ${result.deferred}, not in channel ${result.unresolvable}; took ${formatDuration(tookMs)}, fetched ${reader.stats.files} file(s) / ${formatBytes(reader.stats.bytes)}, ${formatMemoryPeak(memoryPeak)}`
   );
 
   return result;
@@ -146,7 +176,8 @@ async function collectFromSegments(
   wanted: Set<string>,
   wantedRuleIds: Set<string>,
   found: Map<string, Candidate | null>,
-  currentEvents: CurrentEvents
+  currentEvents: CurrentEvents,
+  memorySampler: MemorySampler
 ): Promise<void> {
   const { channel } = head;
   let previousRef: string | null = null;
@@ -155,6 +186,8 @@ async function collectFromSegments(
     const path = `v1/channels/${channel}/log/${ref.first_seq}-${ref.last_seq}.json`;
     const bytes = await readVerified(reader, path, ref.hash, ref.size);
     const segment: BucketSegment = segmentSchema.parse(JSON.parse(bytes.toString('utf8')));
+
+    memorySampler.sample();
 
     if (previousRef && segment.prev !== previousRef) {
       throw new Error(`Log segment ${path} breaks the hash chain`);
@@ -186,6 +219,7 @@ async function collectFromSnapshot(
   wantedRuleIds: Set<string>,
   found: Map<string, Candidate | null>,
   currentEvents: CurrentEvents,
+  memorySampler: MemorySampler,
   logger: Logger
 ): Promise<void> {
   if (!head.snapshot) {
@@ -201,6 +235,8 @@ async function collectFromSnapshot(
 
     const packBytes = await readVerified(reader, `${dir}/${pack.name}`, pack.hash, pack.size);
     const lines = gunzipSync(packBytes).toString('utf8').split('\n').filter(Boolean);
+
+    memorySampler.sample();
 
     for (const line of lines) {
       const { event, body }: BucketPackEntry = packEntrySchema.parse(JSON.parse(line));
