@@ -199,10 +199,13 @@ export interface AlertCountsError {
   reason: string;
 }
 
-/** The active alerts of the entities of a type, counted by one query over the alert indices. */
+/**
+ * The active alerts of the entities of a type: counted by one query over the alert indices of one
+ * alert system, or the counts of every system added into one (`ListResponse.alertCounts`).
+ */
 export interface AlertCounts {
   /**
-   * Entity id to the number of active alerts of one alert system (classic or alerting v2) whose
+   * Entity id to the number of active alerts (of one system, or of every system when combined) whose
    * grouping fields reproduce the entity's identity. An entity with none is absent, and one whose
    * alerts group by other fields than its identity is undercounted. Classic counts above the
    * `COUNT_DISTINCT` precision threshold (3000) are approximate; alerting v2 counts are exact.
@@ -276,14 +279,25 @@ export interface ListResponse {
   unavailableColumns: UnavailableColumn[];
   /** Metrics omitted from a plan's STATS because the engine cannot compute them (e.g. rates on `FROM`). */
   unsupportedMetrics: UnsupportedMetric[];
-  /** Present only when the request set `includeAlertCounts`; covers the returned rows only. */
+  /**
+   * Present only when the request set `includeAlertCounts`; covers the returned rows only. The
+   * active alerts of every alert system as one count per entity, with one set of `errors`; `query`
+   * is the classic count query. See `alertCountsBySystem` for each system's own counts.
+   */
   alertCounts?: AlertCounts;
   /**
-   * Present with `alertCounts`: the same count for the active alerts of alerting v2 rules. The two
-   * systems are counted apart because they fail and change independently, and an alert id is only
-   * unique within its own system, so a caller adds them to get a total.
+   * Present with `alertCounts`, for diagnostics: the counts of each alert system before they were
+   * added into `alertCounts`, cut to the same rows. `v2` is present when the stack has alerting v2.
+   * The systems are counted apart because they fail and change independently, and an alert id is
+   * only unique within its own system.
    */
-  alertCountsV2?: AlertCounts;
+  alertCountsBySystem?: AlertCountsBySystem;
+}
+
+/** The active alert counts of each alert system, which `ListResponse.alertCounts` adds into one. */
+export interface AlertCountsBySystem {
+  classic: AlertCounts;
+  v2?: AlertCounts;
 }
 
 /** The body the inventory sends to Elasticsearch's `POST /_query` for one query. */

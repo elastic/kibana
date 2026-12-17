@@ -9,6 +9,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { EntityDefinitionsClient, RegisteredEntityDefinition } from '@kbn/entity-store/server';
 import type {
   AlertCounts,
+  AlertCountsBySystem,
   AlertCountsError,
   AttributeValuesResponse,
   DetailsResponse,
@@ -70,6 +71,7 @@ import {
   buildAlertingV2AlertCountQuery,
   buildClassicAlertCountQuery,
   CLASSIC_ALERT_INDICES,
+  combineAlertCounts,
   MAX_ALERT_COUNT_ROWS,
   MAX_V2_ALERT_COUNT_ROWS,
   MAX_V2_RULE_IDS,
@@ -293,13 +295,40 @@ const restrictToRows = <T>(
     })
   );
 
+// Both maps are cut to the returned rows. `inMaintenanceByEntityId` stays a subset of
+// `byEntityId`: its entries are the alerts of the same entities that are in a maintenance window.
+const restrictAlertCountsToRows = (
+  alertCounts: AlertCounts,
+  rows: InventoryRow[]
+): AlertCounts => ({
+  ...alertCounts,
+  byEntityId: restrictToRows(alertCounts.byEntityId, rows),
+  inMaintenanceByEntityId: restrictToRows(alertCounts.inMaintenanceByEntityId, rows),
+});
+
+// The counts of each system cut to the returned rows, then added into the one count of the response.
+const toAlertCountsFields = (
+  classic: AlertCounts,
+  v2: AlertCounts | undefined,
+  rows: InventoryRow[]
+): Pick<ListResponse, 'alertCounts' | 'alertCountsBySystem'> => {
+  const alertCountsBySystem: AlertCountsBySystem = {
+    classic: restrictAlertCountsToRows(classic, rows),
+    ...(v2 ? { v2: restrictAlertCountsToRows(v2, rows) } : {}),
+  };
+  return {
+    alertCounts: combineAlertCounts(alertCountsBySystem.classic, alertCountsBySystem.v2),
+    alertCountsBySystem,
+  };
+};
+
 export class InventoryService {
   constructor(
     private readonly definitionsClient: Pick<EntityDefinitionsClient, 'get' | 'list'>,
     private readonly esClient: ElasticsearchClient,
     private readonly logger: Logger,
     private readonly spaceId: string,
-    /** Absent when alerting v2 is not available; the response then has no `alertCountsV2`. */
+    /** Absent when alerting v2 is not available; the response then counts the classic alerts only. */
     private readonly listAlertingV2Rules?: ListAlertingV2Rules
   ) {}
 
@@ -357,7 +386,7 @@ export class InventoryService {
     const plannedAtMs = performance.now();
 
     // Settled, not raced: one failing source must not hide the rows of the others. The alert count
-    // query runs beside the list queries, and its failure is reported in `alertCounts.errors`.
+    // queries run beside the list queries, and a failure is reported in the `errors` of the counts.
     const { listAlertingV2Rules } = this;
     const [outcomes, alerts, alertsV2] = await Promise.all([
       Promise.allSettled(queries.map((query) => executeEsql(this.esClient, query, { signal }))),
@@ -437,27 +466,7 @@ export class InventoryService {
       },
       unavailableColumns,
       unsupportedMetrics: unsupportedMetricsForPlans(plans),
-      // Both maps are cut to the returned rows. `inMaintenanceByEntityId` stays a subset of
-      // `byEntityId`: its entries are the alerts of the same entities that are in a maintenance
-      // window.
-      ...(alerts
-        ? {
-            alertCounts: {
-              ...alerts,
-              byEntityId: restrictToRows(alerts.byEntityId, rows),
-              inMaintenanceByEntityId: restrictToRows(alerts.inMaintenanceByEntityId, rows),
-            },
-          }
-        : {}),
-      ...(alertsV2
-        ? {
-            alertCountsV2: {
-              ...alertsV2,
-              byEntityId: restrictToRows(alertsV2.byEntityId, rows),
-              inMaintenanceByEntityId: restrictToRows(alertsV2.inMaintenanceByEntityId, rows),
-            },
-          }
-        : {}),
+      ...(alerts ? toAlertCountsFields(alerts, alertsV2, rows) : {}),
     };
   };
 
