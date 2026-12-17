@@ -2,6 +2,7 @@
 
 # Ensure the volume mounts are owned by the vscode user so we can write to it.
 sudo chown vscode:vscode "${KBN_DIR}/node_modules"
+sudo chown vscode:vscode "${KBN_DIR}/src/dev/kbn_pm/pnpm/node_modules"
 sudo chown vscode:vscode "${KBN_DIR}/.es"
 sudo chown vscode:vscode "${KBN_DIR}/target"
 
