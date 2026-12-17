@@ -9,15 +9,10 @@ import { tags } from '@kbn/evals';
 import { evaluate } from '../../src/evaluate';
 import { reviewIocsDataset } from '../../src/datasets/review_iocs_dataset';
 import {
-  createEmailHuntedEvaluator,
-  createEmailNotHuntedEvaluator,
-  createEmailReviewedEvaluator,
-  createEmailUnlabelledEvaluator,
-  createIpHuntedEvaluator,
-  createIpHuntedWeakAttributionEvaluator,
-  createIpNotHuntedEvaluator,
-  createIpReviewedEvaluator,
-  createIpUnlabelledEvaluator,
+  createHuntedEvaluator,
+  createNotHuntedEvaluator,
+  createReviewedEvaluator,
+  createUnlabelledEvaluator,
 } from '../../src/evaluators/review_iocs_evaluators';
 
 evaluate.describe(
@@ -43,15 +38,13 @@ evaluate.describe(
             },
           },
           [
-            createEmailNotHuntedEvaluator(),
-            createEmailHuntedEvaluator(),
-            createEmailUnlabelledEvaluator(),
-            createEmailReviewedEvaluator(),
-            createIpNotHuntedEvaluator(),
-            createIpHuntedEvaluator(),
-            createIpUnlabelledEvaluator(),
-            createIpReviewedEvaluator(),
-            createIpHuntedWeakAttributionEvaluator(),
+            ...(['email', 'ip'] as const).flatMap((kind) => [
+              createNotHuntedEvaluator({ kind }),
+              createHuntedEvaluator({ kind }),
+              createUnlabelledEvaluator({ kind }),
+              createReviewedEvaluator({ kind }),
+            ]),
+            createHuntedEvaluator({ kind: 'ip', weak: true }),
           ]
         );
       }

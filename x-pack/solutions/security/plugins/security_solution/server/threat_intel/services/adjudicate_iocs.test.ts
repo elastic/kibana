@@ -667,33 +667,41 @@ describe('prose email candidates', () => {
 
 describe('version-flagged ip and cidr candidates', () => {
   const IP = '185.220.101.4';
-  const ipCandidate = (value: string, overrides: Partial<ExtractedIoc> = {}): ExtractedIoc =>
-    candidate(value, {
+  const ipCandidate = (value: string, overrides: Partial<ExtractedIoc> = {}): ExtractedIoc => {
+    const { tier = 'uncertain' } = overrides;
+    return candidate(value, {
       type: value.includes('/') ? 'cidr' : 'ip',
-      tier: 'uncertain',
-      tier_heuristic: 'uncertain',
+      tier,
+      tier_heuristic: tier,
       tier_basis: 'version_wording',
       context: `Affected versions include ${value} of the firmware.`,
       ...overrides,
     });
+  };
+  const ips = (count: number, overrides: Partial<ExtractedIoc> = {}): ExtractedIoc[] =>
+    Array.from({ length: count }, (_, index) =>
+      ipCandidate(`20.1.${index % 250}.${Math.floor(index / 250) + 1}`, overrides)
+    );
+  const url = candidate('https://evil-corp.com/payload.bin');
+  const email = candidate('actor@evil-corp.com', { type: 'email' });
 
   it('centers an overflow window on the address and not on a longer one that contains it', () => {
     const value = '5.9.148.21';
     const context = `${'The scanner 145.9.148.211 probed the host. '.repeat(6)}${'x'.repeat(60)} the C2 server is ${value} for payloads.`;
     const prepared = prepareIocAdjudication({ iocs: [ipCandidate(value, { context })] });
 
-    const bounded = boundIocAdjudicationForOverflow(prepared, 1, 90);
+    const [{ context: kept }] = boundIocAdjudicationForOverflow(prepared, 1, 90).reviewable;
 
-    expect(bounded.reviewable[0].context.length).toBeLessThanOrEqual(90);
-    expect(bounded.reviewable[0].context).toContain('the C2 server is 5.9.148.21');
+    expect(kept.length).toBeLessThanOrEqual(90);
+    expect(kept).toContain('the C2 server is 5.9.148.21');
   });
 
-  it.each(['ip', 'cidr'] as const)('sends a version_wording %s with context to review', (type) => {
-    const value = type === 'ip' ? IP : `${IP}/24`;
-    const prepared = prepareIocAdjudication({ iocs: [ipCandidate(value)] });
+  it.each(['ip', 'cidr'] as const)('sends a version_wording %s to review', (type) => {
+    const prepared = prepareIocAdjudication({
+      iocs: [ipCandidate(type === 'ip' ? IP : `${IP}/24`)],
+    });
 
-    expect(prepared.reviewable).toHaveLength(1);
-    expect(prepared.reviewable[0].ioc.type).toBe(type);
+    expect(prepared.reviewable.map((entry) => entry.ioc.type)).toEqual([type]);
   });
 
   it.each([
@@ -704,46 +712,37 @@ describe('version-flagged ip and cidr candidates', () => {
     ['private_ip', 'reference'],
   ] as const)('keeps a %s ip out of review and out of the deferred set', (basis, tier) => {
     const prepared = prepareIocAdjudication({
-      iocs: [
-        ipCandidate(IP, { tier, tier_heuristic: tier, tier_basis: basis, context: undefined }),
-      ],
+      iocs: [ipCandidate(IP, { tier, tier_basis: basis, context: undefined })],
     });
-    const result = reconcileIocAdjudication(prepared, new Set());
+    const [ioc] = reconcileIocAdjudication(prepared, new Set()).iocs;
 
     expect(prepared.reviewable).toHaveLength(0);
     expect(prepared.deferredUnreviewed).toBe(0);
-    expect(result.iocs[0]).toEqual(expect.objectContaining({ tier, tier_basis: basis }));
-    expect(result.iocs[0].deferred_unreviewed).toBeUndefined();
+    expect(ioc).toEqual(expect.objectContaining({ tier, tier_basis: basis }));
+    expect(ioc.deferred_unreviewed).toBeUndefined();
   });
 
-  it('keeps an approved suspect at its tier with the prefixed basis and anchors it', () => {
-    const prepared = prepareIocAdjudication({
-      iocs: [ipCandidate(IP, { tier: 'discriminating', tier_heuristic: 'discriminating' })],
-    });
-    const result = reconcileIocAdjudication(prepared, new Set([0]));
+  it.each([
+    ['approved', [0], 'discriminating', 'semantic_indicator:version_wording', [IP]],
+    ['rejected', [], 'reference', 'semantic_reference', []],
+  ] as const)(
+    '%s suspect gets its verdict tier and anchors',
+    (_, approved, tier, basis, anchors) => {
+      const prepared = prepareIocAdjudication({
+        iocs: [ipCandidate(IP, { tier: 'discriminating' })],
+      });
+      const result = reconcileIocAdjudication(prepared, new Set(approved));
 
-    expect(result.iocs[0].tier).toBe('discriminating');
-    expect(result.iocs[0].tier_basis).toBe('semantic_indicator:version_wording');
-    expect(result.anchor_iocs.map((ioc) => ioc.value)).toEqual([IP]);
-  });
-
-  it('rewrites a rejected suspect to reference and drops it from anchors', () => {
-    const prepared = prepareIocAdjudication({
-      iocs: [ipCandidate(IP, { tier: 'discriminating', tier_heuristic: 'discriminating' })],
-    });
-    const result = reconcileIocAdjudication(prepared, new Set());
-
-    expect(result.iocs[0].tier).toBe('reference');
-    expect(result.iocs[0].tier_basis).toBe('semantic_reference');
-    expect(result.anchor_iocs).toEqual([]);
-  });
+      expect(result.iocs[0]).toEqual(expect.objectContaining({ tier, tier_basis: basis }));
+      expect(result.anchor_iocs.map((ioc) => ioc.value)).toEqual(anchors);
+    }
+  );
 
   it('marks a degraded overflow rejection of a suspect semantic_reference_degraded', () => {
-    const iocs = Array.from({ length: OVERFLOW_MAX_SEMANTIC_CANDIDATES }, (_, index) =>
-      ipCandidate(`20.1.${index % 250}.${Math.floor(index / 250) + 1}`)
-    );
     const second = boundIocAdjudicationForPayload(
-      boundIocAdjudicationForOverflow(prepareIocAdjudication({ iocs }))
+      boundIocAdjudicationForOverflow(
+        prepareIocAdjudication({ iocs: ips(OVERFLOW_MAX_SEMANTIC_CANDIDATES) })
+      )
     );
     const adjudicated = reconcileIocAdjudication(second, new Set());
 
@@ -755,9 +754,7 @@ describe('version-flagged ip and cidr candidates', () => {
 
   it('defers a suspect with an empty context and keeps it out of anchors', () => {
     const prepared = prepareIocAdjudication({
-      iocs: [
-        ipCandidate(IP, { tier: 'discriminating', tier_heuristic: 'discriminating', context: '' }),
-      ],
+      iocs: [ipCandidate(IP, { tier: 'discriminating', context: '' })],
     });
     const result = reconcileIocAdjudication(prepared, new Set());
 
@@ -769,13 +766,9 @@ describe('version-flagged ip and cidr candidates', () => {
     expect(result.anchor_iocs).toEqual([]);
   });
 
-  it('sorts a discriminating suspect cidr after an uncertain url and after an email', () => {
+  it('sorts a discriminating suspect after an uncertain url and an email', () => {
     const prepared = prepareIocAdjudication({
-      iocs: [
-        ipCandidate(`${IP}/24`, { tier: 'discriminating', tier_heuristic: 'discriminating' }),
-        candidate('https://evil-corp.com/a'),
-        candidate('actor@evil-corp.com', { type: 'email' }),
-      ],
+      iocs: [ipCandidate(`${IP}/24`, { tier: 'discriminating' }), url, email],
     });
 
     expect(prepared.reviewable.map((entry) => entry.ioc.type)).toEqual(['url', 'email', 'cidr']);
@@ -783,14 +776,7 @@ describe('version-flagged ip and cidr candidates', () => {
 
   it('defers suspects past the batch budget before any url, domain, hash or email', () => {
     const capacity = MAX_SEMANTIC_CANDIDATES_PER_BATCH * MAX_SEMANTIC_REVIEW_BATCHES;
-    const suspects = Array.from({ length: capacity }, (_, index) =>
-      ipCandidate(`20.1.${index % 250}.${Math.floor(index / 250) + 1}`, {
-        tier: 'discriminating',
-        tier_heuristic: 'discriminating',
-      })
-    );
-    const url = candidate('https://evil-corp.com/payload.bin');
-    const email = candidate('actor@evil-corp.com', { type: 'email' });
+    const suspects = ips(capacity, { tier: 'discriminating' });
     const prepared = prepareIocAdjudication({ iocs: [...suspects, url, email] });
     const result = reconcileIocAdjudication(prepared, new Set());
 
@@ -802,18 +788,12 @@ describe('version-flagged ip and cidr candidates', () => {
     expect(result.iocs[capacity].deferred_unreviewed).toBeUndefined();
     expect(result.iocs[capacity + 1].deferred_unreviewed).toBeUndefined();
     expect(result.iocs[capacity - 1].deferred_unreviewed).toBe(true);
-    expect(result.anchor_iocs.some((ioc) => ioc.value === suspects[capacity - 1].value)).toBe(
-      false
-    );
+    expect(result.anchor_iocs.map((ioc) => ioc.value)).not.toContain(suspects[capacity - 1].value);
   });
 
   it('keeps suspects out of the first overflow retry before any url', () => {
-    const suspects = Array.from({ length: OVERFLOW_MAX_SEMANTIC_CANDIDATES }, (_, index) =>
-      ipCandidate(`20.1.${index}.9`)
-    );
-    const url = candidate('https://evil-corp.com/payload.bin');
     const bounded = boundIocAdjudicationForOverflow(
-      prepareIocAdjudication({ iocs: [...suspects, url] })
+      prepareIocAdjudication({ iocs: [...ips(OVERFLOW_MAX_SEMANTIC_CANDIDATES), url] })
     );
 
     expect(bounded.reviewable[0].ioc.value).toBe(url.value);
@@ -823,33 +803,27 @@ describe('version-flagged ip and cidr candidates', () => {
   describe.each([
     ['ip', IP],
     ['cidr', `${IP}/24`],
-  ])('overflow context for a %s', (type, value) => {
-    it('keeps the plain window of a two-window context', () => {
-      const context = `The actor's C2 server was ${value} in March. ${'p'.repeat(
-        150
-      )}\n…\nThe flaw is fixed in ${value} for all users.`;
-      const bounded = boundIocAdjudicationForOverflow(
-        prepareIocAdjudication({
-          iocs: [ipCandidate(value, { type: type as 'ip' | 'cidr', context })],
-        })
-      );
-      const kept = bounded.reviewable[0].context;
+  ])('overflow context for a %s', (_, value) => {
+    it.each([
+      [
+        'keeps the plain window of a two-window context',
+        `The actor's C2 server was ${value} in March. ${'p'.repeat(150)}\n…\nThe flaw is fixed in ${value} for all users.`,
+        `C2 server was ${value}`,
+        'fixed in',
+      ],
+      [
+        'keeps the version mention and cuts the plain one of a one-window context',
+        `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`,
+        `Updated to ${value}`,
+        'C2 server',
+      ],
+    ])('%s', (__, context, kept, cut) => {
+      const [{ context: window }] = boundIocAdjudicationForOverflow(
+        prepareIocAdjudication({ iocs: [ipCandidate(value, { context })] })
+      ).reviewable;
 
-      expect(kept).toContain(`C2 server was ${value}`);
-      expect(kept).not.toContain('fixed in');
-    });
-
-    it('keeps the version mention and cuts the plain one of a one-window context', () => {
-      const context = `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`;
-      const bounded = boundIocAdjudicationForOverflow(
-        prepareIocAdjudication({
-          iocs: [ipCandidate(value, { type: type as 'ip' | 'cidr', context })],
-        })
-      );
-      const kept = bounded.reviewable[0].context;
-
-      expect(kept).toContain(`Updated to ${value}`);
-      expect(kept).not.toContain('C2 server');
+      expect(window).toContain(kept);
+      expect(window).not.toContain(cut);
     });
   });
 });

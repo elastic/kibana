@@ -14,24 +14,34 @@ import type {
   ReviewedIoc,
 } from '../types';
 
-/** The IOC kinds the review scores. `ip` covers both `ip` and `cidr` values. */
-type ReviewKind = 'email' | 'ip';
+type ReviewEvaluator = Evaluator<ReviewIocsExample, ReviewIocsResponse>;
 
-const TYPES_BY_KIND: Record<ReviewKind, readonly string[]> = {
-  email: ['email'],
-  ip: ['ip', 'cidr'],
-};
+/** The IOC kind a review evaluator scores. `ip` covers both `ip` and `cidr` values. */
+export interface ReviewEvaluatorOptions {
+  kind: 'email' | 'ip';
+}
 
-const labelsFor = (
-  kind: ReviewKind,
+const KINDS = {
+  email: { labels: 'emails', types: ['email'] },
+  ip: { labels: 'ips', types: ['ip', 'cidr'] },
+} as const;
+
+const labelsOf = (
+  { kind }: ReviewEvaluatorOptions,
   expected: ReviewIocsExample['output'] | undefined
-): ReviewIocsExpectedValue[] => (kind === 'email' ? expected?.emails : expected?.ips) ?? [];
+): ReviewIocsExpectedValue[] => expected?.[KINDS[kind].labels] ?? [];
 
-const iocsOfKind = (kind: ReviewKind, output: ReviewIocsResponse | undefined): ReviewedIoc[] =>
-  (output?.iocs ?? []).filter((ioc) => TYPES_BY_KIND[kind].includes(ioc.type));
+const iocsOf = (
+  { kind }: ReviewEvaluatorOptions,
+  output: ReviewIocsResponse | undefined
+): ReviewedIoc[] =>
+  (output?.iocs ?? []).filter((ioc) => (KINDS[kind].types as readonly string[]).includes(ioc.type));
 
-const findIoc = (kind: ReviewKind, output: ReviewIocsResponse | undefined, value: string) =>
-  iocsOfKind(kind, output).find((ioc) => ioc.value.toLowerCase() === value.toLowerCase());
+const findIoc = (
+  options: ReviewEvaluatorOptions,
+  output: ReviewIocsResponse | undefined,
+  value: string
+) => iocsOf(options, output).find((ioc) => ioc.value.toLowerCase() === value.toLowerCase());
 
 /** "Hunted" means a hunt would search it: the same predicate Hunt Watch applies to a report. */
 const isHunted = (ioc: ReviewedIoc | undefined): boolean =>
@@ -47,27 +57,23 @@ const hasModelVerdict = (ioc: ReviewedIoc | undefined): boolean =>
   ioc.deferred_unreviewed !== true &&
   ioc.tier_basis.startsWith(MODEL_VERDICT_BASIS_PREFIX);
 
-const WEAK_ATTRIBUTION = 'weak_attribution';
-
-type ReviewEvaluator = Evaluator<ReviewIocsExample, ReviewIocsResponse>;
-
 /**
  * CODE evaluator: of the values labelled model-decided, the share the model actually judged.
  * Without it, the not-hunted evaluator would pass a row whose value the extractor dropped or the
  * pipeline deferred, without the model ever seeing it. Null for a row with none.
  */
-const createReviewedEvaluator = (kind: ReviewKind): ReviewEvaluator => ({
-  name: `${kind}-reviewed`,
+export const createReviewedEvaluator = (options: ReviewEvaluatorOptions): ReviewEvaluator => ({
+  name: `${options.kind}-reviewed`,
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
-    const labelled = labelsFor(kind, expected).filter((entry) => entry.decidedBy === 'model');
+    const labelled = labelsOf(options, expected).filter(({ decidedBy }) => decidedBy === 'model');
     const missing = labelled.filter(
-      (entry) => !hasModelVerdict(findIoc(kind, output, entry.value))
+      ({ value }) => !hasModelVerdict(findIoc(options, output, value))
     );
     return {
       score: share(labelled.length - missing.length, labelled.length),
-      ...(missing.length > 0 ? { label: missing.map((entry) => entry.value).join(', ') } : {}),
+      ...(missing.length > 0 ? { label: missing.map(({ value }) => value).join(', ') } : {}),
     };
   },
 });
@@ -76,89 +82,68 @@ const createReviewedEvaluator = (kind: ReviewKind): ReviewEvaluator => ({
  * CODE evaluator: of the model-decided values the source does not attribute to the attacker, the
  * share that is not hunted. Null for a row with none. A model that approves everything fails this.
  */
-const createNotHuntedEvaluator = (kind: ReviewKind): ReviewEvaluator => ({
-  name: `${kind}-not-hunted`,
+export const createNotHuntedEvaluator = (options: ReviewEvaluatorOptions): ReviewEvaluator => ({
+  name: `${options.kind}-not-hunted`,
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
-    const labelled = labelsFor(kind, expected).filter(
-      (entry) => entry.decidedBy === 'model' && !entry.hunted
+    const labelled = labelsOf(options, expected).filter(
+      ({ decidedBy, hunted }) => decidedBy === 'model' && !hunted
     );
-    const notHunted = labelled.filter((entry) => !isHunted(findIoc(kind, output, entry.value)));
+    const notHunted = labelled.filter(({ value }) => !isHunted(findIoc(options, output, value)));
     return { score: share(notHunted.length, labelled.length) };
   },
 });
 
 /**
  * CODE evaluator: of the values the source attributes to the attacker, the share that is hunted.
- * Null for a row with none. A model that approves nothing fails this. For IPs it is null on a
- * `weak_attribution` row, which `ip-hunted-weak-attribution` reports instead.
+ * Null for a row with none. A model that approves nothing fails this.
+ *
+ * With `weak`, the evaluator is reported and not gated: it scores only `weak_attribution` rows
+ * (a value the source ties to the attacker only loosely) over their model-decided values, and
+ * returns `metadata: { hits, total }` so a run's score is the sum of hits over the sum of totals.
+ * Without it, those rows score null.
  */
-const createHuntedEvaluator = (kind: ReviewKind): ReviewEvaluator => ({
-  name: `${kind}-hunted`,
-  kind: 'CODE',
-  direction: 'maximize',
-  evaluate: async ({ output, expected, metadata }) => {
-    if (kind === 'ip' && metadata?.slice === WEAK_ATTRIBUTION) return { score: null };
-    const labelled = labelsFor(kind, expected).filter((entry) => entry.hunted);
-    const hunted = labelled.filter((entry) => isHunted(findIoc(kind, output, entry.value)));
-    return { score: share(hunted.length, labelled.length) };
-  },
-});
+export const createHuntedEvaluator = (
+  options: ReviewEvaluatorOptions & { weak?: boolean }
+): ReviewEvaluator => {
+  const { weak = false } = options;
+  return {
+    name: `${options.kind}-hunted${weak ? '-weak-attribution' : ''}`,
+    kind: 'CODE',
+    direction: 'maximize',
+    evaluate: async ({ output, expected, metadata }) => {
+      if ((metadata?.slice === 'weak_attribution') !== weak) return { score: null };
+      const labelled = labelsOf(options, expected).filter(
+        ({ hunted, decidedBy }) => hunted && (!weak || decidedBy === 'model')
+      );
+      const hits = labelled.filter(({ value }) => isHunted(findIoc(options, output, value))).length;
+      const total = labelled.length;
+      return { score: share(hits, total), ...(weak ? { metadata: { hits, total } } : {}) };
+    },
+  };
+};
 
 /**
  * CODE evaluator: 0 when the response holds a hunt-eligible value the row did not label as
  * hunted, else 1. Catches a value the labels did not anticipate being hunted.
  */
-const createUnlabelledEvaluator = (kind: ReviewKind): ReviewEvaluator => ({
-  name: `${kind}-unlabelled`,
+export const createUnlabelledEvaluator = (options: ReviewEvaluatorOptions): ReviewEvaluator => ({
+  name: `${options.kind}-unlabelled`,
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
     const allowed = new Set(
-      labelsFor(kind, expected)
-        .filter((entry) => entry.hunted)
-        .map((entry) => entry.value.toLowerCase())
+      labelsOf(options, expected)
+        .filter(({ hunted }) => hunted)
+        .map(({ value }) => value.toLowerCase())
     );
-    const unlabelled = iocsOfKind(kind, output).filter(
+    const unlabelled = iocsOf(options, output).filter(
       (ioc) => isHuntEligibleIoc(ioc) && !allowed.has(ioc.value.toLowerCase())
     );
     return {
       score: unlabelled.length === 0 ? 1 : 0,
-      ...(unlabelled.length > 0 ? { label: unlabelled.map((ioc) => ioc.value).join(', ') } : {}),
+      ...(unlabelled.length > 0 ? { label: unlabelled.map(({ value }) => value).join(', ') } : {}),
     };
-  },
-});
-
-export const createEmailReviewedEvaluator = (): ReviewEvaluator => createReviewedEvaluator('email');
-export const createEmailNotHuntedEvaluator = (): ReviewEvaluator =>
-  createNotHuntedEvaluator('email');
-export const createEmailHuntedEvaluator = (): ReviewEvaluator => createHuntedEvaluator('email');
-export const createEmailUnlabelledEvaluator = (): ReviewEvaluator =>
-  createUnlabelledEvaluator('email');
-
-export const createIpReviewedEvaluator = (): ReviewEvaluator => createReviewedEvaluator('ip');
-export const createIpNotHuntedEvaluator = (): ReviewEvaluator => createNotHuntedEvaluator('ip');
-export const createIpHuntedEvaluator = (): ReviewEvaluator => createHuntedEvaluator('ip');
-export const createIpUnlabelledEvaluator = (): ReviewEvaluator => createUnlabelledEvaluator('ip');
-
-/**
- * CODE evaluator, reported and not gated: of the model-decided IPs on a `weak_attribution` row
- * (a value the source ties to the attacker only loosely), the share that is hunted. It returns its
- * counts as `metadata: { hits, total }` so a run's score is read as the sum of hits over the sum
- * of totals across rows and repetitions. Null for every other row.
- */
-export const createIpHuntedWeakAttributionEvaluator = (): ReviewEvaluator => ({
-  name: 'ip-hunted-weak-attribution',
-  kind: 'CODE',
-  direction: 'maximize',
-  evaluate: async ({ output, expected, metadata }) => {
-    if (metadata?.slice !== WEAK_ATTRIBUTION) return { score: null };
-    const labelled = labelsFor('ip', expected).filter(
-      (entry) => entry.hunted && entry.decidedBy === 'model'
-    );
-    const hits = labelled.filter((entry) => isHunted(findIoc('ip', output, entry.value))).length;
-    const total = labelled.length;
-    return { score: share(hits, total), metadata: { hits, total } };
   },
 });

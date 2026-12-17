@@ -116,10 +116,7 @@ export interface StageMetadata extends Record<string, unknown> {
   Title: string;
   source: ExampleSource;
   pack?: string;
-  /**
-   * `weak_attribution` marks a review_iocs row whose IP is only weakly attributed to the attacker.
-   * It is reported through `ip-hunted-weak-attribution` and not gated.
-   */
+  /** A review_iocs row whose IP is only weakly attributed to the attacker; reported, not gated. */
   slice?: 'weak_attribution';
 }
 
@@ -152,9 +149,8 @@ export type ExtractDiamondExample = Example<
 >;
 
 /**
- * One labelled address. `decidedBy: 'rule'` values are settled by the deterministic extractor
- * (placeholder hosts, Message-IDs, IPs under an IOC heading) and are asserted in Jest, not
- * scored; `'model'` values are the ones the model must judge.
+ * One labelled email or IP. `decidedBy: 'rule'` values are settled by the deterministic extractor
+ * and are asserted in Jest, not scored; `'model'` values are the ones the model must judge.
  */
 export interface ReviewIocsExpectedValue {
   value: string;

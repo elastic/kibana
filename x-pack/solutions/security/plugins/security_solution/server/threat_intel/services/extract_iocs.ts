@@ -42,17 +42,22 @@ export interface ExtractedIoc {
   context?: string;
 }
 
+/** Where an `ip` or `cidr` reads like a product version, and where it appears plainly. */
+interface VersionEvidence {
+  suspect?: boolean;
+  suspectInIocSection?: boolean;
+  plainInIocSection?: boolean;
+  plainOffset?: number;
+  evidenceOffset?: number;
+  iocHeadingStart?: number;
+  iocHeadingDirectOffset?: number;
+}
+
 type WorkingIoc = ExtractedIoc & {
   _offset?: number;
   _sectionKind?: SectionKind;
   _hasAttributionCue?: boolean;
-  _versionSuspect?: boolean;
-  _suspectInIocSection?: boolean;
-  _plainInIocSection?: boolean;
-  _plainOffset?: number;
-  _evidenceOffset?: number;
-  _iocHeadingStart?: number;
-  _iocHeadingDirectOffset?: number;
+  _version?: VersionEvidence;
 };
 
 /** Chars of source text kept on each side of a value when building its context window. */
@@ -1035,9 +1040,10 @@ export const classifySectionSpans = (text: string): readonly SectionSpan[] => {
 };
 
 const sectionSpanAtOffset = (
-  offset: number,
+  offset: number | undefined,
   spans: readonly SectionSpan[]
 ): SectionSpan | undefined => {
+  if (offset === undefined) return undefined;
   let low = 0;
   let high = spans.length - 1;
   while (low <= high) {
@@ -1053,23 +1059,7 @@ const sectionSpanAtOffset = (
 const sectionKindAtOffset = (
   offset: number | undefined,
   spans: readonly SectionSpan[]
-): SectionKind | undefined => {
-  if (offset === undefined) return undefined;
-  let low = 0;
-  let high = spans.length - 1;
-  while (low <= high) {
-    const middle = Math.floor((low + high) / 2);
-    const span = spans[middle];
-    if (offset < span.start) {
-      high = middle - 1;
-    } else if (offset >= span.end) {
-      low = middle + 1;
-    } else {
-      return span.kind;
-    }
-  }
-  return undefined;
-};
+): SectionKind | undefined => sectionSpanAtOffset(offset, spans)?.kind;
 
 // ── Packet-capture `host.port` ──────────────────────────────────────────────────
 // tcpdump and netstat write a socket as `10.0.0.5.51234`, which the longer-dotted-number rule
@@ -1113,8 +1103,8 @@ const VERS_LIST_CONTINUATION = /[ \t]*,[ \t]*\d+(?:\.\d+)+(?![A-Za-z0-9_])/y;
 
 interface VersionSpans {
   readonly spans: readonly Span[];
-  readonly markedValues: ReadonlySet<string>;
-  readonly markedOffsets: ReadonlyMap<string, number>;
+  /** Each marked value with the offset of its first occurrence inside a `vers:` span. */
+  readonly markedValues: ReadonlyMap<string, number>;
 }
 
 /** End of the `vers:` token whose `vers:scheme/` prefix ends at `from`, list continuation included. */
@@ -1137,8 +1127,7 @@ const versionSpanEnd = (text: string, from: number): number => {
 
 const collectVersionSpans = (text: string): VersionSpans => {
   const spans: Span[] = [];
-  const markedValues = new Set<string>();
-  const markedOffsets = new Map<string, number>();
+  const markedValues = new Map<string, number>();
   let coveredTo = 0;
   for (const match of text.matchAll(VERS_TOKEN_START)) {
     const start = match.index ?? 0;
@@ -1149,12 +1138,11 @@ const collectVersionSpans = (text: string): VersionSpans => {
       spans.push([start, end]);
       coveredTo = end;
       for (const qm of text.slice(start, end).matchAll(new RegExp(IP_PATTERN.source, 'g'))) {
-        markedValues.add(qm[0]);
-        if (!markedOffsets.has(qm[0])) markedOffsets.set(qm[0], start + (qm.index ?? 0));
+        if (!markedValues.has(qm[0])) markedValues.set(qm[0], start + (qm.index ?? 0));
       }
     }
   }
-  return { spans, markedValues, markedOffsets };
+  return { spans, markedValues };
 };
 
 // Version wording before an occurrence: a version word (not preceded by a letter or digit, so
@@ -1169,6 +1157,7 @@ const CUE_A = new RegExp(
   `(?<![A-Za-z0-9])(?:versions?|ver\\.|releases?|builds?|firmware|fw|revisions?|rev\\.|patch(?:es)?|hotfix(?:es)?|fixed[ \\t]+in|patched[ \\t]+(?:in|to)|resolved[ \\t]+in|upgrad(?:e|ed|ing)[ \\t]+to|updat(?:e|ed|ing)[ \\t]+to|prior[ \\t]+to|earlier[ \\t]+than|later[ \\t]+than)${VERSION_TAIL_SRC}`,
   'i'
 );
+const COMPARISON_OPERATOR_END = /(?:<=|>=|[<>\u2264\u2265])$/;
 const CUE_B_PREV = /[A-Za-z0-9_.\-="'\/]/;
 const CUE_C = /(?:^|(?<=[\s(";,\[|]))[A-Za-z][A-Za-z0-9_+-]*\/$/i;
 const CUE_D =
@@ -1197,20 +1186,13 @@ const hasComparisonOperatorCue = (
   firstNonWhitespace: number,
   lastGreaterThan: number
 ): boolean => {
-  let operatorLength = 0;
-  let bare = '';
-  if (before.endsWith('<=') || before.endsWith('>=')) operatorLength = 2;
-  else if (before.endsWith('\u2264') || before.endsWith('\u2265')) operatorLength = 1;
-  else if (before.endsWith('<') || before.endsWith('>')) {
-    operatorLength = 1;
-    bare = before[before.length - 1];
-  }
-  if (operatorLength === 0) return false;
-  const operatorStart = quadStart - operatorLength;
+  const operator = COMPARISON_OPERATOR_END.exec(before)?.[0];
+  if (operator === undefined) return false;
+  const operatorStart = quadStart - operator.length;
   const previous = operatorStart > lineStart ? text[operatorStart - 1] : '';
   if (previous !== '' && CUE_B_PREV.test(previous)) return false;
-  if (bare === '>' && operatorStart === firstNonWhitespace) return false;
-  if (bare === '<' && lastGreaterThan > quadStart) return false;
+  if (operator === '>' && operatorStart === firstNonWhitespace) return false;
+  if (operator === '<' && lastGreaterThan > quadStart) return false;
   return true;
 };
 
@@ -1230,13 +1212,12 @@ const hasTrailingRangeCue = (text: string, quadEnd: number): boolean => {
 const collectVersionSuspects = (
   text: string,
   skipSpans: readonly Span[],
-  markedValues: ReadonlySet<string>
+  markedValues: ReadonlyMap<string, number>
 ): Map<number, SuspectKind> => {
   const out = new Map<number, SuspectKind>();
-  const quads: Array<{ index: number; end: number; value: string }> = [];
-  for (const m of unconsumedMatches(text, new RegExp(IP_PATTERN.source, 'g'), skipSpans)) {
-    quads.push({ index: m.index, end: m.index + m[0].length, value: m[0] });
-  }
+  const quads = [...unconsumedMatches(text, new RegExp(IP_PATTERN.source, 'g'), skipSpans)].map(
+    (m) => ({ index: m.index, end: m.index + m[0].length, value: m[0] })
+  );
   if (quads.length === 0) return out;
   const isJoin = (leftEnd: number, rightStart: number): boolean =>
     rightStart - leftEnd <= JOIN_GAP_MAX && CUE_E_JOIN.test(text.slice(leftEnd, rightStart));
@@ -1258,12 +1239,11 @@ const collectVersionSuspects = (
       rtEnd--;
     const blank = rtEnd === 0;
     const heading = matchStructuredHeading(line);
-    const isHeadingLine = heading !== null;
     // heading state applies to lines AFTER the heading line, up to the next ## heading line
-    const headingCue = underAffectedHeading && !isHeadingLine;
+    const headingCue = underAffectedHeading && heading === null;
     // lead-in block
     let inBlock = false;
-    if (isHeadingLine) {
+    if (heading !== null) {
       // a ## heading line ends a block and is never part of one
       awaitingFirst = false;
       blockOpen = false;
@@ -1368,6 +1348,9 @@ const isVersionContext = (text: string, offset: number, depth = 0): boolean => {
   return isWholeMatch(joined) && isVersionContext(text, lineStart + joined.index, depth + 1);
 };
 
+const isSuspectOnlyInIocSection = (version: VersionEvidence | undefined): boolean =>
+  version?.suspectInIocSection === true && version.plainInIocSection !== true;
+
 /**
  * Post-pass: override tier/tier_basis for IOCs that appear in a classified
  * section span. tier_heuristic is NEVER modified — it records the per-value
@@ -1419,11 +1402,7 @@ const sectionOverrideFor = (
     if (ioc.type === 'domain' && ioc.tier_basis === 'known_cdn') {
       return null;
     }
-    if (
-      ioc._suspectInIocSection &&
-      !ioc._plainInIocSection &&
-      ioc.tier_basis === 'version_wording'
-    ) {
+    if (isSuspectOnlyInIocSection(ioc._version) && ioc.tier_basis === 'version_wording') {
       return { tier: 'discriminating', basis: 'version_wording' };
     }
     return { tier: 'discriminating', basis: 'ioc_section' };
@@ -1452,17 +1431,6 @@ interface Located {
   readonly len: number;
 }
 
-type VersionWordingFields = Pick<
-  WorkingIoc,
-  | '_sectionKind'
-  | '_suspectInIocSection'
-  | '_plainInIocSection'
-  | '_plainOffset'
-  | '_evidenceOffset'
-  | '_iocHeadingStart'
-  | '_iocHeadingDirectOffset'
->;
-
 // Two windows (the plain mention first, then the version wording) when the mentions lie further
 // apart than this, one window otherwise.
 const TWO_WINDOW_DISTANCE_CHARS = 220;
@@ -1476,47 +1444,38 @@ const IOC_HEADING_PREFIX_CHARS = 60;
  */
 const versionWordingContext = (
   refangedText: string,
-  markedOffsets: ReadonlyMap<string, number>,
+  markedValues: ReadonlyMap<string, number>,
   ioc: ExtractedIoc,
-  fields: VersionWordingFields
+  sectionKind: SectionKind | undefined,
+  version: VersionEvidence
 ): { context?: string } => {
   if (ioc.tier_basis !== 'version_wording') return {};
-  const own = ioc.value.length;
+  const len = ioc.value.length;
+  const at = (off: number | undefined): Located | undefined =>
+    off === undefined ? undefined : { off, len };
   const quad = ioc.type === 'cidr' ? ioc.value.slice(0, ioc.value.indexOf('/')) : ioc.value;
-  let evidence: Located | undefined =
-    fields._evidenceOffset !== undefined ? { off: fields._evidenceOffset, len: own } : undefined;
-  const markedAt = markedOffsets.get(quad);
-  if (markedAt !== undefined) {
-    // An `ip` keeps the lower of its two evidence offsets. A `cidr` uses the network quad inside
-    // a `vers:` span only when it has no wording occurrence of its own.
-    const lowerThanEvidence =
-      ioc.type === 'ip' && evidence !== undefined && markedAt < evidence.off;
-    if (evidence === undefined || lowerThanEvidence) evidence = { off: markedAt, len: quad.length };
+  let evidence = at(version.evidenceOffset);
+  const markedAt = markedValues.get(quad);
+  // An `ip` keeps the lower of its two evidence offsets. A `cidr` uses the network quad inside
+  // a `vers:` span only when it has no wording occurrence of its own.
+  if (
+    markedAt !== undefined &&
+    (evidence === undefined || (ioc.type === 'ip' && markedAt < evidence.off))
+  ) {
+    evidence = { off: markedAt, len: quad.length };
   }
-  const plain: Located | undefined =
-    fields._plainOffset !== undefined ? { off: fields._plainOffset, len: own } : undefined;
-  const viaOverride =
-    fields._sectionKind === 'ioc' &&
-    fields._suspectInIocSection === true &&
-    fields._plainInIocSection !== true;
-  if (viaOverride && fields._iocHeadingDirectOffset !== undefined) {
-    evidence = { off: fields._iocHeadingDirectOffset, len: own };
-  }
-  const shown: Located[] = [];
-  let radius = CONTEXT_WINDOW_CHARS;
-  if (plain !== undefined && evidence !== undefined) {
-    if (Math.abs(plain.off - evidence.off) > TWO_WINDOW_DISTANCE_CHARS) {
-      radius = TWO_WINDOW_RADIUS_CHARS;
-      shown.push(plain, evidence);
-    } else {
-      shown.push(plain);
-    }
-  } else if (plain !== undefined || evidence !== undefined) {
-    shown.push(plain ?? (evidence as Located));
-  }
-  if (shown.length === 0) return {};
+  const viaOverride = sectionKind === 'ioc' && isSuspectOnlyInIocSection(version);
+  if (viaOverride) evidence = at(version.iocHeadingDirectOffset) ?? evidence;
+  const plain = at(version.plainOffset);
+  const first = plain ?? evidence;
+  if (first === undefined) return {};
+  const shown =
+    plain && evidence && Math.abs(plain.off - evidence.off) > TWO_WINDOW_DISTANCE_CHARS
+      ? [plain, evidence]
+      : [first];
+  const radius = shown.length === 2 ? TWO_WINDOW_RADIUS_CHARS : CONTEXT_WINDOW_CHARS;
   let prefix = '';
-  const headingStart = fields._iocHeadingStart;
+  const headingStart = version.iocHeadingStart;
   if (viaOverride && headingStart !== undefined) {
     // Read at most 61 characters: the heading line can be megabytes long.
     let line = refangedText.slice(headingStart, headingStart + IOC_HEADING_PREFIX_CHARS + 1);
@@ -1600,24 +1559,29 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
 
   const suspectByOffset = new Map<number, SuspectKind>();
   const recordSectionKind = (ioc: WorkingIoc, offset: number | undefined): void => {
-    const occurrenceKind = sectionKindAtOffset(offset, sectionSpans);
-    if (
-      occurrenceKind === 'ioc' &&
-      offset !== undefined &&
-      (ioc.type === 'ip' || ioc.type === 'cidr')
-    ) {
-      if (suspectByOffset.get(offset) === 'direct') {
-        ioc._suspectInIocSection = true;
-        if (ioc._iocHeadingDirectOffset === undefined || offset < ioc._iocHeadingDirectOffset) {
-          ioc._iocHeadingDirectOffset = offset;
-          ioc._iocHeadingStart = sectionSpanAtOffset(offset, sectionSpans)?.start;
-        }
-      } else {
-        ioc._plainInIocSection = true;
-      }
+    const span = sectionSpanAtOffset(offset, sectionSpans);
+    if (span?.kind === 'ioc' || (span?.kind === 'references' && !ioc._sectionKind)) {
+      ioc._sectionKind = span.kind;
     }
-    if (occurrenceKind === 'ioc' || (occurrenceKind === 'references' && !ioc._sectionKind)) {
-      ioc._sectionKind = occurrenceKind;
+    if (offset === undefined || (ioc.type !== 'ip' && ioc.type !== 'cidr')) return;
+    const kind = suspectByOffset.get(offset);
+    ioc._version ??= {};
+    const version = ioc._version;
+    if (kind !== undefined) version.suspect = true;
+    if (kind === 'direct' || kind === 'inherited') {
+      version.evidenceOffset = Math.min(version.evidenceOffset ?? offset, offset);
+    } else {
+      version.plainOffset = Math.min(version.plainOffset ?? offset, offset);
+    }
+    if (span?.kind !== 'ioc') return;
+    if (kind !== 'direct') {
+      version.plainInIocSection = true;
+    } else {
+      version.suspectInIocSection = true;
+      if (version.iocHeadingDirectOffset === undefined || offset < version.iocHeadingDirectOffset) {
+        version.iocHeadingDirectOffset = offset;
+        version.iocHeadingStart = span.start;
+      }
     }
   };
 
@@ -1642,19 +1606,7 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
     if (ioc.value.length > MAX_IOC_VALUE_LENGTH) return undefined;
     const dedupKey = iocDedupKey(ioc.type, ioc.value);
     const existing = iocByKey.get(dedupKey);
-    const noteSuspect = (target: WorkingIoc): void => {
-      if ((ioc.type !== 'ip' && ioc.type !== 'cidr') || ioc._offset === undefined) return;
-      const kind = suspectByOffset.get(ioc._offset);
-      if (kind !== undefined) target._versionSuspect = true;
-      if (kind === 'direct' || kind === 'inherited') {
-        if (target._evidenceOffset === undefined || ioc._offset < target._evidenceOffset)
-          target._evidenceOffset = ioc._offset;
-      } else if (target._plainOffset === undefined || ioc._offset < target._plainOffset) {
-        target._plainOffset = ioc._offset;
-      }
-    };
     if (existing) {
-      noteSuspect(existing);
       recordSectionKind(existing, ioc._offset);
       if (isContextCandidate(ioc) && ioc._offset !== undefined) {
         const cue = hasAttributionCue(refangedText, ioc._offset, ioc.value.length, ioc.type);
@@ -1684,7 +1636,6 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
         ioc.type
       );
     }
-    noteSuspect(ioc);
     recordSectionKind(ioc, ioc._offset);
     seen.add(dedupKey);
     iocs.push(ioc);
@@ -1814,11 +1765,8 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
   // ── Version spans ─────────────────────────────────────────────────────────
   // `vers:` tokens and the comma lists continuing them are consumed before the CIDR, socket and
   // bare-IP passes, and the dotted quads inside them are the values the report marks as versions.
-  const {
-    spans: versionSpans,
-    markedValues: markedVersionValues,
-    markedOffsets,
-  } = collectVersionSpans(refangedText);
+  const { spans: versionSpans, markedValues: markedVersionValues } =
+    collectVersionSpans(refangedText);
   for (const [k, v] of collectVersionSuspects(refangedText, [...consumed], markedVersionValues)) {
     suspectByOffset.set(k, v);
   }
@@ -2083,8 +2031,7 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
   // plain text produces no section spans, leaving all tier assignments unchanged.
   for (const ioc of iocs) {
     if (
-      (ioc.type === 'ip' || ioc.type === 'cidr') &&
-      ioc._versionSuspect &&
+      ioc._version?.suspect &&
       (ioc.tier_basis === 'uncertain_default' ||
         ioc.tier_basis === 'cidr_narrow' ||
         ioc.tier_basis === 'cidr_broad')
@@ -2115,30 +2062,10 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
           .digest('hex');
 
   const cleanedIocs: ExtractedIoc[] = iocs.map(
-    ({
-      _offset,
-      _sectionKind,
-      _hasAttributionCue,
-      _versionSuspect,
-      _suspectInIocSection,
-      _plainInIocSection,
-      _plainOffset,
-      _evidenceOffset,
-      _iocHeadingStart,
-      _iocHeadingDirectOffset,
-      ...rest
-    }) => ({
+    ({ _offset, _sectionKind, _hasAttributionCue, _version, ...rest }) => ({
       ...rest,
-      ...(rest.type === 'ip' || rest.type === 'cidr'
-        ? versionWordingContext(refangedText, markedOffsets, rest, {
-            _sectionKind,
-            _suspectInIocSection,
-            _plainInIocSection,
-            _plainOffset,
-            _evidenceOffset,
-            _iocHeadingStart,
-            _iocHeadingDirectOffset,
-          })
+      ...(_version
+        ? versionWordingContext(refangedText, markedVersionValues, rest, _sectionKind, _version)
         : {}),
       ...(rest.type === 'url' ||
       rest.type === 'domain' ||

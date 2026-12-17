@@ -161,12 +161,7 @@ const PROSE_EMAIL_BASES: ReadonlySet<string> = new Set(['uncertain_default']);
 
 const isIpLike = (ioc: ExtractedIoc): boolean => ioc.type === 'ip' || ioc.type === 'cidr';
 
-/**
- * An ip or cidr the extractor flagged as possibly a product version number (`version_wording`).
- * Every other ip or cidr keeps its deterministic tier and is never reviewed or deferred: a plain
- * address in prose (`uncertain_default`), under an IOC heading, or written defanged is attributed
- * by its placement.
- */
+/** Only ip and cidr values flagged `version_wording` are reviewed; the rest keep their tier. */
 const isVersionSuspect = (ioc: ExtractedIoc): boolean =>
   isIpLike(ioc) && ioc.tier_basis === 'version_wording';
 
@@ -191,11 +186,7 @@ const tierPriority = (tier: IocTier): number => {
  */
 const typePriority = (type: IocType): number => (type === 'email' ? 1 : 0);
 
-/**
- * Version-flagged ip and cidr values sort after every other candidate, whatever their tier. An
- * advisory that lists hundreds of versions must not take batch budget from urls, domains,
- * hashes or emails, so past the budget (or on an overflow) the suspects are the ones deferred.
- */
+/** Suspects sort after every other candidate so a list of versions cannot crowd out the rest. */
 const suspectPriority = (ioc: ExtractedIoc): number => Number(isVersionSuspect(ioc));
 
 const downgrade = (ioc: ExtractedIoc, basis: string): ExtractedIoc => ({
@@ -280,23 +271,17 @@ export const prepareIocAdjudication = (
   };
 };
 
-const isDigit = (char: string | undefined): boolean =>
-  char !== undefined && char >= '0' && char <= '9';
-
 /**
- * First index of `value` in `context`. A dotted number (an ip or a cidr) must not match inside a
- * longer one, so `5.9.148.21` does not center the window on `145.9.148.211`. When only embedded
- * matches exist, the first one is used.
+ * First index of `value` in `context`. A dotted number must not match inside a longer one
+ * (`5.9.148.21` in `145.9.148.211`); when only embedded matches exist, the first one is used.
  */
 const indexOfValue = (context: string, value: string): number => {
   const first = context.indexOf(value);
   if (first < 0 || !/^\d[\d./]*$/.test(value)) return first;
   for (let index = first; index >= 0; index = context.indexOf(value, index + 1)) {
-    const end = index + value.length;
-    const startsNumber =
-      isDigit(context[index - 1]) || (context[index - 1] === '.' && isDigit(context[index - 2]));
-    const endsNumber = isDigit(context[end]) || (context[end] === '.' && isDigit(context[end + 1]));
-    if (!startsNumber && !endsNumber) return index;
+    const embedded =
+      /\d\.?$/.test(context.slice(0, index)) || /^\.?\d/.test(context.slice(index + value.length));
+    if (!embedded) return index;
   }
   return first;
 };

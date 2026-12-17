@@ -648,76 +648,61 @@ describe('enrichReportCore', () => {
       suspect('185.220.101.4', 'discriminating'),
       suspect('45.9.148.108', 'uncertain'),
     ];
-    const text = [...urlIocs, ...suspects].map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
+    const all = [...urlIocs, ...suspects];
+    const text = all.map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
+    const reply = (parsed: object) => Promise.resolve({ raw: { response_metadata: {} }, parsed });
+    const isCorePrompt = (prompt: string) => String(prompt).includes('taxonomy');
+    const run = (invoke: jest.Mock, candidates: ExtractedIoc[] = all) =>
+      enrichReportCore(buildModel(invoke), logger, { text, iocs: candidates });
+    const coreReply = reply({ ...OUTPUT, approved_ioc_candidate_ids: [0] });
 
     it('sends the IP wording only when a prompt holds an ip or cidr candidate', async () => {
-      const invoke = jest.fn().mockResolvedValue({
-        raw: { response_metadata: {} },
-        parsed: { ...OUTPUT, approved_ioc_candidate_ids: [] },
-      });
+      const invoke = jest
+        .fn()
+        .mockReturnValue(reply({ ...OUTPUT, approved_ioc_candidate_ids: [] }));
 
-      await enrichReportCore(buildModel(invoke), logger, {
-        text: urlIocs.map((ioc) => ioc.context).join(' '),
-        iocs: urlIocs.slice(0, 5),
-      });
-      await enrichReportCore(buildModel(invoke), logger, {
-        text: suspects.map((ioc) => ioc.context).join(' '),
-        iocs: suspects,
-      });
+      await run(invoke, urlIocs.slice(0, 5));
+      await run(invoke, suspects);
 
-      const [withoutIp] = invoke.mock.calls[0];
-      const [withIp] = invoke.mock.calls[1];
-      expect(String(withoutIp)).toContain(
-        'URLs, domains, file hashes, or email addresses the source'
-      );
-      expect(String(withoutIp)).not.toMatch(/IP address|product version/);
-      expect(String(withIp)).toContain('IP addresses or ranges the source');
-      expect(String(withIp)).toContain('flagged as\npossibly a product version number');
+      const [withoutIp, withIp] = invoke.mock.calls.map(([prompt]) => String(prompt));
+      expect(withoutIp).toContain('URLs, domains, file hashes, or email addresses the source');
+      expect(withoutIp).not.toMatch(/IP address|product version/);
+      expect(withIp).toContain('IP addresses or ranges the source');
+      expect(withIp).toContain('flagged as\npossibly a product version number');
     });
 
     it('names IP addresses and ranges in the follow-up prompt that holds the suspects', async () => {
-      const invoke = jest.fn().mockImplementation((prompt: string) =>
-        Promise.resolve({
-          raw: { response_metadata: {} },
-          parsed: String(prompt).includes('taxonomy')
-            ? { ...OUTPUT, approved_ioc_candidate_ids: [0] }
-            : { approved_ioc_candidate_ids: [300] },
-        })
-      );
+      const invoke = jest
+        .fn()
+        .mockImplementation((prompt: string) =>
+          isCorePrompt(prompt) ? coreReply : reply({ approved_ioc_candidate_ids: [300] })
+        );
 
-      await enrichReportCore(buildModel(invoke), logger, {
-        text,
-        iocs: [...urlIocs, ...suspects],
-      });
+      await run(invoke);
 
       expect(invoke).toHaveBeenCalledTimes(2);
       const [corePrompt, followUpPrompt] = invoke.mock.calls.map(([prompt]) => String(prompt));
       expect(corePrompt).not.toMatch(/IP address|product version/);
       expect(followUpPrompt).toContain('flagged as\npossibly a product version number');
-      expect(followUpPrompt).toContain('attributes it to the attacker');
       expect(followUpPrompt).toContain('Never approve an IP address or range candidate');
     });
 
     it('leaves a suspect deferred and out of anchors when a follow-up batch fails, keeping its tier', async () => {
-      const invoke = jest.fn().mockImplementation((prompt: string) =>
-        String(prompt).includes('taxonomy')
-          ? Promise.resolve({
-              raw: { response_metadata: {} },
-              parsed: { ...OUTPUT, approved_ioc_candidate_ids: [0] },
-            })
-          : Promise.reject(new Error('model returned an unparseable response'))
-      );
+      const invoke = jest
+        .fn()
+        .mockImplementation((prompt: string) =>
+          isCorePrompt(prompt) ? coreReply : Promise.reject(new Error('unparseable response'))
+        );
 
-      const result = await enrichReportCore(buildModel(invoke), logger, {
-        text,
-        iocs: [...urlIocs, ...suspects],
-      });
+      const result = await run(invoke);
 
       expect(result.severity.level).toBe('high');
-      expect(result.iocs[300].tier).toBe('discriminating');
-      expect(result.iocs[300].deferred_unreviewed).toBe(true);
-      expect(result.iocs[301].tier).toBe('uncertain');
-      expect(result.iocs[301].deferred_unreviewed).toBe(true);
+      expect(
+        result.iocs.slice(300).map(({ tier, deferred_unreviewed: deferred }) => [tier, deferred])
+      ).toEqual([
+        ['discriminating', true],
+        ['uncertain', true],
+      ]);
       expect(result.anchor_iocs.some((ioc) => ioc.type === 'ip')).toBe(false);
     });
 
@@ -729,34 +714,19 @@ describe('enrichReportCore', () => {
       );
       let coreCalls = 0;
       const invoke = jest.fn().mockImplementation((prompt: string) => {
-        if (String(prompt).includes('taxonomy')) {
-          coreCalls += 1;
-          return coreCalls === 1
-            ? Promise.reject(overflow)
-            : Promise.resolve({
-                raw: { response_metadata: {} },
-                parsed: { ...OUTPUT, approved_ioc_candidate_ids: [0] },
-              });
-        }
-        return Promise.resolve({
-          raw: { response_metadata: {} },
-          parsed: { approved_ioc_candidate_ids: [300] },
-        });
+        if (!isCorePrompt(prompt)) return reply({ approved_ioc_candidate_ids: [300] });
+        coreCalls += 1;
+        return coreCalls === 1 ? Promise.reject(overflow) : coreReply;
       });
 
-      const result = await enrichReportCore(buildModel(invoke), logger, {
-        text,
-        iocs: [...urlIocs, ...suspects],
-      });
+      const result = await run(invoke);
 
-      expect(result.iocs[300]).toMatchObject({
-        tier_basis: 'semantic_indicator:version_wording',
-      });
-      expect(result.iocs[300].deferred_unreviewed).toBeUndefined();
+      expect(result.iocs[300]).toMatchObject({ tier_basis: 'semantic_indicator:version_wording' });
       expect(result.iocs[301]).toMatchObject({
         tier: 'reference',
         tier_basis: 'semantic_reference',
       });
+      expect(result.iocs[300].deferred_unreviewed).toBeUndefined();
       expect(result.iocs[301].deferred_unreviewed).toBeUndefined();
     });
   });

@@ -459,6 +459,23 @@ describe('seeded article bodies and email join keys', () => {
     ),
   ];
 
+  it('never flags a seeded ip join key as version_wording in a rendered body or feed', () => {
+    const offenders = Object.values(PACK_TI_SCENARIOS)
+      .flat()
+      .flatMap((scenario) => {
+        const ips = new Set(
+          scenario.joinIocs.filter(({ type }) => type === 'ip').map((e) => e.value)
+        );
+        return renderedBodies(scenario).flatMap((body, index) =>
+          extractIocs({ text: body })
+            .iocs.filter((ioc) => ioc.type === 'ip' && ips.has(ioc.value))
+            .filter((ioc) => ioc.tier_basis === 'version_wording')
+            .map((ioc) => `${scenario.reportIdSlug}#${index}:${ioc.value}`)
+        );
+      });
+    expect(offenders).toEqual([]);
+  });
+
   it('gives every email join key a defanged form', () => {
     for (const scenario of Object.values(PACK_TI_SCENARIOS).flat()) {
       for (const ioc of scenario.joinIocs.filter((entry) => entry.type === 'email')) {
@@ -500,32 +517,6 @@ describe('seeded article bodies and email join keys', () => {
       });
     }
     expect(problems).toEqual([]);
-  });
-});
-
-describe('seeded article bodies and version-like IP review', () => {
-  it('never flags a seeded ip join key as version_wording in a rendered body or feed', () => {
-    const offenders: string[] = [];
-    for (const scenario of Object.values(PACK_TI_SCENARIOS).flat()) {
-      const ips = scenario.joinIocs.filter((entry) => entry.type === 'ip');
-      const bodies = [
-        scenario.body,
-        ...scenario.historicArticles.map((article) => article.body),
-        decodeURIComponent(
-          buildPackArticleDataUrl(scenario).replace(/^data:text\/html;charset=utf-8,/, '')
-        ),
-      ];
-      for (const [index, body] of bodies.entries()) {
-        const extracted = extractIocs({ text: body }).iocs.filter((ioc) => ioc.type === 'ip');
-        for (const ip of ips) {
-          const ioc = extracted.find((entry) => entry.value === ip.value);
-          if (ioc?.tier_basis === 'version_wording') {
-            offenders.push(`${scenario.reportIdSlug}#${index}:${ip.value}`);
-          }
-        }
-      }
-    }
-    expect(offenders).toEqual([]);
   });
 });
 

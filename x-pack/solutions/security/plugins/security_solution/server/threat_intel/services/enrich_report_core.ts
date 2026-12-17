@@ -191,12 +191,12 @@ bound, unless the source also attributes that same value to the attacker as a ne
 `;
 
 /** The IP wording is only sent with a prompt that holds an ip or cidr candidate. */
-const buildCandidateInstructions = (
-  withIp: boolean
-): string => `IOC candidates were extracted deterministically from the complete source. Return IDs only for
+const iocCandidateInstructionsFor = (candidates: IocAdjudicationCandidate[]): string => {
+  const withIp = candidates.some(({ ioc }) => ioc.type === 'ip' || ioc.type === 'cidr');
+  return `IOC candidates were extracted deterministically from the complete source. Return IDs only for
 URLs, domains, file hashes, ${
-  withIp ? 'email addresses, or IP addresses or ranges' : 'or email addresses'
-} the source explicitly attributes to
+    withIp ? 'email addresses, or IP addresses or ranges' : 'or email addresses'
+  } the source explicitly attributes to
 attacker-controlled infrastructure, a malware sample, or attacker tooling. Approve an email
 address only when the source says the attacker used or controls it, for example a phishing or
 spoofed sender (including one shown in a quoted message header), a ransom or extortion contact,
@@ -207,14 +207,7 @@ package or patch checksums, or hashes of legitimate or vendor-signed binaries. N
 contact, reporting, support, or press addresses of the publisher, a vendor, or an agency;
 researcher addresses; victim or recipient addresses; or addresses used only to illustrate a
 format or a proof of concept.${withIp ? IP_VERSION_NEVER_APPROVE : ' '}Candidate IDs preserve exact values; do not rewrite an IOC.`;
-
-const baseCandidateInstructions = buildCandidateInstructions(false);
-const ipCandidateInstructions = buildCandidateInstructions(true);
-
-const iocCandidateInstructionsFor = (candidates: IocAdjudicationCandidate[]): string =>
-  candidates.some(({ ioc }) => ioc.type === 'ip' || ioc.type === 'cidr')
-    ? ipCandidateInstructions
-    : baseCandidateInstructions;
+};
 
 const buildPrompt = (
   params: EnrichReportCoreParams,
