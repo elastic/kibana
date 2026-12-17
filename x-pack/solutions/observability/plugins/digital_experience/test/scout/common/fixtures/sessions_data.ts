@@ -42,6 +42,12 @@ const LIST_APPLICATIONS: ReadonlyArray<{ service: string; environment: string | 
  */
 export const SESSIONS_TIME_RANGE = { rangeFrom: 'now-7d', rangeTo: 'now' };
 
+/**
+ * A score is given only when the summaries hold the sessions from the start of the range, and they
+ * are written from the last day: a longer range lists the sessions but cannot score them.
+ */
+export const SCORED_SESSIONS_TIME_RANGE = { rangeFrom: 'now-1d', rangeTo: 'now' };
+
 /** Sessions in `SESSIONS_TIME_RANGE`, more than a page of 10, so the list pages. */
 export const SESSION_COUNT = 12;
 

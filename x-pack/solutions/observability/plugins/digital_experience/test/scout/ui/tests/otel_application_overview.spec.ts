@@ -8,7 +8,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, ScoutPage } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
-import { SESSIONS_TIME_RANGE } from '../../common/fixtures/sessions_data';
+import { SCORED_SESSIONS_TIME_RANGE } from '../../common/fixtures/sessions_data';
 import { JS_ERROR_APP, JS_ERROR_TIME_RANGE } from '../../common/fixtures/js_error_data';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -75,7 +75,7 @@ test.describe(
       try {
         // The sessions are summarized from the last day, so the 2021 range of the events can't be rated.
         await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
-          ...SESSIONS_TIME_RANGE,
+          ...SCORED_SESSIONS_TIME_RANGE,
           source: 'otel',
         });
 
