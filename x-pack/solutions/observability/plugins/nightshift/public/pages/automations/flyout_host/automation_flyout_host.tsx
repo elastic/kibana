@@ -68,7 +68,13 @@ const AutomationFlyoutById = ({
   if (found) lastShown.current = found;
   const automation = found ?? (isFetching ? lastShown.current : undefined);
 
+  const wasRemoved = !automation && lastShown.current !== undefined;
+  useEffect(() => {
+    if (wasRemoved) onClose();
+  }, [wasRemoved, onClose]);
+
   if (!automation) {
+    if (wasRemoved) return null;
     const isUnavailable = isError || selectedId === undefined || data !== undefined;
     return isUnavailable ? <AutomationUnavailableFlyout onClose={onClose} /> : null;
   }

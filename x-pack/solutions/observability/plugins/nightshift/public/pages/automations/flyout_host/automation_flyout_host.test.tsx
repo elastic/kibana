@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import type { CoreStart } from '@kbn/core/public';
@@ -36,18 +36,21 @@ jest.mock('@kbn/flyout-template', () => {
 const useFetch = useFetchAutomations as jest.MockedFunction<typeof useFetchAutomations>;
 const fetched = (value: object) => value as ReturnType<typeof useFetchAutomations>;
 
-const renderHost = (automationId?: string) =>
-  render(
+const renderHost = (automationId?: string, onClose = jest.fn()) => {
+  const ui = () => (
     <I18nProvider>
       <AutomationFlyoutHost
         automationId={automationId}
-        onClose={jest.fn()}
+        onClose={onClose}
         coreStart={{} as CoreStart}
         pluginsStart={{} as NightshiftStartDependencies}
         ensureEbtEvents={() => Promise.resolve()}
       />
     </I18nProvider>
   );
+  const { rerender } = render(ui());
+  return { rerenderHost: () => rerender(ui()) };
+};
 
 describe('AutomationFlyoutHost', () => {
   beforeEach(() => jest.clearAllMocks());
@@ -72,5 +75,20 @@ describe('AutomationFlyoutHost', () => {
 
     expect(await screen.findByTestId('nightshiftAutomationFlyoutError')).toBeInTheDocument();
     expect(screen.queryByTestId('embeddedAutomationFlyout')).not.toBeInTheDocument();
+  });
+
+  it('closes instead of showing the error when the shown automation is deleted', async () => {
+    useFetch.mockReturnValue(
+      fetched({ data: { automations: [{ id: 'a-1', name: 'Payments' }] }, isError: false })
+    );
+    const onClose = jest.fn();
+    const { rerenderHost } = renderHost('a-1', onClose);
+    await screen.findByTestId('embeddedAutomationFlyout');
+
+    useFetch.mockReturnValue(fetched({ data: { automations: [] }, isError: false }));
+    rerenderHost();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.queryByTestId('nightshiftAutomationFlyoutError')).not.toBeInTheDocument();
   });
 });
