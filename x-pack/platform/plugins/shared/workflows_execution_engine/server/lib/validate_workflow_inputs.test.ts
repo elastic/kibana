@@ -266,6 +266,30 @@ describe('validateWorkflowInputs', () => {
       expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
     });
 
+    it('picks again when a branch default matches the `if` of another rule', async () => {
+      setInputsSchema({
+        properties: {
+          kind: { type: 'string' },
+          severity: { type: 'string', default: 'medium' },
+        },
+        allOf: [
+          {
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { severity: { default: 'low' } } },
+          },
+          {
+            if: { properties: { severity: { const: 'low' } }, required: ['severity'] },
+            then: { properties: { priority: { type: 'string', enum: ['p3'], default: 'p3' } } },
+            else: { properties: { priority: { type: 'string', enum: ['p1'], default: 'p1' } } },
+          },
+        ],
+      } as JsonModelSchemaType);
+      const execution = createWorkflowExecution({ inputs: { kind: 'bug' } });
+
+      expect(await callValidate(execution)).toBe(true);
+      expect(execution.context.inputs).toEqual({ kind: 'bug', severity: 'low', priority: 'p3' });
+    });
+
     it('renders an expression in a field that only the active branch declares', async () => {
       setInputsSchema(conditionalSchema);
       const execution = createWorkflowExecution(

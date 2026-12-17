@@ -8,7 +8,7 @@
 import { convertJsonSchemaToZodWithRefs } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   hasConditionalRules,
-  resolveConditionalSchema,
+  resolveConditionalDefaults,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { applyInputDefaults } from '@kbn/workflows/spec/lib/field_conversion';
 import { isDynamicValue, isRecord } from '@kbn/workflows-yaml';
@@ -414,10 +414,15 @@ const getInputField = (
 };
 
 interface ActiveBranch {
-  /** The contract fields with the schema and `required` of the branches that the call picks. */
+  /** The contract fields, with the `required` of the branches that the call picks. */
   fields: Record<string, ContractField>;
+  /**
+   * The fields with the schema of the branches that the call picks. A run checks a value against
+   * both schemas, so a branch constraint never replaces a root one.
+   */
+  branchFields: Record<string, ContractField>;
   /** The values that a run gets for the call, with the defaults of the picked branches. */
-  defaults: Record<string, unknown>;
+  values: Record<string, unknown>;
 }
 
 /**
@@ -434,30 +439,28 @@ const getActiveBranch = (
   if (!inputsSchema || !hasConditionalRules(inputsSchema)) {
     return undefined;
   }
-  const values = Object.fromEntries(
+  const submitted = Object.fromEntries(
     Object.entries(provided).map(([name, value]) => [name, resolveConsts(value, scope.consts)])
   );
-  if (Object.values(values).some(containsTemplate)) {
+  if (Object.values(submitted).some(containsTemplate)) {
     return undefined;
   }
-  const filled = applyInputDefaults(values, inputsSchema) ?? values;
-  const resolved = resolveConditionalSchema(inputsSchema, filled);
+  const { resolved, values } = resolveConditionalDefaults(
+    inputsSchema,
+    (schema) => applyInputDefaults(submitted, schema) ?? submitted
+  );
   const required = new Set(resolved.required ?? []);
   const properties = isRecord(resolved.properties) ? resolved.properties : {};
-  const fields = Object.fromEntries(
-    Object.entries(contract.inputs).map(([name, field]) => {
-      const property = getOwn(properties, name);
-      return [
-        name,
-        {
-          ...field,
-          required: required.has(name),
-          ...(isRecord(property) && !property.$ref ? { schema: property as FieldSchema } : {}),
-        },
-      ];
-    })
-  );
-  return { fields, defaults: applyInputDefaults(filled, resolved) ?? filled };
+  const fields: Record<string, ContractField> = {};
+  const branchFields: Record<string, ContractField> = {};
+  for (const [name, field] of Object.entries(contract.inputs)) {
+    fields[name] = { ...field, required: required.has(name) };
+    const property = getOwn(properties, name);
+    if (isRecord(property) && !property.$ref) {
+      branchFields[name] = { ...fields[name], schema: property as FieldSchema };
+    }
+  }
+  return { fields, branchFields, values };
 };
 
 const evaluateInputs = (
@@ -496,11 +499,20 @@ const evaluateInputs = (
       const resolved = resolveConsts(value, scope.consts);
       const defaultValue = getOwn(defaults, name);
       const isOmitted = resolved === undefined || (resolved === null && defaultValue !== undefined);
+      // A run fills the nested defaults of the picked branches before it checks the value.
+      const checkedValue = activeBranch ? getOwn(activeBranch.values, name) : value;
       const check = isOmitted
         ? { issue: checkOmittedInput(stepName, field, defaultValue, contract), isUnknown: false }
-        : checkInputValue(stepName, name, value, field, contract, scope);
+        : checkInputValue(stepName, name, checkedValue, field, contract, scope);
+      // The value must also match the schema of the branch.
+      const branchField = activeBranch && getOwn(activeBranch.branchFields, name);
+      const branchIssue =
+        isOmitted || !branchField
+          ? undefined
+          : checkInputValue(stepName, name, checkedValue, branchField, contract, scope).issue;
       issue =
         check.issue ??
+        branchIssue ??
         (check.isUnknown
           ? getNarrowingWarning(stepName, field, getInputField(previousContract, name))
           : undefined);
@@ -517,15 +529,14 @@ const evaluateInputs = (
   }
 
   // Runs fill in defaults for omitted inputs, then validate them like the ones that were sent.
-  const omittedDefaults = activeBranch?.defaults ?? defaults;
+  const omittedValues = activeBranch?.values ?? defaults;
   for (const field of Object.values(fields)) {
     if (!Object.hasOwn(provided, field.name)) {
-      const issue = checkOmittedInput(
-        stepName,
-        field,
-        getOwn(omittedDefaults, field.name),
-        contract
-      );
+      const value = getOwn(omittedValues, field.name);
+      const branchField = activeBranch && getOwn(activeBranch.branchFields, field.name);
+      const issue =
+        checkOmittedInput(stepName, field, value, contract) ??
+        (branchField ? checkOmittedInput(stepName, branchField, value, contract) : undefined);
       if (issue) {
         issues.push(issue);
         rows.push({

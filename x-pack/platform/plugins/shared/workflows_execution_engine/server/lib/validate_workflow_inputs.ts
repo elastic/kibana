@@ -16,6 +16,7 @@ import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zo
 import {
   getAllConditionalFields,
   hasConditionalRules,
+  resolveConditionalDefaults,
   resolveConditionalSchema,
 } from '@kbn/workflows/spec/lib/conditional_inputs';
 import {
@@ -165,13 +166,12 @@ export const validateWorkflowInputs = async (
   let inputsWithDefaults: Record<string, unknown> | undefined;
   let resolvedSchema = normalizedSchema;
   try {
-    inputsWithDefaults = applyRenderedDefaults(normalizedSchema);
-    // The branches are picked from the rendered values with the root defaults. The defaults are
-    // then applied again to the submitted values, so a branch default replaces a root default.
-    if (hasRules) {
-      resolvedSchema = resolveConditionalSchema(normalizedSchema, inputsWithDefaults);
-      inputsWithDefaults = applyRenderedDefaults(resolvedSchema);
-    }
+    // The branches are picked from the rendered values with the defaults. The defaults are
+    // applied to the submitted values, so a branch default replaces a root default.
+    ({ resolved: resolvedSchema, values: inputsWithDefaults } = resolveConditionalDefaults(
+      normalizedSchema,
+      applyRenderedDefaults
+    ));
   } catch (error) {
     return failValidation(error instanceof Error ? error.message : String(error));
   }

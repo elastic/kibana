@@ -1869,6 +1869,72 @@ describe('analyzeDependents with if/then/else inputs', () => {
     expect(statusById(analysis)).toEqual({ bug: 'breaking' });
   });
 
+  it('keeps a root constraint that a branch loosens', () => {
+    const child = (stepsSchema: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: { kind: { type: 'string' }, steps: stepsSchema },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: { properties: { steps: { maxLength: 10 } } },
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug', steps: 'six ch' } })]);
+    const analysis = analyzeWith(
+      [bug],
+      child({ type: 'string', maxLength: 3 }),
+      child({ type: 'string' })
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'breaking' });
+  });
+
+  it('checks an omitted input against the branch default, not the root default', () => {
+    const child = (thenBlock: Record<string, unknown>) => ({
+      name: CHILD_ID,
+      triggers: [
+        {
+          type: 'manual',
+          inputs: {
+            properties: {
+              kind: { type: 'string' },
+              severity: { type: 'string', default: 'medium' },
+            },
+            if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+            then: thenBlock,
+          },
+        },
+      ],
+      steps: [{ name: 'noop', type: 'console', with: {} }],
+    });
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const analysis = analyzeWith(
+      [bug],
+      child({ properties: { severity: { enum: ['low'], default: 'low' } } }),
+      child({})
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'safe' });
+  });
+
+  it('fills the nested defaults of the branch in a provided object', () => {
+    const bug = workflow('bug', [callStep('ctx', { inputs: { kind: 'bug', config: {} } })]);
+    const configSchema = (retry: Record<string, unknown>) => ({
+      properties: { config: { type: 'object', properties: { retry }, required: ['retry'] } },
+    });
+    const analysis = analyzeWith(
+      [bug],
+      childWithRule(
+        configSchema({ type: 'object', properties: { count: { type: 'number', default: 3 } } })
+      ),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'safe' });
+  });
+
   it('checks a branch default against the branch field', () => {
     const bugOnly = workflow('bug-only', [callStep('ctx', { inputs: { kind: 'bug' } })]);
     const analysis = analyzeWith(

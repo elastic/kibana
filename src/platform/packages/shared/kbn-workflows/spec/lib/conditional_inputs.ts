@@ -202,6 +202,29 @@ export const resolveConditionalSchema = <T>(schema: T, values: unknown): T => {
   ) as T;
 };
 
+/**
+ * Picks the branches and applies their defaults with `applyDefaults`, which must start from the
+ * submitted values, so a branch default replaces a root default. A branch default can match
+ * another `if`, so it picks again until the branches stay the same.
+ */
+export const resolveConditionalDefaults = <T, V>(
+  schema: T,
+  applyDefaults: (resolved: T) => V
+): { resolved: T; values: V } => {
+  let resolved = schema;
+  let values = applyDefaults(schema);
+  const rules = isRecord(schema) ? getConditionalRules(schema).length : 0;
+  for (let pass = 0; pass <= rules; pass++) {
+    const next = resolveConditionalSchema(schema, values);
+    if (JSON.stringify(next) === JSON.stringify(resolved)) {
+      break;
+    }
+    resolved = next;
+    values = applyDefaults(next);
+  }
+  return { resolved, values };
+};
+
 // Adds the nested fields that a branch declares inside a root object field, and nothing else.
 const withNestedBranchFields = (field: SchemaRecord, branch: SchemaRecord): SchemaRecord => {
   if (!isRecord(branch.properties)) {
