@@ -3395,6 +3395,7 @@ x-pack/solutions/security/plugins/security_solution/server/workflows/alert_analy
 # AlertZero Detection Watch services
 /src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_coverage @elastic/security-detection-engineering
 /src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_preview @elastic/security-detection-engineering
+/src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_stale_proposals @elastic/security-detection-engineering
 /src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_tuning @elastic/security-detection-engineering

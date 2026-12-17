@@ -10,12 +10,14 @@
 import { ALERTZERO_RULE_WORKFLOW_IDS } from '.';
 import { ALERTZERO_RULE_COVERAGE_WORKFLOW_IDS } from './rule_coverage';
 import { ALERTZERO_RULE_PREVIEW_WORKFLOW_ID } from './rule_preview';
+import { ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW_ID } from './rule_stale_proposals';
 import { ALERTZERO_RULE_TUNING_WORKFLOW_IDS } from './rule_tuning';
 
 describe('ALERTZERO_RULE_WORKFLOW_IDS', () => {
-  it('installs rule preview first, then every child workflow of both rule Workers', () => {
+  it('installs what both rule Workers share first, then every child workflow of each Worker', () => {
     expect(ALERTZERO_RULE_WORKFLOW_IDS).toEqual([
       ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
+      ALERTZERO_RULE_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
       ...ALERTZERO_RULE_TUNING_WORKFLOW_IDS,
       ...ALERTZERO_RULE_COVERAGE_WORKFLOW_IDS,
     ]);
