@@ -75,8 +75,35 @@ const buildMetadata = (
   };
 };
 
-const isObjectSchema = (schema: unknown): schema is Record<string, unknown> =>
-  typeof schema === 'object' && schema !== null && (schema as { type?: unknown }).type === 'object';
+/**
+ * Root keywords the inference LangChain adapter keeps on a plain JSON Schema tool definition
+ * (`resolveToolSchema`), plus annotations that constrain nothing. Any other root keyword
+ * (`anyOf`, `patternProperties`, ...) would be dropped from both the prompt and the tool-call
+ * validation, so a schema that has one is wrapped and the keyword is kept under `response`.
+ */
+const UNWRAPPED_ROOT_KEYWORDS = new Set([
+  'type',
+  'properties',
+  'required',
+  'additionalProperties',
+  '$defs',
+  'definitions',
+  '$schema',
+  '$id',
+  '$comment',
+  'title',
+  'description',
+]);
+
+/**
+ * Only a schema with exactly `type: 'object'` at its root counts as an object schema. One that
+ * describes an object some other way (only `properties`, or `type: ['object', 'null']`) is wrapped.
+ */
+const canSendUnwrapped = (schema: unknown): schema is Record<string, unknown> =>
+  typeof schema === 'object' &&
+  schema !== null &&
+  (schema as { type?: unknown }).type === 'object' &&
+  Object.keys(schema).every((keyword) => UNWRAPPED_ROOT_KEYWORDS.has(keyword));
 
 /**
  * Parses a `max-step-size` value (e.g. `"10mb"` or a raw byte count) into bytes, the same way the
@@ -304,7 +331,7 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         // withStructuredOutput needs an object schema, so other schemas (an array, for example) are
         // wrapped in `response` and unwrapped below. Object schemas are sent as is: models often
         // drop an optional wrapper around an object and return its fields at the top level.
-        const wrapped = !isObjectSchema(schema);
+        const wrapped = !canSendUnwrapped(schema);
         const runnable = chatModel.withStructuredOutput(
           wrapped
             ? { type: 'object', properties: { response: schema }, required: ['response'] }

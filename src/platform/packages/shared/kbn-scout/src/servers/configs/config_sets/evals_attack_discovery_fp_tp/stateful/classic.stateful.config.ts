@@ -12,14 +12,10 @@ import { servers as evalsTracingConfig } from '../../evals_tracing/stateful/clas
 import { serviceAccountsServerArgs } from '../../service_accounts/shared';
 
 /**
- * Config set for the attack-discovery-fp-tp eval suite. The analysis workflow's `ai.agent`
- * step runs the `alertzero-thin-agent` and resolves its connector from the
- * `alertzero_frontier` inference feature; both exist only when alertzero is enabled. The
- * step additionally requires the Workflows UI and agent settings.
- *
- * `agentBuilder:experimentalFeatures` stays at its product default (off), so the eval runs the
- * same internal-tool surface production does. Turning it on registers `write_todos` and
- * `search_relevant_skills`, which an agent with no tools must not call.
+ * Config set for the attack-discovery-fp-tp eval suite. The analysis workflow's `analyze`
+ * step is an `ai.prompt` call that resolves its connector from the `alertzero_frontier`
+ * inference feature, which exists only when alertzero is enabled. The workflow additionally
+ * requires the Workflows UI setting.
  *
  * `alertzero`, `agenticInvestigations` and `proposals` are all on by default in stateful.
  *
@@ -36,7 +32,6 @@ export const servers: ScoutServerConfig = {
       ...evalsTracingConfig.kbnTestServer.serverArgs,
       ...serviceAccountsServerArgs,
       '--uiSettings.overrides.workflows:ui:enabled=true',
-      '--uiSettings.overrides.workflows:aiAgent:enabled=true',
     ],
   },
 };

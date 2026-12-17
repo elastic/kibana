@@ -1758,5 +1758,44 @@ describe('InferenceChatModel', () => {
 
       expect(output).toEqual({ note: 'this is way too long', extra: true });
     });
+
+    it('sends the root additionalProperties of a plain JSON schema to the model', async () => {
+      const chatModel = new InferenceChatModel({
+        chatComplete,
+        connector,
+      });
+
+      const structuredOutputModel = chatModel.withStructuredOutput(
+        {
+          type: 'object',
+          properties: {
+            note: { type: 'string' },
+          },
+          required: ['note'],
+          additionalProperties: false,
+        },
+        { name: 'extract' }
+      );
+
+      mockExtract({ note: 'a note' });
+
+      await structuredOutputModel.invoke([new HumanMessage({ content: 'extract a note' })]);
+
+      expect(chatComplete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tools: {
+            extract: {
+              description: 'A function available to call.',
+              schema: {
+                type: 'object',
+                properties: { note: { type: 'string' } },
+                required: ['note'],
+                additionalProperties: false,
+              },
+            },
+          },
+        })
+      );
+    });
   });
 });

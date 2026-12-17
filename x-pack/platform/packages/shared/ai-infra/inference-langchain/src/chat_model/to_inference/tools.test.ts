@@ -137,6 +137,28 @@ describe('toolDefinitionToInference preserves $defs', () => {
     expectAllRefsResolve(schema);
   });
 
+  it('keeps root additionalProperties for a plain JSON Schema tool definition', () => {
+    const defs = toolDefinitionToInference([
+      {
+        type: 'function',
+        function: {
+          name: 'extract_strict',
+          description: 'structured output',
+          parameters: {
+            type: 'object',
+            properties: { note: { type: 'string' } },
+            additionalProperties: false,
+          },
+        },
+      },
+    ]);
+    expect(defs.extract_strict.schema).toEqual({
+      type: 'object',
+      properties: { note: { type: 'string' } },
+      additionalProperties: false,
+    });
+  });
+
   it('keeps $defs for a recursive schema', () => {
     interface Pet {
       name: string;

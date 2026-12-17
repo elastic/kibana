@@ -413,6 +413,44 @@ describe('aiPromptStepDefinition', () => {
         });
       });
 
+      it('sends an object schema with root additionalProperties as is', async () => {
+        const schema = {
+          type: 'object',
+          properties: { verdict: { type: 'string' } },
+          required: ['verdict'],
+          additionalProperties: false,
+        };
+        mockRunnable.invoke.mockResolvedValue({ parsed: { verdict: 'benign' }, raw: {} });
+
+        const result = await handler({ ...mockContext, input: { ...mockContext.input, schema } });
+
+        expect(mockChatModel.withStructuredOutput).toHaveBeenCalledWith(schema, expect.any(Object));
+        expect(result.output.content).toEqual({ verdict: 'benign' });
+      });
+
+      it.each([
+        [
+          'a root keyword the adapter drops',
+          {
+            type: 'object',
+            properties: { a: { type: 'string' }, b: { type: 'string' } },
+            anyOf: [{ required: ['a'] }, { required: ['b'] }],
+          },
+        ],
+        ['no top-level type', { properties: { a: { type: 'string' } } }],
+        ['a type list', { type: ['object', 'null'], properties: { a: { type: 'string' } } }],
+      ])('wraps an object schema with %s, so none of it is dropped', async (_, schema) => {
+        mockRunnable.invoke.mockResolvedValue({ parsed: { response: { a: 'x' } }, raw: {} });
+
+        const result = await handler({ ...mockContext, input: { ...mockContext.input, schema } });
+
+        expect(mockChatModel.withStructuredOutput).toHaveBeenCalledWith(
+          { type: 'object', properties: { response: schema }, required: ['response'] },
+          expect.any(Object)
+        );
+        expect(result.output.content).toEqual({ a: 'x' });
+      });
+
       describe('when the model returns output that does not match the schema', () => {
         const contextWithSchema = () => ({
           ...mockContext,
