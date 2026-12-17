@@ -231,12 +231,9 @@ describe('WorkflowExecutionDetails', () => {
   describe('workflows read privilege gating', () => {
     it('renders the insufficient privileges callout when the workflows read privilege is missing', () => {
       mockUseHasWorkflowsPrivileges.mockReturnValue({
-        hasWorkflowsExecute: false,
+        hasWorkflowsExecute: true,
         hasWorkflowsRead: false,
-        missingPrivileges: {
-          featurePrivileges: [['workflowsManagement', ['execute']]],
-          indexPrivileges: [],
-        },
+        missingPrivileges: EMPTY_MISSING_PRIVILEGES,
         missingReadPrivileges: {
           featurePrivileges: [['workflowsManagement', ['read']]],
           indexPrivileges: [],
@@ -254,12 +251,9 @@ describe('WorkflowExecutionDetails', () => {
 
     it('does not render the execution content when the workflows read privilege is missing', () => {
       mockUseHasWorkflowsPrivileges.mockReturnValue({
-        hasWorkflowsExecute: false,
+        hasWorkflowsExecute: true,
         hasWorkflowsRead: false,
-        missingPrivileges: {
-          featurePrivileges: [['workflowsManagement', ['execute']]],
-          indexPrivileges: [],
-        },
+        missingPrivileges: EMPTY_MISSING_PRIVILEGES,
         missingReadPrivileges: {
           featurePrivileges: [['workflowsManagement', ['read']]],
           indexPrivileges: [],
