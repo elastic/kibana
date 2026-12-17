@@ -27,6 +27,7 @@ import {
   getFlyoutFieldFormat,
   getRawFieldValue,
 } from '../../../shared/utils/get_flyout_field_format';
+import { FLYOUT_TAB_ID, FLYOUT_TYPE } from '../../../../common/lib/telemetry';
 
 const EMPTY_ARRAY: string[] = [];
 
@@ -152,7 +153,9 @@ export const HighlightedFieldsCell: FC<HighlightedFieldsCellProps> = ({
             value={getRawFieldValue(hit.flattened, field, i, values)}
             hit={hit}
             dataView={formatDataView}
+            tabId={FLYOUT_TAB_ID.OVERVIEW}
             fallback={basicContent}
+            flyoutType={FLYOUT_TYPE.DOCUMENT}
           />
         ) : (
           basicContent
