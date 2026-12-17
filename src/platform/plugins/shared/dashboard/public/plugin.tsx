@@ -13,7 +13,6 @@ import type {
   ContentManagementPublicSetup,
   ContentManagementPublicStart,
 } from '@kbn/content-management-plugin/public';
-import type { CustomBrandingStart } from '@kbn/core-custom-branding-browser';
 import type {
   App,
   AppDeepLink,
@@ -127,7 +126,6 @@ export interface DashboardStartDependencies {
   unifiedSearch: UnifiedSearchPublicPluginStart;
   urlForwarding: UrlForwardingStart;
   usageCollection?: UsageCollectionStart;
-  customBranding: CustomBrandingStart;
   serverless?: ServerlessPluginStart;
   noDataPage?: NoDataPagePluginStart;
   lens?: LensPublicStart;

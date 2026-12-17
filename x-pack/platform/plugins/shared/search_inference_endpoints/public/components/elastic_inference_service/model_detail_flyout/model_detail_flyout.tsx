@@ -27,7 +27,11 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
-import { SERVICE_PROVIDERS, TASK_TYPE_DESCRIPTIONS } from '@kbn/inference-endpoint-ui-common';
+import {
+  SERVICE_PROVIDERS,
+  TASK_TYPE_DESCRIPTIONS,
+  getProviderKeyForCreator,
+} from '@kbn/inference-endpoint-ui-common';
 import { docLinks } from '../../../../common/doc_links';
 import {
   isInferenceEndpointWithMetadata,
@@ -45,7 +49,6 @@ import {
   getModelReleaseDate,
   getModelStatus,
   getModelTitle,
-  getProviderKeyForCreator,
   getRegionOptions,
 } from '../../../utils/eis_utils';
 import { isModelUnavailableUnderRegionPolicy } from '../../../utils/is_unavailable_under_region_policy';

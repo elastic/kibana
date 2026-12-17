@@ -27,7 +27,6 @@ dependsOn:
   - '@kbn/observability-shared-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/shared-ux-link-redirect-app'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/slo-schema'
   - '@kbn/zod'
   - '@kbn/slo-shared-plugin'
@@ -145,6 +144,7 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/ui-callout'
   - '@kbn/slo-constants'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

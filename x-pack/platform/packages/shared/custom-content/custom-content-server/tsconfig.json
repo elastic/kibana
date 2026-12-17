@@ -16,6 +16,7 @@
     "@kbn/logging",
     "@kbn/esql-utils",
     "@kbn/esql-types",
-    "@kbn/custom-content-common"
+    "@kbn/custom-content-common",
+    "@kbn/liquid-engine"
   ]
 }

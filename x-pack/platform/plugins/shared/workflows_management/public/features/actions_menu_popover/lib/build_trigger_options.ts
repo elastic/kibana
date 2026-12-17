@@ -79,13 +79,13 @@ function getTriggerNamespaceGroupMetadata(
 
 /** Options for {@link buildBuiltInTriggerOptions}. */
 export interface BuiltInTriggerOptionsConfig {
-  /** Offer the `page` trigger. Set it from `workflowsManagement.pages.enabled`. */
-  readonly includePageTrigger?: boolean;
+  /** Offer the `form` trigger. Set it from `workflowsManagement.forms.enabled`. */
+  readonly includeFormTrigger?: boolean;
 }
 
 export function buildBuiltInTriggerOptions(
   euiTheme: UseEuiTheme['euiTheme'],
-  { includePageTrigger = false }: BuiltInTriggerOptionsConfig = {}
+  { includeFormTrigger = false }: BuiltInTriggerOptionsConfig = {}
 ): ActionOptionData[] {
   const options: ActionOptionData[] = [
     {
@@ -116,15 +116,15 @@ export function buildBuiltInTriggerOptions(
       iconColor: euiTheme.colors.textParagraph,
     },
   ];
-  if (!includePageTrigger) {
+  if (!includeFormTrigger) {
     return options;
   }
   return [
     ...options,
     {
-      id: 'page',
-      label: getTriggerName('page'),
-      description: i18n.translate('workflows.actionsMenu.pageDescription', {
+      id: 'form',
+      label: getTriggerName('form'),
+      description: i18n.translate('workflows.actionsMenu.formDescription', {
         defaultMessage: 'Trigger - When someone submits a form at a shareable URL',
       }),
       iconType: 'link',

@@ -7,17 +7,25 @@
 
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { ExecutionError } from '@kbn/workflows/server';
+import { conflictSettingsOf } from '../../common/dreaming';
 import {
   applyMaintenanceChangesStepCommonDefinition,
   type ApplyMaintenanceChangesOutput,
   type MaintenanceChangeSet,
 } from '../../common/step_types/apply_maintenance_changes';
+import { MIN_MAINTENANCE_BATCH_REMOVALS } from '../../common/dreaming';
 import { kiUri } from '../../common/ki_uri';
+import {
+  MAX_MAINTENANCE_BATCH_REMOVALS_PERCENT,
+  MAX_MAINTENANCE_LISTED_CHANGES,
+  type MaintenanceHeldBack,
+} from '../../common/step_types/gather_maintenance';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import type { ApplyContext, PlannedWrite } from '../dreaming/apply';
 import type { DreamedKi } from '../dreaming/dreamed_ki';
 import { applyMaintenanceGroups, emptyApplyResult } from '../maintenance/apply_maintenance';
 import { audienceOf, parseRelationship } from '../maintenance/gather';
+import { modelRemovalsOf, removalLimitOf, withListedReasons } from '../maintenance/limits';
 import { parseMaintenanceChanges } from '../maintenance/parse_changes';
 import { createMaintenanceReader } from '../maintenance/reader';
 import {
@@ -78,6 +86,10 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         fixes = [],
         plan_only: planOnly = false,
         planned_ids: plannedIdList = [],
+        conflict_resolution: conflictResolution,
+        conflict_policy: conflictPolicy,
+        min_confidence: minConfidence,
+        on_tie: onTie,
       } = context.input;
       const plannedIds = new Set(plannedIdList);
       if (batch && context.input.changes === undefined) {
@@ -137,16 +149,32 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         kis.set(endId, ki);
       }
 
+      const conflictSettings = conflictSettingsOf(
+        aiIndex.dreaming.maintenance?.conflict_resolution,
+        {
+          conflict_resolution: conflictResolution,
+          conflict_policy: conflictPolicy,
+          min_confidence: minConfidence,
+          on_tie: onTie,
+        }
+      );
       const audienceKi = batch?.items
         .map(({ id }) => kis.get(id))
         .find(
           (ki): ki is DreamedKi =>
             ki !== undefined && !isKiDeleted(ki) && audienceOf(ki) === batch.audience
         );
-      const resolveContext = batch && { batch, kis, links, spaceId, plannedIds };
+      const resolveContext = batch && {
+        batch,
+        kis,
+        links,
+        spaceId,
+        plannedIds,
+        conflictSettings,
+      };
       const resolved = resolveContext
         ? resolveMaintenanceChanges(unplanned, resolveContext)
-        : { groups: [], needsReview: [], rejected: [] };
+        : { groups: [], needsReview: [], reviewItems: [], rejected: [] };
       const unreplayed = [
         ...(batch ? parsed.rejected : []),
         ...(resolveContext ? resolveMaintenanceChanges(overlapping, resolveContext).rejected : []),
@@ -159,6 +187,25 @@ export const getApplyMaintenanceChangesStepDefinition = ({
           }))
         );
         resolved.groups = [];
+      }
+      const heldBack: MaintenanceHeldBack[] = [];
+      const planned = resolved.groups.flatMap(({ changes }) => changes);
+      const removals = modelRemovalsOf(planned);
+      const removalLimit = removalLimitOf(
+        batch?.items.length ?? 0,
+        MAX_MAINTENANCE_BATCH_REMOVALS_PERCENT,
+        MIN_MAINTENANCE_BATCH_REMOVALS
+      );
+      if (batch && removals > removalLimit) {
+        const held = [...planned, ...resolved.needsReview];
+        heldBack.push({
+          reason: `The model would remove ${removals} items for a batch of ${batch.items.length}, more than the ${removalLimit} one batch may.`,
+          count: held.length,
+          changes: withListedReasons(held.slice(0, MAX_MAINTENANCE_LISTED_CHANGES)),
+        });
+        resolved.groups = [];
+        resolved.needsReview = [];
+        resolved.reviewItems = [];
       }
 
       const dryRun = planOnly ? new Map<string, PlannedWrite>() : undefined;
@@ -196,17 +243,24 @@ export const getApplyMaintenanceChangesStepDefinition = ({
           result.written
         } KIs and tombstoned ${result.tombstoned.length}; ${
           resolved.needsReview.length
-        } for review, ${rejected.length} rejected`
+        } for review, ${rejected.length} rejected${heldBack.length > 0 ? '; batch held back' : ''}`
       );
       const output: ApplyMaintenanceChangesOutput = {
         written: result.written,
-        changes: result.changes,
-        needs_review: resolved.needsReview,
+        changes: withListedReasons(result.changes),
+        needs_review: withListedReasons(resolved.needsReview),
+        review_items: resolved.reviewItems,
         rejected,
+        held_back: heldBack,
+        removals: modelRemovalsOf(result.changes),
         ...(planOnly &&
           batch &&
           context.input.changes && {
-            plans: [{ batch, changes: unplanned, rejected: unreplayed }],
+            plans: [
+              heldBack.length > 0
+                ? { batch, changes: EMPTY_CHANGE_SET, rejected }
+                : { batch, changes: unplanned, rejected: unreplayed },
+            ],
           }),
       };
       return { output };

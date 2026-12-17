@@ -7,6 +7,8 @@
 
 import type { EsClient, KbnClient } from '@kbn/scout-oblt';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
@@ -131,6 +133,10 @@ const summaryOf = (
       : 0,
     frustration_targets: isFrustrated ? [FRUSTRATED_TARGET] : [],
     frustration_pages: isFrustrated ? [journey[1]] : [],
+    // The pages the journey marks: a session's errors on its second page, its failed request on
+    // its first.
+    js_error_pages: errorCount > 0 ? [journey[1]] : [],
+    failed_request_pages: index % 4 === 0 ? [journey[0]] : [],
     bounced: false,
     entry_page: journey[0],
     exit_page: journey[journey.length - 1],
@@ -272,8 +278,15 @@ const areSessionsInstalled = async (kbnClient: KbnClient): Promise<boolean> => {
  * Removes the browser and mobile summaries tasks and the retention task, which also invalidates
  * their API keys; a missing task is fine.
  */
-export const removeSessionsTask = async (kbnClient: KbnClient) => {
-  for (const taskId of [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID]) {
+export const removeSessionsTask = async (
+  kbnClient: KbnClient,
+  taskIds: readonly string[] = [
+    SESSIONS_TASK_ID,
+    MOBILE_SESSIONS_TASK_ID,
+    SESSIONS_RETENTION_TASK_ID,
+  ]
+) => {
+  for (const taskId of taskIds) {
     await kbnClient.request({
       method: 'DELETE',
       path: `/internal/task_manager/tasks/${encodeURIComponent(taskId)}`,
@@ -293,10 +306,19 @@ export const resetSessionsSettings = async (kbnClient: KbnClient) => {
   });
 };
 
-const deleteSessionsIndices = async (
+/** Deletes the summaries indices under `patterns`, by default every platform's. */
+export const deleteSessionsIndices = async (
   esClient: EsClient,
-  patterns: string[] = [SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_INDEX_PATTERN]
+  patterns: string[] = [
+    SESSIONS_INDEX_PATTERN,
+    MOBILE_SESSIONS_INDEX_PATTERN,
+    MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  ]
 ) => {
+  // No pattern would read every index.
+  if (patterns.length === 0) {
+    return;
+  }
   // Test clusters refuse wildcard deletes (`action.destructive_requires_name`), so by name.
   const indices = Object.keys(
     await esClient.indices.get({
@@ -310,8 +332,16 @@ const deleteSessionsIndices = async (
   }
 };
 
-const deleteSessionsTemplate = async (esClient: EsClient) => {
-  for (const name of [SESSIONS_INDEX_TEMPLATE_NAME, MOBILE_SESSIONS_INDEX_TEMPLATE_NAME]) {
+/** Deletes the summaries index templates of `names`, by default every platform's. */
+export const deleteSessionsTemplate = async (
+  esClient: EsClient,
+  names: readonly string[] = [
+    SESSIONS_INDEX_TEMPLATE_NAME,
+    MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
+    MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  ]
+) => {
+  for (const name of names) {
     await esClient.indices.deleteIndexTemplate({ name }, { ignore: [404] });
   }
 };

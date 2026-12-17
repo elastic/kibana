@@ -15,6 +15,7 @@ export interface UseAgentModelResult {
   isLoading: boolean;
   isLocked: boolean;
   connectorName?: string;
+  connectorId?: string;
 }
 
 export const useAgentModel = (agentId?: string): UseAgentModelResult => {
@@ -35,5 +36,6 @@ export const useAgentModel = (agentId?: string): UseAgentModelResult => {
     isLoading: Boolean(agentId) && isAgentLoading,
     isLocked,
     connectorName: isLocked ? data?.connector?.name : undefined,
+    connectorId: isLocked ? data?.connector?.id : undefined,
   };
 };

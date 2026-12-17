@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Frequency } from '@kbn/rrule';
 import { nodeBuilder } from '@kbn/es-query';
 import { adHocRunStatus, backfillInitiator } from '../../common/constants';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
@@ -446,6 +447,36 @@ describe('BackfillClient', () => {
           error: expect.objectContaining({ message: 'Rule 1 has no API key' }),
         })
       );
+    });
+
+    test('should not schedule backfill for a rule with an rrule schedule', async () => {
+      const rule = getMockRule({
+        schedule: { rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byhour: [9] } },
+      });
+      ruleTypeRegistry.get.mockReturnValue({ ...mockRuleType, ruleTaskTimeout: '1d' });
+
+      const result = await backfillClient.bulkQueue({
+        actionsClient,
+        auditLogger,
+        params: [getMockData()],
+        rules: [rule],
+        ruleTypeRegistry,
+        spaceId: 'default',
+        unsecuredSavedObjectsClient,
+        eventLogClient,
+        internalSavedObjectsRepository,
+        eventLogger,
+      });
+
+      expect(unsecuredSavedObjectsClient.bulkCreate).not.toHaveBeenCalled();
+      expect(result).toEqual([
+        {
+          error: {
+            message: "Rule 1 has an rrule schedule, which backfill doesn't support yet",
+            rule: { id: '1', name: 'my rule name' },
+          },
+        },
+      ]);
     });
 
     test('should successfully schedule backfill for rule with actions when runActions=true', async () => {
@@ -3010,6 +3041,57 @@ describe('BackfillClient', () => {
       expect(result).toHaveLength(2);
       expect('id' in result[0] && result[0].id).toBe('abc');
       expect('id' in result[1] && result[1].id).toBe('def');
+    });
+
+    test('should search the namespace of the rule when one is given', async () => {
+      const mockSavedObjectsRepository = savedObjectsRepositoryMock.create();
+      mockCreatePointInTimeFinderAsInternalUser({ saved_objects: [] });
+      mockSavedObjectsRepository.createPointInTimeFinder =
+        unsecuredSavedObjectsClient.createPointInTimeFinder;
+
+      await backfillClient.findOverlappingBackfills({
+        ruleId: '1',
+        ranges: [
+          {
+            start: new Date('2024-01-01T00:00:00.000Z'),
+            end: new Date('2024-01-02T00:00:00.000Z'),
+          },
+        ],
+        namespace: 'space-a',
+        savedObjectsRepository: mockSavedObjectsRepository,
+        actionsClient,
+      });
+
+      expect(mockSavedObjectsRepository.createPointInTimeFinder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: AD_HOC_RUN_SAVED_OBJECT_TYPE,
+          namespaces: ['space-a'],
+        })
+      );
+    });
+
+    test('should not restrict the namespaces for the default space', async () => {
+      const mockSavedObjectsRepository = savedObjectsRepositoryMock.create();
+      mockCreatePointInTimeFinderAsInternalUser({ saved_objects: [] });
+      mockSavedObjectsRepository.createPointInTimeFinder =
+        unsecuredSavedObjectsClient.createPointInTimeFinder;
+
+      await backfillClient.findOverlappingBackfills({
+        ruleId: '1',
+        ranges: [
+          {
+            start: new Date('2024-01-01T00:00:00.000Z'),
+            end: new Date('2024-01-02T00:00:00.000Z'),
+          },
+        ],
+        namespace: undefined,
+        savedObjectsRepository: mockSavedObjectsRepository,
+        actionsClient,
+      });
+
+      const finderOptions = (mockSavedObjectsRepository.createPointInTimeFinder as jest.Mock).mock
+        .calls[0][0];
+      expect(finderOptions).not.toHaveProperty('namespaces');
     });
 
     test('should handle errors and close finder', async () => {

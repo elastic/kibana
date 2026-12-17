@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import createContainer from 'constate';
-import type { DocViewActions } from '@kbn/unified-doc-viewer/src/services/types';
+import type { DocViewActions } from '@kbn/unified-doc-viewer/types';
 import { useMemo, useRef } from 'react';
 
 interface UseDocViewerExtensionActionsParams {

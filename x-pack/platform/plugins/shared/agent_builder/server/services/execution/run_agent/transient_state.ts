@@ -6,7 +6,7 @@
  */
 
 import type {
-  AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   CompactionSummary,
   CompactionTrigger,
   ConversationRoundStep,
@@ -103,6 +103,9 @@ export interface CurrentRun {
   retryNotices: RetryNotice[];
   /** The summary the context is currently rendered with; its cursor decides what stays verbatim. */
   compactionSummary?: CompactionSummary;
-  /** Attachment events of the run (a resume: plus the paused round's), placed at their anchors. */
-  attachmentEvents?: AttachmentTimelineEvent[];
+  /**
+   * Attachment events and skill loads of the run (a resume: plus the paused round's), placed at
+   * their anchors.
+   */
+  noticeEvents?: NoticeTimelineEvent[];
 }

@@ -49,20 +49,20 @@ describe('lookupTriggerDefinitionsForAgent', () => {
     expect(result.triggerTypes.map((t) => t.id)).toContain('manual');
   });
 
-  it('returns jsonSchema and examples for the page trigger', () => {
+  it('returns jsonSchema and examples for the form trigger', () => {
     const result = lookupTriggerDefinitionsForAgent({
       registeredTriggers: [],
-      triggerSchemaOptions: { includePageTrigger: true },
-      triggerType: 'page',
+      triggerSchemaOptions: { includeFormTrigger: true },
+      triggerType: 'form',
     });
 
     expect(result).toEqual({
       count: 1,
       triggerTypes: [
         expect.objectContaining({
-          id: 'page',
+          id: 'form',
           jsonSchema: expect.objectContaining({ required: expect.arrayContaining(['title']) }),
-          examples: [expect.stringContaining('page.inputs.summary')],
+          examples: [expect.stringContaining('form.inputs.summary')],
         }),
       ],
     });
