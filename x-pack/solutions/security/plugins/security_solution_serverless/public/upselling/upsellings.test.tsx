@@ -209,7 +209,7 @@ describe('Endpoint management without the Endpoint add-on', () => {
         ProductFeatureKey.endpointResponseActions,
         ProductFeatureKey.endpointPolicyProtections,
       ].forEach((feature) => {
-        expect(enabledProductFeatures.includes(feature)).toBe(false);
+        expect(enabledProductFeatures).not.toContain(feature);
       });
     }
   );
