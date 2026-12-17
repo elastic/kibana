@@ -10,15 +10,16 @@ import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data
 import { policyFactory } from '../../../../../common/endpoint/models/policy_config';
 import { ProtectionModes } from '../../../../../common/endpoint/types';
 import type { PolicyConfig } from '../../../../../common/endpoint/types';
-import { createEndpointPolicySnapshot } from '../../../../endpoint/services/policy_management/domain/endpoint_policy_snapshot';
-import { normalizeEndpointPolicy } from '../../../../endpoint/services/policy_management/domain/normalized_endpoint_policy';
-import { buildPolicyChangeAssessment } from '../../../../endpoint/services/policy_management/domain/impact';
-import type { PolicyChangeCapabilities } from '../../../../endpoint/services/policy_management/domain/impact';
+import { createEndpointPolicySnapshot } from '../domain/endpoint_policy_snapshot';
+import { normalizeEndpointPolicy } from '../domain/normalized_endpoint_policy';
+import { buildPolicyChangeAssessment } from '../domain/impact';
+import type { PolicyChangeCapabilities } from '../domain/impact';
 import type { PolicyChangeOperation } from '../../../../../common/workflows/step_types/endpoint/policies/policy_change_operation';
-import type { ApplyPolicyChangePreview } from '../../../../endpoint/services/policy_management/services/apply_policy_change';
-import type { EndpointCountResult } from '../../../../endpoint/services/policy_management/services/count_endpoints';
+import type { ApplyPolicyChangePreview } from '../services/apply_policy_change';
+import type { EndpointCountResult } from '../services/count_endpoints';
 import {
   renderApplyPolicyChangeConfirmation,
+  renderAssessPolicyChangeConfirmationMarkdown,
   selectApplyPreviewFacts,
 } from './apply_policy_change_confirmation';
 import type { ApplyPreviewFacts } from './apply_policy_change_confirmation';
@@ -127,6 +128,24 @@ describe('selectApplyPreviewFacts', () => {
     expect(selected.policyName).toBe('Endpoint Policy');
     expect(selected.policyVersion).toBe('WzEsMV0=');
     expect(selected.blastRadius).toEqual({ agentPolicyCount: 1, enrollment: DEFAULT_ENROLLMENT });
+  });
+});
+
+describe('renderAssessPolicyChangeConfirmationMarkdown', () => {
+  it('reuses all preview facts and the old title and message from one raw assessment', () => {
+    const preview = createPreview([
+      { op: 'set_protection_level', protection: 'malware', mode: ProtectionModes.detect },
+    ]);
+    const { title, message } = renderApplyPolicyChangeConfirmation(
+      selectApplyPreviewFacts(preview)
+    );
+    expect(
+      renderAssessPolicyChangeConfirmationMarkdown({
+        assessment: preview.assessment,
+        enrollment: preview.enrollment,
+        spaceId: 'default',
+      })
+    ).toBe(`${title}\n\n${message}`);
   });
 });
 

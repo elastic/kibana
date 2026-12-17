@@ -6,13 +6,15 @@
  */
 
 import type { ConfirmPromptDefinition } from '@kbn/agent-builder-common/agents';
-import type { ApplyPolicyChangePreview } from '../../../../endpoint/services/policy_management/services/apply_policy_change';
-import type { EndpointCountResult } from '../../../../endpoint/services/policy_management/services/count_endpoints';
+import type { ApplyPolicyChangePreview } from '../services/apply_policy_change';
+import type { EndpointCountResult } from '../services/count_endpoints';
+import type { AssessPolicyChangeDto } from '../services/assess_change';
+import { uniqueAgentPolicyIds } from '../services/policy_lookup';
 import {
   DEFAULT_TRIM_LIMITS,
   capPresentedIdentityString,
   presentFromTo,
-} from '../../../../endpoint/services/policy_management/presentation/trim_policy_result';
+} from './trim_policy_result';
 
 export type ApplyPreviewChangeRow = Readonly<{
   path: string;
@@ -70,6 +72,22 @@ export const selectApplyPreviewFacts = (preview: ApplyPolicyChangePreview): Appl
     advisories: assessment.advisories.map((advisory) => advisory.text),
     blastRadius: { agentPolicyCount, enrollment },
   };
+};
+
+export const renderAssessPolicyChangeConfirmationMarkdown = (
+  dto: AssessPolicyChangeDto
+): string => {
+  const { assessment, enrollment } = dto;
+  const { identity: policy, agentPolicyIds } = assessment.policy.snapshot;
+  const { title, message } = renderApplyPolicyChangeConfirmation(
+    selectApplyPreviewFacts({
+      policy,
+      assessment,
+      enrollment,
+      agentPolicyCount: uniqueAgentPolicyIds(agentPolicyIds).length,
+    })
+  );
+  return `${title}\n\n${message}`;
 };
 
 const GFM_ESCAPABLE_CHARACTERS_REGEX = /[\\`*{}()[\]#+\-.!_>~|]/g;
