@@ -16,9 +16,11 @@ import type {
   HeaderNode,
   LinkNode,
   MarkdownNode,
+  PanelNode,
   QuoteNode,
   SectionNode,
   TableNode,
+  TagsNode,
 } from './primitives';
 import {
   actions,
@@ -29,9 +31,11 @@ import {
   header,
   link,
   markdown,
+  panel,
   quote,
   section,
   table,
+  tags,
 } from './primitives';
 import { codeCopyEnhancement } from './primitives/code';
 import { tableSortEnhancement } from './primitives/table';
@@ -40,12 +44,14 @@ export const componentsPrimitives = [
   markdown,
   header,
   section,
+  panel,
   context,
   divider,
   quote,
   actions,
   link,
   fields,
+  tags,
   code,
   table,
 ] as const;
@@ -55,12 +61,14 @@ export type ComponentsNode =
   | MarkdownNode
   | HeaderNode
   | SectionNode
+  | PanelNode
   | ContextNode
   | DividerNode
   | QuoteNode
   | ActionsNode
   | LinkNode
   | FieldsNode
+  | TagsNode
   | CodeNode
   | TableNode;
 
@@ -75,9 +83,9 @@ export const componentsPack = definePrimitivePack({
       { title: 'Narrative and content', types: ['markdown'] },
       {
         title: 'Message layout',
-        types: ['header', 'section', 'context', 'divider', 'quote', 'actions', 'link'],
+        types: ['header', 'section', 'panel', 'context', 'divider', 'quote', 'actions', 'link'],
       },
-      { title: 'Data', types: ['fields', 'code', 'table'] },
+      { title: 'Data', types: ['fields', 'tags', 'code', 'table'] },
     ],
   },
 });

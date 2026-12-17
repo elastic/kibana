@@ -21,4 +21,5 @@ export type {
   SlackSectionBlock,
   SlackTableBlock,
 } from './slack_blocks';
+export { slackTag, tagSchema, type Tag } from './tag';
 export { TITLE_TRACKING } from './title_tracking';
