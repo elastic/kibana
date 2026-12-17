@@ -19,8 +19,9 @@ jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
 }));
 jest.mock('../../../hooks/use_kibana');
 
+const mockGetWorkflowJsonSchema = jest.fn().mockReturnValue({ jsonSchema: {}, uri: null });
 jest.mock('../../validate_workflow_yaml/model/use_workflow_json_schema', () => ({
-  useWorkflowJsonSchema: () => ({ jsonSchema: {}, uri: null }),
+  useGetWorkflowJsonSchema: () => mockGetWorkflowJsonSchema,
 }));
 
 const mockLeafOption: ActionOption = {
@@ -94,7 +95,7 @@ jest.mock('../lib/get_action_options', () => ({
 
 jest.mock('../../../trigger_schemas', () => ({
   triggerSchemas: {
-    getTriggerSchemaOptions: jest.fn(() => ({ includePageTrigger: false })),
+    getTriggerSchemaOptions: jest.fn(() => ({ includeFormTrigger: false })),
     getTriggerDefinitions: jest.fn(() => []),
   },
 }));
@@ -194,6 +195,15 @@ describe('ActionsMenu', () => {
     renderComponent();
     const searchInput = screen.getByPlaceholderText('Search step, command or # to go to a step');
     expect(searchInput).toBeInTheDocument();
+  });
+
+  it('builds the workflow schema only when Download schema is clicked', () => {
+    mockGetWorkflowJsonSchema.mockClear();
+    renderComponent();
+    expect(mockGetWorkflowJsonSchema).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download schema' }));
+    expect(mockGetWorkflowJsonSchema).toHaveBeenCalledTimes(1);
   });
 
   it('allows text selection in the preview pane', () => {
@@ -395,7 +405,7 @@ describe('ActionsMenu', () => {
     });
   });
 
-  describe('page trigger', () => {
+  describe('form trigger', () => {
     const { getActionOptions: getRealActionOptions } = jest.requireActual<
       typeof import('../lib/get_action_options')
     >('../lib/get_action_options');
@@ -412,9 +422,9 @@ describe('ActionsMenu', () => {
       fireEvent.click(screen.getByText('Choose which event starts a workflow.'));
     };
 
-    it('lists Page under Triggers with pages on', () => {
+    it('lists Form under Triggers with forms on', () => {
       (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
-        includePageTrigger: true,
+        includeFormTrigger: true,
       });
       renderComponent();
       openTriggers();
@@ -423,9 +433,9 @@ describe('ActionsMenu', () => {
       ).toBeInTheDocument();
     });
 
-    it('does not list Page with pages off', () => {
+    it('does not list Form with forms off', () => {
       (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
-        includePageTrigger: false,
+        includeFormTrigger: false,
       });
       renderComponent();
       openTriggers();
@@ -469,6 +479,16 @@ describe('ActionsMenu — insertion context', () => {
     expect(screen.getByText('Alert')).toBeInTheDocument();
     expect(screen.queryByText('HTTP Request')).not.toBeInTheDocument();
     expect(screen.queryByText('Triggers')).not.toBeInTheDocument();
+  });
+
+  it('trigger mode finds a trigger leaf when searching', () => {
+    renderComponent({ insertionContext: { mode: 'trigger' } });
+    fireEvent.change(screen.getByPlaceholderText('Search step, command or # to go to a step'), {
+      target: { value: 'manu' },
+    });
+    const optionTexts = screen.queryAllByRole('option').map((option) => option.textContent);
+    expect(optionTexts.some((text) => text?.includes('Manual'))).toBe(true);
+    expect(optionTexts.some((text) => text?.includes('Alert'))).toBe(false);
   });
 
   it('trigger mode hides Manual when it is listed in disabledTriggerIds', () => {

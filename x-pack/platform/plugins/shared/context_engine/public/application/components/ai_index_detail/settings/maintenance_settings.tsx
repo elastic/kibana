@@ -68,12 +68,18 @@ const conflictResolutionLabel = i18n.translate(
 interface MaintenanceSettingsProps {
   conflictResolution: MaintenanceConflictResolution;
   onChange: (conflictResolution: MaintenanceConflictResolution) => void;
+  isDisabled?: boolean;
 }
 
 /** How much maintenance settles on its own, from reviewing everything to full auto. */
-export const MaintenanceSettings = ({ conflictResolution, onChange }: MaintenanceSettingsProps) => (
+export const MaintenanceSettings = ({
+  conflictResolution,
+  onChange,
+  isDisabled = false,
+}: MaintenanceSettingsProps) => (
   <EuiFormRow label={conflictResolutionLabel} helpText={MODES[conflictResolution].help} fullWidth>
     <EuiRange
+      disabled={isDisabled}
       min={0}
       max={MAINTENANCE_CONFLICT_RESOLUTIONS.length - 1}
       step={1}
