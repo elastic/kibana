@@ -74,7 +74,7 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
 
 // Local only: MKI runs with cross-project search, where Elasticsearch names only the first
 // missing FROM source and returns a 403 for names the viewer can't read
-// (https://github.com/elastic/kibana/issues/310439).
+// Re-enable the test when https://github.com/elastic/esql-planning/issues/3167 is fixed.
 spaceTest.describe(
   'Panel messages (dashboard)',
   {
