@@ -21,8 +21,6 @@ import { getFromCommandHelper } from '../shared/resources_helpers';
 import type { InlineSuggestionItem } from './types';
 import { fromCache, setToCache } from './inline_suggestions_cache';
 
-const FALLBACK_FROM_COMMAND = 'FROM *';
-
 /**
  * Normalizes query text by removing comments and newlines
  */
@@ -94,9 +92,7 @@ async function getQuerySource(query: string, callbacks?: ESQLCallbacks) {
     ?.filter((arg) => arg.sourceType === 'index')
     .map((index) => index.name)
     .join(',');
-  const fromCommand = indices
-    ? `FROM ${indices}`
-    : (await getFromCommandHelper(callbacks)) || FALLBACK_FROM_COMMAND;
+  const fromCommand = indices ? `FROM ${indices}` : await getFromCommandHelper(callbacks);
   // Match inline suggestions against the user's existing header, including its original formatting.
   const header =
     root.header?.length && source ? Array.from(query).slice(0, source.location.min).join('') : '';
@@ -196,14 +192,16 @@ async function fetchAllSuggestions(
   ]);
 
   const patternMode = getPatternQueryMode(license, callbacks?.getActiveProduct?.());
-  const templateSuggestions = getCachedRecommendedTemplateSuggestions(
-    source.fromCommand,
-    timeField,
-    categorizationField,
-    range,
-    source.hasApproximation && patternMode === 'approximate' ? 'exact' : patternMode,
-    source.header
-  );
+  const templateSuggestions = source.fromCommand
+    ? getCachedRecommendedTemplateSuggestions(
+        source.fromCommand,
+        timeField,
+        categorizationField,
+        range,
+        source.hasApproximation && patternMode === 'approximate' ? 'exact' : patternMode,
+        source.header
+      )
+    : [];
 
   return [...extensionSuggestions, ...templateSuggestions, ...historySuggestions];
 }
@@ -268,10 +266,9 @@ export async function inlineSuggest(
 
     // Important for recommended queries
     const source = await getQuerySource(textBeforeCursor, callbacks);
-    const { timeField, categorizationField } = await getCachedTimeAndCategorizationFields(
-      source.fromCommand,
-      callbacks
-    );
+    const { timeField, categorizationField } = source.fromCommand
+      ? await getCachedTimeAndCategorizationFields(source.fromCommand, callbacks)
+      : { timeField: '', categorizationField: undefined };
 
     // Fetch all suggestions
     const allSuggestions = await fetchAllSuggestions(

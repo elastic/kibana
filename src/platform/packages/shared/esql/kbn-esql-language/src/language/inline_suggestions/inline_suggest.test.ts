@@ -228,6 +228,22 @@ describe('inlineSuggest', () => {
     expect(suggestions.filter((text) => text.includes('WHERE KQL("term")')).length).toBe(1);
   });
 
+  it('should not suggest recommended query templates when no source can be resolved', async () => {
+    (mockCallbacks.getSources as jest.Mock).mockResolvedValue([]);
+    const result = await inlineSuggest('FROM', 'FROM', mockRange, mockCallbacks);
+
+    expect(mockGetRecommendedQueriesTemplates).not.toHaveBeenCalled();
+    const suggestions = result.items.map((item) => item.insertText);
+    expect(suggestions.some((text) => text.includes('FROM *'))).toBe(false);
+  });
+
+  it('should still suggest history items when no source can be resolved', async () => {
+    (mockCallbacks.getSources as jest.Mock).mockResolvedValue([]);
+    const result = await inlineSuggest('FROM', 'FROM', mockRange, mockCallbacks);
+
+    expect(result.items.length).toBeGreaterThan(0);
+  });
+
   it('should not suggest same text as the query', async () => {
     mockGetRecommendedQueriesTemplates.mockReturnValue([
       {

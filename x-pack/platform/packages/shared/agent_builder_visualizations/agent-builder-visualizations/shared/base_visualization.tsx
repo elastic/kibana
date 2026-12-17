@@ -74,8 +74,7 @@ export function BaseVisualization({
   });
 
   const lensInputWithTimeRange = useMemo(
-    () =>
-      lensInput && effectiveTimeRange ? { ...lensInput, timeRange: effectiveTimeRange } : lensInput,
+    () => (lensInput ? { ...lensInput, timeRange: effectiveTimeRange } : lensInput),
     [lensInput, effectiveTimeRange]
   );
 

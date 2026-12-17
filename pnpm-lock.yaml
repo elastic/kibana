@@ -2057,6 +2057,9 @@ importers:
       '@kbn/ecs-data-quality-dashboard-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/security/plugins/ecs_data_quality_dashboard
+      '@kbn/eis-model-pricing':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-eis-model-pricing
       '@kbn/elastic-agent-condition-language':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-elastic-agent-condition-language
@@ -2966,6 +2969,9 @@ importers:
       '@kbn/node-libs-browser-webpack-plugin':
         specifier: workspace:*
         version: link:src/platform/packages/private/kbn-node-libs-browser-webpack-plugin
+      '@kbn/notification-center-components':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-notification-center-components
       '@kbn/notification-center-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/notification_center
@@ -6072,6 +6078,9 @@ importers:
       '@kbn/security-mitre-attack-mocks':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/security-mitre-attack-mocks
+      '@kbn/security-mock-llm-server':
+        specifier: workspace:*
+        version: link:x-pack/solutions/security/packages/kbn-security-mock-llm-server
       '@kbn/security-solution-test-api-clients':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/test-api-clients
@@ -9328,6 +9337,8 @@ importers:
 
   x-pack/platform/packages/shared/kbn-dissect-heuristics: {}
 
+  x-pack/platform/packages/shared/kbn-eis-model-pricing: {}
+
   x-pack/platform/packages/shared/kbn-elastic-agent-condition-language: {}
 
   x-pack/platform/packages/shared/kbn-elastic-apps-common: {}
@@ -9393,6 +9404,8 @@ importers:
   x-pack/platform/packages/shared/kbn-mcp-client: {}
 
   x-pack/platform/packages/shared/kbn-nightshift-ai: {}
+
+  x-pack/platform/packages/shared/kbn-notification-center-components: {}
 
   x-pack/platform/packages/shared/kbn-profiler-cli: {}
 
@@ -10089,6 +10102,8 @@ importers:
   x-pack/solutions/security/packages/kbn-security-evals-matrix: {}
 
   x-pack/solutions/security/packages/kbn-security-evals-workflow-traces: {}
+
+  x-pack/solutions/security/packages/kbn-security-mock-llm-server: {}
 
   x-pack/solutions/security/packages/kbn-securitysolution-alerts-page-url: {}
 
