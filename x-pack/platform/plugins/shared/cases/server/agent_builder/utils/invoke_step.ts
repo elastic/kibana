@@ -15,6 +15,22 @@ import { ActionSourceTypes, toActionSource } from '../../../common/types/domain'
 import { ACTION_SOURCE_STEP_CONFIG_KEY } from '../../common/constants';
 
 /**
+ * Returns the action source describing the agent run, or undefined outside of an agent run.
+ */
+export const getAgentActionSource = (toolContext: ToolHandlerContext) => {
+  const agentEntry =
+    toolContext.runContext != null ? getAgentFromRunContext(toolContext.runContext) : undefined;
+  return agentEntry != null
+    ? toActionSource({
+        type: ActionSourceTypes.agent,
+        id: agentEntry.agentId,
+        name: agentEntry.agentName,
+        runId: agentEntry.conversationId,
+      })
+    : undefined;
+};
+
+/**
  * Invokes a Cases workflow step handler from an agent builder tool context.
  *
  * Builds a minimal StepHandlerContext stub and stamps `actionSource` from the agent run.
@@ -39,17 +55,7 @@ export async function invokeStepHandler(
     },
   };
 
-  const agentEntry =
-    toolContext.runContext != null ? getAgentFromRunContext(toolContext.runContext) : undefined;
-  const actionSource =
-    agentEntry != null
-      ? toActionSource({
-          type: ActionSourceTypes.agent,
-          id: agentEntry.agentId,
-          name: agentEntry.agentName,
-          runId: agentEntry.conversationId,
-        })
-      : undefined;
+  const actionSource = getAgentActionSource(toolContext);
 
   const fakeStepCtx = {
     input,

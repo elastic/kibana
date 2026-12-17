@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ConversationWithPermissions } from '@kbn/agent-builder-common';
 import type { KueryNode } from '@kbn/es-query';
 import type { Readable } from 'stream';
 import type { ReplaySubject } from 'rxjs';
@@ -33,6 +34,11 @@ export interface AddArgs {
   triggerAttachmentType?: string;
 }
 
+export interface LiveChatAttachments {
+  conversationId: string;
+  attachments: NonNullable<ConversationWithPermissions['attachments']>;
+}
+
 export interface BulkCreateArgs {
   caseId: string;
   /**
@@ -44,6 +50,12 @@ export interface BulkCreateArgs {
    * Defaults to `'all'`.
    */
   chatExpansionMode?: ChatExpansionMode;
+  /**
+   * Live attachment state of the conversation that is currently running (e.g. attachments that a
+   * tool created in the same round and that are not persisted yet). When it matches a `chat`
+   * attachment's conversation, it overrides the persisted attachments with the same id.
+   */
+  liveChatAttachments?: LiveChatAttachments;
 }
 
 /**

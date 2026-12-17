@@ -13,6 +13,7 @@ import type {
   ChatAttachmentTranslator,
 } from '@kbn/cases-plugin/server';
 import { EntityType } from '@kbn/entity-store/common';
+import { ENTITY_LATEST, getEntitiesAlias } from '@kbn/entity-store/server';
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import {
   MAX_ENTITY_ATTACHMENT_ID_LENGTH,
@@ -172,7 +173,9 @@ const resolveMissingEntityStoreIds = async (
       const response = await ctx.esClient.search<{
         entity?: { id?: string; type?: string; name?: string };
       }>({
-        index: ENTITY_STORE_INDEX_PATTERN,
+        // Latest-entities alias of the current space only: `.entities.*` also matches other
+        // spaces and history indices, and the current user's ES client does not enforce Spaces.
+        index: getEntitiesAlias(ENTITY_LATEST, ctx.spaceId),
         ignore_unavailable: true,
         allow_no_indices: true,
         size: batch.length,

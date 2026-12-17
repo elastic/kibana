@@ -155,14 +155,15 @@ describe('ChatAttachmentTranslatorRegistry', () => {
             {
               id: 'disc-1',
               type: 'discover.session',
+              origin: 'session-abc',
               active: true,
               current_version: 1,
               versions: [
                 {
                   version: 1,
                   data: {
-                    savedSearchId: 'session-abc',
                     title: 'Auth failures query',
+                    tabs: [],
                   },
                 },
               ],
@@ -170,13 +171,13 @@ describe('ChatAttachmentTranslatorRegistry', () => {
             {
               id: 'dash-1',
               type: 'platform.dashboard.dashboard_state',
+              origin: 'dashboard-xyz',
               active: true,
               current_version: 1,
               versions: [
                 {
                   version: 1,
                   data: {
-                    dashboardId: 'dashboard-xyz',
                     title: 'SOC overview',
                   },
                 },

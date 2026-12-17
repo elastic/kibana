@@ -38,6 +38,8 @@ export interface ChatAttachmentItem {
   id: string;
   type: string;
   data: unknown;
+  /** Saved object id for by-reference attachments; undefined for by-value ones. */
+  origin?: string;
 }
 
 export interface ChatAlertCandidate {
@@ -223,6 +225,7 @@ export class ChatAttachmentTranslatorRegistry {
             id: rawAttachment.id,
             type: rawAttachment.type,
             data: latestVersion?.data,
+            ...(rawAttachment.origin ? { origin: rawAttachment.origin } : {}),
           };
           const existing = itemsByTranslator.get(translator);
           if (existing) {

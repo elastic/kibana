@@ -36,9 +36,10 @@ const makeConversation = (): ConversationWithPermissions =>
       {
         id: 'att-dash',
         type: 'platform.dashboard.dashboard_state',
+        origin: 'dash-1',
         active: true,
         current_version: 1,
-        versions: [{ version: 1, data: { dashboardId: 'dash-1', title: 'Auth Dashboard' } }],
+        versions: [{ version: 1, data: { title: 'Auth Dashboard' } }],
       },
       {
         id: 'att-subj',
@@ -64,11 +65,14 @@ const makeClientArgs = ({
   ],
   getError,
   getScopedClientError,
+  hasAgentBuilderPrivilege,
 }: {
   conversation?: ConversationWithPermissions;
   registeredTypes?: string[];
   getError?: Error;
   getScopedClientError?: Error;
+  /** When defined, RBAC is enforced for the request and this is the privilege check result. */
+  hasAgentBuilderPrivilege?: boolean;
 } = {}): CasesClientArgs => {
   const translatorRegistry = new ChatAttachmentTranslatorRegistry();
   registerPlatformChatAttachmentTranslators(translatorRegistry);
@@ -100,7 +104,18 @@ const makeClientArgs = ({
     has: (id: string) => typeSet.has(id),
   } as unknown as UnifiedAttachmentTypeRegistry;
 
+  const securityStartPlugin = {
+    authz: {
+      mode: { useRbacForRequest: () => hasAgentBuilderPrivilege !== undefined },
+      actions: { api: { get: (privilege: string) => `api:${privilege}` } },
+      checkPrivilegesDynamicallyWithRequest: () => async () => ({
+        hasAllRequested: hasAgentBuilderPrivilege === true,
+      }),
+    },
+  };
+
   return {
+    securityStartPlugin,
     agentBuilderStart,
     chatAttachmentTranslatorRegistry: translatorRegistry,
     esClient: {} as ElasticsearchClient,
@@ -288,5 +303,95 @@ describe('expandChatAttachmentsOnWrite', () => {
     });
 
     expect(result).toEqual(input);
+  });
+
+  it('does not load or expand the conversation without the Agent Builder read privilege', async () => {
+    const clientArgs = makeClientArgs({ hasAgentBuilderPrivilege: false });
+    const input: UnifiedAttachmentPayload[] = [
+      { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+    ];
+
+    const result = await expandChatAttachmentsOnWrite({ attachments: input, clientArgs });
+
+    expect(result).toEqual(input);
+    expect(clientArgs.agentBuilderStart?.conversations.getScopedClient).not.toHaveBeenCalled();
+  });
+
+  it('expands the conversation when the Agent Builder read privilege is granted', async () => {
+    const result = await expandChatAttachmentsOnWrite({
+      attachments: [
+        { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+      ],
+      clientArgs: makeClientArgs({ hasAgentBuilderPrivilege: true }),
+    });
+
+    expect(result.length).toBeGreaterThan(1);
+  });
+
+  it('merges the live attachment state of the current conversation over the persisted one', async () => {
+    const result = await expandChatAttachmentsOnWrite({
+      attachments: [
+        { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+      ],
+      clientArgs: makeClientArgs(),
+      liveChatAttachments: {
+        conversationId: 'conv-1',
+        attachments: [
+          {
+            id: 'att-dash',
+            type: 'platform.dashboard.dashboard_state',
+            origin: 'dash-1',
+            active: true,
+            current_version: 2,
+            versions: [{ version: 2, data: { title: 'Renamed in this round' } }],
+          },
+          {
+            id: 'att-new-dash',
+            type: 'platform.dashboard.dashboard_state',
+            origin: 'dash-2',
+            active: true,
+            current_version: 1,
+            versions: [{ version: 1, data: { title: 'Created in this round' } }],
+          },
+        ] as never,
+      },
+    });
+
+    expect(result).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: DASHBOARD_ATTACHMENT_TYPE,
+          attachmentId: 'dash-1',
+          metadata: expect.objectContaining({ title: 'Renamed in this round' }),
+        }),
+        expect.objectContaining({ type: DASHBOARD_ATTACHMENT_TYPE, attachmentId: 'dash-2' }),
+      ])
+    );
+  });
+
+  it('ignores live attachments that belong to another conversation', async () => {
+    const result = await expandChatAttachmentsOnWrite({
+      attachments: [
+        { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+      ],
+      clientArgs: makeClientArgs(),
+      liveChatAttachments: {
+        conversationId: 'other-conv',
+        attachments: [
+          {
+            id: 'att-new-dash',
+            type: 'platform.dashboard.dashboard_state',
+            origin: 'dash-2',
+            active: true,
+            current_version: 1,
+            versions: [{ version: 1, data: { title: 'Other' } }],
+          },
+        ] as never,
+      },
+    });
+
+    expect(result).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ attachmentId: 'dash-2' })])
+    );
   });
 });

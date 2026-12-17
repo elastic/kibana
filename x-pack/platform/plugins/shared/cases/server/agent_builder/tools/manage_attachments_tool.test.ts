@@ -18,6 +18,7 @@ import { createCasesToolAvailability } from '../utils/get_cases_tool_availabilit
 const buildMockAttachments = () => ({
   add: jest.fn().mockResolvedValue({ id: 'att-1' }),
   getActive: jest.fn().mockReturnValue([]),
+  getAll: jest.fn().mockReturnValue([]),
   get: jest.fn(),
   delete: jest.fn(),
   update: jest.fn(),
@@ -230,7 +231,12 @@ describe('manageAttachmentsTool', () => {
     casesClient.attachments.bulkCreateAndGetCase.mockResolvedValue(theCase as never);
 
     const attachments = buildMockAttachments();
-    const tool = buildTool(buildRegistry([{ id: 'comment', schema: commentSchema }]), true);
+    const getCasesClient = jest.fn().mockResolvedValue(casesClient);
+    const tool = manageAttachmentsTool(
+      getCasesClient,
+      buildRegistry([{ id: 'comment', schema: commentSchema }]),
+      true
+    );
     const toolContext = {
       ...buildToolContext(attachments),
       runContext: {
@@ -264,7 +270,14 @@ describe('manageAttachmentsTool', () => {
         },
       ],
       chatExpansionMode: 'alerts_only',
+      liveChatAttachments: { conversationId: 'conv-42', attachments: [] },
     });
+    expect(getCasesClient).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        actionSource: expect.objectContaining({ type: 'agent', id: 'alertzero' }),
+      })
+    );
     expect(attachments.add).toHaveBeenCalledTimes(1);
     const { results } = result as unknown as { results: Array<{ data: Record<string, unknown> }> };
     expect(results[0].data.attachment_ids).toEqual(['att-1']);

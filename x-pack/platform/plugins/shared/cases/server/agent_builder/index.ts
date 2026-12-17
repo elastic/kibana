@@ -61,7 +61,7 @@ export function registerCasesAgentBuilderTools(
     availability,
   });
   agentBuilder.tools.register({
-    ...manageCasesTool(getCasesClient, templatesEnabled, getAgentBuilderStart),
+    ...manageCasesTool(getCasesClient, templatesEnabled, attachmentsEnabled, getAgentBuilderStart),
     availability,
   });
   agentBuilder.tools.register({ ...getAttachmentsTool(getCasesClient), availability });

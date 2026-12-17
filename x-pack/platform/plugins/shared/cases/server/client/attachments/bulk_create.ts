@@ -132,7 +132,7 @@ const createAttachments = async (
   model: CaseCommentModel;
   createdAttachments: AttachmentSavedObjectTransformedV2[];
 }> => {
-  const { attachments, caseId, chatExpansionMode } = args;
+  const { attachments, caseId, chatExpansionMode, liveChatAttachments } = args;
   const { logger } = clientArgs;
 
   try {
@@ -143,6 +143,7 @@ const createAttachments = async (
       attachments: rawDecodedAttachments,
       clientArgs,
       expansionMode: chatExpansionMode,
+      liveChatAttachments,
     });
 
     const { model, createdAttachments } = await persistBulkAttachments({

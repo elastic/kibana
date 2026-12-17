@@ -30,6 +30,11 @@ jest.mock('../../attachments/chat/attach_chat_modal_lazy', () => ({
   AttachChatModalLazy: () => <div data-test-subj="attach-chat-modal-mock" />,
 }));
 
+const mockUseAgentBuilderAvailability = jest.fn();
+jest.mock('../../../agent_builder/use_agent_builder_availability', () => ({
+  useAgentBuilderAvailability: () => mockUseAgentBuilderAvailability(),
+}));
+
 const mockTrackAttachButtonClicked = jest.fn();
 const mockTrackAttachMenuItemClicked = jest.fn();
 jest.mock('../../../analytics/use_attach_button_ebt', () => ({
@@ -86,6 +91,7 @@ describe('CaseViewAttachButton', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseAgentBuilderAvailability.mockReturnValue({ isAgentBuilderAvailable: true });
     getConfigMock.mockReturnValue(getCasesConfig(false));
     useCreateAttachmentsMock.mockReturnValue({
       isLoading: false,
@@ -155,6 +161,17 @@ describe('CaseViewAttachButton', () => {
     await user.click(chatOption);
     expect(mockTrackAttachMenuItemClicked).toHaveBeenCalledWith('chat');
     await screen.findByTestId('attach-chat-modal-mock');
+  });
+
+  it('hides the Chat option when Agent Builder is not available', async () => {
+    mockUseAgentBuilderAvailability.mockReturnValue({ isAgentBuilderAvailable: false });
+    getConfigMock.mockReturnValue(getCasesConfig(true));
+    renderWithTestingProviders(
+      <CaseViewAttachButton caseData={basicCase} attachLocation="activity" />
+    );
+    await user.click(await screen.findByTestId('case-view-attach-button'));
+    await screen.findByTestId('case-view-attach-menu-saved-object');
+    expect(screen.queryByTestId('case-view-attach-menu-chat')).not.toBeInTheDocument();
   });
 
   it('hides the Chat option when attachments flag is off', async () => {

@@ -13,6 +13,7 @@ import {
   MAX_TITLE_LENGTH,
 } from '../../../common/constants';
 import type {
+  ChatAttachmentItem,
   ChatAttachmentTranslator,
   ChatAttachmentTranslatorRegistry,
 } from '../chat_attachment_translator_registry';
@@ -28,42 +29,35 @@ const DASHBOARD_STATE_AB_TYPE = 'platform.dashboard.dashboard_state';
 interface SavedObjectTranslatorRule {
   caseAttachmentType: typeof DISCOVER_SESSION_ATTACHMENT_TYPE | typeof DASHBOARD_ATTACHMENT_TYPE;
   soType: typeof DISCOVER_SESSION_SO_TYPE | typeof DASHBOARD_SO_TYPE;
-  candidateIdKeys: readonly string[];
 }
 
 const SAVED_OBJECT_RULES: Readonly<Record<string, SavedObjectTranslatorRule>> = {
   [DISCOVER_SESSION_AB_TYPE]: {
     caseAttachmentType: DISCOVER_SESSION_ATTACHMENT_TYPE,
     soType: DISCOVER_SESSION_SO_TYPE,
-    candidateIdKeys: ['savedSearchId', 'searchId', 'id'],
   },
   [DASHBOARD_STATE_AB_TYPE]: {
     caseAttachmentType: DASHBOARD_ATTACHMENT_TYPE,
     soType: DASHBOARD_SO_TYPE,
-    candidateIdKeys: ['dashboardId', 'id'],
   },
 };
 
+/**
+ * By-reference Agent Builder attachments carry the saved object id in the top-level `origin`; the
+ * versioned `data` only holds the content (e.g. the dashboard configuration), never the id.
+ */
 const extractSavedObjectRef = (
-  data: unknown,
-  candidateIdKeys: readonly string[]
+  attachment: ChatAttachmentItem
 ): { id: string; title: string } | null => {
-  if (!data || typeof data !== 'object') {
-    return null;
-  }
-  const record = data as Record<string, unknown>;
-  let id: string | undefined;
-  for (const key of candidateIdKeys) {
-    const val = record[key];
-    if (typeof val === 'string' && val.trim().length > 0) {
-      id = val.trim();
-      break;
-    }
-  }
+  const id = attachment.origin?.trim();
   if (!id) {
     return null;
   }
-  const rawTitle = typeof record.title === 'string' ? record.title.trim() : '';
+  const data = attachment.data;
+  const rawTitle =
+    data && typeof data === 'object' && typeof (data as { title?: unknown }).title === 'string'
+      ? (data as { title: string }).title.trim()
+      : '';
   const title = rawTitle ? rawTitle.slice(0, MAX_TITLE_LENGTH) : id.slice(0, MAX_TITLE_LENGTH);
   return { id, title };
 };
@@ -79,7 +73,7 @@ export const platformChatAttachmentsTranslator: ChatAttachmentTranslator = {
     for (const attachment of attachments) {
       const rule = SAVED_OBJECT_RULES[attachment.type];
       if (rule) {
-        const ref = extractSavedObjectRef(attachment.data, rule.candidateIdKeys);
+        const ref = extractSavedObjectRef(attachment);
         if (!ref) {
           skipped.push({
             id: attachment.id,

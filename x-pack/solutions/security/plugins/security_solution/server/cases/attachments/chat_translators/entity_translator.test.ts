@@ -169,6 +169,10 @@ describe('createEntityChatTranslator', () => {
     );
 
     expect(search).toHaveBeenCalledTimes(2);
+    // Resolves against the current space's latest-entities alias only, not `.entities.*`.
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({ index: 'entities-latest-default' })
+    );
     expect(result.attachments).toHaveLength(55);
     expect(result.skipped).toEqual([
       {

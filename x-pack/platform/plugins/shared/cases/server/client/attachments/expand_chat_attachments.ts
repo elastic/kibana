@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { ConversationWithPermissions } from '@kbn/agent-builder-common';
+import { apiPrivileges } from '@kbn/agent-builder-plugin/common/features';
 import {
   CHAT_ATTACHMENT_TYPE,
   MAX_BULK_CREATE_ATTACHMENTS,
@@ -21,6 +23,7 @@ import { isTypeAllowedForOwner } from '../../../common/utils/attachments';
 import type { ChatExpansionMode } from '../../attachment_framework/chat_attachment_translator_registry';
 import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
 import type { CasesClientArgs } from '../types';
+import type { LiveChatAttachments } from './types';
 
 const truncateOptionalString = (value: unknown, maxLength: number): string | undefined => {
   if (typeof value !== 'string') {
@@ -139,6 +142,51 @@ const collectExpandedChildren = ({
 };
 
 /**
+ * The conversations HTTP API requires the Agent Builder read privilege on top of the
+ * conversation ACLs, which the scoped conversations client does not enforce.
+ */
+const hasAgentBuilderReadPrivilege = async (clientArgs: CasesClientArgs): Promise<boolean> => {
+  const { securityStartPlugin, request, logger } = clientArgs;
+  const authz = securityStartPlugin?.authz;
+  if (!authz || !authz.mode.useRbacForRequest(request)) {
+    return true;
+  }
+  try {
+    const { hasAllRequested } = await authz.checkPrivilegesDynamicallyWithRequest(request)({
+      kibana: [authz.actions.api.get(apiPrivileges.readAgentBuilder)],
+    });
+    return hasAllRequested;
+  } catch (error) {
+    logger.warn(
+      `Failed to check the Agent Builder privilege on write: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return false;
+  }
+};
+
+/** Overlays the live (not yet persisted) attachment state on the persisted conversation. */
+const withLiveAttachments = (
+  conversation: ConversationWithPermissions,
+  liveChatAttachments?: LiveChatAttachments
+): ConversationWithPermissions => {
+  if (!liveChatAttachments || liveChatAttachments.conversationId !== conversation.id) {
+    return conversation;
+  }
+  const liveById = new Map(liveChatAttachments.attachments.map((item) => [item.id, item]));
+  const persisted = (conversation.attachments ?? []).map((item) => liveById.get(item.id) ?? item);
+  const persistedIds = new Set(persisted.map((item) => item.id));
+  return {
+    ...conversation,
+    attachments: [
+      ...persisted,
+      ...liveChatAttachments.attachments.filter((item) => !persistedIds.has(item.id)),
+    ],
+  };
+};
+
+/**
  * Expands `chat` unified attachments server-side on write: enriches missing `chat` metadata
  * (`title`, `agentId`, `templateId`) from the live Agent Builder conversation and appends
  * translated supported attachments (controlled by `expansionMode`) that are registered in
@@ -151,10 +199,12 @@ export const expandChatAttachmentsOnWrite = async ({
   attachments,
   clientArgs,
   expansionMode = 'all',
+  liveChatAttachments,
 }: {
   attachments: UnifiedAttachmentPayload[];
   clientArgs: CasesClientArgs;
   expansionMode?: ChatExpansionMode;
+  liveChatAttachments?: LiveChatAttachments;
 }): Promise<UnifiedAttachmentPayload[]> => {
   const hasChatAttachment = attachments.some(
     (attachment) => attachment.type === CHAT_ATTACHMENT_TYPE
@@ -174,6 +224,11 @@ export const expandChatAttachmentsOnWrite = async ({
   } = clientArgs;
 
   if (!agentBuilderStart || !chatAttachmentTranslatorRegistry || !esClient) {
+    return attachments;
+  }
+
+  if (!(await hasAgentBuilderReadPrivilege(clientArgs))) {
+    logger.debug('Skipping chat attachment expansion: missing Agent Builder read privilege.');
     return attachments;
   }
 
@@ -198,7 +253,10 @@ export const expandChatAttachmentsOnWrite = async ({
       enrichedPrimary.push(attachment);
     } else {
       try {
-        const conversation = await conversationsClient.get(conversationId);
+        const conversation = withLiveAttachments(
+          await conversationsClient.get(conversationId),
+          liveChatAttachments
+        );
         const translated = await chatAttachmentTranslatorRegistry.translateConversation({
           conversation,
           request,

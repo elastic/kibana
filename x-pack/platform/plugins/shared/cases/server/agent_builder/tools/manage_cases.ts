@@ -8,7 +8,7 @@
 import { z } from '@kbn/zod/v4';
 import { platformCoreCasesTools, ToolType } from '@kbn/agent-builder-common';
 import { getAgentFromRunContext } from '@kbn/agent-builder-server';
-import type { BuiltinToolDefinition } from '@kbn/agent-builder-server/tools';
+import type { BuiltinToolDefinition, ToolHandlerContext } from '@kbn/agent-builder-server/tools';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/server';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import {
@@ -41,15 +41,13 @@ import { unassignCaseStepDefinition } from '../../workflows/steps/unassign_case'
 import { addTagsStepDefinition } from '../../workflows/steps/add_tags';
 import { setCustomFieldStepDefinition } from '../../workflows/steps/set_custom_field';
 import { setExtendedFieldsStepDefinition } from '../../workflows/steps/set_extended_fields';
-import type { CasesClient } from '../../client';
-import { invokeStepHandler } from '../utils/invoke_step';
+import type { GetCasesClientFn } from '../../client/types';
+import { getAgentActionSource, invokeStepHandler } from '../utils/invoke_step';
 import {
   CASES_TOOL_TEXT_INSTRUCTION,
   CASES_SOLUTION_CONTEXT_INSTRUCTION,
 } from '../utils/tool_instructions';
 import { emitFromStepResult, injectAttachmentIds } from '../attachments/emit_attachments';
-
-type GetCasesClientFn = (request: KibanaRequest) => Promise<CasesClient>;
 
 const BASE_MODES = [
   'create',
@@ -199,12 +197,12 @@ const prefillCaseInputFromConversation = async ({
 const attachConversationToCreatedCase = async ({
   createdResult,
   conversationId,
-  request,
+  toolContext,
   getCasesClientFn,
 }: {
   createdResult: Awaited<ReturnType<typeof invokeStepHandler>>;
   conversationId: string;
-  request: KibanaRequest;
+  toolContext: ToolHandlerContext;
   getCasesClientFn: GetCasesClientFn;
 }) => {
   const createdCase = (
@@ -214,31 +212,58 @@ const attachConversationToCreatedCase = async ({
     return createdResult;
   }
 
-  const casesClient = await getCasesClientFn(request);
-  const updatedCase = await casesClient.attachments.bulkCreateAndGetCase({
-    caseId: createdCase.id,
-    attachments: [
-      {
-        type: CHAT_ATTACHMENT_TYPE,
-        owner: createdCase.owner,
-        attachmentId: conversationId,
+  try {
+    const casesClient = await getCasesClientFn(toolContext.request, {
+      actionSource: getAgentActionSource(toolContext),
+    });
+    const updatedCase = await casesClient.attachments.bulkCreateAndGetCase({
+      caseId: createdCase.id,
+      attachments: [
+        {
+          type: CHAT_ATTACHMENT_TYPE,
+          owner: createdCase.owner,
+          attachmentId: conversationId,
+        },
+      ],
+      chatExpansionMode: 'all',
+      liveChatAttachments: {
+        conversationId,
+        attachments: toolContext.attachments.getAll(),
       },
-    ],
-    chatExpansionMode: 'all',
-  });
-  return {
-    results: [
-      {
-        type: 'other' as const,
-        data: { case: toLegacyCaseResponse(updatedCase) },
-      },
-    ],
-  };
+    });
+    return {
+      results: [
+        {
+          type: 'other' as const,
+          data: { case: toLegacyCaseResponse(updatedCase) },
+        },
+      ],
+    };
+  } catch (error) {
+    // The case already exists: return it with the failure so that the caller does not retry
+    // `create` and end up with a duplicate case.
+    const message = error instanceof Error ? error.message : String(error);
+    toolContext.logger.warn(
+      `Case ${createdCase.id} was created but attaching conversation ${conversationId} failed: ${message}`
+    );
+    return {
+      results: [
+        {
+          type: 'other' as const,
+          data: {
+            ...(createdResult.results[0]?.data as Record<string, unknown>),
+            chat_attachment_error: `The case was created, but the conversation could not be attached: ${message}. Do not create the case again; use the attach_chat mode of manage_attachments to retry.`,
+          },
+        },
+      ],
+    };
+  }
 };
 
 export const manageCasesTool = (
   getCasesClientFn: GetCasesClientFn,
   isTemplatesEnabled: boolean,
+  isAttachmentsEnabled: boolean,
   getAgentBuilderStart?: () => Promise<AgentBuilderPluginStart | undefined>
 ): BuiltinToolDefinition<ManageCasesSchema> => {
   const manageCasesSchema = buildManageCasesSchema(isTemplatesEnabled);
@@ -303,6 +328,12 @@ export const manageCasesTool = (
           toolContext,
         });
 
+        if (targetConversationId && !isAttachmentsEnabled) {
+          throw new Error(
+            'Creating a case from a conversation is disabled. Enable `xpack.cases.attachments` to use `from_current_conversation` or `conversation_id`.'
+          );
+        }
+
         if (targetConversationId) {
           await prefillCaseInputFromConversation({
             input,
@@ -317,7 +348,7 @@ export const manageCasesTool = (
           ? attachConversationToCreatedCase({
               createdResult,
               conversationId: targetConversationId,
-              request: toolContext.request,
+              toolContext,
               getCasesClientFn,
             })
           : createdResult;

@@ -17,6 +17,7 @@ import { AttachChatModalLazy } from '../../attachments/chat/attach_chat_modal_la
 import { useCasesContext } from '../../cases_context/use_cases_context';
 import { useTimelineContext } from '../../timeline_context/use_timeline_context';
 import { useCasesConfig, KibanaServices } from '../../../common/lib/kibana';
+import { useAgentBuilderAvailability } from '../../../agent_builder/use_agent_builder_availability';
 import { useCreateAttachments } from '../../../containers/use_create_attachments';
 import { useCasesToast } from '../../../common/use_cases_toast';
 import { useRefreshCaseViewPage } from '../use_on_refresh_case_view_page';
@@ -44,6 +45,7 @@ const CaseViewAttachButtonComponent: React.FC<CaseViewAttachButtonProps> = ({
   const timelineContext = useTimelineContext();
   const SelectTimelineModal = timelineContext?.components?.SelectTimelineModal;
   const { attachmentsEnabled } = useCasesConfig();
+  const { isAgentBuilderAvailable } = useAgentBuilderAvailability();
   const { mutate: createAttachments } = useCreateAttachments();
   const { showSuccessToast } = useCasesToast();
   const refreshCaseViewPage = useRefreshCaseViewPage();
@@ -149,6 +151,10 @@ const CaseViewAttachButtonComponent: React.FC<CaseViewAttachButtonProps> = ({
                   onClick: openSavedObject,
                   'data-test-subj': 'case-view-attach-menu-saved-object',
                 },
+              ]
+            : []),
+          ...(attachmentsFlagEnabled && isAgentBuilderAvailable
+            ? [
                 {
                   name: i18n.ATTACH_MENU_CHAT,
                   onClick: openChat,
@@ -159,7 +165,15 @@ const CaseViewAttachButtonComponent: React.FC<CaseViewAttachButtonProps> = ({
         ],
       },
     ],
-    [openFile, openTimeline, showTimeline, openSavedObject, openChat, attachmentsFlagEnabled]
+    [
+      openFile,
+      openTimeline,
+      showTimeline,
+      openSavedObject,
+      openChat,
+      attachmentsFlagEnabled,
+      isAgentBuilderAvailable,
+    ]
   );
 
   if (!permissions.createComment) {

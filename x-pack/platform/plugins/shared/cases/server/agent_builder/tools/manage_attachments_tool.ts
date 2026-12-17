@@ -9,7 +9,6 @@ import { z } from '@kbn/zod/v4';
 import { platformCoreCasesTools, ToolType } from '@kbn/agent-builder-common';
 import { getAgentFromRunContext } from '@kbn/agent-builder-server';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server/tools';
-import type { KibanaRequest } from '@kbn/core-http-server';
 import {
   CHAT_ATTACHMENT_TYPE,
   MAX_ATTACHMENT_ID_LENGTH,
@@ -26,15 +25,13 @@ import { addEventsStepDefinition } from '../../workflows/steps/add_events';
 import { addAttachmentsStepDefinition } from '../../workflows/steps/add_attachments';
 import { deleteAttachmentsStepDefinition } from '../../workflows/steps/delete_attachments';
 import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
-import type { CasesClient } from '../../client';
-import { invokeStepHandler } from '../utils/invoke_step';
+import type { GetCasesClientFn } from '../../client/types';
+import { getAgentActionSource, invokeStepHandler } from '../utils/invoke_step';
 import {
   CASES_TOOL_TEXT_INSTRUCTION,
   CASES_SOLUTION_CONTEXT_INSTRUCTION,
 } from '../utils/tool_instructions';
 import { emitFromStepResult, injectAttachmentIds } from '../attachments/emit_attachments';
-
-type GetCasesClientFn = (request: KibanaRequest) => Promise<CasesClient>;
 
 /**
  * The `type` values `add_attachments` accepts are whatever authorable
@@ -226,7 +223,9 @@ export const manageAttachmentsTool = (
             if (!targetConversationId) {
               throw new Error('No active conversation found to attach; provide `conversation_id`.');
             }
-            const casesClient = await getCasesClientFn(toolContext.request);
+            const casesClient = await getCasesClientFn(toolContext.request, {
+              actionSource: getAgentActionSource(toolContext),
+            });
             const existingCase = await casesClient.cases.get({
               id: case_id,
               includeComments: false,
@@ -241,6 +240,10 @@ export const manageAttachmentsTool = (
                 },
               ],
               chatExpansionMode: expansion_mode ?? 'all',
+              liveChatAttachments: {
+                conversationId: targetConversationId,
+                attachments: toolContext.attachments.getAll(),
+              },
             });
             return {
               results: [

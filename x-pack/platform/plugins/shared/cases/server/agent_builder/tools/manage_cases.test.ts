@@ -18,7 +18,7 @@ describe('manageCasesTool availability', () => {
   it('returns unavailable for es solution', async () => {
     const coreSetup = makeCoreWithSolution('es');
     const availability = createCasesToolAvailability(coreSetup, loggingSystemMock.createLogger());
-    const tool = { ...manageCasesTool(jest.fn(), false), availability };
+    const tool = { ...manageCasesTool(jest.fn(), false, true), availability };
     const request = httpServerMock.createKibanaRequest();
     const result = await tool.availability!.handler({ request } as AvailabilityContext);
     expect(result).toEqual({ status: 'unavailable', reason: expect.any(String) });
@@ -27,7 +27,7 @@ describe('manageCasesTool availability', () => {
   it('returns available for classic solution', async () => {
     const coreSetup = makeCoreWithSolution('classic');
     const availability = createCasesToolAvailability(coreSetup, loggingSystemMock.createLogger());
-    const tool = { ...manageCasesTool(jest.fn(), false), availability };
+    const tool = { ...manageCasesTool(jest.fn(), false, true), availability };
     const request = httpServerMock.createKibanaRequest();
     const result = await tool.availability!.handler({ request } as AvailabilityContext);
     expect(result).toEqual({ status: 'available' });
@@ -37,7 +37,7 @@ describe('manageCasesTool availability', () => {
     const coreSetup = coreMock.createSetup();
     coreSetup.getStartServices.mockResolvedValue([coreMock.createStart(), {}, {}]);
     const availability = createCasesToolAvailability(coreSetup, loggingSystemMock.createLogger());
-    const tool = { ...manageCasesTool(jest.fn(), false), availability };
+    const tool = { ...manageCasesTool(jest.fn(), false, true), availability };
     expect(tool.availability?.cacheMode).toBe('space');
   });
 });
@@ -84,12 +84,14 @@ describe('manageCasesTool from_current_conversation', () => {
     const tool = manageCasesTool(
       jest.fn().mockResolvedValue(casesClient),
       false,
+      true,
       getAgentBuilderStart
     );
 
     const attachments = {
       add: jest.fn().mockResolvedValue({ id: 'att-case-1' }),
       getActive: jest.fn().mockReturnValue([]),
+      getAll: jest.fn().mockReturnValue([]),
       get: jest.fn(),
       delete: jest.fn(),
       update: jest.fn(),
@@ -141,6 +143,91 @@ describe('manageCasesTool from_current_conversation', () => {
         },
       ],
       chatExpansionMode: 'all',
+      liveChatAttachments: { conversationId: 'conv-inv-1', attachments: [] },
     });
+  });
+});
+
+describe('manageCasesTool create from a conversation: guards', () => {
+  const createdCase = {
+    id: 'case-new-1',
+    title: 'Case from chat',
+    description: 'desc',
+    status: 'open',
+    severity: 'low',
+    owner: 'securitySolution',
+    tags: [],
+    assignees: [],
+    totalAlerts: 0,
+    totalComment: 0,
+    connector: { id: 'none', name: 'none', type: '.none', fields: null },
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: null,
+    settings: { syncAlerts: true },
+  };
+
+  const buildToolContext = () =>
+    ({
+      request: httpServerMock.createKibanaRequest(),
+      spaceId: 'default',
+      logger: loggingSystemMock.createLogger(),
+      attachments: {
+        getAll: jest.fn().mockReturnValue([]),
+        getActive: jest.fn().mockReturnValue([]),
+        add: jest.fn().mockResolvedValue({ id: 'att-1' }),
+      },
+      events: { sendUiEvent: jest.fn() },
+      runContext: {
+        stack: [
+          { type: 'agent', agentId: 'alertzero', agentName: 'AlertZero', conversationId: 'conv-1' },
+        ],
+      },
+    }) as unknown as ToolHandlerContext;
+
+  const getAgentBuilderStart = jest.fn().mockResolvedValue({
+    conversations: {
+      getScopedClient: jest.fn().mockResolvedValue({
+        get: jest.fn().mockResolvedValue({ id: 'conv-1', title: 'Chat title' }),
+      }),
+    },
+  } as unknown as AgentBuilderPluginStart);
+
+  it('rejects before creating the case when attachments are disabled', async () => {
+    const casesClient = createCasesClientMock();
+    const tool = manageCasesTool(
+      jest.fn().mockResolvedValue(casesClient),
+      false,
+      false,
+      getAgentBuilderStart
+    );
+
+    await expect(
+      tool.handler(
+        { mode: 'create', owner: 'securitySolution', from_current_conversation: true } as never,
+        buildToolContext()
+      )
+    ).rejects.toThrow('xpack.cases.attachments');
+    expect(casesClient.cases.create).not.toHaveBeenCalled();
+  });
+
+  it('returns the created case and the failure when the conversation cannot be attached', async () => {
+    const casesClient = createCasesClientMock();
+    casesClient.cases.create.mockResolvedValue(createdCase as never);
+    casesClient.attachments.bulkCreateAndGetCase.mockRejectedValue(new Error('Unauthorized'));
+    const tool = manageCasesTool(
+      jest.fn().mockResolvedValue(casesClient),
+      false,
+      true,
+      getAgentBuilderStart
+    );
+
+    const result = (await tool.handler(
+      { mode: 'create', owner: 'securitySolution', from_current_conversation: true } as never,
+      buildToolContext()
+    )) as unknown as { results: Array<{ data: Record<string, unknown> }> };
+
+    expect(casesClient.cases.create).toHaveBeenCalledTimes(1);
+    expect(result.results[0].data.case).toEqual(expect.objectContaining({ id: 'case-new-1' }));
+    expect(result.results[0].data.chat_attachment_error).toContain('Unauthorized');
   });
 });
