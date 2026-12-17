@@ -141,6 +141,10 @@ consts:
     - user.name
     - process.name
     - process.parent.name
+    - process.parent.executable
+    - process.parent.code_signature.status
+    - process.parent.code_signature.subject_name
+    - process.parent.Ext.real.pid
     - process.entity_id
     - process.executable
     - process.command_line
@@ -545,9 +549,20 @@ steps:
            A management server, MDM, jump box, or service account is neutral, not contradicts:
            the role is context for the other checks, and those machines are also
            high-value targets. A thin or uncurated record is neutral.
-        3. process_parent — raw events only. A management agent, scheduler, Nessus
-           scan, software-distribution parent, or other config-management parent
-           that explains the child contradicts. An office program or browser supports.
+        3. process_parent — raw events only. process.parent.name is caller-controlled:
+           a renamed or copied binary can carry any name (masquerading, T1036.005), and
+           parent PID spoofing (T1134.004) can make a genuine process the recorded
+           parent. A management agent, scheduler, Nessus scan, software-distribution
+           parent, or other config-management parent that explains the child
+           contradicts only when the same event also shows the parent is genuine: its
+           executable is at the vendor install path and its code signature is trusted.
+           process.parent.Ext.real.pid is set only when the process that created the
+           child differs from the recorded parent, so a management-style parent is
+           neutral whenever it is set. A management-looking name alone, with no
+           executable, an unexpected path, or an unsigned or untrusted signature, is
+           neutral. A management-style parent that the Attack Discovery or
+           an event calls spoofed or masquerading is neutral. An office program or
+           browser supports, whatever the Attack Discovery says about it.
            A risk score or severity on a cited alert weighs how strong that parent is.
            It is not a separate verdict.
         4. network_destination — raw events only. Judge every destination shown.
