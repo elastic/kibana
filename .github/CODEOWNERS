@@ -1503,6 +1503,7 @@ x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery @elastic/sie
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-agent-builder @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-fp-tp @elastic/security-generative-ai
 x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-worker @elastic/security-generative-ai
+x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-coverage @elastic/security-detection-engineering
 x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-creation @elastic/security-detection-engineering
 x-pack/solutions/security/packages/kbn-evals-suite-endpoint @elastic/security-defend-workflows
 x-pack/solutions/security/packages/kbn-evals-suite-entity-analytics @elastic/security-entity-analytics
@@ -2682,11 +2683,13 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/none.* @elastic/
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_authorization_code.* @elastic/response-ops
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/pfx.* @elastic/response-ops
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/translations.ts @elastic/response-ops
 
 ## Workchat auth
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_query* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_credential_helpers* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_crypto_helpers* @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_iam_role* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/azure_shared_key* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_client_credentials_private_key_jwt* @elastic/workchat-eng
 x-pack/platform/plugins/shared/actions/server/lib/axios_auth_strategies/oauth_client_credentials_private_key_jwt_strategy* @elastic/workchat-eng
@@ -2695,9 +2698,11 @@ x-pack/platform/plugins/shared/actions/server/lib/build_client_assertion* @elast
 ## Workflows auth
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_header_with_tls* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_credentials* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_sigv4_interceptor* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_header_token* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_token* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_with_tls* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/cortex_xdr_advanced_key* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/duo_hmac* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_jwt_helpers* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_service_account* @elastic/workflows-eng
@@ -4120,6 +4125,7 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.github/workflows/flaky-test-fixer.* @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/evals-gate.yml @elastic/kibana-operations @elastic/nightshift-context-and-research-team
 /.github/workflows/flaky-fix-verifier.* @elastic/kibana-operations @elastic/appex-qa
+/.github/workflows/trigger-flaky.yml @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/flaky-fix-curator.* @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/flaky-fix-retrospective.* @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/backlog-groom.* @elastic/kibana-operations @elastic/appex-qa
