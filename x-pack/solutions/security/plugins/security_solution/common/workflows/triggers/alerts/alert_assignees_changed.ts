@@ -12,6 +12,7 @@ import {
   MAX_ASSIGNEE_UID_LENGTH,
   MAX_ASSIGNEES_PER_OPERATION,
   MAX_ID_LENGTH,
+  versionConflictsSchema,
 } from '../constants';
 import {
   ALERT_ASSIGNEES_CHANGED_SCHEMA_ALERT_IDS_DESCRIPTION,
@@ -21,6 +22,7 @@ import {
   ALERT_ASSIGNEES_CHANGED_TRIGGER_TITLE,
   TRIGGER_SCHEMA_ASSIGNEES_ADDED_DESCRIPTION,
   TRIGGER_SCHEMA_ASSIGNEES_REMOVED_DESCRIPTION,
+  TRIGGER_SCHEMA_VERSION_CONFLICTS_DESCRIPTION,
 } from '../translations';
 
 export const AlertAssigneesChangedTriggerId = 'security.alertAssigneesChanged' as const;
@@ -50,6 +52,9 @@ const alertAssigneesChangedEventSchema = lazySchema(() =>
     truncated: z
       .boolean()
       .meta({ description: ALERT_ASSIGNEES_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION }),
+    versionConflicts: versionConflictsSchema.meta({
+      description: TRIGGER_SCHEMA_VERSION_CONFLICTS_DESCRIPTION,
+    }),
   })
 );
 

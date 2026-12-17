@@ -5,19 +5,15 @@
  * 2.0.
  */
 
-import { FIELD_ORIGIN, LAYER_STYLE_TYPE, LAYER_TYPE, STYLE_TYPE } from '../constants';
-import { transformStyleOut } from './transform_style_out';
+import { FIELD_ORIGIN, LAYER_STYLE_TYPE, STYLE_TYPE } from '../constants';
+import { transformVectorStyleOut } from './transform_style_out';
+import type { MaybeLegacyCamelCased } from './types';
+import type { VectorStyleDescriptor } from '../../server';
 
-describe('transformStyleOut', () => {
-  test('should return undefined for TILE style since raster layers do not return a style', () => {
-    expect(
-      transformStyleOut(LAYER_TYPE.RASTER_TILE, { type: LAYER_STYLE_TYPE.TILE })
-    ).toBeUndefined();
-  });
-
+describe('transformVectorStyleOut', () => {
   // https://github.com/elastic/kibana/issues/304496
   test('should only return name and origin for style property fields', () => {
-    const style = transformStyleOut(LAYER_TYPE.GEOJSON_VECTOR, {
+    const style = transformVectorStyleOut({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
         iconOrientation: {
@@ -34,7 +30,7 @@ describe('transformStyleOut', () => {
           },
         },
       },
-    });
+    } as MaybeLegacyCamelCased<VectorStyleDescriptor>);
     expect(style).toEqual({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
@@ -51,7 +47,7 @@ describe('transformStyleOut', () => {
 
   // Style from the Scout "MVT geotile grid (style meta from ES)" map. Client throws when is_enabled is undefined.
   test('should default field_meta_options.is_enabled to true when stored style has no fieldMetaOptions', () => {
-    const style = transformStyleOut(LAYER_TYPE.MVT_VECTOR, {
+    const style = transformVectorStyleOut({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
         fillColor: {
@@ -62,7 +58,7 @@ describe('transformStyleOut', () => {
           },
         },
       },
-    });
+    } as MaybeLegacyCamelCased<VectorStyleDescriptor>);
     expect(style).toEqual({
       type: LAYER_STYLE_TYPE.VECTOR,
       properties: {
@@ -80,12 +76,12 @@ describe('transformStyleOut', () => {
 
   test('should read snake_case keys before camelCase keys', () => {
     expect(
-      transformStyleOut(LAYER_TYPE.GEOJSON_VECTOR, {
+      transformVectorStyleOut({
         type: LAYER_STYLE_TYPE.VECTOR,
         is_time_aware: false,
         isTimeAware: true,
         properties: {},
-      })
+      } as MaybeLegacyCamelCased<VectorStyleDescriptor>)
     ).toEqual({
       type: LAYER_STYLE_TYPE.VECTOR,
       is_time_aware: false,

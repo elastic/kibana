@@ -1,5 +1,5 @@
 {
-  "sha1": "9da6d2fa31afd939f3c4d2b1960eed44d91649bb",
+  "sha1": "54815067ed67e2c493b552e60109996369f9c74d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -368,6 +368,34 @@
         "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/rules/ui/tests/rules_host_aware_urls.spec.ts",
         "line": 128,
         "column": 72
+      }
+    },
+    {
+      "id": "11d35ca862c393a-12de01ca3161351",
+      "title": "Legacy Rules redirects redirects /app/rules to the Stack Management rules list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/rules/ui/tests/rules_legacy_redirect.spec.ts",
+        "line": 20,
+        "column": 27
+      }
+    },
+    {
+      "id": "11d35ca862c393a-189f67c1000c5ba",
+      "title": "Legacy Rules redirects preserves the rule details path when redirecting from /app/rules",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/triggers_actions_ui/test/scout/rules/ui/tests/rules_legacy_redirect.spec.ts",
+        "line": 24,
+        "column": 5
       }
     },
     {

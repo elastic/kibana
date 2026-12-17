@@ -98,6 +98,7 @@ export interface UsageStats {
   'securitySolution:excludeColdAndFrozenTiersInPrevalence': boolean;
   'securitySolution:enableAssetInventory': boolean;
   'securitySolution:enableSiemReadiness': boolean;
+  'securitySolution:defaultFieldFormatsVersion': number;
   'securitySolution:enableCloudConnector': boolean;
   'securitySolution:suppressionBehaviorOnAlertClosure': string;
   'securitySolution:defaultValueReportMinutes': string;

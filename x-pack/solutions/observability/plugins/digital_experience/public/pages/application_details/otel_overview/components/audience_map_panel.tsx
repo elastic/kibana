@@ -7,7 +7,15 @@
 
 import React, { useMemo, useState } from 'react';
 import type { estypes } from '@elastic/elasticsearch';
-import { EuiButtonGroup, EuiFlexGroup, EuiFlexItem, EuiPagination, EuiSpacer } from '@elastic/eui';
+import {
+  EuiButtonGroup,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiPagination,
+  EuiSpacer,
+  EuiText,
+  useResizeObserver,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
   audienceMapQuery,
@@ -21,6 +29,8 @@ import type { SessionsListUrlQuery } from '../../../../utils/sessions_list_query
 import { DataPanel } from '../../../../components/data_panel';
 import { LoadErrorPrompt } from '../../../../components/load_error_prompt';
 import { useEnvironment } from '../../../../hooks/use_environment';
+import { useIndices } from '../../../../hooks/use_indices';
+import { useProjectRouting } from '../../../../hooks/use_project_routing';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
@@ -54,10 +64,19 @@ const LIST_SUBTITLE = i18n.translate('xpack.digitalExperience.overview.audienceM
     'Share of the page loads. Select a country to filter the Overview by it; the arrow opens its sessions.',
 });
 
+const SIDE_BY_SIDE_SUBTITLE = i18n.translate(
+  'xpack.digitalExperience.overview.audienceMap.sideBySideSubtitle',
+  {
+    defaultMessage:
+      'The 75th percentile of the vital in each country, next to their share of the page loads. Select a country to filter the Overview by it; the arrow opens its sessions.',
+  }
+);
+
 const LIST_EMPTY_MESSAGE = i18n.translate(
   'xpack.digitalExperience.overview.audienceMap.listEmpty',
   {
-    defaultMessage: 'No page loads with a country in this time range.',
+    defaultMessage:
+      'No page loads with a country in this time range. The country comes from GeoIP enrichment of the client IP at ingest, in the collector or an Elasticsearch ingest pipeline.',
   }
 );
 
@@ -84,7 +103,7 @@ const VIEW_OPTIONS = [
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.audienceMap.empty', {
   defaultMessage:
-    'No country data in this time range. The country comes from GeoIP enrichment of the client IP in the collector, so proxies in front of it must forward the client IP.',
+    'No country data in this time range. The country comes from GeoIP enrichment of the client IP at ingest, in the collector or an Elasticsearch ingest pipeline, so proxies in front of it must forward the client IP.',
 });
 
 const VITAL_LEGEND = i18n.translate('xpack.digitalExperience.overview.audienceMap.vitalLegend', {
@@ -105,8 +124,14 @@ const VITAL_OPTIONS = MAP_VITALS.map((vital) => ({
 
 const MAP_HEIGHT = 400;
 
+/** The panel's width, in pixels, from which the map and the list sit side by side. */
+const SIDE_BY_SIDE_MIN_WIDTH = 1000;
+
 /** The countries of a page of the list: two columns of ten. */
 const COUNTRIES_PER_PAGE = 20;
+
+/** The countries of a page of the list beside the map: one column, about as tall as the map. */
+const SIDE_BY_SIDE_COUNTRIES_PER_PAGE = 10;
 
 const LIST_ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.audienceMap.listError', {
   defaultMessage: "Couldn't load the countries",
@@ -163,6 +188,8 @@ export function AudienceMapPanel({
   lastReloadRequestTime?: number;
 }) {
   const { lens } = useKibanaServices();
+  const projectRouting = useProjectRouting();
+  const { indices, isLoading: isIndicesLoading } = useIndices();
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
   const { kuery } = useOverviewKuery();
@@ -184,123 +211,176 @@ export function AudienceMapPanel({
           vital,
           title: chartTitle(vital),
           ...(summariesQuery
-            ? { query: audienceMapSummariesQuery(vital), scope: summariesQuery }
-            : { query: audienceMapQuery(vital, { serviceName, environment, filters }) }),
+            ? { query: audienceMapSummariesQuery(vital, indices), scope: summariesQuery }
+            : {
+                query: audienceMapQuery(vital, { serviceName, environment, filters, indices }),
+              }),
         })
       ),
-    [vital, serviceName, environment, filters, summariesQuery]
+    [vital, serviceName, environment, filters, summariesQuery, indices]
   );
   const query = useMemo(() => ({ language: 'kuery', query: kuery ?? '' }), [kuery]);
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
 
   // Without Lens there is no map, and the list is all there is.
   const EmbeddableComponent = lens?.EmbeddableComponent;
-  const isMap = EmbeddableComponent !== undefined && view === 'map';
+  // Where the panel is wide enough the map and the list sit side by side, and there is nothing to pick.
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const { width } = useResizeObserver(container);
+  const isSideBySide = EmbeddableComponent !== undefined && width >= SIDE_BY_SIDE_MIN_WIDTH;
+  const isMap = EmbeddableComponent !== undefined && (isSideBySide || view === 'map');
   // The map draws the vitals, which can have a country when the page loads have none, and the list
   // the page loads: each says so for itself.
   const hasMapData = hasCountryData !== false;
-  const pageCount = Math.ceil(countries.length / COUNTRIES_PER_PAGE);
+  const hasNoCountries = !usageError && countries.length === 0;
+  const countriesPerPage = isSideBySide ? SIDE_BY_SIDE_COUNTRIES_PER_PAGE : COUNTRIES_PER_PAGE;
+  const pageCount = Math.ceil(countries.length / countriesPerPage);
   // The page of a list that has since got shorter, e.g. under a filter, is the last one.
   const activePage = Math.min(listPage, Math.max(pageCount - 1, 0));
 
-  return (
-    <DataPanel
-      title={TITLE}
-      subtitle={isMap ? MAP_SUBTITLE : LIST_SUBTITLE}
-      actions={
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-          {/* Nothing to pick a vital for in the list, or while the map is replaced by the explanation. */}
-          {isMap && hasMapData && (
-            <EuiFlexItem grow={false}>
-              <EuiButtonGroup
-                legend={VITAL_LEGEND}
-                options={VITAL_OPTIONS}
-                idSelected={vital}
-                onChange={setVital}
-                buttonSize="compressed"
-              />
-            </EuiFlexItem>
-          )}
-          {EmbeddableComponent && (
-            <EuiFlexItem grow={false}>
-              <EuiButtonGroup
-                legend={VIEW_LEGEND}
-                options={VIEW_OPTIONS}
-                idSelected={view}
-                onChange={setView}
-                buttonSize="compressed"
-              />
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      }
-      // The map waits for the usage too: it says whether the map reads the summaries or the events.
-      isLoading={isUsageLoading}
-      isEmpty={isMap ? !hasMapData : !usageError && countries.length === 0}
-      emptyMessage={isMap ? EMPTY_MESSAGE : LIST_EMPTY_MESSAGE}
-      showInstrumentationDocs
-      data-test-subj="digitalExperienceOverviewAudienceMap"
-    >
-      {isMap && EmbeddableComponent ? (
-        // Mounted anew for another vital or source: the embeddable keeps the title and filters it
-        // was mounted with.
-        <EmbeddableComponent
-          key={`${vital}-${summariesQuery ? 'summaries' : 'events'}`}
-          id={`digitalExperienceOverviewAudienceMap-${vital}`}
-          attributes={attributes}
-          timeRange={timeRange}
-          lastReloadRequestTime={lastReloadRequestTime}
-          query={query}
-          viewMode="view"
-          withDefaultActions
-          noPadding
-          style={{ height: MAP_HEIGHT }}
-        />
-      ) : usageError ? (
-        <LoadErrorPrompt
-          data-test-subj="digitalExperienceOverviewAudienceMapError"
-          retryDataTestSubj="digitalExperienceOverviewAudienceMapRetry"
-          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.USAGE_RETRY}
-          title={LIST_ERROR_TITLE}
-          error={usageError}
-          onRetry={onRetryUsage}
-          headingLevel="h3"
-        />
-      ) : (
+  const map = EmbeddableComponent && (
+    // Mounted anew for another vital or source: the embeddable keeps the title and filters it
+    // was mounted with.
+    <EmbeddableComponent
+      projectRouting={projectRouting}
+      key={`${vital}-${summariesQuery ? 'summaries' : 'events'}`}
+      id={`digitalExperienceOverviewAudienceMap-${vital}`}
+      attributes={attributes}
+      timeRange={timeRange}
+      lastReloadRequestTime={lastReloadRequestTime}
+      query={query}
+      viewMode="view"
+      withDefaultActions
+      noPadding
+      style={{ height: MAP_HEIGHT }}
+    />
+  );
+
+  const list = usageError ? (
+    <LoadErrorPrompt
+      data-test-subj="digitalExperienceOverviewAudienceMapError"
+      retryDataTestSubj="digitalExperienceOverviewAudienceMapRetry"
+      retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.USAGE_RETRY}
+      title={LIST_ERROR_TITLE}
+      error={usageError}
+      onRetry={onRetryUsage}
+      headingLevel="h3"
+    />
+  ) : (
+    <>
+      <Breakdown
+        label={FILTER_LABELS.country}
+        items={breakdownItems(
+          { filters, sessionsHref, onSelectFilter },
+          countries.slice(activePage * countriesPerPage, (activePage + 1) * countriesPerPage),
+          'country',
+          APPLICATION_OVERVIEW_EBT_ELEMENTS.COUNTRY_SESSIONS_LINK
+        )}
+        total={totalPageLoads}
+        inTwoColumns={!isSideBySide}
+        data-test-subj="digitalExperienceOverviewCountries"
+      />
+      {pageCount > 1 && (
         <>
-          <Breakdown
-            label={FILTER_LABELS.country}
-            items={breakdownItems(
-              { filters, sessionsHref, onSelectFilter },
-              countries.slice(
-                activePage * COUNTRIES_PER_PAGE,
-                (activePage + 1) * COUNTRIES_PER_PAGE
-              ),
-              'country',
-              APPLICATION_OVERVIEW_EBT_ELEMENTS.COUNTRY_SESSIONS_LINK
-            )}
-            total={totalPageLoads}
-            inTwoColumns
-            data-test-subj="digitalExperienceOverviewCountries"
-          />
-          {pageCount > 1 && (
-            <>
-              <EuiSpacer size="m" />
-              <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-                <EuiFlexItem grow={false}>
-                  <EuiPagination
-                    aria-label={PAGINATION_LABEL}
-                    pageCount={pageCount}
-                    activePage={activePage}
-                    onPageClick={setListPage}
-                    data-test-subj="digitalExperienceOverviewCountriesPagination"
-                  />
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            </>
-          )}
+          <EuiSpacer size="m" />
+          <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiPagination
+                aria-label={PAGINATION_LABEL}
+                pageCount={pageCount}
+                activePage={activePage}
+                onPageClick={setListPage}
+                data-test-subj="digitalExperienceOverviewCountriesPagination"
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </>
       )}
-    </DataPanel>
+    </>
+  );
+
+  // Beside the list, a map without countries says so on its own, and so does a list without.
+  const sideBySide = (
+    <EuiFlexGroup gutterSize="l" alignItems="flexStart" responsive={false}>
+      <EuiFlexItem grow={2} css={{ minInlineSize: 0 }}>
+        {hasMapData ? (
+          map
+        ) : (
+          <EuiText
+            size="s"
+            color="subdued"
+            data-test-subj="digitalExperienceOverviewAudienceMapEmpty"
+          >
+            <p>{EMPTY_MESSAGE}</p>
+          </EuiText>
+        )}
+      </EuiFlexItem>
+      <EuiFlexItem grow={1} css={{ minInlineSize: 0 }}>
+        {hasNoCountries ? (
+          <EuiText
+            size="s"
+            color="subdued"
+            data-test-subj="digitalExperienceOverviewCountriesEmpty"
+          >
+            <p>{LIST_EMPTY_MESSAGE}</p>
+          </EuiText>
+        ) : (
+          list
+        )}
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+
+  const subtitle = isSideBySide ? SIDE_BY_SIDE_SUBTITLE : isMap ? MAP_SUBTITLE : LIST_SUBTITLE;
+  // Where nothing has a country, the panel explains where the country comes from, once.
+  const isEmpty = isSideBySide
+    ? !hasMapData && hasNoCountries
+    : isMap
+      ? !hasMapData
+      : hasNoCountries;
+
+  return (
+    <div ref={setContainer}>
+      <DataPanel
+        title={TITLE}
+        subtitle={subtitle}
+        actions={
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+            {/* Nothing to pick a vital for in the list, or while the map is replaced by the explanation. */}
+            {isMap && hasMapData && (
+              <EuiFlexItem grow={false}>
+                <EuiButtonGroup
+                  legend={VITAL_LEGEND}
+                  options={VITAL_OPTIONS}
+                  idSelected={vital}
+                  onChange={setVital}
+                  buttonSize="compressed"
+                />
+              </EuiFlexItem>
+            )}
+            {EmbeddableComponent && !isSideBySide && (
+              <EuiFlexItem grow={false}>
+                <EuiButtonGroup
+                  legend={VIEW_LEGEND}
+                  options={VIEW_OPTIONS}
+                  idSelected={view}
+                  onChange={setView}
+                  buttonSize="compressed"
+                />
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        }
+        // The map waits for the usage too: it says whether the map reads the summaries or the events.
+        // And for the indices, so it never draws this cluster's data before the remote ones arrive.
+        isLoading={isUsageLoading || isIndicesLoading}
+        isEmpty={isEmpty}
+        emptyMessage={isMap ? EMPTY_MESSAGE : LIST_EMPTY_MESSAGE}
+        showInstrumentationDocs
+        data-test-subj="digitalExperienceOverviewAudienceMap"
+      >
+        {isSideBySide ? sideBySide : isMap ? map : list}
+      </DataPanel>
+    </div>
   );
 }
