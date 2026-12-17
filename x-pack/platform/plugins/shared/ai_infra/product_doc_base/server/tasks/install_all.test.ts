@@ -97,7 +97,11 @@ describe('InstallAll task', () => {
       since,
     });
     expect(ensureOpenApiSpecUpToDate).toHaveBeenCalledTimes(1);
-    expect(ensureOpenApiSpecUpToDate).toHaveBeenCalledWith({ inferenceId: '.elser', since });
+    expect(ensureOpenApiSpecUpToDate).toHaveBeenCalledWith({
+      inferenceId: '.elser',
+      since,
+      signal: controller.signal,
+    });
     expect(ensureOpenApiSpecUpToDate.mock.invocationCallOrder[0]).toBeGreaterThan(
       installProductIfNeeded.mock.invocationCallOrder[allProducts.length - 1]
     );
@@ -134,7 +138,11 @@ describe('InstallAll task', () => {
 
     await runTaskWith({ inferenceId, requestedAt });
 
-    expect(ensureOpenApiSpecUpToDate).toHaveBeenCalledWith({ inferenceId, since });
+    expect(ensureOpenApiSpecUpToDate).toHaveBeenCalledWith({
+      inferenceId,
+      since,
+      signal: controller.signal,
+    });
   });
 
   it('does not fail the product documentation install when the spec fails', async () => {
@@ -145,17 +153,30 @@ describe('InstallAll task', () => {
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('download failed'));
   });
 
-  it('does not start the spec if the task was aborted during the last product install', async () => {
-    installProductIfNeeded.mockImplementation(async ({ productName }) => {
-      if (productName === allProducts.at(-1)) {
-        controller.abort();
-      }
-      return true;
+  it.each([1, allProducts.length])(
+    'retries instead of completing when aborted during product %i',
+    async (abortAt) => {
+      installProductIfNeeded.mockImplementation(async ({ productName }) => {
+        if (productName === allProducts[abortAt - 1]) {
+          controller.abort();
+        }
+        return true;
+      });
+
+      await expect(runTask()).rejects.toThrow('Product documentation install aborted');
+      expect(installProductIfNeeded).toHaveBeenCalledTimes(abortAt);
+      expect(ensureOpenApiSpecUpToDate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('retries an interrupted OpenAPI install instead of swallowing the cancellation', async () => {
+    ensureOpenApiSpecUpToDate.mockImplementationOnce(async ({ signal }) => {
+      controller.abort();
+      signal.throwIfAborted();
     });
 
-    await runTask();
-
-    expect(ensureOpenApiSpecUpToDate).not.toHaveBeenCalled();
+    await expect(runTask()).rejects.toThrow('Product documentation install aborted');
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('stops installing once an uninstall requested after this install took effect', async () => {

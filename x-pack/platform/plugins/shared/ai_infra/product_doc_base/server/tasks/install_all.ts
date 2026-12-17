@@ -6,9 +6,10 @@
  */
 
 import type { Logger } from '@kbn/logging';
-import type {
-  TaskManagerSetupContract,
-  TaskManagerStartContract,
+import {
+  throwRetryableError,
+  type TaskManagerSetupContract,
+  type TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import { DocumentationProduct, ResourceTypes, type ProductName } from '@kbn/product-doc-common';
 import type { InternalServices } from '../types';
@@ -48,6 +49,14 @@ export const registerInstallAllTaskDefinition = ({
         const { inferenceId, requestedAt, repositoryVersion } =
           taskInstance.params as RequestTaskParams;
         const since = new Date(requestedAt);
+        const retryIfAborted = () => {
+          if (signal.aborted) {
+            throwRetryableError(
+              new Error(`Product documentation install aborted for [${inferenceId}]`),
+              true
+            );
+          }
+        };
         return {
           async run() {
             const { packageInstaller, logger, taskManager: taskManagerStart } = getServices();
@@ -85,9 +94,7 @@ export const registerInstallAllTaskDefinition = ({
                   return;
                 }
                 for (const productName of allProducts) {
-                  if (signal.aborted) {
-                    return;
-                  }
+                  retryIfAborted();
                   // An uninstall requested after this install wins; OpenAPI-only uninstalls do not count
                   if (
                     await packageInstaller.wasUninstalledSince({
@@ -102,6 +109,7 @@ export const registerInstallAllTaskDefinition = ({
                     return;
                   }
                   // Products another task installed after this request, or a retry already did, are skipped
+                  retryIfAborted();
                   await packageInstaller.installProductIfNeeded({
                     productName,
                     inferenceId,
@@ -110,19 +118,22 @@ export const registerInstallAllTaskDefinition = ({
                 }
 
                 // OpenAPI has its own status. A failure here must not mark the product docs as failed.
-                if (signal.aborted) {
-                  return;
-                }
+                retryIfAborted();
                 try {
                   const uninstalled = await packageInstaller.wasUninstalledSince({
                     inferenceId,
                     since,
                     resourceType: ResourceTypes.openapiSpec,
                   });
-                  if (!uninstalled && !signal.aborted) {
-                    await packageInstaller.ensureOpenApiSpecUpToDate({ inferenceId, since });
+                  if (!uninstalled) {
+                    await packageInstaller.ensureOpenApiSpecUpToDate({
+                      inferenceId,
+                      since,
+                      signal,
+                    });
                   }
                 } catch (error) {
+                  retryIfAborted();
                   logger.warn(
                     `Failed to install the OpenAPI spec for [${inferenceId}]: ${error.message}`
                   );
