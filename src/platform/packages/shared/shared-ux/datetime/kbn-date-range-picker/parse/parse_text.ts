@@ -157,12 +157,12 @@ export function matchPreset(
  * locale-invariant.
  *
  * Relative bounds and the `minDate` / `maxDate` limits resolve against
- * `forceNow`, which defaults to the current time.
+ * `forceNow`, which defaults to `options.displayNow` or else the current time.
  */
 export function textToTimeRange(
   text: string,
   options?: TimeRangeTransformOptions,
-  forceNow: Date = new Date()
+  forceNow: Date = new Date(options?.displayNow ?? Date.now())
 ): TimeRange {
   const trimmed = normalizeDigits(text.trim());
   if (!trimmed) return buildInvalidRange(text);

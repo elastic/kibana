@@ -25,8 +25,8 @@ const resolve = (
   transformOptions: TimeRangeTransformOptions,
   resolveKey: string
 ): Resolution => {
-  // One clock reading for both, so a bound that sits on a limit equals it exactly
-  const now = new Date();
+  // One reading for both, so a bound that sits on a limit equals it exactly
+  const now = new Date(transformOptions.displayNow ?? Date.now());
   return {
     text,
     transformOptions,
