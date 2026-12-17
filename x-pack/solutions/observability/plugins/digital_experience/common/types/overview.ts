@@ -128,8 +128,8 @@ export interface ApplicationOverviewKpisResponse {
     loadTimeSamples: number;
     /** The estimated sessions of each rating the Session Apdex is over, weighted by the sampling rate. */
     experience: ExperienceCounts;
-    /** The recorded sessions the Session Apdex is over; 0 without one. */
-    experienceSamples: number;
+    /** The recorded sessions the Session Apdex is over; `null` when they can't be rated, 0 when there are none. */
+    experienceSamples: number | null;
     httpRequests: number;
     failedHttpRequests: number;
   };

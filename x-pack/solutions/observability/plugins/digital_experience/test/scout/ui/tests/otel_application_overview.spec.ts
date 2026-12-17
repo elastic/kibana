@@ -8,6 +8,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, ScoutPage } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
+import { SESSIONS_TIME_RANGE } from '../../common/fixtures/sessions_data';
 import { JS_ERROR_APP, JS_ERROR_TIME_RANGE } from '../../common/fixtures/js_error_data';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -72,24 +73,21 @@ test.describe(
       await browserAuth.loginAsAdmin();
       const thresholdPath = `/internal/digital_experience/applications/${testData.OTEL_APPS.shop}/apdex_threshold`;
       try {
+        // The sessions are summarized from the last day, so the 2021 range of the events can't be rated.
         await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
-          ...testData.TIME_RANGE,
+          ...SESSIONS_TIME_RANGE,
           source: 'otel',
         });
 
-        await test.step('shows the Session Apdex with the default target', async () => {
+        await test.step('shows the Session Apdex with the default target and its trend', async () => {
           await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
           // The Apdex of the page loads is per page, in Top pages: the tile has none.
-          await expect(digitalExperience.otelOverviewExperienceScore).not.toContainText('page loads');
+          await expect(digitalExperience.otelOverviewExperienceScore).not.toContainText(
+            'page loads'
+          );
           await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText(
             'T = 3 s (default)'
           );
-        });
-
-        await test.step('shows the Apdex of the top pages and a Session Apdex trend', async () => {
-          await expect(digitalExperience.otelOverviewTopPages).toContainText('Apdex');
-          // The page loads of /products are under the default T of 3 s.
-          await expect(digitalExperience.topPageApdexOf('/products')).toHaveText('1.00');
           await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText(
             'Session Apdex'
           );
@@ -103,7 +101,16 @@ test.describe(
           await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText('T = 2 s');
           await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
           await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText('T = 2 s');
-          // 1.2 s is still within 2 s.
+        });
+
+        await test.step('shows the Apdex of the top pages', async () => {
+          await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+            ...testData.TIME_RANGE,
+            source: 'otel',
+          });
+
+          await expect(digitalExperience.otelOverviewTopPages).toContainText('Apdex');
+          // The page loads of /products took 1.2 s, within both the default T of 3 s and 2 s.
           await expect(digitalExperience.topPageApdexOf('/products')).toHaveText('1.00');
         });
       } finally {

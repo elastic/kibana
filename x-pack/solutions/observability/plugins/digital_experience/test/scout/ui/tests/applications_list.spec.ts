@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout-oblt/ui';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_WITH_UX_TAGS } from '../../tags';
+import { SESSIONS_TIME_RANGE } from '../../common/fixtures/sessions_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 
 const { SERVICE_NAME, OTEL_APPS, STAGING_ENVIRONMENT, LIST_TIME_RANGE } = testData;
@@ -33,6 +34,9 @@ test.describe(
     test('shows the Session Apdex of an EDOT Browser application with its default target, and sorts by it', async ({
       pageObjects: { digitalExperience },
     }) => {
+      // The sessions are summarized from the last day, so a range from 2021 can't be scored.
+      await digitalExperience.gotoApplications(SESSIONS_TIME_RANGE);
+
       await test.step('shows the score with the default target', async () => {
         const score = digitalExperience.applicationExperienceScore(OTEL_APPS.shop);
 

@@ -323,6 +323,7 @@ apiTest.describe(
           expect(application?.experience).toStrictEqual({
             score: 1 / 3,
             counts: { good: 1, tolerating: 0, frustrated: 2 },
+            samples: 3,
             thresholdMs: 3000,
             isDefault: true,
           });

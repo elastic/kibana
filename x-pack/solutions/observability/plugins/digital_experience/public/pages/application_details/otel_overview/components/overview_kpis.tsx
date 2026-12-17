@@ -52,7 +52,7 @@ const NO_COUNTS: KpiCounts = {
   sessionsWithErrors: 0,
   loadTimeSamples: 0,
   experience: NO_EXPERIENCE_COUNTS,
-  experienceSamples: 0,
+  experienceSamples: null,
   httpRequests: 0,
   failedHttpRequests: 0,
 };
@@ -81,6 +81,11 @@ const NOT_SUMMARIZED_NO_SESSION_APDEX_HINT = i18n.translate(
   {
     defaultMessage: "Sessions aren't summarized for the whole time range, so they can't be rated.",
   }
+);
+
+const NO_SESSIONS_APDEX_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.kpis.noSessionApdexNoSessions',
+  { defaultMessage: 'No sessions in the time range to rate.' }
 );
 
 const apdexTargetLabel = ({ thresholdMs, isDefault }: ApdexThreshold) => {
@@ -149,7 +154,7 @@ const kpiPanels = ({
     title: SESSION_APDEX_LABEL,
     formatValue: (score) => formatDecimal(score, 2),
     renderValue: (score) => (
-      <ExperienceScore score={score} samples={counts.experienceSamples} />
+      <ExperienceScore score={score} samples={counts.experienceSamples ?? 0} />
     ),
     emptyLabel: NO_SCORE_LABEL,
     changeUnit: 'score',
@@ -290,7 +295,9 @@ const SessionApdexFooter = ({
       {experienceScore === null
         ? hasPageFilterOrQuery
           ? PAGE_FILTER_NO_SESSION_APDEX_HINT
-          : NOT_SUMMARIZED_NO_SESSION_APDEX_HINT
+          : counts.experienceSamples === 0
+            ? NO_SESSIONS_APDEX_HINT
+            : NOT_SUMMARIZED_NO_SESSION_APDEX_HINT
         : experienceCountsLabel(counts.experience)}
     </div>
     <div data-test-subj="digitalExperienceOverviewApdexThreshold">

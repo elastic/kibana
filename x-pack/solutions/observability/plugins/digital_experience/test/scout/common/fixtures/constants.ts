@@ -78,6 +78,7 @@ export const OTEL_SHOP_USAGE = {
       pageLoads: 3,
       loadTimeP75Ms: null,
       apdex: null,
+      apdexSamples: 0,
       ...NO_SIGNALS,
     },
     {
@@ -86,6 +87,7 @@ export const OTEL_SHOP_USAGE = {
       loadTimeP75Ms: 1200,
       // Under the default T of 3 s.
       apdex: 1,
+      apdexSamples: 2,
       ...NO_SIGNALS,
     },
   ],

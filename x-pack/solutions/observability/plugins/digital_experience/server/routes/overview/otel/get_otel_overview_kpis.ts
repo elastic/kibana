@@ -397,8 +397,7 @@ const getSessionApdex = async ({
     : null;
 };
 
-export const toSessionPeriodKpis = (row: SessionsKpisRow): PeriodKpis =>
-  toKpis(row, row.counts);
+export const toSessionPeriodKpis = (row: SessionsKpisRow): PeriodKpis => toKpis(row, row.counts);
 
 export const getOtelOverviewKpis = async ({
   esClient,
@@ -446,7 +445,7 @@ export const getOtelOverviewKpis = async ({
     counts: {
       ...comparedKpis.counts,
       experience: apdex?.current ?? NO_EXPERIENCE_COUNTS,
-      experienceSamples: apdex?.samples ?? 0,
+      experienceSamples: apdex ? apdex.samples : null,
     },
   };
   const covered = eventsCoverage ? withoutPrevious(compared) : compared;
