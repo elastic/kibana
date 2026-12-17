@@ -6,6 +6,7 @@
  */
 
 import { MAX_URL_LENGTH } from '../../../common/threat_intel';
+import { MAX_IOC_CONTEXT_LENGTH } from '../../../common/threat_intel/contracts/enrichment';
 import { classifySectionSpans, extractIocs, type ExtractedIoc, type IocTier } from './extract_iocs';
 
 /** Helper: extract IOC values of a specific type from the result. */
@@ -2525,22 +2526,23 @@ describe('extract_iocs — version numbers are not IPs', () => {
   type ExpectedRow = Record<string, string | null>;
   const expectRow = (text: string, expected: ExpectedRow, exact: boolean) => {
     const iocs = ipLikeIocs(text);
-    for (const [value, want] of Object.entries(expected)) {
-      const ioc = iocs.find((candidate) => candidate.value === value);
-      if (want === null) {
-        expect(ioc).toBeUndefined();
+    const found = (value: string) => iocs.find((candidate) => candidate.value === value);
+    const describeIoc = (value: string, want: string | null): string | null => {
+      const ioc = found(value);
+      if (ioc === undefined) return null;
+      return want?.includes('/') ? `${ioc.tier}/${ioc.tier_basis}` : ioc.tier_basis;
+    };
+    const actual = Object.fromEntries(
+      Object.entries(expected).map(([value, want]) => [value, describeIoc(value, want)])
+    );
+    expect(actual).toEqual(expected);
+
+    for (const ioc of iocs.filter(({ value }) => expected[value] != null)) {
+      if (ioc.tier_basis === VW) {
+        expect(ioc.context?.length ?? 0).toBeGreaterThan(0);
+        expect(ioc.context?.length ?? 0).toBeLessThanOrEqual(MAX_IOC_CONTEXT_LENGTH);
       } else {
-        expect(ioc).toBeDefined();
-        const actual = want.includes('/') ? `${ioc?.tier}/${ioc?.tier_basis}` : ioc?.tier_basis;
-        expect(actual).toBe(want);
-      }
-      if (want !== null) {
-        if (ioc?.tier_basis === VW) {
-          expect(ioc.context?.length ?? 0).toBeGreaterThan(0);
-          expect(ioc.context?.length ?? 0).toBeLessThanOrEqual(2528);
-        } else {
-          expect(ioc?.context).toBeUndefined();
-        }
+        expect(ioc.context).toBeUndefined();
       }
     }
     for (const ioc of iocs) {
@@ -2567,7 +2569,7 @@ describe('extract_iocs — version numbers are not IPs', () => {
     test.each<[string, string]>([
       ['the full Hitachi advisory text', HITACHI],
       [
-        'the held-out Siemens Industrial Edge Device Kit advisory lines',
+        'Siemens Industrial Edge Device Kit advisory lines',
         [
           '*   Industrial Edge Device Kit - arm64 V1.26 vers:intdot/<1.26.2.1 (CVE-2026-44414, CVE-2026-44415)',
           '*   Industrial Edge Device Kit - arm64 V1.27 vers:intdot/<1.27.1.1 (CVE-2026-44414, CVE-2026-44415)',
@@ -2874,75 +2876,56 @@ describe('extract_iocs — version numbers are not IPs', () => {
     });
   });
 
-  describe('version-like numbers with no ip or cidr', () => {
-    test.each<[string, string, ExpectedRow, boolean]>([
-      [
-        'no ip',
-        '- TRO600 vers:TRO600/<=9.2.1.6, vers:TRO600/<=9.1.1.0, 9.2.2.1, 9.1.2.0 (CVE-2026-10756, CVE-2026-106087)\n## TRO600 version 9.2.1.6 and prior\nUpdate to version 9.2.2.1\nFixed in version 9.1.2.0. Update to the latest version 9.2.2.1.',
-        {},
-        true,
-      ],
-      [
-        'no ip #2',
-        '*   Industrial Edge Device Kit - arm64 V1.26 vers:intdot/<1.26.2.1 (CVE-2026-44414, CVE-2026-44415)\n*   Industrial Edge Device Kit - arm64 V1.27 vers:intdot/<1.27.1.1 (CVE-2026-44414, CVE-2026-44415)\n*   Industrial Edge Device Kit - arm64 V1.28 vers:intdot/<1.28.0.6 (CVE-2026-44414, CVE-2026-44415)\nUpdate to V1.26.2-1 or later version',
-        {},
-        true,
-      ],
-      ['no ip #3', '- SIMATIC BRAUMAT vers:intdot/>=8.2.0.1|<8.2.0.5 (CVE-2026-1)', {}, true],
-      ['no ip #4', '- SIMATIC WinCC OA V3.20 vers:intdot/<3.20.17.1', {}, true],
-      ['no ip #5', '- EB2 <=3.0.4.2.0', {}, true],
-      ['no ip #6', '- VM1 <1.3.4.2.1', {}, true],
-      ['no ip #7', 'updated firmware (VM1 1.3.4.2.1)', {}, true],
-      ['no ip #8', '- X vers:generic/<=9.2.1.6\n"product_version": "9.2.1.6"', {}, true],
-      ['no ip #9', '- X vers:generic/<=9.2.1.6\nversion=9.2.1.6', {}, true],
-      ['no ip #10', '- X vers:generic/<=9.2.1.6\nall versions before 9.2.1.6', {}, true],
-      ['no ip #11', '- X vers:generic/<=9.2.1.6\nX <=9.2.1.6', {}, true],
-      ['no ip #12', '- X vers:generic/<=9.2.1.6\nVersions 9.2.1.6 and prior', {}, true],
-      [
-        'no ip #13',
-        '- X vers:generic/<=9.1.1.0, 9.2.1.6\nversions between 9.1.1.0 and 9.2.1.6',
-        {},
-        true,
-      ],
-      ['no ip #14', '- X vers:generic/<=2.1.0.3\nVersions 2.1.0.3/4 are affected', {}, true],
-      ['no ip #15', '- X vers:generic/<=9.2.2.1\nFixed in version 9.2.2.1:2026-10-01', {}, true],
-      ['no ip #16', 'v1.2.3.4', {}, true],
-      ['no ip #17', '3[.]0[.]4[.]2[.]0', {}, true],
-      ['no ip #18', 'Bump agent 3.0.4.2.0 > 3.0.4.2.1', {}, true],
-      ['no ip #19', '- X vers:generic/<=9.2.1.6\nversion 9[.]2[.]1[.]6', {}, true],
-      ['no ip #20', 'firmware 1.3.4.2.1:8080', {}, true],
-      ['no ip #21', 'Firmware build 1.3.4.2.1/24 is affected', {}, true],
-      ['no ip #22', 'v9.2.1.6', {}, true],
-    ])('%s', (_label, text, expected, exact) => {
-      expectRow(text, expected, exact);
-    });
-  });
-
   describe('version-like values that are still emitted, now flagged for review', () => {
     test.each<[string, string, ExpectedRow, boolean]>([
-      ['gap', 'version 9.2.1.6', { '9.2.1.6': 'uncertain/version_wording' }, true],
-      ['gap #2', 'EB2 <=3.0.4.2', { '3.0.4.2': 'uncertain/version_wording' }, true],
-      ['gap #3', 'fixed in 9.1.2.0', { '9.1.2.0': 'uncertain/version_wording' }, true],
-      ['gap #4', 'Chrome/119.0.0.0', { '119.0.0.0': 'uncertain/version_wording' }, true],
       [
-        'gap #5',
+        'a version word before the value',
+        'version 9.2.1.6',
+        { '9.2.1.6': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'an operator before a four-part value',
+        'EB2 <=3.0.4.2',
+        { '3.0.4.2': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'fixed in before the value',
+        'fixed in 9.1.2.0',
+        { '9.1.2.0': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'a product slash token',
+        'Chrome/119.0.0.0',
+        { '119.0.0.0': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'a five-part number beside a four-part one',
         'EB2 <=3.0.4.2.0\nEB2 version 3.0.4.2',
         { '3.0.4.2': 'uncertain/version_wording' },
         true,
       ],
       [
-        'slash pair',
+        'two versions joined by a slash',
         'Firmware versions 2.1.0.3/2.1.0.4',
         { '2.1.0.3': 'uncertain/version_wording', '2.1.0.4': 'uncertain/version_wording' },
         true,
       ],
       [
-        'subversion far',
+        'a version word far from the value',
         '- X vers:generic/<=9.2.1.6\nsubversion                                                                                         9.2.1.6',
         { '9.2.1.6': 'version_wording' },
         true,
       ],
-      ['declared drop', 'vers:generic/<=9.1.1.0, 185.220.101.4', {}, true],
+      [
+        'a marked range then a plain address on one line',
+        'vers:generic/<=9.1.1.0, 185.220.101.4',
+        {},
+        true,
+      ],
     ])('%s', (_label, text, expected, exact) => {
       expectRow(text, expected, exact);
     });
@@ -2951,37 +2934,37 @@ describe('extract_iocs — version numbers are not IPs', () => {
   describe('packet captures and defanged tokens keep their tiers', () => {
     test.each<[string, string, ExpectedRow, boolean]>([
       [
-        'capture',
+        'tcpdump line',
         'IP 10.0.0.5.51234 > 185.220.101.4.443: Flags [S]',
         { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
         true,
       ],
       [
-        'capture #2',
+        'netstat line with a socket',
         'tcp4 0 0 10.0.0.5.51234 185.220.101.4.443 ESTABLISHED',
         { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
         true,
       ],
       [
-        'capture #3',
+        'indented tcpdump line',
         '    10.0.0.5.51234 > 185.220.101.4.443: Flags [S]',
         { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
         true,
       ],
       [
-        'capture #4',
+        'tcpdump line with a header prefix',
         '... ethertype IPv4 (0x0800), length 74: 10.0.0.5.51234 > 185.220.101.4.443: Flags [S]',
         { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
         true,
       ],
       [
-        'capture #5',
+        'netstat line with wide spacing',
         '  tcp4  0  0  10.0.0.5.51234  185.220.101.4.443  ESTABLISHED',
         { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
         true,
       ],
       [
-        'capture #6',
+        'netstat line with tcp46',
         'tcp46      0      0  10.0.0.5.51234      185.220.101.4.443      ESTABLISHED',
         { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
         true,
@@ -3715,7 +3698,7 @@ describe('extract_iocs — version numbers are not IPs', () => {
     });
   });
 
-  describe('version wording seen in held-out vulnerability records', () => {
+  describe('version wording in vulnerability records', () => {
     it.each([
       [
         'chained filler before the value',

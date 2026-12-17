@@ -1237,6 +1237,7 @@ const collectVersionSuspects = (
   for (const m of unconsumedMatches(text, new RegExp(IP_PATTERN.source, 'g'), skipSpans)) {
     quads.push({ index: m.index, end: m.index + m[0].length, value: m[0] });
   }
+  if (quads.length === 0) return out;
   const isJoin = (leftEnd: number, rightStart: number): boolean =>
     rightStart - leftEnd <= JOIN_GAP_MAX && CUE_E_JOIN.test(text.slice(leftEnd, rightStart));
   let qi = 0;

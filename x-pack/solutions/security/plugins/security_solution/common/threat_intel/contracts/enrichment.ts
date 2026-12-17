@@ -49,7 +49,10 @@ const MAX_IOC_VALUE_LENGTH = MAX_URL_LENGTH;
 const MAX_IOC_DEFANGED_LENGTH = MAX_IOC_VALUE_LENGTH * 3;
 /** Shared by request/response validation and reconcile prefixing. */
 export const MAX_IOC_TIER_BASIS_LENGTH = 512;
-/** 240 chars either side of the value (extract_iocs) plus the value itself (MAX_IOC_VALUE_LENGTH). */
+/**
+ * 240 chars either side of the value (extract_iocs) plus the value itself
+ * (MAX_IOC_VALUE_LENGTH).
+ */
 export const MAX_IOC_CONTEXT_LENGTH = 240 + MAX_IOC_VALUE_LENGTH + 240;
 
 export const extractedIocSchema = schema.object({

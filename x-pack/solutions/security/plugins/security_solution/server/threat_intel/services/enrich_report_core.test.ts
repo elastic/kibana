@@ -651,12 +651,10 @@ describe('enrichReportCore', () => {
     const text = [...urlIocs, ...suspects].map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
 
     it('sends the IP wording only when a prompt holds an ip or cidr candidate', async () => {
-      const invoke = jest.fn().mockImplementation((prompt: string) =>
-        Promise.resolve({
-          raw: { response_metadata: {} },
-          parsed: { ...OUTPUT, approved_ioc_candidate_ids: [] },
-        })
-      );
+      const invoke = jest.fn().mockResolvedValue({
+        raw: { response_metadata: {} },
+        parsed: { ...OUTPUT, approved_ioc_candidate_ids: [] },
+      });
 
       await enrichReportCore(buildModel(invoke), logger, {
         text: urlIocs.map((ioc) => ioc.context).join(' '),
@@ -751,12 +749,15 @@ describe('enrichReportCore', () => {
         iocs: [...urlIocs, ...suspects],
       });
 
-      for (const ioc of result.iocs.filter((entry) => entry.type === 'ip')) {
-        const reviewed = ioc.tier_basis.startsWith('semantic_');
-        expect(reviewed || ioc.deferred_unreviewed === true).toBe(true);
-      }
-      expect(result.iocs[300].tier_basis).toBe('semantic_indicator:version_wording');
-      expect(result.iocs[301].tier).toBe('reference');
+      expect(result.iocs[300]).toMatchObject({
+        tier_basis: 'semantic_indicator:version_wording',
+      });
+      expect(result.iocs[300].deferred_unreviewed).toBeUndefined();
+      expect(result.iocs[301]).toMatchObject({
+        tier: 'reference',
+        tier_basis: 'semantic_reference',
+      });
+      expect(result.iocs[301].deferred_unreviewed).toBeUndefined();
     });
   });
 });

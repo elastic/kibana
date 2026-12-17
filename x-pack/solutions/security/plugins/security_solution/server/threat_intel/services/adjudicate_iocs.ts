@@ -159,16 +159,16 @@ const PROSE_HASH_BASES: ReadonlySet<string> = new Set(['hash_high_entropy']);
  */
 const PROSE_EMAIL_BASES: ReadonlySet<string> = new Set(['uncertain_default']);
 
-/**
- * IP and CIDR tier bases the extractor flags as possibly a product version number
- * (`version_wording`). Every other ip or cidr keeps its deterministic tier and is never reviewed
- * or deferred: a plain address in prose (`uncertain_default`), under an IOC heading, or written
- * defanged is attributed by its placement.
- */
-const VERSION_SUSPECT_BASES: ReadonlySet<string> = new Set(['version_wording']);
+const isIpLike = (ioc: ExtractedIoc): boolean => ioc.type === 'ip' || ioc.type === 'cidr';
 
+/**
+ * An ip or cidr the extractor flagged as possibly a product version number (`version_wording`).
+ * Every other ip or cidr keeps its deterministic tier and is never reviewed or deferred: a plain
+ * address in prose (`uncertain_default`), under an IOC heading, or written defanged is attributed
+ * by its placement.
+ */
 const isVersionSuspect = (ioc: ExtractedIoc): boolean =>
-  (ioc.type === 'ip' || ioc.type === 'cidr') && VERSION_SUSPECT_BASES.has(ioc.tier_basis);
+  isIpLike(ioc) && ioc.tier_basis === 'version_wording';
 
 /** Whether this IOC, at its extract-time tier and basis, is one the model pass judges. */
 const isSemanticCandidate = (ioc: ExtractedIoc): boolean =>
@@ -176,7 +176,7 @@ const isSemanticCandidate = (ioc: ExtractedIoc): boolean =>
   PROMOTABLE_TIERS.has(ioc.tier) &&
   (ioc.type !== 'hash' || PROSE_HASH_BASES.has(ioc.tier_basis)) &&
   (ioc.type !== 'email' || PROSE_EMAIL_BASES.has(ioc.tier_basis)) &&
-  ((ioc.type !== 'ip' && ioc.type !== 'cidr') || VERSION_SUSPECT_BASES.has(ioc.tier_basis));
+  (!isIpLike(ioc) || isVersionSuspect(ioc));
 
 const tierPriority = (tier: IocTier): number => {
   if (tier === 'discriminating') return 0;
@@ -196,7 +196,7 @@ const typePriority = (type: IocType): number => (type === 'email' ? 1 : 0);
  * advisory that lists hundreds of versions must not take batch budget from urls, domains,
  * hashes or emails, so past the budget (or on an overflow) the suspects are the ones deferred.
  */
-const suspectPriority = (ioc: ExtractedIoc): number => (isVersionSuspect(ioc) ? 1 : 0);
+const suspectPriority = (ioc: ExtractedIoc): number => Number(isVersionSuspect(ioc));
 
 const downgrade = (ioc: ExtractedIoc, basis: string): ExtractedIoc => ({
   ...ioc,
@@ -280,6 +280,27 @@ export const prepareIocAdjudication = (
   };
 };
 
+const isDigit = (char: string | undefined): boolean =>
+  char !== undefined && char >= '0' && char <= '9';
+
+/**
+ * First index of `value` in `context`. A dotted number (an ip or a cidr) must not match inside a
+ * longer one, so `5.9.148.21` does not center the window on `145.9.148.211`. When only embedded
+ * matches exist, the first one is used.
+ */
+const indexOfValue = (context: string, value: string): number => {
+  const first = context.indexOf(value);
+  if (first < 0 || !/^\d[\d./]*$/.test(value)) return first;
+  for (let index = first; index >= 0; index = context.indexOf(value, index + 1)) {
+    const end = index + value.length;
+    const startsNumber =
+      isDigit(context[index - 1]) || (context[index - 1] === '.' && isDigit(context[index - 2]));
+    const endsNumber = isDigit(context[end]) || (context[end] === '.' && isDigit(context[end + 1]));
+    if (!startsNumber && !endsNumber) return index;
+  }
+  return first;
+};
+
 /**
  * Keep a maxChars window centered on the IOC mention. A leading prefix slice
  * would drop the URL/domain when `contextFor` already spent its budget on
@@ -288,9 +309,9 @@ export const prepareIocAdjudication = (
 const shrinkContextAroundIoc = (context: string, value: string, maxChars: number): string => {
   if (context.length <= maxChars) return context;
   // Prefer an exact match so case-sensitive URL paths stay centered correctly.
-  let index = context.indexOf(value);
+  let index = indexOfValue(context, value);
   if (index < 0) {
-    index = context.toLowerCase().indexOf(value.toLowerCase());
+    index = indexOfValue(context.toLowerCase(), value.toLowerCase());
   }
   if (index < 0) {
     const start = Math.max(0, Math.floor((context.length - maxChars) / 2));
@@ -455,10 +476,10 @@ export const reconcileIocAdjudication = (
         );
   }
 
-  // Deferred URL/domain/prose-hash/prose-email/version-flagged ip and cidr candidates keep heuristic tiers in `iocs`, but
-  // stay out of anchors / promotion until a model pass reviews them. Candidacy is
-  // read off the pre-verdict output, since a verdict rewrites the basis. Correlation
-  // hash is separate.
+  // Deferred URL/domain/prose-hash/prose-email/version-flagged ip and cidr candidates keep
+  // heuristic tiers in `iocs`, but stay out of anchors / promotion until a model pass reviews
+  // them. Candidacy is read off the pre-verdict output, since a verdict rewrites the basis.
+  // Correlation hash is separate.
   const candidateIndexes = new Set(
     prepared.output.flatMap((ioc, index) => (isSemanticCandidate(ioc) ? [index] : []))
   );

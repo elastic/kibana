@@ -677,6 +677,17 @@ describe('version-flagged ip and cidr candidates', () => {
       ...overrides,
     });
 
+  it('centers an overflow window on the address and not on a longer one that contains it', () => {
+    const value = '5.9.148.21';
+    const context = `${'The scanner 145.9.148.211 probed the host. '.repeat(6)}${'x'.repeat(60)} the C2 server is ${value} for payloads.`;
+    const prepared = prepareIocAdjudication({ iocs: [ipCandidate(value, { context })] });
+
+    const bounded = boundIocAdjudicationForOverflow(prepared, 1, 90);
+
+    expect(bounded.reviewable[0].context.length).toBeLessThanOrEqual(90);
+    expect(bounded.reviewable[0].context).toContain('the C2 server is 5.9.148.21');
+  });
+
   it.each(['ip', 'cidr'] as const)('sends a version_wording %s with context to review', (type) => {
     const value = type === 'ip' ? IP : `${IP}/24`;
     const prepared = prepareIocAdjudication({ iocs: [ipCandidate(value)] });
@@ -828,7 +839,7 @@ describe('version-flagged ip and cidr candidates', () => {
       expect(kept).not.toContain('fixed in');
     });
 
-    it('keeps the version mention and cuts the plain one of a one-window context (declared limit)', () => {
+    it('keeps the version mention and cuts the plain one of a one-window context', () => {
       const context = `Updated to ${value} ${'x'.repeat(170)} the C2 server was ${value} today`;
       const bounded = boundIocAdjudicationForOverflow(
         prepareIocAdjudication({

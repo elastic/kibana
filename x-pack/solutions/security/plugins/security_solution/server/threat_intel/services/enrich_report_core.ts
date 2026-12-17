@@ -179,38 +179,37 @@ const candidatePayload = (candidates: IocAdjudicationCandidate[]) =>
     context,
   }));
 
-const baseCandidateInstructions = `IOC candidates were extracted deterministically from the complete source. Return IDs only for
-URLs, domains, file hashes, or email addresses the source explicitly attributes to
-attacker-controlled infrastructure, a malware sample, or attacker tooling. Approve an email
-address only when the source says the attacker used or controls it, for example a phishing or
-spoofed sender (including one shown in a quoted message header), a ransom or extortion contact,
-a registrant, or an attacker-created account. Never approve citations,
-vendor/documentation links, researcher PoCs, navigation, shared-platform roots, examples,
-same-origin article links, git commit or object SHAs, certificate or key fingerprints,
-package or patch checksums, or hashes of legitimate or vendor-signed binaries. Never approve
-contact, reporting, support, or press addresses of the publisher, a vendor, or an agency;
-researcher addresses; victim or recipient addresses; or addresses used only to illustrate a
-format or a proof of concept. Candidate IDs preserve exact values; do not rewrite an IOC.`;
-
-const ipCandidateInstructions = `IOC candidates were extracted deterministically from the complete source. Return IDs only for
-URLs, domains, file hashes, email addresses, or IP addresses or ranges the source explicitly attributes to
-attacker-controlled infrastructure, a malware sample, or attacker tooling. Approve an email
-address only when the source says the attacker used or controls it, for example a phishing or
-spoofed sender (including one shown in a quoted message header), a ransom or extortion contact,
-a registrant, or an attacker-created account. An IP address or range candidate was flagged as
+const IP_VERSION_REVIEW_INTRO = ` An IP address or range candidate was flagged as
 possibly a product version number. Approve it only when the source attributes it to the attacker
 as a network address, for example a command-and-control server, a payload host, a scan or login
 source, or an exfiltration destination. If the same value is a version in one place and is
-attributed to the attacker as an address in another, approve it. Never approve citations,
+attributed to the attacker as an address in another, approve it.`;
+
+const IP_VERSION_NEVER_APPROVE = ` Never approve an IP address or range candidate that is a product,
+firmware, software, or browser version number, an affected or fixed version, or a version range
+bound, unless the source also attributes that same value to the attacker as a network address.
+`;
+
+/** The IP wording is only sent with a prompt that holds an ip or cidr candidate. */
+const buildCandidateInstructions = (
+  withIp: boolean
+): string => `IOC candidates were extracted deterministically from the complete source. Return IDs only for
+URLs, domains, file hashes, ${
+  withIp ? 'email addresses, or IP addresses or ranges' : 'or email addresses'
+} the source explicitly attributes to
+attacker-controlled infrastructure, a malware sample, or attacker tooling. Approve an email
+address only when the source says the attacker used or controls it, for example a phishing or
+spoofed sender (including one shown in a quoted message header), a ransom or extortion contact,
+a registrant, or an attacker-created account.${withIp ? IP_VERSION_REVIEW_INTRO : ''} Never approve citations,
 vendor/documentation links, researcher PoCs, navigation, shared-platform roots, examples,
 same-origin article links, git commit or object SHAs, certificate or key fingerprints,
 package or patch checksums, or hashes of legitimate or vendor-signed binaries. Never approve
 contact, reporting, support, or press addresses of the publisher, a vendor, or an agency;
 researcher addresses; victim or recipient addresses; or addresses used only to illustrate a
-format or a proof of concept. Never approve an IP address or range candidate that is a product,
-firmware, software, or browser version number, an affected or fixed version, or a version range
-bound, unless the source also attributes that same value to the attacker as a network address.
-Candidate IDs preserve exact values; do not rewrite an IOC.`;
+format or a proof of concept.${withIp ? IP_VERSION_NEVER_APPROVE : ' '}Candidate IDs preserve exact values; do not rewrite an IOC.`;
+
+const baseCandidateInstructions = buildCandidateInstructions(false);
+const ipCandidateInstructions = buildCandidateInstructions(true);
 
 const iocCandidateInstructionsFor = (candidates: IocAdjudicationCandidate[]): string =>
   candidates.some(({ ioc }) => ioc.type === 'ip' || ioc.type === 'cidr')

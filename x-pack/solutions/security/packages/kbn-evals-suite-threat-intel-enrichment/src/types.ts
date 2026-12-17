@@ -162,11 +162,8 @@ export interface ReviewIocsExpectedValue {
   decidedBy: 'rule' | 'model';
 }
 
-export type ReviewIocsExpectedEmail = ReviewIocsExpectedValue;
-export type ReviewIocsExpectedIp = ReviewIocsExpectedValue;
-
 export type ReviewIocsExample = Example<
   ReviewIocsInput,
-  { emails?: ReviewIocsExpectedEmail[]; ips?: ReviewIocsExpectedIp[] },
+  { emails?: ReviewIocsExpectedValue[]; ips?: ReviewIocsExpectedValue[] },
   StageMetadata
 >;
