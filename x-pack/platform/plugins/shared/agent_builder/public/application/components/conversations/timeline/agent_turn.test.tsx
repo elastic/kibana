@@ -8,18 +8,39 @@
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { agentBuilderDefaultAgentId, type AgentDefinition } from '@kbn/agent-builder-common';
 import {
   createToolCallStep,
   createSubstitutionStep,
 } from '@kbn/agent-builder-common/chat/conversation';
+import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import { createExecutionTerminatedEvent } from './items/execution_terminated_event.factory';
 import { createExecutionPausedEvent } from './items/execution_paused_event.factory';
 import { createExecutionFailedEvent } from './items/execution_failed_event.factory';
 import { createExecutionAbortedEvent } from './items/execution_aborted_event.factory';
-import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { TimelineItem } from './types';
 import { Timeline } from './timeline';
+
+const elasticAiAgent: AgentDefinition = {
+  id: agentBuilderDefaultAgentId,
+  type: 'chat',
+  name: 'Elastic AI Agent',
+  description: '',
+  readonly: true,
+  configuration: { tools: [] },
+};
+
+const nightshiftAssistant: AgentDefinition = {
+  id: 'nightshift-assistant',
+  type: 'chat',
+  name: 'Nightshift Assistant',
+  description: '',
+  readonly: true,
+  avatar_symbol: 'NS',
+  avatar_color: '#0B64DD',
+  configuration: { tools: [] },
+};
 
 jest.mock('../../../context/conversation/use_conversation_id', () => ({
   useConversationId: () => 'conv-1',
@@ -104,11 +125,15 @@ const aborted: TimelineItem = {
   response: undefined,
 };
 
-const renderTimeline = (item: TimelineItem, conversationAttachments?: VersionedAttachment[]) =>
+const renderTimeline = (
+  item: TimelineItem,
+  conversationAttachments?: VersionedAttachment[],
+  agent?: AgentDefinition
+) =>
   render(
     <I18nProvider>
       <EuiProvider>
-        <Timeline items={[item]} conversationAttachments={conversationAttachments} />
+        <Timeline items={[item]} agent={agent} conversationAttachments={conversationAttachments} />
       </EuiProvider>
     </I18nProvider>
   );
@@ -116,6 +141,77 @@ const renderTimeline = (item: TimelineItem, conversationAttachments?: VersionedA
 describe('AgentTurn', () => {
   beforeEach(() => {
     mockOnResponseRender.mockClear();
+  });
+
+  it('keeps the Elastic AI Agent on the dots while a turn is running', () => {
+    renderTimeline(running, undefined, elasticAiAgent);
+
+    expect(screen.getByTestId('agentBuilderAgentLoadingDots')).toHaveAttribute(
+      'data-state',
+      'dots'
+    );
+    expect(
+      screen.getByRole('progressbar', { name: 'Agent is generating a response' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Elastic AI Agent' })).not.toBeInTheDocument();
+  });
+
+  it('settles the Elastic AI Agent dots into the logo once the turn is done', () => {
+    renderTimeline(completedSaved, undefined, elasticAiAgent);
+
+    expect(screen.getByTestId('agentBuilderAgentLoadingDots')).toHaveAttribute(
+      'data-state',
+      'settled'
+    );
+    expect(screen.getByRole('img', { name: 'Elastic AI Agent' })).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('morphs a running Elastic AI Agent turn into the logo when the response finishes', async () => {
+    const { rerender } = renderTimeline(running, undefined, elasticAiAgent);
+
+    expect(screen.getByTestId('agentBuilderAgentLoadingDots')).toHaveAttribute(
+      'data-state',
+      'dots'
+    );
+
+    rerender(
+      <I18nProvider>
+        <EuiProvider>
+          <Timeline items={[completedSaved]} agent={elasticAiAgent} />
+        </EuiProvider>
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('agentBuilderAgentLoadingDots')).toHaveAttribute(
+        'data-state',
+        'settled'
+      );
+    });
+    expect(screen.getByRole('img', { name: 'Elastic AI Agent' })).toBeInTheDocument();
+  });
+
+  it('uses the default dots loader for another agent while a turn is running', () => {
+    renderTimeline(running, undefined, nightshiftAssistant);
+
+    const loader = screen.getByTestId('agentBuilderAgentLoadingDots');
+    expect(loader).toHaveClass('euiLoadingDots--default');
+    expect(loader).not.toHaveClass('euiLoadingDots--elastic');
+    expect(loader).toHaveAttribute('data-state', 'dots');
+    expect(
+      screen.getByRole('progressbar', { name: 'Agent is generating a response' })
+    ).toBeInTheDocument();
+  });
+
+  it('settles another agent on its avatar once the turn is done', () => {
+    renderTimeline(completedSaved, undefined, nightshiftAssistant);
+
+    const loader = screen.getByTestId('agentBuilderAgentLoadingDots');
+    expect(loader).toHaveClass('euiLoadingDots--default');
+    expect(loader).toHaveAttribute('data-state', 'settled');
+    expect(screen.getByText('NS')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   it.each([running, completedLive, failed, aborted])(

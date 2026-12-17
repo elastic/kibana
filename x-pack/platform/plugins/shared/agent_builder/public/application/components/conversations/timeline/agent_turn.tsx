@@ -6,10 +6,16 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiLoadingElastic, useEuiTheme } from '@elastic/eui';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLoadingDots,
+  EuiLoadingElastic,
+  useEuiTheme,
+} from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import type { AgentDefinition } from '@kbn/agent-builder-common';
+import { agentBuilderDefaultAgentId, type AgentDefinition } from '@kbn/agent-builder-common';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import { AgentAvatar } from '../../common/agent_avatar';
 import { AuthorHeader } from './author_header';
@@ -33,6 +39,10 @@ import {
 const loadingLabel = i18n.translate('xpack.agentBuilder.timeline.agentLoading', {
   defaultMessage: 'Agent is generating a response',
 });
+
+// Holds the dot grid for the whole reply. The loader morphs into the logo once
+// `isLoading` becomes false; a short hold would reveal the logo mid-response.
+const DOTS_HOLD_UNTIL_RESPONSE_MS = 60 * 60 * 1000;
 
 interface AgentTurnProps {
   item: AgentTurnItem;
@@ -132,11 +142,61 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
     min-inline-size: ${turnAvatarColumnWidth(euiTheme)};
   `;
 
+  // The loader has one size. Keep it at the avatar size and scale the dots
+  // down until the reply finishes, so they read smaller than the settled mark.
+  const loadingDotsFrameStyles = css`
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    inline-size: ${euiTheme.size.l};
+    block-size: ${euiTheme.size.l};
+
+    & > * {
+      transform: scale(${isLoading ? `calc(${euiTheme.size.base} / ${euiTheme.size.l})` : 1});
+      transform-origin: center;
+      transition: transform ${euiTheme.animation.slow} ${euiTheme.animation.bounce};
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+  `;
+
   const contentColumnStyles = css`
     min-inline-size: 0;
   `;
 
   const content = renderContent(item, conversationId, conversationAttachments);
+  const dotsDuration = isLoading ? DOTS_HOLD_UNTIL_RESPONSE_MS : 0;
+  const avatar =
+    agent?.id === agentBuilderDefaultAgentId ? (
+      <div css={loadingDotsFrameStyles}>
+        <EuiLoadingDots
+          type="elastic"
+          size="l"
+          isLoading={isLoading}
+          dotsDuration={dotsDuration}
+          aria-label={isLoading ? loadingLabel : agent.name}
+          data-test-subj="agentBuilderAgentLoadingDots"
+        />
+      </div>
+    ) : agent ? (
+      <div css={loadingDotsFrameStyles}>
+        <EuiLoadingDots
+          type="default"
+          size="l"
+          isLoading={isLoading}
+          dotsDuration={dotsDuration}
+          aria-label={loadingLabel}
+          data-test-subj="agentBuilderAgentLoadingDots"
+        >
+          <AgentAvatar agent={agent} size="s" iconSize="l" />
+        </EuiLoadingDots>
+      </div>
+    ) : isLoading ? (
+      <EuiLoadingElastic size="l" aria-label={loadingLabel} />
+    ) : null;
 
   return (
     <EuiFlexGroup gutterSize={TURN_COLUMN_GUTTER} alignItems="flexStart" responsive={false}>
@@ -146,11 +206,7 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
         css={avatarColumnStyles}
         data-test-subj="agentBuilderTimelineAvatar"
       >
-        {isLoading ? (
-          <EuiLoadingElastic size="l" aria-label={loadingLabel} />
-        ) : (
-          agent && <AgentAvatar agent={agent} size="s" iconSize="l" />
-        )}
+        {avatar}
       </EuiFlexItem>
       <EuiFlexItem grow={true} css={contentColumnStyles}>
         <EuiFlexGroup direction="column" gutterSize="s">
