@@ -221,6 +221,8 @@ export class EndpointAppContextService {
   private ccsCheck: Promise<boolean> | undefined;
   /** Bumped by `resetCcsCache`, so a check started before the reset does not cache its result */
   private ccsCacheGeneration = 0;
+  /** Whether the last `isCcsEnabled` check failed, so a streak of failures warns only once */
+  private ccsCheckFailing = false;
   private metadataTransformsCheckRetries = 0;
   /** Package policies whose update changes where they send data, waiting for the update to be saved */
   private readonly pendingMetadataTransformsChecks = new Set<string>();
@@ -442,17 +444,21 @@ export class EndpointAppContextService {
       if (cacheGeneration === this.ccsCacheGeneration) {
         this.ccsCache.set(CCS_CACHE_KEY, isCcsApplicable);
       }
+      this.ccsCheckFailing = false;
       return isCcsApplicable;
     } catch (error) {
-      // Don't cache the failure (so a transient error retries next call), but leave a breadcrumb —
-      // otherwise a persistent failure (e.g. missing privileges on the internal user) is
-      // indistinguishable from "no remote output / no remotes connected" for an operator
-      // debugging missing endpoints.
-      this.createLogger('isCcsEnabled').debug(
-        `Failed to check remote Elasticsearch output usage or connected remote clusters; treating CCS as disabled: ${
-          error?.stack ?? error
-        }`
-      );
+      // The request reads local data only instead of failing, and the failure is not cached so a
+      // transient error retries on the next call. The first failure of a streak warns, so an
+      // operator looking for missing remote endpoints can tell it apart from "no remote output /
+      // no remotes connected" without a warning on every request while it keeps failing.
+      const logger = this.createLogger('isCcsEnabled');
+      const message = `Failed to check remote Elasticsearch output usage or connected remote clusters; reading local data only`;
+      if (this.ccsCheckFailing) {
+        logger.debug(`${message}: ${error?.stack ?? error}`);
+      } else {
+        this.ccsCheckFailing = true;
+        logger.warn(`${message}: ${error?.message ?? error}`);
+      }
       return false;
     }
   }

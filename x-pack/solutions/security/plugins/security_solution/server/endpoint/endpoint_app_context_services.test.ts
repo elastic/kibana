@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core/server/mocks';
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
@@ -47,8 +47,13 @@ describe('test endpoint app context services', () => {
     let service: EndpointAppContextService;
     let startContract: ReturnType<typeof createMockEndpointAppContextServiceStartContract>;
     let isUsingRemoteOutputMock: jest.Mock;
+    let loggerFactory = loggingSystemMock.create();
 
     const remoteInfoMock = () => startContract.esClient.cluster.remoteInfo as unknown as jest.Mock;
+    const checkFailureLogs = (level: 'warn' | 'debug') =>
+      loggingSystemMock
+        .collect(loggerFactory)
+        [level].filter(([message]) => String(message).startsWith('Failed to check remote'));
 
     const startService = (defendRemoteOutputCcs: boolean) => {
       const base = createMockEndpointAppContextServiceStartContract();
@@ -64,7 +69,8 @@ describe('test endpoint app context services', () => {
         },
         experimentalFeatures: { ...base.experimentalFeatures, defendRemoteOutputCcs },
       };
-      service.setup(createMockEndpointAppContextServiceSetupContract());
+      loggerFactory = loggingSystemMock.create();
+      service.setup({ ...createMockEndpointAppContextServiceSetupContract(), loggerFactory });
       service.start(startContract);
     };
 
@@ -190,6 +196,28 @@ describe('test endpoint app context services', () => {
       expect(await service.isCcsEnabled()).toBe(false);
       expect(await service.isCcsEnabled()).toBe(true);
       expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('warns on the first failure of a streak only, and again after a successful check', async () => {
+      startService(true);
+      isUsingRemoteOutputMock
+        .mockRejectedValueOnce(new Error('saved objects unavailable'))
+        .mockRejectedValueOnce(new Error('saved objects unavailable'))
+        .mockResolvedValueOnce(true)
+        .mockRejectedValueOnce(new Error('saved objects unavailable'));
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(checkFailureLogs('warn')).toEqual([
+        [expect.stringContaining('saved objects unavailable')],
+      ]);
+      expect(checkFailureLogs('debug')).toHaveLength(1);
+
+      expect(await service.isCcsEnabled()).toBe(true);
+      service.resetCcsCache();
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(checkFailureLogs('warn')).toHaveLength(2);
     });
 
     it('does not cache a transient remoteInfo failure and retries on the next call', async () => {
