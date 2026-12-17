@@ -77,10 +77,6 @@ import {
   scheduleRunTaskOrMarkFailed,
 } from './lib/schedule_workflow_run_task';
 import {
-  shouldDeferResumeWhileRunning,
-  trackActiveInlineExecution,
-} from './lib/should_defer_resume_while_running';
-import {
   failExecutionMissingIdentity,
   markScheduledExecutionFailedAfterTaskError,
   resolveExhaustedWorkflowRunTask,
@@ -165,6 +161,7 @@ import {
   getWorkflowImmediateResumeTaskId,
   getWorkflowWakeTaskId,
   isFastResume,
+  withInlineExecutionLease,
   WORKFLOW_PARKED_RUNNER_DELAY_MS,
   WORKFLOW_WAKE_POLL_INTERVAL_MS,
   WorkflowTaskManager,
@@ -226,6 +223,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   private readonly logger: Logger;
   private readonly config: WorkflowsExecutionEngineConfig;
   private concurrencyManager!: ConcurrencyManager;
+  private lockManager?: LockManagerService;
   private setupDependencies?: SetupDependencies;
   private coreSetup?: CoreSetup<
     WorkflowsExecutionEnginePluginStartDeps,
@@ -874,7 +872,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               if (
                 currentExecution?.status === ExecutionStatus.RUNNING &&
                 (taskInstance.attempts === 1 || currentExecution.cancelRequested) &&
-                (await shouldDeferResumeWhileRunning(currentExecution, pluginsStart.taskManager))
+                (await new WorkflowTaskManager(pluginsStart.taskManager).hasActiveInitialRunner(
+                  currentExecution,
+                  { lockManager: this.lockManager }
+                ))
               ) {
                 // The initial run can still be executing (including short in-process
                 // waits). Do not load its mutable checkpoint in a second runner.
@@ -1551,7 +1552,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     if (!this.coreSetup) {
       throw new Error('Core setup not available');
     }
-    setConcurrencyGroupLock(new LockManagerService(this.coreSetup, this.logger));
+    this.lockManager = new LockManagerService(this.coreSetup, this.logger);
+    setConcurrencyGroupLock(this.lockManager);
     setWorkflowExecutionFinishedPublisher({ pubsub: coreStart.pubsub, logger: this.logger });
 
     const dependencies: ContextDependencies = {
@@ -1889,25 +1891,28 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         }
         const [, , workflowsExecutionEngine] = await this.coreSetup.getStartServices();
 
-        const releaseInlineExecution = trackActiveInlineExecution(workflowExecution.id);
-        try {
-          await runWorkflow({
-            workflowExecutionRepository,
-            stepExecutionRepository,
-            workflowRunId: workflowExecution.id,
-            spaceId: workflowExecution.spaceId,
-            signal: new AbortController().signal, // TODO: We need to think how to pass this properly from outer task
+        await withInlineExecutionLease(
+          workflowExecution.id,
+          () =>
+            runWorkflow({
+              workflowExecutionRepository,
+              stepExecutionRepository,
+              workflowRunId: workflowExecution.id,
+              spaceId: workflowExecution.spaceId,
+              signal: new AbortController().signal, // TODO: We need to think how to pass this properly from outer task
+              logger: this.logger,
+              config: this.config,
+              fakeRequest: request,
+              dependencies,
+              workflowsExecutionEngine,
+              meteringService: this.meteringService,
+              internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+            }),
+          {
+            lockManager: this.lockManager,
             logger: this.logger,
-            config: this.config,
-            fakeRequest: request,
-            dependencies,
-            workflowsExecutionEngine,
-            meteringService: this.meteringService,
-            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-          });
-        } finally {
-          releaseInlineExecution();
-        }
+          }
+        );
       } else {
         // Schedule a task: either we're not in a task, or this is a child execution (must not run inline)
         const taskInstance = { ...createTaskInstance(workflowExecution, ['workflows']), runAs };
@@ -2576,6 +2581,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     this.storageSourceSubscription = undefined;
     setWorkflowExecutionFinishedPublisher(undefined);
     setConcurrencyGroupLock(undefined);
+    this.lockManager = undefined;
     void this.dataClientBundle.stop();
   }
 
