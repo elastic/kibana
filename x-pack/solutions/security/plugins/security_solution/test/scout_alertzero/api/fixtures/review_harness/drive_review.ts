@@ -88,7 +88,7 @@ export const listProposals = (
   });
 
 /** Waits for the review to raise its proposal at `gate`, and returns it. Fails once the review ended. */
-const waitForGateProposal = ({
+export const waitForGateProposal = ({
   executionId,
   reviewHeaders,
   conversationId,
@@ -98,9 +98,10 @@ const waitForGateProposal = ({
   onPoll,
   ...space
 }: SpaceArgs & {
-  /** The review's run, and who reads it. */
+  /** The review's run. */
   executionId: string;
-  reviewHeaders: Record<string, string>;
+  /** Who reads the review, when not the user that lists the proposals. */
+  reviewHeaders?: Record<string, string>;
   conversationId: string;
   gate: ReviewGate;
   entryProposalTitle: string;
@@ -116,7 +117,11 @@ const waitForGateProposal = ({
         return proposal;
       }
       // An ended review raises no more proposals: fail with its error rather than time out.
-      const review = await getExecution({ ...space, headers: reviewHeaders, executionId });
+      const review = await getExecution({
+        ...space,
+        headers: reviewHeaders ?? space.headers,
+        executionId,
+      });
       if (review && isTerminalStatus(review.status)) {
         throw new Error(
           `Review ${executionId} ended ${review.status} before the ${gate}: ${JSON.stringify(
