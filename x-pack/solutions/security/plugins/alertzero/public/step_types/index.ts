@@ -26,4 +26,9 @@ export const registerAlertZeroPublicStepDefinitions = (
   workflowsExtensions.registerStepDefinition(() =>
     import('./remote_index_targets_step').then((m) => m.remoteIndexTargetsPublicStepDefinition)
   );
+  workflowsExtensions.registerStepDefinition(() =>
+    import('./resolve_worker_run_verdict_step').then(
+      (m) => m.resolveWorkerRunVerdictPublicStepDefinition
+    )
+  );
 };

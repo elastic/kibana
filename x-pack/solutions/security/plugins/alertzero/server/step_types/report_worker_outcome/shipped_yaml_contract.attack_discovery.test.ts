@@ -146,7 +146,12 @@ describe('shipped Attack Discovery Worker YAML and the reportWorkerOutcome schem
     it('sends a valid worker_run_completed when the generation output is empty', () => {
       expect(
         parseRendered(reportNamed(runnerReports, 'report_worker_run_completed'), {
-          steps: { resolve_fanout: { output: {} }, run_generation: { output: {} } },
+          steps: {
+            ...(runnerContext({ batchesFailed: 0, batchesTotal: 0, generated: 0, persisted: 0 })
+              .steps as Record<string, unknown>),
+            resolve_fanout: { output: {} },
+            run_generation: { output: {} },
+          },
         }).success
       ).toBe(true);
     });
