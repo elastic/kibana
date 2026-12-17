@@ -68,47 +68,41 @@ steps:
       count: "\${{ variables.results | size }}"
 `;
 
-spaceTest.describe(
-  'data.set accumulation performance',
-  { tag: tags.performance },
-  () => {
-    let workflowsApi: WorkflowsApiService;
-    let workflowId: string;
+spaceTest.describe('data.set accumulation performance', { tag: tags.performance }, () => {
+  let workflowsApi: WorkflowsApiService;
+  let workflowId: string;
 
-    spaceTest.beforeAll(async ({ apiServices }) => {
-      workflowsApi = apiServices.workflowsApi;
-      const workflow = await workflowsApi.create(ACCUMULATION_YAML);
-      workflowId = workflow.id;
+  spaceTest.beforeAll(async ({ apiServices }) => {
+    workflowsApi = apiServices.workflowsApi;
+    const workflow = await workflowsApi.create(ACCUMULATION_YAML);
+    workflowId = workflow.id;
+  });
+
+  spaceTest.afterAll(async () => {
+    if (workflowId) {
+      await workflowsApi.hardDelete(workflowId);
+    }
+  });
+
+  spaceTest('accumulates every iteration within the duration budget', async () => {
+    spaceTest.setTimeout(RUN_TIMEOUT_MS + 30_000);
+
+    const { workflowExecutionId } = await workflowsApi.run(workflowId, {});
+    const execution = await workflowsApi.waitForTermination({
+      workflowExecutionId,
+      timeout: RUN_TIMEOUT_MS,
     });
+    if (!execution) {
+      throw new Error(`Execution ${workflowExecutionId} was not found`);
+    }
+    expect(execution.status, JSON.stringify(execution.error)).toBe(ExecutionStatus.COMPLETED);
 
-    spaceTest.afterAll(async () => {
-      if (workflowId) {
-        await workflowsApi.hardDelete(workflowId);
-      }
-    });
-
-    spaceTest('accumulates every iteration within the duration budget', async () => {
-      spaceTest.setTimeout(RUN_TIMEOUT_MS + 30_000);
-
-      const { workflowExecutionId } = await workflowsApi.run(workflowId, {});
-      const execution = await workflowsApi.waitForTermination({
-        workflowExecutionId,
-        timeout: RUN_TIMEOUT_MS,
-      });
-      if (!execution) {
-        throw new Error(`Execution ${workflowExecutionId} was not found`);
-      }
-      expect(execution.status, JSON.stringify(execution.error)).toBe(ExecutionStatus.COMPLETED);
-
-      const durationMs =
-        execution.duration ??
-        new Date(execution.finishedAt).getTime() - new Date(execution.startedAt).getTime();
-      const output = execution.context?.output as
-        | { results?: number[]; count?: number }
-        | undefined;
-      expect(output?.count).toBe(ITEM_COUNT);
-      expect(output?.results).toStrictEqual(ITEMS);
-      expect(durationMs).toBeLessThan(MAX_DURATION_MS);
-    });
-  }
-);
+    const durationMs =
+      execution.duration ??
+      new Date(execution.finishedAt).getTime() - new Date(execution.startedAt).getTime();
+    const output = execution.context?.output as { results?: number[]; count?: number } | undefined;
+    expect(output?.count).toBe(ITEM_COUNT);
+    expect(output?.results).toStrictEqual(ITEMS);
+    expect(durationMs).toBeLessThan(MAX_DURATION_MS);
+  });
+});
