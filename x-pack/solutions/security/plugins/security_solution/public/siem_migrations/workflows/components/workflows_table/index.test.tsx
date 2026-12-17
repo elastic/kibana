@@ -75,7 +75,7 @@ const lastWorkflowsRequest = () =>
 
 describe('MigrationWorkflowsTable', () => {
   beforeEach(() => {
-    jest.resetAllMocks();
+    jest.clearAllMocks();
     mockTranslationStats(3);
     mockWorkflows([
       getWorkflow(),
@@ -350,9 +350,15 @@ describe('MigrationWorkflowsTable', () => {
     const openFirstWorkflow = async () =>
       fireEvent.click((await screen.findAllByTestId('workflowName'))[0]);
 
+    const showYaml = async () => {
+      const panel = within(screen.getByRole('tabpanel', { name: 'Translation' }));
+      fireEvent.click(await panel.findByRole('button', { name: 'YAML' }));
+      return panel.findByRole('textbox');
+    };
+
     it('should show the current workflow YAML and clear it when none was generated', async () => {
-      const partial = 'name: Triage\n# TINES-PARTIAL: Configure the connector\nsteps: []';
-      const unsupported = 'name: Review\n# TINES-UNTRANSLATABLE: Unsupported action';
+      const partial = 'name: Triage\n# Partial: Configure the connector\nsteps: []';
+      const unsupported = 'name: Review\n# Untranslatable: Unsupported action';
       mockWorkflows([
         getWorkflow({
           translation_result: MigrationTranslationResult.PARTIAL,
@@ -373,18 +379,18 @@ describe('MigrationWorkflowsTable', () => {
       await openFirstWorkflow();
       const translation = await screen.findByRole('tabpanel', { name: 'Translation' });
       expect(within(translation).getByText('Partially translated')).toBeInTheDocument();
-      expect(within(translation).getByRole('textbox')).toHaveValue(partial);
+      expect(await showYaml()).toHaveValue(partial);
 
       fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
       expect(within(translation).getByText('Not translated')).toBeInTheDocument();
-      expect(within(translation).getByRole('textbox')).toHaveValue(unsupported);
+      expect(await showYaml()).toHaveValue(unsupported);
 
       fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
       expect(screen.queryByTestId('tabTranslation')).not.toBeInTheDocument();
       expect(screen.getByTestId('tabSummary')).toHaveAttribute('aria-selected', 'true');
 
       fireEvent.click(screen.getByTestId('flyoutPrevNextNavPreviousButton'));
-      expect(within(screen.getByRole('tabpanel')).getByRole('textbox')).toHaveValue(unsupported);
+      expect(await showYaml()).toHaveValue(unsupported);
     });
 
     const comment = (message: string) => ({

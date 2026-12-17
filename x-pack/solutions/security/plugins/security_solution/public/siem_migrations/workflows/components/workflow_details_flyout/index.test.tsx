@@ -149,11 +149,24 @@ describe('WorkflowMigrationDetailsFlyout', () => {
     expect(screen.getByTestId('tabSummary')).toHaveTextContent('Summary');
   });
 
-  it('should open on the Translation tab', () => {
+  it('should open on the Translation tab with the graph selected', async () => {
     renderWithYaml();
 
     expect(screen.getByTestId('tabTranslation')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('textbox')).toHaveValue('name: Phishing triage\nsteps: []');
+    expect(await screen.findByRole('button', { name: 'Visual builder' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  it('should show read-only YAML when the workflow cannot be graphed', async () => {
+    const yaml = 'steps: [';
+    renderFlyout({
+      migrationWorkflow: getWorkflow({ elastic_workflow: { title: 'Phishing triage', yaml } }),
+    });
+
+    expect(await screen.findByRole('textbox')).toHaveValue(yaml);
+    expect(screen.queryByRole('button', { name: 'Visual builder' })).not.toBeInTheDocument();
   });
 
   it('should switch to the Summary tab when it is clicked', () => {

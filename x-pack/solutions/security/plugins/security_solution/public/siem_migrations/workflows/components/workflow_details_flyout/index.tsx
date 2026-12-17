@@ -23,7 +23,7 @@ import {
   type EuiFlyoutProps,
   type EuiTabbedContentTab,
 } from '@elastic/eui';
-import { WorkflowYamlPreview, WorkflowsUiServicesProvider } from '@kbn/workflows-ui';
+import { WorkflowPreview, WorkflowsUiServicesProvider } from '@kbn/workflows-ui';
 import { SiemMigrationStatus } from '../../../../../common/siem_migrations/constants';
 import type { WorkflowMigrationWorkflow } from '../../../../../common/siem_migrations/model/workflow_migration.gen';
 import {
@@ -88,7 +88,7 @@ export const WorkflowMigrationDetailsFlyout = React.memo(function WorkflowMigrat
               <div
                 css={({ euiTheme }) => ({ backgroundColor: euiTheme.colors.backgroundBaseSubdued })}
               >
-                <WorkflowYamlPreview key={migrationWorkflow.id} yaml={workflow.yaml} />
+                <WorkflowPreview key={migrationWorkflow.id} yaml={workflow.yaml} />
               </div>
             </WorkflowsUiServicesProvider>
           </div>
