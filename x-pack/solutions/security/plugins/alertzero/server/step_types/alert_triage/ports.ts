@@ -748,6 +748,38 @@ const expandDottedKeys = (source: Record<string, unknown>): Record<string, unkno
     return expanded;
   }, {});
 
+const ESQL_COLUMNS_GROUP = 'Esql';
+
+/**
+ * A rule names its ES|QL columns, so a dot in `Esql.session.user_agents` is part of the name, and
+ * two columns that share a start are two columns. They are kept as literal keys of `Esql` instead
+ * of being expanded, which would merge them (and turn a numeric name into an array index). The
+ * columns are collected in an object without a prototype, so a column named `__proto__` is kept.
+ */
+const expandKeepingEsqlColumns = (source: Record<string, unknown>): Record<string, unknown> => {
+  const rest: Record<string, unknown> = {};
+  const columns: Record<string, unknown> = Object.create(null);
+  let hasColumns = false;
+  for (const [key, value] of Object.entries(source)) {
+    if (key.startsWith(`${ESQL_COLUMNS_GROUP}.`)) {
+      columns[key.slice(ESQL_COLUMNS_GROUP.length + 1)] = value;
+      hasColumns = true;
+    } else {
+      rest[key] = value;
+    }
+  }
+  const expanded = expandDottedKeys(rest);
+  if (!hasColumns) return expanded;
+  const existing = expanded[ESQL_COLUMNS_GROUP];
+  return {
+    ...expanded,
+    [ESQL_COLUMNS_GROUP]: {
+      ...(existing !== null && typeof existing === 'object' ? existing : {}),
+      ...columns,
+    },
+  };
+};
+
 export interface KeyHistory {
   falsePositive: number;
   truePositive: number;
@@ -1019,7 +1051,7 @@ export const loadAlertsByIds = async (
   const found = new Set(hits.map(({ _id }) => _id));
   return {
     alerts: hits.map(({ _id, _index, _source = {} }) => ({
-      ...expandDottedKeys(_source),
+      ...expandKeepingEsqlColumns(_source),
       _id,
       _index,
     })),

@@ -275,10 +275,60 @@ describe('loadAlertsByIds', () => {
       ]);
     });
 
-    it('nests the columns, so the prompt reads them as a.Esql.<column>', async () => {
+    it('keeps the column names literal, so the prompt reads them as a.Esql.<column>', async () => {
       const { alerts } = await callWith({ includeEsql: true }).load();
 
-      expect(alerts[0].Esql).toEqual({ user_agent_values: ['curl/8'], host: { name: ['web-01'] } });
+      expect(alerts[0].Esql).toEqual({ user_agent_values: ['curl/8'], 'host.name': ['web-01'] });
+    });
+
+    const loadSource = async (source: Record<string, unknown>) => {
+      const callKibanaApi = jest.fn().mockResolvedValue({
+        status: 200,
+        headers: {},
+        body: { hits: { hits: [{ _id: 'a1', _index: 'i', _source: source }] } },
+      });
+      const { alerts } = await loadAlertsByIds({ callKibanaApi }, ['a1'], { includeEsql: true });
+      return alerts[0];
+    };
+
+    // Merged into one `session` object, the two would count and be cut as a single column.
+    it('keeps columns whose names share a start as separate entries', async () => {
+      const alert = await loadSource({
+        'Esql.session.user_agents': ['curl'],
+        'Esql.session.source_ips': ['10.0.0.1'],
+        'kibana.alert.rule.name': 'My rule',
+      });
+
+      expect(alert.Esql).toEqual({
+        'session.user_agents': ['curl'],
+        'session.source_ips': ['10.0.0.1'],
+      });
+      expect(alert.kibana).toEqual({ alert: { rule: { name: 'My rule' } } });
+    });
+
+    it('keeps a numeric column name as a key, not an array index', async () => {
+      const alert = await loadSource({ 'Esql.0': 'zero', 'Esql.named': 'value' });
+
+      expect(Array.isArray(alert.Esql)).toBe(false);
+      expect(Object.keys(alert.Esql as object).sort()).toEqual(['0', 'named']);
+    });
+
+    it('keeps a column named __proto__ next to the others', async () => {
+      const alert = await loadSource({ 'Esql.__proto__': ['evidence'], 'Esql.named': 'value' });
+
+      expect(Object.keys(alert.Esql as object)).toEqual(['__proto__', 'named']);
+    });
+
+    it('adds the columns to an Esql object that is already nested', async () => {
+      const alert = await loadSource({ Esql: { nested: 1 }, 'Esql.flat': 2 });
+
+      expect(alert.Esql).toEqual({ nested: 1, flat: 2 });
+    });
+
+    it('does not add an Esql object when the alert has no columns', async () => {
+      const alert = await loadSource({ 'kibana.alert.rule.name': 'My rule' });
+
+      expect(alert).not.toHaveProperty('Esql');
     });
   });
 
