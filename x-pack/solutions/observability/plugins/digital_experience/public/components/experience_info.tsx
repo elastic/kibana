@@ -18,9 +18,7 @@ import {
   APDEX_TOLERATING_FACTOR,
   DEFAULT_APDEX_THRESHOLD_MS,
   formatApdexThreshold,
-  formatSeconds,
 } from '../../common/apdex';
-import { MOBILE_TOLERATING_COLD_START_MS } from '../../common/experience_rating';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, DIGITAL_EXPERIENCE_EBT_ELEMENTS } from '../ebt_constants';
 import { APDEX_RATING_LABELS } from '../utils/apdex_rating';
 import { useFormatters } from '../hooks/use_formatters';
@@ -237,15 +235,8 @@ export const MobileRatingExplanation = () => (
       })}
     </p>
     <p>
-      {i18n.translate('xpack.digitalExperience.experienceInfo.mobileTolerating', {
-        defaultMessage:
-          'Tolerating: not frustrated, but a handled exception, a failed HTTP request, or an average cold start above {coldStart}.',
-        values: { coldStart: formatSeconds(MOBILE_TOLERATING_COLD_START_MS) },
-      })}
-    </p>
-    <p>
-      {i18n.translate('xpack.digitalExperience.experienceInfo.mobileGood', {
-        defaultMessage: 'Good: everything else.',
+      {i18n.translate('xpack.digitalExperience.experienceInfo.mobileFrustratedShare', {
+        defaultMessage: 'The share is the frustrated sessions out of all sessions.',
       })}
     </p>
   </div>

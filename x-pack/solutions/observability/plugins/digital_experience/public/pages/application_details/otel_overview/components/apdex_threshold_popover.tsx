@@ -16,6 +16,7 @@ import {
   EuiFormRow,
   EuiPopover,
   EuiSpacer,
+  EuiText,
   EuiToolTip,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -148,6 +149,19 @@ export function ApdexThresholdPopover({
             data-test-subj="digitalExperienceApdexThresholdInput"
           />
         </EuiFormRow>
+        <EuiText
+          size="xs"
+          color="subdued"
+          data-test-subj="digitalExperienceApdexThresholdRatingNote"
+        >
+          <p>
+            {i18n.translate('xpack.digitalExperience.apdexThreshold.sessionRatingNote', {
+              defaultMessage:
+                "T also rates this application's sessions, past ones included: a page load time (p75) above T makes a session tolerating, above 4T frustrated.",
+            })}
+          </p>
+        </EuiText>
+        <EuiSpacer size="s" />
         {saveError && (
           <KbnDangerCallout
             announceOnMount

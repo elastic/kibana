@@ -76,6 +76,12 @@ const apdexTargetLabel = ({ thresholdMs, isDefault }: ApdexThreshold) => {
       });
 };
 
+const apdexSamplesLabel = (sampleCount: number) =>
+  i18n.translate('xpack.digitalExperience.overview.kpis.apdexSamples', {
+    defaultMessage: '{sampleCount, plural, one {# page load} other {# page loads}}',
+    values: { sampleCount },
+  });
+
 const loadTimeHint = (sampleCount: number) =>
   i18n.translate('xpack.digitalExperience.overview.kpis.loadTimeTooltip', {
     defaultMessage:
@@ -283,9 +289,10 @@ export function OverviewKpis({
   const { application } = useKibanaServices();
   const canEditThreshold = canSetApdexThreshold(application.capabilities);
   const { formatNumber, formatDecimal, formatKpiPercent } = useFormatters();
+  const counts = kpis?.counts ?? NO_COUNTS;
   const panels = kpiPanels({
     percentile,
-    counts: kpis?.counts ?? NO_COUNTS,
+    counts,
     formatNumber,
     formatDecimal,
     formatKpiPercent,
@@ -316,12 +323,14 @@ export function OverviewKpis({
               }
               footer={
                 apdexThreshold && (
-                  <EuiText
-                    size="xs"
-                    color="subdued"
-                    data-test-subj={`${panel['data-test-subj']}Threshold`}
-                  >
-                    {apdexTargetLabel(apdexThreshold)}
+                  <EuiText size="xs" color="subdued">
+                    <span data-test-subj={`${panel['data-test-subj']}Threshold`}>
+                      {apdexTargetLabel(apdexThreshold)}
+                    </span>
+                    {' · '}
+                    <span data-test-subj={`${panel['data-test-subj']}Samples`}>
+                      {apdexSamplesLabel(counts.apdexSamples)}
+                    </span>
                   </EuiText>
                 )
               }

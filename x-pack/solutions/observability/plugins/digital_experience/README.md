@@ -1274,6 +1274,7 @@ they are `<= T` and `<= 4 * T`. Both come from `server/lib/helpers/apdex.ts`.
 - It is set from the Apdex tile of the application's Overview by users with the Digital Experience
   **All** privilege (`manage_digital_experience`); users with **Read** see it but can't change it.
 - It is read on every request, so a new T applies to past data at once: nothing is rebuilt.
+- It also rates the application's web sessions (below), which the edit popover says.
 
 **Web session rating.** Every web session is rated Good, Tolerating or Frustrated when it is read,
 with its application's T. The rating is never stored, so a new T or rule applies to past sessions.
@@ -1290,16 +1291,10 @@ session lacks never matches. Error clicks are not a separate condition. The rule
 `common/experience_rating.ts` (one session) and `server/lib/helpers/experience_rating.ts` (the same
 rule as a query over the summaries).
 
-**Mobile session rating.** Computed in ES|QL over the mobile summaries, never stored:
-
-- **Frustrated** (any of): a native crash (the same condition as crash-free sessions), a perceived
-  ANR or a hang.
-- **Tolerating**, when not frustrated (any of): an exception that is not a crash, a failed HTTP
-  request, or an average cold start above 5,000 ms (`app_start.cold.sum_ms / app_start.cold.count`,
-  for sessions with a cold start).
-- **Good**: everything else.
-
-Mobile applications show the share of frustrated sessions; there is no mobile Apdex.
+**Mobile session rating.** Computed in ES|QL over the mobile summaries, never stored. A session is
+**Frustrated** with a native crash (the same condition as crash-free sessions), a perceived ANR or a
+hang. Mobile applications show the share of frustrated sessions; there is no mobile Apdex and no
+mobile Tolerating tier.
 
 **Limits**
 
@@ -1309,6 +1304,11 @@ Mobile applications show the share of frustrated sessions; there is no mobile Ap
 - Summaries indexes created before the frustration counts were mapped can't rate by rage or dead
   clicks (see [Frustration signals](#frustration-signals)).
 - Counts are not weighted by the sampling rate: Apdex is a ratio of samples from the same sessions.
+- The scores from the session summaries (Overview KPI and trend, Applications list) band each load
+  time by its `load_time.histogram` bucket, which is up to about 1% off (2% buckets), so a load within
+  1% of T or 4T can fall in the next band. The scores from raw events (Top pages, and the fallbacks
+  without summaries) compare exact load times.
+- There is no minimum number of page loads: the tile shows how many the score is over.
 
 ## Sessions
 

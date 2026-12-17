@@ -206,6 +206,9 @@ describe('OverviewKpis', () => {
     expect(screen.getByTestId('digitalExperienceOverviewApdexThreshold')).toHaveTextContent(
       'T = 3 s (default)'
     );
+    expect(screen.getByTestId('digitalExperienceOverviewApdexSamples')).toHaveTextContent(
+      '1,500 page loads'
+    );
   });
 
   it('shows a set target without "default" and a dash without a score', () => {

@@ -335,7 +335,7 @@ describe('MobileOverview', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceMobileRatingInfo'));
 
     expect(await screen.findByTestId('digitalExperienceMobileRatingInfoContent')).toHaveTextContent(
-      /average cold start above 5 s/
+      /Frustrated: a crash, a perceived ANR or a hang/
     );
   });
 

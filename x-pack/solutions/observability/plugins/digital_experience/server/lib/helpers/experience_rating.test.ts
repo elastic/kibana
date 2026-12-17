@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-import {
-  MOBILE_FRUSTRATED_CONDITION,
-  MOBILE_TOLERATING_CONDITION,
-  webExperienceQuery,
-} from './experience_rating';
+import { MOBILE_FRUSTRATED_CONDITION, webExperienceQuery } from './experience_rating';
 
 const frustratedClauses = {
   bool: {
@@ -71,17 +67,5 @@ describe('mobile conditions', () => {
     expect(MOBILE_FRUSTRATED_CONDITION).toBe(
       '(native_crash_count > 0 OR perceived_anr_count > 0 OR hang_count > 0)'
     );
-  });
-
-  it('is tolerating by a non-crash exception, a failed request or a slow cold start (E15)', () => {
-    expect(MOBILE_TOLERATING_CONDITION).toContain('exception_count > native_crash_count');
-    expect(MOBILE_TOLERATING_CONDITION).toContain('http_failed_request_count > 0');
-    expect(MOBILE_TOLERATING_CONDITION).toContain(
-      '(app_start.cold.count > 0 AND app_start.cold.sum_ms / app_start.cold.count > 5000)'
-    );
-  });
-
-  it('keeps tolerating apart from frustrated', () => {
-    expect(MOBILE_TOLERATING_CONDITION).toContain(`AND NOT ${MOBILE_FRUSTRATED_CONDITION}`);
   });
 });

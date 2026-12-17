@@ -9,7 +9,6 @@ import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/type
 import { APDEX_TOLERATING_FACTOR } from '../../../common/apdex';
 import { CORE_WEB_VITAL_THRESHOLDS } from '../../../common/core_web_vitals';
 import type { ExperienceRating } from '../../../common/experience_rating';
-import { MOBILE_TOLERATING_COLD_START_MS } from '../../../common/experience_rating';
 
 const atLeastOne = (field: string): QueryDslQueryContainer => ({
   range: { [field]: { gte: 1 } },
@@ -73,9 +72,3 @@ export const webExperienceQuery = (
 /** A crash, a perceived ANR or a hang; the crash is the one crash-free sessions counts. */
 export const MOBILE_FRUSTRATED_CONDITION =
   '(native_crash_count > 0 OR perceived_anr_count > 0 OR hang_count > 0)';
-
-/** Tolerating and not frustrated; the cold start is the session's average, guarded against no cold start. */
-export const MOBILE_TOLERATING_CONDITION =
-  `((exception_count > native_crash_count OR http_failed_request_count > 0 OR ` +
-  `(app_start.cold.count > 0 AND app_start.cold.sum_ms / app_start.cold.count > ${MOBILE_TOLERATING_COLD_START_MS})) ` +
-  `AND NOT ${MOBILE_FRUSTRATED_CONDITION})`;

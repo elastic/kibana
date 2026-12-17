@@ -49,6 +49,14 @@ describe('ApdexThresholdPopover', () => {
     expect(input()).toHaveValue(2.5);
   });
 
+  it('says that T also rates the sessions', () => {
+    renderPopover();
+
+    expect(screen.getByTestId('digitalExperienceApdexThresholdRatingNote')).toHaveTextContent(
+      "T also rates this application's sessions"
+    );
+  });
+
   it('sends the target in milliseconds and calls onSaved', async () => {
     renderPopover();
 

@@ -12,9 +12,6 @@ export const EXPERIENCE_RATINGS = ['good', 'tolerating', 'frustrated'] as const;
 
 export type ExperienceRating = (typeof EXPERIENCE_RATINGS)[number];
 
-/** A mobile session whose average cold start is above this is at least tolerating. */
-export const MOBILE_TOLERATING_COLD_START_MS = 5000;
-
 export interface WebRatingInputs {
   jsErrorCount: number;
   rageClickCount: number;

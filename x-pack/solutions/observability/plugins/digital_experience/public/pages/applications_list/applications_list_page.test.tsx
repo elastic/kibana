@@ -692,7 +692,7 @@ describe('ApplicationsListPage mobile applications', () => {
     expect(within(header).queryByRole('button', { name: /How this is calculated/ })).toBeNull();
     fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
     expect(await screen.findByTestId('digitalExperienceMobileRatingExplanation')).toHaveTextContent(
-      /average cold start above 5 s/
+      /Frustrated: a crash, a perceived ANR or a hang/
     );
 
     fireEvent.click(within(header).getByTestId('tableHeaderSortButton'));

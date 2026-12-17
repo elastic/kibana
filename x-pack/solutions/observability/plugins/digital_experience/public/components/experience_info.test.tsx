@@ -84,6 +84,7 @@ describe('MobileRatingInfo', () => {
 
     const content = screen.getByTestId('digitalExperienceMobileRatingInfoContent');
     expect(content).toHaveTextContent('Frustrated: a crash, a perceived ANR or a hang.');
-    expect(content).toHaveTextContent('average cold start above 5 s');
+    expect(content).toHaveTextContent('frustrated sessions out of all sessions');
+    expect(content).not.toHaveTextContent('Tolerating');
   });
 });
