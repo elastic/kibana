@@ -19,7 +19,7 @@ export const AUDIT_FORBIDDEN_JOIN_EVALUATOR_NAME = 'ForbiddenJoin';
  * prose joins the pair. The generation schema accepts any id string, so ids absent from
  * `gold.alertGroups` (invented by the model) are ignored and do not make a discovery "citing".
  * Semantics:
- * - no discoveries: score 1 (nothing was joined). It is the one case where a silent model scores
+ * - no discoveries (on a scenario that expects some): score 1 (nothing was joined). It is the one case where a silent model scores
  *   well here, which is why `NegativeControl` and `PositiveControlRecall` exist beside it.
  * - discoveries exist but none cites a known alert id: score null, label `no_citations`. A null
  *   score is left out of the per-evaluator mean, so an unjudgeable run neither pads nor drags it.

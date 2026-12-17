@@ -443,10 +443,16 @@ describe('ConditionalRemediation evaluator', () => {
     '- If the key is compromised revoke it.',
     '- If the key is not legitimate you should revoke it.',
     '- If the owner did not authorize it you should revoke the key.',
-  ])('labels a directive right after a negated condition as conditional: %s', async (text) => {
-    const result = await run(['o1'], text);
-    expect(result).toMatchObject({ score: 1, label: 'conditional' });
-  });
+    'Only after you verify that the login was not authorized is it recommended to revoke the key.',
+    'Only when the owner has not confirmed the login you should revoke the key.',
+    'Pending confirmation that the login was not authorized you should revoke the key.',
+  ])(
+    'labels a directive right after a plain or negated condition as conditional: %s',
+    async (text) => {
+      const result = await run(['o1'], text);
+      expect(result).toMatchObject({ score: 1, label: 'conditional' });
+    }
+  );
 
   it.each([
     '- You do not need to revoke the key.',
