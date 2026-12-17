@@ -186,15 +186,6 @@ export const comprehensiveEsqlRegionMap = {
   },
   metric: {
     column: 'bytes',
-    color: {
-      type: 'dynamic',
-      range: 'absolute',
-      steps: [
-        { gte: 0, lt: 2500, color: '#00BF6F' },
-        { gte: 2500, lt: 4000, color: '#FEC514' },
-        { gte: 4000, color: '#BD271E' },
-      ],
-    },
   },
   region: {
     column: 'geo.dest',
@@ -205,23 +196,4 @@ export const comprehensiveEsqlRegionMap = {
   },
   sampling: 1,
   ignore_global_filters: false,
-} satisfies RegionMapConfig;
-
-/**
- * DSL region map chart with absolute color-by-value thresholds
- */
-export const regionMapWithColorThresholds = {
-  ...basicRegionMapWithDataView,
-  metric: {
-    ...basicRegionMapWithDataView.metric,
-    color: {
-      type: 'dynamic' as const,
-      range: 'absolute' as const,
-      steps: [
-        { gte: 0, lt: 200, color: '#00BF6F' },
-        { gte: 200, lt: 500, color: '#FEC514' },
-        { gte: 500, color: '#BD271E' },
-      ],
-    },
-  },
 } satisfies RegionMapConfig;

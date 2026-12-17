@@ -15,7 +15,6 @@ import {
   EuiPagination,
   EuiSpacer,
   EuiText,
-  useEuiTheme,
   useResizeObserver,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -239,7 +238,6 @@ export function AudienceMapPanel({
   lastReloadRequestTime?: number;
 }) {
   const { lens } = useKibanaServices();
-  const { euiTheme } = useEuiTheme();
   const projectRouting = useProjectRouting();
   const { indices, isLoading: isIndicesLoading } = useIndices();
   const { environment } = useEnvironment();
@@ -263,11 +261,6 @@ export function AudienceMapPanel({
         audienceMapConfig({
           vital,
           title: chartTitle(vital),
-          colors: {
-            good: euiTheme.colors.success,
-            needsImprovement: euiTheme.colors.warning,
-            poor: euiTheme.colors.danger,
-          },
           ...(summariesQuery
             ? { query: audienceMapSummariesQuery(vital, indices), scope: summariesQuery }
             : {
@@ -275,17 +268,7 @@ export function AudienceMapPanel({
               }),
         })
       ),
-    [
-      vital,
-      serviceName,
-      environment,
-      filters,
-      summariesQuery,
-      indices,
-      euiTheme.colors.success,
-      euiTheme.colors.warning,
-      euiTheme.colors.danger,
-    ]
+    [vital, serviceName, environment, filters, summariesQuery, indices]
   );
   const query = useMemo(() => ({ language: 'kuery', query: kuery ?? '' }), [kuery]);
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);

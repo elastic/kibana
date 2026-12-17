@@ -15,7 +15,6 @@ import {
   comprehensiveRegionMapWithAdHocDataView,
   comprehensiveRegionMapWithDataView,
   comprehensiveEsqlRegionMap,
-  regionMapWithColorThresholds,
 } from './lens_api_config.mock';
 import {
   regionMapAttributes,
@@ -23,7 +22,6 @@ import {
   regionMapAttributesWithFilterForRegion,
   regionMapESQLAttributes,
   regionmapESQLAttributesWithEms,
-  regionMapESQLAttributesWithPalette,
 } from './lens_state_config.mock';
 
 describe('Region Map', () => {
@@ -42,9 +40,6 @@ describe('Region Map', () => {
     });
     it('should convert an esql region map with full config', () => {
       validator.region_map.fromState(regionmapESQLAttributesWithEms);
-    });
-    it('should convert an esql region map with custom color stops', () => {
-      validator.region_map.fromState(regionMapESQLAttributesWithPalette);
     });
   });
 
@@ -71,10 +66,6 @@ describe('Region Map', () => {
 
     it('should convert a comprehensive ESQL-based regionMap chart', () => {
       validator.region_map.fromApi(comprehensiveEsqlRegionMap);
-    });
-
-    it('should convert a DSL regionMap chart with absolute color thresholds', () => {
-      validator.region_map.fromApi(regionMapWithColorThresholds);
     });
   });
 });

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { CustomPaletteParams, PaletteOutput } from '@kbn/coloring';
 import type {
   DefaultInspectorAdapters,
   ExecutionContext,
@@ -23,28 +22,10 @@ interface ChoroplethChartRender {
   value: ChoroplethChartProps;
 }
 
-type ChoroplethExpressionArgs = Omit<ChoroplethChartConfig, 'layerType' | 'palette'> & {
-  palette?: string;
-};
-
-const parsePalette = (raw?: string): PaletteOutput<CustomPaletteParams> | undefined => {
-  if (!raw) {
-    return undefined;
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return parsed && typeof parsed === 'object'
-      ? (parsed as PaletteOutput<CustomPaletteParams>)
-      : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 export const getExpressionFunction = (): ExpressionFunctionDefinition<
   'lens_choropleth_chart',
   Datatable,
-  ChoroplethExpressionArgs,
+  Omit<ChoroplethChartConfig, 'layerType'>,
   ChoroplethChartRender,
   ExecutionContext<DefaultInspectorAdapters>
 > => ({
@@ -80,10 +61,6 @@ export const getExpressionFunction = (): ExpressionFunctionDefinition<
       types: ['string'],
       help: 'Value accessor identifies the value column',
     },
-    palette: {
-      types: ['string'],
-      help: 'Serialized color palette for shading regions by value',
-    },
   },
   inputTypes: ['datatable'],
   fn(data, args, handlers) {
@@ -112,16 +89,12 @@ export const getExpressionFunction = (): ExpressionFunctionDefinition<
 
       handlers.inspectorAdapters.tables.logDatatable('default', logTable);
     }
-    const palette = parsePalette(args.palette);
     return {
       type: 'render',
       as: RENDERER_ID,
       value: {
         data,
-        args: {
-          ...args,
-          ...(palette ? { palette } : { palette: undefined }),
-        },
+        args,
       },
     };
   },

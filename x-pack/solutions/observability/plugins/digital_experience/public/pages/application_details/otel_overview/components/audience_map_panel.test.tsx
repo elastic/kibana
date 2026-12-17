@@ -449,26 +449,6 @@ describe('AudienceMapPanel', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shades the map by Google Core Web Vitals thresholds for LCP and INP', () => {
-    renderPanel({ hasCountryData: true });
-
-    const lcpViz = lastProps().attributes.state.visualization as {
-      palette?: {
-        params?: { rangeType?: string; colorStops?: Array<{ stop: number; color: string }> };
-      };
-    };
-    expect(lcpViz.palette?.params?.rangeType).toBe('number');
-    expect(lcpViz.palette?.params?.colorStops?.map(({ stop }) => stop)).toEqual([0, 2500, 4000]);
-
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewAudienceMap-inp'));
-    const inpViz = lastProps().attributes.state.visualization as {
-      palette?: {
-        params?: { rangeType?: string; colorStops?: Array<{ stop: number; color: string }> };
-      };
-    };
-    expect(inpViz.palette?.params?.colorStops?.map(({ stop }) => stop)).toEqual([0, 200, 500]);
-  });
-
   describe('city and region drill-down below country', () => {
     it('drills down to regions and cities when a single country is filtered and GeoIP data exists', () => {
       jest.mocked(useResizeObserver).mockReturnValue({ width: 1200, height: 400 });

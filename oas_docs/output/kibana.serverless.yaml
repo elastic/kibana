@@ -187254,18 +187254,11 @@ components:
           description: When `true`, ignores global filters when fetching data for this layer. Defaults to `false`.
           type: boolean
         metric:
-          allOf:
-            - anyOf:
-                - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFieldMetricOperations'
-                - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFormulaOperation'
-              description: Metric dimension using a field-based aggregation or a mathematical formula.
-              title: Field Metric or Formula Operation
-            - additionalProperties: false
-              type: object
-              properties:
-                color:
-                  $ref: '#/components/schemas/Kibana_HTTP_APIs_visColorByValueAbsolute'
-                  description: Absolute color-by-value thresholds for shading regions.
+          anyOf:
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFieldMetricOperations'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFormulaOperation'
+          description: Metric dimension using a field-based aggregation or a mathematical formula.
+          title: Field Metric or Formula Operation
         query:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visFilterSimple'
         region:
@@ -199253,9 +199246,6 @@ components:
           additionalProperties: false
           type: object
           properties:
-            color:
-              $ref: '#/components/schemas/Kibana_HTTP_APIs_visColorByValueAbsolute'
-              description: Absolute color-by-value thresholds for shading regions.
             column:
               description: Column to use
               type: string
@@ -199334,18 +199324,11 @@ components:
           description: When `true`, ignores global filters when fetching data for this layer. Defaults to `false`.
           type: boolean
         metric:
-          allOf:
-            - anyOf:
-                - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFieldMetricOperations'
-                - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFormulaOperation'
-              description: Metric dimension using a field-based aggregation or a mathematical formula.
-              title: Field Metric or Formula Operation
-            - additionalProperties: false
-              type: object
-              properties:
-                color:
-                  $ref: '#/components/schemas/Kibana_HTTP_APIs_visColorByValueAbsolute'
-                  description: Absolute color-by-value thresholds for shading regions.
+          anyOf:
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFieldMetricOperations'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visFormulaOperation'
+          description: Metric dimension using a field-based aggregation or a mathematical formula.
+          title: Field Metric or Formula Operation
         query:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visFilterSimple'
         region:
