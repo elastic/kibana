@@ -53,6 +53,7 @@ export const getVisualization = ({
     delete newState.emsField;
     delete newState.regionAccessor;
     delete newState.valueAccessor;
+    delete newState.palette;
     return newState;
   },
 
@@ -151,6 +152,7 @@ export const getVisualization = ({
             emsLayerId: state.emsLayerId ? [state.emsLayerId] : [],
             regionAccessor: [state.regionAccessor],
             valueAccessor: [state.valueAccessor],
+            palette: state.palette ? [JSON.stringify(state.palette)] : [],
           },
         },
       ],
@@ -162,16 +164,16 @@ export const getVisualization = ({
   },
 
   setDimension({ columnId, groupId, prevState }) {
-    const update: Partial<ChoroplethChartState> = {};
+    const update = { ...prevState };
     if (groupId === REGION_KEY_GROUP_ID) {
       update.regionAccessor = columnId;
     } else if (groupId === METRIC_GROUP_ID) {
+      if (prevState.valueAccessor && prevState.valueAccessor !== columnId) {
+        delete update.palette;
+      }
       update.valueAccessor = columnId;
     }
-    return {
-      ...prevState,
-      ...update,
-    };
+    return update;
   },
 
   removeDimension({ prevState, layerId, columnId }) {
@@ -183,6 +185,7 @@ export const getVisualization = ({
       delete update.emsField;
     } else if (prevState.valueAccessor === columnId) {
       delete update.valueAccessor;
+      delete update.palette;
     }
 
     return update;
