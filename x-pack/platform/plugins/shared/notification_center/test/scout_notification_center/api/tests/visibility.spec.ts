@@ -85,6 +85,15 @@ apiTest.describe(
       ({ cookieHeader: editorHeader } = await samlAuth.asInteractiveUser('editor'));
       ({ cookieHeader: adminHeader } = await samlAuth.asInteractiveUser('admin'));
 
+      // A new role and space can take a moment to take effect. Wait until the space user can call
+      // the route in the space, so the first test does not race the setup.
+      await expect
+        .poll(
+          async () => (await spaceUser.getNotifications(apiClient, {}, SPACE_ID)).statusCode,
+          { timeout: 30_000, intervals: [500, 1000, 2000] }
+        )
+        .toBe(200);
+
       const [uidViewer, uidSpaceUser] = await Promise.all([
         profileUidOf(apiClient, viewerHeader),
         profileUidOf(apiClient, spaceUserHeader),

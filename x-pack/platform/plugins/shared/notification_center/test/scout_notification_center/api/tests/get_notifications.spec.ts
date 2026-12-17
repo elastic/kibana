@@ -39,6 +39,20 @@ apiTest.describe(
         // Same id twice: the newest doc must be the one surfaced after collapse.
         makeDoc('get-dup', { namespace: NAMESPACE, title: 'dup v1', '@timestamp': daysAgo(3) }),
         makeDoc('get-dup', { namespace: NAMESPACE, title: 'dup v2', '@timestamp': daysAgo(1) }),
+        // Fixed instants so the time window can include its endpoints and exclude what falls outside.
+        makeDoc('get-window-start', {
+          namespace: NAMESPACE,
+          '@timestamp': '2024-01-01T00:00:00.000Z',
+        }),
+        makeDoc('get-window-end', {
+          namespace: NAMESPACE,
+          type: 'mention',
+          '@timestamp': '2024-01-15T00:00:00.000Z',
+        }),
+        makeDoc('get-window-after', {
+          namespace: NAMESPACE,
+          '@timestamp': '2024-02-01T00:00:00.000Z',
+        }),
       ]);
     });
 
@@ -63,6 +77,9 @@ apiTest.describe(
           'get-error',
           'get-info',
           'get-warning',
+          'get-window-after',
+          'get-window-end',
+          'get-window-start',
         ]);
         const dup = response.body.items.find(
           (item: { notification_id: string }) => item.notification_id === 'get-dup'
@@ -82,9 +99,64 @@ apiTest.describe(
       expect(bySeverity).toStrictEqual(['get-warning']);
     });
 
+    apiTest('filters by type', async ({ apiClient }) => {
+      const response = await h.getNotifications(apiClient, {
+        namespace: NAMESPACE,
+        type: 'mention',
+      });
+      expect(response).toHaveStatusCode(200);
+      expect(ids(response.body)).toStrictEqual(['get-window-end']);
+    });
+
+    apiTest('includes both ends of a from/to window', async ({ apiClient }) => {
+      const response = await h.getNotifications(apiClient, {
+        namespace: NAMESPACE,
+        from: '2024-01-01T00:00:00.000Z',
+        to: '2024-01-15T00:00:00.000Z',
+      });
+      expect(response).toHaveStatusCode(200);
+      expect(ids(response.body).sort()).toStrictEqual(['get-window-end', 'get-window-start']);
+    });
+
+    apiTest('excludes a doc one millisecond before from', async ({ apiClient }) => {
+      const response = await h.getNotifications(apiClient, {
+        namespace: NAMESPACE,
+        from: '2024-01-01T00:00:00.001Z',
+        to: '2024-01-15T00:00:00.000Z',
+      });
+      expect(response).toHaveStatusCode(200);
+      expect(ids(response.body)).toStrictEqual(['get-window-end']);
+    });
+
     apiTest('rejects an unknown query parameter', async ({ apiClient }) => {
       const response = await h.getNotifications(apiClient, { unexpected: 'value' });
       expect(response).toHaveStatusCode(400);
+    });
+
+    apiTest('rejects an empty namespace', async ({ apiClient }) => {
+      expect(await h.getNotifications(apiClient, { namespace: '' })).toHaveStatusCode(400);
+    });
+
+    apiTest('rejects a namespace past the 64-char bound', async ({ apiClient }) => {
+      expect(await h.getNotifications(apiClient, { namespace: 'n'.repeat(65) })).toHaveStatusCode(
+        400
+      );
+    });
+
+    apiTest('rejects an empty type', async ({ apiClient }) => {
+      expect(await h.getNotifications(apiClient, { type: '' })).toHaveStatusCode(400);
+    });
+
+    apiTest('rejects a type past the 64-char bound', async ({ apiClient }) => {
+      expect(await h.getNotifications(apiClient, { type: 't'.repeat(65) })).toHaveStatusCode(400);
+    });
+
+    apiTest('rejects a from value that is not a timestamp', async ({ apiClient }) => {
+      expect(await h.getNotifications(apiClient, { from: 'not-a-date' })).toHaveStatusCode(400);
+    });
+
+    apiTest('rejects a to value that is not a timestamp', async ({ apiClient }) => {
+      expect(await h.getNotifications(apiClient, { to: 'not-a-date' })).toHaveStatusCode(400);
     });
   }
 );

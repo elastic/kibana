@@ -59,6 +59,7 @@ apiTest.describe(
         await noAccess.markRead(apiClient, { notification_id: 'inference:modelStatus:model-1' })
       ).toHaveStatusCode(403);
       expect(await noAccess.markAllRead(apiClient)).toHaveStatusCode(403);
+      expect(await noAccess.markSeen(apiClient)).toHaveStatusCode(403);
 
       const capabilities = await capabilitiesFor(apiClient, noAccessHeader);
       expect(capabilities.notificationCenter?.show).not.toBe(true);
@@ -72,6 +73,7 @@ apiTest.describe(
         await read.markRead(apiClient, { notification_id: 'inference:modelStatus:model-1' })
       ).toHaveStatusCode(200);
       expect(await read.markAllRead(apiClient)).toHaveStatusCode(200);
+      expect(await read.markSeen(apiClient)).toHaveStatusCode(200);
 
       const capabilities = await capabilitiesFor(apiClient, readHeader);
       expect(capabilities.notificationCenter?.show).toBe(true);

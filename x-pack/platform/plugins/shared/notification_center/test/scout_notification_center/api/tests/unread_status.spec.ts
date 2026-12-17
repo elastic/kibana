@@ -17,18 +17,39 @@ apiTest.describe('Notification Center - unread status', { tag: [...tags.stateful
   const h = createHelpers(() => cookieHeader);
 
   apiTest.beforeAll(async ({ samlAuth, systemEsClient, apiClient }) => {
-    ({ cookieHeader } = await samlAuth.asInteractiveUser('admin'));
+    // Read, not All: system docs other suites leave behind would otherwise land in this count.
+    // These notifications name this user, so the badge is only what this suite seeded.
+    ({ cookieHeader } = await samlAuth.asInteractiveUser('viewer'));
+    const me = await apiClient.get('internal/security/me', {
+      headers: { 'kbn-xsrf': 'scout', 'x-elastic-internal-origin': 'kibana', ...cookieHeader },
+      responseType: 'json',
+    });
+    const profileUid = (me.body as { profile_uid?: string }).profile_uid;
+    expect(profileUid).toBeDefined();
+    if (!profileUid) {
+      return;
+    }
+
     const markAll = await h.markAllRead(apiClient);
-    const marker = Date.parse(markAll.body.read_all_before);
+    expect(markAll).toHaveStatusCode(200);
+    const marker: string = markAll.body.read_all_before;
 
     await seedNotifications(systemEsClient, [
+      // Equal to the marker: the badge uses `gt`, so this one does not count.
+      makeDoc('unread-status-at-marker', {
+        namespace: NAMESPACE,
+        profile_uid: [profileUid],
+        '@timestamp': marker,
+      }),
       makeDoc('unread-status-a', {
         namespace: NAMESPACE,
-        '@timestamp': new Date(marker + 1).toISOString(),
+        profile_uid: [profileUid],
+        '@timestamp': new Date(Date.parse(marker) + 1).toISOString(),
       }),
       makeDoc('unread-status-b', {
         namespace: NAMESPACE,
-        '@timestamp': new Date(marker + 2).toISOString(),
+        profile_uid: [profileUid],
+        '@timestamp': new Date(Date.parse(marker) + 2).toISOString(),
       }),
     ]);
   });

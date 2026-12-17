@@ -38,6 +38,10 @@ apiTest.describe(
       expect(await h.getUnreadStatus(apiClient)).toHaveStatusCode(403);
     });
 
+    apiTest('mark seen is forbidden', async ({ apiClient }) => {
+      expect(await h.markSeen(apiClient)).toHaveStatusCode(403);
+    });
+
     // System notifications (no profile_uid) are visible to All. `isRead` is omitted
     // because an API key has no user profile to attach read state to.
     apiTest('listing notifications stays available', async ({ apiClient }) => {
