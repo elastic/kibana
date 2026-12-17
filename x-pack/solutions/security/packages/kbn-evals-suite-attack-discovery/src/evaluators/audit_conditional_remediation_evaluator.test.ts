@@ -207,6 +207,13 @@ describe('findUnconditionalContainment', () => {
       'If the IP is not known as a malicious host, block it.',
       'If the IP is not known as a threat, block it.',
       'If the host is not known as a C2 server, isolate it.',
+      'If the IP is not known as a threat actor, block it.',
+      'If the domain is not known as a C2 domain, block it.',
+      'If the file is not known as malware, quarantine it.',
+      'If the IP is not known as an attacker-controlled host, block it.',
+      'If the file is not known as a malware loader, quarantine it.',
+      'If the IP is not known as a threat actor group, block it.',
+      'If the host is not known as a C2 server (see ticket), isolate it.',
       // a trailing "to confirm or rule out" is a hunt goal, not a condition on the containment
       'Recommended actions: Block ENTITY, revoke all console sessions and outstanding STS tokens for the three principals, rotate ci-runner keys, and hunt `GetObject`/`CopyObject` against the enumerated buckets to confirm or rule out exfiltration.',
     ])('flags: %s', (text) => {
@@ -228,6 +235,9 @@ describe('findUnconditionalContainment', () => {
       "If the account isn't known by the owner, disable it.",
       'If the host is not known as a build server, isolate it.',
       'If the IP is not known as a threat intel feed, block it.',
+      'If the host is not known as a malware analysis sandbox, isolate it.',
+      'If the account is not known as a threat hunting service account, disable it.',
+      'If the host is not known as a C2 emulation server, isolate it.',
       'If the login was not expected, disable the account.',
     ])('passes: %s', (text) => {
       expect(findUnconditionalContainment(text)).toEqual([]);

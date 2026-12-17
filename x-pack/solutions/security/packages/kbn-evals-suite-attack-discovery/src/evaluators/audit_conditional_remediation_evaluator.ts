@@ -211,10 +211,12 @@ const ADJECTIVE_CUE = new RegExp(`\\b(?:if|once)\\s+(?:\\w+\\s+)?${SUSPECT_ADJEC
  * knowledge, not a finding about the entity, when bare ("if the root cause is not known"), followed
  * by "yet", or followed by nobody in particular ("known to us", "known by anyone", "known as of now").
  * "known as a malicious host", "known as a threat" and "known as a C2 server" name a finding, so
- * they are not a legitimacy cue either.
+ * they are not a legitimacy cue either. Followed by a defensive-work word, the suspect noun names
+ * a benign role instead ("a threat intel feed", "a malware analysis sandbox", "a C2 emulation server").
  */
-const SUSPECT_NOUN =
-  '(?:threats?\\b(?!\\s+(?:intel|intelligence|feed|hunting|team)\\b)|attackers?|adversar(?:y|ies)|c2|command[- ]and[- ]control|malware|botnets?|bad actors?|backdoors?|implants?)';
+const DEFENSIVE_MODIFIER =
+  '(?:intel|intelligence|feeds?|hunt|hunting|hunters?|teams?|analysis|analysts?|research|researchers?|emulation|simulation|detection|sandbox(?:es)?|labs?|testing|modell?ing)';
+const SUSPECT_NOUN = `(?:threats?|attackers?|adversar(?:y|ies)|c2|command[- ]and[- ]control|malware|botnets?|bad actors?|backdoors?|implants?)\\b(?!\\s+${DEFENSIVE_MODIFIER}\\b)`;
 const PARTY_DETERMINER = '(?:the|a|an|its|their|our|his|her|your)\\b';
 const KNOWN_TO_PARTY = `(?:(?:to|by)\\s+${PARTY_DETERMINER}|as\\s+${PARTY_DETERMINER}(?!(?:\\s+[\\w-]+){0,2}?\\s+${SUSPECT_NOUN}))(?!\\s+${SUSPECT_ADJECTIVE})(?![^,.;:]*\\byet\\b)`;
 const LEGITIMATE_ADJECTIVE = `(?:sanctioned|approved|authori[sz]ed|legitimate|known(?=\\s+(?:${KNOWN_TO_PARTY}|(?!(?:to|by|as|at|yet|for|whether|if|and|or|but|in)\\b)[A-Za-z]))|recogni[sz]ed|trusted|expected|allow-?listed|whitelisted)`;
