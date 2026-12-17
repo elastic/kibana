@@ -15,6 +15,7 @@ import type {
   BoostRuleListItem,
   DataStreamsBoostProfile,
   IndicesBoostProfile,
+  SimulateBoostResponse,
 } from '../../../common/types';
 import type { RuleFlyoutProps } from './rule_flyout';
 import { RuleFlyout } from './rule_flyout';
@@ -73,24 +74,28 @@ const rules: BoostRuleListItem[] = [
 
 const targets: RuleFlyoutProps['targets'] = {
   indices: [
-    { name: 'products', storageSizeInBytes: 5 * GIB },
-    { name: 'archive-2025', storageSizeInBytes: 70 * GIB },
-    { name: 'archive-2024', storageSizeInBytes: 70 * GIB },
-    {
-      name: 'catalog-2026-fall',
-      outrankedByRuleName: 'storefront-catalogs',
-      storageSizeInBytes: 4 * GIB,
-    },
-    { name: 'archive-internal', storageSizeInBytes: GIB },
+    { name: 'products' },
+    { name: 'archive-2025' },
+    { name: 'archive-2024' },
+    { name: 'catalog-2026-fall' },
+    { name: 'archive-internal' },
   ],
-  data_streams: [
-    {
-      name: 'clicks-mobile',
-      outrankedByRuleName: 'mobile-clicks-weekly',
-      storageSizeInBytes: 10 * GIB,
-    },
-    { name: 'clicks-web', storageSizeInBytes: 200 * GIB },
-  ],
+  data_streams: [{ name: 'clicks-mobile' }, { name: 'clicks-web' }],
+};
+
+const simulation: SimulateBoostResponse = {
+  storageSizes: {
+    products: 5 * GIB,
+    'archive-2025': 70 * GIB,
+    'archive-2024': 70 * GIB,
+    'archive-internal': GIB,
+    'clicks-web': 200 * GIB,
+  },
+  periodSizes: { recent: 2 * GIB, standard: 48 * GIB, background: 150 * GIB },
+  outrankedByRuleNames: {
+    'catalog-2026-fall': 'storefront-catalogs',
+    'clicks-mobile': 'mobile-clicks-weekly',
+  },
 };
 
 const indicesRule: BoostRule = {
@@ -113,6 +118,7 @@ const defaultProps: RuleFlyoutProps = {
   profiles,
   rules,
   targets,
+  simulation,
   onCreateProfile: jest.fn(),
   onSave: jest.fn(),
   onClose: jest.fn(),
@@ -335,12 +341,10 @@ describe('RuleFlyout', () => {
         '1 partial match'
       );
       expect(getTargetNames()).toEqual(['catalog-2026-fall']);
-      const target = screen.getByTestId('searchBoostRuleTarget-catalog-2026-fall');
-      expect(target).toHaveAttribute('aria-disabled', 'true');
-      expect(target).toHaveAccessibleName(/^Partial match .* Outranked by storefront-catalogs$/);
-      expect(screen.getByTestId('searchBoostRuleTargetOutrankedBy')).toHaveTextContent(
-        'storefront-catalogs'
+      expect(screen.getByTestId('searchBoostRuleTarget-catalog-2026-fall')).toHaveAccessibleName(
+        /^Partial match/
       );
+      expect(screen.queryByTestId('searchBoostRuleTargetOutrankedBy')).not.toBeInTheDocument();
       expect(screen.queryByTestId('searchBoostAppliesToFooter')).not.toBeInTheDocument();
     });
 
@@ -348,9 +352,10 @@ describe('RuleFlyout', () => {
       renderFlyout();
 
       await selectProfile('storefront-search');
+      await typePattern('catalog-*');
       const target = screen.getByTestId('searchBoostRuleTarget-catalog-2026-fall');
 
-      expect(target).toHaveAccessibleName('catalog-2026-fall Outranked by storefront-catalogs');
+      expect(target).toHaveAccessibleName(/^Exact match .* Outranked by storefront-catalogs$/);
 
       await userEvent.hover(screen.getByTestId('searchBoostRuleTargetTip-catalog-2026-fall'));
       expect(
@@ -370,7 +375,7 @@ describe('RuleFlyout', () => {
 
       // `aria-disabled` keeps the row focusable, so check that Enter doesn't fill the pattern field with it.
       await userEvent.keyboard('{Enter}');
-      expect(screen.getByTestId('searchBoostRuleFlyoutIndexPattern')).toHaveValue('');
+      expect(screen.getByTestId('searchBoostRuleFlyoutIndexPattern')).toHaveValue('catalog-*');
     });
 
     it('says when nothing matches', async () => {
@@ -741,7 +746,61 @@ describe('RuleFlyout', () => {
 
       expect(screen.getByTestId('searchBoostAppliesToCount')).toHaveTextContent('1 data stream');
       expect(screen.getByTestId('searchBoostAppliesToSize')).toHaveTextContent('200 GB');
-      expect(screen.getByTestId('searchBoostTimeline-period-standard')).toBeInTheDocument();
+      expect(screen.getByTestId('searchBoostTimeline-period-standard-size')).toHaveTextContent(
+        '48 GB'
+      );
+    });
+
+    it('shows no size until the simulation loads', () => {
+      renderFlyout({ rule: dataStreamsRule, simulation: undefined });
+
+      expect(screen.getByTestId('searchBoostAppliesToCount')).toHaveTextContent('2 data streams');
+      expect(screen.getByTestId('searchBoostAppliesToSize')).toHaveTextContent('—');
+      expect(screen.getByTestId('searchBoostTimeline-period-standard-size')).toHaveTextContent('—');
+    });
+
+    it('does not mark a target named like an object property as outranked', () => {
+      renderFlyout({
+        rule: { ...indicesRule, index_pattern: 'constructor' },
+        targets: { ...targets, indices: [...targets.indices, { name: 'constructor' }] },
+      });
+
+      expect(screen.queryByTestId('searchBoostRuleTargetOutrankedBy')).not.toBeInTheDocument();
+      expect(screen.getByTestId('searchBoostAppliesToCount')).toHaveTextContent('1 index');
+    });
+
+    it('keeps the applies to footer when higher-ranked rules outrank every match', () => {
+      renderFlyout({ rule: { ...indicesRule, index_pattern: 'catalog-2026-fall' } });
+
+      expect(screen.getByTestId('searchBoostAppliesToCount')).toHaveTextContent('0 indices');
+    });
+
+    it('shows a spinner in the footer while the rule as entered is simulated', () => {
+      renderFlyout({ rule: dataStreamsRule, simulationStatus: 'loading' });
+
+      expect(screen.getByTestId('searchBoostAppliesToLoading')).toBeInTheDocument();
+      expect(screen.queryByTestId('searchBoostAppliesToCount')).not.toBeInTheDocument();
+    });
+
+    it('passes on the rule as entered, to simulate', async () => {
+      const onDraftChange = jest.fn();
+      renderFlyout({ rule: indicesRule, onDraftChange });
+
+      expect(onDraftChange).toHaveBeenLastCalledWith({
+        boost_profile: 'storefront-search',
+        index_pattern: 'archive-*',
+        priority: 5,
+      });
+
+      await userEvent.clear(screen.getByTestId('searchBoostRuleFlyoutIndexPattern'));
+      expect(onDraftChange).toHaveBeenLastCalledWith(undefined);
+
+      await userEvent.type(screen.getByTestId('searchBoostRuleFlyoutIndexPattern'), 'products');
+      expect(onDraftChange).toHaveBeenLastCalledWith({
+        boost_profile: 'storefront-search',
+        index_pattern: 'products',
+        priority: 5,
+      });
     });
 
     it('matches nothing with a pattern over the length limit', async () => {
@@ -761,6 +820,27 @@ describe('RuleFlyout', () => {
 
       await userEvent.tab();
       expect(await screen.findByText('Use 255 bytes or fewer.')).toBeInTheDocument();
+    });
+
+    it('shows exact matches without their check when the rule as entered cannot be simulated', () => {
+      const { rerender } = renderFlyout({ rule: indicesRule });
+      const target = screen.getByTestId('searchBoostRuleTarget-archive-2025');
+      expect(target).toHaveAccessibleName(/^Exact match/);
+
+      rerender({ simulationStatus: 'failed' });
+
+      expect(target).not.toHaveAccessibleName(/^Exact match/);
+    });
+
+    it('shows a tie that simulating the rule as entered reports, without the applies to footer', () => {
+      renderFlyout({
+        rule: indicesRule,
+        simulationStatus: 'failed',
+        simulationTiedRuleName: 'storefront-catalogs',
+      });
+
+      expect(screen.getByText('Ties with rule "storefront-catalogs".')).toBeInTheDocument();
+      expect(screen.queryByTestId('searchBoostAppliesToFooter')).not.toBeInTheDocument();
     });
 
     it('hides the applies to footer while save reports a tie', async () => {

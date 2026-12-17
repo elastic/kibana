@@ -51,7 +51,7 @@ export const BuildBundles: Task = {
     // The server's selectCompressedFile in dynamic_asset_response.ts already
     // serves .br sidecars when they exist, so no server changes are needed.
     const bundlesDir = Path.resolve(build.resolvePath(), 'target/public/bundles');
-    const brotliQuality = buildConfig.isRelease ? zlib.constants.BROTLI_MAX_QUALITY : 9;
+    const brotliQuality = buildConfig.isRelease ? zlib.constants.BROTLI_MAX_QUALITY : 4;
     const jsFiles = await globby(['**/*.js'], { cwd: bundlesDir, absolute: true });
     log.info(`Brotli-compressing ${jsFiles.length} bundle files...`);
     await asyncForEachWithLimit(jsFiles, availableParallelism(), async (file) => {

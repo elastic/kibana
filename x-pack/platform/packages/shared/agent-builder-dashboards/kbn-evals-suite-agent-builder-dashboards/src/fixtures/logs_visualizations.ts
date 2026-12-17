@@ -62,3 +62,25 @@ export const LOGS_VISUALIZATIONS: readonly VisualizationAttachment[] = [
     },
   },
 ];
+
+/**
+ * A copy of the bytes chart added to the chat from a dashboard, with the page it was shown on.
+ * `dashboardAttachmentId` is the dashboard the copy links to, left out for a copy that never linked.
+ */
+export const copiedLogsPanel = (dashboardAttachmentId?: string): VisualizationAttachment => {
+  const [{ data }] = LOGS_VISUALIZATIONS;
+  return {
+    id: 'copied-bytes-by-extension',
+    data: {
+      ...data,
+      time_range: { from: 'now-7d', to: 'now' },
+      context: {
+        query: { expression: 'response.keyword : "200"', language: 'kql' },
+        ...(dashboardAttachmentId && {
+          dashboard_attachment_id: dashboardAttachmentId,
+          panel_id: 'bytes-by-extension',
+        }),
+      },
+    },
+  };
+};

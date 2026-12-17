@@ -26,7 +26,8 @@ export interface ContinuousOnboardingWorkflowService {
    *   document is kept so its execution history survives, and the next enable
    *   reuses it.
    *
-   * Should be invoked only on an actual enabled-state transition.
+   * Should be invoked only on an actual enabled-state transition, or to disable a
+   * workflow found enabled while the feature is off.
    */
   ensureWorkflow(params: {
     enabled: boolean;

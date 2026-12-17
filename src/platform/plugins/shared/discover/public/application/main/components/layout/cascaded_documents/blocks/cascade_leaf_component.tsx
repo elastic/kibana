@@ -8,7 +8,15 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { EuiText, type EuiDataGridCustomBodyProps } from '@elastic/eui';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIconTip,
+  EuiText,
+  type EuiDataGridCustomBodyProps,
+} from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import type { SkippedAggregateFilter } from '@kbn/esql-utils';
 import {
   getRenderCustomToolbarWithElements,
   UnifiedDataTable,
@@ -24,7 +32,8 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import useObservable from 'react-use/lib/useObservable';
 import { createHtmlPortalNode, InPortal, OutPortal } from 'react-reverse-portal';
 import { useDiscoverServices } from '../../../../../../hooks/use_discover_services';
-
+import { useCurrentTabSelector } from '../../../../state_management/redux';
+import { describeUnconstrainedAggregate } from '../utils';
 import type { ESQLDataGroupNode } from './types';
 import {
   CustomCascadeGridBody,
@@ -46,7 +55,7 @@ interface ESQLDataCascadeLeafCellProps
     >,
     Pick<
       Parameters<DataCascadeRowCellProps<ESQLDataGroupNode, DataTableRecord>['children']>[0],
-      'virtualizerController' | 'nodePath' | 'nodePathMap' | 'stickyHeaderExtensionPoint'
+      'virtualizerController' | 'row' | 'nodePath' | 'nodePathMap' | 'stickyHeaderExtensionPoint'
     > {
   cellData: DataTableRecord[];
   cellId: string;
@@ -54,6 +63,7 @@ interface ESQLDataCascadeLeafCellProps
 }
 
 const EMPTY_SORT: SortOrder[] = [];
+const EMPTY_SKIPPED_AGGREGATE_FILTERS: SkippedAggregateFilter[] = [];
 
 type GridUiState = NonNullable<UnifiedDataTableProps['initialState']>;
 
@@ -90,6 +100,7 @@ export const ESQLDataCascadeLeafCell = React.memo(
     virtualizerController,
     rowIndex,
     onUpdateDataGridDensity,
+    row,
     nodePath,
     nodePathMap,
     stickyHeaderExtensionPoint,
@@ -107,8 +118,15 @@ export const ESQLDataCascadeLeafCell = React.memo(
     const expandedDoc = useObservable(expandedDoc$, expandedDoc$.getValue());
     const expandedDocOwner = useObservable(expandedDocOwner$, expandedDocOwner$.getValue());
     const setExpandedDoc = useMemo(
-      () => getExpandedDocSetter(cellId, { nodePath, nodePathMap }),
-      [cellId, getExpandedDocSetter, nodePath, nodePathMap]
+      // the aggregate values travel with the path so the query rebuilt for a shared link narrows
+      // the documents the same way the expansion that produced the flyout did
+      () =>
+        getExpandedDocSetter(cellId, {
+          nodePath,
+          nodePathMap,
+          nodeAggregatedValues: row.aggregatedValues,
+        }),
+      [cellId, getExpandedDocSetter, nodePath, nodePathMap, row.aggregatedValues]
     );
     const setRenderDocumentViewMeta = useMemo(
       () => getRenderDocumentViewMetaSetter(cellId),
@@ -212,22 +230,74 @@ export const ESQLDataCascadeLeafCell = React.memo(
       focusedPortalElement.current = null;
     }, [isCellInFullScreenMode]);
 
+    // the aggregates whose displayed values did not narrow the documents that were fetched
+    const skippedAggregateFilters = useCurrentTabSelector(
+      (tab) => tab.cascadedDocumentsState.cascadedDocumentsMap[row.id]?.skippedAggregateFilters
+    );
+
+    const unconstrainedAggregates =
+      cellData.length > 0 && skippedAggregateFilters
+        ? skippedAggregateFilters
+        : EMPTY_SKIPPED_AGGREGATE_FILTERS;
+
+    const unconstrainedAggregatesExplanation = useMemo(
+      () =>
+        unconstrainedAggregates.map((skipped) => describeUnconstrainedAggregate(skipped)).join(' '),
+      [unconstrainedAggregates]
+    );
+
     const renderToolbarWithElements = useMemo(
       () =>
         getRenderCustomToolbarWithElements({
           leftSide: (
-            <EuiText size="s">
-              <b>
-                <FormattedMessage
-                  id="discover.dataCascade.row.cell.toolbar.heading"
-                  defaultMessage="{count, plural, =0 {no results} =1 {1 result} other {# results}}"
-                  values={{ count: cellData.length }}
-                />
-              </b>
-            </EuiText>
+            <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiText size="s">
+                  <b>
+                    <FormattedMessage
+                      id="discover.dataCascade.row.cell.toolbar.heading"
+                      defaultMessage="{count, plural, =0 {no results} =1 {1 result} other {# results}}"
+                      values={{ count: cellData.length }}
+                    />
+                  </b>
+                </EuiText>
+              </EuiFlexItem>
+              {unconstrainedAggregates.length > 0 && (
+                <EuiFlexItem grow={false}>
+                  <EuiIconTip
+                    type="warning"
+                    color="text"
+                    anchorProps={{ 'data-test-subj': 'cascadeLeafUnconstrainedAggregatesWarning' }}
+                    aria-label={i18n.translate(
+                      'discover.dataCascade.row.cell.toolbar.unconstrainedAggregates.ariaLabel',
+                      { defaultMessage: 'Results are not narrowed by every value the row displays' }
+                    )}
+                    title={i18n.translate(
+                      'discover.dataCascade.row.cell.toolbar.unconstrainedAggregates.title',
+                      {
+                        defaultMessage: 'Not narrowed by {aggregates}',
+                        values: {
+                          aggregates: unconstrainedAggregates
+                            .map(({ aggregate }) => aggregate)
+                            .join(', '),
+                        },
+                      }
+                    )}
+                    content={i18n.translate(
+                      'discover.dataCascade.row.cell.toolbar.unconstrainedAggregates.content',
+                      {
+                        defaultMessage:
+                          '{explanation} These results include every document of the group, whether or not it holds one of the values displayed.',
+                        values: { explanation: unconstrainedAggregatesExplanation },
+                      }
+                    )}
+                  />
+                </EuiFlexItem>
+              )}
+            </EuiFlexGroup>
           ),
         }),
-      [cellData.length]
+      [cellData.length, unconstrainedAggregates, unconstrainedAggregatesExplanation]
     );
 
     const scrollToRowRef = useRef<((rowIndex: number) => void) | null>(null);

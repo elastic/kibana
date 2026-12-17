@@ -11,7 +11,9 @@ import { Provider } from 'react-redux-v7';
 import { parseDocument } from 'yaml';
 import type { monaco } from '@kbn/monaco';
 import { useWorkflowIdDecorations } from './use_workflow_id_decorations';
+import type { WorkflowsResponse } from '../../../../entities/workflows/model/types';
 import { createMockStore } from '../../../../entities/workflows/store/__mocks__/store.mock';
+import { setWorkflows } from '../../../../entities/workflows/store/workflow_detail/slice';
 
 jest.mock('@kbn/monaco', () => {
   const actualMonaco = jest.requireActual('@kbn/monaco');
@@ -65,9 +67,13 @@ const createMockEditor = (value: string) => {
 const renderWithStore = (
   editorInstance: monaco.editor.IStandaloneCodeEditor | null,
   yamlDoc: ReturnType<typeof parseDocument> | null,
-  isEditorMounted: boolean
+  isEditorMounted: boolean,
+  workflows?: WorkflowsResponse
 ) => {
   const store = createMockStore();
+  if (workflows) {
+    store.dispatch(setWorkflows(workflows));
+  }
 
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(Provider, { store }, children);
@@ -134,5 +140,52 @@ describe('useWorkflowIdDecorations', () => {
 
     // No decorations created because no workflow.execute steps
     expect(editor.createDecorationsCollection).not.toHaveBeenCalled();
+  });
+
+  describe('managed badge', () => {
+    const yamlString = [
+      'version: "1"',
+      'name: test',
+      'steps:',
+      '  - name: call_child',
+      '    type: workflow.execute',
+      '    with:',
+      '      workflow-id: child-workflow # trailing comment',
+    ].join('\n');
+
+    const renderWithChild = (managed?: true) => {
+      const doc = parseDocument(yamlString, { keepSourceTokens: true });
+      const { editor } = createMockEditor(yamlString);
+      renderWithStore(editor, doc, true, {
+        workflows: { 'child-workflow': { id: 'child-workflow', name: 'Child', managed } },
+        totalWorkflows: 1,
+      });
+      jest.advanceTimersByTime(200);
+      return (editor.createDecorationsCollection as jest.Mock).mock
+        .calls[0][0] as Array<monaco.editor.IModelDeltaDecoration>;
+    };
+
+    it('should add a managed badge after the value when the workflow is managed', () => {
+      const decorations = renderWithChild(true);
+
+      expect(decorations).toHaveLength(2);
+      expect(decorations[1]).toEqual({
+        // The end of `child-workflow`, before the trailing comment.
+        range: { startLineNumber: 7, startColumn: 33, endLineNumber: 7, endColumn: 34 },
+        options: expect.objectContaining({
+          after: expect.objectContaining({
+            content: 'Managed',
+            inlineClassName: 'workflow-managed-badge',
+          }),
+        }),
+      });
+    });
+
+    it('should not add a managed badge when the workflow is not managed', () => {
+      const decorations = renderWithChild();
+
+      expect(decorations).toHaveLength(1);
+      expect(decorations[0].options.before?.content).toBe('✓ Child');
+    });
   });
 });
