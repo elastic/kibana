@@ -18,7 +18,7 @@ import type { DiscoverServices } from '../../../../build_services';
 import type { SidebarToggleState } from '../../../types';
 import { FetchStatus } from '../../../types';
 import type { DataDocuments$ } from '../../state_management/discover_data_state_container';
-import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
+import { createResolvedMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { stubLogstashDataView } from '@kbn/data-plugin/common/stubs';
 import {
   getDiscoverInternalStateMock,
@@ -249,13 +249,18 @@ async function renderComponent(
     .fn()
     .mockImplementation(() => toolkit.getCurrentTab().appState);
 
-  // Set the current data view in runtime state
+  // Set the current data source in runtime state
+  const { dataSource } = props.documents$.getValue();
   if (props.selectedDataView) {
     toolkit.internalState.dispatch(
       internalStateActions.setDataView({
         tabId: toolkit.getCurrentTab().id,
         dataView: props.selectedDataView,
       })
+    );
+  } else if (dataSource) {
+    toolkit.internalState.dispatch(
+      internalStateActions.setDataSource({ tabId: toolkit.getCurrentTab().id, dataSource })
     );
   }
 
@@ -559,6 +564,14 @@ describe('discover responsive sidebar', function () {
   });
 
   it('should render correctly in the ES|QL mode', async () => {
+    const { esqlSource } = await createResolvedMockEsqlSource(
+      [],
+      [
+        { id: '1', name: 'extension', meta: { type: 'string' } },
+        { id: '2', name: 'bytes', meta: { type: 'number' } },
+        { id: '3', name: '@timestamp', meta: { type: 'date' } },
+      ]
+    );
     const propsWithEsqlMode = {
       ...props,
       columns: ['extension', 'bytes'],
@@ -567,14 +580,7 @@ describe('discover responsive sidebar', function () {
       documents$: new BehaviorSubject({
         fetchStatus: FetchStatus.COMPLETE,
         result: getDataTableRecords(stubLogstashDataView),
-        dataSource: createMockEsqlSource(
-          [],
-          [
-            { id: '1', name: 'extension', meta: { type: 'string' } },
-            { id: '2', name: 'bytes', meta: { type: 'number' } },
-            { id: '3', name: '@timestamp', meta: { type: 'date' } },
-          ]
-        ),
+        dataSource: esqlSource,
       }) as DataDocuments$,
     };
     await renderComponent(

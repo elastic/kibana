@@ -36,7 +36,6 @@ import type { Filter } from '@kbn/es-query';
 import { useProfileAccessor } from '../../../../context_awareness';
 import { PLUGIN_ID } from '../../../../../common';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
-import { useIsEsqlMode } from '../../hooks/use_is_esql_mode';
 import type { DataDocuments$ } from '../../state_management/discover_data_state_container';
 import type { SidebarToggleState } from '../../../types';
 import { FetchStatus } from '../../../types';
@@ -51,6 +50,7 @@ import {
   internalStateActions,
   useAppStateSelector,
   useCurrentTabAction,
+  useCurrentDataSource,
   useCurrentTabSelector,
   useDataViewsForPicker,
   useInternalStateDispatch,
@@ -414,7 +414,7 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
   }, [isSidebarCollapsed, unifiedFieldListSidebarContainerApi, sidebarToggleState$]);
 
   const dispatch = useInternalStateDispatch();
-  const isEsqlMode = useIsEsqlMode();
+  const isEsqlSource = useCurrentDataSource().kind === 'esql';
   const hideSidebar = useAppStateSelector((state) => state.hideSidebar ?? false);
 
   useEffect(() => {
@@ -467,7 +467,7 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
       `}
     >
       <EuiFlexItem>
-        {selectedDataView || isEsqlMode ? (
+        {selectedDataView || isEsqlSource ? (
           <UnifiedFieldListSidebarContainer
             additionalFieldGroups={additionalFieldGroups}
             additionalFilters={additionalFilters}
