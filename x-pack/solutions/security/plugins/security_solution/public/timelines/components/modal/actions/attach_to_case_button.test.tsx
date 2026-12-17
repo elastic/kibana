@@ -86,7 +86,7 @@ describe('AttachToCaseButton', () => {
     expect(getByTestId('timeline-modal-attach-to-case-button')).toBeDisabled();
   });
 
-  it('is disabled for an active timeline that was never saved, such as a duplicate', async () => {
+  it('is disabled for a never-saved timeline, and its tooltip anchor explains why', async () => {
     mockSelectTimeline.mockReturnValue({
       ...mockTimelineModel,
       status: TimelineStatusEnum.active,
@@ -97,20 +97,25 @@ describe('AttachToCaseButton', () => {
     const button = getByTestId('timeline-modal-attach-to-case-button');
     expect(button).toBeDisabled();
 
+    // A disabled button gets no pointer events, so EUI anchors the tooltip on its wrapper.
     await userEvent.hover(button.parentElement as HTMLElement);
     expect(
       await findByText('Save the timeline before you attach it to a case.')
     ).toBeInTheDocument();
   });
 
-  it('is disabled for a timeline template', () => {
+  it('is disabled for a timeline template, and its tooltip anchor explains why', async () => {
     mockSelectTimeline.mockReturnValue({
       ...mockTimelineModel,
       timelineType: TimelineTypeEnum.template,
     });
-    const { getByTestId } = renderAttachToCaseButton();
+    const { getByTestId, findByText } = renderAttachToCaseButton();
 
-    expect(getByTestId('timeline-modal-attach-to-case-button')).toBeDisabled();
+    const button = getByTestId('timeline-modal-attach-to-case-button');
+    expect(button).toBeDisabled();
+
+    await userEvent.hover(button.parentElement as HTMLElement);
+    expect(await findByText("You can't attach a timeline template to a case.")).toBeInTheDocument();
   });
 
   describe('legacy flow (attachments framework disabled)', () => {

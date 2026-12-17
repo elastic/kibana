@@ -52,24 +52,19 @@ export const TimelineLink: React.FC<TimelineLinkProps> = memo(
     const testSubjSuffix = isDeleted ? '-deleted' : '';
     const label = isDeleted ? i18n.REMOVED_TIMELINE_LABEL : i18n.ADDED_TIMELINE_LABEL;
 
-    if (!isAvailable) {
-      return (
-        <UserActionTitle
-          label={`${label} ${title}`}
-          dataTestSubj={`timeline-user-action-${savedObjectId}${testSubjSuffix}`}
-        />
-      );
-    }
-
     return (
       <UserActionTitle
-        label={label}
-        link={{
-          targetId: timelineId,
-          label: title,
-          dataTestSubj: `timeline-attachment-link-${timelineId}${testSubjSuffix}`,
-          onClick,
-        }}
+        label={isAvailable ? label : `${label} ${title}`}
+        link={
+          isAvailable
+            ? {
+                targetId: timelineId,
+                label: title,
+                dataTestSubj: `timeline-attachment-link-${timelineId}${testSubjSuffix}`,
+                onClick,
+              }
+            : undefined
+        }
         dataTestSubj={`timeline-user-action-${savedObjectId}${testSubjSuffix}`}
       />
     );

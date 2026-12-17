@@ -75,7 +75,7 @@ describe('CaseViewTimelines', () => {
     );
 
     expect(screen.getByTestId('case-view-timelines-empty')).toBeInTheDocument();
-    expect(mockedUseGetTimelinesByIds).toHaveBeenCalledWith(expect.objectContaining({ ids: [] }));
+    expect(mockedUseGetTimelinesByIds).not.toHaveBeenCalled();
   });
 
   it('passes savedObjectIds from timeline attachments to the hook (dedupe happens server-side)', () => {
@@ -141,7 +141,7 @@ describe('CaseViewTimelines', () => {
 
     expect(screen.getByTestId('case-view-timelines-no-privileges')).toBeInTheDocument();
     expect(screen.queryByTestId('timelines-table')).not.toBeInTheDocument();
-    expect(mockedUseGetTimelinesByIds).toHaveBeenCalledWith(expect.objectContaining({ ids: [] }));
+    expect(mockedUseGetTimelinesByIds).not.toHaveBeenCalled();
   });
 
   it('renders the table as a timelines table, not a templates table', () => {
