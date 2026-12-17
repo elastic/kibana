@@ -91,6 +91,8 @@ import { registerStreamsAgentBuilder } from './agent_builder/register';
 import { registerSignificantEventsSkills } from './agent_builder/skills/register_skills';
 import { registerAgentBuilderSmlTypes } from './agent_builder/sml/register_sml_types';
 import { classifyDetectionsStepDefinition } from './step_definitions/classify_detections';
+import { detectionsLearningEnabledStepDefinition } from './step_definitions/detections_learning_enabled';
+import { loadInvestigationTranscriptStepDefinition } from './step_definitions/load_investigation_transcript';
 import { resolveModelStepDefinition } from './step_definitions/resolve_model';
 import { resolveWrittenDetectionsStepDefinition } from './step_definitions/resolve_written_detections';
 import {
@@ -122,6 +124,11 @@ import {
   installKIQueryGenerationAgent,
   registerSignificantEventsKIQueryGenerationAgentTypes,
 } from './agent_builder/agents/ki_query_generation';
+import {
+  installDetectionsLearningAgent,
+  registerSignificantEventsDetectionsLearningAgentTypes,
+} from './agent_builder/agents/detections_learning';
+import { type SignificantEventsConfig } from './config';
 import { createSignificantEventsAvailability } from './agent_builder/tools/significant_events_availability';
 import { SIGNIFICANT_EVENT_TIERED_FEATURES } from '../common/constants';
 import { createEnqueueSourceReconciliation } from './lib/workflows/create_enqueue_source_reconciliation';
@@ -154,9 +161,11 @@ export class SignificantEventsPlugin implements Plugin<
   private managedResourcesInstall: Promise<void> = Promise.resolve();
   private maintenanceService?: SignificantEventsMaintenanceService;
   private knowledgeIndicatorService?: KnowledgeIndicatorService;
-  constructor(context: PluginInitializerContext) {
+  private readonly config: SignificantEventsConfig;
+  constructor(context: PluginInitializerContext<SignificantEventsConfig>) {
     this.isDev = context.env.mode.dev;
     this.logger = context.logger.get();
+    this.config = context.config.get();
   }
 
   public setup(
@@ -514,6 +523,9 @@ export class SignificantEventsPlugin implements Plugin<
       registerSignificantEventsKIQueryGenerationAgentTypes({
         agentBuilder: plugins.agentBuilder,
       });
+      registerSignificantEventsDetectionsLearningAgentTypes({
+        agentBuilder: plugins.agentBuilder,
+      });
       void core
         .getStartServices()
         .then(async () => {
@@ -557,6 +569,24 @@ export class SignificantEventsPlugin implements Plugin<
     plugins.workflowsExtensions?.registerStepDefinition(
       resolveWrittenDetectionsStepDefinition({
         logger: this.logger.get('resolve_written_detections'),
+      })
+    );
+    plugins.workflowsExtensions?.registerStepDefinition(
+      detectionsLearningEnabledStepDefinition({
+        isEnabled: () => this.config.detectionsLearning.enabled,
+        getSourcesClient: async (request) => {
+          const [, pluginsStart] = await core.getStartServices();
+          return pluginsStart.nightshiftSources.getSourcesClient({ request });
+        },
+      })
+    );
+    plugins.workflowsExtensions?.registerStepDefinition(
+      loadInvestigationTranscriptStepDefinition({
+        getAgentBuilder: () => this.server?.agentBuilder,
+        getInference: () => this.server?.inference,
+        getSavedObjects: () => this.server?.core?.savedObjects,
+        getUiSettings: () => this.server?.core?.uiSettings,
+        logger: this.logger.get('load_investigation_transcript'),
       })
     );
 
@@ -835,6 +865,13 @@ export class SignificantEventsPlugin implements Plugin<
         availability,
       }).catch((error: unknown) => {
         this.logManagedResourceError('KI query generation agent', error);
+      });
+      void installDetectionsLearningAgent({
+        agentBuilder,
+        spaceId: DEFAULT_SPACE_ID,
+        availability,
+      }).catch((error: unknown) => {
+        this.logManagedResourceError('detections learning agent', error);
       });
     }
 

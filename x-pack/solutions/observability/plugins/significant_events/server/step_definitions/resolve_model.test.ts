@@ -56,6 +56,16 @@ it('resolves the discovery default', async () => {
   expect(getConnectorById).toHaveBeenCalledWith(NIGHTSHIFT_DEFAULT_MODELS.discovery, request);
 });
 
+it('resolves detections learning to Opus 5.5', async () => {
+  await expect(definition.handler(createContext({ step: 'detectionsLearning' }))).resolves.toEqual({
+    output: { connector_id: NIGHTSHIFT_DEFAULT_MODELS.detectionsLearning },
+  });
+  expect(getConnectorById).toHaveBeenCalledWith(
+    NIGHTSHIFT_DEFAULT_MODELS.detectionsLearning,
+    request
+  );
+});
+
 it('bounds connector IDs', () => {
   expect(
     definition.inputSchema.safeParse({

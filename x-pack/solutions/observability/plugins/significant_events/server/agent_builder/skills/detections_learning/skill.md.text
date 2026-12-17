@@ -1,0 +1,9 @@
+## Detections learning tools
+
+Load this skill before proposing a detection query.
+
+1. Identify the Nightshift source. Use the source list and get tools when the transcript does not name a slug and its view. If no enabled source covers the incident, create nothing and say so.
+2. Search existing query knowledge indicators for that source. Do not save a query that already covers the incident.
+3. Call `platform.sig_events.detections_learning_query_validate` for every candidate. It checks the ES|QL, requires `FROM` to be that source's view, and runs the query with `LIMIT 0`.
+4. Call `platform.sig_events.detections_learning_query_create` only after validation passes. Severity must be at least 60. A filter-only MATCH query is installed as a detection rule. A STATS query is stored and is not rule-backed.
+5. When nothing new is justified, create nothing and say so.

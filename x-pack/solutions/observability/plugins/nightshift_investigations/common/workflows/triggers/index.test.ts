@@ -8,9 +8,11 @@
 import {
   INVESTIGATION_COMPLETED_TRIGGER_ID,
   INVESTIGATION_FAILED_TRIGGER_ID,
+  INVESTIGATION_ROUND_COMPLETED_TRIGGER_ID,
   INVESTIGATION_STARTED_TRIGGER_ID,
   investigationCompletedTriggerCommonDefinition,
   investigationFailedTriggerCommonDefinition,
+  investigationRoundCompletedTriggerCommonDefinition,
   investigationStartedTriggerCommonDefinition,
 } from '.';
 
@@ -31,5 +33,11 @@ describe('investigation trigger documentation examples', () => {
     expect(investigationFailedTriggerCommonDefinition.documentation?.examples?.[0]).toContain(
       INVESTIGATION_FAILED_TRIGGER_ID
     );
+  });
+
+  it('interpolates the round-completed trigger id without wrapping YAML in i18n', () => {
+    expect(
+      investigationRoundCompletedTriggerCommonDefinition.documentation?.examples?.[0]
+    ).toContain(INVESTIGATION_ROUND_COMPLETED_TRIGGER_ID);
   });
 });

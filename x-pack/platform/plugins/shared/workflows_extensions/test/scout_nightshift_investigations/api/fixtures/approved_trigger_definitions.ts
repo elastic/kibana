@@ -237,6 +237,10 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
     schemaHash: '496cc04f19c16868bf3a14be917fd06c33d8651a79e788ef5f3b4205b66b88d6',
   },
   {
+    id: 'nightshift-investigations.roundCompleted',
+    schemaHash: '2a57fcca79991587463ba5f8ce47ed9caeb1592d96044234c32bb168e7b11d53',
+  },
+  {
     id: 'nightshift-investigations.started',
     schemaHash: '718a4b1f28b06f194600c1e0847b7f520703f63afe222f2386cdb5fca1db1c14',
   },

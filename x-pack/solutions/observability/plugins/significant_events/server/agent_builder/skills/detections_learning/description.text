@@ -1,0 +1,1 @@
+Reviews a finished investigation and saves ES|QL detection queries that would have caught the same issue earlier. Validate a query before saving it.

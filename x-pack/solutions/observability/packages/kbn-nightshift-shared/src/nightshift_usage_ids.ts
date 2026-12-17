@@ -17,6 +17,8 @@ export const NIGHTSHIFT_KI_EXTRACTION_USAGE_ID = 'nightshift_ki_extraction' as c
 
 export const NIGHTSHIFT_KI_QUERY_GENERATION_USAGE_ID = 'nightshift_ki_query_generation' as const;
 
+export const NIGHTSHIFT_DETECTIONS_LEARNING_USAGE_ID = 'nightshift_detections_learning' as const;
+
 export const NIGHTSHIFT_DISCOVERY_USAGE_ID = 'nightshift_discovery' as const;
 
 export const NIGHTSHIFT_INVESTIGATION_USAGE_ID = 'nightshift_investigation' as const;

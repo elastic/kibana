@@ -5,8 +5,13 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { schema, type TypeOf } from '@kbn/config-schema';
 
 export const ConfigSchema = schema.object({
   enabled: schema.boolean({ defaultValue: true }),
+  detectionsLearning: schema.object({
+    enabled: schema.boolean({ defaultValue: false }),
+  }),
 });
+
+export type SignificantEventsConfig = TypeOf<typeof ConfigSchema>;
