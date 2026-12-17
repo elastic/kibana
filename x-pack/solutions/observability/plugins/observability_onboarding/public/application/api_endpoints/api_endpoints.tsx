@@ -8,6 +8,7 @@
 import {
   EuiButton,
   EuiCallOut,
+  EuiCode,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHorizontalRule,
@@ -18,6 +19,7 @@ import {
   EuiTabs,
   EuiText,
   EuiTitle,
+  useEuiTheme,
   useIsWithinBreakpoints,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -30,7 +32,6 @@ import { ApiEndpointId } from '../../../common/api_endpoints';
 import { LogoIcon } from '../shared/logo_icon';
 import { ApiKeyField } from './api_key_field';
 import { EndpointField } from './endpoint_field';
-import { MoreEndpointsPopover } from './more_endpoints_popover';
 import { useApiEndpoints } from './use_api_endpoints';
 import { useApiKeys } from './use_api_keys';
 import { useIngestReceiptToast } from './use_ingest_receipt_toast';
@@ -39,6 +40,8 @@ import { useSecurityCalloutDismissal } from './use_security_callout_dismissal';
 
 const DIRECT_ENDPOINTS_DOCS_LINK = 'https://ela.st/connect-deployment-endpoints';
 const MANAGED_INPUTS_DOCS_LINK = 'https://ela.st/managed-inputs';
+const MANAGED_BULK_DOCS_LINK =
+  'https://www.elastic.co/docs/reference/managed-inputs/elasticsearch-bulk';
 
 const API_ENDPOINTS_SECTION_ID = 'apiEndpoints';
 const TITLE_ID = `${API_ENDPOINTS_SECTION_ID}Title`;
@@ -68,7 +71,8 @@ export const ApiEndpoints = ({
   } = useKibana<ObservabilityOnboardingAppServices>();
   const isMobile = useIsWithinBreakpoints(['xs', 's', 'm']);
 
-  const { endpoints, popoverEndpoints, isLoading, isError, isForbidden } = useApiEndpoints();
+  const { colorMode } = useEuiTheme();
+  const { endpoints, managedBulkUrl, isLoading, isError, isForbidden } = useApiEndpoints();
   const {
     encodedApiKeys,
     apiKeyIds,
@@ -92,29 +96,71 @@ export const ApiEndpoints = ({
     return null;
   }
 
-  // A deep-linked endpoint selects its tab, or the tab that lists it (vendor endpoints).
-  const deepLinkedTab = requestedEndpointId
-    ? endpoints.find(
-        (endpoint) =>
-          endpoint.id === requestedEndpointId ||
-          endpoint.additionalEndpoints.some((vendor) => vendor.id === requestedEndpointId)
-      )
-    : undefined;
-  const isDeepLinkedEndpointInPopover = popoverEndpoints.some(
-    (vendor) => vendor.id === requestedEndpointId
-  );
+  const deepLinkedTab = endpoints.find((endpoint) => endpoint.id === requestedEndpointId);
   const showDeepLinkUnavailable =
     Boolean(requestedEndpointId) &&
+    !isLoading &&
     !deepLinkedTab &&
-    !isDeepLinkedEndpointInPopover &&
     selectedEndpointId === undefined;
-
   const selectedEndpoint =
     endpoints.find((endpoint) => endpoint.id === selectedEndpointId) ??
     deepLinkedTab ??
     endpoints[0];
-  const isManagedBulkEndpoint =
-    selectedEndpoint.id === ApiEndpointId.Elasticsearch && selectedEndpoint.usesManagedInput;
+
+  const isElasticsearch = selectedEndpoint.id === ApiEndpointId.Elasticsearch;
+  const managedBulkLabel = i18n.translate(
+    'xpack.observability_onboarding.apiEndpoints.managedBulkEndpointLabel',
+    { defaultMessage: 'Managed bulk endpoint' }
+  );
+  const rows = [
+    {
+      id: isElasticsearch ? ApiEndpointId.ElasticsearchApi : selectedEndpoint.id,
+      url: selectedEndpoint.url,
+      label: isElasticsearch
+        ? i18n.translate('xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointLabel', {
+            defaultMessage: 'Elasticsearch endpoint',
+          })
+        : selectedEndpoint.fieldLabel,
+      description: isElasticsearch && (
+        <FormattedMessage
+          id="xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointDescription"
+          defaultMessage="Connect an Elasticsearch client for search, management, and indexing. Use this endpoint when your client needs the full set of Elasticsearch APIs available to your project."
+        />
+      ),
+      dataTestSubjSuffix: selectedEndpoint.fieldLabel ? `-${selectedEndpoint.id}` : '',
+    },
+  ];
+  if (isElasticsearch && managedBulkUrl) {
+    rows.push({
+      id: ApiEndpointId.Elasticsearch,
+      url: managedBulkUrl,
+      label: managedBulkLabel,
+      description: (
+        <FormattedMessage
+          id="xpack.observability_onboarding.apiEndpoints.managedBulkEndpointDescription"
+          defaultMessage="Send logs from a compatible shipper using {bulk} {create} actions. Elastic buffers accepted writes and indexes them asynchronously. {docs}"
+          values={{
+            bulk: <EuiCode>{'_bulk'}</EuiCode>,
+            create: <EuiCode>{'create'}</EuiCode>,
+            docs: (
+              <EuiLink
+                href={MANAGED_BULK_DOCS_LINK}
+                target="_blank"
+                external
+                data-test-subj="observabilityOnboardingManagedBulkDocs"
+              >
+                <FormattedMessage
+                  id="xpack.observability_onboarding.apiEndpoints.managedBulkDocsLinkText"
+                  defaultMessage="Managed bulk docs"
+                />
+              </EuiLink>
+            ),
+          }}
+        />
+      ),
+      dataTestSubjSuffix: '-managedBulk',
+    });
+  }
 
   const selectedEndpointUsesManagedInput = selectedEndpoint.usesManagedInput;
   const openInApiKeysLabel = i18n.translate(
@@ -143,7 +189,7 @@ export const ApiEndpoints = ({
         <EuiTitle size="s">
           <TitleTag id={TITLE_ID}>
             {i18n.translate('xpack.observability_onboarding.apiEndpoints.title', {
-              defaultMessage: 'Connect directly to the endpoint',
+              defaultMessage: 'Connect to an endpoint',
             })}
           </TitleTag>
         </EuiTitle>
@@ -174,40 +220,29 @@ export const ApiEndpoints = ({
             alignItems={isMobile ? undefined : 'center'}
           >
             <EuiFlexItem>
-              <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-                <EuiFlexItem grow={false}>
-                  <EuiTabs bottomBorder={false}>
-                    {endpoints.map((endpoint) => (
-                      <EuiTab
-                        key={endpoint.id}
-                        isSelected={endpoint.id === selectedEndpoint.id}
-                        onClick={() => setSelectedEndpointId(endpoint.id)}
-                        prepend={
-                          <LogoIcon
-                            logo={endpoint.logo}
-                            euiIconType={endpoint.euiIconType}
-                            size="m"
-                          />
+              <EuiTabs bottomBorder={false} size="s">
+                {endpoints.map((endpoint) => (
+                  <EuiTab
+                    key={endpoint.id}
+                    isSelected={endpoint.id === selectedEndpoint.id}
+                    onClick={() => setSelectedEndpointId(endpoint.id)}
+                    prepend={
+                      <LogoIcon
+                        logo={
+                          colorMode === 'DARK'
+                            ? (endpoint.darkLogo ?? endpoint.logo)
+                            : endpoint.logo
                         }
-                        data-test-subj={`observabilityOnboardingApiEndpointTab-${endpoint.id}`}
-                      >
-                        {endpoint.label}
-                      </EuiTab>
-                    ))}
-                  </EuiTabs>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <MoreEndpointsPopover
-                    vendors={popoverEndpoints}
-                    encodedApiKeys={encodedApiKeys}
-                    keyCreatedBeforeByEndpointId={keyCreatedBeforeByEndpointId}
-                    creatingEndpointId={creatingEndpointId}
-                    canCreateApiKey={canCreateApiKey}
-                    isLoading={isLoading}
-                    onCreateApiKey={createApiKey}
-                  />
-                </EuiFlexItem>
-              </EuiFlexGroup>
+                        euiIconType={endpoint.euiIconType}
+                        size="m"
+                      />
+                    }
+                    data-test-subj={`observabilityOnboardingApiEndpointTab-${endpoint.id}`}
+                  >
+                    {endpoint.label}
+                  </EuiTab>
+                ))}
+              </EuiTabs>
             </EuiFlexItem>
             {!isMobile && canCreateApiKey && (
               <EuiLink
@@ -255,6 +290,7 @@ export const ApiEndpoints = ({
             <>
               <EuiSpacer size="m" />
               <EuiCallOut
+                announceOnMount
                 color="primary"
                 iconType="info"
                 size="s"
@@ -269,56 +305,15 @@ export const ApiEndpoints = ({
               />
             </>
           )}
-          <SecurityCallout
-            wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[selectedEndpoint.id])}
-            hasApiKey={Boolean(encodedApiKeys[selectedEndpoint.id])}
-            isDismissed={Boolean(dismissedByEndpointId[selectedEndpoint.id])}
-            onDismiss={() => dismissCallout(selectedEndpoint.id)}
-          />
-          <EuiSpacer size="m" />
-          <EuiFlexGroup direction={isMobile ? 'column' : 'row'} gutterSize="s" responsive={false}>
-            <EuiFlexItem>
-              <EndpointField
-                url={selectedEndpoint.url}
-                isLoading={isLoading}
-                label={
-                  isManagedBulkEndpoint
-                    ? i18n.translate(
-                        'xpack.observability_onboarding.apiEndpoints.managedBulkEndpointLabel',
-                        { defaultMessage: 'Managed bulk endpoint' }
-                      )
-                    : undefined
-                }
-                helpText={
-                  isManagedBulkEndpoint
-                    ? i18n.translate(
-                        'xpack.observability_onboarding.apiEndpoints.managedBulkEndpointHelpText',
-                        {
-                          defaultMessage:
-                            'Bulk writes to logs, metrics and traces. Accepted into a queue, then indexed, so data can take a moment to appear.',
-                        }
-                      )
-                    : undefined
-                }
+          {rows.map(({ id, url, label, description, dataTestSubjSuffix }, index) => (
+            <React.Fragment key={id}>
+              {index > 0 && <EuiHorizontalRule margin="m" />}
+              <SecurityCallout
+                wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
+                hasApiKey={Boolean(encodedApiKeys[id])}
+                isDismissed={Boolean(dismissedByEndpointId[id])}
+                onDismiss={() => dismissCallout(id)}
               />
-            </EuiFlexItem>
-            <EuiFlexItem>
-              <ApiKeyField
-                encodedApiKey={encodedApiKeys[selectedEndpoint.id]}
-                isCreating={creatingEndpointId === selectedEndpoint.id}
-                canCreate={canCreateApiKey}
-                wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[selectedEndpoint.id])}
-                onCreate={() => createApiKey(selectedEndpoint.id)}
-                isDisabled={
-                  creatingEndpointId !== undefined && creatingEndpointId !== selectedEndpoint.id
-                }
-              />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          {selectedEndpoint.additionalEndpoints.map((vendor) => (
-            <React.Fragment key={vendor.id}>
-              <EuiSpacer size="m" />
-              <EuiHorizontalRule margin="none" />
               <EuiSpacer size="m" />
               <EuiFlexGroup
                 direction={isMobile ? 'column' : 'row'}
@@ -327,30 +322,40 @@ export const ApiEndpoints = ({
               >
                 <EuiFlexItem>
                   <EndpointField
-                    url={vendor.url}
+                    url={url}
                     isLoading={isLoading}
-                    label={vendor.fieldLabel}
-                    dataTestSubjSuffix={`-${vendor.id}`}
+                    label={label}
+                    dataTestSubjSuffix={dataTestSubjSuffix}
                   />
                 </EuiFlexItem>
                 <EuiFlexItem>
                   <ApiKeyField
-                    encodedApiKey={encodedApiKeys[vendor.id]}
-                    isCreating={creatingEndpointId === vendor.id}
+                    encodedApiKey={encodedApiKeys[id]}
+                    isCreating={creatingEndpointId === id}
                     canCreate={canCreateApiKey}
-                    wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[vendor.id])}
-                    onCreate={() => createApiKey(vendor.id)}
-                    dataTestSubjSuffix={`-${vendor.id}`}
-                    ariaLabel={i18n.translate(
-                      'xpack.observability_onboarding.apiEndpoints.vendorApiKeyAriaLabel',
-                      { defaultMessage: '{vendor} API key', values: { vendor: vendor.cardTitle } }
-                    )}
-                    isDisabled={
-                      creatingEndpointId !== undefined && creatingEndpointId !== vendor.id
+                    wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
+                    onCreate={() => createApiKey(id)}
+                    dataTestSubjSuffix={dataTestSubjSuffix}
+                    ariaLabel={
+                      label
+                        ? i18n.translate(
+                            'xpack.observability_onboarding.apiEndpoints.endpointApiKeyAriaLabel',
+                            { defaultMessage: 'API key for {label}', values: { label } }
+                          )
+                        : undefined
                     }
+                    isDisabled={creatingEndpointId !== undefined && creatingEndpointId !== id}
                   />
                 </EuiFlexItem>
               </EuiFlexGroup>
+              {description && (
+                <>
+                  <EuiSpacer size="s" />
+                  <EuiText size="s" color="subdued">
+                    <p>{description}</p>
+                  </EuiText>
+                </>
+              )}
             </React.Fragment>
           ))}
           {isMobile && canCreateApiKey && (

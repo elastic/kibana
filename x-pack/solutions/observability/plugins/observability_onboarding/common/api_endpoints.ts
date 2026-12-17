@@ -9,6 +9,7 @@ export enum ApiEndpointId {
   Prometheus = 'prometheus',
   OpenTelemetry = 'opentelemetry',
   Elasticsearch = 'elasticsearch',
+  ElasticsearchApi = 'elasticsearch_api',
   Supabase = 'supabase',
   Vercel = 'vercel',
 }

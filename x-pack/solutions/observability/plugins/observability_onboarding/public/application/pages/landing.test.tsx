@@ -256,7 +256,7 @@ const createObservabilityServices = (
 const renderWithFlag = (enabled: boolean | undefined, initialPath: string = '/') => {
   const coreStart = coreMock.createStart();
   coreStart.featureFlags.useBooleanValue.mockImplementation((id, fallback) =>
-    id === IS_ADD_DATA_PAGE_V2_ENABLED ? enabled ?? fallback : fallback
+    id === IS_ADD_DATA_PAGE_V2_ENABLED ? (enabled ?? fallback) : fallback
   );
   createCallApi(coreStart);
   const services = createObservabilityServices(coreStart);
@@ -373,7 +373,7 @@ describe('LandingPage', () => {
       view.queryByTestId('observabilityOnboardingApiEndpointTab-elasticsearch')
     ).toBeInTheDocument();
     expect(
-      view.getByRole('heading', { level: 2, name: 'Connect directly to the endpoint' })
+      view.getByRole('heading', { level: 2, name: 'Connect to an endpoint' })
     ).toBeInTheDocument();
     expect(view.queryByTestId('addDataDocsLinks')).not.toBeInTheDocument();
   });

@@ -126,6 +126,8 @@ function hasRequiredPrivileges(
       return isManagedElasticsearchBulkEndpointAvailable
         ? hasApiKeyPrivileges(esClient, { application: [APM_EVENT_WRITE_APPLICATION] })
         : hasLogMonitoringPrivileges(esClient, true);
+    case ApiEndpointId.ElasticsearchApi:
+      return hasLogMonitoringPrivileges(esClient, true);
     case ApiEndpointId.Supabase:
     case ApiEndpointId.Vercel:
       return hasApiKeyPrivileges(esClient, { application: [APM_EVENT_WRITE_APPLICATION] });
@@ -177,6 +179,7 @@ const createApiKeyRoute = createObservabilityOnboardingServerRoute({
         [ApiEndpointId.Prometheus]: null,
         [ApiEndpointId.OpenTelemetry]: null,
         [ApiEndpointId.Elasticsearch]: null,
+        [ApiEndpointId.ElasticsearchApi]: null,
         [ApiEndpointId.Supabase]: null,
         [ApiEndpointId.Vercel]: null,
       }),

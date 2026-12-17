@@ -19,10 +19,9 @@ import type { ApiEndpointId } from '../../../common/api_endpoints';
 import type { ObservabilityOnboardingAppServices } from '../..';
 import {
   API_ENDPOINTS,
-  getPopoverVendorEndpoints,
-  getVendorEndpointsForTab,
+  getManagedBulkUrl,
+  getVendorEndpoints,
   type ApiEndpointContext,
-  type ResolvedVendorEndpoint,
 } from './endpoints_config';
 
 export interface ResolvedApiEndpoint {
@@ -32,12 +31,13 @@ export interface ResolvedApiEndpoint {
   euiIconType?: EuiIconType;
   url?: string;
   usesManagedInput: boolean;
-  additionalEndpoints: ResolvedVendorEndpoint[];
+  fieldLabel?: string;
+  darkLogo?: SupportedLogo;
 }
 
 export function useApiEndpoints(): {
   endpoints: ResolvedApiEndpoint[];
-  popoverEndpoints: ResolvedVendorEndpoint[];
+  managedBulkUrl?: string;
   isLoading: boolean;
   isError: boolean;
   isForbidden: boolean;
@@ -62,7 +62,7 @@ export function useApiEndpoints(): {
   );
   const isForbidden = error?.response?.status === 403;
 
-  const { endpoints, popoverEndpoints } = useMemo(() => {
+  const { endpoints, managedBulkUrl } = useMemo(() => {
     const endpointContext: ApiEndpointContext = {
       elasticsearchUrl: data?.elasticsearchUrl || undefined,
       managedOtlpServiceUrl: data?.managedOtlpServiceUrl || undefined,
@@ -73,16 +73,22 @@ export function useApiEndpoints(): {
     };
 
     return {
-      endpoints: API_ENDPOINTS.map((definition) => ({
-        id: definition.id,
-        label: definition.label,
-        logo: definition.logo,
-        euiIconType: definition.euiIconType,
-        url: definition.getUrl(endpointContext),
-        usesManagedInput: definition.usesManagedInput(endpointContext),
-        additionalEndpoints: getVendorEndpointsForTab(definition.id, endpointContext),
-      })),
-      popoverEndpoints: getPopoverVendorEndpoints(endpointContext),
+      endpoints: [
+        ...API_ENDPOINTS.map((definition) => ({
+          id: definition.id,
+          label: definition.label,
+          logo: definition.logo,
+          euiIconType: definition.euiIconType,
+          url: definition.getUrl(endpointContext),
+          usesManagedInput: definition.usesManagedInput(endpointContext),
+        })),
+        ...getVendorEndpoints(endpointContext).map(({ cardTitle, ...vendor }) => ({
+          ...vendor,
+          label: cardTitle,
+          usesManagedInput: true,
+        })),
+      ],
+      managedBulkUrl: getManagedBulkUrl(endpointContext),
     };
   }, [
     data?.elasticsearchUrl,
@@ -95,7 +101,7 @@ export function useApiEndpoints(): {
 
   return {
     endpoints,
-    popoverEndpoints,
+    managedBulkUrl,
     isLoading: isPending(status),
     isError: status === FETCH_STATUS.FAILURE && !isForbidden,
     isForbidden,

@@ -33,7 +33,7 @@ const normalizeEndpointUrl = (url?: string): string | undefined => {
   const trimmedUrl = url?.trim();
   return trimmedUrl ? trimTrailingSlashes(trimmedUrl) : undefined;
 };
-const getManagedElasticsearchCompatibleUrl = ({
+export const getManagedBulkUrl = ({
   managedOtlpServiceUrl,
 }: ApiEndpointContext): string | undefined => {
   const managedUrl = normalizeEndpointUrl(managedOtlpServiceUrl);
@@ -97,21 +97,10 @@ export const API_ENDPOINTS: readonly ApiEndpointDefinition[] = [
     id: ApiEndpointId.Elasticsearch,
     label: elasticsearchLabel,
     euiIconType: 'logoElasticsearch',
-    usesManagedInput: (context) => Boolean(getManagedElasticsearchCompatibleUrl(context)),
-    getUrl: (context) => {
-      const managedUrl = getManagedElasticsearchCompatibleUrl(context);
-      if (managedUrl) {
-        return managedUrl;
-      }
-      const { elasticsearchUrl } = context;
-      const fallbackUrl = normalizeEndpointUrl(elasticsearchUrl);
-
-      return fallbackUrl;
-    },
+    usesManagedInput: () => false,
+    getUrl: ({ elasticsearchUrl }) => normalizeEndpointUrl(elasticsearchUrl),
   },
 ];
-
-export type VendorPlacement = 'opentelemetryTab' | 'morePopover';
 
 export interface VendorEndpointDefinition {
   id: ApiEndpointId.Supabase | ApiEndpointId.Vercel;
@@ -122,7 +111,6 @@ export interface VendorEndpointDefinition {
    * Fixed-fill brand SVGs may need a contrasting asset for dark mode.
    */
   darkLogo?: SupportedLogo;
-  placements: readonly VendorPlacement[];
   getUrl: (context: ApiEndpointContext) => string | undefined;
 }
 
@@ -157,7 +145,6 @@ export const VENDOR_ENDPOINTS: readonly VendorEndpointDefinition[] = [
       { defaultMessage: 'Supabase logs endpoint' }
     ),
     logo: 'supabase',
-    placements: ['opentelemetryTab', 'morePopover'],
     getUrl: (context) => getManagedVendorUrl(context, '/sources/supabase/_default_/v1/logs'),
   },
   {
@@ -170,50 +157,16 @@ export const VENDOR_ENDPOINTS: readonly VendorEndpointDefinition[] = [
     }),
     logo: 'vercel_black',
     darkLogo: 'vercel_white',
-    placements: ['morePopover'],
     getUrl: (context) => getManagedVendorUrl(context, '/sources/vercel/_default_'),
   },
 ];
 
-const TAB_PLACEMENTS: Partial<Record<ApiEndpointId, VendorPlacement>> = {
-  [ApiEndpointId.OpenTelemetry]: 'opentelemetryTab',
-};
-
-const resolveVendorEndpoints = (
-  definitions: readonly VendorEndpointDefinition[],
-  context: ApiEndpointContext
-): ResolvedVendorEndpoint[] =>
-  definitions.flatMap((definition) => {
-    const url = definition.getUrl(context);
-    if (!url) {
-      return [];
-    }
-    const { id, cardTitle, fieldLabel, logo, darkLogo } = definition;
-    return [{ id, cardTitle, fieldLabel, logo, darkLogo, url }];
-  });
-
-export const getVendorEndpointsForTab = (
-  tabId: ApiEndpointId,
-  context: ApiEndpointContext
-): ResolvedVendorEndpoint[] => {
-  const placement = TAB_PLACEMENTS[tabId];
-  if (!placement || !context.vendorEndpointsEnabled) {
-    return [];
-  }
-  return resolveVendorEndpoints(
-    VENDOR_ENDPOINTS.filter((definition) => definition.placements.includes(placement)),
-    context
-  );
-};
-
-export const getPopoverVendorEndpoints = (
-  context: ApiEndpointContext
-): ResolvedVendorEndpoint[] => {
+export const getVendorEndpoints = (context: ApiEndpointContext): ResolvedVendorEndpoint[] => {
   if (!context.vendorEndpointsEnabled) {
     return [];
   }
-  return resolveVendorEndpoints(
-    VENDOR_ENDPOINTS.filter((definition) => definition.placements.includes('morePopover')),
-    context
-  );
+  return VENDOR_ENDPOINTS.flatMap(({ id, cardTitle, fieldLabel, logo, darkLogo, getUrl }) => {
+    const url = getUrl(context);
+    return url ? [{ id, cardTitle, fieldLabel, logo, darkLogo, url }] : [];
+  });
 };

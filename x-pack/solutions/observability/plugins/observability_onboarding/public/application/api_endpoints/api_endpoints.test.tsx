@@ -7,7 +7,6 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { I18nProvider } from '@kbn/i18n-react';
 import { MemoryRouter } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -41,8 +40,16 @@ jest.mock('./endpoint_field', () => ({
 }));
 
 jest.mock('./api_key_field', () => ({
-  ApiKeyField: ({ dataTestSubjSuffix = '' }: { dataTestSubjSuffix?: string }) => (
-    <div data-test-subj={`apiKeyFieldStub${dataTestSubjSuffix}`} />
+  ApiKeyField: ({
+    dataTestSubjSuffix = '',
+    onCreate,
+  }: {
+    dataTestSubjSuffix?: string;
+    onCreate: () => void;
+  }) => (
+    <button data-test-subj={`apiKeyFieldStub${dataTestSubjSuffix}`} onClick={onCreate}>
+      Create API key
+    </button>
   ),
 }));
 
@@ -68,15 +75,12 @@ describe('ApiEndpoints', () => {
     mockUseApiEndpoints.mockReturnValue({
       endpoints: [
         {
-          id: ApiEndpointId.Elasticsearch,
-          label: 'Elasticsearch',
-          euiIconType: 'logoElasticsearch',
-          url: 'https://otlp.example.com:443/_es',
+          id: ApiEndpointId.OpenTelemetry,
+          label: 'OpenTelemetry',
+          url: 'https://otlp.example.com:443',
           usesManagedInput: true,
-          additionalEndpoints: [],
         },
       ],
-      popoverEndpoints: [],
       isLoading: false,
       isError: false,
       isForbidden: false,
@@ -119,7 +123,7 @@ describe('ApiEndpoints', () => {
     renderApiEndpoints();
 
     expect(
-      screen.getByRole('heading', { level: 3, name: 'Connect directly to the endpoint' })
+      screen.getByRole('heading', { level: 3, name: 'Connect to an endpoint' })
     ).toBeInTheDocument();
   });
 
@@ -133,7 +137,7 @@ describe('ApiEndpoints', () => {
     );
 
     expect(
-      screen.getByRole('heading', { level: 2, name: 'Connect directly to the endpoint' })
+      screen.getByRole('heading', { level: 2, name: 'Connect to an endpoint' })
     ).toBeInTheDocument();
   });
 
@@ -157,10 +161,8 @@ describe('ApiEndpoints', () => {
           label: 'Elasticsearch',
           euiIconType: 'logoElasticsearch',
           usesManagedInput: false,
-          additionalEndpoints: [],
         },
       ],
-      popoverEndpoints: [],
       isLoading: false,
       isError: false,
       isForbidden: true,
@@ -186,10 +188,8 @@ describe('ApiEndpoints', () => {
           label: 'Elasticsearch',
           euiIconType: 'logoElasticsearch',
           usesManagedInput: false,
-          additionalEndpoints: [],
         },
       ],
-      popoverEndpoints: [],
       isLoading: false,
       isError: true,
       isForbidden: false,
@@ -216,10 +216,8 @@ describe('ApiEndpoints', () => {
           logo: 'prometheus',
           url: 'http://localhost:9200/_prometheus/api/v1/write',
           usesManagedInput: false,
-          additionalEndpoints: [],
         },
       ],
-      popoverEndpoints: [],
       isLoading: false,
       isError: false,
       isForbidden: false,
@@ -245,7 +243,6 @@ describe('ApiEndpoints', () => {
           logo: 'prometheus',
           url: 'http://localhost:9200/_prometheus/api/v1/write',
           usesManagedInput: false,
-          additionalEndpoints: [],
         },
         {
           id: ApiEndpointId.OpenTelemetry,
@@ -253,10 +250,8 @@ describe('ApiEndpoints', () => {
           logo: 'opentelemetry',
           url: 'https://managed-otlp.example.elastic.dev:443',
           usesManagedInput: true,
-          additionalEndpoints: [],
         },
       ],
-      popoverEndpoints: [],
       isLoading: false,
       isError: false,
       isForbidden: false,
@@ -278,192 +273,51 @@ describe('ApiEndpoints', () => {
     ).toHaveAttribute('href', 'https://ela.st/managed-inputs');
   });
 
-  it('renders a full vendor row with its own API key field on the OpenTelemetry tab', () => {
-    mockUseApiEndpoints.mockReturnValue({
-      endpoints: [
-        {
-          id: ApiEndpointId.OpenTelemetry,
-          label: 'OpenTelemetry',
-          logo: 'opentelemetry',
-          url: 'https://otlp.example.com:443',
-          usesManagedInput: true,
-          additionalEndpoints: [
-            {
-              id: ApiEndpointId.Supabase,
-              cardTitle: 'Supabase',
-              fieldLabel: 'Supabase logs endpoint',
-              logo: 'supabase' as const,
-              url: 'https://otlp.example.com:443/sources/supabase/_default_/v1/logs',
-            },
-          ],
-        },
-      ],
-      popoverEndpoints: [],
-      isLoading: false,
-      isError: false,
-      isForbidden: false,
-    });
-
-    renderApiEndpoints();
-
-    expect(screen.getByTestId('endpointFieldStub-supabase')).toHaveAttribute(
-      'data-label',
-      'Supabase logs endpoint'
-    );
-    expect(screen.getByTestId('apiKeyFieldStub-supabase')).toBeInTheDocument();
-  });
-
-  it('renders no vendor endpoint fields when the selected endpoint has none', () => {
-    renderApiEndpoints();
-
-    expect(screen.queryByTestId('endpointFieldStub-supabase')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('endpointFieldStub-vercel')).not.toBeInTheDocument();
-  });
-
-  it('hides vendor endpoint fields after switching to a tab without them', () => {
-    mockUseApiEndpoints.mockReturnValue({
-      endpoints: [
-        {
-          id: ApiEndpointId.OpenTelemetry,
-          label: 'OpenTelemetry',
-          logo: 'opentelemetry',
-          url: 'https://otlp.example.com:443',
-          usesManagedInput: true,
-          additionalEndpoints: [
-            {
-              id: ApiEndpointId.Supabase,
-              cardTitle: 'Supabase',
-              fieldLabel: 'Supabase logs endpoint',
-              logo: 'supabase' as const,
-              url: 'https://otlp.example.com:443/sources/supabase/_default_/v1/logs',
-            },
-            {
-              id: ApiEndpointId.Vercel,
-              cardTitle: 'Vercel',
-              fieldLabel: 'Vercel endpoint',
-              logo: 'vercel_black' as const,
-              url: 'https://otlp.example.com:443/sources/vercel/_default_',
-            },
-          ],
-        },
-        {
-          id: ApiEndpointId.Prometheus,
-          label: 'Prometheus',
-          logo: 'prometheus',
-          url: 'https://otlp.example.com:443/sources/prometheus-remote-write/_default_/api/v1/write',
-          usesManagedInput: true,
-          additionalEndpoints: [],
-        },
-      ],
-      popoverEndpoints: [],
-      isLoading: false,
-      isError: false,
-      isForbidden: false,
-    });
-
-    renderApiEndpoints();
-
-    expect(screen.getByTestId('endpointFieldStub-supabase')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('observabilityOnboardingApiEndpointTab-prometheus'));
-
-    expect(screen.queryByTestId('endpointFieldStub-supabase')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('endpointFieldStub-vercel')).not.toBeInTheDocument();
-  });
-  it('hides the More button when no popover endpoints resolve', () => {
-    renderApiEndpoints();
-
-    expect(
-      screen.queryByTestId('observabilityOnboardingMoreEndpointsButton')
-    ).not.toBeInTheDocument();
-  });
-
-  it('opens the Other endpoints popover with vendor cards', async () => {
-    mockUseApiEndpoints.mockReturnValue({
-      endpoints: [
-        {
-          id: ApiEndpointId.OpenTelemetry,
-          label: 'OpenTelemetry',
-          logo: 'opentelemetry',
-          url: 'https://otlp.example.com:443',
-          usesManagedInput: true,
-          additionalEndpoints: [],
-        },
-      ],
-      popoverEndpoints: [
-        {
-          id: ApiEndpointId.Supabase,
-          cardTitle: 'Supabase',
-          fieldLabel: 'Supabase logs endpoint',
-          logo: 'supabase' as const,
-          url: 'https://otlp.example.com:443/sources/supabase/_default_/v1/logs',
-        },
-        {
-          id: ApiEndpointId.Vercel,
-          cardTitle: 'Vercel',
-          fieldLabel: 'Vercel endpoint',
-          logo: 'vercel_black' as const,
-          url: 'https://otlp.example.com:443/sources/vercel/_default_',
-        },
-      ],
-      isLoading: false,
-      isError: false,
-      isForbidden: false,
-    });
-
-    renderApiEndpoints();
-
-    fireEvent.click(screen.getByTestId('observabilityOnboardingMoreEndpointsButton'));
-    await waitForEuiPopoverOpen();
-
-    expect(screen.getByText('Other endpoints')).toBeInTheDocument();
-    expect(screen.getByTestId('endpointFieldStub-supabase-popover')).toBeInTheDocument();
-    expect(screen.getByTestId('endpointFieldStub-vercel-popover')).toBeInTheDocument();
-    expect(screen.getByTestId('apiKeyFieldStub-supabase-popover')).toBeInTheDocument();
-    expect(screen.getByTestId('apiKeyFieldStub-vercel-popover')).toBeInTheDocument();
-  });
-
-  describe('deep link', () => {
-    const threeTabs = {
+  describe('endpoint tabs', () => {
+    const availableEndpoints: ReturnType<typeof useApiEndpoints> = {
       endpoints: [
         {
           id: ApiEndpointId.Prometheus,
           label: 'Prometheus',
           url: 'https://otlp.example.com/sources/prometheus-remote-write/_default_/api/v1/write',
           usesManagedInput: true,
-          additionalEndpoints: [],
         },
         {
           id: ApiEndpointId.OpenTelemetry,
           label: 'OpenTelemetry',
           url: 'https://otlp.example.com',
           usesManagedInput: true,
-          additionalEndpoints: [
-            {
-              id: ApiEndpointId.Supabase,
-              cardTitle: 'Supabase',
-              fieldLabel: 'Supabase logs endpoint',
-              url: 'https://otlp.example.com/sources/supabase',
-            },
-          ],
         },
         {
           id: ApiEndpointId.Elasticsearch,
           label: 'Elasticsearch',
           euiIconType: 'logoElasticsearch',
-          url: 'https://otlp.example.com:443/_es',
+          url: 'https://es.example.com',
+          usesManagedInput: false,
+        },
+        {
+          id: ApiEndpointId.Supabase,
+          label: 'Supabase',
+          fieldLabel: 'Supabase logs endpoint',
+          url: 'https://otlp.example.com/sources/supabase/_default_/v1/logs',
           usesManagedInput: true,
-          additionalEndpoints: [],
+        },
+        {
+          id: ApiEndpointId.Vercel,
+          label: 'Vercel',
+          fieldLabel: 'Vercel endpoint',
+          url: 'https://otlp.example.com/sources/vercel/_default_',
+          usesManagedInput: true,
         },
       ],
-      popoverEndpoints: [],
+      managedBulkUrl: 'https://otlp.example.com:443/_es',
       isLoading: false,
       isError: false,
       isForbidden: false,
-    } as unknown as ReturnType<typeof useApiEndpoints>;
+    };
 
     beforeEach(() => {
-      mockUseApiEndpoints.mockReturnValue(threeTabs);
+      mockUseApiEndpoints.mockReturnValue(availableEndpoints);
     });
 
     it('selects the first tab when the link names no endpoint', () => {
@@ -485,32 +339,73 @@ describe('ApiEndpoints', () => {
       ).toHaveAttribute('aria-selected', 'true');
     });
 
-    it('selects the tab that lists a linked vendor endpoint', () => {
-      renderApiEndpoints('/endpoints?endpoint=supabase');
+    it.each([
+      ['supabase', 'Supabase', 'Supabase logs endpoint'],
+      ['vercel', 'Vercel', 'Vercel endpoint'],
+    ])('selects and shows the fields for %s', (id, name, label) => {
+      renderApiEndpoints(`/endpoints?endpoint=${id}`);
 
-      expect(
-        screen.getByTestId(`observabilityOnboardingApiEndpointTab-${ApiEndpointId.OpenTelemetry}`)
-      ).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId(`endpointFieldStub-${id}`)).toHaveAttribute('data-label', label);
+      expect(screen.getByTestId(`apiKeyFieldStub-${id}`)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
     });
 
     it('explains when the linked endpoint is not available', () => {
+      mockUseApiEndpoints.mockReturnValue({
+        ...availableEndpoints,
+        endpoints: availableEndpoints.endpoints.filter(({ id }) => id !== ApiEndpointId.Vercel),
+      });
       renderApiEndpoints('/endpoints?endpoint=vercel');
 
       expect(
         screen.getByTestId('observabilityOnboardingApiEndpointsDeepLinkUnavailable')
       ).toBeInTheDocument();
-      expect(
-        screen.getByTestId(`observabilityOnboardingApiEndpointTab-${ApiEndpointId.Prometheus}`)
-      ).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'Prometheus' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
     });
 
-    it('labels the managed _bulk endpoint as the managed bulk endpoint', () => {
+    it('shows both Elasticsearch URLs and creates the correct key for each', () => {
+      const createApiKey = jest.fn();
+      mockUseApiKeys.mockReturnValue({
+        encodedApiKeys: {},
+        apiKeyIds: {},
+        keyCreatedBeforeByEndpointId: {},
+        createApiKey,
+      });
       renderApiEndpoints('/endpoints?endpoint=elasticsearch');
 
       expect(screen.getByTestId('endpointFieldStub')).toHaveAttribute(
         'data-label',
+        'Elasticsearch endpoint'
+      );
+      expect(screen.getByText('https://es.example.com')).toBeInTheDocument();
+      expect(screen.getByTestId('endpointFieldStub-managedBulk')).toHaveAttribute(
+        'data-label',
         'Managed bulk endpoint'
       );
+      expect(screen.getByText('https://otlp.example.com:443/_es')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Managed bulk docs/ })).toHaveAttribute(
+        'href',
+        'https://www.elastic.co/docs/reference/managed-inputs/elasticsearch-bulk'
+      );
+
+      fireEvent.click(screen.getByTestId('apiKeyFieldStub'));
+      fireEvent.click(screen.getByTestId('apiKeyFieldStub-managedBulk'));
+      expect(createApiKey.mock.calls).toEqual([
+        [ApiEndpointId.ElasticsearchApi],
+        [ApiEndpointId.Elasticsearch],
+      ]);
+    });
+
+    it('shows only the Elasticsearch endpoint when there is no managed bulk URL', () => {
+      mockUseApiEndpoints.mockReturnValue({ ...availableEndpoints, managedBulkUrl: undefined });
+      renderApiEndpoints('/endpoints?endpoint=elasticsearch');
+
+      expect(screen.getByText('https://es.example.com')).toBeInTheDocument();
+      expect(screen.queryByTestId('endpointFieldStub-managedBulk')).not.toBeInTheDocument();
     });
   });
 });

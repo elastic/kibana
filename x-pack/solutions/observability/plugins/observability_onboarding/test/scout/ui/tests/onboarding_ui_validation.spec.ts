@@ -42,6 +42,30 @@ test.describe('Onboarding UI Validation', () => {
     }
   );
 
+  test(
+    'opens the Endpoints tab and restores a selected endpoint from its URL',
+    { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
+    async ({ page }) => {
+      await expect(
+        page.testSubj.locator('observabilityOnboardingAddDataTab-integrations')
+      ).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByRole('heading', { name: 'Connect to an endpoint' })).toBeHidden();
+
+      await page.testSubj.click('observabilityOnboardingAddDataTab-endpoints');
+      await expect(page).toHaveURL(/\/observabilityOnboarding\/endpoints$/);
+      await expect(page.getByRole('heading', { name: 'Connect to an endpoint' })).toBeVisible();
+
+      const endpointUrl = new URL(page.url());
+      endpointUrl.searchParams.set('endpoint', 'elasticsearch');
+      await page.goto(endpointUrl.toString());
+      await expect(page.getByRole('tab', { name: 'Elasticsearch', exact: true })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      await expect(page.getByLabel('Elasticsearch endpoint', { exact: true })).toBeVisible();
+    }
+  );
+
   // Test fails on MKI: https://github.com/elastic/kibana/issues/248276
   test(
     'navigates correctly within Host Auto-Detect flow',

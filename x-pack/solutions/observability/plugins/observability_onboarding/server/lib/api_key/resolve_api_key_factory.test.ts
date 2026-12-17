@@ -129,6 +129,20 @@ describe('resolveApiKeyFactory', () => {
       expect(createShipperApiKey).not.toHaveBeenCalled();
     });
 
+    it('creates a shipper key for the Elasticsearch API when managed bulk is available', async () => {
+      const factory = resolveApiKeyFactory(ApiEndpointId.ElasticsearchApi, {
+        isManagedOtlpServiceAvailable: true,
+        isServerless: true,
+        managedOtlpPrwEndpointEnabled: true,
+        isManagedElasticsearchBulkEndpointAvailable: true,
+      });
+
+      await factory(esClient, 'name');
+
+      expect(createShipperApiKey).toHaveBeenCalledWith(esClient, 'name', true);
+      expect(createManagedOtlpServiceApiKey).not.toHaveBeenCalled();
+    });
+
     it('creates a shipper key that includes APM (traces) privileges', async () => {
       const factory = resolveApiKeyFactory(ApiEndpointId.Elasticsearch, {
         isManagedOtlpServiceAvailable: false,
