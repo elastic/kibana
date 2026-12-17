@@ -274,26 +274,9 @@ describe('WorkflowDetailHeader', () => {
 
     afterEach(() => jest.restoreAllMocks());
 
-    it('keeps Executions and Share form inline, with History in the overflow, as before the visual editor', async () => {
-      const result = renderWithForm({ execute: true }, true);
-
-      // The header fits two items: a workflow with a form shows Share form next to Executions.
-      expect(result.getByTestId('workflowDetailExecutionsButton')).toBeInTheDocument();
-      expect(result.getByTestId('workflowDetailShareFormButton')).toBeInTheDocument();
-      expect(result.queryByTestId('workflowDetailHistoryButton')).not.toBeInTheDocument();
-
-      await openAppMenuOverflow();
-      expect(result.getByTestId('workflowDetailHistoryButton')).toBeInTheDocument();
-    });
-
-    it('shows Share form when the user can run this workflow', async () => {
+    // Share form lives in the form trigger settings and the YAML editor, not in the header menu.
+    it('does not offer Share form in the header menu', async () => {
       const result = renderWithForm({ execute: true });
-      await openAppMenuOverflow();
-      expect(result.queryAllByText('Share form').length).toBeGreaterThan(0);
-    });
-
-    it('hides Share form when the workflow ACL denies execute', async () => {
-      const result = renderWithForm({ execute: false });
       await openAppMenuOverflow();
       expect(result.queryByText('Share form')).not.toBeInTheDocument();
     });

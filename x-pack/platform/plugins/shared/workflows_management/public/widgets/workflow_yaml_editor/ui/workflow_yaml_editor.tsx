@@ -35,6 +35,7 @@ import {
   useWorkflowIdDecorations,
 } from './decorations';
 import { useBreakpointDecorations } from './decorations/use_breakpoint_decorations';
+import { useFormShareCodeLens } from './decorations/use_form_share_code_lens';
 import { useServiceAccountDecorations } from './decorations/use_service_account_decorations';
 import { EditorSettingsPopover } from './editor_settings_popover';
 import type { ExtraAction } from './extra_actions_bar';
@@ -651,6 +652,7 @@ export const WorkflowYAMLEditor = ({
 
   // Decorations
   useServiceAccountDecorations({ editor: editorRef.current, isEditorMounted });
+  useFormShareCodeLens({ editor: mountedEditor, yamlDocument: yamlDocument ?? null, isActive });
   useTriggerTypeDecorations({
     editor: editorRef.current,
     yamlDocument: yamlDocument || null,

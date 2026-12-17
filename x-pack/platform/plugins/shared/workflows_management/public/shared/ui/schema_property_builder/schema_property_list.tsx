@@ -34,7 +34,7 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { SchemaListDragClone } from './schema_list_drag_clone';
 import {
@@ -71,7 +71,11 @@ export interface SchemaPropertyListProps {
   readonly findReferencingSteps?: (name: string) => string[];
   /** Shows the properties without letting the user change them: no add, remove, reorder or edit. */
   readonly readOnly?: boolean;
+  /** How steps read the values, for the name hint: `inputs`, or `form.inputs` for a form. */
+  readonly referencePrefix?: string;
 }
+
+const ReferencePrefixContext = createContext('inputs');
 
 const PropertyEditor = ({
   field,
@@ -96,6 +100,7 @@ const PropertyEditor = ({
   readonly readOnly?: boolean;
 }) => {
   const { euiTheme } = useEuiTheme();
+  const referencePrefix = useContext(ReferencePrefixContext);
   const accordionId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-acc` });
   const nameInput = useNameDraft(
     field.name,
@@ -205,8 +210,8 @@ const PropertyEditor = ({
                 helpText={
                   field.name.trim()
                     ? i18n.translate('workflows.schemaPropertyBuilder.nameHelp', {
-                        defaultMessage: 'Reference as inputs.{name}',
-                        values: { name: field.name.trim() },
+                        defaultMessage: 'Reference as {prefix}.{name}',
+                        values: { prefix: referencePrefix, name: field.name.trim() },
                       })
                     : undefined
                 }
@@ -484,7 +489,9 @@ export function SchemaPropertyList({
   dataTestSubjPrefix = 'schemaProperty',
   findReferencingSteps,
   readOnly = false,
+  referencePrefix,
 }: SchemaPropertyListProps) {
+  const inheritedPrefix = useContext(ReferencePrefixContext);
   const droppableId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-drop` });
   const deleteModalTitleId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-delete-title` });
   const renameModalTitleId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-rename-title` });
@@ -616,7 +623,7 @@ export function SchemaPropertyList({
   }
 
   return (
-    <>
+    <ReferencePrefixContext.Provider value={referencePrefix ?? inheritedPrefix}>
       {readOnly ? null : (
         <>
           <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
@@ -746,6 +753,6 @@ export function SchemaPropertyList({
           </EuiText>
         </EuiConfirmModal>
       ) : null}
-    </>
+    </ReferencePrefixContext.Provider>
   );
 }
