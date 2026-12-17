@@ -16,6 +16,8 @@ import { PARALLEL_HOST_SEED_TIMEOUT_MS } from '../../../edr_response_actions/com
 import { HOST_METADATA_LIST_ROUTE } from '../../../../../common/endpoint/constants';
 import { EndpointSortableField } from '../../../../../common/endpoint/types';
 
+const SPEC_TAGS = [...tags.stateful.classic, '@local-serverless-security_complete'];
+
 // enrolled_at is only the default sort; it has no column.
 const SORTABLE_COLUMNS = Object.values(EndpointSortableField).filter(
   (field) => field !== EndpointSortableField.ENROLLED_AT
@@ -48,12 +50,15 @@ const waitForEndpointList = (
     onPageLoad ? { timeout: APP_LOAD_TIMEOUT_MS } : undefined
   );
 
-spaceTest.describe('Endpoint list sorting', { tag: tags.stateful.classic }, () => {
+spaceTest.describe('Endpoint list sorting', { tag: SPEC_TAGS }, () => {
   let seeded: SeededEndpointHosts | undefined;
 
   spaceTest.beforeAll(async ({ esClient, kbnClient, scoutSpace, config }) => {
     spaceTest.setTimeout(PARALLEL_HOST_SEED_TIMEOUT_MS);
-    await scoutSpace.setSolutionView('security');
+    // Serverless has no solution view setting: a security project is always the security solution.
+    if (!config.serverless) {
+      await scoutSpace.setSolutionView('security');
+    }
     seeded = await seedEndpointHosts({
       esClient,
       kbnClient,
