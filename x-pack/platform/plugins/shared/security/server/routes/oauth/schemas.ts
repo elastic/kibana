@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z, lazySchema } from '@kbn/zod';
+import { lazySchema, z } from '@kbn/zod';
 
 import {
   OAUTH_CLIENT_LOGO_MAX_DATA_LENGTH,
