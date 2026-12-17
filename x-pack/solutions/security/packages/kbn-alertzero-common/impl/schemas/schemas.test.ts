@@ -300,7 +300,6 @@ describe('HuntCoordinatorResult excluded_report_iocs', () => {
     });
   });
 
-  // One entry per executed technique, and the hunt executes at most 20.
   describe('unconfirmed_sse', () => {
     const entries = (count: number) =>
       Array.from({ length: count }, (_, i) => ({

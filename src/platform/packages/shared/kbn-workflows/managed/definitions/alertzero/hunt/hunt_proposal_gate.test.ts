@@ -220,8 +220,6 @@ describe('Hunt Watch packaging: one gate per Proposal', () => {
   });
 
   describe('when an earlier run still has a Proposal open on the Investigation', () => {
-    // Each run's gate carries its own summary. The later run counts the earlier Proposal in its
-    // expected count; both Proposals exist when either gate reads.
     const earlier = { closureSummary: 'Earlier run summary.', expectedProposalCount: 1 };
     const later = { closureSummary: 'Later run summary.', expectedProposalCount: 2 };
 

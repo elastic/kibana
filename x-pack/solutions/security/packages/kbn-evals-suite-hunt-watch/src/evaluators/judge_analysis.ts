@@ -54,8 +54,7 @@ const describeProposals = (count: HuntReportExpectation['pendingProposals']): st
 
 const describeVerdict = (report: HuntReportExpectation): string => {
   if (report.hasConfirmedHit) return 'the environment shows the reported threat (confirmed hit).';
-  // A match nothing ties to the report is neither a hit nor a clean miss, so "does not show the
-  // reported threat" would mark the narrative wrong for flagging it.
+  // An untied match is neither a hit nor a clean miss.
   if (report.needsReview) {
     return (
       'Behavior Hunt matched events that nothing ties to the report, so there is no confirmed ' +

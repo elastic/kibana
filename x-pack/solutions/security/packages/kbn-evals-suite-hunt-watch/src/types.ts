@@ -30,11 +30,7 @@ export interface HuntReportExpectation {
   hasConfirmedHit: boolean;
   /** Tier 1 status. Omitted when the report is never hunted (blocked scope, unknown id). */
   tier1Status?: HuntTier1Status;
-  /**
-   * Tiers that must be among the confirmed finding's `hit_sources`. Pin `['tier2']` where a
-   * report-linked Behavior Hunt match must confirm, so a regression that rejects every Behavior
-   * Hunt match fails the row even when IOC Hunt confirms the hit on its own.
-   */
+  /** Tiers that must be among the confirmed finding's `hit_sources`; `['tier2']` pins Behavior Hunt confirmation. */
   hitSources?: Array<'tier1' | 'tier2'>;
   /** Whether any Tier 2 behavior executes. `false` for prose-only reports with nothing searchable. */
   tier2Executed?: boolean;
@@ -65,10 +61,8 @@ export interface HuntReportExpectation {
   /** Whether a schema-valid SSE attachment is expected on the Investigation. */
   sseAttachment: boolean;
   /**
-   * Whether the run flags a Behavior Hunt match for review: a query matched rows that nothing ties
-   * to the report, so the run attaches a "Needs review" finding at low severity and raises one
-   * pending Analyst recommendation that proposes no action. `false` pins that it flags none. Omit
-   * it where a match beside a confirmed hit depends on the query the subject model writes.
+   * Whether the run flags a Behavior Hunt match for review (a low "Needs review" finding and one
+   * pending recommendation with no action). Omit it where the match depends on the subject model's query.
    */
   needsReview?: boolean;
   /**

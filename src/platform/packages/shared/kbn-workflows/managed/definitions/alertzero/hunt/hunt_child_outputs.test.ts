@@ -24,11 +24,7 @@ import {
   stepsOf,
 } from '../worker_reports.test_helpers';
 
-/**
- * What the hunt child hands on after its poll: the findings it attaches, the status it sets, and
- * the outputs the Worker forwards to packaging. Each run is rendered step by step the way the
- * engine renders it, so these tests read the values a run produces rather than the YAML text.
- */
+/** Renders each hunt child run step by step and reads the values it produces, not the YAML text. */
 
 const huntSteps = stepsOf(ALERTZERO_HUNT_WORKFLOW);
 const everyHuntStep = allSteps(huntSteps);
@@ -75,7 +71,6 @@ const runContext = ({ read, writeEvidence, gaveUpWrite }: HuntRun): RunContext =
     steps.write_evidence_gave_up = gaveUpWrite;
   }
 
-  // `data.set` outputs become `variables` for every later step.
   let variables: Record<string, unknown> = {};
   for (const name of ['resolve_unfinished_gap', 'resolve_result_status']) {
     const step = stepNamed(huntSteps, name);
@@ -236,8 +231,6 @@ describe('the hunt child after its poll', () => {
     );
     const nodesOf = (stepId: string) =>
       graph.getAllNodes().filter((node) => node.stepId === stepId);
-    // Every node a step compiles to (its loop, guard, fallback and continue nodes) is upstream of
-    // every node of the later step.
     const runsBefore = (earlier: string, later: string): boolean =>
       nodesOf(later).every((laterNode) => {
         const upstream = new Set(graph.getAllPredecessors(laterNode.id).map(({ id }) => id));
@@ -273,7 +266,6 @@ describe('the hunt child after its poll', () => {
     const attach = stepNamed(huntSteps, 'attach_sse') as YamlStep & { foreach?: string };
     const add = stepNamed(everyHuntStep, 'add_sse_attachment');
     const [rewrite] = add['on-failure']?.fallback ?? [];
-    // The coordinator builds the same id for the same space, report and technique on every run.
     const SAME_ID = 'sse-hunt-stable-id';
     const secondRunItem = {
       attachment_id: SAME_ID,
@@ -621,8 +613,7 @@ describe('the hunt child after its poll', () => {
       ).toEqual([match, confirmed]);
     });
 
-    // The expression Workers at versions 9 and 10 send. A stored Worker keeps it while the hunt
-    // child and the packaging child are replaced, so the child's output must keep reading through it.
+    // The expression Workers at versions 9 and 10 send, which stored Workers keep.
     const STORED_WORKER_BEHAVIORS_INPUT = '${{ steps.hunt.output.behaviors | compact }}';
 
     it('is what the Worker sends packaging, through the expression stored Workers carry', () => {

@@ -249,8 +249,7 @@ export const scoreHitConsistency = (expected: HuntExpected, artifacts: HuntArtif
           headline: actual.hunt.headline,
         });
       }
-      // A run can attach "Needs review" findings beside its confirmed ones, in any order, so the
-      // check reads the confirmed finding rather than whichever finding came first.
+      // Findings come in any order, so read the confirmed one.
       const findings = actual.sseEvents.flatMap((e) => (e.hunt_result ? [e.hunt_result] : []));
       const confirmed = findings.find((finding) => finding.has_confirmed_hit);
       if (Boolean(confirmed) !== report.hasConfirmedHit && findings.length > 0) {
@@ -500,11 +499,7 @@ export const scoreInvestigationStatus = (
     'no Investigation expectations'
   );
 
-/**
- * A match flagged for review: a "Needs review" finding at low severity, and one pending Analyst
- * recommendation that lists the matches and proposes no action. A row pinned to no match fails on
- * either one.
- */
+/** A match flagged for review: a low "Needs review" finding and one pending no-action recommendation. */
 export const scoreNeedsReview = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
   reportScores(
     expected,
