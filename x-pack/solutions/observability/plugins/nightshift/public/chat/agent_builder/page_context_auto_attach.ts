@@ -9,6 +9,7 @@ import { combineLatest, Subscription } from 'rxjs';
 import type { ApplicationStart, ChromeStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { NIGHTSHIFT_PAGE_CONTEXT_ATTACHMENT_TYPE } from '../../../common/page_context_attachment';
 import { buildNightshiftStartInvestigationUrl } from '../../common/url_params';
 import {
@@ -32,6 +33,8 @@ export const registerPageContextAutoAttach = ({
 }): (() => void) => {
   const subscription = new Subscription();
   let pendingTimeout: ReturnType<typeof setTimeout> | undefined;
+  let attachedId: string | undefined;
+  const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
 
   const clearPending = () => {
     clearTimeout(pendingTimeout);
@@ -54,17 +57,24 @@ export const registerPageContextAutoAttach = ({
     ]).subscribe(([sidebarAppId, currentAppId, conversation]) => {
       clearPending();
 
-      if (
-        sidebarAppId !== AGENT_BUILDER_APP_ID ||
-        currentAppId !== NIGHTSHIFT_APP_ID ||
-        conversation === null ||
-        conversation.id
-      ) {
+      const isEligible =
+        canManage &&
+        sidebarAppId === AGENT_BUILDER_APP_ID &&
+        currentAppId === NIGHTSHIFT_APP_ID &&
+        conversation !== null &&
+        !conversation.id;
+
+      if (!isEligible) {
+        if (attachedId === draftAttachmentId.current) {
+          agentBuilder.removeAttachment(attachedId);
+        }
+        attachedId = undefined;
         return;
       }
 
       pendingTimeout = setTimeout(() => {
         pendingTimeout = undefined;
+        attachedId = draftAttachmentId.current;
         agentBuilder.addAttachment({
           id: draftAttachmentId.current,
           type: NIGHTSHIFT_PAGE_CONTEXT_ATTACHMENT_TYPE,

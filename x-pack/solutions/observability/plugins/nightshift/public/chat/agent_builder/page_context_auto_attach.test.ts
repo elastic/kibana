@@ -10,6 +10,7 @@ import type { ApplicationStart, ChromeStart } from '@kbn/core/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { ActiveConversation } from '@kbn/agent-builder-browser/events';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import { NIGHTSHIFT_UI_PRIVILEGES } from '@kbn/nightshift-shared';
 import { NIGHTSHIFT_PAGE_CONTEXT_ATTACHMENT_TYPE } from '../../../common/page_context_attachment';
 import { registerPageContextAutoAttach } from './page_context_auto_attach';
 
@@ -18,6 +19,8 @@ describe('registerPageContextAutoAttach', () => {
   let currentAppId$: BehaviorSubject<string | undefined>;
   let activeConversation$: BehaviorSubject<ActiveConversation | null>;
   let addAttachment: jest.Mock;
+  let removeAttachment: jest.Mock;
+  let capabilities: Record<string, Record<string, boolean>>;
   let cleanup: () => void;
 
   beforeEach(() => {
@@ -26,14 +29,18 @@ describe('registerPageContextAutoAttach', () => {
     currentAppId$ = new BehaviorSubject<string | undefined>(NIGHTSHIFT_APP_ID);
     activeConversation$ = new BehaviorSubject<ActiveConversation | null>({ id: undefined });
     addAttachment = jest.fn();
+    removeAttachment = jest.fn();
+    capabilities = { nightshift: { [NIGHTSHIFT_UI_PRIVILEGES.manage]: true } };
 
     cleanup = registerPageContextAutoAttach({
       agentBuilder: {
         addAttachment,
+        removeAttachment,
         events: { ui: { activeConversation$: activeConversation$.asObservable() } },
       } as unknown as AgentBuilderPluginStart,
       application: {
         currentAppId$: currentAppId$.asObservable(),
+        capabilities,
         getUrlForApp: () => 'http://kibana/app/nightshift',
       } as unknown as ApplicationStart,
       chrome: {
@@ -78,5 +85,37 @@ describe('registerPageContextAutoAttach', () => {
 
     const [first, second] = addAttachment.mock.calls.map(([{ id }]) => id);
     expect(second).not.toEqual(first);
+  });
+
+  it('removes the staged attachment when the user leaves the Nightshift app before sending', () => {
+    jest.runOnlyPendingTimers();
+    const [{ id }] = addAttachment.mock.calls[0];
+
+    currentAppId$.next('discover');
+
+    expect(removeAttachment).toHaveBeenCalledWith(id);
+  });
+
+  it('does not attach for users without the Nightshift manage privilege', () => {
+    cleanup();
+    capabilities.nightshift = { [NIGHTSHIFT_UI_PRIVILEGES.show]: true };
+    cleanup = registerPageContextAutoAttach({
+      agentBuilder: {
+        addAttachment,
+        removeAttachment,
+        events: { ui: { activeConversation$: activeConversation$.asObservable() } },
+      } as unknown as AgentBuilderPluginStart,
+      application: {
+        currentAppId$: currentAppId$.asObservable(),
+        capabilities,
+        getUrlForApp: () => 'http://kibana/app/nightshift',
+      } as unknown as ApplicationStart,
+      chrome: {
+        sidebar: { getCurrentAppId$: () => sidebarAppId$.asObservable() },
+      } as unknown as ChromeStart,
+    });
+    jest.runOnlyPendingTimers();
+
+    expect(addAttachment).not.toHaveBeenCalled();
   });
 });

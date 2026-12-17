@@ -275,6 +275,17 @@ describe('NightshiftPage', () => {
       expect(screen.queryByTestId('startInvestigationPanelStub')).not.toBeInTheDocument();
     });
 
+    it('opens the modal from the startInvestigation param and clears the param', async () => {
+      withInvestigationsClient({
+        [NIGHTSHIFT_UI_PRIVILEGES.show]: true,
+        [NIGHTSHIFT_UI_PRIVILEGES.manage]: true,
+      });
+      const { history } = renderPage('/?startInvestigation=true&keep=1');
+
+      expect(await screen.findByTestId('startInvestigationPanelStub')).toBeInTheDocument();
+      expect(history.location.search).toBe('?keep=1');
+    });
+
     it('hides the action without the Nightshift manage privilege', async () => {
       withInvestigationsClient({ [NIGHTSHIFT_UI_PRIVILEGES.show]: true });
       renderPage();
