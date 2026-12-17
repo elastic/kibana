@@ -7,7 +7,7 @@
 
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import { isEqual } from 'lodash';
-import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
+import { agentBuilderDefaultAgentId, MAX_CONVERSATION_STARTERS } from '@kbn/agent-builder-common';
 import type { Conversation } from '@kbn/agent-builder-common';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { i18n } from '@kbn/i18n';
@@ -105,33 +105,50 @@ const getExplainStarter = (): ConversationStarters[number] => ({
   }),
 });
 
-const getStoreLogsStarter = (): ConversationStarters[number] => ({
-  label: i18n.translate('xpack.streams.canvas.copilot.starter.storeLogs', {
-    defaultMessage: 'Store OTLP logs',
-  }),
-  prompt: i18n.translate('xpack.streams.canvas.copilot.starter.storeLogsPrompt', {
-    defaultMessage: 'Receive OTLP logs and store them in Elasticsearch.',
-  }),
-});
+interface PipelineExample {
+  /** The name of the source the example adds, which tells whether the Map has it already. */
+  sourceName: string;
+  starter: ConversationStarters[number];
+}
 
-const getFirstPipelineStarters = (): ConversationStarters => [
-  getStoreLogsStarter(),
+// Each example names its own source and destinations, so the designer adds a pipeline next to
+// what the Map holds and all three fit on one Map.
+const getPipelineExamples = (): PipelineExample[] => [
   {
-    label: i18n.translate('xpack.streams.canvas.copilot.starter.logsAndMetrics', {
-      defaultMessage: 'Logs and metrics apart',
-    }),
-    prompt: i18n.translate('xpack.streams.canvas.copilot.starter.logsAndMetricsPrompt', {
-      defaultMessage:
-        'Receive OTLP logs and metrics and store each in its own Elasticsearch destination.',
-    }),
+    sourceName: 'App logs',
+    starter: {
+      label: i18n.translate('xpack.streams.canvas.copilot.starter.storeLogs', {
+        defaultMessage: 'Store OTLP logs',
+      }),
+      prompt: i18n.translate('xpack.streams.canvas.copilot.starter.storeAppLogsPrompt', {
+        defaultMessage:
+          'Add a new pipeline and leave the rest of the Map as it is: a new OTLP source named "App logs" that receives logs, stored in a new Elasticsearch destination named "App logs store".',
+      }),
+    },
   },
   {
-    label: i18n.translate('xpack.streams.canvas.copilot.starter.logsWithoutDebug', {
-      defaultMessage: 'Logs without debug',
-    }),
-    prompt: i18n.translate('xpack.streams.canvas.copilot.starter.logsWithoutDebugPrompt', {
-      defaultMessage: 'Receive OTLP logs, drop the debug ones and store the rest in Elasticsearch.',
-    }),
+    sourceName: 'Web logs',
+    starter: {
+      label: i18n.translate('xpack.streams.canvas.copilot.starter.cleanUpLogs', {
+        defaultMessage: 'Clean up logs',
+      }),
+      prompt: i18n.translate('xpack.streams.canvas.copilot.starter.cleanUpLogsPrompt', {
+        defaultMessage:
+          'Add a new pipeline and leave the rest of the Map as it is: a new OTLP source named "Web logs" that receives logs, drop the debug logs, add the attribute env with the value prod, and store the rest in a new Elasticsearch destination named "Web logs store".',
+      }),
+    },
+  },
+  {
+    sourceName: 'Payment logs',
+    starter: {
+      label: i18n.translate('xpack.streams.canvas.copilot.starter.routeErrors', {
+        defaultMessage: 'Route errors apart',
+      }),
+      prompt: i18n.translate('xpack.streams.canvas.copilot.starter.routeErrorsPrompt', {
+        defaultMessage:
+          'Add a new pipeline and leave the rest of the Map as it is: a new OTLP source named "Payment logs" that receives logs, mask 16-digit card numbers in the log body with ****, then send logs of severity error and above to a new Elasticsearch destination named "Payment errors" and all other logs to a new Elasticsearch destination named "Payment logs store".',
+      }),
+    },
   },
 ];
 
@@ -141,33 +158,27 @@ export const isMapEmpty = (unit: Unit): boolean => {
   return sources.length === 0 && destinations.length === 0 && pipelines.length === 0;
 };
 
-// An empty Map has nothing to explain or to change, so it offers first pipelines, and none to a
-// user who cannot edit it: the chat then shows its own.
+// The chat shows at most MAX_CONVERSATION_STARTERS. An empty Map has nothing to explain, so it
+// offers the examples, and none to a user who cannot edit it: the chat then shows its own. A Map
+// that draws something offers the examples it does not hold yet, and always its explanation.
 const getConversationStarters = ({
   canEdit,
-  isEmpty,
+  unit,
 }: {
   canEdit: boolean;
-  isEmpty: boolean;
+  unit: Unit;
 }): ConversationStarters | undefined => {
-  if (isEmpty) {
-    return canEdit ? getFirstPipelineStarters() : undefined;
+  if (isMapEmpty(unit)) {
+    return canEdit ? getPipelineExamples().map(({ starter }) => starter) : undefined;
   }
   if (!canEdit) {
     return [getExplainStarter()];
   }
-  return [
-    getStoreLogsStarter(),
-    {
-      label: i18n.translate('xpack.streams.canvas.copilot.starter.dropDebug', {
-        defaultMessage: 'Drop debug logs',
-      }),
-      prompt: i18n.translate('xpack.streams.canvas.copilot.starter.dropDebugPrompt', {
-        defaultMessage: 'Drop debug logs before they are stored.',
-      }),
-    },
-    getExplainStarter(),
-  ];
+  const sourceNames = new Set(unit.unit.sources.map(({ name }) => name));
+  const missing = getPipelineExamples()
+    .filter(({ sourceName }) => !sourceNames.has(sourceName))
+    .map(({ starter }) => starter);
+  return [...missing.slice(0, MAX_CONVERSATION_STARTERS - 1), getExplainStarter()];
 };
 
 /** What the chat is given while the Map is on screen. */
@@ -182,10 +193,7 @@ export const buildUnitChatConfig = (state: UnitChatState): ChatConfig => ({
     : i18n.translate('xpack.streams.canvas.copilot.readOnlyGreeting', {
         defaultMessage: 'What do you want to know about this Map?',
       }),
-  conversationStarters: getConversationStarters({
-    canEdit: state.canEdit,
-    isEmpty: isMapEmpty(state.unit),
-  }),
+  conversationStarters: getConversationStarters({ canEdit: state.canEdit, unit: state.unit }),
   attachments: [buildUnitAttachment(state)],
 });
 

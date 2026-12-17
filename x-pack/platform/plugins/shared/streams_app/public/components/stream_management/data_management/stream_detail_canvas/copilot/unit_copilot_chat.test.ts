@@ -14,18 +14,44 @@ const startersOf = (unit: Unit, canEdit: boolean) =>
     .conversationStarters;
 
 describe('buildUnitChatConfig', () => {
-  it('offers first pipelines on a Map that holds only the placeholder it does not draw', () => {
+  it('offers examples on a Map that holds only the placeholder it does not draw', () => {
     const neverSaved = createDefaultUnit();
     const starters = startersOf(neverSaved, true);
 
     expect(isMapEmpty(neverSaved)).toBe(true);
     expect(starters?.map(({ label }) => label)).toEqual([
       'Store OTLP logs',
-      'Logs and metrics apart',
-      'Logs without debug',
+      'Clean up logs',
+      'Route errors apart',
     ]);
-    // Each one stands on its own: nothing is on the Map to change or explain.
-    expect(starters?.every(({ prompt }) => prompt?.startsWith('Receive OTLP'))).toBe(true);
+    // Each one adds a pipeline of its own, so all three fit on one Map.
+    const sources = starters?.map(
+      ({ prompt }) => prompt?.match(/OTLP source named "([^"]+)"/)?.[1]
+    );
+    expect(sources).toEqual(['App logs', 'Web logs', 'Payment logs']);
+    expect(starters?.every(({ prompt }) => prompt?.startsWith('Add a new pipeline'))).toBe(true);
+  });
+
+  it('offers the examples a Map does not hold yet, and its explanation', () => {
+    const withSource = (name: string): Unit => ({
+      ...otlpUnit,
+      unit: {
+        ...otlpUnit.unit,
+        sources: otlpUnit.unit.sources.map((source) => ({ ...source, name })),
+      },
+    });
+
+    // The chat shows three starters, so the explanation takes the place of the last example.
+    expect(startersOf(withSource('Checkout'), true)?.map(({ label }) => label)).toEqual([
+      'Store OTLP logs',
+      'Clean up logs',
+      'Explain this Map',
+    ]);
+    expect(startersOf(withSource('App logs'), true)?.map(({ label }) => label)).toEqual([
+      'Clean up logs',
+      'Route errors apart',
+      'Explain this Map',
+    ]);
   });
 
   it('offers only the explanation on a Map the user cannot edit', () => {
