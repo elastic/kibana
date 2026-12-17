@@ -199,58 +199,6 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     await runPreBuild();
     pipeline.push(renderSteps(prBaseSteps(), { header: true, env: prBaseEnv }));
-
-    // TEMPORARY, remove before review: exercises the native ARM64 FIPS provider step end to end.
-    if (process.env.BUILDKITE_BRANCH?.endsWith('ci/fips-provider-native-arm64')) {
-      pipeline.push(
-        renderSteps([
-          {
-            key: 'fips-provider-arm64',
-            label: 'Build OpenSSL FIPS provider (ARM64)',
-            command: '.buildkite/scripts/steps/artifacts/build_fips_provider.sh',
-            agents: {
-              image: 'family/core-ubuntu-2204-aarch64',
-              imageProject: 'elastic-images-prod',
-              provider: 'gcp',
-              machineType: 't2a-standard-16',
-              zones: 'us-central1-a,us-central1-b,us-central1-f',
-            },
-            plugins: [
-              {
-                'sparse-checkout#v1.6.0': {
-                  paths: [
-                    '.buildkite',
-                    '.nvmrc',
-                    'package.json',
-                    'tsconfig.base.json',
-                    'versions.json',
-                    'src/dev/build/lib',
-                    'src/dev/build/tasks/fips',
-                  ],
-                  cleanup_sparse_state: true,
-                },
-              },
-            ],
-            soft_fail: true,
-            timeout_in_minutes: 20,
-          },
-          {
-            key: 'fips_provider_bundle_check',
-            label: 'Run BundleFipsProvider against the native ARM64 step',
-            command:
-              '.buildkite/scripts/bootstrap.sh && node .buildkite/scripts/steps/artifacts/verify_fips_provider_step.cjs',
-            env: { KBN_FIPS_PROVIDER_ARM64_STEP: 'fips-provider-arm64' },
-            agents: {
-              image: 'family/kibana-ubuntu-2404',
-              imageProject: 'elastic-images-prod',
-              provider: 'gcp',
-              machineType: 'c2-standard-16',
-            },
-            timeout_in_minutes: 40,
-          },
-        ])
-      );
-    }
     pipeline.push(renderSteps(localCheck()));
 
     // Gated together: check_api_contracts depends_on check_oas_snapshot.
