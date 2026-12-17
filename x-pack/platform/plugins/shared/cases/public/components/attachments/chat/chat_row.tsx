@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo } from 'react';
 import {
   EuiAvatar,
   EuiBadge,
@@ -17,19 +17,16 @@ import {
   EuiText,
   EuiToolTip,
   useEuiTheme,
-} from "@elastic/eui";
-import type { UserProfileWithAvatar } from "@kbn/user-profile-components";
-import type { RegisteredUnifiedAttachmentType } from "../../../client/attachment_framework/types";
-import { useAssignees } from "../../../containers/user_profiles/use_assignees";
-import { FormattedRelativePreferenceDate } from "../../formatted_date";
-import { CaseUserAvatar } from "../../user_profiles/user_avatar";
-import { ChatTypeBadge } from "./chat_type_badge";
-import {
-  extractChatAssigneeUids,
-  getSupportedChatAttachmentCounts,
-} from "./helpers";
-import type { FoundChatConversation } from "./use_find_chats";
-import * as i18n from "./translations";
+} from '@elastic/eui';
+import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
+import type { RegisteredUnifiedAttachmentType } from '../../../client/attachment_framework/types';
+import { useAssignees } from '../../../containers/user_profiles/use_assignees';
+import { FormattedRelativePreferenceDate } from '../../formatted_date';
+import { CaseUserAvatar } from '../../user_profiles/user_avatar';
+import { ChatTypeBadge } from './chat_type_badge';
+import { extractChatAssigneeUids, getSupportedChatAttachmentCounts } from './helpers';
+import type { FoundChatConversation } from './use_find_chats';
+import * as i18n from './translations';
 
 const MAX_VISIBLE_ASSIGNEES = 3;
 
@@ -108,58 +105,39 @@ const ChatRowComponent: React.FC<ChatRowProps> = ({
                   {title}
                 </EuiLink>
               ) : (
-                <EuiText
-                  size="s"
-                  data-test-subj={`cases-attach-chat-title-${chat.id}`}
-                >
+                <EuiText size="s" data-test-subj={`cases-attach-chat-title-${chat.id}`}>
                   <strong>{title}</strong>
                 </EuiText>
               )}
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <EuiFlexGroup
-                gutterSize="xs"
-                alignItems="center"
-                responsive={false}
-                wrap
-              >
+              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
                 <EuiFlexItem grow={false}>
                   <ChatTypeBadge
                     templateId={chat.template_id}
                     data-test-subj="cases-attach-chat-card-type"
                   />
                 </EuiFlexItem>
-                {attachmentCounts.map(
-                  ({ attachmentTypeId, count, label, iconType, isDanger }) => (
-                    <EuiFlexItem grow={false} key={attachmentTypeId}>
-                      <EuiToolTip content={label}>
-                        <EuiBadge
-                          tabIndex={0}
-                          color={
-                            isDanger
-                              ? "danger"
-                              : euiTheme.colors.backgroundLightText
-                          }
-                          iconType={iconType}
-                          aria-label={label}
-                          data-test-subj={`cases-attach-chat-card-count-${attachmentTypeId}`}
-                        >
-                          {String(count)}
-                        </EuiBadge>
-                      </EuiToolTip>
-                    </EuiFlexItem>
-                  )
-                )}
+                {attachmentCounts.map(({ attachmentTypeId, count, label, iconType, isDanger }) => (
+                  <EuiFlexItem grow={false} key={attachmentTypeId}>
+                    <EuiToolTip content={label}>
+                      <EuiBadge
+                        tabIndex={0}
+                        color={isDanger ? 'danger' : euiTheme.colors.backgroundLightText}
+                        iconType={iconType}
+                        aria-label={label}
+                        data-test-subj={`cases-attach-chat-card-count-${attachmentTypeId}`}
+                      >
+                        {String(count)}
+                      </EuiBadge>
+                    </EuiToolTip>
+                  </EuiFlexItem>
+                ))}
               </EuiFlexGroup>
             </EuiFlexItem>
             {(allAssignees.length > 0 || timestamp) && (
               <EuiFlexItem grow={false}>
-                <EuiFlexGroup
-                  alignItems="center"
-                  gutterSize="s"
-                  responsive={false}
-                  wrap
-                >
+                <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
                   {allAssignees.length > 0 && (
                     <EuiFlexItem grow={false}>
                       <EuiFlexGroup
@@ -168,25 +146,16 @@ const ChatRowComponent: React.FC<ChatRowProps> = ({
                         responsive={false}
                         data-test-subj="cases-attach-chat-card-assignees"
                       >
-                        {allAssignees
-                          .slice(0, MAX_VISIBLE_ASSIGNEES)
-                          .map((assignee) => (
-                            <EuiFlexItem grow={false} key={assignee.uid}>
-                              <CaseUserAvatar
-                                size="s"
-                                userInfo={assignee.profile}
-                              />
-                            </EuiFlexItem>
-                          ))}
+                        {allAssignees.slice(0, MAX_VISIBLE_ASSIGNEES).map((assignee) => (
+                          <EuiFlexItem grow={false} key={assignee.uid}>
+                            <CaseUserAvatar size="s" userInfo={assignee.profile} />
+                          </EuiFlexItem>
+                        ))}
                         {allAssignees.length > MAX_VISIBLE_ASSIGNEES && (
                           <EuiFlexItem grow={false}>
                             <EuiAvatar
-                              name={`+${
-                                allAssignees.length - MAX_VISIBLE_ASSIGNEES
-                              }`}
-                              initials={`+${
-                                allAssignees.length - MAX_VISIBLE_ASSIGNEES
-                              }`}
+                              name={`+${allAssignees.length - MAX_VISIBLE_ASSIGNEES}`}
+                              initials={`+${allAssignees.length - MAX_VISIBLE_ASSIGNEES}`}
                               initialsLength={2}
                               size="s"
                               color="subdued"
@@ -217,8 +186,8 @@ const ChatRowComponent: React.FC<ChatRowProps> = ({
         <EuiFlexItem grow={false}>
           <EuiButton
             size="s"
-            color={isAttached ? "success" : "primary"}
-            iconType={isAttached ? "check" : "plusCircle"}
+            color={isAttached ? 'success' : 'primary'}
+            iconType={isAttached ? 'check' : 'plusCircle'}
             isLoading={isAttachInFlight}
             isDisabled={isAttachingAny || isAttached}
             onClick={handleClick}
@@ -232,6 +201,6 @@ const ChatRowComponent: React.FC<ChatRowProps> = ({
   );
 };
 
-ChatRowComponent.displayName = "ChatRow";
+ChatRowComponent.displayName = 'ChatRow';
 
 export const ChatRow = React.memo(ChatRowComponent);
