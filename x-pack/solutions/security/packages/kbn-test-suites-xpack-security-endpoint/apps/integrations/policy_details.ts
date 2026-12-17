@@ -67,7 +67,7 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
         }
       });
 
-      it('should display policy view', async () => {
+      it('should display policy view', async function () {
         this.timeout(timeout);
 
         await retry.waitForWithTimeout('policy title is not empty', 120_000, async () => {
