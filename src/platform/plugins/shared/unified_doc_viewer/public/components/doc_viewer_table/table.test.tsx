@@ -99,6 +99,18 @@ const resetFeatureFlags = () => {
   jest.mocked(featureFlags.useBooleanValue).mockImplementation((_, fallback) => fallback);
 };
 
+const mockDataGridLayoutInEachTest = () => {
+  let restoreLayout: () => void;
+
+  beforeEach(() => {
+    restoreLayout = mockDataGridLayout();
+  });
+
+  afterEach(() => {
+    restoreLayout();
+  });
+};
+
 const setupComponent = (props: Partial<React.ComponentProps<typeof DocViewerTable>> = {}) => {
   const user = userEvent.setup();
 
@@ -117,6 +129,8 @@ describe('DocViewerTable', () => {
   });
 
   describe('table cells', () => {
+    mockDataGridLayoutInEachTest();
+
     it('should render cells', async () => {
       setupComponent();
 
@@ -130,6 +144,8 @@ describe('DocViewerTable', () => {
   });
 
   describe('search', () => {
+    mockDataGridLayoutInEachTest();
+
     beforeEach(() => {
       storage.clear();
     });
@@ -166,6 +182,8 @@ describe('DocViewerTable', () => {
   });
 
   describe('switch - show only selected fields', () => {
+    mockDataGridLayoutInEachTest();
+
     describe('when there is a filter function', () => {
       it('should disable the switch if columns is empty', async () => {
         setupComponent({ filter: jest.fn() });
@@ -301,6 +319,8 @@ describe('DocViewerTable', () => {
   });
 
   describe('switch - hide null values', () => {
+    mockDataGridLayoutInEachTest();
+
     const dataViewWithNullableFields = createStubDataView({
       spec: {
         id: 'test-nullable',
@@ -453,6 +473,8 @@ describe('DocViewerTable', () => {
   });
 
   describe('ES|QL all-null columns', () => {
+    mockDataGridLayoutInEachTest();
+
     const makeColumn = (name: string, isNull: boolean): EsqlSource['resultColumns'][number] => ({
       id: name,
       name,
@@ -520,6 +542,8 @@ describe('DocViewerTable', () => {
   });
 
   describe('filter by field type', () => {
+    mockDataGridLayoutInEachTest();
+
     it('should keep pinned fields visible even when their type is filtered out', () => {
       // Pre-seed: only "number" type selected, and "extension.keyword" (keyword) is pinned.
       // The data view id is "test" (see createStubDataView above).
@@ -791,10 +815,12 @@ describe('DocViewerTable grid renderer selector', () => {
     ).toBeVisible();
   };
 
-  it('renders the EuiDataGrid renderer by default', () => {
+  it('renders the @kbn/discover-data-grid renderer by default', () => {
     setupComponent();
 
-    expectTestSubjectToContainGrid();
+    expect(screen.getByTestId('UnifiedDocViewerTableGrid')).toBe(
+      screen.getByRole('grid', { name: 'Field values' })
+    );
   });
 
   it('renders the EuiDataGrid renderer when the feature flag is disabled', () => {

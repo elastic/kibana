@@ -75,12 +75,12 @@ spaceTest.describe(
     spaceTest(
       'does not close the flyout when the data grid is focused',
       async ({ page, pageObjects }) => {
-        const { dataGrid, docViewer } = pageObjects;
+        const { docViewer } = pageObjects;
 
         await docViewer.openAndWaitForFlyout({ rowIndex: 0 });
         await expect(docViewer.getFlyout()).toBeVisible();
 
-        await dataGrid.getColumnHeader('name').click();
+        await docViewer.getFieldValue('@timestamp').click();
         await page.keyboard.press('Escape');
         await expect(docViewer.getFlyout()).toBeVisible();
 

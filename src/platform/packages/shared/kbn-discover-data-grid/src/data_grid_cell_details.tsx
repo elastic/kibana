@@ -233,6 +233,7 @@ export const DataGridCellDetails = ({
           buffer={placement.buffer}
           panelPaddingSize="none"
           panelProps={{
+            'data-test-subj': 'discoverDataGridCellDetails',
             tabIndex: -1,
             css: [
               styles.panel,
@@ -262,8 +263,14 @@ export const DataGridCellDetails = ({
             </div>
             {actions.length > 0 && (
               <div css={styles.footer}>
-                {actions.map(({ id, label, icon, onExecute }) => (
-                  <EuiButtonEmpty key={id} size="s" iconType={icon} onClick={onExecute}>
+                {actions.map(({ id, label, icon, 'data-test-subj': dataTestSubj, onExecute }) => (
+                  <EuiButtonEmpty
+                    key={id}
+                    size="s"
+                    iconType={icon}
+                    onClick={onExecute}
+                    data-test-subj={dataTestSubj}
+                  >
                     {label}
                   </EuiButtonEmpty>
                 ))}

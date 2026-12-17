@@ -260,11 +260,15 @@ export class DocViewer {
   /**
    * Scrolls the virtualized fields-table grid to its last row. Rows outside the
    * mounted window are absent from the DOM until they are scrolled into view.
+   * EuiDataGrid scrolls its virtualized body, and `@kbn/discover-data-grid` the
+   * element with the `grid` role, which carries the table's test subject.
    */
   async scrollFieldsTableToBottom() {
     await this.page.testSubj
       .locator('docViewerFlyout')
-      .locator('.euiDataGrid__virtualized')
+      .locator(
+        '.euiDataGrid__virtualized, [data-test-subj="UnifiedDocViewerTableGrid"][role="grid"]'
+      )
       .evaluate((el) => el.scrollTo(0, el.scrollHeight));
   }
 
@@ -342,6 +346,33 @@ export class DocViewer {
   }
 
   /**
+   * The grid cell that holds the fields-table content with the given test
+   * subject. The field names of `@kbn/discover-data-grid` are row headers.
+   */
+  private getFieldGridCell(cellTestSubj: string): Locator {
+    const flyout = this.page.testSubj.locator('docViewerFlyout');
+    return flyout
+      .getByRole('gridcell')
+      .or(flyout.getByRole('rowheader'))
+      .filter({ has: this.page.testSubj.locator(cellTestSubj) });
+  }
+
+  /**
+   * Hovers a fields-table cell until the given action of the cell shows.
+   * EuiDataGrid shows the actions of the hovered cell, while
+   * `@kbn/discover-data-grid` shows a trigger that expands into them once the
+   * pointer rests on it.
+   */
+  private async hoverCellAction(cellTestSubj: string, action: Locator) {
+    const gridCell = this.getFieldGridCell(cellTestSubj);
+    await gridCell.locator(`[data-test-subj="${cellTestSubj}"]`).hover();
+    await gridCell
+      .locator('[data-test-subj="discoverDataGridCellActionsTrigger"]')
+      .or(action)
+      .hover();
+  }
+
+  /**
    * Inside an open document-viewer flyout, click a cell-level action button
    * for a given field (e.g. `addFilterForValueButton`, `addExistsFilterButton`).
    */
@@ -359,10 +390,9 @@ export class DocViewer {
       await cell.evaluate((el) => {
         el.scrollIntoView({ block: 'center', inline: 'nearest' });
       });
-      await cell.hover();
 
       const actionBtn = flyout.locator(`[data-test-subj="${actionName}-${fieldName}"]`);
-      await actionBtn.waitFor({ state: 'visible' });
+      await this.hoverCellAction(cellTestSubj, actionBtn);
       await actionBtn.click();
     }).toPass({ timeout: 15_000 });
   }
@@ -382,10 +412,9 @@ export class DocViewer {
       await nameCell.evaluate((el) => {
         el.scrollIntoView({ block: 'center', inline: 'nearest' });
       });
-      await nameCell.hover();
 
       const action = flyout.locator(`[data-test-subj="${actionTestSubj}-${fieldName}"]`);
-      await action.waitFor({ state: 'visible' });
+      await this.hoverCellAction(`tableDocViewRow-${fieldName}-name`, action);
       await action.scrollIntoViewIfNeeded();
       await action.click();
     }).toPass({ timeout: 15_000 });
@@ -400,23 +429,31 @@ export class DocViewer {
    * actions — unlike {@link openFieldDescription}, which opens the field's
    * description. The expand button belongs to the enclosing grid cell and only
    * mounts while that cell is hovered, so it is resolved from there rather than
-   * from the name element nested inside it.
+   * from the name element nested inside it. In `@kbn/discover-data-grid`, the
+   * trigger of the cell's actions opens the cell's details instead.
    */
   async expandFieldNameCell(fieldName: string) {
     await this.openTab('doc_view_table');
 
+    const nameCellTestSubj = `tableDocViewRow-${fieldName}-name`;
     const flyout = this.page.testSubj.locator('docViewerFlyout');
-    const nameCell = flyout.locator(`[data-test-subj="tableDocViewRow-${fieldName}-name"]`);
-    const gridCell = nameCell.locator('xpath=ancestor::*[@data-gridcell-column-id][1]');
+    const nameCell = flyout.locator(`[data-test-subj="${nameCellTestSubj}"]`);
+    const gridCell = this.getFieldGridCell(nameCellTestSubj);
 
     await nameCell.evaluate((el) => {
       el.scrollIntoView({ block: 'center', inline: 'nearest' });
     });
 
     await gridCell.hover();
-    await gridCell.locator('[data-test-subj="euiDataGridCellExpandButton"]').click();
+    await gridCell
+      .locator('[data-test-subj="euiDataGridCellExpandButton"]')
+      .or(gridCell.locator('[data-test-subj="discoverDataGridCellActionsTrigger"]'))
+      .click();
 
-    await this.page.testSubj.locator('euiDataGridExpansionPopover').waitFor({ state: 'visible' });
+    await this.page.testSubj
+      .locator('euiDataGridExpansionPopover')
+      .or(this.page.testSubj.locator('discoverDataGridCellDetails'))
+      .waitFor({ state: 'visible' });
   }
 
   async openSurroundingDocuments(rowIndex: number) {

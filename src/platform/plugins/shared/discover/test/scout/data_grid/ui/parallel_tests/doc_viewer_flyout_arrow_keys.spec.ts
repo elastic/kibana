@@ -103,7 +103,7 @@ spaceTest.describe(
     spaceTest(
       'does not navigate between documents with arrow keys when the data grid is focused',
       async ({ page, pageObjects }) => {
-        const { dataGrid, docViewer } = pageObjects;
+        const { docViewer } = pageObjects;
 
         await docViewer.openAndWaitForFlyout({ rowIndex: 0 });
         await expect(docViewer.getNavigationPage(0)).toBeVisible();
@@ -112,7 +112,7 @@ spaceTest.describe(
         await page.keyboard.press('ArrowRight');
         await expect(docViewer.getNavigationPage(1)).toBeVisible();
 
-        await dataGrid.getColumnHeader('name').click();
+        await docViewer.getFieldValue('@timestamp').click();
         await page.keyboard.press('ArrowRight');
         await expect(docViewer.getNavigationPage(1)).toBeVisible();
 
