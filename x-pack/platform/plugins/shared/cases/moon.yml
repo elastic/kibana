@@ -108,6 +108,7 @@ dependsOn:
   - '@kbn/response-ops-retry-service'
   - '@kbn/openapi-generator'
   - '@kbn/deeplinks-workflows'
+  - '@kbn/deeplinks-agent-builder'
   - '@kbn/workflows-extensions'
   - '@kbn/workflows'
   - '@kbn/workflows-ui'

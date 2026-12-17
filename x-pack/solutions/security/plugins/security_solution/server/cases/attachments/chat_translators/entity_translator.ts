@@ -157,6 +157,56 @@ const getIdentityField = (
   }
 };
 
+interface EntityResolutionSource {
+  entity?: { id?: string; type?: string };
+  // Identity fields can be multi-valued (e.g. a renamed host keeps its old names).
+  host?: { name?: string | string[] };
+  user?: { name?: string | string[] };
+  service?: { name?: string | string[] };
+}
+
+/** The identifier(s) a stored entity is looked up by, mirroring {@link getIdentityField}. */
+const getStoredIdentity = (source: EntityResolutionSource): string | string[] | undefined => {
+  switch (source.entity?.type) {
+    case 'host':
+      return source.host?.name;
+    case 'user':
+      return source.user?.name;
+    case 'service':
+      return source.service?.name;
+    default:
+      // For generic entities the identifier is the entity id itself.
+      return source.entity?.id;
+  }
+};
+
+const buildEntityResolutionQuery = (batch: readonly EntityCandidate[]) => ({
+  bool: {
+    should: batch.map((candidate) => ({
+      bool: {
+        filter: [
+          { term: { 'entity.type': candidate.entityType } },
+          { term: { [getIdentityField(candidate.entityType)]: candidate.entityName } },
+        ],
+      },
+    })),
+    minimum_should_match: 1,
+  },
+});
+
+const addResolvedEntityIds = (
+  resolvedMap: Map<string, string>,
+  source: EntityResolutionSource | undefined
+): void => {
+  const entityType = source?.entity?.type;
+  const validId = sanitizeEntityStoreId(source?.entity?.id);
+  if (source && validId && entityType) {
+    for (const name of castArray(getStoredIdentity(source) ?? [])) {
+      resolvedMap.set(entityLookupKey(entityType, name), validId);
+    }
+  }
+};
+
 const resolveMissingEntityStoreIds = async (
   candidates: readonly EntityCandidate[],
   ctx: ChatAttachmentTranslationContext
@@ -170,30 +220,9 @@ const resolveMissingEntityStoreIds = async (
     }
   }
 
-  if (unresolvedByKey.size === 0) {
-    return resolvedMap;
-  }
-
-  const batches = chunk([...unresolvedByKey.values()], ENTITY_RESOLUTION_BATCH_SIZE);
-
-  for (const batch of batches) {
+  for (const batch of chunk([...unresolvedByKey.values()], ENTITY_RESOLUTION_BATCH_SIZE)) {
     try {
-      const shouldClauses = batch.map((candidate) => ({
-        bool: {
-          filter: [
-            { term: { 'entity.type': candidate.entityType } },
-            { term: { [getIdentityField(candidate.entityType)]: candidate.entityName } },
-          ],
-        },
-      }));
-
-      const response = await ctx.esClient.search<{
-        entity?: { id?: string; type?: string };
-        // Identity fields can be multi-valued (e.g. a renamed host keeps its old names).
-        host?: { name?: string | string[] };
-        user?: { name?: string | string[] };
-        service?: { name?: string | string[] };
-      }>({
+      const response = await ctx.esClient.search<EntityResolutionSource>({
         // Latest-entities alias of the current space only: `.entities.*` also matches other
         // spaces and history indices, and the current user's ES client does not enforce Spaces.
         index: getEntitiesAlias(ENTITY_LATEST, ctx.spaceId),
@@ -201,32 +230,11 @@ const resolveMissingEntityStoreIds = async (
         allow_no_indices: true,
         size: batch.length,
         _source: ['entity.id', 'entity.type', 'host.name', 'user.name', 'service.name'],
-        query: {
-          bool: {
-            should: shouldClauses,
-            minimum_should_match: 1,
-          },
-        },
+        query: buildEntityResolutionQuery(batch),
       });
 
       for (const hit of response.hits.hits) {
-        const source = hit._source;
-        const entityType = source?.entity?.type;
-        const validId = sanitizeEntityStoreId(source?.entity?.id);
-        // For generic entities the identifier is the entity id itself.
-        const identity =
-          entityType === 'host'
-            ? source?.host?.name
-            : entityType === 'user'
-              ? source?.user?.name
-              : entityType === 'service'
-                ? source?.service?.name
-                : source?.entity?.id;
-        if (validId && entityType) {
-          for (const name of castArray(identity ?? [])) {
-            resolvedMap.set(entityLookupKey(entityType, name), validId);
-          }
-        }
+        addResolvedEntityIds(resolvedMap, hit._source);
       }
     } catch (error) {
       ctx.logger.warn(
