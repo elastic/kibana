@@ -23,10 +23,13 @@ export {
   SEEN_BEFORE_KEY,
   OVERRIDES_KEY,
   MAX_OVERRIDES,
+  MAX_SEEN_SPACES,
   overridesSchema,
+  seenBeforeSchema,
   withMarkedRead,
+  withSeenAt,
 } from './read_state_storage';
-export type { ReadOverride, ReadOverrides } from './read_state_storage';
+export type { ReadOverride, ReadOverrides, SeenBeforeBySpace } from './read_state_storage';
 
 export {
   DISABLED_NAMESPACES_KEY,

@@ -48,7 +48,10 @@ export class UnreadStatusService {
     visibility: NotificationVisibility,
     disabledNamespaces: readonly string[] = []
   ): Promise<NotificationUnreadStatus> {
-    const { overrides, readAllBefore, seenBefore } = readState;
+    const { overrides, readAllBefore, seenBeforeBySpace } = readState;
+    // Only the bell opened in this space counts: another space's marker says nothing about the
+    // notifications scoped to this one.
+    const seenBefore = seenBeforeBySpace?.[visibility.spaceId];
     // The dot only counts what arrived after the bell was last opened. Unseen-but-unread items
     // stay unread in the list. `isReadAt` still checks overrides against the stricter read marker.
     const dotHorizon =

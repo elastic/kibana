@@ -107,7 +107,7 @@ describe('UnreadStatusService', () => {
       {
         overrides: {},
         readAllBefore: '2026-07-15T00:00:00.000Z',
-        seenBefore: '2026-07-17T00:00:00.000Z',
+        seenBeforeBySpace: { default: '2026-07-17T00:00:00.000Z' },
       },
       visibility
     );
@@ -125,6 +125,57 @@ describe('UnreadStatusService', () => {
     );
   });
 
+  it('ignores the seen marker of another space', async () => {
+    const { service, search } = setup([]);
+
+    // The bell was opened in `ops`, not in `default`, where this query runs.
+    await service.query(
+      {
+        overrides: {},
+        readAllBefore: '2026-07-15T00:00:00.000Z',
+        seenBeforeBySpace: { ops: '2026-07-17T00:00:00.000Z' },
+      },
+      visibility
+    );
+
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          bool: {
+            filter: expect.arrayContaining([
+              { range: { '@timestamp': { gt: '2026-07-15T00:00:00.000Z' } } },
+            ]),
+          },
+        },
+      })
+    );
+  });
+
+  it('uses the marker of the space being queried when several are stored', async () => {
+    const { service, search } = setup([]);
+    const seenBeforeBySpace = {
+      default: '2026-07-16T00:00:00.000Z',
+      ops: '2026-07-18T00:00:00.000Z',
+    };
+
+    await service.query(
+      { overrides: {}, readAllBefore: '2026-07-15T00:00:00.000Z', seenBeforeBySpace },
+      { ...visibility, spaceId: 'ops' }
+    );
+
+    expect(search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          bool: {
+            filter: expect.arrayContaining([
+              { range: { '@timestamp': { gt: '2026-07-18T00:00:00.000Z' } } },
+            ]),
+          },
+        },
+      })
+    );
+  });
+
   it('ignores a seen marker older than the read marker', async () => {
     const { service, search } = setup([]);
 
@@ -132,7 +183,7 @@ describe('UnreadStatusService', () => {
       {
         overrides: {},
         readAllBefore: '2026-07-15T00:00:00.000Z',
-        seenBefore: '2026-07-10T00:00:00.000Z',
+        seenBeforeBySpace: { default: '2026-07-10T00:00:00.000Z' },
       },
       visibility
     );

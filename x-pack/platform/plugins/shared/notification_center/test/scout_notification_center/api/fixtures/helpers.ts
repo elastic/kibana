@@ -13,6 +13,7 @@ import {
   GET_UNREAD_STATUS_PATH,
   MARK_READ_PATH,
   MARK_ALL_READ_PATH,
+  MARK_SEEN_PATH,
   NOTIFICATION_DATA_STREAM_NAME,
 } from './constants';
 
@@ -116,6 +117,9 @@ export const createHelpers = (authHeaderGetter: () => Record<string, string>) =>
 
     markRead: (apiClient: ApiClientFixture, body: unknown) =>
       apiClient.post(MARK_READ_PATH, { headers: headers(), body, responseType: 'json' }),
+
+    markSeen: (apiClient: ApiClientFixture, spaceId?: string) =>
+      apiClient.post(inSpace(MARK_SEEN_PATH, spaceId), { headers: headers(), responseType: 'json' }),
 
     markAllRead: (apiClient: ApiClientFixture) =>
       apiClient.post(MARK_ALL_READ_PATH, { headers: headers(), responseType: 'json' }),

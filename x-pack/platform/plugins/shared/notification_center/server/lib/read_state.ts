@@ -16,8 +16,11 @@ import {
   READ_ALL_BEFORE_DEFAULT,
   READ_ALL_BEFORE_KEY,
   SEEN_BEFORE_KEY,
+  seenBeforeSchema,
   withMarkedRead,
+  withSeenAt,
   type ReadOverrides,
+  type SeenBeforeBySpace,
 } from '../storage/user_storage';
 
 /**
@@ -31,10 +34,11 @@ export interface NotificationReadState {
   overrides: ReadOverrides;
   readAllBefore: string;
   /**
-   * When the user last opened the bell. Only the bell dot honors it: items at or before it stay
-   * unread in the list but no longer count as new.
+   * When the user last opened the bell, per space id. Only the bell dot honors it, and only for
+   * the space it was opened in: items at or before it stay unread in the list but no longer count
+   * as new there.
    */
-  seenBefore?: string;
+  seenBeforeBySpace?: SeenBeforeBySpace;
 }
 
 /**
@@ -82,15 +86,18 @@ export class ReadStateService {
       const [overrides, stored, seen] = await Promise.all([
         this.client.get<ReadOverrides>(OVERRIDES_KEY),
         this.client.get<string>(READ_ALL_BEFORE_KEY),
-        this.client.get<string>(SEEN_BEFORE_KEY),
+        this.client.get<unknown>(SEEN_BEFORE_KEY),
       ]);
       const readAllBefore =
         typeof stored !== 'string' || !stored || stored === READ_ALL_BEFORE_DEFAULT
           ? await this.initializeReadHorizon()
           : stored;
-      const seenBefore =
-        typeof seen === 'string' && seen !== READ_ALL_BEFORE_DEFAULT ? seen : undefined;
-      return { overrides, readAllBefore, seenBefore };
+      const parsedSeen = seenBeforeSchema.safeParse(seen);
+      return {
+        overrides,
+        readAllBefore,
+        seenBeforeBySpace: parsedSeen.success ? parsedSeen.data : {},
+      };
     } catch (error) {
       this.logger.debug('Failed to fetch read state.', { error });
       return undefined;
@@ -110,12 +117,16 @@ export class ReadStateService {
     await client.set(OVERRIDES_KEY, withMarkedRead(overrides, id));
   }
 
-  /** Record that the user opened the bell now. Only the unread dot honors it; the list is unchanged. */
-  public async markSeen(): Promise<string> {
+  /**
+   * Record that the user opened the bell in a space, now. Only that space's unread dot honors it,
+   * and the list is unchanged. Other spaces keep their own markers.
+   */
+  public async markSeen(spaceId: string): Promise<string> {
     const client = this.requireClient();
-    const seenBefore = new Date().toISOString();
-    await client.set(SEEN_BEFORE_KEY, seenBefore);
-    return seenBefore;
+    const seenAt = new Date().toISOString();
+    const parsed = seenBeforeSchema.safeParse(await client.get<unknown>(SEEN_BEFORE_KEY));
+    await client.set(SEEN_BEFORE_KEY, withSeenAt(parsed.success ? parsed.data : {}, spaceId, seenAt));
+    return seenAt;
   }
 
   /** Mark everything read up to now for the user. */

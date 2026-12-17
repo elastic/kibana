@@ -235,14 +235,19 @@ matches the caller against any element. All privilege also includes documents wi
 A registry type can declare `visible_with_privilege`, either one API privilege or a core
 `PrivilegeSet` (`anyRequired` / `allRequired`, with nested `anyOf` / `allOf`), the same shape as a
 route's `requiredPrivileges`. Use the API privilege your feature already registers, for example the
-one behind `ApiPrivileges.manage('...')`. The registry holds the literal string, and start fails if
-no registered feature declares it.
+one behind `ApiPrivileges.manage('...')`. The registry holds the literal string. Start logs an error
+if no registered feature declares it; it does not fail, because the owning plugin can be absent from a
+deployment.
 
 - The list and unread routes report every privilege the registry gates on through
   `extendedPrivileges`, so one check per request answers for all types.
 - Types the caller does not satisfy are excluded in the query itself, before collapse and before the
   result cap, in both the list and the unread count. An unknown privilege name fails closed.
 - A type with no declaration is visible to everyone with Notification Center access.
+- If the owning plugin is disabled, its privilege exists nowhere. Elasticsearch still answers every
+  requested privilege (as not granted), so both routes keep working and the type is hidden from
+  everyone except superusers, who hold every privilege. Only a response that omitted a requested
+  privilege would make Kibana's check throw, which `has_privileges` does not do.
 - Policy lives in the registry, not on documents, so changing it needs a deploy but no reindex.
 
 An older high-severity notification can now fall outside the cap; server-side pagination and/or a higher cap will address this.
@@ -392,6 +397,80 @@ profile: if you browse Kibana as somebody other than `--kibana-username`, their 
 
 ## Running tests
 
+Run everything below from the Kibana repo root, with the Node version from `engines.node` in the
+root `package.json` active. Kibana refuses to run on any other patch version.
+
+### Unit tests
+
 ```bash
 node scripts/jest --config x-pack/platform/plugins/shared/notification_center/jest.config.js
 ```
+
+Add a path to run one file, for example `server/lib/visibility.test.ts`. Type check the plugin and
+its Scout specs with:
+
+```bash
+node scripts/type_check --project x-pack/platform/plugins/shared/notification_center/tsconfig.json
+node scripts/type_check --project x-pack/platform/plugins/shared/notification_center/test/scout_notification_center/api/tsconfig.json
+```
+
+### API integration tests (Scout)
+
+These seed notifications straight into the `.kibana-notifications` data stream and call the real
+routes as several users, so they need a running Elasticsearch and Kibana. They are tagged for
+stateful classic only. The Elasticsearch build must carry the notifications data stream
+descriptor, which maps `profile_uid` and `space_ids` as `keyword`. Without it the visibility
+filters match nothing and the specs fail.
+
+The plugin is off by default (`xpack.notificationCenter.enabled`), so the servers need the
+`notification_center` config set, which turns it on. `run-tests` picks it from the Playwright config
+path (the `scout_notification_center` folder), so pass `--config`. `--serverConfigSet` exists only on
+`start-server`. Servers started with the default config set answer every Notification Center route
+with 404 and every spec fails. If Scout servers are already running from another config set, stop
+them first: `run-tests` starts its own.
+
+One command starts the servers, runs the specs and stops the servers:
+
+```bash
+node scripts/scout run-tests --location local --arch stateful --domain classic \
+  --config x-pack/platform/plugins/shared/notification_center/test/scout_notification_center/api/playwright.config.ts
+```
+
+To run one spec, keep `--config` and narrow with Playwright's grep once the servers are up (below),
+or pass `--testFiles`. `--testFiles` relies on `run-tests` finding the same config set from the spec
+path, which I have not confirmed, so prefer `--config` if a run reports 404s.
+
+To keep the servers up between runs, start them in one terminal and run the tests from another:
+
+```bash
+node scripts/scout start-server --arch stateful --domain classic --serverConfigSet notification_center
+```
+
+```bash
+npx playwright test \
+  --config x-pack/platform/plugins/shared/notification_center/test/scout_notification_center/api/playwright.config.ts \
+  --project local \
+  -g "visibility by space, user and privilege"
+```
+
+The `--project local` name can differ by Scout version. If Playwright reports no matching project,
+run `npx playwright test --list --config <the same config>` to see the project names. See
+`src/platform/packages/shared/kbn-scout/README.md` for the full command reference.
+
+What the specs cover:
+
+| Spec | Checks |
+| --- | --- |
+| `visibility.spec.ts` | Who sees what: space scoping, `profile_uid` addressing, system notifications, and a type gated by `visible_with_privilege` |
+| `privileges.spec.ts` | Feature privileges: no access, Read and All against every route |
+| `get_notifications.spec.ts`, `unread_status.spec.ts`, `read_annotation.spec.ts`, `mark_read.spec.ts`, `mark_all_read.spec.ts`, `forbidden.spec.ts` | Route contracts and read state |
+
+Notes for `visibility.spec.ts`:
+
+- It creates a space named `nc-visibility-space` and deletes it afterwards. A run killed midway
+  leaves the space and its docs behind, and the next run replaces the space and clears the docs.
+- It uses the built-in `viewer`, `editor` and `admin` users plus one custom role. Scout allows one
+  custom role per worker, so the custom role carries both the space-admin and the inference-manage
+  cases.
+- Model lifecycle docs live in the shared `inference` namespace. The spec tells them apart by the
+  `vis-` id prefix and removes them by that prefix.

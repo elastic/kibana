@@ -6,16 +6,17 @@
  */
 
 import { inject, injectable } from 'inversify';
-import { Response } from '@kbn/core-di-server';
-import type { KibanaResponseFactory } from '@kbn/core/server';
+import { Request, Response } from '@kbn/core-di-server';
+import type { KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { MARK_SEEN_PATH } from '../../common/routes';
 import { NOTIFICATION_MARK_AUTHZ } from '../constants';
 import { ReadStateService } from '../lib/read_state';
 
 /**
  * `POST /internal/notification_center/notifications/_mark_seen`
- * Stamps `seenBefore` to now when the user opens the bell, so the unread dot only counts what
- * arrives afterwards. Items stay unread in the list. Callers without a user profile are forbidden.
+ * Stamps the seen marker of the current space to now when the user opens the bell there, so that
+ * space's unread dot only counts what arrives afterwards. Other spaces keep their own markers.
+ * Items stay unread in the list. Callers without a user profile are forbidden.
  */
 @injectable()
 export class MarkSeenRoute {
@@ -27,6 +28,7 @@ export class MarkSeenRoute {
 
   constructor(
     @inject(ReadStateService) private readonly readState: ReadStateService,
+    @inject(Request) private readonly request: KibanaRequest,
     @inject(Response) private readonly response: KibanaResponseFactory
   ) {}
 
@@ -37,7 +39,7 @@ export class MarkSeenRoute {
       });
     }
 
-    const seenBefore = await this.readState.markSeen();
+    const seenBefore = await this.readState.markSeen(this.request.spaceId);
     return this.response.ok({ body: { success: true, seen_before: seenBefore } });
   }
 }

@@ -17,6 +17,7 @@ import {
   SEEN_BEFORE_KEY,
   overridesSchema,
   readAllBeforeSchema,
+  seenBeforeSchema,
 } from '../../common/read_state_storage';
 
 export {
@@ -24,13 +25,16 @@ export {
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
   READ_ALL_BEFORE_KEY,
+  MAX_SEEN_SPACES,
   SEEN_BEFORE_KEY,
   overridesSchema,
   readAllBeforeSchema,
   readOverrideSchema,
+  seenBeforeSchema,
   withMarkedRead,
+  withSeenAt,
 } from '../../common/read_state_storage';
-export type { ReadOverride, ReadOverrides } from '../../common/read_state_storage';
+export type { ReadOverride, ReadOverrides, SeenBeforeBySpace } from '../../common/read_state_storage';
 
 export {
   DISABLED_NAMESPACES_KEY,
@@ -48,8 +52,8 @@ export const registerNotificationUserStorage = (userStorage: UserStorageServiceS
       scope: 'global',
     },
     [SEEN_BEFORE_KEY]: {
-      schema: readAllBeforeSchema,
-      defaultValue: READ_ALL_BEFORE_DEFAULT,
+      schema: seenBeforeSchema,
+      defaultValue: {},
       scope: 'global',
     },
     [OVERRIDES_KEY]: {

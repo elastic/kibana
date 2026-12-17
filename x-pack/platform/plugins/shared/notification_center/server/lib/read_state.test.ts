@@ -12,6 +12,7 @@ import {
   OVERRIDES_KEY,
   READ_ALL_BEFORE_DEFAULT,
   READ_ALL_BEFORE_KEY,
+  SEEN_BEFORE_KEY,
   type ReadOverrides,
 } from '../storage/user_storage';
 import { isReadAt, ReadStateService } from './read_state';
@@ -81,6 +82,26 @@ describe('markRead', () => {
   });
 });
 
+describe('markSeen', () => {
+  it('stamps one space and leaves the others alone', async () => {
+    const { store, service } = createClient();
+    store[SEEN_BEFORE_KEY] = { default: '2026-07-03T00:00:00.000Z' };
+
+    const seenAt = await service.markSeen('ops');
+
+    expect(store[SEEN_BEFORE_KEY]).toEqual({ default: '2026-07-03T00:00:00.000Z', ops: seenAt });
+  });
+
+  it('starts from an empty map when the stored value is unusable', async () => {
+    const { store, service } = createClient();
+    store[SEEN_BEFORE_KEY] = 'old-single-timestamp';
+
+    const seenAt = await service.markSeen('default');
+
+    expect(store[SEEN_BEFORE_KEY]).toEqual({ default: seenAt });
+  });
+});
+
 describe('markAllRead', () => {
   it('advances readAllBefore and clears the overrides', async () => {
     const { store, service } = createClient({
@@ -106,6 +127,18 @@ describe('markAllRead', () => {
 });
 
 describe('ReadStateService.get', () => {
+  it('reads the per-space seen markers, and ignores a malformed one', async () => {
+    const { store, service } = createClient({ readAllBefore: '2026-07-02T00:00:00.000Z' });
+    store[SEEN_BEFORE_KEY] = { default: '2026-07-03T00:00:00.000Z', ops: '2026-07-04T00:00:00.000Z' };
+
+    await expect(service.get()).resolves.toMatchObject({
+      seenBeforeBySpace: { default: '2026-07-03T00:00:00.000Z', ops: '2026-07-04T00:00:00.000Z' },
+    });
+
+    store[SEEN_BEFORE_KEY] = 'not-a-map';
+    await expect(service.get()).resolves.toMatchObject({ seenBeforeBySpace: {} });
+  });
+
   it('reads both keys for the scoped user', async () => {
     const { service } = createClient({
       overrides: { a: readOverride('2026-07-01T00:00:00.000Z') },
@@ -115,6 +148,7 @@ describe('ReadStateService.get', () => {
     await expect(service.get()).resolves.toEqual({
       overrides: { a: readOverride('2026-07-01T00:00:00.000Z') },
       readAllBefore: '2026-07-02T00:00:00.000Z',
+      seenBeforeBySpace: {},
     });
   });
 

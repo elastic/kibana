@@ -6,16 +6,19 @@
  */
 
 import { httpServerMock } from '@kbn/core/server/mocks';
+import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { IUserStorageClient } from '@kbn/core-user-storage-common';
 import { ReadStateService } from '../lib/read_state';
 import { SEEN_BEFORE_KEY } from '../storage/user_storage';
 import { MarkSeenRoute } from './mark_seen';
 
-const createRoute = (client: IUserStorageClient | null) => {
+const createRoute = (client: IUserStorageClient | null, spaceId = 'default') => {
   const response = httpServerMock.createResponseFactory();
+  const request = { spaceId } as unknown as KibanaRequest;
   const route = new MarkSeenRoute(
     new ReadStateService(client, loggingSystemMock.createLogger()),
+    request,
     response
   );
   return { route, response };
@@ -28,9 +31,24 @@ describe('MarkSeenRoute', () => {
 
     await route.handle();
 
-    expect(client.set).toHaveBeenCalledWith(SEEN_BEFORE_KEY, expect.any(String));
+    expect(client.set).toHaveBeenCalledWith(SEEN_BEFORE_KEY, { default: expect.any(String) });
     expect(response.ok).toHaveBeenCalledWith({
       body: { success: true, seen_before: expect.any(String) },
+    });
+  });
+
+  it('stamps only the current space and keeps the markers of the others', async () => {
+    const client = {
+      get: jest.fn().mockResolvedValue({ default: '2026-07-01T00:00:00.000Z' }),
+      set: jest.fn(),
+    } as unknown as IUserStorageClient;
+    const { route } = createRoute(client, 'ops');
+
+    await route.handle();
+
+    expect(client.set).toHaveBeenCalledWith(SEEN_BEFORE_KEY, {
+      default: '2026-07-01T00:00:00.000Z',
+      ops: expect.any(String),
     });
   });
 
