@@ -22,8 +22,11 @@ import type { DataGridColumn } from './data_grid_column';
 import {
   NO_CELL_ACTIONS,
   getDataGridCellActions,
+  getDataGridCellActivation,
   getDataGridCellTextValue,
   hasDataGridCellDetails,
+  isDataGridControlColumn,
+  isDataGridRowHeaderColumn,
   mayShowDataGridCellActions,
   renderDataGridCell,
   renderDataGridCellDetails,
@@ -53,11 +56,14 @@ interface DataGridCellProps<TRow extends object> {
   readonly getDetailsBoundary: () => DataGridDetailsBoundary | undefined;
   /** The grid's scroll container, which holds the details' boundary. */
   readonly detailsContainerRef: RefObject<HTMLDivElement>;
+  readonly announce: (message: string) => void;
   readonly announceCopySuccess: () => void;
   readonly announceCopyFailure: () => void;
+  readonly announceCopyNoValue: () => void;
   readonly announceCellContentEntered: () => void;
   readonly contentEntryHintId: string;
   readonly detailsEntryHintId: string;
+  readonly activationHintId: string;
 }
 
 /** Where focus is, relative to the cell: elsewhere, on the gridcell, or inside its content. */
@@ -100,11 +106,14 @@ export const DataGridCell = <TRow extends object>({
   setDetailsCell,
   getDetailsBoundary,
   detailsContainerRef,
+  announce,
   announceCopySuccess,
   announceCopyFailure,
+  announceCopyNoValue,
   announceCellContentEntered,
   contentEntryHintId,
   detailsEntryHintId,
+  activationHintId,
 }: DataGridCellProps<TRow>): React.ReactElement => {
   const { rowId, columnId } = address;
   const stableAddress = useMemo(() => ({ rowId, columnId }), [columnId, rowId]);
@@ -155,6 +164,7 @@ export const DataGridCell = <TRow extends object>({
   // the cell whose details are open.
   const mayShowActions = mayShowDataGridCellActions(column);
   const hasDetails = hasDataGridCellDetails(column);
+  const activate = getDataGridCellActivation(column);
   const showsActions = mayShowActions && (isHovered || cellFocus !== 'outside' || isDetailsOpen);
   const actions = useMemo(
     () => (showsActions ? getDataGridCellActions(column, cellContext, value) : NO_CELL_ACTIONS),
@@ -213,17 +223,20 @@ export const DataGridCell = <TRow extends object>({
       }
 
       try {
-        event.clipboardData.setData(
-          'text/plain',
-          getDataGridCellTextValue(column, cellContext, value)
-        );
+        const textValue = getDataGridCellTextValue(column, cellContext, value);
+        // A control cell has no value.
+        if (textValue === undefined) {
+          announceCopyNoValue();
+          return;
+        }
+        event.clipboardData.setData('text/plain', textValue);
         event.preventDefault();
         announceCopySuccess();
       } catch {
         announceCopyFailure();
       }
     },
-    [announceCopyFailure, announceCopySuccess, cellContext, column, value]
+    [announceCopyFailure, announceCopyNoValue, announceCopySuccess, cellContext, column, value]
   );
   // Inside the content, Escape and F2 return to the cell and Tab wraps among the cell's tab stops.
   // Unhandled keys, and Tab in content without tab stops, are left to the grid and browser.
@@ -265,6 +278,13 @@ export const DataGridCell = <TRow extends object>({
         openDetails();
         return;
       }
+      // Enter or Space activates the cell, as it would press a button. Focus stays on the cell, so the
+      // result is announced.
+      if (activate && (event.key === keys.ENTER || event.key === keys.SPACE)) {
+        event.preventDefault();
+        announce(activate(cellContext));
+        return;
+      }
       if (event.key === keys.ENTER || event.key === keys.F2) {
         if (hasActionControls) {
           // Expands the toolbar synchronously so tabbable() below can find its action buttons.
@@ -295,7 +315,10 @@ export const DataGridCell = <TRow extends object>({
       }
     },
     [
+      activate,
+      announce,
       announceCellContentEntered,
+      cellContext,
       columnIds,
       focusCell,
       hasActionControls,
@@ -309,20 +332,34 @@ export const DataGridCell = <TRow extends object>({
 
   const content = renderDataGridCell(column, cellContext, value);
   const contentId = useId();
-  // Describes what Enter does: open the details, or move into the content and actions.
-  const canEnterContent = hasContentTabStops || hasActionControls;
-  const entryHintId = hasDetails ? detailsEntryHintId : contentEntryHintId;
+  // Describes what Enter does: activate the cell, open its details, or move into its content and
+  // actions.
+  let enterHintId: string | undefined;
+  if (activate) {
+    enterHintId = activationHintId;
+  } else if (hasDetails) {
+    enterHintId = detailsEntryHintId;
+  } else if (hasContentTabStops || hasActionControls) {
+    enterHintId = contentEntryHintId;
+  }
+  // Control cells are left out of copied text. Other cells end with the tab or newline that separates
+  // them from the next cell in it.
+  const isControl = isDataGridControlColumn(column);
+  const copySeparator =
+    columnIndex === columnIds.length - 1
+      ? tabularCopyMarkers.hiddenNewline
+      : tabularCopyMarkers.hiddenTab;
 
   return (
     <div
       ref={registerCellElement}
-      role="gridcell"
+      role={isDataGridRowHeaderColumn(column) ? 'rowheader' : 'gridcell'}
       tabIndex={isActive ? 0 : -1}
       aria-colindex={columnIndex + 1}
       // An expanded toolbar is part of the cell, so a cell that may show one is named from its
       // content alone.
       aria-labelledby={mayShowActions ? contentId : undefined}
-      aria-describedby={hasDetails || canEnterContent ? entryHintId : undefined}
+      aria-describedby={enterHintId}
       css={cellStyles}
       onFocus={onFocus}
       onBlur={onBlur}
@@ -331,6 +368,7 @@ export const DataGridCell = <TRow extends object>({
       onMouseEnter={mayShowActions ? onMouseEnter : undefined}
       onMouseLeave={mayShowActions ? onMouseLeave : undefined}
     >
+      {isControl && tabularCopyMarkers.hiddenNoCopyBoundary}
       {mayShowActions ? <div id={contentId}>{content}</div> : content}
       {hasActionControls && (
         <DataGridCellActions
@@ -345,9 +383,7 @@ export const DataGridCell = <TRow extends object>({
           getBoundary={getDetailsBoundary}
         />
       )}
-      {columnIndex === columnIds.length - 1
-        ? tabularCopyMarkers.hiddenNewline
-        : tabularCopyMarkers.hiddenTab}
+      {isControl ? tabularCopyMarkers.hiddenNoCopyBoundary : copySeparator}
       {isDetailsOpen && (
         <DataGridCellDetails
           cellRef={cellRef}

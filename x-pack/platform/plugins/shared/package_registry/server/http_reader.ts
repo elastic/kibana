@@ -5,29 +5,65 @@
  * 2.0.
  */
 
-import { ProxyAgent } from 'undici';
+import type { ConnectionOptions } from 'tls';
+import { Agent, ProxyAgent } from 'undici';
 import { timeoutSignal } from '@kbn/std';
 import { redactUrl, redactUrlIn } from './redact_url';
 import type { RegistryReader } from './types';
 
+export type VerificationMode = 'full' | 'certificate' | 'none';
+
+export interface HttpReaderTlsOptions {
+  /** PEM contents. They replace the default trust store. */
+  certificateAuthorities?: string[];
+  verificationMode?: VerificationMode;
+}
+
 export interface HttpReaderOptions {
   /** Same role as xpack.fleet.registryProxyUrl. */
   proxyUrl?: string;
+  /** For https registries, through the proxy or not. Never for the proxy itself. */
+  tls?: HttpReaderTlsOptions;
   timeoutMs: number;
   maxResponseBytes: number;
 }
 
+// Undefined when the Node defaults apply: the default trust store and full verification.
+const getTlsOptions = ({
+  certificateAuthorities = [],
+  verificationMode = 'full',
+}: HttpReaderTlsOptions = {}): ConnectionOptions | undefined => {
+  if (certificateAuthorities.length === 0 && verificationMode === 'full') {
+    return undefined;
+  }
+  return {
+    ...(certificateAuthorities.length > 0 && { ca: certificateAuthorities }),
+    rejectUnauthorized: verificationMode !== 'none',
+    // The chain is checked, the host name is not.
+    ...(verificationMode === 'certificate' && { checkServerIdentity: () => undefined }),
+  };
+};
+
 /**
- * The default reader: fetch, as Fleet's registry client, through `proxyUrl` when set.
+ * The default reader: fetch, as Fleet's registry client, through `proxyUrl` when set, and
+ * with the `tls` options for https registries.
  * Follows no redirect, and bounds the time and size of each response.
  */
 export const createHttpReader = ({
   proxyUrl,
+  tls,
   timeoutMs,
   maxResponseBytes,
 }: HttpReaderOptions): RegistryReader => {
+  const tlsOptions = getTlsOptions(tls);
   // Like Fleet's registry proxy: plain HTTP requests are forwarded, HTTPS ones are tunneled.
-  const dispatcher = proxyUrl ? new ProxyAgent({ uri: proxyUrl, proxyTunnel: false }) : undefined;
+  // The TLS options go to the registry at the end of the tunnel (`requestTls`), never to the proxy
+  // (`proxyTls`): a proxy is checked against the default trust store, whatever the registry is.
+  const dispatcher = proxyUrl
+    ? new ProxyAgent({ uri: proxyUrl, proxyTunnel: false, requestTls: tlsOptions })
+    : tlsOptions
+      ? new Agent({ connect: tlsOptions })
+      : undefined;
 
   const read = async (url: string, signal: AbortSignal): Promise<Buffer> => {
     const { href, headers } = withoutCredentials(url);

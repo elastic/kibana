@@ -1288,6 +1288,15 @@
       "enabled": true
     },
     {
+      "groupName": "d3-hierarchy",
+      "matchDepNames": ["d3-hierarchy", "@types/d3-hierarchy"],
+      "reviewers": ["team:context-eng"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "d3 modules",
       "matchDepNames": [
         "@elastic/kibana-d3-color",
@@ -1295,7 +1304,6 @@
         "@types/d3-array",
         "@types/d3-brush",
         "@types/d3-color",
-        "@types/d3-hierarchy",
         "@types/d3-interpolate",
         "@types/d3-scale",
         "@types/d3-selection",
@@ -1303,7 +1311,6 @@
         "d3",
         "d3-array",
         "d3-brush",
-        "d3-hierarchy",
         "d3-interpolate",
         "d3-scale",
         "d3-selection",

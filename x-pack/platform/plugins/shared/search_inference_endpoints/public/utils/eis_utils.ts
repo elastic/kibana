@@ -12,11 +12,7 @@ import {
   isTemplateRequiredConnector,
   type EisInferenceEndpointMetadata,
 } from '@kbn/inference-common';
-import {
-  SERVICE_PROVIDERS,
-  ServiceProviderKeys,
-  type EisTaskType,
-} from '@kbn/inference-endpoint-ui-common';
+import { SERVICE_PROVIDERS, type EisTaskType } from '@kbn/inference-endpoint-ui-common';
 import type { EisInferenceEndpoint, CspRegion } from '../../common/types';
 import { EisModelStatus } from '../../common/types';
 import type { PolicyMode } from '../types';
@@ -169,18 +165,6 @@ export const getModelStatus = (
       return EisModelStatus.Unknown;
   }
 };
-
-const CREATOR_TO_PROVIDER_KEY: Record<string, ServiceProviderKeys> = {
-  Anthropic: ServiceProviderKeys.anthropic,
-  Elastic: ServiceProviderKeys.elastic,
-  Google: ServiceProviderKeys.googleaistudio,
-  Jina: ServiceProviderKeys.jinaai,
-  Microsoft: ServiceProviderKeys.azureopenai,
-  OpenAI: ServiceProviderKeys.openai,
-};
-
-export const getProviderKeyForCreator = (creator: string): ServiceProviderKeys | undefined =>
-  CREATOR_TO_PROVIDER_KEY[creator];
 
 export const groupEndpointsByModel = (endpoints: EisInferenceEndpoint[]): GroupedModel[] => {
   const groups = new Map<string, GroupedModel>();

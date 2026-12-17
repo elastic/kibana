@@ -102,12 +102,7 @@ export const LibraryTemplateImportPage = React.memo(() => {
           width: '100%',
         })}
       >
-        <TemplateDetail
-          template={template}
-          installMode="custom"
-          showGraphPreview
-          back={libraryBack}
-        />
+        <TemplateDetail template={template} installMode="custom" back={libraryBack} />
       </EuiFlexItem>
     </EuiFlexGroup>
   );

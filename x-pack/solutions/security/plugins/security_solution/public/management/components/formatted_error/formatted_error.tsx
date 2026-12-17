@@ -21,7 +21,8 @@ export const ObjectContent = memo<ObjectContentProps>(({ data }) => {
           <div key={key} className="eui-textBreakWord">
             <strong>{key}</strong>
             {': '}
-            {value}
+            {/* A nested value, such as `attributes: { code }`, is not a valid React child. */}
+            {typeof value === 'object' && value !== null ? JSON.stringify(value) : value}
           </div>
         );
       })}
