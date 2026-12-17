@@ -415,6 +415,7 @@ export interface AgentHandlerContext {
    * Id of the parent execution that spawned this one, when applicable.
    */
   parentExecutionId?: string;
+  parentConversation?: Conversation;
   /**
    * How this run relates to its conversation, see {@link ExecutionConversationAccess}.
    */

@@ -158,6 +158,7 @@ export interface CreateScopedRunnerDeps {
   interactivity: InteractivityConfig;
   /** Id of the parent execution that spawned this one, if any. */
   parentExecutionId?: string;
+  parentConversation?: Conversation;
   /** How this run relates to its conversation. */
   conversationAccess: ExecutionConversationAccess;
   /** Sub-agent executor for spawning child executions. */
@@ -208,6 +209,7 @@ export type CreateRunnerDeps = Omit<
   | 'executionMode'
   | 'interactivity'
   | 'parentExecutionId'
+  | 'parentConversation'
   | 'conversationAccess'
   | 'experimentalFeatures'
 > & {
@@ -451,6 +453,7 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
       executionMode,
       interactivity,
       parentExecutionId,
+      parentConversation,
       conversationAccess,
       subAgentExecutor,
       workflowExecutionId,
