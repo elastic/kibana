@@ -128,7 +128,7 @@ const checkTechnologies = (
   });
   if (demoted > 0) {
     logger.warn(
-      `enrich_report_core demoted ${demoted} device technologies the report does not support to host_software`
+      `extract_technologies demoted ${demoted} device technologies the report does not support to host_software`
     );
   }
   // When entries for the same pair disagree the non-device one wins, because that is the label
@@ -161,7 +161,7 @@ const capTechnologies = (technologies: StoredTechnologies, logger: Logger): Stor
     return technologies;
   }
   logger.warn(
-    `enrich_report_core returned ${technologies.length} technologies; keeping the first ${ENRICH_REPORT_CORE_MAX_TECHNOLOGIES}`
+    `extract_technologies has ${technologies.length} technologies; keeping the first ${ENRICH_REPORT_CORE_MAX_TECHNOLOGIES}`
   );
   return technologies.slice(0, ENRICH_REPORT_CORE_MAX_TECHNOLOGIES);
 };

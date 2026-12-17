@@ -225,7 +225,7 @@ describe('extractTechnologies', () => {
     const result = extractTechnologies([device], { text: TEXT }, 'full', warnLogger);
     expect(result).toEqual([{ ...device, kind: 'host_software', demoted_from: 'ot_ics_device' }]);
     expect(warnLogger.warn).toHaveBeenCalledWith(
-      'enrich_report_core demoted 1 device technologies the report does not support to host_software'
+      'extract_technologies demoted 1 device technologies the report does not support to host_software'
     );
   });
 
@@ -251,7 +251,7 @@ describe('extractTechnologies', () => {
     const result = extractTechnologies(many, { text }, 'full', warnLogger);
     expect(result).toHaveLength(MAX_REPORT_TECHNOLOGIES);
     expect(warnLogger.warn).toHaveBeenCalledWith(
-      `enrich_report_core returned ${MAX_REPORT_TECHNOLOGIES + 3} technologies; keeping the first ${MAX_REPORT_TECHNOLOGIES}`
+      `extract_technologies has ${MAX_REPORT_TECHNOLOGIES + 3} technologies; keeping the first ${MAX_REPORT_TECHNOLOGIES}`
     );
   });
 });

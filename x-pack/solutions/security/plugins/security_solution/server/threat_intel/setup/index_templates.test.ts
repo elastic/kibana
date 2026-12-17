@@ -363,7 +363,19 @@ describe('index_templates — migrations', () => {
       );
     });
 
-    it('declares extracted.technologies nested in the migration fragment', async () => {
+    it('keeps the bootstrap check on the demoted_from leaf', async () => {
+      const mappings = fullyMigratedReportMappings();
+      Reflect.deleteProperty(
+        mappings.properties.extracted.properties.technologies.properties,
+        'demoted_from'
+      );
+
+      const { verificationError } = await runMigrations({ reportMappings: mappings });
+
+      expect(verificationError?.message).toMatch(/extracted\.technologies\.demoted_from/);
+    });
+
+    it('declares extracted.technologies in the migration fragment as the template does', async () => {
       const mappings = fullyMigratedReportMappings();
       delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
 
@@ -376,7 +388,13 @@ describe('index_templates — migrations', () => {
               ?.properties?.technologies
         )
         .find((technologies): technologies is { type?: string } => technologies !== undefined);
-      expect(fragment?.type).toBe('nested');
+      const { byIndex } = await runInstall();
+      const templateTechnologies = (
+        byIndex(THREAT_REPORTS_INDEX)?.template?.mappings as {
+          properties: { extracted: { properties: Record<string, unknown> } };
+        }
+      ).properties.extracted.properties.technologies;
+      expect(fragment).toEqual(templateTechnologies);
     });
 
     it('fails the install when the field is still missing after migrating', async () => {

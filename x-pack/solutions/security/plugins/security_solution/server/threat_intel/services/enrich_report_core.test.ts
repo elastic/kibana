@@ -416,7 +416,7 @@ describe('enrichReportCore', () => {
     expect(result.technologies?.[0].product).toBe('product-0');
     expect(() => enrichReportCoreResponseSchema.validate(result)).not.toThrow();
     expect(warnLogger.warn).toHaveBeenCalledWith(
-      `enrich_report_core returned ${
+      `extract_technologies has ${
         MAX_REPORT_TECHNOLOGIES + 3
       } technologies; keeping the first ${MAX_REPORT_TECHNOLOGIES}`
     );
