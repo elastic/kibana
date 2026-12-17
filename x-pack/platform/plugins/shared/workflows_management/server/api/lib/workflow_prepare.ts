@@ -13,11 +13,12 @@ import {
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
-import type { EsWorkflow, EsWorkflowCreate, RunAsMode, WorkflowYaml } from '@kbn/workflows';
+import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
 import { InvalidYamlSchemaError, parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 
 import { generateWorkflowId } from '../../../common/lib/import';
+import { getRunAsModeUnavailableMessage } from '../../../common/lib/validate_service_account_reference';
 import { validateWorkflowYaml } from '../../../common/lib/validate_workflow_yaml';
 import { getCalledWorkflowIds } from '../../../common/lib/workflow_dependents/find_call_sites';
 import { updateWorkflowYamlFields } from '../../../common/lib/yaml';
@@ -73,8 +74,7 @@ export const workflowYamlDeclaresTopLevelEnabled = (yamlString: string): boolean
   return Object.prototype.hasOwnProperty.call(parsed.json, 'enabled');
 };
 
-export const getRunAsModeUnavailableMessage = (mode: RunAsMode): string =>
-  `Run as ${mode} isn't available yet. Set settings.run_as to a service account id, or remove it.`;
+export { getRunAsModeUnavailableMessage };
 
 /**
  * Refuses YAML whose `settings.run_as` names a Run as mode. Other schema errors save the workflow

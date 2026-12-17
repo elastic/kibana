@@ -8,8 +8,17 @@
 import type { Document, LineCounter } from 'yaml';
 import { isScalar } from 'yaml';
 import { i18n } from '@kbn/i18n';
+import type { RunAsMode } from '@kbn/workflows';
 import { findRunAsMode } from '@kbn/workflows';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
+
+/** Error message reported whenever YAML uses a Run as mode before the feature is available. */
+export const getRunAsModeUnavailableMessage = (mode: RunAsMode): string =>
+  i18n.translate('workflows.validateServiceAccount.runAsModeUnavailableMessage', {
+    defaultMessage:
+      "Run as {mode} isn't available yet. Set settings.run_as to a service account id, or remove it.",
+    values: { mode },
+  });
 
 export interface ServiceAccountSummary {
   name: string;
@@ -54,11 +63,7 @@ export const validateServiceAccountReference = async (
         ...location,
         ruleId: 'runAsModeUnavailable',
         severity: 'error',
-        message: i18n.translate('workflows.validateServiceAccount.runAsModeUnavailableMessage', {
-          defaultMessage:
-            "Run as {mode} isn't available yet. Set settings.run_as to a service account id, or remove it.",
-          values: { mode },
-        }),
+        message: getRunAsModeUnavailableMessage(mode),
       },
     ];
   }
