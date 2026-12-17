@@ -396,7 +396,11 @@ export function resolveRef(
     return (builtin ?? null) as JSONSchema7 | null;
   }
 
-  const path = ref.slice(2).split('/'); // Remove '#/' and split
+  // JSON Pointer (RFC 6901): `~1` is `/` and `~0` is `~` in a segment.
+  const path = ref
+    .slice(2)
+    .split('/')
+    .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let current: any = inputsSchema;
 
@@ -483,7 +487,7 @@ const hasPropertyDefault = (
     return false;
   }
   const resolvedSchema = propertySchema.$ref
-    ? resolveRef(propertySchema.$ref, rootSchema) ?? propertySchema
+    ? (resolveRef(propertySchema.$ref, rootSchema) ?? propertySchema)
     : propertySchema;
   return resolvedSchema.default !== undefined;
 };

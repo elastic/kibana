@@ -38,7 +38,7 @@ const makeProposalsService = (
       proposals,
       total: total ?? proposals.length,
     }),
-  } as unknown as ReturnType<ProposalsPluginStart['getProposalsService']>);
+  }) as unknown as ReturnType<ProposalsPluginStart['getProposalsService']>;
 
 /**
  * Builds an Agent Builder mock whose scoped client exposes `bulkGet`.
@@ -86,7 +86,7 @@ const makeAgentBuilder = (
         }),
       }),
     },
-  } as unknown as AgentBuilderPluginStart);
+  }) as unknown as AgentBuilderPluginStart;
 
 const makeImpactClient = (
   conversationIdsByEntity: Record<string, string[]> = {}
@@ -318,7 +318,7 @@ describe('ConversationProposalsService', () => {
                 bulkGet: jest.fn().mockRejectedValue(new Error('access denied')),
               }),
             },
-          } as unknown as AgentBuilderPluginStart),
+          }) as unknown as AgentBuilderPluginStart,
       ],
     ])('defaults assignees to an empty array when %s', async (_label, buildAgentBuilder) => {
       const proposals = [makeProposal({ conversationId: 'conv-1' })];
@@ -487,7 +487,7 @@ describe('ConversationProposalsService', () => {
       expect(proposalsService.list).toHaveBeenCalledWith(
         expect.objectContaining({
           decidedWithinHours: 72,
-          statuses: ['succeeded', 'failed', 'expired', 'no_action'],
+          statuses: ['succeeded', 'failed', 'expired', 'aborted', 'no_action'],
           excludeSuperseded: true,
           size: 25,
           from: 0,

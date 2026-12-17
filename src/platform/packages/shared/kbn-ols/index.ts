@@ -39,14 +39,18 @@ export {
   type StoredAclGeneral,
 } from './src/acl';
 export { buildAclReadFilter, type BuildAclReadFilterParams } from './src/read_filter';
+export { failClosed } from './src/fail_closed';
 export {
   evaluateAcl,
   generalAccessPermits,
+  getOperationsAtAccess,
   isRestricted,
+  ObjectAccessError,
   toObjectDecision,
   type AclDecision,
   type AclObjectDecision,
   type EvaluateAclParams,
+  type ObjectAccessErrorCode,
 } from './src/evaluation';
 export {
   AclChangeError,
@@ -56,6 +60,7 @@ export {
   readEditableAcl,
   type AclChange,
   type AclChangeErrorCode,
+  type AclWarning,
   type EditableAcl,
   type EditableAclEntry,
   type InitialAccess,

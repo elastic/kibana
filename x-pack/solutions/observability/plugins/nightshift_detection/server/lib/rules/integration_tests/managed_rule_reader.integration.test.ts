@@ -13,8 +13,8 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import { createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import { ManagedRuleReader } from '../managed_rule_reader';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 const WINDOW_START = Date.UTC(2026, 10, 13, 10, 0);
 
 function createRow({
@@ -66,7 +66,8 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
     reader = new ManagedRuleReader(
       {} as Pick<RulesClientApi, 'findRules'>,
       esClient,
-      loggingSystemMock.createLogger()
+      loggingSystemMock.createLogger(),
+      'default'
     );
   });
 
@@ -92,7 +93,6 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
     });
 
     const result = await reader.readRows({
-      spaceId: 'default',
       ruleIds: ['rule-a', 'rule-b'],
       from: WINDOW_START,
       to: WINDOW_START + 2 * MINUTE_MS,
@@ -110,5 +110,20 @@ describe('ManagedRuleReader.readRows from .rule-events', () => {
         data: { 'service.name': 'cart', count: 3 },
       },
     ]);
+
+    // The same rule id and window, read from the other space's scope, gives only that space's row.
+    const otherSpaceReader = new ManagedRuleReader(
+      {} as Pick<RulesClientApi, 'findRules'>,
+      esClient,
+      loggingSystemMock.createLogger(),
+      'other'
+    );
+    expect(
+      await otherSpaceReader.readRows({
+        ruleIds: ['rule-a', 'rule-b'],
+        from: WINDOW_START,
+        to: WINDOW_START + 2 * MINUTE_MS,
+      })
+    ).toEqual([{ rule_id: 'rule-a', scheduled_timestamp: WINDOW_START, data: { count: 6 } }]);
   });
 });

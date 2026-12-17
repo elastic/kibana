@@ -34,7 +34,7 @@ export enum PromqlParamName {
   ScrapeInterval = 'scrape_interval',
 }
 
-export interface PromqlParamDefinition {
+interface PromqlParamDefinition {
   name: string;
   description: string;
   valueType: PromqlParamValueType;
@@ -46,7 +46,7 @@ export interface PromqlParamDefinition {
 // Types
 // ============================================================================
 
-export interface PromqlOutputMetadata {
+interface PromqlOutputMetadata {
   expression: PromQLAstExpression | undefined;
   metrics: Set<string>;
   breakdownLabels: Set<string>;
@@ -54,7 +54,7 @@ export interface PromqlOutputMetadata {
 
 type ParamPositionKind = 'after_command' | 'after_param_keyword' | 'after_param_equals';
 
-export type PromqlMacroPosition =
+type PromqlMacroPosition =
   | {
       type: 'params';
       kind: ParamPositionKind;
@@ -137,7 +137,7 @@ export const PROMQL_RANGE_PARAM_NAMES = [
   PromqlParamName.End,
 ] as const;
 
-export const PROMQL_PARAM_CONFLICTS: Readonly<Record<string, readonly string[]>> = {
+const PROMQL_PARAM_CONFLICTS: Readonly<Record<string, readonly string[]>> = {
   [PromqlParamName.Step]: [PromqlParamName.Buckets, PromqlParamName.Time],
   [PromqlParamName.Buckets]: [PromqlParamName.Step, PromqlParamName.Time],
   [PromqlParamName.Start]: [PromqlParamName.Time],

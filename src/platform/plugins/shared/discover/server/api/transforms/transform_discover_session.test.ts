@@ -402,6 +402,26 @@ describe('discover session API transforms', () => {
       );
     });
 
+    it.each([
+      ['public', transformDiscoverSessionOut],
+      ['internal', transformInternalDiscoverSessionOut],
+    ])('reads a query stored as a string as Lucene in the %s response', (_, transformOut) => {
+      const { attributes, references } = transformDiscoverSessionIn(apiData);
+      const [classicTab] = attributes.tabs;
+      const searchSourceJSON = JSON.stringify({
+        ...parseSearchSourceJSON(classicTab.attributes.kibanaSavedObjectMeta.searchSourceJSON),
+        query: 'status:500',
+      });
+      const updatedTab = {
+        ...classicTab,
+        attributes: { ...classicTab.attributes, kibanaSavedObjectMeta: { searchSourceJSON } },
+      };
+
+      expect(
+        transformOut({ ...attributes, tabs: [updatedTab] }, references).sessionState.tabs[0]
+      ).toHaveProperty('query', { language: 'lucene', expression: 'status:500' });
+    });
+
     it('omits the inline data view ID from self filters and preserves foreign filter IDs', () => {
       const [classicTab] = discoverSessionAttributes.tabs;
       const searchSource = parseSearchSourceJSON(
@@ -604,6 +624,26 @@ describe('discover session API transforms', () => {
       const { sessionState: transformed } = transformDiscoverSessionOut(attributes);
       expect(transformed.tabs[0].sort).toEqual([{ name: '@timestamp', direction: 'desc' }]);
     });
+
+    it.each([
+      { name: 'public', transform: transformDiscoverSessionOut },
+      { name: 'internal', transform: transformInternalDiscoverSessionOut },
+    ])(
+      'defaults a missing tab sort to an empty array in the $name session response',
+      ({ transform }) => {
+        // The raw Saved Objects API persists attributes without schema defaults, so `sort` can be absent.
+        const attributes = {
+          ...discoverSessionAttributes,
+          tabs: discoverSessionAttributes.tabs.map((tab) => {
+            const { sort, ...tabAttributes } = tab.attributes;
+            return { ...tab, attributes: tabAttributes as typeof tab.attributes };
+          }),
+        };
+
+        const { sessionState: transformed } = transform(attributes);
+        expect(transformed.tabs[0].sort).toEqual([]);
+      }
+    );
   });
 
   describe('transform in', () => {

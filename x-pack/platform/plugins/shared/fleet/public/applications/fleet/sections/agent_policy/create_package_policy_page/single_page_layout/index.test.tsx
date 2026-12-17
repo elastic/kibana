@@ -14,7 +14,6 @@ import { IAC_TEMPLATE_WRITE_FAILED_TOAST } from '../../../../../../components/cl
 
 import type { MockedFleetStartServices, TestRenderer } from '../../../../../../mock';
 import { createFleetTestRendererMock } from '../../../../../../mock';
-import { ExperimentalFeaturesService } from '../../../../../../services';
 import {
   INTEGRATIONS_ROUTING_PATHS,
   pagePathGetters,
@@ -51,6 +50,52 @@ jest.mock('../components/steps/components/use_policies', () => {
     ]),
   };
 });
+
+jest.mock(
+  '../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup',
+  () => ({
+    AwsIdentityFederationSetup: ({
+      onReadyChange,
+      onConnectorIdChange,
+    }: {
+      onReadyChange: (ready: boolean) => void;
+      onConnectorIdChange: (id: string | undefined, name?: string) => void;
+    }) => (
+      <button
+        type="button"
+        onClick={() => {
+          onConnectorIdChange('connector-1', 'First');
+          onReadyChange(true);
+        }}
+      >
+        Report identity ready
+      </button>
+    ),
+  })
+);
+
+jest.mock('../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors', () => ({
+  useGetCloudConnectors: () => ({
+    data: [
+      {
+        id: 'connector-1',
+        name: 'First',
+        cloudProvider: 'aws',
+        accountType: 'single-account',
+        vars: {
+          role_arn: {
+            type: 'text',
+            value: 'arn:aws:iam::123456789012:role/ElasticFederatedIdentity',
+          },
+        },
+        packagePolicyCount: 0,
+        created_at: '2026-11-26T10:00:00.000Z',
+        updated_at: '2026-11-26T10:00:00.000Z',
+      },
+    ],
+    isLoading: false,
+  }),
+}));
 
 jest.mock('../../../../../../hooks/use_request/agentless_policy');
 
@@ -175,6 +220,9 @@ import {
 
 import { CreatePackagePolicySinglePage } from '.';
 
+const AGENTLESS_OPTION_SELECTOR = '#SetupTechnologySelector_agentless';
+const AGENT_BASED_OPTION_SELECTOR = '#SetupTechnologySelector_agent-based';
+
 // mock console.debug to prevent noisy logs from console.debugs in ./index.tsx
 let consoleDebugMock: any;
 beforeAll(() => {
@@ -197,7 +245,7 @@ describe('When on the package policy create page', () => {
     (renderResult = testRenderer.render(
       <Route path={INTEGRATIONS_ROUTING_PATHS.add_integration_to_policy}>
         <CreatePackagePolicySinglePage
-          from="package"
+          returnTarget="integration-overview"
           queryParamsPolicyId={queryParamsPolicyId}
           prerelease={false}
           pkgName={integration ? 'aws' : 'nginx'}
@@ -459,7 +507,7 @@ describe('When on the package policy create page', () => {
         renderResult.rerender(
           <Route path={INTEGRATIONS_ROUTING_PATHS.add_integration_to_policy}>
             <CreatePackagePolicySinglePage
-              from="package"
+              returnTarget="integration-overview"
               prerelease={false}
               pkgName={'nginx'}
               pkgVersion={'1.3.0'}
@@ -1086,26 +1134,7 @@ describe('When on the package policy create page', () => {
         });
       });
 
-      test('should not render documentation callout when enableIntegrationTileClickToAdd is disabled', async () => {
-        ExperimentalFeaturesService.init({ enableIntegrationTileClickToAdd: false } as any);
-        (useGetPackageInfoByKeyQuery as jest.Mock).mockReturnValue({
-          ...getMockPackageInfo(),
-          data: {
-            item: { ...getMockPackageInfo().data!.item, readme: '/package/nginx-1.3.0/README.md' },
-          },
-        });
-
-        await act(async () => {
-          render();
-        });
-
-        await waitFor(() => {
-          expect(renderResult.queryByTestId('packageDocumentationCallout')).not.toBeInTheDocument();
-        });
-      });
-
-      test('should render documentation callout when packageInfo has a readme and enableIntegrationTileClickToAdd is enabled', async () => {
-        ExperimentalFeaturesService.init({ enableIntegrationTileClickToAdd: true } as any);
+      test('should render documentation callout when packageInfo has a readme', async () => {
         (useGetPackageInfoByKeyQuery as jest.Mock).mockReturnValue({
           ...getMockPackageInfo(),
           data: {
@@ -1123,7 +1152,6 @@ describe('When on the package policy create page', () => {
       });
 
       test('should open documentation modal when View documentation button is clicked', async () => {
-        ExperimentalFeaturesService.init({ enableIntegrationTileClickToAdd: true } as any);
         (useGetPackageInfoByKeyQuery as jest.Mock).mockReturnValue({
           ...getMockPackageInfo(),
           data: {
@@ -1378,6 +1406,29 @@ describe('When on the package policy create page', () => {
         (useGetPackageInfoByKeyQuery as jest.Mock).mockReturnValue(getAwsLikePackageInfo());
       });
 
+      test('keeps Save disabled until the shared identity setup reports ready', async () => {
+        await act(async () => {
+          render(undefined, 'billing');
+        });
+
+        await act(async () => {
+          fireEvent.change(renderResult.getByTestId('varGroupSelector-credential_type'), {
+            target: { value: 'identity_federation' },
+          });
+        });
+        const identityReady = await renderResult.findByRole('button', {
+          name: 'Report identity ready',
+        });
+        const save = renderResult.getByRole('button', { name: 'Save and continue' });
+        expect(save).toBeDisabled();
+
+        await act(async () => {
+          fireEvent.click(identityReady);
+        });
+
+        expect(save).toBeEnabled();
+      });
+
       test('should create an agentless policy on save when the deployment mode was not changed', async () => {
         await act(async () => {
           render(undefined, 'billing');
@@ -1492,6 +1543,45 @@ describe('When on the package policy create page', () => {
           ).toBeInTheDocument();
           expect(renderResult.getByText('Recommended')).toBeInTheDocument();
         });
+      });
+
+      test('should render the setup technology selector as checkable cards in its own Deployment step when agentless is the default deployment', async () => {
+        (useGetPackageInfoByKeyQuery as jest.Mock).mockReturnValue(
+          getMockPackageInfo({ agentless: { enabled: true, isDefault: true }, dualMode: true })
+        );
+        await act(async () => {
+          render();
+        });
+
+        await waitFor(() => {
+          expect(renderResult.getByTestId(SETUP_TECHNOLOGY_SELECTOR_TEST_SUBJ)).toBeInTheDocument();
+        });
+        expect(renderResult.getByRole('heading', { name: 'Deployment' })).toBeInTheDocument();
+        expect(renderResult.container.querySelector(AGENTLESS_OPTION_SELECTOR)).toBeChecked();
+        expect(renderResult.container.querySelector(AGENT_BASED_OPTION_SELECTOR)).not.toBeChecked();
+        expect(renderResult.container.querySelector(AGENT_BASED_OPTION_SELECTOR)).toBeEnabled();
+        expect(renderResult.queryByText('Deployment options')).not.toBeInTheDocument();
+        expect(
+          renderResult.getByText('Best for simple setup and faster onboarding.')
+        ).toBeInTheDocument();
+      });
+
+      test('should render the setup technology selector inline when agentless is not the default deployment', async () => {
+        (useGetPackageInfoByKeyQuery as jest.Mock).mockReturnValue(
+          getMockPackageInfo({ agentless: { enabled: true }, dualMode: true })
+        );
+        await act(async () => {
+          render();
+        });
+
+        await waitFor(() => {
+          expect(renderResult.getByTestId(SETUP_TECHNOLOGY_SELECTOR_TEST_SUBJ)).toBeInTheDocument();
+        });
+        expect(renderResult.queryByRole('heading', { name: 'Deployment' })).not.toBeInTheDocument();
+        expect(renderResult.getByText('Deployment options')).toBeInTheDocument();
+        expect(renderResult.container.querySelector(AGENT_BASED_OPTION_SELECTOR)).toBeChecked();
+        expect(renderResult.container.querySelector(AGENTLESS_OPTION_SELECTOR)).not.toBeChecked();
+        expect(renderResult.container.querySelector(AGENTLESS_OPTION_SELECTOR)).toBeEnabled();
       });
     });
   });

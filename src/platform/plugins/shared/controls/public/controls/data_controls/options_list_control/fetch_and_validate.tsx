@@ -8,9 +8,22 @@
  */
 
 import type { BehaviorSubject, Observable } from 'rxjs';
-import { combineLatest, debounceTime, startWith, switchMap, tap, withLatestFrom } from 'rxjs';
+import {
+  combineLatest,
+  debounceTime,
+  finalize,
+  startWith,
+  switchMap,
+  tap,
+  withLatestFrom,
+} from 'rxjs';
 
-import { fetch$, type PublishingSubject } from '@kbn/presentation-publishing';
+import type { KibanaExecutionContext } from '@kbn/core/public';
+import {
+  apiHasExecutionContext,
+  fetch$,
+  type PublishingSubject,
+} from '@kbn/presentation-publishing';
 import type {
   OptionsListSearchTechnique,
   OptionsListSelection,
@@ -31,6 +44,27 @@ import { OptionsListFetchCache } from './options_list_fetch_cache';
 import type { DSLOptionsListComponentApi, OptionsListControlApi } from './types';
 import type { DataControlStateManager } from '../data_control_manager';
 
+/**
+ * Execution context for the options list fetch header
+ */
+const getOptionsListExecutionContext = (api: {
+  parentApi?: unknown;
+  uuid: string;
+  title$?: PublishingSubject<string | undefined>;
+  defaultTitle$?: PublishingSubject<string | undefined>;
+}): KibanaExecutionContext => {
+  const { parentApi, uuid, title$, defaultTitle$ } = api;
+  const child: KibanaExecutionContext = {
+    type: 'control',
+    name: 'optionsList', // stays fixed so metrics can group on `type:name`
+    id: uuid,
+    description: title$?.getValue() ?? defaultTitle$?.getValue() ?? '',
+  };
+  return apiHasExecutionContext(parentApi) && parentApi.executionContext
+    ? { ...parentApi.executionContext, child }
+    : child;
+};
+
 export function fetchAndValidate$({
   api,
   requestSize$,
@@ -41,6 +75,7 @@ export function fetchAndValidate$({
 }: {
   api: DataControlStateManager['api'] &
     Pick<OptionsListControlApi, 'parentApi' | 'uuid'> &
+    Partial<Pick<OptionsListControlApi, 'title$' | 'defaultTitle$'>> &
     Pick<DSLOptionsListComponentApi, 'loadMoreSubject'> & {
       loadingSuggestions$: BehaviorSubject<boolean>;
       debouncedSearchString: Observable<string>;
@@ -56,6 +91,13 @@ export function fetchAndValidate$({
 } {
   const requestCache = new OptionsListFetchCache();
   let abortController: AbortController | undefined;
+
+  const cancelRequests = () => {
+    if (abortController) {
+      abortController.abort();
+      abortController = undefined;
+    }
+  };
 
   const suggestions$ = combineLatest({
     dataSources: api.dataSources$,
@@ -144,10 +186,20 @@ export function fetchAndValidate$({
         const newAbortController = new AbortController();
         abortController = newAbortController;
         try {
-          const result = await requestCache.runFetchRequest(built.body, newAbortController.signal);
+          const result = await requestCache.runFetchRequest(
+            built.body,
+            newAbortController.signal,
+            getOptionsListExecutionContext(api),
+            fetchContext.searchSessionId
+          );
           if ('error' in result) {
             const err = (result as OptionsListFailureResponse).error;
-            return { error: err === 'aborted' ? new Error('Request aborted') : err };
+            if (err === 'aborted') {
+              const abortError = new Error('Request aborted');
+              abortError.name = 'AbortError';
+              return { error: abortError };
+            }
+            return { error: err };
           }
           return result;
         } catch (error) {
@@ -157,16 +209,16 @@ export function fetchAndValidate$({
     ),
     tap(() => {
       api.loadingSuggestions$.next(false);
+    }),
+    // Unsubscribing, as the control does when it unmounts, does not stop the async fetch above,
+    // so abort its request: the route then cancels the search it started.
+    finalize(() => {
+      cancelRequests();
     })
   );
 
   return {
     suggestions$,
-    cancelRequests: () => {
-      if (abortController) {
-        abortController.abort();
-        abortController = undefined;
-      }
-    },
+    cancelRequests,
   };
 }

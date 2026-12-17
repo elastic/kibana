@@ -143,6 +143,13 @@
     }
   },
   {
+    "id": "docs-engineering",
+    "name": "Docs Engineering",
+    "github": {
+      "team": "elastic/docs-engineering"
+    }
+  },
+  {
     "id": "eui",
     "name": "Eui",
     "github": {

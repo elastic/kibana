@@ -34,13 +34,15 @@ This is a set of rules that you must follow strictly when generating ES|QL for A
 * Use ONLY this index: ${tracesIndex} — do not use a traces-agent_builder.otel-* wildcard or query any other index.
 * Always constrain the time range with @timestamp to the window the user asked about (default to the last 24 hours when they do not specify one).
 * LLM / token usage spans: span.name LIKE "chat *"
-* Tool call spans: span.name LIKE "execute_tool *"
+* Tool call spans: span.name LIKE "execute_tool *" — attributes.elastic.tool.call.source tells who made the call: "agent" (the model of an agent), "mcp" (an external MCP client), or "unknown"; older spans do not have it, so exclude MCP calls with COALESCE(attributes.elastic.tool.call.source, "unknown") != "mcp"
+* MCP server tool call spans (one root span per tool call made by an external MCP client, parent of its execute_tool span): attributes.mcp.method.name == "tools/call" — the caller is in attributes.user.* (plus attributes.elastic.api_key.id, attributes.elastic.api_key.name and attributes.user_agent.original when agentBuilder:tracing:includeUserData is on), the tool in attributes.gen_ai.tool.name
 * Conversation turn spans: span.name LIKE "invoke_agent *" AND attributes.elastic.inference.span.kind == "CHAIN"
 * Agent execution spans: span.name LIKE "invoke_agent *" AND attributes.elastic.inference.span.kind == "AGENT"
 * Token fields live on chat spans only — filter with span.name LIKE "chat *" before aggregating attributes.gen_ai.usage.input_tokens / attributes.gen_ai.usage.output_tokens (wrap in TO_LONG(...) before SUM).
 * Model: attributes.gen_ai.request.model
 * Provider: attributes.gen_ai.provider.name (do not use attributes.gen_ai.system)
 * Agent id: attributes.gen_ai.agent.id
+* Tool id: attributes.gen_ai.tool.name ("custom" for user-created tools unless agentBuilder:tracing:includeRealNames is on)
 * Conversation id: attributes.gen_ai.conversation.id
 * duration is in nanoseconds — divide by 1000000000.0 for seconds
 * status.code == "Error" marks failed spans

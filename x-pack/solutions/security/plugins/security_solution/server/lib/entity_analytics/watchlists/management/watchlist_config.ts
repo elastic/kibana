@@ -24,11 +24,9 @@ import type {
 import { nodeBuilder } from '@kbn/es-query';
 import type { WatchlistObject } from '../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
-import { validateWatchlistUpdate } from './validation';
+import { assertWatchlistNameIsAvailable, validateWatchlistUpdate } from './validation';
 import { getIndexForWatchlist } from '../entities/utils';
-import { generateWatchlistEntityIndexMappings } from '../entities/mappings';
 import { watchlistConfigTypeName } from './saved_object/watchlist_config_type';
-import { createOrUpdateIndex } from '../../utils/create_or_update_index';
 import { watchlistEntitySourceTypeName } from '../entity_sources/infra';
 import { invalidateEntitySourceApiKey } from '../entity_sources/entity_source_api_key';
 import { MANUAL_SOURCE_ID } from '../entity_sources/manual/constants';
@@ -38,12 +36,6 @@ export const MAX_PER_PAGE = 10_000;
 interface WatchlistConfigClientDeps {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
-  /**
-   * Used for system index operations (e.g. creating the watchlist backing index).
-   * Hidden indices require the `x-elastic-product-origin: kibana` header which is
-   * only attached when using the internal client.
-   */
-  internalEsClient?: ElasticsearchClient;
   securityServiceStart?: SecurityServiceStart;
   namespace: string;
   logger: Logger;
@@ -109,40 +101,27 @@ export const createWatchlistValidationError = (
 export class WatchlistConfigClient {
   constructor(private readonly deps: WatchlistConfigClientDeps) {}
 
+  /**
+   * Creates a watchlist and its backing index.
+   *
+   * The name must be unique in the space and must not be a reserved system name (409 otherwise).
+   * System flows that own the name, such as prebuilt installation, pass `skipNameValidation`.
+   */
   async create(
     attrs: SetOptional<WatchlistSavedObjectAttributes, 'managed'>,
-    options?: { id?: string }
+    options?: { id?: string; skipNameValidation?: boolean }
   ): Promise<WatchlistObject> {
+    const name = attrs.name.trim();
+
+    if (!options?.skipNameValidation) {
+      await assertWatchlistNameIsAvailable(this.deps.soClient, name);
+    }
+
     const so = await this.deps.soClient.create<WatchlistSavedObjectAttributes>(
       watchlistConfigTypeName,
-      { ...attrs, managed: attrs.managed ?? false },
+      { ...attrs, name, managed: attrs.managed ?? false },
       { id: options?.id, refresh: 'wait_for' }
     );
-
-    if (!this.deps.internalEsClient) {
-      throw new Error('internalEsClient is required to create a watchlist index');
-    }
-
-    try {
-      await createOrUpdateIndex({
-        esClient: this.deps.internalEsClient,
-        logger: this.deps.logger,
-        options: {
-          index: getIndexForWatchlist(this.deps.namespace),
-          mappings: generateWatchlistEntityIndexMappings(),
-          settings: { hidden: true, auto_expand_replicas: '0-1' },
-        },
-      });
-    } catch (err) {
-      await this.deps.soClient
-        .delete(watchlistConfigTypeName, so.id, { refresh: 'wait_for' })
-        .catch((deleteErr) =>
-          this.deps.logger.error(
-            `Failed to roll back watchlist saved object '${so.id}' after index creation failed: ${deleteErr.message}`
-          )
-        );
-      throw err;
-    }
 
     return toWatchlistObject(so);
   }
@@ -150,10 +129,14 @@ export class WatchlistConfigClient {
   async update(id: string, attrs: WatchlistUpdateAttrs): Promise<WatchlistObject> {
     const existing = await this.get(id);
 
-    validateWatchlistUpdate(id, attrs, existing);
+    await validateWatchlistUpdate({ soClient: this.deps.soClient, id, attrs, existing });
 
     const existingAttrs = omitWatchlistMeta(existing);
     const attrsNoMeta = omitWatchlistMeta(attrs);
+    // Only a new name is trimmed. An unchanged name is kept as stored
+    if (attrsNoMeta.name !== undefined && attrsNoMeta.name !== existing.name) {
+      attrsNoMeta.name = attrsNoMeta.name.trim();
+    }
     const update: Partial<WatchlistSavedObjectAttributes> = {
       ...existingAttrs,
       ...attrsNoMeta,

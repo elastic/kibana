@@ -170,6 +170,7 @@ export type CasesConfigurationUI = Pick<
   | 'version'
   | 'owner'
   | 'observableTypes'
+  | 'observableTypeSettings'
   | 'extractObservables'
   | 'workflowTags'
 >;

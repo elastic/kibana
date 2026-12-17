@@ -23,6 +23,7 @@ export type {
   SortField,
   SortOption,
   SortingConfig,
+  AllowedSorts,
   UseContentListSortReturn,
   SortState,
   SortDirection,

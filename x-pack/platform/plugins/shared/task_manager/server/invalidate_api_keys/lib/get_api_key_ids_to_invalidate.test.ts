@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { getApiKeyIdsToInvalidate } from './get_api_key_ids_to_invalidate';
 import type {
   EncryptedSavedObjectsClient,
@@ -14,6 +15,7 @@ import type {
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 
 const internalSavedObjectsRepository = savedObjectsRepositoryMock.create();
+const logger = loggingSystemMock.createLogger();
 
 const mockInvalidatePendingApiKeyObject1 = {
   id: '1',
@@ -55,6 +57,15 @@ function createEncryptedSavedObjectsClientMock(opts?: EncryptedSavedObjectsClien
 }
 
 describe('getApiKeyIdsToInvalidate', () => {
+  beforeEach(() => {
+    // The repository mock is shared, so drop calls recorded by earlier tests.
+    jest.clearAllMocks();
+    internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(() => ({
+      find: async function* find() {},
+      close: jest.fn().mockResolvedValue(undefined),
+    }));
+  });
+
   describe('with encryptedSavedObjectsClient', () => {
     afterEach(() => {
       jest.clearAllMocks();
@@ -75,23 +86,19 @@ describe('getApiKeyIdsToInvalidate', () => {
             {
               id: '1',
               type: 'api_key_pending_invalidation',
-              score: 0,
               attributes: { apiKeyId: 'encryptedencrypted', createdAt: '2024-04-11T17:08:44.035Z' },
               references: [],
             },
             {
               id: '2',
               type: 'api_key_pending_invalidation',
-              score: 0,
               attributes: { apiKeyId: 'encryptedencrypted', createdAt: '2024-04-11T17:08:44.035Z' },
               references: [],
             },
           ],
-          total: 2,
-          per_page: 10,
-          page: 1,
         },
         encryptedSavedObjectsClient,
+        logger,
         savedObjectsClient: internalSavedObjectsRepository,
         savedObjectType: 'api_key_pending_invalidation',
         savedObjectTypesToQuery: [],
@@ -132,14 +139,12 @@ describe('getApiKeyIdsToInvalidate', () => {
             {
               id: '1',
               type: 'api_key_pending_invalidation',
-              score: 0,
               attributes: { apiKeyId: 'encryptedencrypted', createdAt: '2024-04-11T17:08:44.035Z' },
               references: [],
             },
             {
               id: '2',
               type: 'api_key_pending_invalidation',
-              score: 0,
               attributes: {
                 apiKeyId: '111',
                 createdAt: '2024-04-11T17:08:44.035Z',
@@ -148,11 +153,9 @@ describe('getApiKeyIdsToInvalidate', () => {
               references: [],
             },
           ],
-          total: 2,
-          per_page: 10,
-          page: 1,
         },
         encryptedSavedObjectsClient,
+        logger,
         savedObjectsClient: internalSavedObjectsRepository,
         savedObjectType: 'api_key_pending_invalidation',
         savedObjectTypesToQuery: [],
@@ -188,22 +191,18 @@ describe('getApiKeyIdsToInvalidate', () => {
             {
               id: '3',
               type: 'api_key_to_invalidate',
-              score: 0,
               attributes: { apiKeyId: 'abc', createdAt: '2024-04-11T17:08:44.035Z' },
               references: [],
             },
             {
               id: '4',
               type: 'api_key_to_invalidate',
-              score: 0,
               attributes: { apiKeyId: 'def', createdAt: '2024-04-11T17:08:44.035Z' },
               references: [],
             },
           ],
-          total: 2,
-          per_page: 10,
-          page: 1,
         },
+        logger,
         savedObjectsClient: internalSavedObjectsRepository,
         savedObjectType: 'api_key_to_invalidate',
         savedObjectTypesToQuery: [],
@@ -249,23 +248,19 @@ describe('getApiKeyIdsToInvalidate', () => {
           {
             id: '1',
             type: 'api_key_pending_invalidation',
-            score: 0,
             attributes: { apiKeyId: 'encryptedencrypted', createdAt: '2024-04-11T17:08:44.035Z' },
             references: [],
           },
           {
             id: '2',
             type: 'api_key_pending_invalidation',
-            score: 0,
             attributes: { apiKeyId: 'encryptedencrypted', createdAt: '2024-04-11T17:08:44.035Z' },
             references: [],
           },
         ],
-        total: 2,
-        per_page: 10,
-        page: 1,
       },
       encryptedSavedObjectsClient,
+      logger,
       savedObjectsClient: internalSavedObjectsRepository,
       savedObjectType: 'api_key_pending_invalidation',
       savedObjectTypesToQuery: [
@@ -332,23 +327,19 @@ describe('getApiKeyIdsToInvalidate', () => {
           {
             id: '1',
             type: 'api_key_pending_invalidation',
-            score: 0,
             attributes: { apiKeyId: 'encryptedencrypted', createdAt: '2024-04-11T17:08:44.035Z' },
             references: [],
           },
           {
             id: '2',
             type: 'api_key_pending_invalidation',
-            score: 0,
             attributes: { apiKeyId: 'encryptedencrypted', createdAt: '2024-04-11T17:08:44.035Z' },
             references: [],
           },
         ],
-        total: 2,
-        per_page: 10,
-        page: 1,
       },
       encryptedSavedObjectsClient,
+      logger,
       savedObjectsClient: internalSavedObjectsRepository,
       savedObjectType: 'api_key_pending_invalidation',
       savedObjectTypesToQuery: [
@@ -411,22 +402,18 @@ describe('getApiKeyIdsToInvalidate', () => {
           {
             id: '1',
             type: 'api_key_to_invalidate',
-            score: 0,
             attributes: { apiKeyId: 'xyzaaaakkk', createdAt: '2024-04-11T17:08:44.035Z' },
             references: [],
           },
           {
             id: '2',
             type: 'api_key_to_invalidate',
-            score: 0,
             attributes: { apiKeyId: 'abcdefghijklmnop', createdAt: '2024-04-11T17:08:44.035Z' },
             references: [],
           },
         ],
-        total: 2,
-        per_page: 10,
-        page: 1,
       },
+      logger,
       savedObjectsClient: internalSavedObjectsRepository,
       savedObjectType: 'api_key_pending_invalidation',
       savedObjectTypesToQuery: [
@@ -483,10 +470,8 @@ describe('getApiKeyIdsToInvalidate', () => {
       getApiKeyIdsToInvalidate({
         apiKeySOsPendingInvalidation: {
           saved_objects: savedObjects,
-          total: savedObjects.length,
-          per_page: 10,
-          page: 1,
         },
+        logger,
         savedObjectsClient: internalSavedObjectsRepository,
         savedObjectType: 'api_key_to_invalidate',
         savedObjectTypesToQuery: [],
@@ -583,47 +568,91 @@ describe('getApiKeyIdsToInvalidate', () => {
 
       expect(internalSavedObjectsRepository.bulkGet).not.toHaveBeenCalled();
     });
+
+    test('excludes a key when a newer object still belongs to the same run', async () => {
+      internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(() => ({
+        find: async function* find() {
+          yield {
+            saved_objects: [pendingSO('2', 'key-1', 'task-1')],
+            total: 1,
+            per_page: 1,
+            page: 1,
+          };
+        },
+        close: jest.fn().mockResolvedValue(undefined),
+      }));
+      internalSavedObjectsRepository.bulkGet.mockResolvedValueOnce({
+        saved_objects: [
+          runningTaskSO('task-1', {
+            status: 'running',
+            startedAt: taskStartedAt,
+            retryAt: futureRetryAt,
+          }),
+        ],
+      });
+
+      const result = await getResult([pendingSO('1', 'key-1')]);
+
+      expect(internalSavedObjectsRepository.createPointInTimeFinder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'api_key_to_invalidate',
+          filter: 'api_key_to_invalidate.attributes.apiKeyId: "key-1"',
+          sort: [
+            { field: 'createdAt', order: 'asc' },
+            { field: '_shard_doc', order: 'asc' },
+          ],
+        })
+      );
+      expect(result).toEqual({
+        apiKeyIdsToInvalidate: [],
+        apiKeyIdsToExclude: [{ id: '1', apiKeyId: 'key-1' }],
+      });
+    });
   });
 
-  test('should throw error if encryptedSavedObjectsClient.getDecryptedAsInternalUser throws error', async () => {
-    const encryptedSavedObjectsClient = createEncryptedSavedObjectsClientMock();
-    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-      mockInvalidatePendingApiKeyObject1
-    );
-    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockImplementationOnce(() => {
-      throw new Error('failfail');
-    });
-
-    await expect(
-      getApiKeyIdsToInvalidate({
+  test.each(['api_key_pending_invalidation', 'alerting_api_key_pending_invalidation'])(
+    'does not look up pending objects for %s',
+    async (savedObjectType) => {
+      await getApiKeyIdsToInvalidate({
         apiKeySOsPendingInvalidation: {
           saved_objects: [
             {
               id: '1',
-              type: 'api_key_pending_invalidation',
-              score: 0,
+              type: savedObjectType,
               attributes: {
-                apiKeyId: 'encryptedencrypted',
-                createdAt: '2024-04-11T17:08:44.035Z',
-              },
-              references: [],
-            },
-            {
-              id: '2',
-              type: 'api_key_pending_invalidation',
-              score: 0,
-              attributes: {
-                apiKeyId: 'encryptedencrypted',
+                apiKeyId: 'abcd====!',
                 createdAt: '2024-04-11T17:08:44.035Z',
               },
               references: [],
             },
           ],
-          total: 2,
-          per_page: 10,
-          page: 1,
         },
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType,
+        savedObjectTypesToQuery: [],
+      });
+
+      expect(internalSavedObjectsRepository.createPointInTimeFinder).not.toHaveBeenCalled();
+    }
+  );
+
+  describe('pending invalidations that cannot be decrypted', () => {
+    const encryptedSO = (id: string) => ({
+      id,
+      type: 'api_key_pending_invalidation',
+      attributes: { apiKeyId: 'encryptedencrypted', createdAt: '2024-04-11T17:08:44.035Z' },
+      references: [],
+    });
+
+    const getResult = (
+      encryptedSavedObjectsClient: jest.Mocked<EncryptedSavedObjectsClient>,
+      ids: string[]
+    ) =>
+      getApiKeyIdsToInvalidate({
+        apiKeySOsPendingInvalidation: { saved_objects: ids.map(encryptedSO) },
         encryptedSavedObjectsClient,
+        logger,
         savedObjectsClient: internalSavedObjectsRepository,
         savedObjectType: 'api_key_pending_invalidation',
         savedObjectTypesToQuery: [
@@ -632,8 +661,95 @@ describe('getApiKeyIdsToInvalidate', () => {
             apiKeyAttributePath: 'ad_hoc_run_params.attributes.apiKeyId',
           },
         ],
-      })
-    ).rejects.toThrowErrorMatchingInlineSnapshot(`"failfail"`);
+      });
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      internalSavedObjectsRepository.find.mockReset();
+      internalSavedObjectsRepository.find.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        page: 1,
+        per_page: 0,
+        aggregations: { apiKeyId: { buckets: [] } },
+      });
+    });
+
+    afterEach(() => {
+      internalSavedObjectsRepository.find.mockReset();
+    });
+
+    test('should leave out one that cannot be decrypted and return the others', async () => {
+      const encryptedSavedObjectsClient = createEncryptedSavedObjectsClientMock();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockImplementationOnce(() => {
+        throw new Error('Unable to decrypt attribute "apiKeyId"');
+      });
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        mockInvalidatePendingApiKeyObject2
+      );
+
+      const result = await getResult(encryptedSavedObjectsClient, ['1', '2']);
+
+      expect(result).toEqual({
+        apiKeyIdsToInvalidate: [{ id: '2', apiKeyId: 'xyz!==!' }],
+        apiKeyIdsToExclude: [],
+      });
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to decrypt pending API key invalidation "1": Unable to decrypt attribute "apiKeyId"'
+      );
+    });
+
+    test('should leave out one that no longer exists without logging an error', async () => {
+      const encryptedSavedObjectsClient = createEncryptedSavedObjectsClientMock();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('api_key_pending_invalidation', '1')
+      );
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        mockInvalidatePendingApiKeyObject2
+      );
+
+      const result = await getResult(encryptedSavedObjectsClient, ['1', '2']);
+
+      expect(result).toEqual({
+        apiKeyIdsToInvalidate: [{ id: '2', apiKeyId: 'xyz!==!' }],
+        apiKeyIdsToExclude: [],
+      });
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    test('should fail when one cannot be read', async () => {
+      const encryptedSavedObjectsClient = createEncryptedSavedObjectsClientMock();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.decorateEsUnavailableError(
+          new Error('Elasticsearch is unavailable')
+        )
+      );
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        mockInvalidatePendingApiKeyObject2
+      );
+
+      await expect(getResult(encryptedSavedObjectsClient, ['1', '2'])).rejects.toThrow(
+        'Elasticsearch is unavailable'
+      );
+
+      // It is not reported as one that cannot be decrypted.
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(internalSavedObjectsRepository.find).not.toHaveBeenCalled();
+    });
+
+    test('should not look for API keys in use when none can be decrypted', async () => {
+      const encryptedSavedObjectsClient = createEncryptedSavedObjectsClientMock();
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockRejectedValue(
+        new Error('Unable to decrypt attribute "apiKeyId"')
+      );
+
+      const result = await getResult(encryptedSavedObjectsClient, ['1', '2']);
+
+      expect(result).toEqual({ apiKeyIdsToInvalidate: [], apiKeyIdsToExclude: [] });
+      expect(logger.error).toHaveBeenCalledTimes(2);
+      expect(internalSavedObjectsRepository.find).not.toHaveBeenCalled();
+    });
   });
 
   test('should throw error if malformed savedObjectsClient.find response', async () => {
@@ -656,7 +772,6 @@ describe('getApiKeyIdsToInvalidate', () => {
           {
             id: '1',
             type: 'api_key_pending_invalidation',
-            score: 0,
             attributes: {
               apiKeyId: 'encryptedencrypted',
               createdAt: '2024-04-11T17:08:44.035Z',
@@ -664,11 +779,9 @@ describe('getApiKeyIdsToInvalidate', () => {
             references: [],
           },
         ],
-        total: 2,
-        per_page: 10,
-        page: 1,
       },
       encryptedSavedObjectsClient,
+      logger,
       savedObjectsClient: internalSavedObjectsRepository,
       savedObjectType: 'api_key_pending_invalidation',
       savedObjectTypesToQuery: [
@@ -696,7 +809,6 @@ describe('getApiKeyIdsToInvalidate', () => {
             {
               id: '1',
               type: 'api_key_to_invalidate',
-              score: 0,
               attributes: {
                 apiKeyId: 'abdedfasd',
                 createdAt: '2024-04-11T17:08:44.035Z',
@@ -704,10 +816,8 @@ describe('getApiKeyIdsToInvalidate', () => {
               references: [],
             },
           ],
-          total: 2,
-          per_page: 10,
-          page: 1,
         },
+        logger,
         savedObjectsClient: internalSavedObjectsRepository,
         savedObjectType: 'api_key_pending_invalidation',
         savedObjectTypesToQuery: [
