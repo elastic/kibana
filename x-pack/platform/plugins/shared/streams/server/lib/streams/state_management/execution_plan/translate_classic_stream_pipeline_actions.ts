@@ -126,11 +126,11 @@ async function createStreamsManagedPipeline({
         ? castArray(safeTemplate.ignore_missing_component_templates)
         : [],
       template: {
-        ...(safeTemplate.template ?? {}),
+        ...safeTemplate.template,
         settings: {
-          ...(safeTemplate.template?.settings ?? {}),
+          ...safeTemplate.template?.settings,
           index: {
-            ...(safeTemplate.template?.settings?.index ?? {}),
+            ...safeTemplate.template?.settings?.index,
             default_pipeline: pipelineName,
           },
         },
