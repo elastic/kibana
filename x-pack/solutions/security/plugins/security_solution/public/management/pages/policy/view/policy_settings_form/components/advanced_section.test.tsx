@@ -236,6 +236,9 @@ describe('Policy Advanced Settings section', () => {
     const updatedPolicyFromLastChange = () =>
       (formProps.onChange as jest.Mock).mock.calls.at(-1)[0].updatedPolicy;
 
+    const getInputValue = (key: string) =>
+      within(renderResult.container).getByTestId<HTMLInputElement>(key).value;
+
     const rerenderWithPolicy = (policy: AdvancedSectionProps['policy']) => {
       formProps.policy = policy;
       renderResult.rerender(<AdvancedSection {...formProps} />);
@@ -296,14 +299,14 @@ describe('Policy Advanced Settings section', () => {
 
       try {
         await render(true);
-        expect(renderResult.getByTestId<HTMLInputElement>(key).value).toBe('66');
+        expect(getInputValue(key)).toBe('66');
 
         await userEvent.clear(renderResult.getByTestId(key));
         const policy = updatedPolicyFromLastChange();
         rerenderWithPolicy(policy);
 
         expect(policy.linux.advanced.agent).toEqual({ sibling_key: 'keep' });
-        expect(renderResult.getByTestId<HTMLInputElement>(key).value).toBe('');
+        expect(getInputValue(key)).toBe('');
         expect(
           consoleErrorSpy.mock.calls.filter(([message]) =>
             String(message).includes('changing a controlled input to be uncontrolled')
