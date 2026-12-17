@@ -9,13 +9,14 @@ import type { PrimitiveNode } from '@elastic/isomer-sdk';
 import { requiredString, z } from '@elastic/isomer-sdk';
 import { md } from '@elastic/isomer-sdk/markdown';
 
-import { componentIcon, definePrimitive } from '../../lib';
+import { componentIcon, definePrimitive, lineClamp, type LineClamp } from '../../lib';
 import { markdownReactRenderer } from './markdown_react';
 
 /** A block of GitHub-flavored Markdown. */
 export interface MarkdownNode extends PrimitiveNode {
   type: 'markdown';
   text: string;
+  lines?: LineClamp;
 }
 
 const example: MarkdownNode = {
@@ -51,6 +52,7 @@ export const markdown = definePrimitive<MarkdownNode>({
   schema: z.object({
     type: z.literal('markdown'),
     text: requiredString().describe('GitHub-flavored Markdown.'),
+    lines: lineClamp(),
   }),
   catalog: {
     type: 'markdown',

@@ -12,6 +12,7 @@ import { md } from '@elastic/isomer-sdk/markdown';
 import { renderMarkdownContent } from '@elastic/isomer-sdk/react';
 import { classNames } from '@kbn/isomer-theme';
 
+import { lineClampHandle } from '../../lib';
 import type { MarkdownNode } from './markdown';
 import { markdownElementHandles, markdownRoot } from './markdown_styles';
 
@@ -19,7 +20,10 @@ export const markdownReactRenderer = (
   node: MarkdownNode,
   { context }: { context: StyledRenderContext }
 ) => (
-  <div {...nodeAnchor(context, node)} className={classNames(context, markdownRoot)}>
+  <div
+    {...nodeAnchor(context, node)}
+    className={classNames(context, markdownRoot, lineClampHandle(node.lines))}
+  >
     {renderMarkdownContent(md.authored(node.text), {
       className: (element) => classNames(context, ...markdownElementHandles(element)),
     })}

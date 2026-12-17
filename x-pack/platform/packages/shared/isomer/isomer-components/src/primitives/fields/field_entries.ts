@@ -7,12 +7,15 @@
 
 import { formatDisplayValue } from '@elastic/isomer-sdk';
 
-import { oneLine } from '../../lib';
+import { oneLine, type BadgeColor } from '../../lib';
 import type { FieldsNode } from './fields';
 
 /** Each item's label and value, as one line of plain text each. */
-export const fieldEntries = ({ items }: FieldsNode): Array<{ label: string; value: string }> =>
-  items.map(({ label, value }) => ({
+export const fieldEntries = ({
+  items,
+}: FieldsNode): Array<{ label: string; value: string; badge?: BadgeColor }> =>
+  items.map(({ label, value, badge }) => ({
     label: oneLine(label),
     value: oneLine(formatDisplayValue(value)),
+    badge,
   }));

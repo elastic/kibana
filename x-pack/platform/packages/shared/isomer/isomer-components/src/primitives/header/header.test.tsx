@@ -50,6 +50,22 @@ describe('header', () => {
     expect(text.endsWith('…')).toBe(true);
   });
 
+  it('clamps drawn text to its lines, and leaves other surfaces whole', () => {
+    const node = heading({ text: 'A long title', level: 4, lines: 1 });
+
+    expect(react(node)).toBe(
+      '<h5 class="componentsHeader-root componentsHeader-level4 componentsLineClamp-lines1">A long title</h5>'
+    );
+    expect(surfaces.text.renderNode(node)).toBe('A long title');
+    expect(
+      toComposition(
+        <Composition>
+          <Header lines={2}>A long title</Header>
+        </Composition>
+      ).body
+    ).toEqual([heading({ text: 'A long title', lines: 2 })]);
+  });
+
   it('nests below the composition title in React and Markdown', () => {
     expect(react(heading({ text: 'Title' }))).toBe(
       '<h2 class="componentsHeader-root componentsHeader-level1">Title</h2>'
@@ -59,6 +75,27 @@ describe('header', () => {
     );
     expect(surfaces.markdown.renderNode(heading({ text: 'Impact', level: 3 }))).toBe('#### Impact');
     expect(surfaces.text.renderNode(heading({ text: 'Impact' }))).toBe('Impact');
+  });
+
+  it('links its text where it is drawn and in Markdown, and stays plain on Slack', () => {
+    const node = heading({ text: 'Checkout errors', url: 'https://kibana.example.com/inv/1' });
+
+    expect(react(node)).toBe(
+      '<h2 class="componentsHeader-root componentsHeader-level1"><a href="https://kibana.example.com/inv/1" class="componentsHeader-anchor">Checkout errors</a></h2>'
+    );
+    expect(surfaces.markdown.renderNode(node)).toBe(
+      '## [Checkout errors](https://kibana.example.com/inv/1)'
+    );
+    expect(slack(node)).toEqual([
+      { type: 'header', text: { type: 'plain_text', text: 'Checkout errors', emoji: true } },
+    ]);
+    expect(react(heading({ text: 'A', url: '/app/investigations/1' }))).toContain(
+      'href="/app/investigations/1"'
+    );
+    expect(
+      validate({ type: 'view', body: [heading({ text: 'A', url: 'data:text/html,<b>hi</b>' })] })
+        .valid
+    ).toBe(false);
   });
 
   it('is authored from its text children', () => {

@@ -13,7 +13,7 @@ import { md } from '@elastic/isomer-sdk/markdown';
 import { SLACK_LIMITS } from '@elastic/isomer-sdk/slack';
 import { classNames, isomerDistillery } from '@kbn/isomer-theme';
 
-import { componentIcon, definePrimitive, plainText } from '../../lib';
+import { BADGE_COLORS, badgeHandles, componentIcon, definePrimitive, plainText } from '../../lib';
 import { fieldEntries } from './field_entries';
 import { fieldsSlackRenderer } from './fields_slack';
 
@@ -24,6 +24,12 @@ const itemSchema = z
       .union([plainText(1000), structuredValueSchema])
       .describe(
         'The value: plain text, or `{ raw, format?, precision?, currency? }` to format a number or date the same on every surface.'
+      ),
+    badge: z
+      .enum(BADGE_COLORS)
+      .optional()
+      .describe(
+        'Draws the value as a badge of this color, such as a severity or a status. Slack puts a circle of the color before it; text and Markdown show its text.'
       ),
   })
   .strict();
@@ -102,6 +108,13 @@ export const fields = definePrimitive<FieldsNode, typeof fieldsSchema>({
     {
       type: 'fields',
       items: [
+        { label: 'Severity', value: 'Critical', badge: 'danger' },
+        { label: 'Status', value: 'Open', badge: 'primary' },
+      ],
+    },
+    {
+      type: 'fields',
+      items: [
         { label: 'Documents', value: { raw: 1284000, format: 'compact' } },
         { label: 'Index size', value: { raw: 5368709120, format: 'bytes' } },
         { label: 'Error rate', value: { raw: 0.042, format: 'percent' } },
@@ -111,10 +124,16 @@ export const fields = definePrimitive<FieldsNode, typeof fieldsSchema>({
   renderers: {
     react: (node, { context }) => (
       <dl {...nodeAnchor(context, node)} className={classNames(context, handles.root)}>
-        {fieldEntries(node).map(({ label, value }, index) => (
+        {fieldEntries(node).map(({ label, value, badge }, index) => (
           <Fragment key={index}>
             <dt className={classNames(context, handles.label)}>{label}</dt>
-            <dd className={classNames(context, handles.value)}>{value}</dd>
+            <dd className={classNames(context, handles.value)}>
+              {badge ? (
+                <span className={classNames(context, ...badgeHandles(badge))}>{value}</span>
+              ) : (
+                value
+              )}
+            </dd>
           </Fragment>
         ))}
       </dl>
