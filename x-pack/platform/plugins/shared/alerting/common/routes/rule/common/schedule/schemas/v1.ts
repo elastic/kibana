@@ -21,8 +21,10 @@ const SCHEDULE_DESCRIPTION =
 export const ruleScheduleRequestSchema = schema.oneOf(
   [
     schema.object({
-      interval: schema.string({
+      // Only reports long values for now, since existing rules may already have them
+      interval: schema.boundedString.warn({
         maxLength: MAX_DURATION_STRING_LENGTH,
+        label: 'alerting.rule.schedule.interval',
         validate: validateDurationV1,
         meta: { description: INTERVAL_DESCRIPTION },
       }),
