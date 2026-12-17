@@ -13,6 +13,8 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
+  EuiHorizontalRule,
+  EuiIcon,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -46,7 +48,9 @@ export const SetupSourceSelection = ({
   drafts,
   createdDraftIds,
   onChange,
+  disabled,
 }: {
+  disabled: boolean;
   drafts: SourceDraftToCreate[];
   createdDraftIds: string[];
   onChange: (drafts: SourceDraftToCreate[]) => void;
@@ -81,103 +85,126 @@ export const SetupSourceSelection = ({
         <h2>{SELECT_SOURCES_TITLE}</h2>
       </EuiTitle>
       <EuiSpacer size="s" />
-      {recommendations.isInitialLoading && <EuiLoadingSpinner />}
-      {recommendations.isError && (
-        <EuiButtonEmpty
-          data-test-subj="nightshiftSetupSourceSelectionRetryLoadingRecommendedSourcesButton"
-          onClick={() => void recommendations.refetch()}
-          {...getEbtProps({
-            action: NIGHTSHIFT_EBT_ACTIONS.RETRY_SOURCE_RECOMMENDATIONS,
-            element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-          })}
-        >
-          {i18n.translate('xpack.nightshift.detectionSetup.retrySources', {
-            defaultMessage: 'Retry loading recommended sources',
-          })}
-        </EuiButtonEmpty>
-      )}
-      {drafts.map((draft) => (
-        <EuiPanel key={draft.draftId} hasBorder paddingSize="m">
-          <EuiFlexGroup alignItems="center">
-            <EuiFlexItem>
+      <EuiPanel hasBorder>
+        {recommendations.isInitialLoading && <EuiLoadingSpinner />}
+        {recommendations.isError && (
+          <EuiButtonEmpty
+            data-test-subj="nightshiftSetupSourceSelectionRetryLoadingRecommendedSourcesButton"
+            onClick={() => void recommendations.refetch()}
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.RETRY_SOURCE_RECOMMENDATIONS,
+              element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+            })}
+          >
+            {i18n.translate('xpack.nightshift.detectionSetup.retrySources', {
+              defaultMessage: 'Retry loading recommended sources',
+            })}
+          </EuiButtonEmpty>
+        )}
+        {drafts.map((draft) => (
+          <React.Fragment key={draft.draftId}>
+            <EuiFlexGroup alignItems="center">
+              <EuiFlexItem>
+                <EuiText size="s">
+                  <strong>{draft.title}</strong> <EuiCode>{draft.esql}</EuiCode>
+                </EuiText>
+              </EuiFlexItem>
+              {createdDraftIds.includes(draft.draftId) ? (
+                <EuiFlexItem grow={false}>
+                  <EuiIcon
+                    type="check"
+                    color="success"
+                    title={i18n.translate('xpack.nightshift.detectionSetup.sourceAdded', {
+                      defaultMessage: 'Source added',
+                    })}
+                  />
+                </EuiFlexItem>
+              ) : (
+                <>
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonEmpty
+                      disabled={disabled}
+                      data-test-subj="nightshiftSetupSourceEdit"
+                      size="s"
+                      onClick={() => setEditing({ draftId: draft.draftId, initialValues: draft })}
+                      {...getEbtProps({
+                        action: NIGHTSHIFT_EBT_ACTIONS.EDIT_DRAFT_SOURCE,
+                        element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+                      })}
+                    >
+                      {edit}
+                    </EuiButtonEmpty>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiButtonIcon
+                      disabled={disabled}
+                      data-test-subj="nightshiftSetupSourceRemove"
+                      iconType="trash"
+                      aria-label={i18n.translate('xpack.nightshift.detectionSetup.removeSource', {
+                        defaultMessage: 'Remove {name}',
+                        values: { name: draft.title },
+                      })}
+                      onClick={() =>
+                        onChange(drafts.filter((item) => item.draftId !== draft.draftId))
+                      }
+                      {...getEbtProps({
+                        action: NIGHTSHIFT_EBT_ACTIONS.REMOVE_DRAFT_SOURCE,
+                        element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+                      })}
+                    />
+                  </EuiFlexItem>
+                </>
+              )}
+            </EuiFlexGroup>
+            <EuiHorizontalRule margin="m" />
+          </React.Fragment>
+        ))}
+        {recommendations.data
+          ?.filter(
+            (rec) =>
+              !createdDraftIds.includes(rec.id) && !drafts.some((draft) => draft.draftId === rec.id)
+          )
+          .map((rec) => (
+            <React.Fragment key={rec.id}>
               <EuiText size="s">
-                <strong>{draft.title}</strong> <EuiCode>{draft.esql}</EuiCode>
+                <strong>{rec.title}</strong>
+                <p>
+                  {rec.description} <EuiCode>{rec.esql}</EuiCode>
+                </p>
               </EuiText>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
               <EuiButtonEmpty
-                data-test-subj="nightshiftSetupSourceEdit"
+                disabled={disabled}
+                data-test-subj="nightshiftSetupSourceReview"
                 size="s"
-                onClick={() => setEditing({ draftId: draft.draftId, initialValues: draft })}
+                onClick={() =>
+                  setEditing({
+                    draftId: rec.id,
+                    initialValues: { ...rec, description: rec.description ?? '' },
+                  })
+                }
                 {...getEbtProps({
-                  action: NIGHTSHIFT_EBT_ACTIONS.EDIT_DRAFT_SOURCE,
+                  action: NIGHTSHIFT_EBT_ACTIONS.REVIEW_DRAFT_SOURCE,
                   element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
                 })}
               >
-                {edit}
+                {review}
               </EuiButtonEmpty>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButtonIcon
-                data-test-subj="nightshiftSetupSourceRemove"
-                iconType="trash"
-                aria-label={i18n.translate('xpack.nightshift.detectionSetup.removeSource', {
-                  defaultMessage: 'Remove {name}',
-                  values: { name: draft.title },
-                })}
-                onClick={() => onChange(drafts.filter((item) => item.draftId !== draft.draftId))}
-                {...getEbtProps({
-                  action: NIGHTSHIFT_EBT_ACTIONS.REMOVE_DRAFT_SOURCE,
-                  element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-                })}
-              />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiPanel>
-      ))}
-      {recommendations.data
-        ?.filter(
-          (rec) =>
-            !createdDraftIds.includes(rec.id) && !drafts.some((draft) => draft.draftId === rec.id)
-        )
-        .map((rec) => (
-          <EuiPanel key={rec.id} hasBorder paddingSize="m">
-            <EuiText size="s">
-              <strong>{rec.title}</strong>
-              <p>
-                {rec.description} <EuiCode>{rec.esql}</EuiCode>
-              </p>
-            </EuiText>
-            <EuiButtonEmpty
-              data-test-subj="nightshiftSetupSourceReview"
-              size="s"
-              onClick={() =>
-                setEditing({
-                  draftId: rec.id,
-                  initialValues: { ...rec, description: rec.description ?? '' },
-                })
-              }
-              {...getEbtProps({
-                action: NIGHTSHIFT_EBT_ACTIONS.REVIEW_DRAFT_SOURCE,
-                element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-              })}
-            >
-              {review}
-            </EuiButtonEmpty>
-          </EuiPanel>
-        ))}
-      <EuiSpacer size="s" />
-      <EuiButtonEmpty
-        data-test-subj="nightshiftSetupSourceCreate"
-        iconType="plus"
-        onClick={() => setEditing({ draftId: crypto.randomUUID() })}
-        {...getEbtProps({
-          action: NIGHTSHIFT_EBT_ACTIONS.CREATE_DRAFT_SOURCE,
-          element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-        })}
-      >
-        {create}
-      </EuiButtonEmpty>
+              <EuiHorizontalRule margin="m" />
+            </React.Fragment>
+          ))}
+        <EuiButtonEmpty
+          disabled={disabled}
+          data-test-subj="nightshiftSetupSourceCreate"
+          iconType="plus"
+          onClick={() => setEditing({ draftId: crypto.randomUUID() })}
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.CREATE_DRAFT_SOURCE,
+            element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+          })}
+        >
+          {create}
+        </EuiButtonEmpty>
+      </EuiPanel>
       {editing && (
         <Suspense fallback={<EuiLoadingSpinner />}>
           <SourceFlyout

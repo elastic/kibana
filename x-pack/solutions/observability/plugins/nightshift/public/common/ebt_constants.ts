@@ -8,8 +8,6 @@
 import { EBT_CLICK_ACTIONS } from '@kbn/ebt-click';
 
 export const NIGHTSHIFT_EBT_ACTIONS = {
-  CONTINUE_DETECTION_SETUP: 'continueDetectionSetup',
-  BACK_TO_SOURCE_SETUP: 'backToSourceSetup',
   RETRY_SOURCE_RECOMMENDATIONS: 'retrySourceRecommendations',
   EDIT_DRAFT_SOURCE: 'editDraftSource',
   REVIEW_DRAFT_SOURCE: 'reviewDraftSource',

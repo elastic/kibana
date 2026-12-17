@@ -68,9 +68,8 @@ activity can still be stopped by hand.
 ### Set up automatic investigations
 
 During first-time Detections setup on Serverless, review a recommended source or create a
-custom ES|QL source. Continue to **Auto-investigate** to review the significant event
-automation configuration. It starts with Critical and High severity. Edits stay in setup
-while you move between steps. **Enable detection** adds the selected sources, then creates
-an enabled automation if **Automatically investigate events** is on. Turning it off or
-leaving setup before finishing creates no automation. You can manage the created
-automation later in **Automations**.
+custom ES|QL source. The **Auto-investigate** section on the same page shows which
+significant events will trigger investigations. The default severities are Critical and
+High. Choose **Edit** to change the configuration. **Enable detections** adds the selected
+sources, then creates the enabled automation if the switch is on. Turning the switch
+off or leaving setup before finishing creates no automation.

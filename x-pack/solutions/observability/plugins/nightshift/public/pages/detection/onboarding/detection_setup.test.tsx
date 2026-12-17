@@ -73,7 +73,7 @@ jest.mock('./setup_source_selection', () => ({
   ),
 }));
 
-const openReview = () => {
+const selectSources = () => {
   const view = render(
     <I18nProvider>
       <EuiProvider>
@@ -81,8 +81,8 @@ const openReview = () => {
       </EuiProvider>
     </I18nProvider>
   );
+  expect(screen.getByRole('button', { name: 'Enable detections' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Add logs' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   return view;
 };
 
@@ -94,29 +94,32 @@ beforeEach(() => {
 });
 
 const editConfiguration = async () => {
-  fireEvent.click(screen.getByText(/Investigate significant events with/));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Save configuration' }));
 };
-const finish = () => fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
+const finish = () => fireEvent.click(screen.getByRole('button', { name: 'Enable detections' }));
 const failCreationOnce = (error = new Error('unavailable')) =>
   mockCreateAutomation.mockImplementationOnce(async () => {
     mockCreationError = error;
     throw error;
   });
 
-it('keeps edits through Back and never persists an abandoned setup', async () => {
-  const view = openReview();
+it('restores edited settings when auto-investigation is switched back on and leaves abandoned setup unsaved', async () => {
+  const view = selectSources();
   await editConfiguration();
-  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-  expect(screen.getByText('Investigate significant events with High severity')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('switch'));
+  expect(screen.queryByTestId('nightshiftDetectionSetupSummary')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('switch'));
+  expect(screen.getByText('High')).toBeInTheDocument();
+  expect(screen.queryByText('Critical')).not.toBeInTheDocument();
   view.unmount();
   expect(mockCreateSources).not.toHaveBeenCalled();
   expect(mockCreateAutomation).not.toHaveBeenCalled();
 });
 
 it('creates an enabled automation with the edited configuration only on completion', async () => {
-  openReview();
+  selectSources();
   await editConfiguration();
   expect(mockCreateAutomation).not.toHaveBeenCalled();
   finish();
@@ -135,7 +138,7 @@ it('creates an enabled automation with the edited configuration only on completi
 });
 
 it('completes with sources only when the switch is off, even after editing', async () => {
-  openReview();
+  selectSources();
   await editConfiguration();
   fireEvent.click(screen.getByRole('switch'));
   finish();
@@ -146,7 +149,7 @@ it('completes with sources only when the switch is off, even after editing', asy
 
 it('retries creation with the same request ID and without recreating successful sources', async () => {
   failCreationOnce();
-  openReview();
+  selectSources();
   finish();
   fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
@@ -163,7 +166,7 @@ it('links to Automations for an interrupted creation and can finish with sources
       body: { message: 'Waiting for the workflow.' },
     })
   );
-  openReview();
+  selectSources();
   finish();
   expect(await screen.findByText('Waiting for the workflow.')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Manage in Automations' })).toHaveAttribute(
@@ -181,11 +184,13 @@ it('resubmits only failed sources before enabling the automation', async () => {
     created: [{ id: 'logs' }],
     failed: [{ draftId: 'metrics', error: new Error('Try again') }],
   });
-  openReview();
-  fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+  selectSources();
+  fireEvent.click(screen.getByRole('button', { name: 'Enable detections' }));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Enable detections' })).toBeEnabled()
+  );
   expect(mockCreateAutomation).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Enable detections' }));
   await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
   expect(mockCreateSources.mock.calls[1][0]).toEqual([
     expect.objectContaining({ draftId: 'metrics' }),
