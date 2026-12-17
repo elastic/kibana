@@ -24,7 +24,7 @@ interface PalettePickerProps<T> {
 export function PalettePicker<T>({ palettes, activePalette, setPalette }: PalettePickerProps<T>) {
   const kbnPalettes = useKbnPalettes();
   const paletteName = getActivePaletteName(activePalette?.name);
-  const resolvedPaletteName = kbnPalettes.query(paletteName)?.id ?? paletteName;
+  const resolvedPaletteName = palettes.get(paletteName)?.id ?? paletteName;
   const palettesToShow: EuiColorPalettePickerPaletteProps[] = palettes
     .getAll()
     .filter(({ id, internal }) => !internal || id === resolvedPaletteName)
