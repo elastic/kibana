@@ -26,6 +26,7 @@ import {
   JOURNEY_MAX_SESSION_EVENTS,
   JOURNEY_MAX_SESSIONS,
   type ApplicationJourneyResponse,
+  type ApplicationJourneySignalsResponse,
   type ApplicationJourneyStepsResponse,
   type JourneyNodeRef,
   JOURNEY_FILTER_NAMES,
@@ -59,6 +60,7 @@ import { JourneyConfigBar } from './journey_config_bar';
 import { JourneyStepFlyout, type SelectedJourneyNode } from './journey_step_flyout';
 import {
   journeyColumnTitle,
+  journeyNodeBadges,
   journeyStepLabels,
   JOURNEY_BOUNDARY_LABELS,
   toJourneyChart,
@@ -215,7 +217,17 @@ function NarrowedPath({
   );
 }
 
-function JourneySummary({ journey }: { journey: ApplicationJourneyResponse }) {
+function JourneySummary({
+  journey,
+  hasBadges,
+  signalSessions,
+}: {
+  journey: ApplicationJourneyResponse;
+  /** Whether a node has a badge, which the summary then explains. */
+  hasBadges: boolean;
+  /** The sessions the badges were read from. */
+  signalSessions?: number;
+}) {
   const { formatNumber } = useFormatters();
   const { sessions, matchingSessions, cappedSessions } = journey;
   const isSampled = matchingSessions > JOURNEY_MAX_SESSIONS;
@@ -241,6 +253,13 @@ function JourneySummary({ journey }: { journey: ApplicationJourneyResponse }) {
               sessions: formatNumber(cappedSessions),
               max: JOURNEY_MAX_SESSION_EVENTS,
             },
+          })}`}
+        {hasBadges &&
+          signalSessions !== undefined &&
+          ` ${i18n.translate('xpack.digitalExperience.journeys.summary.badges', {
+            defaultMessage:
+              'Badges mark the steps whose sessions hit JS errors, frustration or poor LCPs far more than the journey does, from a sample of {sessions} sessions.',
+            values: { sessions: formatNumber(signalSessions) },
           })}`}
       </p>
     </EuiText>
@@ -310,13 +329,46 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
       }),
     [filtersParam, kuery, direction, anchor, steps, combineRepeated, includeClicks, through]
   );
+  // Its own request, so the chart never waits for what its badges call out.
+  const signalsRequest = useCallback<ApplicationRequest<ApplicationJourneySignalsResponse>>(
+    (apiClient, { signal, params: { path, query } }) =>
+      apiClient.fetch(
+        'GET /internal/digital_experience/applications/{serviceName}/journey/signals',
+        {
+          signal,
+          params: {
+            path,
+            query: {
+              ...query,
+              ...(filtersParam && { filters: filtersParam }),
+              ...(kuery && { kuery }),
+              direction,
+              ...(anchor && { anchor: encodeJourneyStep(anchor) }),
+              steps: String(steps),
+              combineRepeated: String(combineRepeated),
+              includeClicks: String(includeClicks),
+              ...(through.length > 0 && { through: encodeJourneyPath(through) }),
+            },
+          },
+        }
+      ),
+    [filtersParam, kuery, direction, anchor, steps, combineRepeated, includeClicks, through]
+  );
   const stepOptions = useApplicationData(serviceName, stepsRequest);
   const journey = useApplicationData(serviceName, journeyRequest);
+  const signals = useApplicationData(serviceName, signalsRequest);
+  const { formatKpiPercent } = useFormatters();
+  const badges = useMemo(
+    () => (signals.response ? journeyNodeBadges(signals.response, formatKpiPercent) : undefined),
+    [signals.response, formatKpiPercent]
+  );
   const pickers = useLastTabOptions(serviceName, stepOptions.response);
   const chart = useMemo(
     () =>
-      journey.response ? toJourneyChart(journey.response, { direction, hasAnchor }) : undefined,
-    [journey.response, direction, hasAnchor]
+      journey.response
+        ? toJourneyChart(journey.response, { direction, hasAnchor }, badges)
+        : undefined,
+    [journey.response, direction, hasAnchor, badges]
   );
 
   const columnTitleOf = useCallback(
@@ -350,10 +402,12 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
 
   const { refresh: refreshSteps } = stepOptions;
   const { refresh: refreshJourney } = journey;
+  const { refresh: refreshSignals } = signals;
   const onRefresh = useCallback(() => {
     refreshSteps();
     refreshJourney();
-  }, [refreshSteps, refreshJourney]);
+    refreshSignals();
+  }, [refreshSteps, refreshJourney, refreshSignals]);
 
   const renderBody = () => {
     if (journey.error) {
@@ -385,7 +439,11 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
     }
     return (
       <>
-        <JourneySummary journey={journey.response} />
+        <JourneySummary
+          journey={journey.response}
+          hasBadges={Boolean(badges && [...badges.values()].some((list) => list.length > 0))}
+          signalSessions={signals.response?.sessions}
+        />
         <EuiSpacer size="s" />
         <JourneyChart
           columns={chart.columns}

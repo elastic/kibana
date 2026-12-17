@@ -11,6 +11,7 @@ import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import {
   JOURNEY_MAX_SESSIONS,
   type ApplicationJourneyResponse,
+  type ApplicationJourneySignalsResponse,
   type ApplicationJourneyStepResponse,
   type ApplicationJourneyStepsResponse,
 } from '../../../common/journeys';
@@ -48,6 +49,11 @@ jest.mock('../../components/journey_chart/journey_chart', () => ({
               onClick={() => onNodeClick?.({ node, column })}
             >
               {node.label}
+              {node.badges?.map((badge) => (
+                <span key={badge.id} data-test-subj={`journeyChartBadge-${node.id}-${badge.id}`}>
+                  {badge.label}
+                </span>
+              ))}
             </button>
           ))}
         </div>
@@ -114,6 +120,7 @@ const EVIDENCE = {
   topTargets: [{ selector: '#buy', sessions: 1 }],
   lcpP75Ms: 1800,
   inpP75Ms: 120,
+  lcpSessions: 2,
   poorLcpSessions: 0,
 };
 
@@ -123,10 +130,30 @@ const STEP: ApplicationJourneyStepResponse = {
   sessionIds: ['s1', 's2'],
 };
 
+const SIGNALS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/journey/signals';
+
+const SIGNALS: ApplicationJourneySignalsResponse = {
+  sessions: 3,
+  baseline: { jsErrors: 0.02, frustration: 0.05, poorLcp: 0.02 },
+  nodes: [
+    {
+      offset: 1,
+      id: 'page:/checkout',
+      sessions: 20,
+      lcpSessions: 0,
+      jsErrors: 0.25,
+      frustration: 0.05,
+      poorLcp: 0,
+    },
+  ],
+};
+
 const respondWith = (journey: ApplicationJourneyResponse) =>
   fetch.mockImplementation(async (endpoint: string) => {
     if (endpoint === STEPS_ENDPOINT) return STEPS;
     if (endpoint === STEP_ENDPOINT) return STEP;
+    if (endpoint === SIGNALS_ENDPOINT) return SIGNALS;
     return journey;
   });
 
@@ -293,6 +320,17 @@ describe('JourneysTab', () => {
     await waitFor(() => expect(journeyQueries()).toHaveLength(2));
     expect(new URLSearchParams(history.location.search).get('journeyClicks')).toBe('true');
     expect(journeyQueries()[1]).toEqual(expect.objectContaining({ includeClicks: 'true' }));
+  });
+
+  it('marks a step whose sessions hit JS errors far more than the journey does', async () => {
+    renderJourneys(`&journeyAnchor=${encodeURIComponent('page:/cart')}`);
+
+    expect(
+      await screen.findByTestId('journeyChartBadge-page:/checkout-jsErrors')
+    ).toHaveTextContent('25%');
+    expect(screen.getByTestId('digitalExperienceJourneysSummary')).toHaveTextContent(
+      'Badges mark the steps'
+    );
   });
 
   it('keeps a new direction in the URL and draws its journey', async () => {

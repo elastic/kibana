@@ -11,6 +11,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiHealth,
+  EuiIcon,
   EuiPanel,
   EuiText,
   EuiTextBlockTruncate,
@@ -120,11 +121,15 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
     isHighlighted ? shadow : undefined,
   ];
 
-  const ariaLabel = i18n.translate('xpack.digitalExperience.journeyChart.cardAriaLabel', {
-    defaultMessage:
-      '{kind}: {label}, {count, plural, one {{value} session} other {{value} sessions}}, {share} of the column',
-    values: { kind: node.kind, label: node.label, count: node.value, value, share },
-  });
+  const badges = node.badges ?? [];
+  const ariaLabel = [
+    i18n.translate('xpack.digitalExperience.journeyChart.cardAriaLabel', {
+      defaultMessage:
+        '{kind}: {label}, {count, plural, one {{value} session} other {{value} sessions}}, {share} of the column',
+      values: { kind: node.kind, label: node.label, count: node.value, value, share },
+    }),
+    ...badges.map(({ tooltip }) => tooltip),
+  ].join('. ');
 
   const content = (
     <EuiFlexGroup
@@ -135,9 +140,30 @@ export const JourneyCardNode = memo(({ data }: NodeProps<JourneyCardNodeType>) =
       css={{ height: '100%' }}
     >
       <EuiFlexItem grow={false}>
-        <EuiHealth color={kindColor} textSize="xs">
-          {node.kind}
-        </EuiHealth>
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+          <EuiFlexItem css={{ minInlineSize: 0 }}>
+            <EuiHealth color={kindColor} textSize="xs" className="eui-textTruncate">
+              {node.kind}
+            </EuiHealth>
+          </EuiFlexItem>
+          {/*
+            A hint on hover, not a tooltip: the card is the button, so a badge can't take the focus a
+            tooltip needs, and the card's label already says it to screen readers.
+          */}
+          {badges.map(({ id, iconType, label, tooltip }) => (
+            <EuiFlexItem grow={false} key={id}>
+              <EuiText
+                size="xs"
+                color="danger"
+                title={tooltip}
+                aria-hidden={true}
+                data-test-subj={`journeyChartBadge-${node.id}-${id}`}
+              >
+                <EuiIcon type={iconType} size="s" aria-hidden={true} /> {label}
+              </EuiText>
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
         <EuiTextBlockTruncate lines={2} cloneElement>
           <EuiText
             size="s"

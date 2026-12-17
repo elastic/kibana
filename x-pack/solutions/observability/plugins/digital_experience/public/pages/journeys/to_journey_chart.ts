@@ -6,19 +6,25 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type {
-  ApplicationJourneyResponse,
-  JourneyBoundary,
-  JourneyDirection,
-  JourneyNodeData,
-  JourneyStep,
-  JourneyStepDetails,
-  JourneyStepType,
+import {
+  JOURNEY_ENTRY_NODE_ID,
+  JOURNEY_EXIT_NODE_ID,
+  outstandingJourneySignals,
+  type ApplicationJourneyResponse,
+  type ApplicationJourneySignalsResponse,
+  type JourneyBoundary,
+  type JourneyDirection,
+  type JourneyNodeData,
+  type JourneySignalKind,
+  type JourneyStep,
+  type JourneyStepDetails,
+  type JourneyStepType,
 } from '../../../common/journeys';
 import type {
   JourneyColumn,
   JourneyLink,
   JourneyNode,
+  JourneyNodeBadge,
 } from '../../components/journey_chart/journey_layout';
 
 /** What a step is, in words, as a card names its kind. */
@@ -187,19 +193,92 @@ const toNode = ({
   };
 };
 
+const SIGNAL_ICONS: Record<JourneySignalKind, string> = {
+  jsErrors: 'bug',
+  frustration: 'faceSad',
+  poorLcp: 'clock',
+};
+
+/** Where on the session a node's signals were read: its step, or the step next to its boundary. */
+type SignalPlace = JourneyBoundary | 'step';
+
+const signalTooltip = (
+  kind: JourneySignalKind,
+  { share, baseline, where }: { share: string; baseline: string; where: SignalPlace }
+): string => {
+  switch (kind) {
+    case 'jsErrors':
+      return i18n.translate('xpack.digitalExperience.journeys.signal.jsErrors', {
+        defaultMessage:
+          '{share} of these sessions hit a JS error {where, select, exit {on their last step} entry {on their first step} other {on this step}}, against {baseline} across the journey.',
+        values: { share, where, baseline },
+      });
+    case 'frustration':
+      return i18n.translate('xpack.digitalExperience.journeys.signal.frustration', {
+        defaultMessage:
+          '{share} of these sessions rage, dead or error clicked {where, select, exit {on their last step} entry {on their first step} other {on this step}}, against {baseline} across the journey.',
+        values: { share, where, baseline },
+      });
+    default:
+      return i18n.translate('xpack.digitalExperience.journeys.signal.poorLcp', {
+        defaultMessage:
+          '{share} of the page loads of these sessions had a poor LCP {where, select, exit {on their last step} entry {on their first step} other {on this step}}, against {baseline} across the journey.',
+        values: { share, where, baseline },
+      });
+  }
+};
+
+const nodeKeyOf = (offset: number, id: string) => JSON.stringify([offset, id]);
+
+const placeOf = (id: string): SignalPlace => {
+  if (id === JOURNEY_EXIT_NODE_ID) return 'exit';
+  if (id === JOURNEY_ENTRY_NODE_ID) return 'entry';
+  return 'step';
+};
+
+/**
+ * The badges of the nodes whose sessions ran into JS errors, frustration or poor LCPs far more
+ * than the journey's (`outstandingJourneySignals`), by node.
+ */
+export const journeyNodeBadges = (
+  { nodes, baseline }: ApplicationJourneySignalsResponse,
+  formatShare: (share: number) => string
+): Map<string, JourneyNodeBadge[]> =>
+  new Map(
+    nodes.map((node) => {
+      const where = placeOf(node.id);
+      const badges = outstandingJourneySignals(node, baseline).map((kind) => ({
+        id: kind,
+        iconType: SIGNAL_ICONS[kind],
+        label: formatShare(node[kind]),
+        tooltip: signalTooltip(kind, {
+          share: formatShare(node[kind]),
+          baseline: formatShare(baseline[kind]),
+          where,
+        }),
+      }));
+      return [nodeKeyOf(node.offset, node.id), badges];
+    })
+  );
+
 const columnIdOf = (index: number) => `column-${index}`;
 
 /** A journey of the route as the chart takes it: its columns with their titles, and its links. */
 export const toJourneyChart = (
   { columns, links }: Pick<ApplicationJourneyResponse, 'columns' | 'links'>,
-  options: { direction: JourneyDirection; hasAnchor: boolean }
+  options: { direction: JourneyDirection; hasAnchor: boolean },
+  /** By node, see `journeyNodeBadges`. */
+  badges?: Map<string, JourneyNodeBadge[]>
 ): { columns: JourneyColumn[]; links: JourneyLink[] } => ({
   columns: columns.map(({ offset, sessions, nodes }, index) => ({
     id: columnIdOf(index),
     isAnchor: offset === 0,
     title: journeyColumnTitle(offset, options),
     value: sessions,
-    nodes: nodes.map(toNode),
+    nodes: nodes.map((node) => {
+      const nodeBadges = badges?.get(nodeKeyOf(offset, node.id));
+      return nodeBadges?.length ? { ...toNode(node), badges: nodeBadges } : toNode(node);
+    }),
   })),
   links: links.map(({ sourceColumn, source, targetColumn, target, sessions }) => ({
     sourceColumn: columnIdOf(sourceColumn),

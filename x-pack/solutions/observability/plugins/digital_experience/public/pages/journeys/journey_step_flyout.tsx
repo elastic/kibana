@@ -111,7 +111,7 @@ const metricRows = (
     formatNumber,
   }: Pick<ReturnType<typeof useFormatters>, 'formatKpiPercent' | 'formatNumber'>
 ): MetricRow[] => {
-  const sessionsShare = (count: number, { sessions }: JourneyStepEvidence) =>
+  const sessionsShare = (count: number, sessions: number) =>
     i18n.translate('xpack.digitalExperience.journeys.step.sessionsShare', {
       defaultMessage: '{share} ({count, plural, one {{value} session} other {{value} sessions}})',
       values: {
@@ -128,21 +128,30 @@ const metricRows = (
       label: i18n.translate('xpack.digitalExperience.journeys.step.jsErrors', {
         defaultMessage: 'Hit a JS error',
       }),
-      values: evidences.map((evidence) => sessionsShare(evidence.jsErrorSessions, evidence)),
+      values: evidences.map((evidence) =>
+        sessionsShare(evidence.jsErrorSessions, evidence.sessions)
+      ),
     },
     {
       id: 'frustration',
       label: i18n.translate('xpack.digitalExperience.journeys.step.frustration', {
         defaultMessage: 'Rage, dead or error clicks',
       }),
-      values: evidences.map((evidence) => sessionsShare(evidence.frustratedSessions, evidence)),
+      values: evidences.map((evidence) =>
+        sessionsShare(evidence.frustratedSessions, evidence.sessions)
+      ),
     },
     {
       id: 'poorLcp',
       label: i18n.translate('xpack.digitalExperience.journeys.step.poorLcp', {
         defaultMessage: 'Poor LCP',
       }),
-      values: evidences.map((evidence) => sessionsShare(evidence.poorLcpSessions, evidence)),
+      // Of the sessions that measured an LCP: a route change measures none.
+      values: evidences.map((evidence) =>
+        evidence.lcpSessions > 0
+          ? sessionsShare(evidence.poorLcpSessions, evidence.lcpSessions)
+          : '-'
+      ),
     },
     {
       id: 'lcp',

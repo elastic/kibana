@@ -138,6 +138,28 @@ describe('JourneyChart', () => {
     expect(meterOf('cart')).toHaveAttribute('max', '1');
   });
 
+  it('calls out on a card what its sessions ran into, and says it to screen readers', () => {
+    const tooltip = '25% of these sessions hit a JS error on this step.';
+    renderChart({
+      // A card is a button, with its label, when the chart does something with a click.
+      onNodeClick: jest.fn(),
+      columns: COLUMNS.map((column) => ({
+        ...column,
+        nodes: column.nodes.map((node) =>
+          node.id === 'cart'
+            ? { ...node, badges: [{ id: 'jsErrors', iconType: 'bug', label: '25%', tooltip }] }
+            : node
+        ),
+      })),
+    });
+
+    expect(screen.getByTestId('journeyChartBadge-cart-jsErrors')).toHaveTextContent('25%');
+    expect(screen.getByTestId('journeyChartNode-cart')).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining(tooltip)
+    );
+  });
+
   it('makes the column of the step the journey is about stand out', () => {
     renderChart();
 

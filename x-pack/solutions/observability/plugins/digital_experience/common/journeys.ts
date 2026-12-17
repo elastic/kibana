@@ -243,6 +243,8 @@ export interface JourneyStepEvidence {
   /** The 75th percentile of the LCP and INP the step reported, `null` without one. */
   lcpP75Ms: number | null;
   inpP75Ms: number | null;
+  /** Sessions that measured an LCP on the step: a page load, not a route change. */
+  lcpSessions: number;
   /** Sessions whose LCP on the step was poor (above 4 s). */
   poorLcpSessions: number;
 }
@@ -260,6 +262,63 @@ export interface ApplicationJourneyStepResponse {
   /** Sessions to watch, those with errors or frustration on the step first. */
   sessionIds: string[];
 }
+
+/** What a node's sessions can run into on its step, which a badge on the node calls out. */
+export const JOURNEY_SIGNAL_KINDS = ['jsErrors', 'frustration', 'poorLcp'] as const;
+
+export type JourneySignalKind = (typeof JOURNEY_SIGNAL_KINDS)[number];
+
+/** Shares of sessions, from 0 to 1, that hit each signal on a step. */
+export type JourneySignalShares = Record<JourneySignalKind, number>;
+
+/**
+ * What the sessions of one node ran into on its step: on the step before, for an exit. The share
+ * of poor LCPs is of the sessions that measured one, as a route change measures none.
+ */
+export interface JourneyNodeSignals extends JourneySignalShares {
+  offset: number;
+  id: string;
+  /** The node's sessions they were read from. */
+  sessions: number;
+  /** Those of them that measured an LCP on the step. */
+  lcpSessions: number;
+}
+
+export interface ApplicationJourneySignalsResponse {
+  /** The sessions of the journey they were read from: at most `JOURNEY_EVIDENCE_SESSIONS`. */
+  sessions: number;
+  /** The shares of every step of the journey, weighed by its sessions. */
+  baseline: JourneySignalShares;
+  nodes: JourneyNodeSignals[];
+}
+
+/** A node needs this many sessions read for a share of them to stand out. */
+export const JOURNEY_SIGNAL_MIN_SESSIONS = 10;
+/** A share below this stands out from nothing. */
+export const JOURNEY_SIGNAL_MIN_SHARE = 0.05;
+/** A share stands out at this many times the journey's. */
+export const JOURNEY_SIGNAL_MIN_RATIO = 1.5;
+
+/**
+ * The signals a node's sessions hit far more than the journey's, the most above it first: a share
+ * of at least `JOURNEY_SIGNAL_MIN_SHARE` and `JOURNEY_SIGNAL_MIN_RATIO` times the journey's, of
+ * at least `JOURNEY_SIGNAL_MIN_SESSIONS` sessions.
+ */
+export const outstandingJourneySignals = (
+  node: JourneyNodeSignals,
+  baseline: JourneySignalShares
+): JourneySignalKind[] => {
+  const readFrom = (kind: JourneySignalKind) =>
+    kind === 'poorLcp' ? node.lcpSessions : node.sessions;
+  const ratio = (kind: JourneySignalKind) =>
+    baseline[kind] > 0 ? node[kind] / baseline[kind] : Number.POSITIVE_INFINITY;
+  return JOURNEY_SIGNAL_KINDS.filter(
+    (kind) =>
+      readFrom(kind) >= JOURNEY_SIGNAL_MIN_SESSIONS &&
+      node[kind] >= JOURNEY_SIGNAL_MIN_SHARE &&
+      ratio(kind) >= JOURNEY_SIGNAL_MIN_RATIO
+  ).sort((a, b) => ratio(b) - ratio(a));
+};
 
 /** A step the anchor picker offers, with the sessions that went through it. */
 export interface JourneyStepOption {

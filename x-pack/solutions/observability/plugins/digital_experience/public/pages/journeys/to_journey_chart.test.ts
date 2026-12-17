@@ -6,7 +6,12 @@
  */
 
 import { JOURNEY_OTHER_NODE_ID } from '../../../common/journeys';
-import { journeyColumnTitle, journeyStepLabels, toJourneyChart } from './to_journey_chart';
+import {
+  journeyColumnTitle,
+  journeyNodeBadges,
+  journeyStepLabels,
+  toJourneyChart,
+} from './to_journey_chart';
 
 describe('toJourneyChart', () => {
   it('names the columns by their steps from the anchor and keeps the links between them', () => {
@@ -103,6 +108,47 @@ describe('toJourneyChart', () => {
     ],
   ] as const)('names %s', (_, step, details, labels) => {
     expect(journeyStepLabels(step, details)).toEqual(labels);
+  });
+
+  it('badges the nodes whose sessions stand out, saying where they hit it', () => {
+    const badges = journeyNodeBadges(
+      {
+        sessions: 100,
+        baseline: { jsErrors: 0.02, frustration: 0.05, poorLcp: 0.1 },
+        nodes: [
+          {
+            offset: 2,
+            id: 'exit',
+            sessions: 30,
+            lcpSessions: 0,
+            jsErrors: 0.2,
+            frustration: 0.05,
+            poorLcp: 0,
+          },
+        ],
+      },
+      (share) => `${Math.round(share * 100)}%`
+    );
+    const chart = toJourneyChart(
+      {
+        columns: [
+          { offset: 2, sessions: 30, nodes: [{ id: 'exit', sessions: 30, boundary: 'exit' }] },
+        ],
+        links: [],
+      },
+      { direction: 'startsWith', hasAnchor: true },
+      badges
+    );
+
+    expect(chart.columns[0].nodes[0].badges).toEqual([
+      {
+        id: 'jsErrors',
+        iconType: 'bug',
+        label: '20%',
+        tooltip:
+          '20% of these sessions hit a JS error on their last step, against 2% across the journey.',
+      },
+    ]);
   });
 
   it('draws the sessions that ended as an exit node', () => {

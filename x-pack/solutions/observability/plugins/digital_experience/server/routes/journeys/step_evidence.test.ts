@@ -77,6 +77,7 @@ describe('toStepEvidence', () => {
       topTargets: [{ selector: '#apply', sessions: 1 }],
       lcpP75Ms: 5000,
       inpP75Ms: 120,
+      lcpSessions: 2,
       poorLcpSessions: 1,
     });
     expect([...troubledSessions].sort()).toEqual(['a', 'b']);

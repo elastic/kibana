@@ -7,9 +7,10 @@
 
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import { applicationRouteTestCases } from '../application_route.test_helpers';
-import { getJourney, getJourneyStep, getJourneySteps } from './get_journey';
+import { getJourney, getJourneySignals, getJourneyStep, getJourneySteps } from './get_journey';
 import {
   APPLICATION_JOURNEY_ENDPOINT,
+  APPLICATION_JOURNEY_SIGNALS_ENDPOINT,
   APPLICATION_JOURNEY_STEP_ENDPOINT,
   APPLICATION_JOURNEY_STEPS_ENDPOINT,
   journeysRouteRepository,
@@ -28,26 +29,31 @@ const parseQuery = (endpoint: keyof typeof journeysRouteRepository, query: objec
     query: { start: START, end: END, ...query },
   });
 
-describe.each([APPLICATION_JOURNEY_ENDPOINT, APPLICATION_JOURNEY_STEPS_ENDPOINT] as const)(
-  '%s',
-  (endpoint) => {
-    applicationRouteTestCases({
-      route: () => journeysRouteRepository[endpoint],
-      getData: jest.mocked(
-        endpoint === APPLICATION_JOURNEY_ENDPOINT ? getJourney : getJourneySteps
-      ),
-    });
+const DATA_OF = {
+  [APPLICATION_JOURNEY_ENDPOINT]: getJourney,
+  [APPLICATION_JOURNEY_STEPS_ENDPOINT]: getJourneySteps,
+  [APPLICATION_JOURNEY_SIGNALS_ENDPOINT]: getJourneySignals,
+};
 
-    it('takes the shared filters but none on a page, which would leave out the other pages', () => {
-      const withFilters = (filters: Parameters<typeof encodeOverviewFilters>[0]) =>
-        parseQuery(endpoint, { filters: encodeOverviewFilters(filters) }).success;
+describe.each([
+  APPLICATION_JOURNEY_ENDPOINT,
+  APPLICATION_JOURNEY_STEPS_ENDPOINT,
+  APPLICATION_JOURNEY_SIGNALS_ENDPOINT,
+] as const)('%s', (endpoint) => {
+  applicationRouteTestCases({
+    route: () => journeysRouteRepository[endpoint],
+    getData: jest.mocked(DATA_OF[endpoint]),
+  });
 
-      expect(withFilters({ browser: include('Chrome'), country: include('DE') })).toBe(true);
-      expect(withFilters({ pageUrl: include('/cart') })).toBe(false);
-      expect(withFilters({ pageContains: include('cart') })).toBe(false);
-    });
-  }
-);
+  it('takes the shared filters but none on a page, which would leave out the other pages', () => {
+    const withFilters = (filters: Parameters<typeof encodeOverviewFilters>[0]) =>
+      parseQuery(endpoint, { filters: encodeOverviewFilters(filters) }).success;
+
+    expect(withFilters({ browser: include('Chrome'), country: include('DE') })).toBe(true);
+    expect(withFilters({ pageUrl: include('/cart') })).toBe(false);
+    expect(withFilters({ pageContains: include('cart') })).toBe(false);
+  });
+});
 
 describe(APPLICATION_JOURNEY_ENDPOINT, () => {
   it('defaults to a journey of five steps from each entry page, repeats combined', () => {

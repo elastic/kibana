@@ -166,6 +166,7 @@ export const toStepEvidence = (
 
   const errorSessions = new Set<string>();
   const frustratedSessions = new Set<string>();
+  const lcpSessions = new Set<string>();
   const poorLcpSessions = new Set<string>();
   const errors = new Map<
     string,
@@ -216,6 +217,7 @@ export const toStepEvidence = (
         }
         if (row.vital === 'lcp') {
           lcp.push(row.vital_value);
+          lcpSessions.add(row.session);
           if (getVitalRating('lcp', row.vital_value) === 'poor') {
             poorLcpSessions.add(row.session);
           }
@@ -238,6 +240,7 @@ export const toStepEvidence = (
       topTargets: topBySessions(targets),
       lcpP75Ms: percentile75(lcp),
       inpP75Ms: percentile75(inp),
+      lcpSessions: lcpSessions.size,
       poorLcpSessions: poorLcpSessions.size,
     },
     troubledSessions: new Set([...errorSessions, ...frustratedSessions]),

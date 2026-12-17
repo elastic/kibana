@@ -8,6 +8,17 @@
 /** What kind of place sessions went through, which gives a card and the links that leave it their color. */
 export type JourneyNodeType = 'page' | 'click' | 'action';
 
+/** Something a node's sessions ran into far more than usual, which its card calls out. */
+export interface JourneyNodeBadge {
+  /** Unique among the badges of its node. */
+  id: string;
+  iconType: string;
+  /** Short, e.g. `21%`. */
+  label: string;
+  /** What it means, in a sentence. */
+  tooltip: string;
+}
+
 /** A place sessions went through, such as a page, a click or an action. */
 export interface JourneyNode {
   /** Unique among the nodes of its column: a page can be in a column before the step and one after it. */
@@ -23,6 +34,8 @@ export interface JourneyNode {
   isOther?: boolean;
   /** Stands for the sessions that ended before this step, or started after it. */
   boundary?: 'exit' | 'entry';
+  /** What its sessions ran into far more than usual, the most first. */
+  badges?: readonly JourneyNodeBadge[];
 }
 
 /** The nodes that are the same number of steps away from the step the journey is about. */

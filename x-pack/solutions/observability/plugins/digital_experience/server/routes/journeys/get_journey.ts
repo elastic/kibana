@@ -8,9 +8,16 @@
 import type { estypes } from '@elastic/elasticsearch';
 import {
   decodeJourneyStep,
+  JOURNEY_ENTRY_NODE_ID,
+  JOURNEY_EVIDENCE_SESSIONS,
+  JOURNEY_EXIT_NODE_ID,
   JOURNEY_FILTER_NAMES,
   JOURNEY_WATCH_SESSIONS,
   type ApplicationJourneyResponse,
+  type ApplicationJourneySignalsResponse,
+  type JourneyNodeSignals,
+  type JourneySignalKind,
+  type JourneySignalShares,
   type ApplicationJourneyStepResponse,
   type ApplicationJourneyStepsResponse,
   type JourneyNodeRef,
@@ -46,6 +53,8 @@ export const JOURNEY_PICKERS_SPAN_NAME = 'get_journey_pickers';
 export const JOURNEY_STEP_SPAN_NAME = 'get_journey_step';
 export const JOURNEY_STEP_EVIDENCE_SPAN_NAME = 'get_journey_step_evidence';
 export const JOURNEY_STEP_DETAILS_SPAN_NAME = 'get_journey_step_details';
+export const JOURNEY_SIGNALS_SPAN_NAME = 'get_journey_signals';
+export const JOURNEY_SIGNALS_EVIDENCE_SPAN_NAME = 'get_journey_signals_evidence';
 
 /** The period's documents in the environment, and those the KQL query matches when given. */
 const filterOf = ({
@@ -240,4 +249,93 @@ export const getJourneySteps = async (
         : [];
     }),
   };
+};
+
+const NO_SIGNALS: JourneySignalShares = { jsErrors: 0, frustration: 0, poorLcp: 0 };
+
+/**
+ * What the sessions of each node of a journey ran into on its step, as shares, and the shares of
+ * every step of the journey, from a sample of its sessions: the first of the journey's own sample,
+ * so the same data gives the same badges.
+ */
+export const getJourneySignals = async ({
+  direction,
+  anchor,
+  steps,
+  combineRepeated,
+  includeClicks,
+  through,
+  ...search
+}: ApplicationSearch & BuildJourneyOptions): Promise<ApplicationJourneySignalsResponse> => {
+  const { esClient, serviceName, indices } = search;
+  const rows = await readJourney(
+    search,
+    { direction, anchor, includeClicks },
+    JOURNEY_SIGNALS_SPAN_NAME
+  );
+  const model = modelJourney(rows, {
+    direction,
+    anchor,
+    steps,
+    combineRepeated,
+    includeClicks,
+    through,
+  });
+  const sample = new Set(
+    model.paths.slice(0, JOURNEY_EVIDENCE_SESSIONS).map(({ session }) => session)
+  );
+  if (sample.size === 0) {
+    return { sessions: 0, baseline: NO_SIGNALS, nodes: [] };
+  }
+  const evidenceRows = await runEsql<StepEvidenceRow>(
+    esClient,
+    JOURNEY_SIGNALS_EVIDENCE_SPAN_NAME,
+    stepEvidenceQuery({ serviceName, indices, sessionIds: [...sample] }),
+    filterOf(search)
+  );
+
+  const nodes: JourneyNodeSignals[] = model.columns.flatMap(({ offset, nodes: columnNodes }) =>
+    columnNodes.flatMap(({ id }) => {
+      const visits = nodeVisits(model, { offset, id }).visits.filter(({ session }) =>
+        sample.has(session)
+      );
+      if (visits.length === 0) {
+        return [];
+      }
+      const { evidence } = toStepEvidence(visits, evidenceRows);
+      const shareOf = (count: number, of: number) => (of > 0 ? count / of : 0);
+      return [
+        {
+          offset,
+          id,
+          sessions: evidence.sessions,
+          lcpSessions: evidence.lcpSessions,
+          jsErrors: shareOf(evidence.jsErrorSessions, evidence.sessions),
+          frustration: shareOf(evidence.frustratedSessions, evidence.sessions),
+          poorLcp: shareOf(evidence.poorLcpSessions, evidence.lcpSessions),
+        },
+      ];
+    })
+  );
+
+  // The journey's shares are its steps', each weighed by its sessions; a boundary repeats a step.
+  const stepNodes = nodes.filter(
+    ({ id }) => id !== JOURNEY_EXIT_NODE_ID && id !== JOURNEY_ENTRY_NODE_ID
+  );
+  // Each share is weighed by the sessions it is of: the LCP's by those that measured one.
+  const weightOf = (node: JourneyNodeSignals, kind: JourneySignalKind) =>
+    kind === 'poorLcp' ? node.lcpSessions : node.sessions;
+  const weighted = (kind: JourneySignalKind) => {
+    const total = stepNodes.reduce((sum, node) => sum + weightOf(node, kind), 0);
+    return total > 0
+      ? stepNodes.reduce((sum, node) => sum + node[kind] * weightOf(node, kind), 0) / total
+      : 0;
+  };
+  const baseline: JourneySignalShares = {
+    jsErrors: weighted('jsErrors'),
+    frustration: weighted('frustration'),
+    poorLcp: weighted('poorLcp'),
+  };
+
+  return { sessions: sample.size, baseline, nodes };
 };

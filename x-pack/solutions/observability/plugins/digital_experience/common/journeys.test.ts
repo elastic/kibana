@@ -6,6 +6,7 @@
  */
 
 import {
+  outstandingJourneySignals,
   decodeJourneyPath,
   decodeJourneyStep,
   encodeJourneyPath,
@@ -51,5 +52,38 @@ describe('journey paths', () => {
     ['an empty id', '[[1,""]]'],
   ])('reads %s as no path', (_, value) => {
     expect(decodeJourneyPath(value)).toBeUndefined();
+  });
+});
+
+describe('outstandingJourneySignals', () => {
+  const baseline = { jsErrors: 0.02, frustration: 0.05, poorLcp: 0.1 };
+  const node = {
+    offset: 1,
+    id: 'page:/cart',
+    sessions: 40,
+    lcpSessions: 20,
+    jsErrors: 0.02,
+    frustration: 0.05,
+    poorLcp: 0.1,
+  };
+
+  it('calls out what the sessions hit far more than the journey, the most above it first', () => {
+    expect(
+      outstandingJourneySignals(
+        { ...node, jsErrors: 0.2, frustration: 0.1, poorLcp: 0.2 },
+        baseline
+      )
+    ).toEqual(['jsErrors', 'frustration', 'poorLcp']);
+  });
+
+  it('leaves out a small share, one close to the journey, and one of too few sessions', () => {
+    expect(outstandingJourneySignals({ ...node, jsErrors: 0.04 }, baseline)).toEqual([]);
+    expect(outstandingJourneySignals({ ...node, frustration: 0.07 }, baseline)).toEqual([]);
+    expect(outstandingJourneySignals({ ...node, sessions: 9, jsErrors: 0.5 }, baseline)).toEqual(
+      []
+    );
+    expect(outstandingJourneySignals({ ...node, lcpSessions: 9, poorLcp: 0.5 }, baseline)).toEqual(
+      []
+    );
   });
 });
