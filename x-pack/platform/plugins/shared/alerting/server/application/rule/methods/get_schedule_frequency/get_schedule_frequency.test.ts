@@ -6,6 +6,7 @@
  */
 
 import { Frequency } from '@kbn/rrule';
+import type { RruleSchedule } from '@kbn/response-ops-scheduling-types';
 import { validateScheduleLimit } from './get_schedule_frequency';
 import { RulesClient } from '../../../../rules_client';
 import { getRulesClientMockParams } from '../../../../test_utils';
@@ -42,9 +43,9 @@ const getMockAggregationResult = (
 const mockIntervals = (...intervals: string[]) => intervals.map((interval) => ({ interval }));
 
 // Every 30 minutes
-const mockRruleSchedule = {
+const mockRruleSchedule: RruleSchedule = {
   rrule: { freq: Frequency.HOURLY, interval: 1, tzid: 'UTC', byminute: [0, 30] },
-} as const;
+};
 
 const getMockRruleRulesResult = (count: number) => ({
   page: 1,

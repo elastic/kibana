@@ -40,7 +40,7 @@ const mockRruleSchedule = {
 };
 
 const getForwardCompatibilityValidator =
-  (version: string) => (attributes: Record<string, unknown>) => {
+  (version: '18' | '19') => (attributes: Record<string, unknown>) => {
     const forwardCompatibility = ruleModelVersions[version]?.schemas?.forwardCompatibility;
     if (!forwardCompatibility) {
       throw new Error('Missing forwardCompatibility schema');
