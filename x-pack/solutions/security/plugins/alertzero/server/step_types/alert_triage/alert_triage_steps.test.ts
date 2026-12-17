@@ -262,6 +262,43 @@ describe('triage load alerts step', () => {
       expect(callKibanaApi.mock.calls[1][0].body._source).toEqual(LOADED_ALERT_FIELDS);
     });
 
+    it('reloads without the columns when the alerts it returns are over the output budget, though the response fit', async () => {
+      const bigHit = {
+        _id: 'a-1',
+        _index: '.alerts-security.alerts-default',
+        _source: { '@timestamp': 't', 'Esql.wide_values': 'x'.repeat(9.5 * 1024 * 1024) },
+      };
+      const callKibanaApi = jest
+        .fn()
+        .mockResolvedValueOnce({ status: 200, headers: {}, body: { hits: { hits: [bigHit] } } })
+        .mockResolvedValueOnce(ok);
+
+      const { output } = await getTriageLoadAlertsStepDefinition().handler(
+        createContext({ alert_ids: ['a-1'] }, callKibanaApi)
+      );
+
+      expect(output).toMatchObject({ esql_omitted: true });
+      expect(callKibanaApi.mock.calls[1][0].body._source).toEqual(LOADED_ALERT_FIELDS);
+    });
+
+    it('keeps the columns of a batch that fits the output limit', async () => {
+      const hit = {
+        _id: 'a-1',
+        _index: '.alerts-security.alerts-default',
+        _source: { '@timestamp': 't', 'Esql.session_count': 2 },
+      };
+      const callKibanaApi = jest
+        .fn()
+        .mockResolvedValue({ status: 200, headers: {}, body: { hits: { hits: [hit] } } });
+
+      const { output } = await getTriageLoadAlertsStepDefinition().handler(
+        createContext({ alert_ids: ['a-1'] }, callKibanaApi)
+      );
+
+      expect(output).toMatchObject({ esql_omitted: false });
+      expect(callKibanaApi).toHaveBeenCalledTimes(1);
+    });
+
     it('does not retry a failure that is not about size', async () => {
       const callKibanaApi = jest.fn().mockRejectedValue(new Error('boom'));
 

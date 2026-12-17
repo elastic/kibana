@@ -34,6 +34,11 @@ export interface AlertTriageStepDependencies {
   getTaskManager: () => Pick<TaskManagerStartContract, 'aggregate'>;
 }
 
+// Under the 10 MiB output limit of the load step, so the fields around the alerts and the engine's
+// own measure fit. The alerts are measured as returned, nested, which is larger than the response
+// when ES|QL column names have dots.
+const MAX_LOADED_ALERT_BYTES = 9 * 1024 * 1024;
+
 // The engine's error class is not exported to steps, so it is matched by name.
 const isResponseTooLarge = (error: unknown): boolean =>
   error instanceof Error && error.name === 'CallKibanaApiResponseTooLargeError';
@@ -162,19 +167,21 @@ export const getTriageLoadAlertsStepDefinition = () =>
     handler: async ({ input, contextManager, logger }) => {
       try {
         // The ES|QL columns are the only unbounded part of the load, so a batch over the response
-        // cap is retried without them rather than failed and tagged for good.
+        // cap or the output budget is retried without them rather than failed and tagged for good.
         const loadWithEsqlFallback = async () => {
           try {
-            return {
-              ...(await loadAlertsByIds(contextManager, input.alert_ids, { includeEsql: true })),
-              esqlOmitted: false,
-            };
+            const loaded = await loadAlertsByIds(contextManager, input.alert_ids, {
+              includeEsql: true,
+            });
+            if (Buffer.byteLength(JSON.stringify(loaded.alerts)) <= MAX_LOADED_ALERT_BYTES) {
+              return { ...loaded, esqlOmitted: false };
+            }
           } catch (error) {
             if (!isResponseTooLarge(error)) throw error;
-            logger.warn(
-              `Loaded ${input.alert_ids.length} triage alerts over the response limit; loading them again without their ES|QL columns`
-            );
           }
+          logger.warn(
+            `Loaded ${input.alert_ids.length} triage alerts over the size limit; loading them again without their ES|QL columns`
+          );
           return { ...(await loadAlertsByIds(contextManager, input.alert_ids)), esqlOmitted: true };
         };
         const { alerts, missingAlertIds, esqlOmitted } = await loadWithEsqlFallback();
