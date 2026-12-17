@@ -21,6 +21,7 @@ import type { EvidenceReader } from '../../lib/judge_case/evidence_reader';
 import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
 import type { CaseRunRegistry } from './case_run_registry';
 import {
+  DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
   DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE,
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
 } from '.';
@@ -46,8 +47,9 @@ export type TriagerOutcome =
       status: 'answered' | 'refuted';
       answer: TriagerAnswer;
       corrections: ValidationCorrection[];
+      instructions_version: string;
     }
-  | { status: 'invalid'; reason: string }
+  | { status: 'invalid'; reason: string; instructions_version: string }
   | { status: 'failed'; reason: string };
 
 /** Runs the triager on one case. The eval replay depends on this, not on the agent. */
@@ -177,6 +179,7 @@ export const createDetectionTriagerRunner =
           reason: output
             ? `The output does not match the answer schema (${parsed.error.issues[0]?.path.join('.') ?? 'root'}).`
             : 'There was no output.',
+          instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
         };
       }
 
@@ -187,12 +190,17 @@ export const createDetectionTriagerRunner =
         dependencyLookups: state.dependencyLookups,
       });
       if (validated.status === 'invalid') {
-        return { status: 'invalid', reason: validated.reason };
+        return {
+          status: 'invalid',
+          reason: validated.reason,
+          instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
+        };
       }
       return {
         status: refutesSignal(validated.answer) ? 'refuted' : 'answered',
         answer: validated.answer,
         corrections: validated.corrections,
+        instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
       };
     } catch (error) {
       return { status: 'failed', reason: reasonOf(error) };
