@@ -423,8 +423,9 @@ describe('buildCase', () => {
     ['negative', -1, 0],
     ['fractional', 2.7, 2],
     ['not a number', Number.NaN, 0],
+    ['infinite', Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER],
   ])(
-    'counts an ask’s omitted that is %s as a whole, finite, non-negative number',
+    'counts an ask’s omitted that is %s as a whole, bounded, non-negative number',
     async (_n, value, expected) => {
       const { case: result } = await buildCase({
         ...base,

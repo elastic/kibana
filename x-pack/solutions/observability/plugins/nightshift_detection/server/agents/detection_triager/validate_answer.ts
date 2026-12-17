@@ -200,7 +200,11 @@ const withLookedUpTopology = (
 ): NonNullable<TriagerAnswer['impact']> => {
   const gaps = [...impact.gaps];
   const affected = impact.affected.map((entry, index) => {
-    const lookup = dependencyLookups[entry.name.trim()];
+    const lookedUpName = entry.name.trim();
+    // Names come from the model: an own-property read keeps `constructor` from resolving to a prototype member.
+    const lookup = Object.hasOwn(dependencyLookups, lookedUpName)
+      ? dependencyLookups[lookedUpName]
+      : undefined;
     const inTopology = lookup === undefined ? null : lookup;
     if (entry.in_topology !== undefined && entry.in_topology !== inTopology) {
       corrections.push({

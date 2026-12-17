@@ -208,13 +208,14 @@ describe('validateAnswer', () => {
     });
 
     it.each([
-      ['in the map', { checkout: true }, true],
-      ['not in the map', { checkout: false }, false],
-      ['looked up but the map could not say', { checkout: null }, null],
-      ['never looked up', {}, null],
-    ])('%s', (_name, dependencyLookups, expected) => {
+      ['in the map, whatever whitespace the name has', ' checkout ', { checkout: true }, true],
+      ['not in the map', 'checkout', { checkout: false }, false],
+      ['looked up but the map could not say', 'checkout', { checkout: null }, null],
+      ['never looked up', 'checkout', {}, null],
+      ['never looked up, named like an Object member', 'constructor', {}, null],
+    ])('%s', (_title, name, dependencyLookups, expected) => {
       const result = run(
-        { ...validAnswer, impact: { affected: [affected()], gaps: [] } },
+        { ...validAnswer, impact: { affected: [affected({ name })], gaps: [] } },
         { dependencyLookups }
       );
 
@@ -225,7 +226,7 @@ describe('validateAnswer', () => {
 
     it('lists a name the map does not hold as a gap, once', () => {
       const result = run(
-        { ...validAnswer, impact: { affected: [affected()], gaps: [] } },
+        { ...validAnswer, impact: { affected: [affected(), affected()], gaps: [] } },
         { dependencyLookups: { checkout: false } }
       );
 

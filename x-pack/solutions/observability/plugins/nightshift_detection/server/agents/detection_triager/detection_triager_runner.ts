@@ -115,7 +115,8 @@ export const createDetectionTriagerRunner =
       dependencyMap,
       toolCallsLeft: DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE,
       returnedRows: {},
-      dependencyLookups: {},
+      // Keyed by names the model chose, so it has no prototype for `__proto__` to reach.
+      dependencyLookups: Object.create(null),
     };
     const release = registry.register(executionId, state);
     // One controller that the caller's signal or the timeout aborts, not `AbortSignal.any`, which

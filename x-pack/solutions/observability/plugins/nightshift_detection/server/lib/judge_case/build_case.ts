@@ -244,8 +244,12 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
     const kept: CaseCandidate[] = params.candidates.slice(0, MAX_CANDIDATES);
     omitted.candidates = params.candidates.length - kept.length;
     const decisionOmitted = Math.trunc(params.omittedCandidates ?? 0);
+    // A count: NaN is none, anything else is clamped to a whole number in [0, MAX_SAFE_INTEGER].
     omittedCandidates =
-      omitted.candidates + (Number.isFinite(decisionOmitted) ? Math.max(0, decisionOmitted) : 0);
+      omitted.candidates +
+      (Number.isNaN(decisionOmitted)
+        ? 0
+        : Math.min(Math.max(0, decisionOmitted), Number.MAX_SAFE_INTEGER));
     candidates = kept.map((candidate) => {
       const plan = planEvent({
         event: candidate.event,
