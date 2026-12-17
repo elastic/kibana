@@ -104,7 +104,7 @@ const NO_SESSION_APDEX = i18n.translate(
   'xpack.digitalExperience.overview.trends.noSessionApdexDescription',
   {
     defaultMessage:
-      "No Session Apdex to chart: it needs the session summaries, which a page filter or a query doesn't use, and each interval must be wide enough, with summaries covering it. The score above can still be rated.",
+      "No Session Apdex to chart: it needs the session summaries, which a page filter or a query doesn't use, and each interval must be wide enough, with summaries covering it.",
   }
 );
 
