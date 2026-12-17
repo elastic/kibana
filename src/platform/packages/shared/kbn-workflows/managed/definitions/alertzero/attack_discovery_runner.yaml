@@ -428,7 +428,7 @@ steps:
   # `fail_on_partial: true` here to end it failed as well.
   #
   # `on-failure: continue`: the verdict only adds a status. If the step cannot run, the run ends
-  # as it did before it existed.
+  # with the status it had before it existed, and `worker_run_completed` is not sent.
   - name: resolve_run_verdict
     type: alertzero.resolveWorkerRunVerdict
     on-failure:

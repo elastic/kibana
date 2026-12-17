@@ -94,13 +94,13 @@ describe('resolveWorkerRunVerdict', () => {
         where_to_look: 'the batch_errors output of the Batched Generation execution',
       }).message
     ).toBe(
-      'All 2 generation batches failed, so this run produced nothing. See the batch_errors output of the Batched Generation execution for the cause.'
+      'All generation batches failed (2 of 2), so this run produced nothing. See the batch_errors output of the Batched Generation execution for the cause.'
     );
   });
 
   it('names the failed items in the message of a failing run, and leaves it empty otherwise', () => {
     expect(run({ items_total: 3, items_failed: 3 }).message).toBe(
-      'All 3 generation batches failed, so this run produced nothing. See the executions this run started for the cause.'
+      'All generation batches failed (3 of 3), so this run produced nothing. See the executions this run started for the cause.'
     );
     expect(run({ items_total: 3, items_failed: 1, fail_on_partial: true }).message).toBe(
       '1 of 3 generation batches failed. See the executions this run started for the cause.'

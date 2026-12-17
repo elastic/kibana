@@ -51,7 +51,7 @@ export const resolveWorkerRunVerdict = ({
       'failed_all_items',
       'dependency_unavailable',
       true,
-      `All ${total} ${itemLabel} failed, so this run produced nothing. ${causeHint}`
+      `All ${itemLabel} failed (${total} of ${total}), so this run produced nothing. ${causeHint}`
     );
   }
   if (failed > 0) {
