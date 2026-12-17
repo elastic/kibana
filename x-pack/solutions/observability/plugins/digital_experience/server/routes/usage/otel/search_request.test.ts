@@ -135,9 +135,9 @@ describe('usageSearch', () => {
   });
 
   it('scores each top page at the Apdex target T on its load event end', () => {
-    const { topPages } = inEnvironment(usageSearch(PARAMS)).aggs.pageLoads.aggs;
+    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs.pageViews.aggs.pages.aggs;
 
-    expect(topPages.aggs.apdex).toEqual({
+    expect(pageLoads.aggs.apdex).toEqual({
       range: {
         field: 'browser.navigation_timing.load_event_end',
         keyed: true,
@@ -149,8 +149,8 @@ describe('usageSearch', () => {
       },
     });
     expect(
-      inEnvironment(usageSearch({ ...PARAMS, apdexThresholdMs: 1000 })).aggs.pageLoads.aggs.topPages
-        .aggs.apdex.range.ranges[0]
+      inEnvironment(usageSearch({ ...PARAMS, apdexThresholdMs: 1000 })).aggs.pageViews.aggs.pages
+        .aggs.pageLoads.aggs.apdex.range.ranges[0]
     ).toEqual({ key: 'satisfied', to: 1000.001 });
   });
 

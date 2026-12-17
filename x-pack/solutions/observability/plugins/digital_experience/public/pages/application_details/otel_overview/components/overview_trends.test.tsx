@@ -250,12 +250,12 @@ describe('OverviewTrends', () => {
     ).toBeInTheDocument();
   });
 
-  it('says why there is no rated session when no bucket has a Session Apdex', () => {
+  it('says why the chart is empty when no bucket has a Session Apdex', () => {
     renderTrends([
       { timestamp: 1_000, pageLoads: 3, loadTimePercentileMs: 900, experienceScore: null },
     ]);
 
     expect(hasChart(sessionApdexChart())).toBe(false);
-    expect(within(sessionApdexChart()).getByText(/^No rated sessions/)).toBeInTheDocument();
+    expect(within(sessionApdexChart()).getByText(/^No Session Apdex to chart/)).toBeInTheDocument();
   });
 });

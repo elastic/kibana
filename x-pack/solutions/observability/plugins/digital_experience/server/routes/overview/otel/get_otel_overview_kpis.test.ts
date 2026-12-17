@@ -1108,7 +1108,7 @@ describe('getOtelOverviewKpis', () => {
       });
 
       it.each([
-        ['a page filter', { filters: { pageUrl: [{ value: '/checkout' }] } }],
+        ['a page filter', { filters: { pageUrl: [{ value: '/checkout', exclude: false }] } }],
         ['a query', { kuery: { term: { 'url.path': '/checkout' } } }],
       ])('is null with %s, and the summaries are not searched', async (_, narrowing) => {
         const { client, esClient } = setup();

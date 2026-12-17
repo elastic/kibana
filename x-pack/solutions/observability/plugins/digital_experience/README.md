@@ -1240,8 +1240,9 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
 
 ### Experience scores (Session Apdex and Apdex) and session rating
 
-**Session Apdex** is the headline score of an application, web or mobile: the Overview's first KPI
-tile and trend row, and a column of the Applications list. It scores the application's sessions by
+**Session Apdex** is the headline score of an application: the Overview's first KPI tile and a
+column of the Applications list, and, for web applications only, a trend row. The T rating, the
+sampling weights and the trend are web (browser sessions); mobile shows the score and counts only. It scores the application's sessions by
 their rating (below), so it counts what went wrong in a session (errors, frustration signals, poor
 vitals, crashes), not only how fast its pages loaded:
 
@@ -1257,14 +1258,15 @@ KPIs count (those that overlap the period), with the web sessions rated at the a
 - Only the session summaries rate sessions. The score (Overview and Applications list) needs
   summaries from the start of the range (`canScoreSessions`): they must reach into the range and
   hold it from its start, so a range longer than their retention or a late backfill has none, and
-  there is none with a page filter or a KQL query ("No rated sessions": the score is per
+  there is none with a page filter or a KQL query (the score is per
   application). The Sessions list (`canRateSessions`) only needs them to reach into the range, and
   may show a partly summarized one. A session is rated whole, so on short ranges the sessions
   crossing the edges are rated in full, as in the Sessions tab, and the Overview rates them even
   where its other KPIs read events. Its change against the previous period shows only when the
   summaries hold that whole period, and does not depend on where the other KPIs are read from.
   The trend's Session Apdex is of the sessions that started in each bucket, so it needs the sessions
-  trend (wide enough buckets); the classic APM rows have none.
+  trend (wide enough buckets) and summaries covering each bucket; a chart with no point does not
+  mean the score tile has no rated sessions. The classic APM rows have none.
 - The Overview tile shows the sessions by rating under the score, then the T that rates the web
   sessions, with the pencil to change it. It has no Apdex of the page loads: the KPI response
   (`/overview/kpis`) carries none. Mobile tiles and rows show the score with the counts.
