@@ -55,6 +55,13 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
     expectedTexts: ['Data source not found', 'scout-missing-logs'],
   },
   {
+    state: 'an ES|QL panel whose data sources are all missing',
+    panelTitle: 'Missing FROM sources',
+    createPanel: esqlMetricPanel('FROM scout-missing-a, scout-missing-b | STATS count = COUNT(*)'),
+    messageTestSubj: 'dataSourceNotFoundMessage',
+    expectedTexts: ['Data source not found', 'scout-missing-a', 'scout-missing-b'],
+  },
+  {
     state: 'an ES|QL panel whose LOOKUP JOIN index is missing',
     panelTitle: 'Missing LOOKUP JOIN index',
     createPanel: esqlMetricPanel(
@@ -81,18 +88,19 @@ spaceTest.describe('Panel messages (dashboard)', { tag: tags.deploymentAgnostic 
   });
 
   spaceTest.beforeEach(async ({ browserAuth, scoutSpace }) => {
-    await browserAuth.loginWithCustomRole({
-      elasticsearch: {
-        cluster: [],
-        indices: [
-          {
-            names: ['scout-missing-*', 'logstash-*'],
-            privileges: ['read', 'view_index_metadata'],
-          },
-        ],
-      },
-      kibana: [{ base: ['read'], feature: {}, spaces: [scoutSpace.id] }],
-    });
+    await browserAuth.loginAsViewer();
+    // await browserAuth.loginWithCustomRole({
+    //   elasticsearch: {
+    //     cluster: [],
+    //     indices: [
+    //       {
+    //         names: ['scout-missing-*', 'logstash-*'],
+    //         privileges: ['read', 'view_index_metadata'],
+    //       },
+    //     ],
+    //   },
+    //   kibana: [{ base: ['read'], feature: {}, spaces: [scoutSpace.id] }],
+    // });
   });
 
   spaceTest.afterAll(async ({ scoutSpace }) => {
