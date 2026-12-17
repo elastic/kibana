@@ -160,14 +160,14 @@
     },
     {
       "id": "cdecf0b8dfa8873-f07c721dc718650",
-      "title": "Workflow page form an anonymous visitor fills the form and submits it",
+      "title": "Workflow form an anonymous visitor fills the form and submits it",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/workflow_page_form.spec.ts",
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/workflow_form.spec.ts",
         "line": 41,
         "column": 14
       }
