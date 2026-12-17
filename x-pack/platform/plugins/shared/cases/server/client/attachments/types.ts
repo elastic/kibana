@@ -32,6 +32,11 @@ export interface AddArgs {
    * Defaults to the type of `comment`.
    */
   triggerAttachmentType?: string;
+  /**
+   * Opt-in server-side expansion of a `chat` attachment into supported child attachments.
+   * Defaults to `'none'`.
+   */
+  chatExpansionMode?: ChatExpansionMode;
 }
 
 export interface LiveChatAttachments {
@@ -47,7 +52,7 @@ export interface BulkCreateArgs {
   attachments: UnifiedAttachmentPayload[];
   /**
    * Controls server-side expansion of `chat` attachments into supported child attachments.
-   * Defaults to `'all'`.
+   * Defaults to `'none'`.
    */
   chatExpansionMode?: ChatExpansionMode;
   /**

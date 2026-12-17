@@ -141,6 +141,8 @@ const createAttachments = async (
     )(attachments);
     const decodedAttachments = await expandChatAttachmentsOnWrite({
       attachments: rawDecodedAttachments,
+      caseId,
+      operation: Operations.bulkCreateAttachments,
       clientArgs,
       expansionMode: chatExpansionMode,
       liveChatAttachments,

@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import type { ConversationWithPermissions } from '@kbn/agent-builder-common';
+import Boom from '@hapi/boom';
+import { SavedObjectsUtils } from '@kbn/core/server';
+import {
+  isConversationNotFoundError,
+  isForbiddenError,
+  type ConversationWithPermissions,
+} from '@kbn/agent-builder-common';
 import { apiPrivileges } from '@kbn/agent-builder-plugin/common/features';
 import {
   CHAT_ATTACHMENT_TYPE,
@@ -20,6 +26,7 @@ import {
 } from '../../../common/types/domain/attachment/chat/v2';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import { isTypeAllowedForOwner } from '../../../common/utils/attachments';
+import type { OperationDetails } from '../../authorization';
 import type { ChatExpansionMode } from '../../attachment_framework/chat_attachment_translator_registry';
 import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
 import type { CasesClientArgs } from '../types';
@@ -186,39 +193,69 @@ const withLiveAttachments = (
   };
 };
 
+/** Maps a failed conversation read to an HTTP error so the chat is never saved unverified. */
+const toConversationReadError = (conversationId: string, error: unknown): Error => {
+  if (Boom.isBoom(error)) {
+    return error;
+  }
+  if (isConversationNotFoundError(error)) {
+    return Boom.notFound(`Chat '${conversationId}' was not found.`);
+  }
+  if (isForbiddenError(error)) {
+    return Boom.forbidden(`You do not have access to chat '${conversationId}'.`);
+  }
+  return Boom.badGateway(
+    `Failed to read chat '${conversationId}': ${
+      error instanceof Error ? error.message : String(error)
+    }`
+  );
+};
+
 /**
  * Expands `chat` unified attachments server-side on write: enriches missing `chat` metadata
- * (`title`, `agentId`, `templateId`) from the live Agent Builder conversation and appends
- * translated supported attachments (controlled by `expansionMode`) that are registered in
- * `unifiedAttachmentTypeRegistry`.
+ * (`title`, `agentId`, `templateId`) from the live Agent Builder conversation and, when
+ * `expansionMode` opts in, appends translated supported attachments that are registered in
+ * `unifiedAttachmentTypeRegistry`. Expansion is opt-in (`'none'` by default) so that generic
+ * attachment routes keep creating exactly the attachments they were asked to create.
  *
- * Gracefully degrades to the original payloads when Agent Builder is unavailable or when a
- * conversation cannot be fetched.
+ * Order of operations matters: the caller is authorized for the chat attachments before any
+ * conversation is read, and chats that are already attached to the case are not expanded again
+ * (their children would otherwise be saved before the duplicate chat is rejected).
+ *
+ * Only a missing Agent Builder (not installed) degrades to the original payloads. A missing
+ * privilege or a conversation that cannot be read rejects the request, since the chat would
+ * otherwise be saved with a client-supplied id and title.
  */
 export const expandChatAttachmentsOnWrite = async ({
   attachments,
+  caseId,
+  operation,
   clientArgs,
-  expansionMode = 'all',
+  expansionMode = 'none',
   liveChatAttachments,
 }: {
   attachments: UnifiedAttachmentPayload[];
+  caseId: string;
+  operation: OperationDetails;
   clientArgs: CasesClientArgs;
   expansionMode?: ChatExpansionMode;
   liveChatAttachments?: LiveChatAttachments;
 }): Promise<UnifiedAttachmentPayload[]> => {
-  const hasChatAttachment = attachments.some(
+  const chatAttachments = attachments.filter(
     (attachment) => attachment.type === CHAT_ATTACHMENT_TYPE
   );
-  if (!hasChatAttachment) {
+  if (chatAttachments.length === 0) {
     return attachments;
   }
 
   const {
     agentBuilderStart,
+    authorization,
     chatAttachmentTranslatorRegistry,
     esClient,
     logger,
     request,
+    services: { attachmentService },
     spaceId,
     unifiedAttachmentTypeRegistry,
   } = clientArgs;
@@ -227,22 +264,34 @@ export const expandChatAttachmentsOnWrite = async ({
     return attachments;
   }
 
+  // Authorize before any conversation read or ES query happens.
+  await authorization.ensureAuthorized({
+    operation,
+    entities: chatAttachments.map(({ owner }) => ({
+      owner,
+      id: SavedObjectsUtils.generateId(),
+    })),
+  });
+
   if (!(await hasAgentBuilderReadPrivilege(clientArgs))) {
-    logger.debug('Skipping chat attachment expansion: missing Agent Builder read privilege.');
-    return attachments;
+    throw Boom.forbidden('Attaching a chat requires the Agent Builder read privilege.');
   }
+
+  const alreadyAttachedChatIds = await attachmentService.getter.getAttachedChatIds({
+    caseId,
+    chatIds: chatAttachments.flatMap((attachment) => getConversationId(attachment) ?? []),
+  });
 
   const seenSingleKeys = collectInitialSingleKeys(attachments);
   let conversationsClient;
   try {
     conversationsClient = await agentBuilderStart.conversations.getScopedClient({ request });
   } catch (error) {
-    logger.warn(
-      `Failed to create Agent Builder conversations client on write: ${
+    throw Boom.badGateway(
+      `Failed to create Agent Builder conversations client: ${
         error instanceof Error ? error.message : String(error)
       }`
     );
-    return attachments;
   }
   const enrichedPrimary: UnifiedAttachmentPayload[] = [];
   const expandedChildren: UnifiedAttachmentPayload[] = [];
@@ -251,12 +300,21 @@ export const expandChatAttachmentsOnWrite = async ({
     const conversationId = getConversationId(attachment);
     if (!conversationId) {
       enrichedPrimary.push(attachment);
+    } else if (alreadyAttachedChatIds.has(conversationId)) {
+      // Left untouched: the duplicate check downstream drops it without saving any child.
+      enrichedPrimary.push(attachment);
     } else {
+      let conversation: ConversationWithPermissions;
       try {
-        const conversation = withLiveAttachments(
+        conversation = withLiveAttachments(
           await conversationsClient.get(conversationId),
           liveChatAttachments
         );
+      } catch (error) {
+        throw toConversationReadError(conversationId, error);
+      }
+
+      try {
         const translated = await chatAttachmentTranslatorRegistry.translateConversation({
           conversation,
           request,
@@ -276,6 +334,7 @@ export const expandChatAttachmentsOnWrite = async ({
           })
         );
       } catch (error) {
+        // Translation problems only cost the children; the verified chat itself is still attached.
         logger.warn(
           `Failed to expand chat attachment '${conversationId}' on write: ${
             error instanceof Error ? error.message : String(error)

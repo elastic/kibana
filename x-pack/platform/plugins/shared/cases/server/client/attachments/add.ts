@@ -49,8 +49,10 @@ const createAttachment = async (
       rawQuery.type === CHAT_ATTACHMENT_TYPE
         ? await expandChatAttachmentsOnWrite({
             attachments: [rawQuery],
+            caseId,
+            operation: Operations.createComment,
             clientArgs,
-            expansionMode: 'all',
+            expansionMode: addArgs.chatExpansionMode,
           })
         : [rawQuery];
 

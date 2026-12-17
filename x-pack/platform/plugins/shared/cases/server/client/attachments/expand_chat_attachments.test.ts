@@ -8,7 +8,11 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/server';
-import type { ConversationWithPermissions } from '@kbn/agent-builder-common';
+import {
+  createConversationNotFoundError,
+  createForbiddenError,
+  type ConversationWithPermissions,
+} from '@kbn/agent-builder-common';
 import {
   CHAT_ATTACHMENT_TYPE,
   DASHBOARD_ATTACHMENT_TYPE,
@@ -24,7 +28,14 @@ import { ChatAttachmentTranslatorRegistry } from '../../attachment_framework/cha
 import { registerPlatformChatAttachmentTranslators } from '../../attachment_framework/chat_translators/platform_translators';
 import type { UnifiedAttachmentTypeRegistry } from '../../attachment_framework/unified_attachment_registry';
 import type { CasesClientArgs } from '../types';
-import { expandChatAttachmentsOnWrite } from './expand_chat_attachments';
+import { Operations } from '../../authorization';
+import { expandChatAttachmentsOnWrite as expandOnWrite } from './expand_chat_attachments';
+
+const CASE_ID = 'case-1';
+
+const expandChatAttachmentsOnWrite = (
+  args: Omit<Parameters<typeof expandOnWrite>[0], 'caseId' | 'operation'>
+) => expandOnWrite({ caseId: CASE_ID, operation: Operations.bulkCreateAttachments, ...args });
 
 const makeConversation = (): ConversationWithPermissions =>
   ({
@@ -66,6 +77,8 @@ const makeClientArgs = ({
   getError,
   getScopedClientError,
   hasAgentBuilderPrivilege,
+  alreadyAttachedChatIds = [],
+  ensureAuthorized = jest.fn().mockResolvedValue(undefined),
 }: {
   conversation?: ConversationWithPermissions;
   registeredTypes?: string[];
@@ -73,6 +86,8 @@ const makeClientArgs = ({
   getScopedClientError?: Error;
   /** When defined, RBAC is enforced for the request and this is the privilege check result. */
   hasAgentBuilderPrivilege?: boolean;
+  alreadyAttachedChatIds?: string[];
+  ensureAuthorized?: jest.Mock;
 } = {}): CasesClientArgs => {
   const translatorRegistry = new ChatAttachmentTranslatorRegistry();
   registerPlatformChatAttachmentTranslators(translatorRegistry);
@@ -115,6 +130,14 @@ const makeClientArgs = ({
   };
 
   return {
+    authorization: { ensureAuthorized },
+    services: {
+      attachmentService: {
+        getter: {
+          getAttachedChatIds: jest.fn().mockResolvedValue(new Set(alreadyAttachedChatIds)),
+        },
+      },
+    },
     securityStartPlugin,
     agentBuilderStart,
     chatAttachmentTranslatorRegistry: translatorRegistry,
@@ -127,7 +150,7 @@ const makeClientArgs = ({
 };
 
 describe('expandChatAttachmentsOnWrite', () => {
-  it('enriches chat metadata and expands all supported registered attachments by default', async () => {
+  it('enriches chat metadata and expands all supported registered attachments when expansionMode is all', async () => {
     const input: UnifiedAttachmentPayload[] = [
       { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
     ];
@@ -135,6 +158,7 @@ describe('expandChatAttachmentsOnWrite', () => {
     const result = await expandChatAttachmentsOnWrite({
       attachments: input,
       clientArgs: makeClientArgs(),
+      expansionMode: 'all',
     });
 
     expect(result).toEqual([
@@ -201,6 +225,7 @@ describe('expandChatAttachmentsOnWrite', () => {
 
     const result = await expandChatAttachmentsOnWrite({
       attachments: input,
+      expansionMode: 'all',
       clientArgs: makeClientArgs({
         registeredTypes: [CHAT_ATTACHMENT_TYPE, DASHBOARD_ATTACHMENT_TYPE],
       }),
@@ -219,6 +244,7 @@ describe('expandChatAttachmentsOnWrite', () => {
 
     const result = await expandChatAttachmentsOnWrite({
       attachments: input,
+      expansionMode: 'all',
       clientArgs: makeClientArgs({
         registeredTypes: [
           CHAT_ATTACHMENT_TYPE,
@@ -270,50 +296,112 @@ describe('expandChatAttachmentsOnWrite', () => {
     ).toBeLessThanOrEqual(MAX_CHAT_TEMPLATE_ID_LENGTH);
   });
 
-  it('gracefully keeps the original chat attachment if creating the scoped client fails', async () => {
-    const input: UnifiedAttachmentPayload[] = [
-      {
-        type: CHAT_ATTACHMENT_TYPE,
-        owner: 'securitySolution',
-        attachmentId: 'conv-1',
-      },
-    ];
-
+  it('only enriches metadata and does not expand children by default', async () => {
     const result = await expandChatAttachmentsOnWrite({
-      attachments: input,
-      clientArgs: makeClientArgs({ getScopedClientError: new Error('Agent Builder unavailable') }),
+      attachments: [
+        { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+      ],
+      clientArgs: makeClientArgs(),
     });
 
-    expect(result).toEqual(input);
+    expect(result).toHaveLength(1);
+    expect((result[0] as { metadata?: { title?: string } }).metadata?.title).toBe(
+      'Suspicious login investigation'
+    );
   });
 
-  it('gracefully keeps the original chat attachment if fetching the conversation fails', async () => {
-    const input: UnifiedAttachmentPayload[] = [
-      {
-        type: CHAT_ATTACHMENT_TYPE,
-        owner: 'securitySolution',
-        attachmentId: 'conv-missing',
-        metadata: { title: 'Fallback title' },
-      },
-    ];
+  it('authorizes the chat owners before reading the conversation', async () => {
+    const ensureAuthorized = jest.fn().mockRejectedValue(new Error('Unauthorized'));
+    const clientArgs = makeClientArgs({ ensureAuthorized });
 
-    const result = await expandChatAttachmentsOnWrite({
-      attachments: input,
-      clientArgs: makeClientArgs({ getError: new Error('Not found') }),
-    });
+    await expect(
+      expandChatAttachmentsOnWrite({
+        attachments: [
+          { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+        ],
+        clientArgs,
+      })
+    ).rejects.toThrow('Unauthorized');
 
-    expect(result).toEqual(input);
+    expect(ensureAuthorized).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: Operations.bulkCreateAttachments,
+        entities: [expect.objectContaining({ owner: 'securitySolution' })],
+      })
+    );
+    expect(clientArgs.agentBuilderStart?.conversations.getScopedClient).not.toHaveBeenCalled();
   });
 
-  it('does not load or expand the conversation without the Agent Builder read privilege', async () => {
-    const clientArgs = makeClientArgs({ hasAgentBuilderPrivilege: false });
+  it('rejects when creating the scoped client fails', async () => {
+    await expect(
+      expandChatAttachmentsOnWrite({
+        attachments: [
+          { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+        ],
+        clientArgs: makeClientArgs({ getScopedClientError: new Error('Agent Builder down') }),
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 502 } });
+  });
+
+  it('rejects with 404 when the conversation does not exist', async () => {
+    await expect(
+      expandChatAttachmentsOnWrite({
+        attachments: [
+          { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-missing' },
+        ],
+        clientArgs: makeClientArgs({
+          getError: createConversationNotFoundError({ conversationId: 'conv-missing' }),
+        }),
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 404 } });
+  });
+
+  it('rejects with 403 when the conversation is not accessible', async () => {
+    await expect(
+      expandChatAttachmentsOnWrite({
+        attachments: [
+          { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+        ],
+        clientArgs: makeClientArgs({ getError: createForbiddenError('nope') }),
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 403 } });
+  });
+
+  it('leaves the payloads untouched when Agent Builder is not installed', async () => {
+    const clientArgs = { ...makeClientArgs(), agentBuilderStart: undefined } as CasesClientArgs;
     const input: UnifiedAttachmentPayload[] = [
       { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
     ];
 
-    const result = await expandChatAttachmentsOnWrite({ attachments: input, clientArgs });
+    expect(await expandChatAttachmentsOnWrite({ attachments: input, clientArgs })).toEqual(input);
+  });
+
+  it('does not read or expand a chat that is already attached to the case', async () => {
+    const clientArgs = makeClientArgs({ alreadyAttachedChatIds: ['conv-1'] });
+    const input: UnifiedAttachmentPayload[] = [
+      { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+    ];
+
+    const result = await expandChatAttachmentsOnWrite({
+      attachments: input,
+      clientArgs,
+      expansionMode: 'all',
+    });
 
     expect(result).toEqual(input);
+  });
+
+  it('rejects without the Agent Builder read privilege and never loads the conversation', async () => {
+    const clientArgs = makeClientArgs({ hasAgentBuilderPrivilege: false });
+
+    await expect(
+      expandChatAttachmentsOnWrite({
+        attachments: [
+          { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
+        ],
+        clientArgs,
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 403 } });
     expect(clientArgs.agentBuilderStart?.conversations.getScopedClient).not.toHaveBeenCalled();
   });
 
@@ -323,6 +411,7 @@ describe('expandChatAttachmentsOnWrite', () => {
         { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
       ],
       clientArgs: makeClientArgs({ hasAgentBuilderPrivilege: true }),
+      expansionMode: 'all',
     });
 
     expect(result.length).toBeGreaterThan(1);
@@ -333,6 +422,7 @@ describe('expandChatAttachmentsOnWrite', () => {
       attachments: [
         { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
       ],
+      expansionMode: 'all',
       clientArgs: makeClientArgs(),
       liveChatAttachments: {
         conversationId: 'conv-1',
@@ -374,6 +464,7 @@ describe('expandChatAttachmentsOnWrite', () => {
       attachments: [
         { type: CHAT_ATTACHMENT_TYPE, owner: 'securitySolution', attachmentId: 'conv-1' },
       ],
+      expansionMode: 'all',
       clientArgs: makeClientArgs(),
       liveChatAttachments: {
         conversationId: 'other-conv',
