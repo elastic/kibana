@@ -15,7 +15,7 @@ import {
 import { ExecutionsIoEntityLifecycle } from './executions_io/executions_io_entity_lifecycle';
 import { WorkflowExecutionStorageStoppedError } from './workflow_execution_storage_stopped_error';
 import { createMockStepDataClient, createMockWorkflowDataClient } from '../mocks';
-import type { ExecutionStorageSource } from '../types';
+import type { ExecutionStorageSource, StepExecutionsDataClient } from '../types';
 
 jest.mock('./entity_pair_data_client_bundle');
 jest.mock('./executions_io/executions_io_entity_lifecycle');
@@ -219,6 +219,64 @@ describe('DeferredDataClientBundle', () => {
 
       resolveCreate({ items: [], errors: false });
       await write;
+    });
+
+    it('lets an in-flight IO write call the step client after shutdown starts', async () => {
+      const stepClient = createMockStepDataClient();
+      stepClient.getByIds.mockResolvedValue({ items: [], missing: [] });
+      stepClient.bulk.mockResolvedValue({ items: [], errors: false });
+      innerBundle.createStepDataClient.mockReturnValue(stepClient);
+
+      const stepExecutionsDataClient = (
+        MockIoLifecycle.mock.calls.at(-1)?.[0] as {
+          stepExecutionsDataClient: () => StepExecutionsDataClient;
+        }
+      ).stepExecutionsDataClient;
+
+      let releaseStepCalls!: () => void;
+      const stepCalls = new Promise<void>((resolve) => {
+        releaseStepCalls = resolve;
+      });
+      const ioClient = createIoClient();
+      ioClient.bulkCreate.mockImplementation(async () => {
+        await stepCalls;
+        const steps = stepExecutionsDataClient();
+        await steps.getByIds(['step-1'], { sourceIncludes: ['id'] });
+        await steps.bulk({ refresh: false, items: [] });
+        return { items: [], errors: false };
+      });
+      io.createClient.mockReturnValue(ioClient);
+
+      await bundle.initSetup(coreSetup);
+      await bundle.initStart(coreStart);
+      const write = bundle.createIoDataClient().bulkCreate({ documents: [] });
+      await flushMicrotasks();
+
+      const stopPromise = bundle.stop();
+      await flushMicrotasks();
+      expect(io.stop).not.toHaveBeenCalled();
+
+      releaseStepCalls();
+      await expect(write).resolves.toEqual({ items: [], errors: false });
+      await stopPromise;
+
+      expect(stepClient.getByIds).toHaveBeenCalledWith(['step-1'], { sourceIncludes: ['id'] });
+      expect(stepClient.bulk).toHaveBeenCalledWith({ refresh: false, items: [] });
+    });
+
+    it('rejects a call waiting for startup without waiting out the drain', async () => {
+      innerBundle.initStart.mockReturnValue(new Promise(() => {}));
+      io.initStart.mockReturnValue(new Promise(() => {}));
+      await bundle.initSetup(coreSetup);
+      void bundle.initStart(coreStart);
+
+      const search = bundle.createWorkflowDataClient().search({ query: { match_all: {} } });
+      const startedAt = Date.now();
+      const stopPromise = bundle.stop();
+
+      await expect(search).rejects.toBeInstanceOf(WorkflowExecutionStorageStoppedError);
+      await stopPromise;
+      expect(Date.now() - startedAt).toBeLessThan(1_000);
     });
   });
 

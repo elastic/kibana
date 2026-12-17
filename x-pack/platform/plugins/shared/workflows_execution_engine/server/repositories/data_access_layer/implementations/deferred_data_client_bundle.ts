@@ -57,8 +57,10 @@ export class DeferredDataClientBundle implements DataClientBundle {
     this.io = new ExecutionsIoEntityLifecycle({
       ...deps,
       // Reads step input and output from the configured step store. bulkCreate also
-      // upserts them here until the next serverless release.
-      stepExecutionsDataClient: () => this.createStepDataClient(),
+      // upserts them here until the next serverless release. Those calls happen
+      // inside an IO operation that is already tracked, so this client must not
+      // take the shutdown gate again.
+      stepExecutionsDataClient: () => this.createIoStepDataClient(),
     });
     this.dataClientBundle = this.createDataClientBundle(deps.source);
     this.ready = this.createReady();
@@ -132,6 +134,13 @@ export class DeferredDataClientBundle implements DataClientBundle {
 
   createStepDataClient(): StepExecutionsDataClient {
     return this.deferClient(() => this.dataClientBundle.createStepDataClient());
+  }
+
+  /** Step client used by the IO lifecycle. Nested inside a tracked IO call. */
+  private createIoStepDataClient(): StepExecutionsDataClient {
+    return this.deferClient(() => this.dataClientBundle.createStepDataClient(), {
+      tracked: false,
+    });
   }
 
   createIoDataClient(): ExecutionsIoClient {
@@ -228,7 +237,8 @@ export class DeferredDataClientBundle implements DataClientBundle {
   }
 
   private deferClient<TExecution extends { id: string }>(
-    factory: () => DataClient<TExecution>
+    factory: () => DataClient<TExecution>,
+    gate: { tracked?: boolean } = {}
   ): DataClient<TExecution> {
     if (!this.initialStart) {
       throw new Error('initStart must be called before creating data clients');
@@ -249,15 +259,17 @@ export class DeferredDataClientBundle implements DataClientBundle {
         return { client, source };
       });
     };
+    const tracked = gate.tracked !== false;
     const call = <T>(
       method: string,
       operation: (client: DataClient<TExecution>) => Promise<T>
-    ): Promise<T> =>
-      this.trackCall(() =>
+    ): Promise<T> => {
+      const run = () =>
         get().then(({ client, source }) =>
           withSpan(`DataClientBundle(${source}).${method}`, () => operation(client))
-        )
-      );
+        );
+      return tracked ? this.trackCall(run) : run();
+    };
 
     return {
       search: (request) => call('search', (client) => client.search(request)),
@@ -288,6 +300,9 @@ export class DeferredDataClientBundle implements DataClientBundle {
 
   private async drainAndStop(): Promise<void> {
     this.accepting = false;
+    // A call still waiting for startup is counted as in flight, and nothing else
+    // will settle it. Reject it before the drain so shutdown does not wait out the timeout.
+    this.failReady(new WorkflowExecutionStorageStoppedError());
     if (this.pendingOperations > 0) {
       const drained = await this.waitForDrain(
         this.deps.drainTimeoutMs ?? DEFAULT_STORAGE_DRAIN_TIMEOUT_MS
@@ -300,7 +315,6 @@ export class DeferredDataClientBundle implements DataClientBundle {
     }
 
     this.stopped = true;
-    this.failReady(new WorkflowExecutionStorageStoppedError());
     const pending = this.pendingBundle?.stop() ?? Promise.resolve();
     const current = this.dataClientBundle.stop();
     await Promise.all([pending, current, this.io.stop()]);
