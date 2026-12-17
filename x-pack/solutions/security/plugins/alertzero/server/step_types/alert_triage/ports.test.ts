@@ -6,6 +6,7 @@
  */
 
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+import { ESQL_COLUMNS_FIELD } from '@kbn/workflows/managed';
 import { ALERT_FETCH_LIMIT, BATCH_ALERT_CAP, RULE_FETCH_LIMIT } from '../../alert_triage/constants';
 import { LOADED_ALERT_FIELDS } from '../../alert_triage/loaded_alert_fields';
 import {
@@ -245,6 +246,40 @@ describe('loadAlertsByIds', () => {
       .mockResolvedValue({ status: 200, headers: {}, body: { hits: { hits: [] } } });
     await loadAlertsByIds({ callKibanaApi }, ['a1']);
     expect(callKibanaApi.mock.calls[0][0].body._source).toEqual(LOADED_ALERT_FIELDS);
+  });
+
+  describe('ES|QL columns', () => {
+    const esqlHit = {
+      _id: 'a1',
+      _index: '.alerts-security.alerts-default',
+      _source: { 'Esql.user_agent_values': ['curl/8'], 'Esql.host.name': ['web-01'] },
+    };
+    const callWith = (options?: { includeEsql?: boolean }) => {
+      const callKibanaApi = jest
+        .fn()
+        .mockResolvedValue({ status: 200, headers: {}, body: { hits: { hits: [esqlHit] } } });
+      return { callKibanaApi, load: () => loadAlertsByIds({ callKibanaApi }, ['a1'], options) };
+    };
+
+    it('asks for the columns only when told to, so other loads do not carry unbounded fields', async () => {
+      const without = callWith();
+      const withEsql = callWith({ includeEsql: true });
+
+      await without.load();
+      await withEsql.load();
+
+      expect(without.callKibanaApi.mock.calls[0][0].body._source).not.toContain(ESQL_COLUMNS_FIELD);
+      expect(withEsql.callKibanaApi.mock.calls[0][0].body._source).toEqual([
+        ...LOADED_ALERT_FIELDS,
+        ESQL_COLUMNS_FIELD,
+      ]);
+    });
+
+    it('nests the columns, so the prompt reads them as a.Esql.<column>', async () => {
+      const { alerts } = await callWith({ includeEsql: true }).load();
+
+      expect(alerts[0].Esql).toEqual({ user_agent_values: ['curl/8'], host: { name: ['web-01'] } });
+    });
   });
 
   describe('with more ids than one search takes', () => {

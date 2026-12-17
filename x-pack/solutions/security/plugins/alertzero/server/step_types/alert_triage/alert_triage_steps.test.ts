@@ -7,6 +7,7 @@
 
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
+import { ESQL_COLUMNS_FIELD } from '@kbn/workflows/managed';
 import { TM_DELAY_LIMIT_MS } from '../../alert_triage/constants';
 import { LOADED_ALERT_FIELDS } from '../../alert_triage/loaded_alert_fields';
 import {
@@ -234,11 +235,42 @@ describe('triage load alerts step', () => {
       ],
       // An alert deleted between planning and the batch is reported, not silently dropped.
       missing_alert_ids: ['a-2'],
+      esql_omitted: false,
     });
     expect(callKibanaApi.mock.calls[0][0].body).toEqual({
       size: 2,
       query: { ids: { values: ['a-1', 'a-2'] } },
-      _source: LOADED_ALERT_FIELDS,
+      _source: [...LOADED_ALERT_FIELDS, ESQL_COLUMNS_FIELD],
+    });
+  });
+
+  describe('when the batch is too large to load with its ES|QL columns', () => {
+    const tooLarge = Object.assign(new Error('too large'), {
+      name: 'CallKibanaApiResponseTooLargeError',
+    });
+    const ok = { status: 200, headers: {}, body: { hits: { hits: [] } } };
+
+    it('loads it again without the columns and says so, instead of failing the batch for good', async () => {
+      const callKibanaApi = jest.fn().mockRejectedValueOnce(tooLarge).mockResolvedValueOnce(ok);
+
+      const { output } = await getTriageLoadAlertsStepDefinition().handler(
+        createContext({ alert_ids: ['a-1'] }, callKibanaApi)
+      );
+
+      expect(output).toMatchObject({ esql_omitted: true });
+      expect(callKibanaApi.mock.calls[0][0].body._source).toContain(ESQL_COLUMNS_FIELD);
+      expect(callKibanaApi.mock.calls[1][0].body._source).toEqual(LOADED_ALERT_FIELDS);
+    });
+
+    it('does not retry a failure that is not about size', async () => {
+      const callKibanaApi = jest.fn().mockRejectedValue(new Error('boom'));
+
+      await expect(
+        getTriageLoadAlertsStepDefinition().handler(
+          createContext({ alert_ids: ['a-1'] }, callKibanaApi)
+        )
+      ).rejects.toMatchObject({ type: 'ApiError' });
+      expect(callKibanaApi).toHaveBeenCalledTimes(1);
     });
   });
 

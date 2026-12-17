@@ -157,6 +157,7 @@ describe('Alert Triage batch workflow', () => {
           'workflow-id': 'system-security-alert-analysis',
           inputs: expect.objectContaining({
             alerts: '${{ steps.load_alerts.output.alerts }}',
+            esqlOmitted: '${{ steps.load_alerts.output.esql_omitted }}',
             autoCloseEnabled: false,
             calledByWorker: true,
             autoCloseConfidenceScoreMinThreshold: '${{ inputs.confidence_floor }}',

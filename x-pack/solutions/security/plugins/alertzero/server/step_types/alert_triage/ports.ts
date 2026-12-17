@@ -6,6 +6,7 @@
  */
 
 import { set } from '@kbn/safer-lodash-set';
+import { ESQL_COLUMNS_FIELD } from '@kbn/workflows/managed';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
@@ -985,12 +986,18 @@ const LOAD_CHUNK_SIZE = 100;
 /**
  * Loads alerts by id as `{ _id, _index, ...source }` with only the `LOADED_ALERT_FIELDS`, which are
  * what Alert Analysis, the pattern keys and the proposal text read. The load is in chunks of
- * `LOAD_CHUNK_SIZE` ids, and a failing chunk fails the load.
+ * `LOAD_CHUNK_SIZE` ids, and a failing chunk fails the load. `includeEsql` adds the ES|QL columns
+ * of an ES|QL alert, which only Alert Analysis reads and which are the one unbounded part of an
+ * alert.
  */
 export const loadAlertsByIds = async (
   { callKibanaApi }: KibanaApi,
-  alertIds: readonly string[]
+  alertIds: readonly string[],
+  { includeEsql = false }: { includeEsql?: boolean } = {}
 ): Promise<LoadedAlerts> => {
+  const sourceIncludes = includeEsql
+    ? [...LOADED_ALERT_FIELDS, ESQL_COLUMNS_FIELD]
+    : LOADED_ALERT_FIELDS;
   const chunks = Array.from({ length: Math.ceil(alertIds.length / LOAD_CHUNK_SIZE) }, (_, index) =>
     alertIds.slice(index * LOAD_CHUNK_SIZE, (index + 1) * LOAD_CHUNK_SIZE)
   );
@@ -1004,7 +1011,7 @@ export const loadAlertsByIds = async (
       body: {
         size: ids.length,
         query: { ids: { values: ids } },
-        _source: LOADED_ALERT_FIELDS,
+        _source: sourceIncludes,
       },
     });
     hits.push(...(body.hits?.hits ?? []));
