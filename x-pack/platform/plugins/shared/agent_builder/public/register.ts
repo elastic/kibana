@@ -76,7 +76,7 @@ export const registerApp = ({
     title: AGENT_BUILDER_SHORT_TITLE,
     euiIconType: 'logoElasticsearch',
     order: 2060,
-    visibleIn: ['classicSideNav', 'projectSideNav', 'globalSearch'],
+    visibleIn: ['classicSideNav', 'globalSearch'],
     keywords: ['agent builder', 'ai agent', 'chat agent'],
     updater$: appUpdater$,
     deepLinks: buildAgentBuilderDeepLinks(false),
