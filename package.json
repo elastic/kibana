@@ -1161,6 +1161,7 @@
     "@kbn/schema-string-helpers": "workspace:*",
     "@kbn/screenshot-mode-example-plugin": "workspace:*",
     "@kbn/screenshot-mode-plugin": "workspace:*",
+    "@kbn/screenshotting-common": "workspace:*",
     "@kbn/screenshotting-example-plugin": "workspace:*",
     "@kbn/screenshotting-plugin": "workspace:*",
     "@kbn/screenshotting-server": "workspace:*",

@@ -5,12 +5,12 @@
  * 2.0.
  */
 
+import { getBrowserZoom } from '@kbn/screenshotting-common';
 import type { LayoutSelectorDictionary, Size } from '../../common/layout';
 import { DEFAULT_SELECTORS } from '.';
 import type { Layout } from '.';
 import type { PdfImageSize } from './base_layout';
 import { BaseLayout } from './base_layout';
-import { getBrowserZoom } from './get_browser_zoom';
 
 /*
  * This class provides a Layout definition. The PdfMaker class uses this to
