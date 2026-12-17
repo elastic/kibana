@@ -1466,8 +1466,8 @@ describe('ProposalsService', () => {
     });
 
     describe('decision telemetry', () => {
-      it('reports a recorded decision without its reason, rationale or category', async () => {
-        const storage = createStorage(baseDocument());
+      it('reports a dismissal with its reason and revision but without its rationale or category', async () => {
+        const storage = createStorage(baseDocument({ revision: 2 }));
         const { service, analytics } = createService(storage);
 
         await service.update(
@@ -1493,10 +1493,88 @@ describe('ProposalsService', () => {
           conversation_id: 'conv-1',
           confidence: 'medium',
           impact: 'low',
+          dismiss_reason: 'duplicate',
+          revision: 2,
         });
         const reported = JSON.stringify(analytics.reportEvent.mock.calls);
         expect(reported).not.toContain('customer secret text');
-        expect(reported).not.toContain('duplicate');
+      });
+
+      it('reports the dismiss reason the gate release stored before the decision', async () => {
+        const storage = createStorage(
+          baseDocument({ dismissReason: 'false_positive', rationale: 'customer secret text' })
+        );
+        const { service, analytics } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'dismissed', status: 'no_action', decisionMode: 'manual' },
+          SPACE_ID
+        );
+
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.objectContaining({ decision: 'dismissed', dismiss_reason: 'false_positive' })
+        );
+        expect(JSON.stringify(analytics.reportEvent.mock.calls)).not.toContain(
+          'customer secret text'
+        );
+      });
+
+      it('reports no dismiss reason with an approval', async () => {
+        const storage = createStorage(baseDocument({ dismissReason: 'duplicate' }));
+        const { service, analytics } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing', decisionMode: 'manual' },
+          SPACE_ID
+        );
+
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.objectContaining({ decision: 'approved', revision: 1 })
+        );
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.not.objectContaining({ dismiss_reason: expect.anything() })
+        );
+      });
+
+      it('reports no dismiss reason for a dismissal with no stored reason', async () => {
+        const storage = createStorage(baseDocument());
+        const { service, analytics } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'dismissed', status: 'no_action', decisionMode: 'manual' },
+          SPACE_ID
+        );
+
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.objectContaining({ decision: 'dismissed' })
+        );
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.not.objectContaining({ dismiss_reason: expect.anything() })
+        );
+      });
+
+      it('reports no revision for a proposal stored before revisions existed', async () => {
+        const storage = createStorage(baseDocument({ revision: undefined }));
+        const { service, analytics } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing', decisionMode: 'manual' },
+          SPACE_ID
+        );
+
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.objectContaining({ decision: 'approved' })
+        );
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.not.objectContaining({ revision: expect.anything() })
+        );
       });
 
       it('reports an auto approval as auto', async () => {
