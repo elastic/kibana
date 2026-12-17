@@ -9,6 +9,8 @@ import { css } from '@emotion/react';
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { SEVERITY_OPTIONS } from '@kbn/significant-events-schema';
+import type { Severity } from '@kbn/nightshift-investigations-plugin/common';
 import { GreetingTitle } from '../../components/ui/greeting_title';
 import {
   getHeroMarkSeverity,
@@ -22,9 +24,7 @@ export interface NightshiftHeaderProps {
   hasSeverityCountsError?: boolean;
   /** In-progress investigations currently being worked. */
   activeInvestigationCount?: number;
-  /** Finished investigations with a severity (critical / high / medium / low). */
-  needsYouCount?: number;
-  /** Finished severity counts; drives the hero-mark status dot. */
+  /** Finished severity counts; drive the hero title (most severe tier only) and status dot. */
   severityCounts?: {
     critical: number;
     high: number;
@@ -55,16 +55,24 @@ const getGreeting = (): string => {
   });
 };
 
+const getMostSevere = (
+  severityCounts?: NightshiftHeaderProps['severityCounts']
+): { severity: Severity; count: number } | undefined => {
+  const severity = SEVERITY_OPTIONS.find((option) => (severityCounts?.[option] ?? 0) > 0);
+  return severityCounts && severity ? { severity, count: severityCounts[severity] } : undefined;
+};
+
 const getHeroTitle = ({
   isLoading,
   hasSeverityCountsError,
   activeInvestigationCount,
-  needsYouCount,
+  mostSevere,
 }: {
   isLoading: boolean;
   hasSeverityCountsError: boolean;
   activeInvestigationCount: number;
-  needsYouCount: number;
+  /** The most severe tier with finished investigations; lower tiers are left out of the title. */
+  mostSevere?: { severity: Severity; count: number };
 }): string => {
   if (isLoading) {
     return i18n.translate('xpack.nightshift.hero.checkingTitle', {
@@ -87,7 +95,7 @@ const getHeroTitle = ({
     });
   }
 
-  if (needsYouCount === 0) {
+  if (!mostSevere) {
     return i18n.translate('xpack.nightshift.hero.allClearTitle', {
       defaultMessage: 'Nothing urgent so far',
     });
@@ -95,8 +103,8 @@ const getHeroTitle = ({
 
   return i18n.translate('xpack.nightshift.hero.needsYouTitle', {
     defaultMessage:
-      '{needsYouCount, plural, one {# investigation needs you} other {# investigations need you}}',
-    values: { needsYouCount },
+      '{count, plural, one {# {severity} investigation needs you} other {# {severity} investigations need you}}',
+    values: { count: mostSevere.count, severity: mostSevere.severity },
   });
 };
 
@@ -104,7 +112,6 @@ export function NightshiftHeader({
   isLoading = false,
   hasSeverityCountsError = false,
   activeInvestigationCount = 0,
-  needsYouCount = 0,
   severityCounts,
   title: titleOverride,
 }: NightshiftHeaderProps): React.ReactElement {
@@ -115,7 +122,7 @@ export function NightshiftHeader({
       isLoading,
       hasSeverityCountsError,
       activeInvestigationCount,
-      needsYouCount,
+      mostSevere: getMostSevere(severityCounts),
     });
   // Hide the status dot when counts failed — zeros are not a trustworthy "all clear".
   const markSeverity: HeroMarkSeverity | undefined =
