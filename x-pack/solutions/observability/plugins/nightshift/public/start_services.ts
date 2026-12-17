@@ -17,6 +17,7 @@ import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { catchError, from, map, of, Subscription, tap, type BehaviorSubject } from 'rxjs';
 import type { FocusedSignificantEventService } from './chat/focused_significant_event_service';
 import { retryInvestigation } from './data/investigations/retry_investigation';
+import { nightshiftQueryClient } from './data/query_client';
 import type { NightshiftStartDependencies } from './types';
 
 const LazySlackDeliveryFailureCallout = React.lazy(async () => {
@@ -64,7 +65,7 @@ export const startNightshiftServices = ({
     );
     subscription.add(
       agenticInvestigations.registerInvestigationRetry(NIGHTSHIFT_INVESTIGATION_AGENT_ID, (id) =>
-        retryInvestigation(nightshiftInvestigations.investigationsClient, id)
+        retryInvestigation(nightshiftInvestigations.investigationsClient, nightshiftQueryClient, id)
       )
     );
   }

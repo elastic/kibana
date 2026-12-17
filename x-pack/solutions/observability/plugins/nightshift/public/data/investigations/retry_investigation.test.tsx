@@ -8,6 +8,8 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { SIGNIFICANT_EVENTS_LIST_QUERY_KEY } from '../query_keys';
+import { isRecentInvestigationStart } from '../significant_events/recent_investigation_start';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from './use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
 import { useRetryInvestigation } from './retry_investigation';
@@ -28,7 +30,7 @@ const renderRetryInvestigation = () => {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
   const { result } = renderHook(() => useRetryInvestigation(), { wrapper });
-  return { result, invalidateQueries };
+  return { result, invalidateQueries, queryClient };
 };
 
 describe('useRetryInvestigation', () => {
@@ -43,8 +45,8 @@ describe('useRetryInvestigation', () => {
     });
   });
 
-  it('retries the investigation and refreshes the investigations list', async () => {
-    const { result, invalidateQueries } = renderRetryInvestigation();
+  it('retries the investigation, refreshes the lists and makes the events lists poll', async () => {
+    const { result, invalidateQueries, queryClient } = renderRetryInvestigation();
 
     act(() => result.current.retry('investigation-1'));
 
@@ -57,20 +59,26 @@ describe('useRetryInvestigation', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY,
     });
+    // The Detections events list. Without polling, an event's Failed state would stay until a reload.
+    expect(invalidateQueries).toHaveBeenCalledWith({
+      queryKey: SIGNIFICANT_EVENTS_LIST_QUERY_KEY,
+    });
+    expect(isRecentInvestigationStart(queryClient)).toBe(true);
     expect(addError).not.toHaveBeenCalled();
   });
 
-  it('surfaces the API message of a refused retry and still refreshes the list', async () => {
+  it('surfaces the API message of a refused retry, refreshes the list and does not poll', async () => {
     investigationsFetch.mockRejectedValueOnce(
       Object.assign(new Error('Conflict'), {
         body: { message: 'Investigation "investigation-1" cannot be retried' },
       })
     );
-    const { result, invalidateQueries } = renderRetryInvestigation();
+    const { result, invalidateQueries, queryClient } = renderRetryInvestigation();
 
     act(() => result.current.retry('investigation-1'));
 
     await waitFor(() => expect(addError).toHaveBeenCalled());
+    expect(isRecentInvestigationStart(queryClient)).toBe(false);
     expect(addError).toHaveBeenCalledWith(
       new Error('Investigation "investigation-1" cannot be retried'),
       { title: 'Could not retry the investigation' }

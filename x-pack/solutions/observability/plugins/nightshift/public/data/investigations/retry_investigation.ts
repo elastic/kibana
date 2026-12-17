@@ -6,27 +6,42 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { useMutation, useQueryClient } from '@kbn/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@kbn/react-query';
 import type { NightshiftInvestigationsPublicStart } from '@kbn/nightshift-investigations-plugin/public';
 import { getFormattedError } from '../../common/errors';
 import { useKibana } from '../../hooks/use_kibana';
+import { invalidateSignificantEventQueries } from '../significant_events/invalidate_significant_event_queries';
+import { markInvestigationStarted } from '../significant_events/recent_investigation_start';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from './use_fetch_investigations';
 
 type InvestigationsClient = NightshiftInvestigationsPublicStart['investigationsClient'];
 
-/** Runs the investigation's latest failed run again, as a follow-up on the same investigation. */
+/**
+ * Runs the investigation's latest failed run again, as a follow-up on the same investigation, then
+ * refreshes the investigations and events lists. An accepted retry also makes the events lists poll
+ * for a minute, as a start does, so an event's Failed state turns into In progress without a reload.
+ */
 export const retryInvestigation = async (
   investigationsClient: InvestigationsClient,
+  queryClient: QueryClient,
   investigationId: string
 ): Promise<void> => {
-  await investigationsClient.fetch('POST /internal/nightshift/investigations/{id}/_retry', {
-    params: { path: { id: investigationId } },
-    // Closing the flyout must not abort a retry that is already in flight.
-    signal: null,
-  });
+  try {
+    await investigationsClient.fetch('POST /internal/nightshift/investigations/{id}/_retry', {
+      params: { path: { id: investigationId } },
+      // Closing the flyout must not abort a retry that is already in flight.
+      signal: null,
+    });
+    markInvestigationStarted(queryClient);
+  } finally {
+    void Promise.all([
+      invalidateSignificantEventQueries(queryClient),
+      queryClient.invalidateQueries({ queryKey: NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY }),
+    ]);
+  }
 };
 
-/** Retries an investigation from the list, refreshing the lists once the request settles. */
+/** Retries an investigation from the list. */
 export const useRetryInvestigation = () => {
   const {
     notifications: { toasts },
@@ -43,7 +58,11 @@ export const useRetryInvestigation = () => {
           })
         );
       }
-      await retryInvestigation(nightshiftInvestigations.investigationsClient, investigationId);
+      await retryInvestigation(
+        nightshiftInvestigations.investigationsClient,
+        queryClient,
+        investigationId
+      );
     },
     onSuccess: () => {
       toasts.addSuccess({
@@ -59,8 +78,6 @@ export const useRetryInvestigation = () => {
         }),
       });
     },
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY }),
   });
 
   return { retry: mutation.mutate, isRetrying: mutation.isLoading };
