@@ -1924,6 +1924,11 @@ export const getEuiContextMapping = (): EuiTokensObject => {
       defaultMessage: 'Invalid expression',
       description: 'Screen reader label for the warning icon shown on an invalid EuiExpression',
     }),
+    'euiAvatarGroupSurplus.overflowLabel': ({ count }: EuiValues) =>
+      i18n.translate('core.euiAvatarGroupSurplus.overflowLabel', {
+        defaultMessage: '{count} more',
+        values: { count },
+      }),
     'euiComboBoxInput.collapsedSelections': ({ count }: EuiValues) =>
       i18n.translate('core.euiComboBoxInput.collapsedSelections', {
         defaultMessage: 'Show {count} hidden selections',
