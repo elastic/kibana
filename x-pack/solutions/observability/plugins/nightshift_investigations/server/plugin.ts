@@ -28,6 +28,7 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import type { InvestigationAttachmentDocService } from '@kbn/agentic-investigations-plugin/server';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { LockManagerService } from '@kbn/lock-manager';
+import { NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
@@ -40,6 +41,7 @@ import {
 } from './lib/automations/notify_automation_listening';
 import { NightshiftInvestigationsClient } from './client/investigations_client';
 import { createIsNightshiftEnabledSync } from './is_nightshift_enabled';
+import { nightshiftSpaceGate } from './lib/assert_nightshift_space';
 import { createGatedSandboxStart } from './sandbox_gate';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from './lib/managed_workflows/constants';
 import { createEnsureFailureSweep } from './lib/managed_workflows/ensure_failure_sweep';
@@ -947,6 +949,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     this.savedObjects = coreStart.savedObjects;
     this.uiSettings = coreStart.uiSettings;
     this.featureFlags = coreStart.featureFlags;
+    nightshiftSpaceGate.followMultiSpaceFlag(
+      coreStart.featureFlags.getBooleanValue$(NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG, false)
+    );
     this.actionsStart = plugins.actions;
     this.nightshiftSources = plugins.nightshiftSources;
     this.taskManager = plugins.taskManager;
