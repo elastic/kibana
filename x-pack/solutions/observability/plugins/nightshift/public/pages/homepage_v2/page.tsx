@@ -6,9 +6,10 @@
  */
 
 import React from 'react';
-import { EuiPageTemplate, EuiText } from '@elastic/eui';
+import { EuiPageTemplate, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
+import { ActiveAlertsSection } from './active_alerts/active_alerts_section';
 
 /**
  * Prototype space for the next Nightshift homepage (onboarding that grows into the homepage).
@@ -32,6 +33,8 @@ export function HomepageV2Page(): React.ReactElement {
           })}
         </h1>
       </EuiText>
+      <EuiSpacer size="l" />
+      <ActiveAlertsSection />
     </EuiPageTemplate.Section>
   );
 }

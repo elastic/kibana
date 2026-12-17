@@ -127,8 +127,7 @@ const SetupNightshiftOnboarding = dynamic(loadNightshiftOnboarding, {
 });
 
 const HomepageV2Page = dynamic(
-  () =>
-    import('../pages/homepage_v2/page').then(({ HomepageV2Page: Page }) => ({ default: Page })),
+  () => import('../pages/homepage_v2/page').then(({ HomepageV2Page: Page }) => ({ default: Page })),
   { fallback: getPageSectionLoadingFallback('nightshiftHomepageV2PageLazyLoading') }
 );
 
