@@ -1120,7 +1120,9 @@ export const QueryBarTopRow = React.memo(
               onRefresh={propsOnRefreshChange ? onDateRangePickerRefresh : undefined}
               refreshEpoch={autoRefreshEpoch}
               resolveEpoch={submitEpoch}
-              now={props.cachedResultsLoadedAt ? data.nowProvider.get().getTime() : undefined}
+              displayNow={
+                props.cachedResultsLoadedAt ? data.nowProvider.get().getTime() : undefined
+              }
               inputDateFormats={inputDateFormats}
               timeZone={uiSettings.get('dateFormat:tz')}
               calendarOptions={calendarOptions}

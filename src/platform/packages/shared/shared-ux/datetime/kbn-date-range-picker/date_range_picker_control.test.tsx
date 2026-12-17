@@ -1190,9 +1190,9 @@ describe('DateRangePickerControl', () => {
       expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
     });
 
-    it('resolves the bounds against `now` until it is cleared', () => {
+    it('resolves the bounds against `displayNow` until it is cleared', () => {
       advanceClockBy(5);
-      const { rerenderPicker } = renderPicker({ now: initialNow.getTime() });
+      const { rerenderPicker } = renderPicker({ displayNow: initialNow.getTime() });
       expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
 
       rerenderPicker();

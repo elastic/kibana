@@ -210,8 +210,9 @@ export interface DateRangePickerProps {
   /**
    * Epoch milliseconds that relative bounds (e.g. `now-15m`) resolve against instead of the
    * current time, e.g. the time the displayed data was loaded when it is shown from a cache.
+   * @beta
    */
-  now?: number;
+  displayNow?: number;
   /**
    * Prepends the Kibana server `basePath` to an internal URL path.
    * Typically provided as `core.http.basePath.prepend`.

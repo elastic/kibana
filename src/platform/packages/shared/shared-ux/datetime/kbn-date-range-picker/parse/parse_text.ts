@@ -166,12 +166,12 @@ export function textToTimeRange(text: string, options?: TimeRangeTransformOption
     inputDateFormats = [],
     roundRelativeTime,
     locale,
-    now,
+    displayNow,
   } = options ?? {};
   const compiled = getCompiledGrammar(locale ?? i18n.getLocale());
   const formats = [...inputDateFormats, ...ABSOLUTE_FORMATS];
   // Anchor both bounds to the same instant
-  const forceNow = new Date(now ?? Date.now());
+  const forceNow = new Date(displayNow ?? Date.now());
 
   // (1) Preset label match
   const preset = matchPreset(trimmed, presets);
