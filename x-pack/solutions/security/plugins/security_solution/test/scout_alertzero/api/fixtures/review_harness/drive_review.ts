@@ -12,7 +12,7 @@ import {
   type ListProposalsResponse,
   type Proposal,
 } from '@kbn/proposals-common';
-import type { WorkflowExecutionDto } from '@kbn/workflows';
+import { isTerminalStatus, type WorkflowExecutionDto } from '@kbn/workflows';
 import { pollFor, spaceUrl } from '../helpers';
 import { waitForExecution } from '../workflow_runs';
 import {
@@ -22,7 +22,12 @@ import {
   type PollHook,
   type SpaceArgs,
 } from './api';
-import { cancelExecution, waitForInvestigation, waitForReviewExecution } from './executions';
+import {
+  cancelExecution,
+  getExecution,
+  waitForInvestigation,
+  waitForReviewExecution,
+} from './executions';
 
 /**
  * A proposal the review stops at for the analyst's decision: `entry_proposal` (manual mode only,
@@ -82,8 +87,10 @@ export const listProposals = (
     timeoutMs: args.timeoutMs,
   });
 
-/** Waits for the review to raise its proposal at `gate`, and returns it. */
+/** Waits for the review to raise its proposal at `gate`, and returns it. Fails once the review ended. */
 const waitForGateProposal = ({
+  executionId,
+  reviewHeaders,
   conversationId,
   gate,
   entryProposalTitle,
@@ -91,6 +98,9 @@ const waitForGateProposal = ({
   onPoll,
   ...space
 }: SpaceArgs & {
+  /** The review's run, and who reads it. */
+  executionId: string;
+  reviewHeaders: Record<string, string>;
   conversationId: string;
   gate: ReviewGate;
   entryProposalTitle: string;
@@ -101,7 +111,20 @@ const waitForGateProposal = ({
     `the ${gate} in conversation ${conversationId}`,
     async () => {
       const pending = await fetchProposals({ ...space, conversationId, status: 'pending' });
-      return pending?.find((proposal) => isAtGate(gate, proposal, entryProposalTitle));
+      const proposal = pending?.find((listed) => isAtGate(gate, listed, entryProposalTitle));
+      if (proposal) {
+        return proposal;
+      }
+      // An ended review raises no more proposals: fail with its error rather than time out.
+      const review = await getExecution({ ...space, headers: reviewHeaders, executionId });
+      if (review && isTerminalStatus(review.status)) {
+        throw new Error(
+          `Review ${executionId} ended ${review.status} before the ${gate}: ${JSON.stringify(
+            review.error
+          )}`
+        );
+      }
+      return undefined;
     },
     { timeoutMs, onPoll }
   );
@@ -220,6 +243,8 @@ export const driveReview = async ({
     const proposal = await waitForGateProposal({
       ...space,
       headers: decisionHeaders,
+      executionId,
+      reviewHeaders: headers,
       conversationId,
       gate,
       entryProposalTitle,

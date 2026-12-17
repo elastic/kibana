@@ -17,7 +17,7 @@ import {
 } from './api';
 
 /** The execution, or undefined while its status is transient. */
-const getExecution = async ({
+export const getExecution = async ({
   apiClient,
   headers,
   spaceId,
