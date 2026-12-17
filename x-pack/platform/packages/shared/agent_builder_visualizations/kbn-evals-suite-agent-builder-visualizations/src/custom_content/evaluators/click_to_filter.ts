@@ -230,17 +230,22 @@ export const createClickToFilterEvaluator = ({
       }
       passed += 1;
 
-      // A column computed under the field's name is filtered on the field too, as the panel does.
+      // A column computed under the field's name is filtered on the field too, as the panel does. A
+      // measure under that name holds results, not values of the field.
       const onField = filtering.filter(
         ({ field: column }) =>
-          kindsOf(column).length > 0 &&
-          (isColumnOf(column, field) || isColumnOf(fieldOf(column), field))
+          isColumnOf(fieldOf(column), field) ||
+          (isColumnOf(column, field) && kindsOf(column).some(({ kind }) => kind === 'computed'))
       );
       const column = (onField[0] ?? filtering[0]).field ?? field;
       if (onField.length > 0) {
         passed += 1;
       } else {
-        problems.push(`${column} is not a column that the queries return.`);
+        problems.push(
+          kindsOf(column).length === 0
+            ? `${column} is not a column that the queries return.`
+            : `${column} holds a measure, not values of the ${field} field.`
+        );
       }
 
       if (valuesComeFromRows(column, onField.length > 0 ? onField : filtering)) {

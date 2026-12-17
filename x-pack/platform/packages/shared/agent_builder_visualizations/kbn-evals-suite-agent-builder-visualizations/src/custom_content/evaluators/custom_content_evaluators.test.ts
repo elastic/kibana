@@ -1606,6 +1606,31 @@ describe('Custom Content Click To Filter', () => {
     expect(result.score).toBe(1);
   });
 
+  it('fails a measure named after the field: its buttons carry results, not values of the field', async () => {
+    const result = await run(
+      withRows({
+        columns: [
+          { name: 'host', type: 'long' },
+          { name: 'response.keyword', type: 'keyword' },
+        ],
+        values: [
+          [9000, '200'],
+          [7000, '404'],
+        ],
+      }),
+      outputWith({
+        esql: 'FROM logs | STATS host = COUNT(*) BY response.keyword',
+        template: button(
+          'data-cc-action="filter" data-cc-field="host" data-cc-value="{{ r["host"].value }}"',
+          '{{ r["host"].value }}'
+        ),
+      }),
+      expected
+    );
+    expect(result.score).toBeCloseTo(2 / 3);
+    expect(result.explanation).toBe('host holds a measure, not values of the host field.');
+  });
+
   it('fails a button on a column that no query returns, even when it names the field', async () => {
     const result = await run(
       evaluator,
