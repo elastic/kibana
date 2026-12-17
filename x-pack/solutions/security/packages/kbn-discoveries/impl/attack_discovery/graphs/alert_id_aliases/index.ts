@@ -135,6 +135,7 @@ const normalizeAlias = (value: string): string => {
 
 const isWordChar = (char: string | undefined): boolean => char != null && /\w/.test(char);
 const isSpace = (char: string | undefined): boolean => char != null && /\s/.test(char);
+const isHorizontalSpace = (char: string | undefined): boolean => char === ' ' || char === '\t';
 const isDigit = (char: string | undefined): boolean => char != null && char >= '0' && char <= '9';
 
 const SEPARATOR_CHARS = new Set([',', ';', '/', '&', '+', '–', '—', '-']);
@@ -194,6 +195,14 @@ const skipSpace = (text: string, index: number): number => {
   return position;
 };
 
+const skipHorizontalSpace = (text: string, index: number): number => {
+  let position = index;
+  while (isHorizontalSpace(text[position])) {
+    position += 1;
+  }
+  return position;
+};
+
 /** Where the next citation of a list starts: after the spaces, one separator and a conjunction, if any. */
 const separatorEnd = (text: string, from: number): number => {
   let position = skipSpace(text, from);
@@ -222,13 +231,25 @@ const listEnd = (text: string, index: number, unit: (at: number) => number): num
   return end;
 };
 
+const WRAPPERS = ['**', '`'] as const;
+
+/** An alias, optionally wrapped in backticks or bold (`` `AL1` ``, `**AL1**`). */
+const wrappedAliasEnd = (text: string, index: number, context: ScrubContext): number => {
+  const wrapper = WRAPPERS.find((candidate) => text.startsWith(candidate, index));
+  if (wrapper == null) {
+    return aliasEnd(text, index, context);
+  }
+  const end = aliasEnd(text, index + wrapper.length, context);
+  return end !== -1 && text.startsWith(wrapper, end) ? end + wrapper.length : -1;
+};
+
 /** The end of a group such as `(AL1, AL2 and AL3)` or `[AL1]` that opens at `index`, or -1. */
 const groupEnd = (text: string, index: number, context: ScrubContext): number => {
   const closer = CLOSER_BY_OPENER.get(text[index]);
   if (closer == null) {
     return -1;
   }
-  const end = listEnd(text, skipSpace(text, index + 1), (at) => aliasEnd(text, at, context));
+  const end = listEnd(text, skipSpace(text, index + 1), (at) => wrappedAliasEnd(text, at, context));
   if (end === -1) {
     return -1;
   }
@@ -244,7 +265,7 @@ const groupEnd = (text: string, index: number, context: ScrubContext): number =>
 const citationEnd = (text: string, index: number, context: ScrubContext): number =>
   listEnd(text, index, (at) => {
     const group = groupEnd(text, at, context);
-    return group === -1 ? aliasEnd(text, at, context) : group;
+    return group === -1 ? wrappedAliasEnd(text, at, context) : group;
   });
 
 const lastChar = (parts: string[]): string | undefined => {
@@ -261,10 +282,15 @@ const dropLastChar = (parts: string[]): void => {
   }
 };
 
+/** Removes the spaces and tabs before a citation; a line break stays, so the line does not merge with the one before. */
 const trimTrailingSpace = (parts: string[]): void => {
   while (parts.length > 0) {
     const last = parts[parts.length - 1];
-    const trimmed = last.trimEnd();
+    let trimmedEnd = last.length;
+    while (trimmedEnd > 0 && isHorizontalSpace(last[trimmedEnd - 1])) {
+      trimmedEnd -= 1;
+    }
+    const trimmed = last.slice(0, trimmedEnd);
     if (trimmed.length === last.length) {
       return;
     }
@@ -291,6 +317,12 @@ const resumeAfterCitation = (text: string, end: number, parts: string[]): number
   if (previous == null) {
     return LIST_PUNCTUATION.has(nextChar) ? skipSpace(text, next + 1) : next;
   }
+  if (previous === '\n') {
+    const sameLine = skipHorizontalSpace(text, end);
+    return LIST_PUNCTUATION.has(text[sameLine])
+      ? skipHorizontalSpace(text, sameLine + 1)
+      : sameLine;
+  }
   if (CLOSER_BY_OPENER.has(previous)) {
     return next;
   }
@@ -307,6 +339,27 @@ const resumeAfterCitation = (text: string, end: number, parts: string[]): number
 };
 
 /**
+ * The alias in a field token such as `{{ _id AL1 }}`, as `{ start, end }`, or null. A model may write
+ * the `_id` of an alert this way; the real id goes back into the token instead of being removed.
+ */
+const idTokenAlias = (
+  text: string,
+  index: number,
+  context: ScrubContext
+): { start: number; end: number } | null => {
+  if (!text.startsWith('{{', index)) {
+    return null;
+  }
+  const field = skipSpace(text, index + 2);
+  if (!text.startsWith('_id', field) || !isSpace(text[field + 3])) {
+    return null;
+  }
+  const start = skipSpace(text, field + 3);
+  const end = aliasEnd(text, start, context);
+  return end === -1 ? null : { start, end };
+};
+
+/**
  * Removes alias citations such as "(AL8-AL9)", "AL12", "AL1, AL2 and AL3" or "[AL1], [AL2]" that a model
  * may write into the text fields, with the separators between them, and tidies what is left around the
  * removal. A single forward scan, not a regular expression, because the text is model output.
@@ -317,9 +370,15 @@ const scrubAliasesInText = (text: string, context: ScrubContext): string => {
   let index = 0;
 
   while (index < text.length) {
-    const end = citationEnd(text, index, context);
+    const idToken = idTokenAlias(text, index, context);
+    const end = idToken == null ? citationEnd(text, index, context) : -1;
 
-    if (end === -1) {
+    if (idToken != null) {
+      const id = context.aliasToId.get(text.slice(idToken.start, idToken.end).toUpperCase());
+      parts.push(text.slice(kept, idToken.start), id ?? '');
+      kept = idToken.end;
+      index = kept;
+    } else if (end === -1) {
       index += 1;
     } else {
       const piece = text.slice(kept, index);

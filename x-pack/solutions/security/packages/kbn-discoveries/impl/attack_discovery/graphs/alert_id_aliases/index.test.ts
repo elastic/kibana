@@ -292,6 +292,44 @@ describe('alert id aliases', () => {
     it('stops a list at the first token that is not an alias of this generation', () => {
       expect(scrub('see A1 and A99 here')).toBe('see and A99 here');
     });
+
+    it.each([
+      ['Paragraph one.\n\nA1 shows the dropper.', 'Paragraph one.\n\nshows the dropper.'],
+      [
+        '* {{ host.name h1 }} ran wscript.exe\n\nA1, A2 and A3 show the chain.',
+        '* {{ host.name h1 }} ran wscript.exe\n\nshow the chain.',
+      ],
+      ['Line one.\nA1 ran first.', 'Line one.\nran first.'],
+      ['Line one.\nA1: ran first.', 'Line one.\nran first.'],
+      ['* item\n* A1 ran', '* item\n* ran'],
+      ['Line one. A1 ran first.', 'Line one. ran first.'],
+    ])('keeps the line breaks before a citation: %p', (input, expected) => {
+      expect(scrub(input)).toBe(expected);
+    });
+
+    it.each([
+      ['Alerts `A1`, `A2` and `A3` show staging.', 'Alerts show staging.'],
+      ['Alerts **A1** and **A2** show staging.', 'Alerts show staging.'],
+      ['Seen in `A1`-`A3` and **A4**.', 'Seen in.'],
+      ['Chain (**A1**, `A2`).', 'Chain.'],
+      ['Alert `A1` ran', 'Alert ran'],
+    ])('removes the backticks or bold markers around a citation: %p', (input, expected) => {
+      expect(scrub(input)).toBe(expected);
+    });
+
+    it('does not remove a wrapper that is not closed around the alias', () => {
+      expect(scrub('Alert **A1` ran')).toBe('Alert **` ran');
+    });
+
+    it('restores the real id inside an _id field token instead of removing the alias', () => {
+      expect(scrub('Saw {{ _id A1 }} and {{ _id  a2 }}.')).toBe(
+        `Saw {{ _id ${ID_1}-1 }} and {{ _id  ${ID_1}-2 }}.`
+      );
+    });
+
+    it('does not restore an alias that is not of this generation inside an _id token', () => {
+      expect(scrub('Saw {{ _id A99 }}')).toBe('Saw {{ _id A99 }}');
+    });
   });
 
   describe('an anonymized _id', () => {
