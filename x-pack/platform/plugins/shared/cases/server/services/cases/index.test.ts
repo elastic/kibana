@@ -2435,6 +2435,7 @@ describe('CasesService', () => {
      * - total_alerts
      * - total_comments
      * - incremental_id
+     * - private (a case without it is not private)
      */
     const attributesToValidateIfMissing = omit(
       caseTransformedAttributesProps,
@@ -2456,6 +2457,7 @@ describe('CasesService', () => {
       'time_to_resolve',
       'time_to_investigate',
       'template',
+      'private',
       CASE_EXTENDED_FIELDS,
       CASE_EXTENDED_FIELDS_LABELS,
       CASE_EXTENDED_FIELDS_CONTROLS
@@ -2551,6 +2553,19 @@ describe('CasesService', () => {
         unsecuredSavedObjectsClient.get.mockResolvedValue(createCaseSavedObjectResponse());
 
         await expect(service.getCase({ id: 'a' })).resolves.not.toThrow();
+      });
+
+      it('returns private when it is stored and leaves it absent otherwise', async () => {
+        unsecuredSavedObjectsClient.get.mockResolvedValue(
+          createCaseSavedObjectResponse({ overrides: { private: true } })
+        );
+        const privateCase = await service.getCase({ id: 'a' });
+
+        unsecuredSavedObjectsClient.get.mockResolvedValue(createCaseSavedObjectResponse());
+        const legacyCase = await service.getCase({ id: 'a' });
+
+        expect(privateCase.attributes.private).toBe(true);
+        expect(legacyCase.attributes).not.toHaveProperty('private');
       });
 
       it('does not return the server-owned extract_observables_source attribute', async () => {
