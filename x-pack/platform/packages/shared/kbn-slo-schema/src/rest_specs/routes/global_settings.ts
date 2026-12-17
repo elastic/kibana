@@ -22,7 +22,7 @@ const putSLOGlobalSettingsParamsSchema = lazySchema(() =>
           .optional(),
         sliIndexRounding: sliIndexRoundingSchema
           .describe(
-            'The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day, or from the start of the pending schedule segment when there is one.'
+            'The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day. If the schedule has a segment that starts in the future, the change applies from the start of that segment instead.'
           )
           .optional(),
       })
@@ -86,23 +86,24 @@ const sloGlobalSettingsResponseSchema = lazySchema(() =>
               z.object({
                 from: dateType
                   .describe(
-                    'The first @timestamp routed with this rounding, or null for the first segment'
+                    'The first `@timestamp` routed with this rounding, or null for the first segment, which covers all SLI data before the next segment'
                   )
                   .nullable(),
                 rounding: z
                   .enum(['legacy', ...SLI_INDEX_ROUNDINGS])
                   .describe(
-                    'The period covered by each dated SLI index. `legacy` keeps the rounding each SLO resources version used before the schedule: monthly before 3.6, daily for 3.6, monthly after.'
+                    'The period covered by each dated SLI index. `legacy` keeps the rounding that existing SLI indices already use, based on the version in their name: daily for `.slo-observability.sli-v3.6.*` and monthly for the others.'
                   ),
               })
             )
             .describe(
-              'The rounding schedule applied to the SLI data of every SLO, oldest segment first, or null when it was not created yet. A segment in effect never changes: a saved rounding applies from the next UTC day, or replaces the rounding of the pending segment when there is one.'
+              'The rounding schedule that routes the SLI data of every SLO, oldest segment first, or null when Kibana has not created it yet. Each segment applies from its `from` date until the next segment starts, and a segment already in effect never changes. A saved rounding applies from the next UTC day, or replaces the rounding of the segment that starts in the future when there is one.'
             )
             .nullable(),
         })
         .meta({
-          description: '`rounding` holds the saved value, or the default when nothing was saved.',
+          description:
+            '`rounding` holds the saved value, or the default when nothing was saved. `schedule` shows the rounding that SLI data uses over time.',
           additionalProperties: true,
         }),
     })
