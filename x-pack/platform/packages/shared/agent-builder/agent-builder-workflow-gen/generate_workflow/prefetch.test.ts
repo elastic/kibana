@@ -33,7 +33,7 @@ const buildApi = (
       overrides.getAvailableConnectors ??
       jest.fn().mockResolvedValue({ connectorTypes: {}, totalConnectors: 0 }),
     getTriggerSchemaOptions:
-      overrides.getTriggerSchemaOptions ?? jest.fn().mockReturnValue({ includePageTrigger: false }),
+      overrides.getTriggerSchemaOptions ?? jest.fn().mockReturnValue({ includeFormTrigger: false }),
     getRegisteredTriggers: overrides.getRegisteredTriggers ?? jest.fn().mockResolvedValue([]),
   }) as any;
 

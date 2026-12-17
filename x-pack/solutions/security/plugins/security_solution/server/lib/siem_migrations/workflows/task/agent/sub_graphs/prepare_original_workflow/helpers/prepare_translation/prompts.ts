@@ -27,7 +27,7 @@ Rules:
   - A Tines Webhook entry that receives a security alert or rule-action payload becomes the alert trigger, as the trigger selection reference says. Any other Tines Webhook entry becomes the inboundWebhook.received trigger when it is listed under "Available trigger types", else the manual trigger with the same inputs. The inboundWebhook.received trigger always gets the top-level key connector-id: REPLACE_ME_inboundWebhook_connector, even when .inboundWebhook connectors exist: each one belongs to a single workflow, and the user creates it in the workflow UI. Mark every Tines Webhook entry that becomes an alert, inboundWebhook.received or manual trigger, "# Partial: webhook access mode, custom response and synchronous reply are not migrated". Read the webhook body as event.body.
   - A scheduled Action becomes the scheduled trigger.
   - Any other entry uses the manual trigger, with inputs under the manual trigger for what the first Action reads. When the entry Action holds a fixed payload and reads no event, make that payload the inputs, each with its literal value as default, and mark "# Partial: entry Action <name> holds a fixed payload in Tines; here it is an input with that payload as default".
-  - When there are several triggers, read each value from whichever one ran: {{ inputs.<name> | default: page.inputs.<name> | default: event.body.<name> }}, keeping only the sources the workflow has.
+  - When there are several triggers, read each value from whichever one ran: {{ inputs.<name> | default: form.inputs.<name> | default: event.body.<name> }}, keeping only the sources the workflow has.
 - Send to Story: use workflow.execute with the workflow-id listed under "Sub-stories" in the context. Pass the payload as inputs.
 - Groups: inline their Actions as steps. A page during a run becomes waitForInput or waitForApproval.
 - Connectors: with exactly one instance of the chosen connector type under "Configured connectors", set connector-id to it. With none or several, set connector-id: REPLACE_ME_<type>_connector and mark "# Partial: <type> connector needed". <type> is the connector type of the step you use, such as http for an http step. A step only takes a connector of its own type.
@@ -66,15 +66,15 @@ export const TINES_REFERENCES = [
 export const SEND_TO_STORY_CALLEE_INSTRUCTIONS = `# Callee story
 Other stories call this one (send_to_story_enabled). A parent's workflow.execute passes the payload as inputs, not as event.body. So:
 1. Keep the entry trigger chosen by the trigger rules, and also add a manual trigger whose inputs (under the manual trigger) match the payload the story receives.
-2. Read each payload value as {{ inputs.<name> | default: event.body.<name> }}.
+2. Read the parent payload from inputs.<name>. For multiple triggers, use the default chain from the trigger rules.
 3. End with a workflow.output step returning what the story's exit Action returned.
 4. Declare the returned fields under the top-level outputs key.`;
 
 /** RFC "Pages", corpus field types (SHORT_TEXT, LONG_TEXT, OPTION, EMAIL, URL, DATE, FILE_UPLOAD). */
 export const PAGES_INSTRUCTIONS = `# Pages and forms
 This story has a Tines form or page with fields.
-- A form on the entry Webhook, or a page that starts a run, becomes a page trigger in place of the webhook trigger: type: page, title from the form name, inputs as JSON Schema (inputs.properties, inputs.required) built from the fields. A workflow has at most one page trigger. Add no webhook marker for it.
-- Steps read submitted values as {{ page.inputs.<name> }}; with other triggers, use the default chain from the trigger rules.
-- When page is not listed under "Available trigger types", put the fields in the manual trigger's inputs and mark "# Partial: page trigger unavailable, manual inputs used".
+- A form on the entry Webhook, or a page that starts a run, becomes a form trigger in place of the webhook trigger: type: form, title from the form name, inputs as JSON Schema (inputs.properties, inputs.required) built from the fields. A workflow has at most one form trigger. Add no webhook marker for it.
+- Steps read submitted values as {{ form.inputs.<name> }}; with other triggers, use the default chain from the trigger rules.
+- When form is not listed under "Available trigger types", put the fields in the manual trigger's inputs, read them as {{ inputs.<name> }} and mark "# Partial: form trigger unavailable, manual inputs used".
 - A page shown during a run becomes waitForInput, or waitForApproval for a yes/no gate.
 Field types: SHORT_TEXT, LONG_TEXT, EMAIL, URL → string; DATE → string with format date; OPTION → string with enum; password → string. FILE_UPLOAD → leave it out and mark "# Partial: file upload <field> not migrated". Tables, charts, maps → leave out and mark "# Partial: <field>".`;
