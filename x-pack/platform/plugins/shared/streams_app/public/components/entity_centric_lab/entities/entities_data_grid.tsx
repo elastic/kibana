@@ -1023,8 +1023,8 @@ export const EntityDataGridSection = ({
   );
   const { euiTheme } = useEuiTheme();
 
-  const [sortingColumns, setSortingColumns] = useState<EuiDataGridSorting['columns']>([
-    { id: 'health', direction: 'asc' },
+  const [sortingColumns, setSortingColumns] = useState<EuiDataGridSorting['columns']>(() => [
+    { id: isPhase1 ? 'alerts' : 'health', direction: 'asc' },
   ]);
 
   const sortedRows = useMemo(() => {
@@ -1063,6 +1063,7 @@ export const EntityDataGridSection = ({
               columnId={column.id}
               label={column.label}
               description={column.description}
+              sortDirection={sortingColumns.find((sorted) => sorted.id === column.id)?.direction}
             />
           ),
           isSortable: true,
@@ -1096,7 +1097,7 @@ export const EntityDataGridSection = ({
           }),
         };
       }),
-    [catalog, onK8sCellFilter, category, bucketKey, sortedRows, dataGridRef]
+    [catalog, onK8sCellFilter, category, bucketKey, sortedRows, dataGridRef, sortingColumns]
   );
 
   const tableKey = bucketKey ?? category;
@@ -1237,56 +1238,66 @@ export const EntityDataGridSection = ({
           <EuiSpacer size="xs" />
         </>
       )}
-      <EuiDataGrid
-        ref={dataGridRef}
-        aria-label={i18n.translate('xpack.streams.entityCentricLab.entities.grid.ariaLabel', {
-          defaultMessage: '{label} entities',
-          values: { label: captionLabel },
-        })}
-        columns={gridColumns}
-        columnVisibility={{ visibleColumns, setVisibleColumns }}
-        rowCount={sortedRows.length}
-        renderCellValue={renderCellValue}
-        gridStyle={getListGridStyle(density, tableFontSize)}
-        sorting={{ columns: sortingColumns, onSort: setSortingColumns }}
-        pagination={{
-          pageIndex: safePageIndex,
-          pageSize,
-          pageSizeOptions: PAGE_SIZE_OPTIONS,
-          onChangeItemsPerPage: (size) => {
-            setPageSize(size);
-            setPageIndex(0);
-            writePageSizeForTable(tableKey, size);
-          },
-          onChangePage: setPageIndex,
-        }}
-        toolbarVisibility={{
-          showColumnSelector: { allowHide: true, allowReorder: true },
-          showSortSelector: true,
-          showDisplaySelector: false,
-          showFullScreenSelector: false,
-          additionalControls: {
-            right: (
-              <EuiButtonEmpty
-                size="xs"
-                color="text"
-                iconType="undo"
-                onClick={reset}
-                data-test-subj={`entityCentricLabGridResetColumns-${bucketKey}`}
-              >
-                {i18n.translate('xpack.streams.entityCentricLab.entities.grid.resetColumns', {
-                  defaultMessage: 'Reset to default',
-                })}
-              </EuiButtonEmpty>
-            ),
-          },
-        }}
-        data-test-subj={
-          subTypeLabel
-            ? `entityCentricLabEntitiesGrid-${category}-${subTypeLabel.toLowerCase()}`
-            : `entityCentricLabEntitiesGrid-${category}`
-        }
-      />
+      <div
+        css={css`
+          /* The grid's own arrow sits at the far edge of the column. The one next
+             to the name is the indicator, so the trailing copy stays hidden. */
+          .euiDataGridHeaderCell__sortingArrow {
+            display: none;
+          }
+        `}
+      >
+        <EuiDataGrid
+          ref={dataGridRef}
+          aria-label={i18n.translate('xpack.streams.entityCentricLab.entities.grid.ariaLabel', {
+            defaultMessage: '{label} entities',
+            values: { label: captionLabel },
+          })}
+          columns={gridColumns}
+          columnVisibility={{ visibleColumns, setVisibleColumns }}
+          rowCount={sortedRows.length}
+          renderCellValue={renderCellValue}
+          gridStyle={getListGridStyle(density, tableFontSize)}
+          sorting={{ columns: sortingColumns, onSort: setSortingColumns }}
+          pagination={{
+            pageIndex: safePageIndex,
+            pageSize,
+            pageSizeOptions: PAGE_SIZE_OPTIONS,
+            onChangeItemsPerPage: (size) => {
+              setPageSize(size);
+              setPageIndex(0);
+              writePageSizeForTable(tableKey, size);
+            },
+            onChangePage: setPageIndex,
+          }}
+          toolbarVisibility={{
+            showColumnSelector: { allowHide: true, allowReorder: true },
+            showSortSelector: true,
+            showDisplaySelector: false,
+            showFullScreenSelector: false,
+            additionalControls: {
+              right: (
+                <EuiButtonEmpty
+                  size="xs"
+                  color="text"
+                  iconType="undo"
+                  onClick={reset}
+                  data-test-subj={`entityCentricLabGridResetColumns-${bucketKey}`}
+                >
+                  {i18n.translate('xpack.streams.entityCentricLab.entities.grid.resetColumns', {
+                    defaultMessage: 'Reset to default',
+                  })}
+                </EuiButtonEmpty>
+              ),
+            },
+          }}
+          data-test-subj={
+            subTypeLabel
+              ? `entityCentricLabEntitiesGrid-${category}-${subTypeLabel.toLowerCase()}`
+              : `entityCentricLabEntitiesGrid-${category}`
+          }
+        />
+      </div>
     </Wrapper>
   );
 };

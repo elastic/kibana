@@ -181,7 +181,8 @@ export const SaveViewButton = ({
           <EuiFlexItem grow={false}>
             <EuiBadge color="warning" data-test-subj="entityCentricLabSaveViewUnsavedBadge">
               {i18n.translate('xpack.streams.entityCentricLab.savedViews.saveViewButton.unsaved', {
-                defaultMessage: 'Unsaved changes',
+                defaultMessage: 'Unsaved changes in {viewName}',
+                values: { viewName: loadedView.name },
               })}
             </EuiBadge>
           </EuiFlexItem>

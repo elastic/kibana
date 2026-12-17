@@ -11,7 +11,7 @@
  */
 
 import React from 'react';
-import { EuiIconTip } from '@elastic/eui';
+import { EuiIcon, EuiIconTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
   ENTITY_ALERTS_METRIC_ID,
@@ -34,12 +34,25 @@ export const ColumnHeaderWithInfo = ({
   label,
   description,
   columnId,
+  sortDirection,
 }: {
   label: string;
   description?: string;
   columnId: string;
+  /** Set when this column is the active sort, so the arrow sits next to the name. */
+  sortDirection?: 'asc' | 'desc';
 }) => {
-  if (!description) {
+  const sortIcon = sortDirection ? (
+    <EuiIcon
+      type={sortDirection === 'asc' ? 'sortUp' : 'sortDown'}
+      size="s"
+      color="text"
+      aria-hidden
+      style={{ flexShrink: 0 }}
+      data-test-subj={`entityCentricLabColumnSort-${columnId}`}
+    />
+  ) : null;
+  if (!description && !sortIcon) {
     return <>{label}</>;
   }
   return (
@@ -55,27 +68,30 @@ export const ColumnHeaderWithInfo = ({
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {label}
       </span>
-      <EuiIconTip
-        type="info"
-        size="s"
-        color="subdued"
-        position="bottom"
-        repositionOnScroll
-        content={description}
-        aria-label={i18n.translate(
-          'xpack.streams.entityCentricLab.entities.columnHelp.iconAriaLabel',
-          {
-            defaultMessage: 'About {column}',
-            values: { column: label },
-          }
-        )}
-        anchorProps={{
-          onClick: stopHeaderClick,
-          onMouseDown: stopHeaderClick,
-          style: { display: 'inline-flex', flexShrink: 0 },
-          'data-test-subj': `entityCentricLabColumnInfo-${columnId}`,
-        }}
-      />
+      {sortIcon}
+      {description ? (
+        <EuiIconTip
+          type="info"
+          size="s"
+          color="subdued"
+          position="bottom"
+          repositionOnScroll
+          content={description}
+          aria-label={i18n.translate(
+            'xpack.streams.entityCentricLab.entities.columnHelp.iconAriaLabel',
+            {
+              defaultMessage: 'About {column}',
+              values: { column: label },
+            }
+          )}
+          anchorProps={{
+            onClick: stopHeaderClick,
+            onMouseDown: stopHeaderClick,
+            style: { display: 'inline-flex', flexShrink: 0 },
+            'data-test-subj': `entityCentricLabColumnInfo-${columnId}`,
+          }}
+        />
+      ) : null}
     </span>
   );
 };
@@ -88,8 +104,7 @@ export const healthColumnDescription = (): string =>
 /** Data-grid alerts badge: active count, "0 active alerts", or "No alert set up". */
 export const alertsGridColumnDescription = (): string =>
   i18n.translate('xpack.streams.entityCentricLab.entities.columnHelp.alertsGrid', {
-    defaultMessage:
-      'Active alerts on this entity. Grey means no alert rules are set up.',
+    defaultMessage: 'Active alerts on this entity. Grey means no alert rules are set up.',
   });
 
 /** Classic list badge: "Alerting (active/total)", OK, or N/A. */
@@ -183,9 +198,7 @@ export const metricColumnDescription = (metric: MetricDescriptor): string => {
   }
   switch (metric.id) {
     case 'status':
-      return categoricalLastValueDescription(
-        'Status: Running, Degraded, Down, or Unknown'
-      );
+      return categoricalLastValueDescription('Status: Running, Degraded, Down, or Unknown');
     case 'phase':
       return categoricalLastValueDescription(
         'Pod phase: Running, Succeeded, Pending, Failed, or Unknown'
@@ -203,9 +216,7 @@ export const metricColumnDescription = (metric: MetricDescriptor): string => {
         'Instance state: Running, Pending, Stopping, Stopped, or Terminated'
       );
     case 'region-status':
-      return categoricalLastValueDescription(
-        'AWS health status: OK, Service event, or Outage'
-      );
+      return categoricalLastValueDescription('AWS health status: OK, Service event, or Outage');
     case 'schedule-status':
       return categoricalLastValueDescription(
         'Pod scheduling on nodes: All scheduled, Partial, or None scheduled'
@@ -215,32 +226,23 @@ export const metricColumnDescription = (metric: MetricDescriptor): string => {
         'Most recent run outcome: Succeeded, Running, Failed, or Suspended'
       );
     case 'cpu-util':
-      return numericSparklineColumnDescription(
-        'CPU utilization as a percentage of capacity'
-      );
+      return numericSparklineColumnDescription('CPU utilization as a percentage of capacity');
     case 'memory-util':
-      return numericSparklineColumnDescription(
-        'Memory utilization as a percentage of capacity'
-      );
+      return numericSparklineColumnDescription('Memory utilization as a percentage of capacity');
     case 'disk-util':
-      return numericSparklineColumnDescription(
-        'Disk utilization as a percentage of capacity'
-      );
+      return numericSparklineColumnDescription('Disk utilization as a percentage of capacity');
     case 'load-1m':
       return numericSparklineColumnDescription('One-minute load average');
     case 'error-rate':
-      return numericSparklineColumnDescription(
-        'Share of requests that errored, as a percentage',
-        { notAggregate: true }
-      );
+      return numericSparklineColumnDescription('Share of requests that errored, as a percentage', {
+        notAggregate: true,
+      });
     case 'latency-p95':
       return numericSparklineColumnDescription(
         'Response time that 95 out of 100 requests stay under, in milliseconds'
       );
     case 'throughput':
-      return numericSparklineColumnDescription(
-        'Request throughput, in requests per minute'
-      );
+      return numericSparklineColumnDescription('Request throughput, in requests per minute');
     case 'connection-saturation':
       return numericSparklineColumnDescription(
         'Open connections as a percentage of the connection limit',
@@ -255,14 +257,11 @@ export const metricColumnDescription = (metric: MetricDescriptor): string => {
         'Delay between the primary and its replica, in seconds'
       );
     case 'quota-util':
-      return numericSparklineColumnDescription(
-        'Quota used, as a percentage of the limit',
-        { notAggregate: true }
-      );
+      return numericSparklineColumnDescription('Quota used, as a percentage of the limit', {
+        notAggregate: true,
+      });
     case 'cost-trend':
-      return numericSparklineColumnDescription(
-        'Percent change in cost over the last 7 days'
-      );
+      return numericSparklineColumnDescription('Percent change in cost over the last 7 days');
     case 'api-success':
       return numericSparklineColumnDescription(
         'Share of API calls that succeeded, as a percentage'
@@ -280,13 +279,9 @@ export const metricColumnDescription = (metric: MetricDescriptor): string => {
         'Outbound network throughput, in megabytes per second'
       );
     case 'status-checks':
-      return numericSparklineColumnDescription(
-        'Number of failing instance status checks'
-      );
+      return numericSparklineColumnDescription('Number of failing instance status checks');
     case 'invocations':
-      return numericSparklineColumnDescription(
-        'Function invocations per minute'
-      );
+      return numericSparklineColumnDescription('Function invocations per minute');
     case 'p99-duration':
       return numericSparklineColumnDescription(
         'Run time that 99 out of 100 function runs stay under, in milliseconds'
@@ -323,9 +318,7 @@ export const metricColumnDescription = (metric: MetricDescriptor): string => {
         'Amount of data stored, in gigabytes (stored size, not a rate)'
       );
     case 'object-count':
-      return numericSparklineColumnDescription(
-        'Number of stored objects, in thousands'
-      );
+      return numericSparklineColumnDescription('Number of stored objects, in thousands');
     case 'get-put-ratio':
       return numericSparklineColumnDescription('GET requests divided by PUT requests');
     case 'active-connections':
@@ -341,10 +334,9 @@ export const metricColumnDescription = (metric: MetricDescriptor): string => {
         'Model spend over the last hour, in dollars (rolling one-hour total)'
       );
     case 'api-latency':
-      return numericSparklineColumnDescription(
-        'API server response time, in milliseconds',
-        { notAggregate: true }
-      );
+      return numericSparklineColumnDescription('API server response time, in milliseconds', {
+        notAggregate: true,
+      });
     case 'node-count':
       return numericSparklineColumnDescription('Nodes in this cluster');
     case 'pod-count':
@@ -422,21 +414,15 @@ const hexMapLegendStatLabel = (statId: StatId): string => {
   return getStatLabel(statId);
 };
 
-const metricLabelWithStatSuffix = (
-  metric: MetricDescriptor,
-  statId: StatId
-): string => {
+const metricLabelWithStatSuffix = (metric: MetricDescriptor, statId: StatId): string => {
   const effectiveStat = effectiveStatForMetric(metric, statId);
-  return i18n.translate(
-    'xpack.streams.entityCentricLab.entities.columnHelp.metricLabelWithStat',
-    {
-      defaultMessage: '{metricLabel} ({statLabel})',
-      values: {
-        metricLabel: metric.label,
-        statLabel: hexMapLegendStatLabel(effectiveStat),
-      },
-    }
-  );
+  return i18n.translate('xpack.streams.entityCentricLab.entities.columnHelp.metricLabelWithStat', {
+    defaultMessage: '{metricLabel} ({statLabel})',
+    values: {
+      metricLabel: metric.label,
+      statLabel: hexMapLegendStatLabel(effectiveStat),
+    },
+  });
 };
 
 /** List inventory metric column title (fixed stat per metric). */
@@ -484,9 +470,12 @@ const hexMapStatPhrase = (statId: StatId): string => {
       });
     case 'last':
     default:
-      return i18n.translate('xpack.streams.entityCentricLab.entities.hexMapLegend.statPhrase.last', {
-        defaultMessage: 'the last value in the selected time range',
-      });
+      return i18n.translate(
+        'xpack.streams.entityCentricLab.entities.hexMapLegend.statPhrase.last',
+        {
+          defaultMessage: 'the last value in the selected time range',
+        }
+      );
   }
 };
 
@@ -523,15 +512,21 @@ const hexMapMetricConcept = (metric: MetricDescriptor): string => {
           'Pod phase of each entity: Running, Succeeded, Pending, Failed, or Unknown. Last value in the selected time range.',
       });
     case 'rollout':
-      return i18n.translate('xpack.streams.entityCentricLab.entities.hexMapLegend.concept.rollout', {
-        defaultMessage:
-          'Rollout state of each entity: Available, Rolling out, Degraded, or Unavailable. Last value in the selected time range.',
-      });
+      return i18n.translate(
+        'xpack.streams.entityCentricLab.entities.hexMapLegend.concept.rollout',
+        {
+          defaultMessage:
+            'Rollout state of each entity: Available, Rolling out, Degraded, or Unavailable. Last value in the selected time range.',
+        }
+      );
     case 'cpu-util':
     case 'cpu-usage':
-      return i18n.translate('xpack.streams.entityCentricLab.entities.hexMapLegend.concept.cpuUtil', {
-        defaultMessage: 'CPU utilization as a percentage of capacity.',
-      });
+      return i18n.translate(
+        'xpack.streams.entityCentricLab.entities.hexMapLegend.concept.cpuUtil',
+        {
+          defaultMessage: 'CPU utilization as a percentage of capacity.',
+        }
+      );
     case 'memory-util':
     case 'memory-usage':
       return i18n.translate(
@@ -541,13 +536,19 @@ const hexMapMetricConcept = (metric: MetricDescriptor): string => {
         }
       );
     case 'disk-util':
-      return i18n.translate('xpack.streams.entityCentricLab.entities.hexMapLegend.concept.diskUtil', {
-        defaultMessage: 'Disk utilization as a percentage of capacity.',
-      });
+      return i18n.translate(
+        'xpack.streams.entityCentricLab.entities.hexMapLegend.concept.diskUtil',
+        {
+          defaultMessage: 'Disk utilization as a percentage of capacity.',
+        }
+      );
     case 'load-1m':
-      return i18n.translate('xpack.streams.entityCentricLab.entities.hexMapLegend.concept.loadAvg', {
-        defaultMessage: 'One-minute load average.',
-      });
+      return i18n.translate(
+        'xpack.streams.entityCentricLab.entities.hexMapLegend.concept.loadAvg',
+        {
+          defaultMessage: 'One-minute load average.',
+        }
+      );
     case 'error-rate':
       return i18n.translate(
         'xpack.streams.entityCentricLab.entities.hexMapLegend.concept.errorRate',

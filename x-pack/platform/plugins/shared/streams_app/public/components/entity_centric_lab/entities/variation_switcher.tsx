@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.42';
+export const PROTOTYPE_VERSION = '1.43';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-17',
+    summary: 'The sorted table column shows an arrow next to its name.',
+    details:
+      'An up or down arrow sits beside the column title the table is sorted by, so the sort is easy to spot. The unsaved badge reads Unsaved changes in the view name. Bump to v1.43.',
+  },
   {
     date: '2026-12-17',
     summary: 'A date range applies on its own, and the page fits again after the left nav reopens.',
