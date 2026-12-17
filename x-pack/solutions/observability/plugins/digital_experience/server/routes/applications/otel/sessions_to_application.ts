@@ -8,7 +8,11 @@
 import { experienceScore } from '../../../../common/experience_score';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
 import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
-import { toExperienceCounts, toExperienceSamples } from '../../../lib/helpers/experience_rating';
+import {
+  toExperienceCounts,
+  toExperienceSamples,
+  type ExperienceAggregation,
+} from '../../../lib/helpers/experience_rating';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import type { TimeSeriesPoint, WebApplicationSummary } from '../../../../common/types/applications';
 import {
@@ -21,6 +25,32 @@ import { toHttpRequests } from '../../../lib/helpers/http_requests';
 import { toSummedVitalAggregation, toWebVitals } from '../../../lib/helpers/web_vitals';
 import { savedExperienceAggregationKey } from './sessions_search_requests';
 import type { SessionsAggregations, SessionsBucket } from './sessions_search_responses';
+
+const savedRatingsCache = new WeakMap<object, Map<string, Map<string, ExperienceAggregation>>>();
+
+/** The saved-threshold ratings by service name, indexed once per response and threshold. */
+const savedRatingsOf = (
+  inEnvironment: SessionsAggregations['inEnvironment'] | undefined,
+  thresholdMs: number
+): Map<string, ExperienceAggregation> | undefined => {
+  if (!inEnvironment) {
+    return undefined;
+  }
+  const name = savedExperienceAggregationKey(thresholdMs);
+  const byName = savedRatingsCache.get(inEnvironment) ?? new Map();
+  savedRatingsCache.set(inEnvironment, byName);
+  const cached = byName.get(name);
+  if (cached) {
+    return cached;
+  }
+  const buckets = inEnvironment[name]?.buckets;
+  if (!buckets) {
+    return undefined;
+  }
+  const ratings = new Map(buckets.map(({ key, experience }) => [key, experience]));
+  byName.set(name, ratings);
+  return ratings;
+};
 
 /**
  * One application from its sessions bucket, with the p75 of its vitals from `sessionsVitalsSearch`,
@@ -52,7 +82,7 @@ export const toSessionsApplication = (
   const { thresholdMs, isDefault } = apdexThresholdOf(key);
   const ratings = isDefault
     ? experience
-    : inEnvironment?.[savedExperienceAggregationKey(thresholdMs)]?.buckets[key]?.experience;
+    : savedRatingsOf(inEnvironment, thresholdMs)?.get(key);
   const experienceCounts = toExperienceCounts(ratings);
 
   return {

@@ -140,7 +140,7 @@ export function ApdexThresholdPopover({
         >
           <EuiFieldNumber
             compressed
-            step={0.1}
+            step="any"
             min={MIN_SECONDS}
             max={MAX_SECONDS}
             value={seconds}

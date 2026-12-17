@@ -37,9 +37,9 @@ export interface SessionsAggregations {
   environmentNotDefined: { doc_count: number };
   inEnvironment: {
     applications: { buckets: SessionsBucket[] };
-    /** The session ratings of the applications with a saved threshold, keyed by service name. */
+    /** The session ratings of the applications with a saved threshold that have sessions in the range. */
     [savedExperienceKey: `savedExperience_${number}`]:
-      | { buckets: Record<string, { experience: ExperienceAggregation }> }
+      | { buckets: Array<{ key: string; experience: ExperienceAggregation }> }
       | undefined;
     /** Only the sessions that started in the time range. */
     startedInRange: {

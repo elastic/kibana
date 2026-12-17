@@ -135,16 +135,11 @@ describe('sessionsSearch', () => {
     ).toEqual(['experience']);
     // A bucket per saved application, grouped by its threshold.
     expect(aggs.savedExperience_2000).toEqual({
-      filters: {
-        filters: {
-          'shop-web': { term: { 'service.name': 'shop-web' } },
-          docs: { term: { 'service.name': 'docs' } },
-        },
-      },
+      terms: { field: 'service.name', include: ['shop-web', 'docs'], size: 2 },
       aggs: { experience: webExperienceAggregation(2000) },
     });
     expect(aggs.savedExperience_5000).toEqual({
-      filters: { filters: { blog: { term: { 'service.name': 'blog' } } } },
+      terms: { field: 'service.name', include: ['blog'], size: 1 },
       aggs: { experience: webExperienceAggregation(5000) },
     });
   });

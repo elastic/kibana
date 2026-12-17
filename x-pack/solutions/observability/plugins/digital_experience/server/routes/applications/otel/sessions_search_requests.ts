@@ -39,29 +39,28 @@ export const savedExperienceAggregationKey = (thresholdMs: number): `savedExperi
 
 /**
  * The session ratings of the applications with a saved Apdex threshold, which rates their sessions:
- * per distinct threshold, a bucket per application that saved it. Asked for once per saved
- * application rather than under every application, so the buckets grow with the applications plus
- * the saved ones, not their product.
+ * per distinct threshold, a bucket per application that saved it and has sessions in the range.
+ * Asked for once per saved application rather than under every application, so the buckets are
+ * bounded by the services with sessions in the range, not by every saved setting.
  */
 const savedExperienceAggregations = ({ savedThresholds }: ApdexThresholdResolver) => {
   const servicesByThreshold = new Map<number, string[]>();
   for (const [serviceName, thresholdMs] of savedThresholds) {
-    servicesByThreshold.set(thresholdMs, [
-      ...(servicesByThreshold.get(thresholdMs) ?? []),
-      serviceName,
-    ]);
+    const serviceNames = servicesByThreshold.get(thresholdMs);
+    if (serviceNames) {
+      serviceNames.push(serviceName);
+    } else {
+      servicesByThreshold.set(thresholdMs, [serviceName]);
+    }
   }
   return Object.fromEntries(
     [...servicesByThreshold].map(([thresholdMs, serviceNames]) => [
       savedExperienceAggregationKey(thresholdMs),
       {
-        filters: {
-          filters: Object.fromEntries(
-            serviceNames.map((serviceName) => [
-              serviceName,
-              { term: { 'service.name': serviceName } },
-            ])
-          ),
+        terms: {
+          field: 'service.name',
+          include: serviceNames,
+          size: serviceNames.length,
         },
         aggs: { experience: webExperienceAggregation(thresholdMs) },
       },

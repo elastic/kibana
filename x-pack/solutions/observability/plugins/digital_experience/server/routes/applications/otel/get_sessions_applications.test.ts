@@ -230,7 +230,7 @@ describe('getSessionsApplications', () => {
       expect(
         await experienceOf([application('strict-app', { experience: ratings(0, 0, 10) })], {
           [savedExperienceAggregationKey(2000)]: {
-            buckets: { 'strict-app': { experience: ratings(10, 0, 0) } },
+            buckets: [{ key: 'strict-app', experience: ratings(10, 0, 0) }],
           },
         })
       ).toEqual([
@@ -244,9 +244,13 @@ describe('getSessionsApplications', () => {
       ]);
     });
 
-    it('has no score for an application with its own T that its saved bucket misses', async () => {
+    it('has no score for an application with its own T that has no bucket in the terms', async () => {
       expect(
-        await experienceOf([application('strict-app', { experience: ratings(10, 0, 0) })])
+        await experienceOf([application('strict-app', { experience: ratings(10, 0, 0) })], {
+          [savedExperienceAggregationKey(2000)]: {
+            buckets: [{ key: 'other-app', experience: ratings(10, 0, 0) }],
+          },
+        })
       ).toEqual([
         {
           score: null,

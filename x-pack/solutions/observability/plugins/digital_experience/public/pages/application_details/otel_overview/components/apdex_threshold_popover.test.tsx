@@ -69,6 +69,20 @@ describe('ApdexThresholdPopover', () => {
     });
   });
 
+  it('does not flag 1.15 s as invalid and saves it as 1150 ms', async () => {
+    renderPopover();
+
+    fireEvent.change(input(), { target: { value: '1.15' } });
+
+    expect(input()).toHaveAttribute('step', 'any');
+    expect(input()).not.toBeInvalid();
+    fireEvent.click(save());
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(fetch).toHaveBeenCalledWith(ENDPOINT, {
+      params: { path: { serviceName: 'shop' }, body: { thresholdMs: 1150 } },
+    });
+  });
+
   it.each(['0.05', '61', ''])('does not save %p, out of bounds or empty', (value) => {
     renderPopover();
 
