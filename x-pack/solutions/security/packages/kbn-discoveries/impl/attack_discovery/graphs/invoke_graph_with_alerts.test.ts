@@ -17,6 +17,7 @@ import { getLangSmithTracer } from '@kbn/langchain/server/tracers/langsmith';
 import { getDefaultAttackDiscoveryGraph } from '.';
 import { throwIfErrorCountsExceeded } from './throw_if_error_counts_exceeded';
 import { resolveAttackDiscoveryTemplateCompletion } from './template_completion';
+import { readAdTimingVariant } from './ad_timing_variant';
 
 const mockSetAttributes = jest.fn();
 let mockSpan: { setAttributes: jest.Mock } | undefined;
@@ -34,6 +35,11 @@ jest.mock('.', () => ({
   getDefaultAttackDiscoveryGraph: jest.fn(),
 }));
 jest.mock('./throw_if_error_counts_exceeded');
+// LOCAL TIMING PATCH, never commit: the variant file is read from disk, so pin it for the tests
+jest.mock('./ad_timing_variant', () => ({
+  ...jest.requireActual('./ad_timing_variant'),
+  readAdTimingVariant: jest.fn(() => ({})),
+}));
 jest.mock('./template_completion', () => {
   const actual = jest.requireActual('./template_completion');
   return {
@@ -420,6 +426,21 @@ describe('invokeAttackDiscoveryGraphWithAlerts', () => {
       const { discoveries } = await invoke();
 
       expect(discoveries?.[0].alertIds).toEqual([ID_1, 'A99']);
+    });
+
+    it('with the longIds timing variant, sends the real ids and returns the discoveries untouched', async () => {
+      (readAdTimingVariant as jest.Mock).mockReturnValueOnce({ longIds: true });
+      mockGraphInvoke.mockResolvedValue({
+        anonymizedDocuments: alertsWithIds,
+        insights: [{ alertIds: [ID_2, 'A1'], title: 'Discovery 1' }],
+        replacements: {},
+      });
+
+      const { discoveries } = await invoke();
+
+      const [graphInput] = mockGraphInvoke.mock.calls[0];
+      expect(graphInput.anonymizedDocuments).toEqual(alertsWithIds);
+      expect(discoveries).toEqual([{ alertIds: [ID_2, 'A1'], title: 'Discovery 1' }]);
     });
 
     it('returns null discoveries as null', async () => {

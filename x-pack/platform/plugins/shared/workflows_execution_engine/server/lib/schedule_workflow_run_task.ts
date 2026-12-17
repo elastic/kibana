@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import fs from 'fs'; // LOCAL TIMING PATCH, never commit
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { TaskInstance, TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
@@ -89,6 +90,20 @@ const markExecutionsFailed = async (
   );
 };
 
+// LOCAL TIMING PATCH (never commit): evaluation switch through the timing variant file. When on, EVERY workflow run
+// task asks Task Manager for an immediate claim, not only fast-resume contexts. A product change would scope this
+// to the Attack Discovery sub-workflow scheduling path instead.
+const nudgeEnabled = (): boolean => {
+  try {
+    const file =
+      process.env.AD_TIMING_VARIANT_FILE ??
+      `${process.env.HOME ?? ''}/.config/ad-timing/variant.json`;
+    return JSON.parse(fs.readFileSync(file, 'utf8')).nudge === true;
+  } catch (e) {
+    return false;
+  }
+};
+
 /** Schedules one workflow run task; if scheduling throws, marks its execution FAILED and rethrows. */
 export const scheduleRunTaskOrMarkFailed = async (
   deps: ScheduleWorkflowRunTaskDeps,
@@ -100,7 +115,7 @@ export const scheduleRunTaskOrMarkFailed = async (
     await deps.taskManager.schedule(taskInstance, {
       request,
       cloneApiKey: true,
-      ...(requestImmediateClaim ? { requestImmediateClaim: true } : {}),
+      ...(requestImmediateClaim || nudgeEnabled() ? { requestImmediateClaim: true } : {}),
     });
   } catch (error) {
     await markExecutionsFailed(
