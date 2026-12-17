@@ -199,6 +199,39 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     await runPreBuild();
     pipeline.push(renderSteps(prBaseSteps(), { header: true, env: prBaseEnv }));
+    if (process.env.BUILDKITE_BRANCH?.endsWith('ci-test/fips-provider-native-arm64')) {
+      pipeline.push(
+        renderSteps([
+          {
+            key: 'fips_provider_native_arm64',
+            label: 'Time FIPS provider build: native ARM64 (t2a-standard-16)',
+            command:
+              'bash .buildkite/scripts/steps/artifacts/time_fips_provider.sh linux/arm64 linux/arm64',
+            agents: {
+              image: 'family/core-ubuntu-2204-aarch64',
+              imageProject: 'elastic-images-prod',
+              provider: 'gcp',
+              machineType: 't2a-standard-16',
+              zones: 'us-central1-a,us-central1-b,us-central1-f',
+            },
+            timeout_in_minutes: 30,
+          },
+          {
+            key: 'fips_provider_x64_emulated',
+            label: 'Time FIPS provider build: x64 + emulated ARM64 (c2-standard-16)',
+            command:
+              'bash .buildkite/scripts/steps/artifacts/time_fips_provider.sh linux/amd64 linux/arm64',
+            agents: {
+              image: 'family/kibana-ubuntu-2404',
+              imageProject: 'elastic-images-prod',
+              provider: 'gcp',
+              machineType: 'c2-standard-16',
+            },
+            timeout_in_minutes: 45,
+          },
+        ])
+      );
+    }
     pipeline.push(renderSteps(localCheck()));
 
     // Gated together: check_api_contracts depends_on check_oas_snapshot.
