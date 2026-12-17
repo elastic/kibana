@@ -27,8 +27,8 @@ describe('escapeQuotes', () => {
 
 describe('escapeKuery', () => {
   test('should escape special characters', () => {
-    const value = `This \\ has (a lot of) <special> characters, don't you *think*? "Yes."`;
-    const expected = `This \\\\ has \\(a lot of\\) \\<special\\> characters, don't you \\*think\\*? \\"Yes.\\"`;
+    const value = `This \\ has (a lot of) <special> characters, don't {you} *think*? "Yes."`;
+    const expected = `This \\\\ has \\(a lot of\\) \\<special\\> characters, don't \\{you\\} \\*think\\*? \\"Yes.\\"`;
 
     expect(escapeKuery(value)).toBe(expected);
   });
