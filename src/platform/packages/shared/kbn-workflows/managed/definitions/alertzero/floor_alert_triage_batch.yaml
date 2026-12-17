@@ -138,6 +138,11 @@ steps:
   # ---------------------------------------------------------------------------
   - name: load_alerts
     type: alertzero.triage.loadAlerts
+    # The load reads at most 10 MiB per response and reloads without the ES|QL columns when that is
+    # exceeded. The engine measures the output against its own limit after the step returns, and that
+    # limit is configurable, so it is pinned to the same 10 MiB: a lower one would fail a batch the
+    # reload cannot see.
+    max-step-size: '10mb'
     on-failure:
       retry:
         condition: "${{ error.type != 'StepSizeLimitExceeded' }}"
