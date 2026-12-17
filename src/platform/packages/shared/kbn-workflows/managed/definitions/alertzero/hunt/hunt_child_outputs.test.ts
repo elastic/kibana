@@ -396,6 +396,55 @@ describe('the hunt child after its poll', () => {
       }).toEqual({ status: 'retired_incomplete', attaches: true });
     });
 
+    it('attaches the review finding of a settled confirmed-hit run and tells packaging to open the review beside the hit', () => {
+      const unlinkedBehavior = {
+        technique_id: 'T1543.002',
+        title: 'Hunt: T1543.002 Systemd Service',
+        validated_esql: 'FROM logs-endpoint.events.process-* | LIMIT 100',
+        confidence: 0.9,
+        execution: {
+          executed: true,
+          row_count: 4,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+        },
+      };
+      const run = {
+        read: completed({
+          ...retryable,
+          has_confirmed_hit: true,
+          sse: [confirmedItem],
+          unconfirmed_sse: [unconfirmedItem],
+          tier2: { behaviors: [unlinkedBehavior] },
+        }),
+        writeEvidence: written({ settledByCap: true, keptHit: true }),
+      };
+      const { steps, variables } = runContext(run);
+      const outputs = emitResult({ steps, variables });
+      const workerInputs = stepNamed(workerSteps, 'package_report').with?.inputs as Record<
+        string,
+        unknown
+      >;
+      const forwarded = (name: string) =>
+        renderValue(workerInputs[name], { steps: { hunt: { output: outputs } } });
+
+      expect({
+        attaches: attachesOn(run),
+        items: renderValue(attachUnconfirmed.foreach, {
+          steps: { read_hunt_result: { output: run.read } },
+        }),
+        huntStatus: forwarded('huntStatus'),
+        hasConfirmedHit: forwarded('hasConfirmedHit'),
+        behaviors: forwarded('behaviors'),
+      }).toEqual({
+        attaches: true,
+        items: [unconfirmedItem],
+        huntStatus: 'retired_incomplete',
+        hasConfirmedHit: true,
+        behaviors: [unlinkedBehavior],
+      });
+    });
+
     it.each([
       ['a retryable run that left coverage pending', retryable, written({ settledByCap: false })],
       ['a final run whose evidence write failed', final, { error: { message: 'HTTP 503' } }],
