@@ -32,9 +32,14 @@ function ObservabilityCompleteLandingPage() {
   const { share, logsDataAccess } = useKibana().services;
 
   useEffect(() => {
+    let isCancelled = false;
+
     async function redirectToLanding() {
       if (isAllRequestsComplete) {
         const hasLogsData = await getHasLogsData(logsDataAccess);
+        if (isCancelled) {
+          return;
+        }
         const hasApmData = hasDataMap.apm?.hasData;
         const locators = getLocators(share);
 
@@ -49,6 +54,10 @@ function ObservabilityCompleteLandingPage() {
     }
 
     redirectToLanding();
+
+    return () => {
+      isCancelled = true;
+    };
   }, [hasDataMap, isAllRequestsComplete, logsDataAccess, share]);
 
   return <></>;
@@ -58,8 +67,13 @@ function ObservabilityLogsEssentialsLandingPage() {
   const { share, logsDataAccess } = useKibana().services;
 
   useEffect(() => {
+    let isCancelled = false;
+
     async function redirectToLanding() {
       const hasLogsData = await getHasLogsData(logsDataAccess);
+      if (isCancelled) {
+        return;
+      }
       const locators = getLocators(share);
 
       if (hasLogsData && locators.logs) {
@@ -70,6 +84,10 @@ function ObservabilityLogsEssentialsLandingPage() {
     }
 
     redirectToLanding();
+
+    return () => {
+      isCancelled = true;
+    };
   }, [logsDataAccess, share]);
 
   return <></>;
