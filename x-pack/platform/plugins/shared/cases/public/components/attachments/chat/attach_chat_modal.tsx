@@ -201,7 +201,6 @@ export const AttachChatModal: React.FC<AttachChatModalProps> = ({ caseData, onCl
                   application,
                   conversationId: chat.id,
                   agentId: chat.agent_id,
-                  templateId: chat.template_id,
                 });
                 return (
                   <EuiFlexItem key={chat.id} grow={false}>

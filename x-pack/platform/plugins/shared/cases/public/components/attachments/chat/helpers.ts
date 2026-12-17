@@ -13,6 +13,7 @@ import type { AttachmentUIV2 } from '../../../../common/ui/types';
 import type { FoundChatAttachmentSummary } from './use_find_chats';
 
 const AGENT_BUILDER_APP_ID = 'agent_builder';
+const CONVERSATION_DETAILS_SEARCH = 'openConversationDetails=true&sidebarCollapsed=true';
 export const INVESTIGATION_TEMPLATE_ID = 'investigation';
 
 export const isInvestigationChat = (metadata?: ChatAttachmentMetadata | null): boolean =>
@@ -22,12 +23,10 @@ export const getChatHref = ({
   application,
   conversationId,
   agentId,
-  templateId,
 }: {
   application: ApplicationStart;
   conversationId?: string;
   agentId?: string;
-  templateId?: string;
 }): string | undefined => {
   if (!conversationId) {
     return undefined;
@@ -36,14 +35,10 @@ export const getChatHref = ({
   const base = agentId
     ? `/agents/${encodeURIComponent(agentId)}/conversations/${encodeURIComponent(conversationId)}`
     : `/conversations/${encodeURIComponent(conversationId)}`;
-  const search =
-    templateId === INVESTIGATION_TEMPLATE_ID
-      ? '?openConversationDetails=true&sidebarCollapsed=true'
-      : '';
 
   try {
     return application.getUrlForApp(AGENT_BUILDER_APP_ID, {
-      path: `${base}${search}`,
+      path: `${base}?${CONVERSATION_DETAILS_SEARCH}`,
     });
   } catch {
     return undefined;

@@ -8,6 +8,7 @@
 import React from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { CoreStart } from '@kbn/core/public';
 import { CHAT_ATTACHMENT_TYPE } from '../../../../common/constants/attachments';
 import type { CaseUI } from '../../../../common/ui/types';
 import { basicCase } from '../../../containers/mock';
@@ -40,6 +41,9 @@ describe('AttachChatModal', () => {
 
   it('lists conversations, marks already-attached chats, and attaches selected chat', async () => {
     const services = createStartServicesMock();
+    jest
+      .mocked(services.application.getUrlForApp)
+      .mockImplementation((appId, { path } = {}) => `/app/${appId}${path ?? ''}`);
     jest.mocked(services.http.get).mockResolvedValue({
       results: [
         {
@@ -56,8 +60,14 @@ describe('AttachChatModal', () => {
           template_id: 'investigation',
           updated_at: '2026-12-02T10:00:00.000Z',
         },
+        {
+          id: 'conv-general',
+          title: 'General chat',
+          agent_id: 'elastic-ai-agent',
+          updated_at: '2026-12-03T10:00:00.000Z',
+        },
       ],
-      pagination: { total: 2, page: 1, per_page: 10 },
+      pagination: { total: 3, page: 1, per_page: 10 },
     });
 
     const caseWithAttachedChat: CaseUI = {
@@ -78,11 +88,19 @@ describe('AttachChatModal', () => {
     renderWithTestingProviders(
       <AttachChatModal caseData={caseWithAttachedChat} onClose={onClose} />,
       {
-        wrapperProps: { services },
+        wrapperProps: { services, coreStart: services as unknown as CoreStart },
       }
     );
 
     expect(await screen.findByTestId('cases-attach-chat-card-conv-already')).toBeInTheDocument();
+    expect(screen.getByTestId('cases-attach-chat-link-conv-already')).toHaveAttribute(
+      'href',
+      '/app/agent_builder/agents/alertzero/conversations/conv-already?openConversationDetails=true&sidebarCollapsed=true'
+    );
+    expect(screen.getByTestId('cases-attach-chat-link-conv-general')).toHaveAttribute(
+      'href',
+      '/app/agent_builder/agents/elastic-ai-agent/conversations/conv-general?openConversationDetails=true&sidebarCollapsed=true'
+    );
     expect(screen.getByTestId('cases-attach-chat-button-conv-already')).toBeDisabled();
     expect(screen.getByTestId('cases-attach-chat-button-conv-already')).toHaveTextContent(
       'Attached'

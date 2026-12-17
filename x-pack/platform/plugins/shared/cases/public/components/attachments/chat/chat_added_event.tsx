@@ -34,7 +34,6 @@ const ChatActivityEventComponent: React.FC<ChatActivityEventProps> = ({
     application,
     conversationId: attachmentId,
     agentId: metadata?.agentId,
-    templateId: metadata?.templateId,
   });
   const title = metadata?.title?.trim() || i18n.UNTITLED_CHAT;
 

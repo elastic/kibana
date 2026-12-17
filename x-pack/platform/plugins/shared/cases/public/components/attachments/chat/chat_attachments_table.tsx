@@ -91,7 +91,6 @@ export const ChatAttachmentsTable: React.FC<CommonAttachmentListViewProps> = ({
             application,
             conversationId: row.conversationId,
             agentId: row.agentId,
-            templateId: row.templateId,
           });
           return href ? (
             <EuiLink
