@@ -11,7 +11,10 @@ import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { MAP_SAVED_OBJECT_TYPE } from '../../../common';
 import type { StoredMapAttributes } from '../../saved_objects/types';
 import { transformMapAttributesIn } from '../../../common/content_management/transform_map_attributes_in';
-import { transformRegisteredSourceOut } from '../../source_registry/source_registry';
+import {
+  transformRegisteredSourceIn,
+  transformRegisteredSourceOut,
+} from '../../source_registry/source_registry';
 import { transformMapAttributesOut } from '../../../common/content_management/transform_map_attributes_out';
 import type { MapCreateRequestBody, MapCreateResponseBody } from './types';
 
@@ -20,7 +23,10 @@ export async function create(
   requestBody: MapCreateRequestBody
 ): Promise<MapCreateResponseBody> {
   const { state, references: tagReferences } = toStoredTags(requestBody);
-  const { attributes, references: mapReferences } = transformMapAttributesIn(state);
+  const { attributes, references: mapReferences } = transformMapAttributesIn(
+    state,
+    transformRegisteredSourceIn
+  );
 
   const savedObject = await savedObjectsClient.create<StoredMapAttributes>(
     MAP_SAVED_OBJECT_TYPE,

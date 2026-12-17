@@ -8,9 +8,17 @@
 import { SOURCE_TYPES } from '../constants';
 import { transformMapAttributesIn } from './transform_map_attributes_in';
 
+const transformRegisteredSourceIn = jest.fn((source) => source);
+
 describe('transformMapIn', () => {
+  beforeEach(() => {
+    transformRegisteredSourceIn.mockReset();
+    transformRegisteredSourceIn.mockImplementation((source) => source);
+  });
+
   test('should only return provided values', () => {
-    expect(transformMapAttributesIn({ title: 'my map' })).toMatchInlineSnapshot(`
+    expect(transformMapAttributesIn({ title: 'my map' }, transformRegisteredSourceIn))
+      .toMatchInlineSnapshot(`
       Object {
         "attributes": Object {
           "title": "my map",
@@ -21,12 +29,18 @@ describe('transformMapIn', () => {
   });
 
   test('filters are converted from as code filters to stored filters', () => {
-    const { attributes } = transformMapAttributesIn({
-      title: 'my map',
-      filters: [
-        { type: 'condition', condition: { field: 'host.name', operator: 'is', value: 'a' } } as any,
-      ],
-    });
+    const { attributes } = transformMapAttributesIn(
+      {
+        title: 'my map',
+        filters: [
+          {
+            type: 'condition',
+            condition: { field: 'host.name', operator: 'is', value: 'a' },
+          } as any,
+        ],
+      },
+      transformRegisteredSourceIn
+    );
     const { filters } = JSON.parse(attributes.mapStateJSON as string);
     expect(filters).toHaveLength(1);
     expect(filters[0].meta.key).toBe('host.name');
@@ -35,17 +49,20 @@ describe('transformMapIn', () => {
 
   test('layerListJSON', () => {
     expect(
-      transformMapAttributesIn({
-        title: 'my map',
-        layers: [
-          {
-            sourceDescriptor: {
-              type: SOURCE_TYPES.ES_GEO_GRID,
-              indexPatternId: 'c698b940-e149-11e8-a35a-370a8516603a',
-            },
-          } as any,
-        ],
-      })
+      transformMapAttributesIn(
+        {
+          title: 'my map',
+          layers: [
+            {
+              sourceDescriptor: {
+                type: SOURCE_TYPES.ES_GEO_GRID,
+                indexPatternId: 'c698b940-e149-11e8-a35a-370a8516603a',
+              },
+            } as any,
+          ],
+        },
+        transformRegisteredSourceIn
+      )
     ).toMatchInlineSnapshot(`
       Object {
         "attributes": Object {
@@ -65,7 +82,10 @@ describe('transformMapIn', () => {
 
   describe('layer sources and joins', () => {
     function getStoredLayers(layers: unknown[]) {
-      const { attributes } = transformMapAttributesIn({ title: 'my map', layers } as any);
+      const { attributes } = transformMapAttributesIn(
+        { title: 'my map', layers } as any,
+        transformRegisteredSourceIn
+      );
       return JSON.parse(attributes.layerListJSON!);
     }
 
@@ -121,6 +141,23 @@ describe('transformMapIn', () => {
       ]);
     });
 
+    test('should store registered sources as returned by transformRegisteredSourceIn', () => {
+      transformRegisteredSourceIn.mockImplementation((source) => ({
+        ...source,
+        stored_key: 'stored',
+      }));
+      const sourceDescriptor = { type: 'my_registered_source', some_key: 'value' };
+      const right = { type: 'my_registered_join', some_key: 'value' };
+      const [layer] = getStoredLayers([
+        { sourceDescriptor, joins: [{ left_field: 'iso2', right }] },
+      ]);
+      expect(layer.sourceDescriptor).toEqual({ ...sourceDescriptor, stored_key: 'stored' });
+      expect(layer.joins[0].right).toEqual({ ...right, stored_key: 'stored' });
+      expect(transformRegisteredSourceIn).not.toHaveBeenCalledWith(
+        expect.objectContaining({ type: SOURCE_TYPES.ES_SEARCH })
+      );
+    });
+
     test('should store non maps owned join right descriptors as provided', () => {
       const right = { type: SOURCE_TYPES.TABLE_SOURCE, some_key: 'value' };
       const [layer] = getStoredLayers([{ joins: [{ left_field: 'iso2', right }] }]);
@@ -129,17 +166,20 @@ describe('transformMapIn', () => {
   });
 
   test('should convert as code ad hoc data views and retain id', () => {
-    const { attributes } = transformMapAttributesIn({
-      title: 'my map',
-      adHocDataViews: [
-        {
-          id: 'adhoc-1',
-          type: 'data_view_spec',
-          index_pattern: 'logs-*',
-          time_field: '@timestamp',
-        },
-      ],
-    });
+    const { attributes } = transformMapAttributesIn(
+      {
+        title: 'my map',
+        adHocDataViews: [
+          {
+            id: 'adhoc-1',
+            type: 'data_view_spec',
+            index_pattern: 'logs-*',
+            time_field: '@timestamp',
+          },
+        ],
+      },
+      transformRegisteredSourceIn
+    );
     expect(JSON.parse(attributes.mapStateJSON!).adHocDataViews).toEqual([
       { id: 'adhoc-1', title: 'logs-*', timeFieldName: '@timestamp' },
     ]);
@@ -147,29 +187,32 @@ describe('transformMapIn', () => {
 
   test('mapStateJSON', () => {
     expect(
-      transformMapAttributesIn({
-        title: 'my map',
-        adHocDataViews: [],
-        center: {
-          lat: 60,
-          lon: 120,
+      transformMapAttributesIn(
+        {
+          title: 'my map',
+          adHocDataViews: [],
+          center: {
+            lat: 60,
+            lon: 120,
+          },
+          filters: [],
+          query: {
+            query: 'find me',
+            language: 'kql',
+          },
+          refreshInterval: {
+            pause: false,
+            value: 500,
+          },
+          settings: {},
+          timeFilters: {
+            from: 'now',
+            to: 'now-15m',
+          },
+          zoom: 1,
         },
-        filters: [],
-        query: {
-          query: 'find me',
-          language: 'kql',
-        },
-        refreshInterval: {
-          pause: false,
-          value: 500,
-        },
-        settings: {},
-        timeFilters: {
-          from: 'now',
-          to: 'now-15m',
-        },
-        zoom: 1,
-      })
+        transformRegisteredSourceIn
+      )
     ).toMatchInlineSnapshot(`
       Object {
         "attributes": Object {
@@ -183,11 +226,14 @@ describe('transformMapIn', () => {
 
   test('uiStateJSON', () => {
     expect(
-      transformMapAttributesIn({
-        title: 'my map',
-        isLayerTOCOpen: false,
-        openTOCDetails: ['layer1'],
-      })
+      transformMapAttributesIn(
+        {
+          title: 'my map',
+          isLayerTOCOpen: false,
+          openTOCDetails: ['layer1'],
+        },
+        transformRegisteredSourceIn
+      )
     ).toMatchInlineSnapshot(`
       Object {
         "attributes": Object {
@@ -200,16 +246,19 @@ describe('transformMapIn', () => {
   });
 
   test('settings are stored with camelCase keys', () => {
-    const { attributes } = transformMapAttributesIn({
-      title: 'my map',
-      settings: {
-        auto_fit_to_data_bounds: true,
-        custom_icons: [
-          { symbol_id: 'icon1', svg: '<svg/>', label: 'icon', cutoff: 0.25, radius: 0.25 },
-        ],
-        fixed_location: { lat: 1, lon: 2, zoom: 3 },
+    const { attributes } = transformMapAttributesIn(
+      {
+        title: 'my map',
+        settings: {
+          auto_fit_to_data_bounds: true,
+          custom_icons: [
+            { symbol_id: 'icon1', svg: '<svg/>', label: 'icon', cutoff: 0.25, radius: 0.25 },
+          ],
+          fixed_location: { lat: 1, lon: 2, zoom: 3 },
+        },
       },
-    });
+      transformRegisteredSourceIn
+    );
     expect(JSON.parse(attributes.mapStateJSON!).settings).toEqual({
       autoFitToDataBounds: true,
       customIcons: [

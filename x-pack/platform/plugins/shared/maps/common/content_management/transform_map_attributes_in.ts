@@ -9,7 +9,7 @@ import type { SavedObjectReference } from '@kbn/core/server';
 import { toStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toStoredDataView as toDataViewSpec } from '@kbn/as-code-data-views-transforms';
 import type { StoredRefreshInterval } from '../../server/saved_objects/types';
-import type { MapAttributes, StoredMapAttributes } from '../../server';
+import type { AnySourceDescriptor, MapAttributes, StoredMapAttributes } from '../../server';
 import { extractReferences } from '../migrations/references';
 import { convertSnakeCasedKeysToCamelCase } from './convert_snake_cased_keys_to_camel_case';
 import { isMapsOwnedSource } from './is_maps_owned_source';
@@ -18,17 +18,26 @@ import { mapStateKeys, uiStateKeys } from './stored_map_attributes';
 // Query state contains Elasticsearch DSL. Keys must be persisted as provided.
 const SKIP_CAMEL_CASE_KEYS = ['query', 'whereQuery'];
 
-function convertLayerToCamelCase(layer: unknown) {
+/**
+ * Transforms a registered source. Sources from the source registry are registered
+ * with the server source registry, so the server provides the implementation.
+ */
+export type TransformRegisteredSourceIn = (source: AnySourceDescriptor) => AnySourceDescriptor;
+
+function convertLayerToCamelCase(
+  layer: unknown,
+  transformRegisteredSourceIn: TransformRegisteredSourceIn
+) {
   const { sourceDescriptor, joins, ...rest } = layer as Record<string, any>;
   const converted: Record<string, unknown> = convertSnakeCasedKeysToCamelCase(
     rest,
     SKIP_CAMEL_CASE_KEYS
   );
-  // Sources not owned by maps are stored as provided.
+  // Sources not owned by maps are stored as returned by the registered transform.
   if (sourceDescriptor !== undefined) {
     converted.sourceDescriptor = isMapsOwnedSource(sourceDescriptor)
       ? convertSnakeCasedKeysToCamelCase(sourceDescriptor, SKIP_CAMEL_CASE_KEYS)
-      : sourceDescriptor;
+      : transformRegisteredSourceIn(sourceDescriptor);
   }
   if (Array.isArray(joins)) {
     converted.joins = joins.map((join) =>
@@ -38,7 +47,7 @@ function convertLayerToCamelCase(layer: unknown) {
               { ...join, right: undefined },
               SKIP_CAMEL_CASE_KEYS
             ),
-            right: join.right,
+            right: transformRegisteredSourceIn(join.right),
           }
         : convertSnakeCasedKeysToCamelCase(join, SKIP_CAMEL_CASE_KEYS)
     );
@@ -46,7 +55,10 @@ function convertLayerToCamelCase(layer: unknown) {
   return converted;
 }
 
-export function transformMapAttributesIn(mapState: MapAttributes): {
+export function transformMapAttributesIn(
+  mapState: MapAttributes,
+  transformRegisteredSourceIn: TransformRegisteredSourceIn
+): {
   attributes: StoredMapAttributes;
   references: SavedObjectReference[];
 } {
@@ -57,7 +69,7 @@ export function transformMapAttributesIn(mapState: MapAttributes): {
   if (mapState.description) storedMapAttributes.description = mapState.description;
   if (mapState.layers)
     storedMapAttributes.layerListJSON = JSON.stringify(
-      mapState.layers.map(convertLayerToCamelCase)
+      mapState.layers.map((layer) => convertLayerToCamelCase(layer, transformRegisteredSourceIn))
     );
 
   const mapStateJSON = getJSONString(

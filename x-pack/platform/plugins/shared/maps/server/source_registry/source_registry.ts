@@ -7,6 +7,7 @@
 
 import type { z } from '@kbn/zod';
 import { LAYER_TYPE } from '../../common/constants';
+import type { TransformRegisteredSourceIn } from '../../common/content_management/transform_map_attributes_in';
 import type { TransformRegisteredSourceOut } from '../../common/content_management/transform_source_out';
 import { isMapsOwnedSource } from '../../common/content_management/is_maps_owned_source';
 import type { AnySourceDescriptor } from '../api/schemas';
@@ -43,13 +44,11 @@ export interface SourceRegistryEntry<TSourceDescriptor extends object = object> 
    */
   schema: z.ZodType<TSourceDescriptor>;
   /**
-   * API to stored. Only provide when the stored source differs from the API source.
-   * Receives the validated API source and returns the stored source.
-   * The stored source is read by the public source class so it must match
-   * what the public ConstructorFunction expects.
-   * Defaults to storing the source as provided.
+   * Transforms the API source to the stored source.
+   * Only provide when the stored source differs from the API source.
+   * Output is stored, and read back through `transformOut` when provided.
    */
-  transformIn?: (source: TSourceDescriptor) => object;
+  transformIn?: (source: TSourceDescriptor) => AnySourceDescriptor;
   /**
    * Transforms a maybe legacy source to the API source.
    * Only provide when the source state changed between versions before a `schema` was provided.
@@ -109,4 +108,9 @@ export function getSourceSchemasForLayerTypes(layerTypes: RegisterableLayerType[
 export const transformRegisteredSourceOut: TransformRegisteredSourceOut = (maybeLegacySource) => {
   const entry = getSourceByType(maybeLegacySource.type);
   return entry?.transformOut ? entry.transformOut(maybeLegacySource) : maybeLegacySource;
+};
+
+export const transformRegisteredSourceIn: TransformRegisteredSourceIn = (source) => {
+  const entry = getSourceByType(source.type);
+  return entry?.transformIn ? entry.transformIn(source) : source;
 };
