@@ -2651,11 +2651,18 @@ class AgentPolicyService {
     const defaultDataOutputId = await outputService.getDefaultDataOutputId();
     // Unlike the package policy one, the agent policy iterator does not map a kuery to the legacy type
     const agentPolicySavedObjectType = await getAgentPolicySavedObjectType();
-    let kuery = `${agentPolicySavedObjectType}.data_output_id:(${[...remoteOutputIds]
-      .map((id) => `"${escapeQuotes(id)}"`)
-      .join(' or ')})`;
+    const toKueryIds = (ids: string[]): string =>
+      ids.map((id) => `"${escapeQuotes(id)}"`).join(' or ');
+    let kuery: string | undefined;
     if (defaultDataOutputId && remoteOutputIds.has(defaultDataOutputId)) {
-      kuery += ` or (not ${agentPolicySavedObjectType}.data_output_id:*)`;
+      // An unset, null or empty data_output_id inherits the remote default, and an exists query
+      // counts '' as set, so only the agent policies on a local output are left out here
+      const localOutputIds = [...outputIds].filter((id) => !remoteOutputIds.has(id));
+      kuery = localOutputIds.length
+        ? `not ${agentPolicySavedObjectType}.data_output_id:(${toKueryIds(localOutputIds)})`
+        : undefined;
+    } else {
+      kuery = `${agentPolicySavedObjectType}.data_output_id:(${toKueryIds([...remoteOutputIds])})`;
     }
     for await (const agentPolicies of await this.fetchAllAgentPolicies(soClient, {
       kuery,

@@ -5739,8 +5739,61 @@ describe('isPackageUsingRemoteElasticsearchOutput', () => {
     expect(fetchAllAgentPolicies).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        kuery: `${AGENT_POLICY_SAVED_OBJECT_TYPE}.data_output_id:("remote-1") or (not ${AGENT_POLICY_SAVED_OBJECT_TYPE}.data_output_id:*)`,
+        kuery: `not ${AGENT_POLICY_SAVED_OBJECT_TYPE}.data_output_id:("es-1")`,
       })
+    );
+  });
+
+  it('should return true when the default data output is remote and the agent policy data_output_id is empty', async () => {
+    setup({
+      outputs: [output('es-1', outputType.Elasticsearch), remote],
+      defaultDataOutputId: 'remote-1',
+      packagePolicies: [{ policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1', data_output_id: '' }],
+    });
+
+    await expect(
+      agentPolicyService.isPackageUsingRemoteElasticsearchOutput('endpoint')
+    ).resolves.toBe(true);
+  });
+
+  it('should leave out only the agent policies on a local output when the default data output is remote', async () => {
+    const { fetchAllAgentPolicies } = setup({
+      outputs: [
+        output('es-1', outputType.Elasticsearch),
+        output('preconfigured-so-id', outputType.Elasticsearch, 'my-es'),
+        remote,
+      ],
+      defaultDataOutputId: 'remote-1',
+      packagePolicies: [{ policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1', data_output_id: 'remote-1' }],
+    });
+
+    await expect(
+      agentPolicyService.isPackageUsingRemoteElasticsearchOutput('endpoint')
+    ).resolves.toBe(true);
+    expect(fetchAllAgentPolicies).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        kuery: `not ${AGENT_POLICY_SAVED_OBJECT_TYPE}.data_output_id:("es-1" or "preconfigured-so-id" or "my-es")`,
+      })
+    );
+  });
+
+  it('should read every agent policy when the default data output is remote and no output is local', async () => {
+    const { fetchAllAgentPolicies } = setup({
+      outputs: [remote],
+      defaultDataOutputId: 'remote-1',
+      packagePolicies: [{ policy_ids: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1' }],
+    });
+
+    await expect(
+      agentPolicyService.isPackageUsingRemoteElasticsearchOutput('endpoint')
+    ).resolves.toBe(true);
+    expect(fetchAllAgentPolicies).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kuery: undefined })
     );
   });
 
