@@ -178,7 +178,7 @@ describe('AgentBuilderNavControl', () => {
       </IntlProvider>
     );
 
-    const button = screen.getByRole('button', { name: 'Hide Agent Builder' });
+    const button = screen.getByRole('button', { name: 'Agent Builder' });
     expect(button).toBeEnabled();
 
     fireEvent.click(button);

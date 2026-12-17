@@ -98,7 +98,8 @@ export function AgentBuilderNavControl() {
   const { isProjectChrome, isRailCollapsed } = useSideNavRailState(chrome);
   const [tooltipVisible, setTooltipVisible] = useState(true);
   const sidebarApp = chrome.sidebar.getApp('agentBuilder');
-  const isAgentOpen = isSidebarOpen || Boolean(application?.secondary && isInAgentBuilderApp);
+  const isFullViewOpen = Boolean(application?.secondary && isInAgentBuilderApp);
+  const isAgentOpen = isSidebarOpen || isFullViewOpen;
 
   useEffect(() => {
     const isOpen$ = application?.secondary ? application.secondary.isOpen$ : sidebarApp.isOpen$();
@@ -169,8 +170,14 @@ export function AgentBuilderNavControl() {
   }
 
   const variant = isAgentOpen ? 'accent' : 'base';
-  const railActionLabel = isAgentOpen ? hideButtonLabel : buttonLabel;
-  const railTooltipContent = (
+  const railActionLabel = isFullViewOpen
+    ? activeButtonLabel
+    : isSidebarOpen
+      ? hideButtonLabel
+      : buttonLabel;
+  const railTooltipContent = isFullViewOpen ? (
+    activeButtonLabel
+  ) : (
     <span>
       {railActionLabel} <span style={{ opacity: 0.7 }}>{shortcutKey}</span>
     </span>
@@ -302,6 +309,10 @@ const hideButtonLabel = i18n.translate(
     defaultMessage: 'Hide Agent Builder',
   }
 );
+
+const activeButtonLabel = i18n.translate('xpack.agentBuilder.navControl.agentBuilderActiveLabel', {
+  defaultMessage: 'Agent Builder',
+});
 
 const shortcutLabel = i18n.translate('xpack.agentBuilder.navControl.keyboardShortcutTooltip', {
   values: { keyboardShortcut: isMac ? '⌘ ;' : 'Ctrl ;' },

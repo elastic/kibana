@@ -173,15 +173,18 @@ export interface ApplicationStart {
 }
 
 /** @public */
+export type SecondaryViewMode = 'sideBySide' | 'full';
+
+/** @public */
 export interface SecondaryApplicationStart {
-  open(appId: string, options?: { path?: string }): void;
+  open(appId: string, options?: { path?: string; mode?: SecondaryViewMode }): void;
   close(): void;
   isOpen(): boolean;
   isOpen$: Observable<boolean>;
   promote(): Promise<void>;
   canDock(): boolean;
   canDock$: Observable<boolean>;
-  dock(options?: { open?: boolean }): Promise<void>;
+  dock(): Promise<void>;
 }
 
 /**

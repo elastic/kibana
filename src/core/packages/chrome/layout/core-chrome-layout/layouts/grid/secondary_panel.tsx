@@ -282,7 +282,7 @@ export type SecondaryViewMode = 'sideBySide' | 'full';
 interface SecondaryPanelToolbarProps {
   viewMode: SecondaryViewMode;
   onSelectViewMode: (mode: SecondaryViewMode) => void;
-  onClose: () => void;
+  onClose?: () => void;
 }
 
 export const SecondaryPanelToolbar = ({
@@ -385,16 +385,18 @@ export const SecondaryPanelToolbar = ({
           </div>
         </div>
       </EuiPopover>
-      <EuiToolTip content="Close" disableScreenReaderOutput>
-        <EuiButtonIcon
-          size="s"
-          color="text"
-          iconType="cross"
-          aria-label="Close"
-          onClick={onClose}
-          data-test-subj="twoPanelCloseButton"
-        />
-      </EuiToolTip>
+      {onClose && (
+        <EuiToolTip content="Close" disableScreenReaderOutput>
+          <EuiButtonIcon
+            size="s"
+            color="text"
+            iconType="cross"
+            aria-label="Close"
+            onClick={onClose}
+            data-test-subj="twoPanelCloseButton"
+          />
+        </EuiToolTip>
+      )}
     </div>
   );
 };

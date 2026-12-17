@@ -139,7 +139,6 @@ export class GridLayout implements LayoutService {
                 void secondary.dock();
               }
             }}
-            onClose={() => void secondary.dock({ open: false })}
           />
         ) : null;
 

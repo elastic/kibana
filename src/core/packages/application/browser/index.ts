@@ -39,5 +39,6 @@ export type {
   NavigateToAppOptions,
   NavigateToUrlOptions,
   SecondaryApplicationStart,
+  SecondaryViewMode,
 } from './src/contracts';
 export type { ScopedHistory } from './src/scoped_history';

@@ -1471,18 +1471,27 @@ describe('two-panel secondary app (POC)', () => {
       '/agents/a1/conversations/c1'
     );
 
-    // 5c. promote() then dock({ open: false }) returns primary and keeps secondary closed
+    // 5c. Leaving Full view to another app and reopening remembers Full view mode
     await restored.started.secondary!.promote();
     expect(restored.started.secondary!.canDock()).toBe(true);
-    await restored.started.secondary!.dock({ open: false });
+    await restored.started.navigateToApp('discover');
     expect(restored.started.history.location.pathname).toBe('/app/discover');
-    expect(restored.started.secondary!.canDock()).toBe(false);
     expect(restored.started.secondary!.isOpen()).toBe(false);
+    expect(restored.started.secondary!.canDock()).toBe(false);
+    restored.started.secondary!.open('agent_builder');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(restored.started.history.location.pathname).toBe(
+      '/app/agent_builder/agents/a1/conversations/c1'
+    );
+    expect(restored.started.secondary!.canDock()).toBe(true);
 
     // 6. Navigating primary away from ARC and docking ARC in secondary works via navigateToUrl + open
     secondaryMount.mockClear();
     await restored.started.navigateToUrl('/abc/s/myspace/app/discover/saved');
-    restored.started.secondary!.open('agent_builder', { path: '/agents/a1/conversations/c1' });
+    restored.started.secondary!.open('agent_builder', {
+      path: '/agents/a1/conversations/c1',
+      mode: 'sideBySide',
+    });
     expect(restored.started.history.location.pathname).toBe('/app/discover/saved');
     expect(restored.started.secondary!.isOpen()).toBe(true);
     await Promise.resolve();

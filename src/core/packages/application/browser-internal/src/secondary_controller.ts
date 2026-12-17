@@ -13,6 +13,7 @@ import type {
   App,
   NavigateToAppOptions,
   SecondaryApplicationStart,
+  SecondaryViewMode,
 } from '@kbn/core-application-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
 import { CoreScopedHistory } from './scoped_history';
@@ -26,6 +27,7 @@ interface SavedSecondaryState {
   appId: string;
   path: string;
   isOpen: boolean;
+  mode: SecondaryViewMode;
 }
 
 interface SavedPrimaryLocation {
@@ -42,7 +44,12 @@ const readSavedSecondary = (storageKey: string): SavedSecondaryState | null => {
   if (!parsed.appId || parsed.path === undefined) {
     return null;
   }
-  return { appId: parsed.appId, path: parsed.path, isOpen: parsed.isOpen !== false };
+  return {
+    appId: parsed.appId,
+    path: parsed.path,
+    isOpen: parsed.isOpen !== false,
+    mode: parsed.mode === 'full' ? 'full' : 'sideBySide',
+  };
 };
 
 const writeSavedSecondary = (storageKey: string, state: SavedSecondaryState) => {
@@ -149,8 +156,24 @@ export function createSecondaryController({
     return fallbackAppId ? { appId: fallbackAppId } : null;
   };
 
+  const recordDockablePrimaryLocation = (location?: Location<unknown>) => {
+    const appId = getDockableAppId(location);
+    const app = appId ? availableApps.get(appId) : undefined;
+    if (!location || !appId || !app) {
+      return;
+    }
+    const appRoute = app.appRoute || `/app/${app.id}`;
+    writeSavedSecondary(storageKey, {
+      appId,
+      path: getRelativeAppPath(location, appRoute),
+      isOpen: false,
+      mode: 'full',
+    });
+  };
+
   const dockableAppId$ = new BehaviorSubject<string | null>(getDockableAppId(history?.location));
   recordPrimaryLocation(history?.location);
+  recordDockablePrimaryLocation(history?.location);
 
   const close = () => {
     const active = session$.value;
@@ -159,6 +182,7 @@ export function createSecondaryController({
         appId: active.appId,
         path: getRelativeAppPath(active.memoryHistory.location, active.appRoute),
         isOpen: false,
+        mode: 'sideBySide',
       });
       active.unlisten();
       session$.next(null);
@@ -177,10 +201,16 @@ export function createSecondaryController({
     }
     const route = getRelativeAppPath(active.memoryHistory.location, active.appRoute);
     close();
+    writeSavedSecondary(storageKey, {
+      appId: active.appId,
+      path: route,
+      isOpen: false,
+      mode: 'full',
+    });
     await navigateToApp(active.appId, { path: route });
   };
 
-  const dock = async ({ open: shouldOpen = true }: { open?: boolean } = {}) => {
+  const dock = async () => {
     const appId = dockableAppId$.value;
     const app = appId ? availableApps.get(appId) : undefined;
     if (!appId || !app?.secondary?.mount || !history) {
@@ -199,14 +229,10 @@ export function createSecondaryController({
       return;
     }
 
-    if (shouldOpen) {
-      open(appId, { path: route });
-    } else {
-      writeSavedSecondary(storageKey, { appId, path: route, isOpen: false });
-    }
+    open(appId, { path: route, mode: 'sideBySide' });
   };
 
-  const open = (appId: string, options?: { path?: string }) => {
+  const open = (appId: string, options?: { path?: string; mode?: SecondaryViewMode }) => {
     const app = availableApps.get(appId);
     if (!app?.secondary?.mount) {
       return;
@@ -220,6 +246,18 @@ export function createSecondaryController({
       return;
     }
 
+    const saved = readSavedSecondary(storageKey);
+    const savedPath = saved?.appId === appId ? saved.path : undefined;
+    const initialPath = options?.path ?? savedPath ?? app.defaultPath ?? '';
+    const targetMode: SecondaryViewMode =
+      options?.mode ?? (saved?.appId === appId ? saved.mode : 'sideBySide');
+
+    if (targetMode === 'full') {
+      close();
+      void navigateToApp(appId, { path: initialPath });
+      return;
+    }
+
     const existing = session$.value;
     if (existing && existing.appId === appId) {
       if (options?.path !== undefined) {
@@ -230,9 +268,6 @@ export function createSecondaryController({
 
     existing?.unlisten();
 
-    const saved = readSavedSecondary(storageKey);
-    const savedPath = saved?.appId === appId ? saved.path : undefined;
-    const initialPath = options?.path ?? savedPath ?? app.defaultPath ?? '';
     const initialEntry = appendAppPath(appRoute, initialPath);
     const memoryHistory = createMemoryHistory<any>({ initialEntries: [initialEntry] });
     // Memory history has no basename; prepend basePath so hrefs match browser history
@@ -246,6 +281,7 @@ export function createSecondaryController({
         appId,
         path: getRelativeAppPath(memoryHistory.location, appRoute),
         isOpen: true,
+        mode: 'sideBySide',
       });
     const unlisten = memoryHistory.listen(saveRoute);
     saveRoute();
@@ -303,15 +339,16 @@ export function createSecondaryController({
           if (active && findAppIdForPathname(location.pathname, availableApps) === active.appId) {
             close();
           }
+          recordDockablePrimaryLocation(location);
         })
       : undefined;
 
   const saved = readSavedSecondary(storageKey);
-  if (saved?.isOpen) {
+  if (saved?.isOpen && saved.mode === 'sideBySide') {
     if (initialPrimaryAppId === saved.appId) {
-      writeSavedSecondary(storageKey, { ...saved, isOpen: false });
+      writeSavedSecondary(storageKey, { ...saved, isOpen: false, mode: 'full' });
     } else {
-      open(saved.appId, { path: saved.path });
+      open(saved.appId, { path: saved.path, mode: 'sideBySide' });
     }
   }
 

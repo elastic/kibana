@@ -44,7 +44,10 @@ export const useMarkdownLinkClick = (): UseMarkdownLinkClick => {
         const dockingPath = loc ? `${loc.pathname}${loc.search}${loc.hash}` : undefined;
         void application.navigateToUrl(targetUrl).then(() => {
           if (dockingPath !== undefined) {
-            application.secondary?.open(AGENTBUILDER_APP_ID, { path: dockingPath });
+            application.secondary?.open(AGENTBUILDER_APP_ID, {
+              path: dockingPath,
+              mode: 'sideBySide',
+            });
           }
         });
       } else if (isSidebar) {
