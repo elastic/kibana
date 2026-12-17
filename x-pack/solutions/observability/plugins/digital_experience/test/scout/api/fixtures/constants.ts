@@ -130,6 +130,21 @@ export const mobileFreezeRatesPath = (
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'freeze_rates', query);
 
+export const mobileSessionsPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'sessions', query);
+
+export const mobileSessionsHistogramPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'sessions_histogram', query);
+
+export const mobileSessionDetailPath = (serviceName: string, sessionId: string): string =>
+  `${MOBILE_APPLICATIONS_PATH}/${encodeURIComponent(serviceName)}/sessions/${encodeURIComponent(
+    sessionId
+  )}`;
+
 export const APPLICATIONS_IN_TIME_RANGE_PATH = `${APPLICATIONS_PATH}?start=${TIME_RANGE.rangeFrom}&end=${TIME_RANGE.rangeTo}`;
 
 export const SESSIONS_ENABLE_PATH = 'internal/digital_experience/sessions/enable';

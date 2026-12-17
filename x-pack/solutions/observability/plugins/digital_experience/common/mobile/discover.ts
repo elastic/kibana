@@ -111,6 +111,7 @@ export const mobileTabDiscoverEsql = (
         kuery: networkKuery,
       });
     case 'overview':
+    case 'sessions':
     case 'alerts':
       return mobilePanelDiscoverEsql(filters, { environment, projectRouting });
   }

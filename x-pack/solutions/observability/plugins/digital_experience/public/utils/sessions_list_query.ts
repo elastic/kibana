@@ -12,6 +12,10 @@ import type { NonEmptyString } from '@kbn/io-ts-utils';
 import { inRangeFromStringRt, nonEmptyStringRt, toBooleanRt, toNumberRt } from '@kbn/io-ts-utils';
 import { sessionFacetsParamIssue } from '../../common/session_facets';
 import {
+  MOBILE_SESSION_SORT_FIELDS,
+  type MobileSessionSortField,
+} from '../../common/mobile/sessions';
+import {
   SESSION_SORT_FIELDS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
   SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH,
@@ -80,6 +84,13 @@ const durationBucketRt = t.keyof(
 const sortFieldRt = t.keyof(
   Object.fromEntries(SESSION_SORT_FIELDS.map((field) => [field, null])) as Record<
     SessionSortField,
+    null
+  >
+);
+
+const mobileSortFieldRt = t.keyof(
+  Object.fromEntries(MOBILE_SESSION_SORT_FIELDS.map((field) => [field, null])) as Record<
+    MobileSessionSortField,
     null
   >
 );
@@ -169,12 +180,17 @@ export const sessionsListQueryRt = t.partial({
   withFrustration: booleanParamRt,
   withReplay: booleanParamRt,
   withoutUser: booleanParamRt,
+  withCrashes: booleanParamRt,
+  withFreezes: booleanParamRt,
+  withErrors: booleanParamRt,
+  includeBackground: booleanParamRt,
   frustrationTarget: frustrationFilterRt,
   frustrationPage: frustrationFilterRt,
   // A page the sessions viewed, as Top pages names it
   visitedPage: entryPageFilterRt,
   duration: durationBucketRt,
   sortField: sortFieldRt,
+  mobileSortField: mobileSortFieldRt,
   sortDirection: t.keyof({ asc: null, desc: null }),
   page: inRangeFromStringRt(0, SESSIONS_LIST_MAX_PAGE).pipe(t.Int),
   perPage: toNumberRt.pipe(pageSizeRt),

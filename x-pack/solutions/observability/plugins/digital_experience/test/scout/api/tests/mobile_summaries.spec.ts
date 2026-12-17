@@ -11,6 +11,11 @@ import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
 } from '../../../../common/sessions';
+import type {
+  MobileSessionDetailResponse,
+  MobileSessionListResponse,
+  MobileSessionsHistogramResponse,
+} from '../../../../common/mobile/sessions';
 import { MOBILE_FILTER_NAMES } from '../../../../common/mobile/mobile_filters';
 import type { ApplicationsResponse } from '../../../../common/types/applications';
 import type {
@@ -70,6 +75,9 @@ const {
   mobileNetworkFilterOptionsPath,
   mobileReleasesPath,
   mobileRenderingPath,
+  mobileSessionDetailPath,
+  mobileSessionsHistogramPath,
+  mobileSessionsPath,
   mobileViewsPath,
   withQuery,
 } = testData;
@@ -1104,6 +1112,60 @@ apiTest.describe(
           sessions: { count: SUMMARIES_EXPECTED.sessions },
           crashFreeSessions: { value: SUMMARIES_EXPECTED.crashFreeSessions, previous: null },
         });
+      }
+    );
+
+    apiTest(
+      'lists mobile sessions, filters by crashes, returns histogram buckets, and loads a session timeline',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const range = rangeQuery(20);
+        const requestOptions = {
+          headers: { ...COMMON_HEADERS, ...cookieHeader },
+          responseType: 'json' as const,
+        };
+
+        const listRes = await apiClient.get(
+          mobileSessionsPath(SUMMARIES_APP, range),
+          requestOptions
+        );
+        expect(listRes).toHaveStatusCode(200);
+        const list = listRes.body as MobileSessionListResponse;
+        expect(list.total).toBe(SUMMARIES_EXPECTED.sessions);
+        expect(list.kpis.totalSessions).toBe(SUMMARIES_EXPECTED.sessions);
+        expect(list.kpis.totalUsers).toBeGreaterThan(0);
+
+        const crashedRes = await apiClient.get(
+          mobileSessionsPath(SUMMARIES_APP, { ...range, withCrashes: 'true' }),
+          requestOptions
+        );
+        expect(crashedRes).toHaveStatusCode(200);
+        const crashed = crashedRes.body as MobileSessionListResponse;
+        expect(crashed.sessions.length).toBeGreaterThan(0);
+        expect(crashed.sessions.every(({ crashCount }) => crashCount > 0)).toBe(true);
+
+        const histogramRes = await apiClient.get(
+          mobileSessionsHistogramPath(SUMMARIES_APP, range),
+          requestOptions
+        );
+        expect(histogramRes).toHaveStatusCode(200);
+        const histogram = histogramRes.body as MobileSessionsHistogramResponse;
+        expect(histogram.buckets.length).toBeGreaterThan(0);
+
+        const detailRes = await apiClient.get(
+          mobileSessionDetailPath(SUMMARIES_APP, SUMMARIES_IOS_CRASH_SESSION),
+          requestOptions
+        );
+        expect(detailRes).toHaveStatusCode(200);
+        const detail = detailRes.body as MobileSessionDetailResponse;
+        expect(detail.session.sessionId).toBe(SUMMARIES_IOS_CRASH_SESSION.toLowerCase());
+        expect(detail.counts.crash).toBeGreaterThan(0);
+
+        const missingRes = await apiClient.get(
+          mobileSessionDetailPath(SUMMARIES_APP, 'non-existent-session-id'),
+          requestOptions
+        );
+        expect(missingRes).toHaveStatusCode(404);
       }
     );
 

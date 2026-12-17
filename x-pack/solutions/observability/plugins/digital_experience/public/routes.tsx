@@ -9,11 +9,13 @@ import React from 'react';
 import { createRouter, Outlet } from '@kbn/typed-react-router-config';
 import { DigitalExperienceLayout } from './application/digital_experience_layout';
 import { useDigitalExperienceParams } from './hooks/use_digital_experience_params';
+import { APPLICATION_TYPE } from '../common/application_source';
 import type { ApplicationTabId, ReportTemplateId } from '../common/types/applications';
 import { ApplicationPage } from './pages/application_details/application_page';
 import { FrustrationPage } from './pages/frustration/frustration_page';
 import { VersionsPage } from './pages/versions/versions_page';
 import { ApplicationsListPage } from './pages/applications_list/applications_list_page';
+import { MobileSessionDetailPage } from './pages/mobile_session_detail/mobile_session_detail_page';
 import { SessionDetailPage } from './pages/session_detail/session_detail_page';
 import { createDigitalExperienceRoutes, type DigitalExperienceRoutes } from './route_definitions';
 
@@ -36,8 +38,13 @@ function ApplicationRoute({ tab, report }: { tab: ApplicationTabId; report?: Rep
 function SessionDetailRoute() {
   const {
     path: { serviceName, sessionId },
+    query: { applicationType },
   } = useDigitalExperienceParams('/{serviceName}/sessions/{sessionId}');
-  return <SessionDetailPage serviceName={serviceName} sessionId={sessionId} />;
+  return applicationType === APPLICATION_TYPE.mobile ? (
+    <MobileSessionDetailPage serviceName={serviceName} sessionId={sessionId} />
+  ) : (
+    <SessionDetailPage serviceName={serviceName} sessionId={sessionId} />
+  );
 }
 
 function FrustrationRoute() {

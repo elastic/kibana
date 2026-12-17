@@ -154,6 +154,10 @@ export class DigitalExperiencePage {
   public readonly mobileCompareToggle: Locator;
   public readonly mobileOpenInDiscover: Locator;
   public readonly mobileOverviewTab: Locator;
+  public readonly mobileSessionsTab: Locator;
+  public readonly mobileSessionsTable: Locator;
+  public readonly mobileSessionDetailPage: Locator;
+  public readonly mobileSessionTimeline: Locator;
   public readonly mobileCrashesTab: Locator;
   public readonly mobileNetworkTab: Locator;
   public readonly mobileNetworkEndpoints: Locator;
@@ -314,6 +318,10 @@ export class DigitalExperiencePage {
     this.mobileCompareToggle = page.getByTestId('digitalExperienceMobileCompareToggle');
     this.mobileOpenInDiscover = page.getByTestId('digitalExperienceMobileOpenInDiscover');
     this.mobileOverviewTab = page.getByTestId('digitalExperienceTab-overview');
+    this.mobileSessionsTab = page.getByTestId('digitalExperienceTab-sessions');
+    this.mobileSessionsTable = page.getByTestId('digitalExperienceMobileSessionsTable');
+    this.mobileSessionDetailPage = page.getByTestId('digitalExperienceMobileSessionDetailPage');
+    this.mobileSessionTimeline = page.getByTestId('digitalExperienceMobileSessionTimeline');
     this.mobileCrashesTab = page.getByTestId('digitalExperienceTab-crashes');
     this.mobileNetworkTab = page.getByTestId('digitalExperienceTab-network');
     this.mobileNetworkEndpoints = page.getByTestId('digitalExperienceMobileNetworkEndpoints');

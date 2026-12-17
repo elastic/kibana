@@ -16,6 +16,7 @@ import {
   mobilePlatformRt,
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
+import { REMOTE_CLUSTER_NAME_MAX_LENGTH } from '../common/indices';
 import { MAX_SCHEDULE_ID_LENGTH } from '../common/types/scheduled_reports';
 import { decodeTabFacets, type FilterTab } from '../common/tab_facets';
 import { mobileFiltersParam } from '../common/mobile/mobile_filters';
@@ -126,7 +127,12 @@ export const createDigitalExperienceRoutes = (
                 path: t.type({ sessionId: t.string }),
                 query: t.intersection([
                   sessionsListQueryRt,
-                  t.partial({ focus: sessionDetailFocusRt }),
+                  t.partial({
+                    focus: sessionDetailFocusRt,
+                    // Crash group fingerprint when opened from the mobile Crashes flyout.
+                    fromCrash: boundedParamRt(MAX_CRASH_FINGERPRINT_LENGTH),
+                    cluster: boundedParamRt(REMOTE_CLUSTER_NAME_MAX_LENGTH),
+                  }),
                 ]),
               }),
             },

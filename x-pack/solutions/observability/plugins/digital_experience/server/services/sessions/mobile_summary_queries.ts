@@ -18,14 +18,17 @@ import { uniq } from 'lodash';
 import {
   CRASH_EVENTS,
   DATA_STREAM_TYPE,
+  EVENT_SCREEN_CLICK,
   EVENT_WIDGET_CLICK,
   LOGS_DATA_STREAM_TYPE,
   OS_NAME,
   OTEL_SCOPE_NAME,
   OTEL_LOGS_INDEX,
   OTEL_SPAN_ID,
+  OTEL_SPAN_NAME,
   OTEL_TRACE_ID,
   OTEL_TRACES_INDEX,
+  SCREEN_LOAD_SPAN,
   SPAN_KIND_CLIENT,
   TELEMETRY_DISTRO_NAME,
   VIEW_CONTROLLER_SCOPE,
@@ -234,7 +237,9 @@ const MOBILE_SESSION_STATS: Stat[] = [
   ['screen_view_count', 'COUNT(*) WHERE is_screen_view'],
   // The screens the session showed, as the events name them, for the Overview's screen filter.
   ['screen_names', `VALUES(${MOBILE_FIELDS.screenName})`],
-  ['tap_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_WIDGET_CLICK)}`],
+  ['tap_count', `COUNT(*) WHERE event IN (${texts([EVENT_WIDGET_CLICK, EVENT_SCREEN_CLICK])})`],
+  ['foreground_lifecycle_count', 'COUNT(*) WHERE is_foreground_lifecycle'],
+  ['background_lifecycle_count', 'COUNT(*) WHERE is_background_lifecycle'],
   // EDOT Android and EDOT iOS export from a disk buffer at least once, so a retried export can
   // store the same span twice.
   ...Object.entries(MOBILE_HTTP_REQUEST_CONDITIONS).map(([column, condition]): Stat => [
@@ -282,7 +287,9 @@ ${mobileSessionEvents('rebuild_from', 'changed_to')}
 | EVAL is_crash = event IN (${texts(CRASH_EVENTS)}),
        is_screen_view = COALESCE(${OTEL_SCOPE_NAME} == ${escapeStringValue(
          VIEW_CONTROLLER_SCOPE
-       )}, false),
+       )} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(SCREEN_LOAD_SPAN)}, false),
+       is_foreground_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("active", "inactive", "foreground") OR TO_STRING(attributes.android.app.state) IN ("created", "foreground"), false),
+       is_background_lifecycle = event == "device.app.lifecycle" AND COALESCE(TO_STRING(attributes.ios.app.state) IN ("background", "terminate") OR TO_STRING(attributes.android.app.state) == "background", false),
        is_native_crash = is_crash AND NOT COALESCE(${EXCEPTION_TYPE_FIELD} LIKE ${escapeStringValue(
          `*${JAVASCRIPT_EXCEPTION_SUFFIX}`
        )} OR ${EXCEPTION_SOURCE_FIELD} == ${escapeStringValue(JAVASCRIPT_EXCEPTION_SOURCE)}, false),

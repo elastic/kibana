@@ -37,6 +37,7 @@ import { useCreateAlertMenuItem } from '../../alerts/use_create_alert_menu_item'
 import { useCreateSloMenuItem } from '../../slos/use_create_slo_menu_item';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileNetworkTab } from '../mobile_network/mobile_network_tab';
+import { MobileSessionsTab } from '../mobile_sessions/mobile_sessions_tab';
 import { MobileOverview } from './mobile_overview';
 import { useIsDiscoverLocalOnly, useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
@@ -93,12 +94,11 @@ export function MobileApplicationPage({
 }) {
   const history = useHistory();
   const applicationsHref = useApplicationsHref();
-  const { overviewHref, overviewPath, crashesHref, networkHref, alertsHref } = useApplicationLinks(
-    serviceName,
-    SOURCE
-  );
+  const { overviewHref, overviewPath, sessionsHref, crashesHref, networkHref, alertsHref } =
+    useApplicationLinks(serviceName, SOURCE);
   const tabHrefs: Record<MobileApplicationTabId, string> = {
     overview: overviewHref,
+    sessions: sessionsHref(),
     crashes: crashesHref,
     network: networkHref,
     alerts: alertsHref,
@@ -192,7 +192,9 @@ export function MobileApplicationPage({
       />
       {!isUnsupportedTab && (
         <EuiPageSection paddingSize="m" restrictWidth={false}>
-          {tab === 'crashes' ? (
+          {tab === 'sessions' ? (
+            <MobileSessionsTab key={readyKey} serviceName={serviceName} />
+          ) : tab === 'crashes' ? (
             <MobileCrashesTab key={readyKey} serviceName={serviceName} kpisState={kpisState} />
           ) : tab === 'network' ? (
             // Reads the traces, not the summaries, so a finished summary build doesn't reload it.
