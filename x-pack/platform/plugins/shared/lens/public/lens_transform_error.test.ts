@@ -6,19 +6,22 @@
  */
 
 import { apm } from '@elastic/apm-rum';
+import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import { LensPanelTransformError } from '../common/transforms/transform_error';
 import { LensTransformError, withLensTransformErrorReporting } from './lens_transform_error';
 
 jest.mock('@elastic/apm-rum', () => ({ apm: { captureError: jest.fn() } }));
 
 const captureError = jest.mocked(apm.captureError);
+const enabledBuilder = new LensConfigBuilder(undefined, true);
+const disabledBuilder = new LensConfigBuilder(undefined, false);
 
 describe('withLensTransformErrorReporting', () => {
   beforeEach(() => captureError.mockClear());
 
   it('returns the transform result without reporting', () => {
     const result = withLensTransformErrorReporting(
-      { builder: { isEnabled: true }, direction: 'to_api', source: 'test' },
+      { builder: enabledBuilder, direction: 'to_api', source: 'test' },
       () => 'ok'
     );
     expect(result).toBe('ok');
@@ -30,7 +33,7 @@ describe('withLensTransformErrorReporting', () => {
     const run = () =>
       withLensTransformErrorReporting(
         {
-          builder: { isEnabled: true },
+          builder: enabledBuilder,
           direction: 'from_api',
           source: 'embeddable',
           chartType: 'lnsXY',
@@ -54,7 +57,7 @@ describe('withLensTransformErrorReporting', () => {
   it('uses the to_api error type and an unknown chart type by default', () => {
     expect(() =>
       withLensTransformErrorReporting(
-        { builder: { isEnabled: true }, direction: 'to_api', source: 'lens_client_create' },
+        { builder: enabledBuilder, direction: 'to_api', source: 'lens_client_create' },
         () => {
           throw new Error('boom');
         }
@@ -69,10 +72,33 @@ describe('withLensTransformErrorReporting', () => {
     });
   });
 
+  it('labels an API chart type with its Lens visualization type', () => {
+    expect(() =>
+      withLensTransformErrorReporting(
+        {
+          builder: enabledBuilder,
+          direction: 'from_api',
+          source: 'lens_client_get',
+          chartType: 'treemap',
+        },
+        () => {
+          throw new Error('boom');
+        }
+      )
+    ).toThrow(LensTransformError);
+    expect(captureError).toHaveBeenCalledWith(expect.any(LensTransformError), {
+      labels: {
+        error_type: 'LensTransformFromApiFailure',
+        source: 'lens_client_get',
+        chart_type: 'lnsPie',
+      },
+    });
+  });
+
   it('takes the chart type from a LensPanelTransformError cause', () => {
     expect(() =>
       withLensTransformErrorReporting(
-        { builder: { isEnabled: true }, direction: 'to_api', source: 'legacy_url_transform' },
+        { builder: enabledBuilder, direction: 'to_api', source: 'legacy_url_transform' },
         () => {
           throw new LensPanelTransformError({
             direction: 'to_api',
@@ -86,7 +112,7 @@ describe('withLensTransformErrorReporting', () => {
       labels: {
         error_type: 'LensTransformToApiFailure',
         source: 'legacy_url_transform',
-        chart_type: 'xy',
+        chart_type: 'lnsXY',
       },
     });
   });
@@ -95,7 +121,7 @@ describe('withLensTransformErrorReporting', () => {
     const cause = new Error('boom');
     expect(() =>
       withLensTransformErrorReporting(
-        { builder: { isEnabled: false }, direction: 'to_api', source: 'test' },
+        { builder: disabledBuilder, direction: 'to_api', source: 'test' },
         () => {
           throw cause;
         }
@@ -108,7 +134,7 @@ describe('withLensTransformErrorReporting', () => {
     const inner = new LensTransformError({ direction: 'to_api', source: 'a', cause: 'x' });
     expect(() =>
       withLensTransformErrorReporting(
-        { builder: { isEnabled: true }, direction: 'to_api', source: 'b' },
+        { builder: enabledBuilder, direction: 'to_api', source: 'b' },
         () => {
           throw inner;
         }

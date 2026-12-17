@@ -55,7 +55,7 @@ export const withLensTransformErrorReporting = <T>(
     source,
     chartType,
   }: {
-    builder: Pick<LensConfigBuilder, 'isEnabled'>;
+    builder: Pick<LensConfigBuilder, 'isEnabled' | 'getVisualizationType'>;
     direction: LensTransformDirection;
     source: string;
     chartType?: string | null;
@@ -70,8 +70,10 @@ export const withLensTransformErrorReporting = <T>(
       throw error;
     }
 
-    const resolvedChartType =
-      chartType ?? (error instanceof LensPanelTransformError ? error.chartType : undefined);
+    // label every path with the Lens visualizationType (lnsXY), whatever format it started from
+    const resolvedChartType = builder.getVisualizationType(
+      chartType ?? (error instanceof LensPanelTransformError ? error.chartType : undefined)
+    );
     const transformError = new LensTransformError({
       direction,
       source,
