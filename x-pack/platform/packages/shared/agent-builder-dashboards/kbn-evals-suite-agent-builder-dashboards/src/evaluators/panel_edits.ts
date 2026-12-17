@@ -6,7 +6,7 @@
  */
 
 import chroma from 'chroma-js';
-import { compact, minBy, partition, uniq } from 'lodash';
+import { compact, uniq } from 'lodash';
 import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
 import { parseVegaSpec } from '@kbn/dashboard-agent-authoring';
 import { columnsReferToSameExpression } from '@kbn/evals-suite-agent-builder-visualizations';
@@ -16,7 +16,6 @@ import { matchConfig } from '../config_gold';
 import {
   byReadingOrder,
   getDecoratedTableColumns,
-  getGroupByColumns,
   getLeafPanels,
   getPanelContainers,
   getPanelKind,
@@ -25,13 +24,7 @@ import {
 } from '../dashboard_panels';
 import { hasWrittenDashboard } from '../extract_dashboard';
 import { noDashboardResult, scoreChecks, skippedResult, type Check } from '../evaluator_utils';
-import type {
-  DashboardAgentEvaluator,
-  DecoratedTableColumnGold,
-  LayoutItem,
-  PanelColorName,
-  PanelEditGold,
-} from '../types';
+import type { DashboardAgentEvaluator, LayoutItem, PanelColorName, PanelEditGold } from '../types';
 
 export const DASHBOARD_PANEL_EDITS_EVALUATOR_NAME = 'Dashboard Panel Edits';
 
@@ -276,25 +269,19 @@ const countBulletItems = (content: string): number =>
  * Each asked column pairs with a decorated column of its own: by name, else as the visualization
  * suite matches columns, because an edit that regenerates the query may rename them: decorated
  * names through the panel's query, asked names through the seed panel's query when there is one.
- * A column asked for by its color pairs last, with a column the query computes.
  */
 const getTableDecorationMismatch = (
   panel: AttachmentPanel,
-  asked: readonly DecoratedTableColumnGold[],
+  asked: readonly string[],
   seed: AttachmentPanel | undefined
 ): string | undefined => {
-  const decorated = getDecoratedTableColumns(panel);
+  const decorated = getDecoratedTableColumns(panel)?.map(({ name }) => name);
   if (!decorated) {
     return `is a ${getPanelKind(panel)}, not a data_table with decorated columns`;
   }
-  const names = decorated.map(({ name }) => name);
-  const [namedColumns, colorColumns] = partition(asked, isString);
-  const askedNames = uniq(namedColumns);
-  const mismatch = `decorates [${names.join(', ')}], asked for [${[
-    ...askedNames,
-    ...colorColumns.map(() => 'a computed column by its color'),
-  ].join(', ')}]`;
-  if (decorated.length !== askedNames.length + colorColumns.length) {
+  const mismatch = `decorates [${decorated.join(', ')}], asked for [${asked.join(', ')}]`;
+  const askedColumns = uniq(asked);
+  if (decorated.length !== askedColumns.length) {
     return mismatch;
   }
   const [query = ''] = getPanelQueries(panel);
@@ -302,12 +289,12 @@ const getTableDecorationMismatch = (
   // Same names pair first, so a column that only computes the same expression can't take a
   // column asked for by name. Each remaining asked column claims the first unclaimed column
   // behind the same expression.
-  const unclaimed = decorated.filter(({ name }) => !askedNames.includes(name));
-  const paired = askedNames
-    .filter((askedName) => !names.includes(askedName))
-    .every((askedName) => {
-      const at = unclaimed.findIndex(({ name }) =>
-        columnsReferToSameExpression(askedName, askedQuery, name, query)
+  const unclaimed = decorated.filter((column) => !askedColumns.includes(column));
+  const paired = askedColumns
+    .filter((askedColumn) => !decorated.includes(askedColumn))
+    .every((askedColumn) => {
+      const at = unclaimed.findIndex((column) =>
+        columnsReferToSameExpression(askedColumn, askedQuery, column, query)
       );
       if (at === -1) {
         return false;
@@ -315,29 +302,7 @@ const getTableDecorationMismatch = (
       unclaimed.splice(at, 1);
       return true;
     });
-  if (!paired) {
-    return mismatch;
-  }
-  // The columns left are the ones asked for by color. A column the query groups by labels the
-  // rows rather than computing a value, so it never takes one. Each asked color claims the first
-  // computed column with that color.
-  const groupedBy = getGroupByColumns(panel);
-  const [grouped, computed] = partition(unclaimed, ({ name }) => groupedBy.has(name));
-  for (const { color } of colorColumns) {
-    const reports = computed.map(({ name, entry }) => ({
-      name,
-      mismatches: matchConfig({ color }, entry).mismatches,
-    }));
-    const at = reports.findIndex(({ mismatches }) => mismatches.length === 0);
-    if (at === -1) {
-      const closest = minBy(reports, ({ mismatches }) => mismatches.length);
-      return closest
-        ? `${mismatch}; ${closest.name}: ${closest.mismatches.join('; ')}`
-        : `${mismatch}; the query groups by ${grouped.map(({ name }) => name).join(', ')}`;
-    }
-    computed.splice(at, 1);
-  }
-  return undefined;
+  return paired ? undefined : mismatch;
 };
 
 /** The panel as config gold sees it: a Vega spec parsed into an object. */

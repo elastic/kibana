@@ -105,12 +105,6 @@ export interface LayoutEditGold {
 export type PanelColorName = 'red' | 'blue';
 
 /**
- * A decorated table column a gold names, or one it knows by its `color` (partial, subset-matched
- * like `config`): a column the query computes, which the agent adds and names.
- */
-export type DecoratedTableColumnGold = string | { readonly color: ConfigGold };
-
-/**
  * What one seed panel looks like after an edit, in the attachment's own shape.
  * `type` and `config` are subset-matched; `color`, `bulletList`,
  * `contentIncludes`, `vegaMark` and `decoratedTableColumns` cover what no exact
@@ -137,13 +131,10 @@ export interface PanelEditGold {
    * it, and any other (on an added panel, or one the prompt adds) by its field or expression
    * (`url.keyword`, `COUNT(*)`), since the agent picks its aliases. A column matches by name, else
    * by the field or expression behind its `STATS`, `EVAL` or `BY` alias, as the visualization suite
-   * matches columns, so an edit that renames a column still matches. A column the prompt asks the
-   * agent to add, such as a code per row, has no name the gold can know, so give it as `{ color }`:
-   * it matches a decorated column in `rows` or `metrics` with that color, which the query computes
-   * rather than groups by. For a seed panel named by id, Dashboard Chart Styling leaves its table
-   * decorations to this check.
+   * matches columns, so an edit that renames a column still matches. For a seed panel named by id,
+   * Dashboard Chart Styling leaves its table decorations to this check.
    */
-  decoratedTableColumns?: readonly DecoratedTableColumnGold[];
+  decoratedTableColumns?: readonly string[];
 }
 
 /**
