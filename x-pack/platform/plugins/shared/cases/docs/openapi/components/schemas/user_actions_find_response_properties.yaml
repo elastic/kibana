@@ -42,6 +42,7 @@ properties:
       - $ref: 'payload_create_case.yaml'
       - $ref: 'payload_delete.yaml'
       - $ref: 'payload_description.yaml'
+      - $ref: 'payload_private.yaml'
       - $ref: 'payload_pushed.yaml'
       - $ref: 'payload_settings.yaml'
       - $ref: 'payload_severity.yaml'
@@ -68,6 +69,7 @@ properties:
       - description
       - extended_fields
       - observables
+      - private
       - pushed
       - settings
       - severity
