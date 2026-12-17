@@ -19,6 +19,7 @@ interface InstallationStatusResponse {
 
 interface PerformInstallResponse {
   installed: boolean;
+  failureReason?: string;
 }
 
 const inferenceId = defaultInferenceEndpoints.ELSER;
@@ -27,6 +28,9 @@ const ELASTIC_DOCS_INSTALL_ALL_API_PATH = '/internal/product_doc_base/install';
 const ELASTIC_DOCS_UNINSTALL_ALL_API_PATH = '/internal/product_doc_base/uninstall';
 
 const AGENTS_API_BASE_PATH = '/api/agent_builder/agents';
+
+const INSTALL_STATUS_POLL_INTERVAL_MS = 2_000;
+const INSTALL_STATUS_POLL_TIMEOUT_MS = 60_000;
 
 const evaluate = base.extend<{ evaluateDataset: EvaluateDataset }, {}>({
   evaluateDataset: [
@@ -53,14 +57,17 @@ evaluate.describe(
     let productDocAgentId: string | undefined;
 
     evaluate.beforeAll(async ({ fetch, log, connector }) => {
-      // Ensure Elastic documentation is installed
-      const status = (await fetch(
-        `${ELASTIC_DOCS_INSTALLATION_STATUS_API_PATH}?inferenceId=${encodeURIComponent(
-          inferenceId
-        )}`
-      )) as InstallationStatusResponse;
+      const getStatus = async () =>
+        (
+          (await fetch(
+            `${ELASTIC_DOCS_INSTALLATION_STATUS_API_PATH}?inferenceId=${encodeURIComponent(
+              inferenceId
+            )}`
+          )) as InstallationStatusResponse
+        ).overall;
 
-      if (status.overall === 'installed') {
+      // Ensure Elastic documentation is installed
+      if ((await getStatus()) === 'installed') {
         log.debug('Elastic documentation already installed');
       } else {
         log.info('Installing Elastic documentation');
@@ -69,17 +76,22 @@ evaluate.describe(
           body: JSON.stringify({ inferenceId }),
         })) as PerformInstallResponse;
 
-        if (!installResponse.installed) {
-          throw new Error('Documentation did not install successfully before running evaluations.');
+        if (installResponse.failureReason) {
+          throw new Error(`Documentation install failed: ${installResponse.failureReason}`);
         }
 
-        const verify = (await fetch(
-          `${ELASTIC_DOCS_INSTALLATION_STATUS_API_PATH}?inferenceId=${encodeURIComponent(
-            inferenceId
-          )}`
-        )) as InstallationStatusResponse;
-        if (verify.overall !== 'installed') {
-          throw new Error('Documentation is not fully installed, cannot proceed with evaluations.');
+        // Right after the install task finishes, the route can still read it as running and
+        // answer `installed: false`, so poll the status before giving up.
+        let overall = await getStatus();
+        const deadline = Date.now() + INSTALL_STATUS_POLL_TIMEOUT_MS;
+        while (overall !== 'installed' && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, INSTALL_STATUS_POLL_INTERVAL_MS));
+          overall = await getStatus();
+        }
+        if (overall !== 'installed') {
+          throw new Error(
+            `Documentation is not installed (status: ${overall}), cannot proceed with evaluations.`
+          );
         }
 
         installedBySuite = true;

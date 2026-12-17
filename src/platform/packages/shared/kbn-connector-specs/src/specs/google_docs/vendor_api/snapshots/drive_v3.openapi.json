@@ -972,26 +972,22 @@
         "parameters": [
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "$.xgafv",
+            "name": "oauth_token",
             "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
               "type": "string"
             }
           },
@@ -1010,14 +1006,18 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "$.xgafv",
             "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1031,7 +1031,14 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1046,14 +1053,7 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -1123,26 +1123,22 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "$.xgafv",
+            "name": "oauth_token",
             "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
               "type": "string"
             }
           },
@@ -1161,14 +1157,18 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "$.xgafv",
             "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1182,7 +1182,14 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -1197,39 +1204,21 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "key",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "upload_protocol",
+            "name": "includeLabels",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "deprecated": true,
-            "in": "query",
-            "name": "supportsTeamDrives",
-            "schema": {
-              "default": "false",
-              "deprecated": true,
-              "type": "boolean"
             }
           },
           {
             "in": "query",
             "name": "supportsAllDrives",
-            "schema": {
-              "default": "false",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "acknowledgeAbuse",
             "schema": {
               "default": "false",
               "type": "boolean"
@@ -1244,9 +1233,20 @@
           },
           {
             "in": "query",
-            "name": "includeLabels",
+            "name": "acknowledgeAbuse",
             "schema": {
-              "type": "string"
+              "default": "false",
+              "type": "boolean"
+            }
+          },
+          {
+            "deprecated": true,
+            "in": "query",
+            "name": "supportsTeamDrives",
+            "schema": {
+              "default": "false",
+              "deprecated": true,
+              "type": "boolean"
             }
           }
         ],
