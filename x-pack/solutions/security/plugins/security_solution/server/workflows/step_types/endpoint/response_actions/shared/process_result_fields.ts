@@ -9,10 +9,14 @@ import {
   PROCESS_COMMAND_MAX_LENGTH,
   PROCESS_ENTITY_ID_MAX_LENGTH,
 } from '../../../../../../common/workflows/step_types/endpoint/response_actions/process_target';
+import type { z } from '@kbn/zod/v4';
+import type { buildProcessResultFieldsShape } from '../../../../../../common/workflows/step_types/endpoint/response_actions/process_target';
 import type { ToResultFields } from './poll';
 
 /** Reads bounded process fields from an agent response. */
-export const toProcessResultFields: ToResultFields = (content) => {
+export const toProcessResultFields: ToResultFields<
+  z.infer<z.ZodObject<ReturnType<typeof buildProcessResultFieldsShape>>>
+> = (content) => {
   if (typeof content !== 'object' || content === null) return {};
   const fields: Record<string, string | number> = {};
   if ('pid' in content) {

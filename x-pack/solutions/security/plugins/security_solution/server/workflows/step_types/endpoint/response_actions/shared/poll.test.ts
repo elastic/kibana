@@ -8,6 +8,7 @@
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+import type { ToResultFieldsContext } from './poll';
 import { pollResponseAction } from './poll';
 
 const state = {
@@ -70,7 +71,10 @@ describe('pollResponseAction result fields', () => {
     expect(result.output.results[1]).not.toHaveProperty('pid');
     expect(result.output.results[2]).not.toHaveProperty('pid');
     expect(toResultFields).toHaveBeenCalledTimes(1);
-    expect(toResultFields).toHaveBeenCalledWith({ pid: 42 });
+    expect(toResultFields).toHaveBeenCalledWith(
+      { pid: 42 },
+      { status: 'failed', budget: { remainingBytes: 8 * 1024 * 1024 } }
+    );
   });
 
   it('should keep continuation state and a failed final read free of extra fields', async () => {
@@ -119,5 +123,88 @@ describe('pollResponseAction result fields mapper that throws', () => {
       { stepId: 'test', toResultFields: throwingMapper }
     );
     expect(result).toMatchObject({ output: { action_ids: ['action-1'] } });
+  });
+});
+
+describe('shared terminal result budget', () => {
+  it('passes one mutable budget to hosts in input order and permits arrays', async () => {
+    callKibanaApi.mockResolvedValue(
+      reply({
+        ...data,
+        outputs: { a: { content: {} }, b: { content: {} } },
+      })
+    );
+    const remaining: number[] = [];
+    const toResultFields = jest.fn((_content: unknown, { budget }: ToResultFieldsContext) => {
+      remaining.push(budget.remainingBytes);
+      budget.remainingBytes -= 10;
+      return { processes: [{ pid: '42' }] };
+    });
+    const result = await pollResponseAction(context, { stepId: 'test', toResultFields });
+    expect(remaining).toEqual([8 * 1024 * 1024, 8 * 1024 * 1024 - 10]);
+    expect(toResultFields.mock.calls.map(([, ctx]) => ctx.status)).toEqual(['failed', 'success']);
+    expect(toResultFields.mock.calls[0][1].budget).toBe(toResultFields.mock.calls[1][1].budget);
+    expect(result).toMatchObject({
+      output: {
+        results: [
+          { endpoint_id: 'a', processes: [{ pid: '42' }] },
+          { endpoint_id: 'b', processes: [{ pid: '42' }] },
+          { endpoint_id: 'c' },
+        ],
+      },
+    });
+  });
+});
+
+describe('oversized action details', () => {
+  it.each([false, true])('ends immediately with stored success=%s', async (success) => {
+    callKibanaApi.mockRejectedValue(
+      Object.assign(new Error('too large'), {
+        name: 'CallKibanaApiResponseTooLargeError',
+        limitBytes: 10 * 1024 * 1024,
+      })
+    );
+    const lastResults = [
+      {
+        endpoint_id: 'a',
+        agent_type: 'endpoint' as const,
+        status: success ? ('success' as const) : ('pending' as const),
+      },
+    ];
+    const result = await pollResponseAction(
+      { ...context, state: { ...state, last_results: lastResults } },
+      { stepId: 'test' }
+    );
+    expect(result).toMatchObject({
+      output: {
+        status: success ? 'partial' : 'failed',
+        error_code: 'RESULT_TOO_LARGE',
+        action_ids: ['action-1'],
+        results: lastResults,
+      },
+    });
+    expect(result).not.toHaveProperty('nextPollDelayMs');
+  });
+
+  it('does not match the name without the engine limit marker', async () => {
+    callKibanaApi.mockRejectedValue(
+      Object.assign(new Error('unrelated'), {
+        name: 'CallKibanaApiResponseTooLargeError',
+      })
+    );
+    expect(await pollResponseAction(context, { stepId: 'test' })).not.toHaveProperty('output');
+  });
+
+  it('preserves abort handling for oversized reads', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const error = Object.assign(new Error('too large'), {
+      name: 'CallKibanaApiResponseTooLargeError',
+      limitBytes: 10,
+    });
+    callKibanaApi.mockRejectedValue(error);
+    await expect(
+      pollResponseAction({ ...context, abortSignal: controller.signal }, { stepId: 'test' })
+    ).rejects.toBe(error);
   });
 });
