@@ -7,7 +7,7 @@
 
 import type { SavedObjectsFindResult } from '@kbn/core/server';
 import type { Logger } from '@kbn/core/server';
-import { queryMonitorStatusAlert } from './query_monitor_status_alert';
+import { getRangeGroups, queryMonitorStatusAlert } from './query_monitor_status_alert';
 import type { EncryptedSyntheticsMonitorAttributes } from '../../../../common/runtime_types';
 import type { SyntheticsEsClient } from '../../../lib';
 
@@ -73,7 +73,7 @@ describe('queryMonitorStatusAlert', () => {
     const result = await queryMonitorStatusAlert({
       esClient,
       monitorLocationIds: ['location1'],
-      range: { from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' },
+      getRange: () => ({ from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' }),
       monitorQueryIds: ['monitor1'],
       numberOfChecks: 3,
       monitorsData: {
@@ -114,6 +114,7 @@ describe('queryMonitorStatusAlert', () => {
                   'monitor.id': ['monitor1'],
                 },
               },
+              { bool: { must_not: [{ terms: { _tier: ['data_frozen'] } }] } },
               {
                 terms: {
                   'observer.name': ['location1'],
@@ -263,7 +264,7 @@ describe('queryMonitorStatusAlert', () => {
     const result = await queryMonitorStatusAlert({
       esClient,
       monitorLocationIds: ['location1', 'location2', 'location3'],
-      range: { from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' },
+      getRange: () => ({ from: '2025-05-27T13:30:00Z', to: '2025-05-27T14:30:00Z' }),
       monitorQueryIds: ['monitor1'],
       numberOfChecks: 3,
       monitorsData: {
@@ -294,6 +295,55 @@ describe('queryMonitorStatusAlert', () => {
       up: 1,
       down: 1,
       pending: 1,
+    });
+  });
+
+  describe('getRangeGroups', () => {
+    const minute = 60 * 1000;
+    const monitorsData = {
+      oneMinute: { scheduleInMs: minute, locations: ['location1'], type: 'http' },
+      fourHours: { scheduleInMs: 240 * minute, locations: ['location1'], type: 'http' },
+      weekdays: { scheduleInMs: 4320 * minute, locations: ['location1'], type: 'http' },
+      weekly: { scheduleInMs: 10080 * minute, locations: ['location1'], type: 'http' },
+      alsoWeekdays: { scheduleInMs: 4320 * minute, locations: ['location1'], type: 'http' },
+    };
+    const getRange = (periodMs: number) => ({ from: `now-${periodMs / minute}m`, to: 'now' });
+
+    it('keeps interval monitors on one range, and gives each longer cron period its own', () => {
+      expect(getRangeGroups(Object.keys(monitorsData), monitorsData, getRange)).toEqual([
+        { range: { from: 'now-240m', to: 'now' }, monitorQueryIds: ['oneMinute', 'fourHours'] },
+        { range: { from: 'now-4320m', to: 'now' }, monitorQueryIds: ['weekdays', 'alsoWeekdays'] },
+        { range: { from: 'now-10080m', to: 'now' }, monitorQueryIds: ['weekly'] },
+      ]);
+    });
+
+    it('queries each range separately', async () => {
+      esClient.search = jest
+        .fn()
+        .mockResolvedValue({ body: { aggregations: { id: { buckets: [] } } } });
+
+      await queryMonitorStatusAlert({
+        esClient,
+        monitorLocationIds: ['location1'],
+        getRange,
+        monitorQueryIds: ['oneMinute', 'weekly'],
+        numberOfChecks: 1,
+        monitorsData,
+        monitors: [],
+        logger,
+      });
+
+      const searched = (esClient.search as jest.Mock).mock.calls.map(([params]) => {
+        const { filter } = params.query.bool;
+        return {
+          from: filter.find((f: any) => f.range?.['@timestamp']).range['@timestamp'].gte,
+          ids: filter.find((f: any) => f.terms?.['monitor.id']).terms['monitor.id'],
+        };
+      });
+      expect(searched).toEqual([
+        { from: 'now-1m', ids: ['oneMinute'] },
+        { from: 'now-10080m', ids: ['weekly'] },
+      ]);
     });
   });
 });

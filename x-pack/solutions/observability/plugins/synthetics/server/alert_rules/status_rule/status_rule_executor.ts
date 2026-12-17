@@ -184,8 +184,6 @@ export class StatusRuleExecutor {
     const { enabledMonitorQueryIds, maxPeriod, monitorLocationIds, monitorsData } =
       await this.init();
 
-    const range = this.getRange(maxPeriod);
-
     const { numberOfChecks } = getConditionType(this.params.condition);
 
     if (enabledMonitorQueryIds.length === 0) {
@@ -219,7 +217,7 @@ export class StatusRuleExecutor {
     const currentStatus = await queryMonitorStatusAlert({
       esClient: this.esClient,
       monitorLocationIds: listOfLocationAfterFilter,
-      range,
+      getRange: this.getRange,
       monitorQueryIds: enabledMonitorQueryIds,
       numberOfChecks,
       includeRetests: this.params.condition?.includeRetests,

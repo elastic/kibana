@@ -21,11 +21,41 @@ import type {
   OverviewPing,
 } from '../../../../common/runtime_types';
 import type { SyntheticsEsClient } from '../../../lib';
+import { ALLOWED_SCHEDULES_IN_MINUTES } from '../../../../common/constants/monitor_defaults';
 import { getSearchPingsParams } from './get_search_ping_params';
 import type { ConfigStats } from './helpers';
 import { calculateIsValidPing, getConfigStats, getPendingConfigs } from './helpers';
 
 const DEFAULT_MAX_ES_BUCKET_SIZE = 10000;
+const MAX_INTERVAL_MS = Math.max(...ALLOWED_SCHEDULES_IN_MINUTES.map(Number)) * 60 * 1000;
+
+interface Range {
+  from: string;
+  to: string;
+}
+
+/**
+ * Splits the monitors into the ranges their pings are searched in. Monitors that run at most every
+ * `MAX_INTERVAL_MS` share the range of the longest of them. A cron monitor can go days between runs,
+ * so each longer period gets a range of its own instead of widening the search for every monitor.
+ */
+export const getRangeGroups = (
+  monitorQueryIds: string[],
+  monitorsData: Record<string, MonitorData>,
+  getRange: (periodMs: number) => Range
+): Array<{ range: Range; monitorQueryIds: string[] }> => {
+  const periods = monitorQueryIds.map((id) => monitorsData[id].scheduleInMs);
+  const sharedPeriod = Math.max(0, ...periods.filter((period) => period <= MAX_INTERVAL_MS));
+  const idsByPeriod = new Map<number, string[]>();
+  monitorQueryIds.forEach((id, index) => {
+    const period = periods[index] > MAX_INTERVAL_MS ? periods[index] : sharedPeriod;
+    idsByPeriod.set(period, [...(idsByPeriod.get(period) ?? []), id]);
+  });
+  return [...idsByPeriod].map(([period, ids]) => ({
+    range: getRange(period),
+    monitorQueryIds: ids,
+  }));
+};
 
 export interface AlertStatusResponse {
   upConfigs: AlertStatusConfigs;
@@ -38,7 +68,7 @@ export interface AlertStatusResponse {
 export async function queryMonitorStatusAlert({
   esClient,
   monitorLocationIds,
-  range,
+  getRange,
   monitorQueryIds,
   numberOfChecks,
   includeRetests = true,
@@ -48,7 +78,8 @@ export async function queryMonitorStatusAlert({
 }: {
   esClient: SyntheticsEsClient;
   monitorLocationIds: string[];
-  range: { from: string; to: string };
+  /** The range to search the pings of monitors that run every `periodMs`. */
+  getRange: (periodMs: number) => Range;
   monitorQueryIds: string[];
   numberOfChecks: number;
   includeRetests?: boolean;
@@ -57,7 +88,6 @@ export async function queryMonitorStatusAlert({
   logger: Logger;
 }): Promise<AlertStatusResponse> {
   const idSize = Math.trunc(DEFAULT_MAX_ES_BUCKET_SIZE / monitorLocationIds.length || 1);
-  const pageCount = Math.ceil(monitorQueryIds.length / idSize);
   const upConfigs: AlertStatusConfigs = {};
   const downConfigs: AlertStatusConfigs = {};
 
@@ -71,11 +101,17 @@ export async function queryMonitorStatusAlert({
     }
   }
 
-  await pMap(
-    times(pageCount),
-    async (i) => {
-      const idsToQuery = (monitorQueryIds as string[]).slice(i * idSize, i * idSize + idSize);
+  const pages = getRangeGroups(monitorQueryIds, monitorsData, getRange).flatMap(
+    ({ range, monitorQueryIds: groupIds }) =>
+      times(Math.ceil(groupIds.length / idSize), (i) => ({
+        range,
+        idsToQuery: groupIds.slice(i * idSize, i * idSize + idSize),
+      }))
+  );
 
+  await pMap(
+    pages,
+    async ({ range, idsToQuery }) => {
       const params = getSearchPingsParams({
         idSize,
         idsToQuery,
