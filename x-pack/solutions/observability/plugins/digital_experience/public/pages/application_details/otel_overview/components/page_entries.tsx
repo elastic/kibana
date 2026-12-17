@@ -79,6 +79,14 @@ const loadErrorReason = (message: string) =>
     values: { message },
   });
 
+const WITHOUT_ROUTES_REASON = i18n.translate(
+  'xpack.digitalExperience.overview.topPages.entriesWithoutRoutes',
+  {
+    defaultMessage:
+      'The session summaries of this time range were written before they named pages by route. The sessions show once they are rebuilt.',
+  }
+);
+
 const outsideListReason = (count: number) =>
   i18n.translate('xpack.digitalExperience.overview.topPages.entriesOutsideList', {
     defaultMessage:
@@ -117,12 +125,13 @@ export const pageEntryOf = (
   if (hasQuery) return { kind: 'unknown', reason: QUERY_REASON };
   if (error) return { kind: 'unknown', reason: loadErrorReason(error.message) };
   if (!response) return isLoading ? { kind: 'loading' } : { kind: 'unknown', reason: NO_SUMMARIES };
-  const { entryPages, isComplete } = response;
+  const { entryPages, isComplete, summariesWithoutRoutes } = response;
   if (entryPages.length === 0) return { kind: 'unknown', reason: NO_SUMMARIES };
   // Named in the summaries by its route, or by its path without one
   const page = summaryPageOf(url);
   const entry = entryPages.find((candidate) => candidate.page === page);
   if (!entry) {
+    if (summariesWithoutRoutes) return { kind: 'unknown', reason: WITHOUT_ROUTES_REASON };
     return isComplete
       ? { kind: 'known', page, sessions: 0, bounceRate: null }
       : { kind: 'unknown', reason: outsideListReason(entryPages.length) };

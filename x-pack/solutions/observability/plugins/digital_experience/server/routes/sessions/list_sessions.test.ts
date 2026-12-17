@@ -404,6 +404,24 @@ describe('buildListSessionsRequest', () => {
     });
   });
 
+  it('counts a selected entry page by its path or by its route, as the list matches it', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      facets: { entryPages: [{ value: '/products/{slug}', exclude: false }] },
+    });
+    expect(request.aggs?.entryPages.aggs?.selected.filters?.filters).toEqual({
+      '/products/{slug}': {
+        bool: {
+          should: [
+            { terms: { entry_page: ['/products/{slug}'] } },
+            { terms: { entry_route: ['/products/{slug}'] } },
+          ],
+          minimum_should_match: 1,
+        },
+      },
+    });
+  });
+
   it('matches an entry page by its path or by its route', () => {
     const request = buildListSessionsRequest({
       ...baseParams,

@@ -172,6 +172,18 @@ const entryPageClauses = (selection: string | FilterValue[]): QueryDslQueryConta
   ];
 };
 
+/**
+ * A facet's values and the count of each selected value. An entry page is counted as the list
+ * matches it, by its path or its route, so a route opened from Top pages isn't counted as 0.
+ */
+const facetAggregationsOf = (name: FacetName, selection?: string | FilterValue[]) => {
+  const aggs = facetAggregations(SESSION_FACET_FIELDS[name], FACET_SIZE, selection);
+  if (name !== 'entryPages' || !aggs.selected || !selection) return aggs;
+  const keys = typeof selection === 'string' ? [selection] : selection.map(({ value }) => value);
+  const filters = Object.fromEntries(keys.map((key) => [key, matchesEntryPage([key])]));
+  return { ...aggs, selected: { filters: { filters, keyed: false } } };
+};
+
 const facetFilters = (
   facets: ListSessionsParams['facets'] = {},
   exclude?: FacetName
@@ -287,7 +299,7 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
       {
         // Each facet ignores its own selection so its other values stay selectable.
         filter: inEnvironment(listedFilter(params, name)),
-        aggs: facetAggregations(SESSION_FACET_FIELDS[name], FACET_SIZE, params.facets?.[name]),
+        aggs: facetAggregationsOf(name, params.facets?.[name]),
       },
     ])
   );

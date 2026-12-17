@@ -106,7 +106,9 @@ describe('getEntryPages', () => {
       _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
       hits: { total: { value: 50, relation: 'eq' }, hits: [] },
       aggregations: {
+        with_routes: { doc_count: 45 },
         by_route: {
+          doc_count: 45,
           pages: {
             buckets: [
               { key: '/', doc_count: 30, bounced: { doc_count: 12 } },
@@ -114,7 +116,7 @@ describe('getEntryPages', () => {
             ],
           },
         },
-        by_path: { pages: { buckets: [], sum_other_doc_count: 0 } },
+        by_path: { doc_count: 0, pages: { buckets: [], sum_other_doc_count: 0 } },
       },
     });
 
@@ -124,6 +126,7 @@ describe('getEntryPages', () => {
         { page: '/products/{slug}', sessions: 15, bounceRate: 0 },
       ],
       isComplete: true,
+      summariesWithoutRoutes: false,
     });
   });
 
@@ -135,10 +138,13 @@ describe('getEntryPages', () => {
       _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
       hits: { total: { value: 60, relation: 'eq' }, hits: [] },
       aggregations: {
+        with_routes: { doc_count: 10 },
         by_route: {
+          doc_count: 10,
           pages: { buckets: [{ key: '/cart', doc_count: 10, bounced: { doc_count: 2 } }] },
         },
         by_path: {
+          doc_count: 50,
           pages: {
             buckets: [
               { key: '/products/jacket', doc_count: 40, bounced: { doc_count: 4 } },
@@ -155,6 +161,7 @@ describe('getEntryPages', () => {
         { page: '/cart', sessions: 20, bounceRate: 0.5 },
       ],
       isComplete: true,
+      summariesWithoutRoutes: false,
     });
   });
 
@@ -170,6 +177,7 @@ describe('getEntryPages', () => {
     await expect(getEntryPages(client, PARAMS)).resolves.toEqual({
       entryPages: [],
       isComplete: true,
+      summariesWithoutRoutes: false,
     });
   });
 
@@ -192,5 +200,29 @@ describe('getEntryPages', () => {
     });
 
     await expect(getEntryPages(client, PARAMS)).resolves.toMatchObject({ isComplete: false });
+  });
+
+  it('says when every summary was written before they named pages by route', async () => {
+    const client = elasticsearchServiceMock.createElasticsearchClient();
+    client.search.mockResolvedValue({
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+      hits: { total: { value: 40, relation: 'eq' }, hits: [] },
+      aggregations: {
+        with_routes: { doc_count: 0 },
+        by_route: { doc_count: 0, pages: { buckets: [] } },
+        by_path: {
+          doc_count: 40,
+          pages: {
+            buckets: [{ key: '/products/jacket', doc_count: 40, bounced: { doc_count: 4 } }],
+          },
+        },
+      },
+    });
+
+    await expect(getEntryPages(client, PARAMS)).resolves.toMatchObject({
+      summariesWithoutRoutes: true,
+    });
   });
 });

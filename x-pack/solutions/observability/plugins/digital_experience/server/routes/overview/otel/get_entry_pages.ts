@@ -35,8 +35,9 @@ interface EntryPageTerms {
 }
 
 interface EntryPagesAggs {
-  by_route: EntryPageTerms;
-  by_path: EntryPageTerms;
+  by_route: EntryPageTerms & { doc_count: number };
+  by_path: EntryPageTerms & { doc_count: number };
+  with_routes: { doc_count: number };
 }
 
 /** The sessions that started on each page, and those of them that bounced. */
@@ -90,6 +91,8 @@ export const buildEntryPagesRequest = ({
     },
   },
   aggs: {
+    // Summaries that name pages by route; every one written since has its journey's routes
+    with_routes: { filter: { exists: { field: 'journey_routes' } } },
     // Each page named as Top pages names it: by its route, or by its path without one
     by_route: { filter: HAS_ENTRY_ROUTE, aggs: entryPageTerms('entry_route') },
     // Summaries written before they named pages by route have the path only
@@ -147,5 +150,8 @@ export const getEntryPages = async (
       aggs?.by_path.pages.buckets ?? [],
     ]),
     isComplete: isComplete(aggs?.by_route) && isComplete(aggs?.by_path),
+    summariesWithoutRoutes:
+      (aggs?.by_route.doc_count ?? 0) + (aggs?.by_path.doc_count ?? 0) > 0 &&
+      aggs?.with_routes.doc_count === 0,
   };
 };

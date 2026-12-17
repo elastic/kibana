@@ -150,6 +150,11 @@ export interface ApplicationEntryPagesResponse {
    * had fewer than the last one listed.
    */
   isComplete: boolean;
+  /**
+   * Whether the summaries of the time range were all written before they named pages by route, so
+   * a page named by its route is not found even if sessions started on it.
+   */
+  summariesWithoutRoutes: boolean;
 }
 
 /**

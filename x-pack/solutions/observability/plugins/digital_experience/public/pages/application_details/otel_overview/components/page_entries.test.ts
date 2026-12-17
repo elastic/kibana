@@ -14,6 +14,7 @@ const RESPONSE: ApplicationEntryPagesResponse = {
     { page: '/cart', sessions: 4, bounceRate: 0.5 },
   ],
   isComplete: true,
+  summariesWithoutRoutes: false,
 };
 
 const entries = (overrides: Partial<PageEntries> = {}): PageEntries => ({
@@ -55,6 +56,15 @@ describe('pageEntryOf', () => {
     ).toMatchObject({ kind: 'unknown' });
   });
 
+  it('knows no sessions of a page missing from summaries written before they named pages by route', () => {
+    const response = { ...RESPONSE, summariesWithoutRoutes: true };
+    expect(pageEntryOf(entries({ response }), '/search')).toMatchObject({
+      kind: 'unknown',
+      reason: expect.stringContaining('before they named pages by route'),
+    });
+    expect(pageEntryOf(entries({ response }), '/cart')).toMatchObject({ kind: 'known' });
+  });
+
   it('knows none with a query, an error, or no summaries, and waits while loading', () => {
     expect(pageEntryOf(entries({ hasQuery: true }), '/cart')).toMatchObject({ kind: 'unknown' });
     expect(pageEntryOf(entries({ error: new Error('boom') }), '/cart')).toMatchObject({
@@ -62,7 +72,7 @@ describe('pageEntryOf', () => {
       reason: expect.stringContaining('boom'),
     });
     expect(
-      pageEntryOf(entries({ response: { entryPages: [], isComplete: true } }), '/cart')
+      pageEntryOf(entries({ response: { ...RESPONSE, entryPages: [] } }), '/cart')
     ).toMatchObject({ kind: 'unknown' });
     expect(pageEntryOf(entries({ response: undefined, isLoading: true }), '/cart')).toEqual({
       kind: 'loading',

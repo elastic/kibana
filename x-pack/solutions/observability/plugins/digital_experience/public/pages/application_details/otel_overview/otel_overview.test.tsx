@@ -189,6 +189,7 @@ const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
     { page: '/products', sessions: 10, bounceRate: 0.1 },
   ],
   isComplete: true,
+  summariesWithoutRoutes: false,
 };
 
 const versionRow = (version: string, firstSeen: number, sessions: number): VersionRow => ({
