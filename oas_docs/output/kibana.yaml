@@ -7444,6 +7444,50 @@ paths:
                   rule_type_id: .es-query
                   schedule:
                     interval: 1d
+              createIndexThresholdRruleRuleRequest:
+                description: |
+                  Create an index threshold rule that runs every weekday at 9:00 in the Europe/Rome timezone and uses a server log connector to send notifications when the threshold is met.
+                summary: Index threshold rule with a recurring schedule
+                value:
+                  actions:
+                    - frequency:
+                        notify_when: onActionGroupChange
+                        summary: false
+                      group: threshold met
+                      id: 48de3460-f401-11ed-9f8e-399c75a2deeb
+                      params:
+                        level: info
+                        message: |-
+                          Rule '{{rule.name}}' is active for group '{{context.group}}':
+
+                          - Value: {{context.value}}
+                          - Conditions Met: {{context.conditions}} over {{rule.params.timeWindowSize}}{{rule.params.timeWindowUnit}}
+                          - Timestamp: {{context.date}}
+                  alert_delay:
+                    active: 3
+                  consumer: alerts
+                  name: my rule
+                  params:
+                    aggField: sheet.version
+                    aggType: avg
+                    groupBy: top
+                    index:
+                      - .test-index
+                    termField: name.keyword
+                    termSize: 6
+                    threshold:
+                      - 1000
+                    thresholdComparator: '>'
+                    timeField: '@timestamp'
+                    timeWindowSize: 5
+                    timeWindowUnit: m
+                  rule_type_id: .index-threshold
+                  schedule:
+                    rrule: |-
+                      DTSTART;TZID=Europe/Rome:20260101T090000
+                      RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0
+                  tags:
+                    - cpu
               createIndexThresholdRuleRequest:
                 description: |
                   Create an index threshold rule that uses a server log connector to send notifications when the threshold is met.
@@ -7755,6 +7799,70 @@ paths:
                     tags: []
                     throttle: null
                     updated_at: '2023-08-22T00:03:38.263Z'
+                    updated_by: elastic
+                createIndexThresholdRruleRuleResponse:
+                  description: The response for successfully creating an index threshold rule with a recurring schedule.
+                  summary: Index threshold rule with a recurring schedule
+                  value:
+                    actions:
+                      - connector_type_id: .server-log
+                        frequency:
+                          notify_when: onActionGroupChange
+                          summary: false
+                          throttle: null
+                        group: threshold met
+                        id: dceeb5d0-6b41-11eb-802b-85b0c1bc8ba2
+                        params:
+                          level: info
+                          message: |-
+                            Rule {{rule.name}} is active for group {{context.group} :
+
+                            - Value: {{context.value}}
+                            - Conditions Met: {{context.conditions}} over {{rule.params.timeWindowSize}}{{rule.params.timeWindowUnit}}
+                            - Timestamp: {{context.date}}
+                        uuid: 07aef2a0-9eed-4ef9-94ec-39ba58eb609d
+                    alert_delay:
+                      active: 3
+                    api_key_created_by_user: false
+                    api_key_owner: elastic
+                    consumer: alerts
+                    created_at: '2022-06-08T17:20:31.632Z'
+                    created_by: elastic
+                    enabled: true
+                    execution_status:
+                      last_execution_date: '2022-06-08T17:20:31.632Z'
+                      status: pending
+                    id: 41893910-6bca-11eb-9e0d-85d233e3ee35
+                    mute_all: false
+                    muted_alert_ids: []
+                    name: my rule
+                    notify_when: null
+                    params:
+                      aggField: sheet.version
+                      aggType: avg
+                      groupBy: top
+                      index:
+                        - .test-index
+                      termField: name.keyword
+                      termSize: 6
+                      threshold:
+                        - 1000
+                      thresholdComparator: '>'
+                      timeField: '@timestamp'
+                      timeWindowSize: 5
+                      timeWindowUnit: m
+                    revision: 0
+                    rule_type_id: .index-threshold
+                    running: false
+                    schedule:
+                      rrule: |-
+                        DTSTART;TZID=Europe/Rome:20260101T090000
+                        RRULE:FREQ=WEEKLY;BYHOUR=9;BYMINUTE=0;BYDAY=MO,TU,WE,TH,FR
+                    scheduled_task_id: 425b0800-6bca-11eb-9e0d-85d233e3ee35
+                    tags:
+                      - cpu
+                    throttle: null
+                    updated_at: '2022-06-08T17:20:31.632Z'
                     updated_by: elastic
                 createIndexThresholdRuleResponse:
                   description: The response for successfully creating an index threshold rule.
@@ -170031,15 +170139,27 @@ components:
             - apm.anomaly
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -170190,15 +170310,27 @@ components:
             - apm.error_rate
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -170445,15 +170577,27 @@ components:
             - apm.transaction_duration
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -170598,15 +170742,27 @@ components:
             - apm.transaction_error_rate
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -170712,13 +170868,25 @@ components:
             rule_type_id:
               type: string
             schedule:
-              additionalProperties: false
-              type: object
-              properties:
-                interval:
-                  type: string
-              required:
-                - interval
+              anyOf:
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    interval:
+                      description: The interval is specified in seconds, minutes, hours, or days.
+                      type: string
+                  required:
+                    - interval
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    rrule:
+                      description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                      maxLength: 1024
+                      type: string
+                  required:
+                    - rrule
+              description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
             tags:
               items:
                 type: string
@@ -173465,15 +173633,27 @@ components:
             - datasetQuality.degradedDocs
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -175397,15 +175577,27 @@ components:
             - .es-query
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -176489,15 +176681,27 @@ components:
             - .geo-containment
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -178050,15 +178254,27 @@ components:
             - .index-threshold
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -184883,15 +185099,27 @@ components:
             - logs.alert.document.count
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -185874,15 +186102,27 @@ components:
             - metrics.alert.inventory.threshold
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -186142,15 +186382,27 @@ components:
             - metrics.alert.threshold
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -186511,15 +186763,27 @@ components:
             - monitoring_alert_cluster_health
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -186630,15 +186894,27 @@ components:
             - monitoring_alert_cpu_usage
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -186749,15 +187025,27 @@ components:
             - monitoring_alert_disk_usage
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -186868,15 +187156,27 @@ components:
             - monitoring_alert_elasticsearch_version_mismatch
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -186987,15 +187287,27 @@ components:
             - monitoring_alert_jvm_memory_usage
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -187106,15 +187418,27 @@ components:
             - monitoring_alert_kibana_version_mismatch
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -187225,15 +187549,27 @@ components:
             - monitoring_alert_license_expiration
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -187344,15 +187680,27 @@ components:
             - monitoring_alert_logstash_version_mismatch
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -187463,15 +187811,27 @@ components:
             - monitoring_alert_missing_monitoring_data
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -187582,15 +187942,27 @@ components:
             - monitoring_alert_nodes_changed
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -187699,15 +188071,27 @@ components:
             - monitoring_alert_thread_pool_search_rejections
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -187816,15 +188200,27 @@ components:
             - monitoring_alert_thread_pool_write_rejections
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -187935,15 +188331,27 @@ components:
             - monitoring_ccr_read_exceptions
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -188057,15 +188465,27 @@ components:
             - monitoring_shard_size
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -189483,15 +189903,27 @@ components:
           description: The rule type identifier.
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -190150,15 +190582,27 @@ components:
             - observability.rules.custom_threshold
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -194176,14 +194620,25 @@ components:
           nullable: true
           type: boolean
         schedule:
-          additionalProperties: false
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         scheduled_task_id:
           description: Identifier of the scheduled task.
           type: string
@@ -195539,15 +195994,27 @@ components:
             - slo.rules.burnRate
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -198992,15 +199459,27 @@ components:
             - transform_health
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -200756,14 +201235,27 @@ components:
           description: The parameters for the rule.
           type: object
         schedule:
-          additionalProperties: false
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           items:
@@ -209385,15 +209877,27 @@ components:
             - xpack.ml.anomaly_detection_alert
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -209599,15 +210103,27 @@ components:
             - xpack.ml.anomaly_detection_jobs_health
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -209783,15 +210299,27 @@ components:
             - xpack.synthetics.alerts.monitorStatus
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -209938,15 +210466,27 @@ components:
             - xpack.synthetics.alerts.tls
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -210054,15 +210594,27 @@ components:
             - xpack.uptime.alerts.durationAnomaly
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -210234,15 +210786,27 @@ components:
             - xpack.uptime.alerts.monitorStatus
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
@@ -210349,15 +210913,27 @@ components:
             - xpack.uptime.alerts.tlsCertificate
           type: string
         schedule:
-          additionalProperties: false
-          description: The check interval, which specifies how frequently the rule conditions are checked.
-          type: object
-          properties:
-            interval:
-              description: The interval is specified in seconds, minutes, hours, or days.
-              type: string
-          required:
-            - interval
+          anyOf:
+            - additionalProperties: false
+              type: object
+              properties:
+                interval:
+                  description: The interval is specified in seconds, minutes, hours, or days.
+                  type: string
+                  x-kibana-planned-max-length: 100
+              required:
+                - interval
+            - additionalProperties: false
+              type: object
+              properties:
+                rrule:
+                  description: 'A recurrence rule in RFC 5545 format: an optional `DTSTART` line followed by an `RRULE` line, separated by a newline. For example `DTSTART;TZID=Europe/Rome:20260101T090000\nRRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE;BYHOUR=9;BYMINUTE=0`. Supported `RRULE` parts are `FREQ` (`MONTHLY`, `WEEKLY`, `DAILY` or `HOURLY`), `INTERVAL`, `BYMONTHDAY`, `BYDAY`, `BYHOUR` and `BYMINUTE`, other parts are ignored. Set the timezone with `DTSTART;TZID=`. Without a `DTSTART`, you can set it with a `TZID` part in the `RRULE` line instead: this is a Kibana extension, not part of RFC 5545. Without a timezone, the rule runs in UTC.'
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - rrule
+          description: The schedule, which specifies how frequently the rule conditions are checked. Set either `interval` or `rrule`, not both.
         tags:
           default: []
           description: The tags for the rule.
