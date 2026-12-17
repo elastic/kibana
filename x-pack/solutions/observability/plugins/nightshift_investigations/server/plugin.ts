@@ -31,8 +31,13 @@ import { LockManagerService } from '@kbn/lock-manager';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
+  NightshiftAutomationLocatorDefinition,
   NightshiftSettingsLocatorDefinition,
 } from '../common/locators';
+import {
+  notifyAutomationListening,
+  type AutomationListeningChange,
+} from './lib/automations/notify_automation_listening';
 import { NightshiftInvestigationsClient } from './client/investigations_client';
 import { createIsNightshiftEnabledSync } from './is_nightshift_enabled';
 import { createGatedSandboxStart } from './sandbox_gate';
@@ -227,6 +232,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     const settingsLocator = plugins.share.url.locators.create(
       new NightshiftSettingsLocatorDefinition()
     );
+    const automationLocator = plugins.share.url.locators.create(
+      new NightshiftAutomationLocatorDefinition()
+    );
     registerInvestigationsWorkflowTriggers(plugins.workflowsExtensions);
     plugins.actions?.registerConnectorLifecycleListener(
       createLocalElasticsearchConnectorLifecycleListener({
@@ -280,6 +288,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             alertingVTwo: this.alertingVTwo,
             actions: this.actionsStart,
             isMemoryEnabled: this.memoryEnabled,
+            isDecisionTreesEnabled: this.decisionTreesEnabled,
             contributor: this.detectionSnapshotContributor,
             logger: this.logger.get('telemetry'),
           }),
@@ -814,6 +823,17 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           },
           isUniversalAlertingAvailable: () => this.alertingVTwo !== undefined,
           getSlackChannelBindingChecker: () => this.slackChannelBindingChecker,
+          notifyAutomationListening: (change: AutomationListeningChange) =>
+            notifyAutomationListening(
+              {
+                getActions: () => this.actionsStart,
+                getChecker: () => this.slackChannelBindingChecker,
+                locator: automationLocator,
+                kibanaUrl: core.http.basePath.publicBaseUrl,
+                logger: this.logger.get('automations'),
+              },
+              change
+            ),
           isWikiEnabled: () => this.wikiEnabled,
           listSandboxConnectors,
           listSandboxConnectorTypes,

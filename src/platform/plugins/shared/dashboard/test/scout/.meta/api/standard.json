@@ -1,5 +1,5 @@
 {
-  "sha1": "4fdfb636a10f3523847f5b04877d5e5687ba532f",
+  "sha1": "2e064a1fea33913df4f7cf5ab57453e925d8cc98",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_list.spec.ts",
-        "line": 76,
-        "column": 30
+        "line": 93,
+        "column": 5
       }
     },
     {
@@ -28,7 +28,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_list.spec.ts",
-        "line": 113,
+        "line": 129,
         "column": 12
       }
     },
@@ -42,7 +42,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_list.spec.ts",
-        "line": 141,
+        "line": 154,
         "column": 27
       }
     },
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_restore.spec.ts",
-        "line": 163,
-        "column": 13
+        "line": 182,
+        "column": 29
       }
     },
     {
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_restore.spec.ts",
-        "line": 206,
-        "column": 27
+        "line": 228,
+        "column": 15
       }
     },
     {
@@ -98,8 +98,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_restore.spec.ts",
-        "line": 316,
-        "column": 46
+        "line": 336,
+        "column": 25
       }
     },
     {
@@ -112,8 +112,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_restore.spec.ts",
-        "line": 382,
-        "column": 16
+        "line": 385,
+        "column": 6
       }
     },
     {
@@ -126,8 +126,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_restore.spec.ts",
-        "line": 403,
-        "column": 9
+        "line": 408,
+        "column": 16
       }
     },
     {
@@ -140,8 +140,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_restore.spec.ts",
-        "line": 462,
-        "column": 21
+        "line": 465,
+        "column": 16
       }
     },
     {

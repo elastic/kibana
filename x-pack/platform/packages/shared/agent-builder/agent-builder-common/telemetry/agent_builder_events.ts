@@ -88,7 +88,8 @@ export type FileRejectedReason =
   | 'too_large'
   | 'too_many'
   | 'text_too_long'
-  | 'agent_running';
+  | 'agent_running'
+  | 'model_unsupported';
 
 export type FileUploadOutcome = 'success' | 'failed' | 'cancelled';
 
@@ -815,7 +816,7 @@ const FILE_REJECTED_EVENT: AgentBuilderTelemetryEvent = {
       type: 'keyword',
       _meta: {
         description:
-          'Why the file was refused before it was added (invalid_type|too_large|too_many|text_too_long|agent_running). agent_running: pasted, dropped or picked while the agent answers.',
+          'Why the file was refused before it was added (invalid_type|too_large|too_many|text_too_long|agent_running|model_unsupported). agent_running: pasted, dropped or picked while the agent answers. model_unsupported: an image pasted, dropped or picked while the model in use cannot read images.',
         optional: false,
       },
     },

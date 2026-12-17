@@ -154,7 +154,7 @@ function formatRegisteredTrigger(
 /**
  * Full trigger catalog for workflow authoring agents.
  *
- * - Built-ins (`manual`, `scheduled`, `alert`, and `page` when enabled) come from `@kbn/workflows`.
+ * - Built-ins (`manual`, `scheduled`, `alert`, and `form` when enabled) come from `@kbn/workflows`.
  * - Everything else comes from `api.getRegisteredTriggers()` (workflows_extensions registry).
  */
 export function getAllTriggerDefinitionsForAgent(
