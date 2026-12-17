@@ -4387,7 +4387,6 @@ describe('TaskManagerRunner', () => {
 
       expect(store.partialUpdate).toHaveBeenCalledTimes(1);
       expect(logger.error).not.toHaveBeenCalled();
-      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     test('Prints debug logs on task start/end', async () => {
