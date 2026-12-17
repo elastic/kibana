@@ -113,4 +113,27 @@ describe('AlertEpisodeDetailsExtensionsSection', () => {
     expect(screen.getByTestId('extGood')).toHaveTextContent('ok');
     consoleError.mockRestore();
   });
+
+  it('isolates a throwing isApplicable predicate in an error boundary', () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    cleanups.push(
+      registerEpisodeDetailsExtension({
+        id: 'ext-bad-predicate',
+        isApplicable: () => {
+          throw new Error('predicate boom');
+        },
+        render: () => <div data-test-subj="extNever">never</div>,
+      }),
+      registerEpisodeDetailsExtension({
+        id: 'ext-good-sibling',
+        render: () => <div data-test-subj="extGoodSibling">ok</div>,
+      })
+    );
+
+    render(<AlertEpisodeDetailsExtensionsSection episode={baseEpisode} rule={baseRule} />);
+
+    expect(screen.queryByTestId('extNever')).toBeNull();
+    expect(screen.getByTestId('extGoodSibling')).toHaveTextContent('ok');
+    consoleError.mockRestore();
+  });
 });

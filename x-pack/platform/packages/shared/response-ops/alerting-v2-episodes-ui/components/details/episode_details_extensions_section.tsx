@@ -21,21 +21,26 @@ export interface AlertEpisodeDetailsExtensionsSectionProps {
   compressed?: boolean;
 }
 
-const matchesExtension = (
-  extension: EpisodeDetailsExtension,
-  episode: AlertEpisode,
-  rule: RuleResponse
-): boolean => {
-  if (
-    extension.artifactType &&
-    !rule.artifacts?.some((artifact) => artifact.type === extension.artifactType)
-  ) {
-    return false;
-  }
+const matchesArtifactType = (extension: EpisodeDetailsExtension, rule: RuleResponse): boolean =>
+  !extension.artifactType ||
+  Boolean(rule.artifacts?.some((artifact) => artifact.type === extension.artifactType));
+
+const ExtensionItem = ({
+  extension,
+  episode,
+  rule,
+  compressed,
+}: {
+  extension: EpisodeDetailsExtension;
+  episode: AlertEpisode;
+  rule: RuleResponse;
+  compressed?: boolean;
+}) => {
   if (extension.isApplicable && !extension.isApplicable({ episode, rule })) {
-    return false;
+    return null;
   }
-  return true;
+  const ExtensionComponent = extension.render;
+  return <ExtensionComponent episode={episode} rule={rule} compressed={compressed} />;
 };
 
 /**
@@ -51,22 +56,24 @@ export const AlertEpisodeDetailsExtensionsSection = ({
     subscribeEpisodeDetailsExtensions,
     getEpisodeDetailsExtensions
   );
-  const matching = registered.filter((extension) => matchesExtension(extension, episode, rule));
+  const candidates = registered.filter((extension) => matchesArtifactType(extension, rule));
 
-  if (matching.length === 0) {
+  if (candidates.length === 0) {
     return null;
   }
 
   return (
     <>
-      {matching.map((extension) => {
-        const ExtensionComponent = extension.render;
-        return (
-          <EuiErrorBoundary key={extension.id}>
-            <ExtensionComponent episode={episode} rule={rule} compressed={compressed} />
-          </EuiErrorBoundary>
-        );
-      })}
+      {candidates.map((extension) => (
+        <EuiErrorBoundary key={extension.id}>
+          <ExtensionItem
+            extension={extension}
+            episode={episode}
+            rule={rule}
+            compressed={compressed}
+          />
+        </EuiErrorBoundary>
+      ))}
     </>
   );
 };
