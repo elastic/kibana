@@ -7,7 +7,6 @@
 
 import { BasicPrettyPrinter, esql } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
-import { omit } from 'lodash';
 import qs from 'query-string';
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -21,7 +20,7 @@ import {
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import { escapeStringValue } from '@kbn/esql-utils';
-import { encode } from '@kbn/rison';
+import { buildDigitalExperienceViewArtifact } from './alert_artifact';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { APP_VERSION_ESQL, cleanedValue, esqlEnvironmentCondition } from './esql_values';
@@ -82,7 +81,6 @@ import {
   DEFAULT_ALERT_MAX_GROUPS,
   DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_GROUPS,
-  MAX_ALERT_SAMPLE_SESSIONS,
   TRAFFIC_DROP_DEFAULT_LOOKBACK,
   getAlertTemplateComparison,
   type AlertGroupByField,
@@ -492,75 +490,6 @@ export const buildAlertSessionUrl = ({
   return addSpaceIdToPath('', spaceId, appPath);
 };
 
-const esqlUrlEncode = (expr: string): string => `URL_ENCODE_COMPONENT(${expr})`;
-
-// A valid rison id, so it is written unquoted and found again in the encoded filters.
-const GROUP_RELEASE_PLACEHOLDER = 'group_release';
-
-/**
- * The mobile filters param of `filters` and the group's release, as the parts of an ES|QL
- * `CONCAT`. The release is a rison string, quoted, with `!` and `'` escaped by `!`.
- */
-const mobileFiltersWithGroupReleaseExpr = (filters: MobileFilters): string => {
-  // Longer until the other filters' values don't hold it, so it splits the param in two only.
-  const partsAround = (placeholder: string): string[] => {
-    const parts = qs
-      .stringify({
-        [MOBILE_FILTERS_URL_PARAM]: encode(
-          mobileFiltersParam.toKibanaFilters({ ...filters, release: releaseFilter(placeholder) })
-        ),
-      })
-      .split(placeholder);
-    return parts.length === 2 ? parts : partsAround(`${placeholder}_`);
-  };
-  const [before, after] = partsAround(GROUP_RELEASE_PLACEHOLDER);
-  const risonRelease = `CONCAT("'", REPLACE(REPLACE(version, "!", "!!"), "'", "!'"), "'")`;
-  const withRelease = `CONCAT(${[
-    escapeStringValue(`&${before}`),
-    esqlUrlEncode(risonRelease),
-    escapeStringValue(after),
-  ].join(', ')})`;
-  const staticFilters = mobileFiltersParam.encode(filters);
-  const withoutRelease = escapeStringValue(
-    staticFilters ? `&${qs.stringify({ [MOBILE_FILTERS_URL_PARAM]: staticFilters })}` : ''
-  );
-  return `CASE(LENGTH(version) <= ${MAX_RELEASE_LENGTH}, ${withRelease}, ${withoutRelease})`;
-};
-
-const buildViewUrlEsqlExpr = (
-  baseViewUrl: string,
-  groupBy: readonly AlertGroupByField[],
-  isMobile: boolean
-): string => {
-  const queryIndex = baseViewUrl.indexOf('?');
-  const baseQuery = queryIndex === -1 ? {} : qs.parse(baseViewUrl.slice(queryIndex + 1));
-  const rawMobileFilters = baseQuery[MOBILE_FILTERS_URL_PARAM];
-  const mobileFilters = mobileFiltersParam.read(
-    typeof rawMobileFilters === 'string' ? rawMobileFilters : undefined
-  );
-  // A rule scoped to an environment or release only produces that group value, already in the URL.
-  const withGroupRelease = isMobile && groupBy.includes('version') && !mobileFilters.release;
-  // The group's release joins the rule's other filters in the one param.
-  const viewUrl = withGroupRelease
-    ? `${baseViewUrl.slice(0, queryIndex === -1 ? undefined : queryIndex)}?${qs.stringify(
-        omit(baseQuery, MOBILE_FILTERS_URL_PARAM)
-      )}`
-    : baseViewUrl;
-  const parts: string[] = [
-    escapeStringValue(`${viewUrl}${viewUrl.includes('?') ? '&' : '?'}rangeFrom=`),
-    'TO_STRING(?_tstart)',
-    escapeStringValue('&rangeTo='),
-    'TO_STRING(?_tend)',
-  ];
-  if (groupBy.includes('environment') && !baseQuery.environment) {
-    parts.push(escapeStringValue('&environment='), esqlUrlEncode('environment'));
-  }
-  if (withGroupRelease) {
-    parts.push(mobileFiltersWithGroupReleaseExpr(mobileFilters));
-  }
-  return `CONCAT(${parts.join(', ')})`;
-};
-
 export const isDigitalExperienceRule = ({ metadata }: Pick<RuleResponse, 'metadata'>): boolean =>
   Boolean(metadata.tags?.includes(DIGITAL_EXPERIENCE_ALERT_TAG));
 
@@ -670,14 +599,7 @@ export const buildAlertRuleData = (
   const groupBy = normalizeGroupBy(input.groupBy);
   const maxGroups = clampMaxGroups(input.maxGroups);
   const viewUrl = buildAlertViewUrl(input, options);
-  const viewUrlExpr = buildViewUrlEsqlExpr(
-    viewUrl,
-    groupBy,
-    isMobileAlertTemplate(input.templateId)
-  );
-  const contextFields = `threshold = ${threshold}, range_from = TO_STRING(?_tstart), range_to = TO_STRING(?_tend), view_url = ${viewUrlExpr}, sample_sessions = MV_SLICE(sample_sessions, 0, ${
-    MAX_ALERT_SAMPLE_SESSIONS - 1
-  })`;
+  const contextFields = `threshold = ${threshold}, range_from = TO_STRING(?_tstart), range_to = TO_STRING(?_tend)`;
   const contextEval = `| EVAL ${contextFields}`;
 
   const routingTags =
@@ -706,15 +628,12 @@ export const buildAlertRuleData = (
       }).join(' AND ')}`,
       ...kqlLines(input.kuery),
     ];
-    appendGroupEvalAndWhere(
-      lines,
-      groupBy,
-      browserGroupExpr,
-      [`session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`, ...esqlFilterEvals(filters)],
-      [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)]
-    );
+    appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, esqlFilterEvals(filters), [
+      ...esqlDocumentConditions(filters),
+      ...esqlLogConditions(filters),
+    ]);
     lines.push(
-      `| STATS value = PERCENTILE(TO_DOUBLE(attributes.browser.web_vital.value), 75), samples = COUNT(*), sample_sessions = VALUES(session_id) WHERE TO_DOUBLE(attributes.browser.web_vital.value) > ${threshold} BY ${formatByClause(
+      `| STATS value = PERCENTILE(TO_DOUBLE(attributes.browser.web_vital.value), 75), samples = COUNT(*) BY ${formatByClause(
         SOURCE_SERVICE_NAME_FIELD,
         groupBy
       )}`,
@@ -723,7 +642,7 @@ export const buildAlertRuleData = (
     baseQuery = lines.join('\n');
     breachSegment = `WHERE samples >= ${minSamples} AND value > ${threshold} | SORT value DESC | LIMIT ${maxGroups}`;
     description = `p75 ${resolvedVital.toUpperCase()} > ${threshold} (min ${minSamples} samples)`;
-    reasonTemplate = `p75 ${resolvedVital.toUpperCase()} on {{data.application}}${groupSuffix} is {{data.value}} (threshold: {{data.threshold}}, samples: {{data.samples}}) — {{data.view_url}}`;
+    reasonTemplate = `p75 ${resolvedVital.toUpperCase()} on {{data.application}}${groupSuffix} is {{data.value}} (threshold: {{data.threshold}}, samples: {{data.samples}})`;
   } else if (input.templateId === 'js_error_rate') {
     const filters = input.filters ?? {};
     const appConditions = applicationConditions({
@@ -741,17 +660,12 @@ export const buildAlertRuleData = (
       `| WHERE ${[...appConditions, eventFilter].join(' AND ')}`,
       ...kqlLines(input.kuery),
     ];
-    appendGroupEvalAndWhere(
-      lines,
-      groupBy,
-      browserGroupExpr,
-      [`session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`, ...esqlFilterEvals(filters)],
-      [...esqlDocumentConditions(filters), ...esqlLogConditions(filters)]
-    );
+    appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, esqlFilterEvals(filters), [
+      ...esqlDocumentConditions(filters),
+      ...esqlLogConditions(filters),
+    ]);
     lines.push(
-      `| STATS ${jsErrorStats()}, sample_sessions = VALUES(session_id) WHERE ${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(
-        EVENT_EXCEPTION
-      )} BY ${formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy)}`,
+      `| STATS ${jsErrorStats()} BY ${formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy)}`,
       `| EVAL samples = CASE(nav_views > 0, nav_views, load_views)`,
       `| EVAL value = CASE(samples > 0, TO_DOUBLE(errors) / samples, null), ${contextFields}`,
       `| DROP nav_views, load_views`
@@ -759,7 +673,7 @@ export const buildAlertRuleData = (
     baseQuery = lines.join('\n');
     breachSegment = `WHERE samples >= ${minSamples} AND value > ${threshold} | SORT value DESC | LIMIT ${maxGroups}`;
     description = `JS error rate > ${threshold} (min ${minSamples} page views)`;
-    reasonTemplate = `JS error rate on {{data.application}}${groupSuffix} is {{data.value}} (threshold: {{data.threshold}}, page views: {{data.samples}}) — {{data.view_url}}`;
+    reasonTemplate = `JS error rate on {{data.application}}${groupSuffix} is {{data.value}} (threshold: {{data.threshold}}, page views: {{data.samples}})`;
   } else if (input.templateId === 'error_group_spike') {
     const filters = input.filters ?? {};
     const appConditions = applicationConditions({
@@ -777,7 +691,6 @@ export const buildAlertRuleData = (
     ];
     // Matches the Errors tab identity (elastic/rum-dev#51): the fingerprint of the type and the frames of the stack trace.
     const errorEvals = [
-      `session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`,
       `exception_type = COALESCE(TO_STRING(${SOURCE_EXCEPTION_TYPE_FIELD}), "")`,
       ...esqlFilterEvals(filters),
     ];
@@ -789,19 +702,19 @@ export const buildAlertRuleData = (
     ];
     const group = ['application', ...groupBy, 'exception_type'];
     const sums =
-      'events = SUM(events), last_seen = MAX(last_seen), exception_message = LAST(exception_message, last_seen), sample_sessions = VALUES(sample_sessions)';
+      'events = SUM(events), last_seen = MAX(last_seen), exception_message = LAST(exception_message, last_seen)';
     const aggregations = [
       ...errorGroupLines({
         countsBy: formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy, ['exception_type']),
         group,
-        counts: `events = COUNT(*), last_seen = MAX(@timestamp), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp), sample_sessions = VALUES(session_id)`,
+        counts: `events = COUNT(*), last_seen = MAX(@timestamp), exception_message = LAST(TO_STRING(${SOURCE_EXCEPTION_MESSAGE_FIELD}), @timestamp)`,
         sums,
       }),
       // Matching the fingerprint keeps long stack traces out of the query, which has a length limit.
       ...(input.errorGroupId !== undefined
         ? [`| WHERE error_group == ${escapeStringValue(input.errorGroupId)}`]
         : []),
-      `| STATS value = SUM(events), samples = SUM(events), exception_message = LAST(exception_message, last_seen), sample_sessions = VALUES(sample_sessions) BY ${[
+      `| STATS value = SUM(events), samples = SUM(events), exception_message = LAST(exception_message, last_seen) BY ${[
         'application',
         ...groupBy,
         'error_group',
@@ -818,8 +731,8 @@ export const buildAlertRuleData = (
       return [...query, ...aggregations].join('\n');
     };
     baseQuery = queryWithPages(esqlLogConditions(filters));
-    // Keep the original pages in view_url for links and editing. Hash only the duplicate WHERE
-    // values when the literal query won't fit, avoiding a per-event hash on ordinary rules.
+    // Keep the original pages in the rule artifact for links and editing. Hash only the duplicate
+    // WHERE values when the literal query won't fit, avoiding a per-event hash on ordinary rules.
     if (baseQuery.length > MAX_ESQL_QUERY_LENGTH && filters.pageUrl?.length) {
       baseQuery = queryWithPages(esqlLogConditions(filters, { hashPageUrls: true }));
     }
@@ -828,7 +741,7 @@ export const buildAlertRuleData = (
     description = input.errorType
       ? `${input.errorType} occurrences > ${threshold}`
       : `Error group occurrences > ${threshold}`;
-    reasonTemplate = `Error group spike on {{data.application}}${groupSuffix}: {{data.value}} occurrences (threshold: {{data.threshold}}, samples: {{data.samples}}) — {{data.view_url}}`;
+    reasonTemplate = `Error group spike on {{data.application}}${groupSuffix}: {{data.value}} occurrences (threshold: {{data.threshold}}, samples: {{data.samples}})`;
   } else if (input.templateId === 'traffic_drop') {
     const resolvedMetric = metric ?? 'sessions';
     const filters = input.filters ?? {};
@@ -865,7 +778,9 @@ export const buildAlertRuleData = (
       'DATE_DIFF("millisecond", TO_DATETIME(?_tstart), @timestamp) * 2 >= DATE_DIFF("millisecond", TO_DATETIME(?_tstart), TO_DATETIME(?_tend))';
     const extraEvals = [
       `is_current_half = ${isCurrentHalfExpr}`,
-      `session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`,
+      ...(resolvedMetric === 'sessions'
+        ? [`session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`]
+        : []),
       ...esqlFilterEvals(filters),
     ];
     const logConditions = esqlLogConditions(filters);
@@ -881,8 +796,8 @@ export const buildAlertRuleData = (
     appendGroupEvalAndWhere(lines, groupBy, browserGroupExpr, extraEvals, extraConditions);
     const statsClause =
       resolvedMetric === 'sessions'
-        ? 'value = COUNT_DISTINCT(session_id) WHERE is_current_half, samples = COUNT_DISTINCT(session_id) WHERE NOT is_current_half, sample_sessions = VALUES(session_id) WHERE is_current_half'
-        : 'value = COUNT(*) WHERE is_current_half, samples = COUNT(*) WHERE NOT is_current_half, sample_sessions = VALUES(session_id) WHERE is_current_half';
+        ? 'value = COUNT_DISTINCT(session_id) WHERE is_current_half, samples = COUNT_DISTINCT(session_id) WHERE NOT is_current_half'
+        : 'value = COUNT(*) WHERE is_current_half, samples = COUNT(*) WHERE NOT is_current_half';
     lines.push(
       `| STATS ${statsClause} BY ${formatByClause(SOURCE_SERVICE_NAME_FIELD, groupBy)}`,
       // Keep groups only when prior traffic was high enough to judge or current traffic is healthy;
@@ -895,7 +810,7 @@ export const buildAlertRuleData = (
     noData = { strategy: noDataStrategy.keep_last };
     const metricLabel = resolvedMetric === 'page_loads' ? 'Page loads' : 'Sessions';
     description = `${metricLabel} < ${threshold} (min ${minSamples} prior baseline)`;
-    reasonTemplate = `${metricLabel} on {{data.application}}${groupSuffix} dropped to {{data.value}} (floor: {{data.threshold}}, prior baseline: {{data.samples}}) — {{data.view_url}}`;
+    reasonTemplate = `${metricLabel} on {{data.application}}${groupSuffix} dropped to {{data.value}} (floor: {{data.threshold}}, prior baseline: {{data.samples}})`;
   } else if (input.templateId === 'mobile_crash_free_sessions') {
     const lines = [
       NULLIFY_UNMAPPED_FIELDS,
@@ -912,7 +827,7 @@ export const buildAlertRuleData = (
       `is_native_crash = ${nativeCrashCondition()}`,
     ]);
     lines.push(
-      `| STATS samples = COUNT_DISTINCT(session_id), crashed_sessions = COUNT_DISTINCT(session_id) WHERE is_native_crash, sample_sessions = VALUES(session_id) WHERE is_native_crash BY ${formatByClause(
+      `| STATS samples = COUNT_DISTINCT(session_id), crashed_sessions = COUNT_DISTINCT(session_id) WHERE is_native_crash BY ${formatByClause(
         MOBILE_FIELDS.serviceName,
         groupBy
       )}`,
@@ -921,7 +836,7 @@ export const buildAlertRuleData = (
     baseQuery = lines.join('\n');
     breachSegment = `WHERE samples >= ${minSamples} AND value < ${threshold} | SORT value ASC | LIMIT ${maxGroups}`;
     description = `Crash-free sessions < ${threshold} (min ${minSamples} sessions)`;
-    reasonTemplate = `Crash-free sessions on {{data.application}}${groupSuffix} dropped to {{data.value}} (target: {{data.threshold}}, sessions: {{data.samples}}) — {{data.view_url}}`;
+    reasonTemplate = `Crash-free sessions on {{data.application}}${groupSuffix} dropped to {{data.value}} (target: {{data.threshold}}, sessions: {{data.samples}})`;
   } else {
     const resolvedKind = freezeKind ?? 'anr';
     const platformCondition =
@@ -942,12 +857,11 @@ export const buildAlertRuleData = (
       ].join(' AND ')}`,
     ];
     appendGroupEvalAndWhere(lines, groupBy, mobileGroupExpr, [
-      `session_id = ${mobileNormalizedSessionExpr()}`,
       `entity_id = ${mobileEntityExpr()}`,
       `is_freeze = ${mobileFreezeCondition(resolvedKind)}`,
     ]);
     lines.push(
-      `| STATS samples = COUNT_DISTINCT(entity_id), affected = COUNT_DISTINCT(entity_id) WHERE is_freeze, sample_sessions = VALUES(session_id) WHERE is_freeze BY ${formatByClause(
+      `| STATS samples = COUNT_DISTINCT(entity_id), affected = COUNT_DISTINCT(entity_id) WHERE is_freeze BY ${formatByClause(
         MOBILE_FIELDS.serviceName,
         groupBy
       )}`,
@@ -957,7 +871,7 @@ export const buildAlertRuleData = (
     breachSegment = `WHERE samples >= ${minSamples} AND value > ${threshold} | SORT value DESC | LIMIT ${maxGroups}`;
     const label = resolvedKind === 'anr' ? 'ANR' : 'Hang';
     description = `${label} rate > ${threshold} (min ${minSamples} users)`;
-    reasonTemplate = `${label} rate on {{data.application}}${groupSuffix} is {{data.value}} (threshold: {{data.threshold}}, users: {{data.samples}}) — {{data.view_url}}`;
+    reasonTemplate = `${label} rate on {{data.application}}${groupSuffix} is {{data.value}} (threshold: {{data.threshold}}, users: {{data.samples}})`;
   }
 
   const name = truncate(
@@ -984,5 +898,6 @@ export const buildAlertRuleData = (
     recovery: buildAlertRuleRecovery(input),
     no_data: noData,
     grouping: { fields: groupingFields },
+    artifacts: [buildDigitalExperienceViewArtifact(input, viewUrl)],
   };
 };

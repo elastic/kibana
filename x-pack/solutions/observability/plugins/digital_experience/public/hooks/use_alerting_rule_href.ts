@@ -6,15 +6,10 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import {
-  ALERTING_V2_EPISODES_LOCATOR,
-  ALERTING_V2_RULES_LOCATOR,
-} from '@kbn/alerting-v2-constants';
-import type {
-  AlertingV2EpisodesLocatorParams,
-  AlertingV2RulesLocatorParams,
-} from '@kbn/alerting-v2-plugin/public';
+import { ALERTING_V2_RULES_LOCATOR } from '@kbn/alerting-v2-constants';
+import type { AlertingV2RulesLocatorParams } from '@kbn/alerting-v2-plugin/public';
 import { createObservabilityAlertingV2Host } from '@kbn/deeplinks-observability';
+import { DIGITAL_EXPERIENCE_ALERT_TAG } from '../../common/types/alerts';
 import { useKibanaServices } from './use_kibana_services';
 
 const useObservabilityAlertingHost = () => {
@@ -45,26 +40,19 @@ export const useAlertingRuleHrefOf = (): ((ruleId: string) => string | undefined
   );
 };
 
-/** The link to the Rules list in Observability Alerting. */
+/** The link to the Rules list in Observability Alerting, pre-filtered to Digital Experience rules. */
 export const useAlertingRulesListHref = (): string | undefined => {
   const { locator, host } = useAlertingRulesLocator();
 
   return useMemo(
-    () => (locator && host ? locator.getRedirectUrl({ page: 'list', host }) : undefined),
-    [locator, host]
-  );
-};
-
-/** Builds links to the details of a Universal Alerting alert (episode) in Observability Alerting. */
-export const useAlertingEpisodeHrefOf = (): ((episodeId: string) => string | undefined) => {
-  const { share } = useKibanaServices();
-  const locator = share.url.locators.get<AlertingV2EpisodesLocatorParams>(
-    ALERTING_V2_EPISODES_LOCATOR
-  );
-  const host = useObservabilityAlertingHost()?.alerts;
-
-  return useCallback(
-    (episodeId) => (locator && host ? locator.getRedirectUrl({ episodeId, host }) : undefined),
+    () =>
+      locator && host
+        ? locator.getRedirectUrl({
+            page: 'list',
+            tags: [DIGITAL_EXPERIENCE_ALERT_TAG],
+            host,
+          })
+        : undefined,
     [locator, host]
   );
 };

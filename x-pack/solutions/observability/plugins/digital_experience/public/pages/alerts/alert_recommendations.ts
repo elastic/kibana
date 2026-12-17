@@ -72,7 +72,7 @@ const matches = (rule: CreateAlertRuleInput, signal: AlertHistorySignal) => {
   }
 };
 
-type ExistingRule = Pick<AlertRuleSummary, 'id' | 'name' | 'query' | 'enabled'>;
+type ExistingRule = Pick<AlertRuleSummary, 'id' | 'name' | 'query' | 'enabled' | 'viewPath'>;
 
 const measurementFields = new Set<string>([
   SOURCE_EVENT_NAME_FIELD,
@@ -112,7 +112,7 @@ export const getRuleCoverage = (
   const { serviceName } = scope;
   const environment = scope.environment === ENVIRONMENT_ALL_VALUE ? undefined : scope.environment;
   const rules = existing.flatMap((rule) => {
-    const parsed = parseAlertRuleQuery(rule.query);
+    const parsed = parseAlertRuleQuery(rule.query, undefined, rule.viewPath);
     return parsed && parsed.serviceName === serviceName && parsed.environment === environment
       ? [{ rule, parsed }]
       : [];

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { badRequest, notFound, serverUnavailable } from '@hapi/boom';
+import { badRequest, serverUnavailable } from '@hapi/boom';
 import {
   ALERT_EVENTS_DATA_STREAM,
   ALERTING_V2_ENABLED_SETTING_ID,
@@ -23,31 +23,35 @@ import type {
   Logger,
 } from '@kbn/core/server';
 import { escapeStringValue } from '@kbn/esql-utils';
+import { readDigitalExperienceViewArtifact } from '../../../common/alert_artifact';
 import { alertServiceNameFromQuery, parseAlertRule } from '../../../common/alert_rule_query';
 import {
-  buildAlertGroupViewUrl,
   buildAlertRuleData,
   buildAlertSessionUrl,
   getAlertTemplateDefaults,
   isDigitalExperienceRule,
-  isMobileAlertTemplate,
 } from '../../../common/alert_templates';
+import { applicationConditions } from '../../../common/application_esql';
+import { APP_VERSION_ESQL, cleanedValue } from '../../../common/esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../common/feature';
 import type { DigitalExperienceIndices } from '../../../common/indices';
-import { REPLAY_INDEX } from '../../../common/otel_data';
-import { SOURCE_SESSION_ID_FIELD } from '../../../common/otel_source_fields';
+import { OTEL_TELEMETRY_LOGS_INDEX, REPLAY_INDEX } from '../../../common/otel_data';
 import {
-  DEFAULT_ALERT_LOOKBACK,
+  NULLIFY_UNMAPPED_FIELDS,
+  SOURCE_SESSION_ID_FIELD,
+  SOURCE_URL_FIELD,
+  SOURCE_URL_TEMPLATE_FIELD,
+} from '../../../common/otel_source_fields';
+import {
   DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_SAMPLE_SESSIONS,
-  type ActiveAlertSummary,
   type ActiveAlertsResponse,
   type AlertHistoryResponse,
   type AlertRuleSummary,
   type AlertRulesListResponse,
   type AlertRulesStatusResponse,
+  type AlertSampleSessionsResponse,
   type CreateAlertRuleInput,
-  type DeleteAlertRuleResponse,
 } from '../../../common/types/alerts';
 import type { MobilePlatform } from '../../../common/types/applications';
 import {
@@ -76,14 +80,6 @@ const DURATION_UNITS_MS: Readonly<Record<string, number>> = {
   d: 24 * 60 * 60 * 1000,
   w: 7 * 24 * 60 * 60 * 1000,
 };
-
-const GROUP_VALUE_COLUMNS = [
-  'page',
-  'version',
-  'environment',
-  'exception_type',
-  'exception_message',
-] as const;
 
 /** Universal Alerting dependencies resolved lazily after plugins start. */
 export interface AlertsServices {
@@ -136,32 +132,25 @@ const toAlertRuleSummary = ({
   rule,
   input,
   serviceName,
-}: DigitalExperienceRule): AlertRuleSummary => ({
-  id: rule.id,
-  name: rule.metadata.name,
-  description: rule.metadata.description ?? '',
-  enabled: rule.enabled,
-  templateId: input?.templateId ?? null,
-  serviceName,
-  tags: rule.metadata.tags ?? [],
-  routingTags: rule.metadata.routing_tags ?? [],
-  every: rule.schedule.every,
-  lookback: rule.schedule.lookback,
-  groupingFields: rule.grouping?.fields ?? [],
-  query: getBreachEsqlQuery(rule.query),
-  createdAt: rule.created_at,
-  updatedAt: rule.updated_at,
-});
-
-const assertDigitalExperienceRule = async (
-  client: RulesClientApi,
-  id: string
-): Promise<RuleResponse> => {
-  const rule = await client.getRule({ id });
-  if (!isDigitalExperienceRule(rule)) {
-    throw notFound('Digital Experience alert rule not found.');
-  }
-  return rule;
+}: DigitalExperienceRule): AlertRuleSummary => {
+  const viewPath = readDigitalExperienceViewArtifact(rule.artifacts)?.view_path;
+  return {
+    id: rule.id,
+    name: rule.metadata.name,
+    description: rule.metadata.description ?? '',
+    enabled: rule.enabled,
+    templateId: input?.templateId ?? null,
+    serviceName,
+    tags: rule.metadata.tags ?? [],
+    routingTags: rule.metadata.routing_tags ?? [],
+    every: rule.schedule.every,
+    lookback: rule.schedule.lookback,
+    groupingFields: rule.grouping?.fields ?? [],
+    query: getBreachEsqlQuery(rule.query),
+    ...(viewPath ? { viewPath } : {}),
+    createdAt: rule.created_at,
+    updatedAt: rule.updated_at,
+  };
 };
 
 const parseDurationMs = (
@@ -233,33 +222,6 @@ const toNumberOrNull = (value: unknown): number | null => {
 
 const toNonEmptyString = (value: unknown): string | null =>
   typeof value === 'string' && value.trim().length > 0 ? value : null;
-
-const toSessionIds = (raw: unknown): string[] => {
-  const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const item of items) {
-    if (typeof item === 'string' && item.trim().length > 0 && !seen.has(item)) {
-      seen.add(item);
-      result.push(item);
-      if (result.length >= MAX_ALERT_SAMPLE_SESSIONS) {
-        break;
-      }
-    }
-  }
-  return result;
-};
-
-const extractGroupValues = (record: Record<string, unknown>): Record<string, string> => {
-  const groupValues: Record<string, string> = {};
-  for (const key of GROUP_VALUE_COLUMNS) {
-    const value = toNonEmptyString(record[key]);
-    if (value !== null) {
-      groupValues[key] = value;
-    }
-  }
-  return groupValues;
-};
 
 const parseDataJson = (raw: unknown): Record<string, unknown> => {
   if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
@@ -422,44 +384,6 @@ export const createAlertRule = async ({
   return toAlertRuleSummary(resolveRule(created));
 };
 
-/** Enables or disables an existing Digital Experience alert rule. */
-export const setAlertRuleEnabled = async ({
-  services,
-  request,
-  globalUiSettings,
-  id,
-  enabled,
-}: {
-  services: AlertsServices;
-  request: KibanaRequest;
-  globalUiSettings: GlobalUiSettingsReader;
-  id: string;
-  enabled: boolean;
-}): Promise<AlertRuleSummary> => {
-  const client = await getRulesClient(services, request, globalUiSettings);
-  await assertDigitalExperienceRule(client, id);
-  const updated = enabled ? await client.enableRule({ id }) : await client.disableRule({ id });
-  return toAlertRuleSummary(resolveRule(updated));
-};
-
-/** Deletes an existing Digital Experience alert rule. */
-export const deleteAlertRule = async ({
-  services,
-  request,
-  globalUiSettings,
-  id,
-}: {
-  services: AlertsServices;
-  request: KibanaRequest;
-  globalUiSettings: GlobalUiSettingsReader;
-  id: string;
-}): Promise<DeleteAlertRuleResponse> => {
-  const client = await getRulesClient(services, request, globalUiSettings);
-  await assertDigitalExperienceRule(client, id);
-  await client.deleteRule({ id });
-  return { id };
-};
-
 const emptyHistory = (): Array<number | null> => Array(HISTORY_BUCKET_COUNT).fill(null);
 
 /** Returns the last seven complete days in the same units and at the same sample floors as the rules. */
@@ -563,26 +487,23 @@ export const getAlertHistory = async ({
 };
 
 /**
- * Lists currently active Universal Alerting episodes for Digital Experience rules, enriched with
- * locator link-back URLs and up to 5 sample sessions (with replay links when replays exist).
+ * Counts currently active Universal Alerting episodes per Digital Experience application.
  */
 export const listActiveAlerts = async ({
   services,
   esClient,
   request,
   globalUiSettings,
-  logger,
   serviceName,
 }: {
   services: AlertsServices;
   esClient: ElasticsearchClient;
   request: KibanaRequest;
   globalUiSettings: GlobalUiSettingsReader;
-  logger: Logger;
   serviceName?: string;
 }): Promise<ActiveAlertsResponse> => {
   if (!services.alertingVTwo || !(await isAlertingV2Available(services, globalUiSettings))) {
-    return { available: false, alerts: [], countsByServiceName: {} };
+    return { available: false, countsByServiceName: {} };
   }
 
   const client = await services.alertingVTwo.getRulesClientWithRequest(request, {
@@ -590,7 +511,7 @@ export const listActiveAlerts = async ({
   });
   const { rules } = await fetchDigitalExperienceRules({ client, serviceName });
   if (rules.length === 0) {
-    return { available: true, alerts: [], countsByServiceName: {} };
+    return { available: true, countsByServiceName: {} };
   }
 
   const ruleById = new Map<string, DigitalExperienceRule>(
@@ -603,9 +524,6 @@ export const listActiveAlerts = async ({
     ...rules.map(({ rule }) => ACTIVE_ALERTS_WINDOW_RUNS * parseDurationMs(rule.schedule.every))
   );
 
-  // Grouping by episode keeps an older episode's events out of the current one's stats; only
-  // the current episode of a group can still be open. Skipping empty `{}` payloads keeps
-  // synthetic continued-breach events (custom recovery gap) from wiping the original context.
   const query = [
     `FROM ${ALERT_EVENTS_DATA_STREAM} METADATA _source`,
     `| WHERE type == "alert" AND space_id == ${escapeStringValue(
@@ -615,10 +533,7 @@ export const listActiveAlerts = async ({
     `| DROP _source`,
     `| STATS
         last_timestamp = MAX(@timestamp),
-        first_timestamp = MIN(@timestamp),
         alert_status = LAST(alert.status, @timestamp),
-        severity = LAST(severity, @timestamp),
-        reason = LAST(reason, @timestamp),
         data_json = LAST(data_json, @timestamp) WHERE status == "breached" AND data_json IS NOT NULL AND data_json != "{}"
       BY rule_id = rule.id, group_hash, alert_id = alert.id`,
     `| WHERE alert_status IN ("pending", "active", "recovering")`,
@@ -635,36 +550,12 @@ export const listActiveAlerts = async ({
     eventRows = esqlRows(response);
   } catch (error) {
     if (isMissingIndexError(error)) {
-      return { available: true, alerts: [], countsByServiceName: {} };
+      return { available: true, countsByServiceName: {} };
     }
     throw error;
   }
 
-  interface PendingAlert {
-    id: string;
-    episodeId: string;
-    ruleId: string;
-    ruleName: string;
-    templateId: AlertRuleSummary['templateId'];
-    serviceName: string;
-    isMobile: boolean;
-    episodeStatus: string;
-    severity: string | null;
-    reason: string;
-    timestamp: string;
-    value: number | null;
-    threshold: number | null;
-    samples: number | null;
-    groupValues: Record<string, string>;
-    rangeFrom: string;
-    rangeTo: string;
-    viewUrl: string;
-    sampleSessionIds: string[];
-  }
-
-  const pendingAlerts: PendingAlert[] = [];
-  const allSampleSessionIds: string[] = [];
-
+  const countsByServiceName: Record<string, number> = {};
   for (const row of eventRows) {
     const ruleId = toNonEmptyString(row.rule_id);
     if (!ruleId) {
@@ -674,108 +565,131 @@ export const listActiveAlerts = async ({
     if (!entry) {
       continue;
     }
-    const { rule, input, serviceName: ruleServiceName } = entry;
-
     const data = parseDataJson(row.data_json);
-    const resolvedServiceName = toNonEmptyString(data.application) ?? ruleServiceName;
+    const resolvedServiceName = toNonEmptyString(data.application) ?? entry.serviceName;
     if (!resolvedServiceName) {
       continue;
     }
     if (serviceName !== undefined && resolvedServiceName !== serviceName) {
       continue;
     }
-
-    const templateId = input?.templateId ?? null;
-    const isMobile = templateId !== null && isMobileAlertTemplate(templateId);
-    const groupHash = toNonEmptyString(row.group_hash) ?? ruleId;
-    const episodeId = toNonEmptyString(row.alert_id) ?? groupHash;
-    const timestamp = toNonEmptyString(row.last_timestamp) ?? new Date().toISOString();
-    const lookbackMs = parseDurationMs(rule.schedule.lookback ?? DEFAULT_ALERT_LOOKBACK);
-    const fallbackRangeTo = timestamp;
-    const fallbackRangeFrom = new Date(
-      (Date.parse(toNonEmptyString(row.first_timestamp) ?? timestamp) || Date.now()) - lookbackMs
-    ).toISOString();
-    const rangeFrom = toNonEmptyString(data.range_from) ?? fallbackRangeFrom;
-    const rangeTo = toNonEmptyString(data.range_to) ?? fallbackRangeTo;
-    const groupValues = extractGroupValues(data);
-    const baseViewUrl = toNonEmptyString(data.view_url) ?? undefined;
-    const viewUrl = buildAlertGroupViewUrl({
-      serviceName: resolvedServiceName,
-      templateId,
-      baseViewUrl,
-      groupValues,
-      rangeFrom,
-      rangeTo,
-      spaceId: request.spaceId,
-    });
-    const sampleSessionIds = toSessionIds(data.sample_sessions);
-    if (!isMobile) {
-      allSampleSessionIds.push(...sampleSessionIds);
-    }
-
-    pendingAlerts.push({
-      id: `${ruleId}:${groupHash}`,
-      episodeId,
-      ruleId,
-      ruleName: rule.metadata.name,
-      templateId,
-      serviceName: resolvedServiceName,
-      isMobile,
-      episodeStatus: toNonEmptyString(row.alert_status) ?? 'active',
-      severity: toNonEmptyString(row.severity),
-      reason: toNonEmptyString(row.reason) ?? rule.metadata.description ?? rule.metadata.name,
-      timestamp,
-      value: toNumberOrNull(data.value),
-      threshold: toNumberOrNull(data.threshold),
-      samples: toNumberOrNull(data.samples),
-      groupValues,
-      rangeFrom,
-      rangeTo,
-      viewUrl,
-      sampleSessionIds,
-    });
+    countsByServiceName[resolvedServiceName] = (countsByServiceName[resolvedServiceName] ?? 0) + 1;
   }
 
-  const sessionsWithReplay = await findSessionsWithReplay(esClient, allSampleSessionIds, logger);
-  const countsByServiceName: Record<string, number> = {};
+  return { available: true, countsByServiceName };
+};
 
-  const alerts: ActiveAlertSummary[] = pendingAlerts.map(({ sampleSessionIds, ...alert }) => {
-    countsByServiceName[alert.serviceName] = (countsByServiceName[alert.serviceName] ?? 0) + 1;
-    return {
-      ...alert,
-      sampleSessions: alert.isMobile
-        ? []
-        : sampleSessionIds.map((sessionId) => {
-            const hasReplay = sessionsWithReplay.has(sessionId);
-            const sessionUrl = buildAlertSessionUrl({
-              serviceName: alert.serviceName,
-              sessionId,
-              rangeFrom: alert.rangeFrom,
-              rangeTo: alert.rangeTo,
-              environment: alert.groupValues.environment,
-              spaceId: request.spaceId,
-            });
-            return {
-              sessionId,
-              hasReplay,
-              sessionUrl,
-              ...(hasReplay
-                ? {
-                    replayUrl: buildAlertSessionUrl({
-                      serviceName: alert.serviceName,
-                      sessionId,
-                      rangeFrom: alert.rangeFrom,
-                      rangeTo: alert.rangeTo,
-                      environment: alert.groupValues.environment,
-                      focusReplay: true,
-                      spaceId: request.spaceId,
-                    }),
-                  }
-                : {}),
-            };
-          }),
-    };
-  });
+/**
+ * Fetches up to 5 recent web sessions matching an alert episode's scope and time window,
+ * annotated with Session Replay links when replays exist.
+ */
+export const getAlertSampleSessions = async ({
+  esClient,
+  logger,
+  signal,
+  spaceId,
+  serviceName,
+  environment,
+  page,
+  version,
+  rangeFrom,
+  rangeTo,
+}: {
+  esClient: ElasticsearchClient;
+  logger: Logger;
+  signal?: AbortSignal;
+  spaceId?: string;
+  serviceName: string;
+  environment?: string;
+  page?: string;
+  version?: string;
+  rangeFrom: string;
+  rangeTo: string;
+}): Promise<AlertSampleSessionsResponse> => {
+  const baseWhere = [
+    ...applicationConditions({ serviceName, environment }),
+    `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
+  ].join(' AND ');
 
-  return { available: true, alerts, countsByServiceName };
+  const evalClauses: string[] = [`session_id = ${SOURCE_SESSION_ID_FIELD}`];
+  const postWhere: string[] = [];
+  if (page) {
+    evalClauses.push(
+      `page = COALESCE(${cleanedValue(SOURCE_URL_TEMPLATE_FIELD)}, ${cleanedValue(SOURCE_URL_FIELD)})`
+    );
+    postWhere.push(`page == ${escapeStringValue(page)}`);
+  }
+  if (version) {
+    evalClauses.push(`version = ${APP_VERSION_ESQL}`);
+    postWhere.push(`version == ${escapeStringValue(version)}`);
+  }
+
+  const query = [
+    `FROM ${OTEL_TELEMETRY_LOGS_INDEX} ${NULLIFY_UNMAPPED_FIELDS}`,
+    `| WHERE ${baseWhere}`,
+    `| EVAL ${evalClauses.join(', ')}`,
+    ...(postWhere.length > 0 ? [`| WHERE ${postWhere.join(' AND ')}`] : []),
+    `| STATS last_seen = MAX(@timestamp) BY session_id`,
+    `| SORT last_seen DESC`,
+    `| LIMIT ${MAX_ALERT_SAMPLE_SESSIONS}`,
+  ].join('\n');
+
+  let sessionIds: string[] = [];
+  try {
+    const response = await esClient.esql.query(
+      {
+        query,
+        filter: {
+          range: {
+            '@timestamp': {
+              gte: rangeFrom,
+              lte: rangeTo,
+            },
+          },
+        },
+      },
+      { signal }
+    );
+    sessionIds = esqlRows(response)
+      .map((row) => toNonEmptyString(row.session_id))
+      .filter((id): id is string => id !== null);
+  } catch (error) {
+    if (isMissingIndexError(error)) {
+      return { sampleSessions: [] };
+    }
+    throw error;
+  }
+
+  const sessionsWithReplay = await findSessionsWithReplay(esClient, sessionIds, logger);
+  return {
+    sampleSessions: sessionIds.map((sessionId) => {
+      const hasReplay = sessionsWithReplay.has(sessionId);
+      const sessionUrl = buildAlertSessionUrl({
+        serviceName,
+        sessionId,
+        rangeFrom,
+        rangeTo,
+        environment,
+        spaceId,
+      });
+      return {
+        sessionId,
+        hasReplay,
+        sessionUrl,
+        ...(hasReplay
+          ? {
+              replayUrl: buildAlertSessionUrl({
+                serviceName,
+                sessionId,
+                rangeFrom,
+                rangeTo,
+                environment,
+                focusReplay: true,
+                spaceId,
+              }),
+            }
+          : {}),
+      };
+    }),
+  };
 };

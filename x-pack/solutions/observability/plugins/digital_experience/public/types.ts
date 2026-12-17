@@ -6,7 +6,7 @@
  */
 
 import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
-import type { AlertingV2PublicStart } from '@kbn/alerting-v2-plugin/public';
+import type { AlertingV2PublicSetup, AlertingV2PublicStart } from '@kbn/alerting-v2-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
@@ -32,6 +32,8 @@ export interface DigitalExperienceSetupDeps {
   actions?: ActionsPublicPluginSetup;
   /** Optional: the scorecard step is only registered where Workflows is. */
   workflowsExtensions?: WorkflowsExtensionsPublicPluginSetup;
+  /** Optional: registers Digital Experience context in Universal Alerting episode details. */
+  alertingVTwo?: AlertingV2PublicSetup;
 }
 
 export interface DigitalExperienceStartDeps {

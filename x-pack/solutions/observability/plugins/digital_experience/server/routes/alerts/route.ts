@@ -5,19 +5,16 @@
  * 2.0.
  */
 
+import { ALERTING_V2_API_PRIVILEGES } from '@kbn/alerting-v2-constants';
 import {
   MAX_NAME_LENGTH,
   durationSchema,
-  entityIdSchema,
   scheduleEverySchema,
   tagsSchema,
 } from '@kbn/alerting-v2-schemas';
 import { boundedString, displayName, lazySchema, z } from '@kbn/zod/v4';
 import { getAlertTemplateDefaults } from '../../../common/alert_templates';
-import {
-  ALERTING_V2_API_PRIVILEGES,
-  DIGITAL_EXPERIENCE_API_PRIVILEGES,
-} from '../../../common/feature';
+import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { codePointLength, MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import { FILTER_VALUE_CAP } from '../../../common/filter_values';
 import { LOCAL_INDICES } from '../../../common/indices';
@@ -34,8 +31,7 @@ import {
   ALERT_RULES_HISTORY_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
-  ALERT_RULE_DELETE_ENDPOINT,
-  ALERT_RULE_SET_ENABLED_ENDPOINT,
+  ALERT_SAMPLE_SESSIONS_ENDPOINT,
   ALERT_WEB_VITALS,
   MAX_ALERT_GROUPS,
   MAX_ALERT_LOOKBACK,
@@ -48,16 +44,15 @@ import {
   type AlertRuleSummary,
   type AlertRulesListResponse,
   type AlertRulesStatusResponse,
-  type DeleteAlertRuleResponse,
+  type AlertSampleSessionsResponse,
 } from '../../../common/types/alerts';
 import {
   createAlertRule,
-  deleteAlertRule,
   getAlertHistory,
   getAlertRulesStatus,
+  getAlertSampleSessions,
   listActiveAlerts,
   listAlertRules,
-  setAlertRuleEnabled,
 } from '../../services/alerts/alerts_service';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { getRequestAbortedSignal } from '../get_request_aborted_signal';
@@ -68,8 +63,7 @@ export {
   ALERT_RULES_HISTORY_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
-  ALERT_RULE_DELETE_ENDPOINT,
-  ALERT_RULE_SET_ENABLED_ENDPOINT,
+  ALERT_SAMPLE_SESSIONS_ENDPOINT,
 };
 
 const MAX_ERROR_TYPE_LENGTH = 512;
@@ -236,9 +230,21 @@ const createAlertRuleBody = () =>
       }
     });
 
-const ruleIdPathParams = () => z.object({ ruleId: entityIdSchema });
+const MAX_PAGE_LENGTH = 2048;
+const MAX_VERSION_LENGTH = 256;
+const MAX_TIMESTAMP_LENGTH = 64;
 
-/** Routes for creating and managing Digital Experience Universal Alerting rules. */
+const sampleSessionsBody = () =>
+  z.object({
+    serviceName: serviceNameParam(),
+    environment: environmentParam().optional(),
+    page: boundedString({ maxLength: MAX_PAGE_LENGTH }).min(1).optional(),
+    version: boundedString({ maxLength: MAX_VERSION_LENGTH }).min(1).optional(),
+    rangeFrom: boundedString({ maxLength: MAX_TIMESTAMP_LENGTH }).min(1),
+    rangeTo: boundedString({ maxLength: MAX_TIMESTAMP_LENGTH }).min(1),
+  });
+
+/** Routes for creating and querying Digital Experience Universal Alerting rules. */
 export const alertsRouteRepository = {
   ...createDigitalExperienceServerRoute({
     endpoint: ALERT_RULES_STATUS_ENDPOINT,
@@ -299,7 +305,6 @@ export const alertsRouteRepository = {
       params,
       request,
       context,
-      logger,
       getAlertsServices,
     }): Promise<ActiveAlertsResponse> => {
       const { elasticsearch, uiSettings } = await context.core;
@@ -308,7 +313,6 @@ export const alertsRouteRepository = {
         esClient: elasticsearch.client.asCurrentUser,
         request,
         globalUiSettings: uiSettings.globalClient,
-        logger,
         serviceName: params?.query?.serviceName,
       });
     },
@@ -356,44 +360,18 @@ export const alertsRouteRepository = {
   }),
 
   ...createDigitalExperienceServerRoute({
-    endpoint: ALERT_RULE_SET_ENABLED_ENDPOINT,
+    endpoint: ALERT_SAMPLE_SESSIONS_ENDPOINT,
     options: OPTIONS,
-    security: RULES_WRITE_SECURITY,
-    params: lazySchema(() =>
-      z.object({
-        path: ruleIdPathParams(),
-        body: z.object({ enabled: z.boolean() }),
-      })
-    ),
-    handler: async ({ params, request, context, getAlertsServices }): Promise<AlertRuleSummary> => {
-      const { uiSettings } = await context.core;
-      return setAlertRuleEnabled({
-        services: await getAlertsServices(),
-        request,
-        globalUiSettings: uiSettings.globalClient,
-        id: params.path.ruleId,
-        enabled: params.body.enabled,
-      });
-    },
-  }),
-
-  ...createDigitalExperienceServerRoute({
-    endpoint: ALERT_RULE_DELETE_ENDPOINT,
-    options: OPTIONS,
-    security: RULES_WRITE_SECURITY,
-    params: lazySchema(() => z.object({ path: ruleIdPathParams() })),
-    handler: async ({
-      params,
-      request,
-      context,
-      getAlertsServices,
-    }): Promise<DeleteAlertRuleResponse> => {
-      const { uiSettings } = await context.core;
-      return deleteAlertRule({
-        services: await getAlertsServices(),
-        request,
-        globalUiSettings: uiSettings.globalClient,
-        id: params.path.ruleId,
+    security: READ_SECURITY,
+    params: lazySchema(() => z.object({ body: sampleSessionsBody() })),
+    handler: async ({ params, request, context, logger }): Promise<AlertSampleSessionsResponse> => {
+      const { elasticsearch } = await context.core;
+      return getAlertSampleSessions({
+        ...params.body,
+        esClient: elasticsearch.client.asCurrentUser,
+        logger,
+        signal: getRequestAbortedSignal(request.events.aborted$),
+        spaceId: request.spaceId,
       });
     },
   }),

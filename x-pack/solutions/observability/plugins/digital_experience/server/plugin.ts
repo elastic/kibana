@@ -17,7 +17,7 @@ import type {
   PluginSetupContract as ActionsPluginSetup,
   PluginStartContract as ActionsPluginStart,
 } from '@kbn/actions-plugin/server';
-import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
+import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
@@ -35,6 +35,10 @@ import type {
   WorkflowsExtensionsServerPluginStart,
 } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
+import {
+  DIGITAL_EXPERIENCE_VIEW_ARTIFACT_TYPE,
+  digitalExperienceViewArtifactDataSchema,
+} from '../common/alert_artifact';
 import { DigitalExperienceLocatorDefinition } from '../common/locator';
 import type { DigitalExperienceConfig } from './config';
 import { describeError } from './lib/helpers/errors';
@@ -73,6 +77,8 @@ interface DigitalExperienceSetupDeps {
   workflowsExtensions?: WorkflowsExtensionsServerPluginSetup;
   /** Optional: manages schedule enablement and execution history. */
   workflowsManagement?: WorkflowsServerPluginSetup;
+  /** Optional: registers the Digital Experience alert rule artifact type. */
+  alertingVTwo?: AlertingServerSetup;
 }
 
 interface DigitalExperienceStartDeps {
@@ -109,6 +115,11 @@ export class Plugin implements PluginType<
     core.savedObjects.registerType(sessionsSettingsSavedObjectType);
     // A short URL names its locator, and the server looks it up to create one.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
+
+    plugins.alertingVTwo?.registerArtifactType({
+      type: DIGITAL_EXPERIENCE_VIEW_ARTIFACT_TYPE,
+      dataSchema: digitalExperienceViewArtifactDataSchema,
+    });
 
     plugins.workflowsExtensions?.registerManagedWorkflowOwner(MANAGED_WORKFLOW_OWNER);
     plugins.workflowsExtensions?.registerStepDefinition(
