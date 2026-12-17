@@ -32,10 +32,12 @@ const SUMMARY_SKELETON_LABEL = i18n.translate(
   { defaultMessage: 'entities matching a signal' }
 );
 
-const getSignalStatus = ({ isLoading, hasCount, countIssue }: SignalCardData): SignalStatus => {
-  if (isLoading) return 'pending';
-  if (countIssue) return 'unavailable';
-  return hasCount ? 'ready' : 'pending';
+const getSignalStatus = (
+  { isLoading, hasCount, countIssue }: SignalCardData,
+  isWaitingForAccess: boolean
+): SignalStatus => {
+  if (isLoading || isWaitingForAccess) return 'pending';
+  return countIssue || !hasCount ? 'unavailable' : 'ready';
 };
 
 type NeedsAttentionSummary =
@@ -103,7 +105,14 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ ti
       path: `?${new URLSearchParams(params).toString()}`,
     });
 
-  const statuses = cards.map(getSignalStatus);
+
+  const isWaitingForAccess =
+    !spaceId ||
+    readAccess.alerts === undefined ||
+    readAccess.anomalies === undefined ||
+    readAccess.risk === undefined;
+  const statuses = cards.map((card) => getSignalStatus(card, isWaitingForAccess));
+
   const summary = getNeedsAttentionSummary(statuses, cards, tileEntityIds);
   const summaryText = getSummaryText(summary);
 

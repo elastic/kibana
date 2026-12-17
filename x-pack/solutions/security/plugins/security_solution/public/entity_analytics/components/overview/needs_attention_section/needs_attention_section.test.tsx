@@ -274,6 +274,24 @@ describe('NeedsAttentionSection', () => {
       expect(mockNavigate).not.toHaveBeenCalled();
     });
 
+    it('says there is no data for a signal that settles without a count or a reason, and counts the others', () => {
+      // For example the entity index can't be resolved: the query never runs and nothing fails.
+      hooks.useNewEntityCount.mockReturnValue({
+        count: 0,
+        entityIds: [],
+        hasCount: false,
+        isLoading: false,
+        isCountPending: false,
+        isTimedOut: false,
+      });
+      renderSection();
+
+      const row = getRow('New & alerting');
+      expect(within(row).getByText('No data available')).toBeInTheDocument();
+      expect(within(row).getByText('N/A')).toBeInTheDocument();
+      expect(screen.getByText('5', { selector: 'strong' })).toBeInTheDocument();
+    });
+
     it('keeps the other signals when one fails to load', () => {
       mockSignals({ newEntity: signal([], new Error('boom')) });
       renderSection();
@@ -296,5 +314,22 @@ describe('NeedsAttentionSection', () => {
 
       expect(screen.getByText('No signal could be counted')).toBeInTheDocument();
     });
+  });
+
+  it('waits, rather than calling signals unavailable, while an access check is still loading', () => {
+    mockAccess({ anomalies: undefined });
+    hooks.useNewEntityCount.mockReturnValue({
+      count: 0,
+      entityIds: [],
+      hasCount: false,
+      isLoading: false,
+      isCountPending: false,
+      isTimedOut: false,
+    });
+    renderSection();
+
+    expect(screen.queryByText('N/A')).toBeNull();
+    expect(screen.queryByText('No data available')).toBeNull();
+    expect(screen.queryByText(/entities? match/)).toBeNull();
   });
 });

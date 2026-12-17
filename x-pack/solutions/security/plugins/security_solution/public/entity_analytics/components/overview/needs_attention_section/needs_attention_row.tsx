@@ -21,7 +21,7 @@ import { i18n } from '@kbn/i18n';
 import type { LinkProps } from '@kbn/security-solution-navigation/links';
 
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
-import type { SignalCardData } from '../../home/needs_attention_tiles/data';
+import type { SignalCardData, TileCountIssue } from '../../home/needs_attention_tiles/data';
 import {
   COMPARISON_FAILURE_TOOLTIP,
   COMPARISON_UNAVAILABLE,
@@ -41,6 +41,20 @@ export type SignalStatus = 'pending' | 'unavailable' | 'ready';
 const SHOW_IN_ALL_ENTITIES = i18n.translate('xpack.securitySolution.entityAnalytics.overview.needsAttention.showInAllEntities', {
   defaultMessage: 'Show them in All entities',
 });
+
+/** For a signal that settled without a count and without a reason: nothing could read its data. */
+const NO_DATA_ISSUE: TileCountIssue = {
+  kind: 'issue',
+  cause: 'missing',
+  icon: 'warning',
+  text: i18n.translate('xpack.securitySolution.entityAnalytics.overview.needsAttention.noData', {
+    defaultMessage: 'No data available',
+  }),
+  tooltip: i18n.translate(
+    'xpack.securitySolution.entityAnalytics.overview.needsAttention.noDataTooltip',
+    { defaultMessage: "We couldn't read any data for this metric." }
+  ),
+};
 
 const getChangeTooltip = (window: string) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.overview.needsAttention.changeTooltip', {
@@ -176,14 +190,14 @@ export const NeedsAttentionRow: React.FC<NeedsAttentionRowProps> = ({
             <ChangeIndicator card={card} timeRange={timeRange} />
           </EuiFlexItem>
         )}
-        {status === 'unavailable' && card.countIssue && (
+        {status === 'unavailable' && (
           <EuiFlexItem
             grow={false}
             css={css`
               position: relative; /* stays above the stretched link, so its tooltip still works */
             `}
           >
-            <IssueIndicator issue={card.countIssue} />
+            <IssueIndicator issue={card.countIssue ?? NO_DATA_ISSUE} />
           </EuiFlexItem>
         )}
         <EuiFlexItem
