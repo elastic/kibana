@@ -2225,6 +2225,7 @@ exports[`<SimplePrivilegeForm> renders without crashing 1`] = `
               },
               "weight": Object {
                 "bold": 600,
+                "extraBold": 700,
                 "light": 300,
                 "medium": 450,
                 "regular": 400,
