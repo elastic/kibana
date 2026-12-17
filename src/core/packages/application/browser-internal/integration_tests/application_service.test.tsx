@@ -14,6 +14,7 @@ import { createMemoryHistory } from 'history';
 
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
+import { coreContextMock } from '@kbn/core-base-browser-mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
 import type { AppMountParameters, AppUpdater } from '@kbn/core-application-browser';
 import { overlayServiceMock } from '@kbn/core-overlays-browser-mocks';
@@ -56,7 +57,7 @@ describe('ApplicationService', () => {
       customBranding: customBrandingServiceMock.createStartContract(),
       analytics: analyticsServiceMock.createAnalyticsServiceStart(),
     };
-    service = new ApplicationService();
+    service = new ApplicationService(coreContextMock.create());
 
     window.performance.mark = jest.fn();
   });

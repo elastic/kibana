@@ -20,6 +20,12 @@ import type {
 } from 'history';
 import type { ScopedHistory } from '@kbn/core-application-browser';
 
+/** @internal */
+export type InactiveHistoryMethod = 'push' | 'replace' | 'go' | 'block' | 'listen' | 'createHref';
+
+/** @internal */
+export type InactiveHistoryCallHandler = (method: InactiveHistoryMethod) => void;
+
 /**
  * Core's internal implementation of {@link ScopedHistory}
  *
@@ -58,7 +64,8 @@ export class CoreScopedHistory<
 
   constructor(
     private readonly parentHistory: History<HistoryLocationState>,
-    private readonly basePath: string
+    private readonly basePath: string,
+    private readonly onInactiveCall?: InactiveHistoryCallHandler
   ) {
     const parentPath = this.parentHistory.location.pathname;
     if (!parentPath.startsWith(basePath)) {
@@ -79,7 +86,7 @@ export class CoreScopedHistory<
    * @param basePath the URL path scope for the sub history
    */
   public createSubHistory = (basePath: string) => {
-    return new CoreScopedHistory<HistoryLocationState>(this, basePath);
+    return new CoreScopedHistory<HistoryLocationState>(this, basePath, this.onInactiveCall);
   };
 
   /**
@@ -115,7 +122,7 @@ export class CoreScopedHistory<
     pathOrLocation: Path | LocationDescriptorObject<HistoryLocationState>,
     state?: HistoryLocationState
   ): void => {
-    if (!this.isActive) {
+    if (this.reportIfInactive('push')) {
       return;
     }
     if (typeof pathOrLocation === 'string') {
@@ -135,7 +142,7 @@ export class CoreScopedHistory<
     pathOrLocation: Path | LocationDescriptorObject<HistoryLocationState>,
     state?: HistoryLocationState
   ): void => {
-    if (!this.isActive) {
+    if (this.reportIfInactive('replace')) {
       return;
     }
     if (typeof pathOrLocation === 'string') {
@@ -153,7 +160,7 @@ export class CoreScopedHistory<
    *          entries available, this is a no-op.
    */
   public go = (n: number): void => {
-    if (!this.isActive) {
+    if (this.reportIfInactive('go')) {
       return;
     }
     if (n === 0) {
@@ -190,7 +197,7 @@ export class CoreScopedHistory<
   public block = (
     prompt?: boolean | string | TransitionPromptHook<HistoryLocationState>
   ): UnregisterCallback => {
-    if (!this.isActive) {
+    if (this.reportIfInactive('block')) {
       return () => {};
     }
 
@@ -212,7 +219,7 @@ export class CoreScopedHistory<
   public listen = (
     listener: (location: Location<HistoryLocationState>, action: Action) => void
   ): UnregisterCallback => {
-    if (!this.isActive) {
+    if (this.reportIfInactive('listen')) {
       return () => {};
     }
 
@@ -233,6 +240,7 @@ export class CoreScopedHistory<
     location: LocationDescriptorObject<HistoryLocationState>,
     { prependBasePath = true }: { prependBasePath?: boolean } = {}
   ): Href => {
+    this.reportIfInactive('createHref');
     if (prependBasePath) {
       location = this.prependBasePath(location);
       if (location.pathname === undefined) {
@@ -284,6 +292,14 @@ export class CoreScopedHistory<
       ...location,
       pathname: location.pathname.replace(new RegExp(`^${this.basePath}`), ''),
     };
+  }
+
+  /** Reports calls made after this history fell out of scope, and returns whether it did. */
+  private reportIfInactive(method: InactiveHistoryMethod): boolean {
+    if (!this.isActive) {
+      this.onInactiveCall?.(method);
+    }
+    return !this.isActive;
   }
 
   /**

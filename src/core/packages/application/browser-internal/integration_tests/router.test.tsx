@@ -29,6 +29,7 @@ describe('AppRouter', () => {
   const setAppLeaveHandler = jest.fn();
   const setAppActionMenu = jest.fn();
   const setIsMounting = jest.fn();
+  const onLateAppCall = jest.fn();
 
   const navigate = (path: string) => {
     globalHistory.push(path);
@@ -62,6 +63,7 @@ describe('AppRouter', () => {
         setAppActionMenu={setAppActionMenu}
         setIsMounting={setIsMounting}
         setAppNotFoundState={noop}
+        onLateAppCall={onLateAppCall}
         theme$={theme$}
       />
     );
@@ -70,6 +72,7 @@ describe('AppRouter', () => {
     setAppLeaveHandler.mockClear();
     setAppActionMenu.mockClear();
     setIsMounting.mockClear();
+    onLateAppCall.mockClear();
 
     mounters = new Map([
       createAppMounter({ appId: 'app1', html: '<span>App 1</span>' }),
@@ -202,6 +205,38 @@ describe('AppRouter', () => {
     expect(unmount).toHaveBeenCalledTimes(1);
   });
 
+  it('reports each kind of late call once per mount', async () => {
+    const { mounter } = mounters.get('app1')!;
+    let resolveMount = () => {};
+    const mountPromise = new Promise<void>((resolve) => {
+      resolveMount = resolve;
+    });
+
+    mounter.mount.mockImplementation(async ({ history, onAppLeave, setHeaderActionMenu }) => {
+      await mountPromise;
+      history.createHref({ pathname: '/a' });
+      history.createHref({ pathname: '/b' });
+      history.replace('/c');
+      onAppLeave(jest.fn());
+      onAppLeave(jest.fn());
+      setHeaderActionMenu(undefined);
+      return () => undefined;
+    });
+
+    await navigate('/app/app1');
+    await navigate('/app/app2');
+
+    resolveMount();
+    await update();
+
+    expect(onLateAppCall.mock.calls).toEqual([
+      ['app1', 'history.createHref'],
+      ['app1', 'history.replace'],
+      ['app1', 'onAppLeave'],
+      ['app1', 'setHeaderActionMenu'],
+    ]);
+  });
+
   it('forwards the calls an app makes while unmounting', async () => {
     const { mounter } = mounters.get('app1')!;
     const leaveHandler = jest.fn();
@@ -220,6 +255,7 @@ describe('AppRouter', () => {
 
     expect(setAppLeaveHandler).toHaveBeenLastCalledWith('app1', resetLeaveHandler);
     expect(setAppActionMenu).toHaveBeenLastCalledWith('app1', undefined);
+    expect(onLateAppCall).not.toHaveBeenCalled();
   });
 
   it('does not let a late mount clear the next app loading state', async () => {

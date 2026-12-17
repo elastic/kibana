@@ -25,7 +25,11 @@ import {
 } from '@kbn/core-application-browser';
 import { ThrowIfError } from '@kbn/shared-ux-error-boundary';
 import type { Mounter } from '../types';
+import type { InactiveHistoryCallHandler, InactiveHistoryMethod } from '../scoped_history';
 import { AppNotFound } from './app_not_found_screen';
+
+/** A call an app made after the user navigated away from it. */
+export type LateAppCall = 'onAppLeave' | 'setHeaderActionMenu' | `history.${InactiveHistoryMethod}`;
 
 interface Props {
   /** Path application is mounted on without the global basePath */
@@ -36,9 +40,13 @@ interface Props {
   appStatus: AppStatus;
   setAppLeaveHandler: (appId: string, handler: AppLeaveHandler) => void;
   setAppActionMenu: (appId: string, mount: MountPoint | undefined) => void;
-  createScopedHistory: (appUrl: string) => ScopedHistory;
+  createScopedHistory: (
+    appUrl: string,
+    onInactiveCall: InactiveHistoryCallHandler
+  ) => ScopedHistory;
   setIsMounting: (isMounting: boolean) => void;
   setAppNotFoundState: (active: boolean) => void;
+  onLateAppCall?: (appId: string, call: LateAppCall) => void;
   showPlainSpinner?: boolean;
 }
 
@@ -52,6 +60,7 @@ export const AppContainer: FC<Props> = ({
   appStatus,
   setIsMounting,
   setAppNotFoundState,
+  onLateAppCall,
   theme$,
   showPlainSpinner,
 }: Props) => {
@@ -91,6 +100,14 @@ export const AppContainer: FC<Props> = ({
       }
     };
 
+    const reportedLateCalls = new Set<LateAppCall>();
+    const reportLateCall = (call: LateAppCall) => {
+      if (!reportedLateCalls.has(call)) {
+        reportedLateCalls.add(call);
+        onLateAppCall?.(appId, call);
+      }
+    };
+
     setIsMounting(true);
     if (mounter.unmountBeforeMounting) {
       unmount();
@@ -101,17 +118,21 @@ export const AppContainer: FC<Props> = ({
       try {
         const appUnmount = await mounter.mount({
           appBasePath: mounter.appBasePath,
-          history: createScopedHistory(appPath),
+          history: createScopedHistory(appPath, (method) => reportLateCall(`history.${method}`)),
           element: elementRef.current!,
           theme$,
           onAppLeave: (handler) => {
             if (isEffectActive) {
               setAppLeaveHandler(appId, handler);
+            } else {
+              reportLateCall('onAppLeave');
             }
           },
           setHeaderActionMenu: (menuMount) => {
             if (isEffectActive) {
               setAppActionMenu(appId, menuMount);
+            } else {
+              reportLateCall('setHeaderActionMenu');
             }
           },
         });
@@ -154,6 +175,7 @@ export const AppContainer: FC<Props> = ({
     appPath,
     setIsMounting,
     setAppNotFoundState,
+    onLateAppCall,
     theme$,
   ]);
 

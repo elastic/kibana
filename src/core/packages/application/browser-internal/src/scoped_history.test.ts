@@ -248,6 +248,47 @@ describe('ScopedHistory', () => {
 
       expect(h.createHref({ pathname: '/test', search: '?a=b' })).toEqual('/app/wow/test?a=b');
     });
+
+    it('reports each call made after falling out of scope', () => {
+      const gh = createMemoryHistory();
+      gh.push('/app/wow');
+      const onInactiveCall = jest.fn();
+      const h = new ScopedHistory(gh, '/app/wow', onInactiveCall);
+      h.push('/page');
+      h.createHref({ pathname: '/test' });
+
+      expect(onInactiveCall).not.toHaveBeenCalled();
+
+      gh.push('/app/other'); // Make it fall out of scope
+      h.push('/new-page');
+      h.replace('/new-page');
+      h.goBack();
+      h.block();
+      h.listen(() => {});
+      h.createHref({ pathname: '/test' });
+
+      expect(onInactiveCall.mock.calls).toEqual([
+        ['push'],
+        ['replace'],
+        ['go'],
+        ['block'],
+        ['listen'],
+        ['createHref'],
+      ]);
+    });
+
+    it('reports calls on sub histories that fell out of scope', () => {
+      const gh = createMemoryHistory();
+      gh.push('/app/wow/sub');
+      const onInactiveCall = jest.fn();
+      const h = new ScopedHistory(gh, '/app/wow', onInactiveCall);
+      const subHistory = h.createSubHistory('/sub');
+      gh.push('/app/other'); // Make both fall out of scope
+
+      subHistory.push('/page');
+
+      expect(onInactiveCall).toHaveBeenCalledWith('push');
+    });
   });
 
   describe('listen', () => {

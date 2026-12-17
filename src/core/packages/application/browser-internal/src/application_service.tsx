@@ -15,6 +15,7 @@ import type { History } from 'history';
 import { createBrowserHistory } from 'history';
 
 import type { PluginOpaqueId } from '@kbn/core-base-common';
+import type { CoreContext } from '@kbn/core-base-browser-internal';
 import type { ThemeServiceStart } from '@kbn/core-theme-browser';
 import type { InternalHttpSetup, InternalHttpStart } from '@kbn/core-http-browser-internal';
 import type { Capabilities } from '@kbn/core-capabilities-common';
@@ -35,6 +36,7 @@ import { CapabilitiesService } from '@kbn/core-capabilities-browser-internal';
 import { AppStatus } from '@kbn/core-application-browser';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-browser';
 import { AppRouter } from './ui';
+import type { LateAppCall } from './ui/app_container';
 import type { InternalApplicationSetup, InternalApplicationStart, Mounter } from './types';
 
 import { getLeaveAction, isConfirmAction } from './application_leave';
@@ -124,6 +126,8 @@ export class ApplicationService {
   private redirectTo?: (url: string) => void;
   private overlayStart$ = new Subject<OverlayStart>();
   private hasCustomBranding$: Observable<boolean> | undefined;
+
+  constructor(private readonly coreContext: CoreContext) {}
 
   public setup({
     http: { basePath },
@@ -400,6 +404,7 @@ export class ApplicationService {
             setAppActionMenu={this.setAppActionMenu}
             setIsMounting={(isMounting) => httpLoadingCount$.next(isMounting ? 1 : 0)}
             setAppNotFoundState={this.setAppNotFoundState}
+            onLateAppCall={this.coreContext.env.mode.dev ? this.warnLateAppCall : undefined}
             hasCustomBranding$={this.hasCustomBranding$}
           />
         );
@@ -458,6 +463,12 @@ export class ApplicationService {
     if (active !== this.appNotFoundSubject.value) {
       this.appNotFoundSubject.next(active);
     }
+  };
+
+  private warnLateAppCall = (appId: string, call: LateAppCall) => {
+    this.coreContext.logger
+      .get('application')
+      .warn(`Application [${appId}] called [${call}] after the user navigated away from it.`);
   };
 
   private onBeforeUnload = (event: Event) => {
