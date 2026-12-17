@@ -144,7 +144,7 @@ const PLACEHOLDER_PATTERNS: RegExp[] = [
 const isPlaceholder = (match: string): boolean => PLACEHOLDER_PATTERNS.some((p) => p.test(match));
 
 export const skillSecretScannerEvaluator: EvaluatorDefinition = {
-  name: 'skill-secret-scanner',
+  name: 'elastic-skill-secret-scanner',
   version: '1.0.0',
   kind: 'code',
   origin: 'built_in',
@@ -181,7 +181,7 @@ export const skillSecretScannerEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'skill-secret-scanner',
+            name: 'elastic-skill-secret-scanner',
             score: 1.0,
             label: 'pass',
             explanation: 'No hard-coded secrets detected',
@@ -201,7 +201,7 @@ export const skillSecretScannerEvaluator: EvaluatorDefinition = {
     return {
       scores: [
         {
-          name: 'skill-secret-scanner',
+          name: 'elastic-skill-secret-scanner',
           score: 0.0,
           label: 'fail',
           explanation: `Found ${findings.length} potential secret(s): ${summary}. Remove or replace with placeholders.`,

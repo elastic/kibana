@@ -46,7 +46,7 @@ const createEsClient = (rejects?: Error) => {
   };
 };
 
-describe('esql-compile', () => {
+describe('elastic-esql-compile', () => {
   // Generous so tests that expect a query to be sent do not depend on wall-clock time.
   beforeAll(() => setParseTimeoutMs(10000));
   afterAll(() => {
@@ -76,7 +76,7 @@ describe('esql-compile', () => {
     ).resolves.toEqual({
       scores: [
         {
-          name: 'esql-compile',
+          name: 'elastic-esql-compile',
           score: 1,
           label: 'pass',
           explanation: 'No ES|QL queries to compile',

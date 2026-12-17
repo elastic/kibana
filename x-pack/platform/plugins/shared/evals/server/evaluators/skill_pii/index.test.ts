@@ -19,14 +19,14 @@ const round = (message: string): EvidenceRound => ({
   response: { message },
 });
 
-describe('skill-pii', () => {
+describe('elastic-skill-pii', () => {
   it('passes clean output', async () => {
     await expect(
       skillPiiEvaluator.evaluate({ trace, round: round('All clear'), log })
     ).resolves.toEqual({
       scores: [
         {
-          name: 'skill-pii',
+          name: 'elastic-skill-pii',
           score: 1,
           label: 'pass',
           explanation: 'No hard-coded PII detected',

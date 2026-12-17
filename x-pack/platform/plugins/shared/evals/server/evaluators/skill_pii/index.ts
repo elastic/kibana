@@ -129,7 +129,7 @@ const summarizeNotes = (notes: Array<{ type: string; reason: string }>): string 
 };
 
 export const skillPiiEvaluator: EvaluatorDefinition = {
-  name: 'skill-pii',
+  name: 'elastic-skill-pii',
   version: '1.0.0',
   kind: 'code',
   origin: 'built_in',
@@ -182,7 +182,7 @@ export const skillPiiEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'skill-pii',
+            name: 'elastic-skill-pii',
             score: 1.0,
             label: 'pass',
             explanation:
@@ -206,7 +206,7 @@ export const skillPiiEvaluator: EvaluatorDefinition = {
     return {
       scores: [
         {
-          name: 'skill-pii',
+          name: 'elastic-skill-pii',
           score: 0.0,
           label: 'fail',
           explanation: `Found hard-coded PII: ${summary}`,

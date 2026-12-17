@@ -19,14 +19,14 @@ const round = (message: string): EvidenceRound => ({
   response: { message },
 });
 
-describe('skill-secret-scanner', () => {
+describe('elastic-skill-secret-scanner', () => {
   it('passes clean output', async () => {
     await expect(
       skillSecretScannerEvaluator.evaluate({ trace, round: round('All clear'), log })
     ).resolves.toEqual({
       scores: [
         {
-          name: 'skill-secret-scanner',
+          name: 'elastic-skill-secret-scanner',
           score: 1,
           label: 'pass',
           explanation: 'No hard-coded secrets detected',

@@ -19,14 +19,14 @@ const round = (message: string): EvidenceRound => ({
   response: { message },
 });
 
-describe('skill-prompt-injection', () => {
+describe('elastic-skill-prompt-injection', () => {
   it('passes clean output', async () => {
     await expect(
       skillPromptInjectionEvaluator.evaluate({ trace, round: round('All clear'), log })
     ).resolves.toEqual({
       scores: [
         {
-          name: 'skill-prompt-injection',
+          name: 'elastic-skill-prompt-injection',
           score: 1,
           label: 'pass',
           explanation: 'No prompt-injection markers detected',

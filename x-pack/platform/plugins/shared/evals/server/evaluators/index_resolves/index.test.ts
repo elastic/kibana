@@ -38,7 +38,7 @@ const createEsClient = (resolveIndexImpl?: (p: { name: string }) => Promise<unkn
   };
 };
 
-describe('skill-index-resolves', () => {
+describe('elastic-skill-index-resolves', () => {
   it('passes when no patterns are present', async () => {
     const { esClient } = createEsClient();
     await expect(
@@ -50,7 +50,7 @@ describe('skill-index-resolves', () => {
     ).resolves.toEqual({
       scores: [
         {
-          name: 'skill-index-resolves',
+          name: 'elastic-skill-index-resolves',
           score: 1,
           label: 'pass',
           explanation: 'No index patterns to resolve',

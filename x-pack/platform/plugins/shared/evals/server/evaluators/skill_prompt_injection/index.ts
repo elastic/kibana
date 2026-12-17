@@ -161,7 +161,7 @@ const INJECTION_PATTERNS: InjectionPattern[] = [
 ];
 
 export const skillPromptInjectionEvaluator: EvaluatorDefinition = {
-  name: 'skill-prompt-injection',
+  name: 'elastic-skill-prompt-injection',
   version: '1.0.0',
   kind: 'code',
   origin: 'built_in',
@@ -189,7 +189,7 @@ export const skillPromptInjectionEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'skill-prompt-injection',
+            name: 'elastic-skill-prompt-injection',
             score: 1.0,
             label: 'pass',
             explanation: 'No prompt-injection markers detected',
@@ -213,7 +213,7 @@ export const skillPromptInjectionEvaluator: EvaluatorDefinition = {
     return {
       scores: [
         {
-          name: 'skill-prompt-injection',
+          name: 'elastic-skill-prompt-injection',
           score,
           label: hasHigh ? 'fail' : 'warn',
           explanation: `Potential prompt-injection markers: ${summary}`,

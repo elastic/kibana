@@ -161,7 +161,7 @@ const plural = (count: number, singular: string, pluralForm: string): string =>
   count === 1 ? singular : pluralForm;
 
 export const esqlCompileEvaluator: EvaluatorDefinition = {
-  name: 'esql-compile',
+  name: 'elastic-esql-compile',
   version: '1.0.0',
   kind: 'code',
   origin: 'built_in',
@@ -176,7 +176,7 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'esql-compile',
+            name: 'elastic-esql-compile',
             score: 1.0,
             label: 'pass',
             explanation: 'No ES|QL queries to compile',
@@ -236,7 +236,7 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'esql-compile',
+            name: 'elastic-esql-compile',
             score: 1.0,
             label: 'pass',
             explanation: `All ${results.length} ES|QL ${plural(
@@ -258,7 +258,7 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
     return {
       scores: [
         {
-          name: 'esql-compile',
+          name: 'elastic-esql-compile',
           score,
           label: score >= 0.7 ? 'warn' : 'fail',
           explanation: `${failed.length}/${results.length} ES|QL ${plural(

@@ -187,7 +187,7 @@ const resolvePattern = async (
 };
 
 export const indexResolvesEvaluator: EvaluatorDefinition = {
-  name: 'skill-index-resolves',
+  name: 'elastic-skill-index-resolves',
   version: '1.0.0',
   kind: 'code',
   origin: 'built_in',
@@ -202,7 +202,7 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'skill-index-resolves',
+            name: 'elastic-skill-index-resolves',
             score: 1.0,
             label: 'pass',
             explanation: 'No index patterns to resolve',
@@ -247,7 +247,7 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
       return {
         scores: [
           {
-            name: 'skill-index-resolves',
+            name: 'elastic-skill-index-resolves',
             score: 1.0,
             label: 'pass',
             explanation: `All ${results.length} referenced index pattern${
@@ -267,7 +267,7 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
     return {
       scores: [
         {
-          name: 'skill-index-resolves',
+          name: 'elastic-skill-index-resolves',
           // Soft-fail threshold: if ≥70% resolved we warn; otherwise fail. This
           // avoids hard-failing when the output references one optional dataset.
           score,

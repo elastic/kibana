@@ -62,11 +62,11 @@ describe('createEvaluatorRegistry', () => {
           'input_tokens',
           'output_tokens',
           'tool_calls',
-          'skill-secret-scanner',
-          'skill-prompt-injection',
-          'skill-pii',
-          'esql-compile',
-          'skill-index-resolves',
+          'elastic-skill-secret-scanner',
+          'elastic-skill-prompt-injection',
+          'elastic-skill-pii',
+          'elastic-esql-compile',
+          'elastic-skill-index-resolves',
         ])
       );
     });
@@ -96,11 +96,11 @@ describe('createEvaluatorRegistry', () => {
           input_tokens: 'minimize',
           output_tokens: 'minimize',
           tool_calls: 'neutral',
-          'skill-secret-scanner': 'maximize',
-          'skill-prompt-injection': 'maximize',
-          'skill-pii': 'maximize',
-          'esql-compile': 'maximize',
-          'skill-index-resolves': 'maximize',
+          'elastic-skill-secret-scanner': 'maximize',
+          'elastic-skill-prompt-injection': 'maximize',
+          'elastic-skill-pii': 'maximize',
+          'elastic-esql-compile': 'maximize',
+          'elastic-skill-index-resolves': 'maximize',
           tone: 'maximize',
         })
       );
@@ -215,6 +215,24 @@ describe('createEvaluatorRegistry', () => {
       expect(listed.filter(({ name }) => name === 'correctness')).toEqual([
         expect.objectContaining({ origin: 'built_in' }),
       ]);
+    });
+  });
+
+  describe('names the built-ins used to claim', () => {
+    it('keeps a stored evaluator named like a former built-in visible and reachable', async () => {
+      const { scoped } = createRegistry([
+        storedDefinition({ name: 'skill-pii', description: 'Mine' }),
+      ]);
+
+      const listed = (await scoped.list()).filter(({ name }) => name === 'skill-pii');
+      const fetched = await scoped.get('skill-pii');
+
+      expect(listed).toEqual([
+        expect.objectContaining({ origin: 'user_defined', description: 'Mine' }),
+      ]);
+      expect(fetched).toEqual(
+        expect.objectContaining({ origin: 'user_defined', description: 'Mine' })
+      );
     });
   });
 
