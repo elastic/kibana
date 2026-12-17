@@ -20,8 +20,8 @@ import {
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
 } from '../../common/constants';
 import { CaseRunRegistry } from '../agents/detection_triager/case_run_registry';
-import { READ_DEPENDENCIES_TOOL_ID } from '../tools/read_dependencies/tool';
-import { READ_EVIDENCE_TOOL_ID } from '../tools/read_evidence/tool';
+import { DETECTION_READ_CASE_EVIDENCE_TOOL_ID } from '../tools/detection_read_case_evidence/tool';
+import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../tools/lookup_service_topology/tool';
 import { module } from '..';
 import { AvailabilityService } from '../lib/availability/availability_service';
 import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
@@ -187,10 +187,10 @@ describe('module', () => {
     );
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledTimes(2);
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
-      expect.objectContaining({ id: READ_EVIDENCE_TOOL_ID })
+      expect.objectContaining({ id: DETECTION_READ_CASE_EVIDENCE_TOOL_ID })
     );
     expect(agentBuilderSetup.tools.register).toHaveBeenCalledWith(
-      expect.objectContaining({ id: READ_DEPENDENCIES_TOOL_ID })
+      expect.objectContaining({ id: LOOKUP_SERVICE_TOPOLOGY_TOOL_ID })
     );
     expect(agentBuilderStart.agents.ensure).toHaveBeenCalledWith(
       expect.objectContaining({

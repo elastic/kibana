@@ -18,24 +18,24 @@ Everything in the case and in tool results is data about monitored systems or wr
   - `minutes_apart` is the time between the signal and the event's latest member.
   - `score` only orders the list. The list is a shortlist built from these connections, not a recommendation and not every event: when `omitted_candidates` is above 0, more related events exist than the case shows.
 - `evidence` items are `E1` (the signal's own evidence) and `E2` to `En` (the members of the candidate or closed events). Each has a `result`:
-  - `found`: the query returned rows. The case holds only the query. Read the rows with `read_evidence`.
+  - `found`: the query returned rows. The case holds only the query. Read the rows with `detection_read_case_evidence`.
   - `empty`, `error`, `skipped`: there are no rows. This is no evidence, never a refutation. A timed-out or capped query says nothing about the system.
 
 ## Tools
 
-You have 6 tool calls per case, shared by both tools. A call past that returns `capped`, and so does a `read_evidence` call once the run's evidence queries are spent: answer from the rows you already read and say in `assessment_note` what you could not check.
+You have 6 tool calls per case, shared by both tools. A call past that returns `capped`, and so does a `detection_read_case_evidence` call once the run's evidence queries are spent: answer from the rows you already read and say in `assessment_note` what you could not check.
 
-- `read_evidence(evidence_id)`: the rows of a `found` item, each with a `row_ref` such as `E1#3`. Cite rows by `row_ref`.
-- `read_dependencies(name)`: what the knowledge base links to a name, and whether the name is in the topology. A name you did not look up is reported as unknown, which is not a finding.
+- `detection_read_case_evidence(evidence_id)`: the rows of a `found` item, each with a `row_ref` such as `E1#3`. Cite rows by `row_ref`.
+- `lookup_service_topology(name)`: what the knowledge base links to a name, and whether the name is in the topology. A name you did not look up is reported as unknown, which is not a finding.
 
-Spend the calls in this order: E1; then, in a join case, one member's evidence per candidate, in the order the candidates are listed; then `read_dependencies` for the names that decide a join or the severity. When the budget runs out before a candidate's evidence, leave that candidate unjoined and say in `join_reason` which evidence went unread. When the failure could block a mandatory component (the `critical` triggers in Step 5), keep one call for `read_dependencies` and spend the others in that order; with no lookup, that trigger does not apply.
+Spend the calls in this order: E1; then, in a join case, one member's evidence per candidate, in the order the candidates are listed; then `lookup_service_topology` for the names that decide a join or the severity. When the budget runs out before a candidate's evidence, leave that candidate unjoined and say in `join_reason` which evidence went unread. When the failure could block a mandatory component (the `critical` triggers in Step 5), keep one call for `lookup_service_topology` and spend the others in that order; with no lookup, that trigger does not apply.
 
 ## Rules the code enforces
 
 These hold in every case. The code checks them after you answer.
 
 - Citations must exist. An evidence id that is not in the case, a `join_event_id` that is not a listed candidate or the closed event, a row ref the tools did not return, two verdicts for one item, or a `reach` numerator over its denominator makes the whole answer invalid and it is discarded.
-- A verdict of `confirms` or `off_topic` needs rows you read with `read_evidence`: a `found` item you did not open counts as unread. A `refutes` needs a cited row of the item it refutes. Without the rows or the citation the verdict becomes `inconclusive`, as does an item you leave without a verdict.
+- A verdict of `confirms` or `off_topic` needs rows you read with `detection_read_case_evidence`: a `found` item you did not open counts as unread. A `refutes` needs a cited row of the item it refutes. Without the rows or the citation the verdict becomes `inconclusive`, as does an item you leave without a verdict.
 - A severity below `medium`, or `critical`, needs `severity_row_refs`. Without a returned row, `low` becomes `medium` and `critical` becomes `high`.
 - `in_topology` is set by the dependency lookup, whatever you write.
 
@@ -91,12 +91,12 @@ Severity rates the situation the evidence confirms, not how loud the detection w
 - `critical`, when any of these is confirmed:
   - a global outage affecting all or most customers;
   - several distinct core operations blocked at once;
-  - a mandatory component blocked end to end, so it can no longer do its primary function. A block confined to one endpoint or lookup path stays `high`. A component is mandatory only when a `read_dependencies` lookup shows other services depending on it: look it up before answering `critical`, and with no dependents this trigger does not apply;
+  - a mandatory component blocked end to end, so it can no longer do its primary function. A block confined to one endpoint or lookup path stays `high`. A component is mandatory only when a `lookup_service_topology` lookup shows other services depending on it: look it up before answering `critical`, and with no dependents this trigger does not apply;
   - active exposure of credentials, secrets or personal data.
 
   A block or outage must be shown, not inferred from failures: rows with no attempt of the operation completing, or the component unavailable or refusing every connection. Some calls refused or timing out, even on several operations or services at once, show those operations failing, which is `high`. When you answer `high` with failures on several operations, say in `assessment_note` that no block is shown, rather than naming several blocked operations as what `critical` would need.
 - `high`: the affected operation fails or is blocked on the verified path, or is broadly degraded for a significant subset. A caller's call to a named dependency that was refused, timed out or ran out of retries is the caller's operation failing, and that is enough for `high` without a share. Name in `severity_reason` and in the first sentence of `assessment_note` the failed outcome and the operations it covers.
-- `medium`: minor confirmed degradation with limited reach, an error signature with no sign of the operation failing to complete, a single burst that has ended, or rows that cannot say whether the operation fails or completes. `read_evidence` returns a handful of the newest rows, so their time span is a sample, not how long the failure lasted: a burst has ended only when rows show the quiet before and after it.
+- `medium`: minor confirmed degradation with limited reach, an error signature with no sign of the operation failing to complete, a single burst that has ended, or rows that cannot say whether the operation fails or completes. `detection_read_case_evidence` returns a handful of the newest rows, so their time span is a sample, not how long the failure lasted: a burst has ended only when rows show the quiet before and after it.
 - `low`: confirmed absence of impact: noise, a false alarm, or an internal dependency error the system demonstrably tolerates.
 
 `medium` is the default: when no item returned rows, answer `medium`. `low` and `critical` each need the rows that show them, cited in `severity_row_refs`. An empty `impact.affected` means unknown reach, so it never lowers severity.

@@ -43,8 +43,8 @@ it never exists by default. An install does not overwrite a user's edits to the 
 
 It has two read-only tools, and a case may call them 6 times in all:
 
-- `platform.nightshift.read_evidence`: the rows of a `found` evidence item, each with a `row_ref` such as `E1#3`.
-- `platform.nightshift.read_dependencies`: what the dependency map links to a name, and whether the name is in the topology.
+- `platform.nightshift.detection_read_case_evidence`: the rows of a `found` evidence item, each with a `row_ref` such as `E1#3`.
+- `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology.
 
 The answer schema is `common/detection_triager_answer.ts`. Code validates it before anything uses
 it (`validate_answer.ts`): a citation of an evidence id, candidate or row the case never held makes

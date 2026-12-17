@@ -9,7 +9,7 @@ import type { ToolHandlerContext } from '@kbn/agent-builder-server';
 import type { DependencyGraph, IDependencyMap } from '../../../common/dependency_map';
 import { CaseRunRegistry } from '../../agents/detection_triager/case_run_registry';
 import { EXECUTION_ID, caseRunState, runContextOf } from '../../test_utils/triager_case';
-import { createReadDependenciesTool } from './tool';
+import { createLookupServiceTopologyTool } from './tool';
 
 const graph = (overrides: Partial<DependencyGraph> = {}): DependencyGraph => ({
   root: 'checkout',
@@ -37,7 +37,7 @@ const setup = ({
   const registry = new CaseRunRegistry();
   const state = caseRunState(withMap ? { dependencyMap } : {});
   registry.register(EXECUTION_ID, state);
-  const tool = createReadDependenciesTool({ registry });
+  const tool = createLookupServiceTopologyTool({ registry });
   const read = async (name: string) => {
     const output = await tool.handler({ name }, {
       runContext: runContextOf(),
@@ -47,7 +47,7 @@ const setup = ({
   return { state, read, neighborhoodOf };
 };
 
-describe('read_dependencies', () => {
+describe('lookup_service_topology', () => {
   it('returns the edges, coverage and in_topology of a name, and records the lookup', async () => {
     const { read, state, neighborhoodOf } = setup();
 

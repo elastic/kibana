@@ -24,9 +24,9 @@ export interface CaseRunState {
   dependencyMap?: IDependencyMap;
   /** Tool calls the case may still make. */
   toolCallsLeft: number;
-  /** Rows `read_evidence` returned, per evidence id. Written by the tool, read by validation. */
+  /** Rows `detection_read_case_evidence` returned, per evidence id. Written by the tool, read by validation. */
   returnedRows: Record<string, number>;
-  /** `in_topology` per name `read_dependencies` was asked about; `null` when the map could not say. */
+  /** `in_topology` per name `lookup_service_topology` was asked about; `null` when the map could not say. */
   dependencyLookups: Record<string, boolean | null>;
 }
 

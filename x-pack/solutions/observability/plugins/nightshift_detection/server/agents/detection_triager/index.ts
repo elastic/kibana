@@ -12,8 +12,8 @@ import {
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
 } from '../../../common/constants';
 import { TRIAGER_FIELD_CONTRACTS } from '../../../common/detection_triager_answer';
-import { READ_DEPENDENCIES_TOOL_ID } from '../../tools/read_dependencies/tool';
-import { READ_EVIDENCE_TOOL_ID } from '../../tools/read_evidence/tool';
+import { DETECTION_READ_CASE_EVIDENCE_TOOL_ID } from '../../tools/detection_read_case_evidence/tool';
+import { LOOKUP_SERVICE_TOPOLOGY_TOOL_ID } from '../../tools/lookup_service_topology/tool';
 import instructions from './instructions/detection_triager.md.text';
 
 export { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID, NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID };
@@ -33,8 +33,8 @@ export const DETECTION_TRIAGER_INSTRUCTIONS_VERSION = '1';
 export const DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE = 6;
 
 export const DETECTION_TRIAGER_TOOL_IDS = [
-  READ_EVIDENCE_TOOL_ID,
-  READ_DEPENDENCIES_TOOL_ID,
+  DETECTION_READ_CASE_EVIDENCE_TOOL_ID,
+  LOOKUP_SERVICE_TOPOLOGY_TOOL_ID,
 ] as const;
 
 export const detectionTriagerAgentType = {

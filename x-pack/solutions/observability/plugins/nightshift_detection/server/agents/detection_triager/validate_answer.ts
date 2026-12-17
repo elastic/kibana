@@ -20,7 +20,7 @@ import {
 import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
 
 /**
- * The rows `read_evidence` returned in one case: evidence id to the number of rows returned, so
+ * The rows `detection_read_case_evidence` returned in one case: evidence id to the number of rows returned, so
  * `E2#3` is valid only when `E2` returned at least 3 rows.
  */
 export type ReturnedRows = Readonly<Record<string, number>>;
@@ -29,7 +29,7 @@ export interface ValidateAnswerParams {
   answer: TriagerAnswer;
   judgeCase: JudgeCase;
   returnedRows: ReturnedRows;
-  /** `in_topology` per name `read_dependencies` looked up; a name not in it was not looked up. */
+  /** `in_topology` per name `lookup_service_topology` looked up; a name not in it was not looked up. */
   dependencyLookups: Readonly<Record<string, boolean | null>>;
 }
 
@@ -52,7 +52,7 @@ const severityRank = (severity: TriagerSeverity): number => TRIAGER_SEVERITIES.i
 
 const invalid = (reason: string): InvalidAnswer => ({ status: 'invalid', reason });
 
-/** A row ref `read_evidence` returned in this case, or why it is not one. */
+/** A row ref `detection_read_case_evidence` returned in this case, or why it is not one. */
 const unreturnedRowRef = (ref: string, returnedRows: ReturnedRows): string | undefined => {
   const match = ROW_REF_PATTERN.exec(ref);
   if (!match) return `${ref} is not a row ref`;
@@ -65,7 +65,7 @@ const unreturnedRowRef = (ref: string, returnedRows: ReturnedRows): string | und
 /**
  * Checks an answer against its case and the rows the tools returned. One rule per input:
  * - A citation of something the case or the tools never held (an evidence id not in the case, a
- *   `join_event_id` that is neither a candidate nor the closed event, a row ref `read_evidence` did not return, two verdicts
+ *   `join_event_id` that is neither a candidate nor the closed event, a row ref `detection_read_case_evidence` did not return, two verdicts
  *   for one evidence item) makes the answer `invalid`; nothing is corrected.
  * - `impact.reach` with a numerator over its denominator is `invalid` too.
  * - Everything else is corrected and returned with the list of corrections: a `confirms` or

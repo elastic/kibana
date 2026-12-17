@@ -13,8 +13,8 @@ import { registerDetectionTriagerAgentType } from '../agents/detection_triager';
 import { CaseRunRegistry } from '../agents/detection_triager/case_run_registry';
 import { installDetectionTriagerAgent } from '../agents/detection_triager/install_detection_triager_agent';
 import { AvailabilityService } from '../lib/availability/availability_service';
-import { createReadDependenciesTool } from '../tools/read_dependencies/tool';
-import { createReadEvidenceTool } from '../tools/read_evidence/tool';
+import { createDetectionReadCaseEvidenceTool } from '../tools/detection_read_case_evidence/tool';
+import { createLookupServiceTopologyTool } from '../tools/lookup_service_topology/tool';
 import { createToolAvailability } from '../tools/tool_availability';
 
 /**
@@ -33,8 +33,8 @@ export function bindAgents({ bind }: ContainerModuleLoadOptions): void {
         logger,
       });
       registerDetectionTriagerAgentType(agentBuilder);
-      agentBuilder.tools.register(createReadEvidenceTool({ registry, availability }));
-      agentBuilder.tools.register(createReadDependenciesTool({ registry, availability }));
+      agentBuilder.tools.register(createDetectionReadCaseEvidenceTool({ registry, availability }));
+      agentBuilder.tools.register(createLookupServiceTopologyTool({ registry, availability }));
     },
     [PluginSetup<AgentBuilderPluginSetup>('agentBuilder'), CaseRunRegistry, Logger]
   );

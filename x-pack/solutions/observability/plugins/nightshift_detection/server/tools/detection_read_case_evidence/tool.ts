@@ -14,7 +14,8 @@ import type { CaseRunRegistry } from '../../agents/detection_triager/case_run_re
 import type { EvidenceRow } from '../../lib/judge_case/evidence_types';
 
 /** In the protected `platform.nightshift` namespace, so only this plugin can register the id. */
-export const READ_EVIDENCE_TOOL_ID = 'platform.nightshift.read_evidence';
+export const DETECTION_READ_CASE_EVIDENCE_TOOL_ID =
+  'platform.nightshift.detection_read_case_evidence';
 
 /** Takes an evidence id of the case; never query text or a field name. */
 export const readEvidenceInputSchema = lazySchema(() =>
@@ -37,14 +38,14 @@ const toResult = (data: ReadEvidenceToolResult) => ({
   results: [{ type: ToolResultType.other, data }],
 });
 
-export const createReadEvidenceTool = ({
+export const createDetectionReadCaseEvidenceTool = ({
   registry,
   availability,
 }: {
   registry: CaseRunRegistry;
   availability?: ToolAvailabilityConfig;
 }): BuiltinToolDefinition<typeof readEvidenceInputSchema> => ({
-  id: READ_EVIDENCE_TOOL_ID,
+  id: DETECTION_READ_CASE_EVIDENCE_TOOL_ID,
   availability,
   type: ToolType.builtin,
   description: `Read the rows of one evidence item of the case, by its id (E1, E2, ...).

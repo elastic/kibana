@@ -26,7 +26,7 @@ export const TRIAGER_ANSWER_LIMITS = {
   max_gaps: 20,
   max_evidence_ids: 10,
   max_row_refs: 10,
-  /** Evidence ids are short tokens (`E<n>`); `read_evidence` takes the same bound. */
+  /** Evidence ids are short tokens (`E<n>`); `detection_read_case_evidence` takes the same bound. */
   evidence_id_max_length: 64,
   /** Engine event ids; longer than any id the engine writes. */
   event_id_max_length: 128,
@@ -41,13 +41,13 @@ export const IMPACT_ROLES = ['origin', 'affected', 'unknown'] as const;
 /**
  * The severity the triager starts from. The triager decides the final severity, up or down, with
  * one limit (invariant 6 of the plan owns the rule): a severity below the floor, or `critical`,
- * must cite a row in `severity_row_refs` that `read_evidence` returned for this case. Without one,
+ * must cite a row in `severity_row_refs` that `detection_read_case_evidence` returned for this case. Without one,
  * validation corrects a lowering to the floor and `critical` to `high`, and returns the correction.
  */
 export const TRIAGER_SEVERITY_FLOOR = 'medium' as const;
 
 /**
- * A row the triager cites: `E<n>#<index>`, the index 1-based, as `read_evidence` returned it. The
+ * A row the triager cites: `E<n>#<index>`, the index 1-based, as `detection_read_case_evidence` returned it. The
  * groups capture the evidence id and the index; neither takes a leading zero, so `E01#1` cannot
  * stand in for `E1#1`.
  */
@@ -155,7 +155,7 @@ export const triagerAnswerSchema = lazySchema(() =>
     join_reason: textSchema.optional(),
     severity: z.enum(TRIAGER_SEVERITIES),
     severity_reason: textSchema,
-    /** The rows behind a severity below the floor or `critical`, as `read_evidence` returned them. */
+    /** The rows behind a severity below the floor or `critical`, as `detection_read_case_evidence` returned them. */
     severity_row_refs: rowRefsSchema.optional(),
     title: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.title_max_length),
     // The contracts live once in the instructions (FIELD_CONTRACTS), not here: the schema is sent on every turn.

@@ -14,13 +14,13 @@ import {
   foundRows,
   runContextOf,
 } from '../../test_utils/triager_case';
-import { createReadEvidenceTool } from './tool';
+import { createDetectionReadCaseEvidenceTool } from './tool';
 
 const setup = (stateOverrides = {}) => {
   const registry = new CaseRunRegistry();
   const state = caseRunState(stateOverrides);
   registry.register(EXECUTION_ID, state);
-  const tool = createReadEvidenceTool({ registry });
+  const tool = createDetectionReadCaseEvidenceTool({ registry });
   const read = async (evidenceId: string, executionId: string = EXECUTION_ID) => {
     const output = await tool.handler({ evidence_id: evidenceId }, {
       runContext: runContextOf(executionId),
@@ -30,7 +30,7 @@ const setup = (stateOverrides = {}) => {
   return { state, read };
 };
 
-describe('read_evidence', () => {
+describe('detection_read_case_evidence', () => {
   it('returns the rows of a found item with their row refs, from the run reader without a second query', async () => {
     const reader = fakeReader(foundRows([{ message: 'boom' }, { message: 'bang' }]));
     const { state, read } = setup({ reader });

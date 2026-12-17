@@ -18,7 +18,7 @@ import type { CaseRunRegistry } from '../../agents/detection_triager/case_run_re
 import { DEPENDENCY_MAP_SETTINGS } from '../../lib/dependency_map/constants';
 
 /** In the protected `platform.nightshift` namespace, so only this plugin can register the id. */
-export const READ_DEPENDENCIES_TOOL_ID = 'platform.nightshift.read_dependencies';
+export const LOOKUP_SERVICE_TOPOLOGY_TOOL_ID = 'platform.nightshift.lookup_service_topology';
 
 export const READ_DEPENDENCIES_MAX_NAME_LENGTH = 256;
 
@@ -60,14 +60,14 @@ const NOT_READ: ReadDependenciesToolResult = {
   omitted_edges: 0,
 };
 
-export const createReadDependenciesTool = ({
+export const createLookupServiceTopologyTool = ({
   registry,
   availability,
 }: {
   registry: CaseRunRegistry;
   availability?: ToolAvailabilityConfig;
 }): BuiltinToolDefinition<typeof readDependenciesInputSchema> => ({
-  id: READ_DEPENDENCIES_TOOL_ID,
+  id: LOOKUP_SERVICE_TOPOLOGY_TOOL_ID,
   availability,
   type: ToolType.builtin,
   description: `Look up a service or feature name in the dependency map of the signal's source.
