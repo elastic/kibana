@@ -280,24 +280,18 @@ describe('HuntCoordinatorResult excluded_report_iocs', () => {
       ],
     ] as const;
 
-    it.each(routeResults)('keeps it on the %s result', (_route, parse) => {
-      expect(parse(unlinkedMatch).behavior?.unlinked_match).toEqual(unlinkedMatch);
-    });
-
     it.each(routeResults)(
-      'rejects a host name over 512 characters on the %s result',
+      'on the %s result, keeps it and bounds hosts and rows',
       (_route, parse) => {
-        expect(parse({ hosts: ['h'.repeat(513)] }).success).toBe(false);
+        expect({
+          kept: parse(unlinkedMatch).behavior?.unlinked_match,
+          hostNameOver512: parse({ hosts: ['h'.repeat(513)] }).success,
+          moreThan10Rows: parse({
+            hits: Array.from({ length: 11 }, (_, i) => ({ id: `doc-${i}`, index: 'logs-x' })),
+          }).success,
+        }).toEqual({ kept: unlinkedMatch, hostNameOver512: false, moreThan10Rows: false });
       }
     );
-
-    it.each(routeResults)('rejects more than 10 rows on the %s result', (_route, parse) => {
-      expect(
-        parse({
-          hits: Array.from({ length: 11 }, (_, i) => ({ id: `doc-${i}`, index: 'logs-x' })),
-        }).success
-      ).toBe(false);
-    });
   });
 
   describe('unconfirmed_sse', () => {
@@ -307,16 +301,14 @@ describe('HuntCoordinatorResult excluded_report_iocs', () => {
         data: { unconfirmed_technique_id: `T10${i}` },
       }));
 
-    it('keeps 20 entries', () => {
-      expect(
-        HuntCoordinatorResult.parse({ ...baseResult, unconfirmed_sse: entries(20) }).unconfirmed_sse
-      ).toEqual(entries(20));
-    });
+    const parseWith = (count: number) =>
+      HuntCoordinatorResult.safeParse({ ...baseResult, unconfirmed_sse: entries(count) });
 
-    it('rejects a 21st entry', () => {
-      expect(
-        HuntCoordinatorResult.safeParse({ ...baseResult, unconfirmed_sse: entries(21) }).success
-      ).toBe(false);
+    it('keeps 20 entries and rejects a 21st', () => {
+      expect({
+        kept: parseWith(20).data?.unconfirmed_sse,
+        twentyFirstAccepted: parseWith(21).success,
+      }).toEqual({ kept: entries(20), twentyFirstAccepted: false });
     });
   });
 });

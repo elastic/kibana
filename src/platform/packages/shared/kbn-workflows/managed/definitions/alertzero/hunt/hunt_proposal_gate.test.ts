@@ -7,72 +7,27 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { parse } from 'yaml';
 import { ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW, ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW } from '.';
-import { createWorkflowLiquidEngine } from '../../../../common/utils';
+import type { YamlStep } from '../worker_reports.test_helpers';
+import {
+  allSteps,
+  evalGuard,
+  renderValue,
+  stepNamed,
+  stepsOf,
+} from '../worker_reports.test_helpers';
 
-// The raw `parse(yaml)` tree: the workflow schema strips the `with` fields read here.
-type Templates = Record<string, string>;
+const gateSteps = allSteps(stepsOf(ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW));
+const packageSteps = allSteps(stepsOf(ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW));
 
-interface YamlStep {
-  name: string;
-  if?: string;
-  foreach?: string;
-  with?: {
-    proposal_expired?: string;
-    created_count?: string;
-    pending_count?: string;
-    executing_count?: string;
-    settled?: string;
-    conversation_id?: string;
-    updates?: Templates;
-    query?: Record<string, string | number>;
-    inputs?: Templates;
-  };
-  steps?: YamlStep[];
-}
+type Templates = Record<string, unknown>;
 
-interface YamlWorkflow {
-  steps: YamlStep[];
-}
+const withOf = (steps: typeof gateSteps, name: string): Templates =>
+  stepNamed(steps, name).with ?? {};
 
-const flatten = (steps: YamlStep[]): YamlStep[] =>
-  steps.flatMap((step) => [step, ...flatten(step.steps ?? [])]);
-
-const stepOf = (workflow: YamlWorkflow, name: string): YamlStep => {
-  const step = flatten(workflow.steps).find((candidate) => candidate.name === name);
-  if (!step) {
-    throw new Error(`No step ${name}`);
-  }
-  return step;
-};
-
-const proposalGate = parse(ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW.yaml) as YamlWorkflow;
-const packageReport = parse(ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW.yaml) as YamlWorkflow;
-
-const liquid = createWorkflowLiquidEngine();
-
-const evaluateExpression = (
-  expression: string | undefined,
-  context: Record<string, unknown>
-): unknown => {
-  const trimmed = expression?.trim() ?? '';
-  if (!(trimmed.startsWith('${{') && trimmed.endsWith('}}'))) {
-    throw new Error(`Expected \${{ }} expression, got: ${expression}`);
-  }
-  return liquid.evalValueSync(trimmed.slice(3, -2).trim(), context);
-};
-
-const render = (template: string | undefined, context: Record<string, unknown>): string => {
-  if (template === undefined) {
-    throw new Error('Expected a template');
-  }
-  return liquid.parseAndRenderSync(template, context);
-};
-
-const renderEach = (templates: Templates, context: Record<string, unknown>): Templates =>
+const renderEach = (templates: Templates, context: Templates): Templates =>
   Object.fromEntries(
-    Object.entries(templates).map(([key, template]) => [key, render(template, context)])
+    Object.entries(templates).map(([key, template]) => [key, renderValue(template, context)])
   );
 
 const INVESTIGATION_ID = 'conv-investigation';
@@ -109,27 +64,26 @@ const runGate = ({
     requery_executing: read(executing),
     requery_executing_retry: read(executing),
   };
-  const wrapperOutput = stepOf(proposalGate, 'resolve_gate_wrapper_output').with;
-  const counts = stepOf(proposalGate, 'resolve_settlement_counts').with;
-  const variables: Record<string, unknown> = {
-    proposal_expired: evaluateExpression(wrapperOutput?.proposal_expired, { steps }),
-    created_count: evaluateExpression(counts?.created_count, { steps, inputs }),
-    pending_count: evaluateExpression(counts?.pending_count, { steps, inputs }),
-    executing_count: evaluateExpression(counts?.executing_count, { steps, inputs }),
-  };
-  variables.settled = evaluateExpression(stepOf(proposalGate, 'resolve_settled').with?.settled, {
+  const variables: Templates = renderEach(
+    {
+      proposal_expired: withOf(gateSteps, 'resolve_gate_wrapper_output').proposal_expired,
+      ...withOf(gateSteps, 'resolve_settlement_counts'),
+    },
+    { steps, inputs }
+  );
+  variables.settled = renderValue(withOf(gateSteps, 'resolve_settled').settled, {
     variables,
     inputs,
   });
 
-  const close = stepOf(proposalGate, 'close_if_settled');
-  if (evaluateExpression(close.if, { variables, inputs }) !== true) {
+  const close = stepNamed(gateSteps, 'close_if_settled');
+  if (evalGuard(close, { variables, inputs }) !== true) {
     return { closes: false };
   }
   return {
     closes: true,
-    conversationId: render(close.with?.conversation_id, { inputs }),
-    updates: renderEach(close.with?.updates ?? {}, { inputs }),
+    conversationId: renderValue(close.with?.conversation_id, { inputs }),
+    updates: renderEach(close.with?.updates as Templates, { inputs }),
   };
 };
 
@@ -164,7 +118,7 @@ describe('Hunt Watch proposal gate: closing the Investigation', () => {
       'requery_pending_retry',
       'requery_executing',
       'requery_executing_retry',
-    ].map((name) => stepOf(proposalGate, name).with?.query);
+    ].map((name) => withOf(gateSteps, name).query);
 
     const onInvestigation = {
       conversationId: '{{ inputs.investigationConversationId }}',
@@ -183,36 +137,42 @@ describe('Hunt Watch proposal gate: closing the Investigation', () => {
 
 describe('Hunt Watch packaging: one gate per Proposal', () => {
   it("starts one gate per Proposal packaging returned, each carrying the run's closure summary and expected count", () => {
-    const gates = stepOf(packageReport, 'start_proposal_gates');
-    const dispatch = stepOf(packageReport, 'dispatch_gate').with?.inputs ?? {};
-    const packaged = {
-      status: 'packaged',
-      proposals: [
-        { proposalId: 'proposal-1', conversationId: INVESTIGATION_ID },
-        { proposalId: 'proposal-2', conversationId: INVESTIGATION_ID },
-      ],
-      closureSummary: 'This run summary.',
-      expectedProposalCount: 3,
+    const gates = stepNamed(packageSteps, 'start_proposal_gates') as YamlStep & {
+      foreach?: string;
     };
+    const dispatch = withOf(packageSteps, 'dispatch_gate').inputs as Templates;
     const context = {
       inputs: { investigationConversationId: INVESTIGATION_ID },
-      steps: { decide_and_package: { output: packaged } },
+      steps: {
+        decide_and_package: {
+          output: {
+            status: 'packaged',
+            proposals: [
+              { proposalId: 'proposal-1', conversationId: INVESTIGATION_ID },
+              { proposalId: 'proposal-2', conversationId: INVESTIGATION_ID },
+            ],
+            closureSummary: 'This run summary.',
+            expectedProposalCount: 3,
+          },
+        },
+      },
     };
-
     const items =
-      evaluateExpression(gates.if, context) === true
-        ? (evaluateExpression(gates.foreach, context) as Array<Record<string, string>>)
+      evalGuard(gates, context) === true
+        ? (renderValue(gates.foreach, context) as Array<Record<string, string>>)
         : [];
 
     expect(
-      items.map((item) => ({
-        proposalId: render(dispatch.proposalId, { ...context, foreach: { item } }),
-        closureSummary: render(dispatch.closureSummary, { ...context, foreach: { item } }),
-        expectedProposalCount: evaluateExpression(dispatch.expectedProposalCount, {
-          ...context,
-          foreach: { item },
-        }),
-      }))
+      items.map((item) =>
+        renderEach(
+          {
+            proposalId: dispatch.proposalId,
+            closureSummary: dispatch.closureSummary,
+            expectedProposalCount: dispatch.expectedProposalCount,
+          },
+          { ...context, foreach: { item } }
+        )
+      )
     ).toEqual([
       { proposalId: 'proposal-1', closureSummary: 'This run summary.', expectedProposalCount: 3 },
       { proposalId: 'proposal-2', closureSummary: 'This run summary.', expectedProposalCount: 3 },

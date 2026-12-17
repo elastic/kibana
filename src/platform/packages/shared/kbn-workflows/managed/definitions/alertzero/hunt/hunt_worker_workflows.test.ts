@@ -1833,20 +1833,32 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
       })
       .trim();
   };
-  const retiredContext = (huntStatus: string, coverageGaps: unknown[] = []) => ({
+  interface RetiredOverrides {
+    hunt?: Record<string, unknown>;
+    packaged?: Record<string, unknown>;
+    outcome?: string;
+  }
+  const retiredContext = (
+    huntStatus: string,
+    coverageGaps: unknown[] = [],
+    {
+      hunt: huntOverrides = {},
+      packaged = { status: 'success', summary: 'Closed this Investigation as benign.' },
+      outcome = 'completed',
+    }: RetiredOverrides = {}
+  ) => ({
     steps: {
-      resolve_run_outcome: { output: { outcome: 'completed' } },
+      resolve_run_outcome: { output: { outcome } },
       hunt: {
         output: {
           status: huntStatus,
           headline: 'No confirmed hits',
           reason: 'The hunt left a gap a later run could not close.',
           coverage_gaps: coverageGaps,
+          ...huntOverrides,
         },
       },
-      package_report: {
-        output: { status: 'success', summary: 'Closed this Investigation as benign.' },
-      },
+      package_report: { output: packaged },
     },
   });
 
@@ -2030,9 +2042,19 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
       { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
       { reason: 'unlinked_to_report', detail: 'matched 1 row', technique_id: 'T1098.004' },
     ];
+    const truncated = { reason: 'input_truncated', detail: 'x' };
+    const HIT = { hit: true, headline: 'Confirmed hit' };
+    const PACKAGING =
+      'No confirmed hits this run, but 2 matches that nothing ties to the report need review. Packaging prepared 1 proposal for analyst review and launched an approval gate for each.';
+    const flagged = { status: 'success', summary: PACKAGING, unconfirmed_matches: 2 };
+    const conclude = (
+      overrides: RetiredOverrides,
+      gaps: unknown[] = unlinked,
+      huntStatus = 'retired_incomplete'
+    ) => conclusion(retiredContext(huntStatus, gaps, overrides));
 
     it('says the matches could not be tied to the report, not that a search was left undone', () => {
-      expect(conclusion(retiredContext('retired_incomplete', unlinked))).toBe(
+      expect(conclude({})).toBe(
         [
           '### Hunt Watch run completed: some matches could not be tied to the report',
           '- **Report:** `rpt-1`',
@@ -2045,13 +2067,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     });
 
     it('says nothing of unlinked matches when a confirmed hit packaged and none were flagged for review', () => {
-      const context = retiredContext('retired_incomplete', unlinked);
-      const message = conclusion({
-        steps: {
-          ...context.steps,
-          hunt: { output: { ...context.steps.hunt.output, hit: true, headline: 'Confirmed hit' } },
-        },
-      });
+      const message = conclude({ hunt: HIT });
 
       expect(message).toContain('### Hunt Watch run completed\n');
       expect(message).not.toContain('could not be tied');
@@ -2060,27 +2076,15 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     });
 
     it('keeps the unlinked wording for a confirmed hit when packaging flagged matches for review', () => {
-      const context = retiredContext('retired_incomplete', unlinked);
-      const message = conclusion({
-        steps: {
-          ...context.steps,
-          hunt: { output: { ...context.steps.hunt.output, hit: true, headline: 'Confirmed hit' } },
-          package_report: {
-            output: { status: 'success', summary: 'Packaged.', unconfirmed_matches: 1 },
-          },
-        },
-      });
+      const packaged = { status: 'success', summary: 'Packaged.', unconfirmed_matches: 1 };
 
-      expect(message).toContain('### Hunt Watch run completed: some matches could not be tied');
+      expect(conclude({ hunt: HIT, packaged })).toContain(
+        '### Hunt Watch run completed: some matches could not be tied'
+      );
     });
 
     it('keeps the retired wording when another gap is a search that did not run', () => {
-      const message = conclusion(
-        retiredContext('retired_incomplete', [
-          ...unlinked,
-          { reason: 'input_truncated', detail: 'x' },
-        ])
-      );
+      const message = conclude({}, [...unlinked, truncated]);
 
       expect(message).toContain(
         '### Hunt Watch run completed: the report is retired without a full search'
@@ -2091,25 +2095,8 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     });
 
     describe('when packaging flagged the matches for review', () => {
-      const PACKAGING =
-        'No confirmed hits this run, but 2 matches that nothing ties to the report need review. Packaging prepared 1 proposal for analyst review and launched an approval gate for each.';
-      const flagged = (context: ReturnType<typeof retiredContext>, hit = false) => ({
-        steps: {
-          ...context.steps,
-          hunt: {
-            output: {
-              ...context.steps.hunt.output,
-              ...(hit ? { hit: true, headline: 'Confirmed hit' } : {}),
-            },
-          },
-          package_report: {
-            output: { status: 'success', summary: PACKAGING, unconfirmed_matches: 2 },
-          },
-        },
-      });
-
       it('says they were flagged for review and the Investigation stays open, when they are the only gaps', () => {
-        expect(conclusion(flagged(retiredContext('retired_incomplete', unlinked)))).toBe(
+        expect(conclude({ packaged: flagged })).toBe(
           [
             '### Hunt Watch run completed: some matches could not be tied to the report',
             '- **Report:** `rpt-1`',
@@ -2122,7 +2109,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
       });
 
       it('names a confirmed hit beside them in the same branch', () => {
-        const message = conclusion(flagged(retiredContext('retired_incomplete', unlinked), true));
+        const message = conclude({ hunt: HIT, packaged: flagged });
 
         expect(message).toContain(
           '### Hunt Watch run completed: some matches could not be tied to the report\n'
@@ -2133,14 +2120,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
       });
 
       it('says they were flagged for review beside a search that did not run', () => {
-        const message = conclusion(
-          flagged(
-            retiredContext('retired_incomplete', [
-              ...unlinked,
-              { reason: 'input_truncated', detail: 'x' },
-            ])
-          )
-        );
+        const message = conclude({ packaged: flagged }, [...unlinked, truncated]);
 
         expect(message).toContain(
           '### Hunt Watch run completed: the report is retired without a full search\n'
@@ -2150,33 +2130,25 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
         );
       });
 
-      it('never says the run does not say whether they are benign', () => {
-        for (const message of [
-          conclusion(flagged(retiredContext('retired_incomplete', unlinked))),
-          conclusion(flagged(retiredContext('retired_incomplete', unlinked), true)),
-        ]) {
-          expect(message).not.toContain('benign');
+      it.each([
+        ['no confirmed hit', {}],
+        ['a confirmed hit', HIT],
+      ])(
+        'never says the run does not say whether they are benign, with %s',
+        (_name, huntOverrides) => {
+          expect(conclude({ hunt: huntOverrides, packaged: flagged })).not.toContain('benign');
         }
-      });
+      );
     });
 
     it('keeps the message of a run that will be retried as it is, matches included', () => {
-      const context = retiredContext('partial', unlinked);
-      expect(
-        conclusion({
-          steps: {
-            ...context.steps,
-            resolve_run_outcome: { output: { outcome: 'partial' } },
-            package_report: {
-              output: {
-                status: 'success',
-                summary: 'Prepared 1 proposal.',
-                unconfirmed_matches: 0,
-              },
-            },
-          },
-        })
-      ).toBe(
+      const packaged = {
+        status: 'success',
+        summary: 'Prepared 1 proposal.',
+        unconfirmed_matches: 0,
+      };
+
+      expect(conclude({ outcome: 'partial', packaged }, unlinked, 'partial')).toBe(
         [
           '### Hunt Watch run partial: the hunt could not cover everything it was asked to',
           '- **Report:** `rpt-1`',
@@ -2189,14 +2161,8 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
     });
 
     it('does not call the report unsearched when packaging did not complete', () => {
-      const context = retiredContext('retired_incomplete', unlinked);
-      const message = conclusion({
-        steps: {
-          ...context.steps,
-          resolve_run_outcome: { output: { outcome: 'partial' } },
-          package_report: { output: { status: 'run_incomplete', reason: 'No current-run SSE' } },
-        },
-      });
+      const packaged = { status: 'run_incomplete', reason: 'No current-run SSE' };
+      const message = conclude({ outcome: 'partial', packaged });
 
       expect(message).toContain(
         '- **Hunt:** No confirmed hits. Some matches could not be tied to the report, so the report is retired.'

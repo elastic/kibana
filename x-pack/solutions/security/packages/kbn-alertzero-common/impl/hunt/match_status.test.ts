@@ -43,36 +43,31 @@ const resultWith = (hasConfirmedHit: boolean, behaviors: Behavior[] | undefined)
 });
 
 describe('findingMatchStatus', () => {
-  it('is confirmed for a confirmed hit, even beside a behavior whose rows were not tied to the report', () => {
-    expect(findingMatchStatus(resultWith(true, [unlinkedRows]))).toBe('confirmed');
+  const noRows = behavior({ executed: true, row_count: 0, hit: false });
+  const unclassifiable = behavior({
+    executed: true,
+    row_count: 4,
+    hit: false,
+    inconclusive_reason: 'rows_unclassifiable',
   });
 
-  it('needs review when a behavior matched rows that nothing ties to the report', () => {
-    expect(
-      findingMatchStatus(
-        resultWith(false, [behavior({ executed: true, row_count: 0, hit: false }), unlinkedRows])
-      )
-    ).toBe('needs_review');
-  });
-
-  it('is neither when no behavior matched untied rows', () => {
-    expect(
-      findingMatchStatus(
-        resultWith(false, [
-          behavior({ executed: true, row_count: 0, hit: false }),
-          behavior({
-            executed: true,
-            row_count: 4,
-            hit: false,
-            inconclusive_reason: 'rows_unclassifiable',
-          }),
-        ])
-      )
-    ).toBeUndefined();
-  });
-
-  it('is neither when the hunt proposed no behaviors', () => {
-    expect(findingMatchStatus(resultWith(false, undefined))).toBeUndefined();
+  it.each([
+    [
+      'confirmed for a confirmed hit, even beside a behavior whose rows were not tied to the report',
+      true,
+      [unlinkedRows],
+      'confirmed',
+    ],
+    [
+      'needs_review when a behavior matched rows that nothing ties to the report',
+      false,
+      [noRows, unlinkedRows],
+      'needs_review',
+    ],
+    ['neither when no behavior matched untied rows', false, [noRows, unclassifiable], undefined],
+    ['neither when the hunt proposed no behaviors', false, undefined, undefined],
+  ])('is %s', (_name, hasConfirmedHit, behaviors, expected) => {
+    expect(findingMatchStatus(resultWith(hasConfirmedHit, behaviors))).toBe(expected);
   });
 });
 

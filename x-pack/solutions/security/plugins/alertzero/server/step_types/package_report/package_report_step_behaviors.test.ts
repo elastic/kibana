@@ -73,15 +73,14 @@ describe('package_report step behaviors', () => {
     runPackageReportMock.mockReset();
   });
 
-  it('hands packaging a match with its technique, title, row count, inconclusive reason and row limit', async () => {
-    expect(await behaviorsPackagingReceives([match])).toEqual([match]);
-  });
+  const { row_limit_reached: _rowLimitReached, ...underLimit } = match.execution;
+  const belowLimit = { ...match, execution: { ...underLimit, row_count: 12 } };
 
-  it('hands packaging a match under the row limit without the flag', async () => {
-    const { row_limit_reached: _rowLimitReached, ...underLimit } = match.execution;
-    const belowLimit = { ...match, execution: { ...underLimit, row_count: 12 } };
-
-    expect(await behaviorsPackagingReceives([belowLimit])).toEqual([belowLimit]);
+  it.each([
+    ['its technique, title, row count, inconclusive reason and row limit', match],
+    ['under the row limit without the flag', belowLimit],
+  ])('hands packaging a match with %s', async (_name, behavior) => {
+    expect(await behaviorsPackagingReceives([behavior])).toEqual([behavior]);
   });
 
   it('hands packaging every one of the 20 behaviors the hunt child can emit', async () => {
