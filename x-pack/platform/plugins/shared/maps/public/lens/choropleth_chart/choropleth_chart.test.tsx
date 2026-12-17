@@ -12,6 +12,7 @@ import type { Datatable } from '@kbn/expressions-plugin/common';
 import { VECTOR_STYLES } from '../../../common';
 import { ChoroplethChart, toCustomColorRamp } from './choropleth_chart';
 import { getExpressionFunction } from './expression_function';
+import { getVisualization } from './visualization';
 import { PassiveMap } from '../passive_map';
 
 jest.mock('../passive_map', () => ({
@@ -186,5 +187,38 @@ describe('ChoroplethChart', () => {
     const fillOptions = (style.properties as Record<string, any>)[VECTOR_STYLES.FILL_COLOR].options;
     expect(fillOptions.use_custom_color_ramp).toBe(false);
     expect(fillOptions.custom_color_ramp).toBeUndefined();
+  });
+});
+
+describe('lnsChoropleth visualization palette lifecycle', () => {
+  const viz = getVisualization({ paletteService: {} as never, theme: {} as never });
+
+  it('drops palette when setDimension replaces the metric column', () => {
+    const prevState = {
+      layerId: 'layer1',
+      layerType: 'data' as const,
+      regionAccessor: 'country',
+      valueAccessor: 'lcp',
+      palette: CWV_PALETTE,
+    };
+
+    const replaced = viz.setDimension?.({
+      columnId: 'count',
+      groupId: 'metric',
+      layerId: 'layer1',
+      prevState,
+      frame: {} as never,
+    });
+    expect(replaced?.valueAccessor).toBe('count');
+    expect(replaced?.palette).toBeUndefined();
+
+    const unchanged = viz.setDimension?.({
+      columnId: 'lcp',
+      groupId: 'metric',
+      layerId: 'layer1',
+      prevState,
+      frame: {} as never,
+    });
+    expect(unchanged?.palette).toEqual(CWV_PALETTE);
   });
 });

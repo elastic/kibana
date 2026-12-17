@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Parser } from '@elastic/esql';
 import { LOCAL_INDICES } from '../../../../common/indices';
 import { errors } from '@elastic/elasticsearch';
 import { SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
@@ -366,21 +367,35 @@ describe('getOtelUsage', () => {
     it('includes region and city breakdowns from session summaries when GeoIP provides them', async () => {
       const { client, esClient } = setup([
         ...sessionsRows(4),
-        row('regions', 'Community of Madrid', 20, 1950),
-        row('cities', 'Madrid', 18, 1900),
+        row('regions', 'Community of Madrid, ES', 20, 1950),
+        row('cities', 'Madrid, Community of Madrid, ES', 18, 1900),
       ]);
 
       const usage = await getOtelUsage({ esClient, ...OVERVIEW });
 
       expect(usage.breakdowns.regions).toEqual([
-        { name: 'Community of Madrid', pageLoads: 20, lcpP75Ms: 1950, inpP75Ms: 120, jsErrors: 2 },
+        {
+          name: 'Community of Madrid, ES',
+          pageLoads: 20,
+          lcpP75Ms: 1950,
+          inpP75Ms: 120,
+          jsErrors: 2,
+        },
       ]);
       expect(usage.breakdowns.cities).toEqual([
-        { name: 'Madrid', pageLoads: 18, lcpP75Ms: 1900, inpP75Ms: 120, jsErrors: 2 },
+        {
+          name: 'Madrid, Community of Madrid, ES',
+          pageLoads: 18,
+          lcpP75Ms: 1900,
+          inpP75Ms: 120,
+          jsErrors: 2,
+        },
       ]);
       const [[{ query }]] = client.esql.query.mock.calls;
-      expect(query).toContain('BY name = geo.region');
-      expect(query).toContain('BY name = geo.city');
+      expect(query).toContain('CONCAT(geo.region, ", ", geo.country_iso)');
+      expect(query).toContain('CONCAT(geo.city, ", ", geo.region, ", ", geo.country_iso)');
+      expect(query).toContain('BY name = geo_label');
+      expect(Parser.parse(query).errors).toEqual([]);
     });
 
     it('uses retained history for breakdowns, segments and the country map beyond the lookback', async () => {

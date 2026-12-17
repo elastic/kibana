@@ -130,27 +130,57 @@ export const filterRuntimeMappings = (): estypes.MappingRuntimeFields =>
 export const REGION_FIELD = 'digital_experience_geo_region';
 export const CITY_FIELD = 'digital_experience_geo_city';
 
-/** Runtime fields coalescing ECS and OTel GeoIP region/city fields for sub-country drill-down. */
+const GEO_SUBDIVISION_SCRIPT = `
+  String firstNonEmpty(List fields) {
+    for (def field : fields) {
+      if (doc.containsKey(field) && doc[field].size() > 0) {
+        String value = doc[field].value.toString().trim();
+        if (value != '' && value != 'null') {
+          return value;
+        }
+      }
+    }
+    return '';
+  }
+
+  String primary = firstNonEmpty(params.primary);
+  if (primary != '') {
+    StringBuilder out = new StringBuilder(primary);
+    if (params.region.size() > 0) {
+      String region = firstNonEmpty(params.region);
+      if (region != '' && !region.equals(primary)) {
+        out.append(', ').append(region);
+      }
+    }
+    String country = firstNonEmpty(params.country);
+    if (country != '') {
+      out.append(', ').append(country);
+    }
+    emit(out.toString());
+  }
+`;
+
+/** Runtime fields coalescing ECS and OTel GeoIP region/city fields with parent geo disambiguation. */
 export const geoSubdivisionRuntimeMappings = (): estypes.MappingRuntimeFields => ({
   [REGION_FIELD]: {
     type: 'keyword' as const,
     script: {
-      source: COALESCE_SCRIPT,
+      source: GEO_SUBDIVISION_SCRIPT,
       params: {
-        fields: [...SESSION_ATTRIBUTE_FIELDS.region],
-        labels: {},
-        pathFields: [],
+        primary: [...SESSION_ATTRIBUTE_FIELDS.region],
+        region: [],
+        country: [...SESSION_ATTRIBUTE_FIELDS.countryIso],
       },
     },
   },
   [CITY_FIELD]: {
     type: 'keyword' as const,
     script: {
-      source: COALESCE_SCRIPT,
+      source: GEO_SUBDIVISION_SCRIPT,
       params: {
-        fields: [...SESSION_ATTRIBUTE_FIELDS.city],
-        labels: {},
-        pathFields: [],
+        primary: [...SESSION_ATTRIBUTE_FIELDS.city],
+        region: [...SESSION_ATTRIBUTE_FIELDS.region],
+        country: [...SESSION_ATTRIBUTE_FIELDS.countryIso],
       },
     },
   },

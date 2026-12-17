@@ -164,16 +164,16 @@ export const getVisualization = ({
   },
 
   setDimension({ columnId, groupId, prevState }) {
-    const update: Partial<ChoroplethChartState> = {};
+    const update = { ...prevState };
     if (groupId === REGION_KEY_GROUP_ID) {
       update.regionAccessor = columnId;
     } else if (groupId === METRIC_GROUP_ID) {
+      if (prevState.valueAccessor && prevState.valueAccessor !== columnId) {
+        delete update.palette;
+      }
       update.valueAccessor = columnId;
     }
-    return {
-      ...prevState,
-      ...update,
-    };
+    return update;
   },
 
   removeDimension({ prevState, layerId, columnId }) {

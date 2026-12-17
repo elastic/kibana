@@ -112,6 +112,11 @@ const SESSION_TOTAL_STATS = [
   `crossing_affected_sessions = SUM(${SESSION_WEIGHT_COLUMN}) WHERE is_crossing AND frustration_count > 0`,
 ];
 
+const REGION_NAME_EXPR =
+  'CASE(geo.country_iso IS NOT NULL, CONCAT(geo.region, ", ", geo.country_iso), geo.region)';
+const CITY_NAME_EXPR =
+  'CASE(geo.region IS NOT NULL AND geo.region != geo.city AND geo.country_iso IS NOT NULL, CONCAT(geo.city, ", ", geo.region, ", ", geo.country_iso), geo.region IS NOT NULL AND geo.region != geo.city, CONCAT(geo.city, ", ", geo.region), geo.country_iso IS NOT NULL, CONCAT(geo.city, ", ", geo.country_iso), geo.city)';
+
 /**
  * The breakdowns and their segments from the session summaries, of the sessions that overlap the
  * period (the request's `filter`, `summariesScopeQuery`) with all their page loads, vitals and JS
@@ -149,9 +154,17 @@ export const sessionsBreakdownsQuery = ({
     // Every country, as the map shades each one and the bound has to hold for all of them; the list
     // shows the first ones.
     const limit = name === 'countries' ? '' : `\n        | LIMIT ${size}`;
-    return `(WHERE ${field} IS NOT NULL
+    // Disambiguate cities and regions with their parent geo so same-named places don't merge.
+    const labelEval =
+      name === 'regions'
+        ? `\n        | EVAL geo_label = ${REGION_NAME_EXPR}`
+        : name === 'cities'
+          ? `\n        | EVAL geo_label = ${CITY_NAME_EXPR}`
+          : '';
+    const groupByField = labelEval ? 'geo_label' : field;
+    return `(WHERE ${field} IS NOT NULL${labelEval}
         | STATS ${rows.join(COLUMN_SEPARATOR)}
-          BY name = ${field}
+          BY name = ${groupByField}
         | WHERE page_loads > 0
         | SORT page_loads DESC, name ASC${limit}
         | EVAL breakdown = ${escapeStringValue(name)})`;
