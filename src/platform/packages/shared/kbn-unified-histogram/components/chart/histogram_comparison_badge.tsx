@@ -39,6 +39,14 @@ const cappedCountsExplanation = i18n.translate('unifiedHistogram.comparison.capp
   defaultMessage: 'Some counts were higher than the bar totals and were capped to fit.',
 });
 
+const unavailableExplanation = i18n.translate(
+  'unifiedHistogram.comparison.unavailableExplanation',
+  {
+    defaultMessage:
+      'The comparison couldn’t be loaded. Refresh and try again. If the problem persists, check the histogram and comparison requests in Inspector.',
+  }
+);
+
 const statusNotes: Partial<Record<HistogramComparisonStatus, string>> = {
   approximate: i18n.translate('unifiedHistogram.comparison.approximate', {
     defaultMessage: 'Approximate counts',
@@ -61,6 +69,12 @@ export const HistogramComparisonBadge = ({
   onClear,
 }: HistogramComparisonBadgeProps) => {
   const note = statusNotes[status];
+  let tooltip: string | undefined;
+  if (status === 'approximate') {
+    tooltip = explanation || cappedCountsExplanation;
+  } else if (status === 'unavailable') {
+    tooltip = unavailableExplanation;
+  }
 
   return (
     <EuiFlexGroup
@@ -98,13 +112,13 @@ export const HistogramComparisonBadge = ({
           </EuiText>
         </EuiFlexItem>
       )}
-      {status === 'approximate' && (
+      {tooltip && (
         <EuiFlexItem grow={false}>
           <EuiIconTip
             type="info"
             size="s"
             color="subdued"
-            content={explanation || cappedCountsExplanation}
+            content={tooltip}
             iconProps={{ 'data-test-subj': 'unifiedHistogramComparisonInfo' }}
           />
         </EuiFlexItem>

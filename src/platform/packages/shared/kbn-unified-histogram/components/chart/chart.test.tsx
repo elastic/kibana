@@ -28,6 +28,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { searchSourceInstanceMock } from '@kbn/data-plugin/common/search/search_source/mocks';
 import { UnifiedHistogramChart, type UnifiedHistogramChartProps } from './chart';
+import type { HistogramComparisonStatus } from './histogram_comparison_badge';
 import { splitHistogramTable } from './split_histogram_table';
 import { lensSaveModalComponentMock, unifiedHistogramServicesMock } from '../../__mocks__/services';
 import userEvent from '@testing-library/user-event';
@@ -611,9 +612,7 @@ describe('Chart', () => {
         onLoad?.(false, comparisonAdapters());
       });
     };
-    const expectComparisonStatus = (
-      status: 'loading' | 'applied' | 'approximate' | 'unavailable'
-    ) => {
+    const expectComparisonStatus = (status: HistogramComparisonStatus) => {
       const badge = screen.queryByTestId('unifiedHistogramComparisonBadge');
       const note = screen.queryByTestId('unifiedHistogramComparisonNote');
       const spinner = screen.queryByRole('progressbar', { name: 'Loading comparison' });
@@ -624,11 +623,12 @@ describe('Chart', () => {
         return;
       }
       expect(spinner).not.toBeInTheDocument();
+      const info = screen.queryByTestId('unifiedHistogramComparisonInfo');
       if (status === 'unavailable') {
         expect(note).toHaveTextContent('Comparison is unavailable.');
+        expect(info).toBeInTheDocument();
         return;
       }
-      const info = screen.queryByTestId('unifiedHistogramComparisonInfo');
       if (status === 'approximate') {
         expect(note).toHaveTextContent('Approximate counts');
         expect(info).toBeInTheDocument();
@@ -927,6 +927,9 @@ describe('Chart', () => {
 
       expect(comparison.loadCounts).not.toHaveBeenCalled();
       expectComparisonStatus('unavailable');
+      await expectComparisonExplanation(
+        'The comparison couldn’t be loaded. Refresh and try again. If the problem persists, check the histogram and comparison requests in Inspector.'
+      );
 
       await loadHistogram();
 

@@ -18,6 +18,8 @@ import {
   selectedPatternLabel,
 } from './histogram_comparison_strings';
 
+const COUNT_COLUMN = 'count';
+
 // ES|QL assigns the request ID asynchronously. Capture it at start so cleanup can't
 // remove a newer comparison with the same title on the shared histogram adapter.
 class PatternRequestAdapter extends RequestAdapter {
@@ -77,7 +79,7 @@ export const createPatternChartComparison = (
       const response = await execute({
         query: {
           esql: appendToESQLQuery(
-            `${selection.documentQuery} | STATS count = COUNT(*) BY ${sanitazeESQLInput(
+            `${selection.documentQuery} | STATS ${COUNT_COLUMN} = COUNT(*) BY ${sanitazeESQLInput(
               timeColumn
             )} = BUCKET(${sanitazeESQLInput(timeField)}, ${interval})`,
             `| LIMIT ${ESQL_HISTOGRAM_RESULT_LIMIT}`
@@ -94,7 +96,7 @@ export const createPatternChartComparison = (
       });
       return response.records.map((record) => ({
         timestamp: record.flattened[timeColumn] as string | number,
-        count: Number(record.flattened.count ?? 0),
+        count: Number(record.flattened[COUNT_COLUMN] ?? 0),
       }));
     },
   };
