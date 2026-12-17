@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/evals-plugin'
-  - '@kbn/logging'
 tags:
   - shared-server
   - package
