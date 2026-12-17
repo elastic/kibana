@@ -13,19 +13,9 @@ import type { SourceDraftToCreate } from '../../../data/sources/use_create_sourc
 import { DetectionSetup } from './detection_setup';
 
 const mockCreateSources = jest.fn();
-const mockToggle = jest.fn();
+const mockCreateAutomation = jest.fn();
 const mockCompleted = jest.fn();
-const mockDraft = {
-  id: 'draft',
-  name: 'Investigate events',
-  isEnabled: false,
-  trigger: { rows: [{ kind: 'significant_event', severities: ['critical', 'high'] }] },
-  runtime: {},
-  execution: {},
-  completions: [],
-};
-let mockEnsureFailed = false;
-let mockMissingWorkflow = false;
+let mockCreationFailed = false;
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
@@ -38,14 +28,28 @@ jest.mock('../../../data/automations/edit_permission', () => ({
   useAutomationPermissions: () => ({ canManage: true, isLoading: false }),
 }));
 jest.mock('../../../data/automations/use_automations', () => ({
-  useEnsureDetectionAutomation: () => ({
-    data: mockEnsureFailed ? undefined : mockDraft,
-    isError: mockEnsureFailed,
-    error: new Error('Automation service unavailable'),
-    mutate: jest.fn(),
-  }),
-  useToggleAutomation: () => ({ mutateAsync: mockToggle }),
-  useAutomationDetail: () => ({ data: { ...mockDraft, isWorkflowMissing: mockMissingWorkflow } }),
+  useCreateAutomation: () => ({ mutateAsync: mockCreateAutomation, isError: mockCreationFailed }),
+}));
+jest.mock('../../../components/entities/automation/create_flyout/create_automation_flyout', () => ({
+  CreateAutomationFlyout: ({
+    initialConfiguration,
+    onSave,
+  }: import('react').ComponentProps<
+    typeof import('../../../components/entities/automation/create_flyout/create_automation_flyout').CreateAutomationFlyout
+  >) =>
+    initialConfiguration && (
+      <button
+        onClick={() =>
+          onSave({
+            ...initialConfiguration,
+            name: 'Edited investigation',
+            trigger: { rows: [{ kind: 'significant_event', severities: ['high'] }] },
+          })
+        }
+      >
+        Save configuration
+      </button>
+    ),
 }));
 jest.mock('../../../data/sources/use_create_sources', () => ({
   useCreateSources: () => ({ mutateAsync: mockCreateSources }),
@@ -66,7 +70,7 @@ jest.mock('./setup_source_selection', () => ({
 }));
 
 const openReview = () => {
-  render(
+  const view = render(
     <I18nProvider>
       <EuiProvider>
         <DetectionSetup automationsHref="/automations" onRetainSetup={() => {}} sourceOnly={null} />
@@ -75,51 +79,86 @@ const openReview = () => {
   );
   fireEvent.click(screen.getByRole('button', { name: 'Add logs' }));
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  return view;
 };
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockEnsureFailed = false;
-  mockMissingWorkflow = false;
-  mockDraft.isEnabled = false;
-  mockCreateSources.mockResolvedValue({ created: [{ id: 'logs' }], failed: [] });
+  mockCreationFailed = false;
+  mockCreateAutomation.mockResolvedValue({ id: 'automation' });
+  mockCreateSources.mockResolvedValue({ created: [{ id: 'logs' }, { id: 'metrics' }], failed: [] });
 });
 
-it('retries activation without recreating successful sources', async () => {
-  mockToggle.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce({});
+const editConfiguration = async () => {
+  fireEvent.click(screen.getByText(/Investigate significant events with/));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save configuration' }));
+};
+const finish = () => fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
+const failCreationOnce = () =>
+  mockCreateAutomation.mockImplementationOnce(async () => {
+    mockCreationFailed = true;
+    throw new Error('unavailable');
+  });
+
+it('keeps edits through Back and never persists an abandoned setup', async () => {
+  const view = openReview();
+  await editConfiguration();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  expect(screen.getByText('Investigate significant events with High severity')).toBeInTheDocument();
+  view.unmount();
+  expect(mockCreateSources).not.toHaveBeenCalled();
+  expect(mockCreateAutomation).not.toHaveBeenCalled();
+});
+
+it('creates an enabled automation with the edited configuration only on completion', async () => {
   openReview();
-  fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
-  await screen.findByText(/Try again to enable the automation/);
-  fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
+  await editConfiguration();
+  expect(mockCreateAutomation).not.toHaveBeenCalled();
+  finish();
+  await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
+  expect(mockCreateSources.mock.invocationCallOrder[0]).toBeLessThan(
+    mockCreateAutomation.mock.invocationCallOrder[0]
+  );
+  expect(mockCreateAutomation).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: 'Edited investigation',
+      isEnabled: true,
+      requestId: expect.any(String),
+      trigger: { rows: [{ kind: 'significant_event', severities: ['high'] }] },
+    })
+  );
+});
+
+it('completes with sources only when the switch is off, even after editing', async () => {
+  openReview();
+  await editConfiguration();
+  fireEvent.click(screen.getByRole('switch'));
+  finish();
   await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
   expect(mockCreateSources).toHaveBeenCalledTimes(1);
-  expect(mockToggle).toHaveBeenCalledTimes(2);
+  expect(mockCreateAutomation).not.toHaveBeenCalled();
 });
 
-it('links an already active automation and finishes without changing it', async () => {
-  mockDraft.isEnabled = true;
+it('retries creation with the same request ID and without recreating successful sources', async () => {
+  failCreationOnce();
   openReview();
-  expect(screen.getByRole('link', { name: /Manage in Automations/ })).toHaveAttribute(
-    'href',
-    '/automations/draft'
-  );
-  expect(screen.getByRole('link', { name: /Manage in Automations/ })).toHaveAttribute(
-    'target',
-    '_blank'
-  );
-  expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
+  finish();
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
-  expect(mockToggle).not.toHaveBeenCalled();
+  expect(mockCreateSources).toHaveBeenCalledTimes(1);
+  expect(mockCreateAutomation).toHaveBeenCalledTimes(2);
+  expect(mockCreateAutomation.mock.calls[0][0]).toEqual(mockCreateAutomation.mock.calls[1][0]);
 });
 
-it('can explicitly finish with sources only when draft preparation fails', async () => {
-  mockEnsureFailed = true;
+it('can explicitly finish with sources only after an automation failure', async () => {
+  failCreationOnce();
   openReview();
-  expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Continue with sources only' }));
+  finish();
+  fireEvent.click(await screen.findByRole('button', { name: 'Continue with sources only' }));
   await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
-  expect(mockToggle).not.toHaveBeenCalled();
+  expect(mockCreateSources).toHaveBeenCalledTimes(1);
+  expect(mockCreateAutomation).toHaveBeenCalledTimes(1);
 });
 
 it('resubmits only failed sources before enabling the automation', async () => {
@@ -130,23 +169,11 @@ it('resubmits only failed sources before enabling the automation', async () => {
   openReview();
   fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
-  expect(mockToggle).not.toHaveBeenCalled();
+  expect(mockCreateAutomation).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
   await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
   expect(mockCreateSources.mock.calls[1][0]).toEqual([
     expect.objectContaining({ draftId: 'metrics' }),
   ]);
-  expect(mockToggle).toHaveBeenCalledTimes(1);
-});
-
-it('links to repair a missing workflow and offers sources-only completion', async () => {
-  mockMissingWorkflow = true;
-  openReview();
-  expect(screen.getByRole('link', { name: /Manage in Automations/ })).toHaveAttribute(
-    'href',
-    '/automations/draft'
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Continue with sources only' }));
-  await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
-  expect(mockToggle).not.toHaveBeenCalled();
+  expect(mockCreateAutomation).toHaveBeenCalledTimes(1);
 });

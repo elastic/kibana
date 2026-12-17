@@ -67,7 +67,7 @@ jest.mock('../../data/relay_apps/use_relay_app_bindings', () => ({
   ...jest.requireActual('../../data/relay_apps/use_relay_app_bindings'),
   useAllRelayAppBindings: () => mockConnectedChannels,
 }));
-jest.mock('./flyouts/create_flyout/create_automation_flyout', () => ({
+jest.mock('../../components/entities/automation/create_flyout/create_automation_flyout', () => ({
   CreateAutomationFlyout: () => <div data-test-subj="createAutomationFlyoutStub">new</div>,
 }));
 

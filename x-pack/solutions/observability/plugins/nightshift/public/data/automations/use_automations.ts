@@ -94,12 +94,12 @@ export const useFetchAutomations = ({ enabled = true }: { enabled?: boolean } = 
   });
 };
 
-export const useAutomationDetail = (id: string, enabled = true) => {
+export const useAutomationDetail = (id: string) => {
   const { nightshiftInvestigations } = useKibana().services;
   const investigationsClient = nightshiftInvestigations?.investigationsClient;
   return useQuery({
     queryKey: automationDetailQueryKey(id),
-    enabled: enabled && investigationsClient != null,
+    enabled: investigationsClient != null,
     queryFn: async ({ signal }) => {
       if (!investigationsClient) throw new Error('Nightshift investigations plugin is unavailable');
       return investigationsClient.fetch('GET /internal/nightshift/automations/{id}', {
@@ -328,23 +328,6 @@ const useAutomationMutation = <TVariables, TData = unknown>(
     },
     onError: (error: unknown) =>
       notifications.toasts.addError(toError(error), { title: errorTitle }),
-  });
-};
-
-export const useEnsureDetectionAutomation = () => {
-  const { nightshiftInvestigations } = useKibana().services;
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () => {
-      if (!nightshiftInvestigations)
-        throw new Error('Nightshift investigations plugin is unavailable');
-      const draft = await nightshiftInvestigations.investigationsClient.fetch(
-        'POST /internal/nightshift/automations/_ensure_detection_draft',
-        { signal: null }
-      );
-      return { ...draft, author: draft.author ?? 'System' };
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: AUTOMATIONS_QUERY_KEY }),
   });
 };
 

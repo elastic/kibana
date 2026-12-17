@@ -42,7 +42,7 @@ import {
 } from '../../../data/automations/use_automations';
 import { useKibana } from '../../../hooks/use_kibana';
 import { AutomationDetailFlyout } from '../../automations/detail_flyout/automation_detail_flyout';
-import { CreateAutomationFlyout } from '../../automations/flyouts/create_flyout/create_automation_flyout';
+import { CreateAutomationFlyout } from '../../../components/entities/automation/create_flyout/create_automation_flyout';
 import { useAutomationUsage } from '../../automations/hooks/use_automation_usage';
 import { getDeleteConfirmTitle, listLabels } from '../../automations/list/translations';
 import { toCloneRequestBody } from '../../automations/utils/clone_automation';
@@ -127,6 +127,7 @@ export function OnboardingAutomationStep({
   automationsAvailable: boolean;
   onInvestigationClick: (investigation: InvestigationSummary) => void;
 }): React.ReactElement {
+  const createAutomation = useCreateAutomation();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingId, setEditingId] = useState<string>();
   // Owned here so prev/next remounts of the flyout keep Overview vs Run history.
@@ -195,7 +196,10 @@ export function OnboardingAutomationStep({
       {isCreateOpen && canManage && (
         <CreateAutomationFlyout
           onClose={() => setIsCreateOpen(false)}
-          onCreated={() => setIsCreateOpen(false)}
+          isSaving={createAutomation.isLoading}
+          onSave={(configuration) =>
+            createAutomation.mutate(configuration, { onSuccess: () => setIsCreateOpen(false) })
+          }
         />
       )}
       {editing && (

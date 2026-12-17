@@ -16,23 +16,20 @@ import {
   EuiSpacer,
   EuiStepsHorizontal,
   EuiSwitch,
-  EuiText,
-  EuiTitle,
 } from '@elastic/eui';
+import { v4 as uuidv4 } from 'uuid';
 import { i18n } from '@kbn/i18n';
 import { toMountPoint } from '@kbn/react-kibana-mount';
+import { DEFAULT_AUTOMATION_DAILY_LIMIT } from '@kbn/nightshift-investigations-plugin/common';
 import { getSeverityLabel } from '@kbn/significant-events-schema';
-import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { getEbtProps } from '@kbn/ebt-click';
-import { getFormattedError } from '../../../common/errors';
 import { getEbtLabelProps } from '../../../common/ebt_label_props';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useAutomationPermissions } from '../../../data/automations/edit_permission';
 import {
-  useAutomationDetail,
-  useEnsureDetectionAutomation,
-  useToggleAutomation,
-  type Automation,
+  useCreateAutomation,
+  type CreateAutomationBody,
 } from '../../../data/automations/use_automations';
 import {
   useCreateSources,
@@ -41,9 +38,12 @@ import {
 import { SetupSourceSelection } from './setup_source_selection';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 
-const EditDetectionAutomation = lazy(() =>
-  import('./edit_detection_automation').then((m) => ({ default: m.EditDetectionAutomation }))
+const CreateAutomationFlyout = lazy(() =>
+  import('../../../components/entities/automation/create_flyout/create_automation_flyout').then(
+    (m) => ({ default: m.CreateAutomationFlyout })
+  )
 );
+
 const labels = {
   sources: i18n.translate('xpack.nightshift.detectionSetup.sources', { defaultMessage: 'Sources' }),
   autoInvestigate: i18n.translate('xpack.nightshift.detectionSetup.autoInvestigate', {
@@ -60,9 +60,6 @@ const labels = {
   retry: i18n.translate('xpack.nightshift.detectionSetup.retry', { defaultMessage: 'Try again' }),
   open: i18n.translate('xpack.nightshift.detectionSetup.open', {
     defaultMessage: 'Manage in Automations',
-  }),
-  ensureFailed: i18n.translate('xpack.nightshift.detectionSetup.ensureFailed', {
-    defaultMessage: 'Could not prepare the investigation automation',
   }),
 };
 interface WizardProps {
@@ -87,19 +84,22 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
   const [createdDraftIds, setCreatedDraftIds] = useState<string[]>([]);
   const savedSources = createdDraftIds.length > 0;
   const [submitting, setSubmitting] = useState(false);
-  const [activationFailed, setActivationFailed] = useState(false);
-  const ensure = useEnsureDetectionAutomation();
+  const [configuration, setConfiguration] = useState<CreateAutomationBody>(() => ({
+    name: i18n.translate('xpack.nightshift.detectionSetup.automationName', {
+      defaultMessage: 'Investigate significant events',
+    }),
+    trigger: { rows: [{ kind: 'significant_event', severities: ['critical', 'high'] }] },
+    execution: {},
+    completions: [],
+    runtime: { dailyDispatchLimit: DEFAULT_AUTOMATION_DAILY_LIMIT },
+  }));
+  const [requestId] = useState(() => uuidv4());
+  const createAutomation = useCreateAutomation();
   const createSources = useCreateSources({ successContext: 'sources' });
-  const toggle = useToggleAutomation();
-  const detail = useAutomationDetail(ensure.data?.id ?? '', Boolean(ensure.data));
-  const missingWorkflow = detail.data?.isWorkflowMissing === true;
-  const draftUnavailable = ensure.isError || missingWorkflow;
-  const draft = missingWorkflow ? undefined : ensure.data && (detail.data ?? ensure.data);
-  const openLink = (href: string, target?: '_blank') => (
+  const openLink = (href: string) => (
     <EuiLink
       data-test-subj="nightshiftDetectionSetupCompletionLink"
       href={href}
-      target={target}
       {...getEbtProps({
         action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION,
         element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
@@ -111,12 +111,10 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
   const next = () => {
     onRetainSetup(true);
     setStep('automation');
-    ensure.mutate();
   };
-  const finish = async () => {
-    if (submitting || (!draft && !draftUnavailable)) return;
+  const finish = async (withAutomation: boolean) => {
+    if (submitting) return;
     setSubmitting(true);
-    if (!draft) setAutoInvestigate(false);
     try {
       if (drafts.length) {
         const { failed, created } = await createSources.mutateAsync(drafts);
@@ -134,11 +132,17 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
           return;
         }
       }
-      if (draft && autoInvestigate && isEditableDraft(draft)) {
+      let automationId: string | undefined;
+      if (withAutomation) {
         try {
-          await toggle.mutateAsync({ id: draft.id, name: draft.name, isEnabled: true });
+          const automation = await createAutomation.mutateAsync({
+            ...configuration,
+            requestId,
+            isEnabled: true,
+          });
+          automationId = automation.id;
         } catch {
-          setActivationFailed(true);
+          // The mutation reports the error. Keep the saved sources and configuration for retry.
           return;
         }
       }
@@ -146,8 +150,8 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
         title: i18n.translate('xpack.nightshift.detectionSetup.completed', {
           defaultMessage: 'Detection is enabled',
         }),
-        text: draft
-          ? toMountPoint(openLink(automationsHref + '/' + draft.id), rendering)
+        text: automationId
+          ? toMountPoint(openLink(automationsHref + '/' + automationId), rendering)
           : i18n.translate('xpack.nightshift.detectionSetup.sourcesOnlySuccess', {
               defaultMessage: 'Automatic investigation setup was skipped.',
             }),
@@ -172,7 +176,7 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
           {
             title: labels.sources,
             status: step === 'sources' ? 'current' : 'complete',
-            disabled: submitting || savedSources || ensure.isLoading,
+            disabled: submitting || savedSources,
             onClick: () => setStep('sources'),
             ...getEbtProps({
               action: NIGHTSHIFT_EBT_ACTIONS.BACK_TO_SOURCE_SETUP,
@@ -182,7 +186,7 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
           {
             title: labels.autoInvestigate,
             status: step === 'automation' ? 'current' : 'incomplete',
-            disabled: submitting || !canContinue || ensure.isLoading,
+            disabled: submitting || !canContinue,
             onClick: () => {
               if (step === 'sources') next();
             },
@@ -206,7 +210,7 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
             <EuiButton
               data-test-subj="nightshiftDetectionSetupContinue"
               fill
-              disabled={!canContinue || ensure.isLoading}
+              disabled={!canContinue}
               onClick={next}
               {...getEbtProps({
                 action: NIGHTSHIFT_EBT_ACTIONS.CONTINUE_DETECTION_SETUP,
@@ -219,54 +223,19 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
         </>
       ) : (
         <>
-          {ensure.isLoading && <EuiLoadingSpinner />}
-          {draftUnavailable && (
-            <KbnDangerCallout
-              announceOnMount
-              title={labels.ensureFailed}
-              text={
-                <>
-                  <p>
-                    {missingWorkflow
-                      ? i18n.translate('xpack.nightshift.detectionSetup.missingWorkflow', {
-                          defaultMessage:
-                            'Repair the missing workflow in Automations, then try again.',
-                        })
-                      : getFormattedError(ensure.error).message}
-                  </p>
-                  {openLink(
-                    ensure.data ? automationsHref + '/' + ensure.data.id : automationsHref,
-                    '_blank'
-                  )}
-                  <EuiButtonEmpty
-                    data-test-subj="nightshiftDetectionSetupRetry"
-                    onClick={() => ensure.mutate()}
-                    {...getEbtProps({
-                      action: NIGHTSHIFT_EBT_ACTIONS.RETRY_DETECTION_AUTOMATION,
-                      element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-                    })}
-                  >
-                    {labels.retry}
-                  </EuiButtonEmpty>
-                </>
-              }
-            />
-          )}
-          {draft && (
-            <InvestigationChoice
-              draft={draft}
-              automationsHref={automationsHref}
-              checked={autoInvestigate}
-              disabled={submitting}
-              onChange={setAutoInvestigate}
-            />
-          )}
-          {activationFailed && (
+          <InvestigationChoice
+            configuration={configuration}
+            onSave={setConfiguration}
+            checked={autoInvestigate}
+            disabled={submitting || createAutomation.isError}
+            onChange={setAutoInvestigate}
+          />
+          {createAutomation.isError && (
             <KbnWarningCallout
               announceOnMount
-              title={i18n.translate('xpack.nightshift.detectionSetup.activationFailed', {
+              title={i18n.translate('xpack.nightshift.detectionSetup.createFailed', {
                 defaultMessage:
-                  'Detection is enabled. Try again to enable the automation, or turn off automatic investigations to finish.',
+                  'Detection is enabled. Try again to create the automation, or continue with sources only.',
               })}
             />
           )}
@@ -274,7 +243,7 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
           <EuiFlexGroup justifyContent="flexEnd">
             <EuiButtonEmpty
               data-test-subj="nightshiftDetectionSetupBack"
-              disabled={submitting || savedSources || ensure.isLoading}
+              disabled={submitting || savedSources}
               onClick={() => setStep('sources')}
               {...getEbtProps({
                 action: NIGHTSHIFT_EBT_ACTIONS.BACK_TO_SOURCE_SETUP,
@@ -283,26 +252,35 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
             >
               {labels.back}
             </EuiButtonEmpty>
+            {createAutomation.isError && autoInvestigate && (
+              <EuiButtonEmpty
+                data-test-subj="nightshiftSetupWizardContinueWithSourcesOnlyButton"
+                disabled={submitting}
+                onClick={() => void finish(false)}
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.ENABLE_DETECTION,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+                  detail: 'sources_only',
+                })}
+              >
+                {i18n.translate('xpack.nightshift.detectionSetup.sourcesOnly', {
+                  defaultMessage: 'Continue with sources only',
+                })}
+              </EuiButtonEmpty>
+            )}
             <EuiButton
               data-test-subj="nightshiftDetectionSetupFinish"
               fill
               isLoading={submitting}
-              disabled={(!draft && !draftUnavailable) || submitting}
-              onClick={() => void finish()}
+              disabled={submitting}
+              onClick={() => void finish(autoInvestigate)}
               {...getEbtProps({
                 action: NIGHTSHIFT_EBT_ACTIONS.ENABLE_DETECTION,
                 element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-                detail:
-                  draft && isEditableDraft(draft) && autoInvestigate
-                    ? 'auto_investigate'
-                    : 'sources_only',
+                detail: autoInvestigate ? 'auto_investigate' : 'sources_only',
               })}
             >
-              {draftUnavailable
-                ? i18n.translate('xpack.nightshift.detectionSetup.sourcesOnly', {
-                    defaultMessage: 'Continue with sources only',
-                  })
-                : labels.enable}
+              {createAutomation.isError && autoInvestigate ? labels.retry : labels.enable}
             </EuiButton>
           </EuiFlexGroup>
         </>
@@ -311,26 +289,21 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
   );
 };
 
-const isEditableDraft = (draft: Automation) =>
-  !draft.isEnabled &&
-  draft.trigger.rows.length === 1 &&
-  draft.trigger.rows[0].kind === 'significant_event';
-
 const InvestigationChoice = ({
-  draft: automation,
-  automationsHref,
+  configuration,
+  onSave,
   checked,
   disabled,
   onChange,
 }: {
-  draft: Automation;
-  automationsHref: string;
+  configuration: CreateAutomationBody;
+  onSave: (configuration: CreateAutomationBody) => void;
   checked: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
 }) => {
   const [editing, setEditing] = useState(false);
-  const row = automation.trigger.rows[0];
+  const row = configuration.trigger.rows[0];
   const severities = row?.kind === 'significant_event' ? row.severities : undefined;
   const summary = severities?.length
     ? i18n.translate('xpack.nightshift.detectionSetup.filteredSummary', {
@@ -342,77 +315,47 @@ const InvestigationChoice = ({
       });
   return (
     <EuiPanel hasBorder>
-      {isEditableDraft(automation) ? (
-        <>
-          <EuiSwitch
-            label={labels.toggle}
-            labelProps={getEbtLabelProps(
-              {
-                action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTO_INVESTIGATION,
-                element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-              },
-              disabled
-            )}
-            checked={checked}
-            disabled={disabled}
-            onChange={(e) => onChange(e.target.checked)}
-            {...getEbtProps({
-              action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTO_INVESTIGATION,
-              element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-            })}
+      <EuiSwitch
+        label={labels.toggle}
+        labelProps={getEbtLabelProps(
+          {
+            action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTO_INVESTIGATION,
+            element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+          },
+          disabled
+        )}
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTO_INVESTIGATION,
+          element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+        })}
+      />
+      <EuiSpacer size="m" />
+      <EuiLink
+        data-test-subj="nightshiftDetectionSetupSummary"
+        onClick={() => setEditing(true)}
+        disabled={disabled}
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.EDIT_AUTOMATION,
+          element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+        })}
+      >
+        {summary}
+      </EuiLink>
+      {editing && (
+        <Suspense fallback={<EuiLoadingSpinner />}>
+          <CreateAutomationFlyout
+            detectionSetup
+            initialConfiguration={configuration}
+            onClose={() => setEditing(false)}
+            onSave={(updated) => {
+              onSave(updated);
+              setEditing(false);
+            }}
           />
-          <EuiSpacer size="m" />
-          <EuiLink
-            data-test-subj="nightshiftDetectionSetupSummary"
-            onClick={() => setEditing(true)}
-            disabled={disabled}
-            {...getEbtProps({
-              action: NIGHTSHIFT_EBT_ACTIONS.EDIT_AUTOMATION,
-              element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-            })}
-          >
-            {summary}
-          </EuiLink>
-          {editing && (
-            <Suspense fallback={<EuiLoadingSpinner />}>
-              <EditDetectionAutomation
-                automation={automation}
-                onClose={() => setEditing(false)}
-                onSaved={() => setEditing(false)}
-              />
-            </Suspense>
-          )}
-        </>
-      ) : (
-        <>
-          <EuiTitle size="xs">
-            <h2>{automation.name}</h2>
-          </EuiTitle>
-          <EuiText size="s">
-            <p>
-              {automation.isEnabled
-                ? i18n.translate('xpack.nightshift.detectionSetup.alreadyActive', {
-                    defaultMessage:
-                      'This automation is already active. You can finish setting up your sources.',
-                  })
-                : i18n.translate('xpack.nightshift.detectionSetup.changedTrigger', {
-                    defaultMessage:
-                      'This automation has been reconfigured. You can finish setting up your sources.',
-                  })}
-            </p>
-          </EuiText>
-          <EuiLink
-            data-test-subj="nightshiftDetectionSetupExistingAutomation"
-            href={automationsHref + '/' + automation.id}
-            target="_blank"
-            {...getEbtProps({
-              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION,
-              element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-            })}
-          >
-            {labels.open}
-          </EuiLink>
-        </>
+        </Suspense>
       )}
     </EuiPanel>
   );

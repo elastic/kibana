@@ -30,7 +30,6 @@ import { listDecisionTreeVersionsRoute } from './list_decision_tree_versions';
 import { getDecisionTreeVersionRoute } from './get_decision_tree_version';
 import {
   createAutomationRoute,
-  ensureDetectionAutomationRoute,
   listAutomationsRoute,
   getAutomationRoute,
   updateAutomationRoute,
@@ -86,7 +85,6 @@ export const nightshiftInvestigationsRouteRepository = {
   ...listDecisionTreeVersionsRoute,
   ...getDecisionTreeVersionRoute,
   ...createAutomationRoute,
-  ...ensureDetectionAutomationRoute,
   ...listAutomationsRoute,
   ...getAutomationRoute,
   ...updateAutomationRoute,

@@ -10,15 +10,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { I18nProvider } from '@kbn/i18n-react';
 import { NIGHTSHIFT_EBT_ACTIONS } from '../../../../common/ebt_constants';
 import { CreateAutomationFlyout } from './create_automation_flyout';
-import { useCreateAutomation } from '../../../../data/automations/use_automations';
 
 jest.mock('../../../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { application: { getUrlForApp: () => '' } } }),
 }));
 
-jest.mock('../../../../data/automations/use_automations', () => ({
-  useCreateAutomation: jest.fn(),
-}));
 jest.mock('../../../../data/run_quotas/use_global_limit', () => ({
   useGlobalLimit: () => ({ isReached: false }),
 }));
@@ -36,15 +32,13 @@ jest.mock('../../../../data/relay_apps/use_relay_app_bindings', () => ({
   }),
 }));
 
-const mockUseCreateAutomation = useCreateAutomation as jest.Mock;
-
 const onClose = jest.fn();
-const onCreated = jest.fn();
+const onSave = jest.fn();
 
 const renderFlyout = () =>
   render(
     <I18nProvider>
-      <CreateAutomationFlyout onClose={onClose} onCreated={onCreated} />
+      <CreateAutomationFlyout onClose={onClose} onSave={onSave} />
     </I18nProvider>
   );
 
@@ -64,13 +58,40 @@ const rename = (name: string) => {
 };
 
 describe('CreateAutomationFlyout', () => {
-  const mutate = jest.fn();
-
   beforeEach(() => {
     mockUseRuleCatalog.mockReturnValue({ data: [], isComplete: true });
-    mutate.mockClear();
+    onSave.mockClear();
     onClose.mockClear();
-    mockUseCreateAutomation.mockReturnValue({ mutate, isLoading: false });
+  });
+
+  it('returns the edited significant-event configuration with no activation action during detection setup', () => {
+    render(
+      <I18nProvider>
+        <CreateAutomationFlyout
+          detectionSetup
+          onClose={onClose}
+          onSave={onSave}
+          initialConfiguration={{
+            name: 'Investigate significant events',
+            trigger: { rows: [{ kind: 'significant_event', severities: ['critical', 'high'] }] },
+            runtime: { dailyDispatchLimit: 4 },
+            completions: [],
+            execution: {},
+          }}
+        />
+      </I18nProvider>
+    );
+    expect(screen.queryByTestId('submitAndEnableAutomation')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('automationAddTrigger')).not.toBeInTheDocument();
+    rename('Investigate high-severity events');
+    fireEvent.click(screen.getByTestId('submitAutomation'));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Investigate high-severity events',
+        trigger: { rows: [{ kind: 'significant_event', severities: ['critical', 'high'] }] },
+        runtime: expect.objectContaining({ dailyDispatchLimit: 4 }),
+      })
+    );
   });
 
   it('requires a trigger before saving', async () => {
@@ -87,7 +108,7 @@ describe('CreateAutomationFlyout', () => {
 
     fireEvent.click(screen.getByTestId('submitAutomation'));
 
-    expect(mutate).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByTestId('automationName')).toBeInvalid();
   });
 
@@ -117,7 +138,7 @@ describe('CreateAutomationFlyout', () => {
     expect(screen.getByTestId('submitAutomation')).toBeDisabled();
     expect(screen.getByTestId('submitAndEnableAutomation')).toBeDisabled();
     fireEvent.click(screen.getByTestId('submitAutomation'));
-    expect(mutate).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
 
     fireEvent.click(severityPicker);
     expect(screen.queryByRole('option', { name: 'Warning' })).not.toBeInTheDocument();
@@ -128,7 +149,7 @@ describe('CreateAutomationFlyout', () => {
     fireEvent.click(screen.getByRole('option', { name: 'High' }));
     fireEvent.click(severityPicker);
     fireEvent.click(screen.getByTestId('submitAutomation'));
-    expect(mutate).toHaveBeenCalledWith(
+    expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         trigger: {
           rows: [
@@ -139,8 +160,7 @@ describe('CreateAutomationFlyout', () => {
             },
           ],
         },
-      }),
-      expect.any(Object)
+      })
     );
   });
 
@@ -161,29 +181,24 @@ describe('CreateAutomationFlyout', () => {
     fireEvent.click(screen.getByTestId('submitAutomation'));
 
     await waitFor(() =>
-      expect(mutate).toHaveBeenCalledWith(
-        {
-          name: 'Alert triage',
-          tags: ['oncall'],
-          isEnabled: false,
-          trigger: {
-            rows: [
-              {
-                kind: 'alert',
-                alertSources: ['elastic.significant_events'],
-                alertSourceMode: 'include',
-              },
-            ],
-          },
-          execution: { promptTemplate: 'Find the root cause' },
-          completions: [],
-          runtime: { dailyDispatchLimit: 20 },
+      expect(onSave).toHaveBeenCalledWith({
+        name: 'Alert triage',
+        tags: ['oncall'],
+        isEnabled: false,
+        trigger: {
+          rows: [
+            {
+              kind: 'alert',
+              alertSources: ['elastic.significant_events'],
+              alertSourceMode: 'include',
+            },
+          ],
         },
-        expect.objectContaining({ onSuccess: expect.any(Function) })
-      )
+        execution: { promptTemplate: 'Find the root cause' },
+        completions: [],
+        runtime: { dailyDispatchLimit: 20 },
+      })
     );
-    mutate.mock.calls[0][1].onSuccess({ id: 'created-1' });
-    expect(onCreated).toHaveBeenCalledWith('created-1');
   });
 
   it('saves and enables the dedicated significant event trigger from the picker', async () => {
@@ -201,13 +216,12 @@ describe('CreateAutomationFlyout', () => {
     fireEvent.click(severity);
     fireEvent.click(screen.getByTestId('submitAndEnableAutomation'));
 
-    expect(mutate).toHaveBeenCalledWith(
+    expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         isEnabled: true,
         trigger: { rows: [{ kind: 'significant_event', severities: ['high'] }] },
         runtime: { dailyDispatchLimit: 20 },
-      }),
-      expect.any(Object)
+      })
     );
   });
 
@@ -221,7 +235,7 @@ describe('CreateAutomationFlyout', () => {
     expect(screen.getByTestId('submitAndEnableAutomation')).toBeEnabled();
 
     fireEvent.click(screen.getByTestId('submitAutomation'));
-    expect(mutate).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByTestId('automationName')).toBeInvalid();
     expect(screen.getByText('Give this automation a name.')).toBeInTheDocument();
     expect(instructions).toBeInvalid();
@@ -235,7 +249,7 @@ describe('CreateAutomationFlyout', () => {
     fireEvent.change(instructions, { target: { value: '   ' } });
     expect(screen.getByTestId('submitAndEnableAutomation')).toBeEnabled();
     fireEvent.click(screen.getByTestId('submitAndEnableAutomation'));
-    expect(mutate).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
     expect(instructions).toBeInvalid();
 
     fireEvent.change(instructions, {
@@ -243,13 +257,12 @@ describe('CreateAutomationFlyout', () => {
     });
     expect(instructions).toBeValid();
     fireEvent.click(screen.getByTestId('submitAndEnableAutomation'));
-    expect(mutate).toHaveBeenCalledWith(
+    expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'Checkout health',
         isEnabled: true,
         execution: { promptTemplate: 'Review checkout errors over the last hour.' },
-      }),
-      expect.any(Object)
+      })
     );
   });
 
@@ -335,9 +348,6 @@ describe('CreateAutomationFlyout', () => {
 
     fireEvent.click(screen.getByTestId('submitAndEnableAutomation'));
 
-    expect(mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ isEnabled: true }),
-      expect.anything()
-    );
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ isEnabled: true }));
   });
 });

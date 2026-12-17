@@ -15,7 +15,6 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   REVIEW_DRAFT_SOURCE: 'reviewDraftSource',
   REMOVE_DRAFT_SOURCE: 'removeDraftSource',
   TOGGLE_AUTO_INVESTIGATION: 'toggleAutoInvestigation',
-  RETRY_DETECTION_AUTOMATION: 'retryDetectionAutomation',
   ADD_AUTOMATION_SLACK_ACTION: 'addAutomationSlackAction',
   ADD_AUTOMATION_TRIGGER: 'addAutomationTrigger',
   ADD_CUSTOM_CONTEXT_SNIPPET: 'addCustomContextSnippet',

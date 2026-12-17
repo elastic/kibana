@@ -18,7 +18,7 @@ import {
   useAutomationPermissions,
   MANAGE_SECURITY_REQUIRED_TITLE,
 } from '../../data/automations/edit_permission';
-import { CreateAutomationFlyout } from './flyouts/create_flyout/create_automation_flyout';
+import { CreateAutomationFlyout } from '../../components/entities/automation/create_flyout/create_automation_flyout';
 import { useAutomationFilters } from './hooks/use_automation_filters';
 import { useAutomationUsage, type TimeRange } from './hooks/use_automation_usage';
 import { useGlobalLimit } from '../../data/run_quotas/use_global_limit';
@@ -59,6 +59,7 @@ export const AutomationsPage = (): React.ReactElement => {
   const deleteAutomation = useDeleteAutomation();
   const runAutomation = useRunAutomation();
   const refreshAutomations = useRefreshAutomations();
+  const createAutomation = useCreateAutomation();
   const cloneAutomation = useCreateAutomation(true);
   const currentUsername = useCurrentUsername();
   const [automationToDelete, setAutomationToDelete] = useState<Automation | undefined>();
@@ -270,7 +271,12 @@ export const AutomationsPage = (): React.ReactElement => {
         <CreateAutomationFlyout
           tagSuggestions={options.tags.map(({ label }) => label)}
           onClose={() => navigate('/automations')}
-          onCreated={(createdId) => history.replace(`/automations/${createdId}`)}
+          isSaving={createAutomation.isLoading}
+          onSave={(configuration) =>
+            createAutomation.mutate(configuration, {
+              onSuccess: (created) => history.replace(`/automations/${created.id}`),
+            })
+          }
         />
       )}
       {detailAutomation && (

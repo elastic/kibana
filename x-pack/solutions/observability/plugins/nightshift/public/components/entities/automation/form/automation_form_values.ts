@@ -13,7 +13,10 @@ import {
 } from '@kbn/nightshift-investigations-plugin/common';
 import type { AlertSeverity } from '@kbn/rule-data-utils';
 import type { Severity } from '@kbn/significant-events-schema';
-import type { Automation } from '../../../../data/automations/use_automations';
+import type {
+  Automation,
+  CreateAutomationBody,
+} from '../../../../data/automations/use_automations';
 import { UNLIMITED_DAILY_LIMIT } from '../daily_usage';
 
 export type ScheduleUnit = 'hour' | 'day' | 'week';
@@ -209,7 +212,9 @@ const toTriggerFormValues = (
   };
 };
 
-export const toAutomationFormValues = (automation: Automation): AutomationFormValues => {
+export const toAutomationFormValues = (
+  automation: Automation | CreateAutomationBody
+): AutomationFormValues => {
   const [row] = automation.trigger.rows;
   const [completion] = automation.completions;
 
@@ -230,6 +235,6 @@ export const toAutomationFormValues = (automation: Automation): AutomationFormVa
             destination: completion.destination ?? '',
           }
         : undefined,
-    isEnabled: automation.isEnabled,
+    isEnabled: automation.isEnabled ?? false,
   };
 };

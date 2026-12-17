@@ -10,7 +10,7 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { parse } from 'yaml';
 import { ALERT_SEVERITY_VALUES } from '@kbn/rule-data-utils';
-import { createAutomationRoute, ensureDetectionAutomationRoute } from './create_automation';
+import { createAutomationRoute } from './create_automation';
 import { createRouteContext, createServiceAccountService } from './test_helpers';
 
 const { handler, params } = createAutomationRoute['POST /internal/nightshift/automations'];
@@ -403,43 +403,38 @@ describe('Slack destinations', () => {
   });
 });
 
-describe('detection onboarding', () => {
-  const ensure = () =>
-    ensureDetectionAutomationRoute[
-      'POST /internal/nightshift/automations/_ensure_detection_draft'
-    ].handler(resources());
-
-  it('reopens the same edited automation without creating a second workflow', async () => {
-    const first = await ensure();
-    expect(first).toMatchObject({
-      isEnabled: false,
-      trigger: { rows: [{ kind: 'significant_event', severities: ['critical', 'high'] }] },
-      workflowId: 'workflow-1',
-    });
-    const { id } = soClient.create.mock.calls[0][2];
+describe('retried creation', () => {
+  const requestId = 'c523d49d-8572-4c1a-8070-713986365733';
+  const id = `create-${requestId}`;
+  it('returns the original linked automation when a create request is repeated', async () => {
+    soClient.create.mockResolvedValueOnce({ id });
+    const result = await call({ requestId, isEnabled: true });
+    expect(soClient.create).toHaveBeenCalledWith(
+      'nightshift-automation',
+      expect.objectContaining({ isEnabled: true }),
+      { id }
+    );
     soClient.create.mockRejectedValueOnce(
       SavedObjectsErrorHelpers.createConflictError('nightshift-automation', id)
     );
-    const edited = {
-      ...first,
-      name: 'Renamed',
+    soClient.get.mockResolvedValueOnce({ id, attributes: result });
+    expect(await call({ requestId, isEnabled: true })).toMatchObject({
+      id,
+      workflowId: 'workflow-1',
       isEnabled: true,
-      trigger: { rows: [{ kind: 'significant_event', severities: ['medium'] }] },
-    };
-    soClient.get.mockResolvedValueOnce({ id, attributes: edited });
-    expect(await ensure()).toMatchObject(edited);
+    });
     expect(createWorkflow).toHaveBeenCalledTimes(1);
-    expect(soClient.delete).not.toHaveBeenCalled();
+    expect(notifyAutomationListening).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps an unlinked automation intact while another request creates its workflow', async () => {
-    const conflict = SavedObjectsErrorHelpers.createConflictError(
-      'nightshift-automation',
-      'detection-onboarding'
+  it('leaves an in-flight workflow creation intact', async () => {
+    soClient.create.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createConflictError('nightshift-automation', id)
     );
-    soClient.create.mockRejectedValueOnce(conflict);
-    soClient.get.mockResolvedValueOnce({ id: 'detection-onboarding', attributes: {} });
-    await expect(ensure()).rejects.toThrow('The automation is waiting for its workflow.');
+    soClient.get.mockResolvedValueOnce({ id, attributes: {} });
+    await expect(call({ requestId })).rejects.toThrow(
+      'The automation is waiting for its workflow.'
+    );
     expect(createWorkflow).not.toHaveBeenCalled();
     expect(soClient.delete).not.toHaveBeenCalled();
   });

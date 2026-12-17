@@ -50,7 +50,7 @@ jest.mock('../../../hooks/use_kibana', () => ({
   }),
 }));
 
-jest.mock('../../automations/flyouts/create_flyout/create_automation_flyout', () => ({
+jest.mock('../../../components/entities/automation/create_flyout/create_automation_flyout', () => ({
   CreateAutomationFlyout: () => <div data-test-subj="createAutomationFlyout" />,
 }));
 

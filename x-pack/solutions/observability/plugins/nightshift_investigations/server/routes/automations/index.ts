@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export { createAutomationRoute, ensureDetectionAutomationRoute } from './create_automation';
+export { createAutomationRoute } from './create_automation';
 export { listAutomationsRoute } from './list_automations';
 export { getAutomationRoute } from './get_automation';
 export { updateAutomationRoute } from './update_automation';
