@@ -39,6 +39,7 @@ const sessionViewSchema = lazySchema(() =>
       withoutUser: z.boolean().optional(),
       frustrationTarget: text(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
       frustrationPage: text(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+      visitedPage: text(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
     })
     .refine((query) => !query.facets || !sessionFacetsParamIssue(query.facets, query))
 );

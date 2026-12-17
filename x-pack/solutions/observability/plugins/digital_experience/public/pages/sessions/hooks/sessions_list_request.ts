@@ -49,6 +49,7 @@ export const sessionsListRequestQuery = ({
       withoutUser: state.withoutUser ? 'true' : undefined,
       frustrationTarget: state.frustrationTarget,
       frustrationPage: state.frustrationPage,
+      visitedPage: state.visitedPage,
       minDurationMs: duration?.minDurationMs,
       maxDurationMs: duration?.maxDurationMs,
       sortField: state.sortField,

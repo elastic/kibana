@@ -273,7 +273,19 @@ describe('buildListSessionsRequest', () => {
       { terms: { 'user_agent.browser': ['Chrome', 'Firefox'] } },
       { bool: { must_not: [{ terms: { 'user_agent.browser': ['Safari'] } }] } },
     ];
-    const page = { bool: { must_not: [{ terms: { entry_page: ['/cart'] } }] } };
+    // An entry page is its path or its route, as Top pages names it
+    const page = {
+      bool: {
+        must_not: [
+          {
+            bool: {
+              should: [{ terms: { entry_page: ['/cart'] } }, { terms: { entry_route: ['/cart'] } }],
+              minimum_should_match: 1,
+            },
+          },
+        ],
+      },
+    };
     const request = buildListSessionsRequest(params);
     expect(request.post_filter).toEqual({ bool: { filter: [...browsers, page] } });
     expect(request.aggs?.browsers.filter).toEqual({ bool: { filter: [page] } });
@@ -379,6 +391,56 @@ describe('buildListSessionsRequest', () => {
     });
     expect(request.post_filter).toEqual({
       bool: { filter: [{ term: { frustration_pages: '/cart' } }] },
+    });
+  });
+
+  it('filters to the sessions that viewed a page, by the route Top pages names it by', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      filters: { visitedPage: '/products/{slug}' },
+    });
+    expect(request.post_filter).toEqual({
+      bool: { filter: [{ term: { journey_routes: '/products/{slug}' } }] },
+    });
+  });
+
+  it('counts a selected entry page by its path or by its route, as the list matches it', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      facets: { entryPages: [{ value: '/products/{slug}', exclude: false }] },
+    });
+    expect(request.aggs?.entryPages.aggs?.selected.filters?.filters).toEqual({
+      '/products/{slug}': {
+        bool: {
+          should: [
+            { terms: { entry_page: ['/products/{slug}'] } },
+            { terms: { entry_route: ['/products/{slug}'] } },
+          ],
+          minimum_should_match: 1,
+        },
+      },
+    });
+  });
+
+  it('matches an entry page by its path or by its route', () => {
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      facets: { entryPages: '/products/{slug}' },
+    });
+    expect(request.post_filter).toEqual({
+      bool: {
+        filter: [
+          {
+            bool: {
+              should: [
+                { terms: { entry_page: ['/products/{slug}'] } },
+                { terms: { entry_route: ['/products/{slug}'] } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
+        ],
+      },
     });
   });
 

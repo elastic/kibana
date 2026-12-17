@@ -57,7 +57,6 @@ import { useApplicationErrors } from '../../errors/hooks/use_application_errors'
 import { AllFiltersFlyout } from './components/all_filters_flyout';
 import { AudienceMapPanel } from './components/audience_map_panel';
 import { BreakdownsPanel } from './components/breakdowns_panel';
-import { EntryPagesPanel } from './components/entry_pages_panel';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
 import { FrustrationPanel } from './components/frustration_panel';
 import { EventsCoverageCallout } from './components/events_coverage_callout';
@@ -68,7 +67,9 @@ import { SegmentsPanel } from './components/segments_panel';
 import { SessionsTrend } from './components/sessions_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
+import type { PageSegmentSelection } from './components/page_segments';
 import { TopPagesPanel } from './components/top_pages_panel';
+import { pageFilterPatch } from './page_filter_patch';
 import { VersionComparisonFlyout } from './components/version_comparison_flyout';
 import { VersionsPanel } from './components/versions_panel';
 import { ApplicationSloChips } from '../../slos/application_slo_chips';
@@ -99,11 +100,6 @@ const KPIS_FETCH_ERROR_TITLE = i18n.translate(
 const TREND_SOURCE_ERROR_TITLE = i18n.translate(
   'xpack.digitalExperience.overview.trendSourceErrorTitle',
   { defaultMessage: 'Could not load the sessions and Web Vitals trends' }
-);
-
-const ENTRY_PAGES_FETCH_ERROR_TITLE = i18n.translate(
-  'xpack.digitalExperience.overview.entryPagesFetchErrorTitle',
-  { defaultMessage: 'Could not load the entry pages' }
 );
 
 const VERSIONS_FETCH_ERROR_TITLE = i18n.translate(
@@ -245,9 +241,9 @@ function UsageAndErrorsPanels({
   filters,
   alertContext,
   slos,
-  hasUnappliedFilters,
   isDrilldownBroader,
   onSelectFilter,
+  onFilterToPage,
 }: {
   serviceName: string;
   usage: ApplicationData<ApplicationUsageResponse>;
@@ -258,17 +254,19 @@ function UsageAndErrorsPanels({
   alertContext: OverviewAlertContext;
   /** The SLOs of the application, whose pages' status the top pages show. */
   slos: readonly DigitalExperienceSlo[];
-  /** Whether a filter or query is set that the entry pages, from the session summaries, can't use. */
-  hasUnappliedFilters: boolean;
   /** Whether a filter is set that the Sessions tab can't take, which a page's link leaves out. */
   isDrilldownBroader: boolean;
   /** Includes the value in a filter, or takes it off when it is included already. */
   onSelectFilter: (name: OverviewFilterName, value: string) => void;
+  /** Filters the Overview by the page alone, and by a segment of it when given. */
+  onFilterToPage: (page: string, segment?: PageSegmentSelection) => void;
 }) {
   const { errorsHref, frustrationHref, sessionsHref } = useApplicationLinks(
     serviceName,
     APPLICATION_SOURCE.otel
   );
+  // The details of a page are read in the Overview's filters and query, as the rows are
+  const searchParams = useOverviewSearchParams();
   const {
     topPages,
     breakdowns,
@@ -302,6 +300,16 @@ function UsageAndErrorsPanels({
               .map(({ value }) => value)}
             onSelectPage={(url) => onSelectFilter('pageUrl', url)}
             alertContext={alertContext}
+            detailsContext={{ serviceName, searchParams, onFilterToPage }}
+            // Their own request, from the session summaries: a failure empties only their columns
+            entries={{
+              response: entryPages.response,
+              isLoading: entryPages.isLoading,
+              error: entryPages.error,
+              hasQuery: Boolean(searchParams.kuery),
+              isDrilldownBroader,
+              sessionsHref,
+            }}
             slos={slos}
           />
           <EuiSpacer size="m" />
@@ -320,26 +328,6 @@ function UsageAndErrorsPanels({
             onSelectFilter={onSelectFilter}
           />
         </>
-      )}
-      <EuiSpacer size="m" />
-      {/* Its own request, from the session summaries: a failure replaces only this panel. */}
-      {entryPages.error ? (
-        <LoadErrorPrompt
-          data-test-subj="digitalExperienceOverviewEntryPagesError"
-          retryDataTestSubj="digitalExperienceOverviewEntryPagesRetry"
-          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.ENTRIES_RETRY}
-          title={ENTRY_PAGES_FETCH_ERROR_TITLE}
-          error={entryPages.error}
-          onRetry={entryPages.refresh}
-        />
-      ) : (
-        <EntryPagesPanel
-          entryPages={entryPages.response?.entryPages ?? []}
-          isLoading={entryPages.isLoading}
-          sessionsHref={sessionsHref}
-          hasUnappliedFilters={hasUnappliedFilters}
-          isDrilldownBroader={isDrilldownBroader}
-        />
       )}
       <EuiSpacer size="m" />
       <EuiFlexGroup gutterSize="m" alignItems="stretch" wrap>
@@ -449,8 +437,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const overview = useApplicationData(serviceName, overviewRequest);
   const kpis = useApplicationData(serviceName, kpisRequest);
   const usage = useApplicationData(serviceName, usageRequest);
-  // Only the filters the session summaries have, so a change of the query or a page filter, which
-  // cannot change the table, leaves it in place instead of loading it again.
+  // The entries of Top pages: only the filters the session summaries have, so a change of the query
+  // or a page filter, which cannot change them, leaves them in place instead of loading them again.
   const summaryFilters = encodeOverviewFilters(omit(filters, PAGE_FILTER_NAMES));
   const entryPagesRequest = useMemo(
     () => entryPagesRequestOf(summaryFilters ? { filters: summaryFilters } : {}),
@@ -474,6 +462,9 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
 
   const selectFilterValue = (name: OverviewFilterName, value: string) =>
     setFilter(name, toggleFilterValue(filters[name] ?? [], value, false));
+
+  const filterToPage = (page: string, segment?: PageSegmentSelection) =>
+    setFilters(pageFilterPatch(filters, page, segment));
 
   const isDrilldownBroader = DEVICE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
 
@@ -649,9 +640,9 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         filters={filters}
         alertContext={alertContext}
         slos={slos}
-        hasUnappliedFilters={hasUnappliedFilters}
         isDrilldownBroader={isDrilldownBroader}
         onSelectFilter={selectFilterValue}
+        onFilterToPage={filterToPage}
       />
     </>
   );

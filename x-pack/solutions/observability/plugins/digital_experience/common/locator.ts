@@ -63,6 +63,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'withoutUser',
   'frustrationTarget',
   'frustrationPage',
+  'visitedPage',
   'duration',
   'sortField',
   'sortDirection',
