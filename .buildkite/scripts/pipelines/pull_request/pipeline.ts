@@ -203,7 +203,15 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
       const sparseCheckout = [
         {
           'sparse-checkout#v1.6.0': {
-            paths: ['.buildkite', 'src/dev/build/lib', 'src/dev/build/tasks/fips'],
+            paths: [
+              '.buildkite',
+              '.nvmrc',
+              'package.json',
+              'tsconfig.base.json',
+              'versions.json',
+              'src/dev/build/lib',
+              'src/dev/build/tasks/fips',
+            ],
             cleanup_sparse_state: true,
           },
         },

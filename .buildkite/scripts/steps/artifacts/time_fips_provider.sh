@@ -35,7 +35,6 @@ fi
 
 for platform in "$@"; do
   echo "--- Build provider for $platform"
-  docker pull --quiet --platform "$platform" "$build_image"
   start=$SECONDS
   "${build[@]}" --no-cache --progress plain \
     --platform "$platform" \
