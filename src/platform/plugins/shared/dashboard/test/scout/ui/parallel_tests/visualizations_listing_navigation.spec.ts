@@ -33,7 +33,7 @@ spaceTest.describe('Visualizations tab navigation', { tag: tags.stateful.classic
   });
 
   spaceTest(
-    'finds and opens a Lens visualization and returns to the Dashboards tab',
+    'finds and opens a Lens visualization and returns to the Visualizations tab',
     async ({ browserAuth, page, pageObjects }) => {
       await browserAuth.loginAsPrivilegedUser();
       const listing = page.testSubj.locator('visualizationLandingPage');
