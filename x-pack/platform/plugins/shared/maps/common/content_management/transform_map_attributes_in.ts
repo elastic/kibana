@@ -33,7 +33,6 @@ function convertLayerToCamelCase(
     rest,
     SKIP_CAMEL_CASE_KEYS
   );
-  // Sources not owned by maps are stored as returned by the registered transform.
   if (sourceDescriptor !== undefined) {
     converted.sourceDescriptor = isMapsOwnedSource(sourceDescriptor)
       ? convertSnakeCasedKeysToCamelCase(sourceDescriptor, SKIP_CAMEL_CASE_KEYS)
