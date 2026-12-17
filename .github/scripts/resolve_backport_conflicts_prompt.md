@@ -27,7 +27,7 @@ Open a pull request, not a draft, from the backport branch against the target br
 
 Title: `[<targetBranch>] <sourcePullRequest.title> (#<sourcePullRequest.number>)`
 
-Use this body, replacing each `<placeholder>`. JSON-escape the string values inside the `BACKPORT` marker:
+Use this body, replacing each `<placeholder>`. Under Conflicts, list every conflicted file with one line on what conflicted and how you resolved it, in plain text. JSON-escape the string values inside the `BACKPORT` marker:
 
 ```markdown
 # Backport
@@ -36,6 +36,10 @@ This will backport the following commits from `<sourceBranch>` to `<targetBranch
 - [<sourcePullRequest.title> (#<sourcePullRequest.number>)](<sourcePullRequest.url>)
 
 > The automatic backport had merge conflicts. An agent resolved them. Review this pull request carefully before merging.
+
+## Conflicts
+
+- `<conflicted file>`: <what conflicted and how you resolved it>
 
 <!--BACKPORT [{"sourcePullRequest":{"number":<sourcePullRequest.number>,"url":"<sourcePullRequest.url>","title":"<sourcePullRequest.title>"},"sourceBranch":"<sourceBranch>","suggestedTargetBranches":["<targetBranch>"],"sourceCommit":{"sha":"<mergeCommit>"}}] BACKPORT-->
 ```
