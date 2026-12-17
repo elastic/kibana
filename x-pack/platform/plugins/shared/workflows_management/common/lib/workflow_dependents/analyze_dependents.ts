@@ -413,32 +413,51 @@ const getInputField = (
   return contract?.additionalInputs ? { ...contract.additionalInputs, name } : undefined;
 };
 
+interface ActiveBranch {
+  /** The contract fields with the schema and `required` of the branches that the call picks. */
+  fields: Record<string, ContractField>;
+  /** The values that a run gets for the call, with the defaults of the picked branches. */
+  defaults: Record<string, unknown>;
+}
+
 /**
- * The inputs that the `if`/`then`/`else` rules of the called workflow require for this call. Empty
- * when a value is a template: the branch is known only at run time.
+ * The fields that the `if`/`then`/`else` rules of the called workflow apply to this call.
+ * Undefined when the workflow has no rules, or when a value is a template: the branch is known
+ * only at run time.
  */
-const getBranchRequiredInputs = (
+const getActiveBranch = (
   contract: WorkflowContract,
   provided: Record<string, unknown>,
   scope: CallerScope
-): Set<string> => {
+): ActiveBranch | undefined => {
   const { inputsSchema } = contract;
   if (!inputsSchema || !hasConditionalRules(inputsSchema)) {
-    return new Set();
+    return undefined;
   }
   const values = Object.fromEntries(
     Object.entries(provided).map(([name, value]) => [name, resolveConsts(value, scope.consts)])
   );
   if (Object.values(values).some(containsTemplate)) {
-    return new Set();
+    return undefined;
   }
   const filled = applyInputDefaults(values, inputsSchema) ?? values;
   const resolved = resolveConditionalSchema(inputsSchema, filled);
-  // A branch field with its own default is filled at run time, so a call can leave it out.
-  const withBranchDefaults = applyInputDefaults(filled, resolved) ?? filled;
-  return new Set(
-    (resolved.required ?? []).filter((name) => withBranchDefaults[name] === undefined)
+  const required = new Set(resolved.required ?? []);
+  const properties = isRecord(resolved.properties) ? resolved.properties : {};
+  const fields = Object.fromEntries(
+    Object.entries(contract.inputs).map(([name, field]) => {
+      const property = getOwn(properties, name);
+      return [
+        name,
+        {
+          ...field,
+          required: required.has(name),
+          ...(isRecord(property) && !property.$ref ? { schema: property as FieldSchema } : {}),
+        },
+      ];
+    })
   );
+  return { fields, defaults: applyInputDefaults(filled, resolved) ?? filled };
 };
 
 const evaluateInputs = (
@@ -457,8 +476,11 @@ const evaluateInputs = (
 
   const provided = callSite.inputs ?? {};
   const defaults = contract.inputDefaults;
+  // With `if`/`then`/`else` rules, the call is checked against the branches it picks.
+  const activeBranch = getActiveBranch(contract, provided, scope);
+  const fields = activeBranch?.fields ?? contract.inputs;
   for (const [name, value] of Object.entries(provided)) {
-    const field = getInputField(contract, name);
+    const field = getOwn(fields, name) ?? getInputField(contract, name);
     let issue: DraftIssue | undefined;
     if (!field) {
       if (contract.inputsSchema) {
@@ -495,13 +517,15 @@ const evaluateInputs = (
   }
 
   // Runs fill in defaults for omitted inputs, then validate them like the ones that were sent.
-  const branchRequired = getBranchRequiredInputs(contract, provided, scope);
-  for (const contractField of Object.values(contract.inputs)) {
-    const field = branchRequired.has(contractField.name)
-      ? { ...contractField, required: true }
-      : contractField;
+  const omittedDefaults = activeBranch?.defaults ?? defaults;
+  for (const field of Object.values(fields)) {
     if (!Object.hasOwn(provided, field.name)) {
-      const issue = checkOmittedInput(stepName, field, getOwn(defaults, field.name), contract);
+      const issue = checkOmittedInput(
+        stepName,
+        field,
+        getOwn(omittedDefaults, field.name),
+        contract
+      );
       if (issue) {
         issues.push(issue);
         rows.push({

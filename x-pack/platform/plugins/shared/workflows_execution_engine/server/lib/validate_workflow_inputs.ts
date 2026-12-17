@@ -136,44 +136,41 @@ export const validateWorkflowInputs = async (
     return false;
   };
 
-  // The values are rendered already, so only the defaults that a branch adds get rendered.
-  const renderDefaultOnly = (value: unknown, source: 'default' | 'provided'): unknown =>
-    source === 'default' ? templateEngine.render(value, renderContext) : value;
-  // Adds the defaults of the branches that `pickFrom` matches. With `dropInactive`, it also drops
-  // the values of fields that only an inactive branch declares, as the validator does.
-  const applyBranchDefaults = (
-    inputs: Record<string, unknown> | undefined,
-    pickFrom: Record<string, unknown> | undefined,
-    dropInactive = false
+  // Applies the defaults of `schema` to the submitted values, and renders both.
+  const applyRenderedDefaults = (
+    schema: typeof normalizedSchema
+  ): Record<string, unknown> | undefined =>
+    applyInputDefaults(renderContext.inputs, schema, (value, source) =>
+      source === 'default'
+        ? templateEngine.render(value, renderContext)
+        : renderProvidedValue(value)
+    );
+  // The values of the fields that only an inactive branch declares are dropped, as the validator
+  // drops them.
+  const dropInactiveFields = (
+    values: Record<string, unknown> | undefined,
+    resolved: typeof normalizedSchema
   ): Record<string, unknown> | undefined => {
-    const resolved = resolveConditionalSchema(normalizedSchema, pickFrom);
-    const withDefaults = applyInputDefaults(inputs, resolved, renderDefaultOnly);
-    if (!dropInactive || !withDefaults) {
-      return withDefaults;
-    }
     const active = resolved?.properties ?? {};
     const inactive = Object.keys(
       getAllConditionalFields(normalizedSchema)?.properties ?? {}
     ).filter((name) => !Object.hasOwn(active, name));
-    return Object.fromEntries(
-      Object.entries(withDefaults).filter(([name]) => !inactive.includes(name))
+    return (
+      values &&
+      Object.fromEntries(Object.entries(values).filter(([name]) => !inactive.includes(name)))
     );
   };
   const hasRules = hasConditionalRules(normalizedSchema);
 
   let inputsWithDefaults: Record<string, unknown> | undefined;
+  let resolvedSchema = normalizedSchema;
   try {
-    inputsWithDefaults = applyInputDefaults(
-      renderContext.inputs,
-      normalizedSchema,
-      (value, source) =>
-        source === 'default'
-          ? templateEngine.render(value, renderContext)
-          : renderProvidedValue(value)
-    );
-    // The branches are picked from the rendered values, with the root defaults filled.
+    inputsWithDefaults = applyRenderedDefaults(normalizedSchema);
+    // The branches are picked from the rendered values with the root defaults. The defaults are
+    // then applied again to the submitted values, so a branch default replaces a root default.
     if (hasRules) {
-      inputsWithDefaults = applyBranchDefaults(inputsWithDefaults, inputsWithDefaults);
+      resolvedSchema = resolveConditionalSchema(normalizedSchema, inputsWithDefaults);
+      inputsWithDefaults = applyRenderedDefaults(resolvedSchema);
     }
   } catch (error) {
     return failValidation(error instanceof Error ? error.message : String(error));
@@ -184,14 +181,18 @@ export const validateWorkflowInputs = async (
       result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
     );
   }
-  // The validator can pick other branches after it fills nested defaults. The steps get the
-  // defaults of the final branches and no value of an inactive branch.
   if (hasRules) {
-    try {
-      inputsWithDefaults = applyBranchDefaults(inputsWithDefaults, result.data, true);
-    } catch (error) {
-      return failValidation(error instanceof Error ? error.message : String(error));
+    // The validator can pick other branches after it fills nested defaults. The steps get the
+    // defaults of the final branches.
+    const finalSchema = resolveConditionalSchema(normalizedSchema, result.data);
+    if (!isDeepStrictEqual(finalSchema, resolvedSchema)) {
+      try {
+        inputsWithDefaults = applyRenderedDefaults(finalSchema);
+      } catch (error) {
+        return failValidation(error instanceof Error ? error.message : String(error));
+      }
     }
+    inputsWithDefaults = dropInactiveFields(inputsWithDefaults, finalSchema);
   }
 
   if (hasInputChanges(renderContext.inputs, inputsWithDefaults)) {

@@ -252,6 +252,37 @@ describe('validateWorkflowInputs', () => {
       expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
     });
 
+    it('applies a branch default over the default of the root field', async () => {
+      setInputsSchema({
+        ...conditionalSchema,
+        properties: {
+          kind: { type: 'string', enum: ['bug', 'idea'] },
+          severity: { type: 'string', default: 'medium' },
+        },
+      } as JsonModelSchemaType);
+      const execution = createWorkflowExecution({ inputs: { kind: 'bug', steps: 'open it' } });
+
+      expect(await callValidate(execution)).toBe(true);
+      expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
+    });
+
+    it('renders an expression in a field that only the active branch declares', async () => {
+      setInputsSchema(conditionalSchema);
+      const execution = createWorkflowExecution(
+        { inputs: { kind: 'bug', steps: '${{ consts.steps }}' } },
+        {
+          triggeredBy: 'manual',
+          workflowDefinition: {
+            ...stubWorkflowExecution.workflowDefinition,
+            consts: { steps: 'open it' },
+          },
+        }
+      );
+
+      expect(await callValidate(execution)).toBe(true);
+      expect(execution.context.inputs).toEqual({ kind: 'bug', steps: 'open it', severity: 'low' });
+    });
+
     it('drops the value of a field that only an inactive branch declares', async () => {
       setInputsSchema(conditionalSchema);
       const execution = createWorkflowExecution({ inputs: { kind: 'idea', steps: 'open it' } });

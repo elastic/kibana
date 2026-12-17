@@ -1857,6 +1857,37 @@ describe('analyzeDependents with if/then/else inputs', () => {
     expect(statusById(analysis)).toEqual({ idea: 'safe' });
   });
 
+  it('checks a branch constraint on a root input while its branch applies', () => {
+    const bug = workflow('bug', [
+      callStep('ctx', { inputs: { kind: 'bug', steps: 'a long text' } }),
+    ]);
+    const analysis = analyzeWith(
+      [bug],
+      childWithRule({ properties: { steps: { maxLength: 3 } } }),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ bug: 'breaking' });
+  });
+
+  it('checks a branch default against the branch field', () => {
+    const bugOnly = workflow('bug-only', [callStep('ctx', { inputs: { kind: 'bug' } })]);
+    const analysis = analyzeWith(
+      [bugOnly],
+      childWithRule({
+        properties: {
+          config: {
+            type: 'object',
+            properties: { size: { type: 'number', default: 10 }, host: { type: 'string' } },
+            required: ['host'],
+          },
+        },
+        required: ['config'],
+      }),
+      childWithRule({})
+    );
+    expect(statusById(analysis)).toEqual({ 'bug-only': 'breaking' });
+  });
+
   it('breaks a caller when every input comes from a branch', () => {
     const branchOnly = (thenBlock: Record<string, unknown>) => ({
       name: CHILD_ID,
