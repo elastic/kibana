@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { boundedString, z } from '@kbn/zod';
+import { boundedString, z, lazySchema } from '@kbn/zod';
 import moment from 'moment';
 import type { Duration } from 'moment';
 
@@ -55,10 +55,12 @@ export const numberSchema = z
   ])
   .pipe(z.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER));
 
-export const booleanSchema = z.union([
-  z.boolean(),
-  boundedString
-    .warn({ maxLength: 256, label: 'test_endpoints.boolean' })
-    .regex(/^(true|false)$/i)
-    .transform((value) => value.toLowerCase() === 'true'),
-]);
+export const booleanSchema = lazySchema(() =>
+  z.union([
+    z.boolean(),
+    boundedString
+      .warn({ maxLength: 256, label: 'test_endpoints.boolean' })
+      .regex(/^(true|false)$/i)
+      .transform((value) => value.toLowerCase() === 'true'),
+  ])
+);

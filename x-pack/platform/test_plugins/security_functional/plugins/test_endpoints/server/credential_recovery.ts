@@ -13,25 +13,27 @@ import { Agent, fetch } from 'undici';
 import type { CoreStart, ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import { UIAM_ERROR_CODES } from '@kbn/core-security-server';
 import { MOCK_IDP_UIAM_SERVICE_URL, MOCK_IDP_UIAM_SHARED_SECRET } from '@kbn/mock-idp-utils';
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 
 import { booleanSchema, numberSchema } from './validation';
 
-export const credentialRecoverySchema = z.strictObject({
-  scenario: z.enum([
-    'grants',
-    'concurrent_grants',
-    'scoped',
-    'mixed',
-    'late',
-    'twice',
-    'stale_first_after_second_expiry',
-  ]),
-  backend: z.enum(['es', 'uiam']),
-  waitMs: numberSchema.pipe(z.number().min(0).max(70_000)),
-  secondWaitMs: numberSchema.pipe(z.number().min(0).max(70_000)).default(0),
-  probeFirst: booleanSchema.default(true),
-});
+export const credentialRecoverySchema = lazySchema(() =>
+  z.strictObject({
+    scenario: z.enum([
+      'grants',
+      'concurrent_grants',
+      'scoped',
+      'mixed',
+      'late',
+      'twice',
+      'stale_first_after_second_expiry',
+    ]),
+    backend: z.enum(['es', 'uiam']),
+    waitMs: numberSchema.pipe(z.number().min(0).max(70_000)),
+    secondWaitMs: numberSchema.pipe(z.number().min(0).max(70_000)).default(0),
+    probeFirst: booleanSchema.default(true),
+  })
+);
 
 type RecoveryOptions = z.infer<typeof credentialRecoverySchema>;
 

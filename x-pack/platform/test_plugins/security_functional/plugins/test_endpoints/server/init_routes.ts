@@ -34,7 +34,7 @@ import {
   type TaskManagerSetupContract,
   type TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
-import { boundedString, z } from '@kbn/zod';
+import { boundedString, z, lazySchema } from '@kbn/zod';
 
 import type { PluginStartDependencies } from '.';
 import {
@@ -49,9 +49,9 @@ export const SESSION_INDEX_CLEANUP_TASK_NAME = 'session_cleanup';
 const SELF_CLIENT_ES_TARGET = '/internal/test_endpoints/self_client/fake_request';
 const SELF_CLIENT_OAUTH_TARGET = '/internal/test_endpoints/self_client/oauth_me';
 const SELF_CLIENT_PROFILE_TARGET = '/internal/test_endpoints/self_client/current_profile';
-const SELF_CLIENT_TARGET_PATH = z
-  .enum([SELF_CLIENT_ES_TARGET, SELF_CLIENT_OAUTH_TARGET])
-  .optional();
+const SELF_CLIENT_TARGET_PATH = lazySchema(() =>
+  z.enum([SELF_CLIENT_ES_TARGET, SELF_CLIENT_OAUTH_TARGET]).optional()
+);
 
 interface CurrentProfileBody {
   profileId: string | null;
