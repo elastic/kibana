@@ -142,6 +142,11 @@ export type UnifiedFieldListSidebarContainerProps = Omit<
   getCreationOptions: () => UnifiedFieldListSidebarContainerCreationOptions;
 
   /**
+   * Current search mode. Follows the query of the query service when not given.
+   */
+  searchMode?: SearchMode;
+
+  /**
    * Custom content to render at the top of field list in the flyout (for example a data view picker)
    */
   prependInFlyout?: InternalUnifiedFieldListSidebarContainerProps['prependInFlyout'];
@@ -198,6 +203,7 @@ const UnifiedFieldListSidebarContainer = forwardRef<
     additionalFilters,
     initialExistingFieldsInfo,
     onInitialExistingFieldsInfoChange,
+    searchMode: givenSearchMode,
   } = props;
   const [stateService] = useState<UnifiedFieldListSidebarContainerStateService>(
     createStateService({ options: getCreationOptions() })
@@ -235,7 +241,7 @@ const UnifiedFieldListSidebarContainer = forwardRef<
     data,
     timeRangeUpdatesType: stateService.creationOptions.timeRangeUpdatesType,
   });
-  const searchMode: SearchMode | undefined = querySubscriberResult.searchMode;
+  const searchMode: SearchMode | undefined = givenSearchMode ?? querySubscriberResult.searchMode;
   const isAffectedByGlobalFilter = Boolean(querySubscriberResult.filters?.length);
 
   const filters = useMemo(

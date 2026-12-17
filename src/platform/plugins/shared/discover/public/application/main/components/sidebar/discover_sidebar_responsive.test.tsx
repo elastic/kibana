@@ -563,7 +563,7 @@ describe('discover responsive sidebar', function () {
     expect(screen.getAllByTestId('dataView-add-field_btn')).toHaveLength(1);
   });
 
-  it('should render correctly in the ES|QL mode', async () => {
+  const getEsqlProps = async (): Promise<DiscoverSidebarResponsiveProps> => {
     const { esqlSource } = await createResolvedMockEsqlSource(
       [],
       [
@@ -572,7 +572,7 @@ describe('discover responsive sidebar', function () {
         { id: '3', name: '@timestamp', meta: { type: 'date' } },
       ]
     );
-    const propsWithEsqlMode = {
+    return {
       ...props,
       columns: ['extension', 'bytes'],
       onAddFilter: undefined,
@@ -583,13 +583,10 @@ describe('discover responsive sidebar', function () {
         dataSource: esqlSource,
       }) as DataDocuments$,
     };
-    await renderComponent(
-      propsWithEsqlMode,
-      {
-        query: { esql: 'FROM `index`' },
-      },
-      undefined
-    );
+  };
+
+  it('should render correctly in the ES|QL mode', async () => {
+    await renderComponent(await getEsqlProps(), { query: { esql: 'FROM `index`' } });
 
     expect(screen.queryAllByTestId('indexPattern-add-field_btn')).toHaveLength(0);
 
@@ -601,6 +598,14 @@ describe('discover responsive sidebar', function () {
     expect(screen.queryByTestId('fieldListGroupedUnmappedFields-count')).not.toBeInTheDocument();
 
     expect(mockCalcFieldCounts.mock.calls.length).toBe(0);
+
+    expect(screen.getByTestId('fieldListGrouped__ariaDescription')).toHaveTextContent(
+      '2 selected fields. 3 available fields.'
+    );
+  });
+
+  it('should take the ES|QL mode from the data source, not from the query service', async () => {
+    await renderComponent(await getEsqlProps(), { query: { query: '', language: 'kuery' } });
 
     expect(screen.getByTestId('fieldListGrouped__ariaDescription')).toHaveTextContent(
       '2 selected fields. 3 available fields.'

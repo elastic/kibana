@@ -472,7 +472,7 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
             additionalFieldGroups={additionalFieldGroups}
             additionalFilters={additionalFilters}
             allFields={sidebarState.allFields}
-            dataView={selectedDataView}
+            dataView={isEsqlSource ? undefined : selectedDataView}
             fullWidth
             getCreationOptions={getCreationOptions}
             onAddBreakdownField={onAddBreakdownField}
@@ -484,6 +484,7 @@ export function DiscoverSidebarResponsive(props: DiscoverSidebarResponsiveProps)
             onRemoveFieldFromWorkspace={onRemoveFieldFromWorkspace}
             onRemoveFieldsFromWorkspace={onRemoveFieldsFromWorkspace}
             prependInFlyout={prependDataViewPickerForMobile}
+            searchMode={isEsqlSource ? 'text-based' : 'documents'}
             ref={initializeUnifiedFieldListSidebarContainerApi}
             services={services}
             showFieldList={showFieldList}
