@@ -6,7 +6,7 @@
  */
 
 import { EuiProvider, transparentize } from '@elastic/eui';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { FigureShape } from './shape_figure';
@@ -48,19 +48,6 @@ describe('ShapeFigure', () => {
     expect(screen.getByRole('button', { name: 'Test shape' })).toBe(
       screen.getByTestId(SHAPE_ELEMENT_TEST_SUBJ)
     );
-  });
-
-  it('forwards a distinct aria-label on interactive diamond shapes', () => {
-    renderShapeFigure({
-      shape: 'diamond',
-      color: '#111',
-      borderWidth: '2px',
-      isInteractive: true,
-      'aria-label': 'Diamond node',
-      'data-test-subj': SHAPE_ELEMENT_TEST_SUBJ,
-    });
-
-    expect(screen.getByRole('button', { name: 'Diamond node' })).toBeInTheDocument();
   });
 
   it('renders a div without a button when not interactive', () => {
@@ -181,72 +168,6 @@ describe('ShapeFigure', () => {
       expect(screen.getByTestId(SHAPE_ELEMENT_TEST_SUBJ)).toBeInTheDocument();
     }
   );
-
-  it('forwards mouse enter and leave on the interactive button', () => {
-    const onMouseEnter = jest.fn();
-    const onMouseLeave = jest.fn();
-    renderShapeFigure({
-      shape: 'circle',
-      color: '#000',
-      borderWidth: '1px',
-      isInteractive: true,
-      'aria-label': 'Hover shape',
-      onMouseEnter,
-      onMouseLeave,
-    });
-
-    const button = screen.getByRole('button', { name: 'Hover shape' });
-    fireEvent.mouseEnter(button);
-    fireEvent.mouseLeave(button);
-    expect(onMouseEnter).toHaveBeenCalledTimes(1);
-    expect(onMouseLeave).toHaveBeenCalledTimes(1);
-  });
-
-  it('forwards mouse enter and leave on the non-interactive div', () => {
-    const onMouseEnter = jest.fn();
-    const onMouseLeave = jest.fn();
-    renderShapeFigure({
-      shape: 'diamond',
-      color: '#000',
-      borderWidth: '1px',
-      isInteractive: false,
-      'data-test-subj': SHAPE_ELEMENT_TEST_SUBJ,
-      onMouseEnter,
-      onMouseLeave,
-    });
-
-    const shapeDiv = screen.getByTestId(SHAPE_ELEMENT_TEST_SUBJ);
-    fireEvent.mouseEnter(shapeDiv);
-    fireEvent.mouseLeave(shapeDiv);
-    expect(onMouseEnter).toHaveBeenCalledTimes(1);
-    expect(onMouseLeave).toHaveBeenCalledTimes(1);
-  });
-
-  it('forwards focus, blur, and aria-describedby on the interactive button', async () => {
-    const onFocus = jest.fn();
-    const onBlur = jest.fn();
-    const user = userEvent.setup();
-    renderShapeFigure({
-      shape: 'circle',
-      color: '#000',
-      borderWidth: '1px',
-      isInteractive: true,
-      'aria-label': 'Focus shape',
-      'aria-describedby': 'hover-card-id',
-      onFocus,
-      onBlur,
-    });
-
-    const button = screen.getByRole('button', { name: 'Focus shape' });
-    expect(button).toHaveAttribute('aria-describedby', 'hover-card-id');
-
-    await user.tab();
-    expect(button).toHaveFocus();
-    expect(onFocus).toHaveBeenCalledTimes(1);
-
-    await user.tab();
-    expect(onBlur).toHaveBeenCalledTimes(1);
-  });
 
   it('does not forward aria-describedby or focus handlers on the non-interactive div', async () => {
     const onFocus = jest.fn();

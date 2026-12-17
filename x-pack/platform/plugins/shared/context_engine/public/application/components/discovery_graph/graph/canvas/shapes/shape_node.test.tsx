@@ -7,7 +7,7 @@
 
 import { EuiProvider, transparentize, useEuiTheme } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
@@ -41,7 +41,6 @@ const baseNodeProps: Omit<NodeProps<DiscoveryFlowNode>, 'data' | 'selected' | 't
 
 const baseData = {
   groupId: 'fact' as const,
-  key: 'fact',
   isDimmed: false,
   isLabelVisible: true,
   isContainer: false,
@@ -369,118 +368,40 @@ describe('ShapeNode', () => {
     expect(screen.getByText(label)).toBeInTheDocument();
   });
 
-  describe.each([
-    {
-      type: 'circle' as const,
-      hoverData: {
-        level: 'group' as const,
-        label: 'Facts',
-        r: 80,
-      },
-      buttonName: 'Facts',
-      nodeId: 'circle-hover-node',
-    },
-    {
-      type: 'diamond' as const,
-      hoverData: {
-        level: 'type' as const,
-        label: 'Preference',
-        count: 294,
-        r: 60,
-      },
-      buttonName: 'Preference, 294',
-      nodeId: 'diamond-hover-node',
-    },
-  ])('hover card on $type node', ({ type, hoverData, buttonName, nodeId }) => {
-    it('reports hover to the hover card on the interactive button', () => {
-      const hoverActions = createHoverActions();
-      const data: DiscoveryNodeData = {
-        ...baseData,
-        ...hoverData,
-      };
-      renderShapeNode(createNodeProps(type, data, { id: nodeId }), hoverActions);
+  it('calls showOnFocus when the interactive shape button is focused', async () => {
+    const hoverActions = createHoverActions('hover-card-42');
+    const nodeId = 'circle-focus-node';
+    const user = userEvent.setup();
+    renderShapeNode(
+      createNodeProps(
+        'circle',
+        {
+          ...baseData,
+          level: 'group',
+          label: 'Facts',
+          r: 80,
+        },
+        { id: nodeId }
+      ),
+      hoverActions
+    );
 
-      const button = screen.getByRole('button', { name: buttonName });
-      fireEvent.mouseEnter(button, { clientX: 10, clientY: 20 });
-      expect(hoverActions.show).toHaveBeenCalledWith(nodeId, { x: 10, y: 20 });
-      fireEvent.mouseLeave(button);
-      expect(hoverActions.hide).toHaveBeenCalled();
-    });
+    const button = screen.getByRole('button', { name: 'Facts' });
+    const rect: DOMRect = {
+      left: 100,
+      top: 200,
+      width: 40,
+      height: 40,
+      right: 140,
+      bottom: 240,
+      x: 100,
+      y: 200,
+      toJSON: () => ({}),
+    };
+    jest.spyOn(button, 'getBoundingClientRect').mockReturnValue(rect);
 
-    it('reports focus to the hover card at the shape centre and links aria-describedby', async () => {
-      const hoverActions = createHoverActions('hover-card-42');
-      const data: DiscoveryNodeData = {
-        ...baseData,
-        ...hoverData,
-      };
-      const user = userEvent.setup();
-      renderShapeNode(createNodeProps(type, data, { id: nodeId }), hoverActions);
-
-      const button = screen.getByRole('button', { name: buttonName });
-      expect(button).toHaveAttribute('aria-describedby', 'hover-card-42');
-
-      const rect: DOMRect = {
-        left: 100,
-        top: 200,
-        width: 40,
-        height: 40,
-        right: 140,
-        bottom: 240,
-        x: 100,
-        y: 200,
-        toJSON: () => ({}),
-      };
-      jest.spyOn(button, 'getBoundingClientRect').mockReturnValue(rect);
-
-      await user.tab();
-      expect(button).toHaveFocus();
-      expect(hoverActions.showOnFocus).toHaveBeenCalledWith(nodeId, { x: 120, y: 220 });
-
-      await user.tab();
-      expect(hoverActions.hide).toHaveBeenCalled();
-    });
-
-    it('does not report hover to the hover card on a selected container shell', () => {
-      const hoverActions = createHoverActions();
-      const data: DiscoveryNodeData = {
-        ...baseData,
-        level: 'type',
-        label: 'Playbooks',
-        r: 60,
-        isContainer: true,
-        isLabelVisible: false,
-      };
-      const containerNodeId = `${type}-container-hover`;
-      renderShapeNode(
-        createNodeProps(type, data, { id: containerNodeId, selected: true }),
-        hoverActions
-      );
-
-      const shell = screen.getByTestId('contextDiscoveryGraphShapeFigure');
-      fireEvent.mouseEnter(shell, { clientX: 10, clientY: 20 });
-      expect(hoverActions.show).not.toHaveBeenCalled();
-      fireEvent.mouseLeave(shell);
-      expect(hoverActions.hide).not.toHaveBeenCalled();
-      expect(shell).not.toHaveAttribute('aria-describedby');
-    });
-
-    it('does not report hover to the hover card when the node is dimmed', () => {
-      const hoverActions = createHoverActions();
-      const data: DiscoveryNodeData = {
-        ...baseData,
-        ...hoverData,
-        isDimmed: true,
-      };
-      const dimmedNodeId = `${type}-dimmed-hover`;
-      renderShapeNode(createNodeProps(type, data, { id: dimmedNodeId }), hoverActions);
-
-      const button = screen.getByRole('button', { name: buttonName });
-      fireEvent.mouseEnter(button, { clientX: 10, clientY: 20 });
-      expect(hoverActions.show).not.toHaveBeenCalled();
-      fireEvent.mouseLeave(button);
-      expect(hoverActions.hide).not.toHaveBeenCalled();
-      expect(button).not.toHaveAttribute('aria-describedby');
-    });
+    await user.tab();
+    expect(hoverActions.showOnFocus).toHaveBeenCalledWith(nodeId, { x: 120, y: 220 });
   });
 
   it('renders nothing for a dot node', () => {
@@ -490,7 +411,6 @@ describe('ShapeNode', () => {
       createNodeProps('dot', {
         level: 'ki',
         groupId: 'fact',
-        key: 'ki-42',
         label,
         r: 40,
         dotR: 3,

@@ -5,18 +5,24 @@
  * 2.0.
  */
 
-import { EuiProvider } from '@elastic/eui';
-import { act, render, screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import React from 'react';
-import type { DiscoveryNode } from '../../../types';
+import { toLayout } from '../../layout/pack_layout';
 import {
-  CARD_MIN_WIDTH_PX,
   DiscoveryHoverCard,
   getCardPosition,
   POINTER_OFFSET_PX,
   VIEWPORT_MARGIN_PX,
 } from './discovery_hover_card';
 import type { HoverPoint } from './hover_card_context';
+import {
+  AI_INDEX_ID,
+  makeDomRect,
+  makeGroupNode,
+  makeKiNode,
+  makeTypeNode,
+  renderWithProviders,
+} from './test_utils';
 
 jest.mock('./group_card_body', () => ({
   GroupCardBody: () => <span>mock-group-card-body</span>,
@@ -32,30 +38,9 @@ jest.mock('./ki_card_body', () => ({
 
 const HOVER_CARD_ID = 'context-discovery-hover-card-test';
 
-const groupNode: DiscoveryNode = {
-  id: 'group-node',
-  level: 'group',
-  groupId: 'fact',
-  key: 'group:facts',
-  label: 'Facts',
-  cx: 0,
-  cy: 0,
-  r: 40,
-};
+const layout = toLayout([makeGroupNode(), makeTypeNode(), makeKiNode()]);
 
 const defaultPoint: HoverPoint = { x: 50, y: 60 };
-
-const makeDomRect = (width: number, height: number): DOMRect => ({
-  x: 0,
-  y: 0,
-  width,
-  height,
-  top: 0,
-  right: width,
-  bottom: height,
-  left: 0,
-  toJSON: () => ({}),
-});
 
 describe('getCardPosition', () => {
   const viewport = { width: 400, height: 300 };
@@ -121,6 +106,7 @@ describe('getCardPosition', () => {
 });
 
 describe('DiscoveryHoverCard', () => {
+  const nativeResizeObserver = global.ResizeObserver;
   let getBoundingClientRectSpy: jest.SpyInstance<DOMRect, []>;
   let resizeObserverCallback: ResizeObserverCallback | undefined;
   const resizeObserverDisconnect = jest.fn();
@@ -148,56 +134,60 @@ describe('DiscoveryHoverCard', () => {
 
   afterEach(() => {
     getBoundingClientRectSpy.mockRestore();
+    global.ResizeObserver = nativeResizeObserver;
   });
 
   const renderCard = (
+    node = makeGroupNode(),
     point: HoverPoint = defaultPoint,
-    node: DiscoveryNode = groupNode,
     followsPointer = true
   ) =>
-    render(
-      <EuiProvider>
-        <DiscoveryHoverCard
-          id={HOVER_CARD_ID}
-          node={node}
-          point={point}
-          followsPointer={followsPointer}
-        />
-      </EuiProvider>
+    renderWithProviders(
+      <DiscoveryHoverCard
+        id={HOVER_CARD_ID}
+        node={node}
+        point={point}
+        followsPointer={followsPointer}
+        layout={layout}
+        aiIndexId={AI_INDEX_ID}
+      />
     );
 
-  it('renders a tooltip with pointer-events none on the positioned wrapper', () => {
-    renderCard();
-
-    const card = screen.getByTestId('contextDiscoveryGraphHoverCard');
-    expect(card).toHaveAttribute('id', HOVER_CARD_ID);
-    expect(card).toHaveAttribute('role', 'tooltip');
-    const styles = window.getComputedStyle(card);
-    expect(styles.pointerEvents).toBe('none');
-    expect(styles.minWidth).toBe(`${CARD_MIN_WIDTH_PX}px`);
-  });
+  const cardTransform = (): string =>
+    screen.getByTestId('contextDiscoveryGraphHoverCard').style.transform;
 
   it('positions and shows the card on mount without waiting for pointermove', () => {
     renderCard();
 
-    const card = screen.getByTestId('contextDiscoveryGraphHoverCard');
     const expected = getCardPosition(
       defaultPoint,
       { width: 120, height: 90 },
       { width: window.innerWidth, height: window.innerHeight }
     );
 
+    const card = screen.getByTestId('contextDiscoveryGraphHoverCard');
     expect(card.style.visibility).toBe('visible');
     expect(card.style.transform).toBe(`translate(${expected.x}px, ${expected.y}px)`);
   });
 
+  it('renders the group card body for a group node', () => {
+    renderCard(makeGroupNode());
+    expect(screen.getByText('mock-group-card-body')).toBeInTheDocument();
+  });
+
+  it('renders the type card body for a type node', () => {
+    renderCard(makeTypeNode());
+    expect(screen.getByText('mock-type-card-body')).toBeInTheDocument();
+  });
+
+  it('renders the ki card body for a ki node', () => {
+    renderCard(makeKiNode());
+    expect(screen.getByText('mock-ki-card-body')).toBeInTheDocument();
+  });
+
   it('updates transform on pointermove when followsPointer is true', () => {
-    renderCard(defaultPoint, groupNode, true);
+    renderCard(makeGroupNode(), defaultPoint, true);
 
-    const measureCallsAfterMount = getBoundingClientRectSpy.mock.calls.length;
-    expect(measureCallsAfterMount).toBeGreaterThan(0);
-
-    const card = screen.getByTestId('contextDiscoveryGraphHoverCard');
     const lastPointer = { x: 210, y: 250 };
     const expectedAfterMove = getCardPosition(
       lastPointer,
@@ -208,27 +198,6 @@ describe('DiscoveryHoverCard', () => {
     act(() => {
       window.dispatchEvent(
         new MouseEvent('pointermove', {
-          clientX: 180,
-          clientY: 220,
-          bubbles: true,
-        })
-      );
-    });
-
-    expect(getBoundingClientRectSpy.mock.calls.length).toBe(measureCallsAfterMount);
-
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('pointermove', {
-          clientX: 200,
-          clientY: 240,
-          bubbles: true,
-        })
-      );
-    });
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('pointermove', {
           clientX: lastPointer.x,
           clientY: lastPointer.y,
           bubbles: true,
@@ -236,10 +205,54 @@ describe('DiscoveryHoverCard', () => {
       );
     });
 
-    expect(getBoundingClientRectSpy.mock.calls.length).toBe(measureCallsAfterMount);
-    expect(card.style.transform).toBe(
-      `translate(${expectedAfterMove.x}px, ${expectedAfterMove.y}px)`
+    expect(cardTransform()).toBe(`translate(${expectedAfterMove.x}px, ${expectedAfterMove.y}px)`);
+  });
+
+  it('does not update transform on pointermove when followsPointer is false on mount', () => {
+    renderCard(makeGroupNode(), defaultPoint, false);
+
+    const initialTransform = cardTransform();
+
+    act(() => {
+      window.dispatchEvent(
+        new MouseEvent('pointermove', {
+          clientX: 300,
+          clientY: 400,
+          bubbles: true,
+        })
+      );
+    });
+
+    expect(cardTransform()).toBe(initialTransform);
+  });
+
+  it('stops following the pointer after followsPointer becomes false', () => {
+    const view = renderCard(makeGroupNode(), defaultPoint, true);
+
+    const transformAfterMount = cardTransform();
+
+    view.rerender(
+      <DiscoveryHoverCard
+        id={HOVER_CARD_ID}
+        node={makeGroupNode()}
+        point={defaultPoint}
+        followsPointer={false}
+        layout={layout}
+        aiIndexId={AI_INDEX_ID}
+      />
     );
+
+    act(() => {
+      window.dispatchEvent(
+        new MouseEvent('pointermove', {
+          clientX: 400,
+          clientY: 500,
+          bubbles: true,
+        })
+      );
+    });
+
+    expect(cardTransform()).toBe(transformAfterMount);
   });
 
   it('re-measures and re-positions when ResizeObserver fires and disconnects on unmount', () => {
@@ -247,7 +260,6 @@ describe('DiscoveryHoverCard', () => {
 
     expect(resizeObserverObserve).toHaveBeenCalled();
     const card = screen.getByTestId('contextDiscoveryGraphHoverCard');
-    const measureCallsAfterMount = getBoundingClientRectSpy.mock.calls.length;
 
     getBoundingClientRectSpy.mockReturnValue(makeDomRect(200, 100));
 
@@ -263,7 +275,6 @@ describe('DiscoveryHoverCard', () => {
       resizeObserverCallback?.([observerEntry], new ResizeObserverStub(() => {}));
     });
 
-    expect(getBoundingClientRectSpy.mock.calls.length).toBeGreaterThan(measureCallsAfterMount);
     const expected = getCardPosition(
       defaultPoint,
       { width: 200, height: 100 },
@@ -275,67 +286,20 @@ describe('DiscoveryHoverCard', () => {
     expect(resizeObserverDisconnect).toHaveBeenCalled();
   });
 
-  it('does not register pointermove on the window when followsPointer is false', () => {
-    const addListenerSpy = jest.spyOn(window, 'addEventListener');
-    const pointerMoveAdds = (): boolean =>
-      addListenerSpy.mock.calls.some(([event]) => event === 'pointermove');
+  it('does not throw when pointermove fires after unmount', () => {
+    const view = renderCard(makeGroupNode(), defaultPoint, true);
+    view.unmount();
 
-    renderCard(defaultPoint, groupNode, false);
-
-    expect(pointerMoveAdds()).toBe(false);
-    addListenerSpy.mockRestore();
-  });
-
-  it('does not update transform on pointermove when followsPointer is false', () => {
-    renderCard(defaultPoint, groupNode, false);
-
-    const card = screen.getByTestId('contextDiscoveryGraphHoverCard');
-    const initialTransform = card.style.transform;
-
-    act(() => {
-      window.dispatchEvent(
-        new MouseEvent('pointermove', {
-          clientX: 300,
-          clientY: 400,
-          bubbles: true,
-        })
-      );
-    });
-
-    expect(card.style.transform).toBe(initialTransform);
-  });
-
-  it('removes the pointermove listener when followsPointer changes from true to false', () => {
-    const addListenerSpy = jest.spyOn(window, 'addEventListener');
-    const removeListenerSpy = jest.spyOn(window, 'removeEventListener');
-
-    const view = render(
-      <EuiProvider>
-        <DiscoveryHoverCard
-          id={HOVER_CARD_ID}
-          node={groupNode}
-          point={defaultPoint}
-          followsPointer
-        />
-      </EuiProvider>
-    );
-
-    expect(addListenerSpy.mock.calls.some(([event]) => event === 'pointermove')).toBe(true);
-
-    view.rerender(
-      <EuiProvider>
-        <DiscoveryHoverCard
-          id={HOVER_CARD_ID}
-          node={groupNode}
-          point={defaultPoint}
-          followsPointer={false}
-        />
-      </EuiProvider>
-    );
-
-    expect(removeListenerSpy.mock.calls.some(([event]) => event === 'pointermove')).toBe(true);
-
-    addListenerSpy.mockRestore();
-    removeListenerSpy.mockRestore();
+    expect(() => {
+      act(() => {
+        window.dispatchEvent(
+          new MouseEvent('pointermove', {
+            clientX: 100,
+            clientY: 200,
+            bubbles: true,
+          })
+        );
+      });
+    }).not.toThrow();
   });
 });

@@ -11,7 +11,6 @@ import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
 import { toLabelLength, toScreenLength } from '../../../helpers';
 import { GROUP_COLORS, LEVELS } from '../../levels';
-import { useHoverCardHandlers } from '../hover_card/hover_card_context';
 import type { DiscoveryFlowNode } from '../to_flow_node';
 import { useCanvasColors } from '../use_canvas_colors';
 import { useIsLargeOnScreen } from '../use_is_large_on_screen';
@@ -19,16 +18,13 @@ import { ShapeLabel } from './shape_label';
 
 const KI_HOVER_FILL_ALPHA = 0.6;
 
-const DotNodeComponent = ({ id, data }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
+const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { background: canvasBackgroundColor } = useCanvasColors();
   const { level, groupId, label, r, dotR = 0, isLabelVisible } = data;
   const color = GROUP_COLORS[groupId](euiTheme);
   const isLargeEnough = useIsLargeOnScreen(r, LEVELS[level].labelMinRadiusPx);
   const showLabel = isLabelVisible && isLargeEnough;
-  // The dot is not focusable, so only the pointer handlers apply.
-  const { onMouseEnter, onMouseLeave } = useHoverCardHandlers(id, data);
-  const pointerHandlers = { onMouseEnter, onMouseLeave };
 
   return (
     <EuiFlexGroup
@@ -42,7 +38,6 @@ const DotNodeComponent = ({ id, data }: NodeProps<DiscoveryFlowNode>): React.Rea
       <div
         role="img"
         aria-label={label}
-        {...pointerHandlers}
         css={css({
           width: `${2 * dotR}px`,
           aspectRatio: '1',

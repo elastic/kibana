@@ -12,14 +12,18 @@ import type { DiscoveryLayout, DiscoveryNode } from '../../../types';
 import { DiscoveryHoverCard } from './discovery_hover_card';
 import {
   HoverCardActionsContext,
-  HoverCardSourceContext,
   type HoverCardActions,
-  type HoverCardSource,
   type HoverPoint,
-  type HoverTarget,
 } from './hover_card_context';
 
-const HOVER_DELAY_MS = 120;
+export const HOVER_DELAY_MS = 120;
+
+interface HoverTarget {
+  nodeId: string;
+  point: HoverPoint;
+  /** Whether the card trails the pointer. */
+  followsPointer: boolean;
+}
 
 export interface DiscoveryHoverCardProviderProps {
   aiIndexId: string;
@@ -87,21 +91,6 @@ export const DiscoveryHoverCardProvider = ({
     [show, showOnFocus, hide, cardId]
   );
 
-  const source = useMemo<HoverCardSource>(
-    () => ({
-      aiIndexId,
-      layout,
-    }),
-    [aiIndexId, layout]
-  );
-
-  useEffect(
-    () => () => {
-      clearTimer();
-    },
-    [clearTimer]
-  );
-
   useEffect(() => {
     const onPointerDown = () => {
       isKeyboardInputRef.current = false;
@@ -117,10 +106,11 @@ export const DiscoveryHoverCardProvider = ({
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      clearTimer();
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [hide]);
+  }, [hide, clearTimer]);
 
   useOnViewportChange({ onStart: hide });
 
@@ -131,17 +121,17 @@ export const DiscoveryHoverCardProvider = ({
 
   return (
     <HoverCardActionsContext.Provider value={actions}>
-      <HoverCardSourceContext.Provider value={source}>
-        {children}
-        {target !== undefined && hoveredNode !== undefined ? (
-          <DiscoveryHoverCard
-            id={cardId}
-            node={hoveredNode}
-            point={target.point}
-            followsPointer={target.followsPointer}
-          />
-        ) : null}
-      </HoverCardSourceContext.Provider>
+      {children}
+      {target !== undefined && hoveredNode !== undefined ? (
+        <DiscoveryHoverCard
+          id={cardId}
+          node={hoveredNode}
+          point={target.point}
+          followsPointer={target.followsPointer}
+          layout={layout}
+          aiIndexId={aiIndexId}
+        />
+      ) : null}
     </HoverCardActionsContext.Provider>
   );
 };

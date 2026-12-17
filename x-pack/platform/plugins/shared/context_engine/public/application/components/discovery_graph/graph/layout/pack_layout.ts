@@ -43,6 +43,11 @@ const packNodes = (root: PackDatum, size: number, padding: number): DiscoveryNod
     .descendants()
     .flatMap(({ data: { info }, x, y, r }) => (info ? [{ ...info, cx: x, cy: y, r }] : []));
 
+export const toLayout = (nodes: readonly DiscoveryNode[]): DiscoveryLayout => ({
+  nodes,
+  byId: new Map(nodes.map((node) => [node.id, node])),
+});
+
 const typeToPackDatum = (
   { type, count }: KiTypeCount,
   groupId: GroupId,
@@ -117,9 +122,7 @@ export const packTypeLayout = (types: KiTypeCount[]): DiscoveryLayout => {
     ];
   });
 
-  const nodes = packNodes({ children: groups }, WORLD_SIZE, PACK_PADDING);
-
-  return { nodes, byId: new Map(nodes.map((node) => [node.id, node])) };
+  return toLayout(packNodes({ children: groups }, WORLD_SIZE, PACK_PADDING));
 };
 
 export const packKiLayout = (typeNode: DiscoveryNode, kis: KiListItem[]): DiscoveryNode[] => {

@@ -12,7 +12,7 @@ import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
 import { toLabelLength, toScreenLength } from '../../../helpers';
 import { GROUP_COLORS, LEVELS } from '../../levels';
-import { useHoverCardHandlers } from '../hover_card/hover_card_context';
+import { useHoverCardFocusHandlers } from '../hover_card/hover_card_context';
 import type { DiscoveryFlowNode } from '../to_flow_node';
 import { useIsLargeOnScreen } from '../use_is_large_on_screen';
 import { ShapeLabel, type ShapeLabelFontScale } from './shape_label';
@@ -36,7 +36,7 @@ const ShapeNodeComponent = ({
   const interactive = isFocusable && !isContainer;
   const isLargeEnough = useIsLargeOnScreen(r, labelMinRadiusPx);
   const showLabel = isLabelVisible && isLargeEnough;
-  const hoverHandlers = useHoverCardHandlers(id, data);
+  const focusHandlers = useHoverCardFocusHandlers(id, data);
 
   if (!isFigureShape(shape)) {
     // Dot nodes are rendered by DotNode.
@@ -75,7 +75,7 @@ const ShapeNodeComponent = ({
           // Clicks on the focused shape must not reach the pane (it zooms out).
           pointerEvents: isContainer && !selected ? 'none' : 'auto',
         }}
-        {...hoverHandlers}
+        {...focusHandlers}
       />
       {showLabel ? (
         <ShapeLabel

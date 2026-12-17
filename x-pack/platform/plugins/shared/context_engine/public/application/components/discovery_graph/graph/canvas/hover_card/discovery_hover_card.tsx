@@ -7,15 +7,15 @@
 
 import { css } from '@emotion/react';
 import { EuiPanel, EuiPortal, useEuiTheme } from '@elastic/eui';
-import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import type { DiscoveryNode } from '../../../types';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import type { DiscoveryLayout, DiscoveryNode } from '../../../types';
 import { GroupCardBody } from './group_card_body';
 import { KiCardBody } from './ki_card_body';
-import type { HoverPoint } from './hover_card_context';
+import type { HoverCardBodyProps, HoverPoint } from './hover_card_context';
 import { TypeCardBody } from './type_card_body';
 
-export const CARD_MIN_WIDTH_PX = 240;
-export const CARD_MAX_WIDTH_PX = 320;
+const CARD_MIN_WIDTH_PX = 240;
+const CARD_MAX_WIDTH_PX = 320;
 export const POINTER_OFFSET_PX = 14;
 export const VIEWPORT_MARGIN_PX = 8;
 
@@ -25,36 +25,52 @@ export const getCardPosition = (
   viewport: { width: number; height: number }
 ): { x: number; y: number } => {
   const { width, height } = cardSize;
-  const margin = VIEWPORT_MARGIN_PX;
-  const offset = POINTER_OFFSET_PX;
 
-  let x = point.x + offset;
-  let y = point.y + offset;
+  let x = point.x + POINTER_OFFSET_PX;
+  let y = point.y + POINTER_OFFSET_PX;
 
-  if (x + width > viewport.width - margin) {
-    x = point.x - offset - width;
+  if (x + width > viewport.width - VIEWPORT_MARGIN_PX) {
+    x = point.x - POINTER_OFFSET_PX - width;
   }
-  if (y + height > viewport.height - margin) {
-    y = point.y - offset - height;
+  if (y + height > viewport.height - VIEWPORT_MARGIN_PX) {
+    y = point.y - POINTER_OFFSET_PX - height;
   }
 
-  const maxX = Math.max(margin, viewport.width - width - margin);
-  const maxY = Math.max(margin, viewport.height - height - margin);
+  const maxX = Math.max(VIEWPORT_MARGIN_PX, viewport.width - width - VIEWPORT_MARGIN_PX);
+  const maxY = Math.max(VIEWPORT_MARGIN_PX, viewport.height - height - VIEWPORT_MARGIN_PX);
 
   return {
-    x: Math.min(Math.max(x, margin), maxX),
-    y: Math.min(Math.max(y, margin), maxY),
+    x: Math.min(Math.max(x, VIEWPORT_MARGIN_PX), maxX),
+    y: Math.min(Math.max(y, VIEWPORT_MARGIN_PX), maxY),
   };
 };
 
-const HoverCardBody = ({ node }: { node: DiscoveryNode }): React.ReactElement => {
+const measureCardSize = (element: HTMLDivElement): { width: number; height: number } => {
+  const { width, height } = element.getBoundingClientRect();
+  return { width, height };
+};
+
+const applyCardPosition = (
+  element: HTMLDivElement,
+  point: HoverPoint,
+  size: { width: number; height: number }
+): void => {
+  const { x, y } = getCardPosition(point, size, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+  element.style.transform = `translate(${x}px, ${y}px)`;
+  element.style.visibility = 'visible';
+};
+
+const HoverCardBody = ({ node, layout, aiIndexId }: HoverCardBodyProps): React.ReactElement => {
   switch (node.level) {
     case 'group':
-      return <GroupCardBody node={node} />;
+      return <GroupCardBody node={node} layout={layout} aiIndexId={aiIndexId} />;
     case 'type':
-      return <TypeCardBody node={node} />;
+      return <TypeCardBody node={node} layout={layout} aiIndexId={aiIndexId} />;
     case 'ki':
-      return <KiCardBody node={node} />;
+      return <KiCardBody node={node} layout={layout} aiIndexId={aiIndexId} />;
   }
 };
 
@@ -65,13 +81,18 @@ export interface DiscoveryHoverCardProps {
   point: HoverPoint;
   /** Whether the card trails the pointer. Off for cards opened by keyboard focus. */
   followsPointer: boolean;
+  layout: DiscoveryLayout;
+  aiIndexId: string;
 }
 
+// Rendered inside the portal, so its effects run once the wrapper is in the DOM.
 const HoverCardSurface = ({
   id,
   node,
   point,
   followsPointer,
+  layout,
+  aiIndexId,
 }: DiscoveryHoverCardProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -92,64 +113,46 @@ const HoverCardSurface = ({
     visibility: 'hidden',
   });
 
-  const measure = useCallback(() => {
+  useLayoutEffect(() => {
     const element = wrapperRef.current;
     if (element === null) {
       return;
     }
-    const { width, height } = element.getBoundingClientRect();
-    sizeRef.current = { width, height };
-  }, []);
-
-  const applyPosition = useCallback(() => {
-    const element = wrapperRef.current;
-    if (element === null) {
-      return;
-    }
-    const { x, y } = getCardPosition(pointRef.current, sizeRef.current, {
-      width: window.innerWidth,
-      height: window.innerHeight,
-    });
-    element.style.transform = `translate(${x}px, ${y}px)`;
-    element.style.visibility = 'visible';
-  }, []);
+    pointRef.current = point;
+    sizeRef.current = measureCardSize(element);
+    applyCardPosition(element, point, sizeRef.current);
+  }, [point]);
 
   useLayoutEffect(() => {
-    pointRef.current = point;
-    measure();
-    applyPosition();
-  }, [point, node, measure, applyPosition]);
-
-  useEffect(() => {
-    if (!followsPointer) {
+    const element = wrapperRef.current;
+    if (element === null) {
       return;
     }
-    const onPointerMove = (event: PointerEvent) => {
-      pointRef.current = { x: event.clientX, y: event.clientY };
-      applyPosition();
+    const observer = new ResizeObserver(() => {
+      sizeRef.current = measureCardSize(element);
+      applyCardPosition(element, pointRef.current, sizeRef.current);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  useEffect(() => {
+    const element = wrapperRef.current;
+    if (!followsPointer || element === null) {
+      return;
+    }
+    const onPointerMove = ({ clientX, clientY }: PointerEvent) => {
+      pointRef.current = { x: clientX, y: clientY };
+      applyCardPosition(element, pointRef.current, sizeRef.current);
     };
 
     window.addEventListener('pointermove', onPointerMove);
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
     };
-  }, [followsPointer, applyPosition]);
-
-  useLayoutEffect(() => {
-    const element = wrapperRef.current;
-    if (element === null || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-
-    const observer = new ResizeObserver(() => {
-      measure();
-      applyPosition();
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  }, [measure, applyPosition]);
+  }, [followsPointer]);
 
   return (
     <div
@@ -159,8 +162,8 @@ const HoverCardSurface = ({
       role="tooltip"
       data-test-subj="contextDiscoveryGraphHoverCard"
     >
-      <EuiPanel paddingSize="s" hasShadow hasBorder={false} borderRadius="m" color="plain">
-        <HoverCardBody node={node} />
+      <EuiPanel paddingSize="s" hasShadow hasBorder={false}>
+        <HoverCardBody node={node} layout={layout} aiIndexId={aiIndexId} />
       </EuiPanel>
     </div>
   );

@@ -207,11 +207,7 @@ describe('packKiLayout', () => {
       expect(ki.level).toBe('ki');
       expect(ki.groupId).toBe('fact');
       expect(ki.dotR).toBe(expectedDotR);
-      const sourceKi = mockKis.find((item) => item.id === ki.ki?.id);
-      expect(sourceKi).toBeDefined();
-      if (sourceKi !== undefined) {
-        expect(ki.ki).toEqual({ id: sourceKi.id, index: sourceKi.index });
-      }
+      expect(mockKis.map(({ id, index }) => ({ id, index }))).toContainEqual(ki.ki);
       const dist = Math.hypot(ki.cx - typeNode.cx, ki.cy - typeNode.cy);
       expect(dist + (ki.dotR ?? 0)).toBeLessThanOrEqual(kiPackRadius + FLOAT_EPSILON);
     }

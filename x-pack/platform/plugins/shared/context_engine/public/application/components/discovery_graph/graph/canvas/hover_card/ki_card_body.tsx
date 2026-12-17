@@ -6,18 +6,16 @@
  */
 
 import { css } from '@emotion/react';
-import { EuiFlexGroup, EuiFlexItem, EuiSkeletonText, useEuiTheme } from '@elastic/eui';
+import { EuiSkeletonText, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
+import { kiLabelCapitalizeCss } from '../../../../ki/shared/ki_type_display';
 import { useKi } from '../../../../../hooks/use_ki';
-import type { DiscoveryNode } from '../../../types';
-import { CapitalizedLabel } from './capitalized_label';
-import { countKiConnections } from './count_ki_connections';
+import type { GetKiResponse } from '../../../../../../../common/http_api/knowledge_indicators';
 import { HoverCardError } from './hover_card_error';
 import { HoverCardHeader } from './hover_card_header';
-import type { HoverCardBodyProps } from './hover_card_context';
-import { useHoverCardSource, useParentLabel } from './hover_card_context';
+import { type HoverCardBodyProps, getParentLabel } from './hover_card_context';
 
 const loadErrorMessage = i18n.translate(
   'xpack.contextEngine.discoveryGraph.hoverCard.kiLoadErrorMessage',
@@ -25,89 +23,96 @@ const loadErrorMessage = i18n.translate(
 );
 
 interface KiConnectionsProps {
-  title: string;
-  typeLabel: string | undefined;
-  ki: NonNullable<DiscoveryNode['ki']>;
+  kiDocument: GetKiResponse | undefined;
+  isLoading: boolean;
 }
 
-const KiCardWithConnections = ({
-  title,
-  typeLabel,
-  ki,
-}: KiConnectionsProps): React.ReactElement => {
+const KiConnections = ({
+  kiDocument,
+  isLoading,
+}: KiConnectionsProps): React.ReactElement | null => {
   const { euiTheme } = useEuiTheme();
-  const { aiIndexId } = useHoverCardSource();
 
-  const {
-    ki: kiDocument,
-    isLoading,
-    error,
-  } = useKi({ aiIndexId, kiId: ki.id, index: ki.index, retry: 0 });
-
-  const connectionsSkeletonWidth = css({
-    width: `calc(${euiTheme.size.xxxl} * 2)`,
-  });
-
-  const subtitle = (() => {
-    if (isLoading) {
-      return (
-        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-          {typeLabel !== undefined ? (
-            <EuiFlexItem grow={false}>
-              <CapitalizedLabel>{typeLabel}</CapitalizedLabel> ·
-            </EuiFlexItem>
-          ) : null}
-          <EuiFlexItem grow={false} css={connectionsSkeletonWidth}>
-            <EuiSkeletonText
-              lines={1}
-              size="xs"
-              data-test-subj="contextDiscoveryGraphHoverCardConnectionsSkeleton"
-            />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      );
-    }
-
-    if (typeLabel === undefined) {
-      return null;
-    }
-
-    if (kiDocument === undefined) {
-      return <CapitalizedLabel>{typeLabel}</CapitalizedLabel>;
-    }
-
+  if (isLoading) {
     return (
-      <FormattedMessage
-        id="xpack.contextEngine.discoveryGraph.hoverCard.kiSubtitleWithConnectionsDescription"
-        defaultMessage="{typeLabel} · {connectionCount, plural, one {# connection} other {# connections}}"
-        values={{
-          typeLabel: <CapitalizedLabel>{typeLabel}</CapitalizedLabel>,
-          connectionCount: countKiConnections(kiDocument.document.references),
-        }}
-      />
-    );
-  })();
-
-  return (
-    <>
-      <HoverCardHeader title={title} subtitle={subtitle} />
-      {error !== undefined ? <HoverCardError message={loadErrorMessage} /> : null}
-    </>
-  );
-};
-
-export const KiCardBody = ({ node }: HoverCardBodyProps): React.ReactElement => {
-  const typeLabel = useParentLabel(node);
-  const { ki } = node;
-
-  if (ki === undefined) {
-    return (
-      <HoverCardHeader
-        title={node.label}
-        subtitle={typeLabel === undefined ? null : <CapitalizedLabel>{typeLabel}</CapitalizedLabel>}
+      <EuiSkeletonText
+        lines={1}
+        size="xs"
+        data-test-subj="contextDiscoveryGraphHoverCardConnectionsSkeleton"
+        css={css({ width: `calc(${euiTheme.size.xxxl} * 2)` })}
       />
     );
   }
 
-  return <KiCardWithConnections title={node.label} typeLabel={typeLabel} ki={ki} />;
+  if (kiDocument === undefined) {
+    return null;
+  }
+
+  return (
+    <FormattedMessage
+      id="xpack.contextEngine.discoveryGraph.hoverCard.kiConnectionCountDescription"
+      defaultMessage="{count, plural, one {# connection} other {# connections}}"
+      values={{ count: kiDocument.resolved_references.length }}
+    />
+  );
+};
+
+interface KiSubtitleProps extends KiConnectionsProps {
+  typeLabel: string | undefined;
+}
+
+const KiSubtitle = ({ typeLabel, ...connectionsProps }: KiSubtitleProps): React.ReactElement => {
+  const connections = <KiConnections {...connectionsProps} />;
+  const hasConnections = connectionsProps.isLoading || connectionsProps.kiDocument !== undefined;
+
+  if (typeLabel === undefined) {
+    return connections;
+  }
+
+  const typeLabelNode = <span css={kiLabelCapitalizeCss}>{typeLabel}</span>;
+
+  if (!hasConnections) {
+    return typeLabelNode;
+  }
+
+  return (
+    <FormattedMessage
+      id="xpack.contextEngine.discoveryGraph.hoverCard.kiSubtitleWithConnectionsDescription"
+      defaultMessage="{typeLabel} · {connections}"
+      values={{ typeLabel: typeLabelNode, connections }}
+    />
+  );
+};
+
+export const KiCardBody = ({ node, layout, aiIndexId }: HoverCardBodyProps): React.ReactElement => {
+  const { ki } = node;
+  const {
+    ki: kiDocument,
+    isLoading,
+    error,
+  } = useKi({
+    aiIndexId,
+    kiId: ki?.id ?? '',
+    index: ki?.index ?? '',
+    enabled: ki !== undefined,
+    retry: 0,
+  });
+
+  return (
+    <>
+      <HoverCardHeader
+        title={node.label}
+        level="ki"
+        subtitle={
+          <KiSubtitle
+            typeLabel={getParentLabel(layout, node)}
+            kiDocument={kiDocument}
+            // A disabled query reports loading forever.
+            isLoading={ki !== undefined && isLoading}
+          />
+        }
+      />
+      {error !== undefined ? <HoverCardError message={loadErrorMessage} /> : null}
+    </>
+  );
 };

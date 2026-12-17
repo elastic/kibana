@@ -7,7 +7,7 @@
 
 import { transparentize } from '@elastic/eui';
 import { css, type CSSObject } from '@emotion/react';
-import React, { type FocusEventHandler, type MouseEventHandler } from 'react';
+import React, { type FocusEventHandler } from 'react';
 import type { NodeShape } from '../../levels';
 
 export type FigureShape = Exclude<NodeShape, 'dot'>;
@@ -69,9 +69,6 @@ export interface ShapeFigureProps {
   'data-test-subj'?: string;
   /** Only set on the interactive <button>, the plain <div> is not focusable. */
   'aria-describedby'?: string;
-  onMouseEnter?: MouseEventHandler<HTMLElement>;
-  onMouseLeave?: MouseEventHandler<HTMLElement>;
-  /** Only wired to the interactive <button>, the plain <div> is not focusable. */
   onFocus?: FocusEventHandler<HTMLElement>;
   onBlur?: FocusEventHandler<HTMLElement>;
 }
@@ -89,8 +86,6 @@ export const ShapeFigure = ({
   'aria-hidden': ariaHidden,
   'data-test-subj': dataTestSubj,
   'aria-describedby': ariaDescribedBy,
-  onMouseEnter,
-  onMouseLeave,
   onFocus,
   onBlur,
 }: ShapeFigureProps): React.ReactElement => {
@@ -121,19 +116,11 @@ export const ShapeFigure = ({
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}
       data-test-subj={dataTestSubj}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
       onFocus={onFocus}
       onBlur={onBlur}
     />
   ) : (
-    <div
-      css={shapeCss}
-      className={className}
-      data-test-subj={dataTestSubj}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
-    />
+    <div css={shapeCss} className={className} data-test-subj={dataTestSubj} />
   );
 
   return (

@@ -5,43 +5,34 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiFlexItem, EuiSkeletonText, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiSkeletonText, EuiText, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
+import { kiLabelCapitalizeCss } from '../../../../ki/shared/ki_type_display';
 import { useListKi } from '../../../../../hooks/use_list_ki';
 import { getKiKey } from '../../../helpers';
-import { GROUP_COLORS, LEVELS } from '../../levels';
-import { LegendShape } from '../shapes/legend_shape';
-import { CapitalizedLabel } from './capitalized_label';
+import { GROUP_COLORS } from '../../levels';
 import { HoverCardError } from './hover_card_error';
-import { HoverCardHeader } from './hover_card_header';
-import type { HoverCardBodyProps } from './hover_card_context';
-import { TYPE_CARD_SAMPLE_SIZE } from './hover_card_constants';
-import { useHoverCardSource, useParentLabel } from './hover_card_context';
+import { DocumentCount, HoverCardHeader } from './hover_card_header';
+import { type HoverCardBodyProps, getParentLabel } from './hover_card_context';
+import { HoverCardRow } from './hover_card_row';
 
-const SKELETON_LINE_OPTIONS = [1, 2, 3, 4, 5] as const;
+const TYPE_CARD_SAMPLE_SIZE = 4;
 
 const loadErrorMessage = i18n.translate(
   'xpack.contextEngine.discoveryGraph.hoverCard.typeLoadErrorMessage',
   { defaultMessage: 'Unable to load Knowledge documents' }
 );
 
-type SkeletonLineCount = (typeof SKELETON_LINE_OPTIONS)[number];
-
-export const getTypeCardSkeletonLineCount = (count: number | undefined): SkeletonLineCount => {
-  if (count === undefined || count === 0) {
-    return TYPE_CARD_SAMPLE_SIZE;
-  }
-  const lines = Math.min(TYPE_CARD_SAMPLE_SIZE, count) + (count > TYPE_CARD_SAMPLE_SIZE ? 1 : 0);
-  return SKELETON_LINE_OPTIONS.find((option) => option === lines) ?? TYPE_CARD_SAMPLE_SIZE;
-};
-
-export const TypeCardBody = ({ node }: HoverCardBodyProps): React.ReactElement => {
-  const { aiIndexId } = useHoverCardSource();
+export const TypeCardBody = ({
+  node,
+  layout,
+  aiIndexId,
+}: HoverCardBodyProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const groupColor = GROUP_COLORS[node.groupId](euiTheme);
-  const groupLabel = useParentLabel(node);
+  const groupLabel = getParentLabel(layout, node);
 
   const { kis, total, isLoading, error } = useListKi({
     aiIndexId,
@@ -51,59 +42,43 @@ export const TypeCardBody = ({ node }: HoverCardBodyProps): React.ReactElement =
   });
 
   const documentCount = node.count ?? total;
-  const showList = error === undefined && !isLoading;
   const remainingCount = documentCount - kis.length;
-  const skeletonLines = getTypeCardSkeletonLineCount(node.count);
 
   const subtitle =
     groupLabel === undefined ? (
-      <FormattedMessage
-        id="xpack.contextEngine.discoveryGraph.hoverCard.typeSubtitleDocumentsOnlyDescription"
-        defaultMessage="{documentCount, plural, one {# document} other {# documents}}"
-        values={{ documentCount }}
-      />
+      <DocumentCount documentCount={documentCount} />
     ) : (
       <FormattedMessage
         id="xpack.contextEngine.discoveryGraph.hoverCard.typeSubtitleWithGroupDescription"
-        defaultMessage="{documentCount, plural, one {# document} other {# documents}} · {groupLabel}"
-        values={{ documentCount, groupLabel: <CapitalizedLabel>{groupLabel}</CapitalizedLabel> }}
+        defaultMessage="{documents} · {groupLabel}"
+        values={{
+          documents: <DocumentCount documentCount={documentCount} />,
+          groupLabel: <span css={kiLabelCapitalizeCss}>{groupLabel}</span>,
+        }}
       />
     );
 
   return (
     <>
-      <HoverCardHeader
-        title={node.label}
-        isTitleCapitalized={LEVELS.type.isLabelCapitalized}
-        subtitle={subtitle}
-      />
+      <HoverCardHeader title={node.label} level="type" subtitle={subtitle} />
       {error !== undefined ? <HoverCardError message={loadErrorMessage} /> : null}
       <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
         {isLoading ? (
           <EuiSkeletonText
-            lines={skeletonLines}
+            lines={TYPE_CARD_SAMPLE_SIZE}
             size="xs"
             data-test-subj="contextDiscoveryGraphHoverCardTypeListSkeleton"
           />
         ) : null}
-        {showList && kis.length > 0 ? (
+        {!isLoading && kis.length > 0 ? (
           <>
             {kis.map((ki) => (
-              <EuiFlexGroup
+              <HoverCardRow
                 key={getKiKey(ki)}
-                gutterSize="xs"
-                alignItems="center"
-                responsive={false}
-              >
-                <EuiFlexItem grow={false}>
-                  <LegendShape shape="dot" color={groupColor} />
-                </EuiFlexItem>
-                <EuiFlexItem grow>
-                  <EuiText size="xs" color={euiTheme.colors.textHeading}>
-                    <span>{ki.title ?? ki.id}</span>
-                  </EuiText>
-                </EuiFlexItem>
-              </EuiFlexGroup>
+                shape="dot"
+                color={groupColor}
+                label={ki.title ?? ki.id}
+              />
             ))}
             {remainingCount > 0 ? (
               <EuiText size="xs" color="subdued">

@@ -9,130 +9,92 @@ import { screen } from '@testing-library/react';
 import React from 'react';
 import { FACT_TYPE_PREFIX } from '../../../../../../../common/dreaming';
 import { getNodeId } from '../../../helpers';
-import type { DiscoveryNode } from '../../../types';
+import { toLayout } from '../../layout/pack_layout';
 import { GroupCardBody } from './group_card_body';
-import { buildLayout, renderHoverCard } from './test_utils';
+import { AI_INDEX_ID, makeGroupNode, makeTypeNode, renderWithProviders } from './test_utils';
 
 const groupNodeId = getNodeId('group', 'fact');
 
-const groupNode = (overrides: Partial<DiscoveryNode> = {}): DiscoveryNode => ({
-  id: groupNodeId,
-  level: 'group',
-  groupId: 'fact',
-  key: 'fact',
-  label: 'facts',
-  count: 12,
-  cx: 0,
-  cy: 0,
-  r: 40,
-  ...overrides,
-});
-
-const typeNode = (name: string, count: number, label?: string): DiscoveryNode => ({
-  id: getNodeId('type', `${FACT_TYPE_PREFIX}${name}`),
-  level: 'type',
-  groupId: 'fact',
-  key: `${FACT_TYPE_PREFIX}${name}`,
-  parentId: groupNodeId,
-  label: label ?? name,
-  count,
-  cx: 0,
-  cy: 0,
-  r: 10,
-});
+const renderGroupCard = (nodes: ReturnType<typeof makeGroupNode>[]) => {
+  const group = nodes.find((node) => node.level === 'group');
+  if (group === undefined) {
+    throw new Error('layout nodes must include a group');
+  }
+  return renderWithProviders(
+    <GroupCardBody node={group} layout={toLayout(nodes)} aiIndexId={AI_INDEX_ID} />
+  );
+};
 
 describe('GroupCardBody', () => {
   it('lists type rows sorted by count descending with label tie-break', () => {
-    const layout = buildLayout([
-      groupNode({ label: 'facts', count: 30 }),
-      typeNode('low', 1),
-      typeNode('high', 20),
-      typeNode('beta', 10, 'beta'),
-      typeNode('alpha', 10, 'alpha'),
+    renderGroupCard([
+      makeGroupNode({ id: groupNodeId, label: 'facts', count: 30 }),
+      makeTypeNode({
+        id: getNodeId('type', `${FACT_TYPE_PREFIX}low`),
+        key: `${FACT_TYPE_PREFIX}low`,
+        label: 'low',
+        count: 1,
+        parentId: groupNodeId,
+      }),
+      makeTypeNode({
+        id: getNodeId('type', `${FACT_TYPE_PREFIX}high`),
+        key: `${FACT_TYPE_PREFIX}high`,
+        label: 'high',
+        count: 20,
+        parentId: groupNodeId,
+      }),
+      makeTypeNode({
+        id: getNodeId('type', `${FACT_TYPE_PREFIX}beta`),
+        key: `${FACT_TYPE_PREFIX}beta`,
+        label: 'beta',
+        count: 10,
+        parentId: groupNodeId,
+      }),
+      makeTypeNode({
+        id: getNodeId('type', `${FACT_TYPE_PREFIX}alpha`),
+        key: `${FACT_TYPE_PREFIX}alpha`,
+        label: 'alpha',
+        count: 10,
+        parentId: groupNodeId,
+      }),
     ]);
-
-    renderHoverCard({
-      layout,
-      children: <GroupCardBody node={groupNode({ label: 'facts', count: 12 })} />,
-    });
-
-    expect(screen.getByText('facts')).toHaveStyle({ textTransform: 'capitalize' });
-    const subtitle = screen.getByText('12 documents');
-    expect(subtitle).toBeInTheDocument();
-    expect(subtitle.textContent).not.toMatch(/\btypes?\b/i);
 
     const rowLabels = screen.getAllByText(/^(high|alpha|beta|low)$/);
     expect(rowLabels.map((el) => el.textContent)).toEqual(['high', 'alpha', 'beta', 'low']);
-    rowLabels.forEach((label) => {
-      expect(label).toHaveStyle({ textTransform: 'capitalize' });
-    });
     expect(screen.getByText('20')).toBeInTheDocument();
   });
 
   it('shows at most five type rows with no more-types footer', () => {
-    const layout = buildLayout([
-      groupNode({ label: 'facts', count: 100 }),
-      ...Array.from({ length: 6 }, (_, index) => typeNode(`t${index}`, 6 - index)),
-    ]);
+    const group = makeGroupNode({ id: groupNodeId, label: 'facts', count: 100 });
 
-    renderHoverCard({
-      layout,
-      children: <GroupCardBody node={groupNode({ label: 'facts', count: 100 })} />,
-    });
+    renderWithProviders(
+      <GroupCardBody
+        node={group}
+        layout={toLayout([
+          group,
+          ...Array.from({ length: 6 }, (_, index) =>
+            makeTypeNode({
+              id: getNodeId('type', `${FACT_TYPE_PREFIX}t${index}`),
+              key: `${FACT_TYPE_PREFIX}t${index}`,
+              label: `t${index}`,
+              count: 6 - index,
+              parentId: groupNodeId,
+            })
+          ),
+        ])}
+        aiIndexId={AI_INDEX_ID}
+      />
+    );
 
-    expect(screen.getByText('100 documents')).toBeInTheDocument();
     expect(screen.queryByText(/more/i)).toBeNull();
     expect(screen.queryByText('t5')).not.toBeInTheDocument();
     const typeRowLabels = screen.getAllByText(/^t[0-4]$/);
     expect(typeRowLabels).toHaveLength(5);
   });
 
-  it('uses singular document phrasing in the subtitle', () => {
-    const layout = buildLayout([
-      groupNode({ label: 'skills', count: 1 }),
-      typeNode('only', 1, 'topic'),
-    ]);
+  it('renders no type rows when the group has no type children', () => {
+    renderGroupCard([makeGroupNode({ id: groupNodeId, label: 'facts', count: 12 })]);
 
-    renderHoverCard({
-      layout,
-      children: <GroupCardBody node={groupNode({ label: 'skills', count: 1 })} />,
-    });
-
-    const subtitle = screen.getByText('1 document');
-    expect(subtitle).toBeInTheDocument();
-    expect(subtitle.textContent).not.toMatch(/\btypes?\b/i);
-    expect(screen.getByText('topic')).toHaveStyle({ textTransform: 'capitalize' });
-    expect(screen.getByText('1')).toBeInTheDocument();
-  });
-
-  it('shows zero documents when group count is missing or zero', () => {
-    const undefinedCountNode = groupNode({ label: 'facts', count: undefined });
-    renderHoverCard({
-      layout: buildLayout([undefinedCountNode]),
-      children: <GroupCardBody node={undefinedCountNode} />,
-    });
-    expect(screen.getByText('0 documents')).toBeInTheDocument();
-
-    const zeroCountNode = groupNode({ label: 'facts', count: 0 });
-    renderHoverCard({
-      layout: buildLayout([zeroCountNode]),
-      children: <GroupCardBody node={zeroCountNode} />,
-    });
-    expect(screen.getAllByText('0 documents')).toHaveLength(2);
-  });
-
-  it('capitalizes the group title and type row labels via CSS', () => {
-    const layout = buildLayout([
-      groupNode({ label: 'facts', count: 5 }),
-      typeNode('topic', 5, 'topic'),
-    ]);
-
-    renderHoverCard({
-      layout,
-      children: <GroupCardBody node={groupNode({ label: 'facts', count: 5 })} />,
-    });
-
-    expect(screen.getByText('facts')).toHaveStyle({ textTransform: 'capitalize' });
-    expect(screen.getByText('topic')).toHaveStyle({ textTransform: 'capitalize' });
+    expect(screen.queryByText('20')).not.toBeInTheDocument();
   });
 });

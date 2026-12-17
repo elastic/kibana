@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import { createContext, useContext, useMemo } from 'react';
-import type { FocusEventHandler, MouseEventHandler } from 'react';
+import type { FocusEventHandler } from 'react';
+import { createContext, useCallback, useContext } from 'react';
+import type { NodeMouseHandler } from '@xyflow/react';
 import type { DiscoveryLayout, DiscoveryNode } from '../../../types';
-import type { DiscoveryNodeData } from '../to_flow_node';
+import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 
 /** Viewport coordinates, as in `MouseEvent.clientX` and `clientY`. */
 export interface HoverPoint {
@@ -16,16 +17,10 @@ export interface HoverPoint {
   y: number;
 }
 
-export interface HoverTarget {
-  nodeId: string;
-  /** Where the pointer was, or the centre of the focused shape, when the card was requested. */
-  point: HoverPoint;
-  /** Hover cards trail the pointer. Cards opened by keyboard focus stay at the shape. */
-  followsPointer: boolean;
-}
-
 export interface HoverCardBodyProps {
   node: DiscoveryNode;
+  layout: DiscoveryLayout;
+  aiIndexId: string;
 }
 
 export interface HoverCardActions {
@@ -39,64 +34,68 @@ export interface HoverCardActions {
 
 const noop = (): void => {};
 
-/** Without a provider, shapes render as before and hovering does nothing. */
+/** Outside the provider, hovering does nothing. */
 export const HoverCardActionsContext = createContext<HoverCardActions>({
   show: noop,
   showOnFocus: noop,
   hide: noop,
 });
 
-/** What the card bodies read from. */
-export interface HoverCardSource {
-  aiIndexId: string;
-  layout: DiscoveryLayout;
+/** Label of the group or type the node belongs to. */
+export const getParentLabel = (
+  layout: DiscoveryLayout,
+  { parentId }: DiscoveryNode
+): string | undefined => (parentId === undefined ? undefined : layout.byId.get(parentId)?.label);
+
+const hasHoverCard = ({
+  isContainer,
+  isDimmed,
+}: Pick<DiscoveryNodeData, 'isContainer' | 'isDimmed'>): boolean => !isContainer && !isDimmed;
+
+export interface HoverCardFlowHandlers {
+  onNodeMouseEnter: NodeMouseHandler<DiscoveryFlowNode>;
+  onNodeMouseLeave: NodeMouseHandler<DiscoveryFlowNode>;
 }
 
-export const HoverCardSourceContext = createContext<HoverCardSource | undefined>(undefined);
+/** Node mouse handlers for `ReactFlow`. */
+export const useHoverCardFlowHandlers = (): HoverCardFlowHandlers => {
+  const { show, hide } = useContext(HoverCardActionsContext);
 
-export const useHoverCardSource = (): HoverCardSource => {
-  const source = useContext(HoverCardSourceContext);
-  if (source === undefined) {
-    throw new Error('useHoverCardSource must be used within DiscoveryHoverCardProvider');
-  }
-  return source;
+  const onNodeMouseEnter = useCallback<NodeMouseHandler<DiscoveryFlowNode>>(
+    ({ clientX, clientY }, { id, data }) => {
+      if (hasHoverCard(data)) {
+        show(id, { x: clientX, y: clientY });
+      }
+    },
+    [show]
+  );
+
+  return { onNodeMouseEnter, onNodeMouseLeave: hide };
 };
 
-/** Label of the group or type the node belongs to. */
-export const useParentLabel = ({ parentId }: DiscoveryNode): string | undefined => {
-  const { layout } = useHoverCardSource();
-  return parentId === undefined ? undefined : layout.byId.get(parentId)?.label;
-};
-
-export interface HoverCardHandlers {
-  onMouseEnter?: MouseEventHandler<HTMLElement>;
-  onMouseLeave?: () => void;
+export interface HoverCardFocusHandlers {
   onFocus?: FocusEventHandler<HTMLElement>;
   onBlur?: () => void;
   'aria-describedby'?: string;
 }
 
-/** Spread on the pointer target; omitted when the node has no card. */
-export const useHoverCardHandlers = (
+/** Spread on the focusable shape; empty when the node has no card. */
+export const useHoverCardFocusHandlers = (
   nodeId: string,
-  { isContainer, isDimmed }: Pick<DiscoveryNodeData, 'isContainer' | 'isDimmed'>
-): HoverCardHandlers => {
-  const { show, showOnFocus, hide, cardId } = useContext(HoverCardActionsContext);
-  const hasCard = !isContainer && !isDimmed;
+  data: Pick<DiscoveryNodeData, 'isContainer' | 'isDimmed'>
+): HoverCardFocusHandlers => {
+  const { showOnFocus, hide, cardId } = useContext(HoverCardActionsContext);
 
-  return useMemo<HoverCardHandlers>(() => {
-    if (!hasCard) {
-      return {};
-    }
-    return {
-      onMouseEnter: ({ clientX, clientY }) => show(nodeId, { x: clientX, y: clientY }),
-      onMouseLeave: hide,
-      onFocus: ({ currentTarget }) => {
-        const { left, top, width, height } = currentTarget.getBoundingClientRect();
-        showOnFocus(nodeId, { x: left + width / 2, y: top + height / 2 });
-      },
-      onBlur: hide,
-      'aria-describedby': cardId,
-    };
-  }, [hasCard, nodeId, show, showOnFocus, hide, cardId]);
+  if (!hasHoverCard(data)) {
+    return {};
+  }
+
+  return {
+    onFocus: ({ currentTarget }) => {
+      const { left, top, width, height } = currentTarget.getBoundingClientRect();
+      showOnFocus(nodeId, { x: left + width / 2, y: top + height / 2 });
+    },
+    onBlur: hide,
+    'aria-describedby': cardId,
+  };
 };

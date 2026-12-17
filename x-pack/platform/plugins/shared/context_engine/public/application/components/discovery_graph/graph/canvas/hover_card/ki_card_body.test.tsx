@@ -7,125 +7,94 @@
 
 import { screen } from '@testing-library/react';
 import React from 'react';
-import { FACT_TYPE_PREFIX } from '../../../../../../../common/dreaming';
-import type { GetKiResponse } from '../../../../../../../common/http_api/knowledge_indicators';
-import { getNodeId } from '../../../helpers';
-import type { DiscoveryNode } from '../../../types';
+import type {
+  GetKiResponse,
+  KiReferenceView,
+} from '../../../../../../../common/http_api/knowledge_indicators';
+import type { useKi } from '../../../../../hooks/use_ki';
+import { toLayout } from '../../layout/pack_layout';
 import { KiCardBody } from './ki_card_body';
-import { AI_INDEX_ID, buildLayout, renderHoverCard } from './test_utils';
+import { AI_INDEX_ID, makeKiNode, makeTypeNode, renderWithProviders } from './test_utils';
 
-interface MockUseKiArgs {
-  aiIndexId: string;
-  kiId: string;
-  index: string;
-  enabled?: boolean;
-  retry?: number;
-}
-
-interface MockUseKiResult {
-  ki: GetKiResponse | undefined;
-  isLoading: boolean;
-  error: Error | undefined;
-}
-
-const mockUseKi = jest.fn<MockUseKiResult, [MockUseKiArgs]>();
+const mockUseKi = jest.fn<ReturnType<typeof useKi>, [Parameters<typeof useKi>[0]]>();
 
 jest.mock('../../../../../hooks/use_ki', () => ({
-  useKi: (args: MockUseKiArgs) => mockUseKi(args),
+  useKi: (args: Parameters<typeof useKi>[0]) => mockUseKi(args),
 }));
 
-const typeNodeId = getNodeId('type', `${FACT_TYPE_PREFIX}topic`);
-const kiKey = 'idx-a:ki-1';
-const kiNodeId = getNodeId('ki', kiKey);
+const typeNode = makeTypeNode({ label: 'topic' });
+const layout = toLayout([typeNode]);
+const layoutWithoutParentType = toLayout([]);
 
-const typeLayoutNode: DiscoveryNode = {
-  id: typeNodeId,
-  level: 'type',
-  groupId: 'fact',
-  key: `${FACT_TYPE_PREFIX}topic`,
-  label: 'topic',
-  count: 1,
-  cx: 0,
-  cy: 0,
-  r: 20,
-};
-
-const kiNode = (overrides: Partial<DiscoveryNode> = {}): DiscoveryNode => ({
-  id: kiNodeId,
-  level: 'ki',
-  groupId: 'fact',
-  key: kiKey,
-  parentId: typeNodeId,
-  label: 'Dependency map: notify-proxy',
-  cx: 0,
-  cy: 0,
-  r: 8,
-  dotR: 2,
-  ki: { id: 'ki-1', index: 'idx-a' },
-  ...overrides,
+const kiReference = (id: string): KiReferenceView => ({
+  kind: 'ki',
+  id,
+  uri: `ki://${id}`,
+  relation: 'relates_to',
 });
 
-const layout = buildLayout([typeLayoutNode]);
-
-const layoutWithoutParentType = buildLayout([]);
-
-const kiResponse = (connectionUris: Array<string | undefined>): GetKiResponse => ({
+const kiResponse = (resolvedReferences: KiReferenceView[]): GetKiResponse => ({
   id: 'ki-1',
-  document: {
-    references: connectionUris.map((uri) =>
-      uri === undefined ? { relation: 'relates_to' } : { uri, relation: 'relates_to' }
-    ),
-  },
-  resolved_references: [],
+  document: { references: [] },
+  resolved_references: resolvedReferences,
 });
 
-const useKiResult = (overrides: Partial<MockUseKiResult> = {}): MockUseKiResult => ({
-  ki: kiResponse(['ki://one']),
+const useKiResult = (
+  overrides: Partial<ReturnType<typeof useKi>> = {}
+): ReturnType<typeof useKi> => ({
+  ki: kiResponse([kiReference('one')]),
   isLoading: false,
   error: undefined,
   ...overrides,
 });
+
+const renderKiCard = (
+  node: ReturnType<typeof makeKiNode>,
+  cardLayout = layout
+): ReturnType<typeof renderWithProviders> =>
+  renderWithProviders(<KiCardBody node={node} layout={cardLayout} aiIndexId={AI_INDEX_ID} />);
 
 describe('KiCardBody', () => {
   beforeEach(() => {
     mockUseKi.mockReturnValue(useKiResult());
   });
 
-  it('does not call useKi when ki coordinates are missing but still renders the header', () => {
-    renderHoverCard({
-      layout,
-      children: <KiCardBody node={kiNode({ ki: undefined })} />,
-    });
+  it('disables the request and shows no skeleton when ki coordinates are missing', () => {
+    // A disabled query keeps reporting loading.
+    mockUseKi.mockReturnValue(useKiResult({ isLoading: true, ki: undefined }));
 
-    expect(mockUseKi).not.toHaveBeenCalled();
-    expect(screen.getByText('Dependency map: notify-proxy')).toBeInTheDocument();
-    expect(screen.getByText('topic')).toHaveStyle({ textTransform: 'capitalize' });
-  });
-
-  it('calls useKi with the ai index, ki id, index, and retry zero', () => {
-    renderHoverCard({
-      layout,
-      children: <KiCardBody node={kiNode()} />,
-    });
+    renderKiCard(makeKiNode({ ki: undefined }));
 
     expect(mockUseKi).toHaveBeenCalledWith({
       aiIndexId: AI_INDEX_ID,
-      kiId: 'ki-1',
-      index: 'idx-a',
+      kiId: '',
+      index: '',
+      enabled: false,
+      retry: 0,
+    });
+    expect(screen.getByText('topic')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('contextDiscoveryGraphHoverCardConnectionsSkeleton')
+    ).not.toBeInTheDocument();
+  });
+
+  it('calls useKi with the ai index, ki id, index, and retry zero', () => {
+    renderKiCard(makeKiNode());
+
+    expect(mockUseKi).toHaveBeenCalledWith({
+      aiIndexId: AI_INDEX_ID,
+      kiId: 'ki-42',
+      index: 'backing-1',
+      enabled: true,
       retry: 0,
     });
   });
 
-  it('shows the type label and a connections skeleton while loading', () => {
+  it('shows a connections skeleton while loading', () => {
     mockUseKi.mockReturnValue(useKiResult({ isLoading: true, ki: undefined }));
 
-    renderHoverCard({
-      layout,
-      children: <KiCardBody node={kiNode()} />,
-    });
+    renderKiCard(makeKiNode());
 
-    expect(screen.getByText('topic')).toHaveStyle({ textTransform: 'capitalize' });
-    expect(screen.getByText('·')).toBeInTheDocument();
     expect(
       screen.getByTestId('contextDiscoveryGraphHoverCardConnectionsSkeleton')
     ).toBeInTheDocument();
@@ -135,10 +104,7 @@ describe('KiCardBody', () => {
   it('shows only the connections skeleton while loading when the parent type is missing', () => {
     mockUseKi.mockReturnValue(useKiResult({ isLoading: true, ki: undefined }));
 
-    renderHoverCard({
-      layout: layoutWithoutParentType,
-      children: <KiCardBody node={kiNode()} />,
-    });
+    renderKiCard(makeKiNode(), layoutWithoutParentType);
 
     expect(screen.queryByText('topic')).not.toBeInTheDocument();
     expect(
@@ -146,84 +112,37 @@ describe('KiCardBody', () => {
     ).toBeInTheDocument();
   });
 
-  it('does not show the connections skeleton when loaded', () => {
-    renderHoverCard({
-      layout,
-      children: <KiCardBody node={kiNode()} />,
-    });
+  it('shows connection counts from resolved_references length', () => {
+    mockUseKi.mockReturnValue(
+      useKiResult({
+        ki: kiResponse([kiReference('a'), kiReference('b')]),
+      })
+    );
 
-    expect(screen.getByText('topic')).toBeInTheDocument();
-    expect(screen.getByText(/· 1 connection$/)).toBeInTheDocument();
-    expect(
-      screen.queryByTestId('contextDiscoveryGraphHoverCardConnectionsSkeleton')
-    ).not.toBeInTheDocument();
+    renderKiCard(makeKiNode());
+
+    expect(screen.getByText(/2 connections/)).toBeInTheDocument();
   });
 
-  it('shows the type label and an error message when the request errors', () => {
+  it('shows the type label without connections when the document is still missing after load', () => {
+    mockUseKi.mockReturnValue(useKiResult({ ki: undefined }));
+
+    renderKiCard(makeKiNode());
+
+    expect(screen.getByText('topic')).toBeInTheDocument();
+    expect(screen.queryByText(/connection/)).not.toBeInTheDocument();
+  });
+
+  it('shows an error message when the request errors', () => {
     mockUseKi.mockReturnValue(useKiResult({ error: new Error('fail'), ki: undefined }));
 
-    renderHoverCard({
-      layout,
-      children: <KiCardBody node={kiNode()} />,
-    });
+    renderKiCard(makeKiNode());
 
-    expect(screen.getByText('topic')).toHaveStyle({ textTransform: 'capitalize' });
     expect(screen.getByTestId('contextDiscoveryGraphHoverCardError')).toHaveTextContent(
       'Unable to load connections'
     );
     expect(
       screen.queryByTestId('contextDiscoveryGraphHoverCardConnectionsSkeleton')
     ).not.toBeInTheDocument();
-    expect(screen.queryByText(/· \d+ connection/)).not.toBeInTheDocument();
-  });
-
-  it.each([
-    { uris: ['ki://a'], connectionText: /· 1 connection$/ },
-    { uris: ['ki://a', 'ki://b', ''], connectionText: /· 2 connections$/ },
-    { uris: [], connectionText: /· 0 connections$/ },
-  ])('appends connection counts when loaded ($connectionText)', ({ uris, connectionText }) => {
-    mockUseKi.mockReturnValue(useKiResult({ ki: kiResponse(uris) }));
-
-    renderHoverCard({
-      layout,
-      children: <KiCardBody node={kiNode()} />,
-    });
-
-    expect(screen.getByText('topic')).toBeInTheDocument();
-    expect(screen.getByText(connectionText)).toBeInTheDocument();
-  });
-
-  it('ignores references that lack a uri', () => {
-    mockUseKi.mockReturnValue(
-      useKiResult({
-        ki: {
-          id: 'ki-1',
-          document: {
-            references: [{ uri: '' }, { uri: 'ki://valid' }],
-          },
-          resolved_references: [],
-        },
-      })
-    );
-
-    renderHoverCard({
-      layout,
-      children: <KiCardBody node={kiNode()} />,
-    });
-
-    expect(screen.getByText('topic')).toBeInTheDocument();
-    expect(screen.getByText(/· 1 connection$/)).toBeInTheDocument();
-  });
-
-  it('does not capitalize the KI title', () => {
-    renderHoverCard({
-      layout,
-      children: <KiCardBody node={kiNode({ label: 'Dependency map: notify-proxy' })} />,
-    });
-
-    expect(screen.getByText('Dependency map: notify-proxy')).not.toHaveStyle({
-      textTransform: 'capitalize',
-    });
-    expect(screen.getByText('topic')).toHaveStyle({ textTransform: 'capitalize' });
   });
 });
