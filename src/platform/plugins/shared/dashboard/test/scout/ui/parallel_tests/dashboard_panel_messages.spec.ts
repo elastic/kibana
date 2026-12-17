@@ -8,7 +8,7 @@
  */
 
 import type { DashboardApiDataInput } from '@kbn/as-code-dashboard-schema';
-import { spaceTest, tags } from '@kbn/scout';
+import { spaceTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
 type DashboardPanel = NonNullable<DashboardApiDataInput['panels']>[number];
@@ -72,64 +72,66 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
   },
 ];
 
-spaceTest.describe('Panel messages (dashboard)', { tag: tags.deploymentAgnostic }, () => {
-  let dashboardId: string;
+// Local only: MKI runs with cross-project search, where Elasticsearch names only the first
+// missing FROM source and returns a 403 for names the viewer can't read
+// (https://github.com/elastic/kibana/issues/310439).
+spaceTest.describe(
+  'Panel messages (dashboard)',
+  {
+    tag: [
+      '@local-stateful-classic',
+      '@local-serverless-search',
+      '@local-serverless-observability_complete',
+      '@local-serverless-security_complete',
+    ],
+  },
+  () => {
+    let dashboardId: string;
 
-  spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
-    dashboardId = await apiServices.dashboard.create(
-      {
-        title: `Panel messages - ${scoutSpace.id}`,
-        panels: PANEL_MESSAGE_CASES.map(({ panelTitle, createPanel }, index) =>
-          createPanel(panelTitle, { x: 0, y: index * PANEL_HEIGHT, w: 24, h: PANEL_HEIGHT })
-        ),
-      },
-      scoutSpace.id
-    );
-  });
-
-  spaceTest.beforeEach(async ({ browserAuth, scoutSpace }) => {
-    await browserAuth.loginAsViewer();
-    // await browserAuth.loginWithCustomRole({
-    //   elasticsearch: {
-    //     cluster: [],
-    //     indices: [
-    //       {
-    //         names: ['scout-missing-*', 'logstash-*'],
-    //         privileges: ['read', 'view_index_metadata'],
-    //       },
-    //     ],
-    //   },
-    //   kibana: [{ base: ['read'], feature: {}, spaces: [scoutSpace.id] }],
-    // });
-  });
-
-  spaceTest.afterAll(async ({ scoutSpace }) => {
-    await scoutSpace.savedObjects.cleanStandardList();
-  });
-
-  spaceTest('each panel shows the message for its state', async ({ page, pageObjects }) => {
-    await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
-
-    for (const { state, panelTitle, messageTestSubj, expectedTexts } of PANEL_MESSAGE_CASES) {
-      await spaceTest.step(`shows a message for ${state}`, async () => {
-        const message = pageObjects.dashboard
-          .getPanelHoverActionsLocator(panelTitle)
-          .getByTestId(messageTestSubj);
-        await expect(message).toBeVisible();
-        for (const text of expectedTexts) {
-          await expect(message).toContainText(text);
-        }
-      });
-    }
-
-    // The inspector covers the dashboard, so this runs after the panels are checked.
-    await spaceTest.step('view details opens the failed request in the inspector', async () => {
-      const [{ panelTitle, messageTestSubj }] = PANEL_MESSAGE_CASES;
-      await pageObjects.dashboard
-        .getPanelHoverActionsLocator(panelTitle)
-        .getByTestId(`${messageTestSubj}-viewDetails`)
-        .click();
-      await expect(page.testSubj.locator('inspectorPanel')).toBeVisible();
+    spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
+      dashboardId = await apiServices.dashboard.create(
+        {
+          title: `Panel messages - ${scoutSpace.id}`,
+          panels: PANEL_MESSAGE_CASES.map(({ panelTitle, createPanel }, index) =>
+            createPanel(panelTitle, { x: 0, y: index * PANEL_HEIGHT, w: 24, h: PANEL_HEIGHT })
+          ),
+        },
+        scoutSpace.id
+      );
     });
-  });
-});
+
+    spaceTest.beforeEach(async ({ browserAuth }) => {
+      await browserAuth.loginAsViewer();
+    });
+
+    spaceTest.afterAll(async ({ scoutSpace }) => {
+      await scoutSpace.savedObjects.cleanStandardList();
+    });
+
+    spaceTest('each panel shows the message for its state', async ({ page, pageObjects }) => {
+      await pageObjects.dashboard.openDashboardWithId(dashboardId, { waitForRender: false });
+
+      for (const { state, panelTitle, messageTestSubj, expectedTexts } of PANEL_MESSAGE_CASES) {
+        await spaceTest.step(`shows a message for ${state}`, async () => {
+          const message = pageObjects.dashboard
+            .getPanelHoverActionsLocator(panelTitle)
+            .getByTestId(messageTestSubj);
+          await expect(message).toBeVisible();
+          for (const text of expectedTexts) {
+            await expect(message).toContainText(text);
+          }
+        });
+      }
+
+      // The inspector covers the dashboard, so this runs after the panels are checked.
+      await spaceTest.step('view details opens the failed request in the inspector', async () => {
+        const [{ panelTitle, messageTestSubj }] = PANEL_MESSAGE_CASES;
+        await pageObjects.dashboard
+          .getPanelHoverActionsLocator(panelTitle)
+          .getByTestId(`${messageTestSubj}-viewDetails`)
+          .click();
+        await expect(page.testSubj.locator('inspectorPanel')).toBeVisible();
+      });
+    });
+  }
+);
