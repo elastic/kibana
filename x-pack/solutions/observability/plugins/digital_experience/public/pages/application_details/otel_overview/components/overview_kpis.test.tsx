@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import type { ComponentProps } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { OverviewPercentile } from '../../../../../common/overview_filters';
@@ -17,6 +18,11 @@ import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
 import { OverviewKpis } from './overview_kpis';
 
 jest.mock('../../../../hooks/use_kibana_services');
+
+const mockOpenCreateAlert = jest.fn();
+jest.mock('../../../alerts/create_alert_context', () => ({
+  useCreateAlert: () => ({ canManageRules: true, openCreateAlert: mockOpenCreateAlert }),
+}));
 // The badge's color as an attribute, rather than EUI's generated class names.
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual('@elastic/eui');
@@ -76,7 +82,9 @@ const renderKpis = ({
   isComparing = false,
   percentile = 75,
   discoverHrefs = {},
+  alertContext,
 }: {
+  alertContext?: ComponentProps<typeof OverviewKpis>['alertContext'];
   discoverHrefs?: OverviewDiscoverHrefs;
   kpis?: ApplicationOverviewKpisResponse;
   isLoading?: boolean;
@@ -92,6 +100,7 @@ const renderKpis = ({
           discoverHrefs={discoverHrefs}
           isComparing={isComparing}
           isLoading={isLoading}
+          alertContext={alertContext}
         />
       </EuiProvider>
     </I18nProvider>
@@ -100,12 +109,31 @@ const renderKpis = ({
 const kpi = (name: string) => screen.getByTestId(`digitalExperienceOverview${name}`);
 
 beforeEach(() => {
+  mockOpenCreateAlert.mockClear();
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
 });
 
 describe('OverviewKpis', () => {
+  it("starts the alert of a tile from the view's filters and KQL query", () => {
+    const alertContext = {
+      serviceName: 'shop',
+      environment: 'production',
+      filters: { browser: [{ value: 'Chrome', exclude: false }] },
+      kuery: 'user_agent.name : "Chrome"',
+    };
+    renderKpis({ alertContext });
+
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewSessionsCreateAlert'));
+
+    expect(mockOpenCreateAlert).toHaveBeenCalledWith({
+      ...alertContext,
+      templateId: 'traffic_drop',
+      metric: 'sessions',
+    });
+  });
+
   it('opens the events behind a tile in Discover, where it has a link', () => {
     renderKpis({
       discoverHrefs: {

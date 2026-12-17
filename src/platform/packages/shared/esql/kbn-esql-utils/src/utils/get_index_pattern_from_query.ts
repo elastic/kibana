@@ -6,7 +6,14 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import { BasicPrettyPrinter, Builder, isSource, isSubQuery, synth } from '@elastic/esql';
+import {
+  BasicPrettyPrinter,
+  Builder,
+  isOptionNode,
+  isSource,
+  isSubQuery,
+  synth,
+} from '@elastic/esql';
 import {
   esqlCommandRegistry,
   getIndexFromPromQLParams,
@@ -18,12 +25,16 @@ import {
 import type {
   ESQLSource,
   ESQLCommand,
+  ESQLAstEqlCommand,
   ESQLAstPromqlCommand,
   ESQLAstQueryExpression,
 } from '@elastic/esql/types';
 import { parseEsqlCached } from './parse_esql_cached';
 
 const INDEX_SOURCE_COMMANDS = new Set(['FROM', 'TS']);
+// The commands whose leading sources are the queried indices. EQL is left out of
+// INDEX_SOURCE_COMMANDS: its sources cannot be followed by ES|QL commands without its EQL query.
+const INDEX_PATTERN_COMMANDS = new Set([...INDEX_SOURCE_COMMANDS, 'EQL']);
 const ALL_SOURCE_COMMANDS = new Set(
   esqlCommandRegistry.getSourceCommandNames().map((commandName) => commandName.toUpperCase())
 );
@@ -45,7 +56,7 @@ function getPromQLSources(commands: ESQLCommand[]): string[] {
 }
 
 function getDirectIndexSources(commands: ESQLCommand[]): ESQLSource[] {
-  const sourceCommand = commands.find(({ name }) => INDEX_SOURCE_COMMANDS.has(name.toUpperCase()));
+  const sourceCommand = commands.find(({ name }) => INDEX_PATTERN_COMMANDS.has(name.toUpperCase()));
   if (!sourceCommand) {
     return [];
   }
@@ -59,7 +70,7 @@ function getIndexSources(
   commands: ESQLCommand[],
   namedSubqueries: readonly NamedSubquery[]
 ): ESQLSource[] {
-  const sourceCommand = commands.find(({ name }) => INDEX_SOURCE_COMMANDS.has(name.toUpperCase()));
+  const sourceCommand = commands.find(({ name }) => INDEX_PATTERN_COMMANDS.has(name.toUpperCase()));
   if (!sourceCommand) {
     return [];
   }
@@ -148,6 +159,20 @@ export function getSourceCommandFromESQLQuery(
   return sourceCommand?.name.toUpperCase() ?? '';
 }
 
+// The EQL engine searches the mappings `FROM` reads, so `FROM` over the EQL targets has the
+// dataset schema without running the EQL query.
+const eqlToFromCommand = (command: ESQLAstEqlCommand): ESQLCommand =>
+  Builder.command({
+    name: 'from',
+    args: [
+      ...command.sources,
+      ...command.args.filter(isOptionNode).filter(({ name }) => name === 'metadata'),
+    ],
+  });
+
+const toIndexSourceCommand = (command: ESQLCommand): ESQLCommand =>
+  command.name === 'eql' ? eqlToFromCommand(command as ESQLAstEqlCommand) : command;
+
 // A DSL filter applies to every source's documents before a subquery's own commands,
 // so a subquery contributes the fields of its source command.
 const reduceSubqueriesToSource = (command: ESQLCommand): ESQLCommand => ({
@@ -159,15 +184,18 @@ const reduceSubqueriesToSource = (command: ESQLCommand): ESQLCommand => ({
 
 const reduceQueryToSource = (query: ESQLAstQueryExpression): ESQLAstQueryExpression => {
   const [source] = query.commands;
-  return { ...query, commands: source ? [reduceSubqueriesToSource(source)] : [] };
+  return {
+    ...query,
+    commands: source ? [reduceSubqueriesToSource(toIndexSourceCommand(source))] : [],
+  };
 };
 
 /**
  * Returns the FROM or TS command, after the LET bindings it reads (with METADATA, and each
  * subquery or binding body reduced to its source command), whose columns are the schema of the
- * queried dataset; for PROMQL, `FROM <index>` of its index parameter. `SET project_routing` is
- * left out, so the text matches the ES|QL editor's fields query; pass the routing separately.
- * Empty string if there is no such command.
+ * queried dataset; for EQL, `FROM` over its targets with its METADATA; for PROMQL, `FROM <index>`
+ * of its index parameter. `SET project_routing` is left out, so the text matches the ES|QL
+ * editor's fields query; pass the routing separately. Empty string if there is no such command.
  */
 export function getSourceCommandQueryFromESQLQuery(esql: string | undefined): string {
   if (!esql?.trim()) {
@@ -175,9 +203,8 @@ export function getSourceCommandQueryFromESQLQuery(esql: string | undefined): st
   }
 
   const { root } = parseEsqlCached(esql);
-  const sourceCommand = root.commands.find(({ name }) =>
-    INDEX_SOURCE_COMMANDS.has(name.toUpperCase())
-  );
+  const command = root.commands.find(({ name }) => INDEX_PATTERN_COMMANDS.has(name.toUpperCase()));
+  const sourceCommand = command && toIndexSourceCommand(command);
 
   if (sourceCommand) {
     // Nothing to describe yet, e.g. `FROM ` while typing.

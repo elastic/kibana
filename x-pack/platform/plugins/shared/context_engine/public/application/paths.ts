@@ -14,6 +14,8 @@ export const CONTEXT_ENGINE_PATHS = {
   detailKnowledgeDocument: '/ai_index/:id/knowledge_documents/:index',
   detailReviewItems: '/ai_index/:id/review_items',
   detailSettings: '/ai_index/:id/settings',
+  /** The page that used to set up dreaming; it redirects to the AI index Overview. */
+  dreamingTemplate: '/ai_index/:id/dreaming_template',
 } as const;
 
 /** Query param that holds the id of the Knowledge document selected on the tab. */

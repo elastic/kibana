@@ -6,29 +6,24 @@
  */
 
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
-import type { IUiSettingsClient } from '@kbn/core/public';
 
 /**
  * Reconcile a settings hook's local `enabled` flag with the live value from
  * maintenance status (after pause/resume).
  *
- * WHY write uiSettings: the browser uiSettings client caches values; writing
- * keeps later local reads aligned with the server-driven pause/resume toggle
- * without waiting for a full page reload.
+ * Local state only: the status is a read of what the server holds, and it can
+ * be older than the server's latest change, so writing it back to uiSettings
+ * could undo that change without updating the workflow that goes with it.
  *
  * Dirty drafts: when the user has already toggled `enabled` locally (draft
  * differs from saved), only `saved` is synced so an unsaved edit is not
  * clobbered by the next status poll.
  */
 export const useSyncEnabledFromStatus = <T extends { enabled: boolean }>({
-  client,
-  settingId,
   enabledFromStatus,
   setSaved,
   setDraft,
 }: {
-  client: IUiSettingsClient;
-  settingId: string;
   enabledFromStatus: boolean | undefined;
   setSaved: Dispatch<SetStateAction<T>>;
   setDraft: Dispatch<SetStateAction<T>>;
@@ -54,9 +49,5 @@ export const useSyncEnabledFromStatus = <T extends { enabled: boolean }>({
         ? previous
         : { ...previous, enabled: enabledFromStatus };
     });
-
-    void client.set(settingId, enabledFromStatus).catch(() => {
-      // Best-effort cache sync; Save still goes through the settings HTTP route.
-    });
-  }, [enabledFromStatus, client, settingId, setSaved, setDraft]);
+  }, [enabledFromStatus, setSaved, setDraft]);
 };
