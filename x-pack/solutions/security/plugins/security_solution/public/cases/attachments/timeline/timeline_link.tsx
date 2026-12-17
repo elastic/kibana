@@ -6,6 +6,7 @@
  */
 
 import React, { memo, useCallback } from 'react';
+import { EuiLoadingSpinner } from '@elastic/eui';
 import { UserActionTitle } from '@kbn/cases-components';
 import { useUpsellingMessage } from '../../../common/hooks/use_upselling';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
@@ -31,8 +32,11 @@ export const TimelineLink: React.FC<TimelineLinkProps> = memo(
     } = useUserPrivileges();
     const handleTimelineClick = useTimelineClick();
 
-    const isDisabled = !!interactionsUpsellingMessage || !canReadTimelines;
-    const isAvailable = useIsTimelineAvailable({ timelineId, enabled: canReadTimelines });
+    const isDisabled = !!interactionsUpsellingMessage;
+    const { isLoading, isAvailable } = useIsTimelineAvailable({
+      timelineId,
+      enabled: canReadTimelines,
+    });
 
     const onError = useCallback(
       (error: Error, errorTimelineId: string) => {
@@ -51,6 +55,16 @@ export const TimelineLink: React.FC<TimelineLinkProps> = memo(
 
     const testSubjSuffix = isDeleted ? '-deleted' : '';
     const label = isDeleted ? i18n.REMOVED_TIMELINE_LABEL : i18n.ADDED_TIMELINE_LABEL;
+    const dataTestSubj = `timeline-user-action-${savedObjectId}${testSubjSuffix}`;
+
+    if (isLoading) {
+      return (
+        <span data-test-subj={dataTestSubj}>
+          {`${label} `}
+          <EuiLoadingSpinner size="s" data-test-subj={`${dataTestSubj}-loading`} />
+        </span>
+      );
+    }
 
     return (
       <UserActionTitle
@@ -65,7 +79,7 @@ export const TimelineLink: React.FC<TimelineLinkProps> = memo(
               }
             : undefined
         }
-        dataTestSubj={`timeline-user-action-${savedObjectId}${testSubjSuffix}`}
+        dataTestSubj={dataTestSubj}
       />
     );
   }

@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSelector } from 'react-redux-v7';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type { EuiBasicTable } from '@elastic/eui';
 import { EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -39,7 +38,6 @@ import {
   UtilityBarText,
 } from '../../../common/components/utility_bar';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
-import { ReqStatus, selectDeleteNotesStatus } from '../../../notes/store/notes.slice';
 import { useGetTimelinesByIds } from './use_get_timelines_by_ids';
 import { useRefetchOnTimelineClose } from '../../../common/hooks/timeline/use_refetch_on_timeline_close';
 import {
@@ -99,21 +97,6 @@ const CaseViewTimelinesTable: React.FC<CaseViewTimelinesTableProps> = ({
   const tableRef = useRef<EuiBasicTable<OpenTimelineResult> | null>(null);
 
   useRefetchOnTimelineClose(refetch);
-
-  // Expanded notes rows hold a copy of the notes taken on expand, so drop them and refetch
-  // once a note delete succeeds.
-  const deleteNotesStatus = useSelector(selectDeleteNotesStatus);
-  const previousDeleteNotesStatus = useRef(deleteNotesStatus);
-  useEffect(() => {
-    if (
-      deleteNotesStatus === ReqStatus.Succeeded &&
-      previousDeleteNotesStatus.current !== ReqStatus.Succeeded
-    ) {
-      setItemIdToExpandedNotesRowMap({});
-      refetch();
-    }
-    previousDeleteNotesStatus.current = deleteNotesStatus;
-  }, [deleteNotesStatus, refetch]);
 
   const queryTimelineById = useQueryTimelineById();
   const onOpenTimeline = useCallback<OnOpenTimeline>(

@@ -15,14 +15,19 @@ interface UseIsTimelineAvailableArgs {
   enabled: boolean;
 }
 
+interface UseIsTimelineAvailableResult {
+  isLoading: boolean;
+  isAvailable: boolean;
+}
+
 /**
- * Returns false only once the timeline is confirmed missing, so a failed lookup keeps the link.
+ * A timeline is available only once the lookup finds it; a skipped or failed lookup is not.
  */
 export const useIsTimelineAvailable = ({
   timelineId,
   enabled,
-}: UseIsTimelineAvailableArgs): boolean => {
-  const { data } = useQuery({
+}: UseIsTimelineAvailableArgs): UseIsTimelineAvailableResult => {
+  const { data, isInitialLoading } = useQuery({
     queryKey: [TIMELINE_AVAILABLE_QUERY_KEY, timelineId],
     queryFn: async ({ signal }) => {
       const response = await fetchTimelinesByIds({ ids: [timelineId] }, signal);
@@ -32,5 +37,5 @@ export const useIsTimelineAvailable = ({
     refetchOnWindowFocus: false,
   });
 
-  return data ?? true;
+  return { isLoading: isInitialLoading, isAvailable: data === true };
 };

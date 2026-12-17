@@ -15,8 +15,7 @@ import { CaseViewTimelines } from './case_view_timelines';
 import { useGetTimelinesByIds } from './use_get_timelines_by_ids';
 import { useEditTimelineBatchActions } from '../../../timelines/components/open_timeline/edit_timeline_batch_actions';
 import { TimelinesTable } from '../../../timelines/components/open_timeline/timelines_table';
-import { createMockStore, TestProviders } from '../../../common/mock';
-import { deleteNotes } from '../../../notes/store/notes.slice';
+import { TestProviders } from '../../../common/mock';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 
 jest.mock('./use_get_timelines_by_ids');
@@ -245,42 +244,6 @@ describe('CaseViewTimelines', () => {
 
       expect(screen.getByTestId('case-view-timelines-batch-actions-button')).toBeInTheDocument();
     });
-  });
-
-  it('collapses expanded notes and refetches after a note is deleted', () => {
-    const refetch = jest.fn();
-    mockedUseGetTimelinesByIds.mockReturnValue({
-      timelines: [],
-      totalCount: 1,
-      loading: false,
-      refetch,
-    });
-    const store = createMockStore();
-
-    render(
-      <TestProviders store={store}>
-        <CaseViewTimelines
-          caseData={buildCaseData([
-            { type: SECURITY_TIMELINE_ATTACHMENT_TYPE, attachmentId: 'timeline-1' },
-          ])}
-        />
-      </TestProviders>
-    );
-
-    const { onToggleShowNotes } = mockedTimelinesTable.mock.calls.at(-1)[0];
-    act(() => onToggleShowNotes({ 'timeline-1': <div /> }));
-    expect(mockedTimelinesTable.mock.calls.at(-1)[0].itemIdToExpandedNotesRowMap).toHaveProperty(
-      'timeline-1'
-    );
-    expect(refetch).not.toHaveBeenCalled();
-
-    act(() => {
-      store.dispatch({ type: deleteNotes.pending.type });
-      store.dispatch({ type: deleteNotes.fulfilled.type, payload: ['note-1'] });
-    });
-
-    expect(refetch).toHaveBeenCalledTimes(1);
-    expect(mockedTimelinesTable.mock.calls.at(-1)[0].itemIdToExpandedNotesRowMap).toEqual({});
   });
 
   describe('remove from case', () => {
