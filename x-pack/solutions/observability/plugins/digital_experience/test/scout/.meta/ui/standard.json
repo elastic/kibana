@@ -1,5 +1,5 @@
 {
-  "sha1": "b07387f7a0399c3ee162ed7fec566a5847c95632",
+  "sha1": "9768d3dddd6976b2fe85bdacc57396bc958f4876",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,6 +16,34 @@
         "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/global.setup.ts",
         "line": 5,
         "column": 1
+      }
+    },
+    {
+      "id": "e250bbefebb1d32-0684348c6ab90b9",
+      "title": "Digital Experience alerts opens the Universal Alerting rule form from an Overview card with active filters preserved",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/alerts.spec.ts",
+        "line": 51,
+        "column": 10
+      }
+    },
+    {
+      "id": "e250bbefebb1d32-dd6952eb8a67e4f",
+      "title": "Digital Experience alerts links active episodes in the embedded Alerts table back to Overview filters/group/time range and Errors tab",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/digital_experience/test/scout/ui/tests/alerts.spec.ts",
+        "line": 67,
+        "column": 11
       }
     },
     {

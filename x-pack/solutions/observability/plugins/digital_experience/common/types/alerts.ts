@@ -13,6 +13,9 @@ import type { MobilePlatform } from './applications';
 /** Tag identifying Digital Experience rules and their default routing tag for action policies. */
 export const DIGITAL_EXPERIENCE_ALERT_TAG = 'digital-experience' as const;
 
+/** Universal Alerting rule artifact type carrying Digital Experience view link-back metadata. */
+export const DIGITAL_EXPERIENCE_VIEW_ARTIFACT_TYPE = 'digital_experience.view' as const;
+
 export const ALERT_RULES_STATUS_ENDPOINT =
   'GET /internal/digital_experience/alerts/status' as const;
 export const ALERT_RULES_LIST_ENDPOINT = 'GET /internal/digital_experience/alerts' as const;
@@ -21,10 +24,8 @@ export const ALERT_RULES_HISTORY_ENDPOINT =
   'GET /internal/digital_experience/alerts/history' as const;
 export const ALERT_RULES_ACTIVE_ENDPOINT =
   'GET /internal/digital_experience/alerts/active' as const;
-export const ALERT_RULE_SET_ENABLED_ENDPOINT =
-  'PATCH /internal/digital_experience/alerts/{ruleId}' as const;
-export const ALERT_RULE_DELETE_ENDPOINT =
-  'DELETE /internal/digital_experience/alerts/{ruleId}' as const;
+export const ALERT_SAMPLE_SESSIONS_ENDPOINT =
+  'POST /internal/digital_experience/alerts/sample_sessions' as const;
 
 export const ALERT_TEMPLATE_IDS = [
   'web_vital',
@@ -190,6 +191,7 @@ export interface AlertRuleSummary {
   tags: string[];
   routingTags: string[];
   query: string;
+  viewPath?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -203,10 +205,6 @@ export interface AlertRulesListResponse {
   rules: AlertRuleSummary[];
   /** The space-wide scan stopped before all rules could be checked for this application. */
   truncated?: boolean;
-}
-
-export interface DeleteAlertRuleResponse {
-  id: string;
 }
 
 export type AlertThresholdComparison = 'gt' | 'lt';
@@ -231,30 +229,11 @@ export interface AlertSampleSession {
   replayUrl?: string;
 }
 
-export interface ActiveAlertSummary {
-  id: string;
-  episodeId: string;
-  ruleId: string;
-  ruleName: string;
-  templateId: AlertTemplateId | null;
-  serviceName: string;
-  isMobile: boolean;
-  episodeStatus: string;
-  severity: string | null;
-  reason: string;
-  timestamp: string;
-  value: number | null;
-  threshold: number | null;
-  samples: number | null;
-  groupValues: Record<string, string>;
-  rangeFrom: string;
-  rangeTo: string;
-  viewUrl: string;
+export interface AlertSampleSessionsResponse {
   sampleSessions: AlertSampleSession[];
 }
 
 export interface ActiveAlertsResponse {
   available: boolean;
-  alerts: ActiveAlertSummary[];
   countsByServiceName: Record<string, number>;
 }

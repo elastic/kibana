@@ -8,6 +8,7 @@
 import { pick } from 'lodash';
 import { getBreachEsqlQuery, getRecoverEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
+import { readDigitalExperienceViewArtifact } from './alert_artifact';
 import { alertServiceNameFromQuery, parseAlertRule, parseAlertRuleQuery } from './alert_rule_query';
 import { buildAlertRuleData, type AlertViewUrlOptions } from './alert_templates';
 import type { CreateAlertRuleInput } from './types/alerts';
@@ -22,6 +23,7 @@ const queriesOf = (input: CreateAlertRuleInput) => {
   return {
     breach: getBreachEsqlQuery(rule.query),
     recovery: getRecoverEsqlQuery(rule.query, rule.recovery),
+    viewPath: readDigitalExperienceViewArtifact(rule.artifacts)?.view_path,
   };
 };
 
@@ -158,11 +160,11 @@ const cases: Array<[string, CreateAlertRuleInput]> = [
 
 describe('parseAlertRuleQuery', () => {
   it.each(cases)('reads back %s', (_, input) => {
-    const { breach, recovery } = queriesOf(input);
-    const parsed = parseAlertRuleQuery(breach, recovery);
+    const { breach, recovery, viewPath } = queriesOf(input);
+    const parsed = parseAlertRuleQuery(breach, recovery, viewPath);
 
     expect(parsed).not.toBeNull();
-    expect(queriesOf(parsed as CreateAlertRuleInput)).toEqual({ breach, recovery });
+    expect(queriesOf(parsed as CreateAlertRuleInput)).toEqual({ breach, recovery, viewPath });
     expect(parsed).toMatchObject({
       templateId: input.templateId,
       serviceName: input.serviceName,

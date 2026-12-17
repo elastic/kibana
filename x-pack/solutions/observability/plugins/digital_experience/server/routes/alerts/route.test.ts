@@ -6,11 +6,9 @@
  */
 
 import { NEVER } from 'rxjs';
+import { ALERTING_V2_API_PRIVILEGES } from '@kbn/alerting-v2-constants';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import {
-  ALERTING_V2_API_PRIVILEGES,
-  DIGITAL_EXPERIENCE_API_PRIVILEGES,
-} from '../../../common/feature';
+import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
   MAX_ENVIRONMENT_LENGTH,
   MAX_RELEASE_LENGTH,
@@ -24,14 +22,17 @@ import {
   ALERT_RULES_HISTORY_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
-  ALERT_RULE_DELETE_ENDPOINT,
-  ALERT_RULE_SET_ENABLED_ENDPOINT,
+  ALERT_SAMPLE_SESSIONS_ENDPOINT,
   alertsRouteRepository,
 } from './route';
 
 describe('alertsRouteRepository', () => {
-  it('requires DEX read for status and history, and additional Universal Alerting privileges for rules and active alerts', () => {
-    for (const endpoint of [ALERT_RULES_STATUS_ENDPOINT, ALERT_RULES_HISTORY_ENDPOINT] as const) {
+  it('requires DEX read for status, history, and sample sessions, and additional Universal Alerting privileges for rules and active alerts', () => {
+    for (const endpoint of [
+      ALERT_RULES_STATUS_ENDPOINT,
+      ALERT_RULES_HISTORY_ENDPOINT,
+      ALERT_SAMPLE_SESSIONS_ENDPOINT,
+    ] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
         authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
       });
@@ -53,20 +54,14 @@ describe('alertsRouteRepository', () => {
         ],
       },
     });
-    for (const endpoint of [
-      ALERT_RULES_CREATE_ENDPOINT,
-      ALERT_RULE_SET_ENABLED_ENDPOINT,
-      ALERT_RULE_DELETE_ENDPOINT,
-    ] as const) {
-      expect(alertsRouteRepository[endpoint].security).toEqual({
-        authz: {
-          requiredPrivileges: [
-            DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
-            ALERTING_V2_API_PRIVILEGES.rules.write,
-          ],
-        },
-      });
-    }
+    expect(alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].security).toEqual({
+      authz: {
+        requiredPrivileges: [
+          DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
+          ALERTING_V2_API_PRIVILEGES.rules.write,
+        ],
+      },
+    });
   });
 
   it('requires a bounded application and a boolean platform for internal history requests', () => {
@@ -299,17 +294,28 @@ describe('alertsRouteRepository', () => {
     expect(result).toEqual({ available: false, rules: [] });
   });
 
-  it('validates ruleId path params on PATCH and DELETE routes', () => {
+  it('validates bounded payloads on the sample sessions route', () => {
+    const schema = alertsRouteRepository[ALERT_SAMPLE_SESSIONS_ENDPOINT].params;
     expect(
-      alertsRouteRepository[ALERT_RULE_SET_ENABLED_ENDPOINT].params.safeParse({
-        path: { ruleId: 'rule-123' },
-        body: { enabled: false },
+      schema.safeParse({
+        body: {
+          serviceName: 'otel-shop',
+          environment: 'production',
+          page: '/checkout',
+          version: '2.1.0',
+          rangeFrom: '2026-12-07T12:00:00.000Z',
+          rangeTo: '2026-12-07T12:15:00.000Z',
+        },
       }).success
     ).toBe(true);
     expect(
-      alertsRouteRepository[ALERT_RULE_DELETE_ENDPOINT].params.safeParse({
-        path: { ruleId: 'rule-123' },
+      schema.safeParse({
+        body: {
+          serviceName: 'otel-shop',
+          rangeFrom: '',
+          rangeTo: '2026-12-07T12:15:00.000Z',
+        },
       }).success
-    ).toBe(true);
+    ).toBe(false);
   });
 });

@@ -72,6 +72,13 @@ export class DigitalExperiencePage {
   public readonly errorFlyout: Locator;
   public readonly errorsViewAll: Locator;
   public readonly networkTab: Locator;
+  public readonly alertsTab: Locator;
+  public readonly manageRulesButton: Locator;
+  public readonly pageLoadsCreateAlertButton: Locator;
+  public readonly composeDiscoverFlyout: Locator;
+  public readonly episodeFlyout: Locator;
+  public readonly episodeExtension: Locator;
+  public readonly episodeOpenViewButton: Locator;
   public readonly networkHttpRequests: Locator;
   public readonly networkSlowestResources: Locator;
   public readonly otelOverviewTopClicks: Locator;
@@ -201,6 +208,15 @@ export class DigitalExperiencePage {
     this.errorFlyout = page.getByTestId('digitalExperienceErrorFlyout');
     this.errorsViewAll = page.getByTestId('digitalExperienceErrorsViewAll');
     this.networkTab = page.getByTestId('digitalExperienceTab-network');
+    this.alertsTab = page.getByTestId('digitalExperienceTab-alerts');
+    this.manageRulesButton = page.getByTestId('digitalExperienceManageRulesButton');
+    this.pageLoadsCreateAlertButton = page.getByTestId(
+      'digitalExperienceOverviewPageLoadsCreateAlert'
+    );
+    this.composeDiscoverFlyout = page.getByTestId('composeDiscoverFlyout');
+    this.episodeFlyout = page.getByTestId('alertingV2EpisodeFlyout');
+    this.episodeExtension = page.getByTestId('digitalExperienceEpisodeExtension');
+    this.episodeOpenViewButton = page.getByTestId('digitalExperienceActiveAlertOpenView');
     this.networkHttpRequests = page.getByTestId('digitalExperienceNetworkHttpRequests');
     this.networkSlowestResources = page.getByTestId('digitalExperienceNetworkSlowestResources');
     this.otelOverviewTopClicks = page.getByTestId('digitalExperienceOverviewTopClicks');

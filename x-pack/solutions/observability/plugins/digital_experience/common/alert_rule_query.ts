@@ -13,6 +13,8 @@ import {
   getRecoverEsqlQuery,
   type RuleResponse,
 } from '@kbn/alerting-v2-schemas';
+import { SERVICE_ENVIRONMENT } from '@kbn/apm-types';
+import { readDigitalExperienceViewArtifact } from './alert_artifact';
 import { getAlertTemplateDefaults } from './alert_templates';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
 import { MOBILE_FIELDS } from './mobile/fields';
@@ -85,13 +87,14 @@ const readStringEquality = (
   }
 };
 
-interface MobileScope {
+interface QueryScope {
   osName?: string;
   release?: string;
+  environment?: string;
 }
 
-/** A mobile rule's OS and release, read from its parsed `WHERE` conditions. */
-const readMobileScope = (query: string): MobileScope => {
+/** Reads a rule's mobile OS/release and environment scope from its parsed `WHERE` conditions. */
+const readQueryScope = (query: string): QueryScope => {
   const { root, errors } = Parser.parse(query);
   if (errors.length > 0) {
     return {};
@@ -105,7 +108,12 @@ const readMobileScope = (query: string): MobileScope => {
   );
   const osName = readStringEquality(equalities, MOBILE_FIELDS.osName);
   const release = readStringEquality(equalities, MOBILE_FIELDS.serviceVersion);
-  return { ...(osName ? { osName } : {}), ...(release ? { release } : {}) };
+  const environment = readStringEquality(equalities, SERVICE_ENVIRONMENT);
+  return {
+    ...(osName ? { osName } : {}),
+    ...(release ? { release } : {}),
+    ...(environment ? { environment } : {}),
+  };
 };
 
 const lastMatch = (query: string, pattern: RegExp): string | undefined =>
@@ -127,13 +135,9 @@ interface ViewUrlParts {
   params: Record<string, string>;
 }
 
-/** The application and page state the rule links to, which is what the template was given. */
-const readViewUrl = (query: string): ViewUrlParts | undefined => {
-  const literal = VIEW_URL_PATTERN.exec(query)?.[1];
-  if (literal === undefined) {
-    return undefined;
-  }
-  const url = unescapeEsqlString(literal).replace(/[?&]rangeFrom=$/, '');
+/** Parses a Digital Experience view URL (from the rule artifact or legacy `view_url` ES|QL). */
+const parseViewPath = (rawUrl: string): ViewUrlParts | undefined => {
+  const url = rawUrl.replace(/[?&]rangeFrom=$/, '');
   const appPrefix = `/app/${DIGITAL_EXPERIENCE_FEATURE_ID}/`;
   const appIndex = url.indexOf(appPrefix);
   if (appIndex === -1) {
@@ -161,6 +165,12 @@ const readViewUrl = (query: string): ViewUrlParts | undefined => {
   }
 };
 
+/** The application and page state embedded in a legacy rule's `view_url` ES|QL expression. */
+const readViewUrl = (query: string): ViewUrlParts | undefined => {
+  const literal = VIEW_URL_PATTERN.exec(query)?.[1];
+  return literal === undefined ? undefined : parseViewPath(unescapeEsqlString(literal));
+};
+
 const readGroupBy = (query: string): AlertGroupByField[] => {
   const columns = (BY_PATTERN.exec(query)?.[1] ?? '').split(',').map((column) => column.trim());
   return ALERT_GROUP_BY_FIELDS.filter((field) => columns.includes(field));
@@ -180,18 +190,26 @@ const readRecoveryThreshold = (
 
 /**
  * Reads a Digital Experience rule's template settings back from its breach and recovery
- * queries, or `null` when the query is not one a template builds.
+ * queries (plus optional `digital_experience.view` artifact `viewPath`), or `null` when
+ * the query is not one a template builds.
  */
 export const parseAlertRuleQuery = (
   query: string,
-  recoveryQuery?: string
+  recoveryQuery?: string,
+  viewPath?: string
 ): CreateAlertRuleInput | null => {
   const templateId = readTemplateId(query);
-  const viewUrl = readViewUrl(query);
-  if (templateId === undefined || viewUrl === undefined) {
+  if (templateId === undefined) {
     return null;
   }
-  const { serviceName, params } = viewUrl;
+  const viewUrl = (viewPath ? parseViewPath(viewPath) : undefined) ?? readViewUrl(query);
+  const queryScope = readQueryScope(query);
+  const serviceName = viewUrl?.serviceName ?? alertServiceNameFromQuery(query);
+  if (!serviceName) {
+    return null;
+  }
+  const params = viewUrl?.params ?? {};
+  const environment = params.environment ?? queryScope.environment;
   const threshold = toNumber(THRESHOLD_PATTERN.exec(query)?.[1]);
   // Error group spikes have no sample floor in their query.
   const minSamples =
@@ -202,7 +220,7 @@ export const parseAlertRuleQuery = (
   const maxGroups = toNumber(lastMatch(query, LIMIT_PATTERN));
   const base = {
     serviceName,
-    ...(params.environment ? { environment: params.environment } : {}),
+    ...(environment ? { environment } : {}),
     ...(threshold !== undefined ? { threshold } : {}),
     ...(minSamples !== undefined ? { minSamples } : {}),
     ...(groupBy.length > 0 ? { groupBy } : {}),
@@ -215,9 +233,10 @@ export const parseAlertRuleQuery = (
     ...(Object.keys(filters).length > 0 ? { filters } : {}),
     ...(params.kuery ? { kuery: params.kuery } : {}),
   };
-  // From the query rather than the view link, whose filters a rule grouped by release builds in
-  // its ES|QL.
-  const mobileScope = readMobileScope(query);
+  const mobileScope = {
+    ...(queryScope.osName ? { osName: queryScope.osName } : {}),
+    ...(queryScope.release ? { release: queryScope.release } : {}),
+  };
 
   switch (templateId) {
     case 'web_vital': {
@@ -265,11 +284,12 @@ export const parseAlertRuleQuery = (
 
 /** {@link parseAlertRuleQuery} for a stored rule. */
 export const parseAlertRule = (
-  rule: Pick<RuleResponse, 'query' | 'recovery'>
+  rule: Pick<RuleResponse, 'query' | 'recovery' | 'artifacts'>
 ): CreateAlertRuleInput | null =>
   parseAlertRuleQuery(
     getBreachEsqlQuery(rule.query),
-    getRecoverEsqlQuery(rule.query, rule.recovery)
+    getRecoverEsqlQuery(rule.query, rule.recovery),
+    readDigitalExperienceViewArtifact(rule.artifacts)?.view_path
   );
 
 /** Extracts the application service name from a Digital Experience rule query, even if edited. */

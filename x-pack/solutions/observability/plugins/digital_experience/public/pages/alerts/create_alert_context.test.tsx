@@ -93,9 +93,18 @@ describe('CreateAlertProvider', () => {
     });
     expect(initialRule?.query.base).toContain('production');
     expect(initialRule?.query.base).toContain('/checkout');
-    expect(initialRule?.query.base).toContain(
-      'https://example.org/kbn/s/obs/app/digital_experience/otel-shop'
-    );
+    expect(initialRule?.query.base).not.toContain('view_url');
+    expect(initialRule?.artifacts).toEqual([
+      expect.objectContaining({
+        id: 'digital-experience-view',
+        type: 'digital_experience.view',
+        data: expect.objectContaining({
+          view_path: expect.stringContaining(
+            'https://example.org/kbn/s/obs/app/digital_experience/otel-shop'
+          ),
+        }),
+      }),
+    ]);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(
       'GET /internal/digital_experience/alerts/status',

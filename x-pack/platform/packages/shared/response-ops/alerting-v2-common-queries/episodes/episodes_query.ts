@@ -65,6 +65,8 @@ export interface EpisodesFilterState {
   status?: string[] | null;
   /** Rule ID or null */
   ruleId?: string | null;
+  /** Rule IDs (OR). An empty array matches no episodes; null/undefined leaves rules unfiltered. */
+  ruleIds?: readonly string[] | null;
   /** Group hash — narrows to a single per-rule series (used for deep-links from rule details). */
   groupHash?: string | null;
   /**
@@ -289,7 +291,7 @@ export const applyFilterState = (query: ComposerQuery, filterState: EpisodesFilt
  */
 export type EpisodesBaseFilterState = Pick<
   EpisodesFilterState,
-  'queryString' | 'ruleId' | 'groupHash'
+  'queryString' | 'ruleId' | 'ruleIds' | 'groupHash'
 >;
 
 /**
@@ -309,7 +311,7 @@ export const buildEpisodesBaseQuery = (
   const query = esql.from([ALERT_EVENTS_DATA_STREAM, ALERT_ACTIONS_DATA_STREAM], ['_source'])
     .where`space_id == ${spaceId}`;
 
-  // Narrowing to a single rule or series before the INLINE STATS lets ES skip
+  // Narrowing to specific rules or a series before the INLINE STATS lets ES skip
   // the space-wide aggregation: all the event and action docs of an episode
   // carry its space, owner and `group_hash`, so they share one `series_id` and
   // the aggregated rows are identical.
@@ -317,6 +319,17 @@ export const buildEpisodesBaseQuery = (
     // `.rule-events` docs carry the nested `rule.id`, `.alert-actions` docs
     // the flat `rule_id` — match both so action docs aren't dropped.
     query.where`rule.id == ${filterState.ruleId} OR rule_id == ${filterState.ruleId}`;
+  }
+  if (filterState?.ruleIds) {
+    const uniqueRuleIds = [...new Set(filterState.ruleIds.map((id) => id.trim()).filter(Boolean))];
+    if (uniqueRuleIds.length === 0) {
+      query.pipe('WHERE false');
+    } else if (uniqueRuleIds.length === 1) {
+      query.where`rule.id == ${uniqueRuleIds[0]} OR rule_id == ${uniqueRuleIds[0]}`;
+    } else {
+      const list = uniqueRuleIds.map(escapeStringValue).join(', ');
+      query.pipe(`WHERE rule.id IN (${list}) OR rule_id IN (${list})`);
+    }
   }
   if (filterState?.groupHash) {
     query.where`group_hash == ${filterState.groupHash}`;

@@ -6,22 +6,23 @@
  */
 
 import { getBreachEsqlQuery } from '@kbn/alerting-v2-schemas';
+import { readDigitalExperienceViewArtifact } from '../../../common/alert_artifact';
 import { buildAlertRuleData } from '../../../common/alert_templates';
 import { getRuleCoverage, getRecommendations, previewEpisodes } from './alert_recommendations';
 
 const scope = { serviceName: 'shop', environment: 'production', isMobile: false };
+const builtRule = buildAlertRuleData(
+  { ...scope, templateId: 'web_vital', vital: 'inp' },
+  { spaceId: 'obs', publicBaseUrl: 'https://example.org' }
+);
 const rule = {
   id: 'rule',
   name: 'INP',
   enabled: true,
   every: '5m',
   lookback: '15m',
-  query: getBreachEsqlQuery(
-    buildAlertRuleData(
-      { ...scope, templateId: 'web_vital', vital: 'inp' },
-      { spaceId: 'obs', publicBaseUrl: 'https://example.org' }
-    ).query
-  ),
+  query: getBreachEsqlQuery(builtRule.query),
+  viewPath: readDigitalExperienceViewArtifact(builtRule.artifacts)?.view_path,
 };
 
 describe('alert recommendations', () => {
@@ -85,7 +86,7 @@ describe('alert recommendations', () => {
     ['application', rule.query.replace('"shop"', '"checkout"')],
     ['environment', rule.query.replaceAll('"production"', '"staging"')],
     ['page', rule.query.replace('| STATS', '| WHERE url.full == "https://shop/cart" | STATS')],
-    ['inline page', rule.query.replace('| EVAL', 'AND url.full == "https://shop/cart" | EVAL')],
+    ['inline page', rule.query.replace(' | STATS', ' AND url.full == "https://shop/cart" | STATS')],
   ])('does not trust a stale view URL after a change to the %s scope', (_, query) => {
     expect(query).not.toBe(rule.query);
     expect(getRuleCoverage(scope, [{ ...rule, query }]).missing).toContain('inp');
