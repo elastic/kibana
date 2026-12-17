@@ -316,7 +316,7 @@ describe('InvestigationsQueryService', () => {
       expect(inProgress.findRunStates).not.toHaveBeenCalled();
     });
 
-    it('lists live proposals when the caller may read them', async () => {
+    it('lists live proposals and counts the pending ones when the caller may read them', async () => {
       const list = jest.fn().mockResolvedValue({
         proposals: [
           {
@@ -332,14 +332,21 @@ describe('InvestigationsQueryService', () => {
         ],
         total: 1,
       });
+      const countPendingByConversationIds = jest.fn().mockResolvedValue(new Map([['conv-1', 1]]));
       const proposals = {
-        getProposalsService: () => ({ list }),
+        getProposalsService: () => ({ list, countPendingByConversationIds }),
         getProposalPrivileges: () => ({ assertCanRead: jest.fn().mockResolvedValue(undefined) }),
       } as unknown as ProposalsPluginStart;
       const { service, client } = setup({ proposals });
       client.get.mockResolvedValue(conversation('conv-1'));
 
-      const { proposals: found } = await service.get(request, 'conv-1');
+      const { proposals: found, pending_proposal_count: pendingCount } = await service.get(
+        request,
+        'conv-1'
+      );
+
+      // Counted as a list counts it, which decides whether a failed run reads as incomplete.
+      expect(pendingCount).toBe(1);
 
       expect(found).toEqual([
         {

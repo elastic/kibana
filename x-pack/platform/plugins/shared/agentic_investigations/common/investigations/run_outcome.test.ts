@@ -36,6 +36,15 @@ describe('getInvestigationFailure', () => {
       'incomplete',
     ],
     [
+      'it left a proposal waiting for a decision',
+      {
+        last_run_status: 'timed_out' as const,
+        metadata: { status: 'open' as const },
+        pending_proposal_count: 1,
+      },
+      'incomplete',
+    ],
+    [
       'it recorded an impact',
       {
         last_run_status: 'cancelled' as const,

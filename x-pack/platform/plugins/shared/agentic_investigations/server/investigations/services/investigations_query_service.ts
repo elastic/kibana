@@ -121,13 +121,22 @@ export class InvestigationsQueryService {
   async get(request: KibanaRequest, id: string): Promise<Investigation> {
     const conversation = await this.getInvestigationConversation(request, id);
     const spaceId = this.deps.getSpaceId(request);
-    const [subjects, impact, hypotheses, runStates, proposals] = await Promise.all([
-      this.deps.getSubjectsService().listByConversationIds([id], spaceId),
-      this.deps.getImpactService().findByConversationId(id, spaceId),
-      this.deps.getHypothesesService().findByConversationId(id, spaceId),
-      this.deps.inProgress.findRunStates(request, spaceId, [conversation]),
-      this.listProposals(request, id, spaceId),
-    ]);
+    const [subjects, impact, hypotheses, runStates, proposals, pendingProposalCounts] =
+      await Promise.all([
+        this.deps.getSubjectsService().listByConversationIds([id], spaceId),
+        this.deps.getImpactService().findByConversationId(id, spaceId),
+        this.deps.getHypothesesService().findByConversationId(id, spaceId),
+        this.deps.inProgress.findRunStates(request, spaceId, [conversation]),
+        this.listProposals(request, id, spaceId),
+        // Counted as a list counts it, so a failed run reads the same in the list and here.
+        countPendingProposals({
+          proposals: this.deps.getProposals(),
+          request,
+          conversationIds: [id],
+          spaceId,
+          logger: this.deps.logger,
+        }),
+      ]);
 
     const removed = removedAttachmentIds(conversation.attachments);
     const visibleHypotheses = hypotheses && !removed.has(hypotheses.id) ? hypotheses : undefined;
@@ -137,6 +146,9 @@ export class InvestigationsQueryService {
         runState: runStates.get(id),
         subjects: subjects.filter(({ id: docId }) => !removed.has(docId)),
         impact: impact && !removed.has(impact.id) ? impact : undefined,
+      }),
+      ...(pendingProposalCounts && {
+        pending_proposal_count: pendingProposalCounts.get(id) ?? 0,
       }),
       ...(visibleHypotheses && { hypotheses: toHypothesesResponse(visibleHypotheses) }),
       proposals,

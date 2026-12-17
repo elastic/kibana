@@ -10,7 +10,9 @@ import type { InvestigationSummary } from './investigation';
 /**
  * How an investigation whose latest run did not succeed reads to a user. `incomplete`: the agent
  * recorded some output before it stopped, so that output is shown but cannot be trusted as whole.
- * `failed`: it recorded nothing.
+ * `failed`: it recorded nothing. A proposed action still waiting for a decision counts as output:
+ * the agent proposes during its round, before its findings are recorded, and the proposal must stay
+ * reachable to be decided.
  */
 export type InvestigationFailure = 'failed' | 'incomplete';
 
@@ -19,12 +21,19 @@ export const getInvestigationFailure = ({
   last_run_status: lastRunStatus,
   metadata,
   impact,
-}: Pick<InvestigationSummary, 'last_run_status' | 'metadata' | 'impact'>):
-  | InvestigationFailure
-  | undefined => {
+  pending_proposal_count: pendingProposalCount,
+}: Pick<
+  InvestigationSummary,
+  'last_run_status' | 'metadata' | 'impact' | 'pending_proposal_count'
+>): InvestigationFailure | undefined => {
   if (!lastRunStatus) {
     return undefined;
   }
-  const hasOutput = Boolean(metadata.summary?.trim() || metadata.verdict?.trim() || impact);
+  const hasOutput = Boolean(
+    metadata.summary?.trim() ||
+    metadata.verdict?.trim() ||
+    impact ||
+    (pendingProposalCount ?? 0) > 0
+  );
   return hasOutput ? 'incomplete' : 'failed';
 };

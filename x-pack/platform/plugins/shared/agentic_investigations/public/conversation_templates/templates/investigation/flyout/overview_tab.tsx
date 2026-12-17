@@ -154,8 +154,8 @@ export const InvestigationOverview: React.FC<
   const awaitingFindings =
     (data?.in_progress ?? false) && !impact && !conclusion && (data?.proposals.length ?? 0) === 0;
 
-  // A run that recorded nothing leaves nothing to show but the failure: the trigger and the
-  // proposals belong to an investigation that never ran.
+  // A run that recorded nothing leaves nothing to show but the failure: the trigger belongs to an
+  // investigation that never ran. A pending proposal makes the run incomplete, so it stays shown.
   if (data && getInvestigationFailure(data) === 'failed') {
     return <FailureCallout summary={data} investigation={investigation} retry={retry} />;
   }
