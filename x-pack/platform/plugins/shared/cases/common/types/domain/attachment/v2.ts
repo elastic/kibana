@@ -8,7 +8,6 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { jsonValueSchema } from '../../../schema';
 import {
-  CHAT_ATTACHMENT_TYPE,
   SECURITY_EVENT_ATTACHMENT_TYPE,
   SECURITY_ALERT_ATTACHMENT_TYPE,
   OBSERVABILITY_ALERT_ATTACHMENT_TYPE,
@@ -144,7 +143,6 @@ const UnifiedDocumentAttachmentPayloadSchema = lazySchema(() =>
         z.literal(STACK_ALERT_ATTACHMENT_TYPE),
         z.literal(SECURITY_ENTITY_ATTACHMENT_TYPE),
         z.literal(SECURITY_ATTACK_ATTACHMENT_TYPE),
-        z.literal(CHAT_ATTACHMENT_TYPE),
       ]),
       attachmentId: z.union([z.string(), z.array(z.string())]),
       owner: z.string(),
