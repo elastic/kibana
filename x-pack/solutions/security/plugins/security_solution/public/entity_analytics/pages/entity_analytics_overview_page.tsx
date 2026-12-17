@@ -13,6 +13,7 @@ import { SecuritySolutionPageWrapper } from '../../common/components/page_wrappe
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useEntityStoreStatus } from '../components/entity_store/hooks/use_entity_store';
 import { useEntityAnalyticsUrlState } from '../components/home/entities_grid';
+import { AssetCriticalitySection } from '../components/overview/asset_criticality_section/asset_criticality_section';
 import { NeedsAttentionSection } from '../components/overview/needs_attention_section/needs_attention_section';
 import { EntityAnalyticsHomeHeader } from './entity_analytics_home_header';
 import { EntityStoreDisabledEmptyPrompt } from './entity_store_disabled_empty_prompt';
@@ -40,6 +41,7 @@ export const EntityAnalyticsOverviewPage = React.memo(() => {
               <EuiFlexItem grow={false}>
                 <EuiFlexGrid columns={2} gutterSize="m">
                   <NeedsAttentionSection timeRange={timeRange} />
+                  <AssetCriticalitySection timeRange={timeRange} />
                 </EuiFlexGrid>
               </EuiFlexItem>
             </EuiFlexGroup>

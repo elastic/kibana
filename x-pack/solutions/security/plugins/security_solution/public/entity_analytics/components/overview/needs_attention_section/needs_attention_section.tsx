@@ -9,17 +9,16 @@ import React from 'react';
 import { EuiButton, EuiSkeletonRectangle, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { useGetLinkProps } from '@kbn/security-solution-navigation/links';
 
 import type { SignalCardData, SignalCardId } from '../../home/needs_attention_tiles/data';
 import type { TimeRange } from '../../../../../common/entity_analytics/home/constants';
-import { SecurityPageName } from '../../../../app/types';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { EMPTY_ENTITY_FILTERS } from '../../home/entities_grid/common';
 import { ENTITY_ANALYTICS_URL_PARAMS } from '../../home/entities_grid/hooks/use_entity_analytics_url_state';
 import { useNeedsAttentionAccess } from '../../needs_attention/use_needs_attention_access';
 import { useNeedsAttentionSignals } from '../../needs_attention/use_needs_attention_signals';
 import { OverviewSection } from '../overview_section';
+import { useAllEntitiesLinks } from '../use_all_entities_links';
 import { NeedsAttentionRow } from './needs_attention_row';
 import type { SignalStatus } from './needs_attention_row';
 
@@ -87,7 +86,7 @@ interface NeedsAttentionSectionProps {
 
 export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ timeRange }) => {
   const spaceId = useSpaceId();
-  const getLinkProps = useGetLinkProps();
+  const { getAllEntitiesLink } = useAllEntitiesLinks(timeRange);
   const { readAccess } = useNeedsAttentionAccess();
   const { cards, tileEntityIds } = useNeedsAttentionSignals({
     page: 'overview',
@@ -98,12 +97,6 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ ti
     skip: !spaceId,
     withTrends: false,
   });
-
-  const getAllEntitiesLink = (params: Record<string, string>) =>
-    getLinkProps({
-      id: SecurityPageName.entityAnalyticsHomePage,
-      path: `?${new URLSearchParams(params).toString()}`,
-    });
 
 
   const isWaitingForAccess =
@@ -138,7 +131,7 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ ti
           size="s"
           color="text"
           iconType="listBullet"
-          {...getAllEntitiesLink({ [ENTITY_ANALYTICS_URL_PARAMS.TIME_RANGE]: timeRange })}
+          {...getAllEntitiesLink({})}
         >
           {i18n.translate(
             'xpack.securitySolution.entityAnalytics.overview.needsAttention.browseAllEntities',
@@ -152,7 +145,6 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ ti
         const status = statuses[index];
         const hasEntities = status === 'ready' && card.value > 0;
         const linkProps = getAllEntitiesLink({
-          [ENTITY_ANALYTICS_URL_PARAMS.TIME_RANGE]: timeRange,
           [ENTITY_ANALYTICS_URL_PARAMS.ACTIVE_TILE]: card.id,
         });
 
