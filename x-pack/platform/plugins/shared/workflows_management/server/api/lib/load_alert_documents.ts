@@ -106,31 +106,23 @@ const searchAlertSourcesByIds = async ({
   return documents;
 };
 
-const expandKeepingLiteralKeys = (
-  alert: Alert,
+const splitLiteralKeys = (
+  source: Record<string, unknown>,
   literalKeyGroups: readonly string[]
-): Record<string, unknown> => {
-  const expandable: Record<string, unknown> = {};
+): { rest: Record<string, unknown>; literal: Record<string, Record<string, unknown>> } => {
+  const rest: Record<string, unknown> = {};
   const literal: Record<string, Record<string, unknown>> = {};
-  for (const [key, value] of Object.entries(alert)) {
+  for (const [key, value] of Object.entries(source)) {
     const group = literalKeyGroups.find((candidate) => key.startsWith(`${candidate}.`));
     if (group) {
       const columns = literal[group] ?? {};
       columns[key.slice(group.length + 1)] = value;
       literal[group] = columns;
     } else {
-      expandable[key] = value;
+      rest[key] = value;
     }
   }
-  const expanded = expandFlattenedAlert(expandable) as Record<string, unknown>;
-  for (const [group, entries] of Object.entries(literal)) {
-    const existing = expanded[group];
-    expanded[group] = {
-      ...(existing !== null && typeof existing === 'object' ? existing : {}),
-      ...entries,
-    };
-  }
-  return expanded;
+  return { rest, literal };
 };
 
 const formatAndExpand = (
@@ -138,19 +130,23 @@ const formatAndExpand = (
   ruleTypes: AlertRuleTypes,
   literalKeyGroups: readonly string[] = []
 ): LoadedAlertDocument => {
-  let alert = _source as Alert;
+  // The literal keys are set aside before `formatAlert`, which may expand dotted keys itself.
+  const { rest, literal } = splitLiteralKeys(_source, literalKeyGroups);
+  let alert = rest as Alert;
   const ruleTypeId = get(alert, ALERT_RULE_TYPE_ID) as string | undefined;
   const formatAlert = ruleTypes.get(ruleTypeId || QUERY_RULE_TYPE_ID)?.alerts?.formatAlert;
   if (formatAlert) {
     alert = formatAlert(alert) as Alert;
   }
-  return {
-    _id,
-    _index,
-    ...(literalKeyGroups.length > 0
-      ? expandKeepingLiteralKeys(alert, literalKeyGroups)
-      : (expandFlattenedAlert(alert) as Record<string, unknown>)),
-  };
+  const expanded = expandFlattenedAlert(alert) as Record<string, unknown>;
+  for (const [group, columns] of Object.entries(literal)) {
+    const existing = expanded[group];
+    expanded[group] = {
+      ...(existing !== null && typeof existing === 'object' ? existing : {}),
+      ...columns,
+    };
+  }
+  return { _id, _index, ...expanded };
 };
 
 /** Returns a check that adds documents to a running byte total and throws once it exceeds `maxBytes`. */

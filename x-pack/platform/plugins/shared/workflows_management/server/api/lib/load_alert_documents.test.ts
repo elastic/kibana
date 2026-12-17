@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { expandFlattenedAlert } from '@kbn/alerting-plugin/server/alerts_client/lib';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { QUERY_RULE_TYPE_ID } from '@kbn/securitysolution-rules';
@@ -233,6 +234,43 @@ describe('loadAlertDocuments', () => {
         'session.source_ips': ['10.0.0.1'],
       });
       expect(alert.kibana).toEqual({ alert: { rule: { name: 'My rule' } } });
+    });
+
+    // Security rules register a `formatAlert` that expands dotted keys itself, so the columns have
+    // to be set aside before it runs.
+    it('keeps the columns separate when the rule type formatter expands dotted keys', async () => {
+      const expandingFormatAlert = jest.fn((alert: Record<string, unknown>) =>
+        expandFlattenedAlert(alert)
+      );
+      esClient.search.mockResponseOnce(
+        searchResponse([
+          {
+            _id: 'a1',
+            _source: {
+              'Esql.session.user_agents': ['curl'],
+              'Esql.session.source_ips': ['10.0.0.1'],
+              'kibana.alert.rule.name': 'My rule',
+            },
+          },
+        ])
+      );
+
+      const { alerts } = await loadAlertDocuments({
+        alerts: { ids: ['a1'], index: INDEX },
+        literalKeyGroups: ['Esql'],
+        esClient,
+        ruleTypes: new Map([
+          [QUERY_RULE_TYPE_ID, { alerts: { formatAlert: expandingFormatAlert } }],
+        ]) as unknown as AlertRuleTypes,
+        logger,
+      });
+
+      expect(expandingFormatAlert).toHaveBeenCalledTimes(1);
+      expect(alerts[0].Esql).toEqual({
+        'session.user_agents': ['curl'],
+        'session.source_ips': ['10.0.0.1'],
+      });
+      expect(alerts[0].kibana).toEqual({ alert: { rule: { name: 'My rule' } } });
     });
 
     it('adds the columns to an Esql object that is already nested', async () => {
