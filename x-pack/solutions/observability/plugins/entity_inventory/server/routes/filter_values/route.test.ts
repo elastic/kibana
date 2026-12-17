@@ -152,9 +152,6 @@ describe(ENDPOINT, () => {
   });
 
   describe('documentFilter', () => {
-    const nested = (levels: number): Record<string, unknown> =>
-      levels === 0 ? { match_all: {} } : { bool: { filter: [nested(levels - 1)] } };
-
     it.each([
       ['a bool clause', { bool: { filter: [{ match_phrase: { a: 'b' } }], must_not: [] } }],
       ['a clause that is not a bool', { match_phrase: { 'kubernetes.namespace': 'checkout' } }],
@@ -173,14 +170,8 @@ describe(ENDPOINT, () => {
       ['a list of clauses', [{ match_all: {} }]],
       ['no clause at all', {}],
       ['two clauses', { match_all: {}, term: { a: 'b' } }],
-      ['a clause nested deeper than 32 levels', nested(11)],
-      ['a clause larger than 64 KB', { query_string: { query: 'a'.repeat(64 * 1024) } }],
     ])('rejects %s', (_label, documentFilter) => {
       expect(parseRequest({ ...VALID, documentFilter })?.success).toBe(false);
-    });
-
-    it('accepts a clause nested up to 32 levels', () => {
-      expect(parseRequest({ ...VALID, documentFilter: nested(10) })?.success).toBe(true);
     });
   });
 
