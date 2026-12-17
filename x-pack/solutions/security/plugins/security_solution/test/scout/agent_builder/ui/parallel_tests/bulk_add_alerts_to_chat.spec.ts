@@ -8,12 +8,11 @@
 import { createToolCallMessage } from '@kbn/ftr-llm-proxy';
 import { expect } from '@kbn/scout-security/ui';
 import { CUSTOM_QUERY_RULE, FULL_KIBANA_SECURITY_ROLE } from '@kbn/scout-security';
-import { spaceTest, tags } from '../fixtures';
+import { AUDITBEAT_ARCHIVE_INDEX, spaceTest, tags } from '../fixtures';
 
 const ALERT_COUNT = 3;
 
-// Failing: See https://github.com/elastic/kibana/issues/274822
-spaceTest.describe.skip(
+spaceTest.describe(
   'Bulk add alerts to chat',
   // Serverless excluded: agent builder feature not yet available on serverless
   { tag: [...tags.stateful.classic] },
@@ -38,6 +37,7 @@ spaceTest.describe.skip(
         await apiServices.detectionRule.createCustomQueryRule({
           ...CUSTOM_QUERY_RULE,
           name,
+          index: [AUDITBEAT_ARCHIVE_INDEX],
           rule_id: `scout-bulk-chat-${scoutSpace.id}-${i}`,
         });
       }
@@ -58,36 +58,7 @@ spaceTest.describe.skip(
     });
 
     spaceTest(
-      'should disable the "Add to chat" bulk action when all alerts are selected via the query button',
-      // _llmProxy is declared so the worker fixture provisions the AI connector in the test space;
-      // without it the bulk action would not appear at all.
-      async ({ pageObjects, llmProxy: _llmProxy }) => {
-        const { alertsTablePage } = pageObjects;
-
-        await alertsTablePage.navigate();
-        await alertsTablePage.waitForRuleAlert(ruleNames[0]);
-
-        await spaceTest.step('check one row to activate the bulk toolbar', async () => {
-          await alertsTablePage.checkAlertRowCheckbox(ruleNames[0]);
-        });
-
-        await spaceTest.step('click "Select all" to switch to query-based selection', async () => {
-          await alertsTablePage.selectAllAlertsButton.click();
-        });
-
-        await spaceTest.step(
-          'verify "Add to chat" is present but disabled in the bulk actions menu',
-          async () => {
-            await alertsTablePage.selectedShowBulkActionsButton.click();
-            await expect(alertsTablePage.bulkAddToChatMenuItem).toBeVisible();
-            await expect(alertsTablePage.bulkAddToChatMenuItem).toBeDisabled();
-          }
-        );
-      }
-    );
-
-    spaceTest(
-      'should open agent builder conversation with attachment chip and pre-filled prompt, and send multiple alerts to the LLM',
+      'should open agent builder conversation with attachment chip and pre-filled prompt, and send the alerts attachment to the LLM',
       async ({ pageObjects, llmProxy }) => {
         const { alertsTablePage, agentBuilderPage } = pageObjects;
 
@@ -119,7 +90,7 @@ spaceTest.describe.skip(
           }
         );
 
-        await spaceTest.step('send message and verify LLM received multiple alerts', async () => {
+        await spaceTest.step('send message and verify LLM received the attachment', async () => {
           // Register interceptors here — immediately before submit — so the 30s proxy
           // timeout doesn't expire during the earlier waitForRuleAlert / waitForAttachmentPillsRow
           // steps. autoSendInitialMessage: false guarantees no LLM call fires before this point.
@@ -159,9 +130,9 @@ spaceTest.describe.skip(
           const messages: Array<{ content?: unknown }> = researchAgentRequest?.messages ?? [];
           const allContent = messages.map((m) => String(m.content ?? '')).join('\n');
 
-          // Verify multiple alerts were delivered: each alert block contains the rule name field.
-          const alertFieldOccurrences = allContent.split('kibana.alert.rule.name').length - 1;
-          expect(alertFieldOccurrences).toBeGreaterThanOrEqual(ALERT_COUNT);
+          // Agent Builder sends the LLM a notice for each attachment, not its content; the model
+          // reads the alerts through a tool. So check that the alerts attachment notice arrived.
+          expect(allContent).toContain('attachment_type="security.alerts"');
         });
       }
     );

@@ -21,7 +21,7 @@ import {
 } from '../../infra/elasticsearch';
 import { getLatestEntitiesIndexName } from '../../../common/domain/entity_index';
 import { getErrorMessage } from '../../../common';
-import { DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS } from '../saved_objects';
+import { DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS, truncateErrorMessage } from '../saved_objects';
 import {
   getHistorySnapshotIndexName,
   getLegacySecurityHistorySnapshotIndexName,
@@ -623,7 +623,7 @@ export class HistorySnapshotClient {
       await this.globalStateClient.update({
         historySnapshot: {
           lastError: {
-            message: error.message,
+            message: truncateErrorMessage(error.message),
             timestamp: moment.utc().toISOString(),
           },
         },

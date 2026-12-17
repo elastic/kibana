@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod';
-import { createRequestBodySchema } from '../create/schemas';
-import { readResponseBodySchema } from '../read/schemas';
+import { getCreateRequestBodySchema } from '../create/schemas';
+import { getReadResponseBodySchema } from '../read/schemas';
 
-export const updateRequestBodySchema = createRequestBodySchema;
+export const getUpdateRequestBodySchema = getCreateRequestBodySchema;
 
-export const updateResponseBodySchema = z.lazy(() => readResponseBodySchema);
+export const getUpdateResponseBodySchema = getReadResponseBodySchema;

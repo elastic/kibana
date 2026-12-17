@@ -13,7 +13,6 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
-import type { OverviewFilters } from '../../../../../common/overview_filters';
 import { toPagePath } from '../../../../../common/sessions';
 import type { TopPage } from '../../../../../common/types/usage';
 import {
@@ -29,7 +28,7 @@ import { DataPanel } from '../../../../components/data_panel';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import { WebVitalValue } from '../../../../components/web_vital_badges';
 import { TruncatedCode } from '../../../../components/truncated_code';
-import { useCreateAlert } from '../../../alerts/create_alert_context';
+import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 import { PageSloCell } from '../../../slos/application_slo_chips';
 import type { DigitalExperienceSlo } from '../../../slos/slo_items';
@@ -88,7 +87,7 @@ export function TopPagesPanel({
   selectedUrls: readonly string[];
   /** Includes the page in the filter, or removes it when it is included already. */
   onSelectPage: (url: string) => void;
-  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  alertContext?: OverviewAlertContext;
   /** The SLOs of the application, whose status of a page is shown on its row. */
   slos?: readonly DigitalExperienceSlo[];
 }) {

@@ -41,6 +41,8 @@ dependsOn:
   - '@kbn/router-utils'
   - '@kbn/react-kibana-mount'
   - '@kbn/ui-callout'
+  - '@kbn/cloud-plugin'
+  - '@kbn/projects-solutions-groups'
 tags:
   - plugin
   - prod
