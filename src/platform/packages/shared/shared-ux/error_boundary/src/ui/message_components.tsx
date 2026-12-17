@@ -40,14 +40,32 @@ const CodePanel: React.FC<CodePanelProps> = (props) => {
     prefix: 'simpleFlyoutTitle',
   });
 
-  const errorString = error.toString();
-  const errorStack = error.stack
-    ? error.stack.startsWith(errorString)
-      ? error.stack
-      : `${errorString}\n${error.stack}`
+  let errorString = '';
+  try {
+    errorString = String(error);
+  } catch {
+    errorString = 'Unknown error';
+  }
+
+  let rawStack = '';
+  try {
+    if (typeof error?.stack === 'string') {
+      rawStack = error.stack;
+    }
+  } catch {
+    // Ignore errors thrown by a custom stack getter
+  }
+
+  const errorStack = rawStack
+    ? errorString && rawStack.startsWith(errorString)
+      ? rawStack
+      : [errorString, rawStack].filter(Boolean).join('\n')
     : errorString;
   const errorName = errorComponentName ? strings.details.componentName(errorComponentName) : null;
-  const componentStack = errorInfo?.componentStack?.replace(/^\n+/, '') || null;
+  const componentStack =
+    typeof errorInfo?.componentStack === 'string'
+      ? errorInfo.componentStack.replace(/^\n+/, '') || null
+      : null;
   const componentDetails = [errorName, componentStack].filter(Boolean).join('\n');
   const errorDetails = [errorStack, componentDetails].filter(Boolean).join('\n\n');
 
