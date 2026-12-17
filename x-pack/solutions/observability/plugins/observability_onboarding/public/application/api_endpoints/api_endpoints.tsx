@@ -26,6 +26,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { ObservabilityOnboardingAppServices } from '../..';
@@ -169,7 +170,7 @@ export const ApiEndpoints = ({
         description: (
           <FormattedMessage
             id="xpack.observability_onboarding.apiEndpoints.managedBulkEndpointDescription"
-            defaultMessage="Use this for log shippers that send {bulk} {create} actions to {streams} data streams. Elastic buffers writes to absorb short spikes and acknowledges them before indexing. {docs}"
+            defaultMessage="Use this for log shippers that send {bulk} {create} actions to {streams} data streams. Elastic buffers writes to absorb short spikes. {docs}"
             values={{
               bulk: <EuiCode>{'_bulk'}</EuiCode>,
               create: <EuiCode>{'create'}</EuiCode>,
@@ -238,6 +239,27 @@ export const ApiEndpoints = ({
             <EuiText size="s" color="subdued">
               <p>{description}</p>
             </EuiText>
+          </>
+        )}
+        {id === ApiEndpointId.Elasticsearch && (
+          <>
+            <EuiSpacer size="s" />
+            <KbnWarningCallout
+              size="s"
+              announceOnMount={false}
+              title={
+                <FormattedMessage
+                  id="xpack.observability_onboarding.apiEndpoints.managedBulkWarningTitle"
+                  defaultMessage="Managed bulk confirms receipt before indexing"
+                />
+              }
+              text={
+                <FormattedMessage
+                  id="xpack.observability_onboarding.apiEndpoints.managedBulkWarningDescription"
+                  defaultMessage="A successful bulk item means Elastic queued the write. Elasticsearch indexes it later, and the bulk response omits any indexing errors. Use the Elasticsearch endpoint if your shipper needs per-document indexing results."
+                />
+              }
+            />
           </>
         )}
       </React.Fragment>
