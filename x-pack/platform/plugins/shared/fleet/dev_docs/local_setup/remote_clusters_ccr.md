@@ -20,13 +20,6 @@ The communication between clusters happens as follows:
 Remove `elasticsearch.hosts`.
 
 
- The `enableSyncIntegrationsOnRemote` feature flag should be enabled by default. If not, set it with:
-
-```yaml
-  xpack.fleet.experimentalFeatures:
-    enableSyncIntegrationsOnRemote: true
-```
-
 This configuration allows to run two local ES clusters in parallel, each one having its own instance of Kibana.
 
 ### Start Cluster B (remote)
