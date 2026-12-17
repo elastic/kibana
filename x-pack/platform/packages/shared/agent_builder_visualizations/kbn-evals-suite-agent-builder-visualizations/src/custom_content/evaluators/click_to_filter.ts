@@ -8,12 +8,11 @@
 import { load } from 'cheerio';
 import type { EvaluationResult } from '@kbn/evals';
 import { fillTemplateDatasets } from '@kbn/custom-content-renderer';
+import { buildRenameSourceFieldMap, getQuerySummary, resolveSourceField } from '@kbn/esql-utils';
 import type { EsqlQueryResult, EsqlQueryRunner } from '../../evaluators/esql_query_runner';
 import { skippedResult } from '../../evaluator_utils';
 import { getQueries, type CustomContentTaskOutput } from '../custom_content_output';
 import type { CustomContentEvaluator } from '../types';
-import { normalizeQuery } from './query_contents';
-import { readGroupings } from './query_grouping';
 
 export const CUSTOM_CONTENT_CLICK_TO_FILTER_EVALUATOR_NAME = 'Custom Content Click To Filter';
 export const CUSTOM_CONTENT_FILTER_BUTTON_LABEL_EVALUATOR_NAME =
@@ -97,6 +96,34 @@ const filtersByValue = ({ op, value }: FilterButton): boolean =>
 const isColumnOf = (column: string | undefined, field: string): boolean =>
   column !== undefined && (column === field || column === `${field}.keyword`);
 
+/** What a column is in a query that returned it, told apart as the panel's click handler does. */
+type ColumnKind =
+  | { kind: 'field'; sourceField: string }
+  | { kind: 'computed' }
+  | { kind: 'measure' };
+
+/** What a column is in each query that returned it. */
+const resolveColumn = (
+  column: string,
+  queries: string[],
+  results: EsqlQueryResult[]
+): ColumnKind[] =>
+  queries.flatMap((query, index): ColumnKind[] => {
+    if (!results[index]?.columns?.some(({ name }) => name === column)) {
+      return [];
+    }
+    const summary = getQuerySummary(query);
+    if ([...(summary.aggregates ?? [])].some(({ field }) => field === column)) {
+      return [{ kind: 'measure' }];
+    }
+    const { isSourceFieldFilterable, sourceField } = resolveSourceField(
+      column,
+      summary,
+      buildRenameSourceFieldMap(query)
+    );
+    return [isSourceFieldFilterable ? { kind: 'field', sourceField } : { kind: 'computed' }];
+  });
+
 /** The values a column holds in the rows of the queries, as the template prints them. */
 const valuesOf = (results: EsqlQueryResult[], column: string): Set<string> =>
   new Set(
@@ -126,6 +153,7 @@ export const createClickToFilterEvaluator = ({
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
     const fields = expected?.filtersOn ?? [];
+    const onComputed = expected?.filtersOnComputed === true;
     if (expected?.noFilter === true) {
       // What acts on a click is decided by the template, before any data is filled in.
       const { template } = output.after ?? {};
@@ -141,7 +169,7 @@ export const createClickToFilterEvaluator = ({
           : 'The template has no element that acts on a click, as none was asked for.',
       };
     }
-    if (fields.length === 0) {
+    if (fields.length === 0 && !onComputed) {
       return skippedResult('No click to filter expected for this example.');
     }
 
@@ -160,20 +188,33 @@ export const createClickToFilterEvaluator = ({
       };
     }
 
-    const groupings = getQueries(output.after).flatMap((query) => {
-      try {
-        return readGroupings(query).map(normalizeQuery);
-      } catch {
-        return [];
-      }
-    });
+    const queries = getQueries(output.after);
+    const kindsOf = (column: string | undefined): ColumnKind[] =>
+      column === undefined ? [] : resolveColumn(column, queries, results);
+    // A column is the field when any query returns it as the field: the click handler then
+    // filters on the field, for the whole dashboard.
+    const fieldOf = (column: string | undefined): string | undefined =>
+      kindsOf(column).flatMap((kind) => (kind.kind === 'field' ? [kind.sourceField] : []))[0];
+    const valuesComeFromRows = (column: string, filtering: FilterButton[]): boolean => {
+      // Every value is one of the column's, and the buttons do not all carry one typed-in value
+      // while the column has several.
+      const known = valuesOf(results, column);
+      const shown = new Set(filtering.map(({ value }) => value));
+      return (
+        filtering.every(({ value }) => value !== undefined && known.has(value)) &&
+        shown.size >= Math.min(2, known.size)
+      );
+    };
 
-    // Three checks per field: a button filters by a column of it, the column keeps its field name,
-    // and the values come from the rows. A field without such a button fails all three.
+    // Three checks per field: a button filters by a column of it, the column is the field in its
+    // query (under its own name or renamed), and the values come from the rows. A field without such
+    // a button fails all three.
     const problems: string[] = [];
     let passed = 0;
     for (const field of fields) {
-      const ofField = buttons.filter(({ field: column }) => isColumnOf(column, field));
+      const ofField = buttons.filter(
+        ({ field: column }) => isColumnOf(column, field) || isColumnOf(fieldOf(column), field)
+      );
       const filtering = ofField.filter(filtersByValue);
       if (filtering.length === 0) {
         problems.push(
@@ -189,23 +230,19 @@ export const createClickToFilterEvaluator = ({
       }
       passed += 1;
 
-      const column = filtering[0].field ?? field;
-      if (groupings.includes(normalizeQuery(column))) {
+      const onField = filtering.filter(({ field: column }) => isColumnOf(fieldOf(column), field));
+      const column = (onField[0] ?? filtering[0]).field ?? field;
+      if (onField.length > 0) {
         passed += 1;
       } else {
         problems.push(
-          `${column} is not grouped by under its own name in any query (an alias or a RENAME): the click then only filters when the new name happens to be a field of the index.`
+          kindsOf(column).length === 0
+            ? `${column} is not a column that the queries return.`
+            : `${column} is a column the query computes, not the ${field} field: a click adds an ES|QL pill, which only the queries that compute it apply.`
         );
       }
 
-      // Every value is one of the column's, and the buttons do not all carry one typed-in value
-      // while the column has several.
-      const known = valuesOf(results, column);
-      const shown = new Set(filtering.map(({ value }) => value));
-      if (
-        filtering.every(({ value }) => value !== undefined && known.has(value)) &&
-        shown.size >= Math.min(2, known.size)
-      ) {
+      if (valuesComeFromRows(column, onField.length > 0 ? onField : filtering)) {
         passed += 1;
       } else {
         problems.push(
@@ -214,14 +251,45 @@ export const createClickToFilterEvaluator = ({
       }
     }
 
+    // Two checks for a computed column: a button filters by a column the query computes (not a
+    // measure), and the values come from the rows.
+    if (onComputed) {
+      const computed = buttons.filter(filtersByValue).filter(({ field: column }) => {
+        const kinds = kindsOf(column);
+        return kinds.length > 0 && kinds.every(({ kind }) => kind === 'computed');
+      });
+      if (computed.length === 0) {
+        problems.push(
+          `No filter button is on a column that the query computes (found: ${distinct(
+            buttons.map(({ field: column }) =>
+              column === undefined
+                ? undefined
+                : `${column} (${distinct(kindsOf(column).map(({ kind }) => kind)).join(', ')})`
+            )
+          ).join(', ')}).`
+        );
+      } else {
+        passed += 1;
+        const column = computed[0].field ?? '';
+        const ofColumn = computed.filter(({ field: named }) => named === column);
+        if (valuesComeFromRows(column, ofColumn)) {
+          passed += 1;
+        } else {
+          problems.push(
+            `The values of the ${column} buttons are not read from the rows of that column.`
+          );
+        }
+      }
+    }
+
     return {
-      score: passed / (fields.length * 3),
+      score: passed / (fields.length * 3 + (onComputed ? 2 : 0)),
       label: problems.length === 0 ? 'click-to-filter-works' : 'click-to-filter-broken',
       explanation:
         problems.length === 0
-          ? 'Each expected field has a button that filters on a plain grouping column.'
+          ? 'Each expected filter has a button on the right column, with values read from the rows.'
           : problems.join(' '),
-      metadata: { buttons, groupings },
+      metadata: { buttons },
     };
   },
 });
@@ -253,7 +321,7 @@ export const createFilterButtonLabelEvaluator = ({
   kind: 'CODE',
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
-    if (!expected?.filtersOn?.length) {
+    if (!expected?.filtersOn?.length && expected?.filtersOnComputed !== true) {
       return skippedResult('No click to filter expected for this example.');
     }
     const rendered = await renderPanel(output, runQuery);
