@@ -48,6 +48,23 @@ describe('FieldDefinitionsService', () => {
   });
 
   describe('getFieldDefinitions', () => {
+    it('keeps punctuation inside quoted owner values', async () => {
+      soClient.find.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        per_page: MAX_FIELD_DEFINITIONS_PER_OWNER,
+        page: 1,
+      } as SavedObjectsFindResponse<FieldDefinition>);
+
+      await service.getFieldDefinitions(['a(b){c}:d']);
+
+      expect(soClient.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          filter: `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "a(b){c}:d"`,
+        })
+      );
+    });
+
     it('returns an empty result when no owners are provided', async () => {
       const result = await service.getFieldDefinitions([]);
       expect(result).toEqual({ fieldDefinitions: [], total: 0 });

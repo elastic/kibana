@@ -9,7 +9,7 @@ import type { IRouter } from '@kbn/core/server';
 import { lastValueFrom } from 'rxjs';
 import type { DataRequestHandlerContext } from '@kbn/data-plugin/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import { escapeKuery } from '@kbn/es-query';
+import { escapeQuotes } from '@kbn/es-query';
 import type { ECSMapping } from '@kbn/osquery-io-ts-types';
 
 import { PLUGIN_ID } from '../../../common';
@@ -128,7 +128,7 @@ export const exportLiveQueryResultsRoute = (
 
         return handler(context, request, response, {
           actionId,
-          baseFilter: `action_id: "${escapeKuery(actionId)}"`,
+          baseFilter: `action_id: "${escapeQuotes(actionId)}"`,
           metadata: { action_id: actionId, query },
           fileNamePrefix: `osquery-results-${actionId}`,
           ecsMapping,

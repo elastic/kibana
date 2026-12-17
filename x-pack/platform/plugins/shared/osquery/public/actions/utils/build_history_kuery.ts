@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { escapeQuotes } from '@kbn/es-query';
+
 const escapeKuery = (value: string): string => value.replace(/[\\"/():<>*{}[\]]/g, '\\$&');
 
 export const buildHistoryKuery = ({
@@ -25,7 +27,7 @@ export const buildHistoryKuery = ({
 
   if (selectedUserIds.length > 0) {
     const userClauses = selectedUserIds
-      .map((userId) => `user_id: "${escapeKuery(userId)}"`)
+      .map((userId) => `user_id: "${escapeQuotes(userId)}"`)
       .join(' OR ');
     parts.push(`(${userClauses})`);
   }

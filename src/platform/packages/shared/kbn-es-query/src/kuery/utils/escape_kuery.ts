@@ -18,8 +18,8 @@ export function escapeQuotes(str: string) {
 }
 
 /**
- * Escapes a Kuery node value to ensure that special characters, operators, and whitespace do not result in a parsing error or unintended
- * behavior when using the value as an argument for the `buildNode` function.
+ * Escapes an unquoted Kuery node value to ensure that special characters, operators, and whitespace do not result in a parsing error or unintended
+ * behavior when using the value as an argument for the `buildNode` function. Use `escapeQuotes` for values inside double quotes.
  */
 export const escapeKuery = flow(escapeSpecialCharacters, escapeAndOr, escapeNot, escapeWhitespace);
 

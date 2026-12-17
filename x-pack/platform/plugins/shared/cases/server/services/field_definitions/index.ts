@@ -13,7 +13,7 @@ import type {
   SavedObjectsUpdateResponse,
 } from '@kbn/core/server';
 import { castArray } from 'lodash';
-import { escapeKuery } from '@kbn/es-query';
+import { escapeQuotes } from '@kbn/es-query';
 import { parse as parseYaml } from 'yaml';
 import type {
   CreateFieldDefinitionInput,
@@ -85,7 +85,7 @@ export class FieldDefinitionsService {
     }
 
     const ownerFilter = owners
-      .map((o) => `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "${escapeKuery(o)}"`)
+      .map((o) => `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "${escapeQuotes(o)}"`)
       .join(' OR ');
 
     const result = await this.dependencies.unsecuredSavedObjectsClient.find<FieldDefinition>({
@@ -120,7 +120,7 @@ export class FieldDefinitionsService {
       owners.length > 0
         ? owners
             .map(
-              (o) => `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "${escapeKuery(o)}"`
+              (o) => `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "${escapeQuotes(o)}"`
             )
             .join(' OR ')
         : undefined;
@@ -157,7 +157,7 @@ export class FieldDefinitionsService {
   async getFieldDefinitionSavedObjects(
     owner: string
   ): Promise<Array<SavedObject<FieldDefinition>>> {
-    const filter = `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "${escapeKuery(
+    const filter = `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "${escapeQuotes(
       owner
     )}"`;
     const perPage = MAX_FIELD_DEFINITIONS_PER_OWNER;

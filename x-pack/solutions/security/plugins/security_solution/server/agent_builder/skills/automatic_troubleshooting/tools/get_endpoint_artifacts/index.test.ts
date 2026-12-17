@@ -675,9 +675,15 @@ describe('buildArtifactFilter', () => {
     expect(buildArtifactFilter({})).toBeUndefined();
   });
 
-  it('builds osType filter with escapeKuery', () => {
+  it('builds osType filter', () => {
     const filter = buildArtifactFilter({ osType: 'windows' });
     expect(filter).toContain('exception-list-agnostic.attributes.os_types:"windows"');
+    expect(() => fromKueryExpression(filter!)).not.toThrow();
+  });
+
+  it('keeps punctuation inside quoted policy IDs', () => {
+    const filter = buildArtifactFilter({ policyId: 'a(b){c}:d' });
+    expect(filter).toContain('attributes.tags:"policy:a(b){c}:d"');
     expect(() => fromKueryExpression(filter!)).not.toThrow();
   });
 

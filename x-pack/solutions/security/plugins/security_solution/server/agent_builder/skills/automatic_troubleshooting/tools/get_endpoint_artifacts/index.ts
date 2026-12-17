@@ -10,7 +10,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolResultType, ToolType } from '@kbn/agent-builder-common';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
-import { escapeKuery } from '@kbn/es-query';
+import { escapeQuotes } from '@kbn/es-query';
 import type { Logger } from '@kbn/core/server';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
 
@@ -151,11 +151,11 @@ export const buildArtifactFilter = (params: {
   const filters: string[] = [];
 
   if (params.osType) {
-    filters.push(`exception-list-agnostic.attributes.os_types:"${escapeKuery(params.osType)}"`);
+    filters.push(`exception-list-agnostic.attributes.os_types:"${escapeQuotes(params.osType)}"`);
   }
 
   if (params.policyId) {
-    const escaped = escapeKuery(params.policyId);
+    const escaped = escapeQuotes(params.policyId);
     filters.push(
       `(exception-list-agnostic.attributes.tags:"${GLOBAL_ARTIFACT_TAG}" OR exception-list-agnostic.attributes.tags:"${BY_POLICY_ARTIFACT_TAG_PREFIX}${escaped}")`
     );

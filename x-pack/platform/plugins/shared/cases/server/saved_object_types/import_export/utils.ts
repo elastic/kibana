@@ -6,7 +6,7 @@
  */
 
 import { parse as yamlParse } from 'yaml';
-import { escapeKuery } from '@kbn/es-query';
+import { escapeQuotes } from '@kbn/es-query';
 import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/server';
 import type {
   CaseUserActionWithoutReferenceIds,
@@ -167,7 +167,7 @@ export async function getTemplatesAndFieldDefinitionsForCases(
     const templateFilter = templateRefs
       .map(
         ({ templateId, version }) =>
-          `(${CASE_TEMPLATE_SAVED_OBJECT}.attributes.templateId: "${escapeKuery(
+          `(${CASE_TEMPLATE_SAVED_OBJECT}.attributes.templateId: "${escapeQuotes(
             templateId
           )}" AND ${CASE_TEMPLATE_SAVED_OBJECT}.attributes.templateVersion: ${version})`
       )
@@ -186,7 +186,7 @@ export async function getTemplatesAndFieldDefinitionsForCases(
   //    `isGlobal` filtering is done in application code rather than via KQL because the boolean
   //    may not be reliably indexed for all documents (see FieldDefinitionsService comment).
   const ownerFilter = owners
-    .map((o) => `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "${escapeKuery(o)}"`)
+    .map((o) => `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "${escapeQuotes(o)}"`)
     .join(' OR ');
 
   const fieldDefFindResult = await savedObjectsClient.find<FieldDefinition>({

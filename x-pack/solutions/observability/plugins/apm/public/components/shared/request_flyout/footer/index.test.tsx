@@ -61,6 +61,17 @@ describe('useRequestFlyoutFooterMenu', () => {
     );
   });
 
+  it('keeps punctuation in the source service filter', () => {
+    renderMenu({ dependencyName: 'postgresql', sourceServiceName: 'my(service)' });
+
+    expect(mockLink).toHaveBeenCalledWith(
+      '/dependencies/overview',
+      expect.objectContaining({
+        query: expect.objectContaining({ kuery: 'service.name:"my(service)"' }),
+      })
+    );
+  });
+
   it('does not offer "Open in APM" without a dependency name', () => {
     const panels = renderMenu({ dependencyName: undefined });
 

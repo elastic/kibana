@@ -6,7 +6,6 @@
  */
 
 import { NEVER } from 'rxjs';
-import { escapeKuery } from '@kbn/es-query';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 
@@ -143,7 +142,7 @@ describe('exportScheduledQueryResultsRoute', () => {
 
     const request = {
       ...httpServerMock.createKibanaRequest({
-        params: { scheduleId: 'sched "special"', executionCount: 1 },
+        params: { scheduleId: 'sched (special)', executionCount: 1 },
         query: { format: 'ndjson' },
         body: {},
       }),
@@ -155,10 +154,9 @@ describe('exportScheduledQueryResultsRoute', () => {
 
     await registeredHandler(context, request, response);
 
-    const expectedEscaped = escapeKuery('sched "special"');
     expect(mockHandler.mock.calls[0][3]).toEqual(
       expect.objectContaining({
-        baseFilter: `schedule_id: "${expectedEscaped}" AND osquery_meta.schedule_execution_count: 1`,
+        baseFilter: 'schedule_id: "sched (special)" AND osquery_meta.schedule_execution_count: 1',
       })
     );
   });

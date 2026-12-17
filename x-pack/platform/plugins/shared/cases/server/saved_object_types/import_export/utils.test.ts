@@ -485,6 +485,37 @@ describe('import_export utils', () => {
       expect(fieldDefFindCall.filter).toContain('securitySolution');
     });
 
+    it('keeps punctuation inside quoted template and owner filters', async () => {
+      const templateSO = makeTemplateSO('template-so', {
+        templateId: 'a(b){c}:d',
+        templateVersion: 1,
+        owner: 'a(b){c}:d',
+        name: 'Template',
+        deletedAt: null,
+      });
+      const find = jest
+        .fn()
+        .mockResolvedValueOnce({ saved_objects: [templateSO] })
+        .mockResolvedValueOnce({ saved_objects: [] });
+      const savedObjectsClient = { find } as unknown as SavedObjectsClientContract;
+      const cases = [makeCaseSO('case-1', 'a(b){c}:d', { id: 'a(b){c}:d', version: 1 })];
+
+      await getTemplatesAndFieldDefinitionsForCases(savedObjectsClient, cases, logger);
+
+      expect(find).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          filter: `(${CASE_TEMPLATE_SAVED_OBJECT}.attributes.templateId: "a(b){c}:d" AND ${CASE_TEMPLATE_SAVED_OBJECT}.attributes.templateVersion: 1)`,
+        })
+      );
+      expect(find).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          filter: `${CASE_FIELD_DEFINITION_SAVED_OBJECT}.attributes.owner: "a(b){c}:d"`,
+        })
+      );
+    });
+
     it('queries field definitions for all unique owners across exported cases', async () => {
       const templateSOSecurity = makeTemplateSO('tmpl-so-sec', {
         templateId: 'tmpl-sec',

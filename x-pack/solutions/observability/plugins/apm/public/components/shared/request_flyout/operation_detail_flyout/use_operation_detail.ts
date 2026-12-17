@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { escapeKuery } from '@kbn/es-query';
+import { escapeQuotes } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
 import { useMemo } from 'react';
 import { FETCH_STATUS } from '../../../../hooks/use_fetcher';
@@ -43,7 +43,7 @@ export function useOperationDetail({
     filters: { environment, start, end },
   } = useRequestFlyoutContext();
 
-  const kuery = `service.name : "${escapeKuery(sourceServiceName)}"`;
+  const kuery = `service.name : "${escapeQuotes(sourceServiceName)}"`;
   const query = useMemo(
     () => ({ dependencyName, spanName, environment, start, end, kuery }),
     [dependencyName, spanName, environment, start, end, kuery]

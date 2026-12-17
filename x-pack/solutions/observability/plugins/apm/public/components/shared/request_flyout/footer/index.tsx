@@ -6,7 +6,7 @@
  */
 
 import { EBT_CLICK_ACTIONS } from '@kbn/ebt-click';
-import { escapeKuery } from '@kbn/es-query';
+import { escapeQuotes } from '@kbn/es-query';
 import type { FlyoutFooterMenuPanel } from '@kbn/flyout-template';
 import { i18n } from '@kbn/i18n';
 import { useMemo } from 'react';
@@ -78,7 +78,7 @@ export function useRequestFlyoutFooterMenu() {
           environment,
           rangeFrom,
           rangeTo,
-          kuery: `service.name:"${escapeKuery(sourceServiceName)}"`,
+          kuery: `service.name:"${escapeQuotes(sourceServiceName)}"`,
           comparisonEnabled: false,
         },
       })

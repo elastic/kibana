@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { escapeKuery } from '@kbn/es-query';
+import { escapeQuotes } from '@kbn/es-query';
 
 /**
  * Composes the full KQL filter string used by both the route-level validator
@@ -24,7 +24,7 @@ export function composeExportKuery({
   const filterParts: string[] = [`(${baseFilter})`];
 
   if (agentIds && agentIds.length > 0) {
-    const agentFilter = agentIds.map((id) => `agent.id: "${escapeKuery(id)}"`).join(' OR ');
+    const agentFilter = agentIds.map((id) => `agent.id: "${escapeQuotes(id)}"`).join(' OR ');
     filterParts.push(`(${agentFilter})`);
   }
 
