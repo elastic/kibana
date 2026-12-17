@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { METRIC_TYPE } from '@kbn/analytics';
 import type { ReportSchemaType } from './schema';
 import type { IApplicationUsageBuffer } from './application_usage_buffer';
@@ -19,13 +18,11 @@ import {
 import { usageCountersServiceMock } from '../usage_counters/usage_counters_service.mock';
 
 describe('store_ui_report', () => {
-  let repository: ReturnType<typeof savedObjectsRepositoryMock.create>;
   let usageCountersServiceSetup: ReturnType<typeof usageCountersServiceMock.createSetupContract>;
   let applicationUsage: jest.Mocked<IApplicationUsageBuffer>;
 
   beforeEach(() => {
     usageCountersServiceSetup = usageCountersServiceMock.createSetupContract();
-    repository = savedObjectsRepositoryMock.create();
     applicationUsage = { add: jest.fn() };
   });
 
@@ -65,14 +62,11 @@ describe('store_ui_report', () => {
         },
       },
     };
-    await storeUiReport(repository, usageCountersServiceSetup, applicationUsage, report);
+    await storeUiReport(usageCountersServiceSetup, applicationUsage, report);
     await new Promise((resolve) => setTimeout(resolve, 4000));
 
     // UI domains are not registered
     expect(usageCountersServiceSetup.createUsageCounter).not.toHaveBeenCalled();
-    // The deprecated `ui-metric` saved objects are no longer written
-    expect(repository.create).not.toHaveBeenCalled();
-    expect(repository.incrementCounter).not.toHaveBeenCalled();
 
     expect(usageCountersServiceSetup.incrementCounter.mock.calls).toMatchInlineSnapshot(`
       Array [
@@ -115,7 +109,7 @@ describe('store_ui_report', () => {
   test('truncates long User-Agent values to a UTF-8 byte budget so they fit in the usage counter ID', async () => {
     // 235 characters, but 470 bytes
     const userAgent = 'é'.repeat(235);
-    await storeUiReport(repository, usageCountersServiceSetup, applicationUsage, {
+    await storeUiReport(usageCountersServiceSetup, applicationUsage, {
       reportVersion: 3,
       userAgent: {
         'kibana-user_agent': {
@@ -158,11 +152,9 @@ describe('store_ui_report', () => {
       uiCounter: void 0,
       application_usage: void 0,
     };
-    await storeUiReport(repository, usageCountersServiceSetup, applicationUsage, report);
+    await storeUiReport(usageCountersServiceSetup, applicationUsage, report);
 
-    expect(repository.bulkCreate).not.toHaveBeenCalled();
-    expect(repository.incrementCounter).not.toHaveBeenCalled();
-    expect(repository.create).not.toHaveBeenCalled();
-    expect(repository.create).not.toHaveBeenCalled();
+    expect(usageCountersServiceSetup.incrementCounter).not.toHaveBeenCalled();
+    expect(applicationUsage.add).toHaveBeenCalledWith([], expect.any(Date));
   });
 });

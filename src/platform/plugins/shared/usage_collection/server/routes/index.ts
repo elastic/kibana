@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IRouter, ISavedObjectsRepository, ServiceStatus } from '@kbn/core/server';
+import type { IRouter, ServiceStatus } from '@kbn/core/server';
 import { type MetricsServiceSetup } from '@kbn/core/server';
 import type { Observable } from 'rxjs';
 import type { ICollectorSet } from '../collector';
@@ -19,11 +19,9 @@ export function setupRoutes({
   router,
   usageCounters,
   applicationUsage,
-  getSavedObjects,
   ...rest
 }: {
   router: IRouter;
-  getSavedObjects: () => ISavedObjectsRepository | undefined;
   usageCounters: InternalUsageCountersServiceSetup;
   applicationUsage: IApplicationUsageBuffer;
   config: {
@@ -41,6 +39,6 @@ export function setupRoutes({
   metrics: MetricsServiceSetup;
   overallStatus$: Observable<ServiceStatus>;
 }) {
-  registerUiCountersRoute(router, getSavedObjects, usageCounters, applicationUsage);
+  registerUiCountersRoute(router, usageCounters, applicationUsage);
   registerStatsRoute({ router, ...rest });
 }

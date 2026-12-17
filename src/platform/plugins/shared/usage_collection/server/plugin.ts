@@ -12,7 +12,6 @@ import type {
   Logger,
   CoreSetup,
   CoreStart,
-  ISavedObjectsRepository,
   Plugin,
 } from '@kbn/core/server';
 import { setupRoutes } from './routes';
@@ -31,7 +30,6 @@ export type UsageCollectionStart = UsageCountersServiceStart;
 
 export class UsageCollectionPlugin implements Plugin<UsageCollectionSetup, UsageCollectionStart> {
   private readonly logger: Logger;
-  private savedObjects?: ISavedObjectsRepository;
   private usageCountersService?: UsageCountersService;
   private applicationUsageBuffer?: ApplicationUsageBuffer;
 
@@ -69,7 +67,6 @@ export class UsageCollectionPlugin implements Plugin<UsageCollectionSetup, Usage
       router,
       usageCounters: usageCountersSetup,
       applicationUsage: this.applicationUsageBuffer,
-      getSavedObjects: () => this.savedObjects,
       collectorSet,
       config: {
         allowAnonymous: core.status.isStatusPageAnonymous(),
@@ -104,8 +101,7 @@ export class UsageCollectionPlugin implements Plugin<UsageCollectionSetup, Usage
       throw new Error('plugin setup must be called first.');
     }
 
-    this.savedObjects = savedObjects.createInternalRepository();
-    this.applicationUsageBuffer.start(this.savedObjects);
+    this.applicationUsageBuffer.start(savedObjects.createInternalRepository());
     const usageCountersStart = config.usageCounters.enabled
       ? this.usageCountersService.start({ savedObjects })
       : this.usageCountersService.stop();
