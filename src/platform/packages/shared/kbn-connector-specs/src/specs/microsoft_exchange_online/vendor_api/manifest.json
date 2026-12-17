@@ -1,0 +1,246 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/users",
+        "source": "v1"
+      }
+    ],
+    "createFolder": [
+      {
+        "method": "post",
+        "path": "/users/{user-id}/mailFolders",
+        "source": "v1"
+      }
+    ],
+    "deleteMessage": [
+      {
+        "method": "post",
+        "path": "/users/{user-id}/messages/{message-id}/move",
+        "source": "v1"
+      }
+    ],
+    "disableMailboxRule": [
+      {
+        "method": "patch",
+        "path": "/users/{user-id}/mailFolders/{mailFolder-id}/messageRules/{messageRule-id}",
+        "source": "v1"
+      }
+    ],
+    "getAttachment": [
+      {
+        "method": "get",
+        "path": "/users/{user-id}/messages/{message-id}/attachments/{attachment-id}",
+        "source": "v1"
+      }
+    ],
+    "getMailboxRule": [
+      {
+        "method": "get",
+        "path": "/users/{user-id}/mailFolders/{mailFolder-id}/messageRules/{messageRule-id}",
+        "source": "v1"
+      }
+    ],
+    "getMessage": [
+      {
+        "method": "get",
+        "path": "/users/{user-id}/messages/{message-id}",
+        "source": "v1"
+      }
+    ],
+    "getMessageAsEml": [
+      {
+        "method": "get",
+        "path": "/users/{user-id}/messages/{message-id}/$value",
+        "source": "v1"
+      }
+    ],
+    "listAttachments": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/users/{user-id}/messages/{message-id}/attachments",
+        "source": "v1"
+      }
+    ],
+    "listFolders": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/users/{user-id}/mailFolders",
+        "source": "v1"
+      }
+    ],
+    "listMailboxRules": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/users/{user-id}/mailFolders/{mailFolder-id}/messageRules",
+        "source": "v1"
+      }
+    ],
+    "listMailboxes": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/users",
+        "source": "v1"
+      }
+    ],
+    "listMessages": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/users/{user-id}/mailFolders/{mailFolder-id}/messages",
+        "source": "v1"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/users/{user-id}/messages",
+        "source": "v1"
+      }
+    ],
+    "moveMessage": [
+      {
+        "method": "post",
+        "path": "/users/{user-id}/messages/{message-id}/move",
+        "source": "v1"
+      }
+    ],
+    "reportMessage": [
+      {
+        "method": "post",
+        "path": "/users/{user-id}/messages/{message-id}/reportMessage",
+        "source": "v1"
+      }
+    ],
+    "searchMessages": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/users/{user-id}/mailFolders/{mailFolder-id}/messages",
+        "source": "v1"
+      },
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "offsetParam": "$skip",
+            "sizeParam": "$top"
+          },
+          "response": {
+            "itemsPath": "value",
+            "nextPath": "[\"@odata.nextLink\"]"
+          },
+          "style": "next_url"
+        },
+        "path": "/users/{user-id}/messages",
+        "source": "v1"
+      }
+    ],
+    "sendMessage": [
+      {
+        "method": "post",
+        "path": "/users/{user-id}/sendMail",
+        "source": "v1"
+      }
+    ],
+    "updateMessageStatus": [
+      {
+        "method": "patch",
+        "path": "/users/{user-id}/messages/{message-id}",
+        "source": "v1"
+      }
+    ]
+  },
+  "sources": {
+    "v1": {
+      "apiVersion": "v1.0",
+      "fetchedAt": "2026-12-09T11:55:42.859Z",
+      "format": "openapi",
+      "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml"
+    }
+  }
+}

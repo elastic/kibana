@@ -663,4 +663,13 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+  [
+    '.microsoft_exchange_online',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconmicrosoftexchangeonline" */ './specs/microsoft_exchange_online/icon'
+        )
+    ),
+  ],
 ]);
