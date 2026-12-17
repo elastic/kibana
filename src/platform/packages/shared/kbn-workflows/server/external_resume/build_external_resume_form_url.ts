@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { EXTERNAL_RESUME_FORM_API_PATH } from './constants';
+import { EXTERNAL_RESUME_FORM_APP_PATH, fillExternalResumePath } from '../../common/hitl';
 
+/** Builds the URL of the external input form, which the workflow forms app renders. */
 export function buildExternalResumeFormUrl({
   kibanaUrl,
   spaceId,
@@ -23,10 +24,7 @@ export function buildExternalResumeFormUrl({
   token: string;
 }): string {
   const spacePrefix = spaceId === 'default' ? '' : `/s/${spaceId}`;
-  const path = EXTERNAL_RESUME_FORM_API_PATH.replace('{executionId}', executionId).replace(
-    '{stepId}',
-    stepId
-  );
+  const path = fillExternalResumePath(EXTERNAL_RESUME_FORM_APP_PATH, { executionId, stepId });
   const url = new URL(`${kibanaUrl}${spacePrefix}${path}`);
   url.searchParams.set('token', token);
   return url.toString();

@@ -6,22 +6,33 @@
  */
 
 import { computeTokenHmac, timingSafeEqualHex } from '@kbn/crypto';
+import { i18n } from '@kbn/i18n';
 import { ExecutionStatus, isHitlWaitStepType, readHitlExternalResumeToken } from '@kbn/workflows';
 import type { ResumeWorkflowExecutionResponseDto, WorkflowStepExecutionDto } from '@kbn/workflows';
 import {
   WorkflowExecutionInvalidStatusError,
   WorkflowExecutionNotFoundError,
 } from '@kbn/workflows/common/errors';
-import { EXTERNAL_RESUME_API_PATH } from '@kbn/workflows/server';
+import type { FormInputIssue } from '@kbn/workflows/spec/lib/form_inputs';
+import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
+import { FormUiSchema } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
+import type { WorkflowFormDefinition } from '@kbn/workflows-forms-plugin/common';
 import { ExternalResumeError } from './external_resume_error';
 import {
-  buildExternalResumeFormFieldsHtml,
   parseExternalResumeFormBody,
   validateExternalResumeInput,
 } from './external_resume_form_fields';
-import { renderExternalResumeFormPage } from './render_external_resume_page';
+import { toFormInputs } from '../../forms/form_submission';
 import type { WorkflowsService } from '../workflows_management_service';
+
+const FORM_TITLE = i18n.translate('workflows.externalResume.formTitle', {
+  defaultMessage: 'Submit your response',
+});
+
+const FORM_DEFAULT_MESSAGE = i18n.translate('workflows.externalResume.formDefaultMessage', {
+  defaultMessage: 'Please provide the requested information below.',
+});
 
 export interface ExternalResumeViaGetParams {
   token: string;
@@ -39,13 +50,21 @@ export interface ExternalResumeWorkflowExecutionWithInputParams {
   input: Record<string, unknown>;
 }
 
-export interface ExternalResumeFormPageParams {
+export interface ExternalResumeFormParams {
   token: string;
   executionId: string;
   stepId: string;
   spaceId: string;
-  basePath: string;
 }
+
+export interface ExternalResumeFormSubmitParams extends ExternalResumeFormParams {
+  values: Record<string, unknown>;
+}
+
+/** The result of a form submit: the step resumed, or one issue per invalid field. */
+export type ExternalResumeFormSubmitResult =
+  | { status: 'submitted'; resumed: ResumeWorkflowExecutionResponseDto }
+  | { status: 'invalid'; issues: FormInputIssue[] };
 
 interface ResolvedExternalResumeContext {
   stepExecution: WorkflowStepExecutionDto;
@@ -142,59 +161,73 @@ export async function resumeWorkflowExecutionExternallyWithInput(
   });
 }
 
-export async function getExternalResumeFormPage(
+/**
+ * Checks the resume link of a `waitForInput` step and returns what the form app needs to draw its
+ * form. Never the workflow steps, the token, or a password default.
+ */
+export async function getExternalResumeFormDefinition(
   workflowsService: WorkflowsService,
-  { token, executionId, stepId, spaceId, basePath }: ExternalResumeFormPageParams
-): Promise<string> {
-  const { stepExecution } = await resolveExternalResumeContext(workflowsService, {
+  params: ExternalResumeFormParams
+): Promise<WorkflowFormDefinition> {
+  const { stepExecution } = await resolveExternalResumeFormContext(workflowsService, params);
+  const stepInput = getStepInputRecord(stepExecution.input);
+  const schema = getStepInputSchema(stepExecution.input);
+  // Checked again on read: the step input is stored data. An invalid mapping is left out.
+  const ui = FormUiSchema.safeParse(stepInput.ui);
+  const message =
+    typeof stepInput.message === 'string' && stepInput.message.length > 0
+      ? stepInput.message
+      : FORM_DEFAULT_MESSAGE;
+
+  return {
+    title: FORM_TITLE,
+    description: message,
+    ...(schema === undefined ? {} : { inputs: toFormInputs(schema) }),
+    ...(ui.success && ui.data !== undefined ? { ui: ui.data } : {}),
+  };
+}
+
+/**
+ * Validates the JSON values of the form app like a workflow form does, then resumes the step. The
+ * values of undeclared fields are dropped.
+ */
+export async function submitExternalResumeForm(
+  workflowsService: WorkflowsService,
+  { values, ...params }: ExternalResumeFormSubmitParams
+): Promise<ExternalResumeFormSubmitResult> {
+  const { stepExecution } = await resolveExternalResumeFormContext(workflowsService, params);
+  const validation = validateFormInputs(getStepInputSchema(stepExecution.input), values);
+  if (!validation.success) {
+    return { status: 'invalid', issues: validation.issues };
+  }
+
+  const resumed = await resumeWorkflowExecutionWithResolvedContext(workflowsService, {
+    stepExecutionId: stepExecution.id,
+    executionId: params.executionId,
+    spaceId: params.spaceId,
+    input: validation.data,
+  });
+  return { status: 'submitted', resumed };
+}
+
+async function resolveExternalResumeFormContext(
+  workflowsService: WorkflowsService,
+  { token, executionId, stepId, spaceId }: ExternalResumeFormParams
+): Promise<ResolvedExternalResumeContext> {
+  const context = await resolveExternalResumeContext(workflowsService, {
     token,
     executionId,
     stepId,
     spaceId,
   });
-
-  if (stepExecution.stepType !== 'waitForInput') {
+  if (context.stepExecution.stepType !== 'waitForInput') {
     throw new ExternalResumeError(
       'This workflow step does not expose an external input form',
       400,
       true
     );
   }
-
-  const stepInput = getStepInputRecord(stepExecution.input);
-  const schema = getStepInputSchema(stepExecution.input);
-  const message = typeof stepInput.message === 'string' ? stepInput.message : undefined;
-
-  return renderExternalResumeFormPage({
-    message,
-    formActionUrl: buildExternalResumePublicPath({ basePath, executionId, stepId, token }),
-    fieldsHtml: buildExternalResumeFormFieldsHtml(schema),
-  });
-}
-
-export function buildExternalResumePublicPath({
-  basePath,
-  executionId,
-  stepId,
-  token,
-  approved,
-}: {
-  basePath: string;
-  executionId: string;
-  stepId: string;
-  token: string;
-  approved?: boolean;
-}): string {
-  const path = EXTERNAL_RESUME_API_PATH.replace('{executionId}', executionId).replace(
-    '{stepId}',
-    stepId
-  );
-  const params = new URLSearchParams();
-  params.set('token', token);
-  if (approved !== undefined) {
-    params.set('approved', String(approved));
-  }
-  return `${basePath}${path}?${params.toString()}`;
+  return context;
 }
 
 export function parseExternalResumeFormSubmission(

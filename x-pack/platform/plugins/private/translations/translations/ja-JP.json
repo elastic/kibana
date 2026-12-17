@@ -14507,7 +14507,6 @@
     "workflows.exportReferences.title": "参照ワークフローは含まれていません",
     "workflows.externalResume.errorTitle": "応答を送信できませんでした",
     "workflows.externalResume.formDefaultMessage": "以下に、要求された情報を入力してください。",
-    "workflows.externalResume.formSubmitLabel": "送信",
     "workflows.externalResume.formTitle": "応答を送信",
     "workflows.externalResume.invalidLink": "このワークフロー応答リンクは無効になりました。ワークフローの所有者に新しいリンクをリクエストしてください。",
     "workflows.externalResume.pageTitle": "ワークフロー応答",

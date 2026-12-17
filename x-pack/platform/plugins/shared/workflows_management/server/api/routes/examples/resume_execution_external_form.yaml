@@ -1,14 +1,11 @@
 responses:
-  200:
-    description: 'HTML form page for submitting external input to a paused waitForInput step'
-    content:
-      text/html:
+  302:
+    description: 'Redirects to the form app, which renders the form for submitting external input to a paused waitForInput step'
+    headers:
+      Location:
+        description: 'The form app URL: /forms/resume/{executionId}/{stepId}?token={resumeToken}'
         schema:
           type: string
-        examples:
-          externalResumeFormExample:
-            description: 'Form page for external input submission'
-            value: '<!DOCTYPE html><html><body><h1>Submit your response</h1><form method="POST"><button type="submit">Submit</button></form></body></html>'
 x-codeSamples:
   - lang: curl
     source: |

@@ -212,6 +212,26 @@ describe('WaitForInputStepImpl', () => {
       expect(persisted.schema.properties.reason.default).toBe('looks good');
     });
 
+    it('stores the ui mapping as it is, without rendering it', async () => {
+      const ui = { reason: { 'ui:widget': 'textarea', 'ui:help': '{{ inputs.secret }}' } };
+      node.configuration.with = { message: 'Why?', ui } as WaitForInputStep['with'];
+      underTest = new WaitForInputStepImpl(
+        node,
+        mockStepExecutionRuntime,
+        mockWorkflowRuntime,
+        workflowLogger,
+        mockConnectorExecutor,
+        mockDependencies
+      );
+
+      await underTest.run();
+
+      expect(
+        mockStepExecutionRuntime.contextManager.renderValueAccordingToContext
+      ).not.toHaveBeenCalledWith(ui);
+      expect((mockStepExecutionRuntime.setInput as jest.Mock).mock.calls[0][0].ui).toEqual(ui);
+    });
+
     it('persists the rendered timeout on wait-entry', async () => {
       node.configuration = {
         ...node.configuration,
@@ -628,6 +648,21 @@ describe('WaitForInputStepSchema', () => {
       expect(result.data.with?.schema?.properties).toHaveProperty('approved');
       expect(result.data.with?.schema?.required).toEqual(['approved']);
     }
+  });
+
+  it('should accept a ui mapping and reject a widget that pages do not offer', () => {
+    const parse = (widget: string) =>
+      WaitForInputStepSchema.safeParse({
+        name: 'approve',
+        type: 'waitForInput',
+        with: {
+          schema: { properties: { reason: { type: 'string' } } },
+          ui: { reason: { 'ui:widget': widget } },
+        },
+      });
+
+    expect(parse('textarea').success).toBe(true);
+    expect(parse('custom').success).toBe(false);
   });
 
   it('should accept a step with no with block', () => {

@@ -7,20 +7,20 @@
 
 import type { AppMountParameters, CoreSetup, Plugin } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import { parseWorkflowFormPath, WORKFLOW_FORM_APP_ROUTE } from '../common';
+import { parseWorkflowFormLocation, WORKFLOW_FORM_APP_ROUTE } from '../common';
 
 /**
- * Registers the chromeless app behind a workflow form URL. The plugin loads on anonymous pages,
- * so a visitor without a Kibana session gets the form.
+ * Registers the chromeless app behind a workflow form URL and a `waitForInput` form URL. The plugin
+ * loads on anonymous pages, so a visitor without a Kibana session gets the form.
  */
 export class WorkflowsFormsPlugin implements Plugin {
   public setup(core: CoreSetup): void {
     // Anonymous paths match exactly, and every form URL is unique. Register the current one, so
     // core loads default capabilities and the security plugin does not send the visitor to log in.
     const currentPath = core.http.basePath.remove(window.location.pathname);
-    if (parseWorkflowFormPath(currentPath)) {
+    if (parseWorkflowFormLocation(currentPath, window.location.search)) {
       core.http.anonymousPaths.register(currentPath);
-      // The URL holds the form secret. Core sets the `Referrer-Policy` header for every route, so
+      // The URL holds the form secret or the resume token. Core sets the `Referrer-Policy` header for every route, so
       // the form sets its own policy, and later requests and links send no `Referer`.
       const referrerPolicy = document.createElement('meta');
       referrerPolicy.name = 'referrer';

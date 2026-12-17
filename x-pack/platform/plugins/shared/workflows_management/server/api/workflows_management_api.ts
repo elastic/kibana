@@ -62,6 +62,7 @@ import type {
   StepLogsParams,
 } from '@kbn/workflows-execution-engine/server/workflow_event_logger/types';
 import type { ServerTriggerDefinition } from '@kbn/workflows-extensions/server';
+import type { WorkflowFormDefinition } from '@kbn/workflows-forms-plugin/common';
 import {
   isRecord,
   parseYamlToJSONWithoutValidation,
@@ -69,12 +70,15 @@ import {
 } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 import {
-  type ExternalResumeFormPageParams,
+  type ExternalResumeFormParams,
+  type ExternalResumeFormSubmitParams,
+  type ExternalResumeFormSubmitResult,
   type ExternalResumeViaGetParams,
   type ExternalResumeWorkflowExecutionWithInputParams,
-  getExternalResumeFormPage,
+  getExternalResumeFormDefinition,
   resumeWorkflowExecutionExternallyViaGet,
   resumeWorkflowExecutionExternallyWithInput,
+  submitExternalResumeForm,
 } from './external_resume/external_resume_service';
 import { withHitlClaim } from './hitl_claim_release';
 import type { GetExecutionStepExecutionsResult } from './lib/get_execution_step_executions';
@@ -1910,8 +1914,35 @@ export class WorkflowsManagementApi {
     }
   }
 
-  public async getExternalResumeFormPage(params: ExternalResumeFormPageParams): Promise<string> {
-    return getExternalResumeFormPage(this.workflowsService, params);
+  public async getExternalResumeFormDefinition(
+    params: ExternalResumeFormParams
+  ): Promise<WorkflowFormDefinition> {
+    return getExternalResumeFormDefinition(this.workflowsService, params);
+  }
+
+  public async submitExternalResumeForm(
+    params: ExternalResumeFormSubmitParams & { request: KibanaRequest }
+  ): Promise<ExternalResumeFormSubmitResult> {
+    const { request, ...submitParams } = params;
+    try {
+      const result = await submitExternalResumeForm(this.workflowsService, submitParams);
+      // An invalid form resumes nothing, so only a resume is audited.
+      if (result.status === 'submitted') {
+        this.audit?.logExecutionResumed(request, {
+          executionId: submitParams.executionId,
+          resumedBy: result.resumed.resumedBy,
+          channel: 'external',
+        });
+      }
+      return result;
+    } catch (error) {
+      this.audit?.logExecutionResumed(request, {
+        executionId: submitParams.executionId,
+        channel: 'external',
+        error,
+      });
+      throw error;
+    }
   }
 
   public async getWorkflowStats(
