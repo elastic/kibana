@@ -75,13 +75,16 @@ if is_pr_with_label "ci:cloud-redeploy" || is_pr_with_label "ci:entity-store-per
 fi
 
 echo "--- Create Deployment"
+# ECH starts Kibana without kibana-docker, so PR images can't redirect it to the PR CDN; serve assets from Kibana instead
+KIBANA_CDN_DISABLED_SETTING='feature_flags.overrides.core.http.cdn.enabled: false'
+
 CLOUD_DEPLOYMENT_ID=$(ecctl deployment list --output json | jq -r '.deployments[] | select(.name == "'$CLOUD_DEPLOYMENT_NAME'") | .id')
 if [ -z "${CLOUD_DEPLOYMENT_ID}" ] || [ "${CLOUD_DEPLOYMENT_ID}" = 'null' ]; then
   # Stack monitoring (shipped to the deployment itself) and verbose logging are part of the
   # create request, so Cloud applies them in the initial plan instead of two follow-up plans.
-  jq --slurpfile monitoring .buildkite/scripts/steps/cloud/stack_monitoring.json '
+  jq --slurpfile monitoring .buildkite/scripts/steps/cloud/stack_monitoring.json --arg cdn_disabled "$KIBANA_CDN_DISABLED_SETTING" '
     .settings.observability = $monitoring[0].settings.observability |
-    .resources.kibana[0].plan.kibana.user_settings_yaml = "logging.root.level: all" |
+    .resources.kibana[0].plan.kibana.user_settings_yaml = "logging.root.level: all\n" + $cdn_disabled |
     .resources.kibana[0].plan.kibana.docker_image = "'$KIBANA_CLOUD_IMAGE'" |
     .resources.elasticsearch[0].plan.elasticsearch.docker_image = "'$ELASTICSEARCH_CLOUD_IMAGE'" |
     .name = "'$CLOUD_DEPLOYMENT_NAME'" |
@@ -112,8 +115,11 @@ if [ -z "${CLOUD_DEPLOYMENT_ID}" ] || [ "${CLOUD_DEPLOYMENT_ID}" = 'null' ]; the
     username="$CLOUD_DEPLOYMENT_USERNAME" \
     password="$CLOUD_DEPLOYMENT_PASSWORD"
 else
-  ecctl deployment show "$CLOUD_DEPLOYMENT_ID" --generate-update-payload | jq '
+  ecctl deployment show "$CLOUD_DEPLOYMENT_ID" --generate-update-payload | jq --arg cdn_disabled "$KIBANA_CDN_DISABLED_SETTING" '
     .resources.kibana[0].plan.kibana.docker_image = "'$KIBANA_CLOUD_IMAGE'" |
+    .resources.kibana[0].plan.kibana.user_settings_yaml |= (
+      (. // "") | if contains($cdn_disabled) then . else (if . == "" then "" else . + "\n" end) + $cdn_disabled end
+    ) |
     (.. | select(.version? != null).version) = "'$VERSION'" |
     (.resources.elasticsearch[0].plan.cluster_topology[]? | select(.zone_count != null) | .zone_count) = '$ES_ZONE_COUNT' |
     (.resources.elasticsearch[0].plan.cluster_topology[]? | select(.id == "hot_content") | .size.value) = '$ES_HOT_TIER_MEMORY_SIZE'
