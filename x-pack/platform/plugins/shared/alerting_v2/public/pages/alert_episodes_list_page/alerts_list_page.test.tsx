@@ -333,10 +333,7 @@ describe('AlertsListPage', () => {
 
   it('passes severity column and custom renderer to UnifiedDataTable', () => {
     const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
-    expect(lastCall?.columns).toEqual([
-      '@timestamp',
-      ...DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS,
-    ]);
+    expect(lastCall?.columns).toEqual(['@timestamp', ...DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS]);
     expect(lastCall?.externalCustomRenderers).toHaveProperty('severity');
     expect(typeof lastCall?.externalCustomRenderers?.severity).toBe('function');
     expect(typeof lastCall?.externalCustomRenderers?.grouping).toBe('function');
