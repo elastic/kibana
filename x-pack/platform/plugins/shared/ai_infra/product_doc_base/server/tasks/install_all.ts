@@ -44,7 +44,7 @@ export const registerInstallAllTaskDefinition = ({
       title: `Install all product documentation artifacts ${INSTALL_ALL_TASK_TYPE}`,
       timeout: INSTALL_TASK_TIMEOUT,
       maxAttempts: 5,
-      createTaskRunner: ({ taskInstance }) => {
+      createTaskRunner: ({ taskInstance, signal }) => {
         const { inferenceId, requestedAt, repositoryVersion } =
           taskInstance.params as RequestTaskParams;
         const since = new Date(requestedAt);
@@ -85,6 +85,9 @@ export const registerInstallAllTaskDefinition = ({
                   return;
                 }
                 for (const productName of allProducts) {
+                  if (signal.aborted) {
+                    return;
+                  }
                   // An uninstall requested after this install wins; OpenAPI-only uninstalls do not count
                   if (
                     await packageInstaller.wasUninstalledSince({
@@ -104,6 +107,25 @@ export const registerInstallAllTaskDefinition = ({
                     inferenceId,
                     since,
                   });
+                }
+
+                // OpenAPI has its own status. A failure here must not mark the product docs as failed.
+                if (signal.aborted) {
+                  return;
+                }
+                try {
+                  const uninstalled = await packageInstaller.wasUninstalledSince({
+                    inferenceId,
+                    since,
+                    resourceType: ResourceTypes.openapiSpec,
+                  });
+                  if (!uninstalled && !signal.aborted) {
+                    await packageInstaller.ensureOpenApiSpecUpToDate({ inferenceId, since });
+                  }
+                } catch (error) {
+                  logger.warn(
+                    `Failed to install the OpenAPI spec for [${inferenceId}]: ${error.message}`
+                  );
                 }
               },
             });
