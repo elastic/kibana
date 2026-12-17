@@ -90,6 +90,24 @@ const createDefaultParams = () => {
 
 describe('useEsqlCallbacks', () => {
   describe('getSources', () => {
+    it('bypasses the editor cache and forwards forced refresh to the request', async () => {
+      const params = createDefaultParams();
+      jest.mocked(params.caches.sources).mockReturnValue({
+        timestamp: Date.now(),
+        result: Promise.resolve([]),
+      });
+      const { result } = renderHook(() => useEsqlCallbacks(params));
+      await result.current.getSources?.({ forceRefresh: true });
+      expect(params.caches.sources.cache.delete).toHaveBeenCalledWith(DATA_SOURCES_CACHE_KEY);
+      expect(params.caches.sources).toHaveBeenCalledWith(
+        params.core,
+        undefined,
+        undefined,
+        expect.any(AbortSignal),
+        true
+      );
+    });
+
     it('cleans correctly the dataSourcesCache when getSources is called after invalidate time', async () => {
       const params = createDefaultParams();
       const staleTimestamp = Date.now() - (CACHE_INVALIDATE_DELAY + 1);

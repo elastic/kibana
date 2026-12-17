@@ -149,7 +149,7 @@ interface KQLInESQLSuggestion {
 }
 
 export interface ESQLCallbacks {
-  getSources?: CallbackFn<{}, ESQLSourceResult>;
+  getSources?: CallbackFn<{ forceRefresh?: boolean }, ESQLSourceResult>;
   getColumnsFor?: CallbackFn<{ query: string }, ESQLFieldWithMetadata>;
   getPolicies?: CallbackFn<
     {},

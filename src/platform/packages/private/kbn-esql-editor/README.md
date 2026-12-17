@@ -8,6 +8,8 @@ The default export is the editor component. All props are documented on `ESQLEdi
 
 ## Behavior
 
+Source suggestions use a browser cache shared across editor instances, partitioned by the hash of the current user profile ID. Entries are fresh for 15 seconds and may be served stale for another 45 seconds while revalidating. Creating a lookup index forces revalidation of both the editor and browser caches. The existing per-editor cache lifetime is unchanged.
+
 - `editorIsInline` is for apps that embed the editor outside the unified search bar, such as the inline editing flyout in dashboards. It renders a run button inside the editor unless `hideRunQueryButton` is set.
 - Errors come from the consumer (`errors`, `warning`) and from client-side validation, merged when `mergeExternalMessages` is set.
 - Keyboard shortcuts are registered in `src/custom_editor_commands.ts`:

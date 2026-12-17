@@ -76,18 +76,26 @@ export const useEsqlCallbacks = ({
   const lifecycleAbortControllerRef = useRef(new AbortController());
   const sourcesAbortControllerRef = useRef(new AbortController());
 
-  const getSources = useCallback(async () => {
-    clearCacheWhenOld(memoizedSources.cache, DATA_SOURCES_CACHE_KEY);
-    const getLicense = esqlService?.getLicense;
-    const enrichSources = esqlService?.enrichSources;
-    const sources = await memoizedSources(
-      core,
-      getLicense,
-      enrichSources,
-      sourcesAbortControllerRef.current.signal
-    ).result;
-    return sources;
-  }, [memoizedSources, core, esqlService]);
+  const getSources = useCallback<NonNullable<ESQLCallbacks['getSources']>>(
+    async (options) => {
+      if (options?.forceRefresh) {
+        memoizedSources.cache.delete(DATA_SOURCES_CACHE_KEY);
+      } else {
+        clearCacheWhenOld(memoizedSources.cache, DATA_SOURCES_CACHE_KEY);
+      }
+      const getLicense = esqlService?.getLicense;
+      const enrichSources = esqlService?.enrichSources;
+      const sources = await memoizedSources(
+        core,
+        getLicense,
+        enrichSources,
+        sourcesAbortControllerRef.current.signal,
+        options?.forceRefresh
+      ).result;
+      return sources;
+    },
+    [memoizedSources, core, esqlService]
+  );
 
   const getColumnsFor = useCallback(
     async ({ query: queryToExecute }: { query?: string } | undefined = {}) => {

@@ -111,6 +111,16 @@ describe('useQueryValidation debounced validation', () => {
     jest.useRealTimers();
   });
 
+  it('refreshes sources when a lookup index is created', async () => {
+    const getSources = jest.fn().mockResolvedValue([]);
+    const params = defaultParams({ esqlCallbacks: { getSources } });
+    const { result } = renderHook(() => useQueryValidation(params));
+    await act(async () => result.current.onLookupIndexCreate('FROM new-lookup'));
+    expect(getSources).toHaveBeenCalledWith({ forceRefresh: true });
+    expect(params.getJoinIndicesCallback).toHaveBeenCalledWith({ forceRefresh: true });
+    expect(params.onQueryUpdate).toHaveBeenCalledWith('FROM new-lookup');
+  });
+
   it('runs client validation once after rapid code changes within the debounce window', async () => {
     const { rerender } = renderHook(
       (props: UseQueryValidationParams) => useQueryValidation(props),

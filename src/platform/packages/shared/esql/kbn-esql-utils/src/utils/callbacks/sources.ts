@@ -10,6 +10,7 @@
 import type { CoreStart } from '@kbn/core/public';
 import { type ESQLSourceResult, SOURCES_AUTOCOMPLETE_PATHS, SOURCES_TYPES } from '@kbn/esql-types';
 import type { ILicense } from '@kbn/licensing-types';
+import { sha256 } from '../sha256';
 
 const INTEGRATIONS_API = '/api/fleet/epm/packages/installed';
 const API_VERSION = '2023-10-31';
@@ -35,16 +36,22 @@ interface IntegrationsResponse {
  * @returns A promise that resolves to an array of ESQLSourceResult objects.
  */
 export const getIndicesList = async (
-  core: Pick<CoreStart, 'http'>,
+  core: Pick<CoreStart, 'http'> & Partial<Pick<CoreStart, 'security'>>,
   areRemoteIndicesAvailable: boolean,
   signal?: AbortSignal,
-  projectRouting?: string
+  projectRouting?: string,
+  forceRefresh = false
 ): Promise<ESQLSourceResult[]> => {
   const scope = areRemoteIndicesAvailable ? 'all' : 'local';
+  // Security may be disabled; fetch without caching when no user is available.
+  const user = await Promise.resolve(core.security?.authc.getCurrentUser()).catch(() => undefined);
+  const userHash = user?.profile_uid ? await sha256(user.profile_uid) : undefined;
   const response = await core.http
     .get<ESQLSourceResult[]>(SOURCES_AUTOCOMPLETE_PATHS[scope], {
       signal,
       query: projectRouting ? { projectRouting } : undefined,
+      headers: userHash ? { 'user-hash': userHash } : undefined,
+      cache: forceRefresh ? 'no-cache' : undefined,
     })
     .catch((error) => {
       if (signal?.aborted) return [];
@@ -111,17 +118,18 @@ const getIntegrations = async (
  * @returns A promise that resolves to an array of ESQLSourceResult objects.
  */
 export const getESQLSources = async (
-  core: Pick<CoreStart, 'application' | 'http'>,
+  core: Pick<CoreStart, 'application' | 'http'> & Partial<Pick<CoreStart, 'security'>>,
   getLicense: (() => Promise<ILicense | undefined>) | undefined,
   enrichSources?: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>,
   signal?: AbortSignal,
-  projectRouting?: string
+  projectRouting?: string,
+  forceRefresh = false
 ): Promise<ESQLSourceResult[]> => {
   const ls = await getLicense?.();
   const ccrFeature = ls?.getFeature('ccr');
   const areRemoteIndicesAvailable = ccrFeature?.isAvailable ?? false;
   const [allIndices, integrations] = await Promise.all([
-    getIndicesList(core, areRemoteIndicesAvailable, signal, projectRouting),
+    getIndicesList(core, areRemoteIndicesAvailable, signal, projectRouting, forceRefresh),
     getIntegrations(core, signal),
   ]);
   let sources = [...allIndices, ...integrations];

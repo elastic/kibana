@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { createHash } from 'crypto';
 import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
@@ -46,8 +47,40 @@ export const registerGetSourcesRoute = (router: IRouter, { logger }: PluginIniti
         });
         const result = await service.getAllIndices(scope, projectRouting, signal);
 
+        if (signal.aborted) {
+          return response.custom({
+            statusCode: 499,
+            body: { message: 'Client closed request' },
+          });
+        }
+
+        // Callers without a user cache key must not share cached results across logins.
+        if (!request.headers['user-hash']) {
+          return response.ok({ body: result });
+        }
+
+        const body = JSON.stringify(result);
+        const etag = createHash('sha256').update(body).digest('hex');
+        const headers = {
+          'content-type': 'application/json',
+          etag,
+          vary: 'accept-encoding, user-hash',
+          'cache-control': 'private, max-age=15, stale-while-revalidate=45',
+        };
+        const ifNoneMatch = request.headers['if-none-match'];
+        const tags = Array.isArray(ifNoneMatch) ? ifNoneMatch.join(',') : ifNoneMatch;
+        const matches = tags?.split(',').some((tag) => {
+          // Hapi quotes ETags and may append a compression suffix (e.g. -gzip).
+          const hash = tag.trim().replace(/^W\//, '').replace(/^"|"$/g, '').split('-')[0];
+          return hash === '*' || hash === etag;
+        });
+        if (matches) {
+          return response.notModified({ headers });
+        }
+
         return response.ok({
-          body: result,
+          body,
+          headers,
         });
       } catch (error) {
         if (signal.aborted && isRequestAbortedError(error)) {

@@ -94,15 +94,21 @@ export const useMemoizedCaches = ({
     // whenever either the SET statement or the picker selection changes.
     const fn = memoize(
       (
-        ...args: [
-          CoreStart,
-          (() => Promise<ILicense | undefined>) | undefined,
-          ((sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>) | undefined,
-          AbortSignal | undefined,
-        ]
+        services: CoreStart,
+        getLicense: (() => Promise<ILicense | undefined>) | undefined,
+        enrichSources: ((sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>) | undefined,
+        signal: AbortSignal | undefined,
+        forceRefresh = false
       ) => ({
         timestamp: Date.now(),
-        result: getESQLSources(...args, effectiveProjectRouting),
+        result: getESQLSources(
+          services,
+          getLicense,
+          enrichSources,
+          signal,
+          effectiveProjectRouting,
+          forceRefresh
+        ),
       }),
       () => DATA_SOURCES_CACHE_KEY
     );
