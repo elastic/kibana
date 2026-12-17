@@ -8,8 +8,11 @@
 import { APP_LOAD_TIMEOUT_MS, type ScoutPage } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest, tags } from '../fixtures';
-import { seedEndpointHosts, type SeededEndpointHosts } from '../../common/seed_endpoint_hosts';
-import { PARALLEL_HOST_SEED_TIMEOUT_MS } from '../../common/get_file_spec_helpers';
+import {
+  seedEndpointHosts,
+  type SeededEndpointHosts,
+} from '../../../edr_response_actions/common/seed_endpoint_hosts';
+import { PARALLEL_HOST_SEED_TIMEOUT_MS } from '../../../edr_response_actions/common/get_file_spec_helpers';
 import { HOST_METADATA_LIST_ROUTE } from '../../../../../common/endpoint/constants';
 import { EndpointSortableField } from '../../../../../common/endpoint/types';
 

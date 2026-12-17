@@ -1,5 +1,5 @@
 {
-  "sha1": "5064474724540b64e8bb36b1eeca71495f7fd520",
+  "sha1": "785f71fb8d55067858e39bb8f473d970eb108239",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -405,6 +405,48 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_policies_exist.spec.ts",
         "line": 56,
         "column": 5
+      }
+    },
+    {
+      "id": "866b071ef99d005-2e637d03cac3e7a",
+      "title": "Endpoint list sorting no column is sorted by default",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_sorting.spec.ts",
+        "line": 60,
+        "column": 29
+      }
+    },
+    {
+      "id": "866b071ef99d005-fe8fd1775f6e55c",
+      "title": "Endpoint list sorting sorts by each column ascending then descending",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_sorting.spec.ts",
+        "line": 82,
+        "column": 5
+      }
+    },
+    {
+      "id": "866b071ef99d005-e506127c6201f5f",
+      "title": "Endpoint list sorting applies the sort passed in the URL",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_sorting.spec.ts",
+        "line": 109,
+        "column": 21
       }
     }
   ]
