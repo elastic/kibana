@@ -5,7 +5,7 @@ set -euo pipefail
 source .buildkite/scripts/common/util.sh
 
 echo '--- Default Saved Object Field Metrics'
-node scripts/functional_tests \
-  --debug --bail \
-  --kibana-install-dir "$KIBANA_BUILD_LOCATION" \
-  --config x-pack/platform/test/saved_objects_field_count/config.ts
+node scripts/scout run-tests \
+  --location local --arch stateful --domain classic \
+  --kibanaInstallDir "$KIBANA_BUILD_LOCATION" \
+  --testFiles src/core/packages/core/test/scout/api/tests/saved_objects_field_count.spec.ts
