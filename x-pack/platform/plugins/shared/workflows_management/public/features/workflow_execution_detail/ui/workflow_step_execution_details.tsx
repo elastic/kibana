@@ -24,7 +24,7 @@ import type {
 } from '@kbn/workflows';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
-import type { PageUi } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { ForeachIterationsSection } from './foreach_iterations_section';
 import { NestedWorkflowExecutionLinks } from './nested_workflow_execution_links';
 import { type ApprovalLabels, ResumeExecutionButton } from './resume_execution_button';
@@ -49,7 +49,7 @@ interface WorkflowStepExecutionDetailsProps {
   workflowExecutionStatus?: ExecutionStatus;
   resumeMessage?: string;
   resumeSchema?: JsonModelSchemaType;
-  resumeUi?: PageUi;
+  resumeUi?: FormUi;
   approvalLabels?: ApprovalLabels;
   isBreakpointPause?: boolean;
   pausedStepInput?: Record<string, unknown>;

@@ -22,8 +22,8 @@ import {
 } from '@elastic/eui';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { PageUi } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
-import { PageUiSchema } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
+import { FormUiSchema } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { WorkflowForm } from '@kbn/workflows-ui';
 import { MessageWithReferences } from './message_with_references';
 import {
@@ -61,8 +61,8 @@ const asUi = (ui: unknown): Record<string, unknown> | undefined =>
     ? (ui as Record<string, unknown>)
     : undefined;
 
-const toPreviewUi = (ui: FormDefinition['ui']): PageUi | undefined => {
-  const parsed = PageUiSchema.safeParse(ui);
+const toPreviewUi = (ui: FormDefinition['ui']): FormUi | undefined => {
+  const parsed = FormUiSchema.safeParse(ui);
   return parsed.success ? parsed.data : undefined;
 };
 

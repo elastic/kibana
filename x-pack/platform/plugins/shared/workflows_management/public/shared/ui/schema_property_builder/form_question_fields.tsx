@@ -17,7 +17,6 @@ import {
   EuiSelect,
   EuiSpacer,
   EuiSwitch,
-  
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import React, { useState } from 'react';

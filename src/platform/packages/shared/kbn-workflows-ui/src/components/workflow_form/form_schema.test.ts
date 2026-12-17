@@ -8,7 +8,7 @@
  */
 
 import type { RJSFSchema } from '@rjsf/utils';
-import type { PageInputs, PageUi } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+import type { FormInputs, FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { toFormSchema, toFormUiSchema, toSentenceCase } from './form_schema';
 import {
   CheckboxesWidget,
@@ -29,7 +29,7 @@ import {
   UrlWidget,
 } from './form_widgets';
 
-const inputs: PageInputs = {
+const inputs: FormInputs = {
   type: 'object',
   title: 'Root title',
   description: 'Root description',
@@ -56,7 +56,7 @@ describe('toFormSchema', () => {
   });
 
   it('makes inputs without a type an object form', () => {
-    expect(toFormSchema({ properties: { a: { type: 'string' } } } as PageInputs).type).toBe(
+    expect(toFormSchema({ properties: { a: { type: 'string' } } } as FormInputs).type).toBe(
       'object'
     );
   });
@@ -69,7 +69,7 @@ describe('toFormSchema', () => {
         summary: { type: 'string', title: 'What broke?' },
         contact: { type: 'object', properties: { phoneNumber: { type: 'string' } } },
       },
-    } as PageInputs);
+    } as FormInputs);
     const properties = schema.properties as Record<string, RJSFSchema>;
     expect(properties.bug_count.title).toBe('Bug count');
     expect(properties.summary.title).toBe('What broke?');
@@ -98,7 +98,7 @@ describe('toFormSchema tuples and built-in definitions', () => {
     const schema = toFormSchema({
       type: 'object',
       properties: { pair: { type: 'array', items: [{ type: 'string' }, { type: 'number' }] } },
-    } as PageInputs);
+    } as FormInputs);
     expect((schema.properties?.pair as RJSFSchema).items).toEqual([
       { type: 'string' },
       { type: 'number' },
@@ -106,7 +106,7 @@ describe('toFormSchema tuples and built-in definitions', () => {
   });
 
   it('puts the built-in definitions on the root, so RJSF resolves their refs', () => {
-    const schema = toFormSchema({ type: 'object', properties: {} } as PageInputs) as RJSFSchema & {
+    const schema = toFormSchema({ type: 'object', properties: {} } as FormInputs) as RJSFSchema & {
       kibana?: { definitions?: Record<string, unknown> };
     };
     expect(schema.kibana?.definitions).toHaveProperty('alertingV2NotificationGroup');
@@ -121,7 +121,7 @@ describe('toFormSchema password fields', () => {
         secret: { type: 'string', format: 'password', default: 'fallback' },
         name: { type: 'string', default: 'Ada' },
       },
-    } as PageInputs);
+    } as FormInputs);
     expect(schema.properties?.secret).not.toHaveProperty('default');
     expect(schema.properties?.name).toHaveProperty('default', 'Ada');
   });
@@ -135,14 +135,14 @@ describe('toFormUiSchema', () => {
         properties: {
           labels: { type: 'object', properties: {}, additionalProperties: { type: 'string' } },
         },
-      } as PageInputs,
+      } as FormInputs,
       undefined
     );
     expect(ui.labels['ui:field']).toBe(JsonObjectField);
   });
 
   it('picks a date, time, or URL widget from the string format', () => {
-    const formats: PageInputs = {
+    const formats: FormInputs = {
       type: 'object',
       properties: {
         day: { type: 'string', format: 'date' },
@@ -153,7 +153,7 @@ describe('toFormUiSchema', () => {
         secret: { type: 'string', format: 'password' },
         pin: { type: 'string', format: 'password', enum: ['1234', '5678'] },
       },
-    } as PageInputs;
+    } as FormInputs;
     const ui = toFormUiSchema(formats, undefined);
     expect(ui.secret['ui:widget']).toBe(PasswordWidget);
     expect(ui.pin['ui:widget']).toBe(PasswordWidget);
@@ -190,7 +190,7 @@ describe('toFormUiSchema', () => {
   });
 
   it('keeps only declared fields in ui:order and adds the rest wildcard', () => {
-    const ui = toFormUiSchema(inputs, { 'ui:order': ['reason', 'kind', 'name'] } as PageUi);
+    const ui = toFormUiSchema(inputs, { 'ui:order': ['reason', 'kind', 'name'] } as FormUi);
     expect(ui['ui:order']).toEqual(['kind', 'name', '*']);
   });
 
@@ -199,7 +199,7 @@ describe('toFormUiSchema', () => {
       submitText: 'Submit',
     });
     expect(
-      toFormUiSchema(inputs, { 'ui:submitButtonOptions': { submitText: 'Send' } } as PageUi)[
+      toFormUiSchema(inputs, { 'ui:submitButtonOptions': { submitText: 'Send' } } as FormUi)[
         'ui:submitButtonOptions'
       ]
     ).toEqual({ submitText: 'Send' });

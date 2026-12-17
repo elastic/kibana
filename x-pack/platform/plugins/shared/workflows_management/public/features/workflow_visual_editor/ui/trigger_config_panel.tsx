@@ -35,8 +35,8 @@ import {
 import { detectIndent } from '@kbn/workflows-yaml';
 import { FlyoutMonacoFrame, getFlyoutMonacoEditorOptions } from './flyout_monaco_frame';
 import { FormEditorSubFlyout } from './form_editor_sub_flyout';
+import { FormPreviewFooter, FormPreviewHeader, FormTriggerFields } from './form_trigger_fields';
 import { KqlConditionInput } from './kql_condition_input';
-import { PagePreviewFooter, PagePreviewHeader, PageTriggerFields } from './page_trigger_fields';
 import { ScheduledTriggerFields } from './scheduled_trigger_fields';
 import { StepValidatedFormRow } from './step_validated_form_row';
 import { TriggerConnectorIdField } from './trigger_connector_id_field';
@@ -128,8 +128,8 @@ const readMapping = (
   }
 };
 
-/** Sets the given keys of a page trigger; an empty description, no questions and no layout hints leave no key. */
-const writePageTrigger = (
+/** Sets the given keys of a form trigger; an empty description, no questions and no layout hints leave no key. */
+const writeFormTrigger = (
   fragment: string,
   patch: {
     readonly title?: string;
@@ -295,8 +295,8 @@ export function TriggerConfigPanel({
   );
 
   const handlePageChange = useCallback(
-    (patch: Parameters<typeof writePageTrigger>[1]) =>
-      setFragment((current) => writePageTrigger(current, patch, indent)),
+    (patch: Parameters<typeof writeFormTrigger>[1]) =>
+      setFragment((current) => writeFormTrigger(current, patch, indent)),
     [indent]
   );
 
@@ -373,7 +373,7 @@ export function TriggerConfigPanel({
   const showManualInputs = triggerType === 'manual';
   const showScheduledSettings = triggerType === 'scheduled';
   const showPageSettings =
-    triggerType === 'page' && triggerSchemas.getTriggerSchemaOptions().includePageTrigger;
+    triggerType === 'form' && triggerSchemas.getTriggerSchemaOptions().includeFormTrigger;
   // An event trigger: a connector's event (`github.issues`) or a registered one, which can be
   // narrowed with a KQL condition on the event.
   const eventConnectorType = useMemo(
@@ -630,7 +630,7 @@ export function TriggerConfigPanel({
                       )}
                     </div>
                   ) : showPageSettings ? (
-                    <PageTriggerFields
+                    <FormTriggerFields
                       value={parsed.js}
                       readOnly={readOnly}
                       onTitleChange={(title) => handlePageChange({ title })}
@@ -810,9 +810,9 @@ export function TriggerConfigPanel({
               schema={parsed.js?.inputs}
               ui={parsed.js?.ui}
               intro={
-                <PagePreviewHeader title={parsed.js?.title} description={parsed.js?.description} />
+                <FormPreviewHeader title={parsed.js?.title} description={parsed.js?.description} />
               }
-              previewFooter={<PagePreviewFooter />}
+              previewFooter={<FormPreviewFooter />}
               readOnly={readOnly}
               onChange={({ schema, ui }) => handlePageChange({ inputs: schema, ui })}
               onBack={() => setFormEditorOpen(false)}

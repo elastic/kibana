@@ -13,10 +13,10 @@ import { i18n } from '@kbn/i18n';
 import { mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema } from '@kbn/workflows/spec/builtin_workflow_input_definitions';
 import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type {
-  PageInputs,
-  PageUi,
-  PageUiWidget,
-} from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+  FormInputs,
+  FormUi,
+  FormUiWidget,
+} from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import {
   CheckboxesWidget,
   CheckboxWidget,
@@ -40,7 +40,7 @@ import {
 type FieldSchemas = Record<string, JSONSchema7>;
 
 /** The component for each `ui:widget` name a page YAML can use. */
-const WIDGETS_BY_NAME: Record<PageUiWidget, Widget> = {
+const WIDGETS_BY_NAME: Record<FormUiWidget, Widget> = {
   text: TextWidget,
   textarea: TextareaWidget,
   email: EmailWidget,
@@ -163,8 +163,8 @@ const inlineRefs = (
   };
 };
 
-const withInlineRefs = (inputs: PageInputs | undefined): PageInputs | undefined =>
-  inputs && (inlineRefs(inputs as JSONSchema7, inputs as RootSchema, new Set()) as PageInputs);
+const withInlineRefs = (inputs: FormInputs | undefined): FormInputs | undefined =>
+  inputs && (inlineRefs(inputs as JSONSchema7, inputs as RootSchema, new Set()) as FormInputs);
 
 /** Titles the fields inside a field: an object's properties and a list's item fields. */
 const toFormField = (field: JSONSchema7): JSONSchema7 => {
@@ -197,7 +197,7 @@ const toFormFields = (properties: unknown): FieldSchemas =>
  * sentence case. RJSF draws a label in the field row, the checkbox, the group title, and the
  * error, so the title goes in the schema once.
  */
-export const toFormSchema = (inputs: PageInputs | undefined): RJSFSchema => {
+export const toFormSchema = (inputs: FormInputs | undefined): RJSFSchema => {
   const { properties, ...rest } = withInlineRefs(inputs) ?? {};
   // RJSF resolves a `$ref` from the schema root, so the root carries the built-in definitions.
   return mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema({
@@ -209,7 +209,7 @@ export const toFormSchema = (inputs: PageInputs | undefined): RJSFSchema => {
 
 /** Resolves the widget component of one field, and of the fields in an object or a list item. */
 const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
-  const named = fieldUi['ui:widget'] as PageUiWidget | undefined;
+  const named = fieldUi['ui:widget'] as FormUiWidget | undefined;
   if (named) {
     return { ...fieldUi, 'ui:widget': WIDGETS_BY_NAME[named] };
   }
@@ -254,8 +254,8 @@ const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
  * fields. It also gets `*`, so a field missing from the order still shows.
  */
 export const toFormUiSchema = (
-  inputs: PageInputs | undefined,
-  ui: PageUi | undefined
+  inputs: FormInputs | undefined,
+  ui: FormUi | undefined
 ): UiSchema => {
   const fields = toFieldSchemas(withInlineRefs(inputs)?.properties);
   const order = ui?.['ui:order']?.filter((name) => name === '*' || Object.hasOwn(fields, name));

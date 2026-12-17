@@ -23,7 +23,7 @@ import { useQueryClient } from '@kbn/react-query';
 import type { StepContext } from '@kbn/workflows';
 import { convertJsonSchemaToZod } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
-import type { PageUi } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import {
   generateSampleFromJsonSchema,
   ResumeExecutionModal,
@@ -60,7 +60,7 @@ interface ResumeExecutionButtonProps {
   resumeMessage?: string;
   resumeSchema?: JsonModelSchemaType;
   /** Layout hints for the form drawn from `resumeSchema`. */
-  resumeUi?: PageUi;
+  resumeUi?: FormUi;
   approvalLabels?: ApprovalLabels;
   isBreakpointPause?: boolean;
   pausedStepInput?: Record<string, unknown>;

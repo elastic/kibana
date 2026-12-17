@@ -54,7 +54,7 @@ const renderPanel = (initialFragment = FRAGMENT, onExpandedChange = jest.fn()) =
     <I18nProvider>
       <TriggerConfigPanel
         mode="edit"
-        triggerType="page"
+        triggerType="form"
         triggerLabel="Page"
         initialFragment={initialFragment}
         onFragmentChange={onFragmentChange}
@@ -71,11 +71,11 @@ const renderPanel = (initialFragment = FRAGMENT, onExpandedChange = jest.fn()) =
   };
 };
 
-describe('TriggerConfigPanel page trigger', () => {
+describe('TriggerConfigPanel form trigger', () => {
   describe('with pages enabled', () => {
     beforeEach(() => {
       jest.spyOn(triggerSchemas, 'getTriggerSchemaOptions').mockReturnValue({
-        includePageTrigger: true,
+        includeFormTrigger: true,
       });
     });
     afterEach(() => jest.restoreAllMocks());
@@ -87,7 +87,7 @@ describe('TriggerConfigPanel page trigger', () => {
       expect(screen.getByTestId('workflowTriggerConfigPageDescription')).toHaveValue(
         'Tell us what broke'
       );
-      expect(screen.getByTestId('workflowTriggerConfigPageForm-summary')).toHaveTextContent(
+      expect(screen.getByTestId('workflowTriggerConfigForm-summary')).toHaveTextContent(
         '1 question'
       );
       expect(screen.queryByTestId('workflowTriggerConfigPanelAlertInfo')).not.toBeInTheDocument();
@@ -119,7 +119,7 @@ describe('TriggerConfigPanel page trigger', () => {
     it('opens the form editor, widens the panel, and shows the page heading and notice in the preview', () => {
       const { onExpandedChange } = renderPanel();
 
-      fireEvent.click(screen.getByTestId('workflowTriggerConfigPageForm-edit'));
+      fireEvent.click(screen.getByTestId('workflowTriggerConfigForm-edit'));
 
       expect(onExpandedChange).toHaveBeenLastCalledWith(true);
       expect(screen.getByTestId('workflowFormEditorPageTitle')).toHaveTextContent(
@@ -135,7 +135,7 @@ describe('TriggerConfigPanel page trigger', () => {
 
     it('writes inputs and ui when a question is added, and keeps the title', () => {
       const { written } = renderPanel();
-      fireEvent.click(screen.getByTestId('workflowTriggerConfigPageForm-edit'));
+      fireEvent.click(screen.getByTestId('workflowTriggerConfigForm-edit'));
 
       fireEvent.click(screen.getByTestId('workflowFormQuestion-add'));
 
@@ -149,7 +149,7 @@ describe('TriggerConfigPanel page trigger', () => {
 
     it('goes back to the fields, and the panel is narrow again', () => {
       const { onExpandedChange } = renderPanel();
-      fireEvent.click(screen.getByTestId('workflowTriggerConfigPageForm-edit'));
+      fireEvent.click(screen.getByTestId('workflowTriggerConfigForm-edit'));
 
       fireEvent.click(screen.getByTestId('workflowFormEditorSubFlyoutBack'));
 

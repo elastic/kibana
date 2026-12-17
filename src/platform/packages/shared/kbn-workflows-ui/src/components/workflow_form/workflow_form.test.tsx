@@ -10,7 +10,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { PageInputs } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { WorkflowForm } from './lazy_workflow_form';
 import type { WorkflowFormProps } from './workflow_form';
 
@@ -20,7 +20,7 @@ const schema = {
     notes: { type: 'string', title: 'Analyst notes' },
   },
   required: ['severity'],
-} as PageInputs;
+} as FormInputs;
 
 const renderForm = (props: Partial<WorkflowFormProps> = {}) => {
   const onChange = jest.fn();

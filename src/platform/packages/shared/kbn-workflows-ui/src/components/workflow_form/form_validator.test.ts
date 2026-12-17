@@ -8,11 +8,11 @@
  */
 
 import type { RJSFSchema } from '@rjsf/utils';
-import { validatePageInputs } from '@kbn/workflows/spec/lib/page_inputs';
-import type { PageInputs } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
-import { PageFormValidator, toErrorSchema } from './form_validator';
+import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
+import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
+import { toErrorSchema, WorkflowFormValidator } from './form_validator';
 
-const inputs: PageInputs = {
+const inputs: FormInputs = {
   type: 'object',
   properties: {
     kind: { type: 'string', enum: ['bug', 'idea'] },
@@ -22,17 +22,17 @@ const inputs: PageInputs = {
   required: ['kind', 'steps'],
 };
 
-const validator = new PageFormValidator(inputs);
+const validator = new WorkflowFormValidator(inputs);
 const formSchema = { type: 'object' } as RJSFSchema;
 
-describe('PageFormValidator', () => {
+describe('WorkflowFormValidator', () => {
   it.each([
     ['an empty form', {}],
     ['a missing field', { kind: 'bug' }],
     ['a short field and a bad email', { kind: 'bug', steps: 'x', email: 'nope' }],
     ['a valid form', { kind: 'idea', steps: 'Open the app', email: 'me@example.com' }],
   ])('reports the same issues as the server for %s', (_, formData) => {
-    const server = validatePageInputs(inputs, formData);
+    const server = validateFormInputs(inputs, formData);
     const { errorSchema, errors } = validator.validateFormData(formData, formSchema);
 
     expect(errorSchema).toEqual(toErrorSchema(server.success ? [] : server.issues));

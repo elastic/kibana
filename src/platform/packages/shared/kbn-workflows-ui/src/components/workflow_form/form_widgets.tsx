@@ -27,7 +27,7 @@ import type { ErrorSchema, FieldProps, RegistryWidgetsType, WidgetProps } from '
 import moment from 'moment';
 import React, { useEffect, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
-import { PageFormValidator } from './form_validator';
+import { WorkflowFormValidator } from './form_validator';
 
 // Ticks stay readable up to this many steps.
 const MAX_RANGE_TICKS = 20;
@@ -254,7 +254,7 @@ export const JsonObjectField = ({
   const isTextValid = isJsonObjectText(text);
   // Runs again when a list item moves, because its path changes. Cleanup frees the old path.
   useEffect(() => {
-    if (!(validator instanceof PageFormValidator)) {
+    if (!(validator instanceof WorkflowFormValidator)) {
       return;
     }
     validator.setFieldIssue(path, isTextValid ? undefined : invalidJsonMessage);

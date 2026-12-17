@@ -56,7 +56,7 @@ const clearLabel = i18n.translate('workflowsUi.workflowForm.clear', { defaultMes
 const ROOT_ID = 'root';
 
 /** The page state that the form templates read. */
-export interface PageFormContext {
+export interface WorkflowFormContext {
   isSubmitting: boolean;
   /** An author's preview: the submit button is shown but disabled. */
   isPreview?: boolean;
@@ -287,7 +287,7 @@ const iconButton = (iconType: string, label: string) => {
 const SubmitButton = ({
   uiSchema,
   registry,
-}: SubmitButtonProps<unknown, RJSFSchema, PageFormContext>) => {
+}: SubmitButtonProps<unknown, RJSFSchema, WorkflowFormContext>) => {
   const { norender, submitText } = getSubmitButtonOptions(uiSchema);
   if (norender) {
     return null;

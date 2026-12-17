@@ -12,8 +12,8 @@ import { FormQuestionsField } from './form_questions_field';
 
 const asText = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-export interface PageTriggerFieldsProps {
-  /** The page trigger as the YAML has it. */
+export interface FormTriggerFieldsProps {
+  /** The form trigger as the YAML has it. */
   readonly value: Record<string, unknown> | undefined;
   readonly readOnly?: boolean;
   readonly onTitleChange: (title: string) => void;
@@ -21,14 +21,14 @@ export interface PageTriggerFieldsProps {
   readonly onEditForm: () => void;
 }
 
-/** What a page trigger asks of its author: a title, a description, and the questions of the form. */
-export const PageTriggerFields = ({
+/** What a form trigger asks of its author: a title, a description, and the questions of the form. */
+export const FormTriggerFields = ({
   value,
   readOnly = false,
   onTitleChange,
   onDescriptionChange,
   onEditForm,
-}: PageTriggerFieldsProps) => {
+}: FormTriggerFieldsProps) => {
   const title = asText(value?.title);
   return (
     <div
@@ -36,14 +36,14 @@ export const PageTriggerFields = ({
       css={{ display: 'flex', flexDirection: 'column', gap: 16 }}
     >
       <EuiFormRow
-        label={i18n.translate('workflows.pageTriggerFields.titleLabel', {
+        label={i18n.translate('workflows.formTriggerFields.titleLabel', {
           defaultMessage: 'Title',
         })}
-        helpText={i18n.translate('workflows.pageTriggerFields.titleHelp', {
+        helpText={i18n.translate('workflows.formTriggerFields.titleHelp', {
           defaultMessage: 'The heading of the page.',
         })}
         isInvalid={title.trim() === ''}
-        error={i18n.translate('workflows.pageTriggerFields.titleRequired', {
+        error={i18n.translate('workflows.formTriggerFields.titleRequired', {
           defaultMessage: 'A page needs a title.',
         })}
         fullWidth
@@ -59,12 +59,12 @@ export const PageTriggerFields = ({
         />
       </EuiFormRow>
       <EuiFormRow
-        label={i18n.translate('workflows.pageTriggerFields.descriptionLabel', {
+        label={i18n.translate('workflows.formTriggerFields.descriptionLabel', {
           defaultMessage: 'Description',
         })}
         labelAppend={
           <EuiText size="xs" color="subdued">
-            {i18n.translate('workflows.pageTriggerFields.optional', { defaultMessage: 'Optional' })}
+            {i18n.translate('workflows.formTriggerFields.optional', { defaultMessage: 'Optional' })}
           </EuiText>
         }
         fullWidth
@@ -80,24 +80,24 @@ export const PageTriggerFields = ({
         />
       </EuiFormRow>
       <FormQuestionsField
-        label={i18n.translate('workflows.pageTriggerFields.formLabel', {
+        label={i18n.translate('workflows.formTriggerFields.formLabel', {
           defaultMessage: 'Form',
         })}
-        description={i18n.translate('workflows.pageTriggerFields.formHelp', {
+        description={i18n.translate('workflows.formTriggerFields.formHelp', {
           defaultMessage: 'The questions a visitor answers. Steps read the answers as {reference}.',
-          values: { reference: 'page.inputs.<name>' },
+          values: { reference: 'form.inputs.<name>' },
         })}
         schema={value?.inputs}
         ui={value?.ui}
         onEdit={onEditForm}
-        data-test-subj="workflowTriggerConfigPageForm"
+        data-test-subj="workflowTriggerConfigForm"
       />
     </div>
   );
 };
 
 /** The page heading as a visitor sees it, above the questions. */
-export const PagePreviewHeader = ({
+export const FormPreviewHeader = ({
   title,
   description,
 }: {
@@ -125,7 +125,7 @@ export const PagePreviewHeader = ({
 };
 
 /** What a page always shows under the form, whatever the author wrote. */
-export const PagePreviewFooter = () => (
+export const FormPreviewFooter = () => (
   <EuiText
     size="xs"
     color="subdued"

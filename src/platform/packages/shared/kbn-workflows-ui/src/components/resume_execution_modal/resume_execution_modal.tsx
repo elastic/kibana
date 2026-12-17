@@ -30,7 +30,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { StepContext } from '@kbn/workflows';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
-import type { PageUi } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { z } from '@kbn/zod/v4';
 import { workflowsEditorChromeOverrides } from '../../lib/workflow_monaco_layout_options';
 import { WorkflowForm } from '../workflow_form';
@@ -71,7 +71,7 @@ const parsedObjectHasRequiredJsonSchemaKeys = (
 /** Answer the schema as a form, with the JSON editor one click away. Without it the modal is the JSON editor. */
 export interface ResumeExecutionForm {
   /** Layout hints for the form. */
-  readonly ui?: PageUi;
+  readonly ui?: FormUi;
 }
 
 type ResumeView = 'form' | 'json';
