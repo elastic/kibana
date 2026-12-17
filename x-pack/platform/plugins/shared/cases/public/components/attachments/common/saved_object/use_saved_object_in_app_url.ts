@@ -8,6 +8,7 @@
 import { useMemo } from 'react';
 import { useQuery } from '@kbn/react-query';
 import { useKibana } from '../../../../common/lib/kibana';
+import { casesQueriesKeys } from '../../../../containers/constants';
 import { useSavedObjectInAppUrlsContext } from './saved_object_in_app_urls_context';
 import type { SupportedSavedObjectType } from './helpers';
 
@@ -42,7 +43,7 @@ export const useSavedObjectInAppUrlsQuery = (
   const idsKey = useMemo(() => stableIdsKey(ids), [ids]);
 
   const { data } = useQuery<Record<string, string | undefined>>(
-    ['cases', 'saved-object-in-app-url', soType, idsKey],
+    casesQueriesKeys.savedObjectInAppUrls(soType, idsKey),
     async () => {
       if (ids.length === 0) {
         return EMPTY_MAP;
@@ -64,9 +65,8 @@ export const useSavedObjectInAppUrlsQuery = (
       }
     },
     {
-      // Resolved URLs don't change while the case page is open; avoid noisy
-      // refetches on window focus / reconnect.
-      staleTime: Infinity,
+      // Refetch on mount and on case view refresh so a deleted saved object loses its link;
+      // skip the noisier window focus / reconnect refetches.
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
       keepPreviousData: true,

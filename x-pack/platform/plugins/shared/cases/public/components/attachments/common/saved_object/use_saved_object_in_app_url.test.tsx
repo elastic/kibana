@@ -5,9 +5,11 @@
  * 2.0.
  */
 
-import { waitFor, renderHook } from '@testing-library/react';
+import { act, waitFor, renderHook } from '@testing-library/react';
+import { useQueryClient } from '@kbn/react-query';
 import { TestProviders } from '../../../../common/mock';
 import { useKibana } from '../../../../common/lib/kibana';
+import { casesQueriesKeys } from '../../../../containers/constants';
 import { useSavedObjectInAppUrl, useSavedObjectInAppUrls } from './use_saved_object_in_app_url';
 
 jest.mock('../../../../common/lib/kibana');
@@ -87,6 +89,30 @@ describe('useSavedObjectInAppUrls', () => {
 
     rerender({ ids: ['a', 'b'] });
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  });
+
+  it('drops the URL of a deleted saved object when the case view is refreshed', async () => {
+    const post = jest
+      .fn()
+      .mockResolvedValueOnce([
+        { id: 'a', type: 'dashboard', meta: { inAppUrl: { path: '/app/dashboards#/a' } } },
+      ])
+      .mockResolvedValueOnce([{ id: 'a', type: 'dashboard', meta: {} }]);
+    useKibanaMock.mockReturnValue(buildHttp(post));
+
+    const { result } = renderHook(
+      () => ({
+        urls: useSavedObjectInAppUrls('dashboard', ['a']),
+        queryClient: useQueryClient(),
+      }),
+      { wrapper: TestProviders }
+    );
+    await waitFor(() => expect(result.current.urls).toEqual({ a: '/base/app/dashboards#/a' }));
+
+    await act(() => result.current.queryClient.invalidateQueries(casesQueriesKeys.caseView()));
+
+    await waitFor(() => expect(result.current.urls).toEqual({ a: undefined }));
+    expect(post).toHaveBeenCalledTimes(2);
   });
 
   it('swallows fetch errors and leaves the map empty', async () => {

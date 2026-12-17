@@ -41,6 +41,8 @@ export const casesQueriesKeys = {
   similarCases: (id: string, params: unknown) =>
     [...casesQueriesKeys.caseView(), id, 'similar', params] as const,
   caseView: () => [...casesQueriesKeys.all, 'case'] as const,
+  savedObjectInAppUrls: (soType: string, idsKey: string) =>
+    [...casesQueriesKeys.caseView(), 'saved-object-in-app-url', soType, idsKey] as const,
   case: (id: string) => [...casesQueriesKeys.caseView(), id] as const,
   caseFiles: (id: string, params: unknown) =>
     [...casesQueriesKeys.case(id), 'files', params] as const,
