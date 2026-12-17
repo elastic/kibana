@@ -124,6 +124,7 @@
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
 - [Palo Alto Strata Cloud Manager](/reference/connectors-kibana/palo-alto-scm-action-type.md): Block addresses, domains, and URLs with objects and security rules, quarantine devices, and push or roll back the configuration in Strata Cloud Manager.
+- [Cloudflare](/reference/connectors-kibana/cloudflare-action-type.md): Block or challenge attackers at the Cloudflare edge, manage WAF custom rules, IP lists and DNS records, purge the cache, and read firewall events.
 
 **Threat intelligence**
 

@@ -669,4 +669,8 @@ export const ConnectorIconsMap: Map<
       () => import(/* webpackChunkName: "connectorIconPaloAltoScm" */ './specs/palo_alto_scm/icon')
     ),
   ],
+  [
+    '.cloudflare',
+    lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
+  ],
 ]);
