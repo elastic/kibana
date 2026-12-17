@@ -78,12 +78,14 @@ describe('ManagedRuleReader.queryRuleEvents', () => {
     await esServer?.stop().catch(() => {});
   });
 
-  it('reads only the signal documents of its space and the given sources written since the start', async () => {
+  it('reads only the signal documents of its space and the given writers written since the start', async () => {
     const rows = [
       createRow({ ruleId: 'rule-a', minute: 0, data: { count: 3 } }),
       createRow({ ruleId: 'rule-b', minute: 5, data: { count: 4 }, source: 'backfill' }),
       createRow({ ruleId: 'rule-a', minute: -1, data: { count: 8 } }),
       createRow({ ruleId: 'rule-a', minute: 0, data: { count: 7 }, source: 'someone_else' }),
+      // Another rule writing to the same source, as any rule in the space can.
+      createRow({ ruleId: 'rule-x', minute: 0, data: { count: 9 } }),
       createRow({ ruleId: 'rule-a', minute: 0, data: { count: 6 }, spaceId: 'other' }),
       createRow({ ruleId: 'rule-a', minute: 0, data: { count: 5 }, type: 'alert' }),
     ];
@@ -93,7 +95,7 @@ describe('ManagedRuleReader.queryRuleEvents', () => {
     });
     const read = (spaceReader: ManagedRuleReader) =>
       spaceReader.queryRuleEvents({
-        sources: ['internal', 'backfill'],
+        writers: [{ source: 'internal', ruleIds: ['rule-a'] }, { source: 'backfill' }],
         writtenFrom: WINDOW_START,
         commands: [
           'EVAL count = TO_LONG(FIELD_EXTRACT(data, "count"))',

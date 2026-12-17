@@ -218,7 +218,10 @@ const readMeasurement = async ({
   const series = getKnownFailureSeriesKey({ esql: getEsql(scenario), cpsEnabled: false });
   const stored = (
     await reader.queryRuleEvents({
-      sources: [RULE_RUN_SOURCE, KNOWN_FAILURES_COUNTS_SOURCE],
+      writers: [
+        { source: RULE_RUN_SOURCE, ruleIds: [`rule-${scenario}`] },
+        { source: KNOWN_FAILURES_COUNTS_SOURCE },
+      ],
       writtenFrom: start,
       commands: compileStoredSeriesCommands({ start, end }),
     })

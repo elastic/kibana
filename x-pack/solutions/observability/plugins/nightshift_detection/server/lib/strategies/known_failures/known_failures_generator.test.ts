@@ -211,7 +211,11 @@ describe('KnownFailuresGenerator', () => {
     expect(queryRuleEvents).toHaveBeenCalledTimes(1);
     expect(queryRuleEvents).toHaveBeenCalledWith(
       expect.objectContaining({
-        sources: ['internal', 'elastic.nightshift_detection_engine.known_failures_counts'],
+        // The rules' source only from the watched rules: any rule in the space can write to it.
+        writers: [
+          { source: 'internal', ruleIds: [getId(WATCHED), getId(promoted)] },
+          { source: 'elastic.nightshift_detection_engine.known_failures_counts' },
+        ],
         writtenFrom: START,
       })
     );

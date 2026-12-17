@@ -80,32 +80,50 @@ export class ManagedRuleReader {
 
   /**
    * Runs `commands` over the signal documents of the scope's space in `.rule-events` that one of
-   * `sources` wrote since `writtenFrom` (epoch milliseconds, on `@timestamp`, the time the document
+   * `writers` wrote since `writtenFrom` (epoch milliseconds, on `@timestamp`, the time the document
    * was indexed), and returns at most {@link MAX_ROWS} rows as objects keyed by column. The space,
-   * source and time filter come first and cannot be dropped, so a strategy reads only its own
+   * writer and time filter come first and cannot be dropped, so a strategy reads only its own
    * space. Read with the engine's system client: `.rule-events` is not the account's to read.
    *
    * `.rule-events` maps `data` as `flattened`, so `commands` read its leaves with `FIELD_EXTRACT`.
    */
   public async queryRuleEvents({
-    sources,
+    writers,
     writtenFrom,
     commands,
     abortSignal,
   }: {
-    sources: string[];
+    /**
+     * A source, and for a source other rules write to as well, such as `internal`, the rules whose
+     * documents to read: any rule in the space can write data that looks like the engine's.
+     */
+    writers: Array<{ source: string; ruleIds?: string[] }>;
     writtenFrom: number;
     /** ES|QL commands, without the leading pipe. */
     commands: string[];
     abortSignal?: AbortSignal;
   }): Promise<Array<Record<string, unknown>>> {
+    // An empty `IN ()` does not parse, and a writer with no rule wrote nothing to read.
+    const ofWriters = writers
+      .filter(({ ruleIds }) => ruleIds === undefined || ruleIds.length > 0)
+      .map(({ source, ruleIds }) =>
+        ruleIds === undefined
+          ? esql.exp`source == ${esql.str(source)}`
+          : esql.exp`(source == ${esql.str(source)} AND ${esql.col(['rule', 'id'])} IN (${ruleIds.map(
+              (id) => esql.str(id)
+            )}))`
+      );
+    if (ofWriters.length === 0) {
+      return [];
+    }
     const { spaceId } = this;
     const timestamp = esql.col('@timestamp');
+    const ofAnyWriter = ofWriters.reduce((left, right) => esql.exp`${left} OR ${right}`);
     const head = esql.from([ALERT_EVENTS_DATA_STREAM]).where`type == ${esql.str(
       'signal'
-    )} AND space_id == ${esql.str(spaceId)} AND source IN (${sources.map((source) =>
-      esql.str(source)
-    )}) AND ${timestamp} >= TO_DATETIME(${esql.int(writtenFrom)})`;
+    )} AND space_id == ${esql.str(spaceId)} AND (${ofAnyWriter}) AND ${timestamp} >= TO_DATETIME(${esql.int(
+      writtenFrom
+    )})`;
     const query = [head.print('basic'), ...commands, `LIMIT ${MAX_ROWS}`].join('\n| ');
 
     // Partial results are refused, so a shard failure never reads as a quiet space.

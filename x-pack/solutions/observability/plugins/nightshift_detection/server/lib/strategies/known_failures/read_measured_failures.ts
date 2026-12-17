@@ -75,7 +75,12 @@ export async function readMeasuredFailures(context: GeneratorContext): Promise<{
   const { window_minutes: windowMinutes } = KNOWN_FAILURES_SETTINGS;
   const start = window.to - windowMinutes * MINUTE_MS;
   const rows = await rules.queryRuleEvents({
-    sources: [RULE_RUN_SOURCE, KNOWN_FAILURES_COUNTS_SOURCE],
+    // The rules' source is shared with every other rule in the space, so only the watched rules'
+    // documents are read: anyone who can write a signal could otherwise forge a series' counts.
+    writers: [
+      { source: RULE_RUN_SOURCE, ruleIds: [...knowledgeIndicatorByRuleId.keys()] },
+      { source: KNOWN_FAILURES_COUNTS_SOURCE },
+    ],
     // A document is indexed after the minutes it counts, so none of the window's is older.
     writtenFrom: start,
     commands: compileStoredSeriesCommands({ start, end: window.to }),
