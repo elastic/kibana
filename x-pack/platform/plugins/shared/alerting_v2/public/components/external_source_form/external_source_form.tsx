@@ -9,22 +9,22 @@ import {
   EuiComboBox,
   EuiFieldText,
   EuiFormRow,
-  EuiRadioGroup,
-  EuiText,
   EuiTextArea,
   type EuiComboBoxOptionOption,
 } from '@elastic/eui';
-import { EXTERNAL_SOURCE_TYPES, type ExternalSourceType } from '@kbn/alerting-v2-schemas';
+import {
+  EXTERNAL_SOURCE_TYPES,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_NAME_LENGTH,
+  type ExternalSourceType,
+} from '@kbn/alerting-v2-schemas';
+import { KindSelect, RoutingTagsInput, validateTags } from '@kbn/alerting-v2-rule-form';
+import { CoreStart, useService } from '@kbn/core-di-browser';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
-import { Controller, useFormContext } from 'react-hook-form';
+import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { optionalLabel } from '../action_policy/form/components/optional_label';
-import {
-  EXTERNAL_SOURCE_KINDS,
-  EXTERNAL_SOURCE_KIND_DETAILS,
-  EXTERNAL_SOURCE_TYPE_LABELS,
-  type ExternalSourceFormState,
-} from './types';
+import { EXTERNAL_SOURCE_TYPE_LABELS, type ExternalSourceFormState } from './types';
 
 const FIXED_AFTER_CREATION_HELP = i18n.translate(
   'xpack.alertingV2.externalSources.form.fixedAfterCreationHelp',
@@ -34,36 +34,27 @@ const FIXED_AFTER_CREATION_HELP = i18n.translate(
 const TYPE_OPTIONS: Array<EuiComboBoxOptionOption<ExternalSourceType>> = EXTERNAL_SOURCE_TYPES.map(
   (type) => ({ label: EXTERNAL_SOURCE_TYPE_LABELS[type], value: type })
 );
-
-const KIND_RADIO_OPTIONS = EXTERNAL_SOURCE_KINDS.map((kind) => {
-  const { label, description } = EXTERNAL_SOURCE_KIND_DETAILS[kind];
-  return {
-    id: kind,
-    label: (
-      <>
-        <EuiText size="s">
-          <strong>{label}</strong>
-        </EuiText>
-        <EuiText size="xs" color="subdued">
-          {description}
-        </EuiText>
-      </>
-    ),
-  };
-});
-
 interface ExternalSourceFormProps {
   isDisabled?: boolean;
 }
 
 export const ExternalSourceForm = ({ isDisabled = false }: ExternalSourceFormProps) => {
   const { control } = useFormContext<ExternalSourceFormState>();
+  const http = useService(CoreStart('http'));
+  const kind = useWatch({ control, name: 'kind' });
 
   return (
     <>
       <Controller
         name="type"
         control={control}
+        rules={{
+          validate: (type) =>
+            type !== null ||
+            i18n.translate('xpack.alertingV2.externalSources.form.type.required', {
+              defaultMessage: 'Source type is required.',
+            }),
+        }}
         render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
           <EuiFormRow
             label={i18n.translate('xpack.alertingV2.externalSources.form.type', {
@@ -99,32 +90,35 @@ export const ExternalSourceForm = ({ isDisabled = false }: ExternalSourceFormPro
         name="kind"
         control={control}
         render={({ field: { value, onChange } }) => (
-          <EuiFormRow
-            label={i18n.translate('xpack.alertingV2.externalSources.form.kind', {
-              defaultMessage: 'Incoming events',
-            })}
-            helpText={FIXED_AFTER_CREATION_HELP}
-            fullWidth
-          >
-            <EuiRadioGroup
-              name="externalSourceKind"
-              options={KIND_RADIO_OPTIONS}
-              idSelected={value}
-              disabled={isDisabled}
-              data-test-subj="externalSourceKindInput"
-              onChange={(id) => {
-                const kind = EXTERNAL_SOURCE_KINDS.find((candidate) => candidate === id);
-                if (kind) {
-                  onChange(kind);
-                }
-              }}
-            />
-          </EuiFormRow>
+          <KindSelect
+            value={value}
+            onChange={onChange}
+            disabled={isDisabled}
+            data-test-subj="externalSourceKindInput"
+          />
         )}
       />
       <Controller
         name="name"
         control={control}
+        rules={{
+          // Measured trimmed, because `toCreatePayload` sends the trimmed name.
+          validate: (name) => {
+            const nameLength = name.trim().length;
+            if (nameLength === 0) {
+              return i18n.translate('xpack.alertingV2.externalSources.form.name.required', {
+                defaultMessage: 'Name is required.',
+              });
+            }
+            if (nameLength > MAX_NAME_LENGTH) {
+              return i18n.translate('xpack.alertingV2.externalSources.form.name.tooLong', {
+                defaultMessage: 'Name must be {max} characters or fewer.',
+                values: { max: MAX_NAME_LENGTH },
+              });
+            }
+            return true;
+          },
+        }}
         render={({ field: { ref, ...field }, fieldState: { error } }) => (
           <EuiFormRow
             label={i18n.translate('xpack.alertingV2.externalSources.form.name', {
@@ -157,6 +151,15 @@ export const ExternalSourceForm = ({ isDisabled = false }: ExternalSourceFormPro
       <Controller
         name="description"
         control={control}
+        rules={{
+          // Measured trimmed, because `toCreatePayload` sends the trimmed description.
+          validate: (description) =>
+            description.trim().length <= MAX_DESCRIPTION_LENGTH ||
+            i18n.translate('xpack.alertingV2.externalSources.form.description.tooLong', {
+              defaultMessage: 'Description must be {max} characters or fewer.',
+              values: { max: MAX_DESCRIPTION_LENGTH },
+            }),
+        }}
         render={({ field: { ref, ...field }, fieldState: { error } }) => (
           <EuiFormRow
             label={i18n.translate('xpack.alertingV2.externalSources.form.description', {
@@ -183,6 +186,65 @@ export const ExternalSourceForm = ({ isDisabled = false }: ExternalSourceFormPro
           </EuiFormRow>
         )}
       />
+      <Controller
+        name="tags"
+        control={control}
+        rules={{ validate: validateTags }}
+        render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+          <EuiFormRow
+            label={i18n.translate('xpack.alertingV2.externalSources.form.tags', {
+              defaultMessage: 'Tags',
+            })}
+            labelAppend={optionalLabel}
+            fullWidth
+            isInvalid={!!error}
+            error={error?.message}
+          >
+            <EuiComboBox
+              fullWidth
+              noSuggestions
+              isClearable
+              isDisabled={isDisabled}
+              isInvalid={!!error}
+              data-test-subj="externalSourceTagsInput"
+              aria-label={i18n.translate('xpack.alertingV2.externalSources.form.tags', {
+                defaultMessage: 'Tags',
+              })}
+              placeholder={i18n.translate(
+                'xpack.alertingV2.externalSources.form.tags.placeholder',
+                { defaultMessage: 'Add tags to organize and filter sources' }
+              )}
+              selectedOptions={value.map((tag) => ({ label: tag }))}
+              onChange={(options) => onChange(options.map(({ label }) => label))}
+              onCreateOption={(searchValue) => {
+                const trimmed = searchValue.trim();
+                if (trimmed.length > 0 && !value.includes(trimmed)) {
+                  onChange([...value, trimmed]);
+                }
+              }}
+              onBlur={onBlur}
+            />
+          </EuiFormRow>
+        )}
+      />
+      {kind === 'alert' && (
+        <Controller
+          name="routingTags"
+          control={control}
+          rules={{ validate: validateTags }}
+          render={({ field: { value, onChange, onBlur }, fieldState: { error } }) => (
+            <RoutingTagsInput
+              http={http}
+              value={value}
+              onChange={onChange}
+              onBlur={onBlur}
+              error={error?.message}
+              isDisabled={isDisabled}
+              data-test-subj="externalSourceRoutingTagsInput"
+            />
+          )}
+        />
+      )}
     </>
   );
 };

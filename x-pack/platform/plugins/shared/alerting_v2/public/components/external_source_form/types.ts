@@ -13,6 +13,8 @@ export interface ExternalSourceFormState {
   kind: ExternalSourceKind;
   name: string;
   description: string;
+  tags: string[];
+  routingTags: string[];
 }
 
 export interface ExternalSourceFormValues extends Omit<ExternalSourceFormState, 'type'> {
@@ -24,38 +26,4 @@ export const EXTERNAL_SOURCE_TYPE_LABELS: Readonly<Record<ExternalSourceType, st
   datadog: i18n.translate('xpack.alertingV2.externalSources.type.datadog', {
     defaultMessage: 'Datadog',
   }),
-};
-
-export const EXTERNAL_SOURCE_KINDS = [
-  'alert',
-  'signal',
-] as const satisfies readonly ExternalSourceKind[];
-
-export interface ExternalSourceKindDetails {
-  label: string;
-  description: string;
-}
-
-/** Typed as a `Record` so that adding a kind to the schema fails to compile until it is described. */
-export const EXTERNAL_SOURCE_KIND_DETAILS: Readonly<
-  Record<ExternalSourceKind, ExternalSourceKindDetails>
-> = {
-  alert: {
-    label: i18n.translate('xpack.alertingV2.externalSources.kind.alert.label', {
-      defaultMessage: 'Alerts',
-    }),
-    description: i18n.translate('xpack.alertingV2.externalSources.kind.alert.description', {
-      defaultMessage:
-        'Each incoming event creates or updates an alert that is tracked until it recovers.',
-    }),
-  },
-  signal: {
-    label: i18n.translate('xpack.alertingV2.externalSources.kind.signal.label', {
-      defaultMessage: 'Signals',
-    }),
-    description: i18n.translate('xpack.alertingV2.externalSources.kind.signal.description', {
-      defaultMessage:
-        'Each incoming event is stored so you can query it. No alerts are created and no notifications are sent.',
-    }),
-  },
 };

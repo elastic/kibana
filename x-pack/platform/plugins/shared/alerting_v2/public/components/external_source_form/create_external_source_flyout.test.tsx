@@ -9,6 +9,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '@kbn/alerting-v2-constants';
+import { MAX_DESCRIPTION_LENGTH } from '@kbn/alerting-v2-schemas';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { CoreStart } from '@kbn/core-di-browser';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
@@ -76,7 +77,7 @@ const fillForm = async (
 
 describe('CreateExternalSourceFlyout', () => {
   it('keeps Connect disabled until the type and name are filled in', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderFlyout();
 
     expect(screen.getByTestId('externalSourceSubmitButton')).toBeDisabled();
@@ -88,13 +89,40 @@ describe('CreateExternalSourceFlyout', () => {
     expect(screen.getByTestId('externalSourceSubmitButton')).toBeEnabled();
   }, 30_000);
 
+  it('shows the name error on the field when it is left blank', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderFlyout();
+
+    await user.type(screen.getByTestId('externalSourceNameInput'), '   ');
+    await user.tab();
+
+    expect(await screen.findByText('Name is required.')).toBeInTheDocument();
+    expect(screen.getByTestId('externalSourceSubmitButton')).toBeDisabled();
+  });
+
+  it('shows the description error on the field when it is too long', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderFlyout();
+
+    const description = screen.getByTestId('externalSourceDescriptionInput');
+    await user.click(description);
+    await user.paste('a'.repeat(MAX_DESCRIPTION_LENGTH + 1));
+    await user.tab();
+
+    expect(
+      await screen.findByText(`Description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer.`)
+    ).toBeInTheDocument();
+  });
+
   it('creates the source and closes the flyout', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http, notifications, onClose, onDone } = renderFlyout();
     http.post.mockResolvedValueOnce(CREATED_SOURCE);
 
     await fillForm(user, { name: 'Production Datadog', description: 'Owned by SRE' });
-    await user.click(screen.getByRole('radio', { name: /Signals/ }));
+    await user.click(screen.getByTestId('externalSourceKindInput-signal'));
+    const tagsInput = screen.getByTestId('externalSourceTagsInput');
+    await user.type(within(tagsInput).getByTestId('comboBoxSearchInput'), 'prod{Enter}');
     await user.click(screen.getByTestId('externalSourceSubmitButton'));
 
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
@@ -104,15 +132,46 @@ describe('CreateExternalSourceFlyout', () => {
       body: JSON.stringify({
         type: 'datadog',
         kind: 'signal',
-        metadata: { name: 'Production Datadog', description: 'Owned by SRE' },
+        metadata: { name: 'Production Datadog', description: 'Owned by SRE', tags: ['prod'] },
       }),
     });
     expect(notifications.toasts.addError).not.toHaveBeenCalled();
     expect(screen.queryByTestId('externalSourceCredentials')).not.toBeInTheDocument();
+  }, 30_000);
+
+  it('sends routing tags for an alert source', async () => {
+    const user = userEvent.setup({ delay: null });
+    const { http, onDone } = renderFlyout();
+    http.post.mockResolvedValueOnce(CREATED_SOURCE);
+
+    await fillForm(user, { name: 'Production Datadog' });
+    const routingTagsInput = screen.getByTestId('externalSourceRoutingTagsInput');
+    await user.type(within(routingTagsInput).getByTestId('comboBoxSearchInput'), 'sre{Enter}');
+    await user.click(screen.getByTestId('externalSourceSubmitButton'));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(http.post).toHaveBeenCalledWith(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
+      body: JSON.stringify({
+        type: 'datadog',
+        kind: 'alert',
+        metadata: { name: 'Production Datadog', routing_tags: ['sre'] },
+      }),
+    });
+  }, 30_000);
+
+  it('hides routing tags for a signal source', async () => {
+    const user = userEvent.setup({ delay: null });
+    renderFlyout();
+
+    expect(screen.getByTestId('externalSourceRoutingTagsInput')).toBeInTheDocument();
+
+    await user.click(screen.getByTestId('externalSourceKindInput-signal'));
+
+    expect(screen.queryByTestId('externalSourceRoutingTagsInput')).not.toBeInTheDocument();
   });
 
   it('stays on the form and mints no token when the source cannot be created', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { http, notifications, onDone } = renderFlyout();
     http.post.mockRejectedValueOnce(new Error('Bad request'));
 
@@ -156,7 +215,7 @@ describe('CreateExternalSourceFlyout', () => {
   });
 
   it('closes without reporting a created source when cancelled', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const { onClose, onDone } = renderFlyout();
 
     await user.click(screen.getByTestId('externalSourceCancelButton'));

@@ -7,11 +7,7 @@
 
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
-import {
-  DEFAULT_EXTERNAL_SOURCE_FORM_STATE,
-  externalSourceFormResolver,
-  validateExternalSourceForm,
-} from './form_utils';
+import { DEFAULT_EXTERNAL_SOURCE_FORM_STATE, hasSourceType } from './form_utils';
 import type { ExternalSourceFormState, ExternalSourceFormValues } from './types';
 
 interface UseExternalSourceFormParams {
@@ -19,17 +15,23 @@ interface UseExternalSourceFormParams {
 }
 
 /**
- * Validation is one resolver for the whole form (see `externalSourceFormResolver`), which only
- * succeeds once a type is chosen, so `onSubmit` receives `ExternalSourceFormValues`.
+ * Each field validates itself through its `Controller` rules in `ExternalSourceForm`. The type
+ * rule rejects `null`, so a valid submit always has a type.
  */
 export const useExternalSourceForm = ({ onSubmit }: UseExternalSourceFormParams) => {
-  const methods = useForm<ExternalSourceFormState, unknown, ExternalSourceFormValues>({
+  const methods = useForm<ExternalSourceFormState>({
     mode: 'onBlur',
     defaultValues: DEFAULT_EXTERNAL_SOURCE_FORM_STATE,
-    resolver: externalSourceFormResolver,
   });
-  const handleSubmit = useMemo(() => methods.handleSubmit(onSubmit), [methods, onSubmit]);
-  const canSubmit = Object.keys(validateExternalSourceForm(methods.watch())).length === 0;
+  const handleSubmit = useMemo(
+    () =>
+      methods.handleSubmit(async (values) => {
+        if (hasSourceType(values)) {
+          await onSubmit(values);
+        }
+      }),
+    [methods, onSubmit]
+  );
 
-  return { methods, handleSubmit, canSubmit };
+  return { methods, handleSubmit, canSubmit: methods.formState.isValid };
 };

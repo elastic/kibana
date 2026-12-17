@@ -5,18 +5,8 @@
  * 2.0.
  */
 
-import {
-  createExternalSourceDataSchema,
-  MAX_DESCRIPTION_LENGTH,
-  MAX_NAME_LENGTH,
-} from '@kbn/alerting-v2-schemas';
-import {
-  DEFAULT_EXTERNAL_SOURCE_FORM_STATE,
-  externalSourceFormResolver,
-  hasSourceType,
-  toCreatePayload,
-  validateExternalSourceForm,
-} from './form_utils';
+import { createExternalSourceDataSchema } from '@kbn/alerting-v2-schemas';
+import { DEFAULT_EXTERNAL_SOURCE_FORM_STATE, hasSourceType, toCreatePayload } from './form_utils';
 import type { ExternalSourceFormValues } from './types';
 
 describe('external source form utils', () => {
@@ -25,6 +15,8 @@ describe('external source form utils', () => {
     kind: 'alert',
     name: 'Datadog production',
     description: 'Production monitors',
+    tags: [],
+    routingTags: [],
   };
 
   describe('DEFAULT_EXTERNAL_SOURCE_FORM_STATE', () => {
@@ -34,6 +26,8 @@ describe('external source form utils', () => {
         kind: 'alert',
         name: '',
         description: '',
+        tags: [],
+        routingTags: [],
       });
     });
   });
@@ -45,80 +39,6 @@ describe('external source form utils', () => {
 
     it('is true once a type is chosen', () => {
       expect(hasSourceType(values)).toBe(true);
-    });
-  });
-
-  describe('validateExternalSourceForm', () => {
-    it('has no errors for valid values', () => {
-      expect(validateExternalSourceForm(values)).toEqual({});
-    });
-
-    it('has no errors for the optional description left empty', () => {
-      expect(validateExternalSourceForm({ ...values, description: '' })).toEqual({});
-    });
-
-    it('requires a type', () => {
-      expect(validateExternalSourceForm({ ...values, type: null })).toEqual({
-        type: { type: 'required', message: 'Source type is required.' },
-      });
-    });
-
-    it.each([
-      ['empty', ''],
-      ['blank', '   '],
-    ])('requires a name that is not %s', (_label, name) => {
-      expect(validateExternalSourceForm({ ...values, name })).toEqual({
-        name: { type: 'required', message: 'Name is required.' },
-      });
-    });
-
-    it('accepts a name at the maximum length and rejects one above it', () => {
-      expect(validateExternalSourceForm({ ...values, name: 'a'.repeat(MAX_NAME_LENGTH) })).toEqual(
-        {}
-      );
-      expect(
-        validateExternalSourceForm({ ...values, name: 'a'.repeat(MAX_NAME_LENGTH + 1) }).name?.type
-      ).toBe('maxLength');
-    });
-
-    it('measures the name without surrounding whitespace, as the payload is trimmed', () => {
-      expect(
-        validateExternalSourceForm({ ...values, name: ` ${'a'.repeat(MAX_NAME_LENGTH)} ` })
-      ).toEqual({});
-    });
-
-    it('rejects a description above the maximum length', () => {
-      expect(
-        validateExternalSourceForm({
-          ...values,
-          description: 'a'.repeat(MAX_DESCRIPTION_LENGTH + 1),
-        }).description?.type
-      ).toBe('maxLength');
-    });
-
-    it('reports every invalid field at once', () => {
-      expect(
-        Object.keys(validateExternalSourceForm({ ...values, type: null, name: '' })).sort()
-      ).toEqual(['name', 'type']);
-    });
-  });
-
-  describe('externalSourceFormResolver', () => {
-    const resolve = async (state: Parameters<typeof externalSourceFormResolver>[0]) =>
-      externalSourceFormResolver(state, undefined, {
-        fields: {},
-        shouldUseNativeValidation: false,
-      });
-
-    it('returns the values for a valid form', async () => {
-      expect(await resolve(values)).toEqual({ values, errors: {} });
-    });
-
-    it('returns the errors and no values for an invalid form', async () => {
-      const result = await resolve({ ...values, type: null, name: '' });
-
-      expect(result.values).toEqual({});
-      expect(Object.keys(result.errors).sort()).toEqual(['name', 'type']);
     });
   });
 
@@ -158,16 +78,44 @@ describe('external source form utils', () => {
       expect(toCreatePayload({ ...values, kind: 'signal' }).kind).toBe('signal');
     });
 
-    it('never sends an id, tags or routing tags', () => {
-      const payload = toCreatePayload(values);
+    it('sends the tags when there are any', () => {
+      expect(toCreatePayload({ ...values, tags: ['prod', 'sre'] }).metadata.tags).toEqual([
+        'prod',
+        'sre',
+      ]);
+    });
 
-      expect(payload).not.toHaveProperty('id');
-      expect(payload.metadata).not.toHaveProperty('tags');
-      expect(payload.metadata).not.toHaveProperty('routing_tags');
+    it('omits the tags when there are none, because the API rejects an empty list', () => {
+      expect(toCreatePayload(values).metadata).not.toHaveProperty('tags');
+    });
+
+    it('sends the routing tags for an alert source', () => {
+      expect(toCreatePayload({ ...values, routingTags: ['sre'] }).metadata.routing_tags).toEqual([
+        'sre',
+      ]);
+    });
+
+    it('omits the routing tags when there are none', () => {
+      expect(toCreatePayload(values).metadata).not.toHaveProperty('routing_tags');
+    });
+
+    it('omits the routing tags for a signal source, because the API only accepts them for alerts', () => {
+      expect(
+        toCreatePayload({ ...values, kind: 'signal', routingTags: ['sre'] }).metadata
+      ).not.toHaveProperty('routing_tags');
+    });
+
+    it('never sends an id', () => {
+      expect(toCreatePayload(values)).not.toHaveProperty('id');
     });
 
     it.each([
       ['an alert with a description', values],
+      ['an alert with tags and routing tags', { ...values, tags: ['prod'], routingTags: ['sre'] }],
+      [
+        'a signal with leftover routing tags',
+        { ...values, kind: 'signal' as const, routingTags: ['sre'] },
+      ],
       ['a signal without a description', { ...values, kind: 'signal' as const, description: '' }],
     ])('builds a body the create schema accepts for %s', (_label, input) => {
       expect(createExternalSourceDataSchema.safeParse(toCreatePayload(input)).success).toBe(true);
