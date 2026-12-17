@@ -14,9 +14,16 @@ import React, {
   useState,
   useLayoutEffect,
   useEffect,
+  useCallback,
 } from 'react';
 import { BehaviorSubject } from 'rxjs';
 import useUnmount from 'react-use/lib/useUnmount';
+import { EuiPortal } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import {
+  ExitFullScreenButton,
+  ExitFullScreenButtonKibanaProvider,
+} from '@kbn/shared-ux-button-exit-full-screen';
 import type { AppMenuConfig } from '@kbn/core-chrome-app-menu-components';
 import type { AppHeaderShareAction } from '@kbn/app-header';
 import type { ChromeBreadcrumbsBadge } from '@kbn/core-chrome-browser';
@@ -37,6 +44,7 @@ const createTopNavMenuContext = () => ({
   topNavMenu$: new BehaviorSubject<AppMenuConfig | undefined>(undefined),
   topNavShare$: new BehaviorSubject<AppHeaderShareAction | undefined>(undefined),
   topNavBadges$: new BehaviorSubject<ChromeBreadcrumbsBadge[] | undefined>(undefined),
+  enterFullScreen: undefined as (() => void) | undefined,
 });
 
 type DiscoverTopNavMenuContext = ReturnType<typeof createTopNavMenuContext>;
@@ -48,8 +56,13 @@ export const DiscoverTopNavMenuProvider = ({
   customizationContext,
   children,
 }: PropsWithChildren<{ customizationContext: DiscoverCustomizationContext }>) => {
-  const { chrome, capabilities } = useDiscoverServices();
+  const { chrome, capabilities, core, embeddableEditor } = useDiscoverServices();
   const [topNavMenuContext] = useState<DiscoverTopNavMenuContext>(() => createTopNavMenuContext());
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const enterFullScreen = useCallback(() => setIsFullScreen(true), []);
+  const exitFullScreen = useCallback(() => setIsFullScreen(false), []);
+  const fullScreenEnabled =
+    customizationContext.displayMode === 'standalone' && !embeddableEditor.isEmbeddedEditor();
 
   const topNavBadges = useObservable(
     topNavMenuContext.topNavBadges$,
@@ -78,8 +91,22 @@ export const DiscoverTopNavMenuProvider = ({
   });
 
   return (
-    <discoverTopNavMenuContext.Provider value={topNavMenuContext}>
+    <discoverTopNavMenuContext.Provider
+      value={{
+        ...topNavMenuContext,
+        enterFullScreen: fullScreenEnabled ? enterFullScreen : undefined,
+      }}
+    >
       {children}
+      {isFullScreen && (
+        <ExitFullScreenButtonKibanaProvider
+          coreStart={{ chrome, customBranding: core.customBranding }}
+        >
+          <EuiPortal>
+            <ExitFullScreenButton onExit={exitFullScreen} />
+          </EuiPortal>
+        </ExitFullScreenButtonKibanaProvider>
+      )}
     </discoverTopNavMenuContext.Provider>
   );
 };
@@ -89,15 +116,35 @@ export const DiscoverTopNavMenu = ({
   topNavMenu,
   shareAction,
 }: DiscoverTopNavHookResult) => {
-  const { topNavBadges$, topNavMenu$, topNavShare$ } = useContext(discoverTopNavMenuContext);
+  const { topNavBadges$, topNavMenu$, topNavShare$, enterFullScreen } =
+    useContext(discoverTopNavMenuContext);
 
   useLayoutEffect(() => {
     topNavBadges$.next(topNavBadges);
   }, [topNavBadges, topNavBadges$]);
 
   useLayoutEffect(() => {
-    topNavMenu$.next(topNavMenu);
-  }, [topNavMenu, topNavMenu$]);
+    topNavMenu$.next(
+      topNavMenu && enterFullScreen
+        ? {
+            ...topNavMenu,
+            items: [
+              ...(topNavMenu.items ?? []),
+              {
+                id: 'discover-full-screen',
+                order: 10,
+                label: i18n.translate('discover.localMenu.fullScreenTitle', {
+                  defaultMessage: 'Full screen',
+                }),
+                iconType: 'fullScreen',
+                testId: 'discoverFullScreenMode',
+                run: enterFullScreen,
+              },
+            ],
+          }
+        : topNavMenu
+    );
+  }, [topNavMenu, topNavMenu$, enterFullScreen]);
 
   useLayoutEffect(() => {
     topNavShare$.next(shareAction);
