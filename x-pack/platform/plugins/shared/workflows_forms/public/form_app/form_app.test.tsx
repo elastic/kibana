@@ -39,19 +39,23 @@ const XSS_PAYLOADS = [
   `${['java', 'script'].join('')}:window.__pwned=true`,
 ];
 
+const docTitle = { change: jest.fn(), reset: jest.fn() };
+
 const setup = (formDefinition: WorkflowFormDefinition = definition) => {
   const http = httpServiceMock.createSetupContract();
   http.get.mockResolvedValue(formDefinition);
   http.post.mockResolvedValue({ submitted: true });
   render(
     <I18nProvider>
-      <FormApp http={http} formLinkId={formLinkId} />
+      <FormApp http={http} docTitle={docTitle} formLinkId={formLinkId} />
     </I18nProvider>
   );
   return http;
 };
 
 describe('FormApp', () => {
+  beforeEach(() => jest.clearAllMocks());
+
   it('fetches the definition and renders the title, description, and notice', async () => {
     const http = setup();
 
@@ -63,16 +67,33 @@ describe('FormApp', () => {
     expect(notice).toHaveTextContent(PHISHING_NOTICE_WARNING);
   });
 
+  it('shows the form title in the browser tab, and a generic title after the submit', async () => {
+    setup();
+    expect(docTitle.reset).toHaveBeenCalled();
+    expect(docTitle.change).not.toHaveBeenCalled();
+
+    await screen.findByRole('heading', { name: 'Report a bug' });
+    expect(docTitle.change).toHaveBeenLastCalledWith('Report a bug');
+
+    docTitle.reset.mockClear();
+    await userEvent.type(screen.getByLabelText(/Summary/), 'Broken');
+    await userEvent.click(screen.getByTestId('workflowFormSubmit'));
+    await screen.findByTestId('workflowFormSubmitted');
+    expect(docTitle.reset).toHaveBeenCalled();
+  });
+
   it('shows the not found prompt when the definition API returns 404', async () => {
     const http = httpServiceMock.createSetupContract();
     http.get.mockRejectedValue({ response: { status: 404 } });
     render(
       <I18nProvider>
-        <FormApp http={http} formLinkId={formLinkId} />
+        <FormApp http={http} docTitle={docTitle} formLinkId={formLinkId} />
       </I18nProvider>
     );
 
     expect(await screen.findByRole('heading', { name: 'Form not available' })).toBeInTheDocument();
+    expect(docTitle.reset).toHaveBeenCalled();
+    expect(docTitle.change).not.toHaveBeenCalled();
   });
 
   it('offers a retry, not "not found", when the definition hits a limit', async () => {
@@ -80,17 +101,19 @@ describe('FormApp', () => {
     http.get.mockRejectedValueOnce({ response: { status: 429 } }).mockResolvedValue(definition);
     render(
       <I18nProvider>
-        <FormApp http={http} formLinkId={formLinkId} />
+        <FormApp http={http} docTitle={docTitle} formLinkId={formLinkId} />
       </I18nProvider>
     );
 
     expect(
       await screen.findByRole('heading', { name: 'The form could not load' })
     ).toBeInTheDocument();
+    expect(docTitle.change).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('heading', { name: 'Report a bug' })).toBeInTheDocument();
     expect(http.get).toHaveBeenCalledTimes(2);
+    expect(docTitle.change).toHaveBeenLastCalledWith('Report a bug');
   });
 
   it('renders a field that uses a Kibana built-in definition', async () => {
