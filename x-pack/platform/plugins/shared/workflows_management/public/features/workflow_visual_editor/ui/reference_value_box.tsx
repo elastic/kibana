@@ -6,9 +6,10 @@
  */
 
 import { EuiButtonEmpty, EuiButtonIcon, EuiText, EuiToolTip } from '@elastic/eui';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useStableCallback } from '@kbn/react-hooks';
+import { isReferenceValue } from '@kbn/workflows-yaml';
 import { DataReferencePicker } from './data_reference_picker';
 import { ReferenceCapableField } from './reference_capable_field';
 import { ReferenceTextInput } from './reference_text_input';
@@ -41,6 +42,8 @@ export function ReferenceValueBox({
   ariaLabel,
   keepTypeFor = 'any',
   onExpand,
+  referenceOnly = false,
+  onDraftErrorChange,
   'data-test-subj': dataTestSubj,
 }: {
   readonly catalog: DataReferenceCatalog;
@@ -58,13 +61,24 @@ export function ReferenceValueBox({
   readonly keepTypeFor?: 'any' | 'containers';
   /** When set, shows a control that opens the expanded field editor (reference tree + run data). */
   readonly onExpand?: () => void;
+  /**
+   * For a field whose value is not text (a number, a yes/no, a list): only a whole reference, or
+   * nothing, is written. Any other text stays in the box as a draft, with an error, and the field
+   * keeps its last valid value.
+   */
+  readonly referenceOnly?: boolean;
+  /** Reports the error of a draft that is not written, and clears it once it is gone. */
+  readonly onDraftErrorChange?: (error: string | undefined) => void;
   readonly 'data-test-subj': string;
 }) {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const pickButtonRef = useRef<HTMLButtonElement | null>(null);
   // The text a Fixed control kept is shown and edited like any other. What is not text (a number, a
   // yes/no, a list) has no text to show: the box is empty and the first edit replaces it.
-  const text = typeof value === 'string' ? value : '';
+  const [draft, setDraft] = useState<{ text: string; base: unknown } | undefined>();
+  // A draft stands only for the value it was typed against: a write from elsewhere replaces it.
+  const draftText = draft && draft.base === value ? draft.text : undefined;
+  const text = draftText ?? (typeof value === 'string' ? value : '');
   // The input is one line: what spans several (a Liquid block) is shown as it is, and the expanded
   // editor, which keeps its lines, takes the edit.
   const isMultiline = text.includes('\n') && onExpand !== undefined;
@@ -74,6 +88,30 @@ export function ReferenceValueBox({
     whole?.form === 'text' &&
     form === 'value' &&
     (keepTypeFor === 'any' || isContainerReference(whole.expression, typeLabel));
+
+  const reportDraftError = useStableCallback((error: string | undefined) =>
+    onDraftErrorChange?.(error)
+  );
+  const hasDraft = draftText !== undefined;
+  useEffect(() => {
+    reportDraftError(
+      hasDraft
+        ? i18n.translate('workflows.stepConfigPanel.referenceBox.mustBeReference', {
+            defaultMessage: 'Must be a reference to data.',
+          })
+        : undefined
+    );
+  }, [hasDraft, reportDraftError]);
+  useEffect(() => () => reportDraftError(undefined), [reportDraftError]);
+
+  const handleTextChange = (next: string) => {
+    if (referenceOnly && next !== '' && !isReferenceValue(next)) {
+      setDraft({ text: next, base: value });
+      return;
+    }
+    setDraft(undefined);
+    onChange(next === '' ? undefined : next);
+  };
 
   const closePicker = useCallback(() => {
     setIsPickerOpen(false);
@@ -164,7 +202,7 @@ export function ReferenceValueBox({
           <ReferenceCapableField
             catalog={catalog}
             value={text}
-            onChange={(next) => onChange(next === '' ? undefined : next)}
+            onChange={handleTextChange}
             openOnBrace
             valueFormWhenWhole={form === 'value'}
           >

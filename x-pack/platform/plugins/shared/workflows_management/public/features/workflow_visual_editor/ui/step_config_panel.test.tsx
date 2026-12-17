@@ -1912,6 +1912,57 @@ with:
       expect(savedFragments(onFragmentChange).pop()).not.toMatch(/retries/);
     });
 
+    it('never writes typed text into a number on Data: it stays a draft, and Fixed keeps the number', () => {
+      const { onFragmentChange, onClose } = renderSwitchy(
+        'name: s\ntype: switchy\nwith:\n  retries: 3\n'
+      );
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.retries-source-data'));
+      const box = () => screen.getByTestId('workflowStepConfigField-with.retries');
+      fireEvent.focusIn(box());
+      fireEvent.change(box(), { target: { value: 'abc' } });
+      fireEvent.change(box(), { target: { value: '{{ consts.limit' } });
+      fireEvent.blur(box());
+
+      expect(savedFragments(onFragmentChange).every((f) => /retries: 3/.test(f))).toBe(true);
+      expect(screen.getByText('Must be a reference to data.')).toBeInTheDocument();
+
+      // The draft is not saved, so closing asks first.
+      fireEvent.click(screen.getByTestId('workflowStepConfigPanelClose'));
+      expect(onClose).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('Keep editing'));
+
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.retries-source-fixed'));
+      expect(screen.queryByText('Must be a reference to data.')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigField-with.retries')).toHaveValue(3);
+      expect(savedFragments(onFragmentChange).every((f) => /retries: 3/.test(f))).toBe(true);
+    });
+
+    it('never writes typed text into a yes/no on Data', () => {
+      const { onFragmentChange } = renderSwitchy('name: s\ntype: switchy\nwith:\n  debug: true\n');
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.debug-source-data'));
+      fireEvent.focusIn(screen.getByTestId('workflowStepConfigField-with.debug'));
+      fireEvent.change(screen.getByTestId('workflowStepConfigField-with.debug'), {
+        target: { value: 'abc' },
+      });
+
+      expect(savedFragments(onFragmentChange).some((f) => /abc/.test(f))).toBe(false);
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.debug-source-fixed'));
+      expect(screen.getByTestId('workflowStepConfigField-with.debug')).toHaveAttribute(
+        'aria-checked',
+        'true'
+      );
+    });
+
+    it('still takes any text in a dropdown on Data', () => {
+      const { onFragmentChange } = renderSwitchy('name: s\ntype: switchy\nwith:\n  method: GET\n');
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.method-source-data'));
+      fireEvent.focusIn(screen.getByTestId('workflowStepConfigField-with.method'));
+      fireEvent.change(screen.getByTestId('workflowStepConfigField-with.method'), {
+        target: { value: 'custom' },
+      });
+      expect(savedFragments(onFragmentChange).pop()).toMatch(/method: custom/);
+    });
+
     it('never writes an empty string when a yes/no field switches to Data', () => {
       const { onFragmentChange } = renderSwitchy('name: s\ntype: switchy\nwith:\n  debug: true\n');
       fireEvent.click(screen.getByTestId('workflowStepConfigField-with.debug-source-data'));
