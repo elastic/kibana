@@ -29,13 +29,5 @@ export const useGetGlobalSettings = (): UseGetGlobalSettingsResponse => {
     refetchOnWindowFocus: false,
   });
 
-  return {
-    data,
-    isLoading,
-    isError,
-    isFetching,
-    refetch: () => {
-      refetch();
-    },
-  };
+  return { data, isLoading, isError, isFetching, refetch };
 };

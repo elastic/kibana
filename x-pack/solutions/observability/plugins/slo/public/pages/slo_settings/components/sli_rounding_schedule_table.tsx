@@ -35,6 +35,24 @@ const toRows = (schedule: NonNullable<Schedule>, now: number): SegmentRow[] => {
   }));
 };
 
+const STATUS_BADGES: Readonly<
+  Record<Exclude<SegmentStatus, 'past'>, { color: string; label: string; testSubj?: string }>
+> = {
+  scheduled: {
+    color: 'primary',
+    label: i18n.translate('xpack.slo.globalSettings.roundingSchedule.scheduled', {
+      defaultMessage: 'Scheduled',
+    }),
+    testSubj: 'sloSliRoundingSegmentScheduled',
+  },
+  inEffect: {
+    color: 'success',
+    label: i18n.translate('xpack.slo.globalSettings.roundingSchedule.inEffect', {
+      defaultMessage: 'In effect',
+    }),
+  },
+};
+
 const columns: Array<EuiBasicTableColumn<SegmentRow>> = [
   {
     field: 'from',
@@ -78,20 +96,17 @@ const columns: Array<EuiBasicTableColumn<SegmentRow>> = [
     name: i18n.translate('xpack.slo.globalSettings.roundingSchedule.statusColumn', {
       defaultMessage: 'Status',
     }),
-    render: (status: SegmentStatus) =>
-      status === 'scheduled' ? (
-        <EuiBadge color="primary" data-test-subj="sloSliRoundingSegmentScheduled">
-          {i18n.translate('xpack.slo.globalSettings.roundingSchedule.scheduled', {
-            defaultMessage: 'Scheduled',
-          })}
+    render: (status: SegmentStatus) => {
+      if (status === 'past') {
+        return null;
+      }
+      const { color, label, testSubj } = STATUS_BADGES[status];
+      return (
+        <EuiBadge color={color} data-test-subj={testSubj}>
+          {label}
         </EuiBadge>
-      ) : status === 'inEffect' ? (
-        <EuiBadge color="success">
-          {i18n.translate('xpack.slo.globalSettings.roundingSchedule.inEffect', {
-            defaultMessage: 'In effect',
-          })}
-        </EuiBadge>
-      ) : null,
+      );
+    },
   },
 ];
 

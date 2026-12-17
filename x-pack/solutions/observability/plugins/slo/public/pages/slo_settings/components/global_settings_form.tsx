@@ -20,7 +20,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { SLI_RETENTION_MAX_PERIOD_DAYS, SLI_RETENTION_MIN_PERIOD_DAYS } from '@kbn/slo-constants';
-import type { GetSLOGlobalSettingsResponse } from '@kbn/slo-schema';
+import type { GetSLOGlobalSettingsResponse, PutSLOGlobalSettingsParams } from '@kbn/slo-schema';
 import { SLI_INDEX_ROUNDINGS } from '@kbn/slo-schema';
 import moment from 'moment';
 import React, { useState } from 'react';
@@ -32,11 +32,7 @@ import { SLI_INDEX_ROUNDING_LABELS } from './sli_index_rounding_labels';
 import { SliRetentionConfirmModal } from './sli_retention_confirm_modal';
 import { SliRoundingSavedCallout } from './sli_rounding_saved_callout';
 import { SliRoundingScheduleTable } from './sli_rounding_schedule_table';
-import type {
-  GlobalSettingsFormValues,
-  GlobalSettingsUpdate,
-  SliIndexRoundingValue,
-} from './to_global_settings_update';
+import type { GlobalSettingsFormValues, SliIndexRoundingValue } from './to_global_settings_update';
 import { toGlobalSettingsFormValues, toGlobalSettingsUpdate } from './to_global_settings_update';
 
 const ROUNDING_OPTIONS = SLI_INDEX_ROUNDINGS.map((rounding) => ({
@@ -55,16 +51,13 @@ export function GlobalSettingsForm({ settings, onRefresh, isRefreshing }: Props)
   const isOverridden = sliRetention.effective.source === 'config';
 
   const { mutate: updateGlobalSettings, isLoading: isUpdating } = usePutGlobalSettings();
-  const [pendingUpdate, setPendingUpdate] = useState<GlobalSettingsUpdate | undefined>();
+  const [pendingUpdate, setPendingUpdate] = useState<PutSLOGlobalSettingsParams | undefined>();
   const [savedRounding, setSavedRounding] = useState<
     SliIndexRoundingValue['rounding'] | undefined
   >();
 
-  const isSavedRoundingScheduled =
-    savedRounding !== undefined && sliIndexRounding.schedule?.at(-1)?.rounding === savedRounding;
-  if (isSavedRoundingScheduled) {
-    setSavedRounding(undefined);
-  }
+  const isSavedRoundingPending =
+    savedRounding !== undefined && sliIndexRounding.schedule?.at(-1)?.rounding !== savedRounding;
 
   const {
     control,
@@ -81,7 +74,7 @@ export function GlobalSettingsForm({ settings, onRefresh, isRefreshing }: Props)
 
   const isRetentionEnabled = watch('sliRetention.enabled');
 
-  const save = (update: GlobalSettingsUpdate) => {
+  const save = (update: PutSLOGlobalSettingsParams) => {
     updateGlobalSettings(update, {
       onSuccess: () => {
         if (update.sliIndexRounding) {
@@ -231,11 +224,10 @@ export function GlobalSettingsForm({ settings, onRefresh, isRefreshing }: Props)
             </>
           }
         >
-          {savedRounding && (
+          {isSavedRoundingPending && (
             <>
               <SliRoundingSavedCallout
                 rounding={savedRounding}
-                schedule={sliIndexRounding.schedule}
                 onRefresh={onRefresh}
                 isRefreshing={isRefreshing}
               />

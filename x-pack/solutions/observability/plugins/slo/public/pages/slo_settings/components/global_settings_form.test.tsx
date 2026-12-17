@@ -19,6 +19,13 @@ const usePutGlobalSettingsMock = usePutGlobalSettings as jest.Mock;
 
 const UPDATED_AT = '2026-11-20T10:00:00.000Z';
 
+const defaultRounding: GetSLOGlobalSettingsResponse['sliIndexRounding'] = {
+  rounding: 'monthly',
+  source: 'default',
+  updatedAt: null,
+  schedule: null,
+};
+
 const neverSaved: GetSLOGlobalSettingsResponse = {
   sliRetention: {
     enabled: false,
@@ -26,7 +33,7 @@ const neverSaved: GetSLOGlobalSettingsResponse = {
     updatedAt: null,
     effective: { enabled: false, periodDays: 365, source: 'default' },
   },
-  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null, schedule: null },
+  sliIndexRounding: defaultRounding,
 };
 
 const savedEnabled: GetSLOGlobalSettingsResponse = {
@@ -36,7 +43,7 @@ const savedEnabled: GetSLOGlobalSettingsResponse = {
     updatedAt: UPDATED_AT,
     effective: { enabled: true, periodDays: 400, source: 'settings' },
   },
-  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null, schedule: null },
+  sliIndexRounding: defaultRounding,
 };
 
 const overriddenNeverSaved: GetSLOGlobalSettingsResponse = {
@@ -46,7 +53,7 @@ const overriddenNeverSaved: GetSLOGlobalSettingsResponse = {
     updatedAt: null,
     effective: { enabled: true, periodDays: 200, source: 'config' },
   },
-  sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null, schedule: null },
+  sliIndexRounding: defaultRounding,
 };
 
 const savedWeeklyPending: GetSLOGlobalSettingsResponse = {
@@ -228,10 +235,15 @@ describe('GlobalSettingsForm', () => {
   });
 
   describe('SLI index rounding', () => {
-    const mutateAndSucceed = () =>
+    beforeEach(() => {
       mockMutate.mockImplementation((_body, options?: { onSuccess?: () => void }) =>
         options?.onSuccess?.()
       );
+    });
+
+    afterEach(() => {
+      mockMutate.mockReset();
+    });
 
     it('shows the default rounding with a hint', () => {
       renderForm(neverSaved);
@@ -280,7 +292,6 @@ describe('GlobalSettingsForm', () => {
     });
 
     it('explains when a saved rounding applies and refreshes the schedule on request', async () => {
-      mutateAndSucceed();
       renderForm(savedEnabled);
 
       await userEvent.selectOptions(getRoundingSelect(), 'weekly');
@@ -293,20 +304,7 @@ describe('GlobalSettingsForm', () => {
       expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
 
-    it('states the start of the scheduled segment when the saved rounding replaces it', async () => {
-      mutateAndSucceed();
-      renderForm(savedWeeklyPending);
-
-      await userEvent.selectOptions(getRoundingSelect(), 'daily');
-      await clickSave();
-
-      expect(await screen.findByTestId('sloSliRoundingSavedCallout')).toHaveTextContent(
-        'The daily rounding applies from January 1, 2999 (UTC)'
-      );
-    });
-
     it('hides the callout once the schedule ends with the saved rounding', async () => {
-      mutateAndSucceed();
       const { rerender } = renderForm(savedEnabled);
 
       await userEvent.selectOptions(getRoundingSelect(), 'weekly');
@@ -325,7 +323,6 @@ describe('GlobalSettingsForm', () => {
     });
 
     it('shows no rounding callout after a retention-only save', async () => {
-      mutateAndSucceed();
       renderForm(savedEnabled);
 
       await setPeriod('500');

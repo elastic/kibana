@@ -15,8 +15,6 @@ export interface GlobalSettingsFormValues {
   sliIndexRounding: SliIndexRoundingValue;
 }
 
-export type GlobalSettingsUpdate = Partial<PutSLOGlobalSettingsParams>;
-
 export const toGlobalSettingsFormValues = ({
   sliRetention: { enabled, periodDays },
   sliIndexRounding: { rounding },
@@ -32,7 +30,7 @@ export const toGlobalSettingsUpdate = ({
 }: {
   stored: GetSLOGlobalSettingsResponse;
   next: GlobalSettingsFormValues;
-}): GlobalSettingsUpdate => {
+}): PutSLOGlobalSettingsParams => {
   const isRetentionChanged =
     sliRetention.enabled !== stored.sliRetention.enabled ||
     sliRetention.periodDays !== stored.sliRetention.periodDays;
