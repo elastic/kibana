@@ -485,6 +485,8 @@ describe('replaceHistoryPanels', () => {
   const replace = (panels: unknown[], savedObjectsClient = savedObjectsClientMock.create()) =>
     replaceHistoryPanels({ title: 'Dashboard', panels } as DashboardState, savedObjectsClient, ids);
 
+  const replaceState = async (panels: unknown[]) => (await replace(panels)).state;
+
   beforeEach(() => {
     mockGetTransforms.mockReset();
     mockWarn.mockReset();
@@ -492,7 +494,10 @@ describe('replaceHistoryPanels', () => {
 
   it('returns a state without panels as it is', async () => {
     const state = { title: 'Dashboard' } as DashboardState;
-    expect(await replaceHistoryPanels(state, savedObjectsClientMock.create(), ids)).toBe(state);
+    expect(await replaceHistoryPanels(state, savedObjectsClientMock.create(), ids)).toEqual({
+      state,
+      warnings: [],
+    });
   });
 
   it('replaces panels and validates each replacement with its target schema', async () => {
@@ -503,11 +508,14 @@ describe('replaceHistoryPanels', () => {
     const savedObjectsClient = savedObjectsClientMock.create();
 
     expect(await replace([sourcePanel, otherPanel], savedObjectsClient)).toEqual({
-      title: 'Dashboard',
-      panels: [
-        { id: 'panel-1', type: 'target', grid, config: { migrated: true, defaulted: true } },
-        otherPanel,
-      ],
+      warnings: [],
+      state: {
+        title: 'Dashboard',
+        panels: [
+          { id: 'panel-1', type: 'target', grid, config: { migrated: true, defaulted: true } },
+          otherPanel,
+        ],
+      },
     });
     expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' }, { savedObjectsClient });
     expect(mockWarn).not.toHaveBeenCalled();
@@ -517,7 +525,7 @@ describe('replaceHistoryPanels', () => {
     registerTransforms(async () => ({ type: 'target', config: { migrated: true } }));
     const section = { id: 'section-1', title: 'Section', collapsed: false, grid: { y: 0 } };
 
-    const { panels } = await replace([{ ...section, panels: [sourcePanel, otherPanel] }]);
+    const { panels } = await replaceState([{ ...section, panels: [sourcePanel, otherPanel] }]);
     expect(panels).toEqual([
       {
         ...section,
@@ -532,15 +540,24 @@ describe('replaceHistoryPanels', () => {
   it('keeps a panel as it is when its hook returns nothing', async () => {
     registerTransforms(async () => undefined);
 
-    expect((await replace([sourcePanel])).panels).toEqual([sourcePanel]);
+    expect((await replaceState([sourcePanel])).panels).toEqual([sourcePanel]);
   });
 
-  it('drops a panel and logs a warning when its hook throws', async () => {
+  it('drops a panel, logs a warning and returns it when its hook throws', async () => {
     registerTransforms(async () => {
       throw new Error('read failed');
     });
 
-    expect((await replace([sourcePanel, otherPanel])).panels).toEqual([otherPanel]);
+    const { state, warnings } = await replace([sourcePanel, otherPanel]);
+    expect(state.panels).toEqual([otherPanel]);
+    expect(warnings).toEqual([
+      {
+        type: 'dropped_panel',
+        panel_type: 'source',
+        panel_config: { foo: 'bar' },
+        message: 'Unable to replace panel. Error: read failed',
+      },
+    ]);
     expect(mockWarn).toHaveBeenCalledWith(
       'Unable to replace a panel of change history version c1 of dashboard dash-1: read failed'
     );
@@ -553,7 +570,7 @@ describe('replaceHistoryPanels', () => {
         : { schema: throwingSchema }
     );
 
-    expect((await replace([sourcePanel])).panels).toEqual([]);
+    expect((await replaceState([sourcePanel])).panels).toEqual([]);
     expect(mockWarn).toHaveBeenCalledWith(
       'Unable to replace a panel of change history version c1 of dashboard dash-1: schema changed since this version'
     );
@@ -566,7 +583,7 @@ describe('replaceHistoryPanels', () => {
     );
     const lensPanel = { id: 'lens', type: 'vis', grid, config: { attributes: {} } };
 
-    expect((await replace([lensPanel])).panels).toEqual([lensPanel]);
+    expect((await replaceState([lensPanel])).panels).toEqual([lensPanel]);
     expect(getReplacementPanel).toHaveBeenCalledWith({ attributes: {} }, expect.anything());
   });
 });

@@ -30,6 +30,7 @@ import type {
 } from '@kbn/as-code-dashboard-schema';
 import type { DashboardSavedObjectAttributes } from '../dashboard_saved_object';
 import type { getDashboardStateSchema } from '../api/dashboard_state_schemas';
+import type { Warnings } from '../api/types';
 import { transformDashboardOut } from '../api/transforms';
 import { getReplacementDashboardPanel } from '../api/transforms/out/get_replacement_dashboard_panel';
 import { getErrorMessage } from '../api/transforms/utils';
@@ -115,14 +116,16 @@ export const getHistorySnapshot = async ({
 
 /**
  * A Dashboard app format state from history with its panels, top level and in sections, replaced
- * as a read replaces them. A panel whose replacement throws is dropped with a warning logged.
+ * as a read replaces them. A panel whose replacement throws is dropped, logged and returned as a
+ * `dropped_panel` warning, as a read returns it.
  */
 export const replaceHistoryPanels = async (
   state: DashboardState,
   savedObjectsClient: SavedObjectsClientContract,
   { dashboardId, changeId }: { dashboardId: string; changeId: string }
-): Promise<DashboardState> => {
-  if (!state.panels) return state;
+): Promise<{ state: DashboardState; warnings: Warnings }> => {
+  const warnings: Warnings = [];
+  if (!state.panels) return { state, warnings };
 
   const replaceOrDrop = async (panel: DashboardPanel): Promise<DashboardPanel[]> => {
     try {
@@ -132,9 +135,16 @@ export const replaceHistoryPanels = async (
       });
       return [replacement ?? panel];
     } catch (err) {
+      const errorMessage = getErrorMessage(err);
       logger.warn(
-        `Unable to replace a panel of change history version ${changeId} of dashboard ${dashboardId}: ${getErrorMessage(err)}`
+        `Unable to replace a panel of change history version ${changeId} of dashboard ${dashboardId}: ${errorMessage}`
       );
+      warnings.push({
+        type: 'dropped_panel',
+        panel_type: panel.type,
+        panel_config: panel.config,
+        message: `Unable to replace panel. Error: ${errorMessage}`,
+      });
       return [];
     }
   };
@@ -147,7 +157,7 @@ export const replaceHistoryPanels = async (
       : replaceOrDrop(item);
 
   const panels = (await Promise.all(state.panels.map(replaceItem))).flat();
-  return { ...state, panels };
+  return { state: { ...state, panels }, warnings };
 };
 
 /**

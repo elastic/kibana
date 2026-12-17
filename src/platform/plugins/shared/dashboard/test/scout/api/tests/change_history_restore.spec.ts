@@ -192,7 +192,7 @@ apiTest.describe(
 
       const restored = await restore(apiClient, spaceA, versionOne.id);
       expect(restored).toHaveStatusCode(200);
-      expect(restored.body.title).toBe('Version one');
+      expect(restored.body.data.title).toBe('Version one');
 
       // the restore must be persisted, not just echoed back by the route
       const saved = await getDashboard(apiClient, spaceA);
@@ -289,7 +289,7 @@ apiTest.describe(
       expect(restored).toHaveStatusCode(200);
       // the restore response uses the dashboard app panel format, where by-value Lens panels hold
       // stored attributes and their references, unlike the as-code panels returned when reading
-      const [restoredByValue, restoredByRef] = restored.body.panels;
+      const [restoredByValue, restoredByRef] = restored.body.data.panels;
       expect(restoredByValue.id).toBe(byValuePanel.id);
       expect(restoredByValue.config.title).toBe('Request count');
       expect(restoredByValue.config.attributes.references).toStrictEqual([
@@ -424,7 +424,7 @@ apiTest.describe(
         // a legitimate restore in space B only touches space B
         const restoredB = await restore(apiClient, spaceB, itemsB[1].id, ...asB);
         expect(restoredB).toHaveStatusCode(200);
-        expect(restoredB.body.title).toBe('Space B original');
+        expect(restoredB.body.data.title).toBe('Space B original');
         await waitForVersions(apiClient, spaceB, 3, dashboardIdB);
         expect((await getDashboard(apiClient, spaceA, dashboardIdA)).body.data.title).toBe(
           'Space A title'

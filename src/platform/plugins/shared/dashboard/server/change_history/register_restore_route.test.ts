@@ -99,7 +99,7 @@ describe('restore route', () => {
       isDashboardAppRequest: true,
       restoredFrom: 2,
     });
-    expect(res.ok).toHaveBeenCalledWith({ body: { title: 'Old title' } });
+    expect(res.ok).toHaveBeenCalledWith({ body: { data: { title: 'Old title' } } });
   });
 
   it('stores the snapshot as it was and responds with its panels replaced', async () => {
@@ -140,8 +140,44 @@ describe('restore route', () => {
     );
     expect(res.ok).toHaveBeenCalledWith({
       body: {
-        title: 'Old title',
-        panels: [{ id: 'legacy', type: 'replacement', grid, config: { replaced: true } }],
+        data: {
+          title: 'Old title',
+          panels: [{ id: 'legacy', type: 'replacement', grid, config: { replaced: true } }],
+        },
+      },
+    });
+  });
+
+  it('responds with a warning for a panel whose replacement throws', async () => {
+    const grid = { x: 0, y: 0, w: 10, h: 10 };
+    const legacyPanel = { id: 'legacy', type: 'legacy', grid, config: { stored: true } };
+    const snapshot = { title: 'Old title', panels: [legacyPanel] };
+    const client = {
+      getHistory: jest.fn().mockResolvedValue({ items: [{ object: { snapshot, sequence: 2 } }] }),
+    };
+    mockedGetContext.mockResolvedValue({ client, spaceId: 'my-space' });
+    mockedUpdate.mockResolvedValue({ body: { data: snapshot }, operation: 'update' } as never);
+    const getReplacementPanel = jest.fn().mockRejectedValue(new Error('read failed'));
+    mockGetTransforms.mockImplementation((type: string) =>
+      type === 'legacy' ? { getReplacementPanel } : undefined
+    );
+    const core = { savedObjects: { client: savedObjectsClientMock.create() } };
+    const ctx = { resolve: async () => ({ core }) } as never;
+    const res = httpServerMock.createResponseFactory();
+
+    await getHandler()(ctx, request(), res);
+
+    expect(res.ok).toHaveBeenCalledWith({
+      body: {
+        data: { title: 'Old title', panels: [] },
+        warnings: [
+          {
+            type: 'dropped_panel',
+            panel_type: 'legacy',
+            panel_config: { stored: true },
+            message: 'Unable to replace panel. Error: read failed',
+          },
+        ],
       },
     });
   });

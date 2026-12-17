@@ -364,7 +364,7 @@ read**. The stored saved object is not changed until it is saved with the migrat
   or resolve to, `{ type, config }` to replace the panel with the given target `type`, or `undefined`
   to leave it unchanged. Containers await the hook, and run it for the panels of one dashboard or
   workpad concurrently. If `getReplacementPanel` throws or rejects, Dashboard drops the panel with a
-  warning (change history logs the warning on the server), and Canvas logs a warning and keeps the element as its stored type, so expected failures
+  warning (change history logs it on the server, and a restore also returns it to the browser), and Canvas logs a warning and keeps the element as its stored type, so expected failures
   should return `undefined` instead of throwing.
 - **Context**: `context.savedObjectsClient` is the requesting user's saved objects client. Reads pass
   it: the Dashboard read (public and Dashboard app), Canvas workpad get and resolve, and Dashboard

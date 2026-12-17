@@ -11,7 +11,7 @@ import { randomUUID } from 'crypto';
 import type { RoleApiCredentials } from '@kbn/scout';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
-import { apiTest } from '../fixtures';
+import { apiTest, COMMON_HEADERS, DASHBOARD_API_PATH } from '../fixtures';
 
 const HISTORY_PATH = 'internal/dashboard/change_history';
 // The Dashboard app routes store panels in the Dashboard app format, as change history snapshots
@@ -53,11 +53,12 @@ apiTest.describe(
 
     apiTest.afterAll(async ({ apiClient, apiServices }) => {
       await apiServices.core.settings({
-        'feature_flags.overrides': { [LEGACY_VEGA_PANEL_REPLACEMENT_FLAG]: false },
+        'feature_flags.overrides': { [LEGACY_VEGA_PANEL_REPLACEMENT_FLAG]: null },
       });
-      await apiClient.delete(`api/dashboards/${dashboardId}`, {
-        headers: { ...DASHBOARD_APP_HEADERS, ...editorCredentials.apiKeyHeader },
+      const deleted = await apiClient.delete(`${DASHBOARD_API_PATH}/${dashboardId}`, {
+        headers: { ...COMMON_HEADERS, ...editorCredentials.apiKeyHeader },
       });
+      expect(deleted).toHaveStatusCode(204);
     });
 
     apiTest(

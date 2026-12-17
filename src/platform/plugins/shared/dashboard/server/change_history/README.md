@@ -23,7 +23,7 @@ Previews, compares and restores show panels replaced, as a dashboard read shows 
 - **Details**: replaces the snapshot's panels, top level and in sections, with the requesting user's saved objects client before responding.
 - **Restore**: stores the snapshot as it was through the update, then replaces the panels of the response. The browser publishes that response as the dashboard's last saved state without saving again, so a replaced response leaves no unsaved changes and records no extra version.
 
-A panel whose replacement throws is dropped from the response, and the warning is logged on the server; the response shape doesn't change. Change history never checks feature flags or panel types: each panel type's hook decides what it replaces.
+A panel whose replacement throws is dropped from the response, and the warning is logged on the server. The restore response also returns it as a `dropped_panel` warning (`{ data, warnings }`, the shape of a read), so the browser warns the user before a later save removes the panel from the saved object. Change history never checks feature flags or panel types: each panel type's hook decides what it replaces.
 
 ## Event metadata
 

@@ -73,7 +73,7 @@ export const registerChangeDetailsRoute = (router: IRouter<RequestHandlerContext
 
       // previews and compares show the version's panels as a dashboard read shows them
       const { savedObjects } = await ctx.core;
-      const snapshot = await replaceHistoryPanels(
+      const { state: snapshot } = await replaceHistoryPanels(
         item.object.snapshot as DashboardState,
         savedObjects.client,
         { dashboardId: req.params.id, changeId: req.params.changeId }
