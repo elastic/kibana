@@ -32,7 +32,7 @@ import { getSourceSchemasForLayerTypes } from '../../../source_registry/source_r
  * Source schemas are strict discriminated unions, but registered sources are only known at runtime.
  * Layer schemas are typed with a generic source so any source type can be typed.
  */
-type GenericSourceSchema = z.ZodType<{ type: string; [key: string]: unknown }>;
+export type AnySourceSchema = z.ZodType<{ type: string; [key: string]: unknown }>;
 
 export const attributionSchema = lazySchema(() =>
   z
@@ -121,7 +121,7 @@ export const getRasterLayerSchema = () =>
         WMSSourceSchema,
         XYZTMSSourceSchema,
         ...getSourceSchemasForLayerTypes([LAYER_TYPE.RASTER_TILE]),
-      ]) as unknown as GenericSourceSchema,
+      ]) as unknown as AnySourceSchema,
       type: z.literal(LAYER_TYPE.RASTER_TILE),
     })
     .strict();
@@ -155,7 +155,7 @@ export const getVectorLayerSchema = () =>
           LAYER_TYPE.GEOJSON_VECTOR,
           LAYER_TYPE.MVT_VECTOR,
         ]),
-      ]) as unknown as GenericSourceSchema,
+      ]) as unknown as AnySourceSchema,
       style: vectorStyleSchema.optional(),
       type: z.union([
         z.literal(LAYER_TYPE.BLENDED_VECTOR),

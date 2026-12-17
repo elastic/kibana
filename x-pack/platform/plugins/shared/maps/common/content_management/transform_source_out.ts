@@ -27,66 +27,80 @@ import type {
   TiledSingleLayerVectorSourceDescriptor,
   WMSSourceDescriptor,
   XYZTMSSourceDescriptor,
+  AnySourceDescriptor,
 } from '../../server';
 
 /**
  * Transforms a registered source. Sources from the source registry are registered
  * with the server and public source registries, so each environment provides its own implementation.
  */
-export type TransformRegisteredSourceOut = (source: { type: string; [key: string]: unknown }) => {
-  type: string;
-  [key: string]: unknown;
-};
+export type TransformRegisteredSourceOut = (
+  maybeLegacySource: AnySourceDescriptor
+) => AnySourceDescriptor;
 
 /**
- * Each key is read from its snake_case spelling first and its camelCase spelling second.
- * Output only contains the keys defined in the source schema, in snake_case.
- * Any other keys in the source are dropped.
- * Sources not owned by maps are returned as provided.
+ * Sources owned by maps: unknown keys are dropped and the output is snake_case.
+ * Registered sources: returns the result of the registered transform.
  */
 export function transformSourceOut(
-  source: { type: string; [key: string]: unknown } | undefined,
+  maybeLegacySource: AnySourceDescriptor | undefined,
   transformRegisteredSourceOut?: TransformRegisteredSourceOut
 ): SourceDescriptor | undefined {
-  switch (source?.type) {
+  switch (maybeLegacySource?.type) {
     case SOURCE_TYPES.EMS_FILE:
-      return transformEMSFileSourceOut(source as MaybeLegacyCamelCased<EMSFileSourceDescriptor>);
+      return transformEMSFileSourceOut(
+        maybeLegacySource as MaybeLegacyCamelCased<EMSFileSourceDescriptor>
+      );
     case SOURCE_TYPES.EMS_TMS:
-      return transformEMSTMSSourceOut(source as MaybeLegacyCamelCased<EMSTMSSourceDescriptor>);
+      return transformEMSTMSSourceOut(
+        maybeLegacySource as MaybeLegacyCamelCased<EMSTMSSourceDescriptor>
+      );
     case SOURCE_TYPES.EMS_XYZ:
-      return transformXYZTMSSourceOut(source as MaybeLegacyCamelCased<XYZTMSSourceDescriptor>);
+      return transformXYZTMSSourceOut(
+        maybeLegacySource as MaybeLegacyCamelCased<XYZTMSSourceDescriptor>
+      );
     case SOURCE_TYPES.KIBANA_TILEMAP:
       return transformKibanaTilemapSourceOut();
     case SOURCE_TYPES.WMS:
-      return transformWMSSourceOut(source as MaybeLegacyCamelCased<WMSSourceDescriptor>);
+      return transformWMSSourceOut(maybeLegacySource as MaybeLegacyCamelCased<WMSSourceDescriptor>);
     case SOURCE_TYPES.MVT_SINGLE_LAYER:
       return transformMVTSingleLayerSourceOut(
-        source as MaybeLegacyCamelCased<TiledSingleLayerVectorSourceDescriptor>
+        maybeLegacySource as MaybeLegacyCamelCased<TiledSingleLayerVectorSourceDescriptor>
       );
     case SOURCE_TYPES.ES_SEARCH:
-      return transformESSearchSourceOut(source as MaybeLegacyCamelCased<ESSearchSourceDescriptor>);
+      return transformESSearchSourceOut(
+        maybeLegacySource as MaybeLegacyCamelCased<ESSearchSourceDescriptor>
+      );
     case SOURCE_TYPES.ESQL:
-      return transformESQLSourceOut(source as MaybeLegacyCamelCased<ESQLSourceDescriptor>);
+      return transformESQLSourceOut(
+        maybeLegacySource as MaybeLegacyCamelCased<ESQLSourceDescriptor>
+      );
     case SOURCE_TYPES.ES_GEO_GRID:
       return transformESGeoGridSourceOut(
-        source as MaybeLegacyCamelCased<ESGeoGridSourceDescriptor>
+        maybeLegacySource as MaybeLegacyCamelCased<ESGeoGridSourceDescriptor>
       );
     case SOURCE_TYPES.ES_GEO_LINE:
       return transformESGeoLineSourceOut(
-        source as MaybeLegacyCamelCased<ESGeoLineSourceDescriptor>
+        maybeLegacySource as MaybeLegacyCamelCased<ESGeoLineSourceDescriptor>
       );
     case SOURCE_TYPES.ES_PEW_PEW:
-      return transformESPewPewSourceOut(source as MaybeLegacyCamelCased<ESPewPewSourceDescriptor>);
+      return transformESPewPewSourceOut(
+        maybeLegacySource as MaybeLegacyCamelCased<ESPewPewSourceDescriptor>
+      );
     case SOURCE_TYPES.ES_DISTANCE_SOURCE:
       return transformESDistanceSourceOut(
-        source as MaybeLegacyCamelCased<ESDistanceSourceDescriptor>
+        maybeLegacySource as MaybeLegacyCamelCased<ESDistanceSourceDescriptor>
       );
     case SOURCE_TYPES.ES_TERM_SOURCE:
-      return transformESTermSourceOut(source as MaybeLegacyCamelCased<ESTermSourceDescriptor>);
+      return transformESTermSourceOut(
+        maybeLegacySource as MaybeLegacyCamelCased<ESTermSourceDescriptor>
+      );
     default:
       // sources from source registry
       return (
-        source && transformRegisteredSourceOut ? transformRegisteredSourceOut(source) : source
+        maybeLegacySource && transformRegisteredSourceOut
+          ? transformRegisteredSourceOut(maybeLegacySource)
+          : maybeLegacySource
       ) as SourceDescriptor | undefined;
   }
 }

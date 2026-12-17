@@ -14,6 +14,7 @@ import type {
   layerGroupSchema,
   getRasterLayerSchema,
   getVectorLayerSchema,
+  AnySourceSchema,
 } from './layer_schemas';
 
 export type Attribution = z.output<typeof attributionSchema>;
@@ -23,6 +24,7 @@ export type StoredJoin = z.output<ReturnType<typeof getJoinSchema>>;
 export type StoredLayerGroup = z.output<typeof layerGroupSchema>;
 export type StoredRasterLayer = z.output<ReturnType<typeof getRasterLayerSchema>>;
 export type StoredVectorLayer = z.output<ReturnType<typeof getVectorLayerSchema>>;
+export type AnySourceDescriptor = z.output<AnySourceSchema>;
 export type StoredLayer =
   | StoredEMSVectorTileLayer
   | StoredHeatmapLayer

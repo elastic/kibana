@@ -9,7 +9,7 @@ import type { z } from '@kbn/zod';
 import { LAYER_TYPE } from '../../common/constants';
 import type { TransformRegisteredSourceOut } from '../../common/content_management/transform_source_out';
 import { isMapsOwnedSource } from '../../common/content_management/is_maps_owned_source';
-import type { MaybeLegacyCamelCased } from '../../common/content_management/types';
+import type { AnySourceDescriptor } from '../api/schemas';
 
 /**
  * Layer types that accept a registered source.
@@ -44,14 +44,11 @@ export interface SourceRegistryEntry<TSourceDescriptor extends object = object> 
    */
   transformIn?: (source: TSourceDescriptor) => object;
   /**
-   * Stored to API. Only provide when the stored source differs from the API source.
-   * Receives the stored source and returns the API source.
-   * Stored state is not validated and may have snake_case keys or legacy camelCase keys.
-   * Read the snake_case key first, then fall back to the camelCase key.
-   * Output must only contain keys defined in `schema`.
-   * Defaults to returning the stored source as provided.
+   * Transforms a maybe legacy source to the API source.
+   * Only provide when the source state changed between versions before a `schema` was provided.
+   * Output must validate against `schema`, or map CRUD responses will fail validation.
    */
-  transformOut?: (stored: MaybeLegacyCamelCased<TSourceDescriptor>) => TSourceDescriptor;
+  transformOut?: (maybeLegacySource: AnySourceDescriptor) => TSourceDescriptor;
 }
 
 // The registry holds entries for many different descriptor types, so the descriptor type is erased here.
@@ -106,14 +103,7 @@ export function getSourceSchemasForLayerTypes(layerTypes: LayerTypeWithSource[])
     .map((entry) => entry.schema as z.ZodObject);
 }
 
-export const transformRegisteredSourceOut: TransformRegisteredSourceOut = (source) => {
-  const entry = getSourceByType(source.type);
-  return entry?.transformOut ? entry.transformOut(source) : source;
+export const transformRegisteredSourceOut: TransformRegisteredSourceOut = (maybeLegacySource) => {
+  const entry = getSourceByType(maybeLegacySource.type);
+  return entry?.transformOut ? entry.transformOut(maybeLegacySource) : maybeLegacySource;
 };
-
-/**
- * For tests only.
- */
-export function clearSourceRegistry() {
-  registry.clear();
-}

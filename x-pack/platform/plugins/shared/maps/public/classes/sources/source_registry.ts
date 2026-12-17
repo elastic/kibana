@@ -8,7 +8,7 @@
 /* eslint-disable @typescript-eslint/consistent-type-definitions */
 
 import type { TransformRegisteredSourceOut } from '../../../common/content_management/transform_source_out';
-import type { MaybeLegacyCamelCased } from '../../../common/content_management/types';
+import type { AnySourceDescriptor } from '../../../server';
 import type { ISource } from './source';
 
 export type SourceRegistryEntry<TSourceDescriptor extends object = object> = {
@@ -17,10 +17,11 @@ export type SourceRegistryEntry<TSourceDescriptor extends object = object> = {
   ) => ISource<TSourceDescriptor>;
   type: string;
   /**
-   * Must be provided and identical to `transformOut` in the server source registry whenever
-   * the server registers one. Omit only when the server does not register `transformOut`.
+   * Transforms a maybe legacy source to the API source.
+   * Must be provided, and identical to `transformOut` in the server source registry, whenever
+   * the server registers one.
    */
-  transformOut?: (source: MaybeLegacyCamelCased<TSourceDescriptor>) => TSourceDescriptor;
+  transformOut?: (maybeLegacySource: AnySourceDescriptor) => TSourceDescriptor;
 };
 
 // The registry holds entries for many different descriptor types, so the descriptor type is erased here.
@@ -45,7 +46,7 @@ export function getSourceByType(sourceType: string): SourceRegistryEntry<any> | 
   return registry.find((source) => source.type === sourceType);
 }
 
-export const transformRegisteredSourceOut: TransformRegisteredSourceOut = (source) => {
-  const entry = getSourceByType(source.type);
-  return entry?.transformOut ? entry.transformOut(source) : source;
+export const transformRegisteredSourceOut: TransformRegisteredSourceOut = (maybeLegacySource) => {
+  const entry = getSourceByType(maybeLegacySource.type);
+  return entry?.transformOut ? entry.transformOut(maybeLegacySource) : maybeLegacySource;
 };

@@ -58,6 +58,7 @@ export type {
   JoinSourceDescriptor,
   SourceDescriptor,
   DiscriminatedSourceDescriptor,
+  AnySourceDescriptor,
 
   //
   // Style types

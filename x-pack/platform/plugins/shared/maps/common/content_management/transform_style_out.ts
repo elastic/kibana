@@ -40,7 +40,6 @@ import type {
 
 /*
  * Style transforms, one per layer style type.
- * Where a key has multiple words, it is read from its snake_case spelling first and its camelCase spelling second.
  * Output only contains the keys defined in the style schema, in snake_case.
  * Any other keys in the style are dropped.
  */
