@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { errors, type DiagnosticResult } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { SOURCES_TYPES } from '@kbn/esql-types';
 import { EsqlService } from './esql_service';
@@ -112,6 +113,132 @@ describe('EsqlService.getAllIndices', () => {
     expect(resolveIndex).toHaveBeenCalledWith(expect.objectContaining({ name: ['*', '*:*'] }), {
       signal: undefined,
     });
+  });
+});
+
+describe('EsqlService.getSourcesByName', () => {
+  const notFound = () =>
+    new errors.ResponseError({
+      statusCode: 404,
+      body: { error: { type: 'no_such_remote_cluster_exception' } },
+      warnings: [],
+      headers: {},
+      meta: {} as DiagnosticResult['meta'],
+    });
+
+  it('resolves the given names without expanding to any other source', async () => {
+    const resolveIndex = jest.fn().mockResolvedValue({
+      indices: [{ name: 'logs' }],
+      aliases: [{ name: 'my-alias' }],
+      data_streams: [{ name: 'metrics' }],
+    });
+    const service = new EsqlService({ client: makeClient(resolveIndex) });
+
+    const sources = await service.getSourcesByName(['logs', 'my-alias', 'metrics', 'missing']);
+
+    expect(resolveIndex).toHaveBeenCalledTimes(1);
+    expect(resolveIndex).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: ['logs', 'my-alias', 'metrics', 'missing'],
+        ignore_unavailable: true,
+      }),
+      { signal: undefined }
+    );
+    expect(sources).toEqual([
+      { name: 'logs', type: SOURCES_TYPES.INDEX, hidden: false },
+      { name: 'my-alias', type: SOURCES_TYPES.ALIAS, hidden: false },
+      { name: 'metrics', type: SOURCES_TYPES.DATA_STREAM, hidden: false },
+    ]);
+  });
+
+  it('does not look up wildcard or excluded names', async () => {
+    const resolveIndex = jest.fn().mockResolvedValue(emptyResponse);
+    const service = new EsqlService({ client: makeClient(resolveIndex) });
+
+    await service.getSourcesByName(['*', 'logs-*', '*:logs', '-logs'], { scope: 'all' });
+
+    expect(resolveIndex).not.toHaveBeenCalled();
+  });
+
+  it('does not look up remote names when the scope is local', async () => {
+    const resolveIndex = jest.fn().mockResolvedValue(emptyResponse);
+    const service = new EsqlService({ client: makeClient(resolveIndex) });
+
+    await service.getSourcesByName(['logs', 'remote:logs']);
+
+    expect(resolveIndex).toHaveBeenCalledTimes(1);
+    expect(resolveIndex).toHaveBeenCalledWith(expect.objectContaining({ name: ['logs'] }), {
+      signal: undefined,
+    });
+  });
+
+  it('keeps the sources of the other clusters when a remote cluster is unknown', async () => {
+    const resolveIndex = jest.fn(async ({ name }: { name: string[] }) => {
+      if (name[0].startsWith('unknown:')) throw notFound();
+      return { indices: name.map((indexName) => ({ name: indexName })) };
+    });
+    const service = new EsqlService({ client: makeClient(resolveIndex) });
+
+    const sources = await service.getSourcesByName(
+      ['logs', 'unknown:logs', 'remote:logs', 'remote:metrics'],
+      { scope: 'all' }
+    );
+
+    expect(resolveIndex.mock.calls.map(([{ name }]) => name)).toEqual([
+      ['logs'],
+      ['unknown:logs'],
+      ['remote:logs', 'remote:metrics'],
+    ]);
+    expect(sources.map(({ name }) => name)).toEqual(['logs', 'remote:logs', 'remote:metrics']);
+  });
+
+  it('propagates errors other than not found', async () => {
+    const resolveIndex = jest.fn().mockRejectedValue(new Error('boom'));
+    const service = new EsqlService({ client: makeClient(resolveIndex) });
+
+    await expect(service.getSourcesByName(['logs'])).rejects.toThrow('boom');
+  });
+
+  it('leaves out closed indices', async () => {
+    const resolveIndex = jest.fn().mockResolvedValue({
+      indices: [
+        { name: 'open', attributes: ['open'] },
+        { name: 'closed', attributes: ['closed'] },
+      ],
+    });
+    const service = new EsqlService({ client: makeClient(resolveIndex) });
+
+    const sources = await service.getSourcesByName(['open', 'closed']);
+
+    expect(sources.map(({ name }) => name)).toEqual(['open']);
+  });
+
+  it('splits long lists of names over several requests', async () => {
+    const resolveIndex = jest.fn().mockResolvedValue(emptyResponse);
+    const service = new EsqlService({ client: makeClient(resolveIndex) });
+    const names = Array.from({ length: 100 }, (_, i) => `${'a'.repeat(100)}-${i}`);
+
+    await service.getSourcesByName(names);
+
+    const requestedNames = resolveIndex.mock.calls.map(([{ name }]) => name as string[]);
+    expect(requestedNames.length).toBeGreaterThan(1);
+    expect(requestedNames.flat()).toEqual(names);
+    for (const group of requestedNames) {
+      expect(group.join(',').length).toBeLessThanOrEqual(3000);
+    }
+  });
+
+  it('forwards the project routing and the abort signal', async () => {
+    const resolveIndex = jest.fn().mockResolvedValue(emptyResponse);
+    const service = new EsqlService({ client: makeClient(resolveIndex) });
+    const { signal } = new AbortController();
+
+    await service.getSourcesByName(['logs'], { projectRouting: '_alias:_origin', signal });
+
+    expect(resolveIndex).toHaveBeenCalledWith(
+      expect.objectContaining({ project_routing: '_alias:_origin' }),
+      { signal }
+    );
   });
 });
 

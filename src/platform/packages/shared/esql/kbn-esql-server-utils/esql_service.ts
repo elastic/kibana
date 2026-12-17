@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import {
   type IndicesAutocompleteResult,
@@ -28,6 +29,48 @@ import { getListOfCCSIndices } from './lookup_utils';
 export interface EsqlServiceOptions {
   client: ElasticsearchClient;
 }
+
+export interface GetSourcesByNameOptions {
+  /** With `local`, names on remote clusters are not looked up. */
+  scope?: 'local' | 'all';
+  projectRouting?: string;
+  signal?: AbortSignal;
+}
+
+// Elasticsearch rejects request lines above 4096 bytes by default.
+const MAX_NAMES_LENGTH_PER_REQUEST = 3000;
+
+const getClusterName = (name: string): string => {
+  const separatorIndex = name.indexOf(':');
+  return separatorIndex > 0 ? name.slice(0, separatorIndex) : '';
+};
+
+// An unknown remote cluster fails the whole request, so each cluster gets its own.
+const groupNamesByRequest = (names: string[]): string[][] => {
+  const namesByCluster = new Map<string, string[]>();
+  for (const name of names) {
+    const cluster = getClusterName(name);
+    namesByCluster.set(cluster, [...(namesByCluster.get(cluster) ?? []), name]);
+  }
+
+  const groups: string[][] = [];
+  for (const clusterNames of namesByCluster.values()) {
+    let group: string[] = [];
+    let length = 0;
+    for (const name of clusterNames) {
+      if (group.length && length + name.length > MAX_NAMES_LENGTH_PER_REQUEST) {
+        groups.push(group);
+        group = [];
+        length = 0;
+      }
+      group.push(name);
+      length += name.length + 1;
+    }
+    groups.push(group);
+  }
+
+  return groups;
+};
 
 export class EsqlService {
   constructor(public readonly options: EsqlServiceOptions) {}
@@ -150,6 +193,62 @@ export class EsqlService {
     );
 
     return [...suggestedIndices, ...suggestedAliases, ...suggestedDataStreams];
+  }
+
+  /**
+   * Get the indices, aliases and data streams that exist among the given names, without listing
+   * any other source. Wildcard names are not looked up and data streams are not checked for
+   * time series mode.
+   */
+  public async getSourcesByName(
+    names: string[],
+    { scope = 'local', projectRouting, signal }: GetSourcesByNameOptions = {}
+  ): Promise<ESQLSourceResult[]> {
+    const { client } = this.options;
+
+    const namesToResolve = [...new Set(names)].filter(
+      (name) =>
+        name &&
+        !name.includes('*') &&
+        !name.startsWith('-') &&
+        (scope === 'all' || !getClusterName(name))
+    );
+    const cpsParams = projectRouting ? { project_routing: projectRouting } : {};
+
+    const responses = await Promise.all(
+      groupNamesByRequest(namesToResolve).map(async (group): Promise<ResolveIndexResponse> => {
+        try {
+          return (await client.indices.resolveIndex(
+            {
+              name: group,
+              ignore_unavailable: true,
+              filter_path: [
+                'indices.name',
+                'indices.mode',
+                'indices.attributes',
+                'aliases.name',
+                'data_streams.name',
+              ],
+              ...cpsParams,
+            } as Parameters<typeof client.indices.resolveIndex>[0],
+            { signal }
+          )) as ResolveIndexResponse;
+        } catch (error) {
+          if (error instanceof errors.ResponseError && error.statusCode === 404) {
+            return {};
+          }
+          throw error;
+        }
+      })
+    );
+
+    return responses.flatMap(({ indices, aliases, data_streams: dataStreams }) => [
+      ...this.processSuggestedIndices(
+        indices?.filter(({ attributes }) => !attributes?.includes('closed'))
+      ),
+      ...this.processSuggestedAliases(aliases),
+      ...this.processSuggestedDataStreams(dataStreams, []),
+    ]);
   }
 
   private getIndexSourceType(mode?: string): SOURCES_TYPES {

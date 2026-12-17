@@ -63,7 +63,7 @@ const createMockEditorRef = () => {
 // Memoized functions carry their own cache in `.cache`.
 const createMockCaches = () =>
   ({
-    sources: Object.assign(jest.fn(), { cache: { clear: jest.fn() } }),
+    sourcesByName: Object.assign(jest.fn(), { cache: { clear: jest.fn() } }),
     fields: Object.assign(jest.fn(), { cache: { clear: jest.fn() } }),
   }) as unknown as UseQueryValidationParams['caches'];
 
