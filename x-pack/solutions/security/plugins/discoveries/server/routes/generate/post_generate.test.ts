@@ -12,6 +12,7 @@ import type { IEventLogger } from '@kbn/event-log-plugin/server';
 
 import { AT_LEAST_ONE_RETRIEVAL_TOGGLE_MESSAGE } from '@kbn/discoveries-schemas';
 
+import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { assertWorkflowsEnabled } from '../../lib/assert_workflows_enabled';
 import { DEFAULT_ROUTE_HANDLER_TIMEOUT_MS } from '../constants';
 import { registerGenerateRoute } from './post_generate';
@@ -163,8 +164,7 @@ describe('registerGenerateRoute', () => {
           requiredPrivileges: [
             'securitySolution-attackDiscoveryAll',
             'alerts-read',
-            'workflowsManagement:read',
-            'workflowsManagement:execute',
+            ...WorkflowsManagementOperationPrivileges.execute,
           ],
         },
       },
@@ -195,7 +195,7 @@ describe('registerGenerateRoute', () => {
     );
   });
 
-  it('registers the route with the workflows read + execute privileges in requiredPrivileges', () => {
+  it('registers the route with the shared workflows execute privileges, and without read, in requiredPrivileges', () => {
     registerGenerateRoute(mockRouter, mockLogger, {
       analytics: mockAnalytics,
       getEventLogIndex: mockGetEventLogIndex,
@@ -207,10 +207,11 @@ describe('registerGenerateRoute', () => {
       expect.objectContaining({
         security: expect.objectContaining({
           authz: expect.objectContaining({
-            requiredPrivileges: expect.arrayContaining([
-              'workflowsManagement:read',
-              'workflowsManagement:execute',
-            ]),
+            requiredPrivileges: [
+              'securitySolution-attackDiscoveryAll',
+              'alerts-read',
+              ...WorkflowsManagementOperationPrivileges.execute,
+            ],
           }),
         }),
       })
