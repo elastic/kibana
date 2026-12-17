@@ -92,6 +92,27 @@ describe('validateQueryTarget', () => {
     expect(error).toContain('TS source command');
   });
 
+  it('rejects an EQL query when another source command is pinned, unlike a sourceless one', () => {
+    const error = validateQueryTarget({
+      query: 'EQL logs-* "any where true"',
+      target: 'logs-*',
+      sourceCommand: 'FROM',
+    });
+    expect(error).toContain('starts with EQL');
+    expect(error).toContain('FROM source command');
+    expect(
+      checkQuerySources({
+        query: 'EQL logs-* "any where true"',
+        target: 'logs-*',
+        referenceQuery: 'FROM logs-* | LIMIT 10',
+        sourceCommand: 'FROM',
+      })
+    ).toEqual({ status: 'invalid', error: expect.stringContaining('starts with EQL') });
+    expect(
+      validateQueryTarget({ query: 'ROW a = 1', target: 'logs-*', sourceCommand: 'FROM' })
+    ).toBeUndefined();
+  });
+
   it('accepts the pinned source command', () => {
     expect(
       validateQueryTarget({

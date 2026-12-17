@@ -18,7 +18,7 @@ import {
 } from './get_index_pattern_from_query';
 import { getProjectRoutingFromEsqlQuery } from './set_instructions_helpers';
 
-const PINNABLE_SOURCE_COMMANDS = new Set(['FROM', 'TS', 'PROMQL']);
+const PINNABLE_SOURCE_COMMANDS = new Set(['FROM', 'TS', 'PROMQL', 'EQL']);
 
 /** Strip the quoting ES|QL allows around source names (`"metrics-*:metrics-*"`). */
 const normalizeSource = (source: string): string => trim(source.trim(), '"\'`');
