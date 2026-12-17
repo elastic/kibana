@@ -49,18 +49,18 @@ const GROUP_VALUE_FIELDS = [
   LAST_SEEN_FIELD,
 ];
 
-const buildCriticalityRankExpression = (field: string): string =>
+export const buildCriticalityRankExpression = (field: string): string =>
   `CASE(${CRITICALITY_LEVELS.map(
     (level) => `${field} == ${escapeStringValue(level)}, ${getCriticalityRank(level)}`
   ).join(', ')})`;
 
-const buildCriticalityLevelExpression = (rankField: string): string =>
+export const buildCriticalityLevelExpression = (rankField: string): string =>
   `CASE(${CRITICALITY_LEVELS.map(
     (level) => `${rankField} == ${getCriticalityRank(level)}, ${escapeStringValue(level)}`
   ).join(', ')})`;
 
 /** `GREATEST` or `LEAST` of two values, either of which may be missing. */
-const buildExtreme = (fn: 'GREATEST' | 'LEAST', a: string, b: string): string =>
+export const buildExtreme = (fn: 'GREATEST' | 'LEAST', a: string, b: string): string =>
   `${fn}(COALESCE(${a}, ${b}), COALESCE(${b}, ${a}))`;
 
 /** The distinct values of two multi-value fields, either of which may be missing. */
