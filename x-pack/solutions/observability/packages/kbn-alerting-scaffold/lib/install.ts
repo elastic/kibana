@@ -32,7 +32,7 @@ const installRule = async (ctx: InstallContext, definition: RuleDefinition): Pro
   const { metadata, ...rule } = definition.rule;
   const result = await ctx.client.public('PUT', path, {
     ...rule,
-    // Scaffold tags are how cleanup finds these rules. Rule tags name the incidents.
+    // Scaffold tags are how cleanup finds these rules.
     metadata: { ...metadata, tags: [...ctx.tags, ...(metadata.tags ?? [])] },
   });
   assertOk('PUT', path, result);

@@ -129,6 +129,7 @@ const countByService = (
     ['service.name']
   );
 
+/** adFailure, productCatalogFailure, paymentFailure, paymentUnreachable, cartFailure */
 const errorsByService = rule(
   'errors_by_service',
   'Service error rate',
@@ -138,6 +139,7 @@ const errorsByService = rule(
   ['service.name']
 );
 
+/** adHighCpu, adManualGc, cartFailure */
 const latencyByService = rule(
   'latency_by_service',
   'Service latency p95',
@@ -147,6 +149,7 @@ const latencyByService = rule(
   ['service.name']
 );
 
+/** adFailure, adHighCpu, adManualGc, productCatalogFailure, paymentUnreachable, cartFailure */
 const badEventsByService = rule(
   'bad_events_by_service',
   'Service bad events',
@@ -156,16 +159,17 @@ const badEventsByService = rule(
   ['service.name']
 );
 
-/** Client and server spans share this name, so the group is `frontend` as well as `ad`. */
+/** adFailure. Client and server spans share this name, so the group is `frontend` as well as `ad`. */
 const adGetAdsFailures = countByService(
   'ad_getads_failures',
-  'Ad GetAds failures',
+  'GetAds failures',
   'traces-*',
   'span.name == "oteldemo.AdService/GetAds" AND attributes.event.outcome == "failure"',
   FIFTEEN_MINUTES,
   0
 );
 
+/** kafkaQueueProblems */
 const logErrorsByService = rule(
   'log_errors_by_service',
   'Error spike by service',
@@ -175,6 +179,7 @@ const logErrorsByService = rule(
   ['service.name']
 );
 
+/** kafkaQueueProblems */
 const logErrorsGlobal = rule(
   'log_errors_global',
   'Error spike',
@@ -183,6 +188,7 @@ const logErrorsGlobal = rule(
   `error_count > ${ESTATE_ERRORS_IN_FIVE_MINUTES}`
 );
 
+/** kafkaQueueProblems */
 const hostErrorCount = rule(
   'host_error_count',
   'Errors per host',
@@ -192,24 +198,27 @@ const hostErrorCount = rule(
   ['host.name']
 );
 
+/** kafkaQueueProblems */
 const orderParseErrors = countByService(
   'order_parse_errors',
-  'Order parsing failures',
+  'Order parsing failed',
   'logs-*',
   logPhrase('Order parsing failed'),
   FIVE_MINUTES,
   SERVICE_ERRORS_IN_FIVE_MINUTES
 );
 
+/** adManualGc */
 const adGcWarnings = countByService(
   'ad_gc_warnings',
-  'Ad GC warnings',
+  'Manual GC logs',
   'logs-*',
   logPhrase('manual gc'),
   FIVE_MINUTES,
   AD_GC_WARNINGS
 );
 
+/** adHighCpu */
 const containerCpu = rule(
   'container_cpu',
   'Container CPU above 80',
@@ -219,6 +228,7 @@ const containerCpu = rule(
   ['attributes.container_name']
 );
 
+/** adHighCpu */
 const hostCpu = rule(
   'host_cpu',
   'Host CPU above 50%',
@@ -228,6 +238,7 @@ const hostCpu = rule(
   ['host.name']
 );
 
+/** kafkaQueueProblems */
 const kafkaConsumerLag = rule(
   'kafka_consumer_lag',
   'Kafka consumer lag',
@@ -237,6 +248,7 @@ const kafkaConsumerLag = rule(
   ['service.name']
 );
 
+/** kafkaQueueProblems, loadGeneratorFloodHomepage */
 const hostLogVolume = rule(
   'host_log_volume',
   'High log volume per host',
@@ -246,19 +258,20 @@ const hostLogVolume = rule(
   ['host.name']
 );
 
+/** productCatalogFailure */
 const productGetFailures = countByService(
   'product_get_failures',
-  'Product GetProduct failures',
+  'GetProduct failures',
   'traces-*',
   'service.name == "product-catalog" AND span.name == "oteldemo.ProductCatalogService/GetProduct" AND attributes.event.outcome == "failure"',
   FIFTEEN_MINUTES,
   0
 );
 
-/** The matching span is the caller's, so the group is `frontend`. */
+/** productCatalogFailure. The matching span is the caller's, so the group is `frontend`. */
 const catalogFault = countByService(
   'catalog_fault',
-  'Product catalog fault',
+  'Catalog error message',
   'traces-*',
   // Keyword field. A quoted phrase does not match it.
   'attributes.grpc.error_message LIKE "*Product*Catalog*Fail*"',
@@ -266,62 +279,67 @@ const catalogFault = countByService(
   0
 );
 
-/** The route span is the frontend's, so the group is `frontend`. */
+/** productCatalogFailure. The route span is the frontend's, so the group is `frontend`. */
 const productPageErrors = countByService(
   'product_page_errors',
-  'Product page errors',
+  'Product page failures',
   'traces-*',
   'span.name == "GET /api/products/{productId}" AND attributes.event.outcome == "failure"',
   FIFTEEN_MINUTES,
   0
 );
 
+/** productCatalogFailure, paymentFailure, paymentUnreachable */
 const placeOrderFailures = countByService(
   'place_order_failures',
-  'Checkout PlaceOrder failures',
+  'PlaceOrder failures',
   'traces-*',
   'span.name == "oteldemo.CheckoutService/PlaceOrder" AND attributes.event.outcome == "failure"',
   FIFTEEN_MINUTES,
   0
 );
 
+/** paymentFailure */
 const paymentChargeFailures = countByService(
   'payment_charge_failures',
-  'Payment charge failures',
+  'Payment Charge failures',
   'traces-*',
   'service.name == "payment" AND span.name == "oteldemo.PaymentService/Charge" AND attributes.event.outcome == "failure"',
   FIFTEEN_MINUTES,
   0
 );
 
+/** paymentUnreachable */
 const checkoutPaymentCalls = countByService(
   'checkout_payment_calls',
-  'Checkout payment calls failing',
+  'Checkout Charge failures',
   'traces-*',
   'service.name == "checkout" AND kind == "Client" AND span.name == "oteldemo.PaymentService/Charge" AND attributes.event.outcome == "failure"',
   FIFTEEN_MINUTES,
   CHECKOUT_CHARGE_FAILURES
 );
 
-/** "Invalid token" is logged by `payment`, so the group is `payment`. */
+/** paymentFailure. "Invalid token" is logged by `payment`, so the group is `payment`. */
 const checkoutChargeErrors = countByService(
   'checkout_charge_errors',
-  'Checkout charge errors',
+  'Invalid token logs',
   'logs-*',
   logPhrase('Invalid token'),
   FIFTEEN_MINUTES,
   0
 );
 
+/** cartFailure */
 const cartUpdateSlow = countByService(
   'cart_update_slow',
-  'Cart updates slower than 5s',
+  'Cart updates above 5s',
   'traces-*',
   `${CART_UPDATES} AND duration > ${CART_UPDATE_SLOW_NANOS}`,
   FIVE_MINUTES,
   0
 );
 
+/** cartFailure */
 const cartUpdateFailures = countByService(
   'cart_update_failures',
   'Cart update failures',
@@ -331,114 +349,19 @@ const cartUpdateFailures = countByService(
   0
 );
 
+/** recommendationCacheFailure */
 const recommendationCacheMisses = countByService(
   'recommendation_cache_misses',
-  'Recommendation cache misses',
+  'Cache miss logs',
   'logs-*',
   logPhrase('cache miss'),
   FIFTEEN_MINUTES,
   0
 );
 
-type Incident =
-  | 'imageSlowLoad'
-  | 'adFailure'
-  | 'adHighCpu'
-  | 'adManualGc'
-  | 'kafkaQueueProblems'
-  | 'loadGeneratorFloodHomepage'
-  | 'productCatalogFailure'
-  | 'paymentFailure'
-  | 'paymentUnreachable'
-  | 'cartFailure'
-  | 'recommendationCacheFailure';
-
-/**
- * Incidents each rule is expected to open on. A rule named under more than one
- * incident is a shared signal. `imageSlowLoad` leaves nothing in these streams.
- * These names are stored on the rule as tags.
- */
-const expectedByIncident: Record<Incident, readonly string[]> = {
-  imageSlowLoad: [],
-  adFailure: ['errors_by_service', 'bad_events_by_service', 'ad_getads_failures'],
-  adHighCpu: ['latency_by_service', 'bad_events_by_service', 'container_cpu', 'host_cpu'],
-  adManualGc: ['latency_by_service', 'bad_events_by_service', 'ad_gc_warnings'],
-  kafkaQueueProblems: [
-    'log_errors_by_service',
-    'log_errors_global',
-    'host_error_count',
-    'order_parse_errors',
-    'kafka_consumer_lag',
-    'host_log_volume',
-  ],
-  loadGeneratorFloodHomepage: ['host_log_volume'],
-  productCatalogFailure: [
-    'errors_by_service',
-    'bad_events_by_service',
-    'product_get_failures',
-    'catalog_fault',
-    'product_page_errors',
-    'place_order_failures',
-  ],
-  paymentFailure: [
-    'errors_by_service',
-    'payment_charge_failures',
-    'checkout_charge_errors',
-    'place_order_failures',
-  ],
-  paymentUnreachable: [
-    'errors_by_service',
-    'bad_events_by_service',
-    'checkout_payment_calls',
-    'place_order_failures',
-  ],
-  cartFailure: [
-    'errors_by_service',
-    'latency_by_service',
-    'bad_events_by_service',
-    'cart_update_slow',
-    'cart_update_failures',
-  ],
-  recommendationCacheFailure: ['recommendation_cache_misses'],
-};
-
-const incidentsByRule = (rules: readonly RuleDefinition[]): RuleDefinition[] => {
-  const incidentsFor = new Map<string, string[]>();
-  for (const [incident, keys] of Object.entries(expectedByIncident)) {
-    for (const key of keys) {
-      const incidents = incidentsFor.get(key);
-      if (incidents === undefined) {
-        incidentsFor.set(key, [incident]);
-      } else {
-        incidents.push(incident);
-      }
-    }
-  }
-
-  const tagged = rules.map((definition) => {
-    const incidents = incidentsFor.get(definition.key);
-    if (incidents === undefined) {
-      throw new Error(`No incident tagged for rule ${definition.key}`);
-    }
-    incidentsFor.delete(definition.key);
-    return {
-      ...definition,
-      rule: {
-        ...definition.rule,
-        metadata: { ...definition.rule.metadata, tags: incidents },
-      },
-    };
-  });
-
-  if (incidentsFor.size > 0) {
-    throw new Error(`Unknown rules in incident tags: ${[...incidentsFor.keys()].join(', ')}`);
-  }
-  return tagged;
-};
-
 export const orcaBench: Scenario = {
   name: 'orca_bench',
-  rules: incidentsByRule([
+  rules: [
     errorsByService,
     latencyByService,
     badEventsByService,
@@ -462,5 +385,5 @@ export const orcaBench: Scenario = {
     cartUpdateSlow,
     cartUpdateFailures,
     recommendationCacheMisses,
-  ]),
+  ],
 };

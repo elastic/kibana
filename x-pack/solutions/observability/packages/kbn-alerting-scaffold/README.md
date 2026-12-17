@@ -27,7 +27,7 @@ An unknown scenario name prints the scenarios currently registered.
 
 | Name | Dataset |
 | --- | --- |
-| `orca_bench` | ES\|QL rules for an ORCA-bench replay of the OpenTelemetry demo. Each rule is tagged with the incidents it is expected to open. |
+| `orca_bench` | ES\|QL rules for an ORCA-bench replay of the OpenTelemetry demo. |
 
 ## How a scenario is applied
 
