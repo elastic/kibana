@@ -1650,6 +1650,50 @@ describe('ProposalsService', () => {
       expect(proposal.status).toBe('aborted');
       expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
     });
+
+    it('should report the abort, without its rationale', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, analytics } = createService(storage);
+
+      await service.abort('proposal-1', abortParams());
+
+      expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+      expect(analytics.reportEvent).toHaveBeenCalledWith('proposals_proposal_aborted', {
+        proposal_id: 'proposal-1',
+        gate: undefined,
+        origin: 'alertzero',
+        conversation_id: 'conv-1',
+        confidence: 'medium',
+        impact: 'low',
+        revision: 1,
+      });
+    });
+
+    it('should report nothing for an abort that did not land', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, analytics } = createService(storage);
+      storage.index.mockRejectedValue(
+        Object.assign(new Error('version conflict'), { statusCode: 409 })
+      );
+
+      await expect(service.abort('proposal-1', abortParams())).rejects.toBeInstanceOf(
+        ProposalConflictError
+      );
+      expect(analytics.reportEvent).not.toHaveBeenCalled();
+    });
+
+    it('should keep an abort that landed when the reporter throws', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, analytics, workflowsApi } = createService(storage);
+      analytics.reportEvent.mockImplementationOnce(() => {
+        throw new Error('ebt down');
+      });
+
+      const proposal = await service.abort('proposal-1', abortParams());
+
+      expect(proposal.status).toBe('aborted');
+      expect(workflowsApi.cancelWorkflowExecution).toHaveBeenCalled();
+    });
   });
 
   describe('releaseGate annotations', () => {

@@ -79,7 +79,11 @@ import {
   ProposalNotFoundError,
   ProposalWriteConflictError,
 } from './errors';
-import { reportProposalDecided, reportProposalReopened } from '../telemetry/proposal_decided_event';
+import {
+  reportProposalAborted,
+  reportProposalDecided,
+  reportProposalReopened,
+} from '../telemetry/proposal_decided_event';
 import type { ResolveProposalUser } from './resolve_proposal_user';
 
 type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
@@ -800,6 +804,7 @@ export class ProposalsService {
     }
 
     const aborted = await this.applyUpdate(stored, { id, status: 'aborted', rationale });
+    reportProposalAborted(this.deps.analytics, this.deps.logger, aborted);
 
     const executionId = blankToUndefined(proposal.workflowExecutionId);
     if (executionId !== undefined) {
