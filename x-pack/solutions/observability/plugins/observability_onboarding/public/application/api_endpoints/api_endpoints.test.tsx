@@ -325,6 +325,9 @@ describe('ApiEndpoints', () => {
 
       expect(screen.queryByRole('tab')).not.toBeInTheDocument();
       expect(
+        screen.getByText('URLs for clients and services to send data to Elastic.')
+      ).toBeInTheDocument();
+      expect(
         screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
       ).toEqual(['Prometheus', 'OpenTelemetry', 'Supabase', 'Vercel', 'Elasticsearch']);
       expect(screen.getByText('https://es.example.com')).toBeInTheDocument();

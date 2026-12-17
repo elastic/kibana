@@ -360,6 +360,15 @@ export const ApiEndpoints = ({
             </EuiLink>
           )}
         </EuiFlexGroup>
+        <EuiSpacer size="xs" />
+        <EuiText size="s" color="subdued">
+          <p>
+            <FormattedMessage
+              id="xpack.observability_onboarding.apiEndpoints.stackedSubtitle"
+              defaultMessage="URLs for clients and services to send data to Elastic."
+            />
+          </p>
+        </EuiText>
         {alerts}
         <EuiSpacer size="m" />
         <EuiFlexGroup direction="column" gutterSize="m">
