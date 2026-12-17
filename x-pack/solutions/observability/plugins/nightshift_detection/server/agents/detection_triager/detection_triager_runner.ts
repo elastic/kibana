@@ -10,13 +10,12 @@ import {
   AgentExecutionMode,
   isMessageCompleteEvent,
   isRoundCompleteEvent,
-  isToolResultEvent,
   type RoundModelUsageStats,
 } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { KibanaRequest } from '@kbn/core/server';
 import { timeoutSignal } from '@kbn/std';
-import type { IDependencyMap } from '../../../common/dependency_map';
+import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../../common/detection_case';
 import {
   getTriagerOutputSchema,
   triagerAnswerSchema,
@@ -27,12 +26,11 @@ import type {
   ValidationCorrection,
 } from '../../../common/detection_triager_answer';
 import { SIGNAL_EVIDENCE_ID } from '../../lib/judge_case/constants';
-import type { EvidenceReader } from '../../lib/judge_case/evidence_reader';
-import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
-import type { CaseRunRegistry, CaseRunState } from './case_run_registry';
+import type { DetectionCaseData } from '../../lib/judge_case/detection_case_builder';
+import { createToolReadCollector } from './collect_tool_reads';
 import {
   DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
-  DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE,
+  DETECTION_TRIAGER_MESSAGE,
   NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
 } from '.';
 import { validateAnswer } from './validate_answer';
@@ -64,21 +62,15 @@ export type TriagerOutcome = (
   | { status: 'failed'; reason: string }
 ) & { usage?: TriagerModelUsage };
 
-/** Runs the triager on one case. The eval replay depends on this, not on the agent. */
+/** Runs the triager on one case, given as the conversation's detection-case attachment. */
 export type DetectionTriagerRunner = (params: {
-  judgeCase: JudgeCase;
-  /** The Nightshift source the signal came from; the dependency map is read for it. */
-  sourceId: string;
+  detectionCase: DetectionCaseData;
   signal?: AbortSignal;
 }) => Promise<TriagerOutcome>;
 
 export interface DetectionTriagerRunnerDeps {
   execution: AgentBuilderPluginStart['execution'];
   request: KibanaRequest;
-  registry: CaseRunRegistry;
-  /** The run's evidence reader: its 40-query cap is shared by every case of the run. */
-  reader: EvidenceReader;
-  dependencyMap?: IDependencyMap;
   connectorId?: string;
   timeoutMs?: number;
 }
@@ -87,12 +79,6 @@ const refutesSignal = (answer: TriagerAnswer): boolean =>
   answer.verdicts.some(
     ({ evidence_id: id, verdict }) => id === SIGNAL_EVIDENCE_ID && verdict === 'refutes'
   );
-
-const hasMissingRunState = (data: unknown): boolean =>
-  typeof data === 'object' &&
-  data !== null &&
-  'status' in data &&
-  data.status === 'missing_run_state';
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : 'The run failed.';
@@ -118,35 +104,25 @@ const addUsage = (
   cached_input_tokens: (total?.cached_input_tokens ?? 0) + (round.cached_input_tokens ?? 0),
 });
 
-/** Creates the runner of one engine run. */
-export const createDetectionTriagerRunner = ({
-  execution,
-  request,
-  registry,
-  reader,
-  dependencyMap,
-  connectorId,
-  timeoutMs = DETECTION_TRIAGER_TIMEOUT_MS,
-}: DetectionTriagerRunnerDeps): DetectionTriagerRunner => {
-  const runCase: DetectionTriagerRunner = async ({ judgeCase, sourceId, signal }) => {
+/**
+ * Creates the runner of one engine run. Each case runs as a conversation that is not stored, with
+ * the case as its attachment: the same input a `/converse` caller gives the agent.
+ */
+export const createDetectionTriagerRunner =
+  ({
+    execution,
+    request,
+    connectorId,
+    timeoutMs = DETECTION_TRIAGER_TIMEOUT_MS,
+  }: DetectionTriagerRunnerDeps): DetectionTriagerRunner =>
+  async ({ detectionCase, signal }) => {
     const executionId = uuidv4();
-    const state: CaseRunState = {
-      judgeCase,
-      reader,
-      sourceId,
-      dependencyMap,
-      toolCallsLeft: DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE,
-      returnedRows: {},
-      // Keyed by names the model chose, so it has no prototype for `__proto__` to reach.
-      dependencyLookups: Object.create(null) as Record<string, boolean | null>,
-    };
+    const toolReads = createToolReadCollector();
     // One controller that the caller's signal or the timeout aborts, not `AbortSignal.any`, which
     // keeps its sources' listeners until they are garbage collected and is missing from jsdom.
     const controller = new AbortController();
     const abortRun = () => controller.abort();
-    // Created before the case is registered, so a delay it refuses leaves nothing registered.
     const timeout = timeoutSignal(timeoutMs);
-    const release = registry.register(executionId, state);
     // Every outcome, a failed one included, reports what the run cost before it ended.
     let usage: TriagerModelUsage | undefined;
     const withUsage = (outcome: TriagerOutcome): TriagerOutcome =>
@@ -161,16 +137,20 @@ export const createDetectionTriagerRunner = ({
       const startAbort = rejectOnAbort(controller.signal);
       const { events$ } = await Promise.race([
         execution.executeAgent({
-          mode: AgentExecutionMode.standalone,
+          mode: AgentExecutionMode.conversation,
           request,
           executionId,
-          // The tools read the case from this node's memory.
-          useTaskManager: false,
           abortSignal: controller.signal,
           params: {
             agentId: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
             ...(connectorId ? { connectorId } : {}),
-            nextInput: { message: JSON.stringify(judgeCase) },
+            storeConversation: false,
+            nextInput: {
+              message: DETECTION_TRIAGER_MESSAGE,
+              attachments: [
+                { type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE, data: detectionCase },
+              ],
+            },
             structuredOutput: true,
             outputSchema: getTriagerOutputSchema(),
           },
@@ -182,18 +162,9 @@ export const createDetectionTriagerRunner = ({
         let structured: object | undefined;
         const subscription = events$.subscribe({
           next: (event) => {
+            toolReads.onEvent(event);
             if (isMessageCompleteEvent(event) && event.data.structured_output) {
               structured = event.data.structured_output;
-            }
-            // A tool that cannot find this run's state ran on another node: the case is not
-            // there, so the answer would rest on nothing the tools returned.
-            if (
-              isToolResultEvent(event) &&
-              event.data.results.some(({ data }) => hasMissingRunState(data))
-            ) {
-              reject(new Error('A triager tool ran where the case is not held.'));
-              // Stop the run: the abort listener below unsubscribes from the stream.
-              controller.abort();
             }
             if (isRoundCompleteEvent(event) && event.data.round.model_usage) {
               usage = addUsage(usage, event.data.round.model_usage);
@@ -225,9 +196,8 @@ export const createDetectionTriagerRunner = ({
 
       const validated = validateAnswer({
         answer: parsed.data,
-        judgeCase,
-        returnedRows: state.returnedRows,
-        dependencyLookups: state.dependencyLookups,
+        judgeCase: detectionCase.case,
+        ...toolReads.reads(),
       });
       if (validated.status === 'invalid') {
         return withUsage({
@@ -247,16 +217,5 @@ export const createDetectionTriagerRunner = ({
     } finally {
       timeout.dispose();
       signal?.removeEventListener('abort', abortRun);
-      release();
     }
   };
-
-  // The run's own errors end as `failed` inside `runCase`; this catches what happens before it.
-  return async (params) => {
-    try {
-      return await runCase(params);
-    } catch (error) {
-      return { status: 'failed', reason: reasonOf(error) };
-    }
-  };
-};

@@ -29,8 +29,8 @@ export const DETECTION_TRIAGER_AGENT_DESCRIPTION =
  */
 export const DETECTION_TRIAGER_INSTRUCTIONS_VERSION = '1';
 
-/** Tool calls one case may make; a call past it returns `capped`. A starting point, not measured. */
-export const DETECTION_TRIAGER_MAX_TOOL_CALLS_PER_CASE = 6;
+/** The user message of a triager run; the case itself is the conversation's attachment. */
+export const DETECTION_TRIAGER_MESSAGE = 'Triage the attached detection case.';
 
 export const DETECTION_TRIAGER_TOOL_IDS = [
   DETECTION_READ_CASE_EVIDENCE_TOOL_ID,

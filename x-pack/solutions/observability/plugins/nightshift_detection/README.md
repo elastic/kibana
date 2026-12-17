@@ -35,71 +35,66 @@ Server code is grouped by what it does, so a new feature adds a folder instead o
 
 ## Detection triager
 
-The Nightshift Detection Triager (`nightshift.detection-triager`) reads one judge case and answers
-it: a verdict per evidence item, whether the signal joins a candidate event, the severity, and the
-title, summary, hypothesis, confidence and impact. It is registered at setup and installed in the
-default space at start, only when the plugin is enabled (`xpack.nightshiftDetection.enabled`), so
-it never exists by default. An install does not overwrite a user's edits to the profile.
+The Nightshift Detection Triager (`nightshift.detection-triager`) reads one detection case and
+answers it: a verdict per evidence item, whether the signal joins a candidate event, the severity,
+and the title, summary, hypothesis, confidence and impact. It is registered at setup and installed
+in the default space at start, only when the plugin is enabled (`xpack.nightshiftDetection.enabled`),
+so it never exists by default. An install does not overwrite a user's edits to the profile.
 
-It has two read-only tools, and a case may call them 6 times in all:
+It is a plain Agent Builder agent: its input is a `platform.nightshift_detection_case` attachment
+on the conversation, and its answer is one JSON object that matches
+`common/detection_triager_answer.ts`. It writes nothing.
+
+### The detection case attachment
+
+A caller attaches a detection by reference: the attachment's `origin` is a significant-events
+detection as stored in `.significant_events-detections`, the input Discovery reads, as JSON. The
+attachment type builds the case when the message is sent:
+
+- The caller needs the Nightshift manage privilege in the space, and the space must
+  be set up with its detection service account.
+- The detection becomes a signal on the rule-backed query its `rule_uuid` names: the query's lines
+  in the change-point bucket (1 minute for a critical rule, else 5) are its evidence, the query's one
+  linked service (else the source) its entity, and the p-value its value. A detection with no such
+  query, no change-point bucket or a query that is not filter-only fails the message with the reason.
+- Knowledge indicators and the dependency map are read as the space's detection service account,
+  as the engine reads them. Evidence queries run as the caller, so a case never holds rows the
+  caller can't read.
+- The case is a `new_event` case: outside the engine there are no open events to join.
+- The rows of every `found` evidence item are read then and kept on the attachment, so the tools
+  never run an evidence query.
+
+```json
+POST /api/agent_builder/converse
+{
+  "agent_id": "nightshift.detection-triager",
+  "connector_id": "my-connector",
+  "input": "Triage the attached detection case.",
+  "attachments": [{ "type": "platform.nightshift_detection_case", "origin": "<detection as JSON>" }]
+}
+```
+
+nightshift-evals sends each detection this way, maps the answer to an event and scores it with the
+evaluators Discovery uses, so the two are compared on the same detections.
+
+### Tools and validation
+
+The two tools are read-only and read the conversation's case:
 
 - `platform.nightshift.detection_read_case_evidence`: the rows of a `found` evidence item, each with a `row_ref` such as `E1#3`.
-- `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology.
+- `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology. It runs as the detection service account, under the same privilege check as the case.
 
-The answer schema is `common/detection_triager_answer.ts`. Code validates it before anything uses
-it (`validate_answer.ts`): a citation of an evidence id, candidate or row the case never held makes
-the answer `invalid`; a refutation that cites no row of its own evidence item, a verdict on evidence without rows, a severity below
-`medium` or `critical` with no cited row are corrected, and each correction is returned with the
-answer. `in_topology` is written by code from the lookups, never by the model.
+`createDetectionTriagerRunner` runs the agent for the engine: an unstored conversation with the
+case attached and the answer schema as structured output. It validates the answer
+(`validate_answer.ts`) against the case and the tool results of the run: a citation of an evidence
+id, candidate or row the run never returned makes the answer `invalid`; a refutation that cites no
+row of its own evidence item, a verdict on evidence without rows, and a severity below `medium` or
+`critical` with no cited row are corrected, and each correction is returned with the answer.
+`in_topology` is written by code from the lookups, never by the model. Nothing in the engine calls
+the runner yet. A `/converse` caller gets the answer as the reply's JSON, without this validation.
 
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
 Bump `DETECTION_TRIAGER_INSTRUCTIONS_VERSION` when they change: it is stored with each answer.
-
-### Replaying signals through the triager
-
-Nothing in the engine calls the triager yet, so `POST
-/internal/nightshift/detection/_judge_case_replay` can run it. With a `triage` body it replays the
-signals in the body instead of the stored ones, in the order given, and returns `{ triage }`. It
-reads only, and the triager and its tools run as the calling user. The replay keeps its own events
-set for the one call, apart from the engine's. nightshift-evals' triager detector calls it
-with the detections Discovery reads, to compare the two on the same input.
-
-```json
-{ "triage": { "connector_id": "my-connector", "deterministic_accept": false, "signals": [] } }
-```
-
-- `signals`: at most 200 stored-shape detection signals, or 10 with `connector_id`: the route answers
-  only when the replay ends, and each triager call can take up to its 120-second timeout, so a
-  longer run would outlast the socket. More gets a 400 with the count. Batches are separate
-  replays: events do not carry across calls, so a signal never joins an event from an earlier batch.
-  A signal that is not one gets a 400.
-- `detections`: instead of `signals`, the same limits: significant-events detections as stored in
-  `.significant_events-detections`, the input Discovery reads, so the triager and Discovery can be
-  compared on the same detections. Each becomes a signal on the rule-backed query its `rule_uuid`
-  names: the query's lines in the change-point bucket (1 minute for a critical rule, else 5) are its
-  evidence, the query's one linked service (else the source) its entity, and the p-value its value.
-  A detection with no such query, no change-point bucket or a query that is not filter-only becomes
-  no signal and is listed in `unmapped_detections` with the reason. A body takes exactly one of
-  `signals` and `detections`.
-- `connector_id`: the model connector the triager runs on. Without it a stub answers every case at
-  the severity floor, with every verdict `inconclusive` and no join, so the path runs with no model.
-- `deterministic_accept`: let an accepted candidate join with no triager call (#2075). Off by default,
-  as in the engine's settings, so the triager is asked about every candidate.
-
-Per signal: a signal that is not `breached` is skipped; a series an event already holds continues
-that event; otherwise join scoring and `decideJoin` pick the candidates and the triager answers on a
-`new_event` or `join` case (with `omitted_candidates` set when the ask left related events out). An
-answer that joins adds the signal to that event; any other opens an event named by the answer. The
-newest answer that touched an event sets its title and summary; an event's severity is the highest
-any of its answers gave, so a later, lower answer does not lower it. A `refuted` signal opens
-nothing. An `invalid`, `failed` or `case_failed` case is counted `unscored` with its reason and the signal opens
-its own flagged event at the floor: it is never scored. A signal's `role` is ignored, and no event
-is closed or reopened.
-
-The response has `runner` (`stub` when no model ran, else `triager`), `events`, `unscored`, `decisions`, `counts`, `usage`, `gaps` and the evidence `reader` stats. `usage` sums the model usage Agent Builder reported for every runner call (`llm_calls`, `input_tokens`, `output_tokens`, `cached_input_tokens`); it is all zeros with the stub, and a call that failed before its round completed adds nothing. Each event carries the newest answer's `confidence` and `affected`, the services its answers named in `impact.affected`, each with the strongest role any answer gave it (`origin`, then `affected`, then `unknown`); a member replayed from a detection carries its `detection_id`. `decisions` holds one entry per runner call, in replay order: the candidates the case showed (event, `relation`, `via`), the status, and the join, severity and verdicts of an answered or refuted case, or the reason for an invalid or failed one. A deterministic join makes no runner call and adds no entry. `gaps`
-says where the dependency map did not explain the replay: `joined_without_topology` lists joins
-whose only relation was the shared source, and `not_in_topology` lists signals that name a node
-the topology lacks. They are reported, not acted on.
 
 ## Managed workflows
 

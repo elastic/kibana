@@ -36,7 +36,7 @@ import {
 const MAX_LISTED_SOURCES = 10_000;
 
 /** A container forked for one piece of work done as the space's detection service account. */
-type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
+export type AccountScopeContainer = ReturnType<CoreDiServiceStart['fork']>;
 
 /**
  * Runs work done as the space's account, such as a tick, a rule reconciliation or a read of its
