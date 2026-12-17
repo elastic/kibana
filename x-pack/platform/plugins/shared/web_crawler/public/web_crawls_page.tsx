@@ -10,10 +10,8 @@ import {
   EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiLink,
   EuiPageHeader,
   EuiSpacer,
-  EuiText,
   EuiTitle,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -23,10 +21,13 @@ import {
 } from '@kbn/index-management-shared-types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import type { WebCrawl } from '../common/types';
 import { WebCrawlForm } from './components/web_crawl_form';
 import { WebCrawlNoEndpointCallout } from './components/web_crawl_no_endpoint_callout';
-import { WebCrawlScheduleModal } from './components/web_crawl_schedule_modal';
+import {
+  WebCrawlScheduleFlyout,
+  type WebCrawlScheduleFlyoutTarget,
+} from './components/web_crawl_schedule_flyout';
+import { WebCrawlSchedulesTable } from './components/web_crawl_schedules_table';
 import { WebCrawlsTable } from './components/web_crawls_table';
 import { useWebCrawlIndices } from './hooks/use_web_crawl_indices';
 import { useWebCrawlInferenceEndpoints } from './hooks/use_web_crawl_inference_endpoints';
@@ -38,7 +39,6 @@ export const WebCrawlsPage = () => {
   const { docLinks, share } = useKibana<WebCrawlerServices>().services;
   const {
     crawls,
-    canSchedule: hasCrawlStep,
     isLoading,
     listErrorMessage,
     startCrawl,
@@ -51,42 +51,49 @@ export const WebCrawlsPage = () => {
     isActing,
   } = useWebCrawls();
   const {
-    canRead: canReadSchedules,
-    canCreate: canCreateWorkflows,
+    isAvailable: isSchedulingAvailable,
     schedules,
-    listErrorMessage: schedulesErrorMessage,
+    isLoading: isLoadingSchedules,
+    listErrorMessage: schedulesListErrorMessage,
     createSchedule,
-    isCreating: isCreatingSchedule,
-    createErrorMessage: scheduleErrorMessage,
-    resetCreate: resetSchedule,
+    updateSchedule,
+    isSaving: isSavingSchedule,
+    saveErrorMessage: scheduleSaveErrorMessage,
+    resetSave: resetScheduleSave,
+    setScheduleEnabled,
+    runSchedule,
+    deleteSchedule,
+    isActing: isActingSchedule,
+    actionErrorMessage: scheduleActionErrorMessage,
     getWorkflowUrl,
   } = useWebCrawlSchedules();
   const { endpoints: inferenceEndpoints, errorMessage: endpointsErrorMessage } =
     useWebCrawlInferenceEndpoints();
   const existingIndices = useWebCrawlIndices();
-  const [scheduleTarget, setScheduleTarget] = useState<WebCrawl | null>(null);
+  const [scheduleFlyout, setScheduleFlyout] = useState<WebCrawlScheduleFlyoutTarget | null>(null);
 
   const indexManagementLocator = share.url.locators.get<IndexManagementLocatorParams>(
     INDEX_MANAGEMENT_LOCATOR_ID
   );
   const getIndexUrl = (indexName: string, tab?: string) =>
     indexManagementLocator?.getRedirectUrl({ page: 'index_details', indexName, tab });
-  const closeScheduleModal = () => {
-    setScheduleTarget(null);
-    resetSchedule();
+  const closeScheduleFlyout = () => {
+    setScheduleFlyout(null);
+    resetScheduleSave();
   };
 
   const errorMessage = listErrorMessage ?? endpointsErrorMessage ?? actionErrorMessage;
+  const schedulesErrorMessage = schedulesListErrorMessage ?? scheduleActionErrorMessage;
   const runningCount = crawls.filter(({ status }) => status === 'running').length;
 
   return (
     <div data-test-subj="webCrawlsPage">
       <EuiPageHeader
         bottomBorder
-        pageTitle={i18n.translate('xpack.webCrawler.crawls.title', {
+        pageTitle={i18n.translate('xpack.webCrawler.crawls.pageTitle', {
           defaultMessage: 'Web crawls',
         })}
-        description={i18n.translate('xpack.webCrawler.crawls.description', {
+        description={i18n.translate('xpack.webCrawler.crawls.pageDescription', {
           defaultMessage: 'Crawl public websites into indices for full-text and semantic search.',
         })}
       />
@@ -131,7 +138,7 @@ export const WebCrawlsPage = () => {
           {runningCount > 0 && (
             <EuiFlexItem grow={false}>
               <EuiBadge color="primary" data-test-subj="webCrawlsRunningCount">
-                {i18n.translate('xpack.webCrawler.crawls.runningCount', {
+                {i18n.translate('xpack.webCrawler.crawls.runningCountLabel', {
                   defaultMessage: '{runningCount} running',
                   values: { runningCount },
                 })}
@@ -143,16 +150,16 @@ export const WebCrawlsPage = () => {
         <WebCrawlsTable
           crawls={crawls}
           isLoading={isLoading}
-          canSchedule={hasCrawlStep && canCreateWorkflows}
+          canSchedule={isSchedulingAvailable}
           isActing={isActing}
           getIndexUrl={getIndexUrl}
           getWorkflowUrl={getWorkflowUrl}
           onStop={({ id }) => stopCrawl(id)}
           onCrawlAgain={crawlAgain}
-          onSchedule={setScheduleTarget}
+          onSchedule={(crawl) => setScheduleFlyout({ mode: 'create', crawl })}
           onDelete={({ id }) => deleteCrawl(id)}
         />
-        {canReadSchedules && (
+        {(isSchedulingAvailable || schedulesErrorMessage) && (
           <>
             <EuiSpacer size="l" />
             <EuiTitle size="xs">
@@ -163,62 +170,46 @@ export const WebCrawlsPage = () => {
               </h2>
             </EuiTitle>
             <EuiSpacer size="s" />
-            {schedulesErrorMessage ? (
-              <KbnDangerCallout
-                size="s"
-                title={schedulesErrorMessage}
-                data-test-subj="webCrawlsSchedulesError"
+            {schedulesErrorMessage && (
+              <>
+                <KbnDangerCallout
+                  size="s"
+                  title={schedulesErrorMessage}
+                  data-test-subj="webCrawlsSchedulesError"
+                />
+                <EuiSpacer size="s" />
+              </>
+            )}
+            {isSchedulingAvailable && (
+              <WebCrawlSchedulesTable
+                schedules={schedules}
+                isLoading={isLoadingSchedules}
+                isActing={isActingSchedule}
+                getIndexUrl={getIndexUrl}
+                onEdit={(schedule) => setScheduleFlyout({ mode: 'edit', schedule })}
+                onRun={({ id }) => runSchedule(id)}
+                onToggleEnabled={({ id, enabled }) => setScheduleEnabled(id, !enabled)}
+                onDelete={({ id }) => deleteSchedule(id)}
               />
-            ) : schedules.length === 0 ? (
-              <EuiText size="s" color="subdued" data-test-subj="webCrawlsNoSchedules">
-                {i18n.translate('xpack.webCrawler.crawls.noSchedules', {
-                  defaultMessage: 'No recurring crawls.',
-                })}
-              </EuiText>
-            ) : (
-              <EuiFlexGroup
-                component="ul"
-                direction="column"
-                gutterSize="s"
-                data-test-subj="webCrawlsSchedules"
-              >
-                {schedules.map(({ workflowId, name, enabled }) => (
-                  <EuiFlexItem component="li" key={workflowId}>
-                    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                      <EuiFlexItem grow={false}>
-                        <EuiLink
-                          href={getWorkflowUrl(workflowId)}
-                          data-telemetry-id="webCrawler-webCrawls-openWorkflow"
-                        >
-                          {name}
-                        </EuiLink>
-                      </EuiFlexItem>
-                      <EuiFlexItem grow={false}>
-                        <EuiBadge color={enabled ? 'success' : 'hollow'}>
-                          {enabled
-                            ? i18n.translate('xpack.webCrawler.crawls.scheduleEnabled', {
-                                defaultMessage: 'Enabled',
-                              })
-                            : i18n.translate('xpack.webCrawler.crawls.scheduleDisabled', {
-                                defaultMessage: 'Disabled',
-                              })}
-                        </EuiBadge>
-                      </EuiFlexItem>
-                    </EuiFlexGroup>
-                  </EuiFlexItem>
-                ))}
-              </EuiFlexGroup>
             )}
           </>
         )}
       </div>
-      {scheduleTarget && (
-        <WebCrawlScheduleModal
-          crawl={scheduleTarget}
-          isCreating={isCreatingSchedule}
-          errorMessage={scheduleErrorMessage}
-          onCancel={closeScheduleModal}
-          onConfirm={(request) => createSchedule(request, { onSuccess: closeScheduleModal })}
+      {scheduleFlyout && (
+        <WebCrawlScheduleFlyout
+          key={
+            scheduleFlyout.mode === 'edit'
+              ? `edit:${scheduleFlyout.schedule.id}`
+              : `create:${scheduleFlyout.crawl.id}`
+          }
+          target={scheduleFlyout}
+          isSaving={isSavingSchedule}
+          errorMessage={scheduleSaveErrorMessage}
+          onClose={closeScheduleFlyout}
+          onCreate={(request) => createSchedule(request, { onSuccess: closeScheduleFlyout })}
+          onUpdate={(id, request) =>
+            updateSchedule({ id, request }, { onSuccess: closeScheduleFlyout })
+          }
         />
       )}
     </div>

@@ -13,7 +13,7 @@ import { ReplaySubject, firstValueFrom } from 'rxjs';
 import { MANAGEMENT_APP_ID, WEB_CRAWLER_ENABLED_FLAG } from '../common/constants';
 import type { WebCrawlerSetupDependencies, WebCrawlerStartDependencies } from './types';
 
-const APP_TITLE = i18n.translate('xpack.webCrawler.appTitle', { defaultMessage: 'Web crawls' });
+const APP_TITLE = i18n.translate('xpack.webCrawler.appTitle', { defaultMessage: 'Web Crawls' });
 
 export class WebCrawlerPlugin implements Plugin<
   void,

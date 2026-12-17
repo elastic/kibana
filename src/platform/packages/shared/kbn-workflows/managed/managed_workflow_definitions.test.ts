@@ -46,6 +46,7 @@ import {
   SECURITY_ALERT_ANALYSIS_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID,
+  WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID,
 } from './definitions';
 import CONTEXT_ENGINE_DREAMING_YAML from './definitions/context_engine/dreaming.yaml';
 import CONTEXT_ENGINE_DREAMING_BATCH_YAML from './definitions/context_engine/dreaming_batch.yaml';
@@ -260,6 +261,20 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     recipients: ['team@example.com'],
     slack: { connectorId: 'slack-connector-1', connectorTypeId: '.slack2', channel: 'C0123456789' },
     teams: { connectorId: 'teams-connector-1' },
+  },
+  [WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID]: {
+    url: 'https://www.elastic.co/docs',
+    indexName: 'web-crawl-www.elastic.co',
+    inferenceId: '.jina-reader',
+    maxDepth: 2,
+    maxDocuments: 500,
+    includePaths: ['/docs'],
+    excludePaths: ['/docs/internal'],
+    seedUrls: ['https://www.elastic.co/blog'],
+    sitemapUrls: ['https://www.elastic.co/sitemap.xml'],
+    fileExtensions: ['pdf'],
+    every: 1,
+    unit: 'd',
   },
 };
 

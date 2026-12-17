@@ -110,10 +110,10 @@ export const webCrawlStepCommonDefinition: CommonStepDefinition<
   typeof webCrawlStepOutputSchema
 > = {
   id: WEB_CRAWL_STEP_ID,
-  label: i18n.translate('xpack.webCrawler.workflowStep.label', {
+  label: i18n.translate('xpack.webCrawler.workflowStep.stepLabel', {
     defaultMessage: 'Crawl a website',
   }),
-  description: i18n.translate('xpack.webCrawler.workflowStep.description', {
+  description: i18n.translate('xpack.webCrawler.workflowStep.stepDescription', {
     defaultMessage:
       'Crawl a website into an index for full-text and semantic search, and wait for the crawl to finish.',
   }),
@@ -121,7 +121,7 @@ export const webCrawlStepCommonDefinition: CommonStepDefinition<
   inputSchema: webCrawlStepInputSchema,
   outputSchema: webCrawlStepOutputSchema,
   documentation: {
-    details: i18n.translate('xpack.webCrawler.workflowStep.details', {
+    details: i18n.translate('xpack.webCrawler.workflowStep.stepDetailsDescription', {
       defaultMessage:
         "Follows the site's links and sitemap, respects its robots.txt, and indexes every page into one index: the one given, or the web-crawl index named after the site's host. Pages crawled before are updated in place, and a crawl that reads the whole site removes the pages it no longer finds. The step fails when a crawl into that index is already running.",
     }),

@@ -157,12 +157,15 @@ inference endpoint and to create the index.
 
 The page lists running and past crawls and starts, stops, repeats and deletes them.
 
-Recurring crawls are workflows. With the optional `workflowsExtensions` plugin, this plugin
-registers the `webCrawl.run` step, which starts a crawl as the workflow's user and waits for it to
-finish, so later steps can use its outcome. The page creates a workflow with a scheduled trigger
-and that step, tagged `web-crawl`, from a crawl's schedule action, for that crawl's website, index
-and options. Pausing, changing and deleting
-a schedule happens in Workflows. Scheduling is offered to users who can create workflows.
+Recurring crawls are dynamic managed workflows (`system-web-crawler-scheduled-crawl`, owned by
+`webCrawler`), built on the `webCrawl.run` workflow step registered when the optional
+`workflowsExtensions` plugin is present. The `webCrawl.run` step starts a crawl as the workflow's
+user and waits for it to finish, so custom workflows can also use it and pass its outcome to later
+steps. Managed schedules are created, edited, enabled or disabled, triggered immediately, and
+deleted directly from the Web Crawls page through this plugin's server routes, which delegate
+authorization to Elasticsearch index privileges and sync Task Manager schedules under the caller's
+request. Scheduling is offered when Workflows is enabled, licensed, and the `webCrawl.run` step is
+registered.
 
 ## Public API
 
@@ -174,8 +177,12 @@ workflow step.
 - `POST` and `GET /internal/web_crawler/crawls`, `GET` and `DELETE
   /internal/web_crawler/crawls/{id}` and `POST /internal/web_crawler/crawls/{id}/_cancel` — start,
   list, read, remove from the history and stop crawls.
+- `GET` and `POST /internal/web_crawler/schedules`, `PUT` and `DELETE
+  /internal/web_crawler/schedules/{id}`, `PATCH /internal/web_crawler/schedules/{id}/enabled` and
+  `POST /internal/web_crawler/schedules/{id}/_run` — list, create, update, delete, enable or
+  disable, and run recurring crawl schedules backed by dynamic managed workflows.
 - The `web_crawler:crawl` task type.
 - An Elasticsearch feature that shows the page in Stack Management to users with the `monitor`
   cluster privilege. What a user may crawl is decided by Elasticsearch, as described above.
-- The `webCrawl.run` workflow step, when `workflowsExtensions` is available and the feature flag is
-  on at startup.
+- The `webCrawl.run` workflow step and `webCrawler` managed workflow owner, when
+  `workflowsExtensions` is available and the feature flag is on at startup.

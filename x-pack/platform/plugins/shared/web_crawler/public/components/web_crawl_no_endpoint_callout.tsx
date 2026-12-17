@@ -12,12 +12,12 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 export const WebCrawlNoEndpointCallout = () => (
   <KbnWarningCallout
     size="s"
-    title={i18n.translate('xpack.webCrawler.noEndpoint.title', {
+    title={i18n.translate('xpack.webCrawler.noEndpoint.calloutTitle', {
       defaultMessage: 'No inference endpoint can read web pages yet',
     })}
     data-test-subj="webCrawlNoEndpoint"
   >
-    {i18n.translate('xpack.webCrawler.noEndpoint.body', {
+    {i18n.translate('xpack.webCrawler.noEndpoint.calloutDescription', {
       defaultMessage:
         'A crawl fetches pages through a document_extraction inference endpoint, and none is available. Connect the Elastic Inference Service or add a document_extraction endpoint, then come back to start a crawl.',
     })}

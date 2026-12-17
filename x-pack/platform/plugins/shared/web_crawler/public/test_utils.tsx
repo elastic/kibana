@@ -12,7 +12,7 @@ import { EuiThemeProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient } from '@kbn/react-query';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import type { WebCrawl } from '../common/types';
+import type { WebCrawl, WebCrawlSchedule } from '../common/types';
 import type { WebCrawlerServices } from './types';
 
 interface WebCrawlerTestContextOptions {
@@ -71,6 +71,28 @@ export const createWebCrawl = (overrides: Partial<WebCrawl> = {}): WebCrawl => (
   purgedCount: 0,
   startedAt: '2026-01-01T00:00:00.000Z',
   isStopping: false,
+  ...overrides,
+});
+
+export const createWebCrawlSchedule = (
+  overrides: Partial<WebCrawlSchedule> = {}
+): WebCrawlSchedule => ({
+  id: 'system-web-crawler-scheduled-crawl-1',
+  name: 'Web crawl: https://example.com/',
+  url: 'https://example.com/',
+  indexName: 'web-crawl-example-com',
+  inferenceId: '.jina-reader',
+  maxDepth: 2,
+  maxDocuments: 500,
+  includePaths: [],
+  excludePaths: [],
+  seedUrls: [],
+  sitemapUrls: [],
+  fileExtensions: [],
+  every: 1,
+  unit: 'd',
+  enabled: true,
+  version: 1,
   ...overrides,
 });
 

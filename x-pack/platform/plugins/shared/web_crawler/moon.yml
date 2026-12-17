@@ -27,7 +27,7 @@ dependsOn:
   - '@kbn/storage-adapter'
   - '@kbn/workflows'
   - '@kbn/workflows-extensions'
-  - '@kbn/workflows-yaml'
+  - '@kbn/workflows-management-plugin'
   - '@kbn/zod'
   - '@kbn/ui-callout'
   - '@kbn/react-query'

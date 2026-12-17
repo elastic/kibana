@@ -68,8 +68,6 @@ export interface WebCrawlIndicesResponse {
 
 export interface WebCrawlListResponse {
   crawls: WebCrawl[];
-  /** False when the server has no `webCrawl.run` workflow step for a schedule to run */
-  canSchedule: boolean;
 }
 
 export type WebCrawlScheduleUnit = 'h' | 'd';
@@ -77,10 +75,44 @@ export type WebCrawlScheduleUnit = 'h' | 'd';
 export interface WebCrawlScheduleRequest extends WebCrawlStartRequest {
   every: number;
   unit: WebCrawlScheduleUnit;
+  enabled?: boolean;
+}
+
+export interface WebCrawlScheduleUpdateRequest extends WebCrawlScheduleRequest {
+  expectedVersion?: number;
 }
 
 export interface WebCrawlSchedule {
-  workflowId: string;
+  id: string;
   name: string;
+  url: string;
+  indexName: string;
+  inferenceId: string;
+  maxDepth: number;
+  maxDocuments: number;
+  includePaths: string[];
+  excludePaths: string[];
+  seedUrls: string[];
+  sitemapUrls: string[];
+  fileExtensions: string[];
+  every: number;
+  unit: WebCrawlScheduleUnit;
   enabled: boolean;
+  version?: number;
+}
+
+export interface WebCrawlScheduleListResponse {
+  available: boolean;
+  schedules: WebCrawlSchedule[];
+}
+
+export interface WebCrawlScheduleSetEnabledResponse {
+  id: string;
+  enabled: boolean;
+  version?: number;
+  previousVersion?: number;
+}
+
+export interface WebCrawlScheduleRunResponse {
+  executionId: string;
 }

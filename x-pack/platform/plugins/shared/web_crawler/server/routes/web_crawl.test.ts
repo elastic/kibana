@@ -14,7 +14,6 @@ import {
 } from '@kbn/core/server/mocks';
 import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 import {
   WEB_CRAWLS_PATH,
   WEB_CRAWL_CANCEL_PATH,
@@ -464,25 +463,8 @@ describe('registerWebCrawlRoutes', () => {
     expect(response.ok).toHaveBeenCalledWith({
       body: {
         crawls: [WEB_CRAWL, { ...WEB_CRAWL, id: 'crawl-2', status: 'completed' }],
-        canSchedule: false,
       },
     });
-  });
-
-  it('offers scheduling when the workflow step is registered', async () => {
-    mockListCrawls.mockResolvedValue([]);
-    const workflowsExtensions = workflowsExtensionsMock.createStart();
-    workflowsExtensions.hasStepDefinition.mockReturnValue(true);
-    getStartServices.mockResolvedValue([
-      coreMock.createStart(),
-      { taskManager, workflowsExtensions },
-      {},
-    ]);
-
-    const response = await callList();
-
-    expect(workflowsExtensions.hasStepDefinition).toHaveBeenCalledWith('webCrawl.run');
-    expect(response.ok).toHaveBeenCalledWith({ body: { crawls: [], canSchedule: true } });
   });
 
   it('lists the inference endpoints a crawl can use, as the current user', async () => {

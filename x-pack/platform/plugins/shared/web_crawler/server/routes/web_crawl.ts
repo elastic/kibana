@@ -35,7 +35,6 @@ import type {
   WebCrawlInferenceEndpointsResponse,
   WebCrawlListResponse,
 } from '../../common/types';
-import { WEB_CRAWL_STEP_ID } from '../../common/web_crawl_step';
 import type { WebCrawlerServerStartDependencies } from '../types';
 import type { CrawlServiceDeps } from '../web_crawl/crawl_service';
 import {
@@ -119,6 +118,23 @@ export const toErrorResponse = (
   });
 };
 
+export const crawlRequestFieldsSchema = {
+  url: schema.string({ minLength: 1, maxLength: 2048 }),
+  ...crawlLimitsSchema,
+  includePaths: pathRulesSchema,
+  excludePaths: pathRulesSchema,
+  indexName: schema.maybe(
+    schema.string({ minLength: 1, maxLength: WEB_CRAWL_MAX_INDEX_NAME_LENGTH })
+  ),
+  inferenceId: schema.string({
+    minLength: 1,
+    maxLength: WEB_CRAWL_MAX_INFERENCE_ID_LENGTH,
+  }),
+  seedUrls: seedUrlsSchema,
+  sitemapUrls: sitemapUrlsSchema,
+  fileExtensions: fileExtensionsSchema,
+};
+
 export const registerWebCrawlRoutes = (
   router: IRouter,
   logger: Logger,
@@ -130,22 +146,7 @@ export const registerWebCrawlRoutes = (
     {
       path: WEB_CRAWLS_PATH,
       validate: {
-        body: schema.object({
-          url: schema.string({ minLength: 1, maxLength: 2048 }),
-          ...crawlLimitsSchema,
-          includePaths: pathRulesSchema,
-          excludePaths: pathRulesSchema,
-          indexName: schema.maybe(
-            schema.string({ minLength: 1, maxLength: WEB_CRAWL_MAX_INDEX_NAME_LENGTH })
-          ),
-          inferenceId: schema.string({
-            minLength: 1,
-            maxLength: WEB_CRAWL_MAX_INFERENCE_ID_LENGTH,
-          }),
-          seedUrls: seedUrlsSchema,
-          sitemapUrls: sitemapUrlsSchema,
-          fileExtensions: fileExtensionsSchema,
-        }),
+        body: schema.object(crawlRequestFieldsSchema),
       },
       security,
     },
@@ -171,11 +172,8 @@ export const registerWebCrawlRoutes = (
     async (context, request, response) => {
       try {
         const deps = await getCrawlServiceDeps(context, getStartServices, logger);
-        const [, { workflowsExtensions }] = await getStartServices();
-        await workflowsExtensions?.isReady();
         const body: WebCrawlListResponse = {
           crawls: (await listCrawls(deps)).map(toWebCrawl),
-          canSchedule: workflowsExtensions?.hasStepDefinition(WEB_CRAWL_STEP_ID) ?? false,
         };
         return response.ok({ body });
       } catch (error) {

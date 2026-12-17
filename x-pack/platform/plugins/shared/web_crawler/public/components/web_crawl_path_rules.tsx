@@ -8,10 +8,15 @@
 import React from 'react';
 import { EuiFieldText, EuiFlexGroup, EuiFlexItem, EuiFormRow } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { WEB_CRAWL_MAX_PATH_RULES } from '../../common/constants';
 
-export const INVALID_PATHS_MESSAGE = i18n.translate('xpack.webCrawler.pathRules.invalid', {
-  defaultMessage: 'Enter up to 20 paths that start with a /, separated by commas.',
-});
+export const INVALID_PATHS_MESSAGE = i18n.translate(
+  'xpack.webCrawler.pathRules.invalidErrorMessage',
+  {
+    defaultMessage: 'Enter up to {max} paths that start with a /, separated by commas.',
+    values: { max: WEB_CRAWL_MAX_PATH_RULES },
+  }
+);
 
 interface WebCrawlPathRulesProps {
   includePaths: string;
@@ -48,7 +53,7 @@ export const WebCrawlPathRules = ({
           <EuiFieldText
             fullWidth
             compressed={compressed}
-            prepend={i18n.translate('xpack.webCrawler.pathRules.include', {
+            prepend={i18n.translate('xpack.webCrawler.pathRules.includeLabel', {
               defaultMessage: 'Only paths',
             })}
             aria-label={i18n.translate('xpack.webCrawler.pathRules.includeAriaLabel', {
@@ -73,7 +78,7 @@ export const WebCrawlPathRules = ({
           <EuiFieldText
             fullWidth
             compressed={compressed}
-            prepend={i18n.translate('xpack.webCrawler.pathRules.exclude', {
+            prepend={i18n.translate('xpack.webCrawler.pathRules.excludeLabel', {
               defaultMessage: 'Skip paths',
             })}
             aria-label={i18n.translate('xpack.webCrawler.pathRules.excludeAriaLabel', {

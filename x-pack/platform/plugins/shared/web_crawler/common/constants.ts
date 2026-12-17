@@ -14,11 +14,14 @@ export const WEB_CRAWL_PATH = '/internal/web_crawler/crawls/{id}';
 export const WEB_CRAWL_CANCEL_PATH = '/internal/web_crawler/crawls/{id}/_cancel';
 export const WEB_CRAWL_INFERENCE_ENDPOINTS_PATH = '/internal/web_crawler/inference_endpoints';
 export const WEB_CRAWL_INDICES_PATH = '/internal/web_crawler/indices';
-/** Lets the crawls page find the workflows it created */
-export const WEB_CRAWL_WORKFLOW_TAG = 'web-crawl';
-export const WORKFLOWS_API_VERSION = '2023-10-31';
-export const WORKFLOWS_PATH = '/api/workflows';
-export const WORKFLOW_PATH = '/api/workflows/workflow';
+export const WEB_CRAWL_SCHEDULES_PATH = '/internal/web_crawler/schedules';
+export const WEB_CRAWL_SCHEDULE_PATH = '/internal/web_crawler/schedules/{id}';
+export const WEB_CRAWL_SCHEDULE_ENABLED_PATH = '/internal/web_crawler/schedules/{id}/enabled';
+export const WEB_CRAWL_SCHEDULE_RUN_PATH = '/internal/web_crawler/schedules/{id}/_run';
+export const WEB_CRAWL_SCHEDULE_MAX_INTERVAL = 365;
+export const WEB_CRAWL_SCHEDULE_MAX_ID_LENGTH = 128;
+/** Matches `WEB_CRAWLER_SCHEDULED_CRAWL_WORKFLOW_ID` without pulling server-only `@kbn/workflows/managed` into the browser bundle */
+export const WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX = 'system-web-crawler-scheduled-crawl';
 export const WEB_CRAWLS_LIST_SIZE = 200;
 export const WEB_CRAWL_DEFAULT_MAX_DEPTH = 2;
 export const WEB_CRAWL_DEFAULT_MAX_DOCUMENTS = 500;

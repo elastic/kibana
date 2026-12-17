@@ -22,7 +22,8 @@
       "taskManager"
     ],
     "optionalPlugins": [
-      "workflowsExtensions"
+      "workflowsExtensions",
+      "workflowsManagement"
     ],
     "requiredBundles": [
       "kibanaReact"

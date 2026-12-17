@@ -43,21 +43,27 @@ import {
 import { WebCrawlPathRules } from './web_crawl_path_rules';
 import { WebCrawlTargets, useCrawlTargetFields } from './web_crawl_targets';
 
-const INVALID_URL_MESSAGE = i18n.translate('xpack.webCrawler.panel.invalidUrl', {
+const INVALID_URL_MESSAGE = i18n.translate('xpack.webCrawler.panel.invalidUrlErrorMessage', {
   defaultMessage: 'Enter a valid URL, such as example.com',
 });
 
-const INVALID_MAX_DEPTH_MESSAGE = i18n.translate('xpack.webCrawler.panel.invalidMaxDepth', {
-  defaultMessage: 'Enter a whole number from 0 to {limit}.',
-  values: { limit: WEB_CRAWL_MAX_DEPTH_LIMIT },
-});
+const INVALID_MAX_DEPTH_MESSAGE = i18n.translate(
+  'xpack.webCrawler.panel.invalidMaxDepthErrorMessage',
+  {
+    defaultMessage: 'Enter a whole number from 0 to {limit}.',
+    values: { limit: WEB_CRAWL_MAX_DEPTH_LIMIT },
+  }
+);
 
-const INVALID_MAX_DOCUMENTS_MESSAGE = i18n.translate('xpack.webCrawler.panel.invalidMaxDocuments', {
-  defaultMessage: 'Enter a whole number from 1 to {limit}.',
-  values: { limit: WEB_CRAWL_MAX_DOCUMENTS_LIMIT },
-});
+const INVALID_MAX_DOCUMENTS_MESSAGE = i18n.translate(
+  'xpack.webCrawler.panel.invalidMaxDocumentsErrorMessage',
+  {
+    defaultMessage: 'Enter a whole number from 1 to {limit}.',
+    values: { limit: WEB_CRAWL_MAX_DOCUMENTS_LIMIT },
+  }
+);
 
-const URL_LABEL = i18n.translate('xpack.webCrawler.panel.label', {
+const URL_LABEL = i18n.translate('xpack.webCrawler.panel.urlLabel', {
   defaultMessage: 'Crawl a website',
 });
 
@@ -158,9 +164,9 @@ export const WebCrawlForm = ({
                 isLoading={isStarting}
                 isDisabled={hasNoInferenceEndpoint}
                 data-test-subj="webCrawlSubmit"
-                data-telemetry-id="webCrawler-webCrawl-start"
+                data-telemetry-id="webCrawler-webCrawls-start"
               >
-                {i18n.translate('xpack.webCrawler.panel.submit', {
+                {i18n.translate('xpack.webCrawler.panel.submitButtonLabel', {
                   defaultMessage: 'Crawl',
                 })}
               </EuiButton>
@@ -170,13 +176,13 @@ export const WebCrawlForm = ({
         <EuiSpacer size="s" />
         <EuiText size="xs" color="subdued" data-test-subj="webCrawlInferenceCostNote">
           <FormattedMessage
-            id="xpack.webCrawler.panel.inferenceCostNote"
+            id="xpack.webCrawler.panel.inferenceCostDescription"
             defaultMessage="Crawls fetch pages with Jina Reader by default, which may incur inference costs. {docsLink}"
             values={{
               docsLink: documentExtractionDocsUrl && (
                 <EuiLink href={documentExtractionDocsUrl} target="_blank" external>
                   <FormattedMessage
-                    id="xpack.webCrawler.panel.inferenceCostNoteLink"
+                    id="xpack.webCrawler.panel.inferenceCostDescription.docsLinkText"
                     defaultMessage="Learn more about Jina Reader"
                   />
                 </EuiLink>
@@ -199,7 +205,7 @@ export const WebCrawlForm = ({
       <EuiSpacer size="s" />
       <EuiAccordion
         id={optionsId}
-        buttonContent={i18n.translate('xpack.webCrawler.panel.options', {
+        buttonContent={i18n.translate('xpack.webCrawler.panel.optionsButtonLabel', {
           defaultMessage: 'Options',
         })}
         paddingSize="s"
@@ -223,7 +229,7 @@ export const WebCrawlForm = ({
               <EuiFieldNumber
                 fullWidth
                 compressed
-                prepend={i18n.translate('xpack.webCrawler.panel.maxDepth', {
+                prepend={i18n.translate('xpack.webCrawler.panel.maxDepthLabel', {
                   defaultMessage: 'Max depth',
                 })}
                 aria-label={i18n.translate('xpack.webCrawler.panel.maxDepthAriaLabel', {
@@ -251,7 +257,7 @@ export const WebCrawlForm = ({
               <EuiFieldNumber
                 fullWidth
                 compressed
-                prepend={i18n.translate('xpack.webCrawler.panel.maxDocuments', {
+                prepend={i18n.translate('xpack.webCrawler.panel.maxDocumentsLabel', {
                   defaultMessage: 'Max pages',
                 })}
                 aria-label={i18n.translate('xpack.webCrawler.panel.maxDocumentsAriaLabel', {

@@ -16,9 +16,14 @@ import {
   WEB_CRAWL_INDICES_PATH,
   WEB_CRAWL_INFERENCE_ENDPOINTS_PATH,
   WEB_CRAWL_PATH,
+  WEB_CRAWL_SCHEDULES_PATH,
+  WEB_CRAWL_SCHEDULE_ENABLED_PATH,
+  WEB_CRAWL_SCHEDULE_PATH,
+  WEB_CRAWL_SCHEDULE_RUN_PATH,
 } from '../common/constants';
 import { WEB_CRAWL_STEP_ID } from '../common/web_crawl_step';
 import { WebCrawlerPlugin } from './plugin';
+import { MANAGED_WORKFLOW_OWNER } from './web_crawl/schedule_service';
 import { WEB_CRAWL_TASK_TYPE } from './web_crawl/task';
 
 describe('WebCrawlerPlugin', () => {
@@ -50,14 +55,24 @@ describe('WebCrawlerPlugin', () => {
     expect(getPaths(jest.mocked(router.post).mock.calls)).toEqual([
       WEB_CRAWLS_PATH,
       WEB_CRAWL_CANCEL_PATH,
+      WEB_CRAWL_SCHEDULES_PATH,
+      WEB_CRAWL_SCHEDULE_RUN_PATH,
     ]);
     expect(getPaths(jest.mocked(router.get).mock.calls)).toEqual([
       WEB_CRAWLS_PATH,
       WEB_CRAWL_PATH,
       WEB_CRAWL_INFERENCE_ENDPOINTS_PATH,
       WEB_CRAWL_INDICES_PATH,
+      WEB_CRAWL_SCHEDULES_PATH,
     ]);
-    expect(getPaths(jest.mocked(router.delete).mock.calls)).toEqual([WEB_CRAWL_PATH]);
+    expect(getPaths(jest.mocked(router.put).mock.calls)).toEqual([WEB_CRAWL_SCHEDULE_PATH]);
+    expect(getPaths(jest.mocked(router.patch).mock.calls)).toEqual([
+      WEB_CRAWL_SCHEDULE_ENABLED_PATH,
+    ]);
+    expect(getPaths(jest.mocked(router.delete).mock.calls)).toEqual([
+      WEB_CRAWL_PATH,
+      WEB_CRAWL_SCHEDULE_PATH,
+    ]);
     expect(features.registerElasticsearchFeature).toHaveBeenCalledWith({
       id: 'web_crawls',
       management: { data: ['web_crawls'] },
@@ -66,13 +81,16 @@ describe('WebCrawlerPlugin', () => {
     expect(core.getStartServices).not.toHaveBeenCalled();
   });
 
-  describe('workflow step', () => {
+  describe('workflows integration', () => {
     const loadStep = async (isEnabled: boolean) => {
       const coreStart = coreMock.createStart();
       coreStart.featureFlags.getBooleanValue$.mockReturnValue(of(isEnabled));
       core.getStartServices.mockResolvedValue([coreStart, { taskManager: {} }, undefined]);
       const workflowsExtensions = workflowsExtensionsMock.createSetup();
       plugin.setup(core, { features, taskManager, workflowsExtensions });
+      expect(workflowsExtensions.registerManagedWorkflowOwner).toHaveBeenCalledWith(
+        MANAGED_WORKFLOW_OWNER
+      );
       const [definitionOrLoader] = workflowsExtensions.registerStepDefinition.mock.calls[0];
       const definition = await (typeof definitionOrLoader === 'function'
         ? definitionOrLoader()
@@ -84,14 +102,32 @@ describe('WebCrawlerPlugin', () => {
       return definition;
     };
 
-    it('is registered when the feature flag is on', async () => {
+    it('registers the workflow step when the feature flag is on', async () => {
       await expect(loadStep(true)).resolves.toEqual(
         expect.objectContaining({ id: WEB_CRAWL_STEP_ID, start: expect.any(Function) })
       );
     });
 
-    it('is not registered when the feature flag is off', async () => {
+    it('does not register the workflow step when the feature flag is off', async () => {
       await expect(loadStep(false)).resolves.toBeUndefined();
+    });
+
+    it('marks the managed workflows client ready on start', async () => {
+      const coreStart = coreMock.createStart();
+      const workflowsExtensionsStart = workflowsExtensionsMock.createStart();
+      const managedClient = { ready: jest.fn() };
+      workflowsExtensionsStart.initManagedWorkflowsClient.mockResolvedValue(managedClient as never);
+
+      plugin.start(coreStart, {
+        taskManager: taskManagerMock.createStart(),
+        workflowsExtensions: workflowsExtensionsStart,
+      });
+
+      await Promise.resolve();
+      expect(workflowsExtensionsStart.initManagedWorkflowsClient).toHaveBeenCalledWith(
+        MANAGED_WORKFLOW_OWNER
+      );
+      expect(managedClient.ready).toHaveBeenCalledTimes(1);
     });
   });
 });

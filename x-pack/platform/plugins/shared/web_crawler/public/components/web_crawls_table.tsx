@@ -10,36 +10,37 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import { EuiBadge, EuiInMemoryTable, EuiLink, EuiText, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
+import { WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX } from '../../common/constants';
 import type { WebCrawl, WebCrawlStatus } from '../../common/types';
 
 const STATUS_BADGES: Record<WebCrawlStatus, { color: string; label: string }> = {
   running: {
     color: 'primary',
-    label: i18n.translate('xpack.webCrawler.crawls.status.running', {
+    label: i18n.translate('xpack.webCrawler.crawls.status.runningLabel', {
       defaultMessage: 'Running',
     }),
   },
   completed: {
     color: 'success',
-    label: i18n.translate('xpack.webCrawler.crawls.status.completed', {
+    label: i18n.translate('xpack.webCrawler.crawls.status.completedLabel', {
       defaultMessage: 'Completed',
     }),
   },
   failed: {
     color: 'danger',
-    label: i18n.translate('xpack.webCrawler.crawls.status.failed', {
+    label: i18n.translate('xpack.webCrawler.crawls.status.failedLabel', {
       defaultMessage: 'Failed',
     }),
   },
   canceled: {
     color: 'hollow',
-    label: i18n.translate('xpack.webCrawler.crawls.status.canceled', {
+    label: i18n.translate('xpack.webCrawler.crawls.status.canceledLabel', {
       defaultMessage: 'Stopped',
     }),
   },
 };
 
-const STOPPING_LABEL = i18n.translate('xpack.webCrawler.crawls.status.stopping', {
+const STOPPING_LABEL = i18n.translate('xpack.webCrawler.crawls.status.stoppingLabel', {
   defaultMessage: 'Stopping',
 });
 
@@ -49,11 +50,11 @@ const formatDuration = ({ startedAt, finishedAt }: WebCrawl): string => {
   }
   const seconds = Math.max(0, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000));
   return seconds < 60
-    ? i18n.translate('xpack.webCrawler.crawls.duration.seconds', {
+    ? i18n.translate('xpack.webCrawler.crawls.duration.secondsLabel', {
         defaultMessage: '{seconds}s',
         values: { seconds },
       })
-    : i18n.translate('xpack.webCrawler.crawls.duration.minutes', {
+    : i18n.translate('xpack.webCrawler.crawls.duration.minutesLabel', {
         defaultMessage: '{minutes}m {seconds}s',
         values: { minutes: Math.floor(seconds / 60), seconds: seconds % 60 },
       });
@@ -65,7 +66,7 @@ export interface WebCrawlsTableProps {
   canSchedule: boolean;
   isActing: boolean;
   getIndexUrl: (indexName: string, tab?: string) => string | undefined;
-  getWorkflowUrl: (workflowId: string) => string;
+  getWorkflowUrl: (workflowId: string) => string | undefined;
   onStop: (crawl: WebCrawl) => void;
   onCrawlAgain: (crawl: WebCrawl) => void;
   onSchedule: (crawl: WebCrawl) => void;
@@ -87,7 +88,7 @@ export const WebCrawlsTable = ({
   const columns: Array<EuiBasicTableColumn<WebCrawl>> = [
     {
       field: 'url',
-      name: i18n.translate('xpack.webCrawler.crawls.columns.site', {
+      name: i18n.translate('xpack.webCrawler.crawls.columns.siteLabel', {
         defaultMessage: 'Site',
       }),
       truncateText: true,
@@ -99,7 +100,7 @@ export const WebCrawlsTable = ({
           </EuiLink>
           {seedUrls.length > 0 && (
             <EuiText size="xs" color="subdued" data-test-subj="webCrawlsMoreStartUrls">
-              {i18n.translate('xpack.webCrawler.crawls.moreStartUrls', {
+              {i18n.translate('xpack.webCrawler.crawls.moreStartUrlsLabel', {
                 defaultMessage:
                   'and {count, plural, one {# more start URL} other {# more start URLs}}',
                 values: { count: seedUrls.length },
@@ -111,7 +112,7 @@ export const WebCrawlsTable = ({
     },
     {
       field: 'indexName',
-      name: i18n.translate('xpack.webCrawler.crawls.columns.index', {
+      name: i18n.translate('xpack.webCrawler.crawls.columns.indexLabel', {
         defaultMessage: 'Index',
       }),
       truncateText: true,
@@ -129,7 +130,7 @@ export const WebCrawlsTable = ({
                 href={getIndexUrl(indexName, 'mappings')}
                 data-test-subj="webCrawlsEditMappings"
               >
-                {i18n.translate('xpack.webCrawler.crawls.editMappings', {
+                {i18n.translate('xpack.webCrawler.crawls.editMappingsLinkText', {
                   defaultMessage: 'Edit mappings',
                 })}
               </EuiLink>
@@ -140,7 +141,7 @@ export const WebCrawlsTable = ({
     },
     {
       field: 'status',
-      name: i18n.translate('xpack.webCrawler.crawls.columns.status', {
+      name: i18n.translate('xpack.webCrawler.crawls.columns.statusLabel', {
         defaultMessage: 'Status',
       }),
       width: '110px',
@@ -157,7 +158,7 @@ export const WebCrawlsTable = ({
     },
     {
       field: 'documentsCount',
-      name: i18n.translate('xpack.webCrawler.crawls.columns.pages', {
+      name: i18n.translate('xpack.webCrawler.crawls.columns.pagesLabel', {
         defaultMessage: 'Pages',
       }),
       width: '190px',
@@ -177,7 +178,7 @@ export const WebCrawlsTable = ({
       ) => (
         <EuiText size="s">
           {status === 'running'
-            ? i18n.translate('xpack.webCrawler.crawls.pages.running', {
+            ? i18n.translate('xpack.webCrawler.crawls.pages.runningDescription', {
                 defaultMessage:
                   '{documentsCount} indexed, {inProgressCount} in progress, {queuedCount} queued',
                 values: {
@@ -186,21 +187,21 @@ export const WebCrawlsTable = ({
                   queuedCount,
                 },
               })
-            : i18n.translate('xpack.webCrawler.crawls.pages.finished', {
+            : i18n.translate('xpack.webCrawler.crawls.pages.finishedDescription', {
                 defaultMessage:
                   '{documentsCount} of at most {maxDocuments} indexed{failedCount, plural, =0 {} other {, # failed}}{purgedCount, plural, =0 {} other {, # removed}}',
                 values: { documentsCount, maxDocuments, failedCount, purgedCount },
               })}
           {status !== 'running' && requestedCount >= maxDocuments && (
             <EuiText size="xs" color="subdued" data-test-subj="webCrawlsPageLimitReached">
-              {i18n.translate('xpack.webCrawler.crawls.pages.limitReached', {
+              {i18n.translate('xpack.webCrawler.crawls.pages.limitReachedLabel', {
                 defaultMessage: 'Page limit reached',
               })}
             </EuiText>
           )}
           {skippedByRobotsCount + skippedByRulesCount > 0 && (
             <EuiText size="xs" color="subdued" data-test-subj="webCrawlsSkipped">
-              {i18n.translate('xpack.webCrawler.crawls.pages.skipped', {
+              {i18n.translate('xpack.webCrawler.crawls.pages.skippedDescription', {
                 defaultMessage:
                   'Skipped links: {skippedByRobotsCount} by robots.txt, {skippedByRulesCount} by path rules',
                 values: { skippedByRobotsCount, skippedByRulesCount },
@@ -212,7 +213,7 @@ export const WebCrawlsTable = ({
     },
     {
       field: 'startedAt',
-      name: i18n.translate('xpack.webCrawler.crawls.columns.started', {
+      name: i18n.translate('xpack.webCrawler.crawls.columns.startedLabel', {
         defaultMessage: 'Started',
       }),
       width: '140px',
@@ -220,38 +221,43 @@ export const WebCrawlsTable = ({
       render: (startedAt: string) => <FormattedRelative value={new Date(startedAt)} />,
     },
     {
-      name: i18n.translate('xpack.webCrawler.crawls.columns.duration', {
+      name: i18n.translate('xpack.webCrawler.crawls.columns.durationLabel', {
         defaultMessage: 'Duration',
       }),
       width: '90px',
       render: (crawl: WebCrawl) => formatDuration(crawl),
     },
     {
-      name: i18n.translate('xpack.webCrawler.crawls.columns.startedBy', {
+      name: i18n.translate('xpack.webCrawler.crawls.columns.startedByLabel', {
         defaultMessage: 'Started by',
       }),
       width: '130px',
-      render: ({ startedBy, workflowId }: WebCrawl) =>
-        workflowId ? (
-          <EuiLink href={getWorkflowUrl(workflowId)}>
-            {i18n.translate('xpack.webCrawler.crawls.startedByWorkflow', {
-              defaultMessage: 'Workflow',
-            })}
-          </EuiLink>
-        ) : (
-          (startedBy ?? '')
-        ),
+      render: ({ startedBy, workflowId }: WebCrawl) => {
+        if (!workflowId) {
+          return startedBy ?? '';
+        }
+        if (workflowId.startsWith(`${WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX}-`)) {
+          return i18n.translate('xpack.webCrawler.crawls.startedByScheduleLabel', {
+            defaultMessage: 'Schedule',
+          });
+        }
+        const workflowUrl = getWorkflowUrl(workflowId);
+        const workflowLabel = i18n.translate('xpack.webCrawler.crawls.startedByWorkflowLinkText', {
+          defaultMessage: 'Workflow',
+        });
+        return workflowUrl ? <EuiLink href={workflowUrl}>{workflowLabel}</EuiLink> : workflowLabel;
+      },
     },
     {
-      name: i18n.translate('xpack.webCrawler.crawls.columns.actions', {
+      name: i18n.translate('xpack.webCrawler.crawls.columns.actionsLabel', {
         defaultMessage: 'Actions',
       }),
       actions: [
         {
-          name: i18n.translate('xpack.webCrawler.crawls.actions.stop', {
+          name: i18n.translate('xpack.webCrawler.crawls.actions.stopButtonLabel', {
             defaultMessage: 'Stop',
           }),
-          description: i18n.translate('xpack.webCrawler.crawls.actions.stopHint', {
+          description: i18n.translate('xpack.webCrawler.crawls.actions.stopTooltip', {
             defaultMessage: 'Stop this crawl',
           }),
           icon: 'stop',
@@ -262,10 +268,10 @@ export const WebCrawlsTable = ({
           'data-test-subj': 'webCrawlsStop',
         },
         {
-          name: i18n.translate('xpack.webCrawler.crawls.actions.crawlAgain', {
+          name: i18n.translate('xpack.webCrawler.crawls.actions.crawlAgainButtonLabel', {
             defaultMessage: 'Crawl again',
           }),
-          description: i18n.translate('xpack.webCrawler.crawls.actions.crawlAgainHint', {
+          description: i18n.translate('xpack.webCrawler.crawls.actions.crawlAgainTooltip', {
             defaultMessage: 'Crawl this site again with the same limits',
           }),
           icon: 'refresh',
@@ -275,10 +281,10 @@ export const WebCrawlsTable = ({
           'data-test-subj': 'webCrawlsCrawlAgain',
         },
         {
-          name: i18n.translate('xpack.webCrawler.crawls.actions.schedule', {
+          name: i18n.translate('xpack.webCrawler.crawls.actions.scheduleButtonLabel', {
             defaultMessage: 'Schedule',
           }),
-          description: i18n.translate('xpack.webCrawler.crawls.actions.scheduleHint', {
+          description: i18n.translate('xpack.webCrawler.crawls.actions.scheduleTooltip', {
             defaultMessage: 'Crawl this site on a recurring schedule',
           }),
           icon: 'calendar',
@@ -288,10 +294,10 @@ export const WebCrawlsTable = ({
           'data-test-subj': 'webCrawlsSchedule',
         },
         {
-          name: i18n.translate('xpack.webCrawler.crawls.actions.delete', {
+          name: i18n.translate('xpack.webCrawler.crawls.actions.deleteButtonLabel', {
             defaultMessage: 'Delete',
           }),
-          description: i18n.translate('xpack.webCrawler.crawls.actions.deleteHint', {
+          description: i18n.translate('xpack.webCrawler.crawls.actions.deleteTooltip', {
             defaultMessage: 'Remove this crawl from the history. Does not delete the indexed pages',
           }),
           icon: 'trash',
@@ -314,10 +320,10 @@ export const WebCrawlsTable = ({
       loading={isLoading}
       pagination={{ initialPageSize: 20, pageSizeOptions: [20, 50, 100] }}
       sorting={{ sort: { field: 'startedAt', direction: 'desc' } }}
-      tableCaption={i18n.translate('xpack.webCrawler.crawls.tableCaption', {
+      tableCaption={i18n.translate('xpack.webCrawler.crawls.tableCaptionLabel', {
         defaultMessage: 'Running and past web crawls',
       })}
-      noItemsMessage={i18n.translate('xpack.webCrawler.crawls.noCrawls', {
+      noItemsMessage={i18n.translate('xpack.webCrawler.crawls.noCrawlsDescription', {
         defaultMessage: 'No crawls yet.',
       })}
       data-test-subj="webCrawlsTable"

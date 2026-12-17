@@ -8,74 +8,118 @@
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import {
-  WEB_CRAWL_WORKFLOW_TAG,
-  WORKFLOWS_API_VERSION,
-  WORKFLOWS_PATH,
-  WORKFLOW_PATH,
+  WEB_CRAWL_SCHEDULES_PATH,
+  WEB_CRAWL_SCHEDULE_ENABLED_PATH,
+  WEB_CRAWL_SCHEDULE_PATH,
+  WEB_CRAWL_SCHEDULE_RUN_PATH,
+  WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX,
 } from '../../common/constants';
-import type { WebCrawlSchedule, WebCrawlScheduleRequest } from '../../common/types';
+import type {
+  WebCrawlSchedule,
+  WebCrawlScheduleListResponse,
+  WebCrawlScheduleRequest,
+  WebCrawlScheduleRunResponse,
+  WebCrawlScheduleSetEnabledResponse,
+  WebCrawlScheduleUpdateRequest,
+} from '../../common/types';
 import type { WebCrawlerServices } from '../types';
 import type { WebCrawlHttpError } from './use_web_crawls';
 import { WEB_CRAWLS_QUERY_KEY, getWebCrawlErrorMessage } from './use_web_crawls';
 
 const WORKFLOWS_APP_ID = 'workflows';
 const WORKFLOWS_FEATURE_ID = 'workflowsManagement';
-const MAX_SCHEDULES = 100;
 const SCHEDULES_QUERY_KEY = [...WEB_CRAWLS_QUERY_KEY, 'schedules'];
 
-interface WorkflowSummary {
+const toSchedulePath = (path: string, id: string): string =>
+  path.replace('{id}', encodeURIComponent(id));
+
+export interface UpdateWebCrawlScheduleVariables {
   id: string;
-  name: string;
-  enabled: boolean;
+  request: WebCrawlScheduleUpdateRequest;
 }
 
-/** Crawl schedules are workflows tagged `web-crawl`. */
+/** Manages scheduled crawls backed by dynamic managed workflows via server routes. */
 export const useWebCrawlSchedules = () => {
   const { application, chrome, http } = useKibana<WebCrawlerServices>().services;
   const queryClient = useQueryClient();
-  const capabilities = application.capabilities[WORKFLOWS_FEATURE_ID];
-  // The Workflows app is registered even for users without access, so check the capability too
-  const canRead = chrome.navLinks.has(WORKFLOWS_APP_ID) && capabilities?.readWorkflow === true;
-  const canCreate = canRead && capabilities?.createWorkflow === true;
+  const refreshSchedules = () => queryClient.invalidateQueries({ queryKey: SCHEDULES_QUERY_KEY });
+  const refreshCrawls = () => queryClient.invalidateQueries({ queryKey: WEB_CRAWLS_QUERY_KEY });
 
-  const { data: schedules = [], error: listError } = useQuery<
-    WebCrawlSchedule[],
-    WebCrawlHttpError
-  >({
+  const canOpenWorkflows =
+    chrome.navLinks.has(WORKFLOWS_APP_ID) &&
+    application.capabilities[WORKFLOWS_FEATURE_ID]?.readWorkflow === true;
+
+  const {
+    data,
+    isLoading,
+    error: listError,
+  } = useQuery<WebCrawlScheduleListResponse, WebCrawlHttpError>({
     queryKey: SCHEDULES_QUERY_KEY,
-    queryFn: async () => {
-      const { results } = await http.get<{ results: WorkflowSummary[] }>(WORKFLOWS_PATH, {
-        query: { tags: WEB_CRAWL_WORKFLOW_TAG, size: MAX_SCHEDULES },
-        version: WORKFLOWS_API_VERSION,
-      });
-      return results.map(({ id, name, enabled }) => ({ workflowId: id, name, enabled }));
-    },
-    enabled: canRead,
+    queryFn: () => http.get<WebCrawlScheduleListResponse>(WEB_CRAWL_SCHEDULES_PATH),
     retry: false,
   });
 
-  const create = useMutation<WorkflowSummary, WebCrawlHttpError, WebCrawlScheduleRequest>({
-    mutationFn: async (request) => {
-      // Keeps the workflow YAML tooling out of the page's bundle until a schedule is created
-      const { buildWebCrawlWorkflowYaml } = await import('../../common/web_crawl_schedule');
-      return http.post<WorkflowSummary>(WORKFLOW_PATH, {
-        body: JSON.stringify({ yaml: buildWebCrawlWorkflowYaml(request) }),
-        version: WORKFLOWS_API_VERSION,
-      });
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: SCHEDULES_QUERY_KEY }),
+  const create = useMutation<WebCrawlSchedule, WebCrawlHttpError, WebCrawlScheduleRequest>({
+    mutationFn: (request) =>
+      http.post<WebCrawlSchedule>(WEB_CRAWL_SCHEDULES_PATH, { body: JSON.stringify(request) }),
+    onSuccess: refreshSchedules,
+  });
+
+  const update = useMutation<WebCrawlSchedule, WebCrawlHttpError, UpdateWebCrawlScheduleVariables>({
+    mutationFn: ({ id, request }) =>
+      http.put<WebCrawlSchedule>(toSchedulePath(WEB_CRAWL_SCHEDULE_PATH, id), {
+        body: JSON.stringify(request),
+      }),
+    onSuccess: refreshSchedules,
+  });
+
+  // One mutation for row actions so only the error of the most recent one shows
+  const { mutate: act, ...action } = useMutation<
+    unknown,
+    WebCrawlHttpError,
+    () => Promise<unknown>
+  >({
+    mutationFn: (run) => run(),
+    onSuccess: refreshSchedules,
   });
 
   return {
-    canRead,
-    canCreate,
-    schedules,
+    isAvailable: data?.available ?? false,
+    schedules: data?.schedules ?? [],
+    isLoading,
     listErrorMessage: getWebCrawlErrorMessage(listError),
     createSchedule: create.mutate,
-    isCreating: create.isLoading,
-    createErrorMessage: getWebCrawlErrorMessage(create.error),
-    resetCreate: create.reset,
-    getWorkflowUrl: (workflowId: string) =>
-      application.getUrlForApp(WORKFLOWS_APP_ID, { path: `/${encodeURIComponent(workflowId)}` }),
+    updateSchedule: update.mutate,
+    isSaving: create.isLoading || update.isLoading,
+    saveErrorMessage: getWebCrawlErrorMessage(create.error ?? update.error),
+    resetSave: () => {
+      create.reset();
+      update.reset();
+    },
+    setScheduleEnabled: (id: string, enabled: boolean) =>
+      act(() =>
+        http.patch<WebCrawlScheduleSetEnabledResponse>(
+          toSchedulePath(WEB_CRAWL_SCHEDULE_ENABLED_PATH, id),
+          { body: JSON.stringify({ enabled }) }
+        )
+      ),
+    runSchedule: (id: string) =>
+      act(async () => {
+        const result = await http.post<WebCrawlScheduleRunResponse>(
+          toSchedulePath(WEB_CRAWL_SCHEDULE_RUN_PATH, id)
+        );
+        await refreshCrawls();
+        return result;
+      }),
+    deleteSchedule: (id: string) =>
+      act(() => http.delete(toSchedulePath(WEB_CRAWL_SCHEDULE_PATH, id))),
+    isActing: action.isLoading,
+    actionErrorMessage: getWebCrawlErrorMessage(action.error),
+    getWorkflowUrl: (workflowId: string): string | undefined =>
+      canOpenWorkflows && !workflowId.startsWith(`${WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX}-`)
+        ? application.getUrlForApp(WORKFLOWS_APP_ID, {
+            path: `/${encodeURIComponent(workflowId)}`,
+          })
+        : undefined,
   };
 };

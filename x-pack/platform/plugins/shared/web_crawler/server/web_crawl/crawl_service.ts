@@ -39,7 +39,7 @@ const MAX_LISTED_INDICES = 1000;
 export class WebCrawlError extends Error {
   constructor(
     message: string,
-    public readonly statusCode: 400 | 403 | 404 | 409
+    public readonly statusCode: 400 | 403 | 404 | 409 | 503
   ) {
     super(message);
     this.name = 'WebCrawlError';

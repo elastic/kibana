@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { fireEvent, screen, within } from '@testing-library/react';
+import { WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX } from '../../common/constants';
 import type { WebCrawl } from '../../common/types';
 import { createWebCrawl, renderWithWebCrawlerContext } from '../test_utils';
 import type { WebCrawlsTableProps } from './web_crawls_table';
@@ -138,6 +139,27 @@ describe('WebCrawlsTable', () => {
       renderTable([createWebCrawl({ status: 'completed', finishedAt })]);
 
       expect(within(getRows()[0]).getByText(duration)).toBeInTheDocument();
+    });
+
+    it('shows managed schedule runs as Schedule and custom workflows as Workflow links', () => {
+      renderTable([
+        createWebCrawl({
+          id: 'c-1',
+          workflowId: `${WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX}-abc`,
+        }),
+        createWebCrawl({
+          id: 'c-2',
+          workflowId: 'custom-wf-1',
+        }),
+      ]);
+
+      const rows = getRows();
+      expect(within(rows[0]).getByText('Schedule')).toBeInTheDocument();
+      expect(within(rows[0]).queryByRole('link', { name: 'Workflow' })).not.toBeInTheDocument();
+      expect(within(rows[1]).getByRole('link', { name: 'Workflow' })).toHaveAttribute(
+        'href',
+        '/app/workflows/custom-wf-1'
+      );
     });
   });
 

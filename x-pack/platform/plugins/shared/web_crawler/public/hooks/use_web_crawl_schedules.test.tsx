@@ -11,14 +11,25 @@ import { QueryClientProvider } from '@kbn/react-query';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import {
+  WEB_CRAWL_SCHEDULES_PATH,
+  WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX,
+} from '../../common/constants';
 import type { WebCrawlScheduleRequest } from '../../common/types';
-import { buildWebCrawlWorkflowYaml } from '../../common/web_crawl_schedule';
-import { createHttpError, createTestQueryClient, webCrawlerContextWrapper } from '../test_utils';
+import {
+  createHttpError,
+  createTestQueryClient,
+  createWebCrawlSchedule,
+  webCrawlerContextWrapper,
+} from '../test_utils';
 import { useWebCrawlSchedules } from './use_web_crawl_schedules';
 
-const WORKFLOWS_PATH = '/api/workflows';
-const WORKFLOW_PATH = '/api/workflows/workflow';
-const API_VERSION = '2023-10-31';
+const schedule1 = createWebCrawlSchedule({ id: 'sched/1', url: 'https://example.com/' });
+const schedule2 = createWebCrawlSchedule({
+  id: 'sched-2',
+  url: 'https://elastic.co/',
+  enabled: false,
+});
 
 const scheduleRequest: WebCrawlScheduleRequest = {
   url: 'https://example.com',
@@ -27,15 +38,10 @@ const scheduleRequest: WebCrawlScheduleRequest = {
   maxDocuments: 250,
   every: 2,
   unit: 'h',
+  enabled: true,
 };
 
-const workflows = [
-  { id: 'workflow-1', name: 'Web crawl: https://example.com', enabled: true, tags: ['web-crawl'] },
-  { id: 'workflow-2', name: 'Web crawl: https://elastic.co', enabled: false, tags: ['web-crawl'] },
-];
-
 interface RenderOptions {
-  /** `null` stands for a Workflows feature that registered no capabilities. */
   capabilities?: Record<string, boolean> | null;
   hasWorkflowsApp?: boolean;
 }
@@ -45,7 +51,7 @@ describe('useWebCrawlSchedules', () => {
   let application: ReturnType<typeof applicationServiceMock.createStartContract>;
 
   const renderSchedules = ({
-    capabilities = { readWorkflow: true, createWorkflow: true },
+    capabilities = { readWorkflow: true },
     hasWorkflowsApp = true,
   }: RenderOptions = {}) => {
     application.capabilities = {
@@ -70,137 +76,127 @@ describe('useWebCrawlSchedules', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     http = httpServiceMock.createStartContract();
-    http.get.mockResolvedValue({ results: workflows });
+    http.get.mockResolvedValue({ available: true, schedules: [schedule1, schedule2] });
     application = applicationServiceMock.createStartContract();
     application.getUrlForApp.mockImplementation(
       (appId, options) => `/app/${appId}${options?.path ?? ''}`
     );
   });
 
-  describe('privileges', () => {
-    it('can read and create with both privileges and the Workflows app', async () => {
-      const { result } = renderSchedules();
-
-      expect(result.current.canRead).toBe(true);
-      expect(result.current.canCreate).toBe(true);
-      await waitFor(() => expect(result.current.schedules).toHaveLength(2));
-    });
-
-    it('can only read without the create privilege', async () => {
-      const { result } = renderSchedules({ capabilities: { readWorkflow: true } });
-
-      expect(result.current.canRead).toBe(true);
-      expect(result.current.canCreate).toBe(false);
-      await waitFor(() => expect(result.current.schedules).toHaveLength(2));
-    });
-
-    it.each<[string, RenderOptions]>([
-      ['the read privilege is missing', { capabilities: { createWorkflow: true } }],
-      ['the Workflows feature registered no capabilities', { capabilities: null }],
-      ['the Workflows app is unavailable', { hasWorkflowsApp: false }],
-    ])('cannot read or create, and requests nothing, when %s', async (_, options) => {
-      const { result } = renderSchedules(options);
-
-      expect(result.current.canRead).toBe(false);
-      expect(result.current.canCreate).toBe(false);
-      expect(result.current.schedules).toEqual([]);
-
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-      expect(http.get).not.toHaveBeenCalled();
-    });
-  });
-
   describe('listing', () => {
-    it('lists the workflows tagged as web crawls', async () => {
+    it('loads availability and schedules from the internal schedules route', async () => {
       const { result } = renderSchedules();
 
-      await waitFor(() =>
-        expect(result.current.schedules).toEqual([
-          { workflowId: 'workflow-1', name: 'Web crawl: https://example.com', enabled: true },
-          { workflowId: 'workflow-2', name: 'Web crawl: https://elastic.co', enabled: false },
-        ])
-      );
-      expect(http.get).toHaveBeenCalledTimes(1);
-      expect(http.get).toHaveBeenCalledWith(WORKFLOWS_PATH, {
-        query: { tags: 'web-crawl', size: 100 },
-        version: API_VERSION,
-      });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.isAvailable).toBe(true);
+      expect(result.current.schedules).toEqual([schedule1, schedule2]);
+      expect(http.get).toHaveBeenCalledWith(WEB_CRAWL_SCHEDULES_PATH);
     });
 
-    it('has no schedules when the list cannot be loaded', async () => {
-      http.get.mockRejectedValue(createHttpError('Forbidden', 403));
+    it('reports list errors when the schedules route fails', async () => {
+      http.get.mockRejectedValue(createHttpError('Schedules unavailable', 503));
 
       const { result } = renderSchedules();
 
-      await waitFor(() => expect(http.get).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(result.current.listErrorMessage).toBe('Schedules unavailable'));
+      expect(result.current.isAvailable).toBe(false);
       expect(result.current.schedules).toEqual([]);
-      expect(result.current.createErrorMessage).toBeUndefined();
     });
   });
 
-  describe('creating', () => {
-    it('creates a workflow from the generated YAML and refreshes the list', async () => {
+  describe('creating and updating', () => {
+    it('posts to the schedules route and refreshes the list', async () => {
       const { result } = renderSchedules();
       await waitFor(() => expect(result.current.schedules).toHaveLength(2));
-      const created = { id: 'workflow-3', name: 'Web crawl: https://example.com', enabled: true };
-      let resolveCreate: (workflow: typeof created) => void = () => {};
-      http.post.mockReturnValue(
-        new Promise((resolve) => {
-          resolveCreate = resolve;
-        })
-      );
-      http.get.mockResolvedValue({ results: [...workflows, created] });
+      const created = createWebCrawlSchedule({ id: 'sched-3' });
+      http.post.mockResolvedValue(created);
+      http.get.mockResolvedValue({ available: true, schedules: [schedule1, schedule2, created] });
       const onSuccess = jest.fn();
 
       act(() => {
         result.current.createSchedule(scheduleRequest, { onSuccess });
-      });
-
-      await waitFor(() => expect(result.current.isCreating).toBe(true));
-      await act(async () => {
-        resolveCreate(created);
       });
 
       await waitFor(() => expect(result.current.schedules).toHaveLength(3));
-      expect(http.post).toHaveBeenCalledTimes(1);
-      expect(http.post).toHaveBeenCalledWith(WORKFLOW_PATH, {
-        body: JSON.stringify({ yaml: buildWebCrawlWorkflowYaml(scheduleRequest) }),
-        version: API_VERSION,
+      expect(http.post).toHaveBeenCalledWith(WEB_CRAWL_SCHEDULES_PATH, {
+        body: JSON.stringify(scheduleRequest),
       });
       expect(onSuccess).toHaveBeenCalledTimes(1);
-      expect(result.current.isCreating).toBe(false);
-      expect(result.current.createErrorMessage).toBeUndefined();
     });
 
-    it("surfaces the server's message when the workflow cannot be created, until it is reset", async () => {
+    it('puts updates to the encoded schedule route and surfaces errors until reset', async () => {
       const { result } = renderSchedules();
       await waitFor(() => expect(result.current.schedules).toHaveLength(2));
-      http.post.mockRejectedValue(createHttpError('Invalid workflow yaml'));
-      const onSuccess = jest.fn();
+      http.put.mockRejectedValueOnce(createHttpError('Conflict', 409));
 
       act(() => {
-        result.current.createSchedule(scheduleRequest, { onSuccess });
+        result.current.updateSchedule({
+          id: 'sched/1',
+          request: { ...scheduleRequest, expectedVersion: 1 },
+        });
       });
 
-      await waitFor(() => expect(result.current.createErrorMessage).toBe('Invalid workflow yaml'));
-      expect(onSuccess).not.toHaveBeenCalled();
-      expect(result.current.isCreating).toBe(false);
-      expect(http.get).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(result.current.saveErrorMessage).toBe('Conflict'));
+      expect(http.put).toHaveBeenCalledWith(`${WEB_CRAWL_SCHEDULES_PATH}/sched%2F1`, {
+        body: JSON.stringify({ ...scheduleRequest, expectedVersion: 1 }),
+      });
 
       act(() => {
-        result.current.resetCreate();
+        result.current.resetSave();
       });
-
-      await waitFor(() => expect(result.current.createErrorMessage).toBeUndefined());
+      await waitFor(() => expect(result.current.saveErrorMessage).toBeUndefined());
     });
   });
 
-  it('builds the URL of a workflow in the Workflows app, with its id encoded', () => {
-    const { result } = renderSchedules();
+  describe('row actions', () => {
+    it('toggles enablement, runs, and deletes schedules via the server routes', async () => {
+      const { result } = renderSchedules();
+      await waitFor(() => expect(result.current.schedules).toHaveLength(2));
+      http.patch.mockResolvedValue({ id: 'sched/1', enabled: false });
+      http.post.mockResolvedValue({ executionId: 'exec-1' });
+      http.delete.mockResolvedValue(undefined);
 
-    expect(result.current.getWorkflowUrl('odd/id')).toBe('/app/workflows/odd%2Fid');
-    expect(application.getUrlForApp).toHaveBeenCalledWith('workflows', { path: '/odd%2Fid' });
+      act(() => {
+        result.current.setScheduleEnabled('sched/1', false);
+      });
+      await waitFor(() =>
+        expect(http.patch).toHaveBeenCalledWith(`${WEB_CRAWL_SCHEDULES_PATH}/sched%2F1/enabled`, {
+          body: JSON.stringify({ enabled: false }),
+        })
+      );
+
+      act(() => {
+        result.current.runSchedule('sched/1');
+      });
+      await waitFor(() =>
+        expect(http.post).toHaveBeenCalledWith(`${WEB_CRAWL_SCHEDULES_PATH}/sched%2F1/_run`)
+      );
+
+      act(() => {
+        result.current.deleteSchedule('sched/1');
+      });
+      await waitFor(() =>
+        expect(http.delete).toHaveBeenCalledWith(`${WEB_CRAWL_SCHEDULES_PATH}/sched%2F1`)
+      );
+    });
+  });
+
+  describe('getWorkflowUrl', () => {
+    it('links to custom workflows when the Workflows app and read capability are available', () => {
+      const { result } = renderSchedules();
+
+      expect(result.current.getWorkflowUrl('custom/id')).toBe('/app/workflows/custom%2Fid');
+      expect(
+        result.current.getWorkflowUrl(`${WEB_CRAWL_SCHEDULE_WORKFLOW_ID_PREFIX}-abc`)
+      ).toBeUndefined();
+    });
+
+    it('returns undefined when the Workflows app or read capability is unavailable', () => {
+      const noApp = renderSchedules({ hasWorkflowsApp: false });
+      expect(noApp.result.current.getWorkflowUrl('custom-1')).toBeUndefined();
+
+      const noCap = renderSchedules({ capabilities: {} });
+      expect(noCap.result.current.getWorkflowUrl('custom-1')).toBeUndefined();
+    });
   });
 });

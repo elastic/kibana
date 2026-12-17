@@ -20,19 +20,19 @@ import type { WebCrawlInferenceEndpoint, WebCrawlStartRequest } from '../../comm
 import { getCrawlIndexName, isValidCrawlIndexName } from '../../common/crawl_index_name';
 import { areUrlsValid, isCrawlableUrl, parseUrlList, toCrawlUrl } from '../validation';
 
-const INDEX_NAME_LABEL = i18n.translate('xpack.webCrawler.targets.indexName', {
+const INDEX_NAME_LABEL = i18n.translate('xpack.webCrawler.targets.indexNameLabel', {
   defaultMessage: 'Index',
 });
-const INFERENCE_ENDPOINT_LABEL = i18n.translate('xpack.webCrawler.targets.inferenceEndpoint', {
+const INFERENCE_ENDPOINT_LABEL = i18n.translate('xpack.webCrawler.targets.inferenceEndpointLabel', {
   defaultMessage: 'Inference endpoint',
 });
-const SEED_URLS_LABEL = i18n.translate('xpack.webCrawler.targets.seedUrls', {
+const SEED_URLS_LABEL = i18n.translate('xpack.webCrawler.targets.seedUrlsLabel', {
   defaultMessage: 'More start URLs',
 });
-const SITEMAP_URLS_LABEL = i18n.translate('xpack.webCrawler.targets.sitemapUrls', {
+const SITEMAP_URLS_LABEL = i18n.translate('xpack.webCrawler.targets.sitemapUrlsLabel', {
   defaultMessage: 'Sitemap URLs',
 });
-const FILE_EXTENSIONS_LABEL = i18n.translate('xpack.webCrawler.targets.fileExtensions', {
+const FILE_EXTENSIONS_LABEL = i18n.translate('xpack.webCrawler.targets.fileExtensionsLabel', {
   defaultMessage: 'File types',
 });
 const FILE_EXTENSION_OPTIONS: EuiComboBoxOptionOption[] = WEB_CRAWL_FILE_EXTENSIONS.map(
@@ -143,7 +143,7 @@ export const WebCrawlTargets = ({
         display={display}
         label={INDEX_NAME_LABEL}
         isInvalid={fields.isIndexNameInvalid}
-        error={i18n.translate('xpack.webCrawler.targets.indexNameInvalid', {
+        error={i18n.translate('xpack.webCrawler.targets.indexNameInvalidErrorMessage', {
           defaultMessage:
             'Enter a valid Elasticsearch index name: lowercase, without spaces or special characters, not starting with a dot, hyphen, underscore or plus, and at most {maxLength} bytes.',
           values: { maxLength: WEB_CRAWL_MAX_INDEX_NAME_LENGTH },
@@ -165,7 +165,7 @@ export const WebCrawlTargets = ({
               fields.setIndexName(indexSearch);
             }
           }}
-          customOptionText={i18n.translate('xpack.webCrawler.targets.newIndexOption', {
+          customOptionText={i18n.translate('xpack.webCrawler.targets.newIndexDropDownOptionLabel', {
             defaultMessage: 'Crawl into a new index named {searchValue}',
             values: { searchValue: '{searchValue}' },
           })}
@@ -184,7 +184,7 @@ export const WebCrawlTargets = ({
             })}
             data-test-subj="webCrawlExistingIndexWarning"
           >
-            {i18n.translate('xpack.webCrawler.targets.existingIndexBody', {
+            {i18n.translate('xpack.webCrawler.targets.existingIndexDescription', {
               defaultMessage: 'Crawling into an existing index will add fields to its mappings.',
             })}
           </KbnWarningCallout>
@@ -197,7 +197,7 @@ export const WebCrawlTargets = ({
             fullWidth
             display={display}
             label={INFERENCE_ENDPOINT_LABEL}
-            helpText={i18n.translate('xpack.webCrawler.targets.inferenceEndpointHelp', {
+            helpText={i18n.translate('xpack.webCrawler.targets.inferenceEndpointDescription', {
               defaultMessage: 'Fetches each page and returns its text.',
             })}
           >
@@ -222,12 +222,12 @@ export const WebCrawlTargets = ({
         fullWidth
         display={display}
         label={SEED_URLS_LABEL}
-        helpText={i18n.translate('xpack.webCrawler.targets.seedUrlsHelp', {
+        helpText={i18n.translate('xpack.webCrawler.targets.seedUrlsDescription', {
           defaultMessage:
             'Additional entry points, one per line. Entry points can be on different domains.',
         })}
         isInvalid={fields.areSeedUrlsInvalid}
-        error={i18n.translate('xpack.webCrawler.targets.seedUrlsInvalid', {
+        error={i18n.translate('xpack.webCrawler.targets.seedUrlsInvalidErrorMessage', {
           defaultMessage: 'Enter up to {max} valid URLs, one per line.',
           values: { max: WEB_CRAWL_MAX_SEED_URLS },
         })}
@@ -252,7 +252,7 @@ export const WebCrawlTargets = ({
         display={display}
         label={SITEMAP_URLS_LABEL}
         isInvalid={fields.areSitemapUrlsInvalid}
-        error={i18n.translate('xpack.webCrawler.targets.sitemapUrlsInvalid', {
+        error={i18n.translate('xpack.webCrawler.targets.sitemapUrlsInvalidErrorMessage', {
           defaultMessage: 'Enter up to {max} valid URLs, one per line.',
           values: { max: WEB_CRAWL_MAX_SITEMAP_URLS },
         })}
@@ -276,7 +276,7 @@ export const WebCrawlTargets = ({
         fullWidth
         display={display}
         label={FILE_EXTENSIONS_LABEL}
-        helpText={i18n.translate('xpack.webCrawler.targets.fileExtensionsHelp', {
+        helpText={i18n.translate('xpack.webCrawler.targets.fileExtensionsDescription', {
           defaultMessage:
             'File types to ingest in addition to web pages. Images are indexed as descriptions.',
         })}
