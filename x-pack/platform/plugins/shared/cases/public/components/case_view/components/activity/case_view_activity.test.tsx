@@ -302,9 +302,6 @@ describe('Case View Page activity tab (redesign)', () => {
   });
 
   describe('filter activity', () => {
-    // A filtered feed loads every match as one list, with no separately fetched last page.
-    const allMatches = { perPage: 100, showAll: true };
-
     beforeEach(() => {
       jest.clearAllMocks();
       useFindCaseUserActionsMock.mockReturnValue(defaultUseFindCaseUserActions);
@@ -341,6 +338,10 @@ describe('Case View Page activity tab (redesign)', () => {
     it('should call user action hooks correctly when filtering for comments', async () => {
       renderWithTestingProviders(<CaseViewActivity {...caseProps} />);
 
+      const lastPageForComment = Math.ceil(
+        userActionsStats.totalComments / userActivityQueryParams.perPage
+      );
+
       await userEvent.click(await screen.findByTestId('user-actions-filter-bar-type-button'));
       await userEvent.click(
         await screen.findByTestId('user-actions-filter-bar-type-option-comments')
@@ -349,18 +350,22 @@ describe('Case View Page activity tab (redesign)', () => {
       expect(useGetCaseUserActionsStatsMock).toHaveBeenCalledWith(caseData.id);
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, ...allMatches, type: 'user' },
+        { ...userActivityQueryParams, type: 'user' },
         true
       );
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, ...allMatches, type: 'user' },
+        { ...userActivityQueryParams, type: 'user', page: lastPageForComment },
         false
       );
     });
 
     it('should call user action hooks correctly when filtering for history', async () => {
       renderWithTestingProviders(<CaseViewActivity {...caseProps} />);
+
+      const lastPageForHistory = Math.ceil(
+        userActionsStats.totalOtherActions / userActivityQueryParams.perPage
+      );
 
       await userEvent.click(await screen.findByTestId('user-actions-filter-bar-type-button'));
       await userEvent.click(
@@ -370,13 +375,13 @@ describe('Case View Page activity tab (redesign)', () => {
       expect(useGetCaseUserActionsStatsMock).toHaveBeenCalledWith(caseData.id);
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, ...allMatches, type: 'action' },
+        { ...userActivityQueryParams, type: 'action' },
         true
       );
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, ...allMatches, type: 'action' },
-        false
+        { ...userActivityQueryParams, type: 'action', page: lastPageForHistory },
+        true
       );
     });
 
@@ -390,14 +395,16 @@ describe('Case View Page activity tab (redesign)', () => {
         await screen.findByTestId(`user-actions-filter-bar-author-option-${author}`)
       );
 
+      // Filtering (like searching) collapses pagination into a single
+      // infinite query that fetches every page, including the last.
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, ...allMatches, authors: [author] },
+        { ...userActivityQueryParams, authors: [author] },
         true
       );
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, ...allMatches, authors: [author] },
+        { ...userActivityQueryParams, authors: [author] },
         false
       );
     });

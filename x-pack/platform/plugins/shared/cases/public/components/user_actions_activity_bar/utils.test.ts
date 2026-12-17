@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { hasActiveUserActivityFilter, hasNonTypeActivityFilter, isShowAllSwitch } from './utils';
+import {
+  hasActiveUserActivityFilter,
+  hasNonTypeActivityFilter,
+  isShowAllSwitch,
+  isSingleActivityList,
+} from './utils';
 import type { UserActivityParams } from './types';
 
 describe('hasActiveUserActivityFilter', () => {
@@ -87,6 +92,26 @@ describe('hasNonTypeActivityFilter', () => {
 
   it('returns false when sources is an empty array', () => {
     expect(hasNonTypeActivityFilter({ sources: [] })).toBe(false);
+  });
+});
+
+describe('isSingleActivityList', () => {
+  it('returns false when showAll and the non-type filters are unset', () => {
+    expect(isSingleActivityList({})).toBe(false);
+  });
+
+  it('returns false when showAll is false', () => {
+    expect(isSingleActivityList({ showAll: false })).toBe(false);
+  });
+
+  it('returns true when showAll is set', () => {
+    expect(isSingleActivityList({ showAll: true })).toBe(true);
+  });
+
+  it('returns true when a non-type filter is set', () => {
+    expect(isSingleActivityList({ search: 'hello' })).toBe(true);
+    expect(isSingleActivityList({ authors: ['elastic'] })).toBe(true);
+    expect(isSingleActivityList({ sources: ['agent'] })).toBe(true);
   });
 });
 

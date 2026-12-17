@@ -315,7 +315,7 @@ describe('UserActions (redesign)', () => {
       expect(await screen.findByText('Load 30 more activities')).toBeInTheDocument();
     });
 
-    it('subtracts nothing when filters make the infinite query load every page', async () => {
+    it('subtracts nothing when a filter makes the infinite query load the last page too', async () => {
       mockInfinitePages(buildTitleActions('infinite', PER_PAGE));
 
       renderWithTestingProviders(
@@ -391,7 +391,7 @@ describe('UserActions (redesign)', () => {
       ['a type filter', { type: 'user' }],
     ];
 
-    it.each(filters)('asks for every match as one list with %s', (_, filter) => {
+    it.each(filters)('does not load every match by itself with %s', (_, filter) => {
       renderWithTestingProviders(
         <UserActions
           {...defaultProps}
@@ -401,7 +401,7 @@ describe('UserActions (redesign)', () => {
 
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenLastCalledWith(
         basicCase.id,
-        expect.objectContaining({ ...filter, showAll: true, perPage: 100 }),
+        { ...userActivityQueryParams, ...filter },
         true
       );
     });
