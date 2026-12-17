@@ -96,6 +96,17 @@ describe('getIndexPatternFromESQLQuery', () => {
     );
     expect(idxPattern23).toBe('kibana_sample_data_logstsdb');
   });
+
+  it('should return the targets of an EQL command, also in a subquery', () => {
+    expect(
+      getIndexPatternFromESQLQuery(
+        'EQL logs-*, -logs-old "sequence [any where true] [any where true]" METADATA _id | KEEP a'
+      )
+    ).toBe('logs-*,-logs-old');
+    expect(
+      getIndexPatternFromESQLQuery('FROM index1, (EQL index2 "any where true" | KEEP a)')
+    ).toBe('index1,index2');
+  });
 });
 
 describe('getIndexPatternsFromESQLQuery', () => {
@@ -280,6 +291,18 @@ describe('getSourceCommandQueryFromESQLQuery', () => {
     ).toBe('FROM "metrics-a,metrics-b"');
   });
 
+  it('uses FROM over the EQL targets and METADATA, without running the EQL query', () => {
+    expect(
+      getSourceCommandQueryFromESQLQuery(
+        'EQL logs-* "any where true" METADATA _index WITH { "size": 100 } | KEEP a'
+      )
+    ).toBe('FROM logs-* METADATA _index');
+    expect(
+      getSourceCommandQueryFromESQLQuery('FROM index1, (EQL index2 "any where true" | KEEP a)')
+    ).toBe('FROM index1, (FROM index2)');
+    expect(getSourceCommandQueryFromESQLQuery('EQL ')).toBe('');
+  });
+
   it('returns an empty string without a FROM or TS command', () => {
     expect(getSourceCommandQueryFromESQLQuery('')).toBe('');
     expect(getSourceCommandQueryFromESQLQuery(undefined)).toBe('');
@@ -301,6 +324,10 @@ describe('getSourceCommandFromESQLQuery', () => {
 
   it('should return TS for TS queries', () => {
     expect(getSourceCommandFromESQLQuery('TS metrics-*')).toBe('TS');
+  });
+
+  it('should not return EQL, whose sources need its EQL query', () => {
+    expect(getSourceCommandFromESQLQuery('EQL logs "any where true"')).toBe('');
   });
 
   it('should return an empty string for empty or missing input', () => {

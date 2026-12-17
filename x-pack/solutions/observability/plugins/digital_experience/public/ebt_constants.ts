@@ -167,6 +167,7 @@ export const MOBILE_APPLICATION_EBT_ELEMENTS = {
   NETWORK_FILTER: 'mobileNetworkFilter',
   DEVICE_FILTER: 'mobileDeviceFilter',
   COUNTRY_FILTER: 'mobileCountryFilter',
+  SCREEN_FILTER: 'mobileScreenFilter',
   RETRY: 'mobileRetry',
   ALL_FILTERS: 'mobileAllFilters',
   ALL_FILTERS_APPLY: 'mobileAllFiltersApply',

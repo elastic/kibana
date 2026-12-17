@@ -37,6 +37,7 @@ const existing = {
 };
 
 const checkChannelBound = jest.fn();
+const notifyAutomationListening = jest.fn();
 
 const call = (body: Record<string, unknown>) =>
   handler({
@@ -46,6 +47,7 @@ const call = (body: Record<string, unknown>) =>
     getWorkflowsManagement,
     isUniversalAlertingAvailable: () => true,
     getSlackChannelBindingChecker: () => checkChannelBound,
+    notifyAutomationListening,
     getInvestigatorServiceAccountService: () => serviceAccountService,
     context: createRouteContext(),
   } as never);
@@ -79,6 +81,23 @@ it('replaces tags and keeps the other attributes', async () => {
     { mergeAttributes: false }
   );
   expect(result).toMatchObject({ id: 'automation-1', tags: ['triage'] });
+});
+
+it('sends the listening notice with the stored and saved automation only after saving', async () => {
+  await call({ name: 'Triage renamed' });
+
+  expect(notifyAutomationListening).toHaveBeenCalledWith(
+    expect.objectContaining({
+      automationId: 'automation-1',
+      before: existing,
+      after: expect.objectContaining({ name: 'Triage renamed' }),
+    })
+  );
+
+  notifyAutomationListening.mockClear();
+  soClient.update.mockRejectedValueOnce(conflict());
+  await expect(call({ name: 'Triage again' })).rejects.toThrow();
+  expect(notifyAutomationListening).not.toHaveBeenCalled();
 });
 
 it('keeps the backing workflow link when saving', async () => {
