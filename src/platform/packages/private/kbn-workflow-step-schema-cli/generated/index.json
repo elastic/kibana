@@ -34,6 +34,7 @@
     ".cisco_ftd",
     ".cisco_ise",
     ".cisco_secure_access",
+    ".cloudflare",
     ".confluence-cloud",
     ".cortex_xdr",
     ".crowdstrike2",
@@ -204,6 +205,7 @@
     "alertzero.reportWorkerOutcome",
     "alertzero.resolveProposals",
     "alertzero.resolveRemoteIndexTargets",
+    "alertzero.resolveWorkerRunVerdict",
     "alertzero.triage.groupFpCandidates",
     "alertzero.triage.headroom",
     "alertzero.triage.joinProposal",
@@ -597,6 +599,30 @@
     "cisco_secure_access.listVpnSessions",
     "cisco_secure_access.removeDestination",
     "cisco_secure_access.revokeDeviceTrust",
+    "cloudflare.addIpListItem",
+    "cloudflare.blockIp",
+    "cloudflare.challengeIp",
+    "cloudflare.createDnsRecord",
+    "cloudflare.createFirewallRule",
+    "cloudflare.createIpList",
+    "cloudflare.deleteDnsRecord",
+    "cloudflare.deleteFirewallRule",
+    "cloudflare.deleteIpAccessRule",
+    "cloudflare.deleteIpList",
+    "cloudflare.getFirewallEvents",
+    "cloudflare.getIpListBulkOperation",
+    "cloudflare.getZoneSecurityLevel",
+    "cloudflare.listDnsRecords",
+    "cloudflare.listFirewallRules",
+    "cloudflare.listIpAccessRules",
+    "cloudflare.listIpListItems",
+    "cloudflare.listIpLists",
+    "cloudflare.listZones",
+    "cloudflare.purgeCache",
+    "cloudflare.removeIpListItem",
+    "cloudflare.setZoneSecurityLevel",
+    "cloudflare.updateDnsRecord",
+    "cloudflare.updateFirewallRule",
     "confluence-cloud.getPage",
     "confluence-cloud.getSpace",
     "confluence-cloud.listPages",
@@ -1497,6 +1523,7 @@
     "prometheus.listSilences",
     "prometheus.queryPrometheus",
     "prometheus.queryRangePrometheus",
+    "proposals.abortProposal",
     "proposals.checkDecidePrivileges",
     "proposals.cloneProposal",
     "proposals.createProposal",
@@ -2059,11 +2086,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "7f009ceca7cc5843db41e33f6510fb2999b62d233344a5b962a542e7704af459"
+      "sha256": "ac5d4a837d66c4e64cee629b7762241f6f2022b41fd57a769410c621ebf72c47"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "74ca71b23c102896eafc38df8cd2459f615e60efd513a7c7d31fa26095a49754"
+      "sha256": "1c283615c64db322c8d8bf953931061843451ef3df9ebce07bfef8deb5bea3df"
     }
   }
 }
