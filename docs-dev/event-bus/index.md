@@ -137,7 +137,7 @@ await core.pubsub.publish(caseUpdated, {
 });
 ```
 
-The producer supplies `{ id, data }`. Publish resolves with nothing once the event is accepted; handlers receive `{ id, data, topic, publisher, acceptedAt }`, where `publisher` is the publishing plugin's id. IDs must be source-derived, at most 256 UTF-16 code units (`PUBSUB_MAX_ID_LENGTH`), and unique within the topic for distinct events. Reuse the ID when retrying the same logical delivery.
+The producer supplies `{ id, data }`. Publish resolves once the event is accepted; handlers receive `{ id, data, topic, publisher, acceptedAt }`, where `publisher` is the publishing plugin's id. IDs must be source-derived, at most 256 UTF-16 code units (`PUBSUB_MAX_ID_LENGTH`), and unique within the topic for distinct events. Reuse the ID when retrying a publish of the same event.
 
 Consumer names are plugin-local suffixes. Core scopes them as `${pluginId}.${consumer}`, so two plugins can both use `engine`. A second subscription with the same scoped name **on the same topic** throws; the suffix can be reused on another topic.
 
