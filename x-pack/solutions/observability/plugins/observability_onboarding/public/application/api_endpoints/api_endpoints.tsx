@@ -95,12 +95,18 @@ export const ApiEndpoints = ({
     locator?.getUrl({ sectionId: 'security', appId: 'api_keys' }).then(setApiKeysManagementUrl);
   }, [share.url.locators]);
 
-  const visibleEndpoints =
-    stacked && !isLoading
-      ? endpoints.filter(
-          ({ id, url }) => url || (id === ApiEndpointId.Elasticsearch && managedBulkUrl)
+  const visibleEndpoints = stacked
+    ? endpoints
+        .filter(
+          ({ id, url }) =>
+            isLoading || url || (id === ApiEndpointId.Elasticsearch && managedBulkUrl)
         )
-      : endpoints;
+        .sort(
+          (left, right) =>
+            Number(left.id === ApiEndpointId.Elasticsearch) -
+            Number(right.id === ApiEndpointId.Elasticsearch)
+        )
+    : endpoints;
   const linkedEndpoint = visibleEndpoints.find(({ id }) => id === requestedEndpointId);
   const linkedEndpointId = linkedEndpoint?.id;
   useEffect(() => {
@@ -147,7 +153,8 @@ export const ApiEndpoints = ({
         description: isElasticsearch && (
           <FormattedMessage
             id="xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointDescription"
-            defaultMessage="Connect an Elasticsearch client for search, management, and indexing. Use this endpoint when your client needs the full set of Elasticsearch APIs available to your project."
+            defaultMessage="Use this for search, index management, or the full {bulk} API. Choose it when your shipper needs to know which writes succeeded in Elasticsearch."
+            values={{ bulk: <EuiCode>{'_bulk'}</EuiCode> }}
           />
         ),
         dataTestSubjSuffix:
@@ -162,10 +169,11 @@ export const ApiEndpoints = ({
         description: (
           <FormattedMessage
             id="xpack.observability_onboarding.apiEndpoints.managedBulkEndpointDescription"
-            defaultMessage="Send logs from a compatible shipper using {bulk} {create} actions. Elastic buffers accepted writes and indexes them asynchronously. {docs}"
+            defaultMessage="Use this for log shippers that send {bulk} {create} actions to {streams} data streams. Elastic buffers writes to absorb short spikes and acknowledges them before indexing. {docs}"
             values={{
               bulk: <EuiCode>{'_bulk'}</EuiCode>,
               create: <EuiCode>{'create'}</EuiCode>,
+              streams: <EuiCode>{'logs-*'}</EuiCode>,
               docs: (
                 <EuiLink
                   href={MANAGED_BULK_DOCS_LINK}

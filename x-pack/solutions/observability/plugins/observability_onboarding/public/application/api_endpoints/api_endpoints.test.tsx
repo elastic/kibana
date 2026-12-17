@@ -65,7 +65,7 @@ const renderApiEndpoints = (initialEntry = '/', stacked = false) =>
   render(
     <MemoryRouter initialEntries={[initialEntry]}>
       <I18nProvider>
-        <ApiEndpoints stacked={stacked} />
+        <ApiEndpoints titleTag={stacked ? 'h2' : undefined} stacked={stacked} />
       </I18nProvider>
     </MemoryRouter>
   );
@@ -324,9 +324,9 @@ describe('ApiEndpoints', () => {
       renderApiEndpoints('/endpoints', true);
 
       expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-      for (const name of ['Prometheus', 'OpenTelemetry', 'Elasticsearch', 'Vercel', 'Supabase']) {
-        expect(screen.getByRole('heading', { name })).toBeInTheDocument();
-      }
+      expect(
+        screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)
+      ).toEqual(['Prometheus', 'OpenTelemetry', 'Supabase', 'Vercel', 'Elasticsearch']);
       expect(screen.getByText('https://es.example.com')).toBeInTheDocument();
       expect(screen.getByText('https://otlp.example.com:443/_es')).toBeInTheDocument();
     });
