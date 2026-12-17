@@ -154,6 +154,11 @@ steps:
     steps:
       - name: create_proposal_as_worker
         type: workflow.execute
+        # An aborted proposal cancels its gate, which is no failed proposal. The engine
+        # gives a cancelled child no error type, only this message. The gate's id is
+        # lost with its output, so the proposal itself can't be read here.
+        on-failure:
+          continue: "${{ error.message contains 'Sub-workflow execution cancelled' }}"
         with:
           workflow-id: system-create-proposal
           run-as-mode: inherit
@@ -178,11 +183,15 @@ steps:
         status: completed
         with:
           proposalId: "{{ steps.create_proposal_as_worker.output.proposalId }}"
-          status: "{{ steps.create_proposal_as_worker.output.status }}"
+          # A completed gate always reports a status, so only a cancelled one has none.
+          status: "{{ steps.create_proposal_as_worker.output.status | default: 'aborted' }}"
           decision: "{{ steps.create_proposal_as_worker.output.decision }}"
     else:
       - name: create_proposal_as_caller
         type: workflow.execute
+        # Same as `create_proposal_as_worker`.
+        on-failure:
+          continue: "${{ error.message contains 'Sub-workflow execution cancelled' }}"
         with:
           workflow-id: system-create-proposal
           inputs:
@@ -209,5 +218,5 @@ steps:
         status: completed
         with:
           proposalId: "{{ steps.create_proposal_as_caller.output.proposalId }}"
-          status: "{{ steps.create_proposal_as_caller.output.status }}"
+          status: "{{ steps.create_proposal_as_caller.output.status | default: 'aborted' }}"
           decision: "{{ steps.create_proposal_as_caller.output.decision }}"
