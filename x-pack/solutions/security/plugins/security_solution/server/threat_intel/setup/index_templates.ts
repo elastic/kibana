@@ -1860,8 +1860,8 @@ const migrateAdditiveReportMappings = async (
       for (const path of ADDITIVE_REPORT_MAPPINGS) {
         const definition = getMappedField(templateMappings, path);
         // A path under one just patched is already there: the parent's definition included it.
-        if (patched.some((done) => path.startsWith(`${done}.`))) continue;
-        if (definition && !getMappedField(indexMappings?.mappings, path)) {
+        const coveredByParent = patched.some((done) => path.startsWith(`${done}.`));
+        if (!coveredByParent && definition && !getMappedField(indexMappings?.mappings, path)) {
           patched.push(path);
           await esClient.indices.putMapping({
             index: indexName,
