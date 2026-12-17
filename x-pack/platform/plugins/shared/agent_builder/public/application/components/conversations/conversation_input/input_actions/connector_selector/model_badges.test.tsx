@@ -6,7 +6,7 @@
  */
 
 import type { EisInferenceEndpointMetadata } from '@kbn/inference-common';
-import { isNearingEndOfLife, supportsImageInput } from './model_badges';
+import { isNearingEndOfLife } from './model_badges';
 
 const NOW = new Date('2026-06-01T00:00:00.000Z');
 
@@ -56,35 +56,5 @@ describe('isNearingEndOfLife', () => {
 
   it('returns true when EOL is in the past', () => {
     expect(isNearingEndOfLife(makeMetadata('2026-01-01'))).toBe(true);
-  });
-});
-
-describe('supportsImageInput', () => {
-  it('returns true when metadata is undefined', () => {
-    expect(supportsImageInput(undefined)).toBe(true);
-  });
-
-  it('returns true when heuristics are absent', () => {
-    expect(supportsImageInput({ display: { name: 'Custom model' } })).toBe(true);
-  });
-
-  it('returns true when heuristics have no properties', () => {
-    expect(supportsImageInput({ heuristics: { status: 'ga' } })).toBe(true);
-  });
-
-  it('returns true when properties include multimodal', () => {
-    expect(supportsImageInput({ heuristics: { properties: ['multilingual', 'multimodal'] } })).toBe(
-      true
-    );
-  });
-
-  it('returns false when properties do not include multimodal', () => {
-    expect(supportsImageInput({ heuristics: { properties: ['multilingual', 'reasoning'] } })).toBe(
-      false
-    );
-  });
-
-  it('returns false when properties are empty', () => {
-    expect(supportsImageInput({ heuristics: { properties: [] } })).toBe(false);
   });
 });

@@ -6,7 +6,7 @@
  */
 
 import { useLoadConnectors } from '@kbn/inference-connectors';
-import { supportsImageInput } from '../../components/conversations/conversation_input/input_actions/connector_selector/model_badges';
+import { supportsImageInput } from '../../utils/supports_image_input';
 import { useAgentModel } from '../agents/use_agent_model';
 import { useAgentId } from '../use_conversation';
 import { useKibana } from '../use_kibana';
