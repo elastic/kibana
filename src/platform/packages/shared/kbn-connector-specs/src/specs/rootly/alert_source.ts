@@ -40,12 +40,24 @@ const alertSourceRequestConfig = (ctx: ActionContext) => ({
   maxRedirects: 0,
 });
 
-// Keeps the axios error. Rootly's webhook errors carry `error` (e.g. a plan limit, answered with 401)
-// and `error_code`; append them so a 401 is not read as a bad secret when it is not.
+// Rootly answers some webhook errors as JSON:API, `{ errors: [{ title, status }] }`.
+const rootlyErrorTitles = (data: unknown): string[] => {
+  const errors = (data as { errors?: unknown } | undefined)?.errors;
+  if (!Array.isArray(errors)) return [];
+  return errors
+    .map((entry) => (entry as { title?: unknown } | undefined)?.title)
+    .filter((title): title is string => typeof title === 'string');
+};
+
+// Keeps the axios error. Rootly's webhook errors carry `error` (e.g. a plan limit, answered with 401),
+// `error_code` or JSON:API `errors[].title` (e.g. "not enabled for this team", answered with 400);
+// append them so the reason is not lost behind a bare status code.
 const prependAction = (action: string, error: unknown): unknown => {
   if (isAxiosError<{ error?: unknown; error_code?: unknown }>(error)) {
     const data = error.response?.data;
-    const vendor = [data?.error, data?.error_code].filter((part) => typeof part === 'string');
+    const vendor = [data?.error, data?.error_code, ...rootlyErrorTitles(data)].filter(
+      (part) => typeof part === 'string'
+    );
     const location = error.response?.headers?.location;
     error.message = `Rootly ${action} failed: ${error.message}${
       vendor.length > 0 ? `: ${vendor.join(' ')}` : ''
@@ -141,13 +153,15 @@ export const sendAlertEvent: ActionDefinition<RootlySendAlertEventInput> = {
 
 /**
  * Checks the alert source secret without creating an alert. Rootly checks the secret before the
- * body, and rejects a body with no `dedup_key` with 400, so an empty body answers 400 for a valid
- * secret and 401 for an unknown one. A valid secret gets 404 while the organization does not have
- * the Kibana alert source enabled.
+ * body, and rejects a body with no `dedup_key` with 400 "Missing dedup_key", so an empty body
+ * answers that for a valid secret and 401 for an unknown one. Any other 400 is a failure: Rootly
+ * also answers 400 "not enabled for this team" when the Kibana alert source is not enabled for the
+ * organization, and a 404 when it finds no alert source for the secret.
  */
 export const testAlertSourceConnection = async (ctx: ActionContext) => {
+  let response;
   try {
-    await ctx.client.post(
+    response = await ctx.client.post(
       ROOTLY_KIBANA_ALERT_SOURCE_URL,
       {},
       { ...alertSourceRequestConfig(ctx), validateStatus: (status: number) => status === 400 }
@@ -158,9 +172,17 @@ export const testAlertSourceConnection = async (ctx: ActionContext) => {
       status === 401
         ? ' (Rootly matched no Kibana alert source to this secret)'
         : status === 404
-          ? ' (the secret is valid, but the Kibana alert source is not enabled for this Rootly organization)'
+          ? ' (Rootly found no Kibana alert source for this secret, or it is not enabled for this Rootly organization)'
           : '';
     throw prependAction(`test${hint}`, error);
+  }
+  const titles = rootlyErrorTitles(response.data);
+  if (!titles.some((title) => /dedup_key/i.test(title))) {
+    throw new Error(
+      `Rootly test failed: the secret was recognized, but Rootly rejected the event for another reason${
+        titles.length > 0 ? `: ${titles.join(' ')}` : ''
+      }`
+    );
   }
   return {
     message: 'Rootly accepted the Kibana alert source secret. No alert was created.',

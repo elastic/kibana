@@ -199,6 +199,19 @@ describe('Rootly Kibana alert source', () => {
       );
     });
 
+    it("appends Rootly's JSON:API error title, so a 400 shows its reason", async () => {
+      const { ctx, client } = createContext(alertSourceSecrets);
+      client.post.mockRejectedValue(
+        axiosError(400, {
+          errors: [{ title: 'Kibana alert sources are not enabled for this team', status: '400' }],
+        })
+      );
+
+      await expect(sendAlertEvent.handler(ctx, parse({ dedupKey: 'k' }))).rejects.toThrow(
+        'Request failed with status code 400: Kibana alert sources are not enabled for this team'
+      );
+    });
+
     it('keeps the axios error, with the action name prepended', async () => {
       const { ctx, client } = createContext(alertSourceSecrets);
       const error = axiosError(401);
@@ -328,7 +341,11 @@ describe('Rootly Kibana alert source', () => {
 
     it('checks the secret with an empty body that Rootly rejects with 400', async () => {
       const { ctx, client } = createContext(alertSourceSecrets);
-      client.post.mockResolvedValue({ status: 400, headers: {}, data: '' });
+      client.post.mockResolvedValue({
+        status: 400,
+        headers: {},
+        data: { errors: [{ title: 'Missing dedup_key', status: '400' }] },
+      });
 
       const result = await runTest(ctx);
 
@@ -368,11 +385,31 @@ describe('Rootly Kibana alert source', () => {
       );
     });
 
-    it('fails when the Kibana alert source is not enabled for the organization', async () => {
+    it('fails when Rootly finds no alert source for the secret, or it is not enabled', async () => {
       const { ctx, client } = createContext(alertSourceSecrets);
       client.post.mockRejectedValue(axiosError(404));
 
-      await expect(runTest(ctx)).rejects.toThrow('the Kibana alert source is not enabled');
+      await expect(runTest(ctx)).rejects.toThrow('it is not enabled for this Rootly organization');
+    });
+
+    it("fails, with Rootly's reason, on a 400 that is not the missing dedup_key", async () => {
+      const { ctx, client } = createContext(alertSourceSecrets);
+      client.post.mockResolvedValue({
+        status: 400,
+        headers: {},
+        data: { errors: [{ title: 'Kibana alert sources are not enabled for this team' }] },
+      });
+
+      await expect(runTest(ctx)).rejects.toThrow(
+        'Rootly test failed: the secret was recognized, but Rootly rejected the event for another reason: Kibana alert sources are not enabled for this team'
+      );
+    });
+
+    it('fails on a 400 without an error body', async () => {
+      const { ctx, client } = createContext(alertSourceSecrets);
+      client.post.mockResolvedValue({ status: 400, headers: {}, data: '' });
+
+      await expect(runTest(ctx)).rejects.toThrow('rejected the event for another reason');
     });
 
     it('still lists severities for an API key connector', async () => {
