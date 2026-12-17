@@ -105,6 +105,46 @@ DEX loads history to preview missing rules or identify mobile platforms when the
 range has no platform data. If the last seven days also have no platform data, DEX checks only
 crash-free sessions and reports that platform coverage is unknown.
 
+## Browser release regressions
+
+From the **Alerts** menu, select **Release regression** and choose p75 LCP, INP, CLS or
+JavaScript errors per page load to open the prefilled ES|QL form. One rule follows new releases
+of the application.
+It checks each environment independently, even when all environments are selected.
+Overview filters don't apply. A regression rule doesn't replace a fixed-threshold recommendation.
+
+Every 15 minutes, the rule orders `service.version` values by first sighting in 31 days of
+local EDOT logs and traces. It dates a version from the first event of the kind it measures
+(a web vital for LCP, INP and CLS; an exception or a page load for JavaScript errors).
+A version counts as a release once it has at least 50 such events (the release threshold), so a
+preview deploy or a local build that sends only a few events is neither the newest release nor the
+predecessor of one. A build that sends 50 or more such events counts as a release. The newest
+release must have appeared within the last 24 hours. While a newer
+version is still below the release threshold, the previous release stays the newest.
+The rule compares that day's measurements with the immediate predecessor's over the same 24 hours.
+Both versions also need at least 50 recorded sessions that reported the measurement (the sample
+floor), and a nonzero baseline. The sample floor counts recorded sessions, not the sessions they
+stand for under sampling, so an application that records 10% of its sessions needs about ten
+times the traffic to qualify.
+
+Limits to know before relying on the rule:
+
+- **Staged rollouts.** The 24-hour window starts at a release's first sighting. A release whose
+  traffic arrives more than 24 hours after its first session is never evaluated.
+- **Fixed floors.** Neither 50 is an input: the release threshold counts events and the sample
+  floor counts recorded sessions. To lower them for a low-traffic or heavily sampled application,
+  edit both `50` literals in the ES|QL form (`sightings >= 50` and `samples >= 50`), knowing that
+  smaller samples make the alert noisier. Lowering only the sample floor still ignores releases
+  with fewer than 50 events.
+- **Query cost.** Each metric is its own rule, and each one rescans the 31 days of first sightings
+  every 15 minutes. Start with the metrics you act on, for example LCP and JavaScript errors.
+
+The default threshold is a **20% relative increase**, inclusive. For example, p75 LCP rising
+from 2,000 ms to 2,400 ms qualifies. The reason names both versions and values and links to
+the Overview for the measurement window. Missing measurements hold an active alert open.
+A valid non-breach, a newer release or the end of the 24-hour rollout window retires the
+alert. The query retains up to 200 versions per environment for pair identification.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with
