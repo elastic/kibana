@@ -26,6 +26,7 @@ import {
   bulkMigrateLegacyActions,
   deleteLegacyActionsForRules,
 } from '../../../../rules_client/lib';
+import { validateScheduleLimit } from '../get_schedule_frequency';
 
 jest.mock('@kbn/core-saved-objects-utils-server', () => {
   const actual = jest.requireActual('@kbn/core-saved-objects-utils-server');
@@ -60,6 +61,8 @@ jest.mock(
 jest.mock('../get_schedule_frequency', () => ({
   validateScheduleLimit: jest.fn(),
 }));
+
+const mockValidateScheduleLimit = jest.mocked(validateScheduleLimit);
 
 const bulkMarkApiKeysForInvalidationMock = bulkMarkApiKeysForInvalidation as jest.Mock;
 
@@ -5400,6 +5403,27 @@ describe('update()', () => {
       await rulesClient.update({ id: alertId, data: mockUpdateData });
 
       expect(taskManager.bulkUpdateSchedules).not.toHaveBeenCalled();
+    });
+
+    it('runs the schedule limit check with the previous and new schedules', async () => {
+      mockApiCallsForSchedule({ interval: '60m' });
+
+      await rulesClient.update({ id: alertId, data: mockUpdateData });
+
+      expect(mockValidateScheduleLimit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          prevSchedule: { interval: '60m' },
+          updatedSchedule: mockRruleSchedule,
+        })
+      );
+    });
+
+    it('skips the schedule limit check when the rrule is unchanged', async () => {
+      mockApiCallsForSchedule(mockRruleSchedule);
+
+      await rulesClient.update({ id: alertId, data: mockUpdateData });
+
+      expect(mockValidateScheduleLimit).not.toHaveBeenCalled();
     });
   });
 });
