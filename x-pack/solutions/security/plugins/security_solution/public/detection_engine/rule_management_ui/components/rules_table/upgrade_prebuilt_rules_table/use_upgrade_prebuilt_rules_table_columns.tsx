@@ -70,12 +70,12 @@ const RULE_NAME_COLUMN: TableColumn = {
   align: 'left',
 };
 
-const STATUS_COLUMN: TableColumn = {
+const STATE_COLUMN: TableColumn = {
   field: 'current_rule.enabled',
-  name: statusI18n.STATUS_COLUMN,
+  name: statusI18n.STATE_COLUMN,
   sortable: true,
   render: (enabled: boolean) => (
-    <EuiBadge color={enabled ? 'success' : 'hollow'}>
+    <EuiBadge color={enabled ? 'primary' : 'default'}>
       {enabled ? statusI18n.ENABLED_STATUS : statusI18n.DISABLED_STATUS}
     </EuiBadge>
   ),
@@ -267,7 +267,7 @@ export const useUpgradePrebuiltRulesTableColumns = (): TableColumn[] => {
   return useMemo(
     () => [
       RULE_NAME_COLUMN,
-      STATUS_COLUMN,
+      STATE_COLUMN,
       MODIFIED_COLUMN,
       ...(isRulesCustomizationEnabled ? [CONFLICT_COLUMN] : []),
       ...(showRelatedIntegrations ? [INTEGRATIONS_COLUMN] : []),

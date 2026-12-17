@@ -133,7 +133,7 @@ describe('Rule Updates installed status', () => {
   it('shows read-only installed status immediately after the rule name, not the target status', () => {
     render(<StatusTable />, { wrapper });
     const headers = screen.getAllByRole('columnheader');
-    expect(headers[1]).toHaveTextContent('Status');
+    expect(headers[1]).toHaveTextContent('State');
     const tableRows = screen.getAllByRole('row').slice(1);
     expect(within(tableRows[0]).getAllByRole('cell')[1]).toHaveTextContent('Enabled');
     expect(within(tableRows[1]).getAllByRole('cell')[1]).toHaveTextContent('Disabled');
