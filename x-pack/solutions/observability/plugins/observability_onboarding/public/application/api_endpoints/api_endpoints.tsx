@@ -171,9 +171,13 @@ export const ApiEndpoints = ({
         description: (
           <FormattedMessage
             id="xpack.observability_onboarding.apiEndpoints.managedBulkEndpointDescription"
-            defaultMessage="Use this for log shippers that send {create} actions. {docs}"
+            defaultMessage="Use this for {bulk} {create} actions targeting {logs}, {metrics}, or {traces} data streams. Managed bulk acknowledges accepted writes immediately and buffers them for asynchronous indexing to absorb spikes and reduce HTTP 429 responses. {docs}"
             values={{
+              bulk: <EuiCode>{'_bulk'}</EuiCode>,
               create: <EuiCode>{'create'}</EuiCode>,
+              logs: <EuiCode>{'logs-*'}</EuiCode>,
+              metrics: <EuiCode>{'metrics-*'}</EuiCode>,
+              traces: <EuiCode>{'traces-*'}</EuiCode>,
               docs: (
                 <EuiLink
                   href={MANAGED_BULK_DOCS_LINK}
@@ -202,10 +206,9 @@ export const ApiEndpoints = ({
               <p>
                 <FormattedMessage
                   id="xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointsIntro"
-                  defaultMessage="There are two ways to send data to Elasticsearch. The Elasticsearch endpoint connects directly and returns per-item bulk results without going through the managed ingest buffer. The Managed bulk endpoint supports {bulk} and related APIs for log shippers. It queues writes to {streams} data streams for indexing later."
+                  defaultMessage="There are two ways to send data to Elasticsearch. The Elasticsearch endpoint connects directly and returns per-item bulk results without going through the managed ingest buffer. The Managed bulk endpoint supports {bulk} and related APIs for ingestion."
                   values={{
                     bulk: <EuiCode>{'_bulk'}</EuiCode>,
-                    streams: <EuiCode>{'logs-*'}</EuiCode>,
                   }}
                 />
               </p>

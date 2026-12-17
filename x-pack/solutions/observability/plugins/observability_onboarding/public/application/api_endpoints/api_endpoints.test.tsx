@@ -413,6 +413,14 @@ describe('ApiEndpoints', () => {
         'Managed bulk endpoint'
       );
       expect(screen.getByText('https://otlp.example.com:443/_es')).toBeInTheDocument();
+      expect(
+        screen.getByText(/Managed bulk acknowledges accepted writes immediately/)
+      ).toHaveTextContent('logs-*, metrics-*, or traces-* data streams');
+      expect(
+        screen.getByText(/Managed bulk acknowledges accepted writes immediately/)
+      ).toHaveTextContent(
+        'buffers them for asynchronous indexing to absorb spikes and reduce HTTP 429 responses'
+      );
       expect(screen.getByRole('link', { name: /Managed bulk docs/ })).toHaveAttribute(
         'href',
         'https://www.elastic.co/docs/reference/managed-inputs/elasticsearch-bulk'
