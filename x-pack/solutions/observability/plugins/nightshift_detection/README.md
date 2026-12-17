@@ -53,7 +53,6 @@ the answer `invalid`; a refutation that cites no row of its own evidence item, a
 answer. `in_topology` is written by code from the lookups, never by the model.
 
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
-Bump `DETECTION_TRIAGER_INSTRUCTIONS_VERSION` when they change: it is stored with each answer.
 
 ## Managed workflows
 

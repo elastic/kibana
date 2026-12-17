@@ -12,7 +12,7 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { fakeReader, foundRows, triagerCase, validAnswer } from '../../test_utils/triager_case';
 import { CaseRunRegistry } from './case_run_registry';
 import { createDetectionTriagerRunner } from './detection_triager_runner';
-import { DETECTION_TRIAGER_INSTRUCTIONS_VERSION, NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID } from '.';
+import { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID } from '.';
 
 const messageComplete = (structuredOutput?: object) => ({
   type: ChatEventType.messageComplete,
@@ -62,7 +62,6 @@ describe('createDetectionTriagerRunner', () => {
       status: 'answered',
       answer: validAnswer,
       corrections: [],
-      instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
     });
     expect(executeAgent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -115,10 +114,7 @@ describe('createDetectionTriagerRunner', () => {
 
     const outcome = await run(runner);
 
-    expect(outcome).toMatchObject({
-      status: 'invalid',
-      instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
-    });
+    expect(outcome).toMatchObject({ status: 'invalid' });
     expect(outcome.status === 'invalid' && outcome.reason.toLowerCase()).toContain(reasonPart);
   });
 
