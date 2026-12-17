@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isLabeledProfileName, isManagedProfile } from './profiles';
+import { isConvertedProfileName, isLabeledProfileName, isManagedProfile } from './profiles';
 
 describe('isManagedProfile', () => {
   it('recognizes builtin profiles', () => {
@@ -23,5 +23,17 @@ describe('isLabeledProfileName', () => {
   it('leaves out converted and custom profile names', () => {
     expect(isLabeledProfileName('_converted_indices')).toBe(false);
     expect(isLabeledProfileName('catalog-fast')).toBe(false);
+  });
+});
+
+describe('isConvertedProfileName', () => {
+  it('recognizes profiles converted from project settings', () => {
+    expect(isConvertedProfileName('_converted_indices')).toBe(true);
+    expect(isConvertedProfileName('_converted_data_streams')).toBe(true);
+  });
+
+  it('leaves out labeled and custom profile names', () => {
+    expect(isConvertedProfileName('default_indices')).toBe(false);
+    expect(isConvertedProfileName('catalog-fast')).toBe(false);
   });
 });

@@ -120,6 +120,19 @@ describe('Inference Settings utils', () => {
       expect(errors[0]).toContain('Duplicate endpoints in feature "agent_builder"');
     });
 
+    it('should detect a feature with no endpoints', () => {
+      const attrs: InferenceSettingsAttributes = {
+        features: [
+          { feature_id: 'agent_builder', endpoints: [] },
+          { feature_id: 'attack_discovery', endpoints: [{ id: '.endpoint-a' }] },
+        ],
+      };
+
+      expect(validateInferenceSettings(attrs)).toEqual([
+        'Feature "agent_builder" must have at least one endpoint',
+      ]);
+    });
+
     it('should detect multiple validation errors', () => {
       const attrs: InferenceSettingsAttributes = {
         features: [

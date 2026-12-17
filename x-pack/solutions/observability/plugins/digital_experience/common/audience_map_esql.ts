@@ -7,7 +7,6 @@
 
 import type { CoreWebVital } from './core_web_vitals';
 import { cleanedValue } from './esql_values';
-import { OTEL_LOGS_INDEX } from './otel_data';
 import { NULLIFY_UNMAPPED_FIELDS, SOURCE_WEB_VITAL_VALUE_FIELD } from './otel_source_fields';
 import {
   esqlDocumentConditions,
@@ -15,7 +14,7 @@ import {
   esqlLogConditions,
 } from './overview_filters_esql';
 import { FILTER_SOURCE_FIELDS } from './overview_filter_fields';
-import { SESSIONS_INDEX_PATTERN } from './sessions';
+import type { DigitalExperienceIndices } from './indices';
 import { vitalEventConditions, type VitalTrendQueryParams } from './vitals_trend_esql';
 
 /** The columns of `audienceMapQuery`'s rows: the country's ISO 3166-1 alpha-2 code and the vital's p75. */
@@ -28,7 +27,7 @@ export const AUDIENCE_MAP_COLUMNS = { country: 'country', p75: 'p75' } as const;
  */
 export const audienceMapQuery = (
   vital: CoreWebVital,
-  { serviceName, environment, filters = {} }: VitalTrendQueryParams
+  { serviceName, environment, filters = {}, indices }: VitalTrendQueryParams
 ): string => {
   const { country, p75 } = AUDIENCE_MAP_COLUMNS;
   const filterEvals = esqlFilterEvals(filters);
@@ -38,7 +37,7 @@ export const audienceMapQuery = (
   return [
     // OTel attributes that some index doesn't map read as null instead of failing the query.
     NULLIFY_UNMAPPED_FIELDS,
-    `FROM ${OTEL_LOGS_INDEX}`,
+    `FROM ${indices.logs}`,
     `| WHERE ${vitalEventConditions(vital, { serviceName, environment }).join(' AND ')}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
@@ -56,10 +55,13 @@ export const audienceMapQuery = (
  * range Lens fills in (`?_tstart`, `?_tend`), and the map's filter (the usage's `summariesQuery`)
  * the application, environment and filters.
  */
-export const audienceMapSummariesQuery = (vital: CoreWebVital): string => {
+export const audienceMapSummariesQuery = (
+  vital: CoreWebVital,
+  indices: DigitalExperienceIndices
+): string => {
   const { country, p75 } = AUDIENCE_MAP_COLUMNS;
   return [
-    `FROM ${SESSIONS_INDEX_PATTERN}`,
+    `FROM ${indices.browserSessions}`,
     // The sessions that overlap the range Lens fills in, so the map follows any time picker.
     `| WHERE start_time <= TO_DATETIME(?_tend) AND end_time >= TO_DATETIME(?_tstart)`,
     `| WHERE geo.country_iso IS NOT NULL`,

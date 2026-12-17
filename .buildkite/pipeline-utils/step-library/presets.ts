@@ -44,6 +44,7 @@ export type MachineType =
   | 'n2-standard-8'
   | 'n2-standard-16'
   | 'n2d-custom-16-32768'
+  | 'n2d-highcpu-8'
   | 'n2d-standard-8'
   | 'n4-highcpu-32'
   | 'n4-standard-16'
@@ -125,6 +126,9 @@ export const gcpImageAgent = (family: ImageFamily): AgentConfig => ({
   image: `family/${family}`,
   imageProject: 'elastic-images-prod',
 });
+
+// The minimal image, for steps whose pipeline-level agent (provider, image project) is the default.
+export const minimalImage = 'family/kibana-minimal-ubuntu-2604';
 
 export const onDemandAgent = (machineType: MachineType): AgentConfig => ({ machineType });
 

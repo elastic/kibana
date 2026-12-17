@@ -741,6 +741,9 @@
                         "summary_template_id": {
                           "type": "string"
                         },
+                        "support_participants_receive_summary": {
+                          "type": "boolean"
+                        },
                         "use_pmi": {
                           "type": "boolean"
                         },

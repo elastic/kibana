@@ -15,8 +15,8 @@ import { useConfig, useKibanaVersion, useStartServices } from '../../hooks';
 import { createConfigurationMock } from '../../mock/plugin_configuration';
 import { createStartServices } from '../../mock/fleet_start_services';
 import { ExperimentalFeaturesService } from '../../services/experimental_features';
-import { setFleetAppServices } from '../../services/fleet_app_services';
 
+import type { FleetAppServices } from './embedded_provider';
 import { EmbeddedIntegrationsProvider } from './embedded_provider';
 import { useBreadcrumbs } from './hooks';
 
@@ -46,15 +46,15 @@ const BreadcrumbsProbe = () => {
 
 describe('EmbeddedIntegrationsProvider', () => {
   const startServices = createStartServices();
+  const fleetServices: FleetAppServices = {
+    startServices,
+    config: createConfigurationMock(),
+    kibanaVersion: '9.4.0',
+    extensions: {},
+  };
 
   beforeEach(() => {
     ExperimentalFeaturesService.init(allowedExperimentalValues);
-    setFleetAppServices({
-      startServices,
-      config: createConfigurationMock(),
-      kibanaVersion: '9.4.0',
-      extensions: {},
-    });
   });
 
   afterEach(() => {
@@ -62,10 +62,14 @@ describe('EmbeddedIntegrationsProvider', () => {
   });
 
   // Rendered under a bare I18nProvider, as a host would, with no Integrations app context.
-  const renderInHost = (initialPath?: string, children: React.ReactNode = <FleetProbe />) =>
+  const renderInHost = (
+    initialPath?: string,
+    children: React.ReactNode = <FleetProbe />,
+    services: FleetAppServices = fleetServices
+  ) =>
     render(
       <I18nProvider>
-        <EmbeddedIntegrationsProvider initialPath={initialPath}>
+        <EmbeddedIntegrationsProvider services={services} initialPath={initialPath}>
           {children}
         </EmbeddedIntegrationsProvider>
       </I18nProvider>
@@ -107,7 +111,8 @@ describe('EmbeddedIntegrationsProvider', () => {
   });
 
   it('shows a permission error instead of its children to users without Integrations access', () => {
-    setFleetAppServices({
+    renderInHost(undefined, undefined, {
+      ...fleetServices,
       startServices: {
         ...startServices,
         authz: {
@@ -120,12 +125,7 @@ describe('EmbeddedIntegrationsProvider', () => {
           },
         },
       },
-      config: createConfigurationMock(),
-      kibanaVersion: '9.4.0',
-      extensions: {},
     });
-
-    renderInHost();
 
     expect(screen.getByTestId('missingPrivilegesPrompt')).toBeInTheDocument();
     expect(screen.queryByTestId('pathname')).not.toBeInTheDocument();

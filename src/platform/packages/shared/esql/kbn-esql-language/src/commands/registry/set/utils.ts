@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { ESQLAstItem } from '@elastic/esql/types';
 import { isMap } from '@elastic/esql';
 import { UnmappedFieldsStrategy, type ISuggestionItem } from '../types';
-import { SuggestionCategory } from '../../../..';
+import { SuggestionCategory } from '../../../language/autocomplete/utils/sorting/types';
 import type { MapParameters } from '../../definitions/utils/autocomplete/map_expression';
 import { getCommandMapExpressionSuggestions } from '../../definitions/utils/autocomplete/map_expression';
 import { settings } from '../../definitions/generated/settings';

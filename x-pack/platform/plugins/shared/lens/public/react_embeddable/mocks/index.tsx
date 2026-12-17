@@ -60,6 +60,8 @@ function getDefaultLensApiMock() {
     getSavedVis: jest.fn(),
     getFullAttributes: jest.fn(),
     canViewUnderlyingData$: new BehaviorSubject<boolean>(false),
+    canOpenInDiscover$: new BehaviorSubject<boolean>(false),
+    getDiscoverParams: jest.fn(async () => undefined),
     loadViewUnderlyingData: jest.fn(),
     getViewUnderlyingDataArgs: jest.fn(() => ({
       dataViewSpec: { id: 'index-pattern-id' },

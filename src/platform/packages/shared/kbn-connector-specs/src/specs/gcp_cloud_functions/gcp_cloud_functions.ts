@@ -211,7 +211,7 @@ export const GcpCloudFunctionsConnector: ConnectorSpec = {
           sa.client_email,
           sa.private_key,
           serviceUrl,
-          ctx.fetchTestOnly
+          ctx.client
         );
 
         const invokeResponse = await callGcpApi(ctx, 'POST', serviceUrl, {}, body, {

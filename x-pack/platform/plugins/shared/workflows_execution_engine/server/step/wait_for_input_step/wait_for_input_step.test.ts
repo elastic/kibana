@@ -527,7 +527,7 @@ describe('WaitForInputStepImpl', () => {
     // proceeded to re-enter its wait state, overwriting `status: FAILED` back
     // to `status: WAITING_FOR_INPUT` (error/finishedAt survived because
     // `updateStep` spreads). The zombie step then permanently reappeared in
-    // the Inbox because `listWaitingForInputSteps` filters only on status.
+    // any listing that filters waiting steps only on status.
     beforeEach(() => {
       mockStepExecutionRuntime.abortController.abort();
     });

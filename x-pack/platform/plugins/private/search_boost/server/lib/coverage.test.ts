@@ -7,7 +7,8 @@
 
 import type { BoostProfile, BoostRule } from '../../common/types';
 import type { BoostExplanation } from './coverage';
-import { getFallbacks, getRuleListItems } from './coverage';
+import type { TargetDetails } from './target_details';
+import { getFallbacks, getRuleListItems, groupTargets } from './coverage';
 
 const PROFILES: BoostProfile[] = [
   {
@@ -85,14 +86,12 @@ describe('getRuleListItems', () => {
     ).toEqual([]);
   });
 
-  it('adds the storage size and retention of each match', () => {
-    const details = new Map([
-      ['logs', { storageSizeInBytes: 2048, retention: { type: 'infinite' as const } }],
-    ]);
+  it('adds the retention of each match', () => {
+    const details = new Map<string, TargetDetails>([['logs', { retention: { type: 'infinite' } }]]);
 
     expect(
       getRuleListItems([rule('all')], PROFILES, [explanation('logs', ['all'])], details)[0].matches
-    ).toEqual([{ name: 'logs', storageSizeInBytes: 2048, retention: { type: 'infinite' } }]);
+    ).toEqual([{ name: 'logs', retention: { type: 'infinite' } }]);
   });
 });
 
@@ -131,5 +130,31 @@ describe('getFallbacks', () => {
         'catalog'
       )
     ).toEqual([{ name: 'catalog-products', nextRuleName: undefined, nextProfileName: undefined }]);
+  });
+});
+
+describe('groupTargets', () => {
+  it('lists the indices and the data streams apart, with their details', () => {
+    const details = new Map<string, TargetDetails>([
+      ['logs-web', { retention: { type: 'infinite' } }],
+    ]);
+
+    expect(
+      groupTargets(
+        [
+          { name: 'products', type: 'indices' },
+          { name: 'logs-web', type: 'data_streams' },
+          { name: 'reviews', type: 'indices' },
+        ],
+        details
+      )
+    ).toEqual({
+      indices: [{ name: 'products' }, { name: 'reviews' }],
+      data_streams: [{ name: 'logs-web', retention: { type: 'infinite' } }],
+    });
+  });
+
+  it('lists none of a type when there are none', () => {
+    expect(groupTargets([])).toEqual({ indices: [], data_streams: [] });
   });
 });

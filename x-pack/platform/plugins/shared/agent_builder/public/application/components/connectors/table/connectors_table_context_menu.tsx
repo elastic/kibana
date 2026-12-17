@@ -16,7 +16,6 @@ import {
 } from '@elastic/eui';
 import { useConnectorOAuthDisconnect } from '@kbn/response-ops-oauth-hooks';
 import React, { useCallback, useState } from 'react';
-import { isEarsExperimentalConnector } from '@kbn/connector-specs';
 import { AGENT_BUILDER_EVENT_TYPES, AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import type { ConnectorItem } from '../../../../../common/http_api/tools';
 import { OAUTH_STATUS } from '../../../../../common/http_api/tools';
@@ -110,8 +109,7 @@ export const ConnectorContextMenu = ({ connector }: ConnectorContextMenuProps) =
   const { isEarsEnabled, isEarsExperimentalEnabled } = useAgentBuilderServices();
   const isEarsDisabled =
     connector.config?.authType === 'ears' &&
-    (!isEarsEnabled ||
-      (isEarsExperimentalConnector(connector.actionTypeId) && !isEarsExperimentalEnabled));
+    (!isEarsEnabled || (Boolean(connector.isEarsExperimental) && !isEarsExperimentalEnabled));
   const isAuthorized = connector.oauthStatus === OAUTH_STATUS.AUTHORIZED;
   const closeMenu = () => setIsOpen(false);
 
