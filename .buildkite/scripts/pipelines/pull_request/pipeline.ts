@@ -238,7 +238,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
             key: 'fips_provider_bundle_check',
             label: 'Run BundleFipsProvider against the native ARM64 step',
             command:
-              '.buildkite/scripts/bootstrap.sh && node .buildkite/scripts/steps/artifacts/verify_fips_provider_step.js',
+              '.buildkite/scripts/bootstrap.sh && node .buildkite/scripts/steps/artifacts/verify_fips_provider_step.cjs',
             env: { KBN_FIPS_PROVIDER_ARM64_STEP: 'fips-provider-arm64' },
             agents: {
               image: 'family/kibana-ubuntu-2404',
