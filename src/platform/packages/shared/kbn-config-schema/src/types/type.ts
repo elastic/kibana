@@ -143,6 +143,30 @@ export const setLazyConfigSchemaDisabled = (value: boolean): void => {
   lazyDisabled = value;
 };
 
+/**
+ * Runs `build` without capturing stack traces for the errors it creates. Schema errors describe the
+ * validated value rather than the code, and failing `oneOf` branches create many that are discarded.
+ * `build` must be free of side effects: it runs again with stack traces if it throws.
+ */
+const withoutStackTraces = <T>(build: () => T): T => {
+  const { stackTraceLimit } = Error;
+  try {
+    Error.stackTraceLimit = 0;
+  } catch {
+    // read-only in some hardened environments: keep the stack traces
+    return build();
+  }
+  try {
+    return build();
+  } catch {
+    // build again with stack traces, so unexpected exceptions point to where they were thrown
+    Error.stackTraceLimit = stackTraceLimit;
+    return build();
+  } finally {
+    Error.stackTraceLimit = stackTraceLimit;
+  }
+};
+
 const internalSchemaCache = new WeakMap<Type<any>, WeakRef<Schema>>();
 const strongSchemaCache = new WeakMap<Type<any>, Schema>();
 
@@ -287,6 +311,10 @@ export abstract class Type<V> {
       return error;
     }
 
+    return withoutStackTraces(() => this.toSchemaTypeError(error));
+  }
+
+  private toSchemaTypeError(error: ErrorReport): SchemaTypeError {
     const { local, code, path, value } = error;
     const convertedPath = path.map((entry) => entry.toString());
     const context: Record<string, any> = {

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { EuiInMemoryTable, EuiLink } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -13,7 +13,6 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
-import type { OverviewFilters } from '../../../../../common/overview_filters';
 import { toPagePath } from '../../../../../common/sessions';
 import type { TopPage } from '../../../../../common/types/usage';
 import {
@@ -29,8 +28,11 @@ import { DataPanel } from '../../../../components/data_panel';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import { WebVitalValue } from '../../../../components/web_vital_badges';
 import { TruncatedCode } from '../../../../components/truncated_code';
-import { useCreateAlert } from '../../../alerts/create_alert_context';
+import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
+import { PageSloCell } from '../../../slos/application_slo_chips';
+import type { DigitalExperienceSlo } from '../../../slos/slo_items';
+import { useSlos } from '../../../slos/slo_context';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', {
   defaultMessage: 'Top pages',
@@ -38,7 +40,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', 
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.topPages.subtitle', {
   defaultMessage:
-    'The pages loaded the most, with their load time, web vitals (p75) and JS errors, grouped by route where the app reports one and by URL without its query string otherwise. Select a page to filter the Overview by it.',
+    'Pages with the most loads in the available events, with load time, web vitals (p75) and JS errors. Pages are grouped by route or, if unavailable, by URL without the query string. Select a page to filter the Overview.',
 });
 
 const NO_ROUTE_NOTE = i18n.translate('xpack.digitalExperience.overview.topPages.noRouteNote', {
@@ -55,7 +57,13 @@ const JS_ERRORS_LABEL = i18n.translate('xpack.digitalExperience.overview.topPage
 });
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.topPages.empty', {
-  defaultMessage: 'No page loads in this time range.',
+  defaultMessage: 'No page loads in the available events.',
+});
+
+const NO_SLOS: readonly DigitalExperienceSlo[] = [];
+
+const SLO_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.sloLabel', {
+  defaultMessage: 'SLOs',
 });
 
 /** The pages' load time is the 75th percentile, whatever the Overview's percentile. */
@@ -71,6 +79,7 @@ export function TopPagesPanel({
   selectedUrls,
   onSelectPage,
   alertContext,
+  slos = NO_SLOS,
 }: {
   pages: TopPage[];
   isLoading: boolean;
@@ -78,10 +87,19 @@ export function TopPagesPanel({
   selectedUrls: readonly string[];
   /** Includes the page in the filter, or removes it when it is included already. */
   onSelectPage: (url: string) => void;
-  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  alertContext?: OverviewAlertContext;
+  /** The SLOs of the application, whose status of a page is shown on its row. */
+  slos?: readonly DigitalExperienceSlo[];
 }) {
   const { formatNumber } = useFormatters();
   const { canManageRules } = useCreateAlert();
+  const { canWriteSlos, reportPageCount } = useSlos();
+  const serviceName = alertContext?.serviceName;
+  useEffect(() => {
+    if (serviceName && !isLoading) {
+      reportPageCount(serviceName, pages.length);
+    }
+  }, [serviceName, isLoading, pages.length, reportPageCount]);
 
   const vitalColumn = (
     field: 'lcpP75Ms' | 'inpP75Ms' | 'clsP75',
@@ -164,6 +182,20 @@ export function TopPagesPanel({
         return jsErrors === null ? <EmptyCellValue /> : formatNumber(jsErrors);
       },
     },
+    ...(alertContext && (slos.length > 0 || canWriteSlos)
+      ? [
+          {
+            name: SLO_LABEL,
+            render: (page: TopPage) => (
+              <PageSloCell
+                slos={slos}
+                pageUrl={page.url}
+                prefill={{ serviceName: alertContext.serviceName }}
+              />
+            ),
+          },
+        ]
+      : []),
     ...(canManageRules && alertContext
       ? [
           {

@@ -201,19 +201,19 @@ The GitHub connector exposes the following actions:
 :   List issues in a repository. Uses cursor-based pagination.
 
 `listPullRequests`
-:   List pull requests in a repository. Uses cursor-based pagination.
+:   List pull requests in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listCommits`
-:   List commits in a repository. Uses cursor-based pagination.
+:   List commits in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listBranches`
-:   List branches in a repository. Uses cursor-based pagination.
+:   List branches in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listTags`
-:   List tags in a repository. Uses cursor-based pagination.
+:   List tags in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `listReleases`
-:   List releases in a repository. Uses cursor-based pagination.
+:   List releases in a repository. Uses page-based pagination: pass `page` (1-based) and `perPage` (up to 100).
 
 `getCommit`
 :   Get details of a specific commit.

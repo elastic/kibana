@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
+import { orderBy } from 'lodash';
 import {
   EuiEmptyPrompt,
   EuiFlexGrid,
@@ -29,6 +30,7 @@ import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useDateRange } from '../../../hooks/use_date_range';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { CreateAlertIconButton } from '../../alerts/create_alert_icon_button';
 import {
@@ -40,21 +42,35 @@ import {
   MOBILE_USERS_DESCRIPTION,
 } from '../../../labels';
 import { ComparedKpiPanel } from '../../../components/compared_kpi_panel';
+import { ApplicationSloChips } from '../../slos/application_slo_chips';
+import { useApplicationSlos } from '../../slos/use_application_slos';
 import type { ComparedKpiPanelProps } from '../../../components/compared_kpi_panel';
+import {
+  FILTER_VALUE_CAP,
+  partitionFilterValues,
+  toggleFilterValue,
+} from '../../../../common/filter_values';
 import { START_TYPE_LIST, type StartType } from '../../../../common/mobile/app_starts';
+import { toMobileAlertScope } from '../../../../common/mobile/mobile_filters';
 import type { MobileKpisResponse } from '../../../../common/types/mobile';
 import { formatDurationMs } from '../../../utils/format_duration';
 import { APP_START_TITLES, NO_APP_STARTS_LABEL, appStartTooltip } from './app_start_labels';
 import { Performance } from './performance/performance';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
+import { useMobileRendering } from './performance/use_mobile_rendering';
+import { isEmptyViews, Views } from './views/views';
+import { useMobileViews, type MobileViewsState } from './views/use_mobile_views';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileReleases } from './release_health/use_mobile_releases';
 import { Stability } from './stability/stability';
 import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezeRates } from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
-import { MobileToolbar, useMobileFilters } from './mobile_toolbar';
+import { MobileToolbar, useMobileFilterState } from './mobile_toolbar';
+import { useMobileKuery } from './use_mobile_kuery';
 import { MobileSummariesCallout } from './mobile_summaries_callout';
+import { FilterOptionsErrorCallout } from './filter_options_error_callout';
+import { useMobileFilterOptions } from './use_mobile_filter_options';
 import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 import type { MobileKpisState } from './use_mobile_kpis';
 
@@ -72,6 +88,8 @@ type MobileKpi =
   | 'crashFreeSessions'
   | 'crashFreeUsers'
   | 'errorRate'
+  | 'failedHttpRequests'
+  | 'requestLatency'
   | (typeof APP_START_KPIS)[StartType];
 
 /** The KPI tiles, in order, the average cold and warm start last. */
@@ -150,6 +168,34 @@ const MOBILE_KPIS: ReadonlyArray<
     changeUnit: 'relative',
     higherIsBetter: false,
     formatValue: ({ formatErrorRate }) => formatErrorRate,
+  },
+  {
+    kpi: 'failedHttpRequests',
+    'data-test-subj': 'digitalExperienceMobileKpiFailedHttpRequests',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.failedHttpRequests', {
+      defaultMessage: 'Failed HTTP requests',
+    }),
+    tooltip: i18n.translate('xpack.digitalExperience.mobile.kpi.failedHttpRequestsTooltip', {
+      defaultMessage:
+        'The share of the HTTP requests with a known outcome (a status code, or an error status) that failed, in the sessions of the time range: a 4xx or 5xx status, or no status with an error, as the Network tab counts them. A session that overlaps the time range counts all of its requests.',
+    }),
+    changeUnit: 'percentagePoints',
+    higherIsBetter: false,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
+  },
+  {
+    kpi: 'requestLatency',
+    'data-test-subj': 'digitalExperienceMobileKpiRequestLatency',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.requestLatency', {
+      defaultMessage: 'Avg request latency',
+    }),
+    tooltip: i18n.translate('xpack.digitalExperience.mobile.kpi.requestLatencyTooltip', {
+      defaultMessage:
+        'The average duration of the HTTP requests in the sessions of the time range, each request once. A session that overlaps the time range counts all of its requests.',
+    }),
+    changeUnit: 'relative',
+    higherIsBetter: false,
+    formatValue: () => formatDurationMs,
   },
   ...START_TYPE_LIST.map((startType) => ({
     kpi: APP_START_KPIS[startType],
@@ -230,7 +276,7 @@ const SUMMARIES_NOT_READY_BODY = i18n.translate(
 
 const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.noMatches.body', {
   defaultMessage:
-    'No mobile data for this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
+    'No mobile data for this application matches the selected environment and filters. Clear the filters, or try a wider time range.',
 });
 
 /**
@@ -252,36 +298,89 @@ export function MobileOverview({
   const freezesState = useMobileFreezes(serviceName);
   const freezeRatesState = useMobileFreezeRates(serviceName);
   const appStartsState = useMobileAppStarts(serviceName);
+  const renderingState = useMobileRendering(serviceName);
+  const viewsState = useMobileViews(serviceName);
+  const {
+    options: filterOptions,
+    isLoading: areFilterOptionsLoading,
+    error: filterOptionsError,
+    refresh: refreshFilterOptions,
+  } = useMobileFilterOptions(serviceName);
   const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
+  const { slos, refresh: refreshSlos } = useApplicationSlos(serviceName);
   const refresh = () => {
     refreshKpis();
+    refreshSlos();
+    refreshFilterOptions();
     refreshSummariesStatus();
     releasesState.refresh();
     crashRateState.refresh();
     freezesState.refresh();
     freezeRatesState.refresh();
     appStartsState.refresh();
+    renderingState.refresh();
+    viewsState.refresh();
   };
   const formatters = useFormatters();
   const { formatNumber } = formatters;
   const { environment } = useEnvironment();
-  // In the URL, so a reload or a shared link keeps them; the toolbar sets the OS and release.
-  const { value: osName } = useQueryParam('osName');
-  const { value: release, setValue: setRelease } = useQueryParam('release');
+  // In the URL, so a reload or a shared link keeps them; the toolbar sets the filters.
+  const { filters, setFilter } = useMobileFilters();
+  const { kuery } = useMobileKuery('overview');
+  const alertScope = toMobileAlertScope(filters, kuery);
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
   const { start: rangeStart } = useDateRange();
   const healthSummaryTitleId = useGeneratedHtmlId({ prefix: 'healthSummaryTitle' });
-  // Every release of the OS whatever the release filter, so colours don't change when filtering
+  const releaseOptions = filterOptions?.release;
+  // Every release whatever the release filter, the most used first, so colours don't change when
+  // filtering; the picker lists them newest first.
   const rankedReleases = useMemo(
-    () => (kpis?.releases ?? []).map(({ key }) => key),
-    [kpis?.releases]
+    () => orderBy(releaseOptions ?? [], 'count', 'desc').map(({ key }) => key),
+    [releaseOptions]
   );
+  const { release: releaseValues } = filters;
+  const selectedReleases = useMemo(
+    () => partitionFilterValues(releaseValues ?? []).include,
+    [releaseValues]
+  );
+  const onToggleRelease = useCallback(
+    (release: string) =>
+      setFilter('release', toggleFilterValue(releaseValues ?? [], release, false)),
+    [releaseValues, setFilter]
+  );
+  const canAddRelease = (releaseValues?.length ?? 0) < FILTER_VALUE_CAP;
 
   const hasNoData = currentKpis !== undefined && !currentKpis.hasData;
   const areSummariesReady =
     summariesStatus === undefined || (summariesStatus.installed && !summariesStatus.rebuilding);
-  const { isFiltered, clearFiltersButton } = useMobileFilters();
+  const { isFiltered, clearFiltersButton } = useMobileFilterState('overview');
+  // Performance holds the rendering charts, which read the raw events like Views.
+  const eventPanels = (
+    <>
+      <Performance
+        appStartsState={appStartsState}
+        renderingState={renderingState}
+        isQueryIgnored={Boolean(kuery)}
+      />
+      <EuiSpacer size="l" />
+      <Views viewsState={viewsState} isQueryIgnored={Boolean(kuery)} />
+    </>
+  );
+  // No matching sessions doesn't mean no events: the filters, the access or the summaries' own
+  // range can leave the events out of the summaries. A panel still loading or failed may have
+  // events too, so the setup docs wait for both panels to come back empty.
+  const { views } = viewsState;
+  const { rendering } = renderingState;
+  const isUnsettled = (panel: Pick<MobileViewsState, 'isLoading' | 'error'>) =>
+    panel.isLoading || panel.error !== undefined;
+  const mayHaveEvents =
+    isUnsettled(viewsState) ||
+    isUnsettled(renderingState) ||
+    (views !== undefined && !isEmptyViews(views)) ||
+    (rendering !== undefined && rendering.points.length > 0);
+  const showsEventPanels =
+    Boolean(currentKpis?.isPartial) || isFiltered || !areSummariesReady || mayHaveEvents;
   const errorPrompt = error ? (
     <LoadErrorPrompt
       data-test-subj="digitalExperienceMobileKpisError"
@@ -295,13 +394,32 @@ export function MobileOverview({
 
   return (
     <>
-      <MobileToolbar kpis={kpis} isLoading={isLoading} onRefresh={refresh} />
+      <MobileToolbar
+        tab="overview"
+        filterOptions={filterOptions}
+        environments={kpis?.environments}
+        isLoading={isLoading || areFilterOptionsLoading}
+        onRefresh={refresh}
+      />
       <EuiSpacer size="m" />
+      {slos.length > 0 && (
+        <>
+          <ApplicationSloChips slos={slos} serviceName={serviceName} isMobile />
+          <EuiSpacer size="m" />
+        </>
+      )}
       <MobileSummariesCallout
         status={summariesStatus}
         rangeStart={rangeStart}
         hasNoComparison={isComparing && currentKpis?.sessions.previous === null}
       />
+      {!errorPrompt && (
+        <FilterOptionsErrorCallout
+          error={filterOptionsError}
+          isLoading={areFilterOptionsLoading}
+          onRetry={refreshFilterOptions}
+        />
+      )}
       {!errorPrompt && !hasNoData && currentKpis?.isPartial && (
         <>
           <KbnWarningCallout
@@ -314,39 +432,49 @@ export function MobileOverview({
       )}
       {errorPrompt ??
         (hasNoData ? (
-          // Without full access, the data may be in the indices the user can't read.
-          currentKpis?.isPartial ? (
-            <MobileUnreadableDataPrompt
-              data-test-subj="digitalExperienceMobileUnreadableData"
-              title={UNREADABLE_DATA_TITLE}
-              isFiltered={isFiltered}
-              actions={clearFiltersButton}
-            />
-          ) : // With full access, nothing matching the filters isn't a reason to instrument the app.
-          isFiltered ? (
-            <EuiEmptyPrompt
-              data-test-subj="digitalExperienceMobileNoMatches"
-              iconType="magnify"
-              titleSize="s"
-              title={<h2>{NO_MATCHES_TITLE}</h2>}
-              body={<p>{NO_MATCHES_BODY}</p>}
-              actions={clearFiltersButton}
-            />
-          ) : // Not built yet: the callout above says so, rather than to instrument the app.
-          !areSummariesReady ? (
-            <EuiEmptyPrompt
-              data-test-subj="digitalExperienceMobileSummariesNotReady"
-              iconType="clock"
-              titleSize="s"
-              body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
-            />
-          ) : (
-            <MobileOnboardingPrompt
-              data-test-subj="digitalExperienceMobileEmpty"
-              title={NO_DATA_TITLE}
-              body={NO_DATA_BODY}
-            />
-          )
+          <>
+            {/* Without full access, the data may be in the indices the user can't read. */}
+            {currentKpis?.isPartial ? (
+              <MobileUnreadableDataPrompt
+                data-test-subj="digitalExperienceMobileUnreadableData"
+                title={UNREADABLE_DATA_TITLE}
+                isFiltered={isFiltered}
+                actions={clearFiltersButton}
+              />
+            ) : // With full access, nothing matching the filters isn't a reason to instrument the app.
+            isFiltered ? (
+              <EuiEmptyPrompt
+                data-test-subj="digitalExperienceMobileNoMatches"
+                iconType="magnify"
+                titleSize="s"
+                title={<h2>{NO_MATCHES_TITLE}</h2>}
+                body={<p>{NO_MATCHES_BODY}</p>}
+                actions={clearFiltersButton}
+              />
+            ) : // Not built yet: the callout above says so, rather than to instrument the app.
+            !areSummariesReady ? (
+              <EuiEmptyPrompt
+                data-test-subj="digitalExperienceMobileSummariesNotReady"
+                iconType="clock"
+                titleSize="s"
+                body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
+              />
+            ) : // Events without sessions are outside the summaries, which the callout above tells.
+            mayHaveEvents ? null : (
+              <MobileOnboardingPrompt
+                data-test-subj="digitalExperienceMobileEmpty"
+                title={NO_DATA_TITLE}
+                body={NO_DATA_BODY}
+              />
+            )}
+            {/* No sessions match, but events may: the panels on them show their own states. */}
+            {showsEventPanels && (
+              <>
+                <EuiSpacer size="l" />
+                {eventPanels}
+              </>
+            )}
+          </>
         ) : (
           <>
             <section aria-labelledby={healthSummaryTitleId}>
@@ -377,11 +505,9 @@ export function MobileOverview({
                         <CreateAlertIconButton
                           prefill={{
                             serviceName,
-                            isMobile: true,
                             templateId: 'mobile_crash_free_sessions',
                             environment,
-                            osName,
-                            release,
+                            ...alertScope,
                           }}
                           data-test-subj={`${panel['data-test-subj']}CreateAlert`}
                         />
@@ -398,8 +524,9 @@ export function MobileOverview({
             <EuiSpacer size="l" />
             <ReleaseHealth
               releasesState={releasesState}
-              selectedRelease={release}
-              onSelectRelease={setRelease}
+              selectedReleases={selectedReleases}
+              onToggleRelease={onToggleRelease}
+              canAddRelease={canAddRelease}
               rankedReleases={rankedReleases}
             />
             <EuiSpacer size="l" />
@@ -409,7 +536,7 @@ export function MobileOverview({
               freezeRatesState={freezeRatesState}
             />
             <EuiSpacer size="l" />
-            <Performance appStartsState={appStartsState} />
+            {eventPanels}
           </>
         ))}
     </>

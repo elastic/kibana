@@ -29,6 +29,7 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import type { ActiveAlertSummary, AlertRuleSummary } from '../../../common/types/alerts';
+import type { MobilePlatform } from '../../../common/types/applications';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useEnvironment } from '../../hooks/use_environment';
@@ -38,9 +39,9 @@ import {
   useAlertingRuleHrefOf,
 } from '../../hooks/use_alerting_rule_href';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
-import { CREATE_ALERT_LABEL } from '../../labels';
 import { ALERT_TEMPLATE_LABELS, formatAlertValue } from './alert_template_meta';
 import { useCreateAlert } from './create_alert_context';
+import { IncompleteRuleList, RecommendedAlerts } from './recommended_alerts';
 
 const formatSessionId = (sessionId: string): string =>
   sessionId.length <= 16 ? sessionId : `${sessionId.slice(0, 8)}…${sessionId.slice(-4)}`;
@@ -62,25 +63,21 @@ const episodeStatusColor = (status: string): 'danger' | 'warning' | 'subdued' =>
 export function AlertsTab({
   serviceName,
   isMobile = false,
+  platforms,
 }: {
   serviceName: string;
   isMobile?: boolean;
+  platforms?: readonly MobilePlatform[];
 }) {
   const apiClient = useApiClient();
   const { http, notifications } = useKibanaServices();
   const { environment } = useEnvironment();
   const { formatDate } = useFormatters();
-  const {
-    available,
-    canReadRules,
-    canManageRules,
-    canReadAlerts,
-    isStatusLoading,
-    openCreateAlert,
-    rulesRevision,
-  } = useCreateAlert();
+  const { available, canReadRules, canManageRules, canReadAlerts, isStatusLoading, rulesRevision } =
+    useCreateAlert();
 
   const [rules, setRules] = useState<AlertRuleSummary[]>([]);
+  const [rulesTruncated, setRulesTruncated] = useState(false);
   const [activeAlerts, setActiveAlerts] = useState<ActiveAlertSummary[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<Error | null>(null);
@@ -107,6 +104,7 @@ export function AlertsTab({
         ]);
         if (!signal?.aborted) {
           setRules(rulesResponse.rules);
+          setRulesTruncated(Boolean(rulesResponse.truncated));
           setActiveAlerts(activeResponse?.alerts ?? []);
         }
       } catch (err: unknown) {
@@ -373,6 +371,23 @@ export function AlertsTab({
     );
   }
 
+  const recommendations = !rulesTruncated &&
+    canManageRules &&
+    canReadRules &&
+    !isLoading &&
+    !isStatusLoading && (
+      <RecommendedAlerts
+        key={JSON.stringify([serviceName, environment, isMobile])}
+        serviceName={serviceName}
+        environment={environment}
+        isMobile={isMobile}
+        platforms={platforms}
+        existingRules={rules}
+        onCreated={(created) => setRules((current) => [...current, ...created])}
+      />
+    );
+  const showRulesTable = rules.length > 0 || (!rulesTruncated && !recommendations);
+
   return (
     <div data-test-subj="digitalExperienceAlertsTab">
       <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
@@ -400,24 +415,8 @@ export function AlertsTab({
                 })}
               </EuiButtonEmpty>
             </EuiFlexItem>
-            {canManageRules && (
-              <EuiFlexItem grow={false}>
-                <EuiButton
-                  size="s"
-                  fill
-                  iconType="bell"
-                  onClick={() =>
-                    openCreateAlert({
-                      serviceName,
-                      isMobile,
-                      environment,
-                    })
-                  }
-                  data-test-subj="digitalExperienceAlertsCreateButton"
-                >
-                  {CREATE_ALERT_LABEL}
-                </EuiButton>
-              </EuiFlexItem>
+            {rules.length > 0 && recommendations && (
+              <EuiFlexItem grow={false}>{recommendations}</EuiFlexItem>
             )}
           </EuiFlexGroup>
         </EuiFlexItem>
@@ -612,34 +611,41 @@ export function AlertsTab({
       <EuiSpacer size="m" />
 
       <EuiPanel hasBorder paddingSize="m" data-test-subj="digitalExperienceAlertRulesPanel">
-        <EuiTitle size="xs">
-          <h3>
-            {i18n.translate('xpack.digitalExperience.alerts.tab.rulesTitle', {
-              defaultMessage: 'Alert rules',
-            })}
-          </h3>
-        </EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiBasicTable
-          tableCaption={i18n.translate('xpack.digitalExperience.alerts.tab.rulesTableCaption', {
-            defaultMessage: 'Alert rules',
-          })}
-          items={rules}
-          columns={ruleColumns}
-          loading={isLoading}
-          tableLayout="auto"
-          noItemsMessage={
-            canManageRules
-              ? i18n.translate('xpack.digitalExperience.alerts.tab.rulesEmpty', {
-                  defaultMessage:
-                    'No alert rules for this application yet. Create one from here or directly from Overview KPIs, Core Web Vitals, pages, or errors.',
-                })
-              : i18n.translate('xpack.digitalExperience.alerts.tab.rulesEmptyReadOnly', {
-                  defaultMessage: 'No alert rules for this application yet.',
-                })
-          }
-          data-test-subj="digitalExperienceAlertRulesTable"
-        />
+        {rulesTruncated && <IncompleteRuleList />}
+        {rules.length === 0 && recommendations}
+        {showRulesTable && (
+          <>
+            {rulesTruncated && <EuiSpacer size="s" />}
+            <EuiTitle size="xs">
+              <h3>
+                {i18n.translate('xpack.digitalExperience.alerts.tab.rulesTitle', {
+                  defaultMessage: 'Alert rules',
+                })}
+              </h3>
+            </EuiTitle>
+            <EuiSpacer size="s" />
+            <EuiBasicTable
+              tableCaption={i18n.translate('xpack.digitalExperience.alerts.tab.rulesTableCaption', {
+                defaultMessage: 'Alert rules',
+              })}
+              items={rules}
+              columns={ruleColumns}
+              loading={isLoading}
+              tableLayout="auto"
+              noItemsMessage={
+                canManageRules
+                  ? i18n.translate('xpack.digitalExperience.alerts.tab.rulesEmpty', {
+                      defaultMessage:
+                        'No alert rules for this application yet. Create one from here or directly from Overview KPIs, Core Web Vitals, pages, or errors.',
+                    })
+                  : i18n.translate('xpack.digitalExperience.alerts.tab.rulesEmptyReadOnly', {
+                      defaultMessage: 'No alert rules for this application yet.',
+                    })
+              }
+              data-test-subj="digitalExperienceAlertRulesTable"
+            />
+          </>
+        )}
       </EuiPanel>
 
       {deletingRule && (
