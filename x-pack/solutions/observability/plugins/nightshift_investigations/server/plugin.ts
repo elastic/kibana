@@ -288,6 +288,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             alertingVTwo: this.alertingVTwo,
             actions: this.actionsStart,
             isMemoryEnabled: this.memoryEnabled,
+            isDecisionTreesEnabled: this.decisionTreesEnabled,
             contributor: this.detectionSnapshotContributor,
             logger: this.logger.get('telemetry'),
           }),
