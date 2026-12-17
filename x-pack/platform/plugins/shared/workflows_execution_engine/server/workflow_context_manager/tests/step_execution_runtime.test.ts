@@ -987,7 +987,7 @@ describe('StepExecutionRuntime', () => {
 
     it('keeps a data.set output after flush', () => {
       const dataSetRuntime = new StepExecutionRuntime({
-        node: { ...fakeNode, stepType: 'data.set' },
+        node: { ...fakeNode, stepType: 'data.set' } as GraphNodeUnion,
         stackFrames: fakeStackFrames,
         stepExecutionId: fakeStepExecutionId,
         contextManager: workflowContextManager,
