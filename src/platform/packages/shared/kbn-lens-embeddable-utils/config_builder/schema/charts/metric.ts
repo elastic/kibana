@@ -33,6 +33,7 @@ import {
   AUTO_COLOR,
   NO_COLOR,
   noColorSchema,
+  COLOR_PALETTE_DESCRIPTION,
 } from '../color';
 import { dataSourceSchema, dataSourceEsqlTableSchema } from '../data_source';
 import {
@@ -57,8 +58,7 @@ const compareToSchemaShared = lazySchema(() =>
   z
     .object({
       palette: z.string().default(DEFAULT_SECONDARY_COMPARE_TO_PALETTE).optional().meta({
-        description:
-          "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'elastic_line_optimized_extended', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`.",
+        description: COLOR_PALETTE_DESCRIPTION,
       }),
       icon: z
         .boolean()

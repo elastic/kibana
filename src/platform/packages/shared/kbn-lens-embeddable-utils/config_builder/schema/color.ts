@@ -270,14 +270,16 @@ export const staticColorSchema = lazySchema(() =>
     })
 );
 
+export const COLOR_PALETTE_DESCRIPTION =
+  "Color palette name. Accepted values: 'default' (12 colors, alias 'elastic_12'), 'elastic_lines' (12-color line chart default, alias 'elastic_lines_12'), 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Legacy 10-color palettes kept for compatibility: 'elastic_10', 'elastic_line_optimized' (alias 'elastic_lines_10'). Defaults to `default`.";
+
 const colorFromPaletteSchema = lazySchema(() =>
   z
     .object({
       type: z.literal('from_palette'),
       index: z.number().meta({ description: 'The index of the color in the palette.' }),
       palette: z.string().optional().meta({
-        description:
-          "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'elastic_line_optimized_extended', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`.",
+        description: COLOR_PALETTE_DESCRIPTION,
       }),
     })
     .strict()
@@ -316,8 +318,7 @@ const categoricalColorMappingSchema = lazySchema(() =>
     .object({
       mode: z.literal('categorical'),
       palette: z.string().meta({
-        description:
-          "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'elastic_line_optimized_extended', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`.",
+        description: COLOR_PALETTE_DESCRIPTION,
       }),
       mapping: z
         .array(
@@ -345,8 +346,7 @@ const gradientColorMappingSchema = lazySchema(() =>
     .object({
       mode: z.literal('gradient'),
       palette: z.string().meta({
-        description:
-          "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'elastic_line_optimized_extended', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`.",
+        description: COLOR_PALETTE_DESCRIPTION,
       }),
       sort: z
         .union([z.literal('asc'), z.literal('desc')])
