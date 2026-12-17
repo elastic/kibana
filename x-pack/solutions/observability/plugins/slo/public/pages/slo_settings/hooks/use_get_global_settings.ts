@@ -15,11 +15,13 @@ interface UseGetGlobalSettingsResponse {
   data: GetSLOGlobalSettingsResponse | undefined;
   isLoading: boolean;
   isError: boolean;
+  isFetching: boolean;
+  refetch: () => void;
 }
 
 export const useGetGlobalSettings = (): UseGetGlobalSettingsResponse => {
   const { sloClient } = usePluginContext();
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: GLOBAL_SETTINGS_QUERY_KEY,
     queryFn: ({ signal }) =>
       sloClient.fetch('GET /api/observability/slo_settings/global 2023-10-31', { signal }),
@@ -27,5 +29,13 @@ export const useGetGlobalSettings = (): UseGetGlobalSettingsResponse => {
     refetchOnWindowFocus: false,
   });
 
-  return { data, isLoading, isError };
+  return {
+    data,
+    isLoading,
+    isError,
+    isFetching,
+    refetch: () => {
+      refetch();
+    },
+  };
 };

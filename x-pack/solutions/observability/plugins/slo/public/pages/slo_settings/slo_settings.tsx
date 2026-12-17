@@ -38,7 +38,7 @@ export function SloSettingsPage({ tab }: Props) {
     serverless,
   } = useKibana().services;
   const { ObservabilityPageTemplate } = usePluginContext();
-  const { data: globalSettings, isLoading } = useGetGlobalSettings();
+  const { data: globalSettings, isLoading, isFetching, refetch } = useGetGlobalSettings();
   const tabs = useSloSettingsHeaderTabs({
     activeTab: tab,
     showGlobalTab: globalSettings !== undefined,
@@ -78,7 +78,11 @@ export function SloSettingsPage({ tab }: Props) {
         {tab === 'space' ? (
           <SettingsForm />
         ) : globalSettings ? (
-          <GlobalSettingsForm settings={globalSettings} />
+          <GlobalSettingsForm
+            settings={globalSettings}
+            onRefresh={refetch}
+            isRefreshing={isFetching}
+          />
         ) : isLoading ? (
           <LoadingState dataTestSubj="sloGlobalSettingsLoading" />
         ) : (

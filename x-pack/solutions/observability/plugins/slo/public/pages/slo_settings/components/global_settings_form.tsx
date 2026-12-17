@@ -14,30 +14,57 @@ import {
   EuiFlexItem,
   EuiForm,
   EuiFormRow,
+  EuiSelect,
   EuiSpacer,
   EuiSwitch,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { SLI_RETENTION_MAX_PERIOD_DAYS, SLI_RETENTION_MIN_PERIOD_DAYS } from '@kbn/slo-constants';
 import type { GetSLOGlobalSettingsResponse } from '@kbn/slo-schema';
+import { SLI_INDEX_ROUNDINGS } from '@kbn/slo-schema';
+import moment from 'moment';
 import React, { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { usePutGlobalSettings } from '../hooks/use_put_global_settings';
 import { GlobalSettingsOverrideCallout } from './global_settings_override_callout';
-import type { SliRetentionValue } from './needs_sli_retention_confirmation';
 import { needsSliRetentionConfirmation } from './needs_sli_retention_confirmation';
+import { SLI_INDEX_ROUNDING_LABELS } from './sli_index_rounding_labels';
 import { SliRetentionConfirmModal } from './sli_retention_confirm_modal';
+import { SliRoundingSavedCallout } from './sli_rounding_saved_callout';
+import { SliRoundingScheduleTable } from './sli_rounding_schedule_table';
+import type {
+  GlobalSettingsFormValues,
+  GlobalSettingsUpdate,
+  SliIndexRoundingValue,
+} from './to_global_settings_update';
+import { toGlobalSettingsFormValues, toGlobalSettingsUpdate } from './to_global_settings_update';
+
+const ROUNDING_OPTIONS = SLI_INDEX_ROUNDINGS.map((rounding) => ({
+  value: rounding,
+  text: SLI_INDEX_ROUNDING_LABELS[rounding],
+}));
 
 interface Props {
   settings: GetSLOGlobalSettingsResponse;
+  onRefresh: () => void;
+  isRefreshing: boolean;
 }
 
-export function GlobalSettingsForm({ settings }: Props) {
-  const { sliRetention } = settings;
+export function GlobalSettingsForm({ settings, onRefresh, isRefreshing }: Props) {
+  const { sliRetention, sliIndexRounding } = settings;
   const isOverridden = sliRetention.effective.source === 'config';
 
   const { mutate: updateGlobalSettings, isLoading: isUpdating } = usePutGlobalSettings();
-  const [pendingValue, setPendingValue] = useState<SliRetentionValue | undefined>();
+  const [pendingUpdate, setPendingUpdate] = useState<GlobalSettingsUpdate | undefined>();
+  const [savedRounding, setSavedRounding] = useState<
+    SliIndexRoundingValue['rounding'] | undefined
+  >();
+
+  const isSavedRoundingScheduled =
+    savedRounding !== undefined && sliIndexRounding.schedule?.at(-1)?.rounding === savedRounding;
+  if (isSavedRoundingScheduled) {
+    setSavedRounding(undefined);
+  }
 
   const {
     control,
@@ -47,23 +74,33 @@ export function GlobalSettingsForm({ settings }: Props) {
     getFieldState,
     setValue,
     watch,
-  } = useForm<SliRetentionValue>({
-    values: { enabled: sliRetention.enabled, periodDays: sliRetention.periodDays },
+  } = useForm<GlobalSettingsFormValues>({
+    values: toGlobalSettingsFormValues(settings),
     mode: 'all',
   });
 
-  const isRetentionEnabled = watch('enabled');
+  const isRetentionEnabled = watch('sliRetention.enabled');
 
-  const save = (value: SliRetentionValue) => {
-    updateGlobalSettings({ sliRetention: value });
+  const save = (update: GlobalSettingsUpdate) => {
+    updateGlobalSettings(update, {
+      onSuccess: () => {
+        if (update.sliIndexRounding) {
+          setSavedRounding(update.sliIndexRounding.rounding);
+        }
+      },
+    });
   };
 
   const onSubmit = handleSubmit((next) => {
-    if (needsSliRetentionConfirmation({ stored: sliRetention, next })) {
-      setPendingValue(next);
+    const update = toGlobalSettingsUpdate({ stored: settings, next });
+    if (
+      update.sliRetention &&
+      needsSliRetentionConfirmation({ stored: sliRetention, next: update.sliRetention })
+    ) {
+      setPendingUpdate(update);
       return;
     }
-    save(next);
+    save(update);
   });
 
   const enableLabel = i18n.translate('xpack.slo.globalSettings.retentionSwitchLabel', {
@@ -98,7 +135,7 @@ export function GlobalSettingsForm({ settings }: Props) {
         >
           <EuiFormRow label={enableLabel}>
             <Controller
-              name="enabled"
+              name="sliRetention.enabled"
               control={control}
               render={({ field: { ref, onChange, value, ...field } }) => (
                 <EuiSwitch
@@ -110,8 +147,8 @@ export function GlobalSettingsForm({ settings }: Props) {
                   onChange={(e) => {
                     onChange(e.target.checked);
                     // The period is disabled with retention off, so an invalid value could not be fixed.
-                    if (!e.target.checked && getFieldState('periodDays').invalid) {
-                      setValue('periodDays', sliRetention.periodDays, {
+                    if (!e.target.checked && getFieldState('sliRetention.periodDays').invalid) {
+                      setValue('sliRetention.periodDays', sliRetention.periodDays, {
                         shouldDirty: true,
                         shouldValidate: true,
                       });
@@ -122,7 +159,7 @@ export function GlobalSettingsForm({ settings }: Props) {
             />
           </EuiFormRow>
           <Controller
-            name="periodDays"
+            name="sliRetention.periodDays"
             control={control}
             rules={{
               min: SLI_RETENTION_MIN_PERIOD_DAYS,
@@ -169,6 +206,80 @@ export function GlobalSettingsForm({ settings }: Props) {
           />
         </EuiDescribedFormGroup>
 
+        <EuiDescribedFormGroup
+          title={
+            <h3>
+              {i18n.translate('xpack.slo.globalSettings.sliIndexRoundingTitle', {
+                defaultMessage: 'SLI index rounding',
+              })}
+            </h3>
+          }
+          description={
+            <>
+              <p>
+                {i18n.translate('xpack.slo.globalSettings.sliIndexRoundingDescription', {
+                  defaultMessage:
+                    'The period covered by each SLI index, for every SLO. Keep the default unless the SLI data grows a lot: pick weekly above about 4,000 SLO instances and daily above about 19,000.',
+                })}
+              </p>
+              <p>
+                {i18n.translate('xpack.slo.globalSettings.sliIndexRoundingChangeDescription', {
+                  defaultMessage:
+                    'A change applies from the next UTC day. A saved rounding can be changed but not reset to the default.',
+                })}
+              </p>
+            </>
+          }
+        >
+          {savedRounding && (
+            <>
+              <SliRoundingSavedCallout
+                rounding={savedRounding}
+                onRefresh={onRefresh}
+                isRefreshing={isRefreshing}
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
+          <Controller
+            name="sliIndexRounding.rounding"
+            control={control}
+            render={({ field: { ref, ...field } }) => (
+              <EuiFormRow
+                label={i18n.translate('xpack.slo.globalSettings.roundingLabel', {
+                  defaultMessage: 'Rounding',
+                })}
+                helpText={
+                  sliIndexRounding.source === 'default' || sliIndexRounding.updatedAt === null
+                    ? i18n.translate('xpack.slo.globalSettings.roundingDefaultHelpText', {
+                        defaultMessage:
+                          'Default rounding. Elastic picks it once from the SLI volume, or uses monthly.',
+                      })
+                    : i18n.translate('xpack.slo.globalSettings.roundingSavedHelpText', {
+                        defaultMessage: 'Saved on {date}.',
+                        values: { date: moment(sliIndexRounding.updatedAt).format('LLL') },
+                      })
+                }
+              >
+                <EuiSelect
+                  {...field}
+                  options={ROUNDING_OPTIONS}
+                  disabled={isUpdating}
+                  data-test-subj="sloGlobalSettingsRoundingSelect"
+                />
+              </EuiFormRow>
+            )}
+          />
+          <EuiFormRow
+            fullWidth
+            label={i18n.translate('xpack.slo.globalSettings.roundingScheduleLabel', {
+              defaultMessage: 'Rounding schedule',
+            })}
+          >
+            <SliRoundingScheduleTable schedule={sliIndexRounding.schedule} />
+          </EuiFormRow>
+        </EuiDescribedFormGroup>
+
         <EuiSpacer size="m" />
         <EuiFlexGroup justifyContent="flexEnd">
           <EuiFlexItem grow={false}>
@@ -199,14 +310,14 @@ export function GlobalSettingsForm({ settings }: Props) {
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiForm>
-      {pendingValue && (
+      {pendingUpdate?.sliRetention && (
         <SliRetentionConfirmModal
-          periodDays={pendingValue.periodDays}
+          periodDays={pendingUpdate.sliRetention.periodDays}
           isOverridden={isOverridden}
-          onCancel={() => setPendingValue(undefined)}
+          onCancel={() => setPendingUpdate(undefined)}
           onConfirm={() => {
-            save(pendingValue);
-            setPendingValue(undefined);
+            save(pendingUpdate);
+            setPendingUpdate(undefined);
           }}
         />
       )}
