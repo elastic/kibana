@@ -175,12 +175,14 @@ describe('getFilterControls', () => {
     const unrelated = [
       inventoryType({
         type: 'k8s.a',
+        category: 'kubernetes',
         name: 'A',
         columns: [attributeColumn('a.name')],
         suggestedFilters: ['a.name'],
       }),
       inventoryType({
         type: 'k8s.b',
+        category: 'kubernetes',
         name: 'B',
         columns: [attributeColumn('b.name')],
         suggestedFilters: ['b.name'],
@@ -198,6 +200,7 @@ describe('getFilterControls', () => {
     const labelled = [
       inventoryType({
         type: 'k8s.a',
+        category: 'kubernetes',
         name: 'A',
         columns: [attributeColumn('a.name', 'A name'), attributeColumn('b.name')],
         suggestedFilters: ['a.name', 'b.name'],

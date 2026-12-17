@@ -6,7 +6,6 @@
  */
 
 import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
-import { getCategoryOfType } from '../../utils/entity_categories';
 import { getAttributeLabel, getCategoryLabel } from './labels';
 
 export interface FilterControlsParams {
@@ -27,7 +26,7 @@ export interface FilterControls {
   attributes: FilterOption[];
 }
 
-const getCategoryOrTypeId = ({ type }: InventoryType): string => getCategoryOfType(type) ?? type;
+const getCategoryOrTypeId = ({ type, category }: InventoryType): string => category ?? type;
 
 const getActiveCategory = ({
   pageCategory,
