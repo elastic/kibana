@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { xor } from 'lodash';
 import type { Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { AlertingServerStart } from '@kbn/alerting-plugin/server';
@@ -103,20 +102,24 @@ const refreshRemoteSearchState = (endpointServices: EndpointAppContextService): 
   endpointServices.requestMetadataTransformsCheck();
 };
 
-/** Whether the update changes the output or agent policies the integration sends data with; omitted fields are unchanged */
-const isDataDestinationChange = (
+/** Identifies where an integration sends its data: its output override and its agent policies */
+const getDataDestination = ({
+  output_id: outputId,
+  policy_ids: policyIds,
+}: Pick<NewPackagePolicy, 'output_id' | 'policy_ids'>): string =>
+  JSON.stringify([outputId ?? null, [...new Set(policyIds)].sort()]);
+
+/** Where the integration sends its data once the update is saved; omitted fields are unchanged */
+const getUpdatedDataDestination = (
   currentPolicy: PackagePolicy,
   update: NewPackagePolicy
-): boolean => {
+): string => {
   const {
     output_id: outputId = currentPolicy.output_id,
     policy_ids: policyIds = currentPolicy.policy_ids,
   } = update;
 
-  return (
-    (outputId ?? null) !== (currentPolicy.output_id ?? null) ||
-    xor(policyIds, currentPolicy.policy_ids).length > 0
-  );
+  return getDataDestination({ output_id: outputId, policy_ids: policyIds });
 };
 
 const getEndpointPolicyForAgentPolicy = async (
@@ -535,9 +538,16 @@ export const getPackagePolicyUpdateCallback = (
         featureUsageService
       );
 
-      if (currentPolicy && isDataDestinationChange(currentPolicy, newPackagePolicy)) {
-        // Fleet saves the update after this callback, so the post-update callback requests the check
-        endpointServices.addPendingMetadataTransformsCheck(endpointIntegrationData.id);
+      if (currentPolicy) {
+        const dataDestination = getUpdatedDataDestination(currentPolicy, newPackagePolicy);
+        // Fleet saves the update after this callback, so the post-update callback requests the
+        // check once a policy with this data destination is saved
+        if (dataDestination !== getDataDestination(currentPolicy)) {
+          endpointServices.addPendingMetadataTransformsCheck(
+            endpointIntegrationData.id,
+            dataDestination
+          );
+        }
       }
     }
 
@@ -610,8 +620,12 @@ export const getPackagePolicyPostUpdateCallback = (
     logger.debug(`Processing endpoint integration policy (post update): ${packagePolicy.id}`);
 
     endpointServices.resetCcsCache();
-    // Only when the update callback recorded a change of the integration's output or agent policies
-    endpointServices.requestPendingMetadataTransformsCheck(packagePolicy.id);
+    // Only when the update callback recorded a change to the output or agent policies this saved
+    // policy has, so a concurrent unrelated update of the policy cannot consume it
+    endpointServices.requestPendingMetadataTransformsCheck(
+      packagePolicy.id,
+      getDataDestination(packagePolicy)
+    );
 
     // The check below will run in the background - we don't need to wait for it
     createPolicyDataStreamsIfNeeded({

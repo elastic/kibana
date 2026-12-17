@@ -3524,10 +3524,48 @@ if (ctx._source.containsKey('tags')) {
       const expectCheckRecorded = () => {
         expect(endpointServicesMock.addPendingMetadataTransformsCheck).toHaveBeenCalledTimes(1);
         expect(endpointServicesMock.addPendingMetadataTransformsCheck).toHaveBeenCalledWith(
-          endpointPolicy.id
+          endpointPolicy.id,
+          expect.any(String)
         );
         expect(endpointServicesMock.requestMetadataTransformsCheck).not.toHaveBeenCalled();
       };
+
+      const invokePostUpdate = async (savedPolicy: PackagePolicy) => {
+        await getPackagePolicyPostUpdateCallback(endpointServicesMock)(
+          savedPolicy,
+          savedObjectsClientMock.create(),
+          endpointServicesMock.getInternalEsClient()
+        );
+      };
+
+      it('requests the recorded check only for the save that has the recorded destination', async () => {
+        await invokeUpdate({ output_id: 'remote-es-output' });
+        const [[, recordedDestination]] = jest.mocked(
+          endpointServicesMock.addPendingMetadataTransformsCheck
+        ).mock.calls;
+
+        // an unrelated update of the same policy saved first keeps the current output
+        await invokePostUpdate(endpointPolicy);
+        await invokePostUpdate({ ...endpointPolicy, output_id: 'remote-es-output' });
+
+        const requestPending = jest.mocked(
+          endpointServicesMock.requestPendingMetadataTransformsCheck
+        );
+        expect(requestPending).toHaveBeenCalledTimes(2);
+        expect(requestPending.mock.calls[0][1]).not.toEqual(recordedDestination);
+        expect(requestPending).toHaveBeenLastCalledWith(endpointPolicy.id, recordedDestination);
+      });
+
+      it('does not record a metadata transforms check when only the order of the agent policies changes', async () => {
+        const policyIds = [...endpointPolicy.policy_ids, 'other-agent-policy'];
+        (
+          endpointServicesMock.getInternalFleetServices().packagePolicy.get as jest.Mock
+        ).mockResolvedValue({ ...endpointPolicy, policy_ids: policyIds });
+
+        await invokeUpdate({ policy_ids: [...policyIds].reverse() });
+
+        expect(endpointServicesMock.addPendingMetadataTransformsCheck).not.toHaveBeenCalled();
+      });
 
       it('records a metadata transforms check when the output changes', async () => {
         await invokeUpdate({ output_id: 'remote-es-output' });
@@ -3570,7 +3608,8 @@ if (ctx._source.containsKey('tags')) {
 
         expectRefreshed({ checkRequested: false });
         expect(endpointServicesMock.requestPendingMetadataTransformsCheck).toHaveBeenCalledWith(
-          endpointPolicy.id
+          endpointPolicy.id,
+          expect.any(String)
         );
       });
 

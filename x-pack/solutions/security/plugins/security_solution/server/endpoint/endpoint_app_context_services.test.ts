@@ -367,11 +367,11 @@ describe('test endpoint app context services', () => {
         const taskManager = taskManagerMock.createStart();
         startService(taskManager);
 
-        service.addPendingMetadataTransformsCheck('policy-1');
+        service.addPendingMetadataTransformsCheck('policy-1', 'remote');
         await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS * 2);
         expect(taskManager.runSoon).not.toHaveBeenCalled();
 
-        service.requestPendingMetadataTransformsCheck('policy-1');
+        service.requestPendingMetadataTransformsCheck('policy-1', 'remote');
         await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
         expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
       });
@@ -380,21 +380,36 @@ describe('test endpoint app context services', () => {
         const taskManager = taskManagerMock.createStart();
         startService(taskManager);
 
-        service.addPendingMetadataTransformsCheck('policy-1');
-        service.requestPendingMetadataTransformsCheck('policy-2');
+        service.addPendingMetadataTransformsCheck('policy-1', 'remote');
+        service.requestPendingMetadataTransformsCheck('policy-2', 'remote');
         await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
 
         expect(taskManager.runSoon).not.toHaveBeenCalled();
+      });
+
+      it('keeps the record when another update of the policy is saved first', async () => {
+        const taskManager = taskManagerMock.createStart();
+        startService(taskManager);
+
+        service.addPendingMetadataTransformsCheck('policy-1', 'remote');
+        // an unrelated update of the same policy, saved with the current destination
+        service.requestPendingMetadataTransformsCheck('policy-1', 'local');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+        expect(taskManager.runSoon).not.toHaveBeenCalled();
+
+        service.requestPendingMetadataTransformsCheck('policy-1', 'remote');
+        await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
+        expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
       });
 
       it('requests a recorded check for one saved update only', async () => {
         const taskManager = taskManagerMock.createStart();
         startService(taskManager);
 
-        service.addPendingMetadataTransformsCheck('policy-1');
-        service.requestPendingMetadataTransformsCheck('policy-1');
+        service.addPendingMetadataTransformsCheck('policy-1', 'remote');
+        service.requestPendingMetadataTransformsCheck('policy-1', 'remote');
         await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
-        service.requestPendingMetadataTransformsCheck('policy-1');
+        service.requestPendingMetadataTransformsCheck('policy-1', 'remote');
         await jest.advanceTimersByTimeAsync(METADATA_TRANSFORMS_CHECK_DELAY_MS);
 
         expect(taskManager.runSoon).toHaveBeenCalledTimes(1);

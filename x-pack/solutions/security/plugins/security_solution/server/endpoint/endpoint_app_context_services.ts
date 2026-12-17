@@ -224,8 +224,8 @@ export class EndpointAppContextService {
   /** Whether the last `isCcsEnabled` check failed, so a streak of failures warns only once */
   private ccsCheckFailing = false;
   private metadataTransformsCheckRetries = 0;
-  /** Package policies whose update changes where they send data, waiting for the update to be saved */
-  private readonly pendingMetadataTransformsChecks = new Set<string>();
+  /** Data destinations package policy updates move to, by policy ID, until such an update is saved */
+  private readonly pendingMetadataTransformsChecks = new Map<string, Set<string>>();
   private stopped = false;
   private readonly scheduleMetadataTransformsCheck = debounce(() => {
     void this.runMetadataTransformsCheck();
@@ -486,22 +486,35 @@ export class EndpointAppContextService {
   }
 
   /**
-   * Records that an update of the package policy changes where it sends data. Fleet runs the update
-   * callback before it saves the policy, so the check is requested by
-   * `requestPendingMetadataTransformsCheck` from the post-update callback, once the update is saved.
+   * Records that an update of the package policy moves its data to `dataDestination`. Fleet runs the
+   * update callback before it saves the policy, so the check is requested by
+   * `requestPendingMetadataTransformsCheck` from the post-update callback, once a policy with that
+   * destination is saved.
    */
-  public addPendingMetadataTransformsCheck(packagePolicyId: string): void {
-    this.pendingMetadataTransformsChecks.add(packagePolicyId);
+  public addPendingMetadataTransformsCheck(packagePolicyId: string, dataDestination: string): void {
+    const dataDestinations = this.pendingMetadataTransformsChecks.get(packagePolicyId) ?? new Set();
+    dataDestinations.add(dataDestination);
+    this.pendingMetadataTransformsChecks.set(packagePolicyId, dataDestinations);
   }
 
   /**
-   * Requests the metadata transforms check recorded for a saved package policy update, if any. An
-   * update rejected after it was recorded leaves the record for the next saved update of the policy.
+   * Requests the metadata transforms check recorded for a saved package policy, if an update moving
+   * it to the saved `dataDestination` was recorded. Another update of the same policy saved first
+   * keeps a different destination, so it leaves the record alone. An update rejected after it was
+   * recorded leaves its record until a policy with that destination is saved.
    */
-  public requestPendingMetadataTransformsCheck(packagePolicyId: string): void {
-    if (this.pendingMetadataTransformsChecks.delete(packagePolicyId)) {
-      this.requestMetadataTransformsCheck();
+  public requestPendingMetadataTransformsCheck(
+    packagePolicyId: string,
+    dataDestination: string
+  ): void {
+    const dataDestinations = this.pendingMetadataTransformsChecks.get(packagePolicyId);
+    if (!dataDestinations?.delete(dataDestination)) {
+      return;
     }
+    if (!dataDestinations.size) {
+      this.pendingMetadataTransformsChecks.delete(packagePolicyId);
+    }
+    this.requestMetadataTransformsCheck();
   }
 
   private async runMetadataTransformsCheck(): Promise<void> {
