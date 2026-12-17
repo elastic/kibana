@@ -38,6 +38,13 @@ export const parseWholeReference = (value: unknown): WholeReference | undefined 
   return { form: span.form, expression: span.expression };
 };
 
+/**
+ * Whether the value holds a reference anywhere: a whole one, a Liquid tag, or text with a reference
+ * in it (a trailing space, surrounding text). What a field takes from "Data" rather than "Fixed".
+ */
+export const containsReference = (value: unknown): boolean =>
+  isReferenceValue(value) || (typeof value === 'string' && scanReferenceSpans(value).length > 0);
+
 /** Rewrites a whole text-form reference (`{{ x }}`) as the value form (`${{ x }}`). */
 export const toValueFormToken = (token: string): string => {
   const reference = parseWholeReference(token);

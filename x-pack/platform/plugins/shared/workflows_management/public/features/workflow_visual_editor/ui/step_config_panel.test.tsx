@@ -185,6 +185,40 @@ describe('StepConfigPanel', () => {
     expect(screen.getByTestId('workflowStepConfigPanelTypeSubtitle')).toHaveTextContent(/^slack$/);
   });
 
+  describe('a connector id with text around its reference', () => {
+    const MIXED = 'name: notify\ntype: slack\nconnector-id: "{{ a }} a"\nwith:\n  message: hi\n';
+    const isChosen = (testId: string) =>
+      screen.getByTestId(testId).getAttribute('aria-pressed') === 'true';
+
+    it('is on Data when the panel is opened, not on Fixed', () => {
+      renderPanel({ initialFragment: MIXED });
+      expect(isChosen('workflowStepConfigField-connector-id-source-data')).toBe(true);
+      expect(isChosen('workflowStepConfigField-connector-id-source-fixed')).toBe(false);
+      // The connector list is the Fixed side: it must not hold the text.
+      expect(
+        screen.queryByTestId('workflowStepConfigField-connector-id')?.querySelector('input')
+      ).toBeNull();
+      expect(screen.getByTestId('workflowStepConfigField-connector-id')).toHaveAttribute(
+        'data-mode',
+        'read'
+      );
+    });
+
+    it('stays on Data when the panel is closed and opened again', () => {
+      const first = renderPanel({ initialFragment: MIXED });
+      first.unmount();
+      renderPanel({ initialFragment: MIXED });
+      expect(isChosen('workflowStepConfigField-connector-id-source-data')).toBe(true);
+    });
+
+    it('is cleared when the field goes back to Fixed, as a whole reference is', () => {
+      const { onFragmentChange } = renderPanel({ initialFragment: MIXED });
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-connector-id-source-fixed'));
+      expect(onFragmentChange.mock.calls.pop()?.[0]).not.toMatch(/\{\{ a \}\}/);
+      expect(isChosen('workflowStepConfigField-connector-id-source-fixed')).toBe(true);
+    });
+  });
+
   describe('empty required fields', () => {
     const EMPTY_MESSAGE = 'name: notify\ntype: slack\nconnector-id: abc\nwith:\n  message: ""\n';
 
