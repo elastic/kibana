@@ -32,13 +32,11 @@ const useLabel = i18n.translate('xpack.nightshift.automations.connections.github
 interface ConnectGithubButtonProps {
   size?: 's' | 'xs';
   fill?: boolean;
-  label?: string;
 }
 
 export const ConnectGithubButton = ({
   size = 's',
   fill = false,
-  label,
 }: ConnectGithubButtonProps): React.ReactElement | null => {
   const { groups, agent } = useConnectorsByType();
   const { assign, updatingId, canEditAgent, hasConnectorsAllPrivileges } = agent;
@@ -65,7 +63,7 @@ export const ConnectGithubButton = ({
         element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
       })}
     >
-      {label ?? (existing ? useLabel : connectLabel)}
+      {existing ? useLabel : connectLabel}
     </EuiButton>
   );
 

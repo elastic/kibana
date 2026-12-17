@@ -22,7 +22,7 @@ import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { listLabels } from './translations';
 
-export const heroLabels = {
+const heroLabels = {
   title: i18n.translate('xpack.nightshift.automations.templates.hero.title', {
     defaultMessage: 'Automate your investigations',
   }),

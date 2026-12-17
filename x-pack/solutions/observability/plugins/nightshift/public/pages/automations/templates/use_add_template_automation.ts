@@ -6,6 +6,7 @@
  */
 
 import { useMemo, useState } from 'react';
+import type { SlackChannelBinding } from '@kbn/elastic-apps-common';
 import {
   useCreateAutomation,
   useFetchAutomations,
@@ -16,25 +17,41 @@ import { toAutomationRequestBody } from '../flyouts/form/to_automation_request';
 import { canSaveAutomation } from '../flyouts/form/validation';
 import type { AutomationTemplate } from './automation_templates';
 
+export interface DefaultChannels {
+  /** Channel a Slack trigger listens to; set only when the choice is unambiguous. */
+  readonly listen: string | undefined;
+  readonly post: string | undefined;
+}
+
+/** Picks channels a template can use without asking: public ones only, and one to listen to. */
+export const getDefaultChannels = (bindings: readonly SlackChannelBinding[]): DefaultChannels => {
+  const publicChannels = bindings.flatMap(({ channel, visibility }) =>
+    channel && visibility !== 'private' ? [channel] : []
+  );
+  return {
+    listen: publicChannels.length === 1 ? publicChannels[0] : undefined,
+    post: publicChannels[0],
+  };
+};
+
 /**
- * Fills the Slack fields a template leaves for the user with a connected channel, so the template
- * can be added without opening the form.
+ * Fills the Slack fields a template leaves for the user, so the template can be added without
+ * opening the form.
  */
-export const withDefaultChannel = (
+export const withDefaultChannels = (
   values: AutomationFormValues,
-  channelId: string | undefined
+  { listen, post }: DefaultChannels
 ): AutomationFormValues => {
-  if (!channelId) return values;
   const { trigger, slackAction } = values;
   return {
     ...values,
     trigger:
-      trigger && isSlackTrigger(trigger) && trigger.channels.length === 0
-        ? { ...trigger, channels: [channelId] }
+      listen && trigger && isSlackTrigger(trigger) && trigger.channels.length === 0
+        ? { ...trigger, channels: [listen] }
         : trigger,
     slackAction:
-      slackAction?.target === 'channel' && !slackAction.destination.trim()
-        ? { ...slackAction, destination: channelId }
+      post && slackAction?.target === 'channel' && !slackAction.destination.trim()
+        ? { ...slackAction, destination: post }
         : slackAction,
   };
 };
@@ -58,15 +75,16 @@ export const useAddTemplateAutomation = (): AddTemplateAutomation => {
   const { data } = useFetchAutomations();
   const { bindings } = useAllRelayAppBindings();
   const [addingId, setAddingId] = useState<string | undefined>();
-  const defaultChannel = bindings[0]?.channel;
+  const defaultChannels = useMemo(() => getDefaultChannels(bindings), [bindings]);
   const existingNames = useMemo(
     () => new Set((data?.automations ?? []).map(({ name }) => name)),
     [data?.automations]
   );
 
   const add = (template: AutomationTemplate): boolean => {
+    if (addingId) return true;
     const values = {
-      ...withDefaultChannel(template.toFormValues(), defaultChannel),
+      ...withDefaultChannels(template.toFormValues(), defaultChannels),
       name: toUniqueName(template.title, existingNames),
     };
     const { trigger } = values;

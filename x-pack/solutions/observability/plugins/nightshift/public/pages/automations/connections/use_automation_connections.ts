@@ -17,13 +17,12 @@ import {
 import { useRelayAppConnection } from '../../settings/components/apps_section/use_relay_app_connection';
 import type { AutomationRequirement, ConnectionState } from './types';
 
-export const GITHUB_ACTION_TYPE_ID = '.github';
+const GITHUB_ACTION_TYPE_ID = '.github';
 
 export interface AutomationConnections {
   readonly slack: ConnectionState;
   readonly github: ConnectionState;
   readonly isReady: (requirements: readonly AutomationRequirement[]) => boolean;
-  readonly missing: (requirements: readonly AutomationRequirement[]) => AutomationRequirement[];
 }
 
 export interface SlackConnectionInput {
@@ -176,17 +175,13 @@ export const useAutomationConnections = (): AutomationConnections => {
 
   // Anything but `connected` counts as missing, loading included, so a template never looks
   // ready before the statuses are known.
-  const missing = useCallback(
+  const isReady = useCallback(
     (requirements: readonly AutomationRequirement[]) =>
-      requirements.filter(
-        (requirement) => (requirement === 'slack' ? slack : github).status !== 'connected'
+      requirements.every(
+        (requirement) => (requirement === 'slack' ? slack : github).status === 'connected'
       ),
     [slack, github]
   );
-  const isReady = useCallback(
-    (requirements: readonly AutomationRequirement[]) => missing(requirements).length === 0,
-    [missing]
-  );
 
-  return useMemo(() => ({ slack, github, isReady, missing }), [slack, github, isReady, missing]);
+  return useMemo(() => ({ slack, github, isReady }), [slack, github, isReady]);
 };
