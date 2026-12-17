@@ -36,6 +36,7 @@ const makeSource = (id: string, enabled: boolean) => ({
 const makeHandlerParams = ({
   continuousOnboardingEnabled = true,
   storedContinuousOnboardingEnabled = continuousOnboardingEnabled ? true : undefined,
+  storedSettingsReadable = true,
   maintenanceState = 'enabled',
   ensureWorkflow = jest.fn().mockResolvedValue(undefined),
 }: {
@@ -43,6 +44,8 @@ const makeHandlerParams = ({
   continuousOnboardingEnabled?: boolean;
   /** Stored value of the same setting, when the cache is behind it. Without one the key is absent, as the browser write left it. */
   storedContinuousOnboardingEnabled?: boolean;
+  /** False when the stored settings read fails, which the settings client answers with no values. */
+  storedSettingsReadable?: boolean;
   /** Maintenance state of the request space. */
   maintenanceState?: 'enabled' | 'paused';
   /** Stands in for the workflow service's `ensureWorkflow`. */
@@ -71,12 +74,18 @@ const makeHandlerParams = ({
             : 24
         ),
         getUserProvided: jest.fn(async (bypassCache?: boolean) => {
+          if (!storedSettingsReadable) {
+            return {};
+          }
           const userValue = bypassCache
             ? storedContinuousOnboardingEnabled
             : continuousOnboardingEnabled;
-          return userValue
-            ? { [OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED]: { userValue } }
-            : {};
+          return {
+            buildNum: { userValue: 1 },
+            ...(userValue && {
+              [OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED]: { userValue },
+            }),
+          };
         }),
       },
       getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
@@ -171,6 +180,21 @@ describe('eligibleStreamsRoute', () => {
           makeHandlerParams({ continuousOnboardingEnabled: false, ensureWorkflow })
         )
       ).resolves.toMatchObject(NOTHING_TO_SCHEDULE);
+    });
+
+    it('leaves the workflow enabled when the stored settings cannot be read', async () => {
+      const ensureWorkflow = jest.fn().mockResolvedValue(undefined);
+
+      await expect(
+        eligibleRoute.handler(
+          makeHandlerParams({
+            continuousOnboardingEnabled: false,
+            storedSettingsReadable: false,
+            ensureWorkflow,
+          })
+        )
+      ).resolves.toMatchObject(NOTHING_TO_SCHEDULE);
+      expect(ensureWorkflow).not.toHaveBeenCalled();
     });
 
     it('leaves the workflow to Pause and Resume while the space is paused', async () => {
