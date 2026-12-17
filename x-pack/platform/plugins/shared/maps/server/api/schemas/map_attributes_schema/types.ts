@@ -8,7 +8,7 @@
 import type { z } from '@kbn/zod';
 import type {
   adhocDataViewSchema,
-  mapAttributesSchema,
+  getMapAttributesSchema,
   mapCenterSchema,
 } from './map_attributes_schema';
 import type { customIconSchema, settingsSchema } from './settings_schema';
@@ -18,6 +18,6 @@ export type CustomIcon = z.output<typeof customIconSchema>;
 /**
  * Shape of map attributes in REST APIs
  */
-export type MapAttributes = z.output<typeof mapAttributesSchema>;
+export type MapAttributes = z.output<ReturnType<typeof getMapAttributesSchema>>;
 export type MapCenter = z.output<typeof mapCenterSchema>;
 export type MapSettings = Required<z.output<typeof settingsSchema>>;

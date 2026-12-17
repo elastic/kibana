@@ -29,27 +29,27 @@ import {
   LearnMorePanel,
   ManageAutomationsLink,
   OverviewStatCards,
-  RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
   RecentKnowledgeDocumentsPanel,
   SourcesPanel,
 } from '../components/ai_index_detail';
-import { buildAiIndexOnboardingPrompt } from '../components/ai_index_detail/onboarding_prompt';
+import type { ConnectAgentPrompts } from '../components/ai_index_detail/connect_agent_panel';
+import { buildConnectAgentPrompts } from '../components/ai_index_detail/connect_agent_prompts';
 import { SettingsTab } from '../components/ai_index_detail/settings';
 import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/setup_wizard';
 import { KnowledgeDocumentsPanel } from '../components/ki';
 import { useAiIndex } from '../hooks/use_ai_index';
 import { useAgentConnection } from '../hooks/use_agent_connection';
+import { useChatAgents } from '../hooks/use_chat_agents';
 import { useSetupPoll } from '../hooks/use_setup_poll';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
 import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
 import { useKibanaUrl } from '../hooks/use_kibana_url';
-import { useListKi } from '../hooks/use_list_ki';
+import { useKnowledgeDocumentsCount } from '../hooks/use_knowledge_documents_count';
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
 import { useNavigation } from '../hooks/use_navigation';
 import { useSetupWizard } from '../hooks/use_setup_wizard';
-import { useSetupWizardEnabled } from '../hooks/use_setup_wizard_enabled';
 import { useSetupWizardProgress } from '../hooks/use_setup_wizard_progress';
 import { getVisibleAutomations, getVisibleWorkflowIds } from '../utils/visible_automations';
 import {
@@ -72,6 +72,9 @@ import type { AiIndexCreatedLocationState } from '../ai_index_created_location_s
 // Flex items don't shrink below their content, so a long title or type name would push the
 // chart off screen.
 const shrinkableFlexItemStyle = css({ minWidth: 0 });
+
+// The panel is hidden, so its prompts are not built.
+const NO_CONNECT_AGENT_PROMPTS: ConnectAgentPrompts = { ownAgent: '', codingAgent: '' };
 
 const managedBadgeLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.managedBadge', {
   defaultMessage: 'Managed',
@@ -145,24 +148,18 @@ export const AiIndexDetailPage = () => {
     history.replace({ ...location, state: undefined });
   }, [location, history]);
 
+  // Knowledge documents the tree lists by default: active, without relationships. The URL id, so
+  // the count loads in parallel with the AI index instead of after it.
   const {
-    summary,
-    isLoading: isKiSummaryLoading,
-    isPreviousData: isKiSummaryPreviousData,
+    total: knowledgeDocumentsTotal,
+    isLoading: isKiSummaryPending,
     error: kiSummaryError,
     refetch: refetchKiSummary,
-  } = useListKi({
-    // The URL id, so the summary loads in parallel with the AI index instead of after it.
-    aiIndexId: id,
-    ...RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
-    // No toast for an AI index that does not exist: the page shows that error.
-    notifyOnError: aiIndex !== undefined,
-  });
+  } = useKnowledgeDocumentsCount(id);
 
-  // `useListKi` keeps the previous AI index's response while this one loads.
-  const isKiSummaryPending = isKiSummaryLoading || (isKiSummaryPreviousData && !kiSummaryError);
   const hasLoadedKiSummary = aiIndex !== undefined && !isKiSummaryPending;
-  const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
+  const hasKnowledgeIndicators =
+    hasLoadedKiSummary && !kiSummaryError && knowledgeDocumentsTotal > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
   // Only the Settings tab shows the spend panel, so no other tab keeps the spend query polling.
@@ -177,11 +174,9 @@ export const AiIndexDetailPage = () => {
   }
   const hasSpendFailed = spendFailedForId !== undefined && spendFailedForId === aiIndex?.id;
 
-  const agentConnection = useAgentConnection({
-    aiIndexId: id,
-    aiIndex,
-    isMemoryEnabled,
-  });
+  const agentConnection = useAgentConnection({ aiIndexId: id, aiIndex, isMemoryEnabled });
+  // Only the Overview of an AI index that is not managed shows the connect panel.
+  const chatAgents = useChatAgents(id, { enabled: isOverviewTab && aiIndex?.managed !== true });
 
   // The connect panel and the setup wizard live on the Overview, so it checks for progress there.
   // Also after a failed check, so one network error doesn't stop the wait for good.
@@ -193,7 +188,10 @@ export const AiIndexDetailPage = () => {
     refetchAgentConnection: agentConnection.refetch,
     // Not after a failed count: each new try would show the error toast again.
     isWaitingForDocuments:
-      hasLoadedKiSummary && !kiSummaryError && aiIndex?.managed !== true && summary.total === 0,
+      hasLoadedKiSummary &&
+      !kiSummaryError &&
+      aiIndex?.managed !== true &&
+      knowledgeDocumentsTotal === 0,
     refetchDocumentCount: refetchKiSummary,
   });
 
@@ -225,11 +223,9 @@ export const AiIndexDetailPage = () => {
     [automations, isMemoryEnabled]
   );
   const isManaged = aiIndex?.managed === true;
-  const isSetupWizardEnabled = useSetupWizardEnabled();
   const setupWizardProgress = useSetupWizardProgress({
     aiIndex,
     isMemoryEnabled,
-    isSetupWizardEnabled,
   });
   const setupWizard = useSetupWizard({
     aiIndexId: id,
@@ -238,7 +234,6 @@ export const AiIndexDetailPage = () => {
     isProgressLoading: setupWizardProgress.isLoading,
     isProgressError: setupWizardProgress.isError,
     isActive: isOverviewTab,
-    isEnabled: isSetupWizardEnabled,
   });
   // The setup wizard replaces the "AI index created" callout.
   const isSetupWizardShown = setupWizard.status === 'shown';
@@ -249,24 +244,16 @@ export const AiIndexDetailPage = () => {
   }, [isSetupWizardShown]);
 
   const { kibanaUrl } = useKibanaUrl();
-  const onboardingPrompt = useMemo(() => {
+  const connectAgentPrompts = useMemo((): ConnectAgentPrompts => {
     if (!showNoDocsOverview && !showOnboardingPanel) {
-      return '';
+      return NO_CONNECT_AGENT_PROMPTS;
     }
-    return buildAiIndexOnboardingPrompt({
+    return buildConnectAgentPrompts({
       aiIndexId: resolvedAiIndexId,
-      aiIndexDest: aiIndex?.dest.value ?? '',
       kibanaUrl,
       isMemoryEnabled,
     });
-  }, [
-    aiIndex?.dest.value,
-    isMemoryEnabled,
-    kibanaUrl,
-    resolvedAiIndexId,
-    showNoDocsOverview,
-    showOnboardingPanel,
-  ]);
+  }, [isMemoryEnabled, kibanaUrl, resolvedAiIndexId, showNoDocsOverview, showOnboardingPanel]);
 
   useContextEngineBreadcrumbs(pageTitle ? [{ text: pageTitle }] : []);
 
@@ -340,7 +327,7 @@ export const AiIndexDetailPage = () => {
         label: knowledgeIndicatorsTabLabel,
         isSelected: isKnowledgeIndicatorsTab,
         onClick: () => navigateToContextEngine(getAiIndexKnowledgeDocumentsPath(resolvedAiIndexId)),
-        badge: hasKnowledgeIndicators ? summary.total : undefined,
+        badge: hasKnowledgeIndicators ? knowledgeDocumentsTotal : undefined,
         'data-test-subj': 'contextAiIndexDetailTab-knowledge_indicators',
       });
     }
@@ -361,11 +348,11 @@ export const AiIndexDetailPage = () => {
     isOverviewTab,
     isSettingsTab,
     isSourcesTab,
+    knowledgeDocumentsTotal,
     navigateToContextEngine,
     resolvedAiIndexId,
     showKnowledgeIndicatorsTabInHeader,
     sourcesTabBadge,
-    summary.total,
   ]);
 
   const sourcesPanel = (
@@ -386,10 +373,11 @@ export const AiIndexDetailPage = () => {
 
   const connectAgentPanel = (
     <ConnectAgentPanel
-      prompt={onboardingPrompt}
+      prompts={connectAgentPrompts}
       hasMemory={
         agentConnection.status === 'loading' ? undefined : agentConnection.status === 'connected'
       }
+      chatAgents={chatAgents}
     />
   );
 
@@ -410,7 +398,7 @@ export const AiIndexDetailPage = () => {
       {/* The top sections render with skeletons right away, so nothing is pushed down while they load. */}
       <OverviewStatCards
         aiIndexId={resolvedAiIndexId}
-        knowledgeDocumentsCount={kiSummaryError ? undefined : summary.total}
+        knowledgeDocumentsCount={kiSummaryError ? undefined : knowledgeDocumentsTotal}
         sourcesCount={sources.length}
         automationsCount={visibleAutomationsCount}
         isManaged={isManaged}

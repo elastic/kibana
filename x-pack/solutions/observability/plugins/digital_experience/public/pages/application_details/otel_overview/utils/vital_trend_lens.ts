@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { LensAttributes, XYConfigESQL } from '@kbn/lens-embeddable-utils';
 import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import { CORE_WEB_VITAL, CORE_WEB_VITAL_THRESHOLDS } from '../../../../../common/core_web_vitals';
@@ -35,12 +36,14 @@ export const vitalTrendConfig = ({
   vital,
   title,
   query,
+  scope,
   colors,
 }: {
   vital: CoreWebVital;
   /** The chart's title, e.g. "LCP (p75)", which Inspect and Open in Discover show too. */
   title: string;
   query: string;
+  scope?: estypes.QueryDslQueryContainer;
   colors: VitalTrendColors;
 }): XYConfigESQL => {
   const { good, needsImprovement } = CORE_WEB_VITAL_THRESHOLDS[vital];
@@ -48,6 +51,7 @@ export const vitalTrendConfig = ({
   return {
     type: 'xy',
     title,
+    ...(scope ? { filters: [{ type: 'dsl' as const, dsl: { query: scope } }] } : {}),
     // The panel names the vital and the time range speaks for itself.
     axis: { x: { title: { visible: false } }, y: { title: { visible: false } } },
     layers: [

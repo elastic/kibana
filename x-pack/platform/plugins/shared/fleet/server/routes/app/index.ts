@@ -292,6 +292,7 @@ export const registerRoutes = (
   router.versioned
     .post({
       path: APP_API_ROUTES.GENERATE_SERVICE_TOKEN_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENTS.ALL],

@@ -2000,6 +2000,11 @@
             "type": "string"
           },
           "state": {
+            "enum": [
+              1,
+              2,
+              3
+            ],
             "type": "integer"
           },
           "title": {
@@ -4820,7 +4825,6 @@
             "type": "string"
           },
           "internal": {
-            "default": false,
             "nullable": true,
             "type": "boolean"
           },
@@ -4990,7 +4994,6 @@
             "type": "string"
           },
           "internal": {
-            "default": false,
             "nullable": true,
             "type": "boolean"
           },
@@ -5555,7 +5558,7 @@
               "create_runner": "Grants create access to the runners.",
               "k8s_proxy": "Grants permission to perform Kubernetes API calls using the agent for Kubernetes.",
               "manage_runner": "Grants access to manage the runners.",
-              "mcp": "Grants read-write access to remote Model Context Protocol (MCP) server for tools execution.",
+              "mcp": "Grants read-write access to remote Model Context Protocol (MCP) server for tools execution. Does not grant direct access to the REST API endpoints behind MCP tools.",
               "mcp_orbit": "Grants access to the Orbit Knowledge Graph MCP server for graph queries and schema retrieval.",
               "read_api": "Grants read access to the API, including all groups and projects, the container registry, and the package registry.",
               "read_user": "Grants read-only access to your profile through the /user API endpoint, which includes username, public email, and full name. Also grants access to read-only API endpoints under /users.",
@@ -6804,6 +6807,7 @@
             }
           },
           {
+            "explode": false,
             "in": "query",
             "name": "not[labels]",
             "required": false,
@@ -6813,7 +6817,8 @@
               },
               "nullable": true,
               "type": "array"
-            }
+            },
+            "style": "form"
           },
           {
             "in": "query",
@@ -6840,6 +6845,7 @@
             }
           },
           {
+            "explode": false,
             "in": "query",
             "name": "not[iids]",
             "required": false,
@@ -6849,7 +6855,8 @@
               },
               "nullable": true,
               "type": "array"
-            }
+            },
+            "style": "form"
           },
           {
             "in": "query",
@@ -7901,6 +7908,7 @@
             }
           },
           {
+            "explode": false,
             "in": "query",
             "name": "not[labels]",
             "required": false,
@@ -7910,7 +7918,8 @@
               },
               "nullable": true,
               "type": "array"
-            }
+            },
+            "style": "form"
           },
           {
             "in": "query",

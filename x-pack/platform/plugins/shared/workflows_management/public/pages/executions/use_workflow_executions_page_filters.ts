@@ -7,7 +7,7 @@
 
 import { useCallback, useMemo, useRef } from 'react';
 import { useHistory } from 'react-router-dom';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 import {
   setWorkflowIdOnControlConfigs,

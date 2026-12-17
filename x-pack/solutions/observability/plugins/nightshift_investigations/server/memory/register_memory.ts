@@ -9,6 +9,7 @@ import type { CoreStart, ElasticsearchClient, KibanaRequest, Logger } from '@kbn
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { ContextEnginePluginSetup } from '@kbn/context-engine-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_INVESTIGATION_MEMORY_USAGE_ID } from '@kbn/nightshift-shared';
 import type { AuditedSandboxSession } from '../sandbox_audit';
@@ -155,6 +156,7 @@ export const runMemoryOptimize = async ({
   signal,
   getAgentBuilder,
   getInference,
+  getSearchInferenceEndpoints,
   getSavedObjects,
   getUiSettings,
   logger,
@@ -177,6 +179,7 @@ export const runMemoryOptimize = async ({
   signal?: AbortSignal;
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints?: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   logger: Logger;
@@ -198,6 +201,7 @@ export const runMemoryOptimize = async ({
     roundConnectorId,
     agentBuilder: getAgentBuilder(),
     inference: getInference(),
+    searchInferenceEndpoints: getSearchInferenceEndpoints?.(),
     savedObjects: getSavedObjects(),
     uiSettings: getUiSettings(),
     telemetryMetadata: createInvestigationBackgroundTelemetry(

@@ -66,14 +66,25 @@ test.describe('Digital Experience sessions', { tag: DIGITAL_EXPERIENCE_TAGS }, (
     });
 
     await test.step('keeps the sessions with JS errors, from the first page', async () => {
-      await digitalExperience.sessionsJsErrorsFilter.click();
+      await digitalExperience.sessionsKpi('jsErrors').click();
 
       await expect(digitalExperience.sessionsTable.rows).toHaveCount(SESSIONS_WITH_JS_ERRORS);
-      await expect(digitalExperience.sessionsKpi('total')).toContainText(
-        String(SESSIONS_WITH_JS_ERRORS)
-      );
+      await expect(digitalExperience.sessionsKpi('jsErrors').getByRole('checkbox')).toBeChecked();
+      await expect(digitalExperience.sessionsKpi('total')).toContainText(String(SESSION_COUNT));
       await expect(page).toHaveURL(/withJsErrors=true/);
       await expect(page).not.toHaveURL(/page=/);
+    });
+
+    await test.step('combines issues and restores both selections on reload', async () => {
+      await digitalExperience.sessionsKpi('failedRequests').click();
+      await expect(digitalExperience.sessionsTable.rows).toHaveCount(1);
+      await expect(digitalExperience.sessionRow(DETAILED_SESSION.id)).toBeVisible();
+      await page.reload();
+      await expect(digitalExperience.sessionsKpi('jsErrors').getByRole('checkbox')).toBeChecked();
+      await expect(
+        digitalExperience.sessionsKpi('failedRequests').getByRole('checkbox')
+      ).toBeChecked();
+      await expect(digitalExperience.sessionsTable.rows).toHaveCount(1);
     });
 
     await test.step('narrows to a browser', async () => {
@@ -96,24 +107,92 @@ test.describe('Digital Experience sessions', { tag: DIGITAL_EXPERIENCE_TAGS }, (
     });
   });
 
-  test('counts the frustrated sessions, and keeps only them with the Frustrated filter', async ({
+  test('filters sessions by frustration signals', async ({
     page,
     pageObjects: { digitalExperience },
   }) => {
     await digitalExperience.gotoSessions(SESSIONS_APP, { perPage: '10' }, SESSIONS_TIME_RANGE);
 
-    // The count and its share of the sessions run together in the text, so the count is not exact.
-    await expect(digitalExperience.sessionsKpi('withFrustration')).toContainText(
-      /Frustrated sessions\s*[1-9]/
-    );
+    const tile = digitalExperience.sessionsKpi('frustration');
+    await expect(tile.getByTestId('digitalExperienceSessionsKpiValue-frustration')).toHaveText('1');
     await expect(digitalExperience.sessionsKpi('total')).toContainText(String(SESSION_COUNT));
 
-    await digitalExperience.sessionsFrustrationFilter.click();
+    await tile.getByTestId('digitalExperienceSessionsFrustrationHint').click();
+    await expect(tile.getByRole('checkbox')).not.toBeChecked();
+    await tile.click();
 
     await expect(digitalExperience.sessionsTable.rows).toHaveCount(1);
-    await expect(digitalExperience.sessionsKpi('total')).toContainText(/^Sessions\s*1$/);
     await expect(digitalExperience.sessionRow(FRUSTRATED_SESSION.id)).toBeVisible();
     await expect(page).toHaveURL(/withFrustration=true/);
+
+    await tile.click();
+    await expect(digitalExperience.sessionsTable.rows).toHaveCount(10);
+    await expect(page).not.toHaveURL(/withFrustration=/);
+  });
+
+  test('draws a non-empty chart and highlights the selected issues', async ({
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoSessions(SESSIONS_APP, {}, SESSIONS_TIME_RANGE);
+
+    const chart = digitalExperience.sessionsChart;
+    await expect(chart).toContainText('With JS errors or failed requests');
+    await expect(chart.getByRole('figure')).toBeAttached();
+
+    await digitalExperience.sessionsKpi('jsErrors').click();
+
+    await expect(chart).not.toContainText('or failed requests');
+    await expect(chart).toContainText('With JS errors');
+    await expect(chart.getByRole('figure')).toBeAttached();
+  });
+
+  test('marks the journey step where a JS error happened', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoSessions(SESSIONS_APP, {}, SESSIONS_TIME_RANGE);
+
+    const journey = digitalExperience
+      .sessionRow(DETAILED_SESSION.id)
+      .getByTestId('digitalExperienceSessionJourney');
+    await expect(journey).toContainText(`${DETAILED_SESSION.pages.length} pages`);
+    await expect(journey).not.toContainText('/products');
+    await journey.click();
+    await expect(journey).toHaveAttribute('aria-expanded', 'true');
+    const steps = page.getByTestId('digitalExperienceSessionJourneyStep');
+    await expect(steps).toHaveCount(DETAILED_SESSION.pages.length);
+    // Marked on its second page, where the errors happened, and not on its last, which is clean.
+    await expect(steps.filter({ hasText: /^\/products$/ })).toHaveAttribute('data-marked', 'true');
+    await expect(steps.filter({ hasText: /^\/cart$/ })).not.toHaveAttribute('data-marked', 'true');
+  });
+
+  test('opens a session when its row is clicked', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoSessions(SESSIONS_APP, {}, SESSIONS_TIME_RANGE);
+
+    await digitalExperience
+      .sessionRow(DETAILED_SESSION.id)
+      .getByText(DETAILED_SESSION.user)
+      .click();
+
+    await expect(page).toHaveURL(new RegExp(`/sessions/${DETAILED_SESSION.id}\\?`));
+  });
+
+  test('picks the columns of the table from its header, and keeps them for the application', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await digitalExperience.gotoSessions(SESSIONS_APP, {}, SESSIONS_TIME_RANGE);
+    const headers = digitalExperience.sessionsColumnHeaders;
+    await expect(headers.filter({ hasText: 'Clicks' })).toHaveCount(0);
+
+    await digitalExperience.toggleSessionsColumn('clicks');
+
+    await expect(headers.filter({ hasText: 'Clicks' })).toHaveCount(1);
+    await page.reload();
+    await expect(headers.filter({ hasText: 'Clicks' })).toHaveCount(1);
   });
 
   test('opens a session with its waterfall and journey, then goes back to the same list', async ({
