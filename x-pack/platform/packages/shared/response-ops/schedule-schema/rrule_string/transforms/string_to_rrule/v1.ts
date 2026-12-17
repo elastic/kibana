@@ -21,16 +21,30 @@ export type ParseRruleStringResult =
 // Only used to know whether to store the dtstart, rrule-temporal parses the line itself
 const DTSTART_LINE_REGEX = /^\s*DTSTART[:;]/im;
 // rrule-temporal ignores a TZID in the RRULE line. Rules without a DTSTART are serialized with one,
-// so read it to keep their timezone.
-const RRULE_TZID_REGEX = /^\s*RRULE:.*[:;]TZID=([^;\s]+)/im;
+// so read it to keep their timezone. The line can have the RRULE: prefix or not, and TZID can be
+// in any position.
+const RRULE_TZID_REGEX = /^\s*(?:RRULE:)?(?:.*;)?TZID=([^;\s]+)/im;
 
 class RruleStringError extends Error {}
+
+const isValidTimeZone = (tzid: string): boolean => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tzid });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const isRruleStringFrequency = (value: string): value is RruleStringFrequency =>
   value in RRULE_STRING_FREQUENCIES;
 
 const parseWithLibrary = (value: string, hasDtstart: boolean): RRuleTemporal => {
   const tzid = hasDtstart ? undefined : value.match(RRULE_TZID_REGEX)?.[1];
+  // Without this check the library reports an invalid TZID as an invalid dtstart
+  if (tzid && !isValidTimeZone(tzid)) {
+    throw new RruleStringError(`Invalid TZID "${tzid}"`);
+  }
   try {
     // A DTSTART in the string takes precedence over the placeholder
     return new RRuleTemporal({
