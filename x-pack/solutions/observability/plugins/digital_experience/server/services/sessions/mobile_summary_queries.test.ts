@@ -93,6 +93,7 @@ describe('mobileSessionSummaryQuery', () => {
     expect(query).toContain('is_screen_view = COALESCE(scope.name == "UIViewController", false)');
     expect(query).toContain('crash_count = COUNT(*) WHERE is_crash');
     expect(query).toContain('screen_view_count = COUNT(*) WHERE is_screen_view');
+    expect(query).toContain('screen_names = VALUES(attributes.app.screen.name)');
     expect(query).toContain('tap_count = COUNT(*) WHERE event == "app.widget.click"');
     expect(query).toContain('http_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request');
     expect(query).toContain(

@@ -76,6 +76,7 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/core-test-helpers-model-versions'
   - '@kbn/kibana-utils-common'
+  - '@kbn/mcp-client'
 tags:
   - plugin
   - prod

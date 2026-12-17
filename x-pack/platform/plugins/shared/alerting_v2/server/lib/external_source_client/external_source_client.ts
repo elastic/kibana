@@ -15,6 +15,7 @@ import {
   createExternalSourceDataSchema,
   EXTERNAL_SOURCE_TYPES,
   externalSourceDataSchema,
+  putExternalSourceDataSchema,
   updateExternalSourceDataSchema,
 } from '@kbn/alerting-v2-schemas';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
@@ -27,6 +28,7 @@ import { buildSoSearch } from '../build_so_search';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
 import {
   getExternalSourceAlreadyExistsMessage,
+  getExternalSourceImmutableFieldsChangedMessage,
   getExternalSourceNotFoundMessage,
   getExternalSourceVersionConflictMessage,
   getInvalidExternalSourceDataMessage,
@@ -52,6 +54,7 @@ import type {
   FindExternalSourcesParams,
   FindExternalSourcesResponse,
   UpdateExternalSourceParams,
+  UpsertExternalSourceParams,
 } from './types';
 import {
   buildCreateExternalSourceAttributes,
@@ -65,6 +68,8 @@ import {
 } from './utils';
 
 const withApm = withApmDecorator('ExternalSourceClient');
+
+const IMMUTABLE_EXTERNAL_SOURCE_FIELDS = ['kind', 'type'] as const;
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PER_PAGE = 20;
@@ -106,11 +111,24 @@ export class ExternalSourceClient {
       params.data,
       'create'
     );
-    const actor = await this.userService.getCurrentActor();
     if (id !== undefined) {
       await this.assertExternalSourceIdAvailable(id);
     }
+    return this.createValidatedExternalSource({ id, data });
+  }
 
+  /**
+   * Creates the connector and the external source from validated data. The caller has already
+   * checked that a supplied `id` is available.
+   */
+  private async createValidatedExternalSource({
+    id,
+    data,
+  }: {
+    id?: string;
+    data: ExternalSourceData;
+  }): Promise<ExternalSourceResponse> {
+    const actor = await this.userService.getCurrentActor();
     const connectorId = await this.connectorService.create({
       type: data.type,
       name: data.metadata.name,
@@ -177,6 +195,44 @@ export class ExternalSourceClient {
     const data = this.parseExternalSourceData(externalSourceDataSchema, merged, 'update');
 
     return this.replaceExternalSource({ existing, type: existingType, data, actor });
+  }
+
+  /**
+   * Creates the external source at `id`, with its connector, when it does not exist. Otherwise
+   * replaces it with `data` and keeps its connector.
+   */
+  @withApm
+  public async upsertExternalSource(
+    params: UpsertExternalSourceParams
+  ): Promise<{ externalSource: ExternalSourceResponse; created: boolean }> {
+    const data = this.parseExternalSourceData(putExternalSourceDataSchema, params.data, 'upsert');
+    const existing = await this.findExternalSource(params.id);
+
+    if (!existing) {
+      const externalSource = await this.createValidatedExternalSource({ id: params.id, data });
+      return { externalSource, created: true };
+    }
+
+    // The kind, the type and the connector are fixed when the external source is created. The
+    // error names the fields but not the stored values, so an unsupported stored type is not echoed.
+    const changedFields = IMMUTABLE_EXTERNAL_SOURCE_FIELDS.filter(
+      (field) => data[field] !== existing.attributes[field]
+    );
+    if (changedFields.length > 0) {
+      throw Boom.conflict(getExternalSourceImmutableFieldsChangedMessage(changedFields), {
+        code: ALERTING_ERROR_CODES.IMMUTABLE_FIELDS_CHANGED,
+        details: { fields: changedFields },
+      });
+    }
+
+    const actor = await this.userService.getCurrentActor();
+    const externalSource = await this.replaceExternalSource({
+      existing,
+      type: data.type,
+      data,
+      actor,
+    });
+    return { externalSource, created: false };
   }
 
   @withApm
@@ -277,15 +333,10 @@ export class ExternalSourceClient {
    * duplicate does not create and then roll back a connector and its API key.
    */
   private async assertExternalSourceIdAvailable(id: string): Promise<void> {
-    try {
-      await this.externalSourceSavedObjectService.get(id);
-    } catch (e) {
-      if (e instanceof Error && SavedObjectsErrorHelpers.isNotFoundError(e)) {
-        return;
-      }
-      throw e;
+    const existing = await this.findExternalSource(id);
+    if (existing) {
+      throw this.alreadyExists(id);
     }
-    throw this.alreadyExists(id);
   }
 
   private alreadyExists(id: string): Boom.Boom {
@@ -307,6 +358,18 @@ export class ExternalSourceClient {
       code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_NOT_FOUND,
       details: { external_source_id: id },
     });
+  }
+
+  /** Returns the external source, or `undefined` when it does not exist. */
+  private async findExternalSource(id: string): Promise<ExternalSourceSavedObjectDoc | undefined> {
+    try {
+      return await this.externalSourceSavedObjectService.get(id);
+    } catch (e) {
+      if (e instanceof Error && SavedObjectsErrorHelpers.isNotFoundError(e)) {
+        return undefined;
+      }
+      throw e;
+    }
   }
 
   /**

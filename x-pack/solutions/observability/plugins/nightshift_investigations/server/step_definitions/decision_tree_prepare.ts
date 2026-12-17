@@ -10,6 +10,7 @@ import type { CoreStart, Logger } from '@kbn/core/server';
 import { isConversationNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { NightshiftInferenceFeatureEndpoints } from '@kbn/nightshift-ai';
 import { NIGHTSHIFT_INVESTIGATION_DECISION_TREE_USAGE_ID } from '@kbn/nightshift-shared';
 import { usesDecisionTrees } from '../agents/agent_policy';
 import {
@@ -90,6 +91,7 @@ const outcomeFromVerdict = (verdict: CausalCheckResult): CausalCheckOutcome => {
 export const decisionTreePrepareStepDefinition = ({
   getAgentBuilder,
   getInference,
+  getSearchInferenceEndpoints,
   getSavedObjects,
   getUiSettings,
   logger,
@@ -98,6 +100,7 @@ export const decisionTreePrepareStepDefinition = ({
 }: {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getInference?: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints?: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects?: () => CoreStart['savedObjects'] | undefined;
   getUiSettings?: () => CoreStart['uiSettings'] | undefined;
   logger: Logger;
@@ -194,6 +197,7 @@ export const decisionTreePrepareStepDefinition = ({
                 roundConnectorId: roundConnectorId || undefined,
                 agentBuilder,
                 inference: getInference?.(),
+                searchInferenceEndpoints: getSearchInferenceEndpoints?.(),
                 savedObjects: getSavedObjects?.(),
                 uiSettings: getUiSettings?.(),
                 telemetryMetadata: createInvestigationBackgroundTelemetry(
