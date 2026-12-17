@@ -8,7 +8,11 @@
 module.exports = {
   preset: '@kbn/jest',
   rootDir: '../../../../..',
-  roots: ['<rootDir>/x-pack/platform/plugins/shared/streams'],
+  roots: [
+    '<rootDir>/x-pack/platform/plugins/shared/streams/common',
+    '<rootDir>/x-pack/platform/plugins/shared/streams/public',
+    '<rootDir>/x-pack/platform/plugins/shared/streams/server',
+  ],
   coverageDirectory: '<rootDir>/target/kibana-coverage/jest/x-pack/platform/plugins/shared/streams',
   coverageReporters: ['text', 'html'],
   collectCoverageFrom: [
