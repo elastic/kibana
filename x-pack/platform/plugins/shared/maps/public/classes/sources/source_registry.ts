@@ -17,11 +17,8 @@ export type SourceRegistryEntry<TSourceDescriptor extends object = object> = {
   ) => ISource<TSourceDescriptor>;
   type: string;
   /**
-   * Transforms a source to the API source. Must match the `transformOut` registered with the server source registry.
-   * Only provide when the source can differ from the API source.
-   * Source is not validated and may have snake_case keys or legacy camelCase keys.
-   * Read the snake_case key first, then fall back to the camelCase key.
-   * Defaults to returning the source as provided.
+   * Must be provided and identical to `transformOut` in the server source registry whenever
+   * the server registers one. Omit only when the server does not register `transformOut`.
    */
   transformOut?: (source: MaybeLegacyCamelCased<TSourceDescriptor>) => TSourceDescriptor;
 };
