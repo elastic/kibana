@@ -30,7 +30,7 @@ export function TableGrid({ containerWidth, ...props }: TableGridProps) {
   const { core } = getUnifiedDocViewerServices();
   const isKbnDataGridEnabled = core.featureFlags.useBooleanValue(
     KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY,
-    true
+    false
   );
   const model = useTableGridModel(props);
 

@@ -815,12 +815,10 @@ describe('DocViewerTable grid renderer selector', () => {
     ).toBeVisible();
   };
 
-  it('renders the @kbn/discover-data-grid renderer by default', () => {
+  it('renders the EuiDataGrid renderer by default', () => {
     setupComponent();
 
-    expect(screen.getByTestId('UnifiedDocViewerTableGrid')).toBe(
-      screen.getByRole('grid', { name: 'Field values' })
-    );
+    expectTestSubjectToContainGrid();
   });
 
   it('renders the EuiDataGrid renderer when the feature flag is disabled', () => {
