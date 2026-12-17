@@ -160,6 +160,29 @@ const correlationFromContext = (context: unknown): LifecycleCorrelation => {
   };
 };
 
+/**
+ * How a run started, as its `inputs.context` records it, for its started and ended events. Only
+ * `start()` records the trigger type, so a recovery round reads as automatic. A Slack reply records
+ * only its entry point, and its subject is the thread.
+ */
+const runStartOf = (
+  context: Record<string, unknown>
+): {
+  entryPoint?: string;
+  triggerType?: string;
+  subjectType?: string;
+  automationId?: string;
+} => {
+  const entryPoint = asString(context.entry_point);
+  return {
+    entryPoint,
+    triggerType:
+      asString(context.trigger_type) ?? (entryPoint === 'alert_recovery' ? 'automatic' : undefined),
+    subjectType: asString(context.source) ?? (entryPoint === 'slack' ? 'slack_thread' : undefined),
+    automationId: asString(context.nightshift_automation_id),
+  };
+};
+
 /** The significant event behind a run: its subject, or the event whose alert triggered it. */
 const significantEventIdOf = (
   subject: InvestigationSubject,
@@ -1112,6 +1135,19 @@ export class NightshiftInvestigationsClient {
       context: { ...context, is_follow_up: true },
     });
     await this.recordAcceptedRun(conversations, found, executionId);
+    // As the run it retries started, so its start joins its end, which reads the same context. A
+    // run started some other way may lack these; a retry is the user's, so it reads as manual.
+    const { entryPoint, triggerType, subjectType, automationId } = runStartOf(context);
+    this.telemetry?.reportInvestigationStarted({
+      investigation_id: investigationId,
+      workflow_execution_id: executionId,
+      trigger_type: triggerType ?? 'manual',
+      entry_point: entryPoint ?? 'unknown',
+      subject_type: subjectType ?? 'unknown',
+      is_follow_up: true,
+      ...(automationId ? { automation_id: automationId } : {}),
+      ...correlationFromContext(context),
+    });
     this.logger.info(
       `Retried investigation "${investigationId}" after execution "${latestExecutionId}", execution_id=${executionId}`
     );
@@ -1566,18 +1602,11 @@ export class NightshiftInvestigationsClient {
         investigationId,
         executionId
       );
-      const context = isPlainObject(inputs?.context) ? inputs?.context : {};
-      const entryPoint = asString(context?.entry_point);
+      const context = isPlainObject(inputs?.context) ? inputs.context : {};
+      const { entryPoint, triggerType, subjectType, automationId } = runStartOf(context);
       const parentExecutionId = isPlainObject(execution.context)
         ? asString(execution.context.parentWorkflowExecutionId)
         : undefined;
-      // Only `start()` records the trigger type; a recovery round is always automatic.
-      const triggerType =
-        asString(context?.trigger_type) ??
-        (entryPoint === 'alert_recovery' ? 'automatic' : undefined);
-      // A Slack reply records only its entry point, and its subject is the thread.
-      const subjectType =
-        asString(context?.source) ?? (entryPoint === 'slack' ? 'slack_thread' : undefined);
       runStartedAt = Date.parse(execution.startedAt);
       Object.assign(event, {
         ...(parentExecutionId ? { parent_workflow_execution_id: parentExecutionId } : {}),
@@ -1587,14 +1616,12 @@ export class NightshiftInvestigationsClient {
         ...(subjectType ? { subject_type: subjectType } : {}),
         // Replaced below by what the conversation shows, when it can be read. Alert recovery
         // rounds always continue an investigation but predate the flag.
-        ...(typeof context?.is_follow_up === 'boolean'
+        ...(typeof context.is_follow_up === 'boolean'
           ? { is_follow_up: context.is_follow_up }
           : entryPoint === 'alert_recovery'
             ? { is_follow_up: true }
             : {}),
-        ...(asString(context?.nightshift_automation_id)
-          ? { automation_id: asString(context?.nightshift_automation_id) }
-          : {}),
+        ...(automationId ? { automation_id: automationId } : {}),
       });
     } catch (error) {
       this.logger.debug(

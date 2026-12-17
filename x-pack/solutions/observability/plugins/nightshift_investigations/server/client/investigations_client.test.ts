@@ -2111,6 +2111,46 @@ describe('NightshiftInvestigationsClient.retry()', () => {
     });
   });
 
+  it('reports the retry as a started run, as the run it retries started', async () => {
+    withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-2'] }));
+    mockManagement.getWorkflowExecution.mockResolvedValue({
+      spaceId: SPACE_ID,
+      effectiveIdentity: INVESTIGATOR_IDENTITY,
+      id: 'exec-2',
+      workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+      status: ExecutionStatus.TIMED_OUT,
+      context: {
+        inputs: {
+          ...runInputs,
+          context: {
+            ...runInputs.context,
+            source: 'significant_event',
+            trigger_type: 'automatic',
+            entry_point: 'automation',
+            nightshift_automation_id: 'automation-1',
+            event_id: 'event-1',
+          },
+        },
+      },
+    });
+    const telemetry = { reportInvestigationStarted: jest.fn() };
+
+    await makeClient({ telemetry: telemetry as never }).retry('inv-1');
+
+    // Under the new run, so its end event, which reads the same context, has a start to join.
+    expect(telemetry.reportInvestigationStarted).toHaveBeenCalledWith({
+      investigation_id: 'inv-1',
+      workflow_execution_id: 'exec-3',
+      trigger_type: 'automatic',
+      entry_point: 'automation',
+      subject_type: 'significant_event',
+      is_follow_up: true,
+      automation_id: 'automation-1',
+      event_id: 'event-1',
+      source_workflow_execution_id: undefined,
+    });
+  });
+
   it('still starts the retry when recording the run fails', async () => {
     withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-2'] }));
     withLatestRun(ExecutionStatus.FAILED);
