@@ -50,5 +50,5 @@ for platform in "$@"; do
   machine=$(od -An -t u2 -j 18 -N 2 "$module" | tr -d ' ')
   echo "Provider for $platform: ${elapsed}s, ELF e_machine $machine, sha512 $(sha512sum "$module" | cut -c1-16)"
   buildkite-agent annotate --append --context fips-timing --style info \
-    "- \`$platform\` on \`$(uname -m)\` with $(nproc) CPUs: **${elapsed}s** (e_machine $machine)"$'\n'
+    "* \`$platform\` on \`$(uname -m)\` with $(nproc) CPUs: **${elapsed}s** (e_machine $machine)"$'\n'
 done

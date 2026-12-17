@@ -200,6 +200,14 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     await runPreBuild();
     pipeline.push(renderSteps(prBaseSteps(), { header: true, env: prBaseEnv }));
     if (process.env.BUILDKITE_BRANCH?.endsWith('ci-test/fips-provider-native-arm64')) {
+      const sparseCheckout = [
+        {
+          'sparse-checkout#v1.6.0': {
+            paths: ['.buildkite', 'src/dev/build/lib', 'src/dev/build/tasks/fips'],
+            cleanup_sparse_state: true,
+          },
+        },
+      ];
       pipeline.push(
         renderSteps([
           {
@@ -214,6 +222,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
               machineType: 't2a-standard-16',
               zones: 'us-central1-a,us-central1-b,us-central1-f',
             },
+            plugins: sparseCheckout,
             timeout_in_minutes: 30,
           },
           {
@@ -227,6 +236,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
               provider: 'gcp',
               machineType: 'c2-standard-16',
             },
+            plugins: sparseCheckout,
             timeout_in_minutes: 45,
           },
         ])
