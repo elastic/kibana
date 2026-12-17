@@ -359,6 +359,8 @@ export interface MobileCrash {
   osVersion: string | null;
   deviceModel: string | null;
   sessionId: string | null;
+  /** Remote cluster alias when the crash summary came from cross-cluster search; omitted for local. */
+  cluster?: string | null;
   /** Of a freeze, in milliseconds: how long the main thread was blocked. */
   durationMs: number | null;
   /** Of a freeze, in milliseconds: how long a block takes for the SDK to report it. */

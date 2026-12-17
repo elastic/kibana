@@ -6,10 +6,12 @@
  */
 
 import { esql, type ComposerQuery } from '@elastic/esql';
+import { resolveClusterIndices, toSources } from '../indices';
 import { OTEL_TRACES_INDEX } from '../otel_data';
 import type { MobileApplicationTabId } from '../types/applications';
 import { crashEventsInDiscoverRange, type CrashGroupKind } from './crash_groups';
 import { mobilePanelCrashedQuery } from './crash_rate';
+import { mobileDocuments } from './documents';
 import { withEnvironment, type MobilePanelFilters } from './filters';
 import { mobileColumn, resultColumn } from './fields';
 import { mobileHttpRequests } from './network';
@@ -118,17 +120,28 @@ export const mobileTabDiscoverEsql = (
 };
 
 /**
- * The ES|QL that Discover opens for a crash's session: its events, oldest first, matched as the
- * crash's "Before the crash" matches them, with the values written into the text. They are read
- * from this cluster's indices, so a crash of a remote cluster's session is not found there.
+ * The ES|QL that Discover opens for a mobile session: its events, oldest first, scoped to the
+ * session's originating cluster when remote (or local indices otherwise).
  */
 export const mobileSessionDiscoverEsql = ({
   serviceName,
   sessionId,
+  cluster,
+  projectRouting,
 }: {
   serviceName: string;
   sessionId: string;
-}): string =>
-  mobileSessionDocuments({ serviceName, sessionId }).pipe`SORT @timestamp ASC`
-    .inlineParams()
-    .print('pipe-multiline');
+  cluster?: string | null;
+  projectRouting?: string;
+}): string => {
+  const sessionIndices = resolveClusterIndices(cluster ?? undefined);
+  return printForDiscover(
+    mobileSessionDocuments(
+      { serviceName, sessionId },
+      mobileDocuments({
+        indices: [...toSources(sessionIndices.traces), ...toSources(sessionIndices.logs)],
+      })
+    ).pipe`SORT @timestamp ASC`,
+    projectRouting
+  );
+};

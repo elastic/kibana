@@ -117,9 +117,12 @@ function OpenSessionButton({
   noSessionTooltip: string;
 }) {
   const { sessionHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
-  const { sessionId } = crash;
+  const { sessionId, cluster } = crash;
   const href = sessionId
-    ? sessionHref(sessionId, undefined, undefined, { fromCrash: fingerprint })
+    ? sessionHref(sessionId, undefined, undefined, {
+        fromCrash: fingerprint,
+        cluster: cluster ?? undefined,
+      })
     : undefined;
   const disabledReason = sessionId ? undefined : noSessionTooltip;
   const button = (

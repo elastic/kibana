@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import {
   EuiBadge,
@@ -29,6 +29,7 @@ import { useSessionsStatus } from '../../../application/sessions_status_provider
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useFormatters } from '../../../hooks/use_formatters';
+import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { DURATION_BUCKETS, type DurationBucket } from '../../../utils/sessions_list_query';
 import { SessionsUpdatedAt } from '../../sessions/components/sessions_updated_at';
@@ -37,7 +38,11 @@ import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_t
 import { MobileSessionsHistogram } from './components/mobile_sessions_histogram';
 import { MobileSessionsKpis } from './components/mobile_sessions_kpis';
 import { MobileSessionsTable } from './components/mobile_sessions_table';
-import { useMobileSessions, useMobileSessionsHistogram } from './hooks/use_mobile_sessions';
+import {
+  useMobileSessions,
+  useMobileSessionsHistogram,
+  useResolvedMobileSessionsScope,
+} from './hooks/use_mobile_sessions';
 import { useMobileSessionsQuery } from './hooks/use_mobile_sessions_query';
 
 const CHART_COLLAPSED_KEY = 'xpack.digitalExperience.mobileSessions.chartCollapsed';
@@ -63,6 +68,7 @@ const DURATION_OPTIONS = [
 export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
   const history = useHistory();
   const formatters = useFormatters();
+  const { application } = useKibanaServices();
   const { timeRange, setTimeRange } = useTimeRange();
   const { status } = useSessionsStatus();
   const { sessionHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
@@ -75,10 +81,31 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
     setIncludeBackground,
     setSort,
     setPage,
+    resetPage,
     setPerPage,
     clearListFilters,
   } = useMobileSessionsQuery();
   const { isFiltered: hasToolbarFilters, clearFiltersButton } = useMobileFilterState('sessions');
+
+  const [refreshId, triggerRefresh] = useReducer((id: number) => id + 1, 0);
+  const { resolvedQuery, scopeKey, filtersKey } = useResolvedMobileSessionsScope(
+    serviceName,
+    state,
+    refreshId
+  );
+
+  // Reset pagination when toolbar scope (time range, environment, facets, KQL) narrows results,
+  // unless Back/Forward (POP) restored the URL together with its page.
+  const previousFiltersKey = useRef(filtersKey);
+  useEffect(() => {
+    if (previousFiltersKey.current === filtersKey) {
+      return;
+    }
+    previousFiltersKey.current = filtersKey;
+    if (state.page > 0 && history.action !== 'POP') {
+      resetPage();
+    }
+  }, [filtersKey, state.page, history, resetPage]);
 
   const [searchInput, setSearchInput] = useState(state.search);
   useEffect(() => {
@@ -98,13 +125,23 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
     });
   }, []);
 
-  const { data, isLoading, error, updatedAt, refresh } = useMobileSessions(serviceName, state);
-  const histogramState = useMobileSessionsHistogram(serviceName, state, !chartCollapsed);
+  const { data, isLoading, error, updatedAt } = useMobileSessions(
+    serviceName,
+    state,
+    resolvedQuery,
+    scopeKey
+  );
+  const histogramState = useMobileSessionsHistogram(
+    serviceName,
+    state,
+    resolvedQuery,
+    scopeKey,
+    !chartCollapsed
+  );
 
   const handleRefresh = useCallback(() => {
-    refresh();
-    histogramState.refresh();
-  }, [refresh, histogramState]);
+    triggerRefresh();
+  }, []);
 
   const buildSessionHref = useCallback(
     (session: MobileSessionSummary) =>
@@ -116,15 +153,9 @@ export function MobileSessionsTab({ serviceName }: { serviceName: string }) {
 
   const handleNavigate = useCallback(
     (session: MobileSessionSummary) => {
-      const href = buildSessionHref(session);
-      const hashIndex = href.indexOf('#');
-      if (hashIndex >= 0) {
-        history.push(href.slice(hashIndex + 1));
-      } else {
-        window.location.assign(href);
-      }
+      application.navigateToUrl(buildSessionHref(session));
     },
-    [buildSessionHref, history]
+    [application, buildSessionHref]
   );
 
   const rangeStartMs = Date.parse(timeRange.rangeFrom);

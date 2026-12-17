@@ -487,4 +487,26 @@ describe('MobileCrashFlyout', () => {
     fireEvent.click(screen.getByTestId('euiFlyoutCloseButton'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('preserves remote cluster when linking Open session from a crash flyout', () => {
+    const sessionHref = jest
+      .fn()
+      .mockReturnValue('/app/digital_experience/trailmap/sessions/7f4b0c7e?cluster=eu-west');
+    jest.mocked(useApplicationLinks).mockReturnValue({
+      sessionHref,
+    } as unknown as ReturnType<typeof useApplicationLinks>);
+    mockDetail({
+      detail: {
+        ...DETAIL,
+        latestCrash: { ...LATEST_CRASH, cluster: 'eu-west' },
+      },
+    });
+
+    renderFlyout();
+
+    expect(sessionHref).toHaveBeenCalledWith('7f4b0c7e', undefined, undefined, {
+      fromCrash: 'npe',
+      cluster: 'eu-west',
+    });
+  });
 });

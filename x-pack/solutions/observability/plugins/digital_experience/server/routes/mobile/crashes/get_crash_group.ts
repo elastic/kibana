@@ -209,10 +209,8 @@ export const getCrashGroup = async ({
   // The session lives on the cluster its summary was found on: its records and events are read
   // there alone, so another cluster being down, or older, does not fail the detail.
   const summaryIndex = latest[SUMMARY_INDEX_FIELD];
-  const sessionIndices = indicesOfSession(
-    indices,
-    summaryIndex ? clusterOfIndex(summaryIndex) : undefined
-  );
+  const cluster = summaryIndex ? clusterOfIndex(summaryIndex) : undefined;
+  const sessionIndices = indicesOfSession(indices, cluster);
   // A crash is sent at most `CRASH_DELAY_MS` after it happened; the window's end is exclusive.
   const lastTime = Date.parse(latest[RESULT_COLUMNS.lastSeen]);
   const [row] = await runEsql<LatestCrashRow>(
@@ -230,7 +228,10 @@ export const getCrashGroup = async ({
   if (!row) {
     return { latestCrash: null, ...breakdowns, beforeCrash: [] };
   }
-  const latestCrash = toCrash(row);
+  const latestCrash: MobileCrash = {
+    ...toCrash(row),
+    ...(cluster ? { cluster } : {}),
+  };
   const beforeCrash = await getEventsBefore(esClient, sessionIndices, serviceName, latestCrash);
   return { latestCrash, ...breakdowns, beforeCrash };
 };

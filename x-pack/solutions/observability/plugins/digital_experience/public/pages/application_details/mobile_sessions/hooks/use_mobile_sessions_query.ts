@@ -153,6 +153,10 @@ export const useMobileSessionsQuery = () => {
     [updateUrlQuery]
   );
 
+  const resetPage = useCallback(() => {
+    updateUrlQuery({ page: undefined }, { replace: true });
+  }, [updateUrlQuery]);
+
   const setPerPage = useCallback(
     (perPage: number) => {
       updateUrlQuery({
@@ -185,6 +189,7 @@ export const useMobileSessionsQuery = () => {
     setIncludeBackground,
     setSort,
     setPage,
+    resetPage,
     setPerPage,
     clearListFilters,
   };

@@ -16,6 +16,7 @@ import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useDiscoverHref } from '../../hooks/use_discover_href';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useTimeRange } from '../../hooks/use_time_range';
 import { useTraceDiscoverHref, useTraceHref } from '../../hooks/use_trace_href';
 import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
 import { useMobileSession } from './hooks/use_mobile_session';
@@ -26,6 +27,7 @@ jest.mock('../../hooks/use_application_links');
 jest.mock('../../hooks/use_digital_experience_params');
 jest.mock('../../hooks/use_discover_href');
 jest.mock('../../hooks/use_kibana_services');
+jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_trace_href');
 jest.mock('./hooks/use_mobile_session');
 
@@ -174,6 +176,10 @@ describe('MobileSessionDetailPage', () => {
     jest.mocked(useKibanaServices).mockReturnValue({
       uiSettings: createUiSettingsMock(),
     } as unknown as ReturnType<typeof useKibanaServices>);
+    jest.mocked(useTimeRange).mockReturnValue({
+      timeRange: { rangeFrom: '2026-11-10T09:00:00.000Z', rangeTo: '2026-11-10T11:00:00.000Z' },
+      setTimeRange: jest.fn(),
+    } as unknown as ReturnType<typeof useTimeRange>);
     jest.mocked(useDigitalExperienceParams).mockReturnValue({
       path: { serviceName: 'shop-ios', sessionId: 'sess-ios-9999' },
       query: {},
@@ -238,7 +244,11 @@ describe('MobileSessionDetailPage', () => {
     expect(screen.getAllByTestId(/^digitalExperienceMobileTimelineEvent-/)).toHaveLength(2);
   });
 
-  it('renders explicit 404 state with Open in Discover fallback', () => {
+  it('renders explicit 404 state with Open in Discover fallback using URL range and remote cluster', () => {
+    jest.mocked(useDigitalExperienceParams).mockReturnValue({
+      path: { serviceName: 'shop-ios', sessionId: 'sess-ios-9999' },
+      query: { cluster: 'eu-west' },
+    } as unknown as ReturnType<typeof useDigitalExperienceParams>);
     jest.mocked(useMobileSession).mockReturnValue({
       detail: undefined,
       isLoading: false,
@@ -250,5 +260,12 @@ describe('MobileSessionDetailPage', () => {
     renderPage();
 
     expect(screen.getByText('Mobile session not found')).toBeInTheDocument();
+    expect(useDiscoverHref).toHaveBeenCalledWith(
+      expect.stringContaining('eu-west:traces-*.otel-*'),
+      expect.objectContaining({
+        from: expect.any(String),
+        to: expect.any(String),
+      })
+    );
   });
 });

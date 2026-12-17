@@ -18,6 +18,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { AppHeader, type AppHeaderBadge } from '@kbn/app-header';
+import { getDateISORange } from '@kbn/timerange';
 import { APPLICATION_SOURCE } from '../../../common/application_source';
 import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import { mobileSessionDiscoverEsql } from '../../../common/mobile/discover';
@@ -28,6 +29,7 @@ import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useDiscoverHref } from '../../hooks/use_discover_href';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useTimeRange } from '../../hooks/use_time_range';
 import { OPEN_IN_DISCOVER_LABEL, PLATFORM_LABELS } from '../../labels';
 import { shortSessionId } from '../../utils/describe_session';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
@@ -43,6 +45,7 @@ export function MobileSessionDetailPage({
   sessionId: string;
 }) {
   const formatters = useFormatters();
+  const { timeRange } = useTimeRange();
   const { query } = useDigitalExperienceParams('/{serviceName}/sessions/{sessionId}');
   const { overviewHref, sessionsHref, crashesGroupHref } = useApplicationLinks(
     serviceName,
@@ -64,18 +67,26 @@ export function MobileSessionDetailPage({
         defaultMessage: 'Sessions',
       });
 
+  const sessionCluster = detail?.session.cluster ?? query.cluster;
   const discoverEsql = useMemo(
-    () => mobileSessionDiscoverEsql({ serviceName, sessionId }),
-    [serviceName, sessionId]
+    () => mobileSessionDiscoverEsql({ serviceName, sessionId, cluster: sessionCluster }),
+    [serviceName, sessionId, sessionCluster]
   );
   const discoverTimeRange = useMemo(() => {
-    if (!detail) return undefined;
-    const endMs = Date.parse(detail.session.endTime);
+    if (detail) {
+      const endMs = Date.parse(detail.session.endTime);
+      const endWithDelay = Number.isFinite(endMs)
+        ? new Date(endMs + CRASH_DELAY_MS).toISOString()
+        : detail.session.endTime;
+      return sessionTimeRange({ startTime: detail.session.startTime, endTime: endWithDelay });
+    }
+    const resolved = getDateISORange({ from: timeRange.rangeFrom, to: timeRange.rangeTo });
+    const endMs = Date.parse(resolved.endDate);
     const endWithDelay = Number.isFinite(endMs)
       ? new Date(endMs + CRASH_DELAY_MS).toISOString()
-      : detail.session.endTime;
-    return sessionTimeRange({ startTime: detail.session.startTime, endTime: endWithDelay });
-  }, [detail]);
+      : resolved.endDate;
+    return sessionTimeRange({ startTime: resolved.startDate, endTime: endWithDelay });
+  }, [detail, timeRange]);
   const discoverHref = useDiscoverHref(discoverEsql, discoverTimeRange);
 
   const shortId = shortSessionId(sessionId);
