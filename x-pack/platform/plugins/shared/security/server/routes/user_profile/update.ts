@@ -14,7 +14,7 @@ import {
   USER_AVATAR_MAX_INITIALS_CODE_UNITS,
 } from '@kbn/user-profile-components/server';
 import type { DotKeysOf } from '@kbn/utility-types';
-import { boundedString, urlString, z, lazySchema } from '@kbn/zod';
+import { boundedString, lazySchema, urlString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { IMAGE_FILE_TYPES } from '../../../common/constants';
