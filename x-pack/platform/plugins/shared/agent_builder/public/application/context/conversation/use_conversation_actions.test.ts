@@ -44,17 +44,6 @@ const cachedConversation = {
 } as unknown as Conversation;
 
 describe('createConversationActions execution lifecycle', () => {
-  it('invalidateConversation targets a specific conversation id when provided', () => {
-    const { queryClient, actions } = buildActions();
-    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
-
-    actions.invalidateConversation('parent-1');
-
-    expect(invalidate).toHaveBeenCalledWith({
-      queryKey: queryKeys.conversations.byId('parent-1'),
-    });
-  });
-
   it('onExecutionStarted refreshes the list only', () => {
     const { queryClient, actions, get } = buildActions();
     const invalidate = jest.spyOn(queryClient, 'invalidateQueries');

@@ -17,6 +17,7 @@ import { EuiSplitPanel } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { AttachmentsService } from '../../../../../../services';
 import { useConversationContext } from '../../../../../context/conversation/conversation_context';
+import { useConversationId } from '../../../../../context/conversation/use_conversation_id';
 import { useAgentId } from '../../../../../hooks/use_conversation';
 import { useAgentBuilderServices } from '../../../../../hooks/use_agent_builder_service';
 import { AttachmentHeader } from './attachment_header';
@@ -34,6 +35,7 @@ interface InlineAttachmentWithActionsProps {
    * Shared preview state for header actions/badges.
    */
   previewBadgeState?: AttachmentPreviewState;
+  readOnly?: boolean;
 }
 
 const areInlineAttachmentPropsEqual = (
@@ -48,6 +50,7 @@ const areInlineAttachmentPropsEqual = (
   prevProps.conversationId === nextProps.conversationId &&
   prevProps.isSidebar === nextProps.isSidebar &&
   prevProps.previewBadgeState === nextProps.previewBadgeState &&
+  prevProps.readOnly === nextProps.readOnly &&
   prevProps.screenContext === nextProps.screenContext &&
   prevProps.attachment.versionData?.version === nextProps.attachment.versionData?.version &&
   prevProps.attachment.versionData?.versionCount === nextProps.attachment.versionData?.versionCount;
@@ -62,28 +65,31 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
   conversationId,
   screenContext,
   previewBadgeState,
+  readOnly = false,
 }) => {
   const { openCanvas: openCanvasContext, previewedAttachmentKey } = useCanvasContext();
-  const { conversationActions, conversationId: activeConversationId } = useConversationContext();
+  const { conversationActions } = useConversationContext();
+  const activeConversationId = useConversationId();
   const agentId = useAgentId();
   const { openSidebarConversation: openSidebarConversationInternal } = useAgentBuilderServices();
 
   const openCanvas = useCallback(() => {
-    openCanvasContext(attachment, isSidebar, conversationId);
-  }, [openCanvasContext, attachment, isSidebar, conversationId]);
+    openCanvasContext(attachment, isSidebar);
+  }, [openCanvasContext, attachment, isSidebar]);
 
   const updateOrigin = useCallback(
     async (origin: string) => {
       const result = await attachmentsService.updateOrigin(conversationId, attachment.id, origin);
-      conversationActions.invalidateConversation(conversationId);
+      conversationActions.invalidateConversation();
       return result;
     },
     [attachmentsService, conversationId, attachment.id, conversationActions]
   );
 
+  const sidebarConversationId = activeConversationId ?? conversationId;
   const openSidebarConversation = useCallback(() => {
-    openSidebarConversationInternal({ conversationId: activeConversationId ?? conversationId });
-  }, [activeConversationId, conversationId, openSidebarConversationInternal]);
+    openSidebarConversationInternal({ conversationId: sidebarConversationId });
+  }, [sidebarConversationId, openSidebarConversationInternal]);
 
   const uiDefinition = attachmentsService.getAttachmentUiDefinition(attachment.type);
   const attachmentPreviewKey = getAttachmentPreviewKey(
@@ -92,10 +98,12 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
   );
   const appPreviewState$ = useMemo(
     () =>
-      (uiDefinition?.getPreviewState$?.(attachment) ?? EMPTY).pipe(
-        startWith<AttachmentPreviewState>('none')
-      ),
-    [uiDefinition, attachment]
+      readOnly
+        ? EMPTY
+        : (uiDefinition?.getPreviewState$?.(attachment) ?? EMPTY).pipe(
+            startWith<AttachmentPreviewState>('none')
+          ),
+    [readOnly, uiDefinition, attachment]
   );
   const appPreviewState = useObservable(appPreviewState$, 'none');
   const [dynamicButtonsState, setDynamicButtonsState] = useState<{
@@ -105,23 +113,29 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
 
   const registerActionButtons = useCallback(
     (buttons: ActionButton[]) => {
+      if (readOnly) {
+        return;
+      }
       setDynamicButtonsState({ key: attachmentPreviewKey, buttons });
     },
-    [attachmentPreviewKey]
+    [attachmentPreviewKey, readOnly]
   );
 
   const staticActionButtons = useMemo(
     () =>
-      uiDefinition?.getActionButtons?.({
-        attachment,
-        isSidebar,
-        agentId,
-        updateOrigin,
-        openCanvas,
-        openSidebarConversation,
-        isCanvas: false,
-      }) ?? [],
+      readOnly
+        ? []
+        : (uiDefinition?.getActionButtons?.({
+            attachment,
+            isSidebar,
+            agentId,
+            updateOrigin,
+            openCanvas,
+            openSidebarConversation,
+            isCanvas: false,
+          }) ?? []),
     [
+      readOnly,
       uiDefinition,
       attachment,
       isSidebar,
@@ -162,8 +176,8 @@ const InlineAttachmentWithActionsComponent: React.FC<InlineAttachmentWithActions
         subtitle={header?.subtitle}
         badges={header?.badges}
         color={header?.color}
-        actionButtons={inlineActionButtons}
-        previewBadgeState={resolvedPreviewBadgeState}
+        actionButtons={readOnly ? [] : inlineActionButtons}
+        previewBadgeState={readOnly ? 'none' : resolvedPreviewBadgeState}
         isHeaderOnly={isHeaderOnly}
       />
       {!isHeaderOnly && (

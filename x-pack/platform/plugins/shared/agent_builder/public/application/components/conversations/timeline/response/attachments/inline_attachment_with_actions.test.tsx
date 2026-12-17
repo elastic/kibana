@@ -16,13 +16,12 @@ import {
 } from '@kbn/agent-builder-browser/attachments';
 import type { UnknownAttachment } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentsService } from '../../../../../../services/attachments/attachements_service';
-import { createVersionedAttachment } from '../../items/versioned_attachment.factory';
 import { InlineAttachmentWithActions } from './inline_attachment_with_actions';
 
 const mockOpenCanvas = jest.fn();
 const mockInvalidateConversation = jest.fn();
 const mockOpenSidebarConversation = jest.fn();
-let mockActiveConversationId: string | undefined;
+const mockUseConversationId = jest.fn<string | undefined, []>();
 
 jest.mock('./canvas_context', () => ({
   getAttachmentPreviewKey: (attachmentId: string, version?: number) =>
@@ -35,9 +34,12 @@ jest.mock('./canvas_context', () => ({
 
 jest.mock('../../../../../context/conversation/conversation_context', () => ({
   useConversationContext: () => ({
-    conversationId: mockActiveConversationId,
     conversationActions: { invalidateConversation: mockInvalidateConversation },
   }),
+}));
+
+jest.mock('../../../../../context/conversation/use_conversation_id', () => ({
+  useConversationId: () => mockUseConversationId(),
 }));
 
 jest.mock('../../../../../hooks/use_conversation', () => ({
@@ -93,7 +95,7 @@ const createAttachment = (versionedValue: string, version: number): UnknownAttac
 describe('InlineAttachmentWithActions', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockActiveConversationId = undefined;
+    mockUseConversationId.mockReturnValue(undefined);
   });
 
   it('shows a fallback instead of crashing when renderInlineContent throws', () => {
@@ -206,7 +208,15 @@ describe('InlineAttachmentWithActions', () => {
     const INLINE_TRIGGER = 'fake-inline-trigger';
     const ACTION_TRIGGER = 'fake-action-trigger';
 
-    const renderWithFakeContent = ({ isSidebar }: { isSidebar: boolean }) => {
+    const renderWithFakeContent = ({
+      isSidebar,
+      conversationId = 'conversation-1',
+      readOnly = false,
+    }: {
+      isSidebar: boolean;
+      conversationId?: string;
+      readOnly?: boolean;
+    }) => {
       const attachment: UnknownAttachment = { id: 'attachment-1', type: 'test', data: {} };
       const attachmentsService = {
         getAttachmentUiDefinition: jest.fn().mockReturnValue({
@@ -238,8 +248,9 @@ describe('InlineAttachmentWithActions', () => {
         <InlineAttachmentWithActions
           attachment={attachment}
           attachmentsService={attachmentsService as unknown as AttachmentsService}
-          conversationId="conversation-1"
+          conversationId={conversationId}
           isSidebar={isSidebar}
+          readOnly={readOnly}
         />
       );
     };
@@ -285,6 +296,18 @@ describe('InlineAttachmentWithActions', () => {
       expect(mockOpenSidebarConversation).toHaveBeenCalledTimes(1);
       expect(mockOpenSidebarConversation).toHaveBeenCalledWith({
         conversationId: 'conversation-1',
+      });
+    });
+
+    it('uses the active conversationId instead of the attachment conversationId when viewing a parent attachment in a thread', () => {
+      mockUseConversationId.mockReturnValue('thread-1');
+      renderWithFakeContent({ isSidebar: false, conversationId: 'parent-1', readOnly: true });
+
+      fireEvent.click(screen.getByRole('button', { name: INLINE_TRIGGER }));
+
+      expect(mockOpenSidebarConversation).toHaveBeenCalledTimes(1);
+      expect(mockOpenSidebarConversation).toHaveBeenCalledWith({
+        conversationId: 'thread-1',
       });
     });
   });
@@ -370,68 +393,47 @@ describe('InlineAttachmentWithActions', () => {
     expect(screen.getByRole('button', { name: 'Preview' })).toBeInTheDocument();
   });
 
-  it('forwards owning conversationId to canvas and origin updates while opening the active conversation in the sidebar', async () => {
-    mockActiveConversationId = 'thread-conv-1';
+  it('skips action buttons and preview state subscriptions while keeping inline content in readOnly mode', () => {
+    const getActionButtons = jest.fn(() => [
+      {
+        label: 'Open preview',
+        type: ActionButtonType.PRIMARY,
+        handler: jest.fn(),
+      },
+    ]);
+    const getPreviewState$ = jest.fn(
+      () => new BehaviorSubject<AttachmentPreviewState>('previewing')
+    );
     const uiDefinitionSpy = jest
       .spyOn(mockAttachmentsService, 'getAttachmentUiDefinition')
       .mockReturnValue({
         getLabel: () => 'Test attachment',
-        renderInlineContent: (props) => (
-          <button type="button" onClick={props.openSidebarConversation}>
-            Open sidebar
-          </button>
-        ),
-        getActionButtons: ({ openCanvas, updateOrigin }) => [
-          {
-            label: 'Open preview',
-            type: ActionButtonType.PRIMARY,
-            handler: () => openCanvas?.(),
-          },
-          {
-            label: 'Save origin',
-            type: ActionButtonType.SECONDARY,
-            handler: async () => {
-              await updateOrigin('origin-1');
-            },
-          },
-        ],
+        renderInlineContent: (
+          _props: AttachmentRenderProps<UnknownAttachment>,
+          callbacks?: InlineRenderCallbacks
+        ) => <DynamicInlineContent callbacks={callbacks} />,
+        getActionButtons,
+        getPreviewState$,
       });
-    jest.mocked(mockAttachmentsService.updateOrigin).mockResolvedValueOnce({
-      success: true,
-      attachment: createVersionedAttachment(),
-    });
 
     try {
-      const attachment = createAttachment('first', 1);
       render(
         <InlineAttachmentWithActions
-          attachment={attachment}
+          attachment={createAttachment('first', 1)}
           attachmentsService={mockAttachmentsService}
           conversationId="parent-conv-1"
           isSidebar={false}
+          previewBadgeState="previewing"
+          readOnly
         />
       );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Open sidebar' }));
-      expect(mockOpenSidebarConversation).toHaveBeenCalledWith({
-        conversationId: 'thread-conv-1',
-      });
-
-      fireEvent.click(screen.getByRole('button', { name: 'Open preview' }));
-      expect(mockOpenCanvas).toHaveBeenCalledWith(attachment, false, 'parent-conv-1');
-
-      fireEvent.click(screen.getByTestId('agentBuilderAttachmentMoreActions'));
-      fireEvent.click(await screen.findByText('Save origin'));
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      expect(mockAttachmentsService.updateOrigin).toHaveBeenCalledWith(
-        'parent-conv-1',
-        attachment.id,
-        'origin-1'
-      );
-      expect(mockInvalidateConversation).toHaveBeenCalledWith('parent-conv-1');
+      expect(screen.getByText('Inline content')).toBeInTheDocument();
+      expect(getActionButtons).not.toHaveBeenCalled();
+      expect(getPreviewState$).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Open preview' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Dynamic action' })).not.toBeInTheDocument();
+      expect(screen.queryByText("You're previewing this")).not.toBeInTheDocument();
     } finally {
       uiDefinitionSpy.mockRestore();
     }

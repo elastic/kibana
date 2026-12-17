@@ -21,12 +21,10 @@ import {
 } from '@kbn/agent-builder-common';
 import {
   activityEventFixture,
-  attachmentEventFixture,
   completedRoundTimeline,
   eventsNativeConversation,
   abortedExec0Timeline,
   failedExec0Timeline,
-  pausedAndResumedRoundTimeline,
   pausedRoundTimeline,
   userMessageEvent,
 } from '../../../test_utils/timeline';
@@ -231,92 +229,34 @@ describe('threadWithoutParentHistory', () => {
     permissions: { rename: true, delete: true, update_access_control: false, feedback: false },
   });
 
-  const threadStarted = {
-    id: 'thread-started',
-    type: TimelineEventType.threadStarted,
-    created_at: '2026-01-01T00:02:00.000Z',
-    actor: { type: EventActorType.user, id: 'u1', username: 'user1' },
-    data: {},
-  } as TimelineEvent;
-
-  const executionEventsOf = (roundEvents: TimelineEvent[]) =>
-    roundEvents.filter((event) => event.type !== TimelineEventType.userMessage);
-
-  it('keeps only the cut turn execution events before thread_started and drops earlier parent history and rounds', () => {
+  it('drops the events copied from the parent and their rounds', () => {
+    const threadStarted = {
+      id: 'thread-started',
+      type: TimelineEventType.threadStarted,
+      created_at: '2026-01-01T00:02:00.000Z',
+      actor: { type: EventActorType.user, id: 'u1', username: 'user1' },
+      data: {},
+    } as TimelineEvent;
     const events = [
       ...completedRoundTimeline('r1'),
-      ...completedRoundTimeline('r2'),
       threadStarted,
-      ...completedRoundTimeline('r3'),
+      ...completedRoundTimeline('r2'),
     ];
 
     const thread = threadWithoutParentHistory(withPermissions(conversationOf(events)));
 
-    expect(thread.events).toEqual([
-      ...executionEventsOf(completedRoundTimeline('r2')),
-      threadStarted,
-      ...completedRoundTimeline('r3'),
-    ]);
-    expect(thread.rounds.map(({ id }) => id)).toEqual(['r3']);
-  });
-
-  it('keeps the full execution chain of a paused-and-resumed cut turn without its user message', () => {
-    const resumed = pausedAndResumedRoundTimeline();
-    const events = [...resumed, threadStarted, ...completedRoundTimeline('r2')];
-
-    const thread = threadWithoutParentHistory(withPermissions(conversationOf(events)));
-
-    expect(thread.events).toEqual([
-      ...executionEventsOf(resumed),
-      threadStarted,
-      ...completedRoundTimeline('r2'),
-    ]);
+    expect(thread.events).toEqual([threadStarted, ...completedRoundTimeline('r2')]);
     expect(thread.rounds.map(({ id }) => id)).toEqual(['r2']);
   });
 
-  it('keeps a failed cut turn before thread_started without its user message', () => {
-    const failed = failedExec0Timeline('r2');
-    const events = [...completedRoundTimeline('r1'), ...failed, threadStarted];
-
-    const thread = threadWithoutParentHistory(withPermissions(conversationOf(events)));
-
-    expect(thread.events).toEqual([...executionEventsOf(failed), threadStarted]);
-    expect(thread.rounds).toEqual([]);
-  });
-
-  it('drops non-execution events tied to the cut turn such as attachments and activity events', () => {
-    const cutRound = completedRoundTimeline('r1');
-    const [cutUserMessage, cutStarted, cutTerminated] = cutRound;
-    const attachment = attachmentEventFixture({
-      id: 'att-event-1',
-      executionId: 'r1::execution',
-    });
-    const activity = activityEventFixture({
-      id: 'activity-1',
-      created_at: '2026-01-01T00:00:05.000Z',
-      execution_id: 'r1::execution',
-    });
-    const events = [
-      cutUserMessage,
-      cutStarted,
-      attachment,
-      activity,
-      cutTerminated,
-      threadStarted,
-    ] as TimelineEvent[];
-
-    const thread = threadWithoutParentHistory(withPermissions(conversationOf(events)));
-
-    expect(thread.events).toEqual([cutStarted, cutTerminated, threadStarted]);
-  });
-
-  it('returns an empty-parent thread starting at thread_started unchanged', () => {
-    const conversation = withPermissions(conversationOf([threadStarted]));
-
-    expect(threadWithoutParentHistory(conversation)).toBe(conversation);
-  });
-
   it('drops the compaction summary of the copied history and keeps the rest of the state', () => {
+    const threadStarted = {
+      id: 'thread-started',
+      type: TimelineEventType.threadStarted,
+      created_at: '2026-01-01T00:02:00.000Z',
+      actor: { type: EventActorType.user, id: 'u1', username: 'user1' },
+      data: {},
+    } as TimelineEvent;
     const conversation = conversationOf(
       [...completedRoundTimeline('r1'), threadStarted],
       summaryOf({ covered_round_ids: ['r1'] })

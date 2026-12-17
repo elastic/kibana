@@ -17,10 +17,24 @@ import {
   createThreadSummary,
 } from './items/thread_created_event.factory';
 import { createAttachmentItem, createCustomEventItem } from './items/timeline_item.factory';
-import { createVersionedAttachment } from './items/versioned_attachment.factory';
 import { Timeline } from './timeline';
 
 jest.mock('./items/user_message_event', () => ({ UserMessageEvent: () => null }));
+jest.mock('./thread_parent_message', () => ({
+  ThreadParentMessage: ({
+    parentConversationId,
+    cutEventId,
+  }: {
+    parentConversationId: string;
+    cutEventId: string;
+  }) => (
+    <div
+      data-test-subj="threadParentMessage"
+      data-parent-id={parentConversationId}
+      data-cut-event-id={cutEventId}
+    />
+  ),
+}));
 jest.mock('./thread_started_divider', () => ({
   ThreadStartedDivider: () => <div data-test-subj="threadStartedDivider" />,
 }));
@@ -51,25 +65,10 @@ jest.mock('./items/custom_event', () => ({
   ),
 }));
 jest.mock('./agent_turn', () => ({
-  AgentTurn: ({
-    isResuming,
-    conversationAttachments,
-    parentConversationId,
-  }: {
-    isResuming?: boolean;
-    conversationAttachments?: Array<{ id: string }>;
-    parentConversationId?: string;
-  }) => (
-    <div
-      data-test-subj="agentTurn"
-      data-resuming={String(isResuming)}
-      data-parent-conversation-id={parentConversationId ?? ''}
-      data-attachments={conversationAttachments?.map((attachment) => attachment.id).join(',') ?? ''}
-    />
+  AgentTurn: ({ isResuming }: { isResuming?: boolean }) => (
+    <div data-test-subj="agentTurn" data-resuming={String(isResuming)} />
   ),
 }));
-
-const renderTimeline = (ui: React.ReactElement) => render(ui, { wrapper: EuiProvider });
 
 describe('Timeline', () => {
   it('marks each item with its key so the scroll anchor can find it', () => {
@@ -86,7 +85,7 @@ describe('Timeline', () => {
       createCustomEventItem({ key: 'custom-event-1' }),
     ];
 
-    const { container } = renderTimeline(<Timeline items={items} />);
+    const { container } = render(<Timeline items={items} />);
 
     expect(
       Array.from(container.querySelectorAll('[data-timeline-item-key]')).map((el) =>
@@ -103,7 +102,7 @@ describe('Timeline', () => {
   });
 
   it('passes the streaming state to custom events', () => {
-    renderTimeline(<Timeline items={[createCustomEventItem()]} isStreaming />);
+    render(<Timeline items={[createCustomEventItem()]} isStreaming />);
 
     expect(screen.getByTestId('customEvent')).toHaveAttribute('data-streaming', 'true');
   });
@@ -126,7 +125,7 @@ describe('Timeline', () => {
       screen.getAllByTestId('agentTurn').map((el) => el.getAttribute('data-resuming'));
 
     it('marks only the last turn as resuming while a resume is in flight', () => {
-      renderTimeline(
+      render(
         <Timeline items={[message('u1'), turn('t1'), message('u2'), turn('t2')]} isResuming />
       );
 
@@ -134,13 +133,13 @@ describe('Timeline', () => {
     });
 
     it('marks no turn as resuming otherwise', () => {
-      renderTimeline(<Timeline items={[message('u1'), turn('t1'), message('u2'), turn('t2')]} />);
+      render(<Timeline items={[message('u1'), turn('t1'), message('u2'), turn('t2')]} />);
 
       expect(resumingFlags()).toEqual(['false', 'false']);
     });
 
     it('still marks the last turn when an inline attachment follows it', () => {
-      renderTimeline(
+      render(
         <Timeline
           items={[message('u1'), turn('t1'), createAttachmentItem({ key: 'a1' })]}
           isResuming
@@ -165,17 +164,19 @@ describe('Timeline', () => {
     };
 
     it('replaces the date divider, so the marker is the first thing on the page', () => {
-      const { container } = renderTimeline(
-        <Timeline
-          items={[
-            threadStarted,
-            {
-              kind: 'userMessage',
-              key: 'u1',
-              event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-01T10:00:00.000Z' }),
-            },
-          ]}
-        />
+      const { container } = render(
+        <EuiProvider>
+          <Timeline
+            items={[
+              threadStarted,
+              {
+                kind: 'userMessage',
+                key: 'u1',
+                event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-01T10:00:00.000Z' }),
+              },
+            ]}
+          />
+        </EuiProvider>
       );
 
       expect(screen.queryByRole('separator')).not.toBeInTheDocument();
@@ -188,66 +189,65 @@ describe('Timeline', () => {
     });
 
     it('still draws a divider for a later day', () => {
-      renderTimeline(
-        <Timeline
-          items={[
-            threadStarted,
-            {
-              kind: 'userMessage',
-              key: 'u1',
-              event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-03T10:00:00.000Z' }),
-            },
-          ]}
-        />
+      render(
+        <EuiProvider>
+          <Timeline
+            items={[
+              threadStarted,
+              {
+                kind: 'userMessage',
+                key: 'u1',
+                event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-03T10:00:00.000Z' }),
+              },
+            ]}
+          />
+        </EuiProvider>
       );
 
       expect(screen.getAllByRole('separator')).toHaveLength(1);
     });
 
-    it('renders the parent reference response above the divider without a date divider and puts the first thread message below', () => {
-      const parentTurn: TimelineItem = {
-        kind: 'agentTurn',
-        key: 'parent-exec',
-        status: 'completed',
-        startedAt: '2024-12-31T10:00:00.000Z',
-        steps: [],
-        isParentReference: true,
+    it('renders ThreadParentMessage above the divider when parent id and cut_event_id are present', () => {
+      const threadStartedWithCut: TimelineItem = {
+        ...threadStarted,
+        event: {
+          ...threadStarted.event,
+          data: { cut_event_id: 'terminated-1' },
+        },
       };
-      const { container } = renderTimeline(
-        <Timeline
-          items={[
-            parentTurn,
-            threadStarted,
-            {
-              kind: 'userMessage',
-              key: 'u1',
-              event: createUserMessageEvent({ id: 'u1', created_at: '2025-01-01T10:00:00.000Z' }),
-            },
-          ]}
-          isResuming
-          conversationAttachments={[createVersionedAttachment({ id: 'thread-att' })]}
-          parentConversationId="parent-1"
-          parentConversationAttachments={[createVersionedAttachment({ id: 'parent-att' })]}
-        />
+      const { container } = render(
+        <EuiProvider>
+          <Timeline items={[threadStartedWithCut]} parentConversationId="parent-1" />
+        </EuiProvider>
       );
 
-      expect(screen.queryByRole('separator')).not.toBeInTheDocument();
-      const children = Array.from(container.querySelector('.euiFlexGroup')!.children);
-      expect(children.map((element) => element.getAttribute('data-timeline-item-key'))).toEqual([
-        'parent-exec',
-        'thread-started-1',
-        'u1',
-      ]);
-      const renderedParentTurn = screen.getByTestId('agentTurn');
-      expect(renderedParentTurn).toHaveAttribute('data-resuming', 'false');
-      expect(renderedParentTurn).toHaveAttribute('data-parent-conversation-id', 'parent-1');
-      expect(renderedParentTurn).toHaveAttribute('data-attachments', 'parent-att');
+      const parentMessage = screen.getByTestId('threadParentMessage');
+      const divider = screen.getByTestId('threadStartedDivider');
+      expect(parentMessage).toHaveAttribute('data-parent-id', 'parent-1');
+      expect(parentMessage).toHaveAttribute('data-cut-event-id', 'terminated-1');
+      const ordered = Array.from(
+        container.querySelectorAll(
+          '[data-test-subj="threadParentMessage"], [data-test-subj="threadStartedDivider"]'
+        )
+      );
+      expect(ordered).toEqual([parentMessage, divider]);
+    });
+
+    it('omits ThreadParentMessage when thread_started has no cut_event_id', () => {
+      render(
+        <EuiProvider>
+          <Timeline items={[threadStarted]} parentConversationId="parent-1" />
+        </EuiProvider>
+      );
+
+      expect(screen.queryByTestId('threadParentMessage')).not.toBeInTheDocument();
+      expect(screen.getByTestId('threadStartedDivider')).toBeInTheDocument();
     });
   });
 
   describe('thread created card', () => {
     it('renders the card for its thread without a date divider of its own', () => {
-      const { container } = renderTimeline(
+      const { container } = render(
         <Timeline
           items={[
             {
@@ -280,7 +280,7 @@ describe('Timeline', () => {
 
     it('passes the matching thread summary and loading flag to the card', () => {
       const summary = createThreadSummary({ id: 'thread-1', title: 'Log spike' });
-      renderTimeline(
+      render(
         <Timeline
           items={[
             {
@@ -315,7 +315,7 @@ describe('Timeline', () => {
     });
 
     it('draws no divider for items on the same day', () => {
-      renderTimeline(
+      render(
         <Timeline
           items={[
             message('u1', '2025-01-01T09:00:00.000Z'),
@@ -329,7 +329,7 @@ describe('Timeline', () => {
     });
 
     it('draws a divider above the first item of each new day', () => {
-      const { container } = renderTimeline(
+      const { container } = render(
         <Timeline
           items={[
             message('u1', '2025-01-01T09:00:00.000Z'),
@@ -350,7 +350,7 @@ describe('Timeline', () => {
     });
 
     it('labels a message sent now as today', () => {
-      renderTimeline(
+      render(
         <Timeline
           items={[
             message('u1', '2025-01-01T09:00:00.000Z'),
@@ -367,7 +367,7 @@ describe('Timeline', () => {
         key: 'a1',
         event: createAttachmentAddedEvent({ id: 'a1', created_at: '2025-01-02T09:00:00.000Z' }),
       });
-      const { container } = renderTimeline(
+      const { container } = render(
         <Timeline
           items={[
             message('u1', '2025-01-01T09:00:00.000Z'),
@@ -387,7 +387,7 @@ describe('Timeline', () => {
     });
 
     it('compares a message with the previous person message, not with the replies between', () => {
-      renderTimeline(
+      render(
         <Timeline
           items={[
             message('u1', '2025-01-01T09:00:00.000Z'),

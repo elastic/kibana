@@ -52,6 +52,7 @@ interface Props {
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
   isStreaming?: boolean;
+  readOnly?: boolean;
 }
 
 const { tagName, attributes } = renderAttachmentElement;
@@ -70,6 +71,7 @@ export function ChatMessageText({
   attachmentRefs,
   conversationId,
   isStreaming = false,
+  readOnly = false,
 }: Props) {
   const content = useMemo(() => ensureBlankLineBeforeTables(rawContent), [rawContent]);
   const { euiTheme } = useEuiTheme();
@@ -115,6 +117,7 @@ export function ChatMessageText({
         isSidebar,
         attachmentsService,
         isStreaming,
+        readOnly,
       }),
     [
       conversationAttachments,
@@ -123,6 +126,7 @@ export function ChatMessageText({
       isSidebar,
       attachmentsService,
       isStreaming,
+      readOnly,
     ]
   );
 

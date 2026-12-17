@@ -11,7 +11,6 @@ import { useConversationContext } from '../../../context/conversation/conversati
 import { useConversation, useAgentId } from '../../../hooks/use_conversation';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useAgentBuilderAgentById } from '../../../hooks/agents/use_agent_by_id';
-import { useThreadParent } from '../../../hooks/threads/use_thread';
 import { useThreadSummaries } from '../../../hooks/threads/use_thread_summaries';
 import { OpenThreadProvider } from '../../../context/threads/open_thread_context';
 import { TimelineScreenReaderStatus } from './screen_reader_status';
@@ -27,12 +26,9 @@ const TimelineConnectorComponent: React.FC = () => {
   const { conversation } = useConversation();
   const agentId = useAgentId();
   const { agent } = useAgentBuilderAgentById(agentId);
-  const threadParent = useThreadParent();
-  const items = useTimelineItems(threadParent?.conversation?.events);
+  const items = useTimelineItems();
   const { isResuming, isStreaming } = useConversationStream();
-  const lastTurn = items
-    .filter((item): item is AgentTurnItem => item.kind === 'agentTurn' && !item.isParentReference)
-    .at(-1);
+  const lastTurn = items.filter((item): item is AgentTurnItem => item.kind === 'agentTurn').at(-1);
   const hasThreadCreated = items.some((item) => item.kind === 'threadCreated');
   const { summariesById: threadSummaries, isLoading: isThreadSummariesLoading } =
     useThreadSummaries({
@@ -47,9 +43,10 @@ const TimelineConnectorComponent: React.FC = () => {
       <Timeline
         items={items}
         agent={agent}
+        parentConversationId={
+          isThread(conversation) ? conversation.parent_conversation?.id : undefined
+        }
         conversationAttachments={conversation?.attachments}
-        parentConversationId={threadParent?.conversation?.id}
-        parentConversationAttachments={threadParent?.conversation?.attachments}
         isResuming={isResuming}
         isStreaming={isStreaming}
         threadSummaries={threadSummaries}
