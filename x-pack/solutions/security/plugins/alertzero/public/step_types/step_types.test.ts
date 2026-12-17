@@ -19,6 +19,7 @@ import {
   TRIAGE_STORE_FP_DECISIONS_STEP_ID,
   TRIAGE_TAG_PATTERN_KEYS_STEP_ID,
 } from '../../common/step_types/alert_triage';
+import { CHECK_ENDPOINT_PROPOSAL_TARGETS_STEP_ID } from '../../common/step_types/check_endpoint_proposal_targets';
 import { PACKAGE_REPORT_STEP_ID } from '../../common/step_types/package_report';
 import { REMOTE_INDEX_TARGETS_STEP_ID } from '../../common/step_types/remote_index_targets';
 import { RESOLVE_PROPOSALS_STEP_ID } from '../../common/step_types/resolve_proposals';
@@ -65,6 +66,7 @@ describe('AlertZero public step definitions', () => {
       SUMMARIZE_INVESTIGATION_STEP_ID,
       PACKAGE_REPORT_STEP_ID,
       REMOTE_INDEX_TARGETS_STEP_ID,
+      CHECK_ENDPOINT_PROPOSAL_TARGETS_STEP_ID,
     ]);
   });
 

@@ -693,6 +693,7 @@ describe('Endpoint analysis run', () => {
         'journal_proposals_lost',
         'journal_proposals_queued',
         'journal_rationale',
+        'journal_rejected_targets',
         'journal_timeline',
         'journal_verdict_dropped_actions',
         'write_convergence_note',
@@ -2149,11 +2150,17 @@ describe('Endpoint analysis run', () => {
           }
         )?.inputs?.autoApprove
       );
-      const when = (autonomy: string) => ({
+      const when = (autonomy: string, autoApproveEligible?: boolean) => ({
         steps: { resolve_autonomy: { output: { level: autonomy } } },
+        foreach: { item: autoApproveEligible === undefined ? {} : { autoApproveEligible } },
       });
-      expect(evaluate(autoApprove, when('supervised'))).toBe(true);
-      expect(evaluate(autoApprove, when('manual'))).toBe(false);
+      expect(evaluate(autoApprove, when('supervised', true))).toBe(true);
+      expect(evaluate(autoApprove, when('manual', true))).toBe(false);
+      // The agent names the targets, and it reads telemetry an attacker can write. A proposal
+      // the target check did not confirm as a respond action on the analyzed host waits for an
+      // analyst even at supervised, and so does one with no flag at all.
+      expect(evaluate(autoApprove, when('supervised', false))).toBe(false);
+      expect(evaluate(autoApprove, when('supervised'))).toBe(false);
     });
 
     // Containment rests on this run's agent output, not on the attachments: a rejected
@@ -2190,7 +2197,7 @@ describe('Endpoint analysis run', () => {
         '${{ steps.resolve_proposal_slots.output.proposals }}'
       );
 
-      const when = (analyzed: boolean, propose: boolean, recommended = 1) => ({
+      const when = (analyzed: boolean, propose: boolean, recommended = 1, kept = recommended) => ({
         steps: {
           resolve_run_outcome: { output: { analyzed, attached: false } },
           forensic_analysis: {
@@ -2201,10 +2208,15 @@ describe('Endpoint analysis run', () => {
               },
             },
           },
+          check_proposal_targets: {
+            output: { proposals: Array.from({ length: kept }, () => ({})) },
+          },
         },
       });
       expect(evaluate(gate, when(true, true))).toBe(true);
       expect(evaluate(gate, when(true, true, 0))).toBe(false);
+      // The target check kept none of the recommendations, so there is nothing to resolve.
+      expect(evaluate(gate, when(true, true, 2, 0))).toBe(false);
       expect(evaluate(gate, when(false, true))).toBe(false);
       expect(evaluate(gate, when(true, false))).toBe(false);
     });
@@ -2416,8 +2428,14 @@ describe('Endpoint analysis run', () => {
                   },
                 },
               },
+              check_proposal_targets: { output: { proposals: [{ actionWorkflowId: 'isolate' }] } },
               resolve_proposal_counts: {
-                output: { new_count: 0, already_open_count: 0, check_failed: false },
+                output: {
+                  new_count: 0,
+                  already_open_count: 0,
+                  checked_count: 1,
+                  check_failed: false,
+                },
               },
             },
           });
@@ -2711,6 +2729,96 @@ describe('Endpoint analysis run', () => {
       });
     });
 
+    // The agent names where each action runs, and it reads telemetry an attacker can
+    // write. The target check compares every endpoint against hosts the workflow resolved
+    // itself, before anything is deduplicated or proposed.
+    describe('checks where each recommendation would act before proposing it', () => {
+      const check = stepByName('check_proposal_targets');
+      const inputs = check?.with as Record<string, string>;
+      const consts = { no_rows: [], max_blast_radius_hosts: 50 };
+
+      it('runs on the agent list, before the dedup step, under the same gate', () => {
+        const names = allSteps.map(({ name }) => name);
+        expect(check?.type).toBe('alertzero.checkEndpointProposalTargets');
+        expect(names.indexOf('check_proposal_targets')).toBeLessThan(
+          names.indexOf('resolve_proposal_slots')
+        );
+        expect(inputs.proposals).toBe(
+          '${{ steps.forensic_analysis.output.structured_output.recommendedActions }}'
+        );
+        // The analyzed host comes from the workflow, never from the agent's output.
+        expect(inputs.analyzedHostName).toBe('{{ steps.resolve_host.output.host_name }}');
+        expect(String(check?.if)).toContain('steps.resolve_verdict.output.not_an_incident != true');
+        expect(String(check?.if)).toContain('recommendedActions.size > 0');
+        // A failed check must not fail the run after the agent; it counts as a failed check.
+        expect(check?.['on-failure']).toEqual({ continue: true });
+      });
+
+      it('takes the blast radius from every host the cited alerts name', () => {
+        const terms = (
+          stepByName('extract_host_from_ad_constituent_alerts')?.with?.aggregations as {
+            host_name: { terms: { field: string; size: number } };
+          }
+        ).host_name.terms;
+        expect(terms).toEqual({
+          field: 'host.name',
+          size: definition.consts?.max_blast_radius_hosts,
+        });
+
+        const cited = (buckets?: Array<{ key: string }>) =>
+          evaluate(inputs.citedAlertHostNames, {
+            consts,
+            steps: {
+              extract_host_from_ad_constituent_alerts:
+                buckets === undefined
+                  ? {}
+                  : { output: { aggregations: { host_name: { buckets } } } },
+            },
+          });
+        expect(cited([{ key: 'web-01' }, { key: 'dc-01' }])).toEqual(['web-01', 'dc-01']);
+        // A discovery that cites no alerts skips the aggregation.
+        expect(cited()).toEqual([]);
+      });
+
+      it('adds the hosts the analysis reported as affected', () => {
+        const affected = (iocs?: Record<string, unknown>) =>
+          evaluate(inputs.affectedHostNames, {
+            consts,
+            steps: { forensic_analysis: { output: { structured_output: { iocs } } } },
+          });
+        expect(
+          affected({ affected_hosts: [{ value: 'dc-01', comment: 'Lateral movement target.' }] })
+        ).toEqual(['dc-01']);
+        expect(affected({})).toEqual([]);
+        expect(affected()).toEqual([]);
+        expect(
+          affected({
+            affected_hosts: Array.from({ length: 60 }, (_, index) => ({ value: `h-${index}` })),
+          })
+        ).toHaveLength(50);
+      });
+
+      it('journals the targets that were not proposed, in the words the step wrote', () => {
+        const note = stepByName('journal_rejected_targets');
+        const names = allSteps.map(({ name }) => name);
+        expect(note?.if).toBe('${{ steps.check_proposal_targets.output.rejectedCount > 0 }}');
+        expect(note?.['on-failure']).toEqual({ continue: true });
+        expect((note?.with as { inputs?: { message?: string } })?.inputs?.message).toBe(
+          '{{ steps.check_proposal_targets.output.rejectedNote }}'
+        );
+        expect(names.indexOf('journal_rejected_targets')).toBeLessThan(
+          names.indexOf('journal_proposals_queued')
+        );
+      });
+
+      // Every target rejected: nothing was queued, so the queued note has nothing true to say.
+      it('does not write the queued note when the check kept nothing', () => {
+        expect(String(stepByName('journal_proposals_queued')?.if)).toContain(
+          'steps.resolve_proposal_counts.output.checked_count > 0'
+        );
+      });
+    });
+
     // A recommendation a live Proposal already holds, on this Investigation or another,
     // must not become a second card. The step resolves each recommendation to a
     // deterministic id and returns only the ones nothing holds yet; the rest are
@@ -2721,10 +2829,14 @@ describe('Endpoint analysis run', () => {
 
       it('runs the shared dedup step over the agent list', () => {
         expect(slots?.type).toBe('alertzero.resolveProposals');
+        // What the target check kept, not the agent's own list.
         expect(slots?.with).toEqual({
           investigationConversationId: '{{ steps.resolve_request.output.investigation_id }}',
-          proposals: '${{ steps.forensic_analysis.output.structured_output.recommendedActions }}',
+          proposals: '${{ steps.check_proposal_targets.output.proposals }}',
         });
+        expect(String(slots?.if)).toContain(
+          'steps.check_proposal_targets.output.proposals.size > 0'
+        );
         // A failed check must not fail the run after the agent; it is journaled and
         // retires the indicator below instead.
         expect(slots?.['on-failure']).toEqual({ continue: true });
@@ -2735,13 +2847,17 @@ describe('Endpoint analysis run', () => {
         expect(evaluate(counts.new_count, skipped)).toBe(0);
         expect(evaluate(counts.converged_count, skipped)).toBe(0);
         expect(evaluate(counts.already_open_count, skipped)).toBe(0);
+        expect(evaluate(counts.auto_approve_count, skipped)).toBe(0);
+        expect(evaluate(counts.checked_count, skipped)).toBe(0);
         expect(evaluate(counts.check_failed, skipped)).toBe(false);
 
         const resolved = {
           steps: {
+            check_proposal_targets: { output: { proposals: [{}, {}, {}] } },
             resolve_proposal_slots: {
               output: {
-                proposals: [{}, {}],
+                // Only an explicit `true` counts: a proposal with no flag is not eligible.
+                proposals: [{ autoApproveEligible: true }, { autoApproveEligible: false }, {}],
                 converged: [{}],
                 alreadyOpenCount: 3,
                 mintSuppression: 'none',
@@ -2749,7 +2865,10 @@ describe('Endpoint analysis run', () => {
             },
           },
         };
-        expect(evaluate(counts.new_count, resolved)).toBe(2);
+        expect(evaluate(counts.auto_approve_count, resolved)).toBe(1);
+        expect(evaluate(counts.checked_count, resolved)).toBe(3);
+        expect(evaluate(counts.new_count, resolved)).toBe(3);
+
         expect(evaluate(counts.converged_count, resolved)).toBe(1);
         expect(evaluate(counts.already_open_count, resolved)).toBe(3);
         expect(evaluate(counts.check_failed, resolved)).toBe(false);
@@ -2770,6 +2889,12 @@ describe('Endpoint analysis run', () => {
         expect(
           evaluate(counts.check_failed, {
             steps: { resolve_proposal_slots: { error: { message: 'boom' } } },
+          })
+        ).toBe(true);
+        // The target check runs first. If it threw, nothing was proposed either.
+        expect(
+          evaluate(counts.check_failed, {
+            steps: { check_proposal_targets: { error: { message: 'boom' } } },
           })
         ).toBe(true);
       });
@@ -2806,7 +2931,8 @@ describe('Endpoint analysis run', () => {
           newCount: number,
           convergedCount: number,
           alreadyOpenCount: number,
-          level = 'manual'
+          level = 'manual',
+          autoApproveCount = newCount
         ) =>
           liquid.parseAndRenderSync(message, {
             steps: {
@@ -2817,10 +2943,28 @@ describe('Endpoint analysis run', () => {
                   new_count: newCount,
                   converged_count: convergedCount,
                   already_open_count: alreadyOpenCount,
+                  auto_approve_count: autoApproveCount,
                 },
               },
             },
           });
+
+        const closeQuestion =
+          ' Once every proposal on it has been decided, you are asked whether to close the investigation.';
+        expect(render(1, 0, 0, 'supervised')).toBe(
+          `Endpoint analysis of \`web-01\` is submitting 1 containment proposal(s) for auto-approval.${closeQuestion}`
+        );
+        // The note must not promise auto-approval for a proposal that will wait for an analyst.
+        expect(render(3, 0, 0, 'supervised', 1)).toBe(
+          `Endpoint analysis of \`web-01\` is submitting 3 containment proposal(s): 1 for auto-approval and 2 for analyst approval, because only response actions on \`web-01\` itself are approved automatically.${closeQuestion}`
+        );
+        expect(render(2, 0, 0, 'supervised', 0)).toBe(
+          `Endpoint analysis of \`web-01\` is submitting 2 containment proposal(s) for analyst approval, because only response actions on \`web-01\` itself are approved automatically.${closeQuestion}`
+        );
+        // At manual every proposal is gated anyway, so the split is not worth a sentence.
+        expect(render(2, 0, 0, 'manual', 0)).toBe(
+          `Endpoint analysis of \`web-01\` is submitting 2 containment proposal(s) for analyst approval.${closeQuestion}`
+        );
 
         expect(render(2, 0, 0)).toBe(
           'Endpoint analysis of `web-01` is submitting 2 containment proposal(s) for analyst approval. Once every proposal on it has been decided, you are asked whether to close the investigation.'
@@ -3172,7 +3316,12 @@ describe('Endpoint analysis run', () => {
       expect(stepByName('journal_proposals_lost')?.['on-failure']).toEqual({ continue: true });
       expect(stepByName('journal_proposals_queued')?.['on-failure']).toEqual({ continue: true });
       const queued = String(stepByName('journal_proposals_queued')?.if);
-      const queuedWhen = (propose: boolean, recommended: number, analyzed: boolean) => ({
+      const queuedWhen = (
+        propose: boolean,
+        recommended: number,
+        analyzed: boolean,
+        checked = recommended
+      ) => ({
         steps: {
           resolve_request: { output: { has_request: true } },
           verify_investigation: { output: { metadata: { id: 'inv-1' } } },
@@ -3185,9 +3334,12 @@ describe('Endpoint analysis run', () => {
               },
             },
           },
+          resolve_proposal_counts: { output: { checked_count: checked } },
         },
       });
       expect(evaluate(queued, queuedWhen(true, 2, true))).toBe(true);
+      // Every target was rejected: `journal_rejected_targets` narrates that instead.
+      expect(evaluate(queued, queuedWhen(true, 2, true, 0))).toBe(false);
       expect(evaluate(queued, queuedWhen(true, 0, true))).toBe(false);
       expect(evaluate(queued, queuedWhen(false, 2, true))).toBe(false);
       expect(evaluate(queued, queuedWhen(true, 2, false))).toBe(false);
