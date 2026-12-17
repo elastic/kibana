@@ -595,8 +595,9 @@ describe('enrichReportCore', () => {
       expect(invoke).toHaveBeenCalledTimes(2);
       for (const [prompt] of invoke.mock.calls) {
         expect(String(prompt)).toContain(
-          'URLs, domains, file hashes, email addresses, or IP addresses or ranges'
+          'URLs, domains, file hashes, or email addresses the source'
         );
+        expect(String(prompt)).not.toMatch(/IP address|product version/);
         expect(String(prompt)).toContain('phishing or');
         expect(String(prompt)).toContain('contact, reporting, support, or press addresses');
         expect(String(prompt)).toContain('victim or recipient addresses');
@@ -649,7 +650,34 @@ describe('enrichReportCore', () => {
     ];
     const text = [...urlIocs, ...suspects].map((ioc) => `C2 fetched ${ioc.value}.`).join(' ');
 
-    it('names IP addresses and ranges in both the core and the follow-up adjudication prompts', async () => {
+    it('sends the IP wording only when a prompt holds an ip or cidr candidate', async () => {
+      const invoke = jest.fn().mockImplementation((prompt: string) =>
+        Promise.resolve({
+          raw: { response_metadata: {} },
+          parsed: { ...OUTPUT, approved_ioc_candidate_ids: [] },
+        })
+      );
+
+      await enrichReportCore(buildModel(invoke), logger, {
+        text: urlIocs.map((ioc) => ioc.context).join(' '),
+        iocs: urlIocs.slice(0, 5),
+      });
+      await enrichReportCore(buildModel(invoke), logger, {
+        text: suspects.map((ioc) => ioc.context).join(' '),
+        iocs: suspects,
+      });
+
+      const [withoutIp] = invoke.mock.calls[0];
+      const [withIp] = invoke.mock.calls[1];
+      expect(String(withoutIp)).toContain(
+        'URLs, domains, file hashes, or email addresses the source'
+      );
+      expect(String(withoutIp)).not.toMatch(/IP address|product version/);
+      expect(String(withIp)).toContain('IP addresses or ranges the source');
+      expect(String(withIp)).toContain('flagged as\npossibly a product version number');
+    });
+
+    it('names IP addresses and ranges in the follow-up prompt that holds the suspects', async () => {
       const invoke = jest.fn().mockImplementation((prompt: string) =>
         Promise.resolve({
           raw: { response_metadata: {} },
@@ -665,11 +693,11 @@ describe('enrichReportCore', () => {
       });
 
       expect(invoke).toHaveBeenCalledTimes(2);
-      for (const [prompt] of invoke.mock.calls) {
-        expect(String(prompt)).toContain('flagged as\npossibly a product version number');
-        expect(String(prompt)).toContain('attributes it to the attacker');
-        expect(String(prompt)).toContain('Never approve an IP address or range candidate');
-      }
+      const [corePrompt, followUpPrompt] = invoke.mock.calls.map(([prompt]) => String(prompt));
+      expect(corePrompt).not.toMatch(/IP address|product version/);
+      expect(followUpPrompt).toContain('flagged as\npossibly a product version number');
+      expect(followUpPrompt).toContain('attributes it to the attacker');
+      expect(followUpPrompt).toContain('Never approve an IP address or range candidate');
     });
 
     it('leaves a suspect deferred and out of anchors when a follow-up batch fails, keeping its tier', async () => {
