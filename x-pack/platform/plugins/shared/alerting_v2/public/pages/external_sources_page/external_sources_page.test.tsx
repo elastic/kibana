@@ -119,11 +119,7 @@ describe('ExternalSourcesPage', () => {
         { canWriteAlerts: true, canCreateConnectors: false },
         'Actions and Connectors: All',
       ],
-      [
-        'the alerts privilege',
-        { canWriteAlerts: false, canCreateConnectors: true },
-        'Alerts: All',
-      ],
+      ['the alerts privilege', { canWriteAlerts: false, canCreateConnectors: true }, 'Alerts: All'],
       [
         'both privileges',
         { canWriteAlerts: false, canCreateConnectors: false },
