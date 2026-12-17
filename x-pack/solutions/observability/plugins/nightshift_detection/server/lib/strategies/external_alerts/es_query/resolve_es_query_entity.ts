@@ -380,14 +380,19 @@ export const resolveEsQueryEntity = ({
 
   const [value] = exact;
   const key = toKey(value);
-  if (fromGroup === undefined && readTags(rule.tags)?.some((tag) => toKey(tag) !== key)) {
-    return { status: 'ambiguous' };
-  }
+  const tags = fromGroup === undefined ? (readTags(rule.tags) ?? []) : [];
+  if (tags.some((tag) => toKey(tag) !== key)) return { status: 'ambiguous' };
+
   const [first, ...others] = knownServices.get(key) ?? [];
   if (first === undefined) return { status: 'unknown_service' };
   // A knowledge feature can name the same service with different casing than the raw field value.
+  // Once two known names differ only in case, the query and every tag must give the exact one.
   const name =
-    others.length === 0 ? first : [first, ...others].find((candidate) => candidate === value);
+    others.length === 0
+      ? first
+      : tags.every((tag) => tag === value)
+        ? [first, ...others].find((candidate) => candidate === value)
+        : undefined;
   return name === undefined
     ? { status: 'ambiguous' }
     : {

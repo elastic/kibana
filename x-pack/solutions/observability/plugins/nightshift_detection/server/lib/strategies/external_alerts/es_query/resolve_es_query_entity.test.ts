@@ -596,6 +596,25 @@ describe('toKnownServices', () => {
     });
   });
 
+  it('is ambiguous when a tag names the other spelling of two known services', () => {
+    const known = toKnownServices([createService('Checkout'), createService('checkout')]);
+    const resolve = (tag: string) =>
+      resolveEsQueryEntity({
+        rule: {
+          tags: [tag],
+          params: {
+            searchType: 'esqlQuery',
+            esqlQuery: { esql: 'FROM logs-* | WHERE service.name == "Checkout"' },
+          },
+        },
+        knownServices: known,
+      });
+
+    expect(resolve('service:Checkout')).toEqual(resolved('Checkout'));
+    expect(resolve('service:checkout')).toEqual({ status: 'ambiguous' });
+    expect(resolve('service:CHECKOUT')).toEqual({ status: 'ambiguous' });
+  });
+
   it('leaves out a service without a name', () => {
     expect(toKnownServices([createService('', { id: '', title: '' })]).size).toBe(0);
   });
