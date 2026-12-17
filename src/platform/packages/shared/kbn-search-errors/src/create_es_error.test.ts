@@ -50,6 +50,38 @@ describe('createEsError', () => {
     });
   });
 
+  describe('when Elasticsearch reports an index as not found', () => {
+    // As returned for "FROM kibana_sample_data_logs, pm-missing-logs", where only one source exists.
+    const indexNotFoundCause = {
+      type: 'index_not_found_exception',
+      reason: 'no such index [pm-missing-logs]',
+      'resource.type': 'index_or_alias',
+      'resource.id': 'pm-missing-logs',
+      index_uuid: '_na_',
+      index: 'pm-missing-logs',
+    };
+    const openInInspector = jest.fn();
+    const error = createEsError(
+      {
+        statusCode: 404,
+        message: 'index_not_found_exception',
+        attributes: { error: { ...indexNotFoundCause, root_cause: [indexNotFoundCause] } },
+      },
+      openInInspector,
+      services
+    );
+
+    it('returns an UnknownIndexError with the missing data source', () => {
+      expect(error).toBeInstanceOf(UnknownIndexError);
+      expect(error).toHaveProperty('indexNames', ['pm-missing-logs']);
+    });
+
+    it('keeps everything other consumers of EsError rely on', () => {
+      expect(error.message).toBe('no such index [pm-missing-logs]');
+      expect(error).toHaveProperty('openInInspector', openInInspector);
+    });
+  });
+
   it('returns a plain EsError for other verification problems', () => {
     const error = createEsError(
       verificationError('Found 1 problem\nline 1:51: Unknown column [not_a_field]'),

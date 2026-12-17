@@ -70,6 +70,15 @@ const PANEL_MESSAGE_CASES: readonly PanelMessageCase[] = [
     messageTestSubj: 'dataSourceNotFoundMessage',
     expectedTexts: ['Data source not found', 'scout-missing-lookup'],
   },
+  {
+    state: 'an ES|QL panel where one of the data sources is missing',
+    panelTitle: 'Missing source next to an existing one',
+    createPanel: esqlMetricPanel(
+      'FROM logstash-2015.09.22, scout-missing-logs | STATS count = COUNT(*)'
+    ),
+    messageTestSubj: 'dataSourceNotFoundMessage',
+    expectedTexts: ['Data source not found', 'scout-missing-logs'],
+  },
 ];
 
 // Failing: See https://github.com/elastic/kibana/issues/310439
