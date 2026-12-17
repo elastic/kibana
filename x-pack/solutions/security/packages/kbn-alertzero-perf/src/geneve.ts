@@ -20,6 +20,19 @@ export type ObcLabels = Record<(typeof OBC_LABEL_KEYS)[number], string>;
 
 const OBC_LABEL_VALUE = /^[a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?$/;
 const FINISH_WITHIN = /^(never|(\d+(\.\d+)?(ns|us|µs|ms|s|m|h|d))+)$/;
+const DURATION_PART = /(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h|d)/g;
+const DURATION_UNIT_MS: Readonly<Record<string, number>> = {
+  ns: 1e-6,
+  us: 1e-3,
+  µs: 1e-3,
+  ms: 1,
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+// obc can queue an execution before it starts, and Geneve keeps writing until its own deadline.
+const GENEVE_KEY_EXPIRY_MARGIN_MS = 6 * 3_600_000;
 
 /** Parses `division=…,org=…,team=…,project=…`; obc refuses executions without all four. */
 export const parseObcLabels = (value: string): ObcLabels => {
@@ -101,26 +114,74 @@ export const renderGeneveSpec = ({
     finish_within: finishWithin,
   });
 
+/**
+ * How long the Geneve API key lives, as an Elasticsearch time value: the load's `finish_within`
+ * plus a margin. With `never` the key has no expiration and lives until `down` invalidates it.
+ */
+export const getGeneveKeyExpiration = (finishWithin: string): string | undefined => {
+  assertFinishWithin(finishWithin);
+  if (finishWithin === 'never') return undefined;
+  const ms = [...finishWithin.matchAll(DURATION_PART)].reduce(
+    (sum, [, amount, unit]) => sum + Number(amount) * DURATION_UNIT_MS[unit],
+    0
+  );
+  return `${Math.ceil((ms + GENEVE_KEY_EXPIRY_MARGIN_MS) / 60_000)}m`;
+};
+
+const getGeneveApiKeyName = (runId: string): string => `geneve-${runId}`;
+
 /** Creates the Elasticsearch API key Geneve writes source events with. */
 export const createGeneveApiKey = async ({
   esUrl,
   auth,
   runId,
+  expiration,
 }: {
   esUrl: string;
   auth: AuthHeaders;
   runId: string;
+  expiration: string | undefined;
 }): Promise<string> => {
   const response = await fetch(`${esUrl.replace(/\/$/, '')}/_security/api_key`, {
     method: 'POST',
     headers: { ...auth, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: `geneve-${runId}`, metadata: { alertzero_perf_run: runId } }),
+    body: JSON.stringify({
+      name: getGeneveApiKeyName(runId),
+      metadata: { alertzero_perf_run: runId },
+      ...(expiration ? { expiration } : {}),
+    }),
   });
   if (!response.ok) {
     throw new Error(`Creating the Geneve API key failed with ${response.status}`);
   }
   const { encoded } = (await response.json()) as { encoded: string };
   return encoded;
+};
+
+/** Invalidates the run's Geneve API keys, for a stack that outlives the run. */
+export const invalidateGeneveApiKeys = async ({
+  esUrl,
+  auth,
+  runId,
+  log,
+}: {
+  esUrl: string;
+  auth: AuthHeaders;
+  runId: string;
+  log: ToolingLog;
+}): Promise<void> => {
+  const response = await fetch(`${esUrl.replace(/\/$/, '')}/_security/api_key`, {
+    method: 'DELETE',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: getGeneveApiKeyName(runId) }),
+  });
+  if (!response.ok) {
+    throw new Error(`Invalidating the Geneve API key failed with ${response.status}`);
+  }
+  const { invalidated_api_keys: invalidated = [] } = (await response.json()) as {
+    invalidated_api_keys?: string[];
+  };
+  log.info(`Invalidated ${invalidated.length} Geneve API key(s)`);
 };
 
 /** Starts the Geneve execution and returns its obc execution id. */

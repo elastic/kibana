@@ -31,10 +31,11 @@ const runLabels = {
   llm_mode: 'eis',
   window_from: '2026-12-14T22:00:00.000Z',
   window_to: '2026-12-14T23:00:00.000Z',
+  workers: ['system-security-floor-alert-triage'],
 };
 
 describe('enrichDocsWithEstimatedCost', () => {
-  it('prices EIS token rows and adds per-alert / per-worker-run summary', () => {
+  it('prices EIS token rows and adds a per-alert and per-Worker-run summary, without child workflows', () => {
     const docs: ResultDoc[] = [
       {
         ...runLabels,
@@ -61,9 +62,16 @@ describe('enrichDocsWithEstimatedCost', () => {
       {
         ...runLabels,
         metric: 'workflow_runs',
-        workflowId: 'system-security-floor-alert-triage-batch',
+        workflowId: 'system-security-floor-alert-triage-default',
         completed: 2,
         runs: 2,
+      },
+      {
+        ...runLabels,
+        metric: 'workflow_runs',
+        workflowId: 'system-security-floor-alert-triage-batch',
+        completed: 5,
+        runs: 5,
       },
     ];
 

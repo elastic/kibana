@@ -6,6 +6,7 @@
  */
 
 import { randomBytes } from 'crypto';
+import { existsSync } from 'fs';
 import { mkdir, writeFile } from 'fs/promises';
 import { dirname, join, resolve } from 'path';
 import execa from 'execa';
@@ -14,7 +15,7 @@ import type { FlagsReader } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
 import { KbnClient } from '@kbn/kbn-client';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { KibanaRequester, TargetAuth } from './auth';
+import type { AuthHeaders, KibanaRequester, TargetAuth } from './auth';
 import { isLocalUrl, resolveTargetAuth, withAuth } from './auth';
 import { CloudProjectsClient } from './cloud_projects';
 import {
@@ -33,6 +34,8 @@ import {
   assertTriggersPerSecond,
   cancelGeneve,
   createGeneveApiKey,
+  getGeneveKeyExpiration,
+  invalidateGeneveApiKeys,
   parseObcLabels,
   renderGeneveSpec,
   startGeneve,
@@ -47,6 +50,7 @@ import {
   enableDetectionRules,
   enableWorkers,
   pinModelTiers,
+  unpinMockModelTiers,
   waitForKibana,
 } from './kibana_setup';
 import { buildRunLabels, collectMetrics, toNdjson, writeToResultsStore } from './collect/collect';
@@ -61,6 +65,7 @@ import {
   MOCK_ROUTES,
   createRunId,
   getManifestPath,
+  isRunId,
   readManifest,
   writeManifest,
 } from './manifest';
@@ -101,6 +106,65 @@ const readGeneveOptions = (finishWithinFlag: string | undefined) => {
     remote: optionalEnv(ENV.obcRemote) ?? DEFAULTS.obcRemote,
     finishWithin,
   };
+};
+
+/**
+ * Creates Geneve's API key and starts Geneve. The key's secret version goes into the manifest
+ * before obc runs, so `down` can destroy it even if obc fails. Returns the load to record.
+ */
+const startLoad = async ({
+  geneve: { secret, labels, remote, finishWithin },
+  chart,
+  triggersPerSecond,
+  manifest,
+  stateDir,
+  esAuth,
+  log,
+}: {
+  geneve: ReturnType<typeof readGeneveOptions>;
+  chart: string;
+  triggersPerSecond: number;
+  manifest: RunManifest;
+  stateDir: string;
+  esAuth: AuthHeaders;
+  log: ToolingLog;
+}): Promise<NonNullable<RunManifest['load']>> => {
+  const { project, runId } = manifest;
+  const apiKey = await createGeneveApiKey({
+    esUrl: project.esUrl,
+    auth: esAuth,
+    runId,
+    expiration: getGeneveKeyExpiration(finishWithin),
+  });
+  const apiKeySecret = await addSecretVersion({
+    secret,
+    gcpProject: optionalEnv(ENV.gcpProject) ?? DEFAULTS.gcpProject,
+    value: apiKey,
+  });
+  const load = {
+    startedAt: new Date().toISOString(),
+    triggersPerSecond,
+    finishWithin,
+    apiKeySecret,
+    obcRemote: remote,
+  };
+  const manifestPath = await writeManifest(stateDir, { ...manifest, load });
+  const spec = renderGeneveSpec({
+    chart,
+    labels,
+    triggersPerSecond,
+    esUrl: project.esUrl,
+    kibanaUrl: project.kibanaUrl,
+    apiKeySecret,
+    finishWithin,
+  });
+  const executionId = await startGeneve({
+    remote,
+    specPath: join(dirname(manifestPath), 'geneve.yaml'),
+    spec,
+    log,
+  });
+  return { ...load, executionId };
 };
 
 interface MockLlmEndpoint {
@@ -285,6 +349,18 @@ const readTarget = (
   return target;
 };
 
+/** A run id names the only record of a run's resources, so an earlier run must be torn down first. */
+const assertRunIdIsFree = async (stateDir: string, runId: string): Promise<void> => {
+  const path = getManifestPath(stateDir, runId);
+  if (!existsSync(path)) return;
+  const { deletedAt } = await readManifest(stateDir, runId);
+  if (!deletedAt) {
+    throw createFlagError(
+      `Run ${runId} already exists (${path}); tear it down with down, or pick another --run-id`
+    );
+  }
+};
+
 const loadManifest = async (stateDir: string, runId: string | undefined): Promise<RunManifest> => {
   if (!runId) throw createFlagError('--run-id is required');
   return readManifest(stateDir, runId);
@@ -357,6 +433,12 @@ export const runCli = (): Promise<void> =>
           flagsReader.number('triggers-per-second') ?? DEFAULTS.triggersPerSecond;
         assertTriggersPerSecond(triggersPerSecond);
         const runId = flagsReader.string('run-id') ?? createRunId();
+        if (!isRunId(runId)) {
+          throw createFlagError(
+            '--run-id must be at most 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit'
+          );
+        }
+        await assertRunIdIsFree(stateDir, runId);
         const mockLlmPlan = llm === 'mock' ? readMockLlmPlan(flagsReader, runId) : undefined;
         const mockRoute = readMockRoute(flagsReader);
         const geneve = flagsReader.boolean('skip-load')
@@ -413,43 +495,24 @@ export const runCli = (): Promise<void> =>
               log,
             })
           );
+        } else if (project.kind === 'existing') {
+          await unpinMockModelTiers({ kbn, log });
         }
         await enableDetectionRules({ kbn, log });
         await enableWorkers({ kbn, log, workerIds });
         await writeManifest(stateDir, manifest);
 
         if (geneve) {
-          const { secret, labels, remote, finishWithin } = geneve;
-          const apiKey = await createGeneveApiKey({ esUrl: project.esUrl, auth: auth.es, runId });
-          const apiKeySecret = await addSecretVersion({
-            secret,
-            gcpProject: optionalEnv(ENV.gcpProject) ?? DEFAULTS.gcpProject,
-            value: apiKey,
-          });
-          const spec = renderGeneveSpec({
+          const load = await startLoad({
+            geneve,
             chart: flagsReader.string('geneve-chart') ?? DEFAULT_GENEVE_CHART,
-            labels,
             triggersPerSecond,
-            esUrl: project.esUrl,
-            kibanaUrl: project.kibanaUrl,
-            apiKeySecret,
-            finishWithin,
-          });
-          const startedAt = new Date().toISOString();
-          const executionId = await startGeneve({
-            remote,
-            specPath: join(dirname(manifestPath), 'geneve.yaml'),
-            spec,
+            manifest,
+            stateDir,
+            esAuth: auth.es,
             log,
           });
-          manifest.load = {
-            startedAt,
-            triggersPerSecond,
-            finishWithin,
-            apiKeySecret,
-            obcRemote: remote,
-            executionId,
-          };
+          manifest.load = load;
           await writeManifest(stateDir, manifest);
         }
 
@@ -534,15 +597,33 @@ export const runCli = (): Promise<void> =>
       },
       run: async ({ log, flagsReader, stateDir, cloud: getCloud }) => {
         const manifest = await loadManifest(stateDir, flagsReader.string('run-id'));
-        const { load } = manifest;
+        if (manifest.deletedAt) {
+          log.info(`Run ${manifest.runId} was already torn down at ${manifest.deletedAt}`);
+          return;
+        }
+        const { load, project } = manifest;
         if (load) {
           const { obcRemote: remote, executionId, apiKeySecret } = load;
-          await attempt(log, `Cancelling Geneve execution ${executionId}`, () =>
-            cancelGeneve({ remote, executionId, log })
-          );
-          await attempt(log, 'Destroying the Geneve API key', () =>
+          if (executionId) {
+            await attempt(log, `Cancelling Geneve execution ${executionId}`, () =>
+              cancelGeneve({ remote, executionId, log })
+            );
+          }
+          await attempt(log, 'Destroying the Geneve API key secret version', () =>
             destroySecretVersion(apiKeySecret)
           );
+          // A project the runner created takes its keys with it when it is deleted.
+          if (project.kind === 'existing') {
+            await attempt(log, 'Invalidating the Geneve API key', async () => {
+              const auth = await resolveTargetAuth({ project, getCloud, log });
+              await invalidateGeneveApiKeys({
+                esUrl: project.esUrl,
+                auth: auth.es,
+                runId: manifest.runId,
+                log,
+              });
+            });
+          }
         }
         const { mockService } = manifest.llm;
         if (mockService) {
@@ -553,10 +634,10 @@ export const runCli = (): Promise<void> =>
             destroySecretVersion(mockService.apiKeySecretVersion)
           );
         }
-        if (manifest.project.kind === 'cloud') {
-          await getCloud().delete(manifest.project.id);
+        if (project.kind === 'cloud') {
+          await getCloud().delete(project.id);
         } else {
-          log.info(`Leaving ${manifest.project.kibanaUrl} running, the runner did not create it`);
+          log.info(`Leaving ${project.kibanaUrl} running, the runner did not create it`);
         }
         await writeManifest(stateDir, { ...manifest, deletedAt: new Date().toISOString() });
       },

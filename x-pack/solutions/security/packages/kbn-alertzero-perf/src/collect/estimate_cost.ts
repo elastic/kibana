@@ -130,12 +130,17 @@ export const enrichDocsWithEstimatedCost = ({
     .filter((doc) => doc.metric === 'alerts_per_hour')
     .reduce((sum, doc) => sum + asNumber(doc.alerts), 0);
 
+  // A Worker's own workflow is `<worker id>-<space id>`, and the runner uses the default space. The
+  // child workflows a Worker starts, such as Triage batches and alert analysis, are not Worker runs.
+  const workerWorkflowIds = new Set(
+    (Array.isArray(labels.workers) ? labels.workers : []).map((workerId) => `${workerId}-default`)
+  );
   const workerRunsCompleted = docs
     .filter(
       (doc) =>
         doc.metric === 'workflow_runs' &&
         typeof doc.workflowId === 'string' &&
-        doc.workflowId.startsWith('system-security-')
+        workerWorkflowIds.has(doc.workflowId)
     )
     .reduce((sum, doc) => sum + asNumber(doc.completed), 0);
 

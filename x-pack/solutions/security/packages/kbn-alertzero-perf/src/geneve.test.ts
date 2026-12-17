@@ -13,6 +13,9 @@ import {
   assertFinishWithin,
   assertTriggersPerSecond,
   cancelGeneve,
+  createGeneveApiKey,
+  getGeneveKeyExpiration,
+  invalidateGeneveApiKeys,
   parseObcLabels,
   renderGeneveSpec,
 } from './geneve';
@@ -76,6 +79,59 @@ describe('assertFinishWithin', () => {
 
   it.each(['', '24', '1 day', 'forever'])('rejects "%s"', (value) => {
     expect(() => assertFinishWithin(value)).toThrow('finish within');
+  });
+});
+
+describe('getGeneveKeyExpiration', () => {
+  it.each([
+    ['45m', '405m'],
+    ['24h', '1800m'],
+    ['1h30m', '450m'],
+    ['2d', '3240m'],
+  ])('lets the key outlive a %s load by six hours', (finishWithin, expiration) => {
+    expect(getGeneveKeyExpiration(finishWithin)).toBe(expiration);
+  });
+
+  it('leaves a key for an endless load to `down`', () => {
+    expect(getGeneveKeyExpiration('never')).toBeUndefined();
+  });
+});
+
+describe('Geneve API key', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+  const target = { esUrl: 'https://es.example/', auth: { Authorization: 'ApiKey admin' } };
+
+  it('creates the key with the run name and expiration', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(new Response('{"encoded":"abc"}'));
+    global.fetch = fetchMock;
+
+    await expect(
+      createGeneveApiKey({ ...target, runId: 'az-perf-1', expiration: '405m' })
+    ).resolves.toBe('abc');
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      name: 'geneve-az-perf-1',
+      metadata: { alertzero_perf_run: 'az-perf-1' },
+      expiration: '405m',
+    });
+  });
+
+  it('invalidates the run keys by name', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValue(new Response('{"invalidated_api_keys":["k1"],"error_count":0}'));
+    global.fetch = fetchMock;
+
+    await invalidateGeneveApiKeys({ ...target, runId: 'az-perf-1', log: new ToolingLog() });
+
+    expect(fetchMock).toHaveBeenCalledWith('https://es.example/_security/api_key', {
+      method: 'DELETE',
+      headers: { Authorization: 'ApiKey admin', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'geneve-az-perf-1' }),
+    });
   });
 });
 

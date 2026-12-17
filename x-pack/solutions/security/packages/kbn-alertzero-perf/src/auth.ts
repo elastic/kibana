@@ -79,6 +79,11 @@ export const resolveTargetAuth = async ({
     const headers = { Authorization: `ApiKey ${apiKey}` };
     return { es: headers, kibana: headers };
   }
+  if (project.kind === 'cloud') {
+    log.warning(
+      `Resetting the internal credentials of project ${project.id}, which ends any other session or run using them. Set ${ENV.targetApiKey} to avoid this.`
+    );
+  }
   const credentials =
     project.kind === 'cloud'
       ? await getCloud().resetCredentials(project.id)

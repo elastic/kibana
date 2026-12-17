@@ -24,7 +24,12 @@ There are two kinds of run:
   mock. Agent Builder conversation titles used to be one (elastic/kibana#311482) until Fast models
   was pinned too.
 
-Cost per day is the Worker runs per day from a capacity run times the cost per run from a cost run.
+Cost per day is the Worker runs per day from a capacity run times the cost per run from a cost run,
+for Alert Triage only. Past Triage, a capacity run's Worker runs come from fixed choices in the mock
+rather than from the data: about 2% of alerts become false positive proposals, every Attack
+Discovery batch gets up to three attacks, and Rule Tuning always proposes an exception. A capacity
+run therefore predicts Triage volume, and whether Task Manager and workflows keep up, but not how
+often the other Workers run.
 
 ## Running
 
@@ -35,8 +40,11 @@ node x-pack/solutions/security/packages/kbn-alertzero-perf/scripts/run.cjs down 
 ```
 
 `up` writes `target/alertzero_perf/<run id>/manifest.json` as soon as the project exists, so `down`
-works even if a later step fails. The manifest holds no credentials: `collect` resets the
-project's internal credentials when it needs them. `collect` can run more than once, for example
+works even if a later step fails. Run ids are at most 40 lowercase letters, digits and hyphens, and
+`up` refuses a run id whose run has not been torn down. The manifest holds no credentials: without
+`ALERTZERO_PERF_TARGET_API_KEY`, `up` and `collect` reset the project's internal credentials, which
+ends any other session or run using them, so set the key when others share the project. `collect`
+can run more than once, for example
 every few hours during a long run; every row carries the run id, LLM mode, trigger rate, Kibana
 image and window. Pass `--drain 5m` (or `30s` / `1h`) so `collect` waits for in-flight Worker
 batches after Geneve stops before querying. `workflow_runs` rows count `completed`, `failed`,
@@ -110,19 +118,23 @@ pins.
    service, the mock's URL and key) for it, and pins the efficient, balanced, frontier and
    template tiers, and Agent Builder's Fast models, to it. `--mock-route connector` creates a
    `.gen-ai` connector instead, which leaves Elasticsearch out of the LLM path; that connector type
-   is deprecated. Result rows record the route as `mock_route`.
+   is deprecated. Result rows record the route as `mock_route`. An EIS run on an existing stack
+   instead removes the tier and default connector assignments an earlier mock run left pointing
+   at the mock, so its calls reach EIS.
 4. Installs the prebuilt rules and enables up to 500 KQL and EQL rules, the ones Geneve can trigger.
 5. Creates each Worker's service account and enables the Worker, with short-run schedule overrides
    (Alert Triage `1m`; Attack Discovery, Rule Coverage and Rule Tuning `15m`). At its `24h`
    default Attack Discovery, and the FP/TP review it starts per attack, would never run in a perf
    window. Continuous Threat Hunt is left out because serverless refuses to enable it.
 6. Creates an Elasticsearch API key, stores it as a new version of the Geneve Secret Manager secret,
-   and starts Geneve through obvious-controller with `obc execute`. The execution id goes into the
-   manifest so `down` can cancel Geneve before deleting the project.
+   and starts Geneve through obvious-controller with `obc execute`. The key expires six hours after
+   `--finish-within` (never, with `never`). The secret version goes into the manifest before obc
+   starts, and the execution id after, so `down` can cancel Geneve before deleting the project.
 
-`down` cancels Geneve, deletes the mock LLM service, destroys both API key versions so the keys
-die with the run, and deletes the project if the runner created it. A failed step is logged and
-the rest still run.
+`down` cancels Geneve, deletes the mock LLM service, destroys both API key versions, and deletes the
+project if the runner created it, which takes the Geneve key with it. On an existing stack it
+invalidates the Geneve key instead. A failed step is logged and the rest still run. `down` is safe
+to repeat: it skips a run already torn down.
 
 ### The mock LLM
 
@@ -179,9 +191,9 @@ export ALERTZERO_PERF_RESULTS_API_KEY="$(security find-generic-password -s alert
 ```
 
 `collect` puts the `alertzero-perf-results` index template when it can, then indexes each row with a
-deterministic `_id` derived from the run, window and metric dimensions (not `@timestamp` or
-`price_catalog_fetched_at`), so a re-collect of the same window overwrites instead of
-double-counting. Expanding `--to` on a long run still writes new rows. The writer API key needs
+deterministic `_id` derived from the run id, window, metric and the row's grouping columns (its
+`STATS ... BY` columns, listed in `METRIC_ROW_KEYS`), so a re-collect of the same window
+overwrites rows whose counts grew instead of double-counting. Expanding `--to` on a long run still writes new rows. The writer API key needs
 `index`/`write` on `alertzero-perf-results*` for those overwrites (`create_doc` alone is not
 enough). If the writer key cannot manage templates, apply `src/collect/results_template.ts` once
 with the project admin password

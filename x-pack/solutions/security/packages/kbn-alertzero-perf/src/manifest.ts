@@ -70,7 +70,8 @@ export const runManifestSchema = lazySchema(() =>
         finishWithin: z.string(),
         apiKeySecret: z.string().min(1),
         obcRemote: z.string().min(1),
-        executionId: z.string().min(1),
+        /** Absent when `obc execute` failed after the key's secret version was added. */
+        executionId: z.string().min(1).optional(),
       })
       .optional(),
     workers: z.array(z.string()),
@@ -97,6 +98,11 @@ export const readManifest = async (stateDir: string, runId: string): Promise<Run
   const raw = await readFile(getManifestPath(stateDir, runId), 'utf8');
   return runManifestSchema.parse(JSON.parse(raw));
 };
+
+const RUN_ID = /^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/;
+
+/** Run ids are path segments, project names and the start of the mock's Cloud Run service name. */
+export const isRunId = (value: string): boolean => RUN_ID.test(value);
 
 /** Run ids double as project names, so they stay short and DNS-safe. */
 export const createRunId = (now: Date = new Date()): string => {

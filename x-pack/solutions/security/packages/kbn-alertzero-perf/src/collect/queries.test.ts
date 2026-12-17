@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { buildMetricQueries } from './queries';
+import { buildMetricQueries, METRIC_ROW_KEYS } from './queries';
 
 const window = { from: '2026-12-10T00:00:00.000Z', to: '2026-12-11T00:00:00Z' };
 
@@ -13,6 +13,14 @@ describe('buildMetricQueries', () => {
   it('gives every query a unique name', () => {
     const names = buildMetricQueries(window).map(({ name }) => name);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('names the grouping columns of every query, so result ids leave measurements out', () => {
+    for (const { name, esql } of buildMetricQueries(window)) {
+      const byClause = esql.match(/ BY (.+)$/m)?.[1] ?? '';
+      const grouped = byClause.split(/,(?![^(]*\))/).map((part) => part.split('=')[0].trim());
+      expect({ name, keys: METRIC_ROW_KEYS.get(name) }).toEqual({ name, keys: grouped });
+    }
   });
 
   it('limits every query to the run window', () => {

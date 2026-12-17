@@ -17,6 +17,21 @@ export interface MetricQuery {
   esql: string;
 }
 
+/**
+ * The columns that identify a row of each metric, its `STATS ... BY` columns. The other columns are
+ * measurements, which grow while a run is still going.
+ */
+export const METRIC_ROW_KEYS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['task_runs_by_type', ['task_type']],
+  ['task_delay_workflow', ['task_type']],
+  ['workflow_runs', ['workflowId']],
+  ['alerts_per_hour', ['hour']],
+  ['triage_verdicts', ['verdict']],
+  ['proposals', ['worker', 'actionWorkflowId', 'status']],
+  ['token_usage_by_feature', ['feature_id', 'parent_feature_id', 'model_id']],
+  ['estimated_cost_summary', []],
+]);
+
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
 
 const assertWindow = ({ from, to }: RunWindow): void => {

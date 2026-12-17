@@ -10,6 +10,7 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import type { AuthHeaders } from '../auth';
 import type { RunManifest } from '../manifest';
 import type { MetricQuery, RunWindow } from './queries';
+import { METRIC_ROW_KEYS } from './queries';
 import { RESULTS_INDEX_TEMPLATE, RESULTS_INDEX_TEMPLATE_NAME } from './results_template';
 
 type CellValue = string | number | boolean | null;
@@ -77,18 +78,26 @@ export const toResultDocs = (
   }));
 
 /**
- * Stable document id for a result row. Ignores `@timestamp` (last write time) so collecting the
- * same run window again overwrites instead of double-counting. Expanding `window_to` on a long
- * run still creates new ids.
+ * Stable document id for a result row: the run, the window, the metric and the row's grouping
+ * columns. Measurements are left out, so collecting the same window again overwrites rows whose
+ * counts grew instead of adding to them. Expanding `window_to` on a long run still creates new ids.
  */
 export const resultDocumentId = (doc: ResultDoc): string => {
-  // Drop write collect-time fields so a re-collect of the same window overwrites.
+  const rowKeys = typeof doc.metric === 'string' ? METRIC_ROW_KEYS.get(doc.metric) : undefined;
   const {
     '@timestamp': _collectedAt,
     price_catalog_fetched_at: _catalogFetchedAt,
     ...stable
   } = doc;
-  const payload = JSON.stringify(stable, Object.keys(stable).sort());
+  const identity = rowKeys
+    ? Object.fromEntries(
+        ['run_id', 'window_from', 'window_to', 'metric', ...rowKeys].map((key) => [
+          key,
+          doc[key] ?? null,
+        ])
+      )
+    : stable;
+  const payload = JSON.stringify(identity, Object.keys(identity).sort());
   return createHash('sha256').update(payload).digest('hex');
 };
 

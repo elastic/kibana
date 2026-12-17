@@ -23,7 +23,7 @@ node x-pack/solutions/security/packages/kbn-security-mock-llm-server/scripts/sta
 | `--max-concurrent` | unlimited                       | Requests above this many in flight get a 429.                      |
 | `--max-body-mb`    | `50`                            | Request bodies larger than this get a 413.                         |
 | `--api-key`        | `MOCK_LLM_API_KEY`, else no key | Require `Authorization: Bearer <key>` or `api-key: <key>`.         |
-| `--seed`           | current time                    | Seed for repeatable answers and delays.                            |
+| `--seed`           | current time                    | Seed for repeatable answers and delays; see How it answers.        |
 
 Delays follow a log-normal distribution fitted to the p50 and p95, which is the long-tailed shape
 real LLM response times have. A request whose client disconnects stops waiting and frees its slot,
@@ -162,12 +162,20 @@ The answer depends on the shape of the request, not on the prompt's meaning:
   the final `structured_answer` step of `ai.agent`, and investigation summaries. Enum values are
   picked at random, length and range bounds are kept, and `id` fields and id lists are filled
   with the alert ids found in the prompt. A Triage batch therefore gets one verdict per alert.
+  Optional properties that hold ids are left out, because prompt alert ids are wrong there: FP/TP
+  analysis checks cited `claims` against raw evidence the mock never saw, and the Attack Discovery
+  gate drops the alerts listed in `remove_alert_ids`. Other optional properties are filled.
 - **Optional tools** (`tool_choice` is `auto`): plain text, which ends an `ai.agent` research loop
   after one round.
 - **No tools, and the prompt mentions insights** (Attack Discovery): a fenced JSON block of
   insights that group the alert ids from the prompt. The refine step sends only the earlier
   insights, so their `alertIds` are reused.
 - **Anything else**: plain text.
+
+With `--seed`, each request draws its answer and delay from the seed and the request (the forced
+tool and the alert ids it cites, or the prompt when it cites none), so the same alerts get the
+same verdicts and delays in every run, whatever order requests arrive in. Injected errors are
+still random, so a retry can succeed.
 
 Every response includes `usage`, at about four characters per token. Streamed responses end with
 a usage chunk with empty `choices`, then `data: [DONE]`.

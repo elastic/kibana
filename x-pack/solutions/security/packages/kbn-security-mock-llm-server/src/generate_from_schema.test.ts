@@ -74,6 +74,7 @@ describe('generateValue', () => {
     const schema: JsonSchema = {
       type: 'object',
       properties: { alertIds: { type: 'array', items: { type: 'string' } } },
+      required: ['alertIds'],
     };
 
     expect(generateValue(schema, { ids, random: createRandomSource(1) })).toEqual({
@@ -123,9 +124,10 @@ describe('generateValue', () => {
         verdicts: {
           type: 'array',
           minItems: 2,
-          items: { type: 'object', properties: { id: { type: 'string' } } },
+          items: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
         },
       },
+      required: ['alert_ids', 'verdicts'],
     };
 
     const value = generateValue(schema, { ids: ['alert-1'], random: createRandomSource(1) });
@@ -135,6 +137,41 @@ describe('generateValue', () => {
       alert_ids: ['alert-1', 'alert-1'],
       verdicts: [{ id: 'alert-1' }, { id: 'alert-1' }],
     });
+  });
+
+  it('leaves out optional properties that hold ids, and fills the other optional ones', () => {
+    // The FP/TP analysis shape: cited claims are checked against evidence the mock never saw.
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        verdict: { enum: ['true_positive', 'false_positive', 'inconclusive'] },
+        rationale_markdown: { type: 'string' },
+        claims: {
+          type: 'object',
+          properties: {
+            world: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { id: { type: 'string' }, source: { enum: ['raw_event'] } },
+                required: ['id', 'source'],
+              },
+            },
+          },
+        },
+        remove_alert_ids: { type: 'array', items: { type: 'string' } },
+        iocs: {
+          type: 'object',
+          properties: { shas: { type: 'array', items: { type: 'string' } } },
+        },
+      },
+      required: ['verdict'],
+    };
+
+    const value = generateValue(schema, { ids, random: createRandomSource(1) });
+
+    expect(validate(schema, value).success).toBe(true);
+    expect(Object.keys(value as object).sort()).toEqual(['iocs', 'rationale_markdown', 'verdict']);
   });
 
   it('handles const, anyOf with null, allOf and booleans', () => {

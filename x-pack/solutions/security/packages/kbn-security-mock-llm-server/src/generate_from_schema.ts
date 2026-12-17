@@ -127,13 +127,37 @@ const generateArray = (
   );
 };
 
-const generateObject = (schema: JsonSchema, ctx: GenerateContext, depth: number): JsonObject =>
-  Object.fromEntries(
-    Object.entries(schema.properties ?? {}).map(([name, property]) => [
-      name,
-      generateValue(property, ctx, name, depth + 1),
-    ])
+/** Whether a value for `schema` would hold ids, which the mock can only take from the prompt. */
+const citesIds = (schema: JsonSchema, key: string | undefined, depth: number): boolean => {
+  if (depth > MAX_DEPTH) {
+    return false;
+  }
+  if (isIdKey(key) || isIdListKey(key)) {
+    return true;
+  }
+  const merged = schema.allOf ? mergeAllOf(schema.allOf) : schema;
+  const alternatives = merged.anyOf ?? merged.oneOf ?? [];
+  return (
+    Object.entries(merged.properties ?? {}).some(([name, property]) =>
+      citesIds(property, name, depth + 1)
+    ) ||
+    (merged.items !== undefined && citesIds(merged.items, undefined, depth + 1)) ||
+    alternatives.some((alternative) => citesIds(alternative, key, depth + 1))
   );
+};
+
+/**
+ * Optional properties that hold ids are left out. Prompt alert ids are wrong there: callers check
+ * cited ids against evidence the mock never saw (FP/TP `claims`), or act on them (alerts to drop).
+ */
+const generateObject = (schema: JsonSchema, ctx: GenerateContext, depth: number): JsonObject => {
+  const required = new Set(schema.required ?? []);
+  return Object.fromEntries(
+    Object.entries(schema.properties ?? {})
+      .filter(([name, property]) => required.has(name) || !citesIds(property, name, depth + 1))
+      .map(([name, property]) => [name, generateValue(property, ctx, name, depth + 1)])
+  );
+};
 
 /**
  * Builds a value that satisfies `schema`, so a forced tool call passes the caller's validation.

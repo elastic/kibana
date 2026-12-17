@@ -20,6 +20,7 @@ import {
   enableAlertZeroSettings,
   enableWorkers,
   pinModelTiers,
+  unpinMockModelTiers,
 } from './kibana_setup';
 
 const createRequester = (settings: Record<string, object>) => {
@@ -101,6 +102,75 @@ describe('pinModelTiers', () => {
       { feature_id: 'alertzero_template_models', endpoints: [{ id: 'mock' }] },
       { feature_id: 'agent_builder_fast', endpoints: [{ id: 'mock' }] },
     ]);
+  });
+});
+
+describe('unpinMockModelTiers', () => {
+  const createStack = (defaultConnector: string) => {
+    const request = jest
+      .fn()
+      .mockImplementation(async ({ method, path }: { method: string; path: string }) => {
+        if (method !== 'GET') return { data: {} };
+        if (path === '/api/actions/connectors') {
+          return {
+            data: [
+              {
+                id: 'mock-connector',
+                name: 'AlertZero perf mock LLM',
+                connector_type_id: '.gen-ai',
+              },
+              { id: 'team-connector', name: 'Team', connector_type_id: '.gen-ai' },
+            ],
+          };
+        }
+        if (path.includes('search_inference_endpoints')) {
+          return {
+            data: {
+              data: {
+                features: [
+                  {
+                    feature_id: 'alertzero_efficient',
+                    endpoints: [{ id: 'alertzero-perf-mock-llm' }],
+                  },
+                  { feature_id: 'alertzero_frontier', endpoints: [{ id: 'mock-connector' }] },
+                  { feature_id: 'observability_ai', endpoints: [{ id: 'team-connector' }] },
+                ],
+              },
+            },
+          };
+        }
+        return {
+          data: {
+            settings: { 'genAiSettings:defaultAIConnector': { userValue: defaultConnector } },
+          },
+        };
+      });
+    return { kbn: { request: request as KibanaRequester['request'] }, request };
+  };
+
+  it("removes the mock's pins and default connector, keeping other assignments", async () => {
+    const { kbn, request } = createStack('alertzero-perf-mock-llm');
+
+    await unpinMockModelTiers({ kbn, log: new ToolingLog() });
+
+    const writes = request.mock.calls.map(([options]) => options).filter((o) => o.method !== 'GET');
+    expect(writes.map(({ method, body }) => ({ method, body }))).toEqual([
+      {
+        method: 'PUT',
+        body: {
+          features: [{ feature_id: 'observability_ai', endpoints: [{ id: 'team-connector' }] }],
+        },
+      },
+      { method: 'POST', body: { changes: { 'genAiSettings:defaultAIConnector': null } } },
+    ]);
+  });
+
+  it('keeps a default connector that is not the mock', async () => {
+    const { kbn, request } = createStack('team-connector');
+
+    await unpinMockModelTiers({ kbn, log: new ToolingLog() });
+
+    expect(request.mock.calls.filter(([{ method }]) => method === 'POST')).toEqual([]);
   });
 });
 

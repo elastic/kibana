@@ -203,6 +203,18 @@ describe('resultDocumentId', () => {
     expect(resultDocumentId(row)).toBe(resultDocumentId(later));
   });
 
+  it('keeps the id when a re-collect finds grown counts', () => {
+    const row = { ...labels, metric: 'workflow_runs', workflowId: 'wf-1', runs: 10, running: 2 };
+    const later = { ...row, runs: 12, running: 0 };
+    expect(resultDocumentId(row)).toBe(resultDocumentId(later));
+  });
+
+  it('gives each grouping row its own id', () => {
+    const row = { ...labels, metric: 'workflow_runs', workflowId: 'wf-1', runs: 10 };
+    expect(resultDocumentId(row)).not.toBe(resultDocumentId({ ...row, workflowId: 'wf-2' }));
+    expect(resultDocumentId(row)).not.toBe(resultDocumentId({ ...row, metric: 'proposals' }));
+  });
+
   it('changes when the collection window changes', () => {
     const a = { ...labels, metric: 'alerts_per_hour', alerts: 1, hour: '2026-12-10T16:00:00.000Z' };
     const b = {

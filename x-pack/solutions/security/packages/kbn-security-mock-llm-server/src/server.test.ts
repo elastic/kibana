@@ -38,11 +38,14 @@ const forcedToolRequest: ChatCompletionRequest = {
                         enum: ['false_positive', 'true_positive', 'inconclusive'],
                       },
                     },
+                    required: ['id', 'classification'],
                   },
                 },
               },
+              required: ['verdicts'],
             },
           },
+          required: ['response'],
         },
       },
     },
@@ -195,6 +198,29 @@ describe('createMockLlmServer', () => {
       headers: { authorization: 'Bearer secret' },
     });
     expect(stats.status).toBe(200);
+  });
+
+  it('gives a request the same answer under one seed, whatever came before it', async () => {
+    const answer = async (mock: MockLlmServer) =>
+      (await (await post(mock, forcedToolRequest)).json()).choices[0].message.tool_calls[0].function
+        .arguments;
+    const otherRequest: ChatCompletionRequest = {
+      ...forcedToolRequest,
+      messages: [{ role: 'user', content: '<alert id="b1">\n...\n</alert>' }],
+    };
+
+    const fresh = await start({ seed: 7 });
+    const busy = await start({ seed: 7 });
+    for (let i = 0; i < 5; i++) {
+      await post(busy, otherRequest);
+    }
+    const answers = new Set<string>();
+    for (let seed = 0; seed < 10; seed++) {
+      answers.add(await answer(await start({ seed })));
+    }
+
+    expect(await answer(busy)).toBe(await answer(fresh));
+    expect(answers.size).toBeGreaterThan(1);
   });
 
   it('injects errors at the configured rate', async () => {

@@ -244,6 +244,19 @@ export const createMockLlmInferenceEndpoint = async ({
   return MOCK_LLM_INFERENCE_ENDPOINT_ID;
 };
 
+const findMockLlmConnectors = async (kbn: KibanaRequester): Promise<Array<{ id: string }>> => {
+  const { data: connectors } = await kbn.request<
+    Array<{ id: string; name: string; connector_type_id: string }>
+  >({
+    method: 'GET',
+    path: '/api/actions/connectors',
+  });
+  return connectors.filter(
+    ({ name, connector_type_id: typeId }) =>
+      name === MOCK_LLM_CONNECTOR_NAME && typeId === GEN_AI_CONNECTOR_TYPE
+  );
+};
+
 export const createMockLlmConnector = async ({
   kbn,
   log,
@@ -265,16 +278,7 @@ export const createMockLlmConnector = async ({
     },
     secrets: { apiKey },
   };
-  const { data: connectors } = await kbn.request<
-    Array<{ id: string; name: string; connector_type_id: string }>
-  >({
-    method: 'GET',
-    path: '/api/actions/connectors',
-  });
-  const existing = connectors.find(
-    ({ name, connector_type_id: typeId }) =>
-      name === MOCK_LLM_CONNECTOR_NAME && typeId === GEN_AI_CONNECTOR_TYPE
-  );
+  const existing = (await findMockLlmConnectors(kbn))[0];
   if (existing) {
     log.info(`Pointing the existing mock LLM connector at ${new URL(url).host}`);
     await kbn.request({
@@ -297,6 +301,34 @@ interface InferenceSettings {
   features: Array<{ feature_id: string; endpoints: Array<{ id: string }> }>;
 }
 
+const readInferenceFeatures = async (
+  kbn: KibanaRequester
+): Promise<InferenceSettings['features']> => {
+  try {
+    const { data } = await kbn.request<{ data: InferenceSettings }>({
+      method: 'GET',
+      path: INFERENCE_SETTINGS_PATH,
+      headers: versionHeader(INTERNAL_API_VERSION),
+    });
+    return data.data.features;
+  } catch (error) {
+    if (statusOf(error) !== 404) throw error;
+    return [];
+  }
+};
+
+const writeInferenceFeatures = async (
+  kbn: KibanaRequester,
+  features: InferenceSettings['features']
+): Promise<void> => {
+  await kbn.request({
+    method: 'PUT',
+    path: INFERENCE_SETTINGS_PATH,
+    headers: versionHeader(INTERNAL_API_VERSION),
+    body: { features },
+  });
+};
+
 /**
  * Points every AlertZero model tier, and Agent Builder's Fast models, at one connector or
  * inference endpoint. They ignore the global default connector, so they are pinned through the
@@ -312,33 +344,49 @@ export const pinModelTiers = async ({
   /** A connector id or a `chat_completion` inference endpoint id. */
   modelId: string;
 }): Promise<void> => {
-  let existing: InferenceSettings['features'] = [];
-  try {
-    const { data } = await kbn.request<{ data: InferenceSettings }>({
-      method: 'GET',
-      path: INFERENCE_SETTINGS_PATH,
-      headers: versionHeader(INTERNAL_API_VERSION),
-    });
-    existing = data.data.features;
-  } catch (error) {
-    if (statusOf(error) !== 404) throw error;
-  }
+  const existing = await readInferenceFeatures(kbn);
   log.info(`Pinning the AlertZero model tiers to ${modelId}`);
-  await kbn.request({
-    method: 'PUT',
-    path: INFERENCE_SETTINGS_PATH,
-    headers: versionHeader(INTERNAL_API_VERSION),
-    body: {
-      features: [
-        ...existing.filter(({ feature_id: featureId }) => !TIER_FEATURE_IDS.includes(featureId)),
-        ...TIER_FEATURE_IDS.map((featureId) => ({
-          feature_id: featureId,
-          endpoints: [{ id: modelId }],
-        })),
-      ],
-    },
-  });
+  await writeInferenceFeatures(kbn, [
+    ...existing.filter(({ feature_id: featureId }) => !TIER_FEATURE_IDS.includes(featureId)),
+    ...TIER_FEATURE_IDS.map((featureId) => ({
+      feature_id: featureId,
+      endpoints: [{ id: modelId }],
+    })),
+  ]);
   await updateSettings(kbn, log, { [GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR]: modelId });
+};
+
+/**
+ * Undoes `pinModelTiers` for the runner's mock, so an EIS run on a stack an earlier mock run set
+ * up reaches the real models. Assignments to anything else are kept.
+ */
+export const unpinMockModelTiers = async ({
+  kbn,
+  log,
+}: {
+  kbn: KibanaRequester;
+  log: ToolingLog;
+}): Promise<void> => {
+  const mockIds = new Set([
+    MOCK_LLM_INFERENCE_ENDPOINT_ID,
+    ...(await findMockLlmConnectors(kbn)).map(({ id }) => id),
+  ]);
+  const existing = await readInferenceFeatures(kbn);
+  const kept = existing.filter(({ endpoints }) => !endpoints.some(({ id }) => mockIds.has(id)));
+  if (kept.length < existing.length) {
+    log.info(`Unpinning ${existing.length - kept.length} features from the mock LLM`);
+    await writeInferenceFeatures(kbn, kept);
+  }
+  const { data } = await kbn.request<UiSettingsResponse>({ method: 'GET', path: SETTINGS_PATH });
+  const defaultConnector = data.settings[GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR]?.userValue;
+  if (typeof defaultConnector === 'string' && mockIds.has(defaultConnector)) {
+    log.info('Resetting the default AI connector, which pointed at the mock LLM');
+    await kbn.request({
+      method: 'POST',
+      path: SETTINGS_PATH,
+      body: { changes: { [GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR]: null } },
+    });
+  }
 };
 
 /** Installs the prebuilt rules and enables up to `max` KQL and EQL rules for Geneve to target. */
