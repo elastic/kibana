@@ -46,7 +46,6 @@ const scheduleTrigger = (overrides: Partial<ScheduleTrigger>): TriggerFormValues
 });
 
 const CHANNEL_ACTION: SlackActionFormValues = { target: 'channel', destination: '' };
-const SELF_ACTION: SlackActionFormValues = { target: 'self', destination: '' };
 
 interface TemplateDefinition extends Omit<AutomationTemplate, 'toFormValues'> {
   readonly tags: readonly string[];
@@ -186,12 +185,12 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
       startTime: '09:00',
       endTime: '18:00',
     }),
-    slackAction: SELF_ACTION,
+    slackAction: CHANNEL_ACTION,
     instructions: i18n.translate(
       'xpack.nightshift.automations.templates.deploymentHealth.instructions',
       {
         defaultMessage:
-          'Use the GitHub connector to find pull requests merged and releases published in the last hour. If there are none, stop without reporting. For each change, compare error rate and latency of the services it touches before and after the merge time. Report only the changes followed by a measurable regression, with the pull request, its author, the metric that moved and by how much. Message me with the result, and say plainly when everything looks healthy.',
+          'Use the GitHub connector to find pull requests merged and releases published in the last hour. If there are none, stop without reporting. For each change, compare error rate and latency of the services it touches before and after the merge time. Report only the changes followed by a measurable regression, with the pull request, its author, the metric that moved and by how much. Post the result in the channel. If nothing regressed, stop without posting.',
       }
     ),
   }),

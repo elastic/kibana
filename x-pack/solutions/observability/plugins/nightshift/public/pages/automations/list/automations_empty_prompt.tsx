@@ -8,7 +8,16 @@
 import { getEbtProps } from '@kbn/ebt-click';
 import React from 'react';
 import { css } from '@emotion/react';
-import { EuiButton, EuiEmptyPrompt, EuiSpacer, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiEmptyPrompt,
+  EuiIllustration,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  useEuiTheme,
+} from '@elastic/eui';
+import { detection } from '@elastic/eui-illustrations';
 import { i18n } from '@kbn/i18n';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { listLabels } from './translations';
@@ -19,7 +28,7 @@ export const heroLabels = {
   }),
   subtitle: i18n.translate('xpack.nightshift.automations.templates.hero.subtitle', {
     defaultMessage:
-      'Teach Nightshift once and let it run for you, so you never do the same job twice.',
+      "Teach Nightshift once and let it run for you, so you don't have to do the same job twice.",
   }),
 };
 
@@ -29,14 +38,31 @@ export const AutomationsEmptyPrompt = (): React.ReactElement => {
     <div
       data-test-subj="automationsEmptyState"
       css={css`
-        margin-block-end: ${euiTheme.size.l};
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        margin-block: ${euiTheme.size.l} ${euiTheme.size.xl};
       `}
     >
+      <div
+        css={css`
+          width: 120px;
+        `}
+      >
+        <EuiIllustration type={detection} alt="" />
+      </div>
+      <EuiSpacer size="m" />
       <EuiTitle size="m">
         <h2>{heroLabels.title}</h2>
       </EuiTitle>
-      <EuiSpacer size="xs" />
-      <EuiText color="subdued">
+      <EuiSpacer size="s" />
+      <EuiText
+        color="subdued"
+        css={css`
+          max-width: 440px;
+        `}
+      >
         <p>{heroLabels.subtitle}</p>
       </EuiText>
     </div>

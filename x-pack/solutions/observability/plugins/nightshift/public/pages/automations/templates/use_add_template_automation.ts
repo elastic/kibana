@@ -1,0 +1,76 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { useMemo, useState } from 'react';
+import {
+  useCreateAutomation,
+  useFetchAutomations,
+} from '../../../data/automations/use_automations';
+import { useAllRelayAppBindings } from '../../../data/relay_apps/use_relay_app_bindings';
+import { isSlackTrigger, type AutomationFormValues } from '../flyouts/form/automation_form_values';
+import { toAutomationRequestBody } from '../flyouts/form/to_automation_request';
+import { canSaveAutomation } from '../flyouts/form/validation';
+import type { AutomationTemplate } from './automation_templates';
+
+/**
+ * Fills the Slack fields a template leaves for the user with a connected channel, so the template
+ * can be added without opening the form.
+ */
+export const withDefaultChannel = (
+  values: AutomationFormValues,
+  channelId: string | undefined
+): AutomationFormValues => {
+  if (!channelId) return values;
+  const { trigger, slackAction } = values;
+  return {
+    ...values,
+    trigger:
+      trigger && isSlackTrigger(trigger) && trigger.channels.length === 0
+        ? { ...trigger, channels: [channelId] }
+        : trigger,
+    slackAction:
+      slackAction?.target === 'channel' && !slackAction.destination.trim()
+        ? { ...slackAction, destination: channelId }
+        : slackAction,
+  };
+};
+
+export interface AddTemplateAutomation {
+  /** Creates the template as an enabled automation. Returns false when it needs the form first. */
+  readonly add: (template: AutomationTemplate) => boolean;
+  readonly isAdded: (template: AutomationTemplate) => boolean;
+  readonly addingId: string | undefined;
+}
+
+export const useAddTemplateAutomation = (): AddTemplateAutomation => {
+  const createAutomation = useCreateAutomation();
+  const { data } = useFetchAutomations();
+  const { bindings } = useAllRelayAppBindings();
+  const [addingId, setAddingId] = useState<string | undefined>();
+  const defaultChannel = bindings[0]?.channel;
+  const existingNames = useMemo(
+    () => new Set((data?.automations ?? []).map(({ name }) => name)),
+    [data?.automations]
+  );
+
+  const add = (template: AutomationTemplate): boolean => {
+    const values = withDefaultChannel(template.toFormValues(), defaultChannel);
+    const { trigger } = values;
+    if (!trigger || !canSaveAutomation(values)) return false;
+    setAddingId(template.id);
+    createAutomation.mutate(toAutomationRequestBody({ ...values, trigger, isEnabled: true }), {
+      onSettled: () => setAddingId(undefined),
+    });
+    return true;
+  };
+
+  return {
+    add,
+    isAdded: (template) => existingNames.has(template.title),
+    addingId,
+  };
+};
