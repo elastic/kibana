@@ -232,6 +232,8 @@ const MOBILE_SESSION_STATS: Stat[] = [
     [`start_${type}_count`, `COUNT(start_${type}_ms)`],
   ]),
   ['screen_view_count', 'COUNT(*) WHERE is_screen_view'],
+  // The screens the session showed, as the events name them, for the Overview's screen filter.
+  ['screen_names', `VALUES(${MOBILE_FIELDS.screenName})`],
   ['tap_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_WIDGET_CLICK)}`],
   // EDOT Android and EDOT iOS export from a disk buffer at least once, so a retried export can
   // store the same span twice.
