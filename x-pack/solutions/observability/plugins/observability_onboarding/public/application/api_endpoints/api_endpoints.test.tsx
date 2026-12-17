@@ -329,7 +329,7 @@ describe('ApiEndpoints', () => {
       ).toEqual(['Prometheus', 'OpenTelemetry', 'Supabase', 'Vercel', 'Elasticsearch']);
       expect(screen.getByText('https://es.example.com')).toBeInTheDocument();
       expect(screen.getByText('https://otlp.example.com:443/_es')).toBeInTheDocument();
-      expect(screen.getByText('Managed bulk confirms receipt before indexing')).toBeInTheDocument();
+      expect(screen.getByText('Managed bulk does not confirm persistence')).toBeInTheDocument();
     });
 
     it('selects the first tab when the link names no endpoint', () => {
@@ -419,7 +419,7 @@ describe('ApiEndpoints', () => {
       expect(screen.getByText('https://es.example.com')).toBeInTheDocument();
       expect(screen.queryByTestId('endpointFieldStub-managedBulk')).not.toBeInTheDocument();
       expect(
-        screen.queryByText('Managed bulk confirms receipt before indexing')
+        screen.queryByText('Managed bulk does not confirm persistence')
       ).not.toBeInTheDocument();
     });
   });

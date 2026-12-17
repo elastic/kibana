@@ -250,7 +250,7 @@ export const ApiEndpoints = ({
               title={
                 <FormattedMessage
                   id="xpack.observability_onboarding.apiEndpoints.managedBulkWarningTitle"
-                  defaultMessage="Managed bulk confirms receipt before indexing"
+                  defaultMessage="Managed bulk does not confirm persistence"
                 />
               }
               text={
