@@ -10,12 +10,14 @@ import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys'
 import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { isolateHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
+import { GetRunningProcessesStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/get_running_processes/get_running_processes_step_common';
 import { KillProcessStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/kill_process/kill_process_step_common';
 import { releaseHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/release_host/release_host_step_common';
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';
 
 const ISOLATE = isolateHostStepCommonDefinition.id;
 const KILL = KillProcessStepId;
+const GET_PROCESSES = GetRunningProcessesStepId;
 const RELEASE = releaseHostStepCommonDefinition.id;
 
 describe('register_response_action_steps (public)', () => {
@@ -47,11 +49,15 @@ describe('register_response_action_steps (public)', () => {
     });
 
     it.each([
-      ['both on', { responseActions: true, hostIsolation: true }, [ISOLATE, RELEASE, KILL]],
+      [
+        'both on',
+        { responseActions: true, hostIsolation: true },
+        [ISOLATE, RELEASE, KILL, GET_PROCESSES],
+      ],
       [
         'response actions only',
         { responseActions: true, hostIsolation: false },
-        [ISOLATE, RELEASE, KILL],
+        [ISOLATE, RELEASE, KILL, GET_PROCESSES],
       ],
       ['host isolation only', { responseActions: false, hostIsolation: true }, []],
       ['both off', { responseActions: false, hostIsolation: false }, []],
@@ -79,7 +85,7 @@ describe('register_response_action_steps (public)', () => {
       }
     );
 
-    it('should check only the response actions key once for all three steps', async () => {
+    it('should check only the response actions key once for all four steps', async () => {
       const { extensions, deps } = setup();
       const keys = new Set([ProductFeatureSecurityKey.endpointResponseActions]);
       const has = jest.spyOn(keys, 'has');
@@ -90,6 +96,7 @@ describe('register_response_action_steps (public)', () => {
         ISOLATE,
         RELEASE,
         KILL,
+        GET_PROCESSES,
       ]);
 
       expect(has).toHaveBeenCalledTimes(1);
@@ -119,7 +126,12 @@ describe('register_response_action_steps (public)', () => {
       deps.productFeatureKeys$.next(new Set([ProductFeatureSecurityKey.endpointResponseActions]));
       resolveStart();
 
-      expect((await loading).map((definition) => definition.id)).toEqual([ISOLATE, RELEASE, KILL]);
+      expect((await loading).map((definition) => definition.id)).toEqual([
+        ISOLATE,
+        RELEASE,
+        KILL,
+        GET_PROCESSES,
+      ]);
     });
   });
 });
