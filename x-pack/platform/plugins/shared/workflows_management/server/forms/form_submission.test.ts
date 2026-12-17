@@ -17,6 +17,7 @@ import {
   toFormDefinition,
 } from './form_submission';
 import type { FormSubmissionDeps } from './form_submission';
+import { FORM_VALUE_MAX_STRING_LENGTH } from './form_value_bounds';
 import type { ResolveWorkflowFormResult } from '../lib/resolve_workflow_form';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
@@ -329,6 +330,23 @@ describe('submitForm', () => {
         ],
       })
     );
+    expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
+  });
+
+  it('rejects a value over the limits that any form allows, and starts no run', async () => {
+    const deps = setup();
+
+    const result = await submitForm(deps, request, {
+      summary: 'x'.repeat(FORM_VALUE_MAX_STRING_LENGTH + 1),
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 'invalid',
+        issues: [{ path: ['summary'], message: expect.stringContaining('too long') }],
+      })
+    );
+    expect(deps.consumeSubmitBudget).toHaveBeenCalledWith(ref);
     expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
   });
 

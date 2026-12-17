@@ -20,6 +20,7 @@ import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import type { WorkflowFormDefinition } from '@kbn/workflows-forms-plugin/common';
 import type { WorkflowFormObjectRef, WorkflowFormRef } from './form_secret';
+import { checkFormValueBounds } from './form_value_bounds';
 import type { WorkflowFormMissReason } from './types';
 import { renderExternalResumeErrorPage } from '../api/external_resume/render_external_resume_page';
 import type { WorkflowFormRequestOutcome } from '../api/routes/utils/workflow_audit_logging';
@@ -324,6 +325,11 @@ export const submitForm = async (
   const decision = deps.consumeSubmitBudget(ref);
   if (!decision.allowed) {
     return { ...formRateLimited('submit_rate_limited', decision.retryAfterSeconds), ref };
+  }
+
+  const boundIssues = checkFormValueBounds(body);
+  if (boundIssues.length > 0) {
+    return { status: 'invalid', outcome: 'invalid_input', issues: boundIssues, ref };
   }
 
   const validation = validateFormInputs(form.trigger.inputs, body);

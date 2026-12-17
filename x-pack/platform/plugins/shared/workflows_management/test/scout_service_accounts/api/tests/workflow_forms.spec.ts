@@ -6,11 +6,14 @@
  */
 
 import { readFileSync } from 'fs';
-import type { ApiClientFixture } from '@kbn/scout';
+import { SYSTEM_INDICES_SUPERUSER, SYSTEM_INDICES_SUPERUSER_PASSWORD } from '@kbn/es';
+import type { ApiClientFixture, ScoutTestConfig } from '@kbn/scout';
 import { apiTest, AUDIT_LOG_PATH } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
+import { createEsClientForTesting } from '@kbn/test-es-server';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
-import { deleteBoundWorkflow } from '../fixtures/bound_workflows';
+import { accountPath, deleteBoundWorkflow } from '../fixtures/bound_workflows';
+import { cleanupEsServiceAccounts } from '../fixtures/cleanup_es_service_accounts';
 import {
   authenticationStep,
   createServiceAccountSuite,
@@ -29,6 +32,8 @@ const USER_AGENT = `scout-workflow-forms-${Date.now()}`;
 const RUN_TEST_TIMEOUT_MS = 120_000;
 // How long to keep submitting to a form until its submit budget answers 429.
 const BUDGET_POLL_TIMEOUT_MS = 30_000;
+// Parallel loads of one form: more than its in-flight cap of 10, fewer than the process cap of 50.
+const IN_FLIGHT_BURST = 30;
 
 const DEFAULT_FORM_STEPS = `${authenticationStep}  - name: echo
     type: console
@@ -68,6 +73,41 @@ interface AuditRecord {
   user_agent?: { original?: string };
   client?: { ip?: string };
 }
+
+/**
+ * Removes the workload bindings of an account, as the stale binding cleanup does. The binding type
+ * is hidden and has no deletion route, so this uses Scout's system-index account.
+ */
+const deleteBindingsOf = async (config: ScoutTestConfig, serviceAccountId: string) => {
+  const systemClient = createEsClientForTesting({
+    esUrl: config.hosts.elasticsearch,
+    authOverride: {
+      username: SYSTEM_INDICES_SUPERUSER,
+      password: SYSTEM_INDICES_SUPERUSER_PASSWORD,
+    },
+    isCloud: config.isCloud,
+  });
+  try {
+    const result = await systemClient.deleteByQuery(
+      {
+        index: '.kibana',
+        refresh: true,
+        query: {
+          bool: {
+            filter: [
+              { term: { type: 'service-account-workload-binding' } },
+              { term: { 'service-account-workload-binding.serviceAccountId': serviceAccountId } },
+            ],
+          },
+        },
+      },
+      { headers: { 'x-elastic-product-origin': 'kibana' } }
+    );
+    expect(result.deleted).toBe(1);
+  } finally {
+    await systemClient.close();
+  }
+};
 
 const readAuditLog = (): AuditRecord[] => {
   try {
@@ -429,6 +469,150 @@ ${authenticationStep}`,
       ).toStrictEqual([['summary'], ['count']]);
       expect(await listExecutions(apiClient, id)).toStrictEqual([]);
     });
+
+    apiTest(
+      'a value over the limits any form allows returns field issues and starts no run',
+      async ({ apiClient }) => {
+        const { id, path } = await createPublishedForm(apiClient);
+        // Under the 64 KB body cap, and valid for the author's schema, which sets no maxLength.
+        const tooLong = await submit(apiClient, path, { summary: 'x'.repeat(10_001) });
+        // An undeclared field is dropped, but its value is still bounded.
+        const tooDeep = await submit(apiClient, path, {
+          summary: 'Login fails',
+          extra: JSON.parse('['.repeat(5_000) + ']'.repeat(5_000)),
+        });
+        const tooMany = await submit(apiClient, path, {
+          summary: 'Login fails',
+          extra: Array.from({ length: 1_001 }, () => 1),
+        });
+
+        for (const [response, field, message] of [
+          [tooLong, 'summary', 'too long'],
+          [tooDeep, 'extra', 'nested levels'],
+          [tooMany, 'extra', 'too many items'],
+        ] as const) {
+          expect(response, JSON.stringify(response.body)).toHaveStatusCode(400);
+          expect(response.body.attributes.issues).toStrictEqual([
+            { path: [field], message: expect.stringContaining(message) },
+          ]);
+        }
+        expect(await listExecutions(apiClient, id)).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'every form response has no-store, and every form page keeps its URL out of the referrer',
+      async ({ apiClient }) => {
+        const { path } = await createPublishedForm(apiClient);
+        const wrongPath = `forms/${withWrongSecret(path)}`;
+        const responses = {
+          shell: await apiClient.get(path, { responseType: 'text' }),
+          definition: await getDefinition(apiClient, path),
+          invalid: await submit(apiClient, path, { summary: 'x' }),
+          submitted: await submit(apiClient, path, { summary: 'Login fails' }),
+          notFoundPage: await apiClient.get(wrongPath, { responseType: 'text' }),
+          notFoundDefinition: await getDefinition(apiClient, wrongPath),
+          notFoundSubmit: await submit(apiClient, wrongPath, { summary: 'Login fails' }),
+          malformedLink: await apiClient.get('forms/not-a-link', { responseType: 'text' }),
+        };
+
+        for (const [name, response] of Object.entries(responses)) {
+          expect(response.headers['cache-control'], name).toBe('no-store');
+        }
+        // Core replaces the route's Referrer-Policy header, so the 404 page sets the policy in a
+        // meta tag. The app shell sets it from the form app: the UI test checks that one.
+        for (const page of [responses.notFoundPage, responses.malformedLink]) {
+          expect(page).toHaveStatusCode(404);
+          expect(page.body).toContain('<meta name="referrer" content="no-referrer" />');
+        }
+      }
+    );
+
+    apiTest(
+      'loads of one form over its in-flight cap answer 429 with Retry-After',
+      async ({ apiClient }) => {
+        const { path } = await createPublishedForm(apiClient);
+        let limited: Awaited<ReturnType<typeof getDefinition>> | undefined;
+
+        // Each burst is over the cap of the form, but its requests can finish before the last
+        // arrives. Keep sending bursts until one meets the cap.
+        await expect
+          .poll(
+            async () => {
+              const burst = await Promise.all(
+                Array.from({ length: IN_FLIGHT_BURST }, () => getDefinition(apiClient, path))
+              );
+              expect(burst.every(({ statusCode }) => [200, 429].includes(statusCode))).toBe(true);
+              limited = burst.find(({ statusCode }) => statusCode === 429);
+              return limited !== undefined;
+            },
+            { intervals: [0], timeout: BUDGET_POLL_TIMEOUT_MS }
+          )
+          .toBe(true);
+
+        expect(limited?.headers['retry-after']).toBe('1');
+        expect(limited?.headers['cache-control']).toBe('no-store');
+        expect(limited?.body.message).toContain('too many requests');
+        // The slots free up as the requests finish.
+        expect(await getDefinition(apiClient, path)).toHaveStatusCode(200);
+      }
+    );
+
+    apiTest(
+      'a replaced service account takes the form offline, and then reads as not bound',
+      async ({ apiClient, config, esClient }) => {
+        const { sessionHeaders } = getContext();
+        const name = `forms-replaced-${Date.now()}`;
+        const createAccount = async () => {
+          const response = await apiClient.post('internal/security/service_account', {
+            headers: sessionHeaders,
+            body: { name, roles: ['superuser'] },
+            responseType: 'json',
+          });
+          expect(response, JSON.stringify(response.body)).toHaveStatusCode(200);
+          return response.body.id as string;
+        };
+        const accountId = await createAccount();
+        const readStatus = async (workflowId: string) => {
+          const form = await apiClient.get(formApi(workflowId), {
+            headers: internal(),
+            responseType: 'json',
+          });
+          expect(form).toHaveStatusCode(200);
+          return form.body.status;
+        };
+
+        try {
+          const { id, path } = await createPublishedForm(apiClient, {
+            yaml: formYaml(accountId),
+          });
+
+          // Force delete keeps the binding. The new account has the same ID, but the binding
+          // predates its credential, so Kibana can't run as it.
+          const deleted = await apiClient.delete(`${accountPath(accountId)}?force=true`, {
+            headers: sessionHeaders,
+            responseType: 'json',
+          });
+          expect(deleted, JSON.stringify(deleted.body)).toHaveStatusCode(200);
+          expect(await createAccount()).toBe(accountId);
+
+          expect(await readStatus(id)).toStrictEqual({
+            online: false,
+            reasons: ['service_account_not_assumable'],
+          });
+          expect(await apiClient.get(path, { responseType: 'text' })).toHaveStatusCode(404);
+          expect(await submit(apiClient, path, { summary: 'Login fails' })).toHaveStatusCode(404);
+
+          // The stale binding cleanup removes a binding that predates the account's credential.
+          await deleteBindingsOf(config, accountId);
+          expect(await readStatus(id)).toStrictEqual({ online: false, reasons: ['not_bound'] });
+          expect(await submit(apiClient, path, { summary: 'Login fails' })).toHaveStatusCode(404);
+          expect(await listExecutions(apiClient, id)).toStrictEqual([]);
+        } finally {
+          await cleanupEsServiceAccounts(esClient, config, [accountId]);
+        }
+      }
+    );
 
     apiTest('every offline state returns the same 404, never a 401', async ({ apiClient }) => {
       const { id, path } = await createPublishedForm(apiClient);
