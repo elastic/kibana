@@ -58,6 +58,8 @@ export interface ContextManagementDeps extends VisibleContextDeps {
   agentId?: string;
   executionId?: string;
   toolManager?: ToolManager;
+  /** The ids of the skills loaded so far, recorded on a compaction summary. */
+  loadedSkillIds?: () => string[];
 }
 
 /**

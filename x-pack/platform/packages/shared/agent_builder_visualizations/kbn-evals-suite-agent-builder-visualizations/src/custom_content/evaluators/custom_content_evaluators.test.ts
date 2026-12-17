@@ -16,7 +16,7 @@ import { createQueryContentsEvaluator } from './query_contents';
 import { createRowLimitEvaluator, readLimit } from './row_limit';
 import { createRowOrderEvaluator, labelsInOrder } from './row_order';
 import { createTemplateColumnsEvaluator } from './template_columns';
-import { readColumnReferences, readColumnReferencesByQuery } from './template_column_references';
+import { readColumnReferencesByQuery } from './template_column_references';
 import { createDataEditAppliedEvaluator, findMeasureColumns } from './edit_applied';
 import { createStyleEditJudge } from './style_edit_judge';
 import { createTemplateValidityEvaluator } from './template_validity';
@@ -400,6 +400,9 @@ describe('Custom Content Row Order', () => {
 });
 
 describe('Custom Content Template Columns', () => {
+  const readColumnReferences = (template: string) =>
+    readColumnReferencesByQuery(template).get(0) ?? [];
+
   it('reads the columns the template references', () => {
     expect(
       readColumnReferences(

@@ -256,6 +256,21 @@ describe('PlainIndexDataClient additional indexes', () => {
     expect(result.items.map(({ document }) => document.id)).toEqual(['plain']);
   });
 
+  it('throws when the data stream fallback search has failed shards', async () => {
+    const { esClient, dataAccess } = createDataAccess();
+    esClient.mget.mockResolvedValue({
+      docs: [{ _id: 'stream', _index: '.workflows-executions', found: false }],
+    } as never);
+    esClient.search.mockResolvedValue({
+      _shards: { total: 2, successful: 1, failed: 1 },
+      hits: { hits: [] },
+    } as never);
+
+    await expect(dataAccess.getByIds(['stream'])).rejects.toThrow(
+      'Incomplete Elasticsearch read for executions [stream]'
+    );
+  });
+
   it('keeps writes on the plain index', async () => {
     const { esClient, dataAccess } = createDataAccess();
     esClient.bulk.mockResolvedValue({
