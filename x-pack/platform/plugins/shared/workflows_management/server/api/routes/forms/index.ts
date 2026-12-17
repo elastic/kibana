@@ -29,6 +29,7 @@ import {
   getFormShell,
   submitForm,
 } from '../../../forms/form_submission';
+import { FORM_SUBMISSION_COUNTERS } from '../../../forms/form_usage_collector';
 import type { WorkflowsRequestHandlerContext } from '../../../types';
 import { EXTERNAL_RESUME_HTML_HEADERS } from '../executions/external_resume_route_helpers';
 import type { RouteDependencies } from '../types';
@@ -99,7 +100,8 @@ const respondJson = (response: KibanaResponseFactory, result: FormResult): IKiba
 
 /** Registers the form routes. Only with `workflowsManagement.forms.enabled`. */
 export function registerFormRoutes(routeDeps: RouteDependencies) {
-  const { router, httpResources, workflowsService, audit, logger, config } = routeDeps;
+  const { router, httpResources, workflowsService, audit, logger, config, usageCounter } =
+    routeDeps;
   registerFormManagementRoutes(routeDeps);
 
   const limits = createFormRateLimits(config.forms);
@@ -146,6 +148,10 @@ export function registerFormRoutes(routeDeps: RouteDependencies) {
     // only when it fails, so a wrong link still shows. The shell itself holds no form data.
     if (kind === 'view' && result.status === 'shell') {
       return result;
+    }
+    const counterName = kind === 'submit' ? FORM_SUBMISSION_COUNTERS[result.status] : undefined;
+    if (counterName) {
+      usageCounter?.incrementCounter({ counterName });
     }
     audit.logFormRequest(request, {
       kind,

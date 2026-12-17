@@ -15988,6 +15988,28 @@
         }
       }
     },
+    "workflows_forms": {
+      "properties": {
+        "form_triggers": {
+          "type": "long",
+          "_meta": {
+            "description": "Number of workflows with a form trigger, in all spaces"
+          }
+        },
+        "published": {
+          "type": "long",
+          "_meta": {
+            "description": "Number of workflow forms with an access level"
+          }
+        },
+        "online": {
+          "type": "long",
+          "_meta": {
+            "description": "Number of published workflow forms that are enabled, with an encryption key in Kibana"
+          }
+        }
+      }
+    },
     "workflows_library": {
       "properties": {
         "enabled": {

@@ -17,8 +17,10 @@ export const namespaceOf = (spaceId: string): string | undefined =>
   SavedObjectsUtils.namespaceStringToId(spaceId);
 
 /** A form is online when it is enabled, has an access level, and Kibana has an encryption key. */
-export const isFormOnline = (attributes: WorkflowFormAttributes, canEncrypt: boolean): boolean =>
-  canEncrypt && attributes.enabled && attributes.access != null;
+export const isFormOnline = (
+  attributes: Pick<WorkflowFormAttributes, 'access' | 'enabled'>,
+  canEncrypt: boolean
+): boolean => canEncrypt && attributes.enabled && attributes.access != null;
 
 /** Reads a form of the space by its saved object id, or returns `undefined` when it does not exist. */
 export const getFormOrUndefined = async (
