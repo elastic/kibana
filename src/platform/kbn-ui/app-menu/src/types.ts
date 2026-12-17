@@ -195,6 +195,16 @@ interface AppMenuItemBase {
    * Defaults to the left.
    */
   iconSide?: 'left' | 'right';
+  /**
+   * When the item opens a popover, show a search field and scroll the list
+   * instead of growing with every entry. Items marked `pinned` stay below the
+   * list and are not filtered.
+   */
+  searchable?: boolean;
+  /**
+   * Placeholder for the popover search field. Only used when `searchable` is set.
+   */
+  searchPlaceholder?: string;
 }
 
 type AppMenuLinkItem = AppMenuItemBase & {
@@ -349,6 +359,11 @@ export type AppMenuPopoverItem = Omit<
    * Rendered as an inline EuiBadge next to the item name.
    */
   labelBadgeText?: string;
+  /**
+   * When the parent popover is searchable, this item stays visible under the
+   * scrolling list and is excluded from the search filter.
+   */
+  pinned?: boolean;
 };
 
 export interface AppMenuSwitch {

@@ -599,7 +599,7 @@ const ManageSavedViewsModal = ({
               <EuiDragDropContext onDragEnd={handleDragEnd}>
                 <EuiDroppable
                   droppableId="entityCentricLabManageSavedViews"
-                  spacing="s"
+                  spacing="none"
                   data-test-subj="entityCentricLabManageSavedViewsDroppable"
                 >
                   {views.map((view, index) => (
@@ -607,7 +607,7 @@ const ManageSavedViewsModal = ({
                       key={view.id}
                       index={index}
                       draggableId={`entityCentricLabManageSavedView-${view.id}`}
-                      spacing="s"
+                      spacing="none"
                       usePortal
                       hasInteractiveChildren
                       customDragHandle
@@ -694,177 +694,191 @@ const ManageSavedViewRow = ({
   readonly onMoveUp: () => void;
   readonly onMoveDown: () => void;
 }) => {
+  const { euiTheme } = useEuiTheme();
   const [menuOpen, setMenuOpen] = useState(false);
   const canReorder = total > 1;
   const isFirst = index === 0;
   const isLast = index === total - 1;
 
   return (
-    <EuiFlexGroup
-      alignItems="center"
-      gutterSize="s"
-      responsive={false}
+    <div
+      css={css`
+        padding-block: ${euiTheme.size.s};
+        ${index > 0 ? `border-top: ${euiTheme.border.thin};` : ''}
+      `}
       data-test-subj={`entityCentricLabManageSavedViewRow-${view.id}`}
     >
-      {canReorder ? (
-        <EuiFlexItem grow={false}>
-          <span
-            {...(dragHandleProps ?? {})}
-            aria-label={i18n.translate(
-              'xpack.streams.entityCentricLab.savedViews.manageModal.dragHandleAria',
-              {
-                defaultMessage: 'Drag to reorder {name}',
-                values: { name: view.name },
-              }
-            )}
-            css={css`
-              ${dragHandleCss};
-              color: ${dragHandleColor};
-            `}
-            data-test-subj={`entityCentricLabManageSavedViewDrag-${view.id}`}
-          >
-            <EuiIcon type="drag" aria-hidden={true} />
-          </span>
+      <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+        {canReorder ? (
+          <EuiFlexItem grow={false}>
+            <span
+              {...(dragHandleProps ?? {})}
+              aria-label={i18n.translate(
+                'xpack.streams.entityCentricLab.savedViews.manageModal.dragHandleAria',
+                {
+                  defaultMessage: 'Drag to reorder {name}',
+                  values: { name: view.name },
+                }
+              )}
+              css={css`
+                ${dragHandleCss};
+                color: ${dragHandleColor};
+              `}
+              data-test-subj={`entityCentricLabManageSavedViewDrag-${view.id}`}
+            >
+              <EuiIcon type="drag" aria-hidden={true} />
+            </span>
+          </EuiFlexItem>
+        ) : null}
+        <EuiFlexItem css={rowLabelCss}>
+          <EuiText size="s" truncate>
+            <span title={view.name}>{view.name}</span>
+          </EuiText>
+          {view.description ? (
+            <EuiText size="xs" color="subdued" truncate>
+              <span
+                title={view.description}
+                data-test-subj={`entityCentricLabManageSavedViewDescription-${view.id}`}
+              >
+                {view.description}
+              </span>
+            </EuiText>
+          ) : null}
         </EuiFlexItem>
-      ) : null}
-      <EuiFlexItem css={rowLabelCss}>
-        <EuiText size="s" truncate>
-          <span title={view.name}>{view.name}</span>
-        </EuiText>
-      </EuiFlexItem>
-      {isConfirmingDelete ? (
-        <>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              size="s"
-              onClick={onCancelDelete}
-              data-test-subj={`entityCentricLabManageSavedViewDeleteCancel-${view.id}`}
-            >
-              {i18n.translate(
-                'xpack.streams.entityCentricLab.savedViews.manageModal.deleteCancel',
-                { defaultMessage: 'Cancel' }
-              )}
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              size="s"
-              color="danger"
-              fill
-              iconType="trash"
-              onClick={onConfirmDelete}
-              data-test-subj="entityCentricLabManageSavedViewsDeleteModal"
-            >
-              {i18n.translate(
-                'xpack.streams.entityCentricLab.savedViews.manageModal.deleteConfirm',
-                { defaultMessage: 'Delete view' }
-              )}
-            </EuiButton>
-          </EuiFlexItem>
-        </>
-      ) : (
-        <>
-          <EuiFlexItem grow={false}>
-            <EuiToolTip
-              content={i18n.translate(
-                'xpack.streams.entityCentricLab.savedViews.manageModal.edit',
-                { defaultMessage: 'Edit' }
-              )}
-              disableScreenReaderOutput
-            >
-              <EuiButtonIcon
-                iconType="pencil"
-                color="text"
-                size="xs"
-                aria-label={i18n.translate(
-                  'xpack.streams.entityCentricLab.savedViews.manageModal.editAria',
-                  { defaultMessage: 'Edit {name}', values: { name: view.name } }
+        {isConfirmingDelete ? (
+          <>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="s"
+                onClick={onCancelDelete}
+                data-test-subj={`entityCentricLabManageSavedViewDeleteCancel-${view.id}`}
+              >
+                {i18n.translate(
+                  'xpack.streams.entityCentricLab.savedViews.manageModal.deleteCancel',
+                  { defaultMessage: 'Cancel' }
                 )}
-                onClick={onEdit}
-                data-test-subj={`entityCentricLabManageSavedViewEdit-${view.id}`}
-              />
-            </EuiToolTip>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiToolTip
-              content={i18n.translate(
-                'xpack.streams.entityCentricLab.savedViews.manageModal.delete',
-                { defaultMessage: 'Delete' }
-              )}
-              disableScreenReaderOutput
-            >
-              <EuiButtonIcon
-                iconType="trash"
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                size="s"
                 color="danger"
-                size="xs"
-                aria-label={i18n.translate(
-                  'xpack.streams.entityCentricLab.savedViews.manageModal.deleteAria',
-                  { defaultMessage: 'Delete {name}', values: { name: view.name } }
+                fill
+                iconType="trash"
+                onClick={onConfirmDelete}
+                data-test-subj="entityCentricLabManageSavedViewsDeleteModal"
+              >
+                {i18n.translate(
+                  'xpack.streams.entityCentricLab.savedViews.manageModal.deleteConfirm',
+                  { defaultMessage: 'Delete view' }
                 )}
-                onClick={onDelete}
-                data-test-subj={`entityCentricLabManageSavedViewDelete-${view.id}`}
-              />
-            </EuiToolTip>
+              </EuiButton>
+            </EuiFlexItem>
+          </>
+        ) : (
+          <>
+            <EuiFlexItem grow={false}>
+              <EuiToolTip
+                content={i18n.translate(
+                  'xpack.streams.entityCentricLab.savedViews.manageModal.edit',
+                  { defaultMessage: 'Edit' }
+                )}
+                disableScreenReaderOutput
+              >
+                <EuiButtonIcon
+                  iconType="pencil"
+                  color="text"
+                  size="xs"
+                  aria-label={i18n.translate(
+                    'xpack.streams.entityCentricLab.savedViews.manageModal.editAria',
+                    { defaultMessage: 'Edit {name}', values: { name: view.name } }
+                  )}
+                  onClick={onEdit}
+                  data-test-subj={`entityCentricLabManageSavedViewEdit-${view.id}`}
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiToolTip
+                content={i18n.translate(
+                  'xpack.streams.entityCentricLab.savedViews.manageModal.delete',
+                  { defaultMessage: 'Delete' }
+                )}
+                disableScreenReaderOutput
+              >
+                <EuiButtonIcon
+                  iconType="trash"
+                  color="danger"
+                  size="xs"
+                  aria-label={i18n.translate(
+                    'xpack.streams.entityCentricLab.savedViews.manageModal.deleteAria',
+                    { defaultMessage: 'Delete {name}', values: { name: view.name } }
+                  )}
+                  onClick={onDelete}
+                  data-test-subj={`entityCentricLabManageSavedViewDelete-${view.id}`}
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+          </>
+        )}
+        {canReorder && !isConfirmingDelete ? (
+          <EuiFlexItem grow={false}>
+            <EuiPopover
+              isOpen={menuOpen}
+              closePopover={() => setMenuOpen(false)}
+              anchorPosition="downRight"
+              panelPaddingSize="none"
+              button={
+                <EuiButtonIcon
+                  iconType="ellipsis"
+                  color="text"
+                  size="xs"
+                  aria-label={i18n.translate(
+                    'xpack.streams.entityCentricLab.savedViews.manageModal.reorderMenuAria',
+                    {
+                      defaultMessage: 'Reorder actions for {name}',
+                      values: { name: view.name },
+                    }
+                  )}
+                  onClick={() => setMenuOpen((open) => !open)}
+                  data-test-subj={`entityCentricLabManageSavedViewActions-${view.id}`}
+                />
+              }
+            >
+              <EuiListGroup gutterSize="none" flush maxWidth={180}>
+                <EuiListGroupItem
+                  iconType="sortUp"
+                  label={i18n.translate(
+                    'xpack.streams.entityCentricLab.savedViews.manageModal.moveUp',
+                    { defaultMessage: 'Move up' }
+                  )}
+                  isDisabled={isFirst}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onMoveUp();
+                  }}
+                  size="s"
+                  data-test-subj={`entityCentricLabManageSavedViewMoveUp-${view.id}`}
+                />
+                <EuiListGroupItem
+                  iconType="sortDown"
+                  label={i18n.translate(
+                    'xpack.streams.entityCentricLab.savedViews.manageModal.moveDown',
+                    { defaultMessage: 'Move down' }
+                  )}
+                  isDisabled={isLast}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onMoveDown();
+                  }}
+                  size="s"
+                  data-test-subj={`entityCentricLabManageSavedViewMoveDown-${view.id}`}
+                />
+              </EuiListGroup>
+            </EuiPopover>
           </EuiFlexItem>
-        </>
-      )}
-      {canReorder && !isConfirmingDelete ? (
-        <EuiFlexItem grow={false}>
-          <EuiPopover
-            isOpen={menuOpen}
-            closePopover={() => setMenuOpen(false)}
-            anchorPosition="downRight"
-            panelPaddingSize="none"
-            button={
-              <EuiButtonIcon
-                iconType="ellipsis"
-                color="text"
-                size="xs"
-                aria-label={i18n.translate(
-                  'xpack.streams.entityCentricLab.savedViews.manageModal.reorderMenuAria',
-                  {
-                    defaultMessage: 'Reorder actions for {name}',
-                    values: { name: view.name },
-                  }
-                )}
-                onClick={() => setMenuOpen((open) => !open)}
-                data-test-subj={`entityCentricLabManageSavedViewActions-${view.id}`}
-              />
-            }
-          >
-            <EuiListGroup gutterSize="none" flush maxWidth={180}>
-              <EuiListGroupItem
-                iconType="sortUp"
-                label={i18n.translate(
-                  'xpack.streams.entityCentricLab.savedViews.manageModal.moveUp',
-                  { defaultMessage: 'Move up' }
-                )}
-                isDisabled={isFirst}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onMoveUp();
-                }}
-                size="s"
-                data-test-subj={`entityCentricLabManageSavedViewMoveUp-${view.id}`}
-              />
-              <EuiListGroupItem
-                iconType="sortDown"
-                label={i18n.translate(
-                  'xpack.streams.entityCentricLab.savedViews.manageModal.moveDown',
-                  { defaultMessage: 'Move down' }
-                )}
-                isDisabled={isLast}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onMoveDown();
-                }}
-                size="s"
-                data-test-subj={`entityCentricLabManageSavedViewMoveDown-${view.id}`}
-              />
-            </EuiListGroup>
-          </EuiPopover>
-        </EuiFlexItem>
-      ) : null}
-    </EuiFlexGroup>
+        ) : null}
+      </EuiFlexGroup>
+    </div>
   );
 };

@@ -52,6 +52,8 @@ export const AppMenuItem = ({
   hidden,
   popoverWidth,
   popoverTestId,
+  searchable,
+  searchPlaceholder,
   badge,
   onPopoverToggle,
   onPopoverClose,
@@ -119,6 +121,18 @@ export const AppMenuItem = ({
           })
         : undefined
     };
+    ${
+      searchable
+        ? `
+        max-width: 240px;
+        .euiButtonEmpty__text {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+      `
+        : ''
+    }
   `;
 
   const splitButton = splitButtonProps ? (
@@ -212,6 +226,8 @@ export const AppMenuItem = ({
         isOpen={isPopoverOpen}
         popoverWidth={popoverWidth}
         popoverTestId={popoverTestId}
+        searchable={searchable}
+        searchPlaceholder={searchPlaceholder}
         onClose={onPopoverClose}
       />
     );

@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.46';
+export const PROTOTYPE_VERSION = '1.47';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-17',
+    summary: 'The view selector scrolls and can be searched, and manage shows descriptions.',
+    details:
+      'The header view list scrolls, and a search field filters by name or description. Manage saved views stays pinned under the list. A long name truncates on the button. In Manage, each description sits under the view name, and a light rule separates the rows. Bump to v1.47.',
+  },
   {
     date: '2026-12-17',
     summary: 'Saved views live in the header by default, and a view can carry a description.',

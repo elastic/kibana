@@ -3538,6 +3538,11 @@ const AllEntitiesViewInner = ({
           testId: 'entityCentricLabSavedViewsSelector',
           popoverWidth: 320,
           popoverTestId: 'entityCentricLabSavedViewsSelectorPopover',
+          searchable: true,
+          searchPlaceholder: i18n.translate(
+            'xpack.streams.entityCentricLab.savedViews.headerSelector.search',
+            { defaultMessage: 'Search views' }
+          ),
           items: [
             ...savedViewsList.map((view) => ({
               id: `savedView-${view.id}`,
@@ -3562,6 +3567,7 @@ const AllEntitiesViewInner = ({
               ),
               iconType: 'gear',
               separator: 'above',
+              pinned: true,
               run: () =>
                 openManageSavedViews({
                   showDefault: true,

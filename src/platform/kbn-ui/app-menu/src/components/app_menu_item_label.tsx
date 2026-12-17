@@ -8,6 +8,7 @@
  */
 
 import React from 'react';
+import { css } from '@emotion/react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
@@ -48,11 +49,25 @@ export const AppMenuItemLabel = ({
   ) : undefined;
 
   return (
-    <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+    <EuiFlexGroup
+      direction="column"
+      gutterSize="xs"
+      responsive={false}
+      css={css`
+        width: 100%;
+        min-width: 0;
+      `}
+    >
       <EuiFlexItem grow={false}>
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           {icon && <EuiFlexItem grow={false}>{icon}</EuiFlexItem>}
-          <EuiFlexItem grow={false}>{asPlainText(label)}</EuiFlexItem>
+          <EuiFlexItem
+            css={css`
+              min-width: 0;
+            `}
+          >
+            <EuiTextTruncate text={asPlainText(label)} />
+          </EuiFlexItem>
           {badgeText && (
             <EuiFlexItem grow={false}>
               <AppMenuBadge

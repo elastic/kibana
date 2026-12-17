@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AppMenuPopover } from './app_menu_popover';
 
 describe('AppMenuPopover', () => {
@@ -150,5 +150,41 @@ describe('AppMenuPopover', () => {
       expect(screen.getByText('Item 1')).toBeInTheDocument();
       expect(screen.getByTestId('disabled-described-item-description')).toBeInTheDocument();
     });
+  });
+
+  it('filters a searchable list and keeps pinned items', async () => {
+    render(
+      <AppMenuPopover
+        {...defaultProps}
+        isOpen={true}
+        searchable
+        searchPlaceholder="Search views"
+        items={[
+          { id: 'alpha', label: 'Alpha', description: 'Production', run: jest.fn(), order: 1 },
+          { id: 'beta', label: 'Beta', run: jest.fn(), order: 2 },
+          { id: 'manage', label: 'Manage saved views', pinned: true, run: jest.fn(), order: 3 },
+        ]}
+      />
+    );
+
+    expect(await screen.findByPlaceholderText('Search views')).toBeInTheDocument();
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+    expect(screen.getByText('Beta')).toBeInTheDocument();
+    expect(screen.getByText('Manage saved views')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Search views'), {
+      target: { value: 'prod' },
+    });
+
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+    expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+    expect(screen.getByText('Manage saved views')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Search views'), {
+      target: { value: 'missing' },
+    });
+
+    expect(screen.getByText('No matching items')).toBeInTheDocument();
+    expect(screen.getByText('Manage saved views')).toBeInTheDocument();
   });
 });
