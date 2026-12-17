@@ -96,7 +96,7 @@ describe('EventStore.append', () => {
     expect(client.create).toHaveBeenCalledTimes(1);
   });
 
-  it('reports the event as already stored when a write lands in Elasticsearch but times out in Kibana', async () => {
+  it('reports the event as stored when its write lands in Elasticsearch but times out in Kibana', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
     client.create
       .mockRejectedValueOnce(new esErrors.TimeoutError('Request timed out'))
@@ -104,8 +104,16 @@ describe('EventStore.append', () => {
 
     await expect(
       createEventStore(client, loggerMock.create(), stateful).append(event({ total: 10 }))
-    ).resolves.toBe('already_stored');
+    ).resolves.toBe('stored');
     expect(client.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not let the transport retry the write, so that a conflict can be told apart from a retry', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+
+    await createEventStore(client, loggerMock.create(), stateful).append(event({ total: 10 }));
+
+    expect(client.create).toHaveBeenCalledWith(expect.anything(), { maxRetries: 0 });
   });
 
   it('rejects at once, without retrying, when the write fails with a non-transient error', async () => {

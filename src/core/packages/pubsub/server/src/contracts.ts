@@ -27,7 +27,9 @@ export interface PubSubEventInit<TData> {
   /**
    * Stable, source-derived id, unique within the topic, at most {@link PUBSUB_MAX_ID_LENGTH}
    * UTF-16 code units. Reuse it only when retrying the same event: a durable bus keeps the event
-   * stored first and ignores the retry, even if its data differs. Phase 1 does not deduplicate.
+   * stored first and ignores the retry, even if its data differs. If a publish rejects after its
+   * event was stored, consumers on the publishing node do not get it from the retry either.
+   * Phase 1 does not deduplicate.
    */
   readonly id: string;
   /**
