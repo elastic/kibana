@@ -25,7 +25,12 @@ import {
 } from '@elastic/eui';
 import { createColumnHelper, metaHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import type { Range } from '@tanstack/react-virtual';
-import { defaultRangeExtractor, observeElementRect, useVirtualizer } from '@tanstack/react-virtual';
+import {
+  defaultRangeExtractor,
+  measureElement as defaultMeasureElement,
+  observeElementRect,
+  useVirtualizer,
+} from '@tanstack/react-virtual';
 
 import type { DataGridApi, DataGridCellAddress } from './data_grid_api';
 import { useDataGridAnnouncements } from './data_grid_announcements';
@@ -333,6 +338,13 @@ export const DataGrid = <TRow extends object>({
         setAvailableWidth(rect.width);
         onRect(rect);
       }),
+    // Display scaling can make a row a fraction of a pixel taller, such as 32.4px at 250%. TanStack
+    // rounds the heights it observes to the nearest pixel, so the last row could end below the body
+    // and a grid that fits its rows would scroll. Rounding up keeps every row within its slot.
+    measureElement: (row, entry, virtualizer) =>
+      entry
+        ? Math.ceil(entry.borderBoxSize[0].blockSize)
+        : defaultMeasureElement(row, entry, virtualizer),
     onChange: reportScrollAnchor,
     directDomUpdates: true,
   });
