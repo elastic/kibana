@@ -87,6 +87,17 @@ Optimize for Elastic Security: Suggest additional filters, aggregations, or enha
         model: scopedModel,
         logger,
       });
+
+      if (resources.length === 0) {
+        events?.reportProgress('No index matches the request');
+        return {
+          rejectionReason: {
+            code: 'NO_DATA' as RejectionCode,
+            message: 'No index matches the request',
+          },
+        };
+      }
+
       const target = resources.map((resource) => resource.name).join(',');
 
       // Generate ES|QL query using agent_builder tool

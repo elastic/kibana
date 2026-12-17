@@ -53,7 +53,7 @@ describe('generateEsqlQueryNode', () => {
   beforeEach(() => {
     generateEsqlMock.mockReset();
     indexExplorerMock.mockReset();
-    indexExplorerMock.mockResolvedValue({ resources: [] });
+    indexExplorerMock.mockResolvedValue({ resources: [resource('logs-windows-default')] });
   });
 
   // generateEsql's own discovery searches `*`, which leaves out remote clusters, so the
@@ -75,14 +75,16 @@ describe('generateEsqlQueryNode', () => {
     );
   });
 
-  // With no pick, generateEsql runs its own discovery, as before.
-  it('leaves discovery to generateEsql when nothing is found', async () => {
-    generateEsqlMock.mockResolvedValue({ query: 'FROM logs-*' });
+  it('rejects with NO_DATA when no index matches', async () => {
+    indexExplorerMock.mockResolvedValue({ resources: [] });
 
     const node = await createNode();
-    await node(createState());
+    const result = await node(createState());
 
-    expect(generateEsqlMock).toHaveBeenCalledWith(expect.objectContaining({ index: '' }));
+    expect(result).toEqual({
+      rejectionReason: { code: 'NO_DATA', message: 'No index matches the request' },
+    });
+    expect(generateEsqlMock).not.toHaveBeenCalled();
   });
 
   it('sets the generated query on the rule when it reads from an index', async () => {
