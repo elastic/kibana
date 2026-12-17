@@ -10,7 +10,6 @@
 import React from 'react';
 import { ChromeHeaderLogo } from './header_logo';
 import { SearchButton } from '../shared/search_button';
-import { AiButtonSlot } from '../shared/ai_button_slot';
 import { HelpButton } from '../shared/help_button';
 import { ChromeHeaderShell } from './header_shell';
 import {
@@ -28,7 +27,6 @@ export const ChromeHeader = React.memo(() => {
       <ChromeHeaderShell
         logo={<ChromeHeaderLogo />}
         search={<SearchButton />}
-        actions={<AiButtonSlot />}
         help={<HelpButton />}
         switcher={useContextSwitcher()}
         projectPicker={useProjectPicker()}

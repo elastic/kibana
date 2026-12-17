@@ -69,6 +69,10 @@ export interface NavigationProps {
    */
   sidePanelFooter?: ReactNode;
   /**
+   * (optional) Content rendered pinned at the top of the side nav rail, above the primary menu.
+   */
+  topContent?: ReactNode;
+  /**
    * When true (the default), renders a horizontal separator at the top of the
    * side nav, between a global header and the primary menu. Pass false for
    * hosts that do not sit under a header.
@@ -95,6 +99,7 @@ export const Navigation = ({
   setWidth,
   showTopSeparator = true,
   sidePanelFooter,
+  topContent,
   ...rest
 }: NavigationProps) => {
   const forcedCollapsed = useIsWithinBreakpoints(['xs', 's']);
@@ -105,6 +110,25 @@ export const Navigation = ({
     position: relative;
     flex-shrink: 0;
     ${getHighContrastSeparator(euiThemeContext, { side: 'bottom' })}
+  `;
+
+  const topContentStyles = css`
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+    width: 100%;
+
+    &:not(:has(button, a)) {
+      display: none;
+    }
+  `;
+
+  const topContentDividerStyles = css`
+    width: ${isCollapsed ? '24px' : '48px'};
+    height: 1px;
+    margin-top: ${isCollapsed ? euiThemeContext.euiTheme.size.s : euiThemeContext.euiTheme.size.m};
+    background-color: ${euiThemeContext.euiTheme.border.color};
   `;
 
   const popoverItemPrefix = `${NAVIGATION_SELECTOR_PREFIX}-popoverItem`;
@@ -167,6 +191,13 @@ export const Navigation = ({
     >
       <SideNav isCollapsed={isCollapsed}>
         {showTopSeparator && <div css={topSeparatorStyles} aria-hidden />}
+
+        {topContent && (
+          <div css={topContentStyles}>
+            {topContent}
+            <div css={topContentDividerStyles} aria-hidden />
+          </div>
+        )}
 
         <SideNav.PrimaryMenu
           ref={primaryMenuRef}

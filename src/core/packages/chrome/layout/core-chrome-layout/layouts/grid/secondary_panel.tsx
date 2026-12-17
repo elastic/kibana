@@ -11,16 +11,41 @@ import type { ReactNode } from 'react';
 import React, { useCallback, useEffect, useState } from 'react';
 import { css } from '@emotion/react';
 import {
-  EuiButtonEmpty,
   EuiButtonIcon,
+  EuiHorizontalRule,
+  EuiIcon,
+  EuiPopover,
   EuiToolTip,
   euiOverflowScroll,
   useEuiTheme,
+  useGeneratedHtmlId,
   type EuiThemeComputed,
   type UseEuiTheme,
 } from '@elastic/eui';
 import { layoutVar, layoutVarName } from '@kbn/ui-chrome-layout';
 import type { SecondaryApplicationStart } from '@kbn/core-application-browser';
+
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform);
+const VIEW_MODE_SHORTCUT = IS_MAC ? '⇧⌘J' : 'Ctrl+Shift+J';
+
+const ViewModeIcon = ({ mode }: { mode: 'sideBySide' | 'full' }) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <rect
+      x="1.75"
+      y="2.75"
+      width="12.5"
+      height="10.5"
+      rx="1.75"
+      stroke="currentColor"
+      strokeWidth="1.25"
+    />
+    {mode === 'sideBySide' ? (
+      <line x1="8" y1="3" x2="8" y2="13" stroke="currentColor" strokeWidth="1.25" />
+    ) : (
+      <line x1="2" y1="6.25" x2="14" y2="6.25" stroke="currentColor" strokeWidth="1.25" />
+    )}
+  </svg>
+);
 
 const SECONDARY_DEFAULT_WIDTH = 480;
 const SECONDARY_MIN_WIDTH = 340;
@@ -86,6 +111,74 @@ const secondaryPanelToolbarStyles = (euiTheme: EuiThemeComputed) => css`
   padding: 0 ${euiTheme.size.xs};
   border-bottom: ${euiTheme.border.thin};
   flex-shrink: 0;
+`;
+
+const viewModeTriggerStyles = (euiTheme: EuiThemeComputed, isOpen: boolean) => css`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: ${euiTheme.size.xxs};
+  height: 28px;
+  padding: 0 ${euiTheme.size.xs};
+  border: none;
+  border-radius: ${euiTheme.border.radius.medium};
+  background: ${isOpen ? euiTheme.colors.backgroundBaseSubdued : 'transparent'};
+  color: ${euiTheme.colors.textSubdued};
+  cursor: pointer;
+
+  &:hover {
+    background: ${euiTheme.colors.backgroundBaseSubdued};
+    color: ${euiTheme.colors.textParagraph};
+  }
+`;
+
+const viewModePopoverBodyStyles = css`
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 224px;
+`;
+
+const viewModeHeadingStyles = (euiTheme: EuiThemeComputed) => css`
+  font-size: ${euiTheme.font.scale.xs * euiTheme.base}px;
+  font-weight: ${euiTheme.font.weight.semiBold};
+  color: ${euiTheme.colors.textSubdued};
+  padding: ${euiTheme.size.xxs} ${euiTheme.size.s} ${euiTheme.size.xs};
+`;
+
+const viewModeOptionStyles = (euiTheme: EuiThemeComputed, isSelected: boolean) => css`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: ${euiTheme.size.s};
+  padding: ${euiTheme.size.xs} ${euiTheme.size.s};
+  border: none;
+  border-radius: ${euiTheme.border.radius.medium};
+  background: ${isSelected ? euiTheme.colors.backgroundBaseSubdued : 'transparent'};
+  color: ${euiTheme.colors.textParagraph};
+  font-size: ${euiTheme.font.scale.s * euiTheme.base}px;
+  cursor: pointer;
+  text-align: start;
+
+  &:hover {
+    background: ${euiTheme.colors.backgroundBaseSubdued};
+  }
+`;
+
+const viewModeOptionLabelStyles = (euiTheme: EuiThemeComputed) => css`
+  display: inline-flex;
+  align-items: center;
+  gap: ${euiTheme.size.s};
+`;
+
+const viewModeFooterStyles = (euiTheme: EuiThemeComputed) => css`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: ${euiTheme.size.xxs} ${euiTheme.size.s} 0;
+  font-size: ${euiTheme.font.scale.xs * euiTheme.base}px;
+  color: ${euiTheme.colors.textSubdued};
 `;
 
 const secondaryPanelContentStyles = (theme: UseEuiTheme) => css`
@@ -195,6 +288,42 @@ export const SecondaryPanel = ({
 }: SecondaryPanelProps) => {
   const theme = useEuiTheme();
   const { euiTheme } = theme;
+  const [isViewModeOpen, setIsViewModeOpen] = useState(false);
+  const viewModeTitleId = useGeneratedHtmlId({ prefix: 'twoPanelViewModeTitle' });
+
+  const handleFullView = useCallback(() => {
+    setIsViewModeOpen(false);
+    void secondary.promote();
+  }, [secondary]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = IS_MAC ? event.metaKey : event.ctrlKey;
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'j') {
+        event.preventDefault();
+        handleFullView();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleFullView]);
+
+  const viewModeButton = (
+    <EuiToolTip content="View mode" disableScreenReaderOutput>
+      <button
+        type="button"
+        css={viewModeTriggerStyles(euiTheme, isViewModeOpen)}
+        aria-label="View mode"
+        aria-expanded={isViewModeOpen}
+        aria-haspopup="menu"
+        onClick={() => setIsViewModeOpen((open) => !open)}
+        data-test-subj="twoPanelViewModeButton"
+      >
+        <ViewModeIcon mode="sideBySide" />
+        <EuiIcon type="chevronSingleDown" size="s" aria-hidden={true} />
+      </button>
+    </EuiToolTip>
+  );
 
   return (
     <>
@@ -207,19 +336,59 @@ export const SecondaryPanel = ({
         data-test-subj="twoPanelResizeHandle"
       />
       <div css={secondaryPanelBodyStyles} data-test-subj="twoPanelSecondarySlot">
-        {/* Temporary POC-only bar; ownership of expand/close controls (AB vs AppHeader) is open. */}
+        {/* Temporary POC-only bar; ownership of view-mode/close controls (AB vs AppHeader) is open. */}
         <div css={secondaryPanelToolbarStyles(euiTheme)}>
-          <EuiButtonEmpty
-            size="xs"
-            iconType="fullScreen"
-            onClick={() => secondary.promote()}
-            data-test-subj="twoPanelPromoteButton"
+          <EuiPopover
+            button={viewModeButton}
+            isOpen={isViewModeOpen}
+            closePopover={() => setIsViewModeOpen(false)}
+            anchorPosition="downRight"
+            panelPaddingSize="s"
+            hasArrow={false}
+            aria-labelledby={viewModeTitleId}
           >
-            Full width
-          </EuiButtonEmpty>
+            <div css={viewModePopoverBodyStyles} role="menu" aria-labelledby={viewModeTitleId}>
+              <div id={viewModeTitleId} css={viewModeHeadingStyles(euiTheme)}>
+                View mode
+              </div>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={true}
+                css={viewModeOptionStyles(euiTheme, true)}
+                onClick={() => setIsViewModeOpen(false)}
+                data-test-subj="twoPanelSideBySideOption"
+              >
+                <span css={viewModeOptionLabelStyles(euiTheme)}>
+                  <ViewModeIcon mode="sideBySide" />
+                  Side by side
+                </span>
+                <EuiIcon type="check" size="s" aria-hidden={true} />
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={false}
+                css={viewModeOptionStyles(euiTheme, false)}
+                onClick={handleFullView}
+                data-test-subj="twoPanelPromoteButton"
+              >
+                <span css={viewModeOptionLabelStyles(euiTheme)}>
+                  <ViewModeIcon mode="full" />
+                  Full view
+                </span>
+              </button>
+              <EuiHorizontalRule margin="xs" />
+              <div css={viewModeFooterStyles(euiTheme)}>
+                <span>Toggle view mode</span>
+                <span>{VIEW_MODE_SHORTCUT}</span>
+              </div>
+            </div>
+          </EuiPopover>
           <EuiToolTip content="Close secondary panel" disableScreenReaderOutput>
             <EuiButtonIcon
               size="s"
+              color="text"
               iconType="cross"
               aria-label="Close secondary panel"
               onClick={() => secondary.close()}

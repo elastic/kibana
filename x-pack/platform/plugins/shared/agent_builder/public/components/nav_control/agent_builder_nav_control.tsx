@@ -5,7 +5,17 @@
  * 2.0.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { EuiShowFor, EuiToolTip, EuiWindowEvent, type EuiToolTipRef } from '@elastic/eui';
+import { css } from '@emotion/react';
+import { Subscription } from 'rxjs';
+import {
+  EuiShowFor,
+  EuiToolTip,
+  EuiWindowEvent,
+  euiShadow,
+  useEuiTheme,
+  type EuiToolTipRef,
+  type UseEuiTheme,
+} from '@elastic/eui';
 import { AiButton } from '@kbn/shared-ux-ai-components';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -13,10 +23,57 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { isMac } from '@kbn/shared-ux-utility';
 import type { ApplicationStart, ChromeStart } from '@kbn/core/public';
+import { AGENTBUILDER_APP_ID } from '../../../common/features';
 import type { AgentBuilderPluginStart, AgentBuilderStartDependencies } from '../../types';
 import { useUiPrivileges } from '../../application/hooks/use_ui_privileges';
 
 const isSemicolon = (event: KeyboardEvent) => event.code === 'Semicolon' || event.key === ';';
+const SIDE_NAV_COLLAPSED_WIDTH = 48;
+const SIDE_NAV_COLLAPSED_WITH_PANEL_WIDTH = 48 + 248;
+
+const getRailButtonStyles = (theme: UseEuiTheme, isExpanded: boolean) => css`
+  border-radius: ${theme.euiTheme.border.radius.medium};
+  ${euiShadow(theme, 'xs')};
+  ${
+    isExpanded &&
+    css`
+      min-width: 0;
+      max-width: 84px;
+      padding-inline: ${theme.euiTheme.size.s};
+    `
+  }
+`;
+
+function useSideNavRailState(chrome: ChromeStart) {
+  const [isProjectChrome, setIsProjectChrome] = useState(
+    () => chrome.getChromeStyle?.() === 'project'
+  );
+  const [sideNavWidth, setSideNavWidth] = useState(() => chrome.sideNav?.getWidth() ?? 0);
+  const [isSideNavCollapsed, setIsSideNavCollapsed] = useState(
+    () => chrome.sideNav?.getIsCollapsed() ?? false
+  );
+
+  useEffect(() => {
+    const subs = new Subscription();
+    if (chrome.getChromeStyle$) {
+      subs.add(
+        chrome.getChromeStyle$().subscribe((style) => setIsProjectChrome(style === 'project'))
+      );
+    }
+    if (chrome.sideNav) {
+      subs.add(chrome.sideNav.getWidth$().subscribe(setSideNavWidth));
+      subs.add(chrome.sideNav.getIsCollapsed$().subscribe(setIsSideNavCollapsed));
+    }
+    return () => subs.unsubscribe();
+  }, [chrome]);
+
+  const isRailCollapsed =
+    sideNavWidth === SIDE_NAV_COLLAPSED_WIDTH ||
+    sideNavWidth === SIDE_NAV_COLLAPSED_WITH_PANEL_WIDTH ||
+    (sideNavWidth === 0 && isSideNavCollapsed);
+
+  return { isProjectChrome, isRailCollapsed };
+}
 
 interface AgentBuilderNavControlServices {
   agentBuilder: AgentBuilderPluginStart;
@@ -26,6 +83,7 @@ interface AgentBuilderNavControlServices {
 }
 
 export function AgentBuilderNavControl() {
+  const theme = useEuiTheme();
   const {
     services: { agentBuilder, aiAssistantManagementSelection, application, chrome },
   } = useKibana<AgentBuilderNavControlServices>();
@@ -34,13 +92,16 @@ export function AgentBuilderNavControl() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const tooltipRef = useRef<EuiToolTipRef>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(
-    () => application.secondary?.isOpen() ?? false
+    () => application?.secondary?.isOpen() ?? false
   );
+  const [isInAgentBuilderApp, setIsInAgentBuilderApp] = useState(false);
+  const { isProjectChrome, isRailCollapsed } = useSideNavRailState(chrome);
   const [tooltipVisible, setTooltipVisible] = useState(true);
   const sidebarApp = chrome.sidebar.getApp('agentBuilder');
+  const isDisabled = Boolean(application?.secondary && isInAgentBuilderApp);
 
   useEffect(() => {
-    const isOpen$ = application.secondary ? application.secondary.isOpen$ : sidebarApp.isOpen$();
+    const isOpen$ = application?.secondary ? application.secondary.isOpen$ : sidebarApp.isOpen$();
     const sub = isOpen$.subscribe((isOpen) => {
       setIsSidebarOpen((prev) => {
         if (prev && !isOpen) {
@@ -54,13 +115,26 @@ export function AgentBuilderNavControl() {
     });
 
     return () => sub.unsubscribe();
-  }, [application.secondary, sidebarApp]);
+  }, [application?.secondary, sidebarApp]);
+
+  useEffect(() => {
+    if (!application?.secondary || !application.currentAppId$) {
+      return;
+    }
+    const sub = application.currentAppId$.subscribe((appId) => {
+      setIsInAgentBuilderApp(appId === AGENTBUILDER_APP_ID);
+    });
+    return () => sub.unsubscribe();
+  }, [application]);
 
   const handleClick = useCallback(() => {
+    if (isDisabled) {
+      return;
+    }
     tooltipRef.current?.hideToolTip();
     setTooltipVisible(false);
     agentBuilder.toggleChat();
-  }, [agentBuilder]);
+  }, [agentBuilder, isDisabled]);
 
   useEffect(() => {
     if (!hasShowPrivilege) {
@@ -97,6 +171,65 @@ export function AgentBuilderNavControl() {
     return null;
   }
 
+  const variant = isSidebarOpen ? 'accent' : 'base';
+  const railActionLabel = isSidebarOpen ? hideButtonLabel : buttonLabel;
+  const railTooltipContent = isDisabled ? (
+    alreadyOpenLabel
+  ) : (
+    <span>
+      {railActionLabel} <span style={{ opacity: 0.7 }}>{shortcutKey}</span>
+    </span>
+  );
+
+  if (isProjectChrome) {
+    const railButton = isRailCollapsed ? (
+      <AiButton
+        buttonRef={buttonRef}
+        iconOnly
+        variant={variant}
+        size="s"
+        iconType="productAgent"
+        css={getRailButtonStyles(theme, false)}
+        isDisabled={isDisabled}
+        onClick={handleClick}
+        aria-label={isDisabled ? alreadyOpenLabel : railActionLabel}
+        aria-pressed={isSidebarOpen}
+        data-test-subj="AgentBuilderNavControlButtonIcon"
+        onMouseLeave={() => setTooltipVisible(true)}
+        onBlur={() => setTooltipVisible(true)}
+      />
+    ) : (
+      <AiButton
+        buttonRef={buttonRef}
+        variant={variant}
+        size="s"
+        iconType="productAgent"
+        css={getRailButtonStyles(theme, true)}
+        isDisabled={isDisabled}
+        onClick={handleClick}
+        aria-pressed={isSidebarOpen}
+        data-test-subj="AgentBuilderNavControlButton"
+        onMouseLeave={() => setTooltipVisible(true)}
+        onBlur={() => setTooltipVisible(true)}
+      >
+        <FormattedMessage id="xpack.agentBuilder.navControl.railLinkLabel" defaultMessage="Agent" />
+      </AiButton>
+    );
+
+    return (
+      <>
+        <EuiWindowEvent event="keydown" handler={onKeyDown} />
+        {tooltipVisible ? (
+          <EuiToolTip content={railTooltipContent} position="right" ref={tooltipRef}>
+            {railButton}
+          </EuiToolTip>
+        ) : (
+          railButton
+        )}
+      </>
+    );
+  }
+
   const fullTooltipContent = (
     <div style={{ textAlign: 'center' }}>
       <span>{buttonLabel}</span>
@@ -106,35 +239,19 @@ export function AgentBuilderNavControl() {
   );
 
   const showTooltip = !isSidebarOpen && tooltipVisible;
-  const variant = isSidebarOpen ? 'accent' : 'base';
-  const buttonLabelNode = (
-    <FormattedMessage id="xpack.agentBuilder.navControl.linkLabel" defaultMessage="AI Agent" />
-  );
-  const textButton = isSidebarOpen ? (
+  const textButton = (
     <AiButton
       buttonRef={buttonRef}
-      variant="accent"
+      variant={variant}
       size="s"
       iconType="productAgent"
+      isDisabled={isDisabled}
       onClick={handleClick}
       data-test-subj="AgentBuilderNavControlButton"
       onMouseLeave={() => setTooltipVisible(true)}
       onBlur={() => setTooltipVisible(true)}
     >
-      {buttonLabelNode}
-    </AiButton>
-  ) : (
-    <AiButton
-      buttonRef={buttonRef}
-      variant="base"
-      size="s"
-      iconType="productAgent"
-      onClick={handleClick}
-      data-test-subj="AgentBuilderNavControlButton"
-      onMouseLeave={() => setTooltipVisible(true)}
-      onBlur={() => setTooltipVisible(true)}
-    >
-      {buttonLabelNode}
+      <FormattedMessage id="xpack.agentBuilder.navControl.linkLabel" defaultMessage="AI Agent" />
     </AiButton>
   );
   const iconButton = (
@@ -144,8 +261,9 @@ export function AgentBuilderNavControl() {
       variant={variant}
       size="s"
       iconType="productAgent"
+      isDisabled={isDisabled}
       onClick={handleClick}
-      aria-label={buttonLabel}
+      aria-label={isDisabled ? alreadyOpenLabel : buttonLabel}
       data-test-subj="AgentBuilderNavControlButtonIcon"
       onMouseLeave={() => setTooltipVisible(true)}
       onBlur={() => setTooltipVisible(true)}
@@ -178,10 +296,26 @@ export function AgentBuilderNavControl() {
   );
 }
 
+const shortcutKey = isMac ? '⌘;' : 'Ctrl+;';
+
 const buttonLabel = i18n.translate(
   'xpack.agentBuilder.navControl.openTheAgentBuilderSidebarLabel',
   {
     defaultMessage: 'Open Agent Builder',
+  }
+);
+
+const hideButtonLabel = i18n.translate(
+  'xpack.agentBuilder.navControl.hideTheAgentBuilderSidebarLabel',
+  {
+    defaultMessage: 'Hide Agent Builder',
+  }
+);
+
+const alreadyOpenLabel = i18n.translate(
+  'xpack.agentBuilder.navControl.agentBuilderAlreadyOpenLabel',
+  {
+    defaultMessage: 'Agent Builder is already open',
   }
 );
 
