@@ -81,6 +81,12 @@ describe('extractQueryTarget', () => {
     });
   });
 
+  it('reads the sources of an EQL query, without pinning its command', () => {
+    expect(extractQueryTarget('EQL logs-*, -logs-old "any where true" | KEEP a')).toEqual({
+      target: 'logs-*,-logs-old',
+    });
+  });
+
   it('works on a query with a syntax error after the source (EX-5)', () => {
     expect(extractQueryTarget('FROM logs-* | WHERE')?.target).toBe('logs-*');
   });

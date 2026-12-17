@@ -46,6 +46,21 @@ describe('validateQueryTarget', () => {
     ).toContain('A filter subquery such as "WHERE … IN (FROM …)" reads "invented-*"');
   });
 
+  it('checks the sources of an EQL command, also in a subquery', () => {
+    expect(
+      validateQueryTarget({ query: 'EQL logs-* "any where true"', target: 'logs-*' })
+    ).toBeUndefined();
+    expect(
+      validateQueryTarget({ query: 'EQL invented-* "any where true"', target: 'logs-*' })
+    ).toContain('reads from "invented-*"');
+    expect(
+      validateQueryTarget({
+        query: 'FROM logs-*, (EQL invented-* "any where true") | LIMIT 10',
+        target: 'logs-*',
+      })
+    ).toContain('reads from "invented-*"');
+  });
+
   it('rejects a query that drops an exclusion', () => {
     const error = validateQueryTarget({
       query: 'FROM logs*,filebeat-* | LIMIT 10',

@@ -477,6 +477,15 @@ describe('getSourceTreeFromESQLQuery', () => {
     ).toEqual(node(['cluster1:idx1', 'cluster2:idx2', 'logs-*', '-logs-old']));
   });
 
+  it('reads the sources of an EQL command, also in a subquery', () => {
+    expect(
+      getSourceTreeFromESQLQuery('EQL logs-*, -logs-old "any where true" METADATA _id | KEEP a')
+    ).toEqual(node(['logs-*', '-logs-old']));
+    expect(
+      getSourceTreeFromESQLQuery('FROM index1, (EQL index2 "any where true" | KEEP a)')
+    ).toEqual(node(['index1'], [node(['index2'])]));
+  });
+
   it('reads a LET chain as long as the query allows', () => {
     const bindings = Array.from({ length: 2000 }, (_, i) => `LET b${i + 1} = (FROM b${i});`).join(
       ' '

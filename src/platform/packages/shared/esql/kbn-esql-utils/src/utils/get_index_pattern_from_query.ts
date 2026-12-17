@@ -132,7 +132,7 @@ export function getIndexPatternsFromESQLQuery(esql?: string): ESQLIndexPatterns 
 export const PROMQL_DEFAULT_INDEX_PATTERN = 'metrics-*';
 
 /**
- * The sources a FROM or TS query reads, with the sources of each subquery nested under it. A
+ * The sources a FROM, TS or EQL query reads, with the sources of each subquery nested under it. A
  * `LET` binding the source command reads is one of its subqueries, and a binding read more than
  * once is the same object.
  */
@@ -160,8 +160,9 @@ const createEmptySourceTree = (): ESQLSourceTree => ({
   processingSubqueries: [],
 });
 
+/** The FROM, TS or EQL command whose sources a query or subquery reads rows from. */
 const findIndexSourceCommand = (commands: ESQLCommand[]): ESQLCommand | undefined =>
-  commands.find(({ name }) => INDEX_SOURCE_COMMANDS.has(name.toUpperCase()));
+  commands.find(({ name }) => INDEX_PATTERN_COMMANDS.has(name.toUpperCase()));
 
 const splitSourceName = (name: string): string[] =>
   name
@@ -169,7 +170,7 @@ const splitSourceName = (name: string): string[] =>
     .map((part) => part.trim())
     .filter(Boolean);
 
-/** The tree of a query or subquery, or undefined when it has no FROM or TS command. */
+/** The tree of a query or subquery, or undefined when it has no FROM, TS or EQL command. */
 function buildSourceTree(
   commands: ESQLCommand[],
   readBinding: ReadBinding
@@ -250,7 +251,7 @@ function getBindingReader(namedSubqueries: readonly NamedSubquery[]): ReadBindin
 }
 
 /**
- * Returns the sources of a FROM or TS query as a tree, so subqueries at any depth, in the source
+ * Returns the sources of a FROM, TS or EQL query as a tree, so subqueries at any depth, in the source
  * command or in other commands (`WHERE id IN (FROM allowed-*)`), and the LET bindings they read
  * keep their own sources and exclusions. For PROMQL, the sources of its `index` parameter, or
  * {@link PROMQL_DEFAULT_INDEX_PATTERN} without one. Undefined when the query has no source command.
