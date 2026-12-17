@@ -18,6 +18,7 @@ import {
   ChatEventType,
   ConversationAccessControlMode,
   ConversationOriginType,
+  ConversationParentRelation,
   ConversationRoundStatus,
   ConversationRoundStepType,
   EventActorType,
@@ -752,6 +753,59 @@ describe('runDefaultAgentMode', () => {
 
       expect(updaterPassedToTools()).toBeUndefined();
       expect(context.conversationClient.patchMetadata).not.toHaveBeenCalled();
+    });
+
+    it("renders the conversation's own metadata outside a thread", async () => {
+      const context = createAgentHandlerContextMock();
+      await setupBase(context);
+
+      await runDefaultAgentMode(
+        {
+          nextInput: { message: 'hello' },
+          agentConfiguration: { tools: [] } as any,
+          conversation: createEmptyConversation({
+            id: 'conv-1',
+            template_id: 'tmpl-1',
+            metadata: { severity: 'high' },
+          }),
+          agentId: 'agent-1',
+        },
+        context
+      );
+
+      expect(prepareConversationMock).toHaveBeenCalledWith(
+        expect.objectContaining({ templateId: 'tmpl-1', metadata: { severity: 'high' } })
+      );
+    });
+
+    it("renders the parent's metadata in a thread, without a way to update it", async () => {
+      const context = createAgentHandlerContextMock();
+      context.parentConversation = createEmptyConversation({
+        id: 'parent-1',
+        template_id: 'tmpl-1',
+        metadata: { severity: 'high' },
+      });
+      await setupBase(context);
+
+      await runDefaultAgentMode(
+        {
+          nextInput: { message: 'hello' },
+          agentConfiguration: { tools: [] } as any,
+          conversation: createEmptyConversation({
+            id: 'thread-1',
+            parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+          }),
+          agentId: 'agent-1',
+        },
+        context
+      );
+
+      expect(prepareConversationMock).toHaveBeenCalledWith(
+        expect.objectContaining({ templateId: 'tmpl-1', metadata: { severity: 'high' } })
+      );
+      expect(updaterPassedToTools()).toBeUndefined();
+      expect(registerInternalToolsMock.mock.calls[0][0].conversationTemplate).toBeUndefined();
+      expect(createPromptFactoryMock.mock.calls[0][0].conversationMetadataWritable).toBe(false);
     });
   });
 
