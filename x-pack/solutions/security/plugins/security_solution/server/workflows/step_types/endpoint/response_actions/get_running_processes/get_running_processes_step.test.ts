@@ -104,6 +104,27 @@ describe('kill process step', () => {
     expect(definition.policy).toEqual(RESPONSE_ACTION_STEP_POLL_POLICY);
   });
 
+  it.each([
+    ['max_processes 0', { max_processes: 0 }],
+    ['max_processes 1001', { max_processes: 1001 }],
+    ['max_processes 1.5', { max_processes: 1.5 }],
+    ['max_processes "abc"', { max_processes: 'abc' }],
+    ['max_processes "0"', { max_processes: '0' }],
+    ['max_processes "1001"', { max_processes: '1001' }],
+    [
+      '26 endpoint_ids',
+      { endpoint_ids: Array.from({ length: 26 }, (_, index) => `host-${index}`) },
+    ],
+    ['wait_timeout 25h', { wait_timeout: '25h' }],
+  ])('fails with INVALID_INPUT before making requests for %s', async (_label, invalid) => {
+    expect(
+      await start({ ...initialInput, ...invalid } as unknown as GetRunningProcessesInput)
+    ).toMatchObject({
+      error: { type: 'ValidationError', retryable: false, details: { code: 'INVALID_INPUT' } },
+    });
+    expect(callKibanaApi).not.toHaveBeenCalled();
+  });
+
   it('refuses when the history probe returns 403', async () => {
     callKibanaApi.mockRejectedValueOnce(apiError(403));
     expect(await start()).toMatchObject({
