@@ -16,6 +16,8 @@ import type { ISearchGeneric, ISearchMethods } from '@kbn/search-types';
 import type { ISearchStartSearchSource } from '../../common/search';
 import type { AggsSetup, AggsSetupDependencies, AggsStart, AggsStartDependencies } from './aggs';
 import type { SearchUsageCollector } from './collectors';
+import type { SearchMethodsService } from '../../common/search/search_methods/search_methods';
+import type { ISearchInterceptor } from './search_interceptor';
 import type { ISearchSessionEBTManager, ISessionsClient, ISessionService } from './session';
 import type { SearchSessionsConfigSchema } from '../../server/config';
 
@@ -65,6 +67,16 @@ export interface ISearchStart extends ISearchMethods {
    * {@link ISearchGeneric}
    */
   search: ISearchGeneric;
+  /**
+   * ES|QL streaming search: emits the columns, the batches of rows and the footer as they arrive.
+   * {@link ISearchInterceptor.searchStream}
+   */
+  searchStream: ISearchInterceptor['searchStream'];
+  /**
+   * ES|QL streaming search with context, Inspector and project routing handling.
+   * Emits the columns, the batches of rows and the footer as they arrive.
+   */
+  esqlStream: SearchMethodsService['esqlStream'];
   /** Checks whether the session has at least one completed response available for replay. */
   hasResponseCacheForSession: (sessionId: string) => boolean;
   /** Evicts a session's cached responses without canceling active searches. */

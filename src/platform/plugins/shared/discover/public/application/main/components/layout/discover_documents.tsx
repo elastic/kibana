@@ -158,7 +158,9 @@ function DiscoverDocumentsComponent({
   const expandedDocOwner = useCurrentTabSelector((state) => state.expandedDocOwner);
   const isEsqlMode = useIsEsqlMode();
   const dataStateContainer = useCurrentTabDataStateContainer();
-  const documentState = useDataState(dataStateContainer.data$.documents$);
+  const documentState = useDataState(dataStateContainer.data$.documents$, {
+    updateOnResultChange: true,
+  });
   const currentDataSource = useCurrentDataSource();
   const isWarningCalloutDismissed = useCurrentTabSelector(
     (state) => state.isWarningCalloutDismissed

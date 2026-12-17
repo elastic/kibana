@@ -90,6 +90,7 @@ import {
   SQL_SEARCH_STRATEGY,
   ESQL_SEARCH_STRATEGY,
   ESQL_ASYNC_SEARCH_STRATEGY,
+  ESQL_STREAM_SEARCH_STRATEGY,
   SearchMethodsService,
 } from '../../common/search';
 import { getEsQueryConfigAsync } from '../../common/es_query';
@@ -111,6 +112,7 @@ import { sqlSearchStrategyProvider } from './strategies/sql_search';
 import { searchSessionSavedObjectType } from './saved_objects';
 import { esqlSearchStrategyProvider } from './strategies/esql_search';
 import { esqlAsyncSearchStrategyProvider } from './strategies/esql_async_search';
+import { esqlStreamSearchStrategyProvider } from './strategies/esql_stream_search';
 
 type StrategyMap = Map<string | symbol, ISearchStrategy<any, any>>;
 
@@ -199,6 +201,10 @@ export class SearchService {
     this.registerSearchStrategy(
       ESQL_ASYNC_SEARCH_STRATEGY,
       esqlAsyncSearchStrategyProvider(this.initializerContext.config.get().search, this.logger)
+    );
+    this.registerSearchStrategy(
+      ESQL_STREAM_SEARCH_STRATEGY,
+      esqlStreamSearchStrategyProvider(this.logger)
     );
 
     this.searchAsInternalUser = enhancedEsSearchStrategyProvider(

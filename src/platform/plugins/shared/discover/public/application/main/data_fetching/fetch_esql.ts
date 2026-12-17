@@ -8,19 +8,9 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import {
-  type Query,
-  type AggregateQuery,
-  type Filter,
-  type TimeRange,
-  type ProjectRouting,
-  getTimeZoneFromSettings,
-  isOfAggregateQueryType,
-} from '@kbn/es-query';
-import { RequestAdapter, type Adapters } from '@kbn/inspector-plugin/common';
-import type { ESQLControlVariable } from '@kbn/esql-types';
-import { getEsQueryConfig, type DataPublicPluginStart } from '@kbn/data-plugin/public';
-import type { IUiSettingsClient } from '@kbn/core/public';
+import { getTimeZoneFromSettings } from '@kbn/es-query';
+import { RequestAdapter } from '@kbn/inspector-plugin/common';
+import { getEsQueryConfig } from '@kbn/data-plugin/public';
 import type { DatatableColumn } from '@kbn/expressions-plugin/public';
 import { getDocId, type DataTableRecord } from '@kbn/discover-utils';
 import type { EsqlSource } from '@kbn/data-source';
@@ -29,30 +19,7 @@ import moment from 'moment';
 import type { ESQLColumnsWithHighlights } from '@kbn/esql-utils';
 import { getColumnsWithHighlights } from '@kbn/esql-utils';
 import type { RecordsFetchResponse } from '../../types';
-import type { ScopedProfilesManager } from '../../../context_awareness';
-
-export interface FetchEsqlParams {
-  query: Query | AggregateQuery;
-  inputQuery?: Query;
-  filters?: Filter[];
-  timeRange?: TimeRange;
-  /** Time field comes from this source. Table columns, including `isNull`, are written onto it. */
-  esqlSource?: EsqlSource;
-  abortSignal?: AbortSignal;
-  inspectorAdapters: Adapters;
-  data: DataPublicPluginStart;
-  /** Source of the `dateFormat:tz` time zone sent with the request */
-  uiSettings: IUiSettingsClient;
-  scopedProfilesManager: ScopedProfilesManager;
-  esqlVariables?: ESQLControlVariable[];
-  searchSessionId?: string;
-  projectRouting?: ProjectRouting;
-  esqlApproximation: boolean;
-  inspectorConfig?: {
-    title: string;
-    description: string;
-  };
-}
+import type { FetchEsqlParams } from './types';
 
 export async function fetchEsql({
   query,
@@ -71,16 +38,6 @@ export async function fetchEsql({
   esqlApproximation,
   inspectorConfig,
 }: FetchEsqlParams): Promise<RecordsFetchResponse> {
-  if (!isOfAggregateQueryType(query)) {
-    return {
-      records: [],
-      dataSource: esqlSource,
-      interceptedWarnings: [],
-      esqlHeaderWarning: undefined,
-      approximationApplied: undefined,
-    };
-  }
-
   const { dateFormatTZ } = getEsQueryConfig(uiSettings);
 
   try {

@@ -39,6 +39,7 @@ import type {
 import type { RecordsFetchResponse } from '../../types';
 import type { DiscoverServices } from '../../../build_services';
 import { fetchEsql } from './fetch_esql';
+import { fetchEsqlStream } from './fetch_esql_streaming';
 import type { InternalStateStore, TabState } from '../state_management/redux';
 import { isReplayedLoad } from '../state_management/utils/is_replayed_load';
 import type { ScopedProfilesManager } from '../../../context_awareness';
@@ -66,7 +67,7 @@ export interface CommonFetchParams {
  * This method returns a promise, which will resolve (without a value), as soon as all queries that have been started
  * have been completed (failed or successfully).
  */
-export function fetchAll(
+export async function fetchAll(
   params: CommonFetchParams & {
     reset: boolean;
     onFetchRecordsComplete?: () => Promise<void>;
@@ -125,21 +126,46 @@ export function fetchAll(
       result: dataSubjects.totalHits$.getValue().result,
     });
 
-    const response: Promise<RecordsFetchResponse> = isEsqlQuery
-      ? fetchEsql({
-          query,
-          esqlSource,
-          abortSignal: abortController.signal,
-          inspectorAdapters,
-          data,
-          uiSettings: services.uiSettings,
-          scopedProfilesManager,
-          timeRange: currentTab.dataRequestParams.timeRangeAbsolute,
-          esqlVariables: currentTab.esqlVariables,
-          searchSessionId: params.searchSessionId,
-          esqlApproximation: currentTab.appState.esqlApproximation ?? false,
-        })
-      : fetchDocuments(searchSource, params);
+    let response: Promise<RecordsFetchResponse>;
+    if (isEsqlQuery) {
+      const esqlRequestParams = {
+        query,
+        esqlSource,
+        abortSignal: abortController.signal,
+        inspectorAdapters,
+        data,
+        uiSettings: services.uiSettings,
+        scopedProfilesManager,
+        timeRange: currentTab.dataRequestParams.timeRangeAbsolute,
+        esqlVariables: currentTab.esqlVariables,
+        searchSessionId: params.searchSessionId,
+        esqlApproximation: currentTab.appState.esqlApproximation ?? false,
+      };
+      const hasEsqlStreaming = true;
+      response = hasEsqlStreaming
+        ? fetchEsqlStream(esqlRequestParams, ({ records, dataSource }) => {
+            // Rows are arriving. PARTIAL can't be used here: the ES|QL fetch subscriber promotes
+            // it to COMPLETE right away, which would settle the fetch with the first batch.
+            const current = dataSubjects.documents$.getValue();
+            if (abortController.signal.aborted) return;
+            dataSubjects.documents$.next({
+              ...current,
+              fetchStatus: FetchStatus.LOADING_MORE,
+              result: records,
+              ...(dataSource ? { dataSource } : {}),
+              query,
+            });
+            dataSubjects.totalHits$.next({
+              fetchStatus: FetchStatus.PARTIAL,
+              result: records.length,
+            });
+            // main$ decides between the loading view and the table: it only leaves LOADING here
+            checkHitCount(dataSubjects.main$, records.length);
+          })
+        : fetchEsql(esqlRequestParams);
+    } else {
+      response = fetchDocuments(searchSource, params);
+    }
 
     const fetchAllRequestsOnlyTracker = scopedEbtManager.trackQueryPerformanceEvent({
       eventName: 'discoverFetchAllRequestsOnly',
