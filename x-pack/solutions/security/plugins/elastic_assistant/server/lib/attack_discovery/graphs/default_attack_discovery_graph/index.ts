@@ -9,6 +9,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { Replacements } from '@kbn/elastic-assistant-common';
 import type { AnonymizationFieldResponse } from '@kbn/elastic-assistant-common/impl/schemas';
 import type { BaseLLM } from '@langchain/core/language_models/llms';
+import type { Document } from '@langchain/core/documents';
 import { END, START, StateGraph } from '@langchain/langgraph';
 
 import type { AttackDiscoveryTemplateCompletion } from '@kbn/discoveries';
@@ -41,6 +42,8 @@ export interface GetDefaultAttackDiscoveryGraphParams {
   replacements?: Replacements;
   size: number;
   start?: string;
+  /** Applied to the retrieved alert documents before the graph uses them. */
+  transformRetrievedDocuments?: (documents: Document[]) => Document[];
   /**
    * Set when the selected connector requires an EIS prompt template.
    * Generate and refine then send `{ template }` and skip the messages chain.
@@ -71,6 +74,7 @@ export const getDefaultAttackDiscoveryGraph = ({
   size,
   start,
   completeWithTemplate,
+  transformRetrievedDocuments,
 }: GetDefaultAttackDiscoveryGraphParams) => {
   try {
     const graphState = getDefaultGraphAnnotation({ end, filter, prompts, start });
@@ -84,6 +88,7 @@ export const getDefaultAttackDiscoveryGraph = ({
       onNewReplacements,
       replacements,
       size,
+      transformDocuments: transformRetrievedDocuments,
     });
 
     const generationSchema = getAttackDiscoveriesGenerationSchema(prompts);
