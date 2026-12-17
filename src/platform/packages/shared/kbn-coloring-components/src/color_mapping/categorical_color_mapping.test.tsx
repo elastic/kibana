@@ -122,19 +122,18 @@ describe('color mapping', () => {
       fireEvent.click(screen.getByTestId(PALETTE_PICKER));
     };
 
-    it('does not list the legacy line optimized palette for new charts', () => {
+    it('does not list legacy palettes for new charts', () => {
       renderCategoricalColorMapping();
       openPalettePicker();
 
-      expect(
-        screen.getByTestId(PALETTE_OPTION(KbnPalette.ElasticLineOptimized))
-      ).toBeInTheDocument();
+      expect(screen.getByTestId(PALETTE_OPTION(KbnPalette.ElasticLines))).toBeInTheDocument();
       expect(
         screen.queryByTestId(PALETTE_OPTION(KbnPalette.ElasticLineOptimizedLegacy))
       ).toBeNull();
+      expect(screen.queryByTestId(PALETTE_OPTION(KbnPalette.Elastic10))).toBeNull();
     });
 
-    it('lists and selects the legacy line optimized palette when the chart already uses it', () => {
+    it('lists and selects a legacy palette when the chart already uses it', () => {
       renderCategoricalColorMapping({
         model: {
           ...DEFAULT_COLOR_MAPPING_CONFIG,
@@ -146,6 +145,21 @@ describe('color mapping', () => {
       expect(
         screen.getByTestId(PALETTE_OPTION(KbnPalette.ElasticLineOptimizedLegacy))
       ).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('resolves palette aliases to their canonical option', () => {
+      renderCategoricalColorMapping({
+        model: {
+          ...DEFAULT_COLOR_MAPPING_CONFIG,
+          paletteId: KbnPalette.ElasticLines12,
+        },
+      });
+      openPalettePicker();
+
+      expect(screen.getByTestId(PALETTE_OPTION(KbnPalette.ElasticLines))).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
     });
   });
 });

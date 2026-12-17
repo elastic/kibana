@@ -24,7 +24,7 @@ jest.mock('../../id_generator');
 describe('xy_suggestions', () => {
   const DEFAULT_LINE_COLOR_MAPPING_CONFIG = {
     ...DEFAULT_COLOR_MAPPING_CONFIG,
-    paletteId: KbnPalette.ElasticLineOptimized,
+    paletteId: KbnPalette.ElasticLines,
   };
 
   function numCol(columnId: string): TableSuggestionColumn {

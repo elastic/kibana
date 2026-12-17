@@ -8,14 +8,12 @@
  */
 
 import { euiPaletteColorBlind } from '@elastic/eui';
-import {
-  swapColorPairs,
-  reorderDarkFirst,
-  elasticLineOptimizedPalette,
-  LEGACY_LINE_OPTIMIZED_PALETTE_SIZE,
-} from './elastic_line_optimized';
-import { elasticLineOptimizedExtendedPalette } from './elastic_line_optimized_extended';
+import { KbnPalette } from '../../constants';
+import { getPalettes } from '..';
+import { elastic10Palette, LEGACY_VIS_PALETTE_SIZE } from '../legacy/categorical/elastic_10';
+import { elasticLineOptimizedLegacyPalette } from '../legacy/categorical/elastic_line_optimized';
 import { visPaletteSize } from './elastic';
+import { swapColorPairs, reorderDarkFirst, elasticLinesPalette } from './elastic_lines';
 
 const BASE = euiPaletteColorBlind({ rotations: 1, extended: true });
 
@@ -59,41 +57,62 @@ describe('reorderDarkFirst', () => {
   });
 });
 
-describe('elasticLineOptimizedPalette', () => {
+describe('elasticLineOptimizedLegacyPalette', () => {
   it('keeps the 10 color order saved charts were created with', () => {
     const expectedOrder = [0, 2, 4, 8, 6, 1, 3, 5, 9, 7];
-    expect(elasticLineOptimizedPalette.colors(LEGACY_LINE_OPTIMIZED_PALETTE_SIZE)).toEqual(
+    expect(elasticLineOptimizedLegacyPalette.colors(LEGACY_VIS_PALETTE_SIZE)).toEqual(
       expectedOrder.map((i) => BASE[i])
     );
   });
 
   it('repeats the 10 base colors on each rotation', () => {
-    const colors = elasticLineOptimizedPalette.colors();
-    expect(colors).toHaveLength(LEGACY_LINE_OPTIMIZED_PALETTE_SIZE * 3);
-    expect(
-      colors.slice(LEGACY_LINE_OPTIMIZED_PALETTE_SIZE, LEGACY_LINE_OPTIMIZED_PALETTE_SIZE * 2)
-    ).toEqual(colors.slice(0, LEGACY_LINE_OPTIMIZED_PALETTE_SIZE));
-  });
-
-  it('is not selectable for new charts', () => {
-    expect(elasticLineOptimizedPalette.standalone).toBe(true);
-    expect(elasticLineOptimizedPalette.legacy).toBe(true);
-  });
-});
-
-describe('elasticLineOptimizedExtendedPalette', () => {
-  it('orders all vis colors dark tones first', () => {
-    const expectedOrder = [0, 2, 4, 8, 6, 10, 1, 3, 5, 9, 7, 11];
-    expect(elasticLineOptimizedExtendedPalette.colors(visPaletteSize)).toEqual(
-      expectedOrder.map((i) => BASE[i])
+    const colors = elasticLineOptimizedLegacyPalette.colors();
+    expect(colors).toHaveLength(LEGACY_VIS_PALETTE_SIZE * 3);
+    expect(colors.slice(LEGACY_VIS_PALETTE_SIZE, LEGACY_VIS_PALETTE_SIZE * 2)).toEqual(
+      colors.slice(0, LEGACY_VIS_PALETTE_SIZE)
     );
   });
 
+  it('is not selectable for new charts and is aliased by elastic_lines_10', () => {
+    expect(elasticLineOptimizedLegacyPalette.standalone).toBe(true);
+    expect(elasticLineOptimizedLegacyPalette.legacy).toBe(true);
+    expect(getPalettes(false).query(KbnPalette.ElasticLines10)?.id).toBe(
+      KbnPalette.ElasticLineOptimizedLegacy
+    );
+  });
+});
+
+describe('elasticLinesPalette', () => {
+  it('orders all vis colors dark tones first', () => {
+    const expectedOrder = [0, 2, 4, 8, 6, 10, 1, 3, 5, 9, 7, 11];
+    expect(elasticLinesPalette.colors(visPaletteSize)).toEqual(expectedOrder.map((i) => BASE[i]));
+  });
+
   it('repeats the base colors on each rotation', () => {
-    const colors = elasticLineOptimizedExtendedPalette.colors();
+    const colors = elasticLinesPalette.colors();
     expect(colors).toHaveLength(visPaletteSize * 3);
     expect(colors.slice(visPaletteSize, visPaletteSize * 2)).toEqual(
       colors.slice(0, visPaletteSize)
     );
+  });
+
+  it('is aliased by elastic_lines_12', () => {
+    expect(getPalettes(false).query(KbnPalette.ElasticLines12)?.id).toBe(KbnPalette.ElasticLines);
+  });
+});
+
+describe('elastic10Palette', () => {
+  it('returns the original 10-color EUI palette with 3 rotations', () => {
+    const expected = euiPaletteColorBlind({ rotations: 3, extended: false });
+    expect(elastic10Palette.colors()).toEqual(expected);
+    expect(elastic10Palette.colorCount).toBe(LEGACY_VIS_PALETTE_SIZE);
+    expect(elastic10Palette.standalone).toBe(true);
+    expect(elastic10Palette.legacy).toBe(true);
+  });
+
+  it('is queryable by id while elastic_12 aliases default', () => {
+    const palettes = getPalettes(false);
+    expect(palettes.query(KbnPalette.Elastic10)?.id).toBe(KbnPalette.Elastic10);
+    expect(palettes.query(KbnPalette.Elastic12)?.id).toBe(KbnPalette.Default);
   });
 });

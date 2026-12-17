@@ -25,14 +25,22 @@ const semantic = {
 
 const categorical = {
   /**
-   * Default kibana theme
+   * Default kibana theme (currently 12 colors, aliased by `Elastic12`).
    */
   Default: DEFAULT_FALLBACK_PALETTE,
   /**
-   * Variant of Default palette optimized for line charts: dark tones first, red/yellow swapped.
-   * The original `elastic_line_optimized` id belongs to `ElasticLineOptimizedLegacy`.
+   * 12-color Elastic categorical palette (currently aliased to `Default`).
    */
-  ElasticLineOptimized: 'elastic_line_optimized_extended' as const,
+  Elastic12: 'elastic_12' as const,
+  /**
+   * Variant of Default palette for line charts: dark tones first, red/yellow swapped
+   * (currently 12 colors, aliased by `ElasticLines12`).
+   */
+  ElasticLines: 'elastic_lines' as const,
+  /**
+   * 12-color Elastic line palette (currently aliased to `ElasticLines`).
+   */
+  ElasticLines12: 'elastic_lines_12' as const,
   /**
    * Neutral palette
    */
@@ -40,9 +48,17 @@ const categorical = {
 
   // ---- Legacy Palettes ----
   /**
-   * Line optimized palette built from the first 10 vis colors, kept so saved charts render unchanged.
+   * Original 10-color Elastic categorical palette, from before the vis palette was extended.
+   */
+  Elastic10: 'elastic_10' as const,
+  /**
+   * Original 10-color line palette, kept so saved charts render unchanged.
    */
   ElasticLineOptimizedLegacy: 'elastic_line_optimized' as const,
+  /**
+   * Alias for `ElasticLineOptimizedLegacy` (10-color Elastic line palette).
+   */
+  ElasticLines10: 'elastic_lines_10' as const,
   /**
    * Kibana legacy theme v7 to v9
    */

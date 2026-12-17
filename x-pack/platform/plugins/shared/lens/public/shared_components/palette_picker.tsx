@@ -24,9 +24,10 @@ interface PalettePickerProps<T> {
 export function PalettePicker<T>({ palettes, activePalette, setPalette }: PalettePickerProps<T>) {
   const kbnPalettes = useKbnPalettes();
   const paletteName = getActivePaletteName(activePalette?.name);
+  const resolvedPaletteName = kbnPalettes.query(paletteName)?.id ?? paletteName;
   const palettesToShow: EuiColorPalettePickerPaletteProps[] = palettes
     .getAll()
-    .filter(({ id, internal }) => !internal || id === paletteName)
+    .filter(({ id, internal }) => !internal || id === resolvedPaletteName)
     .map(({ id, title, tag, getCategoricalColors }) => {
       return {
         value: id,
@@ -35,7 +36,7 @@ export function PalettePicker<T>({ palettes, activePalette, setPalette }: Palett
         type: 'fixed',
         palette: getCategoricalColors(
           getPaletteColorCount(kbnPalettes, id),
-          id === paletteName ? activePalette?.params : undefined
+          id === resolvedPaletteName ? activePalette?.params : undefined
         ),
       };
     });
@@ -57,7 +58,7 @@ export function PalettePicker<T>({ palettes, activePalette, setPalette }: Palett
             name: newPalette,
           });
         }}
-        valueOfSelected={paletteName}
+        valueOfSelected={resolvedPaletteName}
         selectionDisplay={'palette'}
       />
     </EuiFormRow>

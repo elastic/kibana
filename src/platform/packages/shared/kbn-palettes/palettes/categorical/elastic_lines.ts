@@ -11,11 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { euiPaletteColorBlind } from '@elastic/eui-theme-common';
 import { KbnPalette } from '../../constants';
 import { KbnColorFnPalette } from '../../classes/color_fn_palette';
-
-/**
- * Number of base colors in the legacy line optimized palette, from before the vis palette was extended.
- */
-export const LEGACY_LINE_OPTIMIZED_PALETTE_SIZE = 10;
+import { visPaletteSize } from './elastic';
 
 /**
  * Index pairs to swap within each group of vis palette colors.
@@ -61,7 +57,7 @@ export function reorderDarkFirst(colors: string[], groupSize: number): string[] 
 }
 
 /**
- * Builds the line optimized color order from the given base colors.
+ * Builds the line palette color order from the given base colors.
  */
 export function getLineOptimizedColors(baseColors: string[]): string[] {
   return reorderDarkFirst(swapColorPairs(baseColors, baseColors.length), baseColors.length);
@@ -75,27 +71,14 @@ export function repeatColors(baseColors: string[], n: number): string[] {
   return Array.from({ length: n }, (_, i) => baseColors[i % baseColors.length]);
 }
 
-/**
- * Legacy line optimized palette. Color assignments store palette positions, so this must keep producing
- * the same colors for saved charts. Not selectable for new charts.
- */
-export const elasticLineOptimizedPalette = new KbnColorFnPalette({
-  id: KbnPalette.ElasticLineOptimizedLegacy,
+export const elasticLinesPalette = new KbnColorFnPalette({
+  id: KbnPalette.ElasticLines,
   type: 'categorical',
-  aliases: [],
-  legacy: true,
-  standalone: true,
-  colorCount: LEGACY_LINE_OPTIMIZED_PALETTE_SIZE,
-  defaultNumberOfColors: LEGACY_LINE_OPTIMIZED_PALETTE_SIZE * 3,
-  name: i18n.translate('palettes.elasticLineOptimized.name', {
-    defaultMessage: 'Elastic (line optimized)',
+  aliases: [KbnPalette.ElasticLines12],
+  colorCount: visPaletteSize,
+  defaultNumberOfColors: visPaletteSize * 3,
+  name: i18n.translate('palettes.elasticLines.name', {
+    defaultMessage: 'Elastic (lines)',
   }),
-  tag: i18n.translate('palettes.elasticLineOptimized.tag', {
-    defaultMessage: 'Legacy',
-  }),
-  colorFn: (n) =>
-    repeatColors(
-      getLineOptimizedColors(euiPaletteColorBlind().slice(0, LEGACY_LINE_OPTIMIZED_PALETTE_SIZE)),
-      n
-    ),
+  colorFn: (n) => repeatColors(getLineOptimizedColors(euiPaletteColorBlind({ extended: true })), n),
 });

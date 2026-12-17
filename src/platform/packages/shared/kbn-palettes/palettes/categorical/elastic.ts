@@ -19,6 +19,7 @@ export const elasticPalette = new KbnColorFnPalette({
   type: 'categorical',
   aliases: [
     KbnPalette.Default, // needed when switching between new and old themes
+    KbnPalette.Elastic12,
     'elastic_borealis', // placeholder - not yet used
     KbnPalette.Amsterdam, // to assign to existing default palettes
   ],

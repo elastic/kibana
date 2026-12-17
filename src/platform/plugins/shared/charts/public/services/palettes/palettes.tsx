@@ -226,11 +226,21 @@ export const buildPalettes = (theme: CoreTheme): Record<string, PaletteDefinitio
         kbnPalettes.query(KbnPalette.Kibana7BehindText)?.colors()
       ),
     },
-    [KbnPalette.ElasticLineOptimized]: {
-      title: kbnPalettes.get(KbnPalette.ElasticLineOptimized).name,
+    [KbnPalette.Elastic10]: {
+      title: kbnPalettes.get(KbnPalette.Elastic10).name,
+      tag: kbnPalettes.get(KbnPalette.Elastic10).tag,
+      internal: true,
       ...buildRoundRobinCategoricalWithMappedColors(
-        KbnPalette.ElasticLineOptimized,
-        kbnPalettes.get(KbnPalette.ElasticLineOptimized).colors(),
+        KbnPalette.Elastic10,
+        kbnPalettes.get(KbnPalette.Elastic10).colors(),
+        kbnPalettes.query(KbnPalette.Kibana7BehindText)?.colors()
+      ),
+    },
+    [KbnPalette.ElasticLines]: {
+      title: kbnPalettes.get(KbnPalette.ElasticLines).name,
+      ...buildRoundRobinCategoricalWithMappedColors(
+        KbnPalette.ElasticLines,
+        kbnPalettes.get(KbnPalette.ElasticLines).colors(),
         kbnPalettes.query(KbnPalette.Kibana7BehindText)?.colors()
       ),
     },

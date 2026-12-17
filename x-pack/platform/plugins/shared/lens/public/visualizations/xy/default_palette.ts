@@ -15,12 +15,18 @@ import { isLineSeries } from './state_helpers';
  * Returns the default palette id for a given series type.
  */
 export const getDefaultPalette = (seriesType: LensSeriesType): KbnPaletteId => {
-  return isLineSeries(seriesType) ? KbnPalette.ElasticLineOptimized : KbnPalette.Default;
+  return isLineSeries(seriesType) ? KbnPalette.ElasticLines : KbnPalette.Default;
 };
 
+const LINE_PALETTE_IDS = new Set<string>([
+  KbnPalette.ElasticLines,
+  KbnPalette.ElasticLines12,
+  KbnPalette.ElasticLineOptimizedLegacy,
+  KbnPalette.ElasticLines10,
+]);
+
 /**
- * Returns whether the palette is one of the line optimized palettes
+ * Returns whether the palette is one of the Elastic line palettes.
  */
 export const isLineOptimizedPalette = (paletteId: string): boolean =>
-  paletteId === KbnPalette.ElasticLineOptimized ||
-  paletteId === KbnPalette.ElasticLineOptimizedLegacy;
+  LINE_PALETTE_IDS.has(paletteId);

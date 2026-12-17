@@ -14,8 +14,12 @@ type SystemPaletteId = KbnPaletteId | 'kibana_palette' | 'custom' | 'negative' |
 // Currently supported palettes. This list might be extended dynamically in a later release
 export const paletteIds: SystemPaletteId[] = [
   'default',
+  'elastic_12',
+  'elastic_10',
+  'elastic_lines',
+  'elastic_lines_12',
   'elastic_line_optimized',
-  'elastic_line_optimized_extended',
+  'elastic_lines_10',
   'kibana_palette',
   'custom',
   'status',
