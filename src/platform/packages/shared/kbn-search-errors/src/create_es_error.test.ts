@@ -113,7 +113,10 @@ describe('createEsError', () => {
         'line 1:32: value of [LIMIT ?missing_var] must be a non negative integer',
       ],
       ['invalid_index_name_exception', 'Invalid index name [?missing_var], must not contain [?]'],
-      ['verification_exception', 'Found 1 problem\nline 1:39: Unresolved metadata pattern [??x]'],
+      [
+        'verification_exception',
+        'Found 1 problem\nline 1:39: Unresolved metadata pattern [??missing_var]',
+      ],
     ])('attributes a %s to an unbound variable: %s', (type, reason) => {
       const error = create(esError(type, reason), {
         query: 'FROM logs | LIMIT ?missing_var',
@@ -137,20 +140,83 @@ describe('createEsError', () => {
     });
 
     it.each([
-      ['verification_exception', 'Found 1 problem\nline 1:53: Unknown column []', ''],
       [
         'verification_exception',
         'Found 1 problem\nline 1:42: second argument of [PERCENTILE(bytes, ?x)] must be [numeric]',
-        '',
+        'FROM logs | STATS c = PERCENTILE(bytes, ?x)',
       ],
-      ['parsing_exception', 'line 1:32: value of [LIMIT ?x] must be a non negative integer', ''],
-    ])('attributes a %s to a variable that has an empty value: %s', (type, reason, value) => {
-      const error = create(esError(type, reason), {
-        query: 'FROM logs | LIMIT ?x',
-        params: [{ x: value }],
-      });
+      [
+        'parsing_exception',
+        'line 1:32: value of [LIMIT ?x] must be a non negative integer',
+        'FROM logs | LIMIT ?x',
+      ],
+      [
+        'verification_exception',
+        'Found 1 problem\nline 1:53: Unknown column []',
+        'FROM logs | STATS c = COUNT() BY ??x',
+      ],
+    ])('attributes a %s to a variable that has an empty value: %s', (type, reason, query) => {
+      const error = create(esError(type, reason), { query, params: [{ x: '' }] });
       expect(error).toBeInstanceOf(MissingVariableError);
       expect(error).toHaveProperty('variables', { unbound: [], empty: ['x'] });
+    });
+
+    describe('when the error is not about the variable', () => {
+      it.each([
+        [
+          'a typo in a column name, with an empty control',
+          'verification_exception',
+          'Found 1 problem\nline 1:38: Unknown column [bytez], did you mean [bytes]?',
+          'FROM logs | WHERE bytez > 1 AND host == ?region',
+          [{ region: '' }],
+        ],
+        [
+          'a type error, with an empty control',
+          'verification_exception',
+          'Found 1 problem\nline 1:42: argument of [AVG(host)] must be [numeric], found [keyword]',
+          'FROM logs | STATS a = AVG(host) | WHERE a > 0 AND ?region == ""',
+          [{ region: '' }],
+        ],
+        [
+          'a syntax error, with a variable that has no control',
+          'parsing_exception',
+          "line 1:54: no viable alternative at input '('",
+          'FROM logs | WHERE bytes > ?x AND (',
+          [],
+        ],
+        [
+          'an empty identifier control that is not the cause of an unknown column',
+          'verification_exception',
+          'Found 1 problem\nline 1:38: Unknown column []',
+          'FROM logs | WHERE bytes > ?x',
+          [{ x: '' }],
+        ],
+      ])('does not blame a variable for %s', (_, type, reason, query, params) => {
+        expect(create(esError(type, reason), { query, params })).not.toBeInstanceOf(
+          MissingVariableError
+        );
+      });
+    });
+
+    it('does not blame the built-in time variables', () => {
+      const error = create(
+        esError(
+          'parsing_exception',
+          'line 1:76: Unknown query parameter [_tstart]; line 1:86: Unknown query parameter [_tend]'
+        ),
+        { query: 'FROM logs | STATS c = COUNT() BY BUCKET(@timestamp, 20, ?_tstart, ?_tend)' }
+      );
+      expect(error).not.toBeInstanceOf(MissingVariableError);
+    });
+
+    it('only names the controls when the built-in time variables are missing too', () => {
+      const error = create(
+        esError(
+          'parsing_exception',
+          'line 1:76: Unknown query parameter [_tstart]; line 1:90: Unknown query parameter [region]'
+        )
+      );
+      expect(error).toHaveProperty('variables', { unbound: ['region'], empty: [] });
     });
 
     it('does not attribute a syntax error when every variable has a value', () => {

@@ -31,6 +31,12 @@ const NON_VARIABLE_TEXT_PATTERN =
 // "?1") don't start with a letter or underscore, so they're deliberately not matched.
 const NAMED_VARIABLE_PATTERN = /\?{1,2}([A-Za-z_]\w*)/g;
 
+/** Variables starting with "_" are built in, such as ?_tstart and ?_tend, not provided by a control. */
+export const isControlVariableName = (name: string): boolean => !name.startsWith('_');
+
+const isParamObject = (param: unknown): param is Readonly<Record<string, unknown>> =>
+  typeof param === 'object' && param !== null && !Array.isArray(param);
+
 // A control without a selection sends "" when it allows one value and [] when it allows several.
 const isEmptyValue = (value: unknown): boolean =>
   value === undefined || value === null || value === '' || (Array.isArray(value) && !value.length);
@@ -45,14 +51,17 @@ export const getEsqlVariableProblems = (
   const { query, params } = esqlRequest ?? {};
   if (!query) return { unbound: [], empty: [] };
 
-  const values = new Map<string, unknown>(params?.flatMap((param) => Object.entries(param)) ?? []);
+  // Positional params are plain values, and can be null, so only the named ones are read.
+  const values = new Map<string, unknown>(
+    params?.flatMap((param) => (isParamObject(param) ? Object.entries(param) : [])) ?? []
+  );
   const usedNames = new Set<string>();
   const queryWithoutLiterals = query.replace(NON_VARIABLE_TEXT_PATTERN, ' ');
   for (const [, name] of queryWithoutLiterals.matchAll(NAMED_VARIABLE_PATTERN)) {
     usedNames.add(name);
   }
 
-  const used = [...usedNames];
+  const used = [...usedNames].filter(isControlVariableName);
   return {
     unbound: used.filter((name) => !values.has(name)),
     empty: used.filter((name) => values.has(name) && isEmptyValue(values.get(name))),

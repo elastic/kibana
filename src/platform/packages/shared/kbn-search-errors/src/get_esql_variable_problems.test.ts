@@ -8,6 +8,7 @@
  */
 
 import { getEsqlVariableProblems } from './get_esql_variable_problems';
+import type { EsqlRequestContext } from './get_esql_variable_problems';
 
 describe('getEsqlVariableProblems', () => {
   it('finds nothing without a query', () => {
@@ -64,6 +65,21 @@ describe('getEsqlVariableProblems', () => {
   it('ignores positional parameters', () => {
     expect(getEsqlVariableProblems({ query: 'FROM logs | LIMIT ?1 | WHERE a == ?' })).toEqual({
       unbound: [],
+      empty: [],
+    });
+  });
+
+  it('ignores the built-in time variables', () => {
+    const query =
+      'FROM logs | WHERE @timestamp > ?_tstart AND @timestamp < ?_tend AND a == ?region';
+    expect(getEsqlVariableProblems({ query })).toEqual({ unbound: ['region'], empty: [] });
+  });
+
+  it('ignores params that are not named, including null', () => {
+    // Positional params are plain values, and any of them can be null.
+    const params = [null, 5, 'text', ['a']] as unknown as EsqlRequestContext['params'];
+    expect(getEsqlVariableProblems({ query: 'FROM logs | LIMIT ?a', params })).toEqual({
+      unbound: ['a'],
       empty: [],
     });
   });
