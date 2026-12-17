@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { MOBILE_FRUSTRATED_CONDITION, webExperienceQuery } from './experience_rating';
+import {
+  MOBILE_FRUSTRATED_CONDITION,
+  MOBILE_TOLERATING_CONDITION,
+  toExperienceCounts,
+  webExperienceAggregation,
+  webExperienceQuery,
+} from './experience_rating';
 
 const frustratedClauses = {
   bool: {
@@ -62,10 +68,54 @@ describe('webExperienceQuery', () => {
   });
 });
 
+describe('webExperienceAggregation', () => {
+  it('has a filter per rating, the same as webExperienceQuery', () => {
+    expect(webExperienceAggregation(3000)).toEqual({
+      filters: {
+        filters: {
+          good: webExperienceQuery('good', 3000),
+          tolerating: webExperienceQuery('tolerating', 3000),
+          frustrated: webExperienceQuery('frustrated', 3000),
+        },
+      },
+    });
+  });
+});
+
+describe('toExperienceCounts', () => {
+  it('reads the sessions of each rating', () => {
+    expect(
+      toExperienceCounts({
+        buckets: {
+          good: { doc_count: 55 },
+          tolerating: { doc_count: 10 },
+          frustrated: { doc_count: 35 },
+        },
+      })
+    ).toEqual({ good: 55, tolerating: 10, frustrated: 35 });
+  });
+
+  it('has no session without the aggregation', () => {
+    expect(toExperienceCounts(undefined)).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+  });
+});
+
 describe('mobile conditions', () => {
   it('is frustrated by a crash, a perceived ANR or a hang', () => {
     expect(MOBILE_FRUSTRATED_CONDITION).toBe(
       '(native_crash_count > 0 OR perceived_anr_count > 0 OR hang_count > 0)'
     );
+  });
+
+  it('is tolerating by a non-crash exception, a failed request or a slow cold start', () => {
+    expect(MOBILE_TOLERATING_CONDITION).toContain('exception_count > native_crash_count');
+    expect(MOBILE_TOLERATING_CONDITION).toContain('http_failed_request_count > 0');
+    expect(MOBILE_TOLERATING_CONDITION).toContain(
+      '(app_start.cold.count > 0 AND TO_DOUBLE(app_start.cold.sum_ms) / app_start.cold.count > 5000)'
+    );
+  });
+
+  it('keeps tolerating apart from frustrated', () => {
+    expect(MOBILE_TOLERATING_CONDITION).toContain(`AND NOT ${MOBILE_FRUSTRATED_CONDITION}`);
   });
 });

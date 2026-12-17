@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { apdexSamples, apdexScore } from '../../../../common/apdex';
+import { experienceScore } from '../../../../common/experience_score';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../../common/application_source';
 import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
-import { toApdexCounts } from '../../../lib/helpers/apdex';
+import { toExperienceCounts } from '../../../lib/helpers/experience_rating';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import type { TimeSeriesPoint, WebApplicationSummary } from '../../../../common/types/applications';
 import {
@@ -19,7 +19,7 @@ import {
 } from '../../../lib/helpers/aggregations';
 import { toHttpRequests } from '../../../lib/helpers/http_requests';
 import { toSummedVitalAggregation, toWebVitals } from '../../../lib/helpers/web_vitals';
-import { savedApdexAggregationKey } from './sessions_search_requests';
+import { savedExperienceAggregationKey } from './sessions_search_requests';
 import type { SessionsAggregations, SessionsBucket } from './sessions_search_responses';
 
 /**
@@ -30,7 +30,7 @@ export const toSessionsApplication = (
   bucket: SessionsBucket,
   p75s: Partial<Record<CoreWebVital, PercentilesAggregation>> | undefined,
   apdexThresholdOf: ApdexThresholdResolver,
-  /** Holds the Apdex of the applications with a saved threshold. */
+  /** Holds the session ratings of the applications with a saved threshold. */
   inEnvironment?: SessionsAggregations['inEnvironment']
 ): WebApplicationSummary => {
   const {
@@ -47,13 +47,14 @@ export const toSessionsApplication = (
     fcp,
     ttfb,
     lastSeen,
-    apdex,
+    experience,
   } = bucket;
   const { thresholdMs, isDefault } = apdexThresholdOf(key);
-  const apdexBands = isDefault
-    ? apdex
-    : inEnvironment?.[savedApdexAggregationKey(thresholdMs)]?.buckets[key]?.apdex;
-  const apdexCounts = toApdexCounts(apdexBands);
+  const experienceCounts = toExperienceCounts(
+    isDefault
+      ? experience
+      : inEnvironment?.[savedExperienceAggregationKey(thresholdMs)]?.buckets[key]?.experience
+  );
 
   return {
     serviceName: key,
@@ -69,9 +70,9 @@ export const toSessionsApplication = (
       fcp: toSummedVitalAggregation(fcp, p75s?.fcp),
       ttfb: toSummedVitalAggregation(ttfb, p75s?.ttfb),
     }),
-    apdex: {
-      score: apdexScore(apdexCounts),
-      samples: apdexSamples(apdexCounts),
+    experience: {
+      score: experienceScore(experienceCounts),
+      counts: experienceCounts,
       thresholdMs,
       isDefault,
     },

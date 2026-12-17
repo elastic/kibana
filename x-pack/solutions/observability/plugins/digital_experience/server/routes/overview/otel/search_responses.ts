@@ -6,7 +6,6 @@
  */
 
 import type { PercentilesAggregation } from '../../../lib/helpers/aggregations';
-import type { ApdexAggregation } from '../../../lib/helpers/apdex';
 import type { WebVitalAggregations } from '../../../lib/helpers/web_vitals';
 import type { ByEnvironmentAggregations } from '../../../lib/otel/environments';
 import type { FilterOptionsAggregations } from '../../../lib/otel/overview_filters';
@@ -20,8 +19,6 @@ export interface TrendBucket {
   /** The sum of the weights of the page loads: `1 / rate` for each, as sampled sessions stand for more. */
   weight: { value: number | null };
   loadTime: PercentilesAggregation;
-  /** The page loads of the bucket by Apdex band, not weighted. */
-  apdex: ApdexAggregation;
 }
 
 /**

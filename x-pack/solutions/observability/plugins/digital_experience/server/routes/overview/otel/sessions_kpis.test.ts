@@ -11,7 +11,8 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { getSessionPeriodKpis, sessionsApdexSearch } from './sessions_kpis';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
+import { getSessionPeriodKpis, sessionsScoresSearch } from './sessions_kpis';
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -26,9 +27,9 @@ const PARAMS = {
 
 const SUMMARY_ROW = { recorded_sessions: 40, sessions: 40 };
 
-describe('sessionsApdexSearch', () => {
-  it('counts the page loads of the sessions that overlap the period by band, at T', () => {
-    const request = sessionsApdexSearch({
+describe('sessionsScoresSearch', () => {
+  it('counts the sessions by rating of the sessions that overlap the period, at T, and no page loads by band', () => {
+    const request = sessionsScoresSearch({
       ...PARAMS,
       environment: 'production',
       thresholdMs: 2000,
@@ -38,19 +39,10 @@ describe('sessionsApdexSearch', () => {
       index: LOCAL_INDICES.browserSessions,
       size: 0,
       aggs: {
-        apdex: {
-          range: {
-            field: 'load_time.histogram',
-            keyed: true,
-            ranges: [
-              { key: 'satisfied', to: 2000.001 },
-              { key: 'tolerating', from: 2000.001, to: 8000.001 },
-              { key: 'frustrated', from: 8000.001 },
-            ],
-          },
-        },
+        experience: webExperienceAggregation(2000),
       },
     });
+    expect(request.aggs).not.toHaveProperty('apdex');
     const query = JSON.stringify(request.query);
     expect(query).toContain('storefront-web');
     expect(query).toContain('production');
@@ -59,16 +51,16 @@ describe('sessionsApdexSearch', () => {
 });
 
 describe('getSessionPeriodKpis', () => {
-  it('reads the Apdex counts of the period alongside its KPIs', async () => {
+  it('reads the rating counts of the period alongside its KPIs', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockResolvedValue(esqlResponse([SUMMARY_ROW]) as never);
     client.search.mockResolvedValue({
       aggregations: {
-        apdex: {
+        experience: {
           buckets: {
-            satisfied: { doc_count: 70 },
-            tolerating: { doc_count: 20 },
-            frustrated: { doc_count: 10 },
+            good: { doc_count: 30 },
+            tolerating: { doc_count: 6 },
+            frustrated: { doc_count: 4 },
           },
         },
       },
@@ -76,19 +68,23 @@ describe('getSessionPeriodKpis', () => {
 
     const row = await getSessionPeriodKpis(esClient, { ...PARAMS, thresholdMs: 2500 });
 
-    expect(row?.apdex).toEqual({ satisfied: 70, tolerating: 20, frustrated: 10 });
-    expect(JSON.stringify(client.search.mock.calls[0][0])).toContain('2500.001');
+    expect(row?.experience).toEqual({ good: 30, tolerating: 6, frustrated: 4 });
+    expect(JSON.stringify(client.search.mock.calls[0][0])).toEqual(
+      JSON.stringify(sessionsScoresSearch({ ...PARAMS, thresholdMs: 2500 }))
+    );
   });
 
-  it('uses the default T when none is given, and counts nothing without a load time', async () => {
+  it('uses the default T when none is given, and counts nothing without sessions', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockResolvedValue(esqlResponse([SUMMARY_ROW]) as never);
     client.search.mockResolvedValue({ hits: { hits: [] } } as never);
 
     const row = await getSessionPeriodKpis(esClient, PARAMS);
 
-    expect(row?.apdex).toEqual({ satisfied: 0, tolerating: 0, frustrated: 0 });
-    expect(JSON.stringify(client.search.mock.calls[0][0])).toContain('3000.001');
+    expect(row?.experience).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
+    expect(JSON.stringify(client.search.mock.calls[0][0])).toEqual(
+      JSON.stringify(sessionsScoresSearch({ ...PARAMS, thresholdMs: 3000 }))
+    );
   });
 
   it('has no summaries when the user cannot read them, as for the other KPIs', async () => {
@@ -107,7 +103,7 @@ describe('getSessionPeriodKpis', () => {
     await expect(getSessionPeriodKpis(esClient, PARAMS)).resolves.toBeUndefined();
   });
 
-  it('does not hide another failure of the Apdex search', async () => {
+  it('does not hide another failure of the scores search', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockResolvedValue(esqlResponse([SUMMARY_ROW]) as never);
     client.search.mockRejectedValue(new Error('shard failure'));

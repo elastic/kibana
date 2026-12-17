@@ -58,7 +58,10 @@ import {
 } from '../../../common/top_rows';
 import type { HistogramInterval } from '../../../common/types/applications';
 import { sessionOverlapFilters } from '../helpers/session_overlap';
-import { MOBILE_FRUSTRATED_CONDITION } from '../helpers/experience_rating';
+import {
+  MOBILE_FRUSTRATED_CONDITION,
+  MOBILE_TOLERATING_CONDITION,
+} from '../helpers/experience_rating';
 import { MAX_ENVIRONMENTS } from '../constants';
 import { VERSION_PATTERN, withLatestReleases } from './queries';
 import { runEsql } from '../esql';
@@ -263,6 +266,7 @@ export const MOBILE_SUMMARY_STATS = {
   exceptions: `${col('exceptions')} = SUM(exception_count)`,
   crashedSessions: `${col('crashedSessions')} = COUNT(*) WHERE ${CRASHED}`,
   frustratedSessions: `${col('frustratedSessions')} = COUNT(*) WHERE ${MOBILE_FRUSTRATED_CONDITION}`,
+  toleratingSessions: `${col('toleratingSessions')} = COUNT(*) WHERE ${MOBILE_TOLERATING_CONDITION}`,
 } as const;
 
 /** The mean start duration of `type` over the sessions that had one; null without any. */
@@ -294,6 +298,7 @@ export const mobileSummaryKpiStats = (): string[] => [
   MOBILE_SUMMARY_STATS.exceptions,
   MOBILE_SUMMARY_STATS.crashedSessions,
   MOBILE_SUMMARY_STATS.frustratedSessions,
+  MOBILE_SUMMARY_STATS.toleratingSessions,
   `${col('crashedUsers')} = COUNT_DISTINCT(app.installation_id) WHERE ${CRASHED}`,
   ...appStartStats(),
   ...httpRequestStats(),

@@ -32,12 +32,6 @@ export const DEFAULT_APDEX_THRESHOLD: ApdexThreshold = {
   isDefault: true,
 };
 
-export interface ApplicationApdex extends ApdexThreshold {
-  score: number | null;
-  /** The timed page loads the score is over. */
-  samples: number;
-}
-
 /** The timed page loads of the counts. */
 export const apdexSamples = ({ satisfied, tolerating, frustrated }: ApdexCounts): number =>
   satisfied + tolerating + frustrated;

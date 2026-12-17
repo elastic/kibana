@@ -8,11 +8,16 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import { DEFAULT_APDEX_THRESHOLD_MS, type ApdexCounts } from '../../../../common/apdex';
+import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../../common/apdex';
+import { NO_EXPERIENCE_COUNTS, type ExperienceCounts } from '../../../../common/experience_score';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewPercentile } from '../../../../common/overview_filters';
 import { runEsql } from '../../../lib/esql';
-import { apdexAggregation, toInferredApdexCounts } from '../../../lib/helpers/apdex';
+import {
+  toExperienceCounts,
+  webExperienceAggregation,
+  type ExperienceAggregation,
+} from '../../../lib/helpers/experience_rating';
 import { otelSearchDefaults } from '../../../lib/otel/queries';
 import {
   crossingEdgesCondition,
@@ -112,32 +117,42 @@ export const sessionsKpisQuery = ({
 };
 
 /**
- * The search for the page loads of the sessions that overlap the period by Apdex band, over the
- * sessions' merged load time histograms. Each timed page load counts once: sessions' sampling does
- * not weigh them, as Apdex is a ratio of samples from the same sessions.
+ * The search for the sessions that overlap the period by rating, with T. Each session counts once:
+ * sessions' sampling does not weigh them, as the score is a ratio of samples from the same sessions.
  */
-export const sessionsApdexSearch = ({
+export const sessionsScoresSearch = ({
   indices,
   thresholdMs,
   ...scope
 }: Pick<SessionsKpisParams, 'indices'> & SummariesScope & { thresholdMs: number }) => ({
   ...otelSearchDefaults(indices.browserSessions),
   query: summariesScopeQuery(scope),
-  aggs: { apdex: apdexAggregation('load_time.histogram', thresholdMs) },
+  aggs: {
+    experience: webExperienceAggregation(thresholdMs),
+  },
 });
 
-/** The Apdex counts of the period from the session summaries; `undefined` when they can't be read. */
-const getSessionPeriodApdex = async (
+interface SessionScores {
+  experience: ExperienceCounts;
+}
+
+/** The score counts of the period from the session summaries; `undefined` when they can't be read. */
+const getSessionPeriodScores = async (
   esClient: TracedElasticsearchClient,
   params: SessionsKpisParams
-): Promise<ApdexCounts | undefined> => {
+): Promise<SessionScores | undefined> => {
   const { thresholdMs = DEFAULT_APDEX_THRESHOLD_MS, ...scope } = params;
   try {
     const { aggregations } = await esClient.search(
       OVERVIEW_SESSIONS_APDEX_SPAN_NAME,
-      sessionsApdexSearch({ ...scope, thresholdMs })
+      sessionsScoresSearch({ ...scope, thresholdMs })
     );
-    return toInferredApdexCounts(aggregations?.apdex);
+    return {
+      // `@kbn/es-types` infers a keyed `filters` aggregation's buckets as an array.
+      experience: toExperienceCounts(
+        aggregations?.experience as unknown as ExperienceAggregation | undefined
+      ),
+    };
   } catch (error) {
     // The KPI route asks for the Overview's privileges, not the read of the summaries.
     if (isResponseError(error) && error.statusCode === 403) {
@@ -151,8 +166,8 @@ const getSessionPeriodApdex = async (
 export interface SessionsKpisRow {
   /** Every count, scaled up as the events' are. */
   counts: KpiCounts;
-  /** The timed page loads by Apdex band, as recorded. */
-  apdex: ApdexCounts;
+  /** The sessions by rating, as recorded. */
+  experience: ExperienceCounts;
   load_time: number | null;
   load_time_samples: number;
   /** The average duration of the HTTP requests that report one, `null` without any. */
@@ -163,7 +178,10 @@ export interface SessionsKpisRow {
   edge_counts: EdgeCount[];
 }
 
-const toRow = (row: SessionsKpisEsqlRow | undefined, apdex: ApdexCounts): SessionsKpisRow => {
+const toRow = (
+  row: SessionsKpisEsqlRow | undefined,
+  { experience }: SessionScores
+): SessionsKpisRow => {
   const countOf = (value: number | null | undefined) => Math.round(value ?? 0);
   const timedHttpRequests = row?.timed_http_requests ?? 0;
   return {
@@ -175,7 +193,7 @@ const toRow = (row: SessionsKpisEsqlRow | undefined, apdex: ApdexCounts): Sessio
       http_requests: countOf(row?.http_requests),
       failed_http_requests: countOf(row?.failed_http_requests),
     },
-    apdex,
+    experience,
     load_time: row?.load_time ?? null,
     load_time_samples: row?.load_time_samples ?? 0,
     request_latency_ms:
@@ -188,31 +206,33 @@ const toRow = (row: SessionsKpisEsqlRow | undefined, apdex: ApdexCounts): Sessio
   };
 };
 
-const NO_APDEX_COUNTS: ApdexCounts = { satisfied: 0, tolerating: 0, frustrated: 0 };
+const NO_SCORES: SessionScores = {
+  experience: NO_EXPERIENCE_COUNTS,
+};
 
 /**
  * A covered period with zero sessions is distinct from an unavailable or inaccurate period. Without
- * `withApdex`, as for a caller that shows no Apdex, the Apdex search is skipped and its counts are 0.
+ * `withScores`, as for a caller that shows no score, the scores search is skipped and its counts are 0.
  */
 export const getSessionPeriodKpis = async (
   esClient: TracedElasticsearchClient,
   params: SessionsKpisParams,
-  { withApdex = true }: { withApdex?: boolean } = {}
+  { withScores = true }: { withScores?: boolean } = {}
 ): Promise<SessionsKpisRow | undefined> => {
   try {
-    const [[row], apdex] = await Promise.all([
+    const [[row], scores] = await Promise.all([
       runEsql<SessionsKpisEsqlRow>(
         esClient,
         OVERVIEW_SESSIONS_KPIS_SPAN_NAME,
         sessionsKpisQuery(params),
         summariesScopeQuery(params)
       ),
-      withApdex ? getSessionPeriodApdex(esClient, params) : NO_APDEX_COUNTS,
+      withScores ? getSessionPeriodScores(esClient, params) : NO_SCORES,
     ]);
-    if (row?.recorded_sessions == null || !apdex) {
+    if (row?.recorded_sessions == null || !scores) {
       return undefined;
     }
-    const result = toRow(row, apdex);
+    const result = toRow(row, scores);
     return withinEdgeShare(result.edge_counts) ? result : undefined;
   } catch (error) {
     // The KPI route asks for the Overview's privileges, not the read of the summaries.

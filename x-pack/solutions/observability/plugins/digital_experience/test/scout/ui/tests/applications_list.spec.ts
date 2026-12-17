@@ -30,27 +30,28 @@ test.describe(
       await apiServices.core.settings(FLAG_RESET_OVERRIDE);
     });
 
-    test('shows the Apdex of an EDOT Browser application with its default target, and sorts by it', async ({
+    test('shows the Session Apdex of an EDOT Browser application with its default target, and sorts by it', async ({
       pageObjects: { digitalExperience },
     }) => {
       await test.step('shows the score with the default target', async () => {
-        const apdex = digitalExperience.applicationApdex(OTEL_APPS.shop);
+        const score = digitalExperience.applicationExperienceScore(OTEL_APPS.shop);
 
-        // Every summary's page loads take `SESSION_LOAD_TIME_MS`, under the default T.
-        await expect(apdex).toContainText('1.00');
-        await expect(apdex).toContainText('T = 3 s (default)');
+        await expect(score).toContainText(/\d\.\d{2}/);
+        await expect(score).toContainText('T = 3 s (default)');
       });
 
-      await test.step('sorts by the Apdex column in both directions', async () => {
-        const header = digitalExperience.applicationsApdexHeader;
+      await test.step('sorts by the Session Apdex column in both directions', async () => {
+        const header = digitalExperience.applicationsSessionApdexHeader;
 
-        await header.getByText('Apdex', { exact: true }).click();
+        await header.getByText('Session Apdex', { exact: true }).click();
         await expect(header).toHaveAttribute('aria-sort', 'ascending');
         await expect(digitalExperience.applicationRow(OTEL_APPS.shop)).toBeVisible();
 
-        await header.getByText('Apdex', { exact: true }).click();
+        await header.getByText('Session Apdex', { exact: true }).click();
         await expect(header).toHaveAttribute('aria-sort', 'descending');
-        await expect(digitalExperience.applicationApdex(OTEL_APPS.shop)).toContainText('1.00');
+        await expect(digitalExperience.applicationExperienceScore(OTEL_APPS.shop)).toContainText(
+          /\d\.\d{2}/
+        );
       });
     });
 

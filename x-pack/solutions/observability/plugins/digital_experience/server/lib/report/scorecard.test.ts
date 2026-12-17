@@ -19,7 +19,12 @@ import {
 
 type KpiKey = Exclude<
   keyof ApplicationOverviewKpisResponse,
-  'percentile' | 'counts' | 'discover' | 'eventsCoverage' | 'apdex' | 'apdexThreshold'
+  | 'percentile'
+  | 'counts'
+  | 'discover'
+  | 'eventsCoverage'
+  | 'apdexThreshold'
+  | 'experienceScore'
 >;
 type KpiValues = Partial<Record<KpiKey, [number | null, number | null]>>;
 
@@ -46,7 +51,7 @@ const kpis = (values: KpiValues = {}): ApplicationOverviewKpisResponse => {
     jsErrors: compared('jsErrors'),
     failedHttpRequests: compared('failedHttpRequests'),
     requestLatency: compared('requestLatency'),
-    apdex: toComparedValue(null, null),
+    experienceScore: toComparedValue(null, null),
     apdexThreshold: { thresholdMs: 3000, isDefault: true },
     discover: {
       sessions: '',
@@ -60,7 +65,7 @@ const kpis = (values: KpiValues = {}): ApplicationOverviewKpisResponse => {
     counts: {
       sessionsWithErrors: 50,
       loadTimeSamples: 1000,
-      apdexSamples: 0,
+      experience: { good: 0, tolerating: 0, frustrated: 0 },
       httpRequests: 500,
       failedHttpRequests: 5,
     },

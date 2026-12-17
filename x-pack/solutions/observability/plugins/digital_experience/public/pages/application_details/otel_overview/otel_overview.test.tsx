@@ -283,7 +283,7 @@ const response = (pageLoads: number): ApplicationOverviewResponse => ({
       fcp: NO_VITAL,
       ttfb: NO_VITAL,
     },
-    trend: [{ timestamp: 1_000, pageLoads, loadTimePercentileMs: 2412.5, apdex: null }],
+    trend: [{ timestamp: 1_000, pageLoads, loadTimePercentileMs: 2412.5, experienceScore: null }],
     trendHistogram: { interval: { value: 60, unit: 's' }, start: 0, end: 60_000 },
   },
   environments: ['production', 'staging'],
@@ -319,7 +319,7 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
   jsErrors: compared(3, 3),
   failedHttpRequests: compared(0.25, 0.25),
   requestLatency: compared(180, null),
-  apdex: compared(0.8, 0.84),
+  experienceScore: compared(0.9, 0.85),
   apdexThreshold: { thresholdMs: 3000, isDefault: true },
   discover: {
     sessions: 'sessions-query',
@@ -333,7 +333,7 @@ const kpisResponse = (pageLoads: number): ApplicationOverviewKpisResponse => ({
   counts: {
     sessionsWithErrors: 40,
     loadTimeSamples: pageLoads,
-    apdexSamples: pageLoads,
+    experience: { good: 90, tolerating: 0, frustrated: 10 },
     httpRequests: 8,
     failedHttpRequests: 2,
   },
@@ -406,7 +406,7 @@ const mockSearch = ({
 const mockTimeZoneSetting = (timeZoneSetting: string) =>
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
-    // A reader: the Apdex KPI offers no edit of T.
+    // A reader: the Session Apdex KPI offers no edit of T.
     application: { capabilities: {} },
     uiSettings: createUiSettingsMock({ 'dateFormat:tz': timeZoneSetting }),
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -431,7 +431,7 @@ beforeEach(() => {
   jest.mocked(useTimeRange).mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange });
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
-    // A reader: the Apdex KPI offers no edit of T.
+    // A reader: the Session Apdex KPI offers no edit of T.
     application: { capabilities: {} },
     lens: { EmbeddableComponent: jest.fn() },
     uiSettings: createUiSettingsMock(),

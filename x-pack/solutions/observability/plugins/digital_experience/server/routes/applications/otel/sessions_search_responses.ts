@@ -6,7 +6,7 @@
  */
 
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
-import type { ApdexAggregation } from '../../../lib/helpers/apdex';
+import type { ExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import type { PercentilesAggregation, TermsAggregation } from '../../../lib/helpers/aggregations';
 import type { SummedVitalBucket } from '../../../lib/helpers/web_vitals';
 
@@ -19,8 +19,8 @@ interface SumAggregation {
 /** One application in `sessionsSearch`. */
 export type SessionsBucket = Record<CoreWebVital, SummedVitalBucket> & {
   key: string;
-  /** The Apdex bands at the default threshold. */
-  apdex?: ApdexAggregation;
+  /** The sessions of each rating at the default Apdex threshold. */
+  experience?: ExperienceAggregation;
   /** The sessions of the application that started in the time range. */
   startedSessions: { doc_count: number };
   environments: TermsAggregation;
@@ -37,9 +37,9 @@ export interface SessionsAggregations {
   environmentNotDefined: { doc_count: number };
   inEnvironment: {
     applications: { buckets: SessionsBucket[] };
-    /** The Apdex bands of the applications with a saved threshold, keyed by service name. */
-    [savedApdexKey: `savedApdex_${number}`]:
-      | { buckets: Record<string, { apdex: ApdexAggregation }> }
+    /** The session ratings of the applications with a saved threshold, keyed by service name. */
+    [savedExperienceKey: `savedExperience_${number}`]:
+      | { buckets: Record<string, { experience: ExperienceAggregation }> }
       | undefined;
     /** Only the sessions that started in the time range. */
     startedInRange: {

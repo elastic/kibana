@@ -11,7 +11,7 @@ import { getHistogramInterval } from '../../../lib/helpers/time_series';
 import { MAX_APPLICATIONS_PER_SOURCE, MAX_ENVIRONMENTS_PER_APPLICATION } from '../constants';
 import { sessionOverlapFilters } from '../../../lib/helpers/session_overlap';
 import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
-import { apdexAggregation } from '../../../lib/helpers/apdex';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import { sessionsSearch, sessionsVitalsSearch } from './sessions_search_requests';
 
 const START = Date.parse('2021-01-18T12:00:00.000Z');
@@ -127,27 +127,29 @@ describe('sessionsSearch', () => {
     const { aggs } = (search.aggs as unknown as Record<string, Aggregation>).inEnvironment;
 
     // One aggregation under every application, whatever the saved thresholds.
-    expect(aggs.applications.aggs.apdex).toEqual(apdexAggregation('load_time.histogram', 3000));
+    expect(aggs.applications.aggs.experience).toEqual(webExperienceAggregation(3000));
     expect(
-      Object.keys(aggs.applications.aggs).filter((name) => name.toLowerCase().includes('apdex'))
-    ).toEqual(['apdex']);
+      Object.keys(aggs.applications.aggs).filter((name) =>
+        name.toLowerCase().includes('experience')
+      )
+    ).toEqual(['experience']);
     // A bucket per saved application, grouped by its threshold.
-    expect(aggs.savedApdex_2000).toEqual({
+    expect(aggs.savedExperience_2000).toEqual({
       filters: {
         filters: {
           'shop-web': { term: { 'service.name': 'shop-web' } },
           docs: { term: { 'service.name': 'docs' } },
         },
       },
-      aggs: { apdex: apdexAggregation('load_time.histogram', 2000) },
+      aggs: { experience: webExperienceAggregation(2000) },
     });
-    expect(aggs.savedApdex_5000).toEqual({
+    expect(aggs.savedExperience_5000).toEqual({
       filters: { filters: { blog: { term: { 'service.name': 'blog' } } } },
-      aggs: { apdex: apdexAggregation('load_time.histogram', 5000) },
+      aggs: { experience: webExperienceAggregation(5000) },
     });
   });
 
-  it('asks for no saved Apdex without a saved threshold', () => {
+  it('asks for no saved experience without a saved threshold', () => {
     const { aggs } = (
       sessionsSearch({
         start: START,
@@ -158,7 +160,7 @@ describe('sessionsSearch', () => {
       }).aggs as unknown as Record<string, Aggregation>
     ).inEnvironment;
 
-    expect(Object.keys(aggs).filter((name) => name.startsWith('savedApdex_'))).toEqual([]);
+    expect(Object.keys(aggs).filter((name) => name.startsWith('savedExperience_'))).toEqual([]);
   });
 
   it('counts the sessions of each application that started in the time range', () => {

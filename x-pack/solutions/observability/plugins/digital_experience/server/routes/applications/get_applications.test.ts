@@ -34,7 +34,7 @@ const app = (
   environments: [],
   pageLoads: { count: pageLoads },
   sessions: null,
-  apdex: null,
+  experience: null,
   webVitals: {
     lcp: { p75Ms: null, sampleCount: 0, ratings: null },
     inp: { p75Ms: null, sampleCount: 0, ratings: null },
@@ -277,7 +277,8 @@ describe('getApplications', () => {
       sessions: { count: sessions },
       users: { count: 1 },
       crashFreeSessions: { value: null, previous: null, delta: null },
-      frustratedSessions: { value: null, previous: null, delta: null },
+      experienceScore: { value: null, previous: null, delta: null },
+      experienceCounts: { good: 0, tolerating: 0, frustrated: 0 },
       errorRate: null,
       lastSeen: null,
     });

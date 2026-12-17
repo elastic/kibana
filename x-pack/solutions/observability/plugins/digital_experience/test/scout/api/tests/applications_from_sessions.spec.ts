@@ -318,15 +318,14 @@ apiTest.describe(
               ttfb: { sampleCount: 0 },
             },
           });
-          // The range aggregation runs on the `histogram` field: the three timed page loads, 1.2 s,
-          // 1.2 s and 2.4 s, are all within the default T of 3 s, and the untimed one doesn't count.
-          expect(application?.apdex).toStrictEqual({
-            score: 1,
+          // The first session has a JS error and the second a poor LCP, so both are frustrated; the
+          // third has nothing wrong. Session Apdex = (1 + 0 / 2) / 3.
+          expect(application?.experience).toStrictEqual({
+            score: 1 / 3,
+            counts: { good: 1, tolerating: 0, frustrated: 2 },
             thresholdMs: 3000,
             isDefault: true,
           });
-          expect(application?.apdex?.score).toBeGreaterThanOrEqual(0);
-          expect(application?.apdex?.score).toBeLessThanOrEqual(1);
           expect(application?.webVitals.lcp.p75Ms).toBeGreaterThan(3500);
           expect(application?.webVitals.lcp.p75Ms).toBeLessThanOrEqual(5000);
           expect([...(application?.environments ?? [])].sort()).toStrictEqual([

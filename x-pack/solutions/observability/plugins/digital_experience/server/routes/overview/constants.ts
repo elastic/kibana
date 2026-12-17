@@ -12,7 +12,7 @@ export const OVERVIEW_SEARCH_SPAN_NAME = 'get_digital_experience_otel_overview';
 export const OVERVIEW_SESSIONS_KPIS_SPAN_NAME =
   'get_digital_experience_otel_overview_sessions_kpis';
 
-/** Name of the APM span that traces the Apdex search over the session summaries. */
+/** Name of the APM span that traces the Session Apdex search over the session summaries. */
 export const OVERVIEW_SESSIONS_APDEX_SPAN_NAME =
   'get_digital_experience_otel_overview_sessions_apdex';
 

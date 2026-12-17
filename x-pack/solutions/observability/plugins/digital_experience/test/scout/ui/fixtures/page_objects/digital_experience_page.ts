@@ -63,14 +63,14 @@ export class DigitalExperiencePage {
   public readonly otelOverviewSessionsTrend: Locator;
   public readonly otelOverviewPageLoads: Locator;
   public readonly otelOverviewTopPages: Locator;
-  public readonly otelOverviewApdex: Locator;
   public readonly otelOverviewApdexThreshold: Locator;
-  public readonly otelOverviewApdexTrend: Locator;
+  public readonly otelOverviewExperienceScore: Locator;
+  public readonly otelOverviewExperienceScoreTrend: Locator;
   public readonly apdexThresholdEdit: Locator;
   public readonly apdexThresholdInput: Locator;
   public readonly apdexThresholdSave: Locator;
   public readonly topPageApdex: Locator;
-  public readonly applicationsApdexHeader: Locator;
+  public readonly applicationsSessionApdexHeader: Locator;
   public readonly sessionsExperienceFilter: Locator;
   public readonly otelOverviewBreakdowns: Locator;
   public readonly otelOverviewCountries: Locator;
@@ -202,14 +202,20 @@ export class DigitalExperiencePage {
     this.otelOverviewSessionsTrend = page.getByTestId('digitalExperienceOverviewSessionsTrend');
     this.otelOverviewPageLoads = page.getByTestId('digitalExperienceOverviewPageLoads');
     this.otelOverviewTopPages = page.getByTestId('digitalExperienceOverviewTopPages');
-    this.otelOverviewApdex = page.getByTestId('digitalExperienceOverviewApdex');
     this.otelOverviewApdexThreshold = page.getByTestId('digitalExperienceOverviewApdexThreshold');
-    this.otelOverviewApdexTrend = page.getByTestId('digitalExperienceOverviewApdexTrend');
+    this.otelOverviewExperienceScore = page.getByTestId(
+      'digitalExperienceOverviewExperienceScoreValue'
+    );
+    this.otelOverviewExperienceScoreTrend = page.getByTestId(
+      'digitalExperienceOverviewExperienceScoreTrend'
+    );
     this.apdexThresholdEdit = page.getByTestId('digitalExperienceOverviewApdexEdit');
     this.apdexThresholdInput = page.getByTestId('digitalExperienceApdexThresholdInput');
     this.apdexThresholdSave = page.getByTestId('digitalExperienceApdexThresholdSave');
     this.topPageApdex = page.getByTestId('digitalExperienceTopPageApdex');
-    this.applicationsApdexHeader = page.getByRole('columnheader', { name: /Apdex/ });
+    this.applicationsSessionApdexHeader = page.getByRole('columnheader', {
+      name: /Session Apdex/,
+    });
     this.sessionsExperienceFilter = page.getByTestId('digitalExperienceSessionsExperienceFilter');
     this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');
     this.otelOverviewCountries = page.getByTestId('digitalExperienceOverviewCountries');
@@ -506,9 +512,9 @@ export class DigitalExperiencePage {
     });
   }
 
-  /** The Apdex cell of a row: its score and "T = …" line. */
-  applicationApdex(serviceName: string): Locator {
-    return this.applicationRow(serviceName).getByTestId('digitalExperienceApdex');
+  /** The Session Apdex cell of a row: its score and "T = …" line. */
+  applicationExperienceScore(serviceName: string): Locator {
+    return this.applicationRow(serviceName).getByTestId('digitalExperienceExperienceScore');
   }
 
   /** The Apdex cell of a top page's row, found by its path. */

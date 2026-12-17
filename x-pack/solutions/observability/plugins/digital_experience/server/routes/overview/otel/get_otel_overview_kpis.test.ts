@@ -40,19 +40,11 @@ const CURRENT_ROW = {
   load_time: 1800,
   load_time_samples: 100,
   request_duration: 250_000_000,
-  // Apdex 0.80: (70 + 20 / 2) / 100
-  apdex_satisfied: 70,
-  apdex_tolerating: 20,
-  apdex_frustrated: 10,
 };
 const PREVIOUS_ROW = {
   load_time: 2000,
   load_time_samples: 90,
   request_duration: 200_000_000,
-  // Apdex 0.84: (76 + 16 / 2) / 100
-  apdex_satisfied: 76,
-  apdex_tolerating: 16,
-  apdex_frustrated: 8,
 };
 
 /** The counts of the sessions recorded in full, one row per session rate. */
@@ -159,25 +151,25 @@ const setup = () => {
   return mock;
 };
 
-interface ApdexBands {
-  satisfied: number;
-  tolerating: number;
-  frustrated: number;
-}
-
-/** The searches on the session summaries, which the Apdex counts come from. */
+/** The searches on the session summaries, which the Session Apdex's rating counts come from. */
 const summariesSearches = (client: ReturnType<typeof createTracedEsClientMock>['client']) =>
   client.search.mock.calls
     .map(([request]) => request as unknown as { index: string; query: unknown; aggs: unknown })
     .filter(({ index }) => index === LOCAL_INDICES.browserSessions);
 
+interface RatingCounts {
+  good: number;
+  tolerating: number;
+  frustrated: number;
+}
+
 /**
- * Answers the Apdex search of the summaries with each period's counts, and every other search as
- * before. The period before starts at `previousStart`.
+ * Answers the scores search of the summaries with each period's rating counts, and every other
+ * search as before. The period before starts at `previousStart`.
  */
-const mockSummariesApdex = (
+const mockSummariesRatings = (
   client: ReturnType<typeof createTracedEsClientMock>['client'],
-  bands: { current?: ApdexBands; previous?: ApdexBands },
+  ratings: { current?: RatingCounts; previous?: RatingCounts } = {},
   previousStart = DAY
 ) => {
   const otherSearches = client.search.getMockImplementation();
@@ -188,15 +180,15 @@ const mockSummariesApdex = (
     const isPrevious = JSON.stringify(request.query).includes(
       `"${new Date(previousStart).toISOString()}"`
     );
-    const periodBands = isPrevious ? bands.previous : bands.current;
+    const periodRatings = isPrevious ? ratings.previous : ratings.current;
     const bucket = (count = 0) => ({ doc_count: count });
     return Promise.resolve({
       aggregations: {
-        apdex: {
+        experience: {
           buckets: {
-            satisfied: bucket(periodBands?.satisfied),
-            tolerating: bucket(periodBands?.tolerating),
-            frustrated: bucket(periodBands?.frustrated),
+            good: bucket(periodRatings?.good),
+            tolerating: bucket(periodRatings?.tolerating),
+            frustrated: bucket(periodRatings?.frustrated),
           },
         },
       },
@@ -234,19 +226,16 @@ describe('getOtelOverviewKpis', () => {
     expect(kpis.failedHttpRequests.previous).toBeCloseTo(0.05);
     // Span durations are in nanoseconds.
     expect(kpis.requestLatency).toEqual({ value: 250, previous: 200, delta: 50 });
-    expect(kpis.apdex.value).toBeCloseTo(0.8);
-    expect(kpis.apdex.previous).toBeCloseTo(0.84);
-    expect(kpis.apdex.delta).toBeCloseTo(-0.04);
     expect(kpis.counts).toEqual({
       sessionsWithErrors: 4,
       loadTimeSamples: 100,
-      apdexSamples: 100,
+      experience: { good: 0, tolerating: 0, frustrated: 0 },
       httpRequests: 50,
       failedHttpRequests: 5,
     });
   });
 
-  it('scores the page loads at the application threshold, the default when none is saved', async () => {
+  it('names the application threshold the sessions are rated with, the default when none is saved', async () => {
     const { client, esClient } = setup();
     mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
     const range = {
@@ -266,15 +255,13 @@ describe('getOtelOverviewKpis', () => {
 
     expect(byDefault.apdexThreshold).toEqual({ thresholdMs: 3000, isDefault: true });
     expect(saved.apdexThreshold).toEqual({ thresholdMs: 2000, isDefault: false });
-    const { events } = queriesOf(client);
-    const [defaultQuery, , , , savedQuery] = events.map(({ query }) => query);
-    expect(defaultQuery).toContain('<= 3000');
-    expect(defaultQuery).toContain('<= 12000');
-    expect(savedQuery).toContain('<= 2000');
-    expect(savedQuery).toContain('<= 8000');
+    // The events rate no session, so their queries carry no T.
+    for (const { query } of queriesOf(client).events) {
+      expect(query).not.toContain('apdex');
+    }
   });
 
-  it('has no Apdex without a timed page load, not 0 or 1', async () => {
+  it('has no load time without a timed page load, not 0', async () => {
     const { client, esClient } = setup();
     mockKpis(client, {
       current: [{ load_time_samples: 0 }],
@@ -292,8 +279,30 @@ describe('getOtelOverviewKpis', () => {
       summaries: reach(3 * HOUR),
     });
 
-    expect(kpis.apdex).toEqual({ value: null, previous: null, delta: null });
-    expect(kpis.counts.apdexSamples).toBe(0);
+    expect(kpis.loadTime).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.counts.loadTimeSamples).toBe(0);
+  });
+
+  it('has no Session Apdex from the events, which rate no session', async () => {
+    const { client, esClient } = setup();
+    mockKpis(client, {
+      current: [CURRENT_ROW],
+      previous: [PREVIOUS_ROW],
+      currentCounts: [CURRENT_COUNTS],
+      previousCounts: [PREVIOUS_COUNTS],
+    });
+
+    const kpis = await getOtelOverviewKpis({
+      indices: LOCAL_INDICES,
+      esClient,
+      serviceName: 'storefront-web',
+      start: 2 * HOUR,
+      end: 3 * HOUR,
+      summaries: reach(3 * HOUR),
+    });
+
+    expect(kpis.experienceScore).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.counts.experience).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
   });
 
   it('returns the Discover query of each tile, with the environment, filters and KQL query', async () => {
@@ -719,9 +728,9 @@ describe('getOtelOverviewKpis', () => {
         // The period before the events is no measured zero: no comparison, whatever the KPI.
         expect(kpis.pageLoads).toEqual({ value: 120, previous: null, delta: null });
         expect(kpis.loadTime).toEqual({ value: 1800, previous: null, delta: null });
-        expect(kpis.apdex.value).toBeCloseTo(0.8);
-        expect(kpis.apdex.previous).toBeNull();
-        expect(kpis.apdex.delta).toBeNull();
+        expect(kpis.errorFreeSessions.value).toBeCloseTo(0.9);
+        expect(kpis.errorFreeSessions.previous).toBeNull();
+        expect(kpis.errorFreeSessions.delta).toBeNull();
         // The first event of the application, not the first one that matches the query.
         const [[probe]] = client.search.mock.calls;
         expect(JSON.stringify(probe?.query)).not.toContain('/checkout');
@@ -750,8 +759,8 @@ describe('getOtelOverviewKpis', () => {
         expect(kpis.sessions).toEqual({ value: null, previous: null, delta: null });
         expect(kpis.pageLoads).toEqual({ value: null, previous: null, delta: null });
         expect(kpis.jsErrors).toEqual({ value: null, previous: null, delta: null });
-        expect(kpis.apdex).toEqual({ value: null, previous: null, delta: null });
-        expect(kpis.counts.apdexSamples).toBe(0);
+        expect(kpis.experienceScore).toEqual({ value: null, previous: null, delta: null });
+        expect(kpis.counts.experience).toEqual({ good: 0, tolerating: 0, frustrated: 0 });
         // The threshold is still said, to explain the score once there is one.
         expect(kpis.apdexThreshold).toEqual({ thresholdMs: 3000, isDefault: true });
       });
@@ -840,12 +849,12 @@ describe('getOtelOverviewKpis', () => {
       expect(queriesOf(client).events).toHaveLength(4);
     });
 
-    it('reads the Apdex of the sessions that overlap each period from the summaries at the saved T', async () => {
+    it('reads the ratings of the sessions that overlap each period from the summaries at the saved T', async () => {
       const { client, esClient } = setup();
       mockKpis(client, { summaries: SUMMARIES }, DAY);
-      mockSummariesApdex(client, {
-        current: { satisfied: 70, tolerating: 20, frustrated: 10 },
-        previous: { satisfied: 76, tolerating: 16, frustrated: 8 },
+      mockSummariesRatings(client, {
+        current: { good: 70, tolerating: 20, frustrated: 10 },
+        previous: { good: 76, tolerating: 16, frustrated: 8 },
       });
 
       const kpis = await getOtelOverviewKpis({
@@ -857,51 +866,60 @@ describe('getOtelOverviewKpis', () => {
       });
 
       expect(queriesOf(client).events).toHaveLength(0);
-      expect(kpis.apdex.value).toBeCloseTo(0.8);
-      expect(kpis.apdex.previous).toBeCloseTo(0.84);
-      expect(kpis.apdex.delta).toBeCloseTo(-0.04);
+      expect(kpis.experienceScore.value).toBeCloseTo(0.8);
+      expect(kpis.experienceScore.previous).toBeCloseTo(0.84);
+      expect(kpis.experienceScore.delta).toBeCloseTo(-0.04);
       expect(kpis.apdexThreshold).toEqual({ thresholdMs: 2000, isDefault: false });
-      expect(kpis.counts.apdexSamples).toBe(100);
+      expect(kpis.counts.experience).toEqual({ good: 70, tolerating: 20, frustrated: 10 });
+      // The page loads' Apdex is per page, in Top pages: the response has none.
+      expect(kpis).not.toHaveProperty('apdex');
+      expect(kpis.counts).not.toHaveProperty('apdexSamples');
       const [current, previous] = summariesSearches(client);
-      expect(current).toMatchObject({
-        index: LOCAL_INDICES.browserSessions,
-        size: 0,
-        aggs: {
-          apdex: {
-            range: {
-              field: 'load_time.histogram',
-              keyed: true,
-              ranges: [
-                { key: 'satisfied', to: 2000.001 },
-                { key: 'tolerating', from: 2000.001, to: 8000.001 },
-                { key: 'frustrated', from: 8000.001 },
-              ],
-            },
-          },
-        },
-      });
+      expect(current).toMatchObject({ index: LOCAL_INDICES.browserSessions, size: 0 });
+      expect(Object.keys(current.aggs as object)).toEqual(['experience']);
       expect(JSON.stringify(current.query)).toContain('storefront-web');
       expect(JSON.stringify(current.query)).toContain('production');
       expect(JSON.stringify(current.query)).toContain(new Date(3 * DAY).toISOString());
       expect(JSON.stringify(previous.query)).toContain(new Date(DAY).toISOString());
     });
 
-    it('has no previous Apdex when the previous period is not compared', async () => {
+    it('scores the sessions of each period from the summaries as their Session Apdex', async () => {
+      const { client, esClient } = setup();
+      mockKpis(client, { summaries: SUMMARIES }, DAY);
+      mockSummariesRatings(client, {
+        current: { good: 55, tolerating: 10, frustrated: 35 },
+        previous: { good: 70, tolerating: 20, frustrated: 10 },
+      });
+
+      const kpis = await getOtelOverviewKpis({
+        indices: LOCAL_INDICES,
+        esClient,
+        ...DAY_RANGE,
+        apdexThreshold: { thresholdMs: 2000, isDefault: false },
+      });
+
+      expect(kpis.experienceScore.value).toBeCloseTo(0.6);
+      expect(kpis.experienceScore.previous).toBeCloseTo(0.8);
+      expect(kpis.experienceScore.delta).toBeCloseTo(-0.2);
+      expect(kpis.counts.experience).toEqual({ good: 55, tolerating: 10, frustrated: 35 });
+      // The sessions are rated with the application's T.
+      expect(JSON.stringify(summariesSearches(client)[0].aggs)).toContain(
+        '"load_time.p75":{"gt":2000}'
+      );
+    });
+
+    it('has no previous Session Apdex when the previous period is not compared', async () => {
       const { client, esClient } = setup();
       client.search.mockResolvedValue({ hits: { hits: [] } } as never);
       mockKpis(client, { summaries: SUMMARIES }, 10 * DAY);
-      mockSummariesApdex(
-        client,
-        { current: { satisfied: 70, tolerating: 20, frustrated: 10 } },
-        10 * DAY
-      );
+      mockSummariesRatings(client, { current: { good: 70, tolerating: 20, frustrated: 10 } }, 10 * DAY);
 
       const kpis = await getOtelOverviewKpis({ esClient, ...quarter(10 * DAY + 1) });
 
       expect(summariesSearches(client)).toHaveLength(1);
-      expect(kpis.apdex.value).toBeCloseTo(0.8);
-      expect(kpis.apdex.previous).toBeNull();
-      expect(kpis.apdex.delta).toBeNull();
+      expect(kpis.experienceScore.value).toBeCloseTo(0.8);
+      expect(kpis.experienceScore.previous).toBeNull();
+      expect(kpis.experienceScore.delta).toBeNull();
     });
 
     it('reads every KPI from the summaries, with no events query', async () => {
@@ -929,7 +947,7 @@ describe('getOtelOverviewKpis', () => {
       expect(kpis.counts).toEqual({
         sessionsWithErrors: 4,
         loadTimeSamples: 100,
-        apdexSamples: 0,
+        experience: { good: 0, tolerating: 0, frustrated: 0 },
         httpRequests: 50,
         failedHttpRequests: 5,
       });

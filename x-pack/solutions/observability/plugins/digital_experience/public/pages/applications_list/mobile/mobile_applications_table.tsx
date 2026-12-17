@@ -19,7 +19,9 @@ import type {
   ComparedValue,
   MobileApplicationSummary,
 } from '../../../../common/types/applications';
-import { MobileRatingExplanation } from '../../../components/experience_info';
+import { ExperienceScoreExplanation } from '../../../components/experience_info';
+import { ExperienceScore } from '../../../components/apdex_score';
+import { experienceSessions } from '../../../../common/experience_score';
 import { PlatformBadges } from '../../../components/platform_badges';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
 import { APPLICATIONS_LIST_EBT_ELEMENTS } from '../../../ebt_constants';
@@ -61,8 +63,8 @@ const columnNames = {
   crashFree: i18n.translate('xpack.digitalExperience.applications.mobile.crashFreeColumn', {
     defaultMessage: 'Crash-free sessions',
   }),
-  frustrated: i18n.translate('xpack.digitalExperience.applications.mobile.frustratedColumn', {
-    defaultMessage: 'Frustrated sessions',
+  sessionApdex: i18n.translate('xpack.digitalExperience.applications.mobile.sessionApdexColumn', {
+    defaultMessage: 'Session Apdex',
   }),
   errorRate: i18n.translate('xpack.digitalExperience.applications.mobile.errorRateColumn', {
     defaultMessage: 'Error rate',
@@ -87,19 +89,27 @@ const renderCrashFree = (formatters: Formatters) => (compared: ComparedValue) =>
   );
 };
 
-const renderFrustrated = (formatters: Formatters) => (compared: ComparedValue) => {
-  const { value } = compared;
-  if (value === null) {
-    return <span data-test-subj="digitalExperienceMobileFrustrated">{NOT_ENOUGH_DATA_LABEL}</span>;
-  }
-  const formatted = formatters.formatPrecisePercent(value);
-  const change = formatChange(compared, 'percentagePoints', formatters);
-  return (
-    <span data-test-subj="digitalExperienceMobileFrustrated">
-      {change === null ? formatted : valueWithChangeLabel(formatted, change.label)}
-    </span>
-  );
-};
+const renderExperienceScore =
+  (formatters: Formatters) =>
+  (compared: ComparedValue, { experienceCounts }: MobileApplicationSummary) => {
+    const { value } = compared;
+    if (value === null) {
+      return (
+        <span data-test-subj="digitalExperienceMobileExperienceScore">{NOT_ENOUGH_DATA_LABEL}</span>
+      );
+    }
+    const change = formatChange(compared, 'score', formatters);
+    return (
+      <span data-test-subj="digitalExperienceMobileExperienceScore">
+        <ExperienceScore
+          score={value}
+          samples={experienceSessions(experienceCounts)}
+          data-test-subj="digitalExperienceMobileExperienceScoreValue"
+        />
+        {change && ` (${change.label})`}
+      </span>
+    );
+  };
 
 /** The mobile applications, with the columns that suit them; sorted by ingest. */
 export function MobileApplicationsTable({
@@ -216,13 +226,13 @@ export function MobileApplicationsTable({
         render: renderCrashFree(formatters),
       },
       {
-        field: 'frustratedSessions',
-        name: columnNames.frustrated,
-        nameTooltip: { content: <MobileRatingExplanation /> },
+        field: 'experienceScore',
+        name: columnNames.sessionApdex,
+        nameTooltip: { content: <ExperienceScoreExplanation applicationType="mobile" /> },
         // `null` sorts last in both directions.
-        sortable: ({ frustratedSessions }: MobileApplicationSummary) => frustratedSessions.value,
+        sortable: ({ experienceScore }: MobileApplicationSummary) => experienceScore.value,
         ...metricColumnPreset<MobileApplicationSummary>(),
-        render: renderFrustrated(formatters),
+        render: renderExperienceScore(formatters),
       },
       {
         field: 'errorRate',

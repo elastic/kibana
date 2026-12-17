@@ -9,33 +9,42 @@ import React from 'react';
 import { EuiTextColor, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { APDEX_MIN_RATED_SAMPLES, apdexRating } from '../../common/apdex';
+import { EXPERIENCE_SCORE_MIN_RATED_SESSIONS } from '../../common/experience_score';
 import { APDEX_RATING_COLORS, APDEX_RATING_LABELS } from '../utils/apdex_rating';
 import { useFormatters } from '../hooks/use_formatters';
 
-const tooFewSamplesLabel = (samples: number) =>
+const tooFewPageLoadsLabel = (samples: number) =>
   i18n.translate('xpack.digitalExperience.apdexScore.tooFewSamples', {
     defaultMessage:
       'Too few page loads to rate ({samples, plural, one {# page load} other {# page loads}})',
     values: { samples },
   });
 
-/**
- * An Apdex score colored by its rating, with the rating on hover; below `APDEX_MIN_RATED_SAMPLES`
- * page loads it is shown in the default color and unrated.
- */
-export const ApdexScore = ({
-  score,
-  samples,
-  'data-test-subj': dataTestSubj,
-}: {
+const tooFewSessionsLabel = (samples: number) =>
+  i18n.translate('xpack.digitalExperience.experienceScore.tooFewSessions', {
+    defaultMessage:
+      'Too few sessions to rate ({samples, plural, one {# session} other {# sessions}})',
+    values: { samples },
+  });
+
+interface ScoreProps {
   score: number;
   samples: number;
   'data-test-subj'?: string;
-}) => {
+}
+
+/** A score from 0 to 1 colored by its rating, with the rating on hover; unrated below `minSamples`. */
+const RatedScore = ({
+  score,
+  samples,
+  minSamples,
+  unratedLabel,
+  'data-test-subj': dataTestSubj,
+}: ScoreProps & { minSamples: number; unratedLabel: (samples: number) => string }) => {
   const { formatDecimal } = useFormatters();
-  const rating = samples >= APDEX_MIN_RATED_SAMPLES ? apdexRating(score) : undefined;
+  const rating = samples >= minSamples ? apdexRating(score) : undefined;
   return (
-    <EuiToolTip content={rating ? APDEX_RATING_LABELS[rating] : tooFewSamplesLabel(samples)}>
+    <EuiToolTip content={rating ? APDEX_RATING_LABELS[rating] : unratedLabel(samples)}>
       <EuiTextColor
         tabIndex={0}
         color={rating ? APDEX_RATING_COLORS[rating] : 'default'}
@@ -47,3 +56,17 @@ export const ApdexScore = ({
     </EuiToolTip>
   );
 };
+
+/** An Apdex score over `samples` timed page loads; unrated below `APDEX_MIN_RATED_SAMPLES`. */
+export const ApdexScore = (props: ScoreProps) => (
+  <RatedScore {...props} minSamples={APDEX_MIN_RATED_SAMPLES} unratedLabel={tooFewPageLoadsLabel} />
+);
+
+/** A Session Apdex over `samples` rated sessions; unrated below `EXPERIENCE_SCORE_MIN_RATED_SESSIONS`. */
+export const ExperienceScore = (props: ScoreProps) => (
+  <RatedScore
+    {...props}
+    minSamples={EXPERIENCE_SCORE_MIN_RATED_SESSIONS}
+    unratedLabel={tooFewSessionsLabel}
+  />
+);

@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { apdexScore } from '../../../../common/apdex';
 import type { ApdexThreshold } from '../../../../common/apdex';
+import { experienceScore } from '../../../../common/experience_score';
 import type { OverviewPercentile } from '../../../../common/overview_filters';
-import { toApdexCounts } from '../../../lib/helpers/apdex';
+import { toExperienceCounts } from '../../../lib/helpers/experience_rating';
 import type { HistogramBuckets, WebVitals } from '../../../../common/types/applications';
 import type { ApplicationOverview, OverviewTrendPoint } from '../../../../common/types/overview';
 import { getPercentile } from '../../../lib/helpers/aggregations';
@@ -17,14 +17,21 @@ import { toWebVitals } from '../../../lib/helpers/web_vitals';
 import type { OverviewLogsAggregations, TrendBucket } from './search_responses';
 import { mergeTrendBuckets, type SessionsTrend } from './sessions_trend';
 
-/** The trend of both charts: every bucket, with a `null` duration where nothing was timed. */
-export const toTrend = (buckets: TrendBucket[]): OverviewTrendPoint[] =>
-  buckets.map(({ key, weight, loadTime, apdex }) => ({
+/**
+ * The trend of the charts: every bucket, with a `null` duration where nothing was timed. The
+ * Session Apdex is of the sessions that started in the bucket, so `null` without session summaries.
+ */
+export const toTrend = (buckets: TrendBucket[], sessions?: SessionsTrend): OverviewTrendPoint[] => {
+  const experienceByKey = new Map(
+    (sessions?.buckets ?? []).map(({ key, experience }) => [key, experience])
+  );
+  return buckets.map(({ key, weight, loadTime }) => ({
     timestamp: key,
     pageLoads: Math.round(weight.value ?? 0),
     loadTimePercentileMs: getPercentile(loadTime),
-    apdex: apdexScore(toApdexCounts(apdex)),
+    experienceScore: experienceScore(toExperienceCounts(experienceByKey.get(key))),
   }));
+};
 
 /**
  * One application's Overview vitals and trend. Missing aggregations are the empty data of indices
@@ -43,7 +50,7 @@ export const toOverview = (
   const metrics = logs?.inEnvironment;
   const events = metrics?.pageLoads.trend.buckets ?? [];
   const estimated = sessions && mergeTrendBuckets(sessions, events);
-  const trend = toTrend(estimated ?? events);
+  const trend = toTrend(estimated ?? events, sessions);
   const loadTime = estimated ? sessions?.loadTime : metrics?.pageLoads.loadTime;
   return {
     serviceName,

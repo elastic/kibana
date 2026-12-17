@@ -41,7 +41,10 @@ import {
   previousPeriodInSummaries,
 } from './summary_queries';
 import { VERSION_PATTERN } from './queries';
-import { MOBILE_FRUSTRATED_CONDITION } from '../helpers/experience_rating';
+import {
+  MOBILE_FRUSTRATED_CONDITION,
+  MOBILE_TOLERATING_CONDITION,
+} from '../helpers/experience_rating';
 import {
   MOBILE_FILTER_MAX_LENGTHS,
   OS_MAJOR_PATTERN,
@@ -68,6 +71,7 @@ describe('mobileSummaryKpiStats', () => {
       RESULT_COLUMNS.exceptions,
       RESULT_COLUMNS.crashedSessions,
       RESULT_COLUMNS.frustratedSessions,
+      RESULT_COLUMNS.toleratingSessions,
       RESULT_COLUMNS.crashedUsers,
       RESULT_COLUMNS.coldStart,
       RESULT_COLUMNS.coldStarts,
@@ -99,12 +103,12 @@ describe('mobileSummaryKpiStats', () => {
   });
 });
 
-describe('the frustrated sessions stat', () => {
-  it('counts the frustrated sessions, and no tolerating share, which nothing shows', () => {
+describe('the rated sessions stats', () => {
+  it('counts the frustrated and the tolerating sessions, which the Session Apdex is scored from', () => {
     const stats = mobileSummaryKpiStats();
 
     expect(stats).toContain(`frustrated_sessions = COUNT(*) WHERE ${MOBILE_FRUSTRATED_CONDITION}`);
-    expect(stats.join(', ')).not.toContain('tolerating_sessions');
+    expect(stats).toContain(`tolerating_sessions = COUNT(*) WHERE ${MOBILE_TOLERATING_CONDITION}`);
   });
 });
 

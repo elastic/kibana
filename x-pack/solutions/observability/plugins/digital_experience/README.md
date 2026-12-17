@@ -1238,11 +1238,36 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   logged. The traces of errors and frustration signals are not counted: they link as before.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
 
-### Experience score (Apdex) and session rating
+### Experience scores (Session Apdex and Apdex) and session rating
+
+**Session Apdex** is the headline score of an application, web or mobile: the Overview's first KPI
+tile and trend row, and a column of the Applications list. It scores the application's sessions by
+their rating (below), so it counts what went wrong in a session (errors, frustration signals, poor
+vitals, crashes), not only how fast its pages loaded:
+
+```
+Session Apdex = (good + tolerating / 2) / sessions
+```
+
+With 100 sessions, 55 good, 10 tolerating and 35 frustrated, it is (55 + 10 / 2) / 100 = 0.60.
+Like Apdex it goes from 0 to 1, shows two decimals, is rated by the same bands and is `null` ("—")
+without a session. It is computed in `common/experience_score.ts`, over the same sessions the other
+KPIs count (those that overlap the period), with the web sessions rated at the application's T.
+
+- Only the session summaries rate sessions: with a page filter or a KQL query, or a range the
+  summaries don't reach, the Overview reads events and has no Session Apdex ("No rated sessions").
+  The trend's Session Apdex is of the sessions that started in each bucket, so it needs the sessions
+  trend (wide enough buckets); the classic APM rows have none.
+- The Overview tile shows the sessions by rating under the score, then the T that rates the web
+  sessions, with the pencil to change it. It has no Apdex of the page loads: the KPI response
+  (`/overview/kpis`) carries none. Mobile tiles and rows show the score with the counts.
+- The responses carry the counts: `experience` on a web row (`score`, `counts`, T),
+  `experienceScore` and `experienceCounts` on mobile rows and KPIs, and `experienceScore` and
+  `counts.experience` on the web KPIs.
 
 **Apdex** scores how fast the page loads of an EDOT Browser web application are against a target
-time T. The load time of a page load is its load event end (`NAVIGATION_TIMING_LOAD_EVENT_END` on
-raw events, `load_time.histogram` in the session summaries).
+time T. The load time of a page load is its load event end (`NAVIGATION_TIMING_LOAD_EVENT_END`),
+read from the raw events.
 
 ```
 Apdex = (satisfied + tolerating / 2) / timed page loads
@@ -1257,12 +1282,12 @@ Apdex = (satisfied + tolerating / 2) / timed page loads
 The score goes from 0 to 1 and is shown with two decimals (0.80). With 1,000 page loads, 700 up to
 3 s, 200 between 3 and 12 s and 100 above 12 s at T = 3 s, it is (700 + 200 / 2) / 1,000 = 0.80.
 Without a timed page load the score is `null` and shows "—", never 0 or 1. Apdex exists only for
-EDOT Browser web applications: classic APM rows have none ("—") and mobile applications show their
-share of frustrated sessions instead.
+EDOT Browser web applications, and only per page, in Top pages: the application's score is the
+Session Apdex, so the two never sit side by side for one application.
 
 In Elasticsearch `range` aggregations the upper bound is exclusive, so the bands are built with
-`APDEX_BOUNDARY_EPSILON_MS` (0.001 ms) added to T and 4T, which keeps "up to" inclusive. In ES|QL
-they are `<= T` and `<= 4 * T`. Both come from `server/lib/helpers/apdex.ts`.
+`APDEX_BOUNDARY_EPSILON_MS` (0.001 ms) added to T and 4T, which keeps "up to" inclusive
+(`server/lib/helpers/apdex.ts`).
 
 **The target T**
 
@@ -1271,7 +1296,8 @@ they are `<= T` and `<= 4 * T`. Both come from `server/lib/helpers/apdex.ts`.
 - It is stored per application (`service.name`) per space in the
   `digital-experience-application-settings` saved object. Without one the default applies and the
   responses say `isDefault: true`.
-- It is set from the Apdex tile of the application's Overview by users with the Digital Experience
+- It is set from the Session Apdex tile of the application's Overview (its pencil, beside the
+  "T = 3 s (default)" line) by users with the Digital Experience
   **All** privilege (`manage_digital_experience`); users with **Read** see it but can't change it.
 - It is read on every request, so a new T applies to past data at once: nothing is rebuilt.
 - It also rates the application's web sessions (below), which the edit popover says.
@@ -1293,8 +1319,10 @@ rule as a query over the summaries).
 
 **Mobile session rating.** Computed in ES|QL over the mobile summaries, never stored. A session is
 **Frustrated** with a native crash (the same condition as crash-free sessions), a perceived ANR or a
-hang. Mobile applications show the share of frustrated sessions; there is no mobile Apdex and no
-mobile Tolerating tier.
+hang. A session not frustrated is **Tolerating** with a handled exception (more exceptions than
+native crashes), a failed HTTP request, or an average cold start above 5 s
+(`MOBILE_TOLERATING_COLD_START_MS`); the rest are **Good**. There is no mobile Apdex: mobile has no
+page loads.
 
 **Limits**
 
@@ -1303,16 +1331,14 @@ mobile Tolerating tier.
   summary keeps no more.
 - Summaries indexes created before the frustration counts were mapped can't rate by rage or dead
   clicks (see [Frustration signals](#frustration-signals)).
-- Counts are not weighted by the sampling rate: Apdex is a ratio of samples from the same sessions.
-- The scores from the session summaries (Overview KPI and trend, Applications list) band each load
-  time by its `load_time.histogram` bucket, which is up to about 1% off (2% buckets), so a load within
-  1% of T or 4T can fall in the next band. The scores from raw events (Top pages, and the fallbacks
-  without summaries) compare exact load times.
+- Counts are not weighted by the sampling rate: both scores are ratios of samples from the same
+  sessions.
 - A score over fewer than 30 timed page loads (`APDEX_MIN_RATED_SAMPLES`) is shown in the default
   color and unrated, with "Too few page loads to rate" on hover: at 30 its 95% interval is up to
-  about ±0.18, wider than a rating band. The tile also shows how many page loads its score is over,
-  and the Applications list and Top pages responses carry the count (`apdex.samples`,
-  `topPages[].apdexSamples`).
+  about ±0.18, wider than a rating band. The Top pages response carries the count
+  (`topPages[].apdexSamples`). A Session Apdex over
+  fewer than 30 sessions (`EXPERIENCE_SCORE_MIN_RATED_SESSIONS`) is unrated the same way ("Too few
+  sessions to rate").
 
 ## Sessions
 

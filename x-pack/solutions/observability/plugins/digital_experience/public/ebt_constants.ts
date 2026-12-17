@@ -148,8 +148,6 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   ZOOM_JOURNEY: 'zoomJourney',
   /** The user opens how a score or a rating is calculated. */
   VIEW_EXPLANATION: 'viewExplanation',
-  /** The user leaves for an external page that documents a concept, e.g. Apdex. */
-  VIEW_DOCS: 'viewDocs',
   /** The user opens the form to set the application's Apdex target. */
   EDIT_APDEX_THRESHOLD: 'editApdexThreshold',
   /** The user saves the application's Apdex target. */
@@ -172,10 +170,8 @@ export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   JOURNEY_ZOOM_IN: 'journeyZoomIn',
   JOURNEY_ZOOM_OUT: 'journeyZoomOut',
   JOURNEY_FIT_VIEW: 'journeyFitView',
-  APDEX_INFO: 'apdexInfo',
-  APDEX_DOCS_LINK: 'apdexDocsLink',
   WEB_RATING_INFO: 'webRatingInfo',
-  MOBILE_RATING_INFO: 'mobileRatingInfo',
+  EXPERIENCE_SCORE_INFO: 'experienceScoreInfo',
 } as const;
 
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {

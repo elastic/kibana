@@ -16,7 +16,6 @@ import {
   SOURCE_SESSION_ID_FIELD,
 } from '../../../../common/otel_source_fields';
 import { cleanedValue } from '../../../../common/esql_values';
-import { esqlApdexStats } from '../../../lib/helpers/apdex';
 import { SESSION_RATE_COLUMN, sessionRateEval } from '../../../../common/session_sampling';
 import {
   esqlDocumentConditions,
@@ -38,10 +37,6 @@ export interface OverviewKpisRow {
   load_time_samples?: number;
   /** In nanoseconds, as the spans store it. */
   request_duration?: number | null;
-  /** The timed page loads by Apdex band, as recorded: sessions' sampling does not weigh them. */
-  apdex_satisfied?: number;
-  apdex_tolerating?: number;
-  apdex_frustrated?: number;
 }
 
 /**
@@ -111,8 +106,7 @@ const withUnmappedAsNull = (query: string): ComposerQuery =>
 export const overviewKpisQuery = (
   filters: OverviewFilters,
   percentile: OverviewPercentile,
-  indices: DigitalExperienceIndices,
-  thresholdMs: number
+  indices: DigitalExperienceIndices
 ): ComposerQuery => {
   const loadTime = `TO_DOUBLE(${SOURCE_LOAD_EVENT_END_FIELD})`;
   return withUnmappedAsNull(
@@ -120,8 +114,7 @@ export const overviewKpisQuery = (
       ...kpisDocuments(filters, indices),
       `| STATS load_time = PERCENTILE(${loadTime}, ${percentile}) WHERE is_page_load,
        load_time_samples = COUNT(${loadTime}) WHERE is_page_load,
-       request_duration = AVG(${DURATION}) WHERE is_http_request,
-       ${esqlApdexStats(loadTime, thresholdMs, 'is_page_load').join(',\n       ')}`,
+       request_duration = AVG(${DURATION}) WHERE is_http_request`,
     ].join('\n')
   );
 };

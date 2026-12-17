@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ApplicationApdex } from '../apdex';
+import type { ApplicationExperience, ExperienceCounts } from '../experience_score';
 
 /**
  * The data model of an application: `otel` is EDOT data (Browser, Android and iOS), `classic` is
@@ -123,8 +123,8 @@ export interface WebApplicationSummary {
    */
   sessions: { count: number } | null;
   webVitals: WebVitals;
-  /** Apdex on the page load time; `null` for Classic RUM, which has none. */
-  apdex: ApplicationApdex | null;
+  /** The Session Apdex of the sessions; `null` for Classic RUM, which has no session. */
+  experience: ApplicationExperience | null;
   jsErrors: {
     count: number;
     /** Errors per page load, `null` without page loads. */
@@ -166,8 +166,10 @@ export interface MobileApplicationSummary {
   users: { count: number };
   /** Share of sessions without a crash, 0 to 1; `null` without sessions. */
   crashFreeSessions: ComparedValue;
-  /** Share of sessions rated frustrated, 0 to 1; `null` without sessions. */
-  frustratedSessions: ComparedValue;
+  /** The Session Apdex of the sessions, 0 to 1; `null` without sessions. */
+  experienceScore: ComparedValue;
+  /** The sessions of each rating in the time range. */
+  experienceCounts: ExperienceCounts;
   /** Exceptions per session, `null` without sessions. */
   errorRate: number | null;
   lastSeen: string | null;

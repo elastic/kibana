@@ -8,39 +8,24 @@
 import { LOCAL_INDICES } from '../../../../common/indices';
 import { overviewKpisQuery } from './kpis_query';
 
-const queryText = (thresholdMs: number, filters = {}) =>
-  overviewKpisQuery(filters, 75, LOCAL_INDICES, thresholdMs).toRequest().query;
+const queryText = (filters = {}) =>
+  overviewKpisQuery(filters, 75, LOCAL_INDICES).toRequest().query;
 
 describe('overviewKpisQuery', () => {
-  it('counts the page loads by Apdex band at T, with the three counts in the same STATS', () => {
-    const query = queryText(2500);
-
-    expect(query).toContain(
-      'PERCENTILE(TO_DOUBLE(attributes.browser.navigation_timing.load_event_end), 75)'
+  it('takes the load time percentile of the page loads', () => {
+    expect(queryText()).toContain(
+      'PERCENTILE(TO_DOUBLE(attributes.browser.navigation_timing.load_event_end), 75) WHERE is_page_load'
     );
-    // The composer prints the helper's parentheses around `is_page_load` away.
-    expect(query).toContain('apdex_satisfied = COUNT(*) WHERE is_page_load AND');
-    expect(query).toContain('apdex_tolerating = COUNT(*) WHERE is_page_load AND');
-    expect(query).toContain('apdex_frustrated = COUNT(*) WHERE is_page_load AND');
-    const loadTime = 'TO_DOUBLE(attributes.browser.navigation_timing.load_event_end)';
-    // Satisfied up to T, tolerating up to 4T, frustrated above: "≤" is inclusive.
-    expect(query).toContain(`${loadTime} <= 2500`);
-    expect(query).toContain(`${loadTime} > 2500 AND ${loadTime} <= 10000`);
-    expect(query).toContain(`${loadTime} > 10000`);
   });
 
-  it('follows the saved T, not a fixed one', () => {
-    const query = queryText(2000);
-
-    expect(query).toContain('<= 2000');
-    expect(query).toContain('<= 8000');
-    expect(query).not.toContain('<= 3000');
+  it('has no Apdex bands, as the Session Apdex comes from the session summaries', () => {
+    expect(queryText()).not.toContain('apdex');
   });
 
-  it('scores the page loads the filters keep, as the other KPIs do', () => {
-    const query = queryText(3000, { pageUrl: [{ value: '/cart', exclude: false }] });
+  it('reads the page loads the filters keep, as the other KPIs do', () => {
+    const query = queryText({ pageUrl: [{ value: '/cart', exclude: false }] });
 
-    expect(query).toContain('apdex_satisfied = COUNT(*) WHERE is_page_load AND');
+    expect(query).toContain('load_time = PERCENTILE');
     expect(query).toContain('filter_page_url IN ("/cart")');
   });
 });

@@ -9,15 +9,13 @@ import type { estypes } from '@elastic/elasticsearch';
 import { isResponseError } from '@kbn/es-errors';
 import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
-import {
-  apdexSamples,
-  apdexScore,
-  DEFAULT_APDEX_THRESHOLD,
-  DEFAULT_APDEX_THRESHOLD_MS,
-  type ApdexCounts,
-  type ApdexThreshold,
-} from '../../../../common/apdex';
+import { DEFAULT_APDEX_THRESHOLD, type ApdexThreshold } from '../../../../common/apdex';
 import { toComparedValue } from '../../../../common/compared_value';
+import {
+  experienceScore,
+  NO_EXPERIENCE_COUNTS,
+  type ExperienceCounts,
+} from '../../../../common/experience_score';
 import { getPreviousPeriod } from '../../../../common/mobile/kpis';
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
 import {
@@ -77,7 +75,7 @@ const extrapolatedCounts = (countRows: readonly OverviewKpiCountsRow[]): KpiCoun
 /**
  * The KPIs of one period: the row of the load time and the latency, and the counts. A missing row
  * or column has no data. `request_latency_ms`, from the session summaries, replaces the events'
- * `request_duration` when set.
+ * `request_duration` when set. Only the summaries rate sessions, so the events have no Session Apdex.
  */
 const toKpis = (
   row: (OverviewKpisRow & { request_latency_ms?: number | null }) | undefined,
@@ -89,7 +87,7 @@ const toKpis = (
     http_requests: httpRequests,
     failed_http_requests: failedHttpRequests,
   }: KpiCounts,
-  apdexCounts: ApdexCounts
+  experienceCounts: ExperienceCounts = NO_EXPERIENCE_COUNTS
 ) => {
   const requestDuration = row?.request_duration ?? null;
   const eventsLatency =
@@ -106,17 +104,10 @@ const toKpis = (
     failedHttpRequests,
     failedHttpRatio: ratioOf(failedHttpRequests, httpRequests),
     requestLatency: row?.request_latency_ms !== undefined ? row.request_latency_ms : eventsLatency,
-    apdex: apdexScore(apdexCounts),
-    apdexSamples: apdexSamples(apdexCounts),
+    experienceScore: experienceScore(experienceCounts),
+    experienceCounts,
   };
 };
-
-/** The timed page loads of the events' row by Apdex band; a missing column has none. */
-const eventsApdexCounts = (row: OverviewKpisRow | undefined): ApdexCounts => ({
-  satisfied: row?.apdex_satisfied ?? 0,
-  tolerating: row?.apdex_tolerating ?? 0,
-  frustrated: row?.apdex_frustrated ?? 0,
-});
 
 /** One period's documents of the application, as the KPI query's `filter`. */
 export const periodFilter = (
@@ -205,7 +196,7 @@ const COMPARED_KPIS = [
   'jsErrors',
   'failedHttpRequests',
   'requestLatency',
-  'apdex',
+  'experienceScore',
 ] as const;
 
 /**
@@ -227,8 +218,8 @@ const withoutCounts = (
   sessions: toComparedValue(null, null),
   pageLoads: toComparedValue(null, null),
   jsErrors: toComparedValue(null, null),
-  apdex: toComparedValue(null, null),
-  counts: { ...kpis.counts, apdexSamples: 0 },
+  experienceScore: toComparedValue(null, null),
+  counts: { ...kpis.counts, experience: NO_EXPERIENCE_COUNTS },
 });
 
 /** The KPIs of one period, `start` included and `end` not. */
@@ -244,13 +235,10 @@ export const getOtelPeriodKpis = async ({
   end,
   filters = {},
   percentile = DEFAULT_OVERVIEW_PERCENTILE,
-  thresholdMs = DEFAULT_APDEX_THRESHOLD_MS,
   operationName,
   ...application
 }: ApplicationSearch & {
   percentile?: OverviewPercentile;
-  /** The application's Apdex target T in milliseconds. */
-  thresholdMs?: number;
   /** Names the search's span. */
   operationName: string;
 }): Promise<PeriodKpis> => {
@@ -259,7 +247,7 @@ export const getOtelPeriodKpis = async ({
     runEsql<OverviewKpisRow>(
       esClient,
       operationName,
-      overviewKpisQuery(filters, percentile, application.indices, thresholdMs),
+      overviewKpisQuery(filters, percentile, application.indices),
       filter
     ),
     runEsql<OverviewKpiCountsRow>(
@@ -269,7 +257,7 @@ export const getOtelPeriodKpis = async ({
       filter
     ),
   ]);
-  return toKpis(row, extrapolatedCounts(countRows), eventsApdexCounts(row));
+  return toKpis(row, extrapolatedCounts(countRows));
 };
 
 /**
@@ -295,11 +283,10 @@ const getEventsKpis = async ({
   end,
   filters,
   percentile,
-  thresholdMs,
   application,
   previousPeriod,
 }: KpisSearch) => {
-  const query = overviewKpisQuery(filters, percentile, application.indices, thresholdMs);
+  const query = overviewKpisQuery(filters, percentile, application.indices);
   const countsQuery = overviewKpiCountsQuery(filters, application.indices);
   const currentFilter = periodFilter(application, start, end);
   const previousFilter = periodFilter(application, previousPeriod.start, previousPeriod.end);
@@ -315,12 +302,8 @@ const getEventsKpis = async ({
     ),
   ]);
   return {
-    current: toKpis(currentRow, extrapolatedCounts(currentCounts), eventsApdexCounts(currentRow)),
-    previous: toKpis(
-      previousRow,
-      extrapolatedCounts(previousCounts),
-      eventsApdexCounts(previousRow)
-    ),
+    current: toKpis(currentRow, extrapolatedCounts(currentCounts)),
+    previous: toKpis(previousRow, extrapolatedCounts(previousCounts)),
   };
 };
 
@@ -371,7 +354,7 @@ const getSummariesKpis = async ({
 };
 
 export const toSessionPeriodKpis = (row: SessionsKpisRow): PeriodKpis =>
-  toKpis(row, row.counts, row.apdex);
+  toKpis(row, row.counts, row.experience);
 
 export const getOtelOverviewKpis = async ({
   esClient,
@@ -431,12 +414,12 @@ export const comparePeriodKpis = (
   percentile: OverviewPercentile = DEFAULT_OVERVIEW_PERCENTILE,
   apdexThreshold: ApdexThreshold = DEFAULT_APDEX_THRESHOLD
 ): Omit<ApplicationOverviewKpisResponse, 'discover'> => {
-  const compared = (key: keyof PeriodKpis) =>
+  const compared = (key: Exclude<keyof PeriodKpis, 'experienceCounts'>) =>
     toComparedValue(current[key], previous?.[key] ?? null);
   return {
     percentile,
     apdexThreshold,
-    apdex: compared('apdex'),
+    experienceScore: compared('experienceScore'),
     sessions: compared('sessions'),
     errorFreeSessions: compared('errorFreeSessions'),
     pageLoads: compared('pageLoads'),
@@ -447,7 +430,7 @@ export const comparePeriodKpis = (
     counts: {
       sessionsWithErrors: current.sessionsWithErrors,
       loadTimeSamples: current.loadTimeSamples,
-      apdexSamples: current.apdexSamples,
+      experience: current.experienceCounts,
       httpRequests: current.httpRequests,
       failedHttpRequests: current.failedHttpRequests,
     },

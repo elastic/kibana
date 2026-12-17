@@ -152,7 +152,7 @@ const getSummaryData = async (
     const row = await getSessionPeriodKpis(
       esClient,
       { ...scope(period), percentile: DEFAULT_OVERVIEW_PERCENTILE },
-      { withApdex: false }
+      { withScores: false }
     );
     return row && toSessionPeriodKpis(row);
   };

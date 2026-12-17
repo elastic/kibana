@@ -7,7 +7,7 @@
 
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { LOCAL_INDICES } from '../../../../common/indices';
-import { apdexAggregation } from '../../../lib/helpers/apdex';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import { getSessionsTrend } from './sessions_trend';
 
 const PARAMS = {
@@ -29,19 +29,16 @@ const searchedWith = async (apdexThresholdMs: number) => {
 };
 
 describe('getSessionsTrend', () => {
-  it('counts the page loads of each bucket by Apdex band at the target of the request', async () => {
+  it("rates the sessions of each bucket with the request's target", async () => {
     const request = await searchedWith(2000);
 
-    expect(request.aggs.started.aggs.trend.aggs.apdex).toEqual(
-      apdexAggregation('load_time.histogram', 2000)
-    );
+    expect(request.aggs.started.aggs.trend.aggs.experience).toEqual(webExperienceAggregation(2000));
+    expect(request.aggs.started.aggs.trend.aggs).not.toHaveProperty('apdex');
   });
 
   it('follows a changed target, as nothing is stored in the summaries', async () => {
     const request = await searchedWith(1000);
 
-    expect(request.aggs.started.aggs.trend.aggs.apdex).toEqual(
-      apdexAggregation('load_time.histogram', 1000)
-    );
+    expect(request.aggs.started.aggs.trend.aggs.experience).toEqual(webExperienceAggregation(1000));
   });
 });

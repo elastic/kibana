@@ -60,7 +60,7 @@ const KPIS: ApplicationOverviewKpisResponse = {
   jsErrors: compared(42, 30),
   failedHttpRequests: compared(0.125, 0.1),
   requestLatency: compared(180.4, 200),
-  apdex: compared(0.8, 0.84),
+  experienceScore: compared(0.6, 0.7),
   apdexThreshold: { thresholdMs: 3000, isDefault: true },
   discover: {
     sessions: 'FROM sessions',
@@ -74,7 +74,7 @@ const KPIS: ApplicationOverviewKpisResponse = {
   counts: {
     sessionsWithErrors: 20,
     loadTimeSamples: 1500,
-    apdexSamples: 1500,
+    experience: { good: 55, tolerating: 10, frustrated: 35 },
     httpRequests: 400,
     failedHttpRequests: 50,
   },
@@ -188,53 +188,92 @@ describe('OverviewKpis', () => {
     expect(kpi('RequestLatency')).toHaveTextContent('180 ms');
   });
 
-  it('shows the Apdex first with two decimals, its change and its target', () => {
+  it('shows the Session Apdex first with two decimals, its change and the sessions by rating', () => {
     renderKpis({ isComparing: true });
 
     const tiles = screen.getByTestId('digitalExperienceOverviewKpis').children;
-    expect(tiles[0]).toContainElement(kpi('Apdex'));
-    expect(kpi('Apdex')).toHaveTextContent('Apdex');
-    expect(screen.getByTestId('digitalExperienceOverviewApdexValue')).toHaveTextContent('0.80');
+    expect(tiles[0]).toContainElement(kpi('ExperienceScore'));
+    expect(kpi('ExperienceScore')).toHaveTextContent('Session Apdex');
+    const value = screen.getByTestId('digitalExperienceOverviewExperienceScoreValue');
+    expect(value).toHaveTextContent('0.60');
+    expect(within(value).getByText('0.60')).toHaveAttribute('data-rating', 'poor');
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreChange')).toHaveTextContent(
+      '−0.10'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts')).toHaveTextContent(
+      '35 frustrated · 10 tolerating · 55 good'
+    );
+  });
+
+  it('leaves the Session Apdex unrated below 30 sessions', () => {
+    renderKpis({
+      kpis: {
+        ...KPIS,
+        counts: { ...KPIS.counts, experience: { good: 10, tolerating: 2, frustrated: 0 } },
+      },
+    });
+
     expect(
-      within(screen.getByTestId('digitalExperienceOverviewApdexValue')).getByText('0.80')
-    ).toHaveAttribute('data-rating', 'fair');
-    expect(screen.getByTestId('digitalExperienceOverviewApdexChange')).toHaveTextContent('−0.04');
-    expect(screen.getByTestId('digitalExperienceOverviewApdexChange')).toHaveAttribute(
-      'data-color',
-      'danger'
+      within(screen.getByTestId('digitalExperienceOverviewExperienceScoreValue')).getByText('0.60')
+    ).toHaveAttribute('data-rating', 'unrated');
+  });
+
+  it('says why there is no Session Apdex without rated sessions', () => {
+    renderKpis({ kpis: { ...KPIS, experienceScore: compared(null, null) } });
+
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreValue')).toHaveTextContent(
+      '—'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewExperienceScoreCounts')).toHaveTextContent(
+      /^No rated sessions/
+    );
+  });
+
+  it('shows the T that rates the sessions under the Session Apdex, with no Apdex of the page loads', () => {
+    renderKpis();
+
+    expect(kpi('ExperienceScore')).toContainElement(
+      screen.getByTestId('digitalExperienceOverviewApdexThreshold')
     );
     expect(screen.getByTestId('digitalExperienceOverviewApdexThreshold')).toHaveTextContent(
       'T = 3 s (default)'
     );
-    expect(screen.getByTestId('digitalExperienceOverviewApdexSamples')).toHaveTextContent(
-      '1,500 page loads'
-    );
+    expect(screen.queryByTestId('digitalExperienceOverviewApdex')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewApdexValue')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewApdexSamples')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceApdexInfo')).not.toBeInTheDocument();
+    expect(kpi('ExperienceScore')).not.toHaveTextContent('page loads');
   });
 
-  it('shows a set target without "default" and a dash without a score', () => {
+  it('shows a set target without "default"', () => {
     renderKpis({
-      kpis: {
-        ...KPIS,
-        apdex: compared(null, null),
-        apdexThreshold: { thresholdMs: 2500, isDefault: false },
-      },
+      kpis: { ...KPIS, apdexThreshold: { thresholdMs: 2500, isDefault: false } },
     });
 
-    expect(screen.getByTestId('digitalExperienceOverviewApdexValue')).toHaveTextContent('—');
     expect(screen.getByTestId('digitalExperienceOverviewApdexThreshold')).toHaveTextContent(
       /^T = 2\.5 s$/
     );
   });
 
-  it('explains the Apdex with this target in its info popover', () => {
+  it('keeps the target and the edit button when there is no Session Apdex', () => {
+    renderKpis({ kpis: { ...KPIS, experienceScore: compared(null, null) } });
+
+    expect(screen.getByTestId('digitalExperienceOverviewApdexThreshold')).toHaveTextContent(
+      'T = 3 s (default)'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewApdexEdit')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewApdexValue')).not.toBeInTheDocument();
+  });
+
+  it('explains the Session Apdex with the rule of this target in its info popover', () => {
     renderKpis({
       kpis: { ...KPIS, apdexThreshold: { thresholdMs: 2000, isDefault: false } },
     });
 
-    fireEvent.click(screen.getByTestId('digitalExperienceApdexInfo'));
+    fireEvent.click(screen.getByTestId('digitalExperienceExperienceScoreInfo'));
 
-    expect(screen.getByTestId('digitalExperienceApdexInfoContent')).toHaveTextContent(
-      'Satisfied: load time up to 2 s (T)'
+    expect(screen.getByTestId('digitalExperienceExperienceScoreInfoContent')).toHaveTextContent(
+      'page load time (p75) above 8 s'
     );
   });
 

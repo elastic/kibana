@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { apdexAggregation, esqlApdexStats, toApdexCounts } from './apdex';
+import { apdexAggregation, toApdexCounts } from './apdex';
 
 describe('apdexAggregation', () => {
   it('builds keyed ranges with the bounds moved up by an epsilon at T = 3000', () => {
@@ -38,15 +38,5 @@ describe('toApdexCounts', () => {
 
   it('is all zeros without an aggregation', () => {
     expect(toApdexCounts(undefined)).toEqual({ satisfied: 0, tolerating: 0, frustrated: 0 });
-  });
-});
-
-describe('esqlApdexStats', () => {
-  it('counts the rows of the filter by band with <= T and <= 4T', () => {
-    expect(esqlApdexStats('load_ms', 3000, 'is_page_load')).toEqual([
-      'apdex_satisfied = COUNT(*) WHERE (is_page_load) AND load_ms <= 3000',
-      'apdex_tolerating = COUNT(*) WHERE (is_page_load) AND load_ms > 3000 AND load_ms <= 12000',
-      'apdex_frustrated = COUNT(*) WHERE (is_page_load) AND load_ms > 12000',
-    ]);
   });
 });

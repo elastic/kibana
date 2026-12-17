@@ -6,7 +6,6 @@
  */
 
 import { LOCAL_INDICES } from '../../../../common/indices';
-import { apdexAggregation } from '../../../lib/helpers/apdex';
 import { logsSearch } from './search_requests';
 
 /** The runtime field of the page filter, which reads the route of a page and then its URL. */
@@ -107,20 +106,8 @@ describe('logsSearch', () => {
           },
         },
         weight: { sum: { field: 'digital_experience_session_weight' } },
-        apdex: apdexAggregation('browser.navigation_timing.load_event_end', 3000),
       },
     });
-  });
-
-  it('counts the trend by Apdex band at the target read on the request', () => {
-    const trend = pageLoadsOf(logsSearch({ ...PARAMS, apdexThresholdMs: 2000 })).aggs.trend as {
-      aggs: { apdex: unknown };
-    };
-
-    expect(trend.aggs.apdex).toEqual(
-      apdexAggregation('browser.navigation_timing.load_event_end', 2000)
-    );
-    expect(JSON.stringify(trend.aggs.apdex)).toContain('2000.001');
   });
 
   it('weights the page loads, in the total and each bucket, by the rate of their session', () => {

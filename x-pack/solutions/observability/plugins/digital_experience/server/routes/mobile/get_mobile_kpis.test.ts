@@ -60,7 +60,7 @@ describe('getMobileKpis', () => {
     expect(kpis.crashRate).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.crashFreeSessions).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.crashFreeUsers).toEqual({ value: null, previous: null, delta: null });
-    expect(kpis.frustratedSessions).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.experienceScore).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.errorRate.value).toBeNull();
     expect(kpis.failedHttpRequests).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.requestLatency).toEqual({ value: null, previous: null, delta: null });
@@ -73,14 +73,22 @@ describe('getMobileKpis', () => {
     });
   });
 
-  it('shows 8% frustrated sessions for 1,000 sessions with 80 frustrated (50 crashed, 30 ANRs)', async () => {
+  it('scores 1,000 sessions with 80 frustrated and 100 tolerating as (820 + 50) / 1,000', async () => {
     const { kpis } = await kpisOf(1, [
       esqlResponse([
-        { docs: 1000, sessions: 1000, users: 500, exceptions: 0, frustrated_sessions: 80 },
+        {
+          docs: 1000,
+          sessions: 1000,
+          users: 500,
+          exceptions: 0,
+          frustrated_sessions: 80,
+          tolerating_sessions: 100,
+        },
       ]),
     ]);
 
-    expect(kpis.frustratedSessions.value).toBeCloseTo(0.08);
+    expect(kpis.experienceScore.value).toBeCloseTo(0.87);
+    expect(kpis.experienceCounts).toEqual({ good: 820, tolerating: 100, frustrated: 80 });
   });
 
   it('reads the session summaries in every query', async () => {
@@ -142,7 +150,8 @@ describe('getMobileKpis', () => {
       crashRate: { value: 0.25, previous: 0, delta: 0.25 },
       crashFreeSessions: { value: 0.75, previous: 1, delta: -0.25 },
       crashFreeUsers: { value: 0.5, previous: 1, delta: -0.5 },
-      frustratedSessions: { value: 0.5, previous: 0, delta: 0.5 },
+      experienceScore: { value: 0.5, previous: 1, delta: -0.5 },
+      experienceCounts: { good: 2, tolerating: 0, frustrated: 2 },
       errorRate: { value: 0.5, previous: 0, delta: 0.5 },
       failedHttpRequests: { value: 0.25, previous: 0.1, delta: 0.15 },
       requestLatency: { value: 300, previous: 200, delta: 100 },

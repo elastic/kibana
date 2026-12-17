@@ -8,7 +8,7 @@
 import React, { useState } from 'react';
 import type { ReactNode } from 'react';
 import { css } from '@emotion/react';
-import { EuiButtonIcon, EuiLink, EuiPopover, EuiText, EuiToolTip } from '@elastic/eui';
+import { EuiButtonIcon, EuiPopover, EuiText, EuiToolTip } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { ApdexThreshold } from '../../common/apdex';
@@ -19,13 +19,12 @@ import {
   DEFAULT_APDEX_THRESHOLD_MS,
   formatApdexThreshold,
 } from '../../common/apdex';
+import { MOBILE_TOLERATING_COLD_START_MS } from '../../common/experience_rating';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, DIGITAL_EXPERIENCE_EBT_ELEMENTS } from '../ebt_constants';
 import { APDEX_RATING_LABELS } from '../utils/apdex_rating';
 import { useFormatters } from '../hooks/use_formatters';
 
 const contentCss = css({ maxWidth: 360 });
-
-const APDEX_DOCS_URL = 'https://en.wikipedia.org/wiki/Apdex';
 
 const INFO_LABEL = i18n.translate('xpack.digitalExperience.experienceInfo.infoLabel', {
   defaultMessage: 'How this is calculated',
@@ -124,85 +123,63 @@ const apdexThresholdNote = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>)
       });
 };
 
+/** The rating of a score, Apdex or Session Apdex, by the bands of `apdexRating`. */
+const ScoreScale = () => {
+  const { formatDecimal } = useFormatters();
+  return (
+    <p data-test-subj="digitalExperienceApdexScale">
+      {i18n.translate('xpack.digitalExperience.experienceInfo.apdexScale', {
+        defaultMessage:
+          'Score: {good} from {goodMin}, {fair} from {fairMin}, {poor} below {fairMin}.',
+        values: {
+          good: APDEX_RATING_LABELS.good,
+          fair: APDEX_RATING_LABELS.fair,
+          poor: APDEX_RATING_LABELS.poor,
+          goodMin: formatDecimal(APDEX_GOOD_MIN, 2),
+          fairMin: formatDecimal(APDEX_FAIR_MIN, 2),
+        },
+      })}
+    </p>
+  );
+};
+
 /**
  * The Apdex formula, score scale, bands and what counts, as text, e.g. a sortable column's tooltip.
  * With the application's T the bands are in seconds; without one, as in a list of applications
  * that each have their own, in T.
  */
-export const ApdexExplanation = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) => {
-  const { formatDecimal } = useFormatters();
-  return (
-    <div data-test-subj="digitalExperienceApdexExplanation">
-      <p>
-        {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFormula', {
-          defaultMessage:
-            'Apdex = (satisfied + tolerating / 2) / page loads, from 0 (all frustrated) to 1 (all satisfied).',
-        })}
-      </p>
-      <p data-test-subj="digitalExperienceApdexScale">
-        {i18n.translate('xpack.digitalExperience.experienceInfo.apdexScale', {
-          defaultMessage:
-            'Score: {good} from {goodMin}, {fair} from {fairMin}, {poor} below {fairMin}.',
-          values: {
-            good: APDEX_RATING_LABELS.good,
-            fair: APDEX_RATING_LABELS.fair,
-            poor: APDEX_RATING_LABELS.poor,
-            goodMin: formatDecimal(APDEX_GOOD_MIN, 2),
-            fairMin: formatDecimal(APDEX_FAIR_MIN, 2),
-          },
-        })}
-      </p>
-      <ul>
-        {apdexBands(thresholdMs).map((band) => (
-          <li key={band}>{band}</li>
-        ))}
-      </ul>
-      <p>
-        {apdexThresholdNote({ thresholdMs, isDefault })}{' '}
-        {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFullPageLoads', {
-          defaultMessage: 'Only full page loads count.',
-        })}
-      </p>
-    </div>
-  );
-};
+export const ApdexExplanation = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) => (
+  <div data-test-subj="digitalExperienceApdexExplanation">
+    <p>
+      {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFormula', {
+        defaultMessage:
+          'Apdex = (satisfied + tolerating / 2) / page loads, from 0 (all frustrated) to 1 (all satisfied).',
+      })}
+    </p>
+    <ScoreScale />
+    <ul>
+      {apdexBands(thresholdMs).map((band) => (
+        <li key={band}>{band}</li>
+      ))}
+    </ul>
+    <p>
+      {apdexThresholdNote({ thresholdMs, isDefault })}{' '}
+      {i18n.translate('xpack.digitalExperience.experienceInfo.apdexFullPageLoads', {
+        defaultMessage: 'Only full page loads count.',
+      })}
+    </p>
+  </div>
+);
 
-/** The Apdex explanation in a popover, with a link to learn more about Apdex. */
-export const ApdexInfo = (threshold: Partial<ApdexThreshold>) => {
+/** The rule that rates a web session, with the application's T, or "T" itself without one. */
+const WebRatingRules = ({ thresholdMs }: { thresholdMs?: number }) => {
+  const threshold = thresholdMs === undefined ? 'T' : formatApdexThreshold(thresholdMs);
+  const toleratingLimit =
+    thresholdMs === undefined
+      ? `${APDEX_TOLERATING_FACTOR}T`
+      : formatApdexThreshold(thresholdMs * APDEX_TOLERATING_FACTOR);
   return (
-    <InfoPopover
-      testSubj="digitalExperienceApdexInfo"
-      ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.APDEX_INFO}
-    >
-      <ApdexExplanation {...threshold} />
-      <EuiLink
-        href={APDEX_DOCS_URL}
-        target="_blank"
-        external
-        data-test-subj="digitalExperienceApdexDocsLink"
-        {...getEbtProps({
-          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_DOCS,
-          element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.APDEX_DOCS_LINK,
-        })}
-      >
-        {i18n.translate('xpack.digitalExperience.experienceInfo.apdexDocsLink', {
-          defaultMessage: 'About Apdex',
-        })}
-      </EuiLink>
-    </InfoPopover>
-  );
-};
-
-/** The rule that rates a web session, with the application's Apdex threshold. */
-export const WebRatingInfo = ({ thresholdMs }: { thresholdMs: number }) => {
-  const threshold = formatApdexThreshold(thresholdMs);
-  const toleratingLimit = formatApdexThreshold(thresholdMs * APDEX_TOLERATING_FACTOR);
-
-  return (
-    <InfoPopover
-      testSubj="digitalExperienceWebRatingInfo"
-      ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.WEB_RATING_INFO}
-    >
+    <>
       <p>
         {i18n.translate('xpack.digitalExperience.experienceInfo.webFrustrated', {
           defaultMessage:
@@ -222,32 +199,75 @@ export const WebRatingInfo = ({ thresholdMs }: { thresholdMs: number }) => {
           defaultMessage: 'Good: everything else, including sessions without timings.',
         })}
       </p>
-    </InfoPopover>
+    </>
   );
 };
 
-/** The rule that rates a mobile session, as text, e.g. a sortable column's tooltip. */
-export const MobileRatingExplanation = () => (
-  <div data-test-subj="digitalExperienceMobileRatingExplanation">
+/** The rule that rates a mobile session. */
+const MobileRatingRules = () => (
+  <>
     <p>
       {i18n.translate('xpack.digitalExperience.experienceInfo.mobileFrustrated', {
         defaultMessage: 'Frustrated: a crash, a perceived ANR or a hang.',
       })}
     </p>
     <p>
-      {i18n.translate('xpack.digitalExperience.experienceInfo.mobileFrustratedShare', {
-        defaultMessage: 'The share is the frustrated sessions out of all sessions.',
+      {i18n.translate('xpack.digitalExperience.experienceInfo.mobileTolerating', {
+        defaultMessage:
+          'Tolerating: not frustrated, but a handled exception, a failed HTTP request, or an average cold start above {coldStart}.',
+        values: { coldStart: formatApdexThreshold(MOBILE_TOLERATING_COLD_START_MS) },
       })}
     </p>
+    <p>
+      {i18n.translate('xpack.digitalExperience.experienceInfo.mobileGood', {
+        defaultMessage: 'Good: everything else.',
+      })}
+    </p>
+  </>
+);
+
+/** The rule that rates a web session, with the application's Apdex threshold, in a popover. */
+export const WebRatingInfo = ({ thresholdMs }: { thresholdMs: number }) => (
+  <InfoPopover
+    testSubj="digitalExperienceWebRatingInfo"
+    ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.WEB_RATING_INFO}
+  >
+    <WebRatingRules thresholdMs={thresholdMs} />
+  </InfoPopover>
+);
+
+type ExperienceScoreExplanationProps =
+  | { applicationType: 'web'; thresholdMs?: number }
+  | { applicationType: 'mobile' };
+
+/**
+ * The Session Apdex formula, score scale and the rule that rates a session, as text, e.g. a
+ * sortable column's tooltip. Without the application's T, as in a list of applications that each
+ * have their own, the web rule is in T.
+ */
+export const ExperienceScoreExplanation = (props: ExperienceScoreExplanationProps) => (
+  <div data-test-subj="digitalExperienceExperienceScoreExplanation">
+    <p>
+      {i18n.translate('xpack.digitalExperience.experienceInfo.experienceScoreFormula', {
+        defaultMessage:
+          'Session Apdex = (good + tolerating / 2) / sessions, from 0 (all frustrated) to 1 (all good). Each session is rated by what went wrong in it:',
+      })}
+    </p>
+    {props.applicationType === 'web' ? (
+      <WebRatingRules thresholdMs={props.thresholdMs} />
+    ) : (
+      <MobileRatingRules />
+    )}
+    <ScoreScale />
   </div>
 );
 
-/** The rule that rates a mobile session, in a popover. */
-export const MobileRatingInfo = () => (
+/** The Session Apdex explanation in a popover. */
+export const ExperienceScoreInfo = (props: ExperienceScoreExplanationProps) => (
   <InfoPopover
-    testSubj="digitalExperienceMobileRatingInfo"
-    ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.MOBILE_RATING_INFO}
+    testSubj="digitalExperienceExperienceScoreInfo"
+    ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.EXPERIENCE_SCORE_INFO}
   >
-    <MobileRatingExplanation />
+    <ExperienceScoreExplanation {...props} />
   </InfoPopover>
 );

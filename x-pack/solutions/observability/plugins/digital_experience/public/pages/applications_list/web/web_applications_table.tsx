@@ -24,12 +24,13 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { formatApdexThreshold } from '../../../../common/apdex';
+import { experienceSessions } from '../../../../common/experience_score';
 import type { VitalRatings } from '../../../../common/types/applications';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
-import { ApdexExplanation } from '../../../components/experience_info';
-import { ApdexScore } from '../../../components/apdex_score';
+import { ExperienceScoreExplanation } from '../../../components/experience_info';
+import { ExperienceScore } from '../../../components/apdex_score';
 import { WebVitalValue } from '../../../components/web_vital_badges';
 import { VitalRatingShares } from '../../../components/vital_rating_shares';
 import {
@@ -140,9 +141,10 @@ const PAGE_LOADS_COLUMN = i18n.translate('xpack.digitalExperience.applications.p
   defaultMessage: 'Page loads',
 });
 
-const APDEX_COLUMN = i18n.translate('xpack.digitalExperience.applications.apdexColumn', {
-  defaultMessage: 'Apdex',
-});
+const SESSION_APDEX_COLUMN = i18n.translate(
+  'xpack.digitalExperience.applications.sessionApdexColumn',
+  { defaultMessage: 'Session Apdex' }
+);
 
 const LCP_COLUMN = i18n.translate('xpack.digitalExperience.applications.lcpColumn', {
   defaultMessage: 'LCP (p75)',
@@ -327,41 +329,41 @@ export function WebApplicationsTable({
     };
 
     // Nulls sort last in either direction: EUI's default comparator pushes them to the end.
-    const apdexColumn: EuiBasicTableColumn<ApplicationRow> = {
-      field: 'apdex.score',
-      name: APDEX_COLUMN,
-      // Each application has its own T, which its row shows under the score.
-      nameTooltip: { content: <ApdexExplanation /> },
+    const experienceScoreColumn: EuiBasicTableColumn<ApplicationRow> = {
+      field: 'experience.score',
+      name: SESSION_APDEX_COLUMN,
+      // Each application rates its sessions with its own T, which its row shows under the score.
+      nameTooltip: { content: <ExperienceScoreExplanation applicationType="web" /> },
       dataType: 'number',
       sortable: true,
       ...metricColumnPreset<ApplicationRow>(),
-      render: (score: number | null, { apdex }: ApplicationRow) =>
-        score === null || !apdex ? (
+      render: (score: number | null, { experience }: ApplicationRow) =>
+        score === null || !experience ? (
           <EmptyCellValue />
         ) : (
           <EuiFlexGroup
             direction="column"
             gutterSize="none"
             alignItems="flexEnd"
-            data-test-subj="digitalExperienceApdex"
+            data-test-subj="digitalExperienceExperienceScore"
           >
             <EuiFlexItem grow={false}>
-              <ApdexScore
+              <ExperienceScore
                 score={score}
-                samples={apdex.samples}
-                data-test-subj="digitalExperienceApdexScore"
+                samples={experienceSessions(experience.counts)}
+                data-test-subj="digitalExperienceExperienceScoreValue"
               />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiText size="xs" color="subdued">
-                {apdex.isDefault
+                {experience.isDefault
                   ? i18n.translate('xpack.digitalExperience.applications.apdexThresholdDefault', {
                       defaultMessage: 'T = {threshold} (default)',
-                      values: { threshold: formatApdexThreshold(apdex.thresholdMs) },
+                      values: { threshold: formatApdexThreshold(experience.thresholdMs) },
                     })
                   : i18n.translate('xpack.digitalExperience.applications.apdexThreshold', {
                       defaultMessage: 'T = {threshold}',
-                      values: { threshold: formatApdexThreshold(apdex.thresholdMs) },
+                      values: { threshold: formatApdexThreshold(experience.thresholdMs) },
                     })}
               </EuiText>
             </EuiFlexItem>
@@ -441,7 +443,7 @@ export function WebApplicationsTable({
       applicationColumn,
       ingestColumn<ApplicationRow>(ingest),
       pageLoadsColumn,
-      apdexColumn,
+      experienceScoreColumn,
       ...OPTIONAL_COLUMN_IDS.filter((id) => visibleColumns.has(id)).map(
         (id) => optionalColumns[id]
       ),

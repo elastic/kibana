@@ -63,7 +63,7 @@ test.describe(
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
     });
 
-    test('shows the Apdex tile and lets a user with the privilege change its target', async ({
+    test('shows the Session Apdex tile, with its target and no page-load Apdex, and lets a user with the privilege change its target', async ({
       browserAuth,
       kbnClient,
       pageObjects: { digitalExperience },
@@ -77,18 +77,22 @@ test.describe(
           source: 'otel',
         });
 
-        await test.step('shows the score with the default target', async () => {
-          await expect(digitalExperience.otelOverviewApdex).toContainText(/\d\.\d{2}/);
+        await test.step('shows the Session Apdex with the default target', async () => {
+          await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
+          // The Apdex of the page loads is per page, in Top pages: the tile has none.
+          await expect(digitalExperience.otelOverviewExperienceScore).not.toContainText('page loads');
           await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText(
             'T = 3 s (default)'
           );
         });
 
-        await test.step('shows the Apdex of the top pages and a trend', async () => {
+        await test.step('shows the Apdex of the top pages and a Session Apdex trend', async () => {
           await expect(digitalExperience.otelOverviewTopPages).toContainText('Apdex');
           // The page loads of /products are under the default T of 3 s.
           await expect(digitalExperience.topPageApdexOf('/products')).toHaveText('1.00');
-          await expect(digitalExperience.otelOverviewApdexTrend).toContainText('Apdex');
+          await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText(
+            'Session Apdex'
+          );
         });
 
         await test.step('names the new target once it is changed to 2 s', async () => {
@@ -97,8 +101,8 @@ test.describe(
           await digitalExperience.apdexThresholdSave.click();
 
           await expect(digitalExperience.otelOverviewApdexThreshold).toHaveText('T = 2 s');
-          await expect(digitalExperience.otelOverviewApdex).toContainText(/\d\.\d{2}/);
-          await expect(digitalExperience.otelOverviewApdexTrend).toContainText('T = 2 s');
+          await expect(digitalExperience.otelOverviewExperienceScore).toContainText(/\d\.\d{2}/);
+          await expect(digitalExperience.otelOverviewExperienceScoreTrend).toContainText('T = 2 s');
           // 1.2 s is still within 2 s.
           await expect(digitalExperience.topPageApdexOf('/products')).toHaveText('1.00');
         });

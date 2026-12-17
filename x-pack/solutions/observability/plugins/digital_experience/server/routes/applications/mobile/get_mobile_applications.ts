@@ -12,7 +12,7 @@ import { termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
-import { shareOf } from '../../../../common/mobile/series';
+import { experienceCountsOf, experienceScore } from '../../../../common/experience_score';
 import { runEsql } from '../../../lib/esql';
 import {
   mobileSummariesScopeQuery,
@@ -44,6 +44,7 @@ interface PreviousCrashRow {
   [RESULT_COLUMNS.sessions]?: number;
   [RESULT_COLUMNS.crashedSessions]?: number;
   [RESULT_COLUMNS.frustratedSessions]?: number;
+  [RESULT_COLUMNS.toleratingSessions]?: number;
 }
 
 export interface GetMobileApplicationsParams {
@@ -129,10 +130,16 @@ const searchMobileApplications = async ({
     ])
   );
 
-  const previousFrustratedByApplication = new Map(
+  const previousExperienceByApplication = new Map(
     previousRows.map((row) => [
       row[MOBILE_FIELDS.serviceName],
-      shareOf(row[RESULT_COLUMNS.sessions] ?? 0, row[RESULT_COLUMNS.frustratedSessions] ?? 0),
+      experienceScore(
+        experienceCountsOf(
+          row[RESULT_COLUMNS.sessions] ?? 0,
+          row[RESULT_COLUMNS.frustratedSessions] ?? 0,
+          row[RESULT_COLUMNS.toleratingSessions] ?? 0
+        )
+      ),
     ])
   );
 
@@ -143,7 +150,7 @@ const searchMobileApplications = async ({
         row,
         latestByApplication.get(serviceName) ?? null,
         previousCrashFreeByApplication.get(serviceName) ?? null,
-        previousFrustratedByApplication.get(serviceName) ?? null
+        previousExperienceByApplication.get(serviceName) ?? null
       );
     }),
     environments: toEnvironments(environmentRows),

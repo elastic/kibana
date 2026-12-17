@@ -11,7 +11,7 @@ import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { WebApplicationSummary } from '../../../../common/types/applications';
 import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
 import { getSessionsApplications } from './get_sessions_applications';
-import { savedApdexAggregationKey } from './sessions_search_requests';
+import { savedExperienceAggregationKey } from './sessions_search_requests';
 
 const sum = (value: number) => ({ value });
 
@@ -68,9 +68,9 @@ const apdexThresholdOf: ApdexThresholdResolver = Object.assign(
   { savedThresholds: new Map([['strict-app', 2000]]) }
 );
 
-const bands = (satisfied: number, tolerating: number, frustrated: number) => ({
+const ratings = (good: number, tolerating: number, frustrated: number) => ({
   buckets: {
-    satisfied: { doc_count: satisfied },
+    good: { doc_count: good },
     tolerating: { doc_count: tolerating },
     frustrated: { doc_count: frustrated },
   },
@@ -175,10 +175,10 @@ describe('getSessionsApplications', () => {
     });
   });
 
-  describe('apdex', () => {
-    const apdexOf = async (
+  describe('experience', () => {
+    const experienceOf = async (
       buckets: Array<ReturnType<typeof application>>,
-      savedApdex: Record<string, unknown> = {}
+      savedExperience: Record<string, unknown> = {}
     ) => {
       const { tracedEsClient } = setup({
         environments: terms(),
@@ -186,45 +186,68 @@ describe('getSessionsApplications', () => {
         inEnvironment: {
           applications: { buckets },
           startedInRange: startedInRange(),
-          ...savedApdex,
+          ...savedExperience,
         },
       });
       const { applications } = await getSessionsApplications({ tracedEsClient, ...PARAMS });
-      return (applications as WebApplicationSummary[]).map(({ apdex }) => apdex);
+      return (applications as WebApplicationSummary[]).map(({ experience }) => experience);
     };
 
-    it('scores 700 satisfied, 200 tolerating and 100 frustrated page loads at T = 3 s as 0.8', async () => {
-      expect(await apdexOf([application('shop-web', { apdex: bands(700, 200, 100) })])).toEqual([
-        { score: 0.8, samples: 1000, thresholdMs: 3000, isDefault: true },
+    it('scores 55 good, 10 tolerating and 35 frustrated sessions at T = 3 s as 0.6', async () => {
+      const [experience] = await experienceOf([
+        application('shop-web', { experience: ratings(55, 10, 35) }),
       ]);
+      expect(experience).toEqual({
+        score: expect.closeTo(0.6),
+        counts: { good: 55, tolerating: 10, frustrated: 35 },
+        thresholdMs: 3000,
+        isDefault: true,
+      });
     });
 
     it("reads the bucket of the application's own T and says it is not the default", async () => {
       expect(
-        await apdexOf([application('strict-app', { apdex: bands(0, 0, 10) })], {
-          [savedApdexAggregationKey(2000)]: {
-            buckets: { 'strict-app': { apdex: bands(10, 0, 0) } },
+        await experienceOf([application('strict-app', { experience: ratings(0, 0, 10) })], {
+          [savedExperienceAggregationKey(2000)]: {
+            buckets: { 'strict-app': { experience: ratings(10, 0, 0) } },
           },
         })
-      ).toEqual([{ score: 1, samples: 10, thresholdMs: 2000, isDefault: false }]);
+      ).toEqual([
+        {
+          score: 1,
+          counts: { good: 10, tolerating: 0, frustrated: 0 },
+          thresholdMs: 2000,
+          isDefault: false,
+        },
+      ]);
     });
 
     it('has no score for an application with its own T that its saved bucket misses', async () => {
-      expect(await apdexOf([application('strict-app', { apdex: bands(10, 0, 0) })])).toEqual([
-        { score: null, samples: 0, thresholdMs: 2000, isDefault: false },
+      expect(
+        await experienceOf([application('strict-app', { experience: ratings(10, 0, 0) })])
+      ).toEqual([
+        {
+          score: null,
+          counts: { good: 0, tolerating: 0, frustrated: 0 },
+          thresholdMs: 2000,
+          isDefault: false,
+        },
       ]);
     });
 
-    it('has no score without a timed page load', async () => {
+    it('has no score without a session', async () => {
+      const noSessions = {
+        score: null,
+        counts: { good: 0, tolerating: 0, frustrated: 0 },
+        thresholdMs: 3000,
+        isDefault: true,
+      };
       expect(
-        await apdexOf([
-          application('no-samples', { apdex: bands(0, 0, 0) }),
+        await experienceOf([
+          application('no-sessions', { experience: ratings(0, 0, 0) }),
           application('no-bucket'),
         ])
-      ).toEqual([
-        { score: null, samples: 0, thresholdMs: 3000, isDefault: true },
-        { score: null, samples: 0, thresholdMs: 3000, isDefault: true },
-      ]);
+      ).toEqual([noSessions, noSessions]);
     });
   });
 

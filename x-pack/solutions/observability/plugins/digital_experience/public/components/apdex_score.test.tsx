@@ -9,7 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useKibanaServices } from '../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../test_utils/ui_settings_mock';
-import { ApdexScore } from './apdex_score';
+import { ApdexScore, ExperienceScore } from './apdex_score';
 
 jest.mock('../hooks/use_kibana_services');
 
@@ -45,6 +45,33 @@ describe('ApdexScore', () => {
     fireEvent.mouseOver(element);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       'Too few page loads to rate (29 page loads)'
+    );
+  });
+});
+
+describe('ExperienceScore', () => {
+  beforeEach(() => {
+    jest.mocked(useKibanaServices).mockReturnValue({
+      uiSettings: createUiSettingsMock(),
+    } as unknown as ReturnType<typeof useKibanaServices>);
+  });
+
+  it('rates the score from 30 sessions', () => {
+    render(<ExperienceScore score={0.6} samples={30} data-test-subj="score" />);
+
+    expect(screen.getByTestId('score')).toHaveAttribute('data-rating', 'poor');
+  });
+
+  it('shows the score unrated below 30 sessions, with their count on hover', async () => {
+    render(<ExperienceScore score={0.6} samples={12} data-test-subj="score" />);
+
+    const element = screen.getByTestId('score');
+    expect(element).toHaveTextContent('0.60');
+    expect(element).toHaveAttribute('data-rating', 'unrated');
+
+    fireEvent.mouseOver(element);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Too few sessions to rate (12 sessions)'
     );
   });
 });

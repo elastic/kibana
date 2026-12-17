@@ -10,7 +10,7 @@ import { DEFAULT_APDEX_THRESHOLD_MS } from '../../../../common/apdex';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { ApdexThresholdResolver } from '../../../lib/apdex/apdex_thresholds';
-import { apdexAggregation } from '../../../lib/helpers/apdex';
+import { webExperienceAggregation } from '../../../lib/helpers/experience_rating';
 import { p75Of, sumOf } from '../../../lib/helpers/aggregations';
 import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
@@ -33,18 +33,17 @@ export interface SearchParams {
 
 const ENVIRONMENT_FIELD = 'environment';
 
-const LOAD_TIME_FIELD = 'load_time.histogram';
-
-/** The key of the Apdex aggregation of the applications with a saved threshold `thresholdMs`. */
-export const savedApdexAggregationKey = (thresholdMs: number): `savedApdex_${number}` =>
-  `savedApdex_${thresholdMs}`;
+/** The key of the experience aggregation of the applications with a saved threshold `thresholdMs`. */
+export const savedExperienceAggregationKey = (thresholdMs: number): `savedExperience_${number}` =>
+  `savedExperience_${thresholdMs}`;
 
 /**
- * The Apdex of the applications with a saved threshold: per distinct threshold, a bucket per
- * application that saved it. Asked for once per saved application rather than under every
- * application, so the buckets grow with the applications plus the saved ones, not their product.
+ * The session ratings of the applications with a saved Apdex threshold, which rates their sessions:
+ * per distinct threshold, a bucket per application that saved it. Asked for once per saved
+ * application rather than under every application, so the buckets grow with the applications plus
+ * the saved ones, not their product.
  */
-const savedApdexAggregations = ({ savedThresholds }: ApdexThresholdResolver) => {
+const savedExperienceAggregations = ({ savedThresholds }: ApdexThresholdResolver) => {
   const servicesByThreshold = new Map<number, string[]>();
   for (const [serviceName, thresholdMs] of savedThresholds) {
     servicesByThreshold.set(thresholdMs, [
@@ -54,7 +53,7 @@ const savedApdexAggregations = ({ savedThresholds }: ApdexThresholdResolver) => 
   }
   return Object.fromEntries(
     [...servicesByThreshold].map(([thresholdMs, serviceNames]) => [
-      savedApdexAggregationKey(thresholdMs),
+      savedExperienceAggregationKey(thresholdMs),
       {
         filters: {
           filters: Object.fromEntries(
@@ -64,7 +63,7 @@ const savedApdexAggregations = ({ savedThresholds }: ApdexThresholdResolver) => 
             ])
           ),
         },
-        aggs: { apdex: apdexAggregation(LOAD_TIME_FIELD, thresholdMs) },
+        aggs: { experience: webExperienceAggregation(thresholdMs) },
       },
     ])
   );
@@ -158,12 +157,12 @@ export const sessionsSearch = ({
               cls: summedVitalAggs(CORE_WEB_VITAL.cls),
               fcp: summedVitalAggs(CORE_WEB_VITAL.fcp),
               ttfb: summedVitalAggs(CORE_WEB_VITAL.ttfb),
-              // At the default T: an application with its own T reads `savedApdex_<T>` instead.
-              apdex: apdexAggregation(LOAD_TIME_FIELD, DEFAULT_APDEX_THRESHOLD_MS),
+              // At the default T: an application with its own T reads `savedExperience_<T>` instead.
+              experience: webExperienceAggregation(DEFAULT_APDEX_THRESHOLD_MS),
               lastSeen: { max: { field: 'end_time' } },
             },
           },
-          ...savedApdexAggregations(apdexThresholdOf),
+          ...savedExperienceAggregations(apdexThresholdOf),
           // Only the sessions that started in the range are bucketed: a bucket holds them from its
           // start, so an overlapping session that started in the first bucket but before the
           // range would count as having started in it.

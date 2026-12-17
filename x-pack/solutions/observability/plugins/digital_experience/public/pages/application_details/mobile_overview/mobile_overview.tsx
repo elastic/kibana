@@ -15,6 +15,7 @@ import {
   EuiFlexItem,
   EuiSpacer,
   EuiSwitch,
+  EuiText,
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -43,7 +44,10 @@ import {
   MOBILE_USERS_DESCRIPTION,
 } from '../../../labels';
 import { ComparedKpiPanel } from '../../../components/compared_kpi_panel';
-import { MobileRatingInfo } from '../../../components/experience_info';
+import { ExperienceScoreInfo } from '../../../components/experience_info';
+import { ExperienceScore } from '../../../components/apdex_score';
+import { experienceCountsLabel, NO_SCORE_LABEL } from '../../../labels';
+import { experienceSessions } from '../../../../common/experience_score';
 import { ApplicationSloChips } from '../../slos/application_slo_chips';
 import { useApplicationSlos } from '../../slos/use_application_slos';
 import type { ComparedKpiPanelProps } from '../../../components/compared_kpi_panel';
@@ -89,7 +93,7 @@ type MobileKpi =
   | 'crashRate'
   | 'crashFreeSessions'
   | 'crashFreeUsers'
-  | 'frustratedSessions'
+  | 'experienceScore'
   | 'errorRate'
   | 'failedHttpRequests'
   | 'requestLatency'
@@ -111,8 +115,43 @@ const MOBILE_KPIS: ReadonlyArray<
     infoAction?: ReactNode;
     /** The user's number format unless set. */
     formatValue?: (formatters: Formatters) => (value: number) => string;
+    /** Renders the current value in place of `formatValue`, e.g. colored by its rating. */
+    renderValue?: (kpis: MobileKpisResponse | undefined) => (value: number) => ReactNode;
+    /** A line under the value. */
+    footer?: (kpis: MobileKpisResponse | undefined) => ReactNode;
   }
 > = [
+  {
+    kpi: 'experienceScore',
+    'data-test-subj': 'digitalExperienceMobileKpiExperienceScore',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.sessionApdexLabel', {
+      defaultMessage: 'Session Apdex',
+    }),
+    infoAction: <ExperienceScoreInfo applicationType="mobile" />,
+    changeUnit: 'score',
+    higherIsBetter: true,
+    emptyLabel: NO_SCORE_LABEL,
+    formatValue:
+      ({ formatDecimal }) =>
+      (score) =>
+        formatDecimal(score, 2),
+    renderValue: (kpis) => (score) => (
+      <ExperienceScore
+        score={score}
+        samples={kpis ? experienceSessions(kpis.experienceCounts) : 0}
+      />
+    ),
+    footer: (kpis) =>
+      kpis && experienceSessions(kpis.experienceCounts) > 0 ? (
+        <EuiText
+          size="xs"
+          color="subdued"
+          data-test-subj="digitalExperienceMobileKpiExperienceScoreCounts"
+        >
+          {experienceCountsLabel(kpis.experienceCounts)}
+        </EuiText>
+      ) : undefined,
+  },
   {
     kpi: 'sessions',
     'data-test-subj': 'digitalExperienceMobileKpiSessions',
@@ -153,17 +192,6 @@ const MOBILE_KPIS: ReadonlyArray<
     tooltip: MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
     changeUnit: 'percentagePoints',
     higherIsBetter: true,
-    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
-  },
-  {
-    kpi: 'frustratedSessions',
-    'data-test-subj': 'digitalExperienceMobileKpiFrustratedSessions',
-    title: i18n.translate('xpack.digitalExperience.mobile.kpi.frustratedSessionsLabel', {
-      defaultMessage: 'Frustrated sessions',
-    }),
-    infoAction: <MobileRatingInfo />,
-    changeUnit: 'percentagePoints',
-    higherIsBetter: false,
     formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
   },
   {
@@ -512,7 +540,7 @@ export function MobileOverview({
               </EuiFlexGroup>
               <EuiSpacer size="m" />
               <EuiFlexGrid columns={4} gutterSize="m" data-test-subj="digitalExperienceMobileKpis">
-                {MOBILE_KPIS.map(({ kpi, formatValue, tooltip, ...panel }) => (
+                {MOBILE_KPIS.map(({ kpi, formatValue, renderValue, footer, tooltip, ...panel }) => (
                   <ComparedKpiPanel
                     key={kpi}
                     {...panel}
@@ -534,6 +562,8 @@ export function MobileOverview({
                     }
                     value={currentKpis?.[kpi]}
                     formatValue={formatValue?.(formatters) ?? formatNumber}
+                    renderValue={renderValue?.(currentKpis)}
+                    footer={footer?.(currentKpis)}
                     isComparing={isComparing}
                     isLoading={isLoading}
                   />

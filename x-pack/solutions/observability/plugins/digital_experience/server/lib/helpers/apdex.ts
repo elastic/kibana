@@ -50,20 +50,3 @@ export const toApdexCounts = (aggregation?: ApdexAggregation): ApdexCounts => ({
   tolerating: aggregation?.buckets.tolerating?.doc_count ?? 0,
   frustrated: aggregation?.buckets.frustrated?.doc_count ?? 0,
 });
-
-/**
- * ES|QL `STATS` columns counting the rows of `where` by Apdex band of `loadTimeExpression`; a row
- * without a load time is in none of them.
- */
-export const esqlApdexStats = (
-  loadTimeExpression: string,
-  thresholdMs: number,
-  where: string
-): string[] => {
-  const toleratingMs = thresholdMs * APDEX_TOLERATING_FACTOR;
-  return [
-    `apdex_satisfied = COUNT(*) WHERE (${where}) AND ${loadTimeExpression} <= ${thresholdMs}`,
-    `apdex_tolerating = COUNT(*) WHERE (${where}) AND ${loadTimeExpression} > ${thresholdMs} AND ${loadTimeExpression} <= ${toleratingMs}`,
-    `apdex_frustrated = COUNT(*) WHERE (${where}) AND ${loadTimeExpression} > ${toleratingMs}`,
-  ];
-};

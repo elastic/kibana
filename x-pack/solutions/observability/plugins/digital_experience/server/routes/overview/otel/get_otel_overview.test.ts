@@ -45,7 +45,8 @@ const trendBucket = (
   timestamp: number,
   pageLoads: number,
   loadTimePercentileMs: number | null,
-  apdex = { satisfied: 0, tolerating: 0, frustrated: 0 }
+  /** The sessions that started in the bucket by rating, as only the sessions trend has them. */
+  experience?: { good: number; tolerating: number; frustrated: number }
 ) => ({
   key: timestamp,
   doc_count: pageLoads,
@@ -54,13 +55,15 @@ const trendBucket = (
   loadTime: {
     values: loadTimePercentileMs === null ? [] : [{ key: 75, value: loadTimePercentileMs }],
   },
-  apdex: {
-    buckets: {
-      satisfied: { doc_count: apdex.satisfied },
-      tolerating: { doc_count: apdex.tolerating },
-      frustrated: { doc_count: apdex.frustrated },
+  ...(experience && {
+    experience: {
+      buckets: {
+        good: { doc_count: experience.good },
+        tolerating: { doc_count: experience.tolerating },
+        frustrated: { doc_count: experience.frustrated },
+      },
     },
-  },
+  }),
 });
 
 const logsAggregations = ({
@@ -175,9 +178,9 @@ describe('getOtelOverview', () => {
     const { overview } = await getOtelOverview({ esClient, ...PARAMS });
 
     expect(overview.trend).toEqual([
-      { timestamp: 1000, pageLoads: 2, loadTimePercentileMs: 1500.5, apdex: null },
-      { timestamp: 2000, pageLoads: 0, loadTimePercentileMs: null, apdex: null },
-      { timestamp: 3000, pageLoads: 1, loadTimePercentileMs: 0, apdex: null },
+      { timestamp: 1000, pageLoads: 2, loadTimePercentileMs: 1500.5, experienceScore: null },
+      { timestamp: 2000, pageLoads: 0, loadTimePercentileMs: null, experienceScore: null },
+      { timestamp: 3000, pageLoads: 1, loadTimePercentileMs: 0, experienceScore: null },
     ]);
     // The counts of the trend sum to the page loads KPI.
     expect(overview.trend.reduce((total, { pageLoads }) => total + pageLoads, 0)).toBe(
@@ -427,8 +430,8 @@ describe('getOtelOverview', () => {
               loadTime: { values: [{ key: 95, value: 700 }] },
               trend: {
                 buckets: [
-                  trendBucket(start, 100, 800),
-                  trendBucket(start + width, 100, 900),
+                  trendBucket(start, 100, 800, { good: 8, tolerating: 2, frustrated: 0 }),
+                  trendBucket(start + width, 100, 900, { good: 0, tolerating: 0, frustrated: 4 }),
                   trendBucket(start + 2 * width, 1000, null),
                   trendBucket(start + 3 * width, 0, null),
                 ],
@@ -481,7 +484,7 @@ describe('getOtelOverview', () => {
 
         expect(overview.trendFromSummaries).toBeUndefined();
         expect(overview.trend).toEqual([
-          { timestamp: start, pageLoads: 5, loadTimePercentileMs: 400, apdex: null },
+          { timestamp: start, pageLoads: 5, loadTimePercentileMs: 400, experienceScore: null },
         ]);
         const [logsRequest] = esClient.search.mock.calls[3];
         const metrics = logsRequest?.aggs?.inEnvironment?.aggs;
@@ -518,10 +521,21 @@ describe('getOtelOverview', () => {
           percentile: 95,
         });
         expect(overview.trend).toEqual([
-          { timestamp: start, pageLoads: 100, loadTimePercentileMs: 800, apdex: null },
-          { timestamp: start + DAY, pageLoads: 96, loadTimePercentileMs: 600, apdex: null },
-          { timestamp: start + 2 * DAY, pageLoads: 1000, loadTimePercentileMs: null, apdex: null },
-          { timestamp: start + 3 * DAY, pageLoads: 4, loadTimePercentileMs: 500, apdex: null },
+          { timestamp: start, pageLoads: 100, loadTimePercentileMs: 800, experienceScore: 0.9 },
+          // The page loads come from the events, the Session Apdex from the sessions that started.
+          { timestamp: start + DAY, pageLoads: 96, loadTimePercentileMs: 600, experienceScore: 0 },
+          {
+            timestamp: start + 2 * DAY,
+            pageLoads: 1000,
+            loadTimePercentileMs: null,
+            experienceScore: null,
+          },
+          {
+            timestamp: start + 3 * DAY,
+            pageLoads: 4,
+            loadTimePercentileMs: 500,
+            experienceScore: null,
+          },
         ]);
         expect(overview.pageLoads.count).toBe(1200);
         expect(overview.trendFromSummaries).toBe(true);
