@@ -36,6 +36,9 @@ const labels = {
     defaultMessage: 'You can attach up to {max} images per message.',
     values: { max: MAX_IMAGES_PER_ROUND },
   }),
+  modelUnsupported: i18n.translate('xpack.agentBuilder.uploadImage.modelUnsupported', {
+    defaultMessage: "The selected model doesn't support images.",
+  }),
 };
 
 /** Returns a name that is not already in `existingNames`. Appends ` 2`, ` 3`, ... as needed. */
@@ -67,6 +70,24 @@ export const rejectIfTooManyImages = ({
   if (currentImageCount < MAX_IMAGES_PER_ROUND) return false;
   addErrorToast({ title: labels.tooMany });
   reportFileRejected(reportEvent, { file, reason: 'too_many' });
+  return true;
+};
+
+/** Shows a toast and returns true when the selected model cannot read images. */
+export const rejectIfModelCannotReadImages = ({
+  file,
+  modelSupportsImages,
+  addErrorToast,
+  reportEvent,
+}: {
+  file: File;
+  modelSupportsImages: boolean;
+  addErrorToast: (input: ToastInput) => void;
+  reportEvent: ReportEvent;
+}): boolean => {
+  if (modelSupportsImages) return false;
+  addErrorToast({ title: labels.modelUnsupported });
+  reportFileRejected(reportEvent, { file, reason: 'model_unsupported' });
   return true;
 };
 

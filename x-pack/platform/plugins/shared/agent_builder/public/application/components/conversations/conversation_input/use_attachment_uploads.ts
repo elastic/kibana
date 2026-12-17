@@ -34,6 +34,7 @@ import { useSupportedBinaryTypes } from '../../../hooks/use_supported_binary_typ
 export interface UseAttachmentUploadsParams {
   addErrorToast: (input: ToastInput) => void;
   messageEditorController: MessageEditorController;
+  modelSupportsImages: boolean;
 }
 
 export interface LoadingFile {
@@ -53,6 +54,7 @@ const getAddedFileNames = (attachments: readonly ConversationAttachment[] = []):
 export const useAttachmentUploads = ({
   addErrorToast,
   messageEditorController,
+  modelSupportsImages,
 }: UseAttachmentUploadsParams) => {
   const { attachments, removeAttachments } = useConversationContext();
   const { services } = useKibana();
@@ -62,9 +64,11 @@ export const useAttachmentUploads = ({
     handlePasteFile: handlePasteImage,
     handleAfterInput: handleAfterImageInput,
     handleRemoveAttachment: handleRemoveImageAttachment,
+    removeAllImages,
   } = useImageUpload({
     addErrorToast,
     messageEditorController,
+    modelSupportsImages,
   });
 
   const supportedBinaryMimeTypes = useSupportedBinaryTypes();
@@ -226,5 +230,6 @@ export const useAttachmentUploads = ({
     handleRemoveAttachment,
     handleRemoveLoadingFile,
     adoptAttachments,
+    removeAllImages,
   };
 };

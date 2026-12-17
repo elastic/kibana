@@ -13,6 +13,7 @@ import type { MessageEditorController } from './message_editor/use_message_edito
 import {
   processImageFile,
   getUniqueName,
+  rejectIfModelCannotReadImages,
   rejectIfTooManyImages,
   rejectInvalidImage,
 } from './upload_image';
@@ -24,6 +25,7 @@ import { useConversationContext } from '../../../context/conversation/conversati
 export interface UseImageUploadParams {
   addErrorToast: (input: ToastInput) => void;
   messageEditorController: MessageEditorController;
+  modelSupportsImages: boolean;
 }
 
 export interface UseImageUploadResult {
@@ -31,15 +33,18 @@ export interface UseImageUploadResult {
   handlePasteFile?: (file: File) => string | undefined;
   handleAfterInput: () => void;
   handleRemoveAttachment?: (attachment: ConversationAttachment) => void;
+  /** Removes every image, uploading ones included. Returns false when there was none. */
+  removeAllImages: () => boolean;
 }
 
 export const useImageUpload = ({
   addErrorToast,
   messageEditorController,
+  modelSupportsImages,
 }: UseImageUploadParams): UseImageUploadResult => {
   const { filesClient } = useAgentBuilderServices();
   const { services } = useKibana();
-  const { attachments, conversationId, upsertAttachments, removeAttachment } =
+  const { attachments, conversationId, upsertAttachments, removeAttachment, removeAttachments } =
     useConversationContext();
   const [uploadingNames, setUploadingNames] = useState<Set<string>>(new Set());
   const uploadControllers = useRef<Map<string, AbortController>>(new Map());
@@ -62,9 +67,11 @@ export const useImageUpload = ({
   const handlePasteFile = useCallback(
     (file: File): string | undefined => {
       if (!upsertAttachments) return undefined;
+      const { reportEvent } = services.analytics;
       // Refused before the chip is added, so a batch of dropped files stops here.
       if (
-        rejectInvalidImage({ file, addErrorToast, reportEvent: services.analytics.reportEvent })
+        rejectInvalidImage({ file, addErrorToast, reportEvent }) ||
+        rejectIfModelCannotReadImages({ file, modelSupportsImages, addErrorToast, reportEvent })
       ) {
         return undefined;
       }
@@ -123,7 +130,14 @@ export const useImageUpload = ({
         });
       return name;
     },
-    [upsertAttachments, filesClient, addErrorToast, services.analytics, messageEditorController]
+    [
+      upsertAttachments,
+      filesClient,
+      addErrorToast,
+      services.analytics,
+      messageEditorController,
+      modelSupportsImages,
+    ]
   );
 
   const handleAfterInput = useCallback(() => {
@@ -183,10 +197,32 @@ export const useImageUpload = ({
     [removeAttachment, messageEditorController]
   );
 
+  const removeAllImages = useCallback((): boolean => {
+    const images = (attachmentsRef.current ?? []).flatMap((a) =>
+      !('items' in a) && a.type === AttachmentType.image ? [a] : []
+    );
+    const uploads = uploadControllers.current;
+    if (images.length === 0 && uploads.size === 0) return false;
+
+    for (const [name, controller] of uploads) {
+      controller.abort();
+      messageEditorController.removePlaceholderByName(name, 'image');
+    }
+    uploads.clear();
+    setUploadingNames(new Set());
+    for (const image of images) {
+      const name = (image.data as { name?: string }).name;
+      if (name) messageEditorController.removePlaceholderByName(name, 'image');
+    }
+    removeAttachments?.(images);
+    return true;
+  }, [removeAttachments, messageEditorController]);
+
   return {
     uploadingNames,
     handlePasteFile,
     handleAfterInput,
     handleRemoveAttachment,
+    removeAllImages,
   };
 };
