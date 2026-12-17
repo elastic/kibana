@@ -8,6 +8,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
+import { apmSharedMock } from '@kbn/apm-shared/public/mocks';
 import type { HttpRequestGroup } from '../../../../common/types/network';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
@@ -15,7 +16,11 @@ import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { HttpRequestsPanel } from './http_requests_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
-jest.mock('../../../hooks/use_trace_href');
+jest.mock('../../../hooks/use_trace_href', () => ({
+  ...jest.requireActual('../../../hooks/use_trace_href'),
+  useTraceHref: jest.fn(),
+  useTraceDiscoverHref: jest.fn(),
+}));
 
 const SLOWEST = {
   traceId: 'a'.repeat(32),
@@ -76,16 +81,37 @@ const renderPanel = (requests = REQUESTS, isLoading = false) => {
   return result;
 };
 
+const services = { uiSettings: createUiSettingsMock() } as unknown as ReturnType<
+  typeof useKibanaServices
+>;
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useTraceHref).mockReturnValue(toTraceHref);
   jest.mocked(useTraceDiscoverHref).mockReturnValue(toDiscoverHref);
-  jest.mocked(useKibanaServices).mockReturnValue({
-    uiSettings: createUiSettingsMock(),
-  } as unknown as ReturnType<typeof useKibanaServices>);
+  jest.mocked(useKibanaServices).mockReturnValue(services);
 });
 
 describe('HttpRequestsPanel', () => {
+  it('opens the selected trace in the shared waterfall', () => {
+    jest
+      .mocked(useKibanaServices)
+      .mockReturnValue({ ...services, apmShared: apmSharedMock.createStartContract() });
+    renderPanel();
+    fireEvent.click(screen.getByTestId('digitalExperienceNetworkFailedTraceLink'));
+    expect(screen.getByTestId('trace-waterfall-with-fetching')).toHaveTextContent(
+      SLOWEST_FAILED.traceId
+    );
+  });
+  it('counts each trace once per host and separates failed checks', () => {
+    renderPanel([
+      { ...REQUESTS[0], slowestFailedRequest: SLOWEST },
+      { ...REQUESTS[1], slowestRequest: { ...SLOWEST_FAILED, backendSpanCount: null } },
+    ]);
+    expect(screen.getByTestId('digitalExperienceHostCoverage')).toHaveTextContent(
+      'api.example.com · 100% (1/1 checked, 1 unchecked)'
+    );
+  });
+
   it('shows a row per method and URL with its count, p95 and failures', () => {
     renderPanel();
 

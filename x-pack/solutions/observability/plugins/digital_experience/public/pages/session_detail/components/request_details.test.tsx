@@ -6,8 +6,10 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
+import { apmSharedMock } from '@kbn/apm-shared/public/mocks';
+import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { SessionRequest } from '../../../../common/sessions';
 import { RequestDetails } from './request_details';
 
@@ -42,17 +44,26 @@ const renderDetails = (
 ) =>
   render(
     <EuiProvider>
-      <RequestDetails
-        request={{ ...REQUEST, ...request }}
-        offsetMs={0}
-        typeLabel="Fetch"
-        traceHref={traceHref}
-        discoverTraceHref={discoverTraceHref}
-      />
+      <KibanaContextProvider services={{ apmShared: apmSharedMock.createStartContract() }}>
+        <RequestDetails
+          request={{ ...REQUEST, ...request }}
+          offsetMs={0}
+          typeLabel="Fetch"
+          traceHref={traceHref}
+          discoverTraceHref={discoverTraceHref}
+        />
+      </KibanaContextProvider>
     </EuiProvider>
   );
 
 describe('RequestDetails trace', () => {
+  it('shows the request waterfall and keeps a link to the full trace', () => {
+    renderDetails({ backendSpanCount: 1, openableInApm: true }, TRACE_HREF);
+    fireEvent.click(screen.getByTestId('digitalExperienceRequestTraceLink'));
+    expect(screen.getByTestId('trace-waterfall-with-fetching')).toHaveTextContent('a'.repeat(32));
+    expect(screen.getByRole('link', { name: 'Open in APM' })).toHaveAttribute('href', TRACE_HREF);
+  });
+
   it('links the trace of a request whose backend spans were not counted, with no claim about them', () => {
     renderDetails({}, TRACE_HREF);
 
@@ -110,10 +121,11 @@ describe('RequestDetails trace', () => {
     expect(screen.queryByTestId('digitalExperienceRequestTraceLink')).not.toBeInTheDocument();
   });
 
-  it('links a trace APM can open to APM, with the Discover link at hand', () => {
+  it('opens the waterfall instead of Discover when both destinations are available', () => {
     renderDetails({ backendSpanCount: 2, openableInApm: true }, TRACE_HREF, DISCOVER_HREF);
 
-    expect(screen.getByTestId('digitalExperienceRequestTraceLink')).toHaveAttribute(
+    fireEvent.click(screen.getByTestId('digitalExperienceRequestTraceLink'));
+    expect(screen.getByTestId('digitalExperienceOpenInApmLink')).toHaveAttribute(
       'href',
       TRACE_HREF
     );

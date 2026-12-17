@@ -27,7 +27,7 @@ interface TraceRequest {
  * The range a trace is looked for in: around the request that made it, widened by
  * `TRACE_TIME_MARGIN_MS`; `undefined` for a start that is not a date.
  */
-const traceTimeRange = ({ startTime, durationMs }: TraceRequest) => {
+export const traceTimeRange = ({ startTime, durationMs }: TraceRequest) => {
   const startMs = Date.parse(startTime);
   return Number.isFinite(startMs)
     ? {

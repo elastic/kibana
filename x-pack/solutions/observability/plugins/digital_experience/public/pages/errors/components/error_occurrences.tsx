@@ -35,7 +35,8 @@ import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, ERRORS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useFormatters } from '../../../hooks/use_formatters';
-import { useTraceHref } from '../../../hooks/use_trace_href';
+import { TraceLink } from '../../session_detail/components/request_details';
+import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
 import { UNKNOWN_ERROR_TYPE_LABEL } from '../../../labels';
 import { formatSessionDuration } from '../../../utils/format_session_duration';
 import { useErrorOccurrence, type OccurrencePosition } from '../hooks/use_application_errors';
@@ -190,6 +191,8 @@ function OccurrenceLinks({
   const { sessionHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   const traceHref = useTraceHref();
   const { sessionId, traceId, timestamp, browser, version } = occurrence;
+  const discover = useTraceDiscoverHref();
+  const source = { ...occurrence, startTime: timestamp, durationMs: 0 };
   const href = traceHref(traceId, { startTime: timestamp, durationMs: 0 });
   return (
     <EuiFlexGroup alignItems="center" responsive={false} gutterSize="s" wrap>
@@ -217,20 +220,14 @@ function OccurrenceLinks({
           })}
         </EuiLink>
       )}
-      {href && (
-        <EuiLink
-          href={href}
-          data-test-subj="digitalExperienceOccurrenceTrace"
-          {...getEbtProps({
-            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_TRACE,
-            element: ERRORS_EBT_ELEMENTS.OCCURRENCE_TRACE,
-          })}
-        >
-          {i18n.translate('xpack.digitalExperience.errors.viewTrace', {
-            defaultMessage: 'View trace',
-          })}
-        </EuiLink>
-      )}
+      <TraceLink
+        occurrence
+        source={source}
+        href={href}
+        openableInApm={occurrence.openableInApm}
+        discoverHref={occurrence.openableInApm === false ? discover(traceId, source) : undefined}
+        data-test-subj="digitalExperienceOccurrenceTrace"
+      />
     </EuiFlexGroup>
   );
 }

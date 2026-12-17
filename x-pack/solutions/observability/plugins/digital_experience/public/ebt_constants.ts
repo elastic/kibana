@@ -147,6 +147,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 
 /** Elements that more than one page shows. */
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
+  OPEN_TRACE_IN_APM: 'openTraceInApm',
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
 } as const;

@@ -124,6 +124,24 @@ test.describe(
       await expect(digitalExperience.errorFlyout).toContainText('at checkout (app.js:10:5)');
     });
 
+    test('tracks the error spike and recomputes the peak for Firefox', async ({
+      page,
+      pageObjects: { digitalExperience },
+    }) => {
+      await digitalExperience.gotoApplication(JS_ERROR_APP, {
+        ...JS_ERROR_TIME_RANGE,
+        source: 'otel',
+      });
+      await digitalExperience.errorsTab.click();
+      // The first 150 seconds contain minutes 0, 1 and 2. Firefox occurs at minutes 1 and 4.
+      const timeline = page.getByTestId('digitalExperienceErrorTimeline');
+      await expect(timeline).toContainText('Peak · 3 errors');
+      await page.getByTestId('digitalExperienceErrorsFilter-browser').click();
+      await page.getByTestId('digitalExperienceErrorsFilter-browserOption-Firefox').click();
+      await page.keyboard.press('Escape');
+      await expect(timeline).toContainText('Peak · 1 error');
+    });
+
     test('groups one bug from other builds and browsers on the Errors tab, with its latest stack trace', async ({
       page,
       pageObjects: { digitalExperience },
@@ -179,6 +197,63 @@ test.describe(
       await expect(occurrence).toContainText('/checkout');
     });
 
+    test('opens the checkout waterfall without leaving Network', async ({
+      page,
+      esClient,
+      pageObjects: { digitalExperience },
+    }) => {
+      const index = 'traces-apm-dx183';
+      const id = 'dx-checkout-backend';
+      const traceId = '00000000000000000000000000000a05';
+      const cleanup = () =>
+        esClient.deleteByQuery({
+          index,
+          query: { ids: { values: [id] } },
+          ignore_unavailable: true,
+          refresh: true,
+        });
+      await cleanup();
+      try {
+        await esClient.create({
+          index,
+          id,
+          refresh: 'wait_for',
+          document: {
+            '@timestamp': '2021-01-18T12:32:30.010Z',
+            trace: { id: traceId },
+            processor: { event: 'transaction', name: 'transaction' },
+            transaction: {
+              id: '0000000000000c05',
+              name: 'Checkout handler',
+              type: 'request',
+              sampled: true,
+              duration: { us: 30000 },
+            },
+            event: { duration: 30000000, outcome: 'failure' },
+            service: { name: 'checkout-api' },
+            agent: { name: 'nodejs', version: '4.0.0' },
+          },
+        });
+        await digitalExperience.gotoApplication(testData.OTEL_APPS.shop, {
+          ...testData.TIME_RANGE,
+          source: 'otel',
+        });
+        await digitalExperience.networkTab.click();
+        await digitalExperience.networkHttpRequests
+          .getByRole('row')
+          .filter({ hasText: '/api/checkout' })
+          .getByTestId('digitalExperienceNetworkTraceMenuButton')
+          .click();
+        await page.getByTestId('digitalExperienceNetworkSlowestTraceLink').click();
+        await expect(
+          page.getByTestId('digitalExperienceTraceFlyout').getByTestId('waterfall')
+        ).toContainText('Checkout handler');
+        await expect(page).toHaveURL(/otel-shop\/network/);
+      } finally {
+        await cleanup();
+      }
+    });
+
     test('shows the requests and the render-blocking resources on the Network tab', async ({
       pageObjects: { digitalExperience },
     }) => {
@@ -192,6 +267,9 @@ test.describe(
         'https://otel-shop.example.com/api/checkout'
       );
       await expect(digitalExperience.networkHttpRequests).toContainText('100% (1)');
+      await expect(
+        digitalExperience.networkHttpRequests.getByTestId('digitalExperienceHostCoverage')
+      ).toContainText('otel-shop.example.com · 50% (1/2 checked, 0 unchecked)');
       await expect(digitalExperience.networkSlowestResources).toContainText('app.js');
       await expect(digitalExperience.networkSlowestResources).toContainText('Render-blocking');
     });

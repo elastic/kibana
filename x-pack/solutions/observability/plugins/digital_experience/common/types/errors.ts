@@ -37,6 +37,9 @@ export interface JsErrorOccurrence {
   version: string | null;
   sessionId: string | null;
   tabId?: string | null;
+  backendSpanCount?: number;
+  openableInApm?: boolean;
+  traceIndices?: string | null;
   traceId: string | null;
   hasPrevious: boolean;
   hasNext: boolean;

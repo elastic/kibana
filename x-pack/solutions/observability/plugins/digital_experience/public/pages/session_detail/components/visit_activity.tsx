@@ -37,7 +37,7 @@ import {
   type RequestFamily,
   type VisitActivity as Activity,
 } from '../utils/visit_activity';
-import { ErrorDetails, FrustrationDetails, RequestDetails } from './request_details';
+import { TraceLink, ErrorDetails, FrustrationDetails, RequestDetails } from './request_details';
 
 const PALETTE = euiPaletteColorBlind();
 
@@ -540,14 +540,28 @@ function EventRow({
 }) {
   const { euiTheme } = useEuiTheme();
   const toTraceHref = useTraceHref();
+  const discover = useTraceDiscoverHref();
+  const source = { ...event, startTime: event.timestamp, durationMs: 0 };
   const isError = event.kind === 'error';
   const isFrustration = event.kind === 'frustration';
   const isDanger = isError || isFrustration;
   const traceHref = isDanger
     ? toTraceHref(event.traceId, { startTime: event.timestamp, durationMs: 0 })
     : undefined;
+  const trace = (
+    <TraceLink
+      href={traceHref}
+      source={source}
+      openableInApm={event.openableInApm}
+      discoverHref={event.openableInApm === false ? discover(event.traceId, source) : undefined}
+      data-test-subj="digitalExperienceEventTraceLink"
+    />
+  );
   const exception = event.exception ?? null;
-  const expandable = isError || (isFrustration && (exception !== null || traceHref !== undefined));
+  const expandable =
+    isError ||
+    (isFrustration &&
+      (exception !== null || traceHref !== undefined || event.openableInApm === false));
   const webVital = webVitalOf(event);
   const offsetMs = Date.parse(event.timestamp) - axis.originMs;
   const markerColors: Partial<Record<typeof event.kind, string>> = {
@@ -607,8 +621,8 @@ function EventRow({
       expanded={expanded}
       onToggle={expandable ? onToggle : undefined}
     >
-      {isError && <ErrorDetails stacktrace={event.stacktrace} traceHref={traceHref} />}
-      {isFrustration && <FrustrationDetails exception={exception} traceHref={traceHref} />}
+      {isError && <ErrorDetails stacktrace={event.stacktrace} trace={trace} />}
+      {isFrustration && <FrustrationDetails exception={exception} trace={trace} />}
     </Row>
   );
 }

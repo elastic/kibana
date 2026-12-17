@@ -579,6 +579,9 @@ export interface SessionTimelineEvent {
   clickCount: number | null;
   /** The stack trace of an error, when the browser reported one. */
   stacktrace: string | null;
+  backendSpanCount?: number;
+  openableInApm?: boolean;
+  traceIndices?: string | null;
   traceId: string | null;
   spanId: string | null;
   /** The uncaught exception behind an error click; unset for every other event. */

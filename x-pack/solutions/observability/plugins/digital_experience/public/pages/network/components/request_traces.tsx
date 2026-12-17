@@ -17,6 +17,7 @@ import {
 } from '@elastic/eui';
 import { getEbtProps, type EbtClickAttrs } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import { useTraceFlyout } from '../../../hooks/use_trace_flyout';
 import type { SampleRequest } from '../../../../common/types/network';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, NETWORK_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
@@ -144,6 +145,7 @@ type TraceTarget =
       description: string;
       testSubj: string;
       ebt: EbtClickAttrs;
+      waterfallRequest?: SampleRequest;
     }
   | { noBackend: string; testSubj: string };
 
@@ -229,6 +231,7 @@ const toTraceTarget = (
     description: description(backendSpanCount),
     testSubj: linkTestSubj,
     ebt: APM_EBT,
+    waterfallRequest: hasOwnSpan ? undefined : request,
   };
 };
 
@@ -248,6 +251,7 @@ function RequestTracesMenu({
   slowestFailedRequest,
   hasOwnSpan,
 }: WithSampleRequests & { hasOwnSpan: boolean }) {
+  const { traceAction, flyout } = useTraceFlyout();
   const [isOpen, setIsOpen] = useState(false);
   const panelId = useGeneratedHtmlId({ prefix: 'requestTraces' });
   const toTraceHref = useTraceHref();
@@ -279,15 +283,18 @@ function RequestTracesMenu({
         </EuiContextMenuItem>
       );
     }
+    const showTrace = traceAction(target.waterfallRequest, target.href);
     return (
       <EuiContextMenuItem
         key={kind}
         icon={target.icon}
-        href={target.href}
-        target="_blank"
+        {...(showTrace ? {} : { href: target.href, target: '_blank' })}
         toolTipContent={target.description}
         aria-label={target.description}
-        onClick={close}
+        onClick={() => {
+          close();
+          showTrace?.();
+        }}
         data-test-subj={target.testSubj}
         {...getEbtProps(target.ebt)}
       >
@@ -297,31 +304,34 @@ function RequestTracesMenu({
   });
 
   return (
-    <EuiPopover
-      id={panelId}
-      isOpen={isOpen}
-      closePopover={close}
-      panelPaddingSize="none"
-      anchorPosition="downRight"
-      aria-label={VIEW_TRACE}
-      button={
-        <EuiButtonEmpty
-          size="xs"
-          iconType="chevronSingleDown"
-          iconSide="right"
-          onClick={() => setIsOpen((open) => !open)}
-          data-test-subj="digitalExperienceNetworkTraceMenuButton"
-          {...getEbtProps({
-            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_TRACE_MENU,
-            element: NETWORK_EBT_ELEMENTS.TRACE_MENU,
-          })}
-        >
-          {VIEW_TRACE}
-        </EuiButtonEmpty>
-      }
-    >
-      <EuiContextMenuPanel items={items} />
-    </EuiPopover>
+    <>
+      {flyout}
+      <EuiPopover
+        id={panelId}
+        isOpen={isOpen}
+        closePopover={close}
+        panelPaddingSize="none"
+        anchorPosition="downRight"
+        aria-label={VIEW_TRACE}
+        button={
+          <EuiButtonEmpty
+            size="xs"
+            iconType="chevronSingleDown"
+            iconSide="right"
+            onClick={() => setIsOpen((previous) => !previous)}
+            data-test-subj="digitalExperienceNetworkTraceMenuButton"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_TRACE_MENU,
+              element: NETWORK_EBT_ELEMENTS.TRACE_MENU,
+            })}
+          >
+            {VIEW_TRACE}
+          </EuiButtonEmpty>
+        }
+      >
+        <EuiContextMenuPanel items={items} />
+      </EuiPopover>
+    </>
   );
 }
 

@@ -7,7 +7,11 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
-import type { SessionRequest, SessionVisitsResponse } from '../../../common/sessions';
+import type {
+  SessionRequest,
+  SessionTimelineEvent,
+  SessionVisitsResponse,
+} from '../../../common/sessions';
 import { getBackendTracesOfRequests } from '../../lib/otel/backend_spans';
 
 /**
@@ -45,7 +49,16 @@ export const withBackendSpans = async (
     esClient,
     getBackendIndices,
     logger,
-    requests: traced,
+    requests: [
+      ...traced,
+      ...response.visits.flatMap(({ events }) =>
+        events.flatMap(({ kind, traceId, timestamp }) =>
+          traceId && (kind === 'error' || kind === 'frustration')
+            ? [{ traceId, startTime: timestamp, durationMs: 0 }]
+            : []
+        )
+      ),
+    ],
     maxTraces: SESSION_BACKEND_TRACES_MAX,
     description: "the session's traces",
   });
@@ -53,7 +66,7 @@ export const withBackendSpans = async (
     return response;
   }
 
-  const withCount = (request: SessionRequest): SessionRequest => {
+  const withCount = <T extends SessionRequest | SessionTimelineEvent>(request: T): T => {
     const backend = request.traceId === null ? undefined : traces.get(request.traceId);
     return backend
       ? {
@@ -67,6 +80,9 @@ export const withBackendSpans = async (
   return {
     visits: response.visits.map((visit) => ({
       ...visit,
+      events: visit.events.map((event) =>
+        event.kind === 'error' || event.kind === 'frustration' ? withCount(event) : event
+      ),
       requests: visit.requests.map(withCount),
     })),
   };

@@ -21,12 +21,18 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
+import type { TraceSource } from '../../../hooks/use_trace_flyout';
 import type {
   SessionRequest,
   SessionRequestPhases,
   SessionTimelineException,
 } from '../../../../common/sessions';
-import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
+import { useTraceFlyout } from '../../../hooks/use_trace_flyout';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  ERRORS_EBT_ELEMENTS,
+  SESSIONS_EBT_ELEMENTS,
+} from '../../../ebt_constants';
 import { formatBytes } from '../../../utils/format_bytes';
 import { NOT_IN_APM_REASON, NO_BACKEND_REASONS } from '../../../utils/trace_messages';
 import { formatElapsed } from '../utils/visit_activity';
@@ -302,7 +308,7 @@ export function RequestDetails({
       <TraceLink
         href={traceHref}
         discoverHref={discoverTraceHref}
-        backendSpanCount={request.backendSpanCount}
+        source={request}
         openableInApm={request.openableInApm}
         data-test-subj="digitalExperienceRequestTraceLink"
       />
@@ -314,12 +320,13 @@ export function RequestDetails({
  * The link to the trace of a request or an event, when there is one to open. A request whose trace
  * has no span of a backend service has nothing to open: it says so, and why, instead of linking to
  * a page of browser spans only. One whose backend has no transaction, which APM opens a trace by,
- * links to its spans in Discover. One whose spans were not counted links to APM, as does an event.
+ * links to its spans in Discover. An unchecked trace keeps its APM link.
  */
-function TraceLink({
+export function TraceLink({
   href,
   discoverHref,
-  backendSpanCount,
+  source,
+  occurrence = false,
   openableInApm,
   'data-test-subj': dataTestSubj,
 }: {
@@ -327,11 +334,14 @@ function TraceLink({
   /** Where to read the spans of a trace APM can't open. */
   discoverHref?: string;
   /** The spans of other services in the trace, when they were counted. */
-  backendSpanCount?: number;
+  source?: TraceSource;
+  occurrence?: boolean;
   /** Whether APM can open the trace, when the spans were counted. */
   openableInApm?: boolean;
   'data-test-subj': string;
 }) {
+  const { traceAction, flyout } = useTraceFlyout();
+  const backendSpanCount = source?.backendSpanCount ?? undefined;
   if (backendSpanCount === 0) {
     if (!href) {
       return null;
@@ -373,24 +383,28 @@ function TraceLink({
   if (!href) {
     return null;
   }
+  const showTrace = traceAction(source, href);
   return (
     <>
       <EuiSpacer size="s" />
       <EuiButtonEmpty
         size="xs"
         iconType="chartWaterfall"
-        href={href}
+        {...(showTrace ? { onClick: showTrace } : { href })}
         flush="left"
         data-test-subj={dataTestSubj}
         {...getEbtProps({
           action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_TRACE,
-          element: SESSIONS_EBT_ELEMENTS.TRACE_LINK,
+          element: occurrence
+            ? ERRORS_EBT_ELEMENTS.OCCURRENCE_TRACE
+            : SESSIONS_EBT_ELEMENTS.TRACE_LINK,
         })}
       >
         {backendSpanCount === undefined
           ? VIEW_TRACE_LABEL
           : viewTraceWithBackendLabel(backendSpanCount)}
       </EuiButtonEmpty>
+      {flyout}
     </>
   );
 }
@@ -410,10 +424,10 @@ const Stacktrace = ({ stacktrace }: { stacktrace: string }) => (
 /** The stack trace of an error, or why there is none, and its trace. */
 export function ErrorDetails({
   stacktrace,
-  traceHref,
+  trace,
 }: {
   stacktrace: string | null;
-  traceHref?: string;
+  trace: React.ReactNode;
 }) {
   return (
     <>
@@ -427,7 +441,7 @@ export function ErrorDetails({
           })}
         </EuiText>
       )}
-      <TraceLink href={traceHref} data-test-subj="digitalExperienceEventTraceLink" />
+      {trace}
     </>
   );
 }
@@ -439,10 +453,10 @@ export function ErrorDetails({
  */
 export function FrustrationDetails({
   exception,
-  traceHref,
+  trace,
 }: {
   exception: SessionTimelineException | null;
-  traceHref?: string;
+  trace: React.ReactNode;
 }) {
   return (
     <div data-test-subj="digitalExperienceFrustrationDetails">
@@ -465,7 +479,7 @@ export function FrustrationDetails({
           <Stacktrace stacktrace={exception.stacktrace} />
         </>
       )}
-      <TraceLink href={traceHref} data-test-subj="digitalExperienceEventTraceLink" />
+      {trace}
     </div>
   );
 }

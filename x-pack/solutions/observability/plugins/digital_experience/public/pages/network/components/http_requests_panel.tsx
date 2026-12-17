@@ -141,6 +141,7 @@ export function HttpRequestsPanel({
       showInstrumentationDocs
       data-test-subj="digitalExperienceNetworkHttpRequests"
     >
+      <HostCoverage requests={requests} />{' '}
       <EuiInMemoryTable<HttpRequestGroup>
         tableCaption={TITLE}
         items={requests}
@@ -150,5 +151,52 @@ export function HttpRequestsPanel({
         sorting={{ sort: { field: 'count', direction: 'desc' } }}
       />
     </DataPanel>
+  );
+}
+
+function HostCoverage({ requests }: { requests: HttpRequestGroup[] }) {
+  const { formatPercent } = useFormatters();
+  const hosts = new Map<string, Map<string, number | null>>();
+  for (const { url, slowestRequest, slowestFailedRequest } of requests) {
+    if (!URL.canParse(url)) continue;
+    const { host } = new URL(url);
+    if (!host) continue;
+    const traces = hosts.get(host) ?? new Map<string, number | null>();
+    for (const sample of [slowestRequest, slowestFailedRequest]) {
+      if (sample)
+        traces.set(JSON.stringify([sample.cluster, sample.traceId]), sample.backendSpanCount);
+    }
+    if (traces.size) hosts.set(host, traces);
+  }
+  if (!hosts.size) return null;
+  return (
+    <EuiText size="s" data-test-subj="digitalExperienceHostCoverage">
+      <strong>
+        {i18n.translate('xpack.digitalExperience.network.sampleCoverageTitle', {
+          defaultMessage: 'Backend coverage of sampled traces by host',
+        })}
+      </strong>
+      <ul>
+        {Array.from(hosts, ([host, traces]) => {
+          const counts = Array.from(traces.values()).filter((count) => count !== null);
+          const reached = counts.filter((count) => count > 0).length;
+          return (
+            <li key={host}>
+              {i18n.translate('xpack.digitalExperience.network.sampleCoverage', {
+                defaultMessage:
+                  '{host} · {ratio} ({reached}/{total} checked, {unknownCount} unchecked)',
+                values: {
+                  host,
+                  ratio: counts.length ? formatPercent(reached / counts.length) : '—',
+                  reached,
+                  total: counts.length,
+                  unknownCount: traces.size - counts.length,
+                },
+              })}
+            </li>
+          );
+        })}
+      </ul>
+    </EuiText>
   );
 }

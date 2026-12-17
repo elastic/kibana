@@ -26,6 +26,7 @@ import { ErrorsTab } from './errors_tab';
 jest.mock('@kbn/server-route-repository-client');
 jest.mock('../../hooks/use_application_links');
 jest.mock('../../hooks/use_trace_href', () => ({
+  useTraceDiscoverHref: () => () => undefined,
   useTraceHref: () => (traceId: string | null) => (traceId ? `/trace/${traceId}` : undefined),
 }));
 jest.mock('./components/error_timeline', () => ({
