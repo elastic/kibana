@@ -16,6 +16,8 @@ import 'node-forge/lib/aes';
 const IV_LENGTH = 12;
 const TAG_LENGTH = 16;
 const KEY_LENGTHS = new Set([16, 24, 32]);
+// Base64 length of a 32-byte key; longer keys are rejected before decoding.
+const MAX_ENCODED_KEY_LENGTH = 44;
 // forge.util.decode64 skips invalid characters, so the input is validated first.
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
@@ -35,7 +37,11 @@ const requireText = (filter: string, value: unknown): string => {
 
 // Error messages must never contain the key or the plaintext.
 const requireKey = (filter: string, key: unknown): string => {
-  const bytes = decodeBase64(toValue(key));
+  const resolved: unknown = toValue(key);
+  const bytes =
+    typeof resolved === 'string' && resolved.length <= MAX_ENCODED_KEY_LENGTH
+      ? decodeBase64(resolved)
+      : undefined;
   if (bytes === undefined || !KEY_LENGTHS.has(bytes.length)) {
     throw new Error(`${filter} requires a base64-encoded 16, 24, or 32-byte key`);
   }

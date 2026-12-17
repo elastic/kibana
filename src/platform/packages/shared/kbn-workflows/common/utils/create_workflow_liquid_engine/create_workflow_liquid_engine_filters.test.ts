@@ -292,6 +292,7 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       ['empty', ''],
       ['not base64', 'not a key!'],
       ['the wrong size', randomKey(20)],
+      ['too long', randomKey(1024)],
       ['a non-string', 42],
     ])('rejects a key that is %s without leaking it', (_label, badKey) => {
       for (const filter of ['aes_gcm_encrypt', 'aes_gcm_decrypt']) {
