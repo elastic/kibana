@@ -118,7 +118,7 @@ describe('get_running_processes_step_common', () => {
       '25',
       'process_count',
       'processes_truncated',
-      'RESULT_TOO_LARGE',
+      'RESULT_TOO_LARGE can mean the action ran on every host but its results could not be read',
       'security.killProcess',
       'on-failure.retry',
       'Enterprise',
