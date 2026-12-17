@@ -985,6 +985,30 @@ describe('StepExecutionRuntime', () => {
       });
     });
 
+    it('keeps a data.set output after flush', () => {
+      const dataSetRuntime = new StepExecutionRuntime({
+        node: { ...fakeNode, stepType: 'data.set' },
+        stackFrames: fakeStackFrames,
+        stepExecutionId: fakeStepExecutionId,
+        contextManager: workflowContextManager,
+        workflowExecutionGraph,
+        stepLogger: workflowLogger,
+        workflowExecutionState,
+        stepIoService,
+      });
+
+      dataSetRuntime.finishStep({ count: 1 });
+
+      expect(stepIoService.write).toHaveBeenCalledWith(
+        expect.objectContaining({
+          executionId: fakeStepExecutionId,
+          type: 'output',
+          value: { count: 1 },
+          keep: true,
+        })
+      );
+    });
+
     it('stores the output id and size returned by the IO write when the step completes', () => {
       underTest.finishStep({ ok: true }, 99);
 
