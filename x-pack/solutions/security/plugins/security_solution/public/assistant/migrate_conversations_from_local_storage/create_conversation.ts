@@ -12,7 +12,7 @@ import { parse } from '@kbn/datemath';
 import { bulkUpdateConversations } from '@kbn/elastic-assistant';
 import { loadAllActions as loadConnectors } from '@kbn/triggers-actions-ui-plugin/public/common/constants';
 import { i18n } from '@kbn/i18n';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { v4 as uuidv4 } from 'uuid';
 import { APP_ID } from '../../../common';
 import { LOCAL_STORAGE_KEY } from '../helpers';

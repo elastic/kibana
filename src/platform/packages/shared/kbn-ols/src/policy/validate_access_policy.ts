@@ -15,7 +15,8 @@ import { isReservedOperation, REQUIRED_OPERATIONS, type AccessPolicy } from './t
  *
  * @param policy The policy to validate.
  * @throws When the policy cannot be enforced consistently, for example when it allows `manage` as
- * general access, misses a {@link REQUIRED_OPERATIONS} entry, or defines a reserved operation.
+ * general access, misses a {@link REQUIRED_OPERATIONS} entry, defines a reserved operation, or
+ * keeps its operations in an object that can inherit operations.
  */
 export const validateAccessPolicy = (policy: AccessPolicy): void => {
   const { generalAccess, defaultGeneralAccess, entryAccess, operations } = policy;
@@ -36,8 +37,15 @@ export const validateAccessPolicy = (policy: AccessPolicy): void => {
     throw new Error(`Entry access must be a non-empty list of values other than "none".`);
   }
 
+  // Readers of the policy list operations with `Object.entries` or look one up by its name. A
+  // plain object makes both see the same operations, because nothing is inherited.
+  const prototype = Object.getPrototypeOf(operations);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw new Error(`Operations must be a plain object, without inherited operations.`);
+  }
+
   for (const operation of REQUIRED_OPERATIONS) {
-    if (!operations[operation]) {
+    if (!Object.hasOwn(operations, operation) || !operations[operation]) {
       throw new Error(`Operation "${operation}" must be defined.`);
     }
   }

@@ -107,6 +107,8 @@ describe('useConversation polling', () => {
       mutateResumeRound: jest.fn(),
       cancelStream: jest.fn(),
       mutateAttach: jest.fn(),
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       detachAllStreams: jest.fn(),
     });
     mockUseStreamRecord.mockReturnValue({});
@@ -247,6 +249,8 @@ describe('useConversation polling', () => {
       mutateResumeRound: jest.fn(),
       cancelStream: jest.fn(),
       mutateAttach: jest.fn(),
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       detachAllStreams: jest.fn(),
     });
   };
@@ -332,6 +336,8 @@ describe('useConversationReadOnly', () => {
       mutateResumeRound: jest.fn(),
       cancelStream: jest.fn(),
       mutateAttach: jest.fn(),
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       detachAllStreams: jest.fn(),
     });
 

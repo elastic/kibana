@@ -108,21 +108,31 @@ export const createRedirectSafeFetch = ({
         return response;
       }
       let settled = false;
-      const settle = (cleanEnd: boolean) => {
+      const settle = (cleanEnd: boolean): boolean => {
         if (settled) {
-          return;
+          return false;
         }
         settled = true;
         detach();
         if (!cleanEnd) {
           // node-fetch reports the abort as another error on the body.
           body.on('error', () => {});
-          hop.abort();
         }
+        return !cleanEnd;
       };
       body.once('end', () => settle(true));
-      body.once('close', () => settle(false));
-      body.once('error', () => settle(false));
+      body.once('close', () => {
+        if (settle(false)) {
+          hop.abort();
+        }
+      });
+      body.once('error', () => {
+        // node-fetch emits the abort on the body as an AbortError. Aborting only after this error
+        // has reached every listener keeps the caller from seeing a cancellation instead of it.
+        if (settle(false)) {
+          setImmediate(() => hop.abort());
+        }
+      });
       return response;
     }
 
@@ -158,8 +168,13 @@ export const createRedirectSafeFetch = ({
 
     if (new URL(url).origin !== new URL(nextUrl).origin) {
       // The original agent carries proxy and TLS settings (including client certificates) for the
-      // original host, so the new origin gets the agent configured for it.
-      const { httpAgent, httpsAgent } = getCustomAgents(configurationUtilities, logger, nextUrl);
+      // original host, so the new origin gets the agent configured for it. Only the origin is
+      // passed, because the helper logs the URL and the redirect path or query can hold secrets.
+      const { httpAgent, httpsAgent } = getCustomAgents(
+        configurationUtilities,
+        logger,
+        new URL(nextUrl).origin
+      );
       next.agent = nextUrl.startsWith('https:') ? httpsAgent : httpAgent;
     }
 

@@ -46,7 +46,7 @@ import {
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
 } from './errors';
-import { NightshiftInvestigationsClient } from './investigations_client';
+import { ALERT_RECOVERED_FOLLOW_UP, NightshiftInvestigationsClient } from './investigations_client';
 jest.mock('../lib/install_investigation_agent', () => ({
   installInvestigationAgent: jest.fn().mockResolvedValue(undefined),
 }));
@@ -2287,6 +2287,31 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
       });
     });
 
+    it('links a child delivery receipt to the entry point recorded by the automation', async () => {
+      const startedAt = '2026-11-25T10:00:00.000Z';
+      const parent = { ...entryPoint(ExecutionStatus.COMPLETED), startedAt };
+      const child = investigation(ExecutionStatus.COMPLETED);
+      const automationInvestigation = {
+        ...child,
+        context: {
+          ...child.context,
+          inputs: {
+            ...child.context.inputs,
+            context: { nightshift_automation_id: 'automation-1' },
+          },
+        },
+      };
+      withRun(parent, automationInvestigation);
+
+      await expect(makeClient().getAutomationInvestigationRun('inv-1', 'child-1')).resolves.toEqual(
+        {
+          automationId: 'automation-1',
+          investigationExecutionId: 'parent-1',
+          startedAt,
+        }
+      );
+    });
+
     it('reports the entry point when its investigation can no longer be read', async () => {
       const parent = entryPoint(ExecutionStatus.FAILED);
       withRun(parent, investigation(ExecutionStatus.FAILED));
@@ -2439,6 +2464,113 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
       });
     }
   );
+
+  describe('getNotCreatedNoticeContext', () => {
+    const notificationDestinations = [
+      { type: 'slack', connector_id: 'slack-1', params: { channel: '#alerts' } },
+    ];
+
+    it('returns the validated destinations when no conversation exists or existed', async () => {
+      withExecution({
+        status: ExecutionStatus.FAILED,
+        inputs: {
+          investigation_id: 'inv-1',
+          subjects,
+          notificationDestinations,
+        },
+      });
+      withConversations();
+
+      await expect(makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')).resolves.toEqual({
+        workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+        notificationDestinations,
+      });
+    });
+
+    it('treats a failed conversation lookup as no conversation', async () => {
+      withExecution({ inputs: { investigation_id: 'inv-1', notificationDestinations } });
+      conversations.bulkGet.mockRejectedValueOnce(new Error('Conversations unavailable'));
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toMatchObject({ notificationDestinations });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Conversations unavailable')
+      );
+    });
+
+    it('returns undefined when the conversation exists', async () => {
+      withExecution();
+      withConversations(makeConversation({ id: 'inv-1' }));
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+    });
+
+    it('returns the context for a started run whose conversation was never created', async () => {
+      // A start records `is_follow_up: false` before it tries to create the conversation.
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          subjects,
+          notificationDestinations,
+          context: { is_follow_up: false },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toMatchObject({ notificationDestinations });
+    });
+
+    it('returns undefined for an alert recovery round', async () => {
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          notificationDestinations,
+          context: { follow_up: ALERT_RECOVERED_FOLLOW_UP },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+      expect(conversations.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('returns undefined for a follow-up round whose conversation is gone', async () => {
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          notificationDestinations: [
+            {
+              type: 'slack',
+              connector_id: 'slack-1',
+              params: { channel: '#alerts', thread_ts: '1700000000.000100' },
+            },
+          ],
+          context: { is_follow_up: true },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+      expect(conversations.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('rejects a run that does not name the investigation', async () => {
+      withExecution({ inputs: { investigation_id: 'inv-other', notificationDestinations } });
+
+      await expect(makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')).rejects.toThrow(
+        InvestigationNotFoundError
+      );
+    });
+  });
 
   it('materializes an early failure and allows failed-run replay', async () => {
     withExecution({ status: ExecutionStatus.FAILED });
@@ -3796,6 +3928,91 @@ describe('NightshiftInvestigationsClient.followUpRecoveredAlert()', () => {
       }).followUpRecoveredAlert(RECOVERY)
     ).rejects.toThrow(InvestigationUnavailableError);
     expect(agenticInvestigationsClient.findOpenBySubjects).not.toHaveBeenCalled();
+  });
+});
+
+describe('NightshiftInvestigationsClient.followUpExternalAlertRecovery()', () => {
+  const RECORD = {
+    investigation_id: 'inv-1',
+    subject_type: 'slack_thread',
+    ref: {
+      adapter: 'elastic_v1',
+      connector_id: 'remote-es',
+      metadata: {
+        alert_uuid: 'alert-1',
+        rule_id: 'rule-1',
+        rule_name: 'High error rate',
+        rule_type_id: '.es-query',
+      },
+    },
+  };
+  const WINDOW = {
+    postReceivedAt: '2026-11-24T10:00:00.000Z',
+    firingSeenAt: '2026-11-24T10:20:00.000Z',
+    recoveredBy: '2026-11-24T10:25:00.000Z',
+  };
+
+  beforeEach(() => {
+    mockManagement.getWorkflow.mockResolvedValue({
+      id: BOUND_WORKFLOW_ID,
+      enabled: true,
+      valid: true,
+      definition: { steps: [], settings: { run_as: 'kibana/nightshift_agent' } },
+    });
+    mockManagement.runWorkflow.mockResolvedValue('exec-ext-1');
+  });
+
+  it('queues a recovery round like the one for alerts on this cluster', async () => {
+    withConversations(makeConversation({ id: 'inv-1', status: 'open' }));
+    const telemetry = { reportInvestigationStarted: jest.fn() };
+
+    await expect(
+      makeClient({ telemetry: telemetry as never }).followUpExternalAlertRecovery(RECORD, WINDOW)
+    ).resolves.toEqual({ investigation_id: 'inv-1', execution_id: 'exec-ext-1' });
+
+    expect(mockManagement.runWorkflow).toHaveBeenCalledWith(
+      expect.objectContaining({ id: BOUND_WORKFLOW_ID }),
+      SPACE_ID,
+      {
+        investigation_id: 'inv-1',
+        message: expect.stringContaining(
+          'was seen firing at 2026-11-24T10:20:00.000Z and recovered by 2026-11-24T10:25:00.000Z'
+        ),
+        context: {
+          source: 'alert',
+          follow_up: 'alert_recovered',
+          entry_point: 'alert_recovery',
+          alert_rule_type: '.es-query',
+        },
+      },
+      mockRequest,
+      'nightshift-investigations'
+    );
+    expect(telemetry.reportInvestigationStarted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workflow_execution_id: 'exec-ext-1',
+        entry_point: 'alert_recovery',
+        subject_type: 'slack_thread',
+        is_follow_up: true,
+      })
+    );
+    expect(investigationQuotaCallback).not.toHaveBeenCalled();
+  });
+
+  it('queues nothing when the investigation is closed', async () => {
+    withConversations(makeConversation({ id: 'inv-1', status: 'closed' }));
+    await expect(
+      makeClient().followUpExternalAlertRecovery(RECORD, WINDOW)
+    ).resolves.toBeUndefined();
+    expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('throws rather than report closed when the investigation cannot be read', async () => {
+    withConversations();
+    await expect(makeClient().followUpExternalAlertRecovery(RECORD, WINDOW)).rejects.toBeInstanceOf(
+      InvestigationNotFoundError
+    );
+    expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,5 @@
 {
-  "sha1": "17ef15f739920a666ae1696d514211f42f661862",
+  "sha1": "48288ebad6a4a1747adb15026b61f0ec0d347292",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -21,8 +21,8 @@
       }
     },
     {
-      "id": "24f1f623b044491-77d63b284d4de05",
-      "title": "Rule executor writes the columns returned by the query to the data field correctly",
+      "id": "24f1f623b044491-6cbff55b97783b9",
+      "title": "Rule executor persists metadata.routing_tags as routing.tags on the breach event",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -37,6 +37,22 @@
       }
     },
     {
+      "id": "24f1f623b044491-77d63b284d4de05",
+      "title": "Rule executor writes the columns returned by the query to the data field correctly",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
+        "line": 128,
+        "column": 8
+      }
+    },
+    {
       "id": "24f1f623b044491-5003f78ee3c2647",
       "title": "Rule executor persists ES|QL date columns as epoch millis in the data field",
       "expectedStatus": "passed",
@@ -48,8 +64,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 134,
-        "column": 17
+        "line": 180,
+        "column": 28
       }
     },
     {
@@ -64,8 +80,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 176,
-        "column": 30
+        "line": 221,
+        "column": 17
       }
     },
     {
@@ -80,8 +96,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 229,
-        "column": 9
+        "line": 275,
+        "column": 7
       }
     },
     {
@@ -96,8 +112,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 267,
-        "column": 27
+        "line": 329,
+        "column": 9
       }
     },
     {
@@ -112,8 +128,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 331,
-        "column": 16
+        "line": 374,
+        "column": 94
       }
     },
     {
@@ -128,8 +144,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 398,
-        "column": 7
+        "line": 444,
+        "column": 14
       }
     },
     {
@@ -144,7 +160,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 455,
+        "line": 500,
         "column": 9
       }
     },
@@ -160,8 +176,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 521,
-        "column": 22
+        "line": 564,
+        "column": 25
       }
     },
     {
@@ -176,8 +192,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 605,
-        "column": 22
+        "line": 649,
+        "column": 19
       }
     },
     {
@@ -192,8 +208,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 648,
-        "column": 9
+        "line": 692,
+        "column": 65
       }
     },
     {
@@ -208,8 +224,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 680,
-        "column": 9
+        "line": 726,
+        "column": 26
       }
     },
     {
@@ -224,8 +240,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 726,
-        "column": 9
+        "line": 770,
+        "column": 65
       }
     },
     {
@@ -240,8 +256,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 786,
-        "column": 9
+        "line": 831,
+        "column": 14
       }
     },
     {
@@ -256,8 +272,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 829,
-        "column": 28
+        "line": 873,
+        "column": 16
       }
     },
     {
@@ -272,8 +288,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 880,
-        "column": 25
+        "line": 925,
+        "column": 14
       }
     },
     {
@@ -288,8 +304,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 932,
-        "column": 24
+        "line": 976,
+        "column": 9
       }
     },
     {
@@ -304,8 +320,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 980,
-        "column": 25
+        "line": 1024,
+        "column": 9
       }
     },
     {
@@ -320,8 +336,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1059,
-        "column": 26
+        "line": 1105,
+        "column": 5
       }
     },
     {
@@ -336,8 +352,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1167,
-        "column": 15
+        "line": 1212,
+        "column": 29
       }
     },
     {
@@ -352,8 +368,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1245,
-        "column": 29
+        "line": 1289,
+        "column": 7
       }
     },
     {
@@ -368,8 +384,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1310,
-        "column": 29
+        "line": 1354,
+        "column": 7
       }
     },
     {
@@ -384,8 +400,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1406,
-        "column": 26
+        "line": 1450,
+        "column": 29
       }
     },
     {
@@ -400,8 +416,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1513,
-        "column": 7
+        "line": 1555,
+        "column": 30
       }
     },
     {
@@ -416,8 +432,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1578,
-        "column": 9
+        "line": 1621,
+        "column": 30
       }
     },
     {
@@ -432,8 +448,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1644,
-        "column": 11
+        "line": 1688,
+        "column": 9
       }
     },
     {
@@ -448,8 +464,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1755,
-        "column": 12
+        "line": 1799,
+        "column": 18
       }
     },
     {
@@ -464,8 +480,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1847,
-        "column": 12
+        "line": 1891,
+        "column": 18
       }
     },
     {
@@ -480,8 +496,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1899,
-        "column": 58
+        "line": 1939,
+        "column": 27
       }
     },
     {
@@ -496,8 +512,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 1967,
-        "column": 11
+        "line": 2013,
+        "column": 28
       }
     },
     {
@@ -512,8 +528,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2010,
-        "column": 11
+        "line": 2052,
+        "column": 29
       }
     },
     {
@@ -528,8 +544,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2026,
-        "column": 16
+        "line": 2069,
+        "column": 94
       }
     },
     {
@@ -544,8 +560,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2084,
-        "column": 25
+        "line": 1908,
+        "column": 27
       }
     },
     {
@@ -560,8 +576,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2162,
-        "column": 21
+        "line": 2207,
+        "column": 7
       }
     },
     {
@@ -576,8 +592,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2217,
-        "column": 31
+        "line": 2260,
+        "column": 6
       }
     },
     {
@@ -592,8 +608,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2277,
-        "column": 39
+        "line": 2323,
+        "column": 26
       }
     },
     {
@@ -608,8 +624,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2327,
-        "column": 23
+        "line": 2371,
+        "column": 9
       }
     },
     {
@@ -624,8 +640,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2378,
-        "column": 20
+        "line": 2422,
+        "column": 29
       }
     },
     {
@@ -640,8 +656,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2399,
-        "column": 11
+        "line": 2443,
+        "column": 17
       }
     },
     {
@@ -656,8 +672,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2437,
-        "column": 25
+        "line": 2479,
+        "column": 14
       }
     },
     {
@@ -672,7 +688,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/engine_executor/api/tests/rule_executor.spec.ts",
-        "line": 2470,
+        "line": 2282,
         "column": 27
       }
     },

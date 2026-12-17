@@ -44,11 +44,17 @@ export const ESQL_QUERY_ROW_LIMIT = 10_000;
  * schema-valid and reaches the index, but has no series identity. Deriving its subject in
  * TypeScript throws, which would fail the whole tick and drop every other alert in the batch.
  *
- * `gte`/`lte` cap **event** rows only. Action rows (`type IS NULL`) are not
- * window-capped: the records `DispatchStep` writes get `@timestamp` at ingest, which
+ * `gte`/`lte` in this query cap **event** rows only. Action rows (`type IS NULL`) have no
+ * upper bound: the records `DispatchStep` writes get `@timestamp` at ingest, which
  * is after `windowEnd` (`startedAt − SETTLE_BUFFER`). If those rows were dropped
  * before `INLINE STATS last_fired`, the overlap re-read would reprocess every
  * already-recorded alert on the next tick.
+ *
+ * Action rows are bounded below, but not here: `FetchAlertsStep` sends this query with a
+ * request-level `@timestamp >= gte` filter that applies to both data streams. Run without
+ * that filter, the query reads the whole `.alert-actions` history. Dropping the older rows
+ * does not change `last_fired`: a row stamped before `gte` records a
+ * `last_series_event_timestamp` earlier than every event row in the window.
  *
  * Only the action types that feed `last_fired` are read. The others (`notified`, episode
  * actions) carry an `alert_id` and are never window-capped, so each one would add a

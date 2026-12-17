@@ -20,6 +20,11 @@ export const APPLICATIONS_LABEL = i18n.translate('xpack.digitalExperience.applic
   defaultMessage: 'Applications',
 });
 
+/** In-app navigations to a page that did not reload it (soft navigations). */
+export const ROUTE_CHANGES_LABEL = i18n.translate('xpack.digitalExperience.routeChanges.label', {
+  defaultMessage: 'Route changes',
+});
+
 export const PAGE_LOADS_LABEL = i18n.translate('xpack.digitalExperience.pageLoads.label', {
   defaultMessage: 'Page loads',
 });
@@ -67,6 +72,19 @@ export const loadTimeLabel = (percentile: number): string =>
     defaultMessage: 'Load time (p{percentile})',
     values: { percentile },
   });
+
+export const FIRST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.firstSeen.label', {
+  defaultMessage: 'First seen',
+});
+
+export const VERSION_LABEL = i18n.translate('xpack.digitalExperience.version.label', {
+  defaultMessage: 'Version',
+});
+
+export const JS_ERRORS_PER_PAGE_LOAD_LABEL = i18n.translate(
+  'xpack.digitalExperience.jsErrorsPerPageLoad.label',
+  { defaultMessage: 'JS errors per page load' }
+);
 
 export const LAST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.lastSeen.label', {
   defaultMessage: 'Last seen',
@@ -158,7 +176,18 @@ export const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
   crashes: i18n.translate('xpack.digitalExperience.application.tabs.crashes', {
     defaultMessage: 'Crashes',
   }),
+  alerts: i18n.translate('xpack.digitalExperience.application.tabs.alerts', {
+    defaultMessage: 'Alerts',
+  }),
 };
+
+export const CREATE_ALERT_LABEL = i18n.translate('xpack.digitalExperience.alerts.createAction', {
+  defaultMessage: 'Create alert',
+});
+
+export const CREATE_SLO_LABEL = i18n.translate('xpack.digitalExperience.slos.createAction', {
+  defaultMessage: 'Create SLO',
+});
 
 /** The header action that opens a page's events in Discover. */
 export const OPEN_IN_DISCOVER_LABEL = i18n.translate(
@@ -246,3 +275,11 @@ export const valueWithShareLabel = (value: string, share: string): string =>
 export const OTHER_RELEASE_LABEL = i18n.translate('xpack.digitalExperience.mobile.releases.other', {
   defaultMessage: 'Other',
 });
+
+/** A click, as named when it has no element to name it by. */
+export const CLICK_LABEL = i18n.translate(
+  'xpack.digitalExperience.sessionDetail.journey.clickLabel',
+  {
+    defaultMessage: 'Click',
+  }
+);

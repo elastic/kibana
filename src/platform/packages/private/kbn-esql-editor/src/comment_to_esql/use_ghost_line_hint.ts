@@ -19,7 +19,7 @@ const EMPTY_LINE_HINT_CLASS = 'esqlGhostLineHint';
 const COMMENT_LINE_HINT_CLASS = 'esqlGhostCommentHint';
 export const CURSOR_PAUSE_MS = 400;
 
-export type GhostHintKind = 'empty' | 'comment' | null;
+type GhostHintKind = 'empty' | 'comment' | null;
 
 /**
  * Decides which (if any) ghost hint to show for the given line.

@@ -44,7 +44,7 @@ describe('AwsRds', () => {
   describe('metadata', () => {
     it('has the expected id, auth type, and ships agentBuilder only', () => {
       expect(AwsRds.metadata.id).toBe('.aws_rds');
-      expect(AwsRds.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+      expect(AwsRds.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
       expect(AwsRds.auth?.types).toEqual(['aws_credentials']);
     });
 

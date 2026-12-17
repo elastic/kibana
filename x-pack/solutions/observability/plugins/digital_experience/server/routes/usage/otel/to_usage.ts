@@ -19,6 +19,7 @@ import type {
   Breakdowns,
   FrustratedElement,
   FrustratedPage,
+  TopPage,
 } from '../../../../common/types/usage';
 import { firstBucketKey, getP75 } from '../../../lib/helpers/aggregations';
 import type { UsageAggregations } from './search_response';
@@ -27,7 +28,15 @@ type Frustration = UsageAggregations['inEnvironment']['frustration'];
 type PageSignals = UsageAggregations['inEnvironment']['pageSignals'];
 type SegmentSignals = NonNullable<UsageAggregations['inEnvironment']['segmentSignals']>['browsers'];
 
-const NO_PAGE_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
+const NO_PAGE_SIGNALS = {
+  lcpP75Ms: null,
+  inpP75Ms: null,
+  clsP75: null,
+  lcpSamples: null,
+  inpSamples: null,
+  clsSamples: null,
+  jsErrors: null,
+};
 
 /** The web vitals and JS errors of each page, by the page's key. */
 const toPageSignals = (pageSignals?: PageSignals) =>
@@ -38,6 +47,9 @@ const toPageSignals = (pageSignals?: PageSignals) =>
         lcpP75Ms: getP75(lcp.value),
         inpP75Ms: getP75(inp.value),
         clsP75: getP75(cls.value),
+        lcpSamples: lcp.doc_count,
+        inpSamples: inp.doc_count,
+        clsSamples: cls.doc_count,
         jsErrors: jsErrors.doc_count,
       },
     ])
@@ -73,9 +85,9 @@ const toBreakdowns = (logs?: UsageAggregations): Breakdowns => {
 
   return {
     pageLoads: pageLoads?.doc_count ?? 0,
-    browsers: toItems(pageLoads?.browsers.buckets, segments?.browsers),
-    operatingSystems: toItems(pageLoads?.operatingSystems.buckets, segments?.operatingSystems),
-    devices: toItems(pageLoads?.devices.buckets, segments?.devices),
+    browsers: toItems(pageLoads?.browsers?.buckets, segments?.browsers),
+    operatingSystems: toItems(pageLoads?.operatingSystems?.buckets, segments?.operatingSystems),
+    devices: toItems(pageLoads?.devices?.buckets, segments?.devices),
     countries: toItems(pageLoads?.countries?.buckets, segments?.countries),
   };
 };
@@ -110,7 +122,7 @@ const toFrustratedElements = (frustration?: Frustration): FrustratedElement[] =>
   );
 };
 
-/** Folds the URL buckets into paths; a path's sessions are the largest of its URLs. */
+/** Folds the URL buckets, which keep the origin, into paths; a path's sessions are the largest of its buckets. */
 const toFrustratedPages = (frustration?: Frustration): FrustratedPage[] => {
   const pages = new Map<string, FrustratedPage>();
   for (const { key, doc_count: total, byType, sessions } of frustration?.pages.buckets ?? []) {
@@ -132,24 +144,55 @@ const toFrustratedPages = (frustration?: Frustration): FrustratedPage[] => {
   return [...pages.values()].sort((a, b) => b.total - a.total).slice(0, TOP_ROWS);
 };
 
+type UsageMetrics = UsageAggregations['inEnvironment'];
+
+/**
+ * A routed page with no web vitals or JS errors among the pages that have them, when every such page
+ * was counted: none measured, not unknown.
+ */
+const NO_MEASURED_SIGNALS = {
+  lcpP75Ms: null,
+  inpP75Ms: null,
+  clsP75: null,
+  lcpSamples: 0,
+  inpSamples: 0,
+  clsSamples: 0,
+  jsErrors: 0,
+};
+
+/**
+ * The pages with the most views, full page loads and in-app route changes together, each with its
+ * load time, web vitals and JS errors. A page named by its URL has no known vitals: they carry the
+ * route of their page and no URL.
+ */
+const toTopPages = (metrics?: UsageMetrics): TopPage[] => {
+  const pageSignals = toPageSignals(metrics?.pageSignals);
+  // A page outside the routes with the most signals has unknown ones, unless every route was counted
+  const allSignalsCounted = (metrics?.pageSignals?.pages.sum_other_doc_count ?? 0) === 0;
+  const missingSignalsOf = (routed: boolean) =>
+    routed && allSignalsCounted ? NO_MEASURED_SIGNALS : NO_PAGE_SIGNALS;
+  return (metrics?.pageViews?.pages.buckets ?? []).map(
+    ({ key, pageLoads, routeChanges, routed }) => {
+      const url = String(key);
+      return {
+        url,
+        pageLoads: pageLoads.doc_count,
+        routeChanges: routeChanges.doc_count,
+        loadTimeP75Ms: getP75(pageLoads.loadTime),
+        ...(pageSignals.get(url) ?? missingSignalsOf(routed.doc_count > 0)),
+      };
+    }
+  );
+};
+
 /**
  * What users load and do; missing aggregations (indices that do not exist) map to empty lists and
  * `null` percentiles.
  */
 export const toUsage = (logs?: UsageAggregations): ApplicationUsage => {
   const metrics = logs?.inEnvironment;
-  const pageSignals = toPageSignals(metrics?.pageSignals);
   return {
-    topPages: (metrics?.pageLoads.topPages.buckets ?? []).map(
-      ({ key, doc_count: pageLoads, loadTime }) => {
-        return {
-          url: String(key),
-          pageLoads,
-          loadTimeP75Ms: getP75(loadTime),
-          ...(pageSignals.get(String(key)) ?? NO_PAGE_SIGNALS),
-        };
-      }
-    ),
+    topPages: toTopPages(metrics),
     breakdowns: toBreakdowns(logs),
     hasCountryVitals: (metrics?.segmentSignals?.countries.buckets ?? []).some(
       ({ lcp, inp }) => lcp.doc_count > 0 || inp.doc_count > 0

@@ -1,5 +1,5 @@
 {
-  "sha1": "492140c31c577267eb186f9744de2910857a6ab4",
+  "sha1": "d5dc1d5e6362ae71a5a2fea44f68b4b27ffd1fa8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -727,28 +727,14 @@
     {
       "id": "08ad6c943106b9a-e97f149531b91cd",
       "title": "Observability Landing Page (discover.isEsqlDefault enabled) redirects to Discover with an ES|QL query when logs data exists",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/esql_landing.spec.ts",
-        "line": 45,
-        "column": 7
-      }
-    },
-    {
-      "id": "08ad6c943106b9a-a8f4d61d87c1d79",
-      "title": "Observability Landing Page (discover.isEsqlDefault enabled) redirects to onboarding when no logs data exists",
-      "expectedStatus": "skipped",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/esql_landing.spec.ts",
-        "line": 57,
+        "line": 44,
         "column": 10
       }
     },

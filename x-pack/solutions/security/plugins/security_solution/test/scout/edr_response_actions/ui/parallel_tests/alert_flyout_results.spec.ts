@@ -53,7 +53,7 @@ spaceTest.describe(
     });
 
     spaceTest.beforeEach(async ({ browserAuth }) => {
-      await browserAuth.loginAsSecurityRole('soc_manager');
+      await browserAuth.loginAsSocManager();
     });
 
     spaceTest.afterAll(async () => {

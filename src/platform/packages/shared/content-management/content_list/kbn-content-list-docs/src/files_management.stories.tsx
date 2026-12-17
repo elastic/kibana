@@ -105,7 +105,12 @@ const useFilesProviderProps = (
         initialSort: { field: 'title', direction: 'asc' as const },
         fields: [
           { field: 'title', name: 'Name' },
-          { field: 'size', name: 'Size' },
+          {
+            field: 'size',
+            name: 'Size',
+            ascLabel: 'Smallest first',
+            descLabel: 'Largest first',
+          },
           ...(additionalSortFields ?? []),
         ],
       },
