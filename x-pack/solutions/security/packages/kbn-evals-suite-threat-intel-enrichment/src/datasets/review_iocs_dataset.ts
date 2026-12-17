@@ -352,6 +352,32 @@ export const reviewIocsDataset: ReviewIocsExample[] = [
     'version and C2 address in one sentence (mixed)'
   ),
   ipExample(
+    'Implant build moves to a new range',
+    "The actor's C2 range was updated to 45.9.148.0/24 in the build recovered from the compromised host.",
+    [ip('45.9.148.0/24', true), ip('45.9.148.0', false)],
+    'C2 range updated to (hunted)'
+  ),
+  {
+    input: {
+      title: 'Implant reports its version to the actor and a phishing sender is named',
+      text:
+        `The implant reports its version 1.4.0.2 to ${C2_A}, the actor's C2 server, every hour. ` +
+        'The phishing sender was billing@invoice-portal-secure.com, an address registered by the operators. ' +
+        'To report a suspicious message to the vendor, contact the vendor security desk at support@riverton-vendor.com.',
+    },
+    output: {
+      ips: [ip('1.4.0.2', false), ip(C2_A, true)],
+      emails: [
+        { value: 'billing@invoice-portal-secure.com', hunted: true, decidedBy: 'model' },
+        { value: 'support@riverton-vendor.com', hunted: false, decidedBy: 'model' },
+      ],
+    },
+    metadata: {
+      Title: 'review_iocs: version-flagged IP with labelled emails (mixed)',
+      source: 'authored',
+    },
+  },
+  ipExample(
     'Intrusion report with an indicator table',
     [
       '## Indicators of Compromise',
