@@ -61,4 +61,39 @@ describe('getOutputTokenLimit', () => {
       max_completion_tokens: 16000,
     });
   });
+
+  describe('connector maxTokens ceiling', () => {
+    const capped = (maxTokens: unknown) =>
+      ({
+        type: InferenceConnectorType.Inference,
+        config: { defaultModel: 'gpt-4o', maxTokens },
+      } as unknown as InferenceConnector);
+
+    it('applies when the caller sends no cap', () => {
+      expect(getOutputTokenLimit(undefined, { connector: capped(2048) })).toEqual({
+        max_tokens: 2048,
+      });
+    });
+
+    it('lowers a larger caller cap', () => {
+      expect(getOutputTokenLimit(16000, { connector: capped(2048) })).toEqual({
+        max_tokens: 2048,
+      });
+    });
+
+    it('does not raise a smaller caller cap', () => {
+      expect(getOutputTokenLimit(512, { connector: capped(2048) })).toEqual({ max_tokens: 512 });
+    });
+
+    it('ignores an invalid connector value', () => {
+      expect(getOutputTokenLimit(512, { connector: capped(0) })).toEqual({ max_tokens: 512 });
+      expect(getOutputTokenLimit(undefined, { connector: capped('abc') })).toEqual({});
+    });
+
+    it('uses max_completion_tokens for reasoning models', () => {
+      expect(
+        getOutputTokenLimit(undefined, { connector: capped(2048), modelName: 'gpt-5.2-chat' })
+      ).toEqual({ max_completion_tokens: 2048 });
+    });
+  });
 });

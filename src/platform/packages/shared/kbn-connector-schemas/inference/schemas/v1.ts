@@ -27,6 +27,7 @@ export const ConfigSchema = lazySchema(() =>
       contextWindowLength: z.coerce.number().optional(),
       headers: z.record(z.string(), z.string()).optional(),
       temperature: z.coerce.number().optional(),
+      maxTokens: z.coerce.number().int().positive().optional(),
     })
     .strict()
 );

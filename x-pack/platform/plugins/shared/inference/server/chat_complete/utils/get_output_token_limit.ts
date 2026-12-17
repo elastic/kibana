@@ -46,7 +46,14 @@ export const getOutputTokenLimit = (
   maxTokens: unknown,
   { connector, modelName, modelId }: OutputTokenLimitOptions = {}
 ): OutputTokenLimit => {
-  const normalized = normalizeMaxTokens(maxTokens);
+  // `config.maxTokens` is a hard ceiling set on the connector: it applies when the caller sends no
+  // cap and lowers any larger caller cap, but never raises a smaller one.
+  const callerCap = normalizeMaxTokens(maxTokens);
+  const connectorCap = normalizeMaxTokens(connector?.config?.maxTokens);
+  const normalized =
+    callerCap !== undefined && connectorCap !== undefined
+      ? Math.min(callerCap, connectorCap)
+      : callerCap ?? connectorCap;
   if (normalized === undefined) {
     return {};
   }
