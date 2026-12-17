@@ -1,0 +1,349 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { useCallback, useMemo, useState } from 'react';
+import { EuiButtonIcon, EuiFlexGroup, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import type { EdgeTypes, NodeTypes } from '@xyflow/react';
+import { Panel, Position, ReactFlow, useReactFlow } from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { getEbtProps } from '@kbn/ebt-click';
+import { i18n } from '@kbn/i18n';
+import {
+  DIGITAL_EXPERIENCE_EBT_ACTIONS,
+  DIGITAL_EXPERIENCE_EBT_ELEMENTS,
+} from '../../ebt_constants';
+import { useFormatters } from '../../hooks/use_formatters';
+import type { JourneyCardNodeType } from './journey_card_node';
+import { HANDLE_WIDTH, JourneyCardNode } from './journey_card_node';
+import type { JourneyColumnNodeType } from './journey_column_node';
+import { JourneyColumnNode } from './journey_column_node';
+import type { JourneyLinkEdgeType } from './journey_link_edge';
+import { JourneyLinkEdge } from './journey_link_edge';
+import { getJourneyKind, getJourneyKindColor } from './journey_colors';
+import type { JourneyColumn, JourneyLink, JourneyNode } from './journey_layout';
+import { CARD_WIDTH, computeJourneyLayout } from './journey_layout';
+
+/** What was clicked: a place in the journey, and the column it is in. */
+export interface JourneyElementEvent {
+  node: JourneyNode;
+  column: JourneyColumn;
+}
+
+export interface JourneyChartProps {
+  /** From the earliest step to the latest, each with its nodes from the top. */
+  columns: readonly JourneyColumn[];
+  /** The sessions that went from a node to a node of a column after it. */
+  links: readonly JourneyLink[];
+  height?: number;
+  /** Makes the cards buttons, and is called when one is clicked. */
+  onNodeClick?: (event: JourneyElementEvent) => void;
+  'aria-label': string;
+  'data-test-subj'?: string;
+}
+
+const DEFAULT_HEIGHT = 560;
+const NODE_TYPES: NodeTypes = { journeyCard: JourneyCardNode, journeyColumn: JourneyColumnNode };
+const EDGE_TYPES: EdgeTypes = { journeyLink: JourneyLinkEdge };
+const PRO_OPTIONS = { hideAttribution: true } as const;
+const FIT_VIEW_OPTIONS = { padding: 0.06, maxZoom: 1 } as const;
+
+/** Where the pointer is: on a card, or on a link between two. */
+interface Hover {
+  nodeId?: string;
+  linkId?: string;
+}
+
+const ZoomControls = () => {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const buttons = [
+    {
+      iconType: 'plusCircle',
+      label: i18n.translate('xpack.digitalExperience.journeyChart.zoomIn', {
+        defaultMessage: 'Zoom in',
+      }),
+      onClick: () => zoomIn(),
+      testSubj: 'journeyChartZoomIn',
+      element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_ZOOM_IN,
+    },
+    {
+      iconType: 'minusCircle',
+      label: i18n.translate('xpack.digitalExperience.journeyChart.zoomOut', {
+        defaultMessage: 'Zoom out',
+      }),
+      onClick: () => zoomOut(),
+      testSubj: 'journeyChartZoomOut',
+      element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_ZOOM_OUT,
+    },
+    {
+      iconType: 'fullScreen',
+      label: i18n.translate('xpack.digitalExperience.journeyChart.fitToView', {
+        defaultMessage: 'Fit the whole journey in view',
+      }),
+      onClick: () => fitView(FIT_VIEW_OPTIONS),
+      testSubj: 'journeyChartFitView',
+      element: DIGITAL_EXPERIENCE_EBT_ELEMENTS.JOURNEY_FIT_VIEW,
+    },
+  ];
+  return (
+    <Panel position="bottom-right">
+      <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+        {buttons.map(({ iconType, label, onClick, testSubj, element }) => (
+          <EuiToolTip key={testSubj} content={label} position="left" disableScreenReaderOutput>
+            <EuiButtonIcon
+              display="base"
+              size="s"
+              iconType={iconType}
+              aria-label={label}
+              onClick={onClick}
+              data-test-subj={testSubj}
+              {...getEbtProps({ action: DIGITAL_EXPERIENCE_EBT_ACTIONS.ZOOM_JOURNEY, element })}
+            />
+          </EuiToolTip>
+        ))}
+      </EuiFlexGroup>
+    </Panel>
+  );
+};
+
+/**
+ * The places that sessions went through before and after a step, in columns of cards, with a link as
+ * thick as the sessions that took it between the cards. Hovering or focusing a card, or hovering a
+ * link, fades everything it has nothing to do with.
+ *
+ * It is a React Flow graph: this is a graph of many to many links, which can be wider and taller than
+ * the space it has, so it can be panned and zoomed. The positions are worked out in
+ * `computeJourneyLayout`, so nothing in it can be moved. React Flow is large: load the chart with
+ * `React.lazy` where it is not needed at once.
+ */
+export const JourneyChart = ({
+  columns,
+  links,
+  height = DEFAULT_HEIGHT,
+  onNodeClick,
+  'aria-label': ariaLabel,
+  'data-test-subj': dataTestSubj = 'journeyChart',
+}: JourneyChartProps) => {
+  const euiThemeContext = useEuiTheme();
+  const { colorMode, euiTheme } = euiThemeContext;
+  const { formatNumber, formatKpiPercent } = useFormatters();
+  const [hover, setHover] = useState<Hover | null>(null);
+  const isInteractive = onNodeClick !== undefined;
+
+  const layout = useMemo(() => computeJourneyLayout(columns, links), [columns, links]);
+
+  /** The cards and links that are what the pointer is on, or next to it. */
+  const active = useMemo(() => {
+    if (!hover) {
+      return null;
+    }
+    const linkIds = new Set<string>();
+    const nodeIds = new Set<string>();
+    if (hover.linkId) {
+      const link = layout.links.find(({ id }) => id === hover.linkId);
+      if (link) {
+        linkIds.add(link.id);
+        nodeIds.add(link.source);
+        nodeIds.add(link.target);
+      }
+    } else if (hover.nodeId) {
+      nodeIds.add(hover.nodeId);
+      layout.links.forEach(({ id, source, target }) => {
+        if (source === hover.nodeId || target === hover.nodeId) {
+          linkIds.add(id);
+          nodeIds.add(source);
+          nodeIds.add(target);
+        }
+      });
+    }
+    return { linkIds, nodeIds };
+  }, [hover, layout.links]);
+
+  /** The color of a link is that of the place the sessions came from. */
+  const linkColors = useMemo(() => {
+    const colors: Record<string, string> = {};
+    const nodesById = new Map(
+      layout.nodes.map((nodeLayout) => [nodeLayout.node.id, nodeLayout.node])
+    );
+    layout.links.forEach(({ id, source }) => {
+      const sourceNode = nodesById.get(source);
+      colors[id] = getJourneyKindColor(sourceNode ? getJourneyKind(sourceNode) : 'page', {
+        euiTheme,
+      });
+    });
+    return colors;
+  }, [layout, euiTheme]);
+
+  const handleHighlight = useCallback(
+    (nodeId: string | null) => setHover(nodeId === null ? null : { nodeId }),
+    []
+  );
+
+  const handleNodeClick = useCallback(
+    (nodeId: string) => {
+      const nodeLayout = layout.nodes.find(({ node }) => node.id === nodeId);
+      const column = nodeLayout ? columns[nodeLayout.columnIndex] : undefined;
+      if (nodeLayout && column && onNodeClick) {
+        onNodeClick({ node: nodeLayout.node, column });
+      }
+    },
+    [layout.nodes, columns, onNodeClick]
+  );
+
+  const nodes = useMemo<Array<JourneyCardNodeType | JourneyColumnNodeType>>(
+    () => [
+      ...layout.columns.map(({ column, header }): JourneyColumnNodeType => ({
+        id: `column-${column.id}`,
+        type: 'journeyColumn',
+        position: { x: header.x, y: header.y },
+        width: header.width,
+        height: header.height,
+        draggable: false,
+        selectable: false,
+        focusable: false,
+        data: {
+          columnId: column.id,
+          isAnchor: column.isAnchor === true,
+          title: column.title,
+          value: column.value,
+          formattedValue: formatNumber(column.value),
+        },
+      })),
+      ...layout.nodes.map((nodeLayout): JourneyCardNodeType => {
+        const { node, rect, outgoing, incoming, columnIndex } = nodeLayout;
+        const columnValue = columns[columnIndex]?.value ?? 0;
+        const shareRatio = columnValue > 0 ? node.value / columnValue : 0;
+        const nodeLinkColors: Record<string, string> = {};
+        [...outgoing, ...incoming].forEach(({ linkId }) => {
+          nodeLinkColors[linkId] = linkColors[linkId];
+        });
+        return {
+          id: node.id,
+          type: 'journeyCard',
+          position: { x: rect.x, y: rect.y },
+          width: rect.width,
+          height: rect.height,
+          draggable: false,
+          selectable: false,
+          focusable: false,
+          // React Flow ignores the pointer on a node that cannot be dragged or selected, and has no
+          // handler of its own: the card has them, and pointer events on it also keep it from panning.
+          style: { pointerEvents: 'all' },
+          // React Flow draws a link once it has measured the handles at its ends: these draw it at once.
+          handles: [
+            ...outgoing.map(({ linkId, y, height: handleHeight }) => ({
+              id: linkId,
+              type: 'source' as const,
+              position: Position.Right,
+              x: CARD_WIDTH,
+              y,
+              width: HANDLE_WIDTH,
+              height: handleHeight,
+            })),
+            ...incoming.map(({ linkId, y, height: handleHeight }) => ({
+              id: linkId,
+              type: 'target' as const,
+              position: Position.Left,
+              x: -HANDLE_WIDTH,
+              y,
+              width: HANDLE_WIDTH,
+              height: handleHeight,
+            })),
+          ],
+          data: {
+            layout: nodeLayout,
+            shareRatio,
+            share: formatKpiPercent(shareRatio),
+            value: formatNumber(node.value),
+            isAnchor: columns[columnIndex]?.isAnchor === true,
+            isInteractive,
+            isHighlighted: active?.nodeIds.has(node.id) ?? false,
+            isDimmed: active !== null && !active.nodeIds.has(node.id),
+            linkColors: nodeLinkColors,
+            onHighlight: handleHighlight,
+            onNodeClick: handleNodeClick,
+          },
+        };
+      }),
+    ],
+    [
+      layout,
+      columns,
+      formatNumber,
+      formatKpiPercent,
+      isInteractive,
+      active,
+      linkColors,
+      handleHighlight,
+      handleNodeClick,
+    ]
+  );
+
+  const edges = useMemo<JourneyLinkEdgeType[]>(
+    () =>
+      layout.links.map(({ id, source, target, thickness }) => ({
+        id,
+        source,
+        target,
+        sourceHandle: id,
+        targetHandle: id,
+        type: 'journeyLink',
+        selectable: false,
+        focusable: false,
+        data: {
+          thickness,
+          color: linkColors[id],
+          isHighlighted: active?.linkIds.has(id) ?? false,
+          isDimmed: active !== null && !active.linkIds.has(id),
+        },
+      })),
+    [layout.links, linkColors, active]
+  );
+
+  if (layout.nodes.length === 0) {
+    return null;
+  }
+
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      data-test-subj={dataTestSubj}
+      css={{ width: '100%', height }}
+    >
+      <ReactFlow
+        // A new set of cards has another size, so it is fitted to the view again.
+        key={`${layout.width}x${layout.height}`}
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
+        colorMode={colorMode === 'DARK' ? 'dark' : 'light'}
+        fitView
+        fitViewOptions={FIT_VIEW_OPTIONS}
+        minZoom={0.1}
+        maxZoom={1.5}
+        // The cards are where the layout puts them. The chart is moved with the pointer or the
+        // buttons, and the page keeps the wheel.
+        nodesDraggable={false}
+        nodesConnectable={false}
+        nodesFocusable={false}
+        edgesFocusable={false}
+        elementsSelectable={false}
+        zoomOnScroll={false}
+        zoomOnDoubleClick={false}
+        preventScrolling={false}
+        disableKeyboardA11y
+        onEdgeMouseEnter={(_, edge) => setHover({ linkId: edge.id })}
+        onEdgeMouseLeave={() => setHover(null)}
+        proOptions={PRO_OPTIONS}
+        css={{ '--xy-background-color': 'transparent' }}
+      >
+        <ZoomControls />
+      </ReactFlow>
+    </div>
+  );
+};

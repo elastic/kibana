@@ -1,0 +1,231 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { EuiProvider } from '@elastic/eui';
+import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { createUiSettingsMock } from '../../test_utils/ui_settings_mock';
+import type { JourneyColumn, JourneyLink } from './journey_layout';
+import { getLinkId } from './journey_layout';
+import { JourneyChart } from './journey_chart';
+
+jest.mock('../../hooks/use_kibana_services');
+
+const COLUMNS: JourneyColumn[] = [
+  {
+    id: 'before',
+    title: '1 step before',
+    value: 12,
+    nodes: [
+      { id: 'home', kind: 'Viewed page', label: 'Cloud - Home', value: 9 },
+      { id: 'other-before', kind: 'Other', label: '3 more events', value: 3, isOther: true },
+    ],
+  },
+  {
+    id: 'step',
+    isAnchor: true,
+    title: 'Step',
+    value: 1,
+    nodes: [{ id: 'cart', kind: 'Viewed page', label: '/cart', value: 1 }],
+  },
+  {
+    id: 'after',
+    title: '1 step after',
+    value: 12,
+    nodes: [
+      { id: 'checkout', kind: 'Viewed page', label: '/checkout', value: 8 },
+      { id: 'help', type: 'click', kind: 'Clicked', label: 'a.help', value: 4 },
+    ],
+  },
+];
+
+const LINKS: JourneyLink[] = [
+  { source: 'home', target: 'cart', value: 9 },
+  { source: 'other-before', target: 'cart', value: 3 },
+  { source: 'cart', target: 'checkout', value: 8 },
+  { source: 'cart', target: 'help', value: 4 },
+];
+
+const linkTestSubj = (source: string, target: string) =>
+  `journeyChartLink-${getLinkId({ source, target })}`;
+
+const renderChart = (props: Partial<React.ComponentProps<typeof JourneyChart>> = {}) =>
+  render(<JourneyChart columns={COLUMNS} links={LINKS} aria-label="Journey" {...props} />, {
+    wrapper: EuiProvider,
+  });
+
+beforeEach(() => {
+  jest.mocked(useKibanaServices).mockReturnValue({
+    uiSettings: createUiSettingsMock(),
+  } as unknown as ReturnType<typeof useKibanaServices>);
+});
+
+describe('JourneyChart', () => {
+  it('draws nothing for no places', () => {
+    renderChart({ columns: [], links: [] });
+
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+  });
+
+  it('is a group with the label it is given', () => {
+    renderChart();
+
+    expect(screen.getByRole('group', { name: 'Journey' })).toBeInTheDocument();
+  });
+
+  it('titles each column with its sessions', () => {
+    renderChart();
+
+    expect(screen.getByTestId('journeyChartColumn-before')).toHaveTextContent(
+      '1 step before12 sessions'
+    );
+    expect(screen.getByTestId('journeyChartColumn-step')).toHaveTextContent('Step1 session');
+  });
+
+  it('shows the kind, the name, and the share of the column and the sessions of each card', () => {
+    renderChart();
+
+    const home = screen.getByTestId('journeyChartNode-home');
+    expect(home).toHaveTextContent('Viewed page');
+    expect(screen.getByTestId('journeyChartLabel-home')).toHaveTextContent('Cloud - Home');
+    // 9 of the 12 sessions of its column.
+    expect(screen.getByTestId('journeyChartShare-home')).toHaveTextContent('75% · 9');
+    expect(screen.getByTestId('journeyChartShare-cart')).toHaveTextContent('100% · 1');
+  });
+
+  it('tells a page from a click and from the nodes that were left out by the kind of each card', () => {
+    renderChart();
+
+    expect(screen.getByTestId('journeyChartNode-home')).toHaveAttribute('data-kind', 'page');
+    expect(screen.getByTestId('journeyChartNode-help')).toHaveAttribute('data-kind', 'click');
+    expect(screen.getByTestId('journeyChartNode-other-before')).toHaveAttribute(
+      'data-kind',
+      'other'
+    );
+  });
+
+  it('draws a meter as long as the share of the column of each card', () => {
+    renderChart();
+
+    expect(screen.getByTestId('journeyChartMeter-home')).toHaveStyle({ width: '75%' });
+    expect(screen.getByTestId('journeyChartMeter-other-before')).toHaveStyle({ width: '25%' });
+    expect(screen.getByTestId('journeyChartMeter-cart')).toHaveStyle({ width: '100%' });
+  });
+
+  it('makes the column of the step the journey is about stand out', () => {
+    renderChart();
+
+    expect(screen.getByTestId('journeyChartColumn-step')).toHaveAttribute('data-anchor', 'true');
+    expect(screen.getByTestId('journeyChartColumn-before')).toHaveAttribute('data-anchor', 'false');
+  });
+
+  it('gives a link the color of the kind of place the sessions came from', () => {
+    renderChart();
+
+    const strokeOf = (source: string, target: string) =>
+      screen.getByTestId(linkTestSubj(source, target)).querySelector('path')?.style.stroke;
+
+    // Two links that leave the same card share its color, and a page's is not that of the others.
+    expect(strokeOf('cart', 'checkout')).toBe(strokeOf('cart', 'help'));
+    expect(strokeOf('home', 'cart')).toBeTruthy();
+    expect(strokeOf('home', 'cart')).not.toBe(strokeOf('other-before', 'cart'));
+  });
+
+  it('shows the nodes that were left out as one card', () => {
+    renderChart();
+
+    expect(screen.getByTestId('journeyChartLabel-other-before')).toHaveTextContent('3 more events');
+    expect(screen.getByTestId('journeyChartShare-other-before')).toHaveTextContent('25% · 3');
+  });
+
+  it('draws a link for each pair of places that sessions went between', () => {
+    renderChart();
+
+    LINKS.forEach(({ source, target }) =>
+      expect(screen.getByTestId(linkTestSubj(source, target))).toBeInTheDocument()
+    );
+  });
+
+  it('tells which card was clicked and its column', () => {
+    const onNodeClick = jest.fn();
+    renderChart({ onNodeClick });
+
+    // Not `userEvent.click`: its mouse down has no `view`, which the panning of React Flow reads.
+    fireEvent.click(screen.getByTestId('journeyChartNode-checkout'));
+
+    expect(onNodeClick).toHaveBeenCalledWith({ node: COLUMNS[2].nodes[0], column: COLUMNS[2] });
+  });
+
+  it('labels each card for screen readers', () => {
+    renderChart({ onNodeClick: jest.fn() });
+
+    expect(
+      screen.getByRole('button', {
+        name: 'Viewed page: /checkout, 8 sessions, 66.7% of the column',
+      })
+    ).toBeInTheDocument();
+  });
+
+  it('shows cards, not buttons, when nothing listens to clicks', () => {
+    renderChart();
+
+    expect(screen.getByTestId('journeyChartNode-home')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cloud - Home/ })).not.toBeInTheDocument();
+  });
+
+  it('fades what a card has nothing to do with when the pointer is on it', async () => {
+    renderChart({ onNodeClick: jest.fn() });
+
+    await userEvent.hover(screen.getByTestId('journeyChartNode-checkout'));
+
+    // The card, the link to it and the card it comes from stay.
+    expect(screen.getByTestId('journeyChartNode-checkout')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('journeyChartNode-cart')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId(linkTestSubj('cart', 'checkout'))).toHaveStyle({ opacity: '1' });
+    // The rest of the journey fades.
+    expect(screen.getByTestId('journeyChartNode-help')).toHaveStyle({ opacity: '0.35' });
+    expect(screen.getByTestId('journeyChartNode-home')).toHaveStyle({ opacity: '0.35' });
+    expect(screen.getByTestId(linkTestSubj('cart', 'help'))).toHaveStyle({ opacity: '0.35' });
+
+    await userEvent.unhover(screen.getByTestId('journeyChartNode-checkout'));
+
+    expect(screen.getByTestId('journeyChartNode-help')).toHaveStyle({ opacity: '1' });
+  });
+
+  it('does the same when a card has the focus', async () => {
+    renderChart({ onNodeClick: jest.fn() });
+
+    await userEvent.tab();
+
+    expect(screen.getByTestId('journeyChartNode-home')).toHaveFocus();
+    expect(screen.getByTestId('journeyChartNode-checkout')).toHaveStyle({ opacity: '0.35' });
+    expect(screen.getByTestId(linkTestSubj('home', 'cart'))).toHaveStyle({ opacity: '1' });
+  });
+
+  it('keeps the two cards of a link, and fades the rest, when the pointer is on the link', async () => {
+    renderChart({ onNodeClick: jest.fn() });
+
+    await userEvent.hover(screen.getByTestId(linkTestSubj('cart', 'help')));
+
+    expect(screen.getByTestId('journeyChartNode-cart')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('journeyChartNode-help')).toHaveStyle({ opacity: '1' });
+    expect(screen.getByTestId('journeyChartNode-checkout')).toHaveStyle({ opacity: '0.35' });
+    expect(screen.getByTestId(linkTestSubj('cart', 'checkout'))).toHaveStyle({ opacity: '0.35' });
+  });
+
+  it('has buttons to zoom in and out and to fit the whole journey in view', () => {
+    renderChart();
+
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom out' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Fit the whole journey in view' })
+    ).toBeInTheDocument();
+  });
+});
