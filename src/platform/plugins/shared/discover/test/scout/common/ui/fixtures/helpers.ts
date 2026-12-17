@@ -17,6 +17,7 @@ import type {
 import { expect } from '@kbn/scout/ui';
 import { DISCOVER_QUERY_MODE_KEY } from '../../../../../common/constants';
 import * as testData from './constants';
+import type { DiscoverPageObjects } from '.';
 
 export type QueryMode = 'classic' | 'esql';
 
@@ -284,7 +285,7 @@ export const expectSearchSourceAlertInitialResults = async (
 ): Promise<void> => {
   expect(await pageObjects.filterBar.getFilterCount()).toBe(0);
   expect(await pageObjects.queryBar.getQuery()).toBe('');
-  await expect(pageObjects.discover.getSelectedDataView()).toHaveAccessibleName(dataViewName);
+  await pageObjects.discover.expectSelectedDataView(dataViewName);
   await pageObjects.discover.getCurrentDataViewId();
   await expect.poll(() => pageObjects.discover.getHitCountInt()).toBe(5);
 };
@@ -349,7 +350,7 @@ export const waitForStoredQueryMode = async (
 
 export const switchToMode = async (
   page: ScoutPage,
-  pageObjects: ScoutTestFixtures['pageObjects'],
+  pageObjects: DiscoverPageObjects,
   mode: QueryMode
 ): Promise<void> => {
   if (mode === 'esql') {
@@ -394,7 +395,7 @@ export const getCurrentAndStoredMode = async (
  * the caller so it stays in the test body, not hidden inside a helper.
  */
 export const runCascadeQuery = async (
-  pageObjects: ScoutTestFixtures['pageObjects'],
+  pageObjects: DiscoverPageObjects,
   query: string
 ): Promise<boolean> => {
   await pageObjects.discover.writeAndSubmitEsqlQuery(query);
@@ -409,22 +410,16 @@ const PAGE_TEST_SUBJ = '[data-test-subj="dscPage"]';
 const TABS_BAR_TEST_SUBJ = '[data-test-subj="unifiedTabs_tabsBar"]';
 
 /**
- * Left out of page-level scans, both pre-existing violations we do not own:
+ * Left out of page-level scans: a pre-existing violation we do not own. EUI's
+ * virtualized grid body scrolls without being keyboard focusable
+ * (`scrollable-region-focusable`) whenever it overflows.
  *
- * - the tabs bar's tablist holds its tabs through `aria-owns` rather than as
- *   children (`aria-required-children`, `@kbn/unified-tabs`);
- * - EUI's virtualized grid body scrolls without being keyboard focusable
- *   (`scrollable-region-focusable`) whenever it overflows.
- *
- * Both are scoped to the offending node so the rest of the tabs bar and the
- * rest of the grid stay covered. The grid scroll container has no test subject
- * or role, so its EUI class is the only handle — if that class is ever renamed
- * the scan fails loudly on the violation rather than silently losing coverage.
+ * It is scoped to the offending node so the rest of the grid stays covered. The
+ * grid scroll container has no test subject or role, so its EUI class is the
+ * only handle — if that class is ever renamed the scan fails loudly on the
+ * violation rather than silently losing coverage.
  */
-const PAGE_SCAN_EXCLUSIONS = [
-  '[data-test-subj="unifiedTabs_tabsBar"] [role="tablist"]',
-  '.euiDataGrid__virtualized',
-];
+const PAGE_SCAN_EXCLUSIONS = ['.euiDataGrid__virtualized'];
 
 /**
  * Runs an axe scan over the Discover page and returns the violations, so the

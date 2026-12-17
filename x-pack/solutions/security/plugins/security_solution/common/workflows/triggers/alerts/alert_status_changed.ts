@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { CommonTriggerDefinition } from '@kbn/workflows-extensions/common';
 import {
   MAX_ALERTS_PER_TRIGGER,
   MAX_ID_LENGTH,
   previousStatusSchema,
+  versionConflictsSchema,
   workflowStatusEnum,
 } from '../constants';
 import {
@@ -21,6 +22,7 @@ import {
   ALERT_STATUS_CHANGED_TRIGGER_DOCUMENTATION_DETAILS,
   ALERT_STATUS_CHANGED_TRIGGER_TITLE,
   TRIGGER_SCHEMA_STATUS_DESCRIPTION,
+  TRIGGER_SCHEMA_VERSION_CONFLICTS_DESCRIPTION,
 } from '../translations';
 
 export const AlertStatusChangedTriggerId = 'security.alertStatusChanged' as const;
@@ -48,18 +50,23 @@ steps:
           alertId: "{{ foreach.item }}"
 \`\`\``;
 
-const alertStatusChangedEventSchema = z.object({
-  alertIds: z
-    .array(z.string().min(1).max(MAX_ID_LENGTH))
-    .max(MAX_ALERTS_PER_TRIGGER)
-    .meta({ description: ALERT_STATUS_CHANGED_SCHEMA_ALERT_IDS_DESCRIPTION }),
-  status: workflowStatusEnum.meta({ description: TRIGGER_SCHEMA_STATUS_DESCRIPTION }),
-  previousStatuses: z
-    .array(previousStatusSchema)
-    .max(MAX_ALERTS_PER_TRIGGER)
-    .meta({ description: ALERT_STATUS_CHANGED_SCHEMA_PREVIOUS_STATUSES_DESCRIPTION }),
-  truncated: z.boolean().meta({ description: ALERT_STATUS_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION }),
-});
+const alertStatusChangedEventSchema = lazySchema(() =>
+  z.object({
+    alertIds: z
+      .array(z.string().min(1).max(MAX_ID_LENGTH))
+      .max(MAX_ALERTS_PER_TRIGGER)
+      .meta({ description: ALERT_STATUS_CHANGED_SCHEMA_ALERT_IDS_DESCRIPTION }),
+    status: workflowStatusEnum.meta({ description: TRIGGER_SCHEMA_STATUS_DESCRIPTION }),
+    previousStatuses: z
+      .array(previousStatusSchema)
+      .max(MAX_ALERTS_PER_TRIGGER)
+      .meta({ description: ALERT_STATUS_CHANGED_SCHEMA_PREVIOUS_STATUSES_DESCRIPTION }),
+    truncated: z.boolean().meta({ description: ALERT_STATUS_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION }),
+    versionConflicts: versionConflictsSchema.meta({
+      description: TRIGGER_SCHEMA_VERSION_CONFLICTS_DESCRIPTION,
+    }),
+  })
+);
 
 export const alertStatusChangedTriggerDef: CommonTriggerDefinition = {
   id: AlertStatusChangedTriggerId,

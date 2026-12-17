@@ -2,7 +2,7 @@
 
 This folder defines the managed Elasticsearch resources for alerting v2:
 
-- data streams with explicit mappings and ILM policies
+- data streams with explicit mappings and data stream lifecycle
 - ES|QL views layered over those streams
 - the startup registration path that initializes them at plugin start
 
@@ -19,6 +19,15 @@ If you change stored document shape, retention behavior, or ES|QL views, this fo
 | Startup initialization | `register_resources.ts` |
 
 `register_resources.ts` registers datastreams and ES|QL views, then asks `ResourceManager` to start initialization during plugin start.
+
+Initialization runs in the background and retries transient Elasticsearch errors with `STARTUP_RETRY_POLICY` (`lib/services/retry_service/retry_policies.ts`): full jitter backoff from 1s, capped at 30s, for 12 retries. That is about 2 minutes on average and 4 at most, enough to survive the Elasticsearch unavailability seen during rollouts. Permanent errors (e.g. an invalid mapping) fail the resource at once. While a resource initializes:
+
+- the rule executor and the dispatcher wait for it, and stop waiting when Task Manager cancels the run or the dispatcher tick deadline passes;
+- the alert action and alert event clients do not wait: they fail at once with a retryable 503 `ALERTING_NOT_READY`. The alert event client waits only when the caller passes an abort signal, as the Create Alert and Create Signal workflow steps do, so the caller can stop the wait.
+
+A resource that failed does not answer with `ALERTING_NOT_READY`: the clients and the wait fail with the error it failed with.
+
+Writes require a data stream (`require_data_stream`), so a write that arrives before the index template exists is rejected instead of creating a plain index.
 
 ## Design principles
 
@@ -55,10 +64,14 @@ This stream is the durable history of rule evaluation.
 | `alert.status_count` | `long` | Consecutive count within the current alert status. |
 | `episode.id`, `episode.status`, `episode.status_count` | `alias` | Aliases of the `alert.*` fields, so queries on the pre-v8 names keep working. Aliases are not stored in `_source` and cannot be written. |
 | `severity` | `keyword` | Optional. Best-effort severity extracted from the ES\|QL `severity` column on breached events. One of `info`, `low`, `medium`, `high`, `critical`. |
+| `routing.tags` | `keyword` | Optional, `ignore_above: 128`. Action-policy routing tags, nested under `routing`. Top-level so events with no `rule` object can set it. Mapped in v11. `createAlertEvent` writes them when the caller sends `routing.tags`. The rule executor copies `metadata.routing_tags` onto new alert-kind events when the rule has routing tags. The dispatcher still matches tags from the rule. |
+| `reason` | `keyword` | Optional, `ignore_above: 1024`. The rule's `reason` template rendered against the query row. Only set on `breached` events built from a query row, at most 1,024 characters (`MAX_REASON_TEMPLATE_LENGTH`), so every reason is indexed and ES\|QL reads it in full. The `ignore_above` only guards against a longer value making Elasticsearch reject the whole event. |
+| `reason.text` | `text` | Sub-field of `reason` for full-text search by words (`match`, or `MATCH(reason.text, "...")` in ES\|QL). Mapped in v12. |
 
 Writers:
 
 - `lib/rule_executor/steps/store_alert_events.ts`
+- `lib/alert_events_client/alert_events_client.ts` (`createAlertEvent`)
 
 Readers:
 
@@ -83,17 +96,19 @@ This stream is the dispatcher's durable memory and also stores user/system actio
 | `actor.profile_uid` | `keyword` | User profile uid of a `user` actor. Absent for `internal` actors and for users without a resolvable profile. |
 | `action_type` | `keyword` | `fire`, `suppress`, `notified`, `ack`, `deactivate`, and related values. |
 | `group_hash` | `keyword` | Series identity. |
-| `episode_id` | `keyword` | Optional episode scope. |
-| `episode_status` | `keyword` | Optional episode status captured with the action. |
+| `alert_id` | `keyword` | Optional episode scope. Null for series-level actions such as `snooze`. Named `episode_id` before v8. |
+| `alert_status` | `keyword` | Optional episode status captured with the action. Named `episode_status` before v8. |
 | `rule_id` | `keyword` | Rule identifier. |
-| `tags` | `keyword` | Optional tags. |
-| `notification_group_id` | `keyword` | Group identity for throttling / notify tracking. |
+| `tags` | `keyword` | Tag set of a `tag` action. |
+| `assignee_uid` | `keyword` | User profile uid set by an `assign` action; null when unassigned. |
+| `action_group_id` | `keyword` | Action group of a `notified` record. With `alert_id`, the key read by throttling and the already-notified lookup. |
 | `source` | `keyword` | Origin marker. |
 | `reason` | `text` | Human-readable explanation. |
 
 Writers:
 
-- `lib/dispatcher/steps/store_actions_step.ts`
+- `lib/dispatcher/steps/dispatch_step.ts` (with `lib/dispatcher/steps/utils/series_ledger.ts`)
+- `lib/dispatcher/dispatcher.ts` (`unmatched` records written by the stuck-watermark escape hatch)
 - alert action routes under `server/routes/alert_actions/`
 
 Readers:
@@ -119,31 +134,32 @@ These actions are created through the alert action routes and clients. They chan
 | `unsnooze` | User/API | Clears an active snooze. |
 | `deactivate` | User/API | Disables the alert or episode from active notification handling. |
 | `activate` | User/API | Reverses a previous deactivation. |
-| `tag` | User/API | Attaches tags/metadata to the alert action history. |
+| `assign` | User/API | Sets the episode's assignee (`assignee_uid`, null to unassign). The latest `assign` wins. Not read by the dispatcher. |
+| `tag` | User/API | Replaces the episode's tags with the given set (`tags`). The latest `tag` wins. Not read by the dispatcher. |
 
 ### Dispatcher outcome actions
 
-These actions are written by `StoreActionsStep` to record what the dispatcher decided during a run.
+These actions are written by `DispatchStep` to record what the dispatcher decided during a run, after each dispatch chunk (and `unmatched`, by the escape hatch in `dispatcher.ts`). `fire`, `suppress` and `unmatched` are written for a series only once every action group holding one of its alerts has concluded, because one of these records hides every event of the series up to its `last_series_event_timestamp`.
 
 | Action type | Written by | Meaning |
 | --- | --- | --- |
-| `fire` | Dispatcher | This episode was eligible for dispatch in the current run. |
-| `notified` | Dispatcher | A notification group was actually scheduled/sent. This is group-level history used for throttling. |
-| `suppress` | Dispatcher | The episode was intentionally not fired in this run, for example because suppression logic or throttling held it back. |
-| `unmatched` | Dispatcher | The episode stayed dispatchable but matched no enabled notification policy. |
+| `fire` | Dispatcher | The series was dispatched in this run, or its content was already notified by an earlier run. Series-level: no `alert_id`. |
+| `notified` | Dispatcher | The action group concluded for this alert: its workflows were scheduled, or their scheduling failed (reported as a `dispatch_failed` event, not retried). Written once per (`action_group_id`, `alert_id`) right after the dispatch chunk, with `last_series_event_timestamp` set to the alert's event time. Used for throttling and to skip content an aborted tick already handled. Records written before this carry no `alert_id`. |
+| `suppress` | Dispatcher | The series was intentionally not fired in this run, for example because a user action (ack, snooze, deactivate), a maintenance window or throttling held it back. Series-level: no `alert_id`. |
+| `unmatched` | Dispatcher | The series stayed dispatchable but matched no enabled action policy. Also written by the stuck-watermark escape hatch for every alert of a window it skips. Series-level: no `alert_id`. |
 
 ### Why both `fire` and `notified` exist
 
-The dispatcher records both per-episode and per-group outcomes:
+The dispatcher records both per-series and per-group outcomes:
 
-- `fire` means an individual episode reached the dispatch stage
-- `notified` means a notification group was actually sent and is the durable record later throttling queries look at
+- `fire` means the series reached the dispatch stage. It carries no `alert_id`, and the scan uses it to skip the series on later ticks
+- `notified` means an action group concluded for one alert (scheduled, or failed to schedule), keyed by (`action_group_id`, `alert_id`). It is the durable record that throttling and the already-notified guard read; whether a workflow actually ran is in the `dispatched` / `dispatch_failed` events
 
-That distinction is why `.alert-actions` stores both episode-scoped and notification-group-scoped fields.
+That distinction is why `.alert-actions` stores both series-scoped and action-group-scoped fields.
 
 ## ES|QL views
 
-ES|QL views are registered as `optional: true`, which lets Kibana start even on clusters without ES|QL view support.
+The views below are defined in `esql_views/` but not registered: `getEsqlViewDefinitions()` in `esql_views/register.ts` returns an empty list, so Kibana does not create them. Once registered, a failed view does not block Kibana startup or alerting tasks: the rule executor and the dispatcher wait only for the resources they name (`ResourceManager.waitForResources()`), and neither depends on a view. This lets Kibana run on clusters without ES|QL view support.
 
 | Key | View name | Summary |
 | --- | --- | --- |
@@ -181,12 +197,6 @@ Disallowed changes:
 4. Update writers and readers that need to understand the new field.
 5. Update the relevant README if the field changes the architecture or contributor mental model.
 
-### Mapping changes that cannot be applied in place
-
-Elasticsearch cannot apply some mapping changes to existing backing indices, for example turning a concrete field into an `alias`. For those, set `forceReset: { version }` on the resource definition, where `version` is the last datastream version with the old mapping. On startup, `DatastreamInitializer` installs the current template, then deletes a data stream created from that version or below and recreates it. Installing the template first means that a write from a node still running the previous version recreates the data stream with the current mapping. All of its documents are lost.
-
-`.rule-events` uses `forceReset: { version: 7 }` for the `episode.*` to `alert.*` rename in v8, and `.alert-actions` uses `forceReset: { version: 6 }` for the `actor` keyword to object change in v7. Keep `forceReset.version` unchanged when bumping the datastream versions later.
-
 ## Example: adding a new optional alert event field
 
 If you add a new optional field to `.rule-events`, the minimum change set is usually:
@@ -198,14 +208,50 @@ If you add a new optional field to `.rule-events`, the minimum change set is usu
 
 That keeps stored schema, runtime validation, and application code aligned.
 
-## ILM and retention
+## Lifecycle and retention
 
-Current ILM policies keep both streams in the hot phase with rollover on:
+Both streams use data stream lifecycle (DSL), not ILM. Rollover follows the Elasticsearch DSL defaults. `.alert-actions` has no DSL retention; a cleanup task deletes its dispatcher docs instead (see below).
 
-- `30d` max age
-- `50gb` primary shard size
+`.rule-events` retention is set in `kibana.yml`:
 
-See the `*_ILM_POLICY` definitions in the datastream files if you need to change retention behavior.
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `xpack.alerting_v2.retention.ruleEvents.enabled` | `false` | |
+| `xpack.alerting_v2.retention.ruleEvents.dataRetention` | `90d` | Units `d`, `h`, `m`, `s` or `ms` (no `w`). Minimum `30d`. |
+
+`DatastreamInitializer` applies the `.rule-events` lifecycle with `PUT _data_stream/.rule-events/_lifecycle` on every startup (`manageLifecycle: true`), because `@kbn/data-streams` only updates it on a template version bump. Changes take effect on restart, disabling retention removes `data_retention`, and any retention set by hand on `.rule-events` is overwritten. `.alert-actions` is left untouched. A failed update fails the stream's initialization, so a previous, retention is never silently kept.
+
+The lifecycle and the `index.final_pipeline` and `index.auto_expand_replicas` settings of existing backing indices are only written when the deployed index template version (`_meta.version`) is not newer than the Kibana's own. During a rolling upgrade or after a rollback, an older Kibana leaves them as a newer Kibana set them, and its own retention config is not applied until it runs the same or a newer version. Bump the data stream version whenever a code change affects the lifecycle or these settings.
+
+Caveats:
+
+- An active episode that stops getting new events expires once its last event is older than the window, with no recovery event or notification. This happens for rules using `no_data: ignore` with manual, condition or query recovery, and for rules that are disabled or keep failing.
+- Retention applies to the whole stream, not per rule, source or space. Significant Events shares this stream.
+- DSL deletes whole backing indices measured from rollover, so documents can live a little longer than the window.
+
+### `.alert-actions` cleanup
+
+The `alerting_v2:alert_actions_cleanup` task runs daily and deletes the dispatcher's bookkeeping docs (`action_type` of `fire`, `suppress` or `unmatched`) older than the retention. All other action types, including user actions and `notified`, are kept.
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `xpack.alerting_v2.retention.alertActions.dispatcher.enabled` | `false` | When `false`, the task is removed at startup. |
+| `xpack.alerting_v2.retention.alertActions.dispatcher.dataRetention` | `90d` | Minimum `1d`. |
+
+Deleted docs only free disk space once their segments merge.
+
+### Alert deletion
+
+The `alerting_v2:alert_deletion` task deletes whole alerts in one space: every `.rule-events` doc with the alert's `alert.id` and every `.alert-actions` doc with its `alert_id`. An alert is selected by its latest `alert.status` (`internal` source only):
+
+- `pending`, `active` or `recovering`, with its first event older than the active threshold
+- `inactive`, with its last event older than the inactive threshold
+
+The task pages through alerts in the space 500 at a time, then runs a delete-by-query throttled to 1,000 docs/s for each page: `.alert-actions` first, then `.rule-events`. It waits for each delete-by-query before moving on. Each run works for about a minute, then saves its place in task state and runs again, so a large cleanup spans several runs. Only one cleanup runs per space at a time.
+
+Each run sets `kibana.task.data.alert_deletion` (`space_id`, `mode`, `status`, `alerts_deleted`, `started_at`) on its event log doc. `status` is `in_progress`, `completed` or `failed`. A finished or failed cleanup writes one audit event (`alerting_v2_alert_delete`). Transient Elasticsearch errors don't fail a cleanup: it keeps its progress and resumes a minute later, and a delete-by-query task that disappears (for example after a node restart) is started again. A cleanup that hasn't finished after a day fails. On failure the delete-by-query is cancelled, alerts already deleted stay deleted, and `alerts_deleted` counts only completed pages.
+
+`.alert-actions` docs without an `alert_id` (series-level actions) are not deleted.
 
 ## Related server code
 
@@ -213,6 +259,6 @@ See the `*_ILM_POLICY` definitions in the datastream files if you need to change
 | --- | --- |
 | `lib/services/resource_service/` | Resource registration and initialization orchestration |
 | `lib/rule_executor/steps/store_alert_events.ts` | Writes `.rule-events` |
-| `lib/dispatcher/steps/store_actions_step.ts` | Writes `.alert-actions` |
+| `lib/dispatcher/steps/dispatch_step.ts` | Writes `.alert-actions` |
 | `lib/dispatcher/queries.ts` | Reads from `.rule-events` and `.alert-actions` |
 | `lib/director/queries.ts` | Reads latest alert state from `.rule-events` |

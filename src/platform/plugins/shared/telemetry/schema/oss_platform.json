@@ -264,6 +264,137 @@
             }
           }
         },
+        "digital_experience": {
+          "properties": {
+            "appId": {
+              "type": "keyword",
+              "_meta": {
+                "description": "The application being tracked"
+              }
+            },
+            "viewId": {
+              "type": "keyword",
+              "_meta": {
+                "description": "Always `main`"
+              }
+            },
+            "clicks_total": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application since we started counting them"
+              }
+            },
+            "clicks_7_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 7 days"
+              }
+            },
+            "clicks_30_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 30 days"
+              }
+            },
+            "clicks_90_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 90 days"
+              }
+            },
+            "minutes_on_screen_total": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen since we started counting them."
+              }
+            },
+            "minutes_on_screen_7_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 7 days"
+              }
+            },
+            "minutes_on_screen_30_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 30 days"
+              }
+            },
+            "minutes_on_screen_90_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 90 days"
+              }
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "properties": {
+                  "appId": {
+                    "type": "keyword",
+                    "_meta": {
+                      "description": "The application being tracked"
+                    }
+                  },
+                  "viewId": {
+                    "type": "keyword",
+                    "_meta": {
+                      "description": "The application view being tracked"
+                    }
+                  },
+                  "clicks_total": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the application sub view since we started counting them"
+                    }
+                  },
+                  "clicks_7_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 7 days"
+                    }
+                  },
+                  "clicks_30_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 30 days"
+                    }
+                  },
+                  "clicks_90_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 90 days"
+                    }
+                  },
+                  "minutes_on_screen_total": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application sub view is active and on-screen since we started counting them."
+                    }
+                  },
+                  "minutes_on_screen_7_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 7 days"
+                    }
+                  },
+                  "minutes_on_screen_30_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 30 days"
+                    }
+                  },
+                  "minutes_on_screen_90_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 90 days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "discover": {
           "properties": {
             "appId": {
@@ -1705,7 +1836,269 @@
             }
           }
         },
+        "workflowsForms": {
+          "properties": {
+            "appId": {
+              "type": "keyword",
+              "_meta": {
+                "description": "The application being tracked"
+              }
+            },
+            "viewId": {
+              "type": "keyword",
+              "_meta": {
+                "description": "Always `main`"
+              }
+            },
+            "clicks_total": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application since we started counting them"
+              }
+            },
+            "clicks_7_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 7 days"
+              }
+            },
+            "clicks_30_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 30 days"
+              }
+            },
+            "clicks_90_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 90 days"
+              }
+            },
+            "minutes_on_screen_total": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen since we started counting them."
+              }
+            },
+            "minutes_on_screen_7_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 7 days"
+              }
+            },
+            "minutes_on_screen_30_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 30 days"
+              }
+            },
+            "minutes_on_screen_90_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 90 days"
+              }
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "properties": {
+                  "appId": {
+                    "type": "keyword",
+                    "_meta": {
+                      "description": "The application being tracked"
+                    }
+                  },
+                  "viewId": {
+                    "type": "keyword",
+                    "_meta": {
+                      "description": "The application view being tracked"
+                    }
+                  },
+                  "clicks_total": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the application sub view since we started counting them"
+                    }
+                  },
+                  "clicks_7_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 7 days"
+                    }
+                  },
+                  "clicks_30_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 30 days"
+                    }
+                  },
+                  "clicks_90_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 90 days"
+                    }
+                  },
+                  "minutes_on_screen_total": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application sub view is active and on-screen since we started counting them."
+                    }
+                  },
+                  "minutes_on_screen_7_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 7 days"
+                    }
+                  },
+                  "minutes_on_screen_30_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 30 days"
+                    }
+                  },
+                  "minutes_on_screen_90_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 90 days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "agent_builder": {
+          "properties": {
+            "appId": {
+              "type": "keyword",
+              "_meta": {
+                "description": "The application being tracked"
+              }
+            },
+            "viewId": {
+              "type": "keyword",
+              "_meta": {
+                "description": "Always `main`"
+              }
+            },
+            "clicks_total": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application since we started counting them"
+              }
+            },
+            "clicks_7_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 7 days"
+              }
+            },
+            "clicks_30_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 30 days"
+              }
+            },
+            "clicks_90_days": {
+              "type": "long",
+              "_meta": {
+                "description": "General number of clicks in the application over the last 90 days"
+              }
+            },
+            "minutes_on_screen_total": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen since we started counting them."
+              }
+            },
+            "minutes_on_screen_7_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 7 days"
+              }
+            },
+            "minutes_on_screen_30_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 30 days"
+              }
+            },
+            "minutes_on_screen_90_days": {
+              "type": "float",
+              "_meta": {
+                "description": "Minutes the application is active and on-screen over the last 90 days"
+              }
+            },
+            "views": {
+              "type": "array",
+              "items": {
+                "properties": {
+                  "appId": {
+                    "type": "keyword",
+                    "_meta": {
+                      "description": "The application being tracked"
+                    }
+                  },
+                  "viewId": {
+                    "type": "keyword",
+                    "_meta": {
+                      "description": "The application view being tracked"
+                    }
+                  },
+                  "clicks_total": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the application sub view since we started counting them"
+                    }
+                  },
+                  "clicks_7_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 7 days"
+                    }
+                  },
+                  "clicks_30_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 30 days"
+                    }
+                  },
+                  "clicks_90_days": {
+                    "type": "long",
+                    "_meta": {
+                      "description": "General number of clicks in the active application sub view over the last 90 days"
+                    }
+                  },
+                  "minutes_on_screen_total": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application sub view is active and on-screen since we started counting them."
+                    }
+                  },
+                  "minutes_on_screen_7_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 7 days"
+                    }
+                  },
+                  "minutes_on_screen_30_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 30 days"
+                    }
+                  },
+                  "minutes_on_screen_90_days": {
+                    "type": "float",
+                    "_meta": {
+                      "description": "Minutes the application is active and on-screen active application sub view over the last 90 days"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "alertzero": {
           "properties": {
             "appId": {
               "type": "keyword",
@@ -10022,10 +10415,41 @@
                         "description": "The referrerPolicy response header, \"NULL\" if disabled."
                       }
                     },
-                    "permissionsPolicyConfigured": {
-                      "type": "boolean",
-                      "_meta": {
-                        "description": "Indicates if the permissionsPolicy response header has been configured."
+                    "permissionsPolicy": {
+                      "properties": {
+                        "configured": {
+                          "type": "boolean",
+                          "_meta": {
+                            "description": "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting is set, either to a policy string or to null. Replaces permissionsPolicyConfigured from 9.7.0, which was true on every deployment from 8.9.0 to 9.6."
+                          }
+                        },
+                        "disabled": {
+                          "type": "boolean",
+                          "_meta": {
+                            "description": "Indicates if the Permissions-Policy response header is disabled, either by setting the deprecated server.securityResponseHeaders.permissionsPolicy to null or by setting permissionsPolicy.enabled to false."
+                          }
+                        },
+                        "stricterThanBaseline": {
+                          "type": "boolean",
+                          "_meta": {
+                            "description": "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting does not allow a source that Kibana's built-in policy allows, because it blocks the source or does not set the directive. The permissionsPolicy.<directive> settings that replace it cannot express this."
+                          }
+                        },
+                        "unsupportedDirectives": {
+                          "type": "array",
+                          "items": {
+                            "type": "keyword",
+                            "_meta": {
+                              "description": "A directive in the deprecated server.securityResponseHeaders.permissionsPolicy or permissionsPolicyReportOnly setting that the permissionsPolicy.<directive> settings do not support. The report-only setting is counted only when permissionsPolicy.report_to is set, because Kibana does not send that header without it. Unknown names are reported as \"other\"."
+                            }
+                          }
+                        },
+                        "multipleReportTo": {
+                          "type": "boolean",
+                          "_meta": {
+                            "description": "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy and permissionsPolicyReportOnly settings, together, send reports to more than one endpoint. The permissionsPolicy.report_to setting that replaces them accepts one endpoint for both."
+                          }
+                        }
                       }
                     },
                     "disableEmbedding": {
@@ -11814,12 +12238,6 @@
             "description": "Non-default value of setting."
           }
         },
-        "securitySolution:enableNewFlyout": {
-          "type": "boolean",
-          "_meta": {
-            "description": "Allows users to enable/disable the new flyout system."
-          }
-        },
         "securitySolution:enableAssetCriticality": {
           "type": "boolean",
           "_meta": {
@@ -11850,13 +12268,13 @@
             "description": "Allows users to enable/disable the SIEM Readiness feature."
           }
         },
-        "securitySolution:enableCloudConnector": {
-          "type": "boolean",
+        "securitySolution:defaultFieldFormatsVersion": {
+          "type": "long",
           "_meta": {
-            "description": "Non-default value of setting."
+            "description": "Latest default field formats version added to the default data view."
           }
         },
-        "securitySolution:enableAlertsAndAttacksAlignment": {
+        "securitySolution:enableCloudConnector": {
           "type": "boolean",
           "_meta": {
             "description": "Non-default value of setting."
@@ -11872,6 +12290,12 @@
           "type": "boolean",
           "_meta": {
             "description": "Allows users to enable/disable Rule Changes History."
+          }
+        },
+        "securitySolution:enableAlertZero": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Enables AlertZero for this space."
           }
         },
         "search:includeFrozen": {
@@ -12447,6 +12871,18 @@
             "description": "Whether the agent can browse the full Elasticsearch and Kibana API surface to discover operations."
           }
         },
+        "agentBuilder:threads": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Whether Agent Builder threads are enabled."
+          }
+        },
+        "agentBuilder:includeFrozenByDefault": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Whether built-in Agent Builder tools include frozen tier data by default."
+          }
+        },
         "agentBuilder:deductiveEnabled": {
           "type": "boolean",
           "_meta": {
@@ -12571,6 +13007,12 @@
           "type": "boolean",
           "_meta": {
             "description": "Non-default value of setting."
+          }
+        },
+        "discover:enableSolutionProfilesInClassic": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Whether Discover loads Observability and Security contextual profiles in Classic navigation."
           }
         },
         "discover:showFieldStatistics": {
@@ -12774,22 +13216,10 @@
             "description": "Enable Content packs in Streams"
           }
         },
-        "observability:streamsEnableQueryStreams": {
-          "type": "boolean",
-          "_meta": {
-            "description": "Enable Query streams in Streams"
-          }
-        },
         "observability:streamsEnableWiredStreamViews": {
           "type": "boolean",
           "_meta": {
             "description": "Enable ES|QL views for wired streams"
-          }
-        },
-        "observability:streamsEnableDraftStreams": {
-          "type": "boolean",
-          "_meta": {
-            "description": "Enable draft streams with read-time ES|QL views"
           }
         },
         "observability:streamsEnableCanvas": {
@@ -12798,10 +13228,16 @@
             "description": "Enable Streams Canvas"
           }
         },
-        "observability:streamsSigEventsIndexPatterns": {
-          "type": "keyword",
+        "observability:nightshiftContinuousOnboardingEnabled": {
+          "type": "boolean",
           "_meta": {
-            "description": "Comma-separated index patterns used for Significant Events stream filtering and analysis."
+            "description": "Non-default value of whether continuous knowledge indicator onboarding is enabled."
+          }
+        },
+        "observability:nightshiftContinuousOnboardingIntervalHours": {
+          "type": "long",
+          "_meta": {
+            "description": "Non-default value of the minimum hours between continuous knowledge indicator onboarding runs per source."
           }
         },
         "observability:streamsSigEventsScheduledDiscoveryEnabled": {
@@ -12957,6 +13393,12 @@
             "description": "Whether the AI agent creates a new conversation per alert analysis"
           }
         },
+        "securitySolution:alertAnalysisWorkflowUsePrompt": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Whether the alert analysis workflow classifies with a single prompt instead of an AI agent"
+          }
+        },
         "securitySolution:alertAnalysisWorkflowTagPrefix": {
           "type": "keyword",
           "_meta": {
@@ -12991,6 +13433,12 @@
           "type": "boolean",
           "_meta": {
             "description": "Enable token usage tracking in Kibana"
+          }
+        },
+        "genAiSettings:inferenceStreaming": {
+          "type": "boolean",
+          "_meta": {
+            "description": "Enables streaming of LLM interactions in Kibana. When disabled, forces Kibana to use non-streaming inference requests."
           }
         },
         "alerting:v1:showV1ObservabilityAlertsTable": {
@@ -13185,1074 +13633,6 @@
                 "type": "integer",
                 "_meta": {
                   "description": "The total number of times the event happened."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "ui_metric": {
-      "properties": {
-        "console": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "DashboardPanelVersionInUrl": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "Kibana_home": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "visualize": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "canvas": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "cross_cluster_replication": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "index_lifecycle_management": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "index_management": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "ingest_pipelines": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "apm": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "infra_logs": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "infra_metrics": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "stack_monitoring": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "remote_clusters": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "rollup_jobs": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "securitySolution": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "snapshot_restore": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "dashboards": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "dev_tools": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "discover": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "home": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "kibana": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "management": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "short_url_redirect": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "csm": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "enterpriseSearch": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "appSearch": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "workplaceSearch": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "graph": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "logs": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "metrics": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "infra": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "ingestManager": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "lens": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "maps": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "ml": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "monitoring": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "observability-overview": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "security_account": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "security_access_agreement": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "security_capture_url": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "security_logged_out": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "security_login": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "security_logout": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "security_overwritten_session": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "securitySolutionUI": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "securitySolutionUI:overview": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "securitySolutionUI:detections": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "securitySolutionUI:hosts": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "securitySolutionUI:network": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "securitySolutionUI:timelines": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "securitySolutionUI:case": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "securitySolutionUI:administration": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "siem": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "space_selector": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
-                }
-              }
-            }
-          }
-        },
-        "uptime": {
-          "type": "array",
-          "items": {
-            "properties": {
-              "key": {
-                "type": "keyword",
-                "_meta": {
-                  "description": "The event that is tracked"
-                }
-              },
-              "value": {
-                "type": "long",
-                "_meta": {
-                  "description": "The value of the event"
                 }
               }
             }

@@ -18,6 +18,7 @@ import type {
 import { ConversationContext } from './conversation_context';
 import { upsertAttachmentsIntoList } from './upsert_attachments_into_list';
 import { removeAttachmentFromList } from './remove_attachment_from_list';
+import { removeMatchingAttachments } from './remove_matching_attachments';
 import { removeAttachmentById } from './remove_attachment_by_id';
 import { AgentBuilderServicesContext } from '../agent_builder_services_context';
 import { StreamingProvider } from '../streaming/streaming_context';
@@ -27,6 +28,7 @@ import { ConversationChangeNotifier } from './conversation_change_notifier';
 import { usePersistedConversationId } from '../../hooks/use_persisted_conversation_id';
 import { useEffectiveSpaceDefaultAgent } from '../../hooks/use_space_default_agent';
 import { RedirectLoading } from '../../components/redirects/redirect_loading';
+import { refreshListsOnAgentChanges } from '../../utils/refresh_lists_on_agent_changes';
 
 /**
  * Pins restricted (non-`manageAgents`) users to their space's default agent.
@@ -68,8 +70,12 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
     if (onRegisterCallbacks) {
       onRegisterCallbacks({
         updateProps: (newProps) => setCurrentProps(newProps),
-        resetBrowserApiTools: () =>
-          setCurrentProps((prevProps) => ({ ...prevProps, browserApiTools: undefined })),
+        resetChatConfig: () =>
+          setCurrentProps((prevProps) => ({
+            ...prevProps,
+            browserApiTools: undefined,
+            conversationStarters: undefined,
+          })),
         addAttachment: (attachment) =>
           setCurrentProps((prevProps) => ({
             ...prevProps,
@@ -88,15 +94,19 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
 
   // Create a QueryClient per instance to ensure cache isolation between multiple embeddable conversations
   const queryClient = useMemo(() => new QueryClient(), []);
-  const conversationStreamService = useMemo(
-    () => new ConversationStreamService(services.eventsService),
-    [services.eventsService]
-  );
+  const conversationStreamService = useMemo(() => new ConversationStreamService(), []);
   useEffect(() => {
     return () => {
       conversationStreamService.dispose();
     };
   }, [conversationStreamService]);
+  useEffect(() => {
+    const listRefresh = refreshListsOnAgentChanges({
+      eventsService: services.eventsService,
+      queryClient,
+    });
+    return () => listRefresh.unsubscribe();
+  }, [services.eventsService, queryClient]);
 
   const kibanaServices = useMemo(
     () => ({
@@ -258,6 +268,16 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
     });
   }, []);
 
+  const removeAttachments = useCallback((toRemove: readonly ConversationAttachment[]) => {
+    setCurrentProps((prevProps) => {
+      if (!prevProps.attachments) return prevProps;
+      return {
+        ...prevProps,
+        attachments: removeMatchingAttachments(prevProps.attachments, toRemove),
+      };
+    });
+  }, []);
+
   const setAgentId = useCallback((id: string) => {
     setCurrentProps((prev) => ({ ...prev, agentId: id, newConversation: true }));
   }, []);
@@ -271,6 +291,7 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
       initialMessage: currentProps.initialMessage,
       autoSendInitialMessage: currentProps.autoSendInitialMessage ?? false,
       greetingMessage: currentProps.greetingMessage,
+      conversationStarters: currentProps.conversationStarters,
       onSubmit: currentProps.onSubmit,
       resetInitialMessage,
       browserApiTools: currentProps.browserApiTools,
@@ -280,6 +301,7 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
       upsertAttachments,
       resetAttachments,
       removeAttachment,
+      removeAttachments,
       conversationActions,
     }),
     [
@@ -289,6 +311,7 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
       currentProps.initialMessage,
       currentProps.autoSendInitialMessage,
       currentProps.greetingMessage,
+      currentProps.conversationStarters,
       currentProps.onSubmit,
       currentProps.browserApiTools,
       currentProps.attachments,
@@ -298,6 +321,7 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
       setAgentId,
       resetAttachments,
       removeAttachment,
+      removeAttachments,
       conversationActions,
     ]
   );

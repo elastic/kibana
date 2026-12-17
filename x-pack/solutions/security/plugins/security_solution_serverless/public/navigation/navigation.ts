@@ -6,11 +6,12 @@
  */
 
 import * as Rx from 'rxjs';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map, switchMap, tap } from 'rxjs';
 import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
 import type { AIChatExperience } from '@kbn/ai-assistant-common';
+import { ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG } from '@kbn/security-solution-plugin/common';
+import { defaultNavigationTree } from '@kbn/security-solution-navigation/navigation_tree';
 import { WORKFLOWS_UI_SETTING_ID } from '@kbn/workflows/common/constants';
-import { AGENT_BUILDER_NAV_AT_TOP_FLAG } from '@kbn/navigation-plugin/public';
 import { ProductLine } from '../../common/product';
 import type { SecurityProductTypes } from '../../common/config';
 import { type Services } from '../common/services';
@@ -25,10 +26,6 @@ export const registerSolutionNavigation = async (
     (productType) => productType.product_line === ProductLine.aiSoc
   );
 
-  const agentBuilderNavAtTop = await firstValueFrom(
-    services.featureFlags.getBooleanValue$(AGENT_BUILDER_NAV_AT_TOP_FLAG, false)
-  );
-
   // Do not pass a defaultOverride: when userValue is unset, get() must use the registered
   // default (e.g. Agent for security spaces from aiAssistantManagementSelection), not Classic.
   const chatExperience$ = services.settings.client.get$<AIChatExperience>(AI_CHAT_EXPERIENCE_TYPE);
@@ -41,16 +38,29 @@ export const registerSolutionNavigation = async (
   const workflowsUiEnabled$ = services.settings.client.get$<boolean>(WORKFLOWS_UI_SETTING_ID);
   const workflowsUiEnabled = await firstValueFrom(workflowsUiEnabled$);
 
-  const navigationTree = shouldUseAINavigation
-    ? createAiNavigationTree(
-        services,
-        initialChatExperience,
-        workflowsUiEnabled,
-        agentBuilderNavAtTop
-      )
-    : await createNavigationTree(services, initialChatExperience);
+  const alertZeroEnabled = await firstValueFrom(
+    services.application.applications$.pipe(map(defaultNavigationTree.isAlertZeroNavVisible))
+  );
 
-  services.securitySolution.setSolutionNavigationTree(navigationTree);
+  // The AI SOC tree has no Entity analytics entry, so only the classic tree follows the flag.
+  const navigationTreeByFlag$ = shouldUseAINavigation
+    ? Rx.of(createAiNavigationTree(services, initialChatExperience, workflowsUiEnabled))
+    : services.featureFlags
+        .getBooleanValue$(ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG, false)
+        .pipe(
+          switchMap((isEntityAnalyticsNewNavigationEnabled) =>
+            createNavigationTree(
+              services,
+              initialChatExperience,
+              alertZeroEnabled,
+              isEntityAnalyticsNewNavigationEnabled
+            )
+          )
+        );
 
-  services.navigation.initNavigation('security', Rx.of(navigationTree));
+  const navigationTree$ = navigationTreeByFlag$.pipe(
+    tap((navigationTree) => services.securitySolution.setSolutionNavigationTree(navigationTree))
+  );
+
+  services.navigation.initNavigation('security', navigationTree$, 'securitySolutionServerless');
 };

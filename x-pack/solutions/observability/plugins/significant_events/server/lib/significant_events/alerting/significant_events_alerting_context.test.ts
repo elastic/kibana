@@ -79,13 +79,13 @@ describe('createSignificantEventsAlertingContextResolver', () => {
       getAlertingV2RulesClient: async () =>
         ({
           createRule,
-        } as unknown as RulesClientApi),
+        }) as unknown as RulesClientApi,
       cpsEnabled,
     })();
 
     await context.rulesClient.createRule('rule-1', {
       name: 'Errors',
-      streamName: 'my-stream',
+      sourceId: 'my-stream',
       timestampField: '@timestamp',
       esqlQuery: 'FROM logs-* | WHERE level == "error"',
       schedule: { interval: '5m' },

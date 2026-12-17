@@ -14,6 +14,7 @@ import {
   API_VERSIONS,
   ACTIONS_INDEX,
   ACTION_RESPONSES_DATA_STREAM_INDEX,
+  MAX_FILTER_PARAM_LENGTH,
   OSQUERY_INTEGRATION_NAME,
 } from '../../../common/constants';
 import type { OsqueryAppContext } from '../../lib/osquery_app_context_services';
@@ -40,7 +41,7 @@ import type { LiveActionHit } from './map_live_hit_to_row';
 
 import { unifiedHistoryResponseSchema } from './response_schemas';
 
-const VALID_SOURCE_FILTERS = new Set(['live', 'rule', 'scheduled']);
+const VALID_SOURCE_FILTERS = new Set(['live', 'rule', 'scheduled', 'workflow']);
 
 export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryAppContext) => {
   const logger: Logger = osqueryContext.logFactory.get('unifiedHistory');
@@ -61,25 +62,26 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
           request: {
             query: schema.object({
               pageSize: schema.number({ defaultValue: 20, min: 1, max: 100 }),
-              nextPage: schema.maybe(schema.string()),
-              kuery: schema.maybe(schema.string()),
-              userIds: schema.maybe(schema.string()),
+              nextPage: schema.maybe(schema.string({ maxLength: 4096 })),
+              kuery: schema.maybe(schema.searchFilter({ maxLength: MAX_FILTER_PARAM_LENGTH })),
+              userIds: schema.maybe(schema.string({ maxLength: MAX_FILTER_PARAM_LENGTH })),
               sourceFilters: schema.maybe(
                 schema.string({
+                  maxLength: 64,
                   validate: (value) => {
                     const tokens = value.split(',').filter(Boolean);
                     const invalid = tokens.filter((t) => !VALID_SOURCE_FILTERS.has(t));
                     if (invalid.length) {
                       return `invalid sourceFilter values: ${invalid.join(
                         ', '
-                      )}. Allowed: live, rule, scheduled`;
+                      )}. Allowed: live, rule, scheduled, workflow`;
                     }
                   },
                 })
               ),
-              startDate: schema.maybe(schema.string()),
-              endDate: schema.maybe(schema.string()),
-              tags: schema.maybe(schema.string()),
+              startDate: schema.maybe(schema.string({ maxLength: 64 })),
+              endDate: schema.maybe(schema.string({ maxLength: 64 })),
+              tags: schema.maybe(schema.string({ maxLength: MAX_FILTER_PARAM_LENGTH })),
               sortDirection: schema.oneOf([schema.literal('asc'), schema.literal('desc')], {
                 defaultValue: 'desc',
               }),
@@ -140,7 +142,10 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
           const hasUserFilter = userIds && userIds.length > 0;
           const hasTagsFilter = tags && tags.length > 0;
           const includeLive =
-            !activeFilters || activeFilters.has('live') || activeFilters.has('rule');
+            !activeFilters ||
+            activeFilters.has('live') ||
+            activeFilters.has('rule') ||
+            activeFilters.has('workflow');
           // Scheduled queries are excluded when user or tags filters are active because
           // scheduled execution docs don't carry user_id or tags fields.
           const includeScheduled =

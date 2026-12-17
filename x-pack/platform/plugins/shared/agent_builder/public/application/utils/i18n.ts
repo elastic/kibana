@@ -2583,13 +2583,6 @@ export const labels = {
         defaultMessage: 'Combine prompts and tools into reusable logic your agent can invoke.',
       }
     ),
-    skillsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.skillsOnboardingDescription',
-      {
-        defaultMessage:
-          "Turn your agent into a specialist. Skills let you define exactly how your agent approaches specific tasks, so it follows your team's process every time instead of giving generic answers.",
-      }
-    ),
     addSkill: i18n.translate('xpack.agentBuilder.overview.capabilities.addSkill', {
       defaultMessage: 'Add a skill',
     }),
@@ -2603,49 +2596,27 @@ export const labels = {
           'Add packaged sets of skills from external sources to quickly extend your agent.',
       }
     ),
-    pluginsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.pluginsOnboardingDescription',
-      {
-        defaultMessage:
-          'Extend your agent in one step. Plugins are ready-made packages that add a set of related skills to your agent, so you can get up and running without building each capability individually.',
-      }
-    ),
     addPlugin: i18n.translate('xpack.agentBuilder.overview.capabilities.addPlugin', {
       defaultMessage: 'Add a plugin',
     }),
     customizePlugins: i18n.translate('xpack.agentBuilder.overview.capabilities.customizePlugins', {
       defaultMessage: 'Customize',
     }),
-    toolsCapabilityLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.tools', {
-        defaultMessage: '{count, plural, one {Tool} other {Tools}}',
-        values: { count },
-      }),
+    toolsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.toolsTitle', {
+      defaultMessage: 'Tools',
+    }),
     toolsDescription: i18n.translate('xpack.agentBuilder.overview.capabilities.toolsDescription', {
       defaultMessage:
         'Expose callable functions and integrations your agent can use while responding.',
     }),
-    toolsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.toolsOnboardingDescription',
-      {
-        defaultMessage:
-          'Give your agent ways to act. Tools let it search data, run workflows, and reach connected services instead of answering from memory alone.',
-      }
-    ),
     customizeTools: i18n.translate('xpack.agentBuilder.overview.capabilities.customizeTools', {
       defaultMessage: 'Customize',
     }),
     connectorsDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.connectorsDescription',
-      {
-        defaultMessage: 'Connect external services to give your agent access to data and actions.',
-      }
-    ),
-    connectorsOnboardingDescription: i18n.translate(
-      'xpack.agentBuilder.overview.capabilities.connectorsOnboardingDescription',
+      'xpack.agentBuilder.overview.capabilities.connectorsCardDescription',
       {
         defaultMessage:
-          'Bring your data into the conversation. Connectors let your agent reach into external systems like Slack, Jira, and PagerDuty, so responses are grounded in real data from your environment.',
+          'Connect external systems like Slack, Jira, and PagerDuty so responses use real data.',
       }
     ),
     addConnector: i18n.translate('xpack.agentBuilder.overview.capabilities.addConnector', {
@@ -2712,21 +2683,15 @@ export const labels = {
     copyIdAriaLabel: i18n.translate('xpack.agentBuilder.overview.copyIdAriaLabel', {
       defaultMessage: 'Copy agent ID',
     }),
-    skillsLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.skills', {
-        defaultMessage: '{count, plural, one {Skill} other {Skills}}',
-        values: { count },
-      }),
-    pluginsLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.plugins', {
-        defaultMessage: '{count, plural, one {Plugin} other {Plugins}}',
-        values: { count },
-      }),
-    connectorsLabel: (count: number) =>
-      i18n.translate('xpack.agentBuilder.overview.capabilities.connectors', {
-        defaultMessage: '{count, plural, one {Connector} other {Connectors}}',
-        values: { count },
-      }),
+    skillsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.skillsTitle', {
+      defaultMessage: 'Skills',
+    }),
+    pluginsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.pluginsTitle', {
+      defaultMessage: 'Plugins',
+    }),
+    connectorsTitle: i18n.translate('xpack.agentBuilder.overview.capabilities.connectorsTitle', {
+      defaultMessage: 'Connectors',
+    }),
     customizationsTitle: i18n.translate('xpack.agentBuilder.overview.customizations.title', {
       defaultMessage: 'Customizations',
     }),
@@ -2742,47 +2707,37 @@ export const labels = {
         defaultMessage: 'Shape how the agent responds to questions and tasks.',
       }
     ),
-    addInstructionsLink: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.addInstructionsLink',
-      {
-        defaultMessage: 'Add instructions',
-      }
-    ),
-    agentSettingsCardTitle: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.agentSettingsTitle',
-      {
-        defaultMessage: 'Agent settings',
-      }
-    ),
-    agentSettingsCardSubtitle: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.agentSettingsSubtitle',
-      {
-        defaultMessage: 'Control how your agent behaves.',
-      }
-    ),
-    autoIncludeInfoTooltip: i18n.translate(
-      'xpack.agentBuilder.overview.customizations.autoIncludeInfoTooltip',
-      {
-        defaultMessage:
-          'Automatically include all current and future Elastic-built skills, plugins, and tools. Turn off to manage them manually.',
-      }
-    ),
     enabledBadge: i18n.translate('xpack.agentBuilder.overview.customizations.enabledBadge', {
       defaultMessage: 'Enabled',
     }),
     notSetBadge: i18n.translate('xpack.agentBuilder.overview.customizations.notSetBadge', {
       defaultMessage: 'Not set',
     }),
-    aiIndicesTitle: i18n.translate('xpack.agentBuilder.agentOverview.aiIndicesTitle', {
-      defaultMessage: 'AI Indices',
+    contextTitle: i18n.translate('xpack.agentBuilder.overview.context.title', {
+      defaultMessage: 'Context',
     }),
-    aiIndicesTooltip: i18n.translate('xpack.agentBuilder.agentOverview.aiIndicesTooltip', {
-      defaultMessage:
-        'The AI Indices this agent retrieves from. Default indices apply to every agent and are always included.',
+    aiIndicesCardTitle: i18n.translate('xpack.agentBuilder.overview.context.aiIndicesCardTitle', {
+      defaultMessage: 'AI indices',
     }),
+    aiIndicesCardDescription: i18n.translate(
+      'xpack.agentBuilder.overview.context.aiIndicesCardDescription',
+      { defaultMessage: 'Data prepared ahead of time so the agent can answer from it.' }
+    ),
+    noInstructionsSet: i18n.translate(
+      'xpack.agentBuilder.overview.customizations.noInstructionsSet',
+      { defaultMessage: 'No custom instructions are set' }
+    ),
     preExecutionWorkflowTitle: i18n.translate(
       'xpack.agentBuilder.overview.customizations.preExecutionWorkflowTitle',
       { defaultMessage: 'Pre-execution workflows' }
+    ),
+    preExecutionWorkflowDescription: i18n.translate(
+      'xpack.agentBuilder.overview.customizations.preExecutionWorkflowDescription',
+      { defaultMessage: 'Runs when the agent starts, to prepare context.' }
+    ),
+    postExecutionWorkflowDescription: i18n.translate(
+      'xpack.agentBuilder.overview.customizations.postExecutionWorkflowDescription',
+      { defaultMessage: "Runs after the agent responds. Can't change the response." }
     ),
     postExecutionWorkflowTitle: i18n.translate(
       'xpack.agentBuilder.overview.customizations.postExecutionWorkflowTitle',
@@ -2873,14 +2828,49 @@ export const labels = {
         'xpack.agentBuilder.overview.editDetails.accessControlModeAriaLabel',
         { defaultMessage: 'Agent access control mode' }
       ),
-      customizationTitle: i18n.translate(
-        'xpack.agentBuilder.overview.editDetails.customizationTitle',
-        { defaultMessage: 'Customization' }
+      contextTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.contextTitle', {
+        defaultMessage: 'Context',
+      }),
+      contextDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.contextDescription',
+        {
+          defaultMessage:
+            'Control what this agent remembers and which of your data it can draw on.',
+        }
       ),
-      customizationDescription: i18n.translate(
-        'xpack.agentBuilder.overview.editDetails.customizationDescription',
-        { defaultMessage: 'Control how your agent behaves.' }
+      aiIndicesTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.aiIndicesTitle', {
+        defaultMessage: 'AI indices',
+      }),
+      aiIndicesDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.aiIndicesDescription',
+        {
+          defaultMessage:
+            'An AI index holds context prepared from your data ahead of time. The agent retrieves from it instead of scanning raw data on every question.',
+        }
       ),
+      capabilitiesTitle: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.capabilitiesTitle',
+        { defaultMessage: 'Capabilities' }
+      ),
+      capabilitiesDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.capabilitiesDescription',
+        { defaultMessage: 'Everything this agent can do: its skills, connectors and tools.' }
+      ),
+      inUseTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.inUseTitle', {
+        defaultMessage: 'In use',
+      }),
+      inUseSkills: i18n.translate('xpack.agentBuilder.overview.editDetails.inUseSkills', {
+        defaultMessage: 'Skills',
+      }),
+      inUseConnectors: i18n.translate('xpack.agentBuilder.overview.editDetails.inUseConnectors', {
+        defaultMessage: 'Connectors',
+      }),
+      inUseTools: i18n.translate('xpack.agentBuilder.overview.editDetails.inUseTools', {
+        defaultMessage: 'Tools',
+      }),
+      manageLink: i18n.translate('xpack.agentBuilder.overview.editDetails.manageLink', {
+        defaultMessage: 'Manage',
+      }),
       autoIncludeTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.autoIncludeTitle', {
         defaultMessage: 'Include built-in capabilities automatically',
       }),
@@ -2894,8 +2884,15 @@ export const labels = {
       autoIncludeLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.autoIncludeLabel', {
         defaultMessage: 'Include built-in capabilities automatically',
       }),
+      workflowsTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.workflowsTitle', {
+        defaultMessage: 'Workflows',
+      }),
+      workflowsDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.workflowsDescription',
+        { defaultMessage: 'Run workflows before and after the agent responds.' }
+      ),
       workflowTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.workflowTitle', {
-        defaultMessage: 'Pre-execution workflow',
+        defaultMessage: 'Pre-execution workflows',
       }),
       workflowDescription: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.workflowDescription',
@@ -2913,7 +2910,7 @@ export const labels = {
       ),
       postExecutionWorkflowTitle: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.postExecutionWorkflowTitle',
-        { defaultMessage: 'Post-execution workflow' }
+        { defaultMessage: 'Post-execution workflows' }
       ),
       postExecutionWorkflowDescription: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.postExecutionWorkflowDescription',
@@ -2928,7 +2925,28 @@ export const labels = {
       ),
       postExecutionWorkflowAdminOnlyReason: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.postExecutionWorkflowAdminOnlyReason',
-        { defaultMessage: 'Only administrators can configure post-round workflows.' }
+        { defaultMessage: 'Only administrators can configure post-execution workflows.' }
+      ),
+      delegationTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.delegationTitle', {
+        defaultMessage: 'Delegation',
+      }),
+      delegationDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.delegationDescription',
+        {
+          defaultMessage:
+            'Control how much this agent can hand off to other agents and do without asking you first.',
+        }
+      ),
+      allowSubagentsTitle: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.allowSubagentsTitle',
+        { defaultMessage: 'Allow subagents' }
+      ),
+      allowSubagentsDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.allowSubagentsDescription',
+        {
+          defaultMessage:
+            'Lets this agent hand off tasks to other agents. When disabled, it cannot spawn subagents.',
+        }
       ),
       instructionsTitle: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.instructionsTitle',
@@ -2948,15 +2966,31 @@ export const labels = {
             'e.g., Prioritize concise answers. Focus on logs and metrics for payment services. Include ES|QL queries when helpful and end with clear next steps.',
         }
       ),
-      tagsTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsTitle', {
-        defaultMessage: 'Tags',
+      labelsLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.labelsLabel', {
+        defaultMessage: 'Labels',
       }),
-      tagsDescription: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsDescription', {
+      labelsPlaceholder: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsDescription', {
         defaultMessage: 'Add labels to organize and quickly find this agent.',
       }),
-      tagsLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsLabel', {
-        defaultMessage: 'Enter a tag',
+      labelsAriaLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.labelsAriaLabel', {
+        defaultMessage: 'Enter a label',
       }),
+      agentIdLabel: i18n.translate('xpack.agentBuilder.agents.form.idLabel', {
+        defaultMessage: 'Agent ID',
+      }),
+      agentIdPlaceholder: i18n.translate('xpack.agentBuilder.agents.form.idPlaceholder', {
+        defaultMessage: 'Enter agent ID',
+      }),
+      agentIdAriaLabel: i18n.translate('xpack.agentBuilder.agents.form.idAriaLabel', {
+        defaultMessage: 'Agent ID input field',
+      }),
+      agentIdHelpText: i18n.translate('xpack.agentBuilder.overview.editDetails.agentIdHelpText', {
+        defaultMessage: "Can't be changed after saving.",
+      }),
+      accessControlModeDefaultAgentReason: i18n.translate(
+        'xpack.agentBuilder.agents.form.accessControlModeDefaultAgentReason',
+        { defaultMessage: 'The default agent is always accessible to all users.' }
+      ),
       cancelButton: i18n.translate('xpack.agentBuilder.overview.editDetails.cancelButton', {
         defaultMessage: 'Cancel',
       }),
@@ -2966,19 +3000,6 @@ export const labels = {
     },
   },
   aiIndices: {
-    sectionTitle: i18n.translate('xpack.agentBuilder.aiIndices.sectionTitle', {
-      defaultMessage: 'AI Indices',
-    }),
-    sectionDescription: i18n.translate('xpack.agentBuilder.aiIndices.sectionDescription', {
-      defaultMessage:
-        'Choose which AI Indices this agent retrieves from. Default indices are always included and cannot be removed.',
-    }),
-    notAffectedByElasticCapabilities: i18n.translate(
-      'xpack.agentBuilder.aiIndices.notAffectedByElasticCapabilities',
-      {
-        defaultMessage: 'Not affected by Elastic capabilities; retrieval is configured only here.',
-      }
-    ),
     defaultIndicesLabel: i18n.translate('xpack.agentBuilder.aiIndices.defaultIndicesLabel', {
       defaultMessage: 'Default indices',
     }),
@@ -3029,6 +3050,91 @@ export const labels = {
     columnTitle: i18n.translate('xpack.agentBuilder.aiIndices.columnTitle', {
       defaultMessage: 'AI Indices',
     }),
+  },
+  executionIdentity: {
+    configurationLockedTitle: i18n.translate(
+      'xpack.agentBuilder.executionIdentity.configurationLockedTitle',
+      { defaultMessage: 'This agent runs as a service account' }
+    ),
+    configurationLockedDescription: i18n.translate(
+      'xpack.agentBuilder.executionIdentity.configurationLockedDescription',
+      {
+        defaultMessage:
+          'Editing an agent that runs as a service account requires the manage_security privilege.',
+      }
+    ),
+    runsAsBadge: (serviceAccountId: string) =>
+      i18n.translate('xpack.agentBuilder.executionIdentity.runsAsBadge', {
+        defaultMessage: 'Runs as {serviceAccountId}',
+        values: { serviceAccountId },
+      }),
+    chatForbiddenTitle: i18n.translate('xpack.agentBuilder.executionIdentity.chatForbiddenTitle', {
+      defaultMessage: 'You cannot chat with this agent',
+    }),
+    chatForbiddenDescription: i18n.translate(
+      'xpack.agentBuilder.executionIdentity.chatForbiddenDescription',
+      {
+        defaultMessage:
+          'This agent runs as a service account. Chatting with it requires the Agent Builder privilege "Chat with agents that run as a service account".',
+      }
+    ),
+    chatForbiddenPlaceholder: i18n.translate(
+      'xpack.agentBuilder.executionIdentity.chatForbiddenPlaceholder',
+      {
+        defaultMessage:
+          "You don't have permission to chat with agents that run as a service account.",
+      }
+    ),
+  },
+  autoApprovedApis: {
+    sectionTitle: i18n.translate('xpack.agentBuilder.autoApprovedApis.sectionTitle', {
+      defaultMessage: 'Auto-approved APIs',
+    }),
+    sectionDescription: i18n.translate('xpack.agentBuilder.autoApprovedApis.sectionDescription', {
+      defaultMessage:
+        'Allow this agent to call APIs that modify or delete data without asking for confirmation, including any subagents it delegates to.',
+    }),
+    elasticsearchLabel: i18n.translate('xpack.agentBuilder.autoApprovedApis.elasticsearchLabel', {
+      defaultMessage: 'Elasticsearch APIs',
+    }),
+    kibanaLabel: i18n.translate('xpack.agentBuilder.autoApprovedApis.kibanaLabel', {
+      defaultMessage: 'Kibana APIs',
+    }),
+    placeholder: i18n.translate('xpack.agentBuilder.autoApprovedApis.placeholder', {
+      defaultMessage: 'Select APIs',
+    }),
+    optionalLabel: i18n.translate('xpack.agentBuilder.autoApprovedApis.optionalLabel', {
+      defaultMessage: 'Optional',
+    }),
+    allElasticsearchApisDescription: (count: number) =>
+      i18n.translate('xpack.agentBuilder.autoApprovedApis.allElasticsearchApisDescription', {
+        defaultMessage:
+          '{count, plural, one {# destructive Elasticsearch API} other {All # destructive Elasticsearch APIs}}',
+        values: { count },
+      }),
+    allKibanaApisDescription: (count: number) =>
+      i18n.translate('xpack.agentBuilder.autoApprovedApis.allKibanaApisDescription', {
+        defaultMessage:
+          '{count, plural, one {# destructive Kibana API} other {All # destructive Kibana APIs}}',
+        values: { count },
+      }),
+    namespaceApisDescription: (namespace: string, count: number) =>
+      i18n.translate('xpack.agentBuilder.autoApprovedApis.namespaceApisDescription', {
+        defaultMessage:
+          '{count, plural, one {# destructive API in {namespace}} other {All # destructive APIs in {namespace}}}',
+        values: { namespace, count },
+      }),
+    restrictedHelpText: i18n.translate('xpack.agentBuilder.autoApprovedApis.restrictedHelpText', {
+      defaultMessage:
+        'Only the owner, managers, or an administrator can change the auto-approved APIs.',
+    }),
+    defaultAgentRestrictedHelpText: i18n.translate(
+      'xpack.agentBuilder.autoApprovedApis.defaultAgentRestrictedHelpText',
+      {
+        defaultMessage:
+          'Only administrators can change the auto-approved APIs of the default agent.',
+      }
+    ),
   },
 };
 

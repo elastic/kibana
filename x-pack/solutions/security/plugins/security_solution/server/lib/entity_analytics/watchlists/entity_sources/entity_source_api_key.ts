@@ -13,6 +13,7 @@ import type {
   Logger,
   SecurityServiceStart,
 } from '@kbn/core/server';
+import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
 
 const INSUFFICIENT_INDEX_PRIVILEGES_ERROR = i18n.translate(
   'xpack.securitySolution.entityAnalytics.watchlists.api.insufficientIndexPrivileges',
@@ -26,9 +27,17 @@ export const grantEntitySourceApiKey = async (
   request: KibanaRequest,
   sourceName?: string
 ) => {
+  // `getCurrentUser().authentication_type` is the primary signal, but it can fail to resolve for
+  // fake requests (e.g. Agent Builder tool calls run via Task Manager with a stored API key),
+  // silently leaving `authentication_type` undefined even though the request is genuinely
+  // API-key authenticated. Fall back to the raw Authorization header scheme, which is always
+  // present on these requests.
   const isApiKeyAuthentication = () => {
     const user = securityService.authc.getCurrentUser(request);
-    return user?.authentication_type === 'api_key';
+    if (user?.authentication_type) {
+      return user.authentication_type === 'api_key';
+    }
+    return HTTPAuthorizationHeader.parseFromRequest(request)?.scheme.toLowerCase() === 'apikey';
   };
 
   const keyName = sourceName ? `watchlist-entity-source:${sourceName}` : 'watchlist-entity-source';
@@ -57,14 +66,34 @@ export const grantEntitySourceApiKey = async (
   return { apiKeyId: result.id, apiKey: result.api_key };
 };
 
+/**
+ * Elasticsearch treats a comma as a literal character in `security.hasPrivileges` index names,
+ * but search APIs split the same string into separate index expressions. Each entry of a
+ * comma-separated index pattern is therefore checked on its own.
+ */
+const splitIndexPattern = (indexPattern: string): string[] => [
+  ...new Set(
+    indexPattern
+      .split(',')
+      .map((name) => name.trim())
+      .filter((name) => name.length > 0)
+  ),
+];
+
 export const validateIndexPermissions = async (
   esClient: ElasticsearchClient,
   indexPattern: string
 ) => {
+  const names = splitIndexPattern(indexPattern);
+
+  if (names.length === 0) {
+    throw Boom.forbidden(INSUFFICIENT_INDEX_PRIVILEGES_ERROR);
+  }
+
   const response = await esClient.security.hasPrivileges({
-    index: [{ names: [indexPattern], privileges: ['read'] }],
+    index: [{ names, privileges: ['read'] }],
   });
-  const hasPrivilege = response.index[indexPattern]?.read ?? false;
+  const hasPrivilege = names.every((name) => response.index[name]?.read === true);
 
   if (!hasPrivilege) {
     throw Boom.forbidden(INSUFFICIENT_INDEX_PRIVILEGES_ERROR);

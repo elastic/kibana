@@ -8,8 +8,9 @@ import Boom from '@hapi/boom';
 import { omit } from 'lodash';
 import type { SavedObject } from '@kbn/core/server';
 import { TaskStatus } from '@kbn/task-manager-plugin/server';
-import type { RawRule, IntervalSchedule } from '../../../../types';
-import { resetMonitoringLastRun, getNextRun } from '../../../../lib';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
+import type { RawRule, RuleTypeParams } from '../../../../types';
+import { resetMonitoringLastRun, getNextRuleRun } from '../../../../lib';
 import { WriteOperations, AlertingAuthorizationEntity } from '../../../../authorization';
 import { retryIfConflicts } from '../../../../lib/retry_if_conflicts';
 import { bulkMarkApiKeysForInvalidation } from '../../../../invalidate_pending_api_keys/bulk_mark_api_keys_for_invalidation';
@@ -21,7 +22,9 @@ import {
   createNewAPIKeySet,
   scheduleTask,
   bulkMigrateLegacyActions,
+  deleteLegacyActionsForRules,
 } from '../../../../rules_client/lib';
+import { authorizeRuleTypeParams } from '../../../../lib';
 import { validateScheduleLimit } from '../get_schedule_frequency';
 import { getRuleCircuitBreakerErrorMessage } from '../../../../../common';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../../saved_objects';
@@ -73,10 +76,14 @@ async function enableWithOCC(context: RulesClientContext, params: EnableRulePara
     version = alert.version;
   }
 
-  const validationPayload = await validateScheduleLimit({
-    context,
-    updatedInterval: attributes.schedule.interval,
-  });
+  // TODO: rrule schedules are not counted towards the schedule limit yet, see
+  // https://github.com/elastic/kibana-team/issues/2683
+  const validationPayload = isIntervalSchedule(attributes.schedule)
+    ? await validateScheduleLimit({
+        context,
+        updatedInterval: attributes.schedule.interval,
+      })
+    : null;
 
   if (validationPayload) {
     throw Boom.badRequest(
@@ -112,6 +119,13 @@ async function enableWithOCC(context: RulesClientContext, params: EnableRulePara
   }
 
   const ruleType = context.ruleTypeRegistry.get(attributes.alertTypeId);
+
+  // Re-authorize persisted params before activating them: they may have bypassed
+  // the authorizer entirely (e.g. via Saved Objects import).
+  await authorizeRuleTypeParams(attributes.params as RuleTypeParams, ruleType.authorize?.params, {
+    request: context.request,
+  });
+
   const { autoRecoverAlerts: isLifecycleAlert } = ruleType;
   const indices = context.getAlertIndicesAlias([ruleType.id], context.spaceId);
 
@@ -138,14 +152,12 @@ async function enableWithOCC(context: RulesClientContext, params: EnableRulePara
   context.ruleTypeRegistry.ensureRuleTypeEnabled(attributes.alertTypeId);
 
   if (attributes.enabled === false) {
-    await bulkMigrateLegacyActions({ context, rules: [alert] });
+    const migratedIds = await bulkMigrateLegacyActions({ context, rules: [alert] });
 
     const username = await context.getUserName();
     const profileUid = await context.getProfileUid();
     const now = new Date();
     const nowIso = now.toISOString();
-
-    const schedule = attributes.schedule as IntervalSchedule;
 
     const apiKeyAttributes = !existingApiKey
       ? await createNewAPIKeySet(context, {
@@ -164,7 +176,7 @@ async function enableWithOCC(context: RulesClientContext, params: EnableRulePara
       ...(attributes.monitoring && {
         monitoring: resetMonitoringLastRun(attributes.monitoring),
       }),
-      nextRun: getNextRun({ interval: schedule.interval }),
+      nextRun: getNextRuleRun({ schedule: attributes.schedule }),
       enabled: true,
       updatedBy: username,
       updatedByProfileUid: profileUid,
@@ -221,6 +233,20 @@ async function enableWithOCC(context: RulesClientContext, params: EnableRulePara
 
       throw e;
     }
+
+    // Legacy actions are deleted only once the rule carrying them is saved, so a conflict can be retried
+    await deleteLegacyActionsForRules(context, migratedIds);
+
+    // A rule with only a UIAM key, such as one created by a UIAM service account, gets a new key
+    // set above, so the UIAM key it held is no longer used. The key may also be a stale one that
+    // was already invalidated, and invalidating it again is harmless.
+    if (!existingApiKey && attributes.uiamApiKey && !attributes.apiKeyCreatedByUser) {
+      await bulkMarkApiKeysForInvalidation(
+        { apiKeys: [attributes.uiamApiKey] },
+        context.logger,
+        context.unsecuredSavedObjectsClient
+      );
+    }
   }
 
   let scheduledTaskIdToCreate: string | null = null;
@@ -249,14 +275,16 @@ async function enableWithOCC(context: RulesClientContext, params: EnableRulePara
       id,
       consumer: attributes.consumer,
       ruleTypeId: attributes.alertTypeId,
-      schedule: attributes.schedule as IntervalSchedule,
+      schedule: attributes.schedule,
       throwOnConflict: false,
     });
     await context.unsecuredSavedObjectsClient.update(RULE_SAVED_OBJECT_TYPE, id, {
       scheduledTaskId: scheduledTask.id,
     });
   } else {
-    // Task exists so set enabled to true
-    await context.taskManager.bulkEnable([attributes.scheduledTaskId!]);
+    // Task exists so set enabled to true. An rrule with a fixed time waits for its next occurrence
+    await context.taskManager.bulkEnable([attributes.scheduledTaskId!], true, {
+      runRruleAtNextOccurrence: true,
+    });
   }
 }

@@ -40,7 +40,6 @@ dependsOn:
   - '@kbn/es-query'
   - '@kbn/data-views-plugin'
   - '@kbn/rule-data-utils'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/data-plugin'
   - '@kbn/ml-error-utils'
   - '@kbn/core-http-browser-mocks'
@@ -89,12 +88,15 @@ dependsOn:
   - '@kbn/kql'
   - '@kbn/core-spaces-common'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -104,6 +106,4 @@ fileGroups:
     - server/**/*
     - server/legacy_uptime/lib/requests/__fixtures__/monitor_charts_mock.json
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

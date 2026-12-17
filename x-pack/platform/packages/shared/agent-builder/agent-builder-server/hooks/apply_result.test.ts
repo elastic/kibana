@@ -18,13 +18,14 @@ import type {
 import type { RunToolReturn } from '../runner/runner';
 import type { ToolHandlerContext } from '../tools/handler';
 
-const createMockRequest = () => ({ headers: {} } as BeforeAgentHookContext['request']);
+const createMockRequest = () => ({ headers: {} }) as BeforeAgentHookContext['request'];
 
 describe('apply_result', () => {
   describe('applyBeforeAgentResult', () => {
     const baseContext: BeforeAgentHookContext = {
       request: createMockRequest(),
       nextInput: { message: 'original', attachments: [] },
+      conversationAccess: 'readWrite',
     };
 
     it('returns context unchanged when result is undefined', () => {

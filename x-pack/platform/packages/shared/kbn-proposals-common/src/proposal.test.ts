@@ -6,7 +6,17 @@
  */
 
 import { MAX_CHARTS_SUMMARY_BUCKETS } from './constants';
-import { isProposalSettling, proposalChartsSummaryQuerySchema } from './proposal';
+import {
+  isProposalSettling,
+  isAwaitingRetry,
+  isTerminal,
+  OPEN_PROPOSAL_STATUSES,
+  proposalChartsSummaryQuerySchema,
+  proposalStatusSchema,
+  SETTLED_PROPOSAL_STATUSES,
+  listProposalsQuerySchema,
+  undecidedEndStatus,
+} from './proposal';
 import { reviseProposalResponseSchema } from './revision';
 
 describe('proposalChartsSummaryQuerySchema', () => {
@@ -49,6 +59,25 @@ describe('proposalChartsSummaryQuerySchema', () => {
   });
 });
 
+describe('isAwaitingRetry', () => {
+  it('is true for an approved, failed proposal with no successor yet', () => {
+    expect(isAwaitingRetry({ decision: 'approved', status: 'failed' })).toBe(true);
+  });
+
+  it('is false once the retry has replaced it', () => {
+    expect(
+      isAwaitingRetry({ decision: 'approved', status: 'failed', supersededBy: 'retry-1' })
+    ).toBe(false);
+  });
+
+  it('is false for any other status or decision', () => {
+    expect(isAwaitingRetry({ decision: 'approved', status: 'executing' })).toBe(false);
+    expect(isAwaitingRetry({ decision: 'approved', status: 'succeeded' })).toBe(false);
+    expect(isAwaitingRetry({ decision: 'dismissed', status: 'failed' })).toBe(false);
+    expect(isAwaitingRetry({ decision: undefined, status: 'pending' })).toBe(false);
+  });
+});
+
 describe('isProposalSettling', () => {
   it('reads true for an approved proposal whose action has not finished running yet', () => {
     expect(isProposalSettling({ decision: 'approved', status: 'executing' })).toBe(true);
@@ -71,6 +100,67 @@ describe('isProposalSettling', () => {
   it('reads false for a proposal nobody has decided yet', () => {
     expect(isProposalSettling({ decision: undefined, status: 'pending' })).toBe(false);
   });
+});
+
+describe('isTerminal', () => {
+  it.each(['succeeded', 'failed', 'expired', 'aborted', 'no_action', 'superseded'] as const)(
+    'treats %s as settled',
+    (status) => {
+      expect(isTerminal(status)).toBe(true);
+    }
+  );
+
+  it.each(['pending', 'executing'] as const)('treats %s as still open', (status) => {
+    expect(isTerminal(status)).toBe(false);
+  });
+});
+
+describe('undecidedEndStatus', () => {
+  const now = Date.parse('2026-09-01T12:00:00.000Z');
+
+  it('reads expired once the deadline has passed', () => {
+    expect(undecidedEndStatus({ expiresAt: '2026-09-01T11:59:59.000Z' }, now)).toBe('expired');
+  });
+
+  it('reads expired at the deadline itself', () => {
+    expect(undecidedEndStatus({ expiresAt: '2026-09-01T12:00:00.000Z' }, now)).toBe('expired');
+  });
+
+  it('reads aborted when the deadline is still ahead', () => {
+    expect(undecidedEndStatus({ expiresAt: '2026-09-02T00:00:00.000Z' }, now)).toBe('aborted');
+  });
+
+  it('reads aborted when there is no deadline to pass', () => {
+    expect(undecidedEndStatus({}, now)).toBe('aborted');
+  });
+});
+
+describe('proposal status groups', () => {
+  it('lists the open and settled statuses', () => {
+    expect(OPEN_PROPOSAL_STATUSES).toEqual(['pending', 'executing']);
+    expect(SETTLED_PROPOSAL_STATUSES).toEqual([
+      'succeeded',
+      'failed',
+      'expired',
+      'aborted',
+      'no_action',
+    ]);
+  });
+
+  it('never puts a status in both groups', () => {
+    expect(OPEN_PROPOSAL_STATUSES.filter((s) => SETTLED_PROPOSAL_STATUSES.includes(s))).toEqual([]);
+  });
+
+  it('keeps `superseded` out of both groups because its successor represents it', () => {
+    expect([...OPEN_PROPOSAL_STATUSES, ...SETTLED_PROPOSAL_STATUSES]).not.toContain('superseded');
+  });
+
+  it.each(proposalStatusSchema.options)(
+    'agrees with isTerminal about %s: terminal unless open',
+    (status) => {
+      expect(isTerminal(status)).toBe(!OPEN_PROPOSAL_STATUSES.includes(status));
+    }
+  );
 });
 
 describe('reviseProposalResponseSchema', () => {
@@ -97,5 +187,38 @@ describe('reviseProposalResponseSchema', () => {
         status: 'pending',
       })
     ).toEqual({ proposalId: 'proposal-1', revision: 2, status: 'pending' });
+  });
+});
+
+describe('listProposalsQuerySchema', () => {
+  it('leaves includeActionMetadata unset when the query does not ask, so callers keep the metadata', () => {
+    expect(listProposalsQuerySchema.parse({}).includeActionMetadata).toBeUndefined();
+  });
+
+  it.each([
+    ['false', false],
+    ['true', true],
+  ])('reads includeActionMetadata=%s from the query string', (value, expected) => {
+    expect(listProposalsQuerySchema.parse({ includeActionMetadata: value })).toEqual(
+      expect.objectContaining({ includeActionMetadata: expected })
+    );
+  });
+
+  it.each([
+    ['a comma-separated string', 'action-a,action-b'],
+    ['a repeated query param', ['action-a', 'action-b']],
+  ])('reads actionWorkflowIds from %s', (_label, value) => {
+    expect(listProposalsQuerySchema.parse({ actionWorkflowIds: value }).actionWorkflowIds).toEqual([
+      'action-a',
+      'action-b',
+    ]);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['a blank id', 'action-a,'],
+    ['too many ids', Array.from({ length: 21 }, (_, i) => `action-${i}`).join(',')],
+  ])('rejects actionWorkflowIds that is %s', (_label, value) => {
+    expect(listProposalsQuerySchema.safeParse({ actionWorkflowIds: value }).success).toBe(false);
   });
 });

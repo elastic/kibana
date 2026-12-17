@@ -11,20 +11,24 @@ import {
   ALERTZERO_INTERNAL_WORKFLOW_MANAGEMENT,
   ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
 } from './constants';
-import ALERTZERO_CREATE_PROPOSAL_YAML from './create_proposal.yaml';
 import type { ManagedWorkflowDefinition } from '../../types';
+import { readManagedWorkflowYaml } from '../read_managed_workflow_yaml';
 
 export const ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID = 'system-create-alertzero-proposal';
 
 /**
  * Child-only bridge to `system-create-proposal` that stamps `origin: alertzero`.
- * Every AlertZero workflow raises proposals through this rather than the gate.
+ * Every AlertZero workflow raises proposals through this rather than the gate,
+ * and so can a user's workflow: the gate itself stays closed to them.
  */
 export const ALERTZERO_CREATE_PROPOSAL_WORKFLOW = {
   billable: false,
+  callableFromUnmanaged: true,
   id: ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   management: ALERTZERO_INTERNAL_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 2,
-  yaml: ALERTZERO_CREATE_PROPOSAL_YAML,
+  version: 4,
+  get yaml() {
+    return readManagedWorkflowYaml(__dirname, 'create_proposal.yaml');
+  },
 } as const satisfies ManagedWorkflowDefinition;

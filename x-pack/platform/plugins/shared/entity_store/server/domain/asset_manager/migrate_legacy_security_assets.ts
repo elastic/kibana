@@ -24,10 +24,10 @@ import {
   createIndex,
   deleteComponentTemplate,
   deleteDataStream,
-  deleteIndex,
   deleteIndexTemplate,
   reindex,
 } from '../../infra/elasticsearch';
+import { signalRequestOptions } from '../../infra/elasticsearch/signal_request_options';
 import {
   getLegacySecurityComponentTemplateName,
   getLegacySecurityUpdatesComponentTemplateName,
@@ -79,6 +79,10 @@ async function entityAliasExists(
     await esClient.indices.getAlias({ name: alias }, { signal });
     return true;
   } catch (err) {
+    // An aborted lookup says nothing about the alias
+    if (signal?.aborted) {
+      throw err;
+    }
     if (!strict) {
       return false;
     }
@@ -130,22 +134,33 @@ export async function hasCollidingNeutralNamespaceAssets(
  */
 export async function isConcreteIndexOrDataStream(
   esClient: ElasticsearchClient,
-  name: string
+  name: string,
+  signal?: AbortSignal
 ): Promise<boolean> {
   try {
-    const { data_streams: dataStreams } = await esClient.indices.getDataStream({ name });
+    const { data_streams: dataStreams } = await esClient.indices.getDataStream(
+      { name },
+      ...signalRequestOptions(signal)
+    );
     if (dataStreams.some((dataStream) => dataStream.name === name)) {
       return true;
     }
-  } catch {
-    // Not a data stream (or not found).
+  } catch (error) {
+    // Not a data stream (or not found), unless the request was aborted.
+    if (signal?.aborted) {
+      throw error;
+    }
   }
 
   try {
-    const indices = await esClient.indices.get({ index: name });
+    const indices = await esClient.indices.get({ index: name }, ...signalRequestOptions(signal));
     // When `name` is only an alias, the response is keyed by concrete index names.
     return Object.hasOwn(indices, name);
-  } catch {
+  } catch (error) {
+    // Missing, unless the request was aborted.
+    if (signal?.aborted) {
+      throw error;
+    }
     return false;
   }
 }
@@ -321,7 +336,7 @@ async function migrateLatestIndex({
   }
 
   // Legacy still exists, so a prior attempt did not finish. Always (re)create and
-  // reindex before the legacy source is deleted below: createIndex is idempotent and
+  // reindex before the legacy source is removed below: createIndex is idempotent and
   // reindex uses conflicts: 'proceed', so a partial neutral index from an interrupted
   // run is fully repopulated rather than left empty.
   //
@@ -345,22 +360,23 @@ async function migrateLatestIndex({
   assertReindexSucceeded(reindexResult, `Latest migration ${legacyIndex} → ${newIndex}`);
   logger.info(`Reindexed ${legacyIndex} → ${newIndex}`);
 
-  try {
-    await esClient.indices.updateAliases({
-      actions: [{ remove: { index: legacyIndex, alias } }, { add: { index: newIndex, alias } }],
-    });
-  } catch (error) {
-    // Alias may already point at the new index, or may not have existed on legacy.
-    await esClient.indices.updateAliases({
-      actions: [{ add: { index: newIndex, alias } }],
-    });
-    logger.debug(`Latest alias retarget fallback used: ${error}`);
-  }
+  // Replace the legacy index with an alias of the same name in one atomic request.
+  // Extract/CRUD runs resolve their target once per run, so a run that resolved the
+  // legacy name before this point keeps writing to it. If the name were ever free, its
+  // next write would auto-create a standard-mode index (no legacy template remains)
+  // that resolution prefers over the neutral one, breaking LOOKUP JOIN until migration
+  // runs again. As an alias, those writes and joins land in the neutral index instead.
+  // `remove_index` also drops the legacy index's own aliases.
+  await esClient.indices.updateAliases({
+    actions: [
+      { add: { index: newIndex, alias } },
+      { add: { index: newIndex, alias: legacyIndex } },
+      { remove_index: { index: legacyIndex } },
+    ],
+  });
+  logger.debug(`Replaced legacy latest index ${legacyIndex} with an alias on ${newIndex}`);
 
-  await deleteIndex(esClient, legacyIndex);
-  logger.debug(`Deleted legacy latest index ${legacyIndex}`);
-
-  // Must run after delete: alias name must not collide with a live index.
+  // Must run after the legacy index is removed: alias name must not collide with a live index.
   await addAliasIfMissing(esClient, newIndex, getLegacyLatestCompatibilityAlias(namespace), logger);
 }
 

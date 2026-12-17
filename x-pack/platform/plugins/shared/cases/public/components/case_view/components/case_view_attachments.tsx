@@ -30,7 +30,7 @@ import { useCasesFeatures } from '../../../common/use_cases_features';
 import { SEARCH_PLACEHOLDER } from '../../actions/translations';
 import { CaseViewAttachButton } from './case_view_attach_button';
 import { CaseViewObservables, OBSERVABLES_FILTER_ID } from './case_view_observables';
-import { useCaseObservables } from '../use_case_observables';
+import { useObservablesList } from '../../observables/use_observables_list';
 import type { OnUpdateFields } from '../types';
 import { AttachmentAccordion } from './attachment_accordion';
 import { useGetCaseFileStats } from '../../../containers/use_get_case_file_stats';
@@ -45,6 +45,7 @@ import {
 } from './translations';
 import { SidebarToggleButton } from './sidebar/sidebar_toggle_button';
 import { CaseAttachmentWorkflowProvider } from '../../workflows/case_attachment_workflow_provider';
+import { useAttachmentRemoval } from './use_attachment_removal';
 
 interface CaseViewAttachmentsProps {
   caseData: CaseUI;
@@ -105,7 +106,7 @@ export const CaseViewAttachments = ({
   // to the per-author file count derived from caseData.comments so the badge
   // matches what the author is actually responsible for.
   const effectiveFileCount = isAuthorFilterActive
-    ? countsByType.get(FILE_ATTACHMENT_TYPE) ?? 0
+    ? (countsByType.get(FILE_ATTACHMENT_TYPE) ?? 0)
     : fileCount;
 
   const excludedTypes = useMemo(
@@ -116,6 +117,13 @@ export const CaseViewAttachments = ({
         .map((type) => type.id),
     [unifiedAttachmentTypeRegistry]
   );
+
+  const {
+    canRemove,
+    onRemove,
+    isRemoving,
+    modal: removalModal,
+  } = useAttachmentRemoval(caseData.id);
 
   // Render one accordion per registered type that has a tab view AND a non-zero count.
   const attachmentSections = useMemo(
@@ -129,14 +137,31 @@ export const CaseViewAttachments = ({
             return [];
           }
           const count =
-            type.id === FILE_ATTACHMENT_TYPE ? effectiveFileCount : countsByType.get(type.id) ?? 0;
+            type.id === FILE_ATTACHMENT_TYPE
+              ? effectiveFileCount
+              : (countsByType.get(type.id) ?? 0);
           if (count < 1) {
             return [];
           }
-          return [{ id: type.id, label: type.getLabel(), count, Children }];
+          return [
+            {
+              id: type.id,
+              label: type.getLabel(),
+              count,
+              Children,
+              onRemoveSection: canRemove ? onRemove(type) : undefined,
+            },
+          ];
         })
         .sort((a, b) => a.label.localeCompare(b.label)),
-    [unifiedAttachmentTypeRegistry, countsByType, effectiveFileCount, isTypeVisible]
+    [
+      unifiedAttachmentTypeRegistry,
+      countsByType,
+      effectiveFileCount,
+      isTypeVisible,
+      canRemove,
+      onRemove,
+    ]
   );
 
   // Observables stays hardcoded: there's no other entry point to add observables
@@ -147,12 +172,13 @@ export const CaseViewAttachments = ({
     isObservablesFeatureEnabled &&
     isTypeVisible(OBSERVABLES_FILTER_ID) &&
     !isAuthorFilterActive;
-  const { observables: filteredObservables, isLoading: isLoadingObservables } = useCaseObservables(
-    caseData,
-    searchTerm
-  );
-  const hasVisibleObservables =
-    showObservables && !(searchTerm && filteredObservables.length === 0);
+  const observablesList = useObservablesList({
+    caseId: caseData.id,
+    searchTerm,
+    enabled: showObservables,
+  });
+  // A search that matches no observable hides them, like the other attachments.
+  const hasVisibleObservables = showObservables && !observablesList.searchMatchesNone;
 
   const showNoResults = useMemo(
     () =>
@@ -330,7 +356,7 @@ export const CaseViewAttachments = ({
         ) : (
           <CaseAttachmentWorkflowProvider caseId={caseData.id}>
             <EuiFlexGroup direction="column" gutterSize="m">
-              {attachmentSections.map(({ id, label, count, Children }) => (
+              {attachmentSections.map(({ id, label, count, Children, onRemoveSection }) => (
                 <AttachmentAccordion
                   key={id}
                   id={id}
@@ -339,14 +365,18 @@ export const CaseViewAttachments = ({
                   isOpen={!collapsedAttachmentIds.has(id)}
                   onToggle={(isOpen) => onAttachmentToggle(id, isOpen)}
                 >
-                  <Children caseData={authorFilteredCaseData} searchTerm={searchTerm} />
+                  <Children
+                    caseData={authorFilteredCaseData}
+                    searchTerm={searchTerm}
+                    onRemove={onRemoveSection}
+                    isRemoving={isRemoving}
+                  />
                 </AttachmentAccordion>
               ))}
               {hasVisibleObservables && (
                 <CaseViewObservables
                   caseData={caseData}
-                  observables={filteredObservables}
-                  isLoading={isLoadingObservables}
+                  list={observablesList}
                   searchTerm={searchTerm}
                   onUpdateField={onUpdateField}
                   isOpen={!collapsedAttachmentIds.has(OBSERVABLES_FILTER_ID)}
@@ -356,6 +386,7 @@ export const CaseViewAttachments = ({
             </EuiFlexGroup>
           </CaseAttachmentWorkflowProvider>
         )}
+        {removalModal}
       </EuiFlexItem>
     </>
   );

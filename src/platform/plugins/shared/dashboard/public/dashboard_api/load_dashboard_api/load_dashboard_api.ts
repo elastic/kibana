@@ -14,6 +14,7 @@ import { asyncForEach } from '@kbn/std';
 import { getLastSavedState } from '../../../common/default_dashboard_state';
 import { dashboardClient } from '../../dashboard_client';
 import { getPlacementHints } from '../../panel_placement/get_placement_hints';
+import { getInitiallyAwaitingFilters } from './get_initially_awaiting_filters';
 import { getAccessControlClient } from '../../services/access_control_service';
 import {
   getDashboardBackupService,
@@ -22,10 +23,13 @@ import {
 import { coreServices } from '../../services/kibana_services';
 import { logger } from '../../services/logger';
 import { getDashboardUserActivityService } from '../../services/user_activity_service';
+import { parseChangeSources } from '../../../common/change_sources';
 import { getDashboardApi } from '../get_dashboard_api';
+import { haveSearchOverridesChanged } from '../search_sessions/have_search_overrides_changed';
 import { DASHBOARD_DURATION_START_MARK } from '../telemetry/dashboard_duration_start_mark';
 import { startTrackingDashboardLoadTelemetry } from '../telemetry/dashboard_load_telemetry';
 import type { DashboardCreationOptions } from '../types';
+import { getDuplicate, type PanelsCache } from './get_duplicate';
 import { getUserAccessControlData } from './get_user_access_control_data';
 import { showWarningToast } from './show_warning_toast';
 import { transformPanels } from './transform_panels';
@@ -42,16 +46,6 @@ export async function loadDashboardApi({
   panelFlyoutType?: EuiFlyoutProps['type'];
 }) {
   const creationOptions = await getCreationOptions?.();
-
-  // --------------------------------------------------------------------------------------
-  // Determine sizes of incoming embeddables. Done here due to async fetching.
-  // --------------------------------------------------------------------------------------
-  const incomingEmbeddables = creationOptions?.getIncomingEmbeddables?.();
-  await asyncForEach(incomingEmbeddables ?? [], async (embeddable) => {
-    if (!embeddable.size) {
-      embeddable.size = await getPlacementHints(embeddable.type, embeddable.serializedState);
-    }
-  });
 
   const [readResult, user, isAccessControlEnabled] = savedObjectId
     ? await Promise.all([
@@ -74,37 +68,67 @@ export async function loadDashboardApi({
   }
 
   await initializeDashboardApiServices();
-  const unsavedChanges = creationOptions?.useSessionStorageIntegration
-    ? getDashboardBackupService().getState(savedObjectId)
-    : undefined;
+  const { changedBy: restoredChangedBy, ...unsavedChanges } =
+    (creationOptions?.useSessionStorageIntegration
+      ? getDashboardBackupService().getState(savedObjectId)
+      : undefined) ?? {};
 
   const { viewMode, ...overrideState } = creationOptions?.getInitialInput?.() ?? {};
   if (overrideState.panels) {
     overrideState.panels = await transformPanels(overrideState.panels, overrideState.references);
   }
 
-  // Back up any view mode passed in explicitly.
-  if (viewMode) {
+  // Back up view mode passed in explicitly; do not back up non-interactive mode because it should never be restored
+  if (viewMode && viewMode !== 'non-interactive') {
     getDashboardBackupService().storeViewMode(viewMode);
   }
 
+  const baseState = {
+    ...getLastSavedState(readResult),
+    ...unsavedChanges,
+  };
+
+  const initialState = {
+    ...baseState,
+    ...overrideState,
+  };
+
+  // --------------------------------------------------------------------------------------
+  // Prepare incoming embeddables. Done here due to async fetching.
+  // --------------------------------------------------------------------------------------
+  const incomingEmbeddables = creationOptions?.getIncomingEmbeddables?.();
+  const panelsCache: PanelsCache = new Map();
+  await asyncForEach(incomingEmbeddables ?? [], async (embeddable) => {
+    const duplicate = await getDuplicate(embeddable, initialState, panelsCache);
+    if (duplicate?.id) {
+      embeddable.embeddableId = duplicate.id;
+    }
+
+    if (!embeddable.size) {
+      embeddable.size = await getPlacementHints(embeddable.type, embeddable.serializedState);
+    }
+  });
+
+  // resolved here due to async definition loading, so the grid is not rendered before required filters are known
+  const initiallyAwaitingFilters = await getInitiallyAwaitingFilters(initialState.pinned_panels);
+
   const { api, cleanup, internalApi } = getDashboardApi({
     creationOptions,
+    skipReplay: haveSearchOverridesChanged(baseState, overrideState),
     panelFlyoutType,
     incomingEmbeddables,
-    initialState: {
-      ...getLastSavedState(readResult),
-      ...unsavedChanges,
-      ...overrideState,
-    },
+    initialState,
     readResult,
     savedObjectId,
     user,
     isAccessControlEnabled,
+    changedBy: [...(creationOptions?.changedBy ?? []), ...parseChangeSources(restoredChangedBy)],
+    viewMode,
+    initiallyAwaitingFilters,
   });
   const userActivityService = getDashboardUserActivityService(api);
 
-  const telemetrySubscription = startTrackingDashboardLoadTelemetry(api, {
+  const telemetrySubscription = startTrackingDashboardLoadTelemetry(api, internalApi, {
     firstLoad: true,
     creationStartTime: performance.getEntriesByName(DASHBOARD_DURATION_START_MARK, 'mark')[0]
       ?.startTime,

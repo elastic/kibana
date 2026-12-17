@@ -8,7 +8,6 @@
 import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { EsClient } from '@kbn/scout';
-import { FF_ENABLE_ENTITY_STORE_V2 } from '../../../../../common';
 import {
   ENTITY_CONFIDENCE,
   USER_ENTITY_NAMESPACE,
@@ -20,7 +19,11 @@ import {
   LATEST_ALIAS,
   PUBLIC_HEADERS,
 } from '../../../common/fixtures/constants';
-import { clearEntityStoreIndices } from '../../../common/fixtures/helpers';
+import {
+  clearInstalledEntityStoreDocuments,
+  resetLogExtractionConfig,
+  updateLogExtractionConfig,
+} from '../../../common/fixtures/helpers';
 
 const BROKEN_MAPPING_DATA_STREAM = 'logs-broken-mapping';
 const BROKEN_MAPPING_TEMPLATE = 'logs-broken-mapping-template';
@@ -351,11 +354,12 @@ const ingestBrokenServiceDoc = async (esClient: EsClient) => {
   expect(bulkResponse.errors).toBe(false);
 };
 
+// Every request states `process` so the suite can't inherit the deployment's dual-process flag.
 apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_STORE_TAGS }, () => {
   let defaultHeaders: Record<string, string>;
   let internalHeaders: Record<string, string>;
 
-  apiTest.beforeAll(async ({ samlAuth, apiClient, kbnClient, esClient }) => {
+  apiTest.beforeAll(async ({ samlAuth, esClient }) => {
     const credentials = await samlAuth.asInteractiveUser('admin');
     defaultHeaders = {
       ...credentials.cookieHeader,
@@ -365,17 +369,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
       ...credentials.cookieHeader,
       ...INTERNAL_HEADERS,
     };
-
-    await kbnClient.uiSettings.update({
-      [FF_ENABLE_ENTITY_STORE_V2]: true,
-    });
-
-    const installResponse = await apiClient.post(ENTITY_STORE_ROUTES.public.INSTALL, {
-      headers: defaultHeaders,
-      responseType: 'json',
-      body: {},
-    });
-    expect(installResponse.statusCode).toBe(201);
+    await clearInstalledEntityStoreDocuments(esClient);
 
     await cleanupBrokenMappingArtifacts(esClient);
     await createBrokenMappingTemplate(esClient);
@@ -386,16 +380,11 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
   });
 
   apiTest.afterAll(async ({ apiClient, esClient }) => {
-    await cleanupBrokenMappingArtifacts(esClient);
-
-    const uninstallResponse = await apiClient.post(ENTITY_STORE_ROUTES.public.UNINSTALL, {
-      headers: defaultHeaders,
-      responseType: 'json',
-      body: {},
-    });
-    expect(uninstallResponse.statusCode).toBe(200);
-
-    await clearEntityStoreIndices(esClient);
+    try {
+      await resetLogExtractionConfig({ apiClient, headers: defaultHeaders });
+    } finally {
+      await cleanupBrokenMappingArtifacts(esClient);
+    }
   });
 
   apiTest(
@@ -411,6 +400,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
           body: {
             fromDateISO: FROM_DATE,
             toDateISO: TO_DATE,
+            process: 'single',
           },
         }
       );
@@ -471,7 +461,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
         {
           headers: internalHeaders,
           responseType: 'json',
-          body: { fromDateISO: t0.toISOString(), toDateISO: sec(15) }, // covers doc1 only (sec(30) is outside)
+          body: { fromDateISO: t0.toISOString(), toDateISO: sec(15), process: 'single' }, // covers doc1 only (sec(30) is outside)
         }
       );
       expect(firstExtraction.statusCode).toBe(200);
@@ -511,7 +501,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
         {
           headers: internalHeaders,
           responseType: 'json',
-          body: { fromDateISO: t0.toISOString(), toDateISO: sec(59) }, // covers both docs
+          body: { fromDateISO: t0.toISOString(), toDateISO: sec(59), process: 'single' }, // covers both docs
         }
       );
       expect(secondExtraction.statusCode).toBe(200);
@@ -544,6 +534,8 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
           body: {
             fromDateISO: FROM_DATE,
             toDateISO: TO_DATE,
+            // Pinned to 'single': the local user is event.kind 'event', which priority mode drops.
+            process: 'single',
           },
         }
       );
@@ -607,13 +599,11 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
 
       // Include the date_nanos stream as an additional source. It does not carry a logs-* prefix
       // so it is not picked up by the default pattern — it must be added explicitly.
-      await apiClient.put(ENTITY_STORE_ROUTES.public.UPDATE, {
+      await updateLogExtractionConfig({
+        apiClient,
         headers: defaultHeaders,
-        responseType: 'json',
-        body: {
-          logExtraction: {
-            additionalIndexPatterns: [DATE_NANOS_DATA_STREAM],
-          },
+        logExtraction: {
+          additionalIndexPatterns: [DATE_NANOS_DATA_STREAM],
         },
       });
 
@@ -625,7 +615,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
           {
             headers: internalHeaders,
             responseType: 'json',
-            body: { fromDateISO: DATE_NANOS_FROM, toDateISO: DATE_NANOS_TO },
+            body: { fromDateISO: DATE_NANOS_FROM, toDateISO: DATE_NANOS_TO, process: 'single' },
           }
         );
 
@@ -663,7 +653,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
           {
             headers: internalHeaders,
             responseType: 'json',
-            body: { fromDateISO: DATE_NANOS_FROM, toDateISO: DATE_NANOS_TO },
+            body: { fromDateISO: DATE_NANOS_FROM, toDateISO: DATE_NANOS_TO, process: 'single' },
           }
         );
 
@@ -686,11 +676,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
         expect(source2.entity.lifecycle.last_seen).toBe(thirdTimestamp);
       } finally {
         // Restore config and clean up regardless of test outcome
-        await apiClient.put(ENTITY_STORE_ROUTES.public.UPDATE, {
-          headers: defaultHeaders,
-          responseType: 'json',
-          body: { logExtraction: { additionalIndexPatterns: [] } },
-        });
+        await resetLogExtractionConfig({ apiClient, headers: defaultHeaders });
         await cleanupDateNanosArtifacts(esClient);
       }
     }
@@ -709,6 +695,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
           body: {
             fromDateISO: FROM_DATE,
             toDateISO: TO_DATE,
+            process: 'single',
           },
         }
       );

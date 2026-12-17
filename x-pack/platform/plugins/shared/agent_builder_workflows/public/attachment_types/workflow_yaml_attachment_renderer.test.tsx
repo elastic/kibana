@@ -18,19 +18,7 @@ import {
 } from '@kbn/workflows-ui/mocks';
 import type { WorkflowsBaseTelemetry } from '@kbn/workflows-management-plugin/public';
 import { createWorkflowYamlAttachmentUiDefinition } from './workflow_yaml_attachment_renderer';
-import {
-  WORKFLOW_YAML_ATTACHMENT_TYPE,
-  WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
-} from '@kbn/workflows/common/constants';
-
-// The preview has its own test; stub it so this suite stays on the canvas wiring.
-jest.mock('./workflow_yaml_canvas_preview', () => ({
-  WorkflowYamlCanvasPreview: ({ yaml, showGraph }: { yaml: string; showGraph: boolean }) => (
-    <pre data-test-subj="workflowYamlCanvasPreview" data-show-graph={String(showGraph)}>
-      {yaml}
-    </pre>
-  ),
-}));
+import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 
 const mockWorkflowApi = createMockWorkflowApi();
 
@@ -42,6 +30,14 @@ jest.mock('@kbn/workflows-ui', () => {
     ...actual,
     useWorkflowsApi: jest.fn(() => mockWorkflowApi),
     useWorkflowsCapabilities: jest.fn(() => mockAllWorkflowCapabilitiesTrue),
+    // The preview has its own test in @kbn/workflows-ui; stub it so this suite stays on the canvas wiring.
+    WorkflowPreview: ({
+      yaml,
+      'data-test-subj': dataTestSubj,
+    }: {
+      yaml: string;
+      'data-test-subj'?: string;
+    }) => <pre data-test-subj={dataTestSubj}>{yaml}</pre>,
   };
 });
 
@@ -117,11 +113,11 @@ describe('createWorkflowYamlAttachmentUiDefinition', () => {
   });
 
   describe('getIcon', () => {
-    it('returns the workflows app icon', () => {
+    it('returns the workflow icon', () => {
       const services = createMockServices();
       const definition = createWorkflowYamlAttachmentUiDefinition(services);
 
-      expect(definition.getIcon!()).toBe('workflowsApp');
+      expect(definition.getIcon!()).toBe('workflow');
     });
   });
 
@@ -288,34 +284,6 @@ describe('createWorkflowYamlAttachmentUiDefinition', () => {
 
       expect(getByTestId('workflowYamlCanvasPreview')).toHaveTextContent('name: Test Workflow');
     });
-
-    it.each([
-      [true, 'true'],
-      [false, 'false'],
-    ])(
-      'passes showGraph from the workflows experimental features setting (%s)',
-      (settingValue, expected) => {
-        const services = createMockServices();
-        services.core.settings.client.get.mockImplementation((key: string) =>
-          key === WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID ? settingValue : undefined
-        );
-        const definition = createWorkflowYamlAttachmentUiDefinition(services);
-
-        const { getByTestId } = render(
-          <>
-            {definition.renderCanvasContent!(
-              { attachment: createAttachment(), isSidebar: false },
-              { registerActionButtons: jest.fn(), updateOrigin: jest.fn(), closeCanvas: jest.fn() }
-            )}
-          </>
-        );
-
-        expect(getByTestId('workflowYamlCanvasPreview')).toHaveAttribute(
-          'data-show-graph',
-          expected
-        );
-      }
-    );
 
     it('registers Save button for new workflow', () => {
       const services = createMockServices();

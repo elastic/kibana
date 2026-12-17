@@ -7,11 +7,36 @@
 
 import { i18n } from '@kbn/i18n';
 
+export const ALERT_TIMELINE_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.alertTimeline.title',
+  { defaultMessage: 'Alert series' }
+);
+
+export const ALERT_TIMELINE_EMPTY_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.alertTimeline.emptyTitle',
+  { defaultMessage: 'No alert activity' }
+);
+
+export const ALERT_TIMELINE_EMPTY_BODY = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.alertTimeline.emptyBody',
+  { defaultMessage: 'Alert activity appears here when episode events are available.' }
+);
+
+export const ALERT_TIMELINE_LIFECYCLE_LANE_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.alertTimeline.lifecycleLaneLabel',
+  { defaultMessage: 'Lifecycle' }
+);
+
+export const ALERT_TIMELINE_SEVERITY_LANE_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.alertTimeline.severityLaneLabel',
+  { defaultMessage: 'Severity' }
+);
+
 /** --- Overview list --- */
 export const OVERVIEW_LIST_SECTION_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.overviewListSection.loadError',
   {
-    defaultMessage: 'Could not load episode details.',
+    defaultMessage: 'Could not load alert details.',
   }
 );
 
@@ -47,7 +72,7 @@ export const ACTIONS_OVERVIEW_SNOOZED_UNTIL = i18n.translate(
 export const FLYOUT_ARIA_LABEL = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.flyout.ariaLabel',
   {
-    defaultMessage: 'Alert episode details',
+    defaultMessage: 'Alert details',
   }
 );
 
@@ -68,7 +93,14 @@ export const FLYOUT_TAB_TIMELINE = i18n.translate(
 export const FLYOUT_TAB_METADATA = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.flyout.tab.metadata',
   {
-    defaultMessage: 'Metadata',
+    defaultMessage: 'Data container',
+  }
+);
+
+export const FLYOUT_METADATA_LOADING = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.metadataLoading',
+  {
+    defaultMessage: 'Loading data container',
   }
 );
 
@@ -113,6 +145,20 @@ export const FLYOUT_ALERT_ID_COPIED = i18n.translate(
   }
 );
 
+export const FLYOUT_LOADING_TRIGGERED = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.loading.triggered',
+  {
+    defaultMessage: 'triggered time',
+  }
+);
+
+export const FLYOUT_LOADING_STATUS = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.loading.status',
+  {
+    defaultMessage: 'status',
+  }
+);
+
 export const FLYOUT_INFO_BLOCK_SEVERITY = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.flyout.infoBlock.severity',
   {
@@ -124,6 +170,13 @@ export const FLYOUT_INFO_BLOCK_ASSIGNEE = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.flyout.infoBlock.assignee',
   {
     defaultMessage: 'Assignee',
+  }
+);
+
+export const FLYOUT_INFO_BLOCK_SOURCE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.infoBlock.source',
+  {
+    defaultMessage: 'Source',
   }
 );
 
@@ -182,15 +235,11 @@ export const FLYOUT_TAKE_ACTION = i18n.translate(
   }
 );
 
-export const FLYOUT_CLOSE = i18n.translate('xpack.alertingV2EpisodesUi.details.flyout.close', {
-  defaultMessage: 'Close',
-});
-
 /** --- Header --- */
 export const HEADER_EPISODE_TITLE_FALLBACK = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.header.episodeTitleFallback',
   {
-    defaultMessage: 'Alert episode',
+    defaultMessage: 'Alert',
   }
 );
 
@@ -198,21 +247,21 @@ export const HEADER_EPISODE_TITLE_FALLBACK = i18n.translate(
 export const LIFECYCLE_HEATMAP_TITLE = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.lifecycleHeatmap.title',
   {
-    defaultMessage: 'Episode timeline',
+    defaultMessage: 'Alert timeline',
   }
 );
 
 export const LIFECYCLE_HEATMAP_EMPTY_TITLE = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.lifecycleHeatmap.emptyTitle',
   {
-    defaultMessage: 'No events in this episode yet',
+    defaultMessage: 'No events in this alert yet',
   }
 );
 
 export const LIFECYCLE_HEATMAP_EMPTY_BODY = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.lifecycleHeatmap.emptyBody',
   {
-    defaultMessage: 'Status changes across the episode lifecycle will appear here.',
+    defaultMessage: 'Status changes across the alert lifecycle will appear here.',
   }
 );
 
@@ -305,7 +354,7 @@ export const SEVERITY_HEATMAP_DETAIL_PANEL_EMPTY = i18n.translate(
 export const SEVERITY_HEATMAP_SECTION_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.severityHeatmapSection.loadError',
   {
-    defaultMessage: 'Could not load episode severity.',
+    defaultMessage: 'Could not load alert severity.',
   }
 );
 
@@ -313,7 +362,7 @@ export const SEVERITY_HEATMAP_SECTION_LOAD_ERROR = i18n.translate(
 export const TIMELINE_HEATMAPS_SECTION_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.timelineHeatmapsSection.loadError',
   {
-    defaultMessage: 'Could not load episode timeline.',
+    defaultMessage: 'Could not load alert timeline.',
   }
 );
 
@@ -329,6 +378,13 @@ export const METADATA_LIST_GROUPING_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.metadataList.groupingError',
   {
     defaultMessage: 'Could not load grouping.',
+  }
+);
+
+export const METADATA_LIST_REASON_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.metadataList.reasonLabel',
+  {
+    defaultMessage: 'Reason',
   }
 );
 
@@ -363,7 +419,7 @@ export const METADATA_LIST_TAGS_LABEL = i18n.translate(
 export const METADATA_LIST_SOURCE_URL_LABEL = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.metadataList.sourceUrlLabel',
   {
-    defaultMessage: 'Source',
+    defaultMessage: 'Alert URL',
   }
 );
 
@@ -420,7 +476,7 @@ export const METADATA_SECTION_ERROR = i18n.translate(
 export const METADATA_SECTION_EMPTY = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.metadataSection.empty',
   {
-    defaultMessage: 'No evaluation data is available for this episode.',
+    defaultMessage: 'No evaluation data is available for this alert.',
   }
 );
 
@@ -436,7 +492,7 @@ export const getMetadataTableStaleDataCallout = (timestamp: string): string =>
 export const RELATED_SECTION_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.relatedSection.loadError',
   {
-    defaultMessage: 'Could not load related episodes.',
+    defaultMessage: 'Could not load related alerts.',
   }
 );
 
@@ -504,7 +560,7 @@ export const RUNBOOK_EMPTY = i18n.translate('xpack.alertingV2EpisodesUi.details.
 export const RUNBOOK_SECTION_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.runbookSection.loadError',
   {
-    defaultMessage: 'Could not load the runbook for this episode.',
+    defaultMessage: 'Could not load the runbook for this alert.',
   }
 );
 

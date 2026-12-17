@@ -25,6 +25,7 @@ jest.mock('@elastic/eui', () => ({
 jest.mock('../../plugin', () => ({
   getUnifiedDocViewerServices: () => ({
     toasts: {},
+    core: { featureFlags: { useBooleanValue: (_flagName: string, fallback: boolean) => fallback } },
   }),
 }));
 
@@ -58,7 +59,7 @@ const buildFieldRow = (name: string, value: string) => {
     }),
     fieldFormats: fieldFormatsServiceMock.createStartContract(),
     isPinned: false,
-    columnsMeta: {},
+    dataSource: undefined,
   });
 };
 
@@ -87,33 +88,63 @@ describe('TableGrid', () => {
   });
 
   it('renders custom cell value renderer if provided', () => {
-    const customRenderCellValue = jest.fn(() => <span>CustomCell</span>);
-    render(<TableGrid {...defaultProps} customRenderCellValue={customRenderCellValue} />);
+    const renderCell = jest.fn(() => <span>CustomCell</span>);
+    render(<TableGrid {...defaultProps} renderCell={renderCell} />);
     expect(screen.getAllByText('CustomCell').length).toBeGreaterThan(0);
+    expect(renderCell).toHaveBeenCalledWith(
+      expect.objectContaining({ row: mockRows[0], rowId: 'fieldA', columnId: 'name' })
+    );
   });
 
   it('renders custom cell popover renderer if provided', async () => {
-    const customRenderCellPopover = jest.fn(() => <span>CustomPopover</span>);
-    render(<TableGrid {...defaultProps} customRenderCellPopover={customRenderCellPopover} />);
-    const tableCell = screen.getByText('fieldA');
-    await userEvent.hover(tableCell);
-    const expandPopoverButton = screen.getByTestId('euiDataGridCellExpandButton');
-    await userEvent.click(expandPopoverButton);
+    const renderCellDetails = jest.fn(() => <span>CustomPopover</span>);
+    render(<TableGrid {...defaultProps} renderCellDetails={renderCellDetails} />);
+    const tableCell = screen.getByRole('gridcell', { name: 'Unknown field fieldA' });
+    tableCell.focus();
+    await userEvent.keyboard('{Enter}');
 
     expect(screen.getAllByText('CustomPopover').length).toBeGreaterThan(0);
+    expect(renderCellDetails).toHaveBeenCalledWith(
+      expect.objectContaining({ row: mockRows[0], rowId: 'fieldA', columnId: 'name' })
+    );
   });
 
-  it('applies custom gridStyle from props', () => {
+  it('applies custom appearance from props', () => {
     render(
       <TableGrid
         {...defaultProps}
-        gridStyle={{ stripes: false, rowHover: 'none', border: 'none' }}
+        appearance={{ stripes: false, rowHover: 'none', border: 'none' }}
       />
     );
     const grid = screen.getByTestId('UnifiedDocViewerTableGrid');
     expect(grid.className).toContain('euiDataGrid--bordersNone');
     expect(grid.className).not.toContain('euiDataGrid--stripes');
     expect(grid.className).not.toContain('euiDataGrid--rowHoverHighlight');
+  });
+
+  describe('legacy column widths', () => {
+    const getFieldHeader = () => screen.getByRole('columnheader', { name: /Field/ });
+
+    it.each([
+      { containerWidth: 800, expectedWidth: '240px' },
+      { containerWidth: 400, expectedWidth: '150px' },
+      { containerWidth: 2000, expectedWidth: '350px' },
+    ])(
+      'sizes the field column to 30% of a $containerWidth px container, within 150–350 px',
+      ({ containerWidth, expectedWidth }) => {
+        render(<TableGrid {...defaultProps} containerWidth={containerWidth} />);
+
+        expect(getFieldHeader()).toHaveStyle({ width: expectedWidth });
+      }
+    );
+
+    it('resizes the field column when the container width changes', () => {
+      const { rerender } = render(<TableGrid {...defaultProps} containerWidth={800} />);
+
+      rerender(<TableGrid {...defaultProps} containerWidth={1000} />);
+
+      expect(getFieldHeader()).toHaveStyle({ width: '300px' });
+    });
   });
 
   it('does not render pin column control if hidePinColumn is true', () => {

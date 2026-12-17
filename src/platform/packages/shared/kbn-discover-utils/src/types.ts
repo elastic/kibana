@@ -9,7 +9,6 @@
 
 import type { SearchHit } from '@elastic/elasticsearch/lib/api/types';
 import type { ESQLColumnsWithHighlights } from '@kbn/esql-utils';
-import type { DatatableColumnMeta } from '@kbn/expressions-plugin/common';
 
 export type { IgnoredReason, ShouldShowFieldInTableHandler } from './utils';
 export type {
@@ -56,25 +55,12 @@ export interface DataTableRecord {
   isAnchor?: boolean;
 }
 
-/**
- * Custom column types per column name
- */
-export type DataTableColumnsMeta = Record<
-  string,
-  {
-    type: DatatableColumnMeta['type'];
-    esType?: DatatableColumnMeta['esType'];
-    /** True when the column was produced by ES|QL (EVAL, STATS, …), not an index field. */
-    isComputedColumn?: boolean;
-  }
->;
-
 import type { ReactNode } from 'react';
 
 type FormattedHitPair = readonly [
   fieldDisplayName: string,
   formattedValue: ReactNode,
-  fieldName: string | null // `null` is when number of fields is limited and there is an extra pair about it
+  fieldName: string | null, // `null` is when number of fields is limited and there is an extra pair about it
 ];
 
 /**
@@ -83,7 +69,8 @@ type FormattedHitPair = readonly [
 export type FormattedHit = FormattedHitPair[];
 
 export interface LogDocumentOverview
-  extends LogResourceFields,
+  extends
+    LogResourceFields,
     LogStackTraceFields,
     LogCloudFields,
     LogOtelStackTraceFields,
@@ -91,6 +78,7 @@ export interface LogDocumentOverview
     Partial<OtelExceptionLogFields> {
   '@timestamp': string;
   'log.level'?: string;
+  severity_text?: string;
   message?: string;
   'body.text'?: string;
   'error.message'?: string;
@@ -151,7 +139,8 @@ export interface LogCloudFields {
 }
 
 export interface TraceDocumentOverview
-  extends TraceFields,
+  extends
+    TraceFields,
     Partial<ServiceFields>,
     Partial<SpanFields>,
     Partial<UserAgentFields>,
@@ -200,3 +189,22 @@ export interface UserAgentFields {
   'user_agent.name': string;
   'user_agent.version': string;
 }
+
+export type ChangePointGridAggregationFunction = 'avg' | 'sum' | 'min' | 'max';
+
+export interface ChangePointGridFormConfiguration {
+  mode: 'form';
+  data_view_id: string;
+  aggregation_function: ChangePointGridAggregationFunction;
+  metric_field: string;
+  split_field?: string;
+  partitions?: string[];
+}
+
+export interface ChangePointGridEsqlConfiguration {
+  mode: 'esql';
+}
+
+export type ChangePointGridConfiguration =
+  | ChangePointGridFormConfiguration
+  | ChangePointGridEsqlConfiguration;

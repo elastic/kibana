@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/config'
   - '@kbn/config-schema'
+  - '@kbn/config-mocks'
   - '@kbn/ui-shared-deps-npm'
   - '@kbn/ui-shared-deps-src'
   - '@kbn/logging'
@@ -54,6 +55,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

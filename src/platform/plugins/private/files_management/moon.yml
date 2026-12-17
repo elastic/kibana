@@ -22,7 +22,9 @@ dependsOn:
   - '@kbn/files-plugin'
   - '@kbn/management-plugin'
   - '@kbn/i18n'
-  - '@kbn/content-management-table-list-view-table'
+  - '@kbn/content-list-provider-client'
+  - '@kbn/content-list'
+  - '@kbn/content-list-provider'
   - '@kbn/i18n-react'
   - '@kbn/shared-ux-file-image'
   - '@kbn/shared-ux-router'
@@ -36,6 +38,7 @@ tags:
   - group-platform
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -44,6 +47,4 @@ fileGroups:
     - .storybook/**/*
     - test/scout*/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

@@ -91,6 +91,61 @@ describe('search', () => {
       expect(call.namespaces).toEqual(['space1']);
     });
 
+    it('trims the search as the cases list does', async () => {
+      const searchRequest = createCasesClientMockSearchRequest({ search: ' 10.0.0 ' });
+      await search(searchRequest, clientArgs, casesClientMock);
+
+      const call = clientArgs.services.caseService.searchCasesGroupedByID.mock.calls[0][0];
+      expect(call.caseOptions.search).toBe('10.0.0');
+    });
+
+    it.each<[string, string[], string[] | undefined, string[] | undefined]>([
+      [
+        'the requested owners the user is authorized for',
+        ['securitySolution', 'observability'],
+        ['securitySolution', 'cases'],
+        ['securitySolution'],
+      ],
+      [
+        'no owner when the user is authorized for none of the requested owners',
+        ['observability'],
+        ['securitySolution'],
+        [],
+      ],
+      [
+        'every authorized owner when owner is empty',
+        [],
+        ['securitySolution', 'cases'],
+        ['securitySolution', 'cases'],
+      ],
+      [
+        'the requested owners when authorization is off',
+        ['observability'],
+        undefined,
+        ['observability'],
+      ],
+      ['every owner when authorization is off and owner is empty', [], undefined, undefined],
+    ])(
+      'searches the cases-observables objects of %s',
+      async (_, owner, authorizedOwners, expectedOwners) => {
+        clientArgs.authorization.getAuthorizationFilter.mockResolvedValueOnce({
+          filter: undefined,
+          ensureSavedObjectsAreAuthorized: () => {},
+          authorizedOwners,
+        });
+        const searchRequest = createCasesClientMockSearchRequest({
+          search: '10.0.0',
+          searchFields: ['cases.observables.value'],
+          owner,
+        });
+
+        await search(searchRequest, clientArgs, casesClientMock);
+
+        const call = clientArgs.services.caseService.searchCasesGroupedByID.mock.calls[0][0];
+        expect(call.observableValueOwners).toEqual(expectedOwners);
+      }
+    );
+
     it('requests stats alongside the search and returns them in the response', async () => {
       const searchRequest = createCasesClientMockSearchRequest({ search: 'foobar' });
       const res = await search(searchRequest, clientArgs, casesClientMock);
@@ -230,7 +285,7 @@ describe('search', () => {
         // @ts-expect-error foo is an invalid field
         search({ ...searchRequest, foo: 'bar' }, clientArgs, casesClientMock)
       ).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Failed to find cases: {\\"search\\":\\"sample_text\\",\\"searchFields\\":[\\"cases.title\\",\\"cases.description\\",\\"cases.incremental_id.text\\",\\"cases-comments.comment\\"],\\"severity\\":\\"low\\",\\"assignees\\":[],\\"reporters\\":[],\\"status\\":\\"open\\",\\"tags\\":[],\\"owner\\":[],\\"sortField\\":\\"createdAt\\",\\"sortOrder\\":\\"desc\\",\\"customFields\\":{},\\"foo\\":\\"bar\\"}: Error: invalid keys \\"foo\\""`
+        `"Failed to find cases: {\\"search\\":\\"sample_text\\",\\"searchFields\\":[\\"cases.title\\",\\"cases.description\\",\\"cases.incremental_id.text\\",\\"cases-comments.comment\\"],\\"severity\\":\\"low\\",\\"assignees\\":[],\\"reporters\\":[],\\"status\\":\\"open\\",\\"tags\\":[],\\"owner\\":[],\\"sortField\\":\\"createdAt\\",\\"sortOrder\\":\\"desc\\",\\"customFields\\":{},\\"foo\\":\\"bar\\"}: Error: Excess keys are not allowed"`
       );
     });
 
@@ -241,7 +296,7 @@ describe('search', () => {
       const searchRequest = createCasesClientMockSearchRequest({ searchFields });
 
       await expect(search(searchRequest, clientArgs, casesClientMock)).rejects.toThrow(
-        'Error: Invalid value "foobar" supplied to "searchFields"'
+        'Invalid option: expected one of'
       );
     });
 
@@ -252,7 +307,7 @@ describe('search', () => {
       const searchRequest = createCasesClientMockSearchRequest({ searchFields });
 
       await expect(search(searchRequest, clientArgs, casesClientMock)).rejects.toThrow(
-        'Error: Invalid value "foobar" supplied to "searchFields"'
+        'Invalid option: expected one of'
       );
     });
 
@@ -263,7 +318,7 @@ describe('search', () => {
       const searchRequest = createCasesClientMockSearchRequest({ sortField });
 
       await expect(search(searchRequest, clientArgs, casesClientMock)).rejects.toThrow(
-        'Error: Invalid value "foobar" supplied to "sortField"'
+        'Error: sortField: Invalid option: expected one of'
       );
     });
 
@@ -273,7 +328,7 @@ describe('search', () => {
       const searchRequest = createCasesClientMockSearchRequest({ category });
 
       await expect(search(searchRequest, clientArgs, casesClientMock)).rejects.toThrow(
-        `Error: The length of the field category is too long. Array must be of length <= ${MAX_CATEGORY_FILTER_LENGTH}`
+        `Error: category: The length of the field category is too long. Array must be of length <= ${MAX_CATEGORY_FILTER_LENGTH}`
       );
     });
 
@@ -283,7 +338,7 @@ describe('search', () => {
       const searchRequest = createCasesClientMockSearchRequest({ tags });
 
       await expect(search(searchRequest, clientArgs, casesClientMock)).rejects.toThrow(
-        `Error: The length of the field tags is too long. Array must be of length <= ${MAX_TAGS_FILTER_LENGTH}`
+        `Error: tags: The length of the field tags is too long. Array must be of length <= ${MAX_TAGS_FILTER_LENGTH}`
       );
     });
 
@@ -293,7 +348,7 @@ describe('search', () => {
       const searchRequest = createCasesClientMockSearchRequest({ assignees });
 
       await expect(search(searchRequest, clientArgs, casesClientMock)).rejects.toThrow(
-        `Error: The length of the field assignees is too long. Array must be of length <= ${MAX_ASSIGNEES_FILTER_LENGTH}`
+        `Error: assignees: The length of the field assignees is too long. Array must be of length <= ${MAX_ASSIGNEES_FILTER_LENGTH}`
       );
     });
 
@@ -303,7 +358,7 @@ describe('search', () => {
       const searchRequest = createCasesClientMockSearchRequest({ reporters });
 
       await expect(search(searchRequest, clientArgs, casesClientMock)).rejects.toThrow(
-        `Error: The length of the field reporters is too long. Array must be of length <= ${MAX_REPORTERS_FILTER_LENGTH}.`
+        `Error: reporters: The length of the field reporters is too long. Array must be of length <= ${MAX_REPORTERS_FILTER_LENGTH}.`
       );
     });
 

@@ -10,9 +10,9 @@ import { useEffect, useMemo } from 'react';
 import { getIntervalInSeconds } from '../../../../../common/utils/get_interval_in_seconds';
 import type { InfraTimerangeInput } from '../../../../../common/http_api/snapshot_api';
 import type { UseSnapshotRequest } from './use_snaphot';
-import { useInventoryRequestSchema } from './use_inventory_request_schema';
 import { useSnapshot } from './use_snaphot';
 import { useWaffleOptionsContext } from './use_waffle_options';
+import { getInventoryRequestSchema } from '../lib/get_inventory_request_schema';
 
 const ONE_MINUTE = 60;
 const ONE_HOUR = ONE_MINUTE * 60;
@@ -36,10 +36,10 @@ const getTimeLengthFromInterval = (interval: string | undefined) => {
       intervalInSeconds <= ONE_MINUTE * 15
         ? ONE_DAY
         : intervalInSeconds <= ONE_MINUTE * 35
-        ? ONE_DAY * 3
-        : intervalInSeconds <= ONE_HOUR * 2.5
-        ? ONE_WEEK
-        : ONE_MONTH;
+          ? ONE_DAY * 3
+          : intervalInSeconds <= ONE_HOUR * 2.5
+            ? ONE_WEEK
+            : ONE_MONTH;
     return { timeLength, intervalInSeconds };
   } else {
     return { timeLength: 0, intervalInSeconds: 0 };
@@ -61,7 +61,7 @@ export function useTimeline({
   shouldReload: boolean;
 }) {
   const { preferredSchema } = useWaffleOptionsContext();
-  const requestSchema = useInventoryRequestSchema(nodeType, preferredSchema);
+  const requestSchema = getInventoryRequestSchema(preferredSchema);
   const displayInterval = useMemo(() => getDisplayInterval(interval), [interval]);
   const timeLengthResult = useMemo(
     () => getTimeLengthFromInterval(displayInterval),

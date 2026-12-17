@@ -16,6 +16,7 @@ import {
   EuiStepsHorizontal,
 } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
+import { isHttpFetchError } from '@kbn/core-http-browser';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useHistory } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -25,11 +26,17 @@ import type { DataSetWithName, DataSource } from '../../common';
 import { DATASETS_PATH } from '../app_paths';
 import { getFlyoutSaveErrorMessage } from '../get_flyout_save_error_message';
 import type { DataFederationKibanaServices } from '../types';
+import type { DatasetFormat } from '../../common/dataset_types';
+import { getDatasetCreateEvents, UI_COUNTER_EVENTS } from '../ui_counters';
 import { buildDatasetPayload } from './build_dataset_payload';
 import { TIMESTAMP_FIELD_ID, TIMESTAMP_LOGICAL_FIELD_NAME } from './constants';
 import { type CreateDatasetFormValues } from './create_dataset_form_state';
 import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
-import { dataSetToFormValues, emptyDatasetFormValues } from './dataset_form_initial_values';
+import {
+  cloneDataSetToFormValues,
+  dataSetToFormValues,
+  emptyDatasetFormValues,
+} from './dataset_form_initial_values';
 import { StepAdditional } from './options_step/step_additional';
 import { StepDataset } from './define_step/step_dataset';
 import { StepMapping } from './mapping_step/step_mapping';
@@ -52,32 +59,52 @@ const OPTIONAL_STEP_IDS: DatasetWizardStepId[] = ['settings'];
 const MAX_WIDTH_NARROW_PX = 600;
 const MAX_WIDTH_WIDE_PX = 1024;
 
+interface SaveError {
+  title: string;
+  text: string;
+}
+
+const toSaveError = (text: string): SaveError => ({
+  title: createDatasetWizardStrings.saveErrorTitle,
+  text,
+});
+
+const HTTP_STATUS_CONFLICT = 409;
+
+const getDatasetSaveErrorMessage = (error: unknown, datasetName: string): string =>
+  isHttpFetchError(error) && error.response?.status === HTTP_STATUS_CONFLICT
+    ? createDatasetWizardStrings.saveNameConflict(datasetName)
+    : getFlyoutSaveErrorMessage(error);
+
 export function CreateDatasetWizardPage({
   dataSources,
   existingDataSetNames,
   loadDataSets,
   loadDataSources,
   initialDataSet,
+  cloneFromDataSet,
 }: {
   dataSources: DataSource[];
   existingDataSetNames: readonly string[];
   loadDataSets: () => Promise<void>;
   loadDataSources: () => Promise<void>;
   initialDataSet?: DataSetWithName;
+  /** Saved dataset whose values prefill a new dataset; ignored when `initialDataSet` is set. */
+  cloneFromDataSet?: DataSetWithName;
 }) {
   const history = useHistory();
   const {
-    services: { datasetsClient },
+    services: { datasetsClient, toasts, reportUiCounter },
   } = useKibana<DataFederationKibanaServices>();
   const isEditMode = initialDataSet !== undefined;
-  const datasetNameToEdit = initialDataSet?.name;
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const isCloneMode = !isEditMode && cloneFromDataSet !== undefined;
+  const [saveError, setSaveError] = useState<SaveError | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const formDefaultValues = useMemo(
-    (): CreateDatasetFormValues =>
-      initialDataSet ? dataSetToFormValues(initialDataSet) : emptyDatasetFormValues(),
-    [initialDataSet]
-  );
+  const formDefaultValues = useMemo((): CreateDatasetFormValues => {
+    if (initialDataSet) return dataSetToFormValues(initialDataSet);
+    if (cloneFromDataSet) return cloneDataSetToFormValues(cloneFromDataSet);
+    return emptyDatasetFormValues();
+  }, [initialDataSet, cloneFromDataSet]);
   const methods = useForm<CreateDatasetFormValues>({
     defaultValues: formDefaultValues,
   });
@@ -86,10 +113,11 @@ export function CreateDatasetWizardPage({
   const [stepContent, setStepContent] = useState(INITIAL_STEP_CONTENT);
   // Field rules only run while their step is mounted, so a step can only be skipped over once it
   // has passed validation, and its result is re-recorded whenever it is left in either direction.
-  // A saved dataset's steps start out validated when its values pass them; a new dataset's
-  // optional steps hold defaults that always pass, while its required steps must be visited.
+  // A saved (or cloned) dataset's steps start out validated when its values pass them; a new
+  // dataset's optional steps hold defaults that always pass, while its required steps must be visited.
   const [validatedStepIds, setValidatedStepIds] = useState<ReadonlySet<DatasetWizardStepId>>(
-    () => new Set(isEditMode ? getValidStepIds(formDefaultValues) : OPTIONAL_STEP_IDS)
+    () =>
+      new Set(isEditMode || isCloneMode ? getValidStepIds(formDefaultValues) : OPTIONAL_STEP_IDS)
   );
 
   // Rules can depend on values from other steps (e.g. CSV character defaults on the format), so a
@@ -128,7 +156,7 @@ export function CreateDatasetWizardPage({
 
     const formatValid = await methods.trigger('settings.format');
     if (!formatValid) {
-      setSaveError(createDatasetWizardStrings.settingsFormatRequired);
+      setSaveError(toSaveError(createDatasetWizardStrings.settingsFormatRequired));
       return;
     }
 
@@ -136,28 +164,39 @@ export function CreateDatasetWizardPage({
       (f) => f.id === TIMESTAMP_FIELD_ID || f.name.trim() === TIMESTAMP_LOGICAL_FIELD_NAME
     );
     if (timestampField && timestampField.path.trim() === '') {
-      setSaveError(createDatasetWizardStrings.timestampFieldPathRequiredSave);
+      setSaveError(toSaveError(createDatasetWizardStrings.timestampFieldPathRequiredSave));
       return;
     }
 
     setIsSaving(true);
+    let savedName: string;
+    const savedFormat = values.settings?.format as DatasetFormat | undefined;
     try {
       const payload = buildDatasetPayload(values);
-      await datasetsClient.add(payload);
-
-      const previousId = initialDataSet?.name.trim();
-      if (previousId && previousId !== payload.name) {
-        await datasetsClient.delete(previousId);
-      }
-
-      await loadDataSets();
-      goToDatasets();
+      await datasetsClient.add(payload, { create: !isEditMode });
+      savedName = payload.name;
     } catch (error) {
-      setSaveError(getFlyoutSaveErrorMessage(error));
+      setSaveError(toSaveError(getDatasetSaveErrorMessage(error, values.name.trim())));
+      setIsSaving(false);
+      return;
+    }
+
+    reportUiCounter?.(
+      isEditMode ? UI_COUNTER_EVENTS.datasetUpdate : getDatasetCreateEvents(savedFormat)
+    );
+
+    try {
+      await loadDataSets();
+    } catch (error) {
+      toasts.addDanger({
+        title: createDatasetWizardStrings.refreshAfterSaveErrorTitle(savedName),
+        text: getFlyoutSaveErrorMessage(error),
+      });
     } finally {
       setIsSaving(false);
+      goToDatasets();
     }
-  }, [datasetsClient, goToDatasets, initialDataSet, loadDataSets, methods]);
+  }, [datasetsClient, goToDatasets, isEditMode, loadDataSets, methods, reportUiCounter, toasts]);
 
   const activeStepId = STEPS[activeStepIndex].id;
   const isLastStep = activeStepIndex === LAST_STEP_INDEX;
@@ -170,8 +209,8 @@ export function CreateDatasetWizardPage({
       saveError ? (
         <>
           <KbnDangerCallout
-            title={createDatasetWizardStrings.saveErrorTitle}
-            text={saveError}
+            title={saveError.title}
+            text={saveError.text}
             size="s"
             announceOnMount
             data-test-subj="createDatasetWizardSaveError"
@@ -218,8 +257,8 @@ export function CreateDatasetWizardPage({
                     index === activeStepIndex
                       ? 'current'
                       : index < activeStepIndex
-                      ? 'complete'
-                      : 'incomplete',
+                        ? 'complete'
+                        : 'incomplete',
                   disabled: isStepDisabled(index),
                   onClick: () => goToStep(index),
                   'data-test-subj': `createDatasetWizardStep-${id}`,
@@ -241,7 +280,6 @@ export function CreateDatasetWizardPage({
                       existingDataSetNames={existingDataSetNames}
                       loadDataSources={loadDataSources}
                       isEditMode={isEditMode}
-                      datasetNameToEdit={datasetNameToEdit}
                     />
                   )}
                   {activeStepId === 'settings' && <StepAdditional />}
@@ -258,6 +296,7 @@ export function CreateDatasetWizardPage({
                       iconType="chevronSingleLeft"
                       onClick={() => goToStep(activeStepIndex - 1)}
                       data-test-subj="backButton"
+                      data-telemetry-id={`dataFederation-datasetWizard-${activeStepId}-backButton`}
                     >
                       {createDatasetWizardStrings.backButton}
                     </EuiButtonEmpty>
@@ -272,13 +311,18 @@ export function CreateDatasetWizardPage({
                     disabled={stepContent.isValid === false}
                     isLoading={isSaving}
                     data-test-subj="nextButton"
+                    data-telemetry-id={
+                      isLastStep
+                        ? 'dataFederation-datasetWizard-saveButton'
+                        : `dataFederation-datasetWizard-${activeStepId}-nextButton`
+                    }
                   >
                     {isLastStep
                       ? isSaving
                         ? createDatasetWizardStrings.savingButton
                         : isEditMode
-                        ? createDatasetWizardStrings.saveButton
-                        : createDatasetWizardStrings.addDatasetButton
+                          ? createDatasetWizardStrings.saveButton
+                          : createDatasetWizardStrings.addDatasetButton
                       : createDatasetWizardStrings.nextButton}
                   </EuiButton>
                 </EuiFlexItem>

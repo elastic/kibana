@@ -5,6 +5,10 @@ exports[`CertificatesSearch renders expected elements for valid props 1`] = `
   max-width: 700px;
 }
 
+.c0 {
+  max-width: 700px;
+}
+
 <div
   class="c0"
 >

@@ -9,11 +9,13 @@ import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
+  AbortProposalStepId,
   CheckDecidePrivilegesStepId,
   CloneProposalStepId,
   CreateProposalStepId,
   GetLatestRevisionStepId,
   GetProposalStepId,
+  PROPOSALS_CREATE_TOOL_ID,
   PROPOSALS_UI_CAPABILITY_DECIDE,
   PROPOSALS_UI_CAPABILITY_SHOW,
   PROPOSALS_REVISE_TOOL_ID,
@@ -41,7 +43,7 @@ jest.mock('./routes/register_routes', () => ({
 const createContext = () =>
   ({
     logger: { get: () => loggerMock.create() },
-  } as unknown as ConstructorParameters<typeof ProposalsPlugin>[0]);
+  }) as unknown as ConstructorParameters<typeof ProposalsPlugin>[0];
 
 const setupPlugin = () => {
   const plugin = new ProposalsPlugin(createContext());
@@ -57,6 +59,7 @@ const setupPlugin = () => {
     attachments: { registerType: jest.fn() },
     tools: { register: jest.fn() },
     skills: { register: jest.fn() },
+    conversations: { onConversationDeleted: jest.fn() },
   };
 
   plugin.setup(
@@ -80,7 +83,6 @@ const startPlugin = (plugin: ProposalsPlugin) => {
     coreStart as never,
     {
       workflowsExtensions,
-      spaces: undefined,
     } as never
   );
 
@@ -137,18 +139,21 @@ describe('ProposalsPlugin', () => {
       expect(agentBuilder.attachments.registerType).toHaveBeenCalledTimes(1);
     });
 
-    it('registers revision tooling without any solution plugin dependencies', () => {
+    it('registers revision tooling and the proposals.create tool without any solution plugin dependencies', () => {
       const { agentBuilder } = setupPlugin();
 
-      expect(agentBuilder.tools.register).toHaveBeenCalledTimes(1);
+      expect(agentBuilder.tools.register).toHaveBeenCalledTimes(2);
       expect(agentBuilder.tools.register).toHaveBeenCalledWith(
         expect.objectContaining({ id: PROPOSALS_REVISE_TOOL_ID })
+      );
+      expect(agentBuilder.tools.register).toHaveBeenCalledWith(
+        expect.objectContaining({ id: PROPOSALS_CREATE_TOOL_ID })
       );
       expect(agentBuilder.skills.register).toHaveBeenCalledTimes(1);
       expect(agentBuilder.skills.register).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'proposal-management',
-          availability: expect.objectContaining({ cacheMode: 'none' }),
+          availability: expect.objectContaining({ cacheMode: 'space-user' }),
         })
       );
       const [[skill]] = agentBuilder.skills.register.mock.calls;
@@ -173,6 +178,7 @@ describe('ProposalsPlugin', () => {
       expect(registeredIds).toEqual([
         CreateProposalStepId,
         UpdateProposalStepId,
+        AbortProposalStepId,
         SettleIncompleteProposalStepId,
         CheckDecidePrivilegesStepId,
         GetProposalStepId,
@@ -204,6 +210,39 @@ describe('ProposalsPlugin', () => {
       startPlugin(plugin);
 
       expect(initializeManagedWorkflows).toHaveBeenCalledTimes(1);
+    });
+
+    it('deletes the proposals of a deleted conversation through the registered listener, passing the request', async () => {
+      const { plugin, agentBuilder } = setupPlugin();
+      const { contract } = startPlugin(plugin);
+      const deleteByConversation = jest
+        .spyOn(contract.getProposalsService(), 'deleteByConversation')
+        .mockResolvedValue(undefined);
+      const [[listener]] = agentBuilder.conversations.onConversationDeleted.mock.calls;
+      const request = { id: 'request' };
+
+      await listener(request, { conversationId: 'conversation-1', spaceId: 'space-a' });
+
+      expect(deleteByConversation).toHaveBeenCalledTimes(1);
+      expect(deleteByConversation).toHaveBeenCalledWith('conversation-1', 'space-a', request);
+    });
+
+    it('swallows a proposal cleanup failure so the conversation delete is unaffected', async () => {
+      const logger = loggerMock.create();
+      const createLogger = jest.spyOn(loggerMock, 'create').mockReturnValueOnce(logger);
+      const { plugin, agentBuilder } = setupPlugin();
+      createLogger.mockRestore();
+      const { contract } = startPlugin(plugin);
+      jest
+        .spyOn(contract.getProposalsService(), 'deleteByConversation')
+        .mockRejectedValue(new Error('boom'));
+      const [[listener]] = agentBuilder.conversations.onConversationDeleted.mock.calls;
+
+      await expect(
+        listener({}, { conversationId: 'conversation-2', spaceId: 'default' })
+      ).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('conversation-2'));
     });
 
     it('exposes the proposals service for in-process callers', () => {

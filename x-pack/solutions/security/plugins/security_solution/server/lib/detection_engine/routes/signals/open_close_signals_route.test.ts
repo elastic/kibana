@@ -19,8 +19,8 @@ import {
 } from '../__mocks__/request_responses';
 import { requestContextMock, serverMock, requestMock } from '../__mocks__';
 import { createMockTelemetryEventsSender } from '../../../telemetry/__mocks__';
-import { RuntimeFieldTypeEnum } from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
-import { MAX_RUNTIME_FIELDS_PER_REQUEST } from './bulk_close_runtime_mappings';
+import { RuntimeFieldTypeEnum } from '../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
+import { MAX_RUNTIME_FIELDS_PER_REQUEST } from './alert_query_runtime_mappings';
 import { setSignalsStatusRoute } from './open_close_signals_route';
 import type { SecuritySolutionRequestHandlerContextMock } from '../__mocks__/request_context';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
@@ -67,14 +67,19 @@ describe('set signal status', () => {
     });
 
     it('returns 404 if siem client is unavailable', async () => {
-      const { securitySolution, ...contextWithoutSecuritySolution } = context;
+      context.securitySolution.getAppClient.mockReturnValue(undefined as never);
       const response = await server.inject(
         getSetSignalStatusByQueryRequest(),
-        // @ts-expect-error
-        contextWithoutSecuritySolution
+        requestContextMock.convertContext(context)
       );
       expect(response.status).toEqual(404);
       expect(response.body).toEqual({ message: 'Not Found', status_code: 404 });
+      expect(context.securitySolution.getAuditLogger()?.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'alert_update', outcome: 'failure' }),
+          error: expect.objectContaining({ message: 'Alert update target unavailable' }),
+        })
+      );
     });
 
     test('catches error if asCurrentUser throws error', async () => {
@@ -116,6 +121,109 @@ describe('set signal status', () => {
           query: { bool: { filter: { terms: { _id: ['somefakeid1', 'somefakeid2'] } } } },
         })
       );
+    });
+
+    test('logs alert_update audit events when setting a status by ids', async () => {
+      await server.inject(
+        getSetSignalStatusByIdsRequest(),
+        requestContextMock.convertContext(context)
+      );
+
+      const auditLogger = context.securitySolution.getAuditLogger();
+      expect(auditLogger?.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'User is updating alert [id=somefakeid1]',
+          event: expect.objectContaining({ action: 'alert_update' }),
+        })
+      );
+      expect(auditLogger?.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'User is updating alert [id=somefakeid2]',
+          event: expect.objectContaining({ action: 'alert_update' }),
+        })
+      );
+    });
+
+    test('logs one bulk alert_update event when setting a status by query', async () => {
+      await server.inject(
+        getSetSignalStatusByQueryRequest(),
+        requestContextMock.convertContext(context)
+      );
+
+      const auditLogger = context.securitySolution.getAuditLogger();
+      const query = typicalSetStatusSignalByQueryPayload().query;
+      expect(auditLogger?.log).toHaveBeenCalledTimes(1);
+      expect(auditLogger?.log).toHaveBeenCalledWith({
+        message: `User is updating alerts. Bulk updating workflow status for alerts matching query: ${JSON.stringify(
+          query
+        )}`,
+        event: {
+          action: 'alert_update',
+          category: ['database'],
+          type: ['change'],
+          outcome: 'unknown',
+        },
+        error: undefined,
+      });
+    });
+
+    test('audits partial by-query conflicts and omits workflow success', async () => {
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+        ...getSuccessfulSignalUpdateResponse(),
+        version_conflicts: 1,
+      });
+
+      await server.inject(
+        requestMock.create({
+          method: 'post',
+          path: DETECTION_ENGINE_SIGNALS_STATUS_URL,
+          body: { ...typicalSetStatusSignalByQueryPayload(), status: 'acknowledged' },
+        }),
+        requestContextMock.convertContext(context)
+      );
+
+      const auditLogger = context.securitySolution.getAuditLogger();
+      expect(auditLogger?.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'alert_update', outcome: 'failure' }),
+          error: expect.objectContaining({ message: 'Alert update had 1 version conflict(s)' }),
+        })
+      );
+      expect(auditLogger?.log).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'alert_acknowledge' }),
+        })
+      );
+    });
+
+    test('logs a bulk failure event and returns 500 when by-query updateByQuery rejects', async () => {
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockRejectedValue(
+        new Error('Test error')
+      );
+
+      const response = await server.inject(
+        getSetSignalStatusByQueryRequest(),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(500);
+      const auditLogger = context.securitySolution.getAuditLogger();
+      const query = typicalSetStatusSignalByQueryPayload().query;
+      expect(auditLogger?.log).toHaveBeenCalledWith({
+        message: `Failed attempt to update alerts. Bulk updating workflow status for alerts matching query: ${JSON.stringify(
+          query
+        )}`,
+        event: {
+          action: 'alert_update',
+          category: ['database'],
+          type: ['change'],
+          outcome: 'failure',
+        },
+        error: {
+          code: 'Error',
+          message: 'Test error',
+        },
+      });
     });
 
     test('returns 400 when runtime_fields exceeds the per-request entry limit', async () => {
@@ -419,6 +527,24 @@ describe('set signal status', () => {
         });
       });
 
+      test('does not emit when the update wrote nothing', async () => {
+        // The `ids` path takes the Elasticsearch default, `conflicts: abort`, so a conflict stops
+        // the update. The prefetch list must not become an event.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 0,
+          version_conflicts: 2,
+        });
+
+        await server.inject(
+          getSetSignalStatusByIdsRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).not.toHaveBeenCalled();
+      });
+
       test('emits alertStatusChanged with the updated ids and status', async () => {
         await server.inject(
           getSetSignalStatusByIdsRequest(),
@@ -484,6 +610,49 @@ describe('set signal status', () => {
             max_score: 0,
           },
         });
+      });
+
+      test('does not emit when every matched alert hit a version conflict', async () => {
+        // `conflicts: proceed` answers with a success even when it wrote nothing, so the prefetch
+        // list would name alerts that keep their status.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 0,
+          version_conflicts: 1,
+        });
+
+        await server.inject(
+          getSetSignalStatusByQueryRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).not.toHaveBeenCalled();
+      });
+
+      test('reports the version conflicts of a partial update on the query path', async () => {
+        // Elasticsearch counts a conflict only for `conflicts: proceed`. With `abort` it
+        // answers with an error, and the route sends no event.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 1,
+          version_conflicts: 3,
+        });
+
+        await server.inject(
+          requestMock.create({
+            method: 'post',
+            path: DETECTION_ENGINE_SIGNALS_STATUS_URL,
+            body: { ...typicalSetStatusSignalByQueryPayload(), conflicts: 'proceed' },
+          }),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ versionConflicts: 3 })
+        );
       });
 
       test('emits alertStatusChanged with prefetched alert ids', async () => {

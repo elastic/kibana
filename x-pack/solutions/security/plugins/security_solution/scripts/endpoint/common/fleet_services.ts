@@ -674,11 +674,14 @@ export const getLatestAgentDownloadVersion = async (
 
   const stackVersionToArtifactVersion: Record<string, string> = artifactVersionsResponse.versions
     .filter(isValidArtifactVersion)
-    .reduce((acc, artifactVersion) => {
-      const stackVersion = artifactVersion.split('-SNAPSHOT')[0];
-      acc[stackVersion] = artifactVersion;
-      return acc;
-    }, {} as Record<string, string>);
+    .reduce(
+      (acc, artifactVersion) => {
+        const stackVersion = artifactVersion.split('-SNAPSHOT')[0];
+        acc[stackVersion] = artifactVersion;
+        return acc;
+      },
+      {} as Record<string, string>
+    );
 
   log?.verbose(
     `Versions found from [${artifactsUrl}]:\n${JSON.stringify(
@@ -837,6 +840,9 @@ interface EnrollHostVmWithFleetOptions {
  * @param useAgentCache
  * @param timeoutMs
  */
+/** `elastic-agent install` blocks until enrollment finishes, so cap it separately from `timeoutMs`. */
+const AGENT_INSTALL_TIMEOUT_MS = 180_000;
+
 export const enrollHostVmWithFleet = async ({
   hostVm,
   kbnClient,
@@ -927,7 +933,10 @@ export const enrollHostVmWithFleet = async ({
   log.info(`Enrolling Elastic Agent with Fleet`);
   log.verbose('Enrollment command:', agentEnrollCommand);
 
-  await hostVm.exec(agentEnrollCommand);
+  // `elastic-agent install` blocks until enrollment finishes and does not
+  // return output until then. Cap it so a hung install fails with the VM
+  // output and the next attempt can destroy the machine.
+  await hostVm.exec(agentEnrollCommand, { timeoutMs: AGENT_INSTALL_TIMEOUT_MS });
 
   return waitForHostToEnroll(kbnClient, log, hostVm.name, timeoutMs);
 };

@@ -9,13 +9,13 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import { chatAgentTypeId } from '@kbn/agent-builder-common';
 import type { BuiltInAgentDefinition } from '@kbn/agent-builder-server/agents';
 import { toInternalDefinition } from './provider';
-import { AgentAvailabilityCache } from './availability_cache';
+import { AvailabilityCache } from '../../common/availability_cache';
 
 describe('toInternalDefinition', () => {
   const convert = (definition: BuiltInAgentDefinition) => {
     return toInternalDefinition({
       definition,
-      availabilityCache: new AgentAvailabilityCache(),
+      availabilityCache: new AvailabilityCache(),
       configContext: { request: httpServerMock.createKibanaRequest(), spaceId: 'default' },
     });
   };
@@ -35,6 +35,15 @@ describe('toInternalDefinition', () => {
   it('passes a declared type through', async () => {
     const internal = await convert({ ...baseDefinition, type: 'investigation' });
     expect(internal.type).toBe('investigation');
+  });
+
+  it('keeps the auto-approval defaults declared by the definition', async () => {
+    const approvals = { auto_approved_apis: { elasticsearch: ['indices.delete'] } };
+    const internal = await convert({
+      ...baseDefinition,
+      configuration: { tools: [], approvals },
+    });
+    expect(internal.configuration.approvals).toEqual(approvals);
   });
 
   describe('enable_elastic_capabilities defaulting', () => {

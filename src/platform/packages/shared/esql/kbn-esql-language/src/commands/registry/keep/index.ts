@@ -11,20 +11,21 @@ import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import { columnsAfter } from './columns_after';
 import type { ICommandContext } from '../types';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 import { Commands } from '../../definitions/keywords';
 
 const keepCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
   columnsAfter,
-  validate,
+  validate: validateCommandArguments,
 };
 
 export const keepCommand = {
   name: Commands.KEEP,
   methods: keepCommandMethods,
   metadata: {
-    description: i18n.translate('kbn-esql-language.esql.definitions.keepDoc', {
+    docPreserving: true,
+    description: i18n.translate('esqlLanguage.esql.definitions.keepDoc', {
       defaultMessage:
         'Rearranges fields in the Results table by applying the keep clauses in fields',
     }),

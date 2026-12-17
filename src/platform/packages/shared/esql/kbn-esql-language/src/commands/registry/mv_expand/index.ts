@@ -10,18 +10,19 @@ import { i18n } from '@kbn/i18n';
 import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import type { ICommandContext } from '../types';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 
 const mvExpandCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
-  validate,
+  validate: validateCommandArguments,
 };
 
 export const mvExpandCommand = {
   name: 'mv_expand',
   methods: mvExpandCommandMethods,
   metadata: {
-    description: i18n.translate('kbn-esql-language.esql.definitions.mvExpandDoc', {
+    docPreserving: true,
+    description: i18n.translate('esqlLanguage.esql.definitions.mvExpandDoc', {
       defaultMessage: 'Expands multivalued fields into one row per value, duplicating other fields',
     }),
     declaration: 'MV_EXPAND column',

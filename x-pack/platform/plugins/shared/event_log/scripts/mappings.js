@@ -41,6 +41,16 @@ exports.EcsCustomPropertyMappings = {
               },
             },
           },
+          event_loop: {
+            properties: {
+              max_delay: {
+                type: 'long',
+              },
+              blocked_duration: {
+                type: 'long',
+              },
+            },
+          },
           // arbitrary consumer-provided data for the current task run, owned by task manager.
           data: {
             type: 'flattened',
@@ -486,10 +496,10 @@ exports.EcsCustomPropertyMappings = {
                 type: 'keyword',
                 ignore_above: 1024,
               },
-              episode_count: {
+              alert_count: {
                 type: 'long',
               },
-              episode_ids: {
+              alert_ids: {
                 type: 'keyword',
                 ignore_above: 1024,
               },
@@ -512,6 +522,14 @@ exports.EcsCustomPropertyMappings = {
                 ignore_above: 1024,
               },
               workflow_execution_ids: {
+                type: 'keyword',
+                ignore_above: 1024,
+              },
+              grouping_mode: {
+                type: 'keyword',
+                ignore_above: 1024,
+              },
+              throttle_strategy: {
                 type: 'keyword',
                 ignore_above: 1024,
               },
@@ -564,7 +582,7 @@ exports.EcsEventLogMultiValuedProperties = [
   'kibana.alert.rule.gap.filled_intervals',
   'kibana.alert.rule.gap.unfilled_intervals',
   'kibana.gap_auto_fill.execution.rule_ids',
-  'kibana.alerting_v2.dispatcher.episode_ids',
+  'kibana.alerting_v2.dispatcher.alert_ids',
   'kibana.alerting_v2.dispatcher.rule_ids',
   'kibana.alerting_v2.dispatcher.action_group_ids',
   'kibana.alerting_v2.dispatcher.workflow_ids',

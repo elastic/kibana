@@ -46,7 +46,13 @@ export type WorkerRunStateEnum = typeof WorkerRunState.enum;
 export const WorkerRunStateEnum = WorkerRunState.enum;
 
 /**
- * Worker-specific settings owned by the Worker's Watch team. The wire schema is open so the shared read/update path stays generic; each Worker declares a closed schema for its own extras (see the Watch-owned `*_watch_settings.schema.yaml` files) and the server validates against that declaration, rejecting unknown or missing fields by name.
+ * Why a Worker can't run in this space. `no_model`: the space has no AI model to run it on (no LLM connector and no Elastic Managed LLM, or "use only the default connector" is on with no default set). It applies to every Worker alike, and while it holds the Worker can't be switched on; switching it off is still allowed.
+ */
+export const WorkerBlockingReason = lazySchema(() => z.literal('no_model'));
+export type WorkerBlockingReason = z.infer<typeof WorkerBlockingReason>;
+
+/**
+ * Worker-specific settings owned by the Worker's team. The wire schema is open so the shared read/update path stays generic; each Worker declares a closed schema for its own extras (see each `impl/workers/<worker>/settings.schema.yaml`) and the server validates against that declaration, rejecting unknown or missing fields by name.
  */
 export const WorkerSettingsExtras = lazySchema(() => z.object({}).catchall(z.unknown()));
 export type WorkerSettingsExtras = z.infer<typeof WorkerSettingsExtras>;
@@ -151,6 +157,22 @@ export const Worker = lazySchema(() =>
       .nullable()
       .describe(
         "Id of this Worker's installed per-space workflow. Null when that workflow has not been installed yet. The client uses it to open the workflow's Executions tab and does not derive it from the Worker id."
+      ),
+    /**
+     * True when this space's installed workflow is not what the current code would install for its stored settings: its rendered YAML or definition version differs, or the template no longer renders for those settings. False when the workflow is not installed, is disabled or invalid, or is not managed by AlertZero. Enabling a disabled workflow does not reinstall it, so a stale one reads true once enabled. Does not affect `state` or `blockingReasons`; an outdated Worker still runs.
+     */
+    workflowOutdated: z
+      .boolean()
+      .describe(
+        "True when this space's installed workflow is not what the current code would install for its stored settings: its rendered YAML or definition version differs, or the template no longer renders for those settings. False when the workflow is not installed, is disabled or invalid, or is not managed by AlertZero. Enabling a disabled workflow does not reinstall it, so a stale one reads true once enabled. Does not affect `state` or `blockingReasons`; an outdated Worker still runs."
+      ),
+    /**
+     * Why this Worker can't run; empty when nothing blocks it. A blocking reason never changes the stored `enabled` value.
+     */
+    blockingReasons: z
+      .array(WorkerBlockingReason)
+      .describe(
+        "Why this Worker can't run; empty when nothing blocks it. A blocking reason never changes the stored `enabled` value."
       ),
     skills: z.array(WatchCallableRef).optional(),
   })

@@ -9,7 +9,7 @@
 
 import { schema } from '@kbn/config-schema';
 import type { Logger } from '@kbn/core/server';
-import { reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { reportServerError } from '@kbn/kibana-utils-server';
 import type { DataPluginRouter } from '../types';
 import type {
   SearchSessionRestResponse,
@@ -160,9 +160,8 @@ export function registerSessionRoutes(router: DataPluginRouter, logger: Logger):
         const { id } = request.params;
         try {
           const searchContext = await context.search;
-          const response: SearchSessionStatusRestResponse = await searchContext!.getSessionStatus(
-            id
-          );
+          const response: SearchSessionStatusRestResponse =
+            await searchContext!.getSessionStatus(id);
 
           return res.ok({
             body: response,

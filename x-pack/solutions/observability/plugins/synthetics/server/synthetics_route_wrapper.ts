@@ -5,13 +5,13 @@
  * 2.0.
  */
 import { withApmSpan } from '@kbn/apm-data-access-plugin/server/utils/with_apm_span';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isEmpty } from 'lodash';
 import { isKibanaResponse } from '@kbn/core-http-server';
 import { getProjectRoutingFromRequest } from '@kbn/observability-utils-server/es/get_project_routing_from_request';
 import { MonitorConfigRepository } from './services/monitor_config_repository';
 import { MonitorIntegrationHealthApi } from './services/monitor_integration_health_api';
 import { syntheticsServiceApiKey } from './saved_objects/service_api_key';
+import { syntheticsSecretConnectionType } from '../common/types/saved_objects';
 import { isTestUser, SyntheticsEsClient } from './lib';
 import { checkIndicesReadPrivileges } from './synthetics_service/authentication/check_has_privilege';
 import { resolveHeartbeatIndices } from './services/resolve_heartbeat_indices';
@@ -49,13 +49,13 @@ export const syntheticsRouteWrapper: SyntheticsRouteWrapper = (
 
       const { client: esClient } = elasticsearch;
       const savedObjectsClient = savedObjects.getClient({
-        includedHiddenTypes: [syntheticsServiceApiKey.name],
+        includedHiddenTypes: [syntheticsServiceApiKey.name, syntheticsSecretConnectionType],
       });
 
       // specifically needed for the synthetics service api key generation
       server.authSavedObjectsClient = savedObjectsClient;
 
-      const spaceId = server.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+      const spaceId = request.spaceId;
 
       const heartbeatIndices = await resolveHeartbeatIndices({
         server,

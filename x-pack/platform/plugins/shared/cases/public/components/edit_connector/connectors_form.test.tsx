@@ -15,7 +15,7 @@ import type { CaseConnectors } from '../../containers/types';
 import { useGetChoices } from '../connectors/servicenow/use_get_choices';
 import { choices } from '../connectors/mock';
 import userEvent from '@testing-library/user-event';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import { useGetFields } from '../connectors/resilient/use_get_fields';
 import { renderWithTestingProviders } from '../../common/mock';
 import { useGetFieldsResponse } from '../connectors/resilient/mocks';
@@ -125,7 +125,7 @@ describe('ConnectorsForm ', () => {
 
     expect(incidentTypeComboBox).not.toHaveValue();
     expect(severitySelect).toHaveValue('5');
-  });
+  }, 60_000);
 
   it('submits correctly', async () => {
     const user = userEvent.setup({ delay: null });

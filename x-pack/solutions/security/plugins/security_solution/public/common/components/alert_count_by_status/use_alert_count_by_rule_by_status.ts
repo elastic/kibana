@@ -18,8 +18,8 @@ import type { GenericBuckets } from '../../../../common/search_strategy';
 import type { ESBoolQuery, ESQuery } from '../../../../common/typed_json';
 import { ALERTS_QUERY_NAMES } from '../../../detections/containers/detection_engine/alerts/constants';
 import { useQueryAlerts } from '../../../detections/containers/detection_engine/alerts/use_query';
-import type { EntityStoreRecord } from '../../../flyout/entity_details/shared/hooks/use_entity_from_store';
-import { useEntityFromStore } from '../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import type { EntityStoreRecord } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
+import { useEntityFromStore } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
 import { useGlobalTime } from '../../containers/use_global_time';
 import { useUiSetting } from '../../lib/kibana';
 import { useQueryInspector } from '../page/manage_query';
@@ -109,7 +109,7 @@ export const useAlertCountByRuleByStatus: UseAlertCountByRuleByStatus = ({
     if (entityStoreV2Enabled && euidApi?.euid && (entityRecord || entityRecordInput)) {
       // Use the entity record to generate a DSL query fragment
       const filter = euidApi.euid?.dsl.getEuidFilterBasedOnDocument(
-        storeEntityType ?? 'generic',
+        euidApi.getBuiltInEntityDefinition(storeEntityType ?? 'generic'),
         entityRecord ?? entityRecordInput
       );
       return filter != null ? [filter] : [];
@@ -120,7 +120,7 @@ export const useAlertCountByRuleByStatus: UseAlertCountByRuleByStatus = ({
       : [];
   }, [
     entityStoreV2Enabled,
-    euidApi?.euid,
+    euidApi,
     entityRecord,
     entityRecordInput,
     identityFieldsStable,
@@ -268,7 +268,7 @@ interface RuleUuidData extends GenericBuckets {
           fields: {
             'kibana.alert.rule.uuid': string[];
           };
-        }
+        },
       ];
     };
   };

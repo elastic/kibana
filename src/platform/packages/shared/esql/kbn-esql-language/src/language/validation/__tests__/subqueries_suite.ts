@@ -50,7 +50,7 @@ export const runSubqueriesValidationSuite = (setup: Setup) => {
         const { expectErrors } = await setup();
 
         await expectErrors('FROM index, (FROM other_index METADATA _invalidField)', [
-          'Metadata field "_invalidField" is not available. Available metadata fields are: [_version, _id, _index, _source, _ignored, _index_mode, _score]',
+          'Metadata field "_invalidField" is not available. Available metadata fields are: [_version, _id, _index, _source, _ignored, _index_mode, _score, _size, _slice, _name, _class]',
         ]);
       });
 
@@ -271,6 +271,12 @@ export const runSubqueriesValidationSuite = (setup: Setup) => {
         await expectErrors('FROM index | WHERE keywordField IN (FROM missing_index)', [
           'Unknown index "missing_index"',
         ]);
+      });
+
+      it('accepts a known source inside an IN subquery when the query starts with ROW', async () => {
+        const { expectErrors } = await setup();
+
+        await expectErrors('ROW x = 1 | WHERE x IN (FROM index | KEEP integerField)', []);
       });
 
       it('validates commands inside IN subqueries', async () => {

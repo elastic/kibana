@@ -40,6 +40,23 @@ describe('proposalOutcome', () => {
     ).toBe('Approved by Maya Chen');
   });
 
+  it('reports a failed action as Failed, not as an approval', () => {
+    expect(
+      proposalOutcome({
+        ...baseProposal,
+        decision: 'approved',
+        status: 'failed',
+        decidedBy: analyst,
+      })
+    ).toBe('Failed');
+  });
+
+  it('reports a failed action as Failed when the approver is unattributed', () => {
+    expect(proposalOutcome({ ...baseProposal, decision: 'approved', status: 'failed' })).toBe(
+      'Failed'
+    );
+  });
+
   it('names whoever declined it', () => {
     expect(
       proposalOutcome({
@@ -79,5 +96,9 @@ describe('proposalOutcome', () => {
   it('reports expiry rather than a decision, since nobody made one', () => {
     // `expired` rows reach the closed queue with a decidedAt but never a decision.
     expect(proposalOutcome({ ...baseProposal, status: 'expired' })).toBe('Expired');
+  });
+
+  it('reports an aborted proposal as Aborted, not Expired, since its workflow stopped early', () => {
+    expect(proposalOutcome({ ...baseProposal, status: 'aborted' })).toBe('Aborted');
   });
 });

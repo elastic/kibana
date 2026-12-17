@@ -58,7 +58,6 @@ describe('palette previews', () => {
           nlQuery: 'Change the palette to Cool',
           esqlQuery: existingConfig.data_source.query,
           chartType: SupportedChartType.Gauge,
-          schema: {},
           existingConfig: JSON.stringify(existingConfig),
           parsedExistingConfig: existingConfig,
         })
@@ -107,4 +106,19 @@ describe('palette previews', () => {
 
     expectDynamicPreviews(prompt, [5, 3, 4]);
   });
+});
+
+describe('color mechanics', () => {
+  it('never offers `auto` for table columns', () => {
+    expect(getColorConfigPromptContent(SupportedChartType.Datatable)).not.toContain('type: "auto"');
+  });
+
+  it.each([SupportedChartType.Metric, SupportedChartType.Gauge, SupportedChartType.Heatmap])(
+    'keeps the Lens defaults for unknown-scale data for %s',
+    (chartType) => {
+      expect(getColorConfigPromptContent(chartType)).toContain(
+        '- Prefer Lens defaults for unknown-scale data: `color: { type: "auto" }` or omit `color`. Generate explicit `steps` only when the chart rules above allow it or the user asks for a custom palette or exact thresholds.'
+      );
+    }
+  );
 });

@@ -13,33 +13,18 @@ import {
   EntityStoreGlobalStateOverrides,
   HistorySnapshotState,
   LogExtractionConfig,
+  truncateErrorMessage,
   type LogExtractionOverride,
 } from './constants';
 import { EntityStoreGlobalStateTypeName } from './types';
 import { getLegacyLogExtractionOverrides } from './legacy_defaults';
 import { retryOnConflict, type RetryOnConflictOptions } from '../../../infra/elasticsearch';
+import { applyOverrides } from '../apply_overrides';
 
 const getLogsExtractionOverrides = (attrs: EntityStoreGlobalStateOverrides) =>
   attrs.defaultsVersion === 'latest'
-    ? attrs.logsExtraction ?? {}
+    ? (attrs.logsExtraction ?? {})
     : getLegacyLogExtractionOverrides(attrs.logsExtraction ?? {});
-
-/** Applies incoming overrides on top of the stored ones. `undefined` leaves a key alone, `null` deletes it. */
-const applyLogExtractionOverrides = (
-  stored: Partial<LogExtractionConfig>,
-  incoming: LogExtractionOverride = {}
-): Partial<LogExtractionConfig> => {
-  const next: Partial<LogExtractionConfig> = { ...stored };
-  for (const key of Object.keys(incoming) as Array<keyof LogExtractionOverride>) {
-    const value = incoming[key];
-    if (value === null) {
-      delete next[key];
-    } else if (value !== undefined) {
-      (next as Record<string, unknown>)[key] = value;
-    }
-  }
-  return next;
-};
 
 /** Write-path partial for historySnapshot. `undefined` = leave alone; `null` = clear the field. */
 export type HistorySnapshotUpdate = {
@@ -55,22 +40,6 @@ export type GlobalStateOverridesInput = Omit<
   historySnapshot?: HistorySnapshotUpdate;
 };
 
-/** Merges incoming history snapshot fields onto stored state. `undefined` = leave alone; `null` = clear. */
-const applyHistorySnapshotUpdate = (
-  stored: HistorySnapshotState,
-  incoming: HistorySnapshotUpdate = {}
-): HistorySnapshotState => {
-  const next = { ...stored } as Record<string, unknown>;
-  for (const [key, value] of Object.entries(incoming)) {
-    if (value === null) {
-      delete next[key];
-    } else if (value !== undefined) {
-      next[key] = value;
-    }
-  }
-  return next as HistorySnapshotState;
-};
-
 // takes existing config, strips legacy defaults (if exists) and merges with new overrides
 const mergeOverrides = (
   raw: EntityStoreGlobalStateOverrides,
@@ -78,14 +47,18 @@ const mergeOverrides = (
 ): EntityStoreGlobalStateOverrides =>
   EntityStoreGlobalStateOverrides.parse({
     defaultsVersion: 'latest',
-    historySnapshot: applyHistorySnapshotUpdate(
+    historySnapshot: applyOverrides<HistorySnapshotState>(
       HistorySnapshotState.parse(raw.historySnapshot ?? {}),
       overrides.historySnapshot
     ),
-    logsExtraction: applyLogExtractionOverrides(
+    logsExtraction: applyOverrides<Partial<LogExtractionConfig>>(
       getLogsExtractionOverrides(raw),
       overrides.logsExtraction
     ),
+    excludedUserNames:
+      overrides.excludedUserNames !== undefined
+        ? overrides.excludedUserNames
+        : raw.excludedUserNames,
   });
 
 // Read path: stored attributes in, full config out (missing fields get the current defaults).
@@ -93,7 +66,26 @@ const getWithLatestDefaults = (state: EntityStoreGlobalStateOverrides): EntitySt
   EntityStoreGlobalState.parse({
     historySnapshot: HistorySnapshotState.parse(state.historySnapshot ?? {}),
     logsExtraction: LogExtractionConfig.parse(getLogsExtractionOverrides(state)),
+    excludedUserNames: state.excludedUserNames ?? [],
   });
+
+/** 9.5 stored `lastError.message` without the limit added in 9.6. Cut it on read, so it cannot make the whole global state unreadable. */
+const withValidLastError = (
+  attrs: EntityStoreGlobalStateOverrides
+): EntityStoreGlobalStateOverrides => {
+  const { historySnapshot } = attrs;
+  if (historySnapshot?.lastError == null) {
+    return attrs;
+  }
+  const { lastError } = historySnapshot;
+  return {
+    ...attrs,
+    historySnapshot: {
+      ...historySnapshot,
+      lastError: { ...lastError, message: truncateErrorMessage(lastError.message) },
+    },
+  };
+};
 
 export class EntityStoreGlobalStateClient {
   /**
@@ -142,7 +134,10 @@ export class EntityStoreGlobalStateClient {
       EntityStoreGlobalStateTypeName,
       EntityStoreGlobalStateOverrides.parse({
         ...initialState,
-        logsExtraction: applyLogExtractionOverrides({}, initialState?.logsExtraction),
+        logsExtraction: applyOverrides<Partial<LogExtractionConfig>>(
+          {},
+          initialState?.logsExtraction
+        ),
         defaultsVersion: 'latest',
       }),
       { id }
@@ -210,7 +205,7 @@ export class EntityStoreGlobalStateClient {
     if (so === undefined) {
       return undefined;
     }
-    return { attributes: so.attributes, version: so.version };
+    return { attributes: withValidLastError(so.attributes), version: so.version };
   }
 
   private async getSO(): Promise<SavedObject<EntityStoreGlobalStateOverrides> | undefined> {

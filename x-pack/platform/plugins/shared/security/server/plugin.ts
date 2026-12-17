@@ -19,7 +19,7 @@ import type {
   Plugin,
   PluginInitializerContext,
 } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import type { CoreSecurityDelegateServiceAccounts } from '@kbn/core-security-server';
 import type {
   EncryptedSavedObjectsPluginSetup,
   EncryptedSavedObjectsPluginStart,
@@ -47,6 +47,7 @@ import type { InternalAuthenticationServiceStart } from './authentication';
 import { AuthenticationService } from './authentication';
 import type { AuthorizationServiceSetupInternal } from './authorization';
 import { AuthorizationService } from './authorization';
+import { OlsService } from './authorization/ols/ols_service';
 import { buildSecurityApi, buildUserProfileApi } from './build_delegate_apis';
 import type { ConfigSchema, ConfigType } from './config';
 import { createConfig } from './config';
@@ -118,9 +119,11 @@ export interface PluginStartDependencies {
 /**
  * Represents Security Plugin instance that will be managed by the Kibana plugin system.
  */
-export class SecurityPlugin
-  implements Plugin<SecurityPluginSetup, SecurityPluginStart, PluginSetupDependencies>
-{
+export class SecurityPlugin implements Plugin<
+  SecurityPluginSetup,
+  SecurityPluginStart,
+  PluginSetupDependencies
+> {
   private readonly logger: Logger;
   private authorizationSetup?: AuthorizationServiceSetupInternal;
   private auditSetup?: AuditServiceSetup;
@@ -133,6 +136,14 @@ export class SecurityPlugin
       throw new Error('Config is not available.');
     }
     return this.config;
+  };
+
+  private uiam?: UiamService;
+  private readonly getUiam = () => {
+    if (!this.uiam) {
+      throw new Error('UIAM service is not available.');
+    }
+    return this.uiam;
   };
 
   private session?: Session;
@@ -168,6 +179,14 @@ export class SecurityPlugin
 
   private readonly serviceAccountsService: ServiceAccountsService;
   private serviceAccountsStart?: ServiceAccountsServiceStart | null;
+  /** What Core knows about workload types, handed back when the security delegate registers. */
+  private workloadTypes?: CoreSecurityDelegateServiceAccounts;
+  private readonly getWorkloadTypes = () => {
+    if (!this.workloadTypes) {
+      throw new Error(`workloadTypes is not registered!`);
+    }
+    return this.workloadTypes;
+  };
   private canEncryptSavedObjects = false;
   /**
    * Returns the service account management API, or `null` when service accounts are
@@ -217,6 +236,15 @@ export class SecurityPlugin
 
   private readonly fipsService: FipsService;
   private fipsServiceSetup?: FipsServiceSetupInternal;
+
+  private olsService?: OlsService;
+
+  private readonly getOlsService = () => {
+    if (!this.olsService) {
+      throw new Error(`olsService is not registered!`);
+    }
+    return this.olsService;
+  };
 
   private elasticsearchUrl?: string;
 
@@ -323,6 +351,7 @@ export class SecurityPlugin
     this.elasticsearchService.setup({ license, status: core.status });
     this.featureUsageService.setup({ featureUsage: licensing.featureUsage });
     this.sessionManagementService.setup({ config, http: core.http, taskManager });
+    this.serviceAccountsService.setup({ taskManager });
     this.authenticationService.setup({
       http: core.http,
       elasticsearch: core.elasticsearch,
@@ -332,7 +361,13 @@ export class SecurityPlugin
       getServiceAccounts: () => this.serviceAccountsStart ?? null,
     });
 
-    registerSecurityUsageCollector({ usageCollection, config, license });
+    registerSecurityUsageCollector({
+      usageCollection,
+      config,
+      license,
+      logger: this.logger.get('usage'),
+      getServiceAccounts: () => this.serviceAccountsStart,
+    });
 
     const getCurrentUser = (request: KibanaRequest) =>
       this.getAuthentication().getCurrentUser(request);
@@ -344,9 +379,11 @@ export class SecurityPlugin
       http: core.http,
       status: core.status,
       isServerless: this.initializerContext.env.packageInfo.buildFlavor === 'serverless',
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       getSID: (request) => this.getSession().getSID(request),
       getCurrentUser,
+      getFakeRequestPrincipal: (request) =>
+        this.serviceAccountsStart?.backend.getFakeRequestPrincipal(request) ?? null,
       recordAuditLoggingUsage: () => this.getFeatureUsageService().recordAuditLoggingUsage(),
     });
 
@@ -365,6 +402,8 @@ export class SecurityPlugin
       features,
       getCurrentUser,
       customBranding: core.customBranding,
+      // The OLS service exists only after start. Checks made before it skip recovery.
+      getPrivilegeCheckRecovery: () => this.olsService,
     });
 
     this.userProfileService.setup({ authz: this.authorizationSetup, license });
@@ -400,20 +439,28 @@ export class SecurityPlugin
       authz: this.authorizationSetup,
       savedObjects: core.savedObjects,
       getCurrentUser,
+      olsEnabled: config.authz.ols.enabled,
+      license,
+      getOlsService: this.getOlsService,
+      logger: this.logger.get('saved_objects'),
     });
 
     this.registerDeprecations(core, license);
 
-    core.security.registerSecurityDelegate(
+    ({ serviceAccounts: this.workloadTypes } = core.security.registerSecurityDelegate(
       buildSecurityApi({
         getAuthc: this.getAuthentication.bind(this),
         getSession: this.getSession,
         getServiceAccounts: this.getServiceAccountsService,
+        getOlsService: this.getOlsService,
+        getUiam: this.getUiam,
+        organizationId,
         audit: this.auditSetup,
         config,
+        license,
         logger: this.logger,
       })
-    );
+    ));
     core.userProfile.registerUserProfileDelegate(
       buildUserProfileApi({
         getUserProfile: this.getUserProfileService.bind(this),
@@ -438,6 +485,8 @@ export class SecurityPlugin
       getAnonymousAccessService: this.getAnonymousAccess,
       getUserProfileService: this.getUserProfileService,
       getServiceAccountsService: this.getServiceAccountsService,
+      getOlsService: this.getOlsService,
+      getSpaceId: (request) => request.spaceId,
       serverlessProjectId: cloud?.serverless?.projectId,
       serverlessProjectType: cloud?.serverless?.projectType,
       analyticsService: this.analyticsService.setup({ analytics: core.analytics }),
@@ -500,18 +549,6 @@ export class SecurityPlugin
     });
     this.session = session;
 
-    this.userProfileStart = this.userProfileService.start({
-      clusterClient,
-      session,
-      getCurrentUser: core.security.authc.getCurrentUser,
-    });
-
-    // In serverless, we want to redirect users to the list of projects instead of standard "Logged Out" page.
-    const customLogoutURL =
-      this.initializerContext.env.packageInfo.buildFlavor === 'serverless'
-        ? cloud?.projectsUrl
-        : undefined;
-
     const config = this.getConfig();
 
     const { protocol, hostname, port } = core.http.getServerInfo();
@@ -529,6 +566,21 @@ export class SecurityPlugin
           kibanaVersion: this.initializerContext.env.packageInfo.version,
         })
       : undefined;
+    this.uiam = uiam;
+
+    this.userProfileStart = this.userProfileService.start({
+      clusterClient,
+      session,
+      getCurrentUser: core.security.authc.getCurrentUser,
+      getPrincipal: core.security.authc.getPrincipal,
+      uiam,
+    });
+
+    // In serverless, we want to redirect users to the list of projects instead of standard "Logged Out" page.
+    const customLogoutURL =
+      this.initializerContext.env.packageInfo.buildFlavor === 'serverless'
+        ? cloud?.projectsUrl
+        : undefined;
 
     this.authenticationStart = this.authenticationService.start({
       audit: this.auditSetup!,
@@ -554,6 +606,7 @@ export class SecurityPlugin
       license: this.securityLicense!,
       uiam,
       checkPrivilegesWithRequest: this.authorizationSetup!.checkPrivilegesWithRequest,
+      audit: this.auditSetup!,
       cloudProjectContext: this.cloudProjectContext,
       clusterClient,
       savedObjects: core.savedObjects,
@@ -562,7 +615,29 @@ export class SecurityPlugin
       getCurrentUser: this.authenticationStart.getCurrentUser,
       getCurrentUserProfileId: (request) =>
         this.getUserProfileService().getCurrentProfileId({ request }),
-      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+      getUserProfiles: (uids) => this.getUserProfileService().bulkGet({ uids }),
+      getSpaceId: (request) => request.spaceId,
+      workloadTypes: this.getWorkloadTypes(),
+      taskManager,
+      online$: watchOnlineStatus$(),
+    });
+
+    this.olsService = new OlsService({
+      enabled: config.authz.ols.enabled,
+      license: this.securityLicense!,
+      spacesEnabled: !!spaces,
+      clusterClient,
+      authz: this.authorizationSetup!,
+      audit: this.auditSetup!,
+      policies: core.savedObjects.getTypeRegistry(),
+      userProfiles: this.userProfileStart,
+      getAuthenticatedPrincipal: core.security.authc.getPrincipal,
+      hasSession: async (request) => !!(await session.getSID(request)),
+      // Service accounts are read as Kibana, for UIAM and Elasticsearch alike. A disabled account
+      // still exists, while a revoked UIAM account doesn't.
+      serviceAccountExists: async (id) =>
+        !!(await this.serviceAccountsStart?.backend.getSummary(id)),
+      logger: this.logger.get('ols'),
     });
 
     this.authorizationService.start({
@@ -605,8 +680,9 @@ export class SecurityPlugin
     });
   }
 
-  public stop() {
+  public async stop() {
     this.logger.debug('Stopping plugin');
+    const cleanupStopped = this.serviceAccountsService.stop();
 
     if (this.configSubscription) {
       this.configSubscription.unsubscribe();
@@ -626,9 +702,10 @@ export class SecurityPlugin
     }
 
     this.securityLicenseService.stop();
-    this.auditService.stop();
     this.authorizationService.stop();
     this.sessionManagementService.stop();
+    await cleanupStopped;
+    this.auditService.stop();
   }
 
   private registerDeprecations(core: CoreSetup, license: SecurityLicense) {

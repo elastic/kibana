@@ -8,7 +8,7 @@
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import type { Subscription } from 'rxjs';
-import { BehaviorSubject, combineLatestWith, Subject } from 'rxjs';
+import { BehaviorSubject, combineLatestWith, firstValueFrom, ReplaySubject, Subject } from 'rxjs';
 import type * as H from 'history';
 import type {
   AppMountParameters,
@@ -19,7 +19,7 @@ import type {
   PluginInitializerContext,
 } from '@kbn/core/public';
 import { AppStatus, DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { Logger } from '@kbn/logging';
 import { uiMetricService } from '@kbn/cloud-security-posture-common/utils/ui_metrics';
 import type {
@@ -38,6 +38,8 @@ import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys'
 import { ProductFeatureAssistantKey } from '@kbn/security-solution-features/src/product_features_keys';
 import { ProjectRoutingAccess } from '@kbn/cps-utils';
 import { CLOUD_SECURITY_POSTURE_BASE_PATH } from '@kbn/cloud-security-posture-common/constants';
+import type { RegisterFlyoutGroupedAttachment } from '@kbn/agentic-investigations-common';
+import { getLazyCloudDefendPliAuthBlockExtension } from './cloud_defend/lazy_cloud_defend_pli_auth_block_extension';
 import { getLazyCloudSecurityPosturePliAuthBlockExtension } from './cloud_security_posture/lazy_cloud_security_posture_pli_auth_block_extension';
 import { getLazyEndpointAgentTamperProtectionExtension } from './management/pages/policy/view/ingest_manager_integration/lazy_endpoint_agent_tamper_protection_extension';
 import type {
@@ -52,7 +54,14 @@ import type {
 } from './types';
 import { ASSISTANT_MANAGEMENT_TITLE, SOLUTION_NAME } from './common/translations';
 
-import { AI_VALUE_PATH, APP_ICON_SOLUTION, APP_ID, APP_PATH, APP_UI_ID } from '../common/constants';
+import {
+  AI_VALUE_PATH,
+  APP_ICON_SOLUTION,
+  APP_ID,
+  APP_PATH,
+  APP_UI_ID,
+  ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
+} from '../common/constants';
 
 import type { AppLinkItems } from './common/links';
 import {
@@ -95,13 +104,22 @@ import {
   registerExceptionAttachment,
   registerRuleAttachment,
   registerRulePreviewAttachment,
+  registerSiemMigrationRuleItemsAttachment,
   registerInvestigationTimelineAttachment,
   registerInvestigationIocsAttachment,
 } from './agent_builder/attachment_types';
+import { registerAlertsFlyoutGroupedAttachment } from './agent_builder/attachment_types/alerts';
+import { registerAttacksFlyoutGroupedAttachment } from './agent_builder/attachment_types/attack_discovery/register_attacks_flyout_grouped_attachment';
+import { registerIocsFlyoutGroupedAttachment } from './agent_builder/attachment_types/investigation_iocs/register_iocs_flyout_grouped_attachment';
+import { registerTimelineFlyoutGroupedAttachment } from './agent_builder/attachment_types/investigation_timeline/register_timeline_flyout_grouped_attachment';
+import { registerRulesFlyoutGroupedAttachment } from './agent_builder/attachment_types/rule/register_rules_flyout_grouped_attachment';
 import type { SecurityCanvasEmbeddedBundle } from './agent_builder/components/security_redux_embedded_provider';
 import { registerWorkflowSteps } from './workflows/step_types';
+import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
+import { registerResponseActionWorkflowSteps } from './workflows/step_types/endpoint/response_actions/register_response_action_steps';
 import { registerSecurityWorkflowTriggers } from './workflows/triggers';
 import { registerThreatIntelWorkflowSteps } from './threat_intel/workflows/step_types';
+import { flyoutV2DocViewerStateSchema } from './flyout_v2/shared/url_state/flyout_v2_doc_viewer_state_schema';
 
 export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, StartPlugins> {
   private config: SecuritySolutionUiConfigType;
@@ -112,6 +130,11 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
   private isServerless: boolean;
 
   private appUpdater$ = new Subject<AppUpdater>();
+  /**
+   * Emits once the application deepLinks have been registered, or once it is known they never
+   * will be. `appUpdater$` does not replay, this is what late consumers can await instead.
+   */
+  private deepLinksRegistered$ = new ReplaySubject<void>(1);
   private storage = new Storage(localStorage);
   private saveRuleSub?: Subscription;
   private saveRuleHandlerStopped = false;
@@ -125,6 +148,7 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
   private _discoverFlyoutStorePromise?: Promise<SecurityAppStore>;
   private _securityCanvasContextPromise?: Promise<SecurityCanvasEmbeddedBundle>;
   private _coreSetup?: CoreSetup<StartPluginsDependencies, PluginStart>;
+  private registerFlyoutGroupedAttachment?: RegisterFlyoutGroupedAttachment;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.config = this.initializerContext.config.get<SecuritySolutionUiConfigType>();
@@ -149,6 +173,8 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
     plugins: SetupPlugins
   ): PluginSetup {
     this._coreSetup = core;
+    this.registerFlyoutGroupedAttachment =
+      plugins.agenticInvestigations?.registerFlyoutGroupedAttachment;
     this.services.setup(core, plugins);
 
     const { home, usageCollection, management, cases, share, workflowsExtensions } = plugins;
@@ -160,6 +186,14 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
 
     if (workflowsExtensions) {
       registerWorkflowSteps(workflowsExtensions);
+      registerEndpointWorkflowSteps(workflowsExtensions, {
+        experimentalFeatures: this.experimentalFeatures,
+      });
+      registerResponseActionWorkflowSteps(workflowsExtensions, {
+        experimentalFeatures: this.experimentalFeatures,
+        productFeatureKeys$,
+        getStartServices: core.getStartServices,
+      });
       registerSecurityWorkflowTriggers(workflowsExtensions);
       if (plugins.alertzero?.enabled) {
         registerThreatIntelWorkflowSteps(workflowsExtensions);
@@ -223,11 +257,10 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         const [coreStart] = await core.getStartServices();
 
         const { manageOldSiemRoutes } = await this.lazyHelpersForRoutes();
-        const subscription = this.appUpdater$.subscribe(() => {
-          // wait for app initialization to set the links
-          manageOldSiemRoutes(coreStart);
-          subscription.unsubscribe();
-        });
+        // The legacy routes are resolved through the Security Solution app deepLinks, so the
+        // redirect can only happen once those deepLinks have been registered.
+        await firstValueFrom(this.deepLinksRegistered$);
+        manageOldSiemRoutes(coreStart);
 
         return () => true;
       },
@@ -270,9 +303,8 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         const [coreStart] = await core.getStartServices();
         const { renderApp, services, store } = await mountDependencies();
         const { ManagementSettings } = await this.lazyAssistantSettingsManagement();
-        const { RedirectIfUnauthorized } = await import(
-          './assistant/stack_management/redirect_if_unauthorized'
-        );
+        const { RedirectIfUnauthorized } =
+          await import('./assistant/stack_management/redirect_if_unauthorized');
 
         return renderApp({
           ...params,
@@ -333,6 +365,19 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         this.logger.error('Failed to register entity attachment type', e);
       });
 
+    // Always register the attack attachment renderer so that attachments created
+    // while the feature flag was enabled continue to display correctly after the
+    // flag is disabled. The flag gates server-side writes; client-side rendering
+    // must be unconditional to avoid "Attachment type is not registered" errors.
+    // Lazily imported to keep the attack attachment module out of the page-load bundle.
+    import('./cases/attachments/attack')
+      .then(({ getAttackAttachment }) => {
+        cases.attachmentFramework.registerAttachment(getAttackAttachment());
+      })
+      .catch((e) => {
+        this.logger.error('Failed to register attack attachment type', e);
+      });
+
     this.registerDiscoverSharedFeatures(core, plugins);
 
     return this.contract.getSetupContract();
@@ -364,13 +409,9 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         throw new Error('Security Solution setup contract is required to register attachments');
       }
 
-      registerAttachmentUiDefinitions({
-        attachments: plugins.agentBuilder.attachments,
-        resolveSecurityCanvasContext: () =>
-          this.getSecurityCanvasContext(core, plugins as StartPluginsDependencies),
-        getSpaceId: () => plugins.spaces.getActiveSpace().then((s) => s.id),
-        data: plugins.data,
-      });
+      registerAttachmentUiDefinitions({ attachments: plugins.agentBuilder.attachments });
+      registerSiemMigrationRuleItemsAttachment(plugins.agentBuilder.attachments);
+      this.registerFlyoutGroupedAttachments(core, plugins);
       registerAttackDiscoveryAttachment({
         attachments: plugins.agentBuilder.attachments,
         getUrlForApp: core.application.getUrlForApp,
@@ -391,9 +432,7 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         application: core.application,
         agentBuilder: plugins.agentBuilder,
         chrome: core.chrome,
-        experimentalFeatures: this.experimentalFeatures,
         searchSession: plugins.data.search.session,
-        uiSettings: core.uiSettings,
       });
       registerEntityGraphAttachment({
         attachments: plugins.agentBuilder.attachments,
@@ -402,8 +441,6 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         agentBuilder: plugins.agentBuilder,
         chrome: core.chrome,
         searchSession: plugins.data.search.session,
-        experimentalFeatures: this.experimentalFeatures,
-        uiSettings: core.uiSettings,
       });
       if (this.experimentalFeatures.riskScoreHistoryEnabled) {
         registerEntityRiskScoreHistoryAttachment({
@@ -411,9 +448,7 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
           application: core.application,
           agentBuilder: plugins.agentBuilder,
           chrome: core.chrome,
-          experimentalFeatures: this.experimentalFeatures,
           searchSession: plugins.data.search.session,
-          uiSettings: core.uiSettings,
         });
       }
       registerExceptionAttachment({ attachments: plugins.agentBuilder.attachments });
@@ -426,7 +461,9 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         resolveSecurityCanvasContext: () =>
           this.getSecurityCanvasContext(core, plugins as StartPluginsDependencies),
         searchSession: plugins.data.search.session,
-        uiSettings: core.uiSettings,
+        rendering: core.rendering,
+        spaces: plugins.spaces,
+        registerImpactEntityOpener: plugins.agenticInvestigations?.registerImpactEntityOpener,
       });
       if (this.experimentalFeatures.rulePreviewAttachmentEnabled) {
         registerRulePreviewAttachment({
@@ -546,6 +583,40 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
     return this._securityCanvasContextPromise;
   }
 
+  private registerFlyoutGroupedAttachments(core: CoreStart, plugins: StartPlugins): void {
+    const register = this.registerFlyoutGroupedAttachment;
+    if (!register) {
+      return;
+    }
+
+    const resolveSecurityCanvasContext = () =>
+      this.getSecurityCanvasContext(core, plugins as StartPluginsDependencies);
+    const getSpaceId = () => plugins.spaces.getActiveSpace().then(({ id }) => id);
+
+    registerAlertsFlyoutGroupedAttachment({
+      register,
+      application: core.application,
+      getSpaceId,
+      search: plugins.data.search.search,
+      resolveSecurityCanvasContext,
+    });
+    registerAttacksFlyoutGroupedAttachment({
+      register,
+      application: core.application,
+      getSpaceId,
+      resolveSecurityCanvasContext,
+    });
+    registerRulesFlyoutGroupedAttachment({
+      register,
+      application: core.application,
+      resolveSecurityCanvasContext,
+    });
+    if (this.experimentalFeatures.endpointForensicAnalysisSkill) {
+      registerTimelineFlyoutGroupedAttachment({ register, resolveSecurityCanvasContext });
+      registerIocsFlyoutGroupedAttachment({ register, resolveSecurityCanvasContext });
+    }
+  }
+
   public async registerDiscoverSharedFeatures(
     core: CoreSetup<StartPluginsDependencies, PluginStart>,
     plugins: SetupPlugins
@@ -573,7 +644,17 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
 
     const alertFlyoutOverviewTabFeature: SecuritySolutionAlertFlyoutOverviewTabFeature = {
       id: 'security-solution-alert-flyout-overview-tab',
-      render: ({ hit, onAlertUpdated, columns, filter, onAddColumn, onRemoveColumn }) => {
+      shareableStateSchema: flyoutV2DocViewerStateSchema,
+      render: ({
+        hit,
+        onAlertUpdated,
+        columns,
+        filter,
+        onAddColumn,
+        onRemoveColumn,
+        initialState,
+        onInitialStateChange,
+      }) => {
         const servicesPromise = this.getDiscoverFlyoutServices(core);
         const storePromise = this.getDiscoverFlyoutStore(core);
 
@@ -588,6 +669,8 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
               filter={filter}
               onAddColumn={onAddColumn}
               onRemoveColumn={onRemoveColumn}
+              initialState={initialState}
+              onInitialStateChange={onInitialStateChange}
             />
           </React.Suspense>
         );
@@ -654,7 +737,16 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
 
     const iocFlyoutOverviewTabFeature: SecuritySolutionIOCFlyoutOverviewTabFeature = {
       id: 'security-solution-ioc-flyout-overview-tab',
-      render: ({ hit, columns, filter, onAddColumn, onRemoveColumn }) => {
+      shareableStateSchema: flyoutV2DocViewerStateSchema,
+      render: ({
+        hit,
+        columns,
+        filter,
+        onAddColumn,
+        onRemoveColumn,
+        initialState,
+        onInitialStateChange,
+      }) => {
         const servicesPromise = this.getDiscoverFlyoutServices(core);
         const storePromise = this.getDiscoverFlyoutStore(core);
 
@@ -668,6 +760,8 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
               filter={filter}
               onAddColumn={onAddColumn}
               onRemoveColumn={onRemoveColumn}
+              initialState={initialState}
+              onInitialStateChange={onInitialStateChange}
             />
           </React.Suspense>
         );
@@ -734,7 +828,17 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
 
     const attackFlyoutOverviewTabFeature: SecuritySolutionAttackFlyoutOverviewTabFeature = {
       id: 'security-solution-attack-flyout-overview-tab',
-      render: ({ hit, onAttackUpdated, columns, filter, onAddColumn, onRemoveColumn }) => {
+      shareableStateSchema: flyoutV2DocViewerStateSchema,
+      render: ({
+        hit,
+        onAttackUpdated,
+        columns,
+        filter,
+        onAddColumn,
+        onRemoveColumn,
+        initialState,
+        onInitialStateChange,
+      }) => {
         const servicesPromise = this.getDiscoverFlyoutServices(core);
         const storePromise = this.getDiscoverFlyoutStore(core);
 
@@ -749,6 +853,8 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
               filter={filter}
               onAddColumn={onAddColumn}
               onRemoveColumn={onRemoveColumn}
+              initialState={initialState}
+              onInitialStateChange={onInitialStateChange}
             />
           </React.Suspense>
         );
@@ -865,7 +971,7 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
       assetInventory: subPlugins.assetInventory.start(),
       attackDiscovery: subPlugins.attackDiscovery.start(),
       cases: subPlugins.cases.start(),
-      cloudDefend: subPlugins.cloudDefend.start(this.isServerless),
+      cloudDefend: subPlugins.cloudDefend.start(),
       cloudSecurityPosture: subPlugins.cloudSecurityPosture.start(),
       dashboards: subPlugins.dashboards.start(),
       exceptions: subPlugins.exceptions.start(storage),
@@ -904,9 +1010,6 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
         this.experimentalFeatures
       );
     }
-    if (startPlugins.timelines) {
-      startPlugins.timelines.setTimelineEmbeddedStore(this._store);
-    }
     return this._store;
   }
 
@@ -935,6 +1038,8 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
     // This is necessary to hide security solution from the selectable solutions in the spaces UI
     if (!isSecuritySolutionAccessible(capabilities)) {
       this.appUpdater$.next(() => ({ status: AppStatus.inaccessible, visibleIn: [] }));
+      // no deepLinks will ever be registered, release the consumers waiting for them
+      this.deepLinksRegistered$.next();
       // no need to register the links updater when the plugin is inaccessible. return early
       return;
     }
@@ -944,22 +1049,40 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
       appLinks: initialAppLinks,
       getFilteredLinks,
       registerDeepLinksUpdater,
+      withEntityAnalyticsLinks,
     } = await this.lazyApplicationLinks();
 
     registerDeepLinksUpdater(this.appUpdater$, solutionNavigationTree$);
 
+    // `appUpdater$` does not replay, this subscription is registered along with the updater so
+    // the first deepLinks registration cannot be missed by consumers that await it later.
+    const deepLinksSubscription = this.appUpdater$.subscribe(() => {
+      this.deepLinksRegistered$.next();
+      deepLinksSubscription.unsubscribe();
+    });
+
     const appLinksToUpdate$ = new BehaviorSubject<AppLinkItems>(initialAppLinks);
 
-    appLinksToUpdate$.pipe(combineLatestWith(license$)).subscribe(([appLinks, license]) => {
-      const params: ApplicationLinksUpdateParams = {
-        experimentalFeatures: this.experimentalFeatures,
-        upselling: upsellingService,
-        capabilities,
-        uiSettingsClient: core.uiSettings,
-        ...(license.type != null && { license }),
-      };
-      applicationLinksUpdater.update(appLinks, params);
-    });
+    const entityAnalyticsNewNavigation$ = core.featureFlags.getBooleanValue$(
+      ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
+      false
+    );
+
+    appLinksToUpdate$
+      .pipe(combineLatestWith(license$, entityAnalyticsNewNavigation$))
+      .subscribe(([appLinks, license, isEntityAnalyticsNewNavigationEnabled]) => {
+        const params: ApplicationLinksUpdateParams = {
+          experimentalFeatures: this.experimentalFeatures,
+          upselling: upsellingService,
+          capabilities,
+          uiSettingsClient: core.uiSettings,
+          ...(license.type != null && { license }),
+        };
+        applicationLinksUpdater.update(
+          withEntityAnalyticsLinks(appLinks, isEntityAnalyticsNewNavigationEnabled),
+          params
+        );
+      });
 
     const filteredLinks = await getFilteredLinks(core, plugins, this.experimentalFeatures);
     appLinksToUpdate$.next(filteredLinks);
@@ -1025,6 +1148,12 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
       package: 'endpoint',
       view: 'endpoint-agent-tamper-protection',
       Component: getLazyEndpointAgentTamperProtectionExtension(registerOptions),
+    });
+
+    registerExtension({
+      package: 'cloud_defend',
+      view: 'pli-auth-block',
+      Component: getLazyCloudDefendPliAuthBlockExtension(registerOptions),
     });
 
     registerExtension({

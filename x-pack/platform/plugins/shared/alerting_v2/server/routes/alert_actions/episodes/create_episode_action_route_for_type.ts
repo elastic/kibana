@@ -28,7 +28,7 @@ import { AlertingRouteContext } from '../../alerting_route_context';
 import { INVALID_SCHEMA_OR_PARAMETERS_DESCRIPTION } from '../../route_descriptions';
 
 interface CreateEpisodeActionRouteForTypeOptions<
-  TAction extends CreateEpisodeAlertActionBody['action_type']
+  TAction extends CreateEpisodeAlertActionBody['action_type'],
 > {
   actionType: TAction;
   pathSuffix: string;
@@ -38,12 +38,13 @@ interface CreateEpisodeActionRouteForTypeOptions<
   >;
   oasOperationObject?: RouteConfigOptions<RouteMethod>['oasOperationObject'];
   access?: RouteConfigOptions<RouteMethod>['access'];
+  availability?: RouteConfigOptions<RouteMethod>['availability'];
   /** Statuses only some action types can produce, declared by those routes. */
   additionalResponses?: NonNullable<AlertingRouteSchemas['response']>;
 }
 
 export const createEpisodeActionRouteForType = <
-  TAction extends CreateEpisodeAlertActionBody['action_type']
+  TAction extends CreateEpisodeAlertActionBody['action_type'],
 >({
   actionType,
   pathSuffix,
@@ -51,6 +52,7 @@ export const createEpisodeActionRouteForType = <
   bodySchema,
   oasOperationObject,
   access,
+  availability,
   additionalResponses,
 }: CreateEpisodeActionRouteForTypeOptions<TAction>): RouteDefinition<
   EpisodeAlertActionParams,
@@ -74,8 +76,9 @@ export const createEpisodeActionRouteForType = <
     };
     static routeOptions = {
       access,
+      availability,
       summary,
-      description: 'Create an action for a specific alert episode.',
+      description: 'Create an action for a specific alert.',
       oasOperationObject,
     } as const;
     static schemas = {
@@ -93,7 +96,7 @@ export const createEpisodeActionRouteForType = <
         },
         404: {
           body: () => errorResponseSchema,
-          description: 'Indicates the alert episode was not found.',
+          description: 'Indicates the alert was not found.',
         },
         ...additionalResponses,
       },

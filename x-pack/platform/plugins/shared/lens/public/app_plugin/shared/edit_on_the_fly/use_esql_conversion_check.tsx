@@ -23,9 +23,11 @@ import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 
 import {
+  annotationConversionFailureToReason,
+  convertQueryAnnotationsToEsql,
   generateEsqlQuery,
+  getFailureTooltipText,
   isEsqlQuerySuccess,
-  esqlConversionFailureReasonMessages,
   type EsqlConversionFailureReason,
   type ColumnRoles,
 } from '@kbn/lens-common';
@@ -46,10 +48,10 @@ interface EsqlConversionSettings {
 }
 
 const getEsqlConversionDisabledSettings = (
-  tooltip: string = esqlConversionFailureReasonMessages.unknown
+  reason: EsqlConversionFailureReason = 'unknown'
 ): EsqlConversionSettings => ({
   isConvertToEsqlButtonDisabled: true,
-  convertToEsqlButtonTooltip: tooltip,
+  convertToEsqlButtonTooltip: getFailureTooltipText(reason),
   convertibleLayers: [],
 });
 
@@ -61,8 +63,8 @@ const getConvertibleLayerName = (layerId: string): string =>
 
 /**
  * Detects annotation layers that cannot be represented by an ES|QL visualization.
- * Query annotations rely on data views, while by-reference annotation groups are
- * rejected by the ES|QL schema even when every event in the group is manual.
+ * By-reference annotation groups are rejected by the ES|QL schema even when every
+ * event in the group is manual. Query annotations are converted separately.
  *
  * The state is intentionally probed structurally instead of via `XYVisualizationState`
  * and `isAnnotationsLayer`: this hook is visualization-agnostic (`visualization.state`
@@ -83,10 +85,19 @@ export const hasUnsupportedAnnotations = (visualizationState: unknown): boolean 
       __lastSaved?: unknown;
     }) =>
       layer?.layerType === layerTypes.ANNOTATIONS &&
-      (layer.annotationGroupId !== undefined ||
-        layer.__lastSaved !== undefined ||
-        (Array.isArray(layer.annotations) && layer.annotations.some(isQueryAnnotationConfig)))
+      (layer.annotationGroupId !== undefined || layer.__lastSaved !== undefined)
   );
+};
+
+const hasQueryAnnotations = (visualizationState: unknown, layerId: string): boolean => {
+  const layers = (visualizationState as { layers?: unknown })?.layers;
+  if (!Array.isArray(layers)) {
+    return false;
+  }
+  const layer = layers.find((candidate: { layerId?: string }) => candidate?.layerId === layerId) as
+    | { annotations?: EventAnnotationConfig[] }
+    | undefined;
+  return Boolean(layer?.annotations?.some(isQueryAnnotationConfig));
 };
 
 const makeNonConvertibleLayer = (
@@ -144,16 +155,12 @@ export const useEsqlConversionCheck = (
 
     // Guard: charts saved to the library
     if (isSavedToLibrary(persistedDoc)) {
-      return getEsqlConversionDisabledSettings(
-        esqlConversionFailureReasonMessages.saved_to_library_not_supported
-      );
+      return getEsqlConversionDisabledSettings('saved_to_library_not_supported');
     }
 
-    // Guard: query-based annotations require data views and are not yet supported on ES|QL charts
+    // Guard: annotation library groups are not supported on ES|QL charts
     if (hasUnsupportedAnnotations(state)) {
-      return getEsqlConversionDisabledSettings(
-        esqlConversionFailureReasonMessages.query_annotations_not_supported
-      );
+      return getEsqlConversionDisabledSettings('annotation_library_not_supported');
     }
 
     // Detect trendline layer from metric visualization state
@@ -179,9 +186,7 @@ export const useEsqlConversionCheck = (
       );
     });
     if (hasNonStaticReferenceLine) {
-      return getEsqlConversionDisabledSettings(
-        esqlConversionFailureReasonMessages.reference_line_not_supported
-      );
+      return getEsqlConversionDisabledSettings('reference_line_not_supported');
     }
 
     // Extract column roles from visualization state for semantic ES|QL column naming
@@ -209,7 +214,11 @@ export const useEsqlConversionCheck = (
       }
 
       if (layerType !== layerTypes.DATA) {
-        convertibleLayers.push(makeNonConvertibleLayer(layerId, layerType));
+        convertibleLayers.push({
+          ...makeNonConvertibleLayer(layerId, layerType),
+          // query annotations are converted to ES|QL annotations; other helper layers stay as-is
+          isConvertibleToEsql: hasQueryAnnotations(state, layerId),
+        });
         continue;
       }
 
@@ -280,9 +289,7 @@ export const useEsqlConversionCheck = (
     // If a trendline layer exists but failed to convert, disable the button
     // rather than silently dropping the trendline
     if (trendlineLayerId && trendlineResult && !trendlineResult.success) {
-      return getEsqlConversionDisabledSettings(
-        esqlConversionFailureReasonMessages.trendline_not_supported
-      );
+      return getEsqlConversionDisabledSettings('trendline_not_supported');
     }
 
     // Guard: converting only a subset of data layers would leave a form-based data
@@ -292,9 +299,7 @@ export const useEsqlConversionCheck = (
       (layer) => layer.type === layerTypes.DATA && !layer.isConvertibleToEsql
     );
     if (nonConvertibleDataLayer) {
-      return getEsqlConversionDisabledSettings(
-        esqlConversionFailureReasonMessages[nonConvertibleDataLayer.failureReason ?? 'unknown']
-      );
+      return getEsqlConversionDisabledSettings(nonConvertibleDataLayer.failureReason ?? 'unknown');
     }
 
     // Trendline is auto-included in the conversion but not shown in the modal.
@@ -306,10 +311,21 @@ export const useEsqlConversionCheck = (
       ? [...convertibleDataLayers, trendlineResult.layer]
       : convertibleDataLayers;
 
+    const annotationsConversion = convertQueryAnnotationsToEsql(
+      visualization.state,
+      framePublicAPI.dataViews.indexPatterns
+    );
+    if (!annotationsConversion.ok) {
+      return getEsqlConversionDisabledSettings(
+        annotationConversionFailureToReason[annotationsConversion.reason]
+      );
+    }
+    const visualizationState = annotationsConversion.state;
+
     const newAttributes = convertFormBasedToTextBasedLayer({
       layersToConvert,
       attributes,
-      visualizationState: visualization.state,
+      visualizationState,
       datasourceStates,
       framePublicAPI,
     });
@@ -369,7 +385,9 @@ function tryConvertTrendlineLayer(
   coreStart: CoreStart,
   startDependencies: LensPluginStartDependencies,
   columnRoles: ColumnRoles
-): { success: true; layer: ConvertibleLayer } | { success: false; reason?: string } {
+):
+  | { success: true; layer: ConvertibleLayer }
+  | { success: false; reason?: EsqlConversionFailureReason } {
   if (!layer?.columnOrder || !layer?.columns) return { success: false };
 
   // Defensive patching of date_histogram columns for trendline conversion.
@@ -450,10 +468,10 @@ function isValidDatasourceState(
 ): datasourceState is { layers: Record<string, FormBasedLayer> } {
   return Boolean(
     datasourceState &&
-      typeof datasourceState === 'object' &&
-      datasourceState !== null &&
-      'layers' in datasourceState &&
-      (datasourceState as { layers?: unknown }).layers !== undefined
+    typeof datasourceState === 'object' &&
+    datasourceState !== null &&
+    'layers' in datasourceState &&
+    (datasourceState as { layers?: unknown }).layers !== undefined
   );
 }
 

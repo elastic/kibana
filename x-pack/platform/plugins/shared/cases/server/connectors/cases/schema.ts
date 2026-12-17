@@ -17,6 +17,7 @@ import {
   ABSOLUTE_MAX_CASES_PER_RUN,
   MAX_TEMPLATE_KEY_LENGTH,
   MAX_TEMPLATE_VERSION_STRING_LENGTH,
+  LATEST_TEMPLATE_VERSION,
 } from '../../../common/constants';
 
 const AlertSchema = schema.recordOf(schema.string(), schema.any(), {
@@ -38,6 +39,23 @@ const RuleSchema = schema.object({
   tags: schema.arrayOf(schema.string(), { defaultValue: [] }),
   ruleUrl: schema.nullable(schema.string()),
 });
+
+const PINNED_TEMPLATE_VERSION_REGEX = /^[1-9]\d*$/;
+
+/**
+ * Validated when a rule action is saved: either a pinned positive integer version or the
+ * `latest` sentinel. Execution keeps the lenient schema so previously stored values still run.
+ */
+const RuleActionTemplateVersionSchema = schema.nullable(
+  schema.string({
+    maxLength: MAX_TEMPLATE_VERSION_STRING_LENGTH,
+    validate: (value) => {
+      if (value !== LATEST_TEMPLATE_VERSION && !PINNED_TEMPLATE_VERSION_REGEX.test(value)) {
+        return `Template version must be a positive integer or "${LATEST_TEMPLATE_VERSION}"`;
+      }
+    },
+  })
+);
 
 const ReopenClosedCasesSchema = schema.boolean({ defaultValue: false });
 const TimeWindowSchema = schema.string({
@@ -111,6 +129,7 @@ export const CasesConnectorRunParamsSchema = schema.object({
   templateVersion: schema.nullable(
     schema.string({ maxLength: MAX_TEMPLATE_VERSION_STRING_LENGTH })
   ),
+  extractObservables: schema.maybe(schema.nullable(schema.boolean())),
   /** Pre-upgrade tasks may omit this and send `internallyManagedAlerts`. */
   source: schema.maybe(schema.oneOf([schema.literal('attack'), schema.literal('rule')])),
   internallyManagedAlerts: schema.maybe(schema.nullable(schema.boolean())),
@@ -208,6 +227,7 @@ export const ZCasesConnectorRunParamsSchema = z
       .default(DEFAULT_MAX_OPEN_CASES),
     templateId: z.string().max(MAX_TEMPLATE_KEY_LENGTH).nullable().default(null),
     templateVersion: z.string().max(MAX_TEMPLATE_VERSION_STRING_LENGTH).nullable().default(null),
+    extractObservables: z.boolean().nullable().optional(),
     source: z.enum(['attack', 'rule']).optional(),
     internallyManagedAlerts: z.boolean().nullable().optional(),
   })
@@ -237,9 +257,7 @@ export const CasesConnectorRuleActionParamsSchema = schema.object({
     reopenClosedCases: ReopenClosedCasesSchema,
     timeWindow: TimeWindowSchema,
     templateId: schema.nullable(schema.string({ maxLength: MAX_TEMPLATE_KEY_LENGTH })),
-    templateVersion: schema.nullable(
-      schema.string({ maxLength: MAX_TEMPLATE_VERSION_STRING_LENGTH })
-    ),
+    templateVersion: RuleActionTemplateVersionSchema,
     maximumCasesToOpen: schema.nullable(
       schema.number({
         min: 1,
@@ -247,6 +265,7 @@ export const CasesConnectorRuleActionParamsSchema = schema.object({
         defaultValue: DEFAULT_MAX_OPEN_CASES,
       })
     ),
+    extractObservables: schema.maybe(schema.nullable(schema.boolean())),
   }),
 });
 

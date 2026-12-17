@@ -10,22 +10,23 @@ import { i18n } from '@kbn/i18n';
 import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import { columnsAfter } from './columns_after';
-import { summary } from './summary';
+import { createSummaryFromColumnsAfter } from '../summary_from_columns_after';
 import type { ICommandContext } from '../types';
 import { Commands } from '../../definitions/keywords';
 
 const uriPartsCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
   columnsAfter,
-  summary,
+  summary: createSummaryFromColumnsAfter(columnsAfter),
 };
 
 export const uriPartsCommand = {
   name: Commands.URI_PARTS,
   methods: uriPartsCommandMethods,
   metadata: {
+    docPreserving: true,
     preview: true,
-    description: i18n.translate('kbn-esql-language.esql.definitions.uriPartsDoc', {
+    description: i18n.translate('esqlLanguage.esql.definitions.uriPartsDoc', {
       defaultMessage: 'Parses a URI string and extracts its components into new columns',
     }),
     declaration: 'URI_PARTS prefix = expression',

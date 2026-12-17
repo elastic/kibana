@@ -6,6 +6,8 @@
  */
 
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
+import type { SavedObject } from '@kbn/core/server';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { actionsAuthorizationMock } from '../../../../authorization/actions_authorization.mock';
 import type { ActionsAuthorization } from '../../../../authorization/actions_authorization';
@@ -18,6 +20,7 @@ import type { Logger } from '@kbn/logging';
 import type { ActionTypeRegistry } from '../../../../action_type_registry';
 import type { AuthTypeRegistry } from '../../../../auth_types/auth_type_registry';
 import { authTypeRegistryMock } from '../../../../auth_types/auth_type_registry.mock';
+import { actionsConfigMock } from '../../../../actions_config.mock';
 import { update } from './update';
 import { getConnectorType } from '../../../../fixtures';
 import type { ActionsClientContext } from '../../../../actions_client';
@@ -28,6 +31,7 @@ import { securityServiceMock } from '@kbn/core/server/mocks';
 import { encodeApiKey } from '../../../../inbound/event_identity/encode_api_key';
 import { CONNECTOR_INGRESS_CREDENTIAL_SAVED_OBJECT_TYPE } from '../../../../constants/saved_objects';
 import { connectorTypeHasInboundEvents, connectorTypeIsDual } from '@kbn/connector-specs';
+import type { ConnectorSpec } from '@kbn/connector-specs';
 
 jest.mock('@kbn/connector-specs', () => {
   const actual = jest.requireActual('@kbn/connector-specs');
@@ -58,12 +62,14 @@ const getAxiosInstanceWithAuth = jest.fn();
 
 const actionTypeRegistry: ActionTypeRegistry = {
   get: jest.fn(),
+  getSpec: jest.fn(),
   isSystemActionType: jest.fn().mockReturnValue(false),
   ensureActionTypeEnabled: jest.fn(),
   isDeprecated: jest.fn().mockReturnValue(false),
   getUtils: jest.fn().mockReturnValue({
     isHostnameAllowed: jest.fn().mockReturnValue(true),
     isUriAllowed: jest.fn().mockReturnValue(true),
+    isCatalogEnabled: jest.fn().mockReturnValue(false),
     getMicrosoftGraphApiUrl: jest.fn(),
     getProxySettings: jest.fn(),
   }),
@@ -157,6 +163,395 @@ describe('update()', () => {
           params: { schema: z.object({}) },
         },
       })
+    );
+  });
+
+  describe('spec versions', () => {
+    const firstSpec: ConnectorSpec = {
+      metadata: {
+        id: 'my-connector-type',
+        displayName: 'Versioned connector',
+        description: 'A connector with versioned schemas',
+        minimumLicense: 'basic',
+        supportedFeatureIds: ['alerting'],
+      },
+      schema: z.object({
+        endpoint: z.string().meta({ validate: { allowedHosts: true } }),
+        retries: z.number().default(3),
+      }),
+      auth: { types: ['api_key_header'] },
+      actions: {},
+      test: { enabled: false, handler: jest.fn() },
+    };
+    const secondSpec: ConnectorSpec = {
+      ...firstSpec,
+      schema: z.object({ region: z.string() }),
+      auth: { types: ['basic'] },
+    };
+    const action = {
+      name: 'Versioned connector',
+      config: { endpoint: 'https://example.com' },
+      secrets: { authType: 'api_key_header', apiKey: 'secret' },
+    };
+    const configurationUtilities = actionsConfigMock.create();
+    const originalConfigurationUtilities = actionTypeRegistry.getUtils();
+    let registeredActionType: ReturnType<typeof getConnectorType>;
+
+    beforeEach(() => {
+      configurationUtilities.ensureUriAllowed.mockReset();
+      configurationUtilities.isCatalogEnabled.mockReturnValue(true);
+      jest.mocked(actionTypeRegistry.getUtils).mockReturnValue(configurationUtilities);
+      registeredActionType = getConnectorType({
+        source: ACTION_TYPE_SOURCES.spec,
+        spec: secondSpec,
+        specs: new Map([
+          ['2.0', secondSpec],
+          ['1.10', firstSpec],
+          ['1.9', firstSpec],
+          ['1.3', firstSpec],
+        ]),
+        validate: {
+          config: { schema: z.object({ unrelated: z.string() }) },
+          secrets: { schema: z.object({ unrelated: z.string() }) },
+          params: { schema: z.object({}) },
+        },
+        preSaveHook,
+        postSaveHook,
+      });
+      jest.mocked(actionTypeRegistry.get).mockReturnValue(registeredActionType);
+      unsecuredSavedObjectsClient.get.mockResolvedValue({
+        ...existingRawAction,
+        attributes: { ...existingRawAction.attributes, specVersion: '1.3' },
+      });
+      unsecuredSavedObjectsClient.create.mockImplementation(async (_type, attributes, options) => ({
+        id: options?.id ?? 'connector-id',
+        type: 'action',
+        attributes,
+        references: [],
+      }));
+    });
+
+    afterEach(() => {
+      jest.mocked(actionTypeRegistry.getUtils).mockReturnValue(originalConfigurationUtilities);
+    });
+
+    test('does not overwritethe version pinned on the saved object with a newer minor when the connector catalog is disabled', async () => {
+      configurationUtilities.isCatalogEnabled.mockReturnValue(false);
+      const storedConnector = {
+        ...existingRawAction,
+        attributes: { ...existingRawAction.attributes, specVersion: '1.3' },
+      };
+      unsecuredSavedObjectsClient.get.mockResolvedValue(storedConnector);
+
+      const result = await update({
+        context: mockContext,
+        id: 'connector-id',
+        action: {
+          name: action.name,
+          config: { unrelated: 'config' },
+          secrets: { unrelated: 'secret' },
+          specVersion: '1.5',
+        },
+      });
+
+      expect(result.specVersion).toEqual('1.3');
+    });
+
+    test('does not default to major 1 when the saved object has no version and the connector catalog is disabled', async () => {
+      configurationUtilities.isCatalogEnabled.mockReturnValue(false);
+      const unversionedAction = {
+        name: action.name,
+        config: { unrelated: 'config' },
+        secrets: { unrelated: 'secret' },
+      };
+      unsecuredSavedObjectsClient.get.mockResolvedValue(existingRawAction);
+
+      const result = await update({
+        context: mockContext,
+        id: 'connector-id',
+        action: unversionedAction,
+      });
+
+      expect(result).not.toHaveProperty('specVersion');
+      expect(unsecuredSavedObjectsClient.create).toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.create.mock.calls[0][1]).not.toHaveProperty('specVersion');
+    });
+
+    test.each([
+      [undefined, '1.10'],
+      ['1', '1.10'],
+      ['1.9', '1.9'],
+    ])(
+      'resolves %s to %s and saves parsed config and secrets together',
+      async (requested, exact) => {
+        const result = await update({
+          context: mockContext,
+          id: 'connector-id',
+          action: { ...action, specVersion: requested },
+        });
+
+        expect(result.specVersion).toBe(exact);
+        expect(result).not.toHaveProperty('secrets');
+        expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+          'action',
+          expect.objectContaining({
+            specVersion: exact,
+            config: { ...action.config, retries: 3, authType: 'api_key_header' },
+            secrets: { ...action.secrets, headerField: 'Api-Key' },
+          }),
+          { id: 'connector-id', overwrite: true, references: [], version: '1' }
+        );
+        expect(configurationUtilities.ensureUriAllowed).toHaveBeenCalledWith(
+          action.config.endpoint
+        );
+      }
+    );
+
+    test('defaults an unpinned versioned connector to the latest minor of major 1', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValue(existingRawAction);
+
+      const result = await update({ context: mockContext, id: 'connector-id', action });
+
+      expect(result.specVersion).toBe('1.10');
+      expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+        'action',
+        expect.objectContaining({ specVersion: '1.10' }),
+        expect.any(Object)
+      );
+    });
+
+    test.each(['2', '2.0'])('uses the requested major schema for %s', async (specVersion) => {
+      const result = await update({
+        context: mockContext,
+        id: 'connector-id',
+        action: {
+          ...action,
+          config: { region: 'west' },
+          secrets: { authType: 'basic', username: 'user', password: 'secret' },
+          specVersion,
+        },
+      });
+
+      expect(result).toMatchObject({
+        specVersion: '2.0',
+        config: { region: 'west', authType: 'basic' },
+      });
+      expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+        'action',
+        expect.objectContaining({
+          specVersion: '2.0',
+          config: { region: 'west', authType: 'basic' },
+          secrets: { authType: 'basic', username: 'user', password: 'secret' },
+        }),
+        expect.any(Object)
+      );
+    });
+
+    test('keeps a pinned major other than 1 when no version is requested', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValue({
+        ...existingRawAction,
+        attributes: { ...existingRawAction.attributes, specVersion: '2.0' },
+      });
+
+      const result = await update({
+        context: mockContext,
+        id: 'connector-id',
+        action: {
+          ...action,
+          config: { region: 'west' },
+          secrets: { authType: 'basic', username: 'user', password: 'secret' },
+        },
+      });
+
+      expect(result.specVersion).toBe('2.0');
+    });
+
+    test.each(['3', '1.8'])(
+      'rejects unknown version %s before hooks or writes',
+      async (specVersion) => {
+        await expect(
+          update({ context: mockContext, id: 'connector-id', action: { ...action, specVersion } })
+        ).rejects.toMatchObject({
+          output: {
+            statusCode: 400,
+            payload: {
+              message: `Unknown spec_version "${specVersion}" for connector type "my-connector-type".`,
+            },
+          },
+        });
+        expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+        expect(preSaveHook).not.toHaveBeenCalled();
+        expect(postSaveHook).not.toHaveBeenCalled();
+      }
+    );
+
+    test('downgrades a versioned connector if the requested version is lower than the stored version', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValue({
+        ...existingRawAction,
+        attributes: { ...existingRawAction.attributes, specVersion: '1.7' },
+      });
+
+      const result = await update({
+        context: mockContext,
+        id: 'connector-id',
+        action: { ...action, specVersion: '1.3' },
+      });
+
+      expect(result.specVersion).toBe('1.3');
+      expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+        'action',
+        expect.objectContaining({
+          specVersion: '1.3',
+          config: { ...action.config, retries: 3, authType: 'api_key_header' },
+        }),
+        expect.any(Object)
+      );
+    });
+
+    test('overwrites the stored config and secrets when an empty config is valid for the target', async () => {
+      const emptySpec: ConnectorSpec = {
+        ...firstSpec,
+        schema: z.object({ region: z.string().optional() }),
+        auth: { types: ['none'] },
+      };
+      registeredActionType.specs?.set('3.0', emptySpec);
+
+      const result = await update({
+        context: mockContext,
+        id: 'connector-id',
+        action: { name: action.name, config: {}, secrets: { authType: 'none' }, specVersion: '3' },
+      });
+
+      expect(result.specVersion).toBe('3.0');
+      expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+      const savedAttributes = unsecuredSavedObjectsClient.create.mock.calls[0][1];
+      expect(savedAttributes).toMatchObject({
+        specVersion: '3.0',
+        config: { authType: 'none' },
+        secrets: { authType: 'none' },
+      });
+    });
+
+    test('rejects empty config and secrets that the target requires and writes nothing', async () => {
+      await expect(
+        update({
+          context: mockContext,
+          id: 'connector-id',
+          action: { name: action.name, config: {}, secrets: {}, specVersion: '2' },
+        })
+      ).rejects.toMatchObject({
+        output: {
+          statusCode: 400,
+          payload: { message: expect.stringContaining('error validating connector type config') },
+        },
+      });
+      expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      expect(preSaveHook).not.toHaveBeenCalled();
+      expect(postSaveHook).not.toHaveBeenCalled();
+    });
+
+    test('rejects an update when the pinned major has no accepted version left', async () => {
+      for (const version of ['1.3', '1.9', '1.10']) {
+        registeredActionType.specs?.delete(version);
+      }
+
+      await expect(
+        update({ context: mockContext, id: 'connector-id', action })
+      ).rejects.toMatchObject({
+        output: {
+          statusCode: 400,
+          payload: {
+            message: 'Unknown spec_version "1" for connector type "my-connector-type".',
+          },
+        },
+      });
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      expect(preSaveHook).not.toHaveBeenCalled();
+      expect(postSaveHook).not.toHaveBeenCalled();
+    });
+
+    test.each(['', 'latest', '1.3.0', '01', '1'.repeat(33)])(
+      'rejects malformed selector %j before hooks or writes',
+      async (specVersion) => {
+        await expect(
+          update({ context: mockContext, id: 'connector-id', action: { ...action, specVersion } })
+        ).rejects.toMatchObject({
+          output: {
+            statusCode: 400,
+            payload: { message: expect.stringContaining('Invalid spec_version') },
+          },
+        });
+        expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+        expect(preSaveHook).not.toHaveBeenCalled();
+        expect(postSaveHook).not.toHaveBeenCalled();
+      }
+    );
+
+    test.each([
+      { config: { region: 'west' }, secrets: action.secrets, field: 'config' },
+      {
+        config: action.config,
+        secrets: { authType: 'basic', username: 'user', password: 'secret' },
+        field: 'secrets',
+      },
+    ])('rejects $field valid only for another version', async ({ config, secrets, field }) => {
+      await expect(
+        update({
+          context: mockContext,
+          id: 'connector-id',
+          action: { ...action, config, secrets },
+        })
+      ).rejects.toMatchObject({
+        output: {
+          statusCode: 400,
+          payload: { message: expect.stringContaining(`error validating connector type ${field}`) },
+        },
+      });
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      expect(preSaveHook).not.toHaveBeenCalled();
+      expect(postSaveHook).not.toHaveBeenCalled();
+    });
+
+    test.each([undefined, firstSpec])('preserves unversioned updates for spec %p', async (spec) => {
+      unsecuredSavedObjectsClient.get.mockResolvedValue(existingRawAction);
+      jest.mocked(actionTypeRegistry.get).mockReturnValue(
+        getConnectorType({
+          spec,
+          source: spec ? ACTION_TYPE_SOURCES.spec : ACTION_TYPE_SOURCES.stack,
+        })
+      );
+
+      const result = await update({
+        context: mockContext,
+        id: 'connector-id',
+        action: { ...action, config: {}, secrets: {} },
+      });
+
+      expect(result).not.toHaveProperty('specVersion');
+      expect(unsecuredSavedObjectsClient.create.mock.calls[0][1]).not.toHaveProperty('specVersion');
+    });
+
+    test.each([undefined, firstSpec])(
+      'rejects explicit versions without a version map',
+      async (spec) => {
+        unsecuredSavedObjectsClient.get.mockResolvedValue(existingRawAction);
+        jest.mocked(actionTypeRegistry.get).mockReturnValue(
+          getConnectorType({
+            spec,
+            source: spec ? ACTION_TYPE_SOURCES.spec : ACTION_TYPE_SOURCES.stack,
+          })
+        );
+
+        await expect(
+          update({
+            context: mockContext,
+            id: 'connector-id',
+            action: { ...action, specVersion: '1' },
+          })
+        ).rejects.toMatchObject({ output: { statusCode: 400 } });
+        expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      }
     );
   });
 
@@ -922,7 +1317,7 @@ describe('update()', () => {
     const securityService = securityServiceMock.createStart();
     const inboundContext: ActionsClientContext = {
       ...mockContext,
-      spaceId: 'default',
+      spaceId: DEFAULT_SPACE_ID,
       securityService,
     };
 
@@ -1044,7 +1439,7 @@ describe('update()', () => {
     const securityService = securityServiceMock.createStart();
     const dualContext: ActionsClientContext = {
       ...mockContext,
-      spaceId: 'default',
+      spaceId: DEFAULT_SPACE_ID,
       securityService,
     };
 
@@ -1431,6 +1826,656 @@ describe('update()', () => {
         'Inbound events can only be turned on for connectors that both send and receive.'
       );
       expect(preSaveHook).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('dual connector outbound actions', () => {
+    const securityService = securityServiceMock.createStart();
+    const dualContext: ActionsClientContext = {
+      ...mockContext,
+      spaceId: DEFAULT_SPACE_ID,
+      securityService,
+    };
+
+    const buildExisting = ({
+      outboundEnabled = true,
+      hasInboundEventIdentity = false,
+      selectedActions,
+    }: {
+      outboundEnabled?: boolean;
+      hasInboundEventIdentity?: boolean;
+      selectedActions?: string[];
+    }) => ({
+      ...existingRawAction,
+      attributes: {
+        ...existingRawAction.attributes,
+        actionTypeId: '.dual',
+        config: {
+          ...(outboundEnabled ? {} : { outboundEnabled: false }),
+          ...(selectedActions ? { selectedActions } : {}),
+        },
+        hasInboundEventIdentity,
+      },
+    });
+
+    const arrangeExisting = (existing: SavedObject<{ hasInboundEventIdentity?: boolean }>) => {
+      unsecuredSavedObjectsClient.get.mockResolvedValue(existing);
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue({
+        ...existing,
+        attributes: {
+          ...existing.attributes,
+          ...(existing.attributes.hasInboundEventIdentity
+            ? { apiKey: encodeApiKey('old-id', 'old-secret') }
+            : {}),
+        },
+      });
+    };
+
+    const isRecord = (value: unknown): value is Record<string, unknown> =>
+      typeof value === 'object' && value !== null;
+
+    const savedAction = () => {
+      const attributes = unsecuredSavedObjectsClient.create.mock.calls.find(
+        (call) => call[0] === 'action'
+      )?.[1];
+      if (!isRecord(attributes)) {
+        throw new Error('No connector was saved');
+      }
+      return attributes;
+    };
+
+    beforeEach(() => {
+      jest
+        .mocked(connectorTypeIsDual)
+        .mockImplementation((actionTypeId: string) => actionTypeId === '.dual');
+      jest
+        .mocked(connectorTypeHasInboundEvents)
+        .mockImplementation(
+          (actionTypeId: string) => actionTypeId === '.dual' || actionTypeId === '.inboundWebhook'
+        );
+      Object.assign(securityService.authc.apiKeys, { uiam: undefined });
+      securityService.authc.apiKeys.grantAsInternalUser.mockResolvedValue({
+        id: 'es-id',
+        name: 'Actions: connector event identity connector-id',
+        api_key: 'es-secret',
+      });
+      securityService.authc.apiKeys.invalidateAsInternalUser.mockResolvedValue({
+        invalidated_api_keys: ['old-id'],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      });
+      jest.mocked(actionTypeRegistry.get).mockReturnValue(
+        getConnectorType({
+          id: '.dual',
+          source: ACTION_TYPE_SOURCES.spec,
+          validate: {
+            config: { schema: z.any() },
+            secrets: { schema: z.any() },
+            params: { schema: z.object({}) },
+          },
+        })
+      );
+      unsecuredSavedObjectsClient.find.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        page: 1,
+        per_page: 10,
+      });
+      unsecuredSavedObjectsClient.create.mockImplementation(async (type, attributes, options) => ({
+        id: options?.id ?? 'connector-id',
+        type,
+        attributes,
+        references: options?.references ?? [],
+      }));
+      unsecuredSavedObjectsClient.bulkDelete.mockResolvedValue({ statuses: [] });
+      arrangeExisting(buildExisting({}));
+    });
+
+    test('omitted field keeps outbound on and writes no config key', async () => {
+      const result = await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: { name: 'renamed', config: {}, secrets: {} },
+      });
+
+      expect(result.isOutboundActionsEnabled).toBe(true);
+      expect(savedAction().config).toEqual({});
+    });
+
+    test('omitted field keeps outbound off', async () => {
+      arrangeExisting(buildExisting({ outboundEnabled: false, hasInboundEventIdentity: true }));
+
+      const result = await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: { name: 'renamed', config: {}, secrets: {} },
+      });
+
+      expect(result.isOutboundActionsEnabled).toBe(false);
+      expect(savedAction().config).toEqual({ outboundEnabled: false, selectedActions: [] });
+    });
+
+    test('false turns outbound off when inbound is on', async () => {
+      arrangeExisting(buildExisting({ hasInboundEventIdentity: true }));
+
+      const result = await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: { name: 'renamed', config: {}, secrets: {}, isOutboundActionsEnabled: false },
+      });
+
+      expect(result.isOutboundActionsEnabled).toBe(false);
+      expect(result.isInboundEventsEnabled).toBe(true);
+      expect(savedAction().config).toEqual({ outboundEnabled: false, selectedActions: [] });
+    });
+
+    test('true turns outbound on and removes the key', async () => {
+      arrangeExisting(buildExisting({ outboundEnabled: false, hasInboundEventIdentity: true }));
+
+      const result = await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: { name: 'renamed', config: {}, secrets: {}, isOutboundActionsEnabled: true },
+      });
+
+      expect(result.isOutboundActionsEnabled).toBe(true);
+      expect(savedAction().config).toEqual({});
+    });
+
+    test('turning outbound off replaces a saved selection with an empty list', async () => {
+      arrangeExisting(
+        buildExisting({ hasInboundEventIdentity: true, selectedActions: ['sendMessage'] })
+      );
+
+      await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: {
+          name: 'renamed',
+          config: { selectedActions: ['sendMessage'] },
+          secrets: {},
+          isOutboundActionsEnabled: false,
+        },
+      });
+
+      expect(savedAction().config).toEqual({ outboundEnabled: false, selectedActions: [] });
+    });
+
+    test('turning outbound on starts with all actions selected', async () => {
+      arrangeExisting(buildExisting({ outboundEnabled: false, hasInboundEventIdentity: true }));
+
+      // A client that read the connector while outbound was off sends the empty list back.
+      await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: {
+          name: 'renamed',
+          config: { selectedActions: [] },
+          secrets: {},
+          isOutboundActionsEnabled: true,
+        },
+      });
+
+      expect(savedAction().config).toEqual({});
+    });
+
+    test('rejects outbound off while inbound is off', async () => {
+      await expect(
+        update({
+          context: dualContext,
+          id: 'connector-id',
+          action: { name: 'renamed', config: {}, secrets: {}, isOutboundActionsEnabled: false },
+        })
+      ).rejects.toThrow(/at least one of inbound events or outbound actions/);
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+    });
+
+    test('rejects inbound off while outbound is off', async () => {
+      arrangeExisting(buildExisting({ outboundEnabled: false, hasInboundEventIdentity: true }));
+
+      await expect(
+        update({
+          context: dualContext,
+          id: 'connector-id',
+          action: { name: 'renamed', config: {}, secrets: {}, isInboundEventsEnabled: false },
+        })
+      ).rejects.toThrow(/at least one of inbound events or outbound actions/);
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+    });
+
+    test('still updates a connector that is already off in both directions', async () => {
+      // For example after an import, which clears the inbound identity and keeps the config.
+      arrangeExisting(buildExisting({ outboundEnabled: false, hasInboundEventIdentity: false }));
+
+      const result = await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: { name: 'renamed', config: {}, secrets: {} },
+      });
+
+      expect(result.isInboundEventsEnabled).toBe(false);
+      expect(result.isOutboundActionsEnabled).toBe(false);
+      expect(savedAction().config).toEqual({ outboundEnabled: false, selectedActions: [] });
+    });
+
+    test('allows both switches in one request when one stays on', async () => {
+      arrangeExisting(buildExisting({ hasInboundEventIdentity: true }));
+
+      const result = await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: {
+          name: 'renamed',
+          config: {},
+          secrets: {},
+          isInboundEventsEnabled: false,
+          isOutboundActionsEnabled: true,
+        },
+      });
+
+      expect(result.isInboundEventsEnabled).toBe(false);
+      expect(result.isOutboundActionsEnabled).toBe(true);
+    });
+
+    test('ignores a client config.outboundEnabled', async () => {
+      const result = await update({
+        context: dualContext,
+        id: 'connector-id',
+        action: { name: 'renamed', config: { outboundEnabled: false }, secrets: {} },
+      });
+
+      expect(result.isOutboundActionsEnabled).toBe(true);
+      expect(savedAction().config).toEqual({});
+    });
+
+    describe('lenient validation and auth type', () => {
+      const dualSpec: ConnectorSpec = {
+        metadata: {
+          id: '.dual',
+          displayName: 'Dual',
+          description: 'A connector that both sends and receives',
+          minimumLicense: 'basic',
+          supportedFeatureIds: ['workflows'],
+        },
+        schema: z.object({ instanceUrl: z.url() }),
+        auth: { types: ['api_key_header'] },
+        actions: {},
+        test: { enabled: false, handler: jest.fn() },
+      };
+
+      const PER_USER = 'oauth_authorization_code';
+
+      const buildPerUserExisting = ({ outboundEnabled }: { outboundEnabled: boolean }) => ({
+        ...existingRawAction,
+        attributes: {
+          ...existingRawAction.attributes,
+          actionTypeId: '.dual',
+          authMode: 'per-user',
+          config: {
+            instanceUrl: 'https://saved.example.com',
+            authType: PER_USER,
+            ...(outboundEnabled ? {} : { outboundEnabled: false }),
+          },
+          secrets: outboundEnabled ? { authType: PER_USER } : {},
+          hasInboundEventIdentity: true,
+        },
+      });
+
+      beforeEach(() => {
+        jest.mocked(actionTypeRegistry.get).mockReturnValue(
+          getConnectorType({
+            id: '.dual',
+            source: ACTION_TYPE_SOURCES.spec,
+            validate: {
+              config: { schema: z.object({ instanceUrl: z.url() }) },
+              secrets: { schema: z.object({ authType: z.string(), token: z.string().optional() }) },
+              params: { schema: z.object({}) },
+            },
+          })
+        );
+        jest.mocked(actionTypeRegistry.getSpec).mockReturnValue(dualSpec);
+      });
+
+      afterEach(() => {
+        jest.mocked(actionTypeRegistry.getSpec).mockReset();
+      });
+
+      test('turning outbound off deletes the tokens of a per-user connector', async () => {
+        arrangeExisting(buildPerUserExisting({ outboundEnabled: true }));
+
+        await update({
+          context: dualContext,
+          id: 'connector-id',
+          action: { name: 'renamed', config: {}, secrets: {}, isOutboundActionsEnabled: false },
+        });
+
+        expect(connectorTokenClient.deleteConnectorTokens).toHaveBeenCalledWith({
+          connectorId: 'connector-id',
+          authMode: 'per-user',
+          skipRevocation: true,
+        });
+        const saved = savedAction();
+        expect(saved.secrets).toEqual({});
+        expect(saved.authMode).toBe('per-user');
+      });
+
+      test('off with no secrets saves with no config fields', async () => {
+        arrangeExisting(buildExisting({ hasInboundEventIdentity: true }));
+
+        await update({
+          context: dualContext,
+          id: 'connector-id',
+          action: { name: 'renamed', config: {}, secrets: {}, isOutboundActionsEnabled: false },
+        });
+
+        expect(savedAction().config).toEqual({ outboundEnabled: false, selectedActions: [] });
+      });
+
+      test('off with no secrets keeps the saved config.authType when another one is sent', async () => {
+        arrangeExisting(buildPerUserExisting({ outboundEnabled: true }));
+
+        await update({
+          context: dualContext,
+          id: 'connector-id',
+          action: {
+            name: 'renamed',
+            config: { instanceUrl: 'https://saved.example.com', authType: 'bearer' },
+            secrets: {},
+            isOutboundActionsEnabled: false,
+          },
+        });
+
+        expect(savedAction().config).toEqual({
+          instanceUrl: 'https://saved.example.com',
+          authType: PER_USER,
+          outboundEnabled: false,
+          selectedActions: [],
+        });
+      });
+
+      test('off with no secrets removes config.authType when the saved config has none', async () => {
+        arrangeExisting(buildExisting({ hasInboundEventIdentity: true }));
+
+        await update({
+          context: dualContext,
+          id: 'connector-id',
+          action: {
+            name: 'renamed',
+            config: { authType: 'bearer' },
+            secrets: {},
+            isOutboundActionsEnabled: false,
+          },
+        });
+
+        expect(savedAction().config).toEqual({ outboundEnabled: false, selectedActions: [] });
+      });
+
+      test('off with secrets sent validates them and keeps the auth type check', async () => {
+        arrangeExisting(buildPerUserExisting({ outboundEnabled: true }));
+
+        await expect(
+          update({
+            context: dualContext,
+            id: 'connector-id',
+            action: {
+              name: 'renamed',
+              config: {},
+              secrets: { authType: 'bearer' },
+              isOutboundActionsEnabled: false,
+            },
+          })
+        ).rejects.toThrow('Authentication type cannot be changed for per-user connectors.');
+      });
+
+      test('off with invalid secrets is rejected', async () => {
+        arrangeExisting(buildExisting({ hasInboundEventIdentity: true }));
+
+        await expect(
+          update({
+            context: dualContext,
+            id: 'connector-id',
+            action: {
+              name: 'renamed',
+              config: {},
+              secrets: { token: 42 },
+              isOutboundActionsEnabled: false,
+            },
+          })
+        ).rejects.toThrow(/error validating connector type secrets/);
+      });
+
+      test('a per-user connector goes off and on again with the same auth type', async () => {
+        arrangeExisting(buildPerUserExisting({ outboundEnabled: false }));
+
+        const result = await update({
+          context: dualContext,
+          id: 'connector-id',
+          action: {
+            name: 'renamed',
+            config: { instanceUrl: 'https://saved.example.com', authType: PER_USER },
+            secrets: { authType: PER_USER },
+            isOutboundActionsEnabled: true,
+          },
+        });
+
+        expect(result.isOutboundActionsEnabled).toBe(true);
+        expect(result.authMode).toBe('per-user');
+        expect(savedAction().config).toEqual({
+          instanceUrl: 'https://saved.example.com',
+          authType: PER_USER,
+        });
+      });
+
+      test('turning on a per-user connector with another auth type is rejected', async () => {
+        arrangeExisting(buildPerUserExisting({ outboundEnabled: false }));
+
+        await expect(
+          update({
+            context: dualContext,
+            id: 'connector-id',
+            action: {
+              name: 'renamed',
+              config: { instanceUrl: 'https://saved.example.com' },
+              secrets: { authType: 'bearer' },
+              isOutboundActionsEnabled: true,
+            },
+          })
+        ).rejects.toThrow('Authentication type cannot be changed for per-user connectors.');
+        expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      });
+
+      test('turning on with no secrets and no config is rejected as today', async () => {
+        arrangeExisting(buildExisting({ outboundEnabled: false, hasInboundEventIdentity: true }));
+
+        await expect(
+          update({
+            context: dualContext,
+            id: 'connector-id',
+            action: { name: 'renamed', config: {}, secrets: {}, isOutboundActionsEnabled: true },
+          })
+        ).rejects.toThrow(/error validating connector type config/);
+        expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      });
+
+      describe('connector created with outbound off (no auth mode chosen)', () => {
+        const buildNotChosen = ({
+          outboundEnabled,
+          configAuthType,
+        }: {
+          outboundEnabled: boolean;
+          configAuthType?: string;
+        }) => {
+          const { authMode: _authMode, ...attributes } = existingRawAction.attributes;
+          return {
+            ...existingRawAction,
+            attributes: {
+              ...attributes,
+              actionTypeId: '.dual',
+              config: {
+                instanceUrl: 'https://saved.example.com',
+                ...(configAuthType ? { authType: configAuthType } : {}),
+                ...(outboundEnabled ? {} : { outboundEnabled: false }),
+              },
+              secrets: {},
+              hasInboundEventIdentity: true,
+            },
+          };
+        };
+
+        test('turning on with a per-user auth type is accepted and saves authMode per-user', async () => {
+          arrangeExisting(buildNotChosen({ outboundEnabled: false }));
+
+          const result = await update({
+            context: dualContext,
+            id: 'connector-id',
+            action: {
+              name: 'renamed',
+              config: { instanceUrl: 'https://saved.example.com', authType: PER_USER },
+              secrets: { authType: PER_USER },
+              isOutboundActionsEnabled: true,
+            },
+          });
+
+          expect(result.authMode).toBe('per-user');
+          expect(savedAction()).toEqual(expect.objectContaining({ authMode: 'per-user' }));
+        });
+
+        test('turning on with a shared auth type saves authMode shared', async () => {
+          arrangeExisting(buildNotChosen({ outboundEnabled: false }));
+
+          const result = await update({
+            context: dualContext,
+            id: 'connector-id',
+            action: {
+              name: 'renamed',
+              config: { instanceUrl: 'https://saved.example.com' },
+              secrets: { authType: 'bearer' },
+              isOutboundActionsEnabled: true,
+            },
+          });
+
+          expect(result.authMode).toBe('shared');
+          expect(savedAction()).toEqual(expect.objectContaining({ authMode: 'shared' }));
+        });
+
+        test('staying off with no secrets saves no authMode', async () => {
+          arrangeExisting(buildNotChosen({ outboundEnabled: false }));
+
+          await update({
+            context: dualContext,
+            id: 'connector-id',
+            action: { name: 'renamed', config: {}, secrets: {} },
+          });
+
+          expect(savedAction()).not.toHaveProperty('authMode');
+        });
+
+        test('an old shared connector with no config.authType and outbound on cannot become per-user', async () => {
+          arrangeExisting(buildNotChosen({ outboundEnabled: true }));
+
+          await expect(
+            update({
+              context: dualContext,
+              id: 'connector-id',
+              action: {
+                name: 'renamed',
+                config: { instanceUrl: 'https://saved.example.com', authType: PER_USER },
+                secrets: { authType: PER_USER },
+              },
+            })
+          ).rejects.toThrow(
+            'Authentication type cannot be changed to a per-user type for shared connectors.'
+          );
+          expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+        });
+
+        test('turning outbound off on an old shared connector saves authMode shared', async () => {
+          arrangeExisting(buildNotChosen({ outboundEnabled: true }));
+
+          const result = await update({
+            context: dualContext,
+            id: 'connector-id',
+            action: { name: 'renamed', config: {}, secrets: {}, isOutboundActionsEnabled: false },
+          });
+
+          expect(result.authMode).toBe('shared');
+          expect(savedAction()).toEqual(expect.objectContaining({ authMode: 'shared' }));
+        });
+
+        test('an old shared connector turned off cannot then be turned on with a per-user auth type', async () => {
+          const existing = buildNotChosen({ outboundEnabled: true });
+          arrangeExisting(existing);
+
+          await update({
+            context: dualContext,
+            id: 'connector-id',
+            action: { name: 'renamed', config: {}, secrets: {}, isOutboundActionsEnabled: false },
+          });
+
+          const savedOff = savedAction();
+          unsecuredSavedObjectsClient.create.mockClear();
+          arrangeExisting({
+            ...existing,
+            attributes: { ...existing.attributes, ...savedOff },
+          });
+
+          await expect(
+            update({
+              context: dualContext,
+              id: 'connector-id',
+              action: {
+                name: 'renamed',
+                config: { instanceUrl: 'https://saved.example.com', authType: PER_USER },
+                secrets: { authType: PER_USER },
+                isOutboundActionsEnabled: true,
+              },
+            })
+          ).rejects.toThrow(
+            'Authentication type cannot be changed to a per-user type for shared connectors.'
+          );
+          expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+        });
+
+        test('saves no authMode when outbound stays on', async () => {
+          arrangeExisting(buildNotChosen({ outboundEnabled: true }));
+
+          await update({
+            context: dualContext,
+            id: 'connector-id',
+            action: {
+              name: 'renamed',
+              config: { instanceUrl: 'https://saved.example.com' },
+              secrets: { authType: 'bearer' },
+            },
+          });
+
+          expect(savedAction()).not.toHaveProperty('authMode');
+        });
+      });
+    });
+
+    test('rejects the field on a non-dual type', async () => {
+      unsecuredSavedObjectsClient.get.mockResolvedValue(existingRawAction);
+      jest.mocked(actionTypeRegistry.get).mockReturnValue(
+        getConnectorType({
+          validate: {
+            config: { schema: z.any() },
+            secrets: { schema: z.any() },
+            params: { schema: z.object({}) },
+          },
+        })
+      );
+
+      await expect(
+        update({
+          context: dualContext,
+          id: 'connector-id',
+          action: { name: 'renamed', config: {}, secrets: {}, isOutboundActionsEnabled: false },
+        })
+      ).rejects.toThrow(
+        'Outbound actions can only be turned off for connectors that both send and receive.'
+      );
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
     });
   });
 });

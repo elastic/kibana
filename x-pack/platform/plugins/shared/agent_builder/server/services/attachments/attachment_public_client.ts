@@ -152,7 +152,7 @@ export const createAttachmentPublicClient = ({
         throw createAttachmentAlreadyExistsError({ attachmentId: id });
       }
 
-      const spaceId = spaces?.spacesService.getSpaceId(request) ?? 'default';
+      const spaceId = request.spaceId;
       const resolveContext = {
         request,
         spaceId,
@@ -254,6 +254,23 @@ export const createAttachmentPublicClient = ({
       await persist({ conversation, conversationClient, stateManager });
     },
 
+    async restore({ conversationId, attachmentId }) {
+      const { conversation, conversationClient, stateManager } = await loadState(conversationId);
+      const existing = stateManager.getAttachmentRecord(attachmentId);
+
+      if (!existing) {
+        throw createAttachmentNotFoundError({ attachmentId });
+      }
+      if (existing.active !== false) {
+        throw createAttachmentInvalidError(`Attachment '${attachmentId}' is not deleted`);
+      }
+      stateManager.restore(attachmentId);
+
+      await persist({ conversation, conversationClient, stateManager });
+
+      return existing;
+    },
+
     async bulkCreate({
       conversationId,
       attachments,
@@ -261,7 +278,7 @@ export const createAttachmentPublicClient = ({
     }): Promise<BulkCreateAttachmentsResult> {
       const { conversation, conversationClient, stateManager } = await loadState(conversationId);
 
-      const spaceId = spaces?.spacesService.getSpaceId(request) ?? 'default';
+      const spaceId = request.spaceId;
       const resolveContext = {
         request,
         spaceId,

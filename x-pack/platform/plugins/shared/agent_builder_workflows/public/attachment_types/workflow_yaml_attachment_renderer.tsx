@@ -6,6 +6,7 @@
  */
 
 import { EuiPanel } from '@elastic/eui';
+import { css } from '@emotion/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Subscription } from 'rxjs';
 import { combineLatest } from 'rxjs';
@@ -17,12 +18,12 @@ import type {
 import { ActionButtonType } from '@kbn/agent-builder-browser/attachments';
 import type { ApplicationStart, CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import { KibanaContextProvider, useKibana, useUiSetting } from '@kbn/kibana-react-plugin/public';
-import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows/common/constants';
+import { KibanaContextProvider, useKibana } from '@kbn/kibana-react-plugin/public';
 import {
   useWorkflowsApi,
   useWorkflowsCapabilities,
   type WorkflowApi,
+  WorkflowPreview,
   type WorkflowsUiServices,
   WorkflowsUiServicesProvider,
 } from '@kbn/workflows-ui';
@@ -30,7 +31,9 @@ import type { QueryClient } from '@kbn/react-query';
 import { PLUGIN_ID as WORKFLOW_PLUGIN_ID } from '@kbn/workflows-management-plugin/common';
 import type { WorkflowsBaseTelemetry } from '@kbn/workflows-management-plugin/public';
 import { WorkflowInfoStripe } from './workflow_info_stripe';
-import { WorkflowYamlCanvasPreview } from './workflow_yaml_canvas_preview';
+
+// Keeps the canvas usable when the side panel is short.
+const canvasPreviewStyles = css({ minHeight: 400 });
 
 interface WorkflowYamlData {
   yaml: string;
@@ -94,7 +97,7 @@ const saveWorkflow = async ({
     }
     queryClient.invalidateQueries({ queryKey: ['workflows'] });
     notifications.toasts.addSuccess(
-      i18n.translate('workflowsManagement.attachmentRenderers.workflowYaml.saveSuccess', {
+      i18n.translate('workflows.attachmentRenderers.workflowYaml.saveSuccess', {
         defaultMessage: 'Workflow saved',
       }),
       { toastLifeTimeMs: 2000 }
@@ -102,7 +105,7 @@ const saveWorkflow = async ({
     return savedId;
   } catch (error) {
     notifications.toasts.addDanger({
-      title: i18n.translate('workflowsManagement.attachmentRenderers.workflowYaml.saveError', {
+      title: i18n.translate('workflows.attachmentRenderers.workflowYaml.saveError', {
         defaultMessage: 'Failed to save workflow',
       }),
       text: extractErrorMessage(error),
@@ -133,8 +136,6 @@ const WorkflowYamlCanvasContent: React.FC<{
   const workflowApi = useWorkflowsApi();
   const { canCreateWorkflow, canUpdateWorkflow, canReadWorkflow } = useWorkflowsCapabilities();
   const { notifications } = useKibana<{ notifications: CoreStart['notifications'] }>().services;
-  // Same gate as the workflow library template page graph preview.
-  const showGraph = useUiSetting<boolean>(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID, false);
 
   // Defer button registration past the initial mount cycle so the parent
   // flyout's clearing effect (which also fires on mount) doesn't overwrite
@@ -217,7 +218,7 @@ const WorkflowYamlCanvasContent: React.FC<{
         aiAssisted: true,
       });
       l.notifications.toasts.addSuccess(
-        i18n.translate('workflowsManagement.attachmentRenderers.workflowYaml.saveAsNewSuccess', {
+        i18n.translate('workflows.attachmentRenderers.workflowYaml.saveAsNewSuccess', {
           defaultMessage: 'Workflow saved as new',
         }),
         { toastLifeTimeMs: 2000 }
@@ -225,10 +226,9 @@ const WorkflowYamlCanvasContent: React.FC<{
       l.application.navigateToApp(WORKFLOW_PLUGIN_ID, { path: result.id });
     } catch (error) {
       l.notifications.toasts.addDanger({
-        title: i18n.translate(
-          'workflowsManagement.attachmentRenderers.workflowYaml.saveAsNewError',
-          { defaultMessage: 'Failed to save workflow' }
-        ),
+        title: i18n.translate('workflows.attachmentRenderers.workflowYaml.saveAsNewError', {
+          defaultMessage: 'Failed to save workflow',
+        }),
         text: extractErrorMessage(error),
       });
     } finally {
@@ -238,22 +238,21 @@ const WorkflowYamlCanvasContent: React.FC<{
 
   const labels = useMemo(
     () => ({
-      saving: i18n.translate('workflowsManagement.attachmentRenderers.workflowYaml.saving', {
+      saving: i18n.translate('workflows.attachmentRenderers.workflowYaml.saving', {
         defaultMessage: 'Saving...',
       }),
-      override: i18n.translate('workflowsManagement.attachmentRenderers.workflowYaml.override', {
+      override: i18n.translate('workflows.attachmentRenderers.workflowYaml.override', {
         defaultMessage: 'Override',
       }),
-      saveAsNew: i18n.translate('workflowsManagement.attachmentRenderers.workflowYaml.saveAsNew', {
+      saveAsNew: i18n.translate('workflows.attachmentRenderers.workflowYaml.saveAsNew', {
         defaultMessage: 'Save as new',
       }),
-      save: i18n.translate('workflowsManagement.attachmentRenderers.workflowYaml.save', {
+      save: i18n.translate('workflows.attachmentRenderers.workflowYaml.save', {
         defaultMessage: 'Save',
       }),
-      openInEditor: i18n.translate(
-        'workflowsManagement.attachmentRenderers.workflowYaml.openInEditor',
-        { defaultMessage: 'Open in editor' }
-      ),
+      openInEditor: i18n.translate('workflows.attachmentRenderers.workflowYaml.openInEditor', {
+        defaultMessage: 'Open in editor',
+      }),
     }),
     []
   );
@@ -331,7 +330,13 @@ const WorkflowYamlCanvasContent: React.FC<{
     labels,
   ]);
 
-  return <WorkflowYamlCanvasPreview yaml={attachment.data.yaml} showGraph={showGraph} />;
+  return (
+    <WorkflowPreview
+      yaml={attachment.data.yaml}
+      css={canvasPreviewStyles}
+      data-test-subj="workflowYamlCanvasPreview"
+    />
+  );
 };
 
 export const createWorkflowYamlAttachmentUiDefinition = ({
@@ -367,11 +372,11 @@ export const createWorkflowYamlAttachmentUiDefinition = ({
   return {
     getLabel: (attachment) =>
       attachment.data.name ||
-      i18n.translate('workflowsManagement.attachmentRenderers.workflowYaml.label', {
+      i18n.translate('workflows.attachmentRenderers.workflowYaml.label', {
         defaultMessage: 'Workflow',
       }),
 
-    getIcon: () => 'workflowsApp',
+    getIcon: () => 'workflow',
 
     canvasHideTopPadding: true,
 
@@ -382,7 +387,7 @@ export const createWorkflowYamlAttachmentUiDefinition = ({
 
       if (openCanvas) {
         buttons.push({
-          label: i18n.translate('workflowsManagement.attachmentRenderers.workflowYaml.preview', {
+          label: i18n.translate('workflows.attachmentRenderers.workflowYaml.preview', {
             defaultMessage: 'Preview',
           }),
           icon: 'eye',
@@ -397,10 +402,9 @@ export const createWorkflowYamlAttachmentUiDefinition = ({
         !isOnWorkflowPage(attachment.data.workflowId)
       ) {
         buttons.push({
-          label: i18n.translate(
-            'workflowsManagement.attachmentRenderers.workflowYaml.openInEditor',
-            { defaultMessage: 'Open in editor' }
-          ),
+          label: i18n.translate('workflows.attachmentRenderers.workflowYaml.openInEditor', {
+            defaultMessage: 'Open in editor',
+          }),
           icon: 'external',
           type: ActionButtonType.SECONDARY,
           handler: () => {

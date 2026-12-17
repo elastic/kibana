@@ -32,7 +32,12 @@ export {
   type ChatCompleteAPI,
   type ChatCompleteAPIResponse,
   type ChatCompleteOptions,
+  type FeatureChatCompleteAPI,
+  type FeatureChatCompleteOptions,
+  type ChatCompleteTemplate,
+  parseTemplateJson,
   type ChatCompleteCompositeResponse,
+  chatCompletionReasoningEfforts,
   type ChatCompletionReasoning,
   type ChatCompletionReasoningEffort,
   type ChatCompletionTokenCountEvent,
@@ -64,18 +69,12 @@ export {
   type ChatCompleteMetadata,
   type ConnectorTelemetryMetadata,
   type ChatCompleteAnonymizationMetadata,
-  type ChatCompleteAnonymizationTarget,
-  type AnonymizationRule,
-  type RegexAnonymizationRule,
-  type NamedEntityRecognitionRule,
   type AnonymizationEntity,
   type Anonymization,
   type Deanonymization,
   type AnonymizationOutput,
   type DeanonymizationOutput,
   type DeanonymizedMessage,
-  type AnonymizationSettings,
-  type AnonymizationEntityClass,
   type AnonymizationResponseMetadata,
   type DeanonymizedMessageData,
   type CustomToolChoice,
@@ -110,6 +109,21 @@ export {
   isOutputEvent,
   withoutOutputUpdateEvents,
 } from './src/output';
+export type {
+  DecideAPI,
+  DecideOptions,
+  DecisionAnswer,
+  DecisionAnswerFor,
+  DecisionAnswersFor,
+  DecisionChoiceAnswer,
+  DecisionChoiceQuestion,
+  DecisionPredicateAnswer,
+  DecisionPredicateQuestion,
+  DecisionQuestion,
+  DecisionScoreAnswer,
+  DecisionScoreQuestion,
+  DecisionType,
+} from './src/decide';
 export {
   InferenceTaskEventType,
   type InferenceTaskEvent,
@@ -153,6 +167,7 @@ export {
   getContextWindowSize,
   contextWindowFromModelName,
   getSupportedReasoningEffortLevels,
+  isTemplateRequiredConnector,
   validateReasoningEffort,
   type InferenceConnector,
   type InferenceConnectorCapabilities,
@@ -163,11 +178,14 @@ export {
   defaultInferenceEndpoints,
   INFERENCE_ENDPOINT_INTERNAL_API_VERSION,
   InferenceEndpointProvider,
+  COMPLETION_TASK_TYPE,
+  DECISION_TASK_TYPE,
   elasticModelIds,
   type EisInferenceEndpointMetadata,
   type EisInferenceEndpointCapabilities,
   type CspRegion,
   type InferenceEndpointRequestBody,
+  type InferenceTaskType,
 } from './src/inference_endpoints';
 
 export {
@@ -184,6 +202,8 @@ export {
   type ConfigProperties,
   type FieldsConfiguration,
   type InferenceProvider,
+  type InferenceServiceFeatures,
+  supportsNonStreamingChat,
 } from './src/inference_services_api';
 
 export { type Model, ModelFamily, ModelPlatform, ModelProvider } from './src/model_provider';
@@ -204,5 +224,3 @@ export {
 } from './src/prompt';
 
 export { type BoundOptions, type UnboundOptions, bindApi } from './src/bind';
-
-export { aiAnonymizationSettings } from './src/ui_settings/settings_keys';

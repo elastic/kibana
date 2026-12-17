@@ -6,20 +6,28 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import React, { Suspense, useRef, useState } from 'react';
-import { EuiButtonIcon, EuiFlexItem, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { EuiButtonIcon, EuiFlexItem, EuiIcon, EuiToolTip } from '@elastic/eui';
 import type { EuiFlyoutProps } from '@elastic/eui';
-import { css } from '@emotion/react';
 import { StardustWrapper } from '@kbn/content-management-favorites-public';
-import { useEsqlEditorActions } from '../editor_actions_context';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { LanguageDocumentationFlyout } from '@kbn/language-documentation';
+import useLocalStorage from 'react-use/lib/useLocalStorage';
+import { useEsqlEditorActions } from '../editor_actions/context';
+import type { ESQLEditorDeps } from '../types';
 import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
 import { searchPlaceholder } from '../editor_visor/visor_i18n';
 import { KeyboardShortcuts } from '../editor_footer/keyboard_shortcuts';
 import { QueryWrapComponent } from '../editor_footer/query_wrap_component';
 import { MagnifySparklesIcon } from './magnify_sparkles_icon';
-import { CreateViewModal, createViewLabel } from '../save_as_view/create_view_modal';
+import { CreateViewModal } from '../save_as_view/create_view_modal';
+import { createViewLabel } from '../save_as_view/create_view_i18n';
+import { ViewCreatedSource } from '../telemetry/telemetry_service';
 import { useApplySavedView } from '../save_as_view/use_apply_saved_view';
 import { useCanCreateView } from '../save_as_view/use_can_create_view';
+import type { OverflowItem } from './overflow_menu';
+import { HELP_PANEL_ID } from './menu_constants';
+import { MoreActionsButton } from './more_actions_button';
 import {
   addStarredQueryLabel,
   helpLabel,
@@ -30,21 +38,31 @@ import {
   showHistoryLabel,
 } from './menu_i18n';
 
+type DocsFlyoutState = 'unmounted' | 'closed' | 'open';
+
 const LazyHelpPopover = React.lazy(async () => {
   const module = await import('./help_popover');
   return { default: module.HelpPopover };
+});
+
+const LazyOverflowMenu = React.lazy(async () => {
+  const module = await import('./overflow_menu');
+  return { default: module.OverflowMenu };
 });
 
 export function ESQLMenu({
   hideHistory,
   hideVisor,
   hideRecommendedQueries,
+  collapseActions = false,
   onESQLDocsFlyoutVisibilityChanged,
   onPrettifyQuery,
   docsFlyoutSize,
   enableCreateView = false,
 }: {
   hideHistory?: boolean;
+  /** Moves the starred, history, help and search actions under a "More actions" menu. */
+  collapseActions?: boolean;
   /** Shows the action to create an ES|QL view. Hidden unless a host opts in. */
   enableCreateView?: boolean;
   /**
@@ -62,7 +80,7 @@ export function ESQLMenu({
   /** Size for the docs flyout. Pass a named size when embedding the menu in another flyout. */
   docsFlyoutSize?: EuiFlyoutProps['size'];
 } = {}) {
-  const { euiTheme } = useEuiTheme();
+  const { docLinks } = useKibana<ESQLEditorDeps>().services.core;
   const editorActions = useEsqlEditorActions();
   const isNlToEsqlEnabled = useNlToEsqlCheck();
   const visorTooltip = isNlToEsqlEnabled ? searchWithNlTooltipLabel : searchTooltipLabel;
@@ -74,8 +92,30 @@ export function ESQLMenu({
   const isStarred = Boolean(editorActions?.isCurrentQueryStarred);
   const starredQueryLabel = isStarred ? removeStarredQueryLabel : addStarredQueryLabel;
 
+  const showVisor = isInline && !hideVisor;
+
+  const [docsFlyoutState, setDocsFlyoutState] = useState<DocsFlyoutState>('unmounted');
+  const isDocsFlyoutOpen = docsFlyoutState === 'open';
+  useEffect(() => {
+    onESQLDocsFlyoutVisibilityChanged?.(isDocsFlyoutOpen);
+  }, [isDocsFlyoutOpen, onESQLDocsFlyoutVisibilityChanged]);
+  const onDocsFlyoutVisibilityChange = useCallback((isOpen: boolean) => {
+    setDocsFlyoutState(isOpen ? 'open' : 'closed');
+  }, []);
+  const openDocs = useCallback(() => {
+    if (editorActions?.editorIsInline) {
+      editorActions.toggleLanguageComponent();
+      return;
+    }
+    setDocsFlyoutState((state) => (state === 'open' ? 'closed' : 'open'));
+  }, [editorActions]);
+
   const [showStardust, setShowStardust] = useState(false);
   const [queryToSave, setQueryToSave] = useState<string>();
+  const [hasSeenCreateView, setHasSeenCreateView] = useLocalStorage<boolean>(
+    'esqlEditor.hasSeenCreateView',
+    false
+  );
   const applySavedView = useApplySavedView();
   const canCreateView = useCanCreateView(enableCreateView);
   const currentQuery = editorActions?.currentQuery ?? '';
@@ -87,42 +127,89 @@ export function ESQLMenu({
   }
   wasStarredRef.current = isStarred;
 
+  const overflowItems: OverflowItem[] = [
+    ...(hideHistory
+      ? []
+      : [
+          {
+            name: starredQueryLabel,
+            icon: isStarred ? 'starFill' : 'star',
+            disabled: !editorActions?.canToggleStarredQuery,
+            onClick: onToggleStarredQuery,
+            'data-test-subj': 'ESQLEditor-toggle-starred-query-menu-item',
+          },
+          {
+            name: historyLabel,
+            icon: 'clockCounter',
+            disabled: !onToggleHistory,
+            onClick: onToggleHistory,
+            'data-test-subj': 'ESQLEditor-toggle-query-history-menu-item',
+          },
+        ]),
+    {
+      name: helpLabel,
+      icon: 'question',
+      panel: HELP_PANEL_ID,
+      'data-test-subj': 'esql-help-menu-item',
+    },
+    ...(showVisor
+      ? [
+          {
+            name: visorTooltip,
+            icon: isNlToEsqlEnabled ? (
+              <EuiIcon type={MagnifySparklesIcon} aria-hidden />
+            ) : (
+              'magnify'
+            ),
+            disabled: !onToggleVisor,
+            onClick: onToggleVisor,
+            'data-test-subj': 'esql-search-menu-item',
+          },
+        ]
+      : []),
+  ];
+
+  const isCollapsed = collapseActions && overflowItems.length > 1;
+
   return (
     <>
       {onPrettifyQuery && <QueryWrapComponent onPrettifyQuery={onPrettifyQuery} />}
       <KeyboardShortcuts />
       {canCreateView && (
         <EuiFlexItem grow={false}>
-          <EuiToolTip position="top" content={createViewLabel} disableScreenReaderOutput>
-            <EuiButtonIcon
-              iconType="tablePlus"
-              size="xs"
-              aria-label={createViewLabel}
-              onClick={() => setQueryToSave(currentQuery)}
-              isDisabled={currentQuery.trim().length === 0}
-              data-test-subj="ESQLEditor-create-view-icon"
-              color="text"
-              css={css`
-                position: relative;
-
-                &::after {
-                  content: '';
-                  position: absolute;
-                  inset-block-start: 0;
-                  inset-inline-end: 0;
-                  inline-size: ${euiTheme.size.s};
-                  block-size: ${euiTheme.size.s};
-                  border-radius: 50%;
-                  background-color: ${euiTheme.colors.primary};
-                  box-shadow: 0 0 0 1px ${euiTheme.colors.body};
-                  pointer-events: none;
-                }
-              `}
-            />
-          </EuiToolTip>
+          <span css={{ position: 'relative', display: 'inline-flex' }}>
+            <EuiToolTip position="top" content={createViewLabel} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="tablePlus"
+                size="xs"
+                aria-label={createViewLabel}
+                onClick={() => {
+                  setHasSeenCreateView(true);
+                  setQueryToSave(currentQuery);
+                }}
+                isDisabled={currentQuery.trim().length === 0}
+                data-test-subj="ESQLEditor-create-view-icon"
+                color="text"
+              />
+            </EuiToolTip>
+            {!hasSeenCreateView && (
+              <EuiIcon
+                type="dot"
+                color="primary"
+                data-test-subj="ESQLEditor-create-view-dot"
+                aria-hidden={true}
+                css={{
+                  position: 'absolute',
+                  insetBlockStart: '-1px',
+                  insetInlineEnd: '-1px',
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
+          </span>
         </EuiFlexItem>
       )}
-      {!hideHistory && (
+      {!hideHistory && !isCollapsed && (
         <EuiFlexItem grow={false}>
           <EuiToolTip position="top" content={starredQueryLabel} disableScreenReaderOutput>
             <StardustWrapper active={showStardust}>
@@ -140,7 +227,7 @@ export function ESQLMenu({
           </EuiToolTip>
         </EuiFlexItem>
       )}
-      {!hideHistory && (
+      {!hideHistory && !isCollapsed && (
         <EuiFlexItem grow={false}>
           <EuiToolTip position="top" content={historyLabel} disableScreenReaderOutput>
             <EuiButtonIcon
@@ -158,29 +245,40 @@ export function ESQLMenu({
           </EuiToolTip>
         </EuiFlexItem>
       )}
-      <EuiFlexItem grow={false}>
-        <Suspense
-          fallback={
-            <EuiToolTip position="top" content={helpLabel} disableScreenReaderOutput>
-              <EuiButtonIcon
-                iconType="question"
-                size="xs"
-                aria-label={helpLabel}
-                data-test-subj="esql-help-popover-button"
-                color="text"
-                isDisabled
-              />
-            </EuiToolTip>
-          }
-        >
-          <LazyHelpPopover
-            onESQLDocsFlyoutVisibilityChanged={onESQLDocsFlyoutVisibilityChanged}
-            docsFlyoutSize={docsFlyoutSize}
-            hideRecommendedQueries={hideRecommendedQueries}
-          />
-        </Suspense>
-      </EuiFlexItem>
-      {isInline && !hideVisor && (
+      {isCollapsed ? (
+        <EuiFlexItem grow={false}>
+          <Suspense fallback={<MoreActionsButton isDisabled />}>
+            <LazyOverflowMenu
+              items={overflowItems}
+              hideRecommendedQueries={hideRecommendedQueries}
+              onOpenDocs={openDocs}
+            />
+          </Suspense>
+        </EuiFlexItem>
+      ) : (
+        <EuiFlexItem grow={false}>
+          <Suspense
+            fallback={
+              <EuiToolTip position="top" content={helpLabel} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  iconType="question"
+                  size="xs"
+                  aria-label={helpLabel}
+                  data-test-subj="esql-help-popover-button"
+                  color="text"
+                  isDisabled
+                />
+              </EuiToolTip>
+            }
+          >
+            <LazyHelpPopover
+              hideRecommendedQueries={hideRecommendedQueries}
+              onOpenDocs={openDocs}
+            />
+          </Suspense>
+        </EuiFlexItem>
+      )}
+      {showVisor && !isCollapsed && (
         <EuiFlexItem grow={false}>
           <EuiToolTip position="top" content={visorTooltip} disableScreenReaderOutput>
             <EuiButtonIcon
@@ -195,11 +293,21 @@ export function ESQLMenu({
           </EuiToolTip>
         </EuiFlexItem>
       )}
+      {docsFlyoutState !== 'unmounted' && (
+        <LanguageDocumentationFlyout
+          searchInDescription
+          linkToDocumentation={docLinks?.links?.query?.queryESQL ?? ''}
+          isHelpMenuOpen={isDocsFlyoutOpen}
+          onHelpMenuVisibilityChange={onDocsFlyoutVisibilityChange}
+          size={docsFlyoutSize}
+        />
+      )}
       {queryToSave !== undefined && (
         <CreateViewModal
           query={queryToSave}
           onClose={() => setQueryToSave(undefined)}
           onSaved={applySavedView}
+          source={ViewCreatedSource.EDITOR_MENU}
         />
       )}
     </>

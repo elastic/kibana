@@ -83,9 +83,10 @@ const noPanelTitleRule = (reason: string): string =>
  * 1. Add its value to the `SupportedChartType` enum in agent-builder-common
  * 2. Ensure the ESQL schema is exported from kbn-lens-embeddable-utils
  * 3. Add one entry here with the schema import and LLM guidance
+ * 4. Add at least one example to `config_examples.ts` that follows the rules above
  *
- * TypeScript enforces exhaustiveness via the `ChartTypeRegistry` interface —
- * a missing entry is a compile error.
+ * TypeScript enforces exhaustiveness via the `ChartTypeRegistry` interface and
+ * the examples record — a missing entry in either is a compile error.
  */
 export const chartTypeRegistry: ChartTypeRegistry = {
   [SupportedChartType.Metric]: {
@@ -99,7 +100,7 @@ export const chartTypeRegistry: ChartTypeRegistry = {
         'For a secondary trend or delta, hide the label with `styling.secondary.label.visible: false` and omit `label`. Label a secondary metric only when it is a distinct named measure.',
         'Omit `color` by default. Bounded metrics (percent, ratio, utilization, error/success rate, SLO compliance) are the usual exception. When such a measure reads as good or bad, apply explicit 3-band `steps` using "Status", "Negative", "Positive", or "Temperature", with a status or adverse palette when higher is worse. Take thresholds from the query or context when available, otherwise use conventional bands for the measure, in the same unit and scale as the metric output. Unbounded values (counts, bytes, durations, rates with unknown scale) stay uncolored unless the user asks.',
         'Color the value, never the background. Set `apply_color_to: "value"` in the same edit that sets the `color` config. Never set `apply_color_to` on its own, because without a `color` config Lens tints the value with a default green that carries no meaning. When a metric is not colored, omit both `color` and `apply_color_to`.',
-        'Never combine `background_chart` with coloring. Lens forces `apply_color_to` to "background" whenever a background chart is present, so a `color` config would paint the whole panel instead of the value. When using a `background_chart`, omit both `color` and `apply_color_to`.',
+        'Never combine `background_chart` with coloring. Lens forces `apply_color_to` to "background" whenever a background chart is present, so a `color` config would paint the whole panel instead of the value. When using a `background_chart`, omit both `color` and `apply_color_to`. When the request asks to color a metric that has a `background_chart`, remove the background chart and say so in the authoring note.',
       ],
       coloring: {
         dynamic: { recommendedStepCount: 3 },
@@ -129,7 +130,7 @@ export const chartTypeRegistry: ChartTypeRegistry = {
       rules: [
         panelTitleRule,
         'Hide axis titles by setting `title: { visible: false }` on both the x and y axes, and do not set axis title text.',
-        'Area series use `styling.areas.fill: "gradient"`, never solid.',
+        'Omit `styling.areas.fill` so area series use the default gradient.',
         'Set `legend.position: "bottom"` and keep the default outside placement. Use `legend.layout: { type: "list" }` without legend statistics and `legend.layout: { type: "grid" }` when statistics are set, so the values line up in columns. Always set `legend.visibility`, because an unset value hides the legend entirely. Use `"auto"` so Lens shows the legend for multiple series and hides it for a single series. Use `"visible"` instead when legend statistics are set.',
         'Use the default Lens palette by omitting explicit `color` properties. During enhancement, remove all custom palettes and series color overrides. Add colors only when requested, and never use legacy palette IDs (`eui_amsterdam`, `kibana_v7_legacy`, or `elastic_brand_2023`).',
         'For horizontal bars, use type: "bar_horizontal" with x = category field and y = metric field. Example: "top OS by count as horizontal bar" → type: "bar_horizontal", x: { column: "OS" }, y: [{ column: "Count" }]. Do NOT put the metric on x.',
@@ -174,7 +175,11 @@ export const chartTypeRegistry: ChartTypeRegistry = {
         'Structured table with sortable columns. Choose when precise values, sortable columns, or multi-dimensional breakdowns matter more than visual patterns (e.g. "list top 20 hosts by CPU usage").',
       rules: [
         panelTitleRule,
-        'Color only where it adds meaning (status, severity, magnitude), and only as badges. Numeric columns use `apply_color_to: "badge"` with `color: { type: "auto" }` so Lens computes stops from table data. Categorical columns use `color: { mode: "categorical", palette: "<palette id>", mapping: [] }` so Lens assigns colors to actual values. Do not color cell backgrounds or text unless the user asks.',
+        'Keep every column plain: omit `apply_color_to` and `color`. When the user asks for a decoration, apply it only to the columns they name, as a badge (`apply_color_to: "badge"`) unless they ask for colored text, a background or a progress bar. Otherwise, add at most one badge per table on your own, never on a column the query groups by (`BY`) or one that only identifies the row.',
+        'A numeric column earns that badge when the user, the query or the context gives a threshold for it, or when higher is inherently worse or better. When several qualify, pick the measure the request is about, else the one the query sorts by.',
+        'With a threshold, use "Status" `steps` with `range: "absolute"` and the given limits as the only band edges: green on the good side, red past the worst limit, yellow between two limits. Leave the first band without `gte` and the last without `lt` or `lte` so outliers keep a color. This overrides the color mechanics: the limits set the band count, and the outer bands stay open.',
+        'Without a threshold, use `color: { type: "distributed_palette", palette }`: "negative" when higher is worse, "positive" when higher is better. Both put the deepest color on the highest values.',
+        'Use the Lens default `color: { type: "auto" }` only for a column the user asks to color that has no threshold and no better or worse direction. Never otherwise, and never set `apply_color_to` without `color`: Lens then colors without knowing which direction is worse.',
       ],
       coloring: {
         dynamic: { recommendedStepCount: 5 },

@@ -34,6 +34,7 @@ import {
   getStaticTemplate,
   getAwsStackConsoleUrl,
   isStackArnInvalid,
+  isRoleArnInvalid,
   getUnresolvedTemplateUrlTokens,
   getWorkloadIdentityFederationStackParams,
 } from './utils';
@@ -1609,15 +1610,26 @@ describe('IaC launch URL helpers', () => {
     ).toBeUndefined();
   });
 
-  it('getArtifactLaunchUrl does not add stack params to the stack-update deep link', () => {
+  it('getArtifactLaunchUrl sets stack params on the stack-update deep link', () => {
+    // A stack update keeps the stack's own parameter values, so only the parameters given here
+    // (the callback the updated stack reports to) go on the link.
     const url = getArtifactLaunchUrl({
       provider: 'aws',
       artifactUrl: ARTIFACT,
       deploymentId: STACK_ARN,
-      stackParams: { ElasticOrganizationId: '2070044029' },
+      stackParams: {
+        ElasticCallbackUrl: 'https://kb.example.com/cb?x=1',
+        ElasticCallbackToken: 'tok-1',
+      },
     });
 
-    expect(url).not.toContain('param_');
+    expect(url).toBe(
+      `https://console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/update/template?stackId=${encodeURIComponent(
+        STACK_ARN
+      )}&templateURL=${encodeURIComponent(ARTIFACT)}&param_ElasticCallbackUrl=${encodeURIComponent(
+        'https://kb.example.com/cb?x=1'
+      )}&param_ElasticCallbackToken=tok-1`
+    );
   });
 
   it('getArtifactLaunchUrl builds the stack-update deep link when a deployment id is known', () => {
@@ -1748,6 +1760,47 @@ describe('isStackArnInvalid', () => {
 
   it('ignores leading and trailing whitespace around a valid ARN', () => {
     expect(isStackArnInvalid(`  ${STACK_ARN}\n`)).toBe(false);
+  });
+});
+
+describe('isRoleArnInvalid', () => {
+  const ROLE_ARN = 'arn:aws:iam::123456789012:role/MyRole';
+
+  it('returns false for an empty or undefined value', () => {
+    expect(isRoleArnInvalid(undefined)).toBe(false);
+    expect(isRoleArnInvalid('')).toBe(false);
+  });
+
+  it('returns true for a whitespace-only value, which would be saved as empty', () => {
+    expect(isRoleArnInvalid('   ')).toBe(true);
+  });
+
+  it.each([
+    ROLE_ARN,
+    'arn:aws:iam::123456789012:role/service-role/My.Role+=,@_-1',
+    'arn:aws:iam::123456789012:role/a/b/c/MyRole',
+    'arn:aws-us-gov:iam::123456789012:role/MyRole',
+    'arn:aws-cn:iam::123456789012:role/MyRole',
+  ])('returns false for the role ARN %s', (arn) => {
+    expect(isRoleArnInvalid(arn)).toBe(false);
+  });
+
+  it('ignores leading and trailing whitespace around a valid ARN', () => {
+    expect(isRoleArnInvalid(`  ${ROLE_ARN}\n`)).toBe(false);
+  });
+
+  it.each([
+    ['123456', 'not an ARN'],
+    ['arn:aws:iam::12345:role/MyRole', 'a short account id'],
+    ['arn:aws:iam:us-east-1:123456789012:role/MyRole', 'a region'],
+    ['arn:aws:iam::123456789012:user/MyUser', 'an IAM user'],
+    ['arn:aws:iam::123456789012:role/', 'no role name'],
+    ['arn:aws:iam::123456789012:role/My Role', 'a space in the name'],
+    [`arn:aws:iam::123456789012:role/${'a'.repeat(65)}`, 'a name longer than 64 characters'],
+    ['arn:aws:cloudformation:us-east-1:123456789012:stack/my-stack/uuid', 'a stack ARN'],
+    ['arn:gcp:iam::123456789012:role/MyRole', 'a non-AWS partition'],
+  ])('returns true for %s (%s)', (value) => {
+    expect(isRoleArnInvalid(value)).toBe(true);
   });
 });
 

@@ -129,34 +129,18 @@ describe('Navigation Tree', () => {
     );
   });
 
-  it('shows AI section with GenAI settings and AI Assistant when AI Assistant is enabled', () => {
-    const { footer } = createNavigationTree(mockApplication);
-
-    const adminAndSettingsNode = footer?.find((item: any) => item.id === 'admin_and_settings');
-    const aiSection = adminAndSettingsNode?.children?.find(
-      (item: any) => item.id === 'settings_ai'
+  it('includes Streams under Data management > Indices and data streams', () => {
+    const { body } = createNavigationTree(mockApplication);
+    const dataManagement = body.find((item: any) => item.title === 'Data management');
+    const indicesSection = dataManagement?.children?.find(
+      (item: any) => item.title === 'Indices and data streams'
     );
 
-    expect(aiSection).toBeDefined();
-    expect(aiSection?.children).toContainEqual(
-      expect.objectContaining({
-        link: 'management:genAiSettings',
-      })
-    );
-    expect(aiSection?.children).toContainEqual(
-      expect.objectContaining({
-        link: 'management:evals',
-      })
-    );
-    expect(aiSection?.children).toContainEqual(
-      expect.objectContaining({
-        link: 'management:observabilityAiAssistantManagement',
-      })
-    );
+    expect(indicesSection?.children).toContainEqual(expect.objectContaining({ link: 'streams' }));
   });
 
-  it('shows AI section with GenAI settings but hides AI Assistant when AI Assistant is disabled', () => {
-    const { footer } = createNavigationTree({ ...mockApplication, showAiAssistant: false });
+  it('shows AI section with GenAI settings and without the classic AI Assistant', () => {
+    const { footer } = createNavigationTree(mockApplication);
 
     const adminAndSettingsNode = footer?.find((item: any) => item.id === 'admin_and_settings');
     const aiSection = adminAndSettingsNode?.children?.find(
@@ -181,48 +165,49 @@ describe('Navigation Tree', () => {
     );
   });
 
-  it('shows Performance link in Organization section when showPerformanceLink is true', () => {
+  it('shows Monitor performance link in Project performance section when showPerformanceLink is true', () => {
     const { footer } = createNavigationTree({ ...mockApplication, showPerformanceLink: true });
 
     const adminAndSettingsNode = footer?.find((item: any) => item.id === 'admin_and_settings');
-    const orgSection = adminAndSettingsNode?.children?.find(
-      (item: any) => item.id === 'organization'
+    const projectPerformanceSection = adminAndSettingsNode?.children?.find(
+      (item: any) => item.id === 'settings_project_performance'
     );
 
-    expect(orgSection).toBeDefined();
-    expect(orgSection?.children).toContainEqual(
+    expect(projectPerformanceSection?.children).toEqual([
       expect.objectContaining({
         id: 'cloudLinkDeployment',
         cloudLink: 'deployment',
-      })
-    );
+        title: 'Monitor performance',
+      }),
+      expect.objectContaining({ link: 'management:queryActivity' }),
+    ]);
   });
 
-  it('hides Performance link in Organization section when showPerformanceLink is false', () => {
+  it('hides Monitor performance link in Project performance section when showPerformanceLink is false', () => {
     const { footer } = createNavigationTree({ ...mockApplication, showPerformanceLink: false });
 
     const adminAndSettingsNode = footer?.find((item: any) => item.id === 'admin_and_settings');
-    const orgSection = adminAndSettingsNode?.children?.find(
-      (item: any) => item.id === 'organization'
+    const projectPerformanceSection = adminAndSettingsNode?.children?.find(
+      (item: any) => item.id === 'settings_project_performance'
     );
 
-    expect(orgSection).toBeDefined();
-    expect(orgSection?.children).not.toContainEqual(
+    expect(projectPerformanceSection).toBeDefined();
+    expect(projectPerformanceSection?.children).not.toContainEqual(
       expect.objectContaining({
         id: 'cloudLinkDeployment',
       })
     );
   });
 
-  it('hides Performance link by default (no manage cluster privilege)', () => {
+  it('hides Monitor performance link by default (no manage cluster privilege)', () => {
     const { footer } = createNavigationTree(mockApplication);
 
     const adminAndSettingsNode = footer?.find((item: any) => item.id === 'admin_and_settings');
-    const orgSection = adminAndSettingsNode?.children?.find(
-      (item: any) => item.id === 'organization'
+    const projectPerformanceSection = adminAndSettingsNode?.children?.find(
+      (item: any) => item.id === 'settings_project_performance'
     );
 
-    expect(orgSection?.children).not.toContainEqual(
+    expect(projectPerformanceSection?.children).not.toContainEqual(
       expect.objectContaining({
         id: 'cloudLinkDeployment',
       })

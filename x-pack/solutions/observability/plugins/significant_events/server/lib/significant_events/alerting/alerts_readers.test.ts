@@ -23,7 +23,7 @@ const BUCKET_INTERVAL = '1m';
 const makeQueryLink = (
   overrides: {
     rule_id?: string;
-    stream_name?: string;
+    source_id?: string;
     title?: string;
     severity_score?: number;
   } = {}
@@ -36,7 +36,7 @@ const makeQueryLink = (
     esql: { query: 'FROM logs | WHERE body.text:"error"' },
     severity_score: overrides.severity_score ?? 60,
   },
-  stream_name: overrides.stream_name ?? 'logs.test',
+  source_id: overrides.source_id ?? 'logs.test',
   rule_backed: true,
   rule_id: overrides.rule_id ?? RULE_UUID,
 });
@@ -206,10 +206,39 @@ describe('SignificantEventsAlertsReaderV2', () => {
         rule_name: {
           top: [{ metrics: { 'kibana.alert.rule.name': 'Linked rule title' } }],
         },
+        source_id: 'logs.test',
         stream: { buckets: [{ key: 'logs.test' }] },
         change_points: { type: { mean_shift: { p_value: 0.02 } } },
       },
     ]);
+  });
+
+  it('reports the start of the change point bucket', async () => {
+    const { client, search } = createEsClient();
+    search.mockResolvedValue({
+      aggregations: {
+        by_rule: {
+          buckets: [
+            {
+              key: RULE_UUID,
+              doc_count: 100,
+              change_points: {
+                bucket: { key: '2026-11-26T10:02:00.000Z', doc_count: 4 },
+                type: { spike: { p_value: 0.001, change_point: 31 } },
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    const result = await reader.runChangePointScan(
+      client,
+      { lookback: LOOKBACK, bucketInterval: BUCKET_INTERVAL, spaceId: SPACE_ID },
+      [makeQueryLink()]
+    );
+
+    expect(result.by_rule.buckets[0].change_point_at).toBe('2026-11-26T10:02:00.000Z');
   });
 
   // A rule without history for the whole window gets a series under

@@ -14,6 +14,13 @@ jest.mock('./should_delete_orphaned_task', () => ({
   shouldDeleteOrphanedEntityStoreTask: jest.fn().mockResolvedValue(false),
 }));
 jest.mock('./factories', () => ({ createLogsExtractionClient: jest.fn() }));
+const mockWriteRun = jest.fn();
+jest.mock('../domain/system_events', () => ({
+  ...jest.requireActual('../domain/system_events'),
+  SystemEventsWriter: class {
+    writeRun = (...args: unknown[]) => mockWriteRun(...args);
+  },
+}));
 jest.mock('../domain/config', () => ({
   getMergedConfig: jest.fn().mockReturnValue({ frequency: '1m' }),
 }));
@@ -31,19 +38,19 @@ import {
 } from './extract_entity_task';
 import type * as types from '../types';
 import type { EntityStoreCoreSetup } from '../types';
-import { EXTRACTION_MODE } from '../../common/domain/definitions/entity_schema';
+import type { EntityType } from '../../common/domain/definitions/entity_schema';
+import { ALL_ENTITY_TYPES, EXTRACTION_MODE } from '../../common/domain/definitions/entity_schema';
 import { ENGINE_STATUS } from '../domain/constants';
 import { EngineDescriptorTypeName } from '../domain/saved_objects';
 import { entityStoreMetrics } from '../monitor/metrics';
 import { EntityStoreNotRunningError, NonPriorityExtractionDisabledError } from '../domain/errors';
-import { buildEaExecutionContext, EA_EXECUTION_CONTEXT_NAMES } from './execution_context';
 
 const createTaskInstance = (schedule?: ConcreteTaskInstance['schedule']): ConcreteTaskInstance =>
   ({
     id: 'entity_store:v2:extract_entity_task:host:default',
     taskType: 'entity_store:v2:extract_entity_task:host',
     schedule,
-  } as ConcreteTaskInstance);
+  }) as ConcreteTaskInstance;
 
 describe('getNewSchedule', () => {
   it('returns a schedule when frequency differs from the current interval', () => {
@@ -153,6 +160,7 @@ describe('feature flag gates non-priority execution', () => {
         getStartServices: jest.fn().mockResolvedValue([
           {
             featureFlags: {},
+            elasticsearch: { client: { asInternalUser: {} } },
             executionContext: { withContext: jest.fn(<T>(_ctx: unknown, fn: () => T) => fn()) },
           },
         ]),
@@ -245,6 +253,7 @@ describe('extract entity task metrics', () => {
         getStartServices: jest.fn().mockResolvedValue([
           {
             featureFlags: {},
+            elasticsearch: { client: { asInternalUser: {} } },
             executionContext: {
               withContext: jest.fn().mockImplementation((_ctx: unknown, fn: () => unknown) => fn()),
             },
@@ -296,6 +305,36 @@ describe('extract entity task metrics', () => {
     );
   });
 
+  it('records a failed run doc for a real failure', async () => {
+    await runWith('extract_entity_task', {
+      success: false,
+      isRemote: false,
+      error: new EntityStoreNotRunningError('Entity store is not started for type user'),
+    });
+
+    expect(mockWriteRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'extraction',
+        outcome: 'failure',
+        trigger: 'task',
+        entityType: 'user',
+        mode: EXTRACTION_MODE.priority,
+        taskType: 'entity_store:v2:extract_entity_task:user',
+      })
+    );
+  });
+
+  it('writes no run doc when the non-priority process is switched off', async () => {
+    mockWriteRun.mockClear();
+    await runWith('extract_entity_non_priority_task', {
+      success: false,
+      isRemote: false,
+      error: new NonPriorityExtractionDisabledError(),
+    });
+
+    expect(mockWriteRun).not.toHaveBeenCalled();
+  });
+
   it('labels task metrics with the extraction mode and records run duration', async () => {
     await runWith('extract_entity_non_priority_task', {
       success: true,
@@ -342,6 +381,7 @@ describe('non-priority task orphan cleanup', () => {
         getStartServices: jest.fn().mockResolvedValue([
           {
             featureFlags: {},
+            elasticsearch: { client: { asInternalUser: {} } },
             executionContext: { withContext: jest.fn(<T>(_ctx: unknown, fn: () => T) => fn()) },
           },
         ]),
@@ -383,13 +423,17 @@ describe('bootstrapNonPriorityTask', () => {
     typeof createLogsExtractionClient
   >;
 
-  const makeDescriptorSo = (status: string, logExtractionConfig?: Record<string, unknown>) => ({
+  const makeDescriptorSo = (
+    status: string,
+    logExtractionConfig?: Record<string, unknown>,
+    nonPriorityStatus: string = ENGINE_STATUS.STARTED
+  ) => ({
     id: `${EngineDescriptorTypeName}-user-default`,
     type: EngineDescriptorTypeName,
     attributes: {
       type: 'user',
       status,
-      nonPriorityStatus: ENGINE_STATUS.STOPPED,
+      nonPriorityStatus,
       logExtractionConfig: logExtractionConfig ?? null,
       logExtractionState: {
         checkpointTimestamp: null,
@@ -414,11 +458,13 @@ describe('bootstrapNonPriorityTask', () => {
 
   const runPriorityTask = async ({
     engineStatus,
+    nonPriorityStatus = ENGINE_STATUS.STARTED,
     mergedFrequency = '1m',
     logExtractionConfig,
     globalStateOverrides = {},
   }: {
     engineStatus: string;
+    nonPriorityStatus?: string;
     mergedFrequency?: string;
     logExtractionConfig?: Record<string, unknown>;
     globalStateOverrides?: Record<string, unknown>;
@@ -438,7 +484,7 @@ describe('bootstrapNonPriorityTask', () => {
     const mockEnsureScheduled = jest.fn().mockResolvedValue(undefined);
     const soClient = savedObjectsClientMock.create();
     soClient.find.mockResolvedValue({
-      saved_objects: [makeDescriptorSo(engineStatus, logExtractionConfig)],
+      saved_objects: [makeDescriptorSo(engineStatus, logExtractionConfig, nonPriorityStatus)],
       total: 1,
       per_page: 10,
       page: 1,
@@ -457,6 +503,7 @@ describe('bootstrapNonPriorityTask', () => {
         getStartServices: jest.fn().mockResolvedValue([
           {
             featureFlags: {},
+            elasticsearch: { client: { asInternalUser: {} } },
             savedObjects: {
               createInternalRepository: jest.fn().mockReturnValue(soClient),
               getUnsafeInternalClient: jest.fn().mockReturnValue({
@@ -497,6 +544,16 @@ describe('bootstrapNonPriorityTask', () => {
     });
 
     expect(mockEnsureScheduled).toHaveBeenCalledTimes(1);
+  });
+
+  // The internal stop route removes only the non-priority task, so this tick must leave it gone.
+  it('does not schedule the non-priority task when only that process is stopped', async () => {
+    const { mockEnsureScheduled } = await runPriorityTask({
+      engineStatus: ENGINE_STATUS.STARTED,
+      nonPriorityStatus: ENGINE_STATUS.STOPPED,
+    });
+
+    expect(mockEnsureScheduled).not.toHaveBeenCalled();
   });
 
   it('uses the merged config frequency as the task schedule interval', async () => {
@@ -544,7 +601,10 @@ describe('bootstrapNonPriorityTask', () => {
 });
 
 describe('registerExtractEntityTasks — execution context wrap', () => {
-  it('invokes coreStart.executionContext.withContext with the extract-task label and taskInstance.id', async () => {
+  const runRegisteredTask = async (
+    entityType: EntityType,
+    taskTypePrefix = 'entity_store:v2:extract_entity_task'
+  ) => {
     const mockIsDualProcessEnabled = isDualProcessEnabled as jest.MockedFunction<
       typeof isDualProcessEnabled
     >;
@@ -562,28 +622,31 @@ describe('registerExtractEntityTasks — execution context wrap', () => {
 
     const withContextSpy = jest.fn(<T>(_ctx: unknown, fn: () => T) => fn());
     const core = {
-      getStartServices: jest
-        .fn()
-        .mockResolvedValue([
-          { featureFlags: {}, executionContext: { withContext: withContextSpy } },
-        ]),
+      getStartServices: jest.fn().mockResolvedValue([
+        {
+          featureFlags: {},
+          elasticsearch: { client: { asInternalUser: {} } },
+          executionContext: { withContext: withContextSpy },
+        },
+      ]),
     } as unknown as EntityStoreCoreSetup;
-    const registerTaskDefinitions = jest.fn();
-    const taskManager = { registerTaskDefinitions } as unknown as TaskManagerSetupContract;
+    const definitions: Record<string, { createTaskRunner: Function }> = {};
+    const taskManager = {
+      registerTaskDefinitions: (defs: Record<string, { createTaskRunner: Function }>) =>
+        Object.assign(definitions, defs),
+    } as unknown as TaskManagerSetupContract;
     const logger = loggerMock.create();
     (logger.get as jest.Mock) = jest.fn().mockReturnValue(logger);
 
     registerExtractEntityTasks({
       taskManager,
       logger,
-      entityTypes: ['host'],
+      entityTypes: [entityType],
       core,
       isServerless: false,
     });
 
-    const [defs] = registerTaskDefinitions.mock.calls[0];
-    const [taskType] = Object.keys(defs);
-    const runner = defs[taskType].createTaskRunner({
+    const runner = definitions[`${taskTypePrefix}:${entityType}`].createTaskRunner({
       taskInstance: { id: 'task-1', state: { namespace: 'default' } },
       fakeRequest: {},
       signal: new AbortController().signal,
@@ -593,8 +656,41 @@ describe('registerExtractEntityTasks — execution context wrap', () => {
 
     await runner.run();
 
+    return withContextSpy;
+  };
+
+  /** The entity type is part of the name, not only of the task instance id, so each type's
+   * extraction can be attributed by name alone. */
+  it.each(ALL_ENTITY_TYPES)(
+    'wraps the %s task in an execution context named after its entity type',
+    async (entityType) => {
+      const withContextSpy = await runRegisteredTask(entityType);
+
+      expect(withContextSpy).toHaveBeenCalledWith(
+        {
+          type: 'security_solution',
+          name: `entity_analytics:entity_store_extract_task:${entityType}`,
+          id: 'task-1',
+        },
+        expect.any(Function)
+      );
+    }
+  );
+
+  /** The non-priority task scans a different set of documents from the shared task for the same
+   * entity type, so the two must not share a name. */
+  it('names the non-priority task after its entity type and its mode', async () => {
+    const withContextSpy = await runRegisteredTask(
+      'user',
+      'entity_store:v2:extract_entity_non_priority_task'
+    );
+
     expect(withContextSpy).toHaveBeenCalledWith(
-      buildEaExecutionContext(EA_EXECUTION_CONTEXT_NAMES.ENTITY_STORE_EXTRACT_TASK, 'task-1'),
+      {
+        type: 'security_solution',
+        name: 'entity_analytics:entity_store_extract_task:user:non_priority',
+        id: 'task-1',
+      },
       expect.any(Function)
     );
   });

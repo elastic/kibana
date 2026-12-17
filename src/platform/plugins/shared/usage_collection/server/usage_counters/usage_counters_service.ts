@@ -17,10 +17,10 @@ import type {
 } from '@kbn/core/server';
 import type { Logger, LogMeta } from '@kbn/core/server';
 
-import { type IUsageCounter, UsageCounter } from './usage_counter';
+import { type IUsageCounter, UsageCounter, toCounterMetric } from './usage_counter';
 import type { UsageCounters } from '../../common';
 import type {
-  UsageCountersServiceSetup,
+  InternalUsageCountersServiceSetup,
   UsageCountersServiceStart,
   UsageCountersSearchParams,
   UsageCountersSearchResult,
@@ -76,7 +76,9 @@ export class UsageCountersService {
     this.bufferDurationMs = bufferDurationMs;
   }
 
-  public setup = ({ savedObjects }: UsageCountersServiceSetupDeps): UsageCountersServiceSetup => {
+  public setup = ({
+    savedObjects,
+  }: UsageCountersServiceSetupDeps): InternalUsageCountersServiceSetup => {
     const cache$ = new Rx.ReplaySubject<UsageCounters.v1.CounterMetric>();
     const storingCache$ = new Rx.BehaviorSubject<boolean>(false);
     // flush cache data from cache -> source
@@ -108,6 +110,7 @@ export class UsageCountersService {
     return {
       createUsageCounter: this.createUsageCounter,
       getUsageCounterByDomainId: this.getUsageCounterByDomainId,
+      incrementCounter: this.incrementCounter,
     };
   };
 
@@ -207,32 +210,42 @@ export class UsageCountersService {
     return this.counterSets.get(domainId);
   };
 
+  private incrementCounter = (
+    domainId: string,
+    params: UsageCounters.v1.IncrementCounterParams
+  ): void => {
+    this.source$.next(toCounterMetric(domainId, params));
+  };
+
   private mergeCounters = (
     counters: UsageCounters.v1.CounterMetric[]
   ): Record<string, UsageCounters.v1.CounterMetric> => {
     const date = moment.now();
-    return counters.reduce((acc, counter) => {
-      const { domainId, counterName, counterType, namespace, source } = counter;
-      const key = serializeCounterKey({
-        domainId,
-        counterName,
-        counterType,
-        namespace,
-        source,
-        date,
-      });
-      const existingCounter = acc[key];
-      if (!existingCounter) {
-        acc[key] = counter;
+    return counters.reduce(
+      (acc, counter) => {
+        const { domainId, counterName, counterType, namespace, source } = counter;
+        const key = serializeCounterKey({
+          domainId,
+          counterName,
+          counterType,
+          namespace,
+          source,
+          date,
+        });
+        const existingCounter = acc[key];
+        if (!existingCounter) {
+          acc[key] = counter;
+          return acc;
+        }
+        acc[key] = {
+          ...existingCounter,
+          ...counter,
+          incrementBy: existingCounter.incrementBy + counter.incrementBy,
+        };
         return acc;
-      }
-      acc[key] = {
-        ...existingCounter,
-        ...counter,
-        incrementBy: existingCounter.incrementBy + counter.incrementBy,
-      };
-      return acc;
-    }, {} as Record<string, UsageCounters.v1.CounterMetric>);
+      },
+      {} as Record<string, UsageCounters.v1.CounterMetric>
+    );
   };
 
   private search = async (

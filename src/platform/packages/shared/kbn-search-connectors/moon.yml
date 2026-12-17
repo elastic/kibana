@@ -25,6 +25,7 @@ dependsOn:
   - '@kbn/test-jest-helpers'
   - '@kbn/std'
   - '@kbn/doc-links'
+  - '@kbn/usage-collection-plugin'
 tags:
   - shared-common
   - package
@@ -37,6 +38,4 @@ fileGroups:
     - '**/*.ts'
     - '**/*.tsx'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

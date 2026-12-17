@@ -5,18 +5,28 @@
  * 2.0.
  */
 
+import {
+  AgentBuilderErrorCode,
+  AgentExecutionErrorCode,
+  createAgentBuilderError,
+  createRequestAbortedError,
+} from '@kbn/agent-builder-common';
 import type { Feature } from '@kbn/significant-events-schema';
 import { loggerMock } from '@kbn/logging-mocks';
-import { executeFeatureIdentificationAgent } from './identify_features_via_agent';
+import {
+  executeFeatureIdentificationAgent,
+  FeatureIdentificationAgentError,
+} from './identify_features_via_agent';
 import {
   buildKnownFeatureIds,
   buildTelemetry,
-  findSimilarFeatures,
   identifyInferredFeatures,
   selectPreviouslyIdentifiedFeatures,
+  toFeatureIdentificationFailureCode,
 } from './identify_inferred_features';
 
 jest.mock('./identify_features_via_agent', () => ({
+  ...jest.requireActual('./identify_features_via_agent'),
   executeFeatureIdentificationAgent: jest.fn(),
 }));
 
@@ -25,7 +35,7 @@ const mockExecuteFeatureIdentificationAgent = jest.mocked(executeFeatureIdentifi
 const createFeature = ({ id, ...overrides }: Partial<Feature> & Pick<Feature, 'id'>): Feature => ({
   id,
   uuid: `uuid-${overrides.type ?? 'technology'}-${id}`,
-  stream_name: 'logs.test',
+  source_id: 'logs.test',
   type: 'technology',
   subtype: 'library',
   title: id,
@@ -117,102 +127,13 @@ describe('buildKnownFeatureIds', () => {
   });
 });
 
-describe('findSimilarFeatures', () => {
-  it('uses semantic search and returns only hits with the candidate type', async () => {
-    const findFeatures = jest.fn().mockResolvedValue({
-      hits: [
-        createFeature({ id: 'okta', type: 'technology', title: undefined }),
-        createFeature({ id: 'okta-service', type: 'entity' }),
-      ],
-    });
-    const kiClient = {
-      findFeatures,
-    } as Parameters<typeof findSimilarFeatures>[0]['kiClient'];
-
-    const result = await findSimilarFeatures({
-      kiClient,
-      streamName: 'logs.test',
-      args: {
-        candidate_id: 'okta-sdk',
-        title: 'Okta SDK',
-        description: 'Okta client technology',
-        type: 'technology',
-      },
-    });
-
-    expect(findFeatures).toHaveBeenCalledWith(
-      'logs.test',
-      'okta-sdk Okta SDK Okta client technology',
-      {
-        searchMode: 'semantic',
-        limit: 20,
-      }
-    );
-    expect(result).toEqual([
-      {
-        id: 'okta',
-        title: 'okta',
-        description: 'okta description',
-        confidence: 80,
-      },
-    ]);
-  });
-
-  it('caps same-type hits at 5 after over-fetching across types', async () => {
-    const findFeatures = jest.fn().mockResolvedValue({
-      hits: [
-        createFeature({ id: 'other-service', type: 'entity' }),
-        ...Array.from({ length: 7 }, (_, i) =>
-          createFeature({ id: `tech-${i}`, type: 'technology' })
-        ),
-      ],
-    });
-    const kiClient = {
-      findFeatures,
-    } as Parameters<typeof findSimilarFeatures>[0]['kiClient'];
-
-    const result = await findSimilarFeatures({
-      kiClient,
-      streamName: 'logs.test',
-      args: {
-        candidate_id: 'tech-x',
-        title: 'Tech X',
-        description: 'some technology',
-        type: 'technology',
-      },
-    });
-
-    expect(result).toHaveLength(5);
-    expect(result.map((hit) => hit.id)).toEqual(['tech-0', 'tech-1', 'tech-2', 'tech-3', 'tech-4']);
-  });
-
-  it('propagates semantic search errors for the reasoning-agent boundary to handle', async () => {
-    const kiClient = {
-      findFeatures: jest.fn().mockRejectedValue(new Error('semantic unavailable')),
-    } as Parameters<typeof findSimilarFeatures>[0]['kiClient'];
-
-    await expect(
-      findSimilarFeatures({
-        kiClient,
-        streamName: 'logs.test',
-        args: {
-          candidate_id: 'okta',
-          title: 'Okta',
-          description: 'Okta identity provider',
-          type: 'technology',
-        },
-      })
-    ).rejects.toThrow('semantic unavailable');
-  });
-});
-
 describe('buildTelemetry', () => {
   const context = {
+    workflow_execution_id: 'workflow-1',
     run_id: 'run-1',
     connector_id: 'connector-1',
     iteration: 1,
-    stream_name: 'logs.test',
-    stream_type: 'wired' as const,
+    source_id: 'logs.test',
     docs_count: 20,
     excluded_features_count: 2,
     total_filters: 5,
@@ -220,72 +141,122 @@ describe('buildTelemetry', () => {
     has_filtered_documents: true,
   };
 
-  it.each(['failure', 'canceled'] as const)(
-    'zero-fills deduplication counters when %s',
-    (state) => {
-      expect(buildTelemetry(context, 100, { state })).toEqual(
-        expect.objectContaining({
-          state,
-          features_remapped: 0,
-        })
-      );
-    }
-  );
+  it('reports aborted and zero-fills counters on cancellation', () => {
+    expect(buildTelemetry(context, 100, { state: 'canceled' })).toMatchObject({
+      workflow_execution_id: context.workflow_execution_id,
+      state: 'canceled',
+      error_code: 'aborted',
+      features_remapped: 0,
+    });
+  });
 
   it('includes deduplication counters on success', () => {
-    expect(
-      buildTelemetry(context, 100, {
-        state: 'success',
-        tokensUsed: { prompt: 10, completion: 5, total: 15 },
-        newCount: 2,
-        updatedCount: 3,
-        llmIgnoredCount: 1,
-        codeIgnoredCount: 1,
-        remappedCount: 2,
-      })
-    ).toEqual(
-      expect.objectContaining({
-        features_remapped: 2,
-      })
+    const telemetry = buildTelemetry(context, 100, {
+      state: 'success',
+      tokensUsed: { prompt: 10, completion: 5, total: 15 },
+      newCount: 2,
+      updatedCount: 3,
+      llmIgnoredCount: 1,
+      codeIgnoredCount: 1,
+      remappedCount: 2,
+    });
+    expect(telemetry.features_remapped).toBe(2);
+    expect(telemetry).not.toHaveProperty('error_code');
+  });
+});
+
+describe('toFeatureIdentificationFailureCode', () => {
+  it('maps unrecognized errors to internal_error', () => {
+    expect(toFeatureIdentificationFailureCode(new Error('boom'))).toBe('internal_error');
+  });
+
+  it('maps a provider error rewrapped by Agent Builder to connector_error', () => {
+    const error = createAgentBuilderError(
+      AgentBuilderErrorCode.agentExecutionError,
+      'rate limited',
+      {
+        errCode: AgentExecutionErrorCode.connectorError,
+        statusCode: 429,
+      }
     );
+    expect(toFeatureIdentificationFailureCode(error)).toBe('connector_error');
+  });
+
+  it('keeps other agent execution errors as internal_error', () => {
+    const error = createAgentBuilderError(AgentBuilderErrorCode.agentExecutionError, 'boom', {
+      errCode: AgentExecutionErrorCode.unknownError,
+    });
+    expect(toFeatureIdentificationFailureCode(error)).toBe('internal_error');
   });
 });
 
 describe('identifyInferredFeatures', () => {
-  it('passes the run id to feature identification as the interaction id', async () => {
-    mockExecuteFeatureIdentificationAgent.mockResolvedValue({
-      features: [],
-      ignoredFeatures: [],
-      tokensUsed: { prompt: 0, completion: 0, total: 0 },
-    });
-
-    const kiClient = {
-      getFeatures: jest.fn().mockResolvedValue({ hits: [] }),
-      getExcludedFeatures: jest.fn().mockResolvedValue({ hits: [] }),
-      bulk: jest.fn(),
-      getDefaultExpiresAt: jest.fn(),
-    };
-
-    await identifyInferredFeatures({
+  const makeOptions = () =>
+    ({
       esClient: {},
-      kiClient,
+      kiClient: {
+        getFeatures: jest.fn().mockResolvedValue({ hits: [] }),
+        getExcludedFeatures: jest.fn().mockResolvedValue({ hits: [] }),
+      },
       agentBuilder: {},
       request: {},
       connectorId: 'connector-1',
       logger: loggerMock.create(),
       signal: new AbortController().signal,
-      streamName: 'logs.test',
-      streamType: 'wired',
-      definition: { name: 'logs.test' },
+      sourceId: 'logs.test',
       runId: 'run-1',
       documents: [{ _id: 'doc-1', fields: { message: 'hello' } }],
       totalFilters: 0,
       filtersCapped: false,
       hasFilteredDocuments: false,
-    } as unknown as Parameters<typeof identifyInferredFeatures>[0]);
+      tuning: { maxExcludedFeaturesInPrompt: 10 },
+      trackFeaturesIdentified: jest.fn(),
+    }) as unknown as Parameters<typeof identifyInferredFeatures>[0];
+
+  it('passes the run id to feature identification as the interaction id', async () => {
+    mockExecuteFeatureIdentificationAgent.mockResolvedValueOnce({
+      features: [],
+      ignoredFeatures: [],
+      tokensUsed: { prompt: 0, completion: 0, total: 0 },
+    });
+
+    await identifyInferredFeatures(makeOptions());
 
     expect(mockExecuteFeatureIdentificationAgent).toHaveBeenCalledWith(
       expect.objectContaining({ interactionId: 'run-1' })
     );
+  });
+
+  it('reports the agent error reason as error_code', async () => {
+    mockExecuteFeatureIdentificationAgent.mockRejectedValueOnce(
+      new FeatureIdentificationAgentError('agent_did_not_finalize', 'did not finalize')
+    );
+    const options = makeOptions();
+
+    await expect(identifyInferredFeatures(options)).resolves.toMatchObject({
+      iterationResult: { state: 'failure' },
+    });
+    expect(options.trackFeaturesIdentified).toHaveBeenCalledWith(
+      expect.objectContaining({ state: 'failure', error_code: 'agent_did_not_finalize' })
+    );
+  });
+
+  it.each([
+    {
+      cause: 'an Agent Builder abort',
+      error: createRequestAbortedError('Converse request was aborted'),
+      signal: new AbortController().signal,
+    },
+    {
+      cause: 'an agent failure after request cancellation',
+      error: new FeatureIdentificationAgentError('agent_did_not_finalize', 'did not finalize'),
+      signal: AbortSignal.abort(),
+    },
+  ])('rethrows $cause', async ({ error, signal }) => {
+    const options = makeOptions();
+    mockExecuteFeatureIdentificationAgent.mockRejectedValueOnce(error);
+
+    await expect(identifyInferredFeatures({ ...options, signal })).rejects.toBe(error);
+    expect(options.trackFeaturesIdentified).not.toHaveBeenCalled();
   });
 });

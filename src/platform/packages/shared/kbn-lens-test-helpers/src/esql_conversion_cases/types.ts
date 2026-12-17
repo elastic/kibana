@@ -37,8 +37,11 @@ export interface EsqlConversionSuccess {
   readonly expectedSourceIds: Readonly<Record<string, readonly string[]>>;
   readonly expectedFormats?: Readonly<Record<string, unknown>>;
   readonly expectedLabels?: Readonly<Record<string, readonly string[]>>;
+  readonly expectedDropPartials?: Readonly<Record<string, boolean>>;
   /** EVAL-only queries preserve source columns in addition to generated columns. */
   readonly allowAdditionalColumns?: true;
+  /** Column values the last result row must have when the query runs against Elasticsearch. */
+  readonly expectedLastRow?: Readonly<Record<string, unknown>>;
 }
 
 export interface EsqlConversionFailure {
@@ -61,6 +64,8 @@ export interface EsqlConversionCase {
   readonly columns: Readonly<Record<string, EsqlConversionColumn>>;
   readonly columnOrder: readonly string[];
   readonly columnRoles?: Readonly<Record<string, string>>;
+  /** Layer random sampling probability; omitted means 100%. */
+  readonly sampling?: number;
   /** Models a detached time picker; auto date histograms fall back to 1h. */
   readonly omitDateRange?: true;
   /** Synthetic unit-only case that cannot run against the pinned sample datasets. */

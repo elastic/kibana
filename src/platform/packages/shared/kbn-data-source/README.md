@@ -6,7 +6,7 @@ There is no in-tree consumer of this package yet. Discover will be the first.
 
 ## The problem
 
-`DataView` does three jobs: identity, index schema (`_field_caps`), and result-column metadata. ES|QL does not use `_field_caps` for schema; it uses a LIMIT 0 / `source_info` request against the query. Today that mismatch is papered over with adhoc DataViews, a parallel `columnsMeta` structure, and scattered `if (isEsqlMode)` branches across the codebase.
+`DataView` does three jobs: identity, index schema (`_field_caps`), and result-column metadata. ES|QL does not use `_field_caps` for schema; it uses a `DESCRIBE` / `source_info` request against the query. That mismatch used to be papered over with adhoc DataViews, a parallel result-column structure, and scattered `if (isEsqlMode)` branches across the codebase.
 
 ## The abstraction
 
@@ -18,7 +18,7 @@ Consumers ──→ DataSource ──┬──→ DataViewSource ──→ DataV
 `DataSource` is the contract every consumer depends on. Two implementations:
 
 - **`DataViewSource`** — thin wrapper around an existing `DataView`. Used for DSL. Every property delegates directly to the underlying DataView; consumers that need DSL-specific features (runtime fields, scripted fields, `searchSource`) call `getDataView()`.
-- **`EsqlSource`** — built from the ES|QL query. No DataView underneath, no `_field_caps` call. Schema comes from `getESQLSourceInfo` (LIMIT 0) or from caller-supplied `resultColumns`.
+- **`EsqlSource`** — built from the ES|QL query. No DataView underneath, no `_field_caps` call. Schema comes from `getESQLSourceInfo` (`DESCRIBE`) or from caller-supplied `resultColumns`.
 
 Both implementations satisfy `DataViewBase` from `@kbn/es-query`, so filter utilities (`buildEsQuery`, `getDisplayValueFromFilter`, `filter_matches_index`) accept a `DataSource` directly.
 
@@ -28,10 +28,10 @@ Both implementations satisfy `DataViewBase` from `@kbn/es-query`, so filter util
 
 | Key | Shape | Changes when | Use for |
 | --- | --- | --- | --- |
-| `id` | `esql-{sha256(trimmed query, projectRouting, esqlVariables, timeFieldName)}` | Query, routing, control values, or time field | Schema / columns, filter `meta.index`, cache keys |
-| `datasetKey` | `esql:{FROM}:{timeField}:{projectRouting}` | FROM target, time field, or CPS project | Pin, histogram vis keep/drop (`isSameDataset`) |
+| `id` | `esql-{sha256(trimmed query, projectRouting, esqlVariables, timeFieldName)}` | Query, routing, control values, or time field | Schema / columns, cache keys |
+| `datasetId` | `sha256(esql-{FROM}-{projectRouting}-{timeField})` | FROM target, time field, or CPS project | Same-dataset checks (`isSameDataset`), filter `meta.index`, Lens layer `index`; equals the id of the dataset's DataView shim and of the legacy ad-hoc DataView |
 
-`SORT` / `WHERE` / `EVAL` keep the same `datasetKey` and a different `id`. Classic and mixed switches compare `id` via `isSameDataset`.
+`SORT` / `WHERE` / `EVAL` keep the same `datasetId` and a different `id`. Classic and mixed switches compare `id` via `isSameDataset`.
 
 The `esql-` prefix sits outside the hash so `DataSourceService` can discriminate ES|QL ids without inspecting the registry.
 
@@ -52,7 +52,7 @@ import {
   isSameDataset,
 } from '@kbn/data-source';
 
-// ES|QL — http resolves time field + LIMIT 0 schema in parallel
+// ES|QL — http resolves the schema (DESCRIBE) and the time field in one request
 const source = await EsqlSource.create({
   query: 'FROM logs-* | LIMIT 10',
   http,
@@ -73,7 +73,7 @@ const withFetchColumns = source.withColumns(datatableColumns);
 
 isSameDataset(source, withFetchColumns); // true (same FROM + time field + project)
 source.id === withFetchColumns.id;       // true
-source.datasetKey;                       // 'esql:logs-*:@timestamp:'
+source.datasetId;                        // id of the dataset's DataView shim
 
 // DSL — thin wrapper around an existing DataView
 const dslSource = new DataViewSource(dataView);
@@ -87,6 +87,8 @@ if (dslSource instanceof DataViewSource) {
 ```
 
 `EsqlSource.create` caches instances by query + routing + time field. The first successful create for a key wins, including columns; later `create` calls return that instance. A failed `source_info` lookup still returns an empty-column instance to the caller but is not cached, so the next create can retry. Use `withColumns` to replace columns.
+
+With `http`, `create` sends one `source_info` request for the schema and the time field. Pass `includeDataset: true` when the fields of the queried dataset are needed too (`getFilterableFields`, `toFilterableSource`): they then come in that same request instead of in a second one. Schemas and instances are cached for 10 minutes, so new fields show up without a reload. The time field of a source is kept until the page reloads.
 
 ## `DataSourceService`
 
@@ -110,7 +112,7 @@ Unregistered `esql-*` ids return `undefined` (no fallback to `dataViews.get`).
 A transitional shim that registers an `EsqlSource` as a DataView in the `dataViewsService` cache, so consumers that haven't yet migrated to `DataSourceService` keep working (`dataViews.get(esql-*)`).
 
 - one DataView per dataset (FROM target, time field, project routing), shared by every query on it
-- fields come from `getFilterableFields()` (the LIMIT 0 schema of the source command), so filters and KQL see the FROM target's fields rather than the query's result columns
+- fields come from `getFilterableFields()` (the `DESCRIBE` schema of the source command), so filters and KQL see the FROM target's fields rather than the query's result columns
 - `skipFetchFields: true` — never calls `_field_caps`
 - injects the time field if it is missing from the schema, so `DataView.isTimeBased()` stays true
 

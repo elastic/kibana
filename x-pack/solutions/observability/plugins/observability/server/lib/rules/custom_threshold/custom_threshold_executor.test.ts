@@ -10,7 +10,7 @@ import { alertsMock } from '@kbn/alerting-plugin/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { searchSourceCommonMock } from '@kbn/data-plugin/common/search/search_source/mocks';
 import type { ISearchSource } from '@kbn/data-plugin/common';
-import { ALERT_GROUP } from '@kbn/rule-data-utils';
+import { ALERT_GROUP, ALERT_GROUPING, ALERT_RULE_PARAMETERS } from '@kbn/rule-data-utils';
 import {
   getErrorSource,
   TaskErrorSource,
@@ -1639,6 +1639,92 @@ describe('The custom threshold alert type', () => {
       });
     });
 
+    describe('with a group that only appears in a later condition', () => {
+      beforeEach(() => {
+        jest.clearAllMocks();
+        clearInstances();
+      });
+      afterAll(() => clearInstances());
+      const execute = (noDataBehavior: 'recover' | 'alertOnNoData') =>
+        executor({
+          ...mockOptions,
+          services,
+          params: {
+            ...mockOptions.params,
+            sourceId: 'default',
+            groupBy: 'host.name',
+            noDataBehavior,
+            criteria: [
+              {
+                ...customThresholdNonCountCriterion,
+                comparator: COMPARATORS.GREATER_THAN,
+                threshold: [0.9],
+              },
+              {
+                ...customThresholdNonCountCriterion,
+                comparator: COMPARATORS.GREATER_THAN,
+                threshold: [0.5],
+                metrics: [
+                  {
+                    aggType: Aggregators.LAST_VALUE,
+                    name: 'A',
+                    field: 'test.metric.2',
+                  },
+                ],
+              },
+            ],
+          },
+        });
+
+      // The first condition omits `new-host` because it has a value and is not breaching,
+      // the second one reports it as no data because the field is missing.
+      const setResults = () =>
+        setEvaluationResults([
+          {},
+          {
+            'new-host': {
+              ...customThresholdNonCountCriterion,
+              comparator: COMPARATORS.GREATER_THAN,
+              threshold: [0.5],
+              currentValue: null,
+              timestamp: new Date().toISOString(),
+              shouldFire: false,
+              shouldWarn: false,
+              isNoData: true,
+              bucketKey: { groupBy0: 'new-host' },
+              flattenGrouping: { 'host.name': 'new-host' },
+              context: { cloud: { provider: 'aws' } },
+            },
+          },
+        ]);
+
+      test('tracks the group as missing without throwing', async () => {
+        setResults();
+        const { state } = await execute('recover');
+        expect(state.missingGroups).toEqual([
+          { key: 'new-host', bucketKey: { groupBy0: 'new-host' } },
+        ]);
+        expect(getLastReportedAlert('new-host')).toBe(undefined);
+      });
+
+      test('reports the no data alert with the group details', async () => {
+        setResults();
+        await execute('alertOnNoData');
+        const reportedAlert = getLastReportedAlert('new-host');
+        expect(reportedAlert).toHaveNoDataAction();
+        expect(reportedAlert?.payload).toEqual(
+          expect.objectContaining({
+            'kibana.alert.group': [{ field: 'host.name', value: 'new-host' }],
+            'kibana.alert.grouping': { host: { name: 'new-host' } },
+            'kibana.alert.evaluation.values': [null],
+          })
+        );
+        expect(reportedAlert?.context).toEqual(
+          expect.objectContaining({ value: [null, '[NO DATA]'] })
+        );
+      });
+    });
+
     describe('querying with the count aggregator', () => {
       afterAll(() => clearInstances());
       const instanceID = '*';
@@ -1925,6 +2011,11 @@ describe('The custom threshold alert type', () => {
                     value: 'host-0',
                   },
                 ],
+                [ALERT_GROUPING]: {
+                  host: {
+                    name: 'host-0',
+                  },
+                },
               },
             },
           ];
@@ -1953,6 +2044,7 @@ describe('The custom threshold alert type', () => {
           logsLocator: undefined,
           metrics: customThresholdCountCriterion.metrics,
           startedAt: expect.stringMatching(ISO_DATE_REGEX),
+          spaceId: MOCKED_SPACE_ID,
           searchConfiguration: {
             index: 'valid-index-name',
             query: {
@@ -1964,6 +2056,65 @@ describe('The custom threshold alert type', () => {
           timeUnit: 'm',
         });
       });
+      test('builds the recovered alert viewInAppUrl from the alert rule parameter snapshot', async () => {
+        setEvaluationResults([{}]);
+        const snapshotMetrics = [
+          { name: 'A', aggType: Aggregators.COUNT, filter: 'snapshot.filter:*' },
+        ];
+        services.alertsClient.getRecoveredAlerts.mockImplementation((params: any) => {
+          return [
+            {
+              alert: {
+                meta: [],
+                state: [],
+                context: {},
+                id: 'host-0',
+                getId: jest.fn().mockReturnValue('host-0'),
+                getUuid: jest.fn().mockReturnValue('mockedUuid'),
+                getStart: jest.fn().mockReturnValue('2024-07-18T08:09:05.697Z'),
+              },
+              hit: {
+                'host.name': 'host-0',
+                [ALERT_GROUP]: [{ field: 'host.name', value: 'host-0' }],
+                [ALERT_RULE_PARAMETERS]: {
+                  searchConfiguration: {
+                    index: 'snapshot-data-view',
+                    query: { query: 'snapshot: true', language: 'kuery' },
+                  },
+                  criteria: [{ metrics: snapshotMetrics, timeSize: 5, timeUnit: 'h' }],
+                },
+              },
+            },
+          ];
+        });
+        services.alertFactory.done.mockImplementation(() => {
+          return {
+            getRecoveredAlerts: jest.fn().mockReturnValue([
+              {
+                setContext: jest.fn(),
+                getId: jest.fn().mockReturnValue('mockedId'),
+              },
+            ]),
+          };
+        });
+        await execute(COMPARATORS.GREATER_THAN, [0.9]);
+
+        expect(getViewInAppUrl).toHaveBeenCalledTimes(1);
+        expect(getViewInAppUrl).toHaveBeenCalledWith(
+          expect.objectContaining({
+            dataViewId: 'snapshot-data-view',
+            metrics: snapshotMetrics,
+            spaceId: MOCKED_SPACE_ID,
+            searchConfiguration: {
+              index: 'snapshot-data-view',
+              query: { query: 'snapshot: true', language: 'kuery' },
+            },
+            timeSize: 5,
+            timeUnit: 'h',
+          })
+        );
+      });
+
       test('includes reason message in the recovered alert context pulled from the last active alert ', async () => {
         setEvaluationResults([{}]);
         const mockedSetContext = jest.fn();
@@ -3164,6 +3315,23 @@ describe('The custom threshold alert type', () => {
             alertOnNoData: false,
           });
           expect(trackedMissingGroups()).toBe(false);
+        });
+      });
+
+      describe('rule schedule', () => {
+        test('passes the rule schedule interval in milliseconds to the rule evaluation', async () => {
+          setEvaluationResults([{}]);
+          await executor({
+            ...mockOptions,
+            services,
+            params: {
+              ...mockOptions.params,
+              criteria: [customThresholdNonCountCriterion],
+            },
+          });
+          expect(jest.requireMock('./lib/evaluate_rule').evaluateRule.mock.calls[0][13]).toEqual(
+            3600000
+          );
         });
       });
 

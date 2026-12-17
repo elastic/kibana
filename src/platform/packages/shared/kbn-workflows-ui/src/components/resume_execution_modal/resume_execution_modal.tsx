@@ -22,15 +22,12 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { CodeEditor, monaco } from '@kbn/code-editor';
+import { CodeEditor, jsonDefaults, type monaco } from '@kbn/code-editor';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { StepContext } from '@kbn/workflows';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import { z } from '@kbn/zod/v4';
-import {
-  useWorkflowsMonacoTheme,
-  WORKFLOWS_MONACO_EDITOR_THEME,
-} from '../../hooks/use_workflows_monaco_theme';
+import { workflowsEditorChromeOverrides } from '../../lib/workflow_monaco_layout_options';
 
 export interface ContextOverrideData {
   stepContext: Partial<StepContext>;
@@ -72,6 +69,8 @@ export interface ResumeExecutionModalProps {
   onClose: () => void;
   /** When true, renders the submit button as a "Run" button (success color, play icon) instead of "Resume" */
   useRunButton?: boolean;
+  title?: string;
+  submitLabel?: string;
 }
 
 export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
@@ -80,8 +79,9 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
   onSubmit,
   onClose,
   useRunButton = false,
+  title,
+  submitLabel,
 }) => {
-  useWorkflowsMonacoTheme();
   const { euiTheme, colorMode, modifications, highContrastMode } = useEuiTheme();
   const modalTitleId = useGeneratedHtmlId();
 
@@ -141,7 +141,7 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
 
       try {
         const currentModel = editor.getModel();
-        monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
+        jsonDefaults.setDiagnosticsOptions({
           validate: true,
           allowComments: false,
           enableSchemaRequest: false,
@@ -181,15 +181,17 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
         <EuiModalHeaderTitle id={modalTitleId}>
           <EuiFlexGroup direction="column" gutterSize="xs">
             <EuiFlexItem>
-              <FormattedMessage
-                id="workflowsManagement.resumeExecutionModal.title"
-                defaultMessage="Provide action"
-              />
+              {title ?? (
+                <FormattedMessage
+                  id="workflowsUi.resumeExecutionModal.title"
+                  defaultMessage="Provide action"
+                />
+              )}
             </EuiFlexItem>
             <EuiFlexItem css={descriptionStyle}>
               {resumeMessage ?? (
                 <FormattedMessage
-                  id="workflowsManagement.resumeExecutionModal.description"
+                  id="workflowsUi.resumeExecutionModal.description"
                   defaultMessage="Provide input to resume the workflow."
                 />
               )}
@@ -207,11 +209,11 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
           onChange={handleInputChange}
           dataTestSubj="workflow-resume-json-editor"
           overflowWidgetsContainerZIndexOverride={6001}
+          chromeOverrides={workflowsEditorChromeOverrides}
           options={{
             language: 'json',
             fixedOverflowWidgets: true,
             lineNumbersMinChars: 2,
-            theme: WORKFLOWS_MONACO_EDITOR_THEME,
             automaticLayout: true,
             fontSize: 12,
             minimap: {
@@ -225,7 +227,7 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
             wordWrap: 'on',
             wrappingIndent: 'indent',
             hover: {
-              enabled: true,
+              enabled: 'on',
             },
           }}
         />
@@ -234,22 +236,21 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
         <EuiButton
           onClick={handleSubmit}
           disabled={!isResumePayloadValid}
-          color={useRunButton ? 'success' : 'warning'}
+          color={useRunButton ? 'success' : 'primary'}
+          fill={!useRunButton}
           iconType={useRunButton ? 'play' : 'check'}
           size="s"
           data-test-subj="workflowSubmitResume"
         >
-          {useRunButton ? (
-            <FormattedMessage
-              id="workflowsManagement.resumeExecutionModal.runBtn"
-              defaultMessage="Run"
-            />
-          ) : (
-            <FormattedMessage
-              id="workflowsManagement.resumeExecutionModal.resumeBtn"
-              defaultMessage="Resume"
-            />
-          )}
+          {submitLabel ??
+            (useRunButton ? (
+              <FormattedMessage id="workflowsUi.resumeExecutionModal.runBtn" defaultMessage="Run" />
+            ) : (
+              <FormattedMessage
+                id="workflowsUi.resumeExecutionModal.resumeBtn"
+                defaultMessage="Resume"
+              />
+            ))}
         </EuiButton>
       </EuiModalFooter>
     </EuiModal>

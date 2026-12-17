@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useMemo, type ComponentType } from 'react';
+import React, { useCallback, useMemo, useState, type ComponentType } from 'react';
 
 import type { SerializedStyles } from '@emotion/react';
 import type { IconType } from '@elastic/eui';
@@ -17,6 +17,7 @@ import type {
   TimeRangeBoundsOption,
   CalendarOptions,
   DateRangePickerSettings,
+  AutoRefreshSettings,
 } from './types';
 import type { TimeWindowButtonsConfig } from './date_range_picker_time_window_buttons';
 import { DateRangePickerProvider } from './date_range_picker_context';
@@ -27,14 +28,25 @@ import {
   DateRangePickerPanel,
   type DateRangePickerPanelDescriptor,
 } from './date_range_picker_panel_navigation';
-import { MainPanel } from './panels/main_panel';
+import { MainPanel, type PresetsRecentTabId } from './panels/main_panel';
 import { CalendarPanel } from './panels/calendar_panel';
 import { CustomTimeRangePanel } from './panels/custom_time_range_panel';
 import { DocumentationPanel } from './panels/documentation_panel';
 import { SettingsPanel } from './panels/settings_panel';
+import { AutoRefreshPanel } from './panels/auto_refresh_panel';
 import { ExamplePanel, ExampleNestedPanel } from './panels/example_panel';
 
 const DEFAULT_PANEL_ID = 'main' as const;
+
+/**
+ * Panels the dialog reopens on when it was closed on them. Any other panel reopens on the
+ * main panel. Consumer panels can't opt in yet: add a flag to `DateRangePickerPanelConfig`
+ * when one needs to.
+ */
+const REOPENABLE_PANEL_IDS: readonly string[] = [
+  CalendarPanel.PANEL_ID,
+  CustomTimeRangePanel.PANEL_ID,
+];
 
 export type { TimeWindowButtonsConfig } from './date_range_picker_time_window_buttons';
 
@@ -157,24 +169,60 @@ export interface DateRangePickerProps {
   onPresetDelete?: (option: TimeRangeBoundsOption) => void;
   /** Calendar-specific options (e.g. first day of week). */
   calendarOptions?: CalendarOptions;
-  /** Current picker settings (e.g. rounding, refresh). */
+  /** Current picker display settings (e.g. rounding, time precision). */
   settings: DateRangePickerSettings;
   /** Called when the user changes a setting in the settings panel. */
   onSettingsChange: (settings: DateRangePickerSettings) => void;
   /**
-   * A valid time zone name, from the IANA database, e.g. "America/Los_Angeles".
-   * This is only informational, it won't affect how dates are handled.
+   * A valid time zone name from the IANA database, e.g. "America/Los_Angeles".
+   * Calendar selections use this time zone to determine day boundaries.
+   * Use `Browser` or omit the prop to use the browser's time zone.
+   *
+   * Range text is formatted separately using Moment's global default time zone.
+   * Consumers must configure Moment and this prop with the same time zone. Kibana
+   * keeps them synchronized using the `dateFormat:tz` advanced setting.
+   *
    * @link https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
    */
   timeZone?: string;
-  /** Fires at the end of each auto-refresh interval while `settings.autoRefresh` exists, is enabled and timer is unpaused. */
+  /**
+   * Fires at the end of each auto-refresh interval while `autoRefresh` is enabled and unpaused.
+   * The auto-refresh UI is shown only when both this and `autoRefresh` are set.
+   */
   onRefresh?: () => void;
+  /** Current auto-refresh state. The auto-refresh UI is shown only when both this and `onRefresh` are set. */
+  autoRefresh?: AutoRefreshSettings;
+  /**
+   * Called when the user changes the auto-refresh state, e.g. enables it or pauses the timer.
+   * Without it, the auto-refresh controls show the state but can't be changed.
+   */
+  onAutoRefreshChange?: (autoRefresh: AutoRefreshSettings) => void;
+  /**
+   * Lowest refresh interval the user can set, in milliseconds. Lower values typed into the
+   * interval field are raised to it.
+   * @default 0
+   */
+  autoRefreshMinIntervalMs?: number;
   /**
    * Increment this value whenever an external timer (e.g. the Kibana timefilter) triggers a
-   * refresh, so the visual countdown resets to stay in sync with actual query cadence.
+   * refresh, so the visual countdown resets to stay in sync with actual query cadence and
+   * relative bounds (e.g. `now-15m`) are re-resolved against the current time.
    * `undefined` on first render is ignored.
    */
   refreshEpoch?: number;
+  /**
+   * Increment this value whenever the host refreshed its data without changing `value`
+   * (e.g. a manual "Refresh"), so relative bounds (e.g. `now-15m`) are re-resolved against the
+   * current time and the displayed absolute dates advance with the data. Unlike `refreshEpoch`,
+   * this does not reset the auto-refresh countdown. `undefined` on first render is ignored.
+   */
+  resolveEpoch?: number;
+  /**
+   * Epoch milliseconds that relative bounds (e.g. `now-15m`) resolve against instead of the
+   * current time, e.g. the time the displayed data was loaded when it is shown from a cache.
+   * @beta
+   */
+  displayNow?: number;
   /**
    * Prepends the Kibana server `basePath` to an internal URL path.
    * Typically provided as `core.http.basePath.prepend`.
@@ -211,22 +259,33 @@ export function DateRangePicker({
   css: cssStyles,
   ...props
 }: DateRangePickerProps) {
-  const defaultPanelId = DEFAULT_PANEL_ID;
   const panelDescriptors: DateRangePickerPanelDescriptor[] = useMemo(
     () => panels.map(({ id, title, icon }) => ({ id, title, icon })),
     [panels]
   );
+  // Kept here because the dialog content unmounts when the dialog closes.
+  const [reopenPanelId, setReopenPanelId] = useState<string>(DEFAULT_PANEL_ID);
+  const [presetsRecentTabId, setPresetsRecentTabId] = useState<PresetsRecentTabId>('presets');
+
+  const onActivePanelChange = useCallback((panelId: string) => {
+    setReopenPanelId(REOPENABLE_PANEL_IDS.includes(panelId) ? panelId : DEFAULT_PANEL_ID);
+  }, []);
 
   return (
     <DateRangePickerProvider {...props}>
       <DateRangePickerLayout className={className} data-test-subj={dataTestSubj} css={cssStyles}>
         <DateRangePickerDialog>
           <DateRangePickerPanelNavigationProvider
-            defaultPanelId={defaultPanelId}
+            defaultPanelId={DEFAULT_PANEL_ID}
+            initialPanelId={reopenPanelId}
+            onActivePanelChange={onActivePanelChange}
             panelDescriptors={panelDescriptors}
           >
             <DateRangePickerPanel id="main">
-              <MainPanel />
+              <MainPanel
+                selectedTabId={presetsRecentTabId}
+                onSelectedTabChange={setPresetsRecentTabId}
+              />
             </DateRangePickerPanel>
             <DateRangePickerPanel id={CalendarPanel.PANEL_ID}>
               <CalendarPanel />
@@ -239,6 +298,9 @@ export function DateRangePicker({
             </DateRangePickerPanel>
             <DateRangePickerPanel id={SettingsPanel.PANEL_ID}>
               <SettingsPanel />
+            </DateRangePickerPanel>
+            <DateRangePickerPanel id={AutoRefreshPanel.PANEL_ID}>
+              <AutoRefreshPanel />
             </DateRangePickerPanel>
             {panels.map(({ id, component: Component }) => (
               <DateRangePickerPanel key={id} id={id}>

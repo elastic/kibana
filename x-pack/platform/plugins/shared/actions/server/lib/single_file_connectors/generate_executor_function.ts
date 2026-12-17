@@ -21,19 +21,26 @@ import type {
   ClientTypeSpec,
   ConnectorNetworkSettings,
   PlatformServices,
-  RelayActionClient,
 } from '@kbn/connector-specs';
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
 import { getErrorSource, isUserError } from '@kbn/task-manager-plugin/server/task_running';
 import type { ExecutorParams } from '../../sub_action_framework/types';
+import { isAgentBuilderExecutionSource } from '../action_execution_source';
+import type { RelayClientContract } from '../relay';
 import type {
   ActionTypeExecutorOptions as ConnectorTypeExecutorOptions,
-  ActionTypeExecutorResult as ConnectorTypeExecutorResult,
+  ActionTypeExecutorRawResult as ConnectorTypeExecutorRawResult,
 } from '../../types';
 import type { GetAxiosInstanceWithAuthFn, GetCredentialFn } from '../get_axios_instance';
 import type { LeasePool } from '../lease_pool';
 import { buildClientLeaseKey } from './build_client_lease_key';
 import { AllowlistDeniedError } from './connector_network_errors';
+import {
+  classifyConnectorFailure,
+  getHttpStatus,
+  getVendorStatus,
+} from './classify_connector_failure';
+import { createSessionCache } from './create_session_cache';
 
 type RecordUnknown = Record<string, unknown>;
 interface FetchOptions {
@@ -41,6 +48,30 @@ interface FetchOptions {
 }
 
 const DEFAULT_RESPONSE_SIZE_HEADER = 'content-length';
+const RATE_LIMIT_RESET_HEADERS = ['x-ratelimit-reset', 'ratelimit-reset'] as const;
+const RATE_LIMIT_REMAINING_HEADERS = ['x-ratelimit-remaining', 'ratelimit-remaining'] as const;
+// Reset headers above this are epoch seconds (e.g. GitHub's `x-ratelimit-reset`), not a delay.
+const MIN_EPOCH_SECONDS = 1_000_000_000;
+
+interface AxiosLikeError {
+  response?: { status?: unknown; headers?: unknown };
+  request?: { res?: { headers?: unknown } };
+}
+
+const getErrorHeaderValue = ({
+  error,
+  headerName,
+}: {
+  error: unknown;
+  headerName: string;
+}): unknown => {
+  const { response, request } = (error ?? {}) as AxiosLikeError;
+  const headerValue =
+    getHeaderValue({ headers: response?.headers, headerName }) ??
+    getHeaderValue({ headers: request?.res?.headers, headerName });
+
+  return Array.isArray(headerValue) ? headerValue[0] : headerValue;
+};
 
 const getResponseSizeHeaderBytes = ({
   error,
@@ -48,17 +79,50 @@ const getResponseSizeHeaderBytes = ({
 }: {
   error: unknown;
   headerName: string;
-}): number | undefined => {
-  const axiosError = error as {
-    response?: { headers?: unknown };
-    request?: { res?: { headers?: unknown } };
-  };
+}): number | undefined => getFinitePositiveNumber(getErrorHeaderValue({ error, headerName }));
 
-  const headerValue =
-    getHeaderValue({ headers: axiosError.response?.headers, headerName }) ??
-    getHeaderValue({ headers: axiosError.request?.res?.headers, headerName });
+// A time in the past means the service can be called again now. Dates beyond the JS range are
+// dropped: they would make `retry.toISOString()` throw downstream.
+const toRetryDate = (epochMs: number): Date | undefined => {
+  const date = new Date(Math.max(epochMs, Date.now()));
+  return Number.isNaN(date.getTime()) ? undefined : date;
+};
 
-  return getFinitePositiveNumber(Array.isArray(headerValue) ? headerValue[0] : headerValue);
+// Reset headers (GitHub sends them on every response) only mean "wait" once the quota is used up.
+const hasQuotaRemaining = (error: unknown): boolean =>
+  RATE_LIMIT_REMAINING_HEADERS.some((headerName) => {
+    const remaining = Number(getErrorHeaderValue({ error, headerName }));
+    return Number.isFinite(remaining) && remaining > 0;
+  });
+
+/**
+ * When the service says it can be called again, from `Retry-After` (delta-seconds or an HTTP
+ * date), else from a rate-limit reset header while no quota remains, for errors that carry an
+ * HTTP response.
+ */
+const getRetryDate = (error: unknown): Date | undefined => {
+  if (getHttpStatus(error) === undefined) return undefined;
+
+  const retryAfter = getErrorHeaderValue({ error, headerName: 'retry-after' });
+  if (typeof retryAfter === 'string' && retryAfter.trim() !== '') {
+    const seconds = getFinitePositiveNumber(retryAfter.trim());
+    if (seconds !== undefined) return toRetryDate(Date.now() + seconds * 1000);
+    const dateMs = Date.parse(retryAfter);
+    if (!Number.isNaN(dateMs)) return toRetryDate(dateMs);
+  }
+
+  if (hasQuotaRemaining(error)) return undefined;
+
+  for (const headerName of RATE_LIMIT_RESET_HEADERS) {
+    const reset = getFinitePositiveNumber(getErrorHeaderValue({ error, headerName }));
+    if (reset !== undefined) {
+      return reset >= MIN_EPOCH_SECONDS
+        ? toRetryDate(reset * 1000)
+        : toRetryDate(Date.now() + reset * 1000);
+    }
+  }
+
+  return undefined;
 };
 
 const getErrorMeta = ({
@@ -69,10 +133,12 @@ const getErrorMeta = ({
   contentLengthBytes?: number;
 }): Record<string, unknown> | undefined => {
   const connectorActionErrorMeta = getConnectorActionErrorMeta(error);
+  const statusCode = getHttpStatus(error);
   // Connector-provided metadata (e.g. file size from provider API) takes
   // precedence over generic header-derived values.
   const errorMeta = {
     ...(contentLengthBytes !== undefined ? { contentLengthBytes } : {}),
+    ...(statusCode !== undefined ? { statusCode } : {}),
     ...connectorActionErrorMeta,
   };
 
@@ -88,6 +154,7 @@ const isClientUserError = (error: unknown, clientType: ClientTypeSpec<unknown>):
 };
 
 export const generateExecutorFunction = ({
+  connectorTypeId,
   actions,
   getAxiosInstanceWithAuth,
   getCredential,
@@ -96,19 +163,25 @@ export const generateExecutorFunction = ({
   networkSettings,
   platform,
   clientTypes = defaultClientTypes,
+  getJwtSigner,
+  declaredTokenUrls = {},
 }: {
+  connectorTypeId?: string;
   actions: ConnectorSpec['actions'];
+  /** The spec's declared token URLs, by auth type id, from `getDeclaredTokenUrls`. */
+  declaredTokenUrls?: Readonly<Record<string, readonly string[]>>;
+  getJwtSigner?: (connectorId: string) => ActionContext['signJwt'];
   getAxiosInstanceWithAuth: GetAxiosInstanceWithAuthFn;
   getCredential: GetCredentialFn;
   getClientLeasePool: () => LeasePool<unknown>;
-  getRelayClient?: () => RelayActionClient | undefined;
+  getRelayClient?: () => RelayClientContract | undefined;
   networkSettings: ConnectorNetworkSettings;
   platform: PlatformServices;
   clientTypes?: Readonly<Record<string, ClientTypeSpec<unknown>>>;
 }) =>
   async function (
     execOptions: ConnectorTypeExecutorOptions<RecordUnknown, RecordUnknown, RecordUnknown>
-  ): Promise<ConnectorTypeExecutorResult<unknown>> {
+  ): Promise<ConnectorTypeExecutorRawResult<unknown>> {
     const {
       actionId: connectorId,
       config,
@@ -121,13 +194,24 @@ export const generateExecutorFunction = ({
       authMode,
       profileUid,
       connectorVersion,
+      source,
     } = execOptions;
     const { subAction, subActionParams, fetchOptions } = params as ExecutorParams & {
       fetchOptions?: FetchOptions;
     };
 
+    // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
+    // (isRelayAuth) read this same secrets.authType, so the two cannot disagree: the discriminated
+    // union makes authType mandatory on saved connectors and buildConnector sets it on the
+    // in-memory one. We read the auth type from `secrets` rather than the connector's persisted
+    // `authMode`, which is inferred once when the connector is created and so can be absent (no
+    // `authType` field, an auth type unknown at creation time, or an in-memory connector) and
+    // would then fall back to `shared`.
+    const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
+
     const axiosInstance = await getAxiosInstanceWithAuth({
       connectorId,
+      connectorTypeId,
       connectorTokenClient,
       additionalHeaders: globalAuthHeaders,
       secrets,
@@ -136,6 +220,9 @@ export const generateExecutorFunction = ({
       profileUid,
       ...(fetchOptions?.max_content_length
         ? { maxContentLength: fetchOptions.max_content_length }
+        : {}),
+      ...(declaredTokenUrls[authTypeId]
+        ? { declaredTokenUrls: declaredTokenUrls[authTypeId] }
         : {}),
     });
 
@@ -175,14 +262,7 @@ export const generateExecutorFunction = ({
       );
     };
 
-    // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
-    // (isRelayAuth) read this same secrets.authType, so the two cannot disagree: the discriminated
-    // union makes authType mandatory on saved connectors and buildConnector sets it on the
-    // in-memory one. We read the auth type from `secrets` rather than the connector's persisted
-    // `authMode`, which is inferred once when the connector is created and so can be absent (no
-    // `authType` field, an auth type unknown at creation time, or an in-memory connector) and
-    // would then fall back to `shared`.
-    const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
+    const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
     const getClient = async (id: string): Promise<unknown> => {
       const clientType = clientTypes[id];
       if (!clientType) {
@@ -191,7 +271,6 @@ export const generateExecutorFunction = ({
       // The lease key uses this derived mode, not the persisted `authMode`: a per-user credential
       // leased under a `shared` identity would serve one user's warm client, and its captured
       // credential accessor, to every other user.
-      const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
 
       if (derivedAuthMode === 'per-user' && authMode !== 'per-user') {
         throw createTaskRunError(
@@ -231,6 +310,7 @@ export const generateExecutorFunction = ({
               platform,
               credential: getCredential({
                 connectorId,
+                connectorTypeId,
                 secrets,
                 connectorTokenClient,
                 authMode,
@@ -248,13 +328,26 @@ export const generateExecutorFunction = ({
       }
     };
 
-    const actionContext = {
+    const sessionCache =
+      connectorId &&
+      connectorTokenClient &&
+      authMode !== 'per-user' &&
+      derivedAuthMode !== 'per-user'
+        ? createSessionCache({ connectorId, connectorTokenClient, logger })
+        : undefined;
+
+    const relayClient = authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined;
+    const runContext = isAgentBuilderExecutionSource(source) ? source.source.runContext : undefined;
+
+    const actionContext: ActionContext = {
       log: logger,
       client: axiosInstance,
       secrets,
       config,
       getClient: getClient as ActionContext['getClient'],
-      relay: authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined,
+      relay: runContext ? relayClient?.withRunContext(runContext) : relayClient,
+      signJwt: getJwtSigner?.(connectorId),
+      sessionCache,
     };
 
     try {
@@ -277,15 +370,28 @@ export const generateExecutorFunction = ({
         headerName: actions[subAction].responseSizeHeader ?? DEFAULT_RESPONSE_SIZE_HEADER,
       });
       const errorMeta = getErrorMeta({ error, contentLengthBytes });
+      const retryDate = getRetryDate(error);
+      const vendorStatusCode = getVendorStatus(error);
+      // Splits a `handler` failure that crashed on the data (a TypeError on a field that
+      // wasn't there) from one the connector raised deliberately. Kept separate from the
+      // public `errorName`, which callers branch on and which carries its own `errorMeta`.
+      const failureErrorName = error instanceof Error ? error.name : undefined;
       logger.error(`error on ${connectorId} event: ${errorMessage}`);
       return {
         status: 'error',
         message: errorMessage,
         actionId: connectorId,
+        failure: {
+          class: classifyConnectorFailure(error),
+          ...(vendorStatusCode !== undefined ? { statusCode: vendorStatusCode } : {}),
+          ...(failureErrorName ? { errorName: failureErrorName } : {}),
+        },
         ...(errorMeta ? { errorMeta } : {}),
         ...(errorSource === TaskErrorSource.USER
           ? { retry: false, errorSource: TaskErrorSource.USER }
-          : {}),
+          : retryDate
+            ? { retry: retryDate }
+            : {}),
       };
     } finally {
       releaseAcquiredClients();

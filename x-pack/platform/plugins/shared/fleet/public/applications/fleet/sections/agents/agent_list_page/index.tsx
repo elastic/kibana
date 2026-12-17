@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { differenceBy, isEqual } from 'lodash';
 import { EuiSpacer, EuiPortal } from '@elastic/eui';
 
@@ -30,6 +30,7 @@ import { policyHasFleetServer } from '../../../services';
 import { SO_SEARCH_LIMIT } from '../../../constants';
 import {
   AgentReassignAgentPolicyModal,
+  AgentForceUnenrollModal,
   AgentUnenrollAgentModal,
   AgentRemoveCollectorModal,
   AgentUpgradeAgentModal,
@@ -87,6 +88,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
   // Agent actions states
   const [agentToReassign, setAgentToReassign] = useState<Agent | undefined>(undefined);
   const [agentToUnenroll, setAgentToUnenroll] = useState<Agent | undefined>(undefined);
+  const [agentToForceUnenroll, setAgentToForceUnenroll] = useState<Agent | undefined>(undefined);
   const [agentToGetUninstallCommand, setAgentToGetUninstallCommand] = useState<Agent | undefined>(
     undefined
   );
@@ -94,6 +96,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
   const [agentToAddRemoveTags, setAgentToAddRemoveTags] = useState<Agent | undefined>(undefined);
   const [tagsPopoverButton, setTagsPopoverButton] = useState<HTMLElement>();
   const [showTagsAddRemove, setShowTagsAddRemove] = useState(false);
+  const closeTagsActionsMenuRef = useRef<() => void>();
   const [agentToRequestDiagnostics, setAgentToRequestDiagnostics] = useState<Agent | undefined>(
     undefined
   );
@@ -222,6 +225,19 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     ];
   }, [selectedAgents, getAgentPolicy]);
 
+  // Uses the full policies of the listed agents: the bulk menu only receives policy summaries,
+  // which lack the package policies needed to detect Fleet Server. A query selection has no agents
+  // to inspect.
+  const selectionHasFleetServer = useMemo(
+    () =>
+      selectionMode === 'manual' &&
+      selectedAgents.some((agent) => {
+        const agentPolicy = getAgentPolicy(agent);
+        return agentPolicy ? policyHasFleetServer(agentPolicy) : false;
+      }),
+    [selectionMode, selectedAgents, getAgentPolicy]
+  );
+
   const renderActions = (agent: Agent) => {
     const agentPolicy = getAgentPolicy(agent);
 
@@ -235,11 +251,13 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
         agentPolicy={agentPolicy}
         onReassignClick={() => setAgentToReassign(agent)}
         onUnenrollClick={() => setAgentToUnenroll(agent)}
+        onForceUnenrollClick={() => setAgentToForceUnenroll(agent)}
         onUpgradeClick={() => setAgentToUpgrade(agent)}
-        onAddRemoveTagsClick={(button) => {
+        onAddRemoveTagsClick={(button, closeMenu) => {
           setTagsPopoverButton(button);
           setAgentToAddRemoveTags(agent);
           setShowTagsAddRemove(!showTagsAddRemove);
+          closeTagsActionsMenuRef.current = closeMenu;
         }}
         onGetUninstallCommandClick={() => setAgentToGetUninstallCommand(agent)}
         onRequestDiagnosticsClick={() => setAgentToRequestDiagnostics(agent)}
@@ -293,6 +311,11 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     const agentPolicy = getAgentPolicy(agentToUnenroll);
     return agentPolicy ? policyHasFleetServer(agentPolicy) : false;
   }, [agentToUnenroll, getAgentPolicy]);
+
+  const agentToForceUnenrollHasFleetServer = useMemo(() => {
+    const agentPolicy = getAgentPolicy(agentToForceUnenroll);
+    return agentPolicy ? policyHasFleetServer(agentPolicy) : false;
+  }, [agentToForceUnenroll, getAgentPolicy]);
 
   // Missing Encryption key
   const [canShowMissingEncryptionKeyCallout, dismissEncryptionKeyCallout] =
@@ -390,8 +413,20 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
               setAgentToUnenroll(undefined);
               refreshAgents({ refreshTags: true });
             }}
-            useForceUnenroll={agentToUnenroll.status === 'unenrolling'}
             hasFleetServer={agentToUnenrollHasFleetServer}
+          />
+        </EuiPortal>
+      )}
+      {agentToForceUnenroll && (
+        <EuiPortal>
+          <AgentForceUnenrollModal
+            agents={[agentToForceUnenroll]}
+            agentCount={1}
+            onClose={() => {
+              setAgentToForceUnenroll(undefined);
+              refreshAgents({ refreshTags: true });
+            }}
+            hasFleetServer={agentToForceUnenrollHasFleetServer}
           />
         </EuiPortal>
       )}
@@ -461,6 +496,8 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
           }}
           onClosePopover={() => {
             setShowTagsAddRemove(false);
+            closeTagsActionsMenuRef.current?.();
+            closeTagsActionsMenuRef.current = undefined;
           }}
         />
       )}
@@ -594,6 +631,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
         sortOrder={sort.direction}
         unsupportedMigrateAgents={unsupportedMigrateAgents}
         unsupportedPrivilegeLevelChangeAgents={unsupportedPrivilegeLevelChangeAgents}
+        selectionHasFleetServer={selectionHasFleetServer}
       />
       <EuiSpacer size="m" />
       {/* Agent total, bulk actions and status bar */}

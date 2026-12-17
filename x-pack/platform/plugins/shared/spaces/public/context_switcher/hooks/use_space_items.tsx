@@ -7,7 +7,7 @@
 
 import { EuiSkeletonCircle } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
-import React, { lazy, Suspense, useMemo } from 'react';
+import React, { lazy, Suspense, useCallback, useMemo } from 'react';
 
 import type { SpaceItem } from '@kbn/context-switcher-components';
 import { i18n } from '@kbn/i18n';
@@ -49,12 +49,6 @@ const SOLUTION_VIEW_INFO: Record<SolutionKey, { iconType: IconType; label: strin
   search: ES_SOLUTION,
   vectordb: VECTORDB_SOLUTION,
   observability: OBS_SOLUTION,
-  workplaceai: {
-    iconType: 'logoElasticsearch',
-    label: i18n.translate('xpack.spaces.solutionViewInfo.workplaceai', {
-      defaultMessage: 'Workplace AI',
-    }),
-  },
   security: {
     iconType: 'logoSecurity',
     label: i18n.translate('xpack.spaces.solutionViewInfo.security', {
@@ -74,70 +68,59 @@ const getSolutionViewInfo = (solution?: SolutionKey) => {
   return SOLUTION_VIEW_INFO[solution];
 };
 
+interface UseSpaceItemsProps {
+  spaces?: Space[];
+  activeSpace: Space | null;
+  isServerless?: boolean;
+  serverlessProjectType?: SolutionKey;
+}
+
+interface UseSpaceItemsResult {
+  spaceItems: SpaceItem[];
+  activeSpaceItem?: SpaceItem;
+}
+
 export const useSpaceItems = ({
   spaces,
   activeSpace,
   isServerless,
-  allowSolutionVisibility,
   serverlessProjectType,
-}: {
-  spaces?: Space[];
-  activeSpace: Space | null;
-  isServerless?: boolean;
-  allowSolutionVisibility: boolean;
-  serverlessProjectType?: SolutionKey;
-}): { spaceItems: SpaceItem[]; activeSpaceItem?: SpaceItem } => {
-  const showSolution = allowSolutionVisibility && !isServerless;
-  const serverlessProjectSolutionInfo =
-    isServerless && serverlessProjectType ? getSolutionViewInfo(serverlessProjectType) : undefined;
+}: UseSpaceItemsProps): UseSpaceItemsResult => {
+  const toSpaceItem = useCallback(
+    (space: Space): SpaceItem => {
+      // On serverless the solution is defined by the project type rather than by the space.
+      const solutionInfo =
+        isServerless && serverlessProjectType
+          ? getSolutionViewInfo(serverlessProjectType)
+          : getSolutionViewInfo(space.solution);
+
+      return {
+        id: space.id,
+        name: space.name,
+        avatar: (size) => (
+          <span>
+            <Suspense fallback={<EuiSkeletonCircle size={size} />}>
+              <LazySpaceAvatar space={space} size={size} />
+            </Suspense>
+          </span>
+        ),
+        badge: <SpaceSolutionBadge solution={space.solution} />,
+        solution: solutionInfo?.label,
+        solutionIcon: solutionInfo?.iconType,
+      };
+    },
+    [isServerless, serverlessProjectType]
+  );
 
   const spaceItems = useMemo<SpaceItem[]>(
-    () =>
-      (spaces || []).map((space) => {
-        const solutionInfo = showSolution ? getSolutionViewInfo(space.solution) : undefined;
-
-        return {
-          id: space.id,
-          name: space.name,
-          avatar: (size) => (
-            <span>
-              <Suspense fallback={<EuiSkeletonCircle size={size} />}>
-                <LazySpaceAvatar space={space} size={size} />
-              </Suspense>
-            </span>
-          ),
-          badge: showSolution ? <SpaceSolutionBadge solution={space.solution} /> : undefined,
-          solution: solutionInfo?.label,
-          solutionIcon: solutionInfo?.iconType,
-        };
-      }),
-    [spaces, showSolution]
+    () => (spaces || []).map(toSpaceItem),
+    [spaces, toSpaceItem]
   );
 
   const activeSpaceItem = useMemo<SpaceItem | undefined>(() => {
     if (!activeSpace) return undefined;
-
-    const activeItemFromSpacesList = spaceItems.find((s) => s.id === activeSpace.id);
-    const activeItemBase = activeItemFromSpacesList ?? {
-      id: activeSpace.id,
-      name: activeSpace.name,
-    };
-
-    // If serverless, force solution icon/label for the environment row avatar
-    if (serverlessProjectSolutionInfo) {
-      return {
-        ...activeItemBase,
-        solution: serverlessProjectSolutionInfo.label,
-        solutionIcon: serverlessProjectSolutionInfo.iconType,
-      };
-    }
-    const solutionInfo = showSolution ? getSolutionViewInfo(activeSpace.solution) : undefined;
-    return {
-      ...activeItemBase,
-      solution: solutionInfo?.label,
-      solutionIcon: solutionInfo?.iconType,
-    };
-  }, [activeSpace, spaceItems, showSolution, serverlessProjectSolutionInfo]);
+    return spaceItems.find((s) => s.id === activeSpace.id) ?? toSpaceItem(activeSpace);
+  }, [activeSpace, spaceItems, toSpaceItem]);
 
   return { spaceItems, activeSpaceItem };
 };

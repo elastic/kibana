@@ -64,7 +64,12 @@ import {
   registerTaskManagerUsageCollector,
   scheduleEventLogTelemetryTask,
 } from './usage';
-import { TASK_MANAGER_INDEX } from './constants';
+import {
+  EnsureScheduledStartupGraceSecs,
+  TASK_MANAGER_CLAIM_NUDGE_INDEX,
+  TASK_MANAGER_INDEX,
+} from './constants';
+import { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
 import { AdHocTaskCounter } from './lib/adhoc_task_counter';
 import { setupIntervalLogging } from './lib/log_health_metrics';
 import type { Metrics } from './metrics';
@@ -78,6 +83,8 @@ import {
   scheduleMarkRemovedTasksAsUnrecognizedDefinition,
 } from './removed_tasks/mark_removed_tasks_as_unrecognized';
 import { getElasticsearchAndSOAvailability } from './lib/get_es_and_so_availability';
+import type { StartupWindow } from './lib/startup_window';
+import { createStartupWindow } from './lib/startup_window';
 import { LicenseSubscriber } from './license_subscriber';
 import type {
   ApiKeyInvalidationFn,
@@ -119,7 +126,10 @@ export type TaskManagerStartContract = Pick<
     removeIfExists: TaskStore['remove'];
   } & {
     getRegisteredTypes: () => string[];
-    registerEncryptedSavedObjectsClient: (client: EncryptedSavedObjectsClient) => void;
+    registerEncryptedSavedObjectsClient: (
+      client: EncryptedSavedObjectsClient,
+      isEncryptionError?: (error: Error) => boolean
+    ) => void;
     registerApiKeyInvalidateFn: (fn?: ApiKeyInvalidationFn) => void;
     registerUiamApiKeyInvalidateFn: (fn?: UiamApiKeyInvalidationFn) => void;
   };
@@ -137,15 +147,12 @@ export interface TaskManagerPluginsSetup {
 
 const LogHealthForBackgroundTasksOnlyMinutes = 60;
 
-export class TaskManagerPlugin
-  implements
-    Plugin<
-      TaskManagerSetupContract,
-      TaskManagerStartContract,
-      TaskManagerPluginsSetup,
-      TaskManagerPluginsStart
-    >
-{
+export class TaskManagerPlugin implements Plugin<
+  TaskManagerSetupContract,
+  TaskManagerStartContract,
+  TaskManagerPluginsSetup,
+  TaskManagerPluginsStart
+> {
   private taskPollingLifecycle?: TaskPollingLifecycle;
   private taskManagerId?: string;
   private usageCounter?: UsageCounter;
@@ -158,7 +165,6 @@ export class TaskManagerPlugin
   private metrics$ = new Subject<Metrics>();
   private resetMetrics$ = new Subject<boolean>();
   private shouldRunBackgroundTasks: boolean;
-  private readonly kibanaVersion: PluginInitializerContext['env']['packageInfo']['version'];
   private adHocTaskCounter: AdHocTaskCounter;
   private taskManagerMetricsCollector?: TaskManagerMetricsCollector;
   private nodeRoles: PluginInitializerContext['node']['roles'];
@@ -174,17 +180,19 @@ export class TaskManagerPlugin
   private taskStore?: TaskStore;
   private startContract?: TaskManagerStartContract;
   private enrichFakeRequest?: FakeRequestEnricher;
+  private claimNudgeService?: TaskManagerClaimNudgeService;
+  private startupWindow: StartupWindow;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.initContext = initContext;
     this.logger = initContext.logger.get();
     this.config = initContext.config.get<TaskManagerConfig>();
     this.definitions = new TaskTypeDictionary(this.logger);
-    this.kibanaVersion = initContext.env.packageInfo.version;
     this.nodeRoles = initContext.node.roles;
     this.shouldRunBackgroundTasks = this.nodeRoles.backgroundTasks;
     this.adHocTaskCounter = new AdHocTaskCounter();
     this.canEncryptSavedObjects = false;
+    this.startupWindow = createStartupWindow(this.logger);
   }
 
   isNodeBackgroundTasksOnly() {
@@ -237,10 +245,24 @@ export class TaskManagerPlugin
       this.logger.info(`TaskManager is identified by the Kibana UUID: ${this.taskManagerId}`);
     }
 
+    // Logged here rather than by the polling lifecycle so nodes that do not run tasks report it too.
+    const { paused_task_ids: pausedTaskIds } = this.config.execution_control;
+    if (pausedTaskIds.length) {
+      this.logger.warn(
+        `Task claiming is paused by configuration for ${
+          pausedTaskIds.length
+        } task(s) (xpack.task_manager.execution_control.paused_task_ids): ${pausedTaskIds.join(
+          ', '
+        )}`
+      );
+    }
+
     this.usageCounter = plugins.usageCollection?.createUsageCounter(`taskManager`);
 
     // Routes
     const router = core.http.createRouter();
+    // Until start() creates the license subscriber, don't assume security is disabled so the privilege check still runs.
+    const getIsSecurityDisabled = () => this.licenseSubscriber?.getIsSecurityDisabled() ?? false;
     const { serviceStatus$, monitoredHealth$ } = healthRoute({
       router,
       monitoringStats$: this.monitoringStats$,
@@ -248,9 +270,9 @@ export class TaskManagerPlugin
       taskManagerId: this.taskManagerId,
       config: this.config!,
       usageCounter: this.usageCounter!,
-      kibanaVersion: this.kibanaVersion,
       kibanaIndexName: core.savedObjects.getDefaultIndex(),
       getClusterClient: () => clusterClientPromise,
+      getIsSecurityDisabled,
       shouldRunTasks: this.shouldRunBackgroundTasks,
       docLinks: core.docLinks,
       numOfKibanaInstances$: this.numOfKibanaInstances$,
@@ -262,7 +284,6 @@ export class TaskManagerPlugin
       taskManagerId: this.taskManagerId,
       config: this.config!,
       usageCounter: this.usageCounter!,
-      kibanaVersion: this.kibanaVersion,
       kibanaIndexName: core.savedObjects.getDefaultIndex(),
       getClusterClient: () => clusterClientPromise,
     });
@@ -272,6 +293,9 @@ export class TaskManagerPlugin
       metrics$: this.metrics$,
       resetMetrics$: this.resetMetrics$,
       taskManagerId: this.taskManagerId,
+      kibanaIndexName: core.savedObjects.getDefaultIndex(),
+      getClusterClient: () => clusterClientPromise,
+      getIsSecurityDisabled,
     });
     executionControlRoutes({
       router,
@@ -371,6 +395,7 @@ export class TaskManagerPlugin
     const { savedObjects, elasticsearch, executionContext, security } = core;
     const enrichFakeRequest = this.enrichFakeRequest;
     this.licenseSubscriber = new LicenseSubscriber(licensing.license$);
+    const isServerless = this.initContext.env.packageInfo.buildFlavor === 'serverless';
 
     const savedObjectsRepository = savedObjects.createInternalRepository([
       TASK_SO_NAME,
@@ -378,6 +403,15 @@ export class TaskManagerPlugin
       INVALIDATE_API_KEY_SO_NAME,
       TASK_EXECUTION_CONTROL_SO_NAME,
     ]);
+
+    if (this.config.claim_nudge.enabled) {
+      this.claimNudgeService = new TaskManagerClaimNudgeService({
+        logger: this.logger,
+        esClient: elasticsearch.client.asInternalUser,
+        index: TASK_MANAGER_CLAIM_NUDGE_INDEX,
+        isServerless,
+      });
+    }
 
     this.kibanaDiscoveryService = new KibanaDiscoveryService({
       savedObjectsRepository,
@@ -427,8 +461,6 @@ export class TaskManagerPlugin
     });
     this.taskStore = taskStore;
 
-    const isServerless = this.initContext.env.packageInfo.buildFlavor === 'serverless';
-
     const defaultCapacity = getDefaultCapacity({
       autoCalculateDefaultEchCapacity: this.config.auto_calculate_default_ech_capacity,
       claimStrategy: this.config?.claim_strategy,
@@ -454,10 +486,12 @@ export class TaskManagerPlugin
 
     // Only poll for tasks if configured to run tasks
     if (this.shouldRunBackgroundTasks) {
+      this.claimNudgeService?.start();
+
       this.taskManagerMetricsCollector = new TaskManagerMetricsCollector({
         logger: this.logger,
         store: taskStore,
-        taskTypes: new Set(this.definitions.getAllTypes()),
+        getTaskTypes: () => this.definitions.getAllTypes(),
         excludedTypes: new Set(this.config.unsafe.exclude_task_types),
       });
 
@@ -483,6 +517,7 @@ export class TaskManagerPlugin
         apiKeyStrategy,
         eventLogger: this.taskEventLogger!,
         enrichFakeRequest,
+        claimNudgeService: this.claimNudgeService,
       });
     }
 
@@ -512,7 +547,10 @@ export class TaskManagerPlugin
       taskStore,
       middleware: this.middleware,
       taskManagerId: taskStore.taskManagerId,
+      definitions: this.definitions,
       taskPollingLifecycle: this.taskPollingLifecycle,
+      claimNudgeService: this.claimNudgeService,
+      isStartupWindowOpen: () => this.startupWindow.isOpen(),
     });
 
     scheduleEventLogTelemetryTask(this.logger, taskScheduling).catch(() => {});
@@ -542,8 +580,11 @@ export class TaskManagerPlugin
       bulkUpdateSchedules: (...args) => taskScheduling.bulkUpdateSchedules(...args),
       getRegisteredTypes: () => this.definitions.getAllTypes(),
       bulkUpdateState: (...args) => taskScheduling.bulkUpdateState(...args),
-      registerEncryptedSavedObjectsClient: (client: EncryptedSavedObjectsClient) => {
-        taskStore.registerEncryptedSavedObjectsClient(client);
+      registerEncryptedSavedObjectsClient: (
+        client: EncryptedSavedObjectsClient,
+        isEncryptionError?: (error: Error) => boolean
+      ) => {
+        taskStore.registerEncryptedSavedObjectsClient(client, isEncryptionError);
       },
       registerApiKeyInvalidateFn: (fn?: ApiKeyInvalidationFn) => {
         this.invalidateApiKeyFn = fn;
@@ -556,8 +597,14 @@ export class TaskManagerPlugin
     return this.startContract;
   }
 
+  public async initialize() {
+    this.startupWindow.closeAfter(EnsureScheduledStartupGraceSecs * 1000);
+  }
+
   public async stop() {
     this.licenseSubscriber?.cleanup();
+    this.claimNudgeService?.stop();
+    this.startupWindow.stop();
 
     // Stop polling for tasks
     if (this.taskPollingLifecycle) {

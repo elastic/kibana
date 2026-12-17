@@ -31,6 +31,7 @@ import {
   deriveRecoveryDelayModeFromStateTransition,
 } from './state_transition_helpers';
 import { ruleQueryToApiQuery } from './query_mappers';
+import { formReasonToApiReason } from './reason_mappers';
 import {
   apiNoDataToFormNoData,
   apiRecoveryToFormRecovery,
@@ -63,7 +64,8 @@ const parseArtifacts = (artifacts: unknown): FormValues['artifacts'] => {
 
 interface YamlRuleObject {
   kind: string;
-  metadata: { name: string; description?: string; tags?: string[] };
+  metadata: { name: string; description?: string; tags?: string[]; routing_tags?: string[] };
+  reason?: { template: string };
   time_field: string;
   schedule: { every: string; lookback: string };
   query: Query;
@@ -83,6 +85,7 @@ const TOP_LEVEL_FIELDS = new Set(
   Object.keys({
     kind: true,
     metadata: true,
+    reason: true,
     time_field: true,
     schedule: true,
     query: true,
@@ -128,15 +131,16 @@ const serializeStateTransition = (
  * Convert FormValues to YAML-compatible object (snake_case keys for API compatibility).
  *
  * Note: `metadata.enabled` is intentionally NOT serialized. The API's `metadataSchema`
- * is strict and only accepts { name, description?, tags? }; `enabled` lives at
- * the top level of the update/response schemas, never under metadata, and is not part
- * of the create payload at all.
+ * is strict and does not accept it; `enabled` lives at the top level of the
+ * update/response schemas, never under metadata, and is not part of the create
+ * payload at all.
  */
 export const formValuesToYamlObject = (values: FormValues): YamlRuleObject => {
   const st = serializeStateTransition(values.stateTransition, isRecoveryEnabled(values));
   const allArtifacts = mergeArtifactsByType(values);
   const recovery = formRecoveryToApiRecovery(values);
   const noData = formNoDataToApiNoData(values);
+  const reason = formReasonToApiReason(values);
 
   return {
     kind: values.kind,
@@ -144,7 +148,9 @@ export const formValuesToYamlObject = (values: FormValues): YamlRuleObject => {
       name: values.metadata.name,
       ...(values.metadata.description && { description: values.metadata.description }),
       ...(values.metadata.tags?.length && { tags: values.metadata.tags }),
+      ...(values.metadata.routingTags?.length && { routing_tags: values.metadata.routingTags }),
     },
+    ...(reason ? { reason } : {}),
     time_field: values.timeField,
     schedule: {
       every: values.schedule.every,
@@ -221,7 +227,7 @@ const parseQuery = (queryObj: Record<string, unknown> | undefined): RuleQuery =>
   breach: { segment: extractNestedString(queryObj?.breach, 'segment') },
 });
 
-const ALERT_ONLY_KEYS = ['recovery', 'no_data', 'state_transition'] as const;
+const ALERT_ONLY_KEYS = ['reason', 'recovery', 'no_data', 'state_transition'] as const;
 
 /*
  * Both blocks are parsed with the write schema rather than the strategy alone.
@@ -316,13 +322,26 @@ export const parseYamlToFormValues = (yamlString: string): YamlParseResult => {
 
   // The request mappers drop these for signals, so accepting them here would
   // save a rule that silently differs from the YAML in front of the user.
-  const alertOnlyBlocks = ALERT_ONLY_KEYS.filter((key) => obj[key] != null);
+  const alertOnlyBlocks = [
+    ...ALERT_ONLY_KEYS.filter((key) => obj[key] != null),
+    ...(metadata?.routing_tags != null ? ['metadata.routing_tags'] : []),
+  ];
   if (!isAlert && alertOnlyBlocks.length > 0) {
     return {
       values: null,
       error: i18n.translate('xpack.alertingV2.yamlRuleForm.signalAlertOnlyFieldsError', {
         defaultMessage: 'Signal rules cannot set {fields}.',
         values: { fields: alertOnlyBlocks.join(', ') },
+      }),
+    };
+  }
+
+  const reasonTemplate = (obj.reason as { template?: unknown } | null | undefined)?.template;
+  if (obj.reason != null && typeof reasonTemplate !== 'string') {
+    return {
+      values: null,
+      error: i18n.translate('xpack.alertingV2.yamlRuleForm.invalidReasonError', {
+        defaultMessage: 'Invalid reason. Set reason.template to a text.',
       }),
     };
   }
@@ -378,7 +397,11 @@ export const parseYamlToFormValues = (yamlString: string): YamlParseResult => {
         enabled: metadata?.enabled !== false,
         description: typeof metadata?.description === 'string' ? metadata.description : undefined,
         tags: Array.isArray(metadata?.tags) ? (metadata.tags as string[]) : undefined,
+        routingTags: Array.isArray(metadata?.routing_tags)
+          ? (metadata.routing_tags as string[])
+          : undefined,
       },
+      ...(typeof reasonTemplate === 'string' ? { reason: { template: reasonTemplate } } : {}),
       timeField: typeof obj.time_field === 'string' ? obj.time_field : '@timestamp',
       schedule: {
         every: typeof schedule?.every === 'string' ? schedule.every : '5m',

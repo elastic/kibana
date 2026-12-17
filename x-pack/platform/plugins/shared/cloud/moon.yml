@@ -27,6 +27,7 @@ dependsOn:
   - '@kbn/std'
   - '@kbn/projects-solutions-groups'
   - '@kbn/core-chrome-browser-internal'
+  - '@kbn/core-security-server'
 tags:
   - plugin
   - prod
@@ -40,6 +41,4 @@ fileGroups:
     - public/**/*
     - server/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

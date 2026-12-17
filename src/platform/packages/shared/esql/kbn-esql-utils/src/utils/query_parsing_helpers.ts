@@ -14,6 +14,7 @@ import {
   isColumn,
   WrappingPrettyPrinter,
   BasicPrettyPrinter,
+  isSource,
   isStringLiteral,
 } from '@elastic/esql';
 import {
@@ -25,7 +26,6 @@ import {
 import type { PromQLLabel } from '@elastic/esql';
 import type {
   ESQLAstItem,
-  ESQLSource,
   ESQLFunction,
   ESQLColumn,
   ESQLCommand,
@@ -34,6 +34,7 @@ import type {
   ESQLCommandOption,
   ESQLAstForkCommand,
   ESQLAstQueryExpression,
+  ESQLAstEqlCommand,
 } from '@elastic/esql/types';
 import type { VariableNamePrefix } from '@kbn/esql-types';
 import { type ESQLControlVariable, ESQLVariableType } from '@kbn/esql-types';
@@ -49,8 +50,9 @@ const TRAILING_CLOSERS_REGEX = /[\s)\]}]+$/;
 export function getRemoteClustersFromESQLQuery(esql?: string): string[] | undefined {
   if (!esql) return undefined;
   const { root } = Parser.parse(esql);
-  const sourceCommand = root.commands.find(({ name }) => ['from', 'ts'].includes(name));
-  const args = (sourceCommand?.args ?? []) as ESQLSource[];
+  const sourceCommand = root.commands.find(({ name }) => ['from', 'ts', 'eql'].includes(name));
+  // Only the sources: the EQL query string can contain a colon too.
+  const args = (sourceCommand?.args ?? []).filter(isSource);
 
   const clustersSet = new Set<string>();
 
@@ -82,6 +84,21 @@ export function getRemoteClustersFromESQLQuery(esql?: string): string[] | undefi
     });
 
   return clustersSet.size > 0 ? [...clustersSet] : undefined;
+}
+
+/**
+ * Returns true when the query contains a STATS or PROMQL command, including nested
+ * FORK branches. KEEP and INLINE STATS are not aggregating.
+ */
+export function hasAggregatingCommand(esql?: string): boolean {
+  if (!esql) return false;
+  const { root } = Parser.parse(esql);
+  return (
+    Walker.findAll(
+      root,
+      (node) => node.type === 'command' && (node.name === 'stats' || node.name === 'promql')
+    ).length > 0
+  );
 }
 
 /**
@@ -193,7 +210,7 @@ export function convertTimeseriesCommandNodeToFrom<T extends ESQLCommand>(cmd: T
  */
 export function convertTimeseriesCommandToFrom(esql?: string): string {
   const { root } = Parser.parse(esql || '');
-  const timeseriesCommand = Walker.commands(root).find(({ name }) => name === 'ts');
+  const timeseriesCommand = root.commands.find(({ name }) => name === 'ts');
   if (!timeseriesCommand) return esql || '';
 
   const fromCommand = convertTimeseriesCommandNodeToFrom(timeseriesCommand);
@@ -211,23 +228,54 @@ export function convertTimeseriesCommandToFrom(esql?: string): string {
   return BasicPrettyPrinter.print(newRoot);
 }
 
+const EQL_DEFAULT_TIMESTAMP_FIELD = '@timestamp';
+
+// The field an EQL source command sorts its events by: its `timestamp_field` option, or the default.
+const getEqlTimestampField = (commands: ESQLCommand[]): string | undefined => {
+  const eqlCommand = commands.find(({ name }) => name === 'eql') as ESQLAstEqlCommand | undefined;
+  if (!eqlCommand) {
+    return undefined;
+  }
+
+  const timestampEntry = eqlCommand.namedParameters?.entries.find(
+    ({ key }) => isStringLiteral(key) && key.valueUnquoted.toLowerCase() === 'timestamp_field'
+  );
+
+  if (!timestampEntry) {
+    return EQL_DEFAULT_TIMESTAMP_FIELD;
+  }
+
+  // A parameter or an incomplete value can't tell the field, and the default would be a guess.
+  return isStringLiteral(timestampEntry.value) ? timestampEntry.value.valueUnquoted : undefined;
+};
+
 /**
  * Parses the ES|QL query and returns the column used with `?_tstart`/`?_tend` named params.
- * Returns `undefined` when the query contains no time filter params.
+ * Queries that use TBUCKET, which always buckets on `@timestamp`, or PromQL, resolve to
+ * `@timestamp` without named params, and EQL to its timestamp field. Returns `undefined` when the
+ * query contains no time filter.
  *
  * Use this for synchronous/server-side contexts where only local parsing is needed.
- * For client-side code with HTTP access that also needs `fieldCaps` fallback,
- * use `getESQLTimeField` instead.
+ * For client-side code with HTTP access that also needs the `@timestamp` detection
+ * of the sources, use `getESQLTimeField` instead.
  */
 export const parseTimeFieldFromESQLQuery = (esql: string) => {
   const { root } = Parser.parse(esql);
+  // The main pipeline comes first, so its time params win over the ones of a LET.
+  const commands = [...root.commands, ...(root.header ?? [])];
   const functions: ESQLFunction[] = [];
 
-  walk(root.commands, {
+  walk(commands, {
     visitFunction: (node) => functions.push(node),
   });
 
-  const params = Walker.params(root);
+  // EQL sorts its events by its timestamp field and TBUCKET always buckets on @timestamp,
+  // used when no named params point to a field
+  const implicitTimeField =
+    getEqlTimestampField(root.commands) ??
+    (functions.some(({ name }) => name === 'tbucket') ? '@timestamp' : undefined);
+
+  const params = Walker.params(commands);
   const timeNamedParam = params.find(
     (param) => param.value === '_tstart' || param.value === '_tend'
   );
@@ -238,7 +286,7 @@ export const parseTimeFieldFromESQLQuery = (esql: string) => {
   }
 
   if (!timeNamedParam || !functions.length) {
-    return undefined;
+    return implicitTimeField;
   }
   const allFunctionsWithNamedParams = functions.filter(
     ({ location }) =>
@@ -246,7 +294,7 @@ export const parseTimeFieldFromESQLQuery = (esql: string) => {
   );
 
   if (!allFunctionsWithNamedParams.length) {
-    return undefined;
+    return implicitTimeField;
   }
   const lowLevelFunction = allFunctionsWithNamedParams[allFunctionsWithNamedParams.length - 1];
 
@@ -270,7 +318,7 @@ export const parseTimeFieldFromESQLQuery = (esql: string) => {
     return false;
   });
 
-  return columnName;
+  return columnName ?? implicitTimeField;
 };
 
 export const getKqlSearchQueries = (esql: string) => {
@@ -485,11 +533,22 @@ export const getValuesFromQueryField = (queryString: string, cursorPosition?: mo
  *
  * **Backward compat only** — unnecessary for new integrations, which have no saved queries
  * predating the `??` syntax (https://github.com/elastic/elasticsearch/pull/122459).
+ *
+ * TODO: remove this function (and its callers) in the next major release, when saved queries
+ * that predate the `??` syntax are no longer supported.
  */
 export const fixESQLQueryWithVariables = (
   queryString: string,
   esqlVariables?: ESQLControlVariable[]
 ) => {
+  // Only FIELDS and FUNCTIONS variables are ever rewritten, so skip parsing the query otherwise
+  const hasIdentifierTypeVariables = esqlVariables?.some(
+    ({ type }) => type === ESQLVariableType.FIELDS || type === ESQLVariableType.FUNCTIONS
+  );
+  if (!hasIdentifierTypeVariables) {
+    return queryString;
+  }
+
   const currentVariables = getESQLQueryVariables(queryString);
   if (!currentVariables.length) {
     return queryString;

@@ -6,36 +6,13 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { EpisodeFetchErrorSurface } from '../types/episode_data_source';
 
 export const RELATED_EPISODES_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.relatedEpisodes.loadError',
   {
-    defaultMessage: 'Failed to load related alert episodes',
+    defaultMessage: 'Failed to load related alerts',
   }
 );
-
-/** Fetch error toast title per surface, naming the failing source (e.g. `v1`). */
-export const EPISODES_FETCH_ERROR_TOAST_TITLE: Record<
-  EpisodeFetchErrorSurface,
-  (sourceId: string) => string
-> = {
-  list: (sourceId) =>
-    i18n.translate('xpack.alertingV2EpisodesUi.episodes.list.fetchErrorToastTitle', {
-      defaultMessage: 'Failed to fetch alert episodes for {sourceId} alerts',
-      values: { sourceId },
-    }),
-  kpis: (sourceId) =>
-    i18n.translate('xpack.alertingV2EpisodesUi.episodes.kpis.fetchErrorToastTitle', {
-      defaultMessage: 'Failed to fetch KPIs for {sourceId} alerts',
-      values: { sourceId },
-    }),
-  histogram: (sourceId) =>
-    i18n.translate('xpack.alertingV2EpisodesUi.episodes.histogram.fetchErrorToastTitle', {
-      defaultMessage: 'Failed to fetch histogram data for {sourceId} alerts',
-      values: { sourceId },
-    }),
-};
 
 export const RULE_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.ruleFieldLabel', {
   defaultMessage: 'Rule',
@@ -70,5 +47,27 @@ export const RULE_TAGS_FIELD_LABEL = i18n.translate(
   'xpack.alertingV2EpisodesUi.ruleTagsFieldLabel',
   {
     defaultMessage: 'Rule tags',
+  }
+);
+
+export const SOURCE_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.sourceFieldLabel', {
+  defaultMessage: 'Source',
+});
+
+export const SUPPRESSED_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.suppressedFieldLabel',
+  {
+    defaultMessage: 'Suppressed',
+  }
+);
+
+export const REASON_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.reasonFieldLabel', {
+  defaultMessage: 'Reason',
+});
+
+export const GROUPING_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.groupingFieldLabel',
+  {
+    defaultMessage: 'Grouping',
   }
 );

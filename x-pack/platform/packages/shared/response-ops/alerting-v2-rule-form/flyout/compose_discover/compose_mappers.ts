@@ -12,6 +12,7 @@ import {
   splitArtifactsByType,
 } from '../../form/utils/artifact_mappers';
 import { ruleQueryToApiQuery, apiQueryToFormQuery } from '../../form/utils/query_mappers';
+import { toUpdateRuleData } from '../../form/utils/rule_request_mappers';
 import {
   apiStateTransitionToFormStateTransition,
   buildStateTransitionRequest,
@@ -24,6 +25,7 @@ import {
   formNoDataToApiNoData,
   formRecoveryToApiRecovery,
 } from '../../form/utils/lifecycle_mappers';
+import { formReasonToApiReason } from '../../form/utils/reason_mappers';
 import type { FormValues } from '../../form/types';
 
 export const composeFormToCreateRequest = (
@@ -33,15 +35,20 @@ export const composeFormToCreateRequest = (
   const artifacts = mapArtifacts(mergeArtifactsByType(formValues));
   const recovery = formRecoveryToApiRecovery(formValues);
   const noData = formNoDataToApiNoData(formValues);
+  const reason = formReasonToApiReason(formValues);
 
   return {
     kind: formValues.kind,
     metadata: {
       name: formValues.metadata.name,
-      description: formValues.metadata.description,
+      ...(formValues.metadata.description ? { description: formValues.metadata.description } : {}),
       ...(formValues.metadata.tags?.length ? { tags: formValues.metadata.tags } : {}),
-      ...(builderType ? { builder_type: builderType } : {}),
+      ...(formValues.metadata.routingTags?.length
+        ? { routing_tags: formValues.metadata.routingTags }
+        : {}),
+      ...(builderType ? { builder: { type: builderType } } : {}),
     },
+    ...(reason ? { reason } : {}),
     time_field: formValues.timeField,
     schedule: { every: formValues.schedule.every, lookback: formValues.schedule.lookback },
     query: ruleQueryToApiQuery(formValues.query),
@@ -60,19 +67,11 @@ export const composeFormToUpdateRequest = (
   builderType?: string
 ): UpdateRuleData => {
   const { kind, ...request } = composeFormToCreateRequest(formValues, builderType);
-  const { grouping, state_transition, artifacts, metadata, ...rest } = request;
+  const update = toUpdateRuleData(request);
+
   return {
-    ...rest,
-    metadata: {
-      ...metadata,
-      builder_type: metadata.builder_type ?? null,
-      // Empty tags must be sent as an explicit `null` to clear them; omitting
-      // the key would preserve the existing tags on a partial update.
-      tags: formValues.metadata.tags?.length ? formValues.metadata.tags : null,
-    },
-    grouping: grouping ?? null,
-    state_transition: state_transition ?? null,
-    artifacts: artifacts ?? null,
+    ...update,
+    metadata: { ...update.metadata, builder: request.metadata.builder ?? null },
   };
 };
 
@@ -86,7 +85,7 @@ export const mapYamlFormValuesToComposeFormValues = (parsed: FormValues): FormVa
   ...splitArtifactsByType(parsed.artifacts),
 });
 
-export const mapRuleToComposeFormValues = (rule: RuleResponse): FormValues => {
+export const mapRuleToComposeFormValues = (rule: RuleResponse | CreateRuleData): FormValues => {
   const stateTransition = rule.state_transition
     ? apiStateTransitionToFormStateTransition(rule.state_transition)
     : undefined;
@@ -96,13 +95,15 @@ export const mapRuleToComposeFormValues = (rule: RuleResponse): FormValues => {
     metadata: {
       name: rule.metadata.name,
       description: rule.metadata.description,
-      enabled: rule.enabled,
+      enabled: rule.enabled ?? true,
       tags: rule.metadata.tags,
+      routingTags: rule.metadata.routing_tags,
     },
+    ...(rule.reason ? { reason: rule.reason } : {}),
     timeField: rule.time_field,
     schedule: {
       every: rule.schedule.every,
-      lookback: rule.schedule.lookback ?? '1m',
+      lookback: rule.schedule.lookback ?? rule.schedule.every,
     },
     query: apiQueryToFormQuery(rule.query),
     recovery: apiRecoveryToFormRecovery(rule.recovery),

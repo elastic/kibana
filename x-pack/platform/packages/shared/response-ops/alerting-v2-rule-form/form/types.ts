@@ -60,6 +60,11 @@ export interface RuleMetadata {
   enabled: boolean;
   description?: string;
   tags?: string[];
+  routingTags?: string[];
+}
+
+export interface RuleReason {
+  template: string;
 }
 
 export interface RuleSchedule {
@@ -104,6 +109,7 @@ export interface StateTransition {
 export interface FormValues {
   kind: RuleKind;
   metadata: RuleMetadata;
+  reason?: RuleReason;
   timeField: string;
   schedule: RuleSchedule;
   query: RuleQuery;

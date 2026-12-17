@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { Composition } from '@elastic/isomer-sdk';
+import type { ComponentsNode } from '@kbn/isomer-components';
 import type { MaybePromise } from '@kbn/utility-types';
 import type {
   Attachment,
@@ -19,6 +21,18 @@ import type { AttachmentBoundedTool } from './tools';
  */
 export interface AttachmentValidateContext {
   request: KibanaRequest;
+}
+
+/**
+ * Context passed to the {@link AttachmentTypeDefinition.onOriginUpdated} hook.
+ */
+export interface AttachmentOriginUpdatedContext {
+  request: KibanaRequest;
+  conversationId: string;
+  /** The agent the conversation belongs to. */
+  agentId: string;
+  /** Whether the caller has the privilege to create and edit agents. */
+  canManageAgents: boolean;
 }
 
 /**
@@ -65,12 +79,25 @@ export interface AttachmentTypeDefinition<TType extends string = string, TConten
     context: AttachmentResolveContext
   ) => MaybePromise<boolean>;
   /**
+   * Optional hook called by the update-origin route after a user links the attachment to an origin
+   * (e.g. a card that created a saved object). A thrown error does not fail the request: it is
+   * logged and returned to the client as a warning, so keep the message user-readable.
+   */
+  onOriginUpdated?: (
+    attachment: VersionedAttachmentWithOrigin<TType, TContent>,
+    context: AttachmentOriginUpdatedContext
+  ) => MaybePromise<void>;
+  /**
    * should return the list of tools from the registry which should be exposed to the agent
    * when attachments of that type are present in the conversation.
    *
    * Should be used to expose generic tools related to the attachment type.
    *
    * E.g. the "esql" attachment type exposes the "execute_esql" tool that way.
+   *
+   * The tools are exposed as dynamic tools while at least one attachment of the type is active:
+   * their definitions are rendered once, after the first attachment event of the type, and the
+   * agent calls them through `execute_dynamic_tool`. They are never added to its native tool list.
    */
   getTools?: () => string[];
   /**
@@ -89,6 +116,16 @@ export interface AttachmentTypeDefinition<TType extends string = string, TConten
    * Defaults to the global DEFAULT_MAX_CONTENT_LENGTH (10 000).
    */
   maxContentLength?: number;
+  /**
+   * Maps the attachment, at the version being rendered, to a surface composition: what a person
+   * sees on a surface, such as Slack or the browser, never what the agent reads. It runs on the
+   * server, and the same composition renders on every surface, so it must not assume one.
+   * Without it, those surfaces leave the attachment out.
+   */
+  toSurfaceComposition?: (
+    attachment: Attachment<TType, TContent>,
+    context: AttachmentSurfaceCompositionContext
+  ) => MaybePromise<SurfaceComposition>;
 }
 
 /**
@@ -108,6 +145,22 @@ export interface AttachmentResolveContext extends AttachmentFormatContext {
    */
   savedObjectsClient: SavedObjectsClientContract;
 }
+
+/**
+ * Context passed to the {@link AttachmentTypeDefinition.toSurfaceComposition} function: the
+ * request and space it renders for, like {@link AttachmentFormatContext}, and the agent that
+ * rendered it.
+ */
+export interface AttachmentSurfaceCompositionContext extends AttachmentFormatContext {
+  agentId: string;
+}
+
+/**
+ * An [Isomer](https://github.com/elastic/isomer) composition built from Agent Builder's node
+ * types: the same document renders to every surface, such as Slack. What an attachment type's
+ * `toSurfaceComposition` returns, and what a response message becomes.
+ */
+export type SurfaceComposition = Composition<ComponentsNode>;
 
 /**
  * Return type for attachment's validation handlers.

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   EuiFlexItem,
   EuiLoadingSpinner,
@@ -15,6 +15,7 @@ import {
   EuiScreenReaderOnly,
   EuiSpacer,
   EuiText,
+  type UseEuiTheme,
 } from '@elastic/eui';
 import { ApproximationBadge } from '@kbn/esql-browser';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -36,7 +37,6 @@ import type {
 import {
   DataLoadingState,
   useColumns,
-  type DataTableColumnsMeta,
   getRenderCustomToolbarWithElements,
   getDataGridDensity,
   getRowHeight,
@@ -53,6 +53,7 @@ import useLatest from 'react-use/lib/useLatest';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import { DISCOVER_CELL_ACTIONS_TRIGGER_ID } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { BehaviorSubject } from 'rxjs';
+import { createDataViewDataSource } from '../../../../../common/data_sources';
 import { DiscoverGrid } from '../../../../components/discover_grid';
 import { getDefaultRowsPerPage } from '../../../../../common/constants';
 import {
@@ -71,7 +72,6 @@ import {
 import { useFetchMoreRecords } from './use_fetch_more_records';
 import { onResizeGridColumn } from '../../../../utils/on_resize_grid_column';
 import { showTimeFieldColumn } from '../../../../utils/show_time_field_column';
-import { columnsToColumnsMeta } from '../../../../utils/columns_to_columns_meta';
 import { useIsEsqlMode } from '../../hooks/use_is_esql_mode';
 import type {
   CellRenderersExtensionParams,
@@ -93,6 +93,7 @@ import {
 import type { CascadedDocumentsContext } from './cascaded_documents';
 import { isCascadedDocumentsVisible } from './cascaded_documents';
 import { SaveDiscoverTableButton } from './save_discover_table_button';
+import { DiscoverSearchErrorCallout } from './discover_search_error_callout';
 import type { RenderViewModeToggle } from '../../../../components/view_mode_toggle';
 
 // export needs for testing
@@ -106,11 +107,14 @@ export const onResize = (
 
 function DiscoverDocumentsComponent({
   renderViewModeToggle,
+  panelsToggle,
   dataView,
   onAddFilter,
   onFieldEdited,
 }: {
   renderViewModeToggle: RenderViewModeToggle;
+  /** Panels toggle to keep available when the error is shown in place of the documents */
+  panelsToggle?: ReactElement;
   dataView: DataView;
   onAddFilter?: DocViewFilterFn;
   onFieldEdited?: (options: { editedDataView: DataView }) => void;
@@ -210,9 +214,9 @@ function DiscoverDocumentsComponent({
   const setExpandedDoc = useCurrentTabAction(internalStateActions.setExpandedDoc);
   const getExpandedDocSetter = useCallback(
     (
-        owner: string,
-        expandedDocCascadePath?: ExpandedDocCascadePath
-      ): NonNullable<UnifiedDataTableProps['setExpandedDoc']> =>
+      owner: string,
+      expandedDocCascadePath?: ExpandedDocCascadePath
+    ): NonNullable<UnifiedDataTableProps['setExpandedDoc']> =>
       (
         doc: DataTableRecord | undefined,
         options?: {
@@ -330,13 +334,6 @@ function DiscoverDocumentsComponent({
     [uiSettings, query]
   );
 
-  const columnsMeta: DataTableColumnsMeta | undefined = useMemo(
-    () =>
-      currentDataSource.kind === 'esql'
-        ? columnsToColumnsMeta(currentDataSource.getColumns())
-        : undefined,
-    [currentDataSource]
-  );
   const filters = useCurrentTabSelector(selectTabCombinedFilters);
 
   const cellActionsMetadata = useAdditionalCellActions({
@@ -348,6 +345,21 @@ function DiscoverDocumentsComponent({
   });
 
   const updateESQLQuery = useCurrentTabAction(internalStateActions.updateESQLQuery);
+  const onOpenInNewTab = useCallback<NonNullable<UnifiedDataTableProps['onOpenInNewTab']>>(
+    ({ query: newQuery, filters: newFilters, dataViewId, timeRange, tabLabel }) =>
+      dispatch(
+        internalStateActions.openInNewTab({
+          tabLabel,
+          appState: {
+            query: newQuery,
+            filters: newFilters,
+            ...(dataViewId ? { dataSource: createDataViewDataSource({ dataViewId }) } : {}),
+          },
+          globalState: { timeRange },
+        })
+      ),
+    [dispatch]
+  );
   const onUpdateESQLQuery: UpdateESQLQueryFn = useCallback(
     (queryOrUpdater) => {
       dispatch(updateESQLQuery({ queryOrUpdater }));
@@ -382,12 +394,23 @@ function DiscoverDocumentsComponent({
   const esqlVariables = useCurrentTabSelector((tab) => tab.esqlVariables);
   const esqlApproximation = useAppStateSelector((state) => state.esqlApproximation ?? false);
   // Same ES|QL table the histogram uses, so Summary cells can fetch without waiting for the chart.
+  const {
+    result: documentsResult,
+    dataSource: documentsDataSource,
+    fetchStatus: documentsFetchStatus,
+    approximationApplied: documentsApproximationApplied,
+  } = documentState;
   const { table: esqlTable } = useMemo(
     () =>
       getEsqlDatatableFromDocuments({
-        documentsValue: documentState,
+        documentsValue: {
+          result: documentsResult,
+          dataSource: documentsDataSource,
+          fetchStatus: documentsFetchStatus,
+          approximationApplied: documentsApproximationApplied,
+        },
       }),
-    [documentState]
+    [documentsResult, documentsDataSource, documentsFetchStatus, documentsApproximationApplied]
   );
   // New result identity after refresh - keeps sparkline cache from reusing a stale series.
   const requestId = useMemo(() => getGridRequestId(documentState.result), [documentState.result]);
@@ -503,11 +526,12 @@ function DiscoverDocumentsComponent({
   const latestCascadedDocumentsDataGridsUiState = useLatest(
     useCurrentTabSelector((tab) => tab.uiState.cascadedDocumentsDataGridMap)
   );
-  const {
-    availableCascadeGroups,
-    selectedCascadeGroups,
-    columnsMeta: cascadedColumnsMeta,
-  } = useCurrentTabSelector((tab) => tab.cascadedDocumentsState);
+  const cascadedLeafDataSource = useCurrentTabRuntimeState(
+    (runtimeState) => runtimeState.cascadedLeafDataSource$
+  );
+  const { availableCascadeGroups, selectedCascadeGroups } = useCurrentTabSelector(
+    (tab) => tab.cascadedDocumentsState
+  );
   const setSelectedCascadeGroups = useCurrentTabAction(
     internalStateActions.setSelectedCascadeGroups
   );
@@ -527,7 +551,7 @@ function DiscoverDocumentsComponent({
       cascadedDocumentsFetcher,
       availableCascadeGroups,
       selectedCascadeGroups,
-      cascadedColumnsMeta,
+      cascadedLeafDataSource,
       esqlQuery: query,
       esqlVariables,
       timeRange: requestParams.timeRangeAbsolute,
@@ -552,7 +576,7 @@ function DiscoverDocumentsComponent({
   }, [
     availableCascadeGroups,
     cascadedDocumentsFetcher,
-    cascadedColumnsMeta,
+    cascadedLeafDataSource,
     dispatch,
     esqlVariables,
     expandedDoc$,
@@ -571,6 +595,20 @@ function DiscoverDocumentsComponent({
     setSelectedCascadeGroups,
     renderViewModeToggle,
   ]);
+
+  if (documentState.fetchStatus === FetchStatus.ERROR && documentState.error) {
+    // displayed in place of the documents if they failed to load while the chart is already displayed
+    return (
+      <>
+        {panelsToggle && (
+          <EuiFlexItem grow={false} css={styles.panelsToggle}>
+            {panelsToggle}
+          </EuiFlexItem>
+        )}
+        <DiscoverSearchErrorCallout error={documentState.error} failedQuery={documentState.query} />
+      </>
+    );
+  }
 
   if (isDataViewLoading || (isEmptyDataResult && isDataLoading)) {
     return (
@@ -602,7 +640,6 @@ function DiscoverDocumentsComponent({
             ariaLabelledBy="documentsAriaLabel"
             cascadedDocumentsContext={cascadedDocumentsContext}
             columns={currentColumns}
-            columnsMeta={columnsMeta}
             expandedDoc={expandedDocOwner === DEFAULT_EXPANDED_DOC_OWNER ? expandedDoc : undefined}
             dataView={dataView}
             dataSource={currentDataSource}
@@ -610,8 +647,8 @@ function DiscoverDocumentsComponent({
               isDataLoading
                 ? DataLoadingState.loading
                 : isMoreDataLoading
-                ? DataLoadingState.loadingMore
-                : DataLoadingState.loaded
+                  ? DataLoadingState.loadingMore
+                  : DataLoadingState.loaded
             }
             rows={rows}
             sort={(sort as SortOrder[]) || []}
@@ -621,6 +658,7 @@ function DiscoverDocumentsComponent({
             showTimeCol={showTimeCol}
             settings={grid}
             onFilter={onAddFilter as DocViewFilterFn}
+            onOpenInNewTab={onOpenInNewTab}
             onSetColumns={onSetColumns}
             onSort={onSort}
             onResize={onResizeDataGrid}
@@ -630,7 +668,6 @@ function DiscoverDocumentsComponent({
             rowHeightState={rowHeight}
             onUpdateRowHeight={onUpdateRowHeight}
             isSortEnabled={true}
-            isPlainRecord={isEsqlMode}
             isPaginationEnabled={!isEsqlMode}
             rowsPerPageState={rowsPerPage ?? getDefaultRowsPerPage(services.uiSettings)}
             onUpdateRowsPerPage={onUpdateRowsPerPage}
@@ -643,12 +680,10 @@ function DiscoverDocumentsComponent({
             maxDocFieldsDisplayed={uiSettings.get(MAX_DOC_FIELDS_DISPLAYED)}
             externalAdditionalControls={
               approximationApplied ? (
-                <span style={{ marginRight: 4 }}>
-                  <ApproximationBadge
-                    isApproximationApplied
-                    data-test-subj="discoverApproximationApplied"
-                  />
-                </span>
+                <ApproximationBadge
+                  isApproximationApplied
+                  data-test-subj="discoverApproximationApplied"
+                />
               ) : undefined
             }
             renderDocumentView="external"
@@ -661,6 +696,7 @@ function DiscoverDocumentsComponent({
             dataGridDensityState={density}
             onUpdateDataGridDensity={onUpdateDensity}
             query={query}
+            filters={filters}
             cellActionsTriggerId={DISCOVER_CELL_ACTIONS_TRIGGER_ID}
             cellActionsMetadata={cellActionsMetadata}
             cellActionsHandling="append"
@@ -685,6 +721,10 @@ const componentStyles = {
     position: 'relative',
     minHeight: 0,
   }),
+  panelsToggle: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      padding: euiTheme.size.s,
+    }),
   progress: css({
     zIndex: 2,
   }),

@@ -10,11 +10,11 @@ import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiLink, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ContentListTable, type ContentListItem } from '@kbn/content-list';
-import { SERVICE_PROVIDERS } from '@kbn/inference-endpoint-ui-common';
+import { SERVICE_PROVIDERS, getProviderKeyForCreator } from '@kbn/inference-endpoint-ui-common';
 import {
   getModelEOLDate,
   getModelReleaseDate,
-  getProviderKeyForCreator,
+  getTaskTypeCategoryLabel,
 } from '../../utils/eis_utils';
 import {
   EIS_END_OF_LIFE_SORT_FIELD,
@@ -75,11 +75,10 @@ export const EisTable = ({ onViewModelDetails }: EisTableProps) => (
         defaultMessage: 'Type',
       })}
       width="12em"
-      sortable
       data-test-subj="eisTableType"
       render={(item: ContentListItem) => {
         const { categories } = toGroupedModel(item);
-        return categories.length > 0 ? categories.join(', ') : '--';
+        return categories.length > 0 ? categories.map(getTaskTypeCategoryLabel).join(', ') : '--';
       }}
     />
     <Column
@@ -88,7 +87,6 @@ export const EisTable = ({ onViewModelDetails }: EisTableProps) => (
         defaultMessage: 'Provider',
       })}
       width="12em"
-      sortable
       data-test-subj="eisTableProvider"
       render={(item: ContentListItem) => toGroupedModel(item).modelCreator}
     />
@@ -98,7 +96,6 @@ export const EisTable = ({ onViewModelDetails }: EisTableProps) => (
         defaultMessage: 'Released',
       })}
       width="12em"
-      sortable
       data-test-subj="eisTableReleased"
       render={(item: ContentListItem) => (
         <EisTableDateCell
@@ -114,7 +111,6 @@ export const EisTable = ({ onViewModelDetails }: EisTableProps) => (
         defaultMessage: 'End of Life',
       })}
       width="12em"
-      sortable
       data-test-subj="eisTableEndOfLife"
       render={(item: ContentListItem) => (
         <EisTableDateCell

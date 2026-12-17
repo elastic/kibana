@@ -1,0 +1,98 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
+import { INVESTIGATION_FAILED_TRIGGER_ID } from '../../common/workflows/triggers';
+import type { GetTriggerEmitter } from '../types';
+import { InvestigationFailureContextError } from '../client/errors';
+import { sendInvestigationNotifications } from '../lib/notifications/send_investigation_notifications';
+import type { InvestigationNotificationDeps } from '../lib/notifications/send_investigation_notifications';
+import {
+  notifyInvestigationNotCreated,
+  type NotCreatedNoticeDeps,
+} from '../lib/notifications/notify_investigation_not_created';
+import {
+  handleInvestigationFailureStepCommonDefinition,
+  handleInvestigationFailureStepInputSchema,
+} from '../../common/workflows/steps/handle_investigation_failure';
+
+export const handleInvestigationFailureStepDefinition = (
+  deps: InvestigationNotificationDeps &
+    NotCreatedNoticeDeps & { getTriggerEmitter: GetTriggerEmitter }
+) =>
+  createServerStepDefinition({
+    ...handleInvestigationFailureStepCommonDefinition,
+    handler: async (context) => {
+      if (context.abortSignal.aborted) {
+        return { output: { sent: 0, failed: 0, unconfirmed: 0 } };
+      }
+      const { investigation_id: investigationId, reason } =
+        handleInvestigationFailureStepInputSchema.parse(context.input);
+      const request = context.contextManager.getFakeRequest();
+      const {
+        kibanaUrl,
+        execution: { id: executionId },
+        workflow: { spaceId },
+      } = context.contextManager.getContext();
+      const client = deps.getInvestigationsClient(request, spaceId);
+      try {
+        await client.ensureForFailure(investigationId, executionId, reason);
+      } catch (error) {
+        if (!(error instanceof InvestigationFailureContextError)) {
+          await notifyInvestigationNotCreated(
+            deps,
+            {
+              request,
+              spaceId,
+              executionId,
+              kibanaUrl,
+              logger: context.logger,
+              abortSignal: context.abortSignal,
+            },
+            { investigationId, reason }
+          );
+          throw error;
+        }
+      }
+      const output = await sendInvestigationNotifications(deps, context, {
+        investigationId,
+        phase: 'failed',
+        reason,
+        onTerminalPhaseSelected: async () => {
+          try {
+            const emitter = deps.getTriggerEmitter(request);
+            if (!emitter) {
+              return;
+            }
+            const lifecycleSubject = await client.getLifecycleSubject(investigationId);
+            if (lifecycleSubject) {
+              const correlation = await client.getLifecycleCorrelation(
+                investigationId,
+                executionId
+              );
+              emitter(INVESTIGATION_FAILED_TRIGGER_ID, {
+                investigation_id: investigationId,
+                workflow_execution_id: executionId,
+                execution_id: executionId,
+                ...correlation,
+                subject: lifecycleSubject.subject,
+                trigger_type: lifecycleSubject.triggerType,
+                started_at: lifecycleSubject.startedAt,
+                status: 'failed',
+                completed_at: new Date().toISOString(),
+              });
+            }
+          } catch (error) {
+            context.logger.warn(`Could not emit investigation failure: ${error.message}`);
+          }
+        },
+      });
+      // After notifications, so the reads it makes never delay them.
+      await client.reportRunEnded(investigationId, executionId, 'failed');
+      return { output };
+    },
+  });

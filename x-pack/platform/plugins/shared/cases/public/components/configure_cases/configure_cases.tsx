@@ -54,7 +54,7 @@ const getFormWrapperCss = (euiTheme: EuiThemeComputed) => css`
 
 type LegacyFlyoutType = 'customField' | 'template';
 
-export const ConfigureCasesRedesign: React.FC = React.memo(() => {
+export const ConfigureCases: React.FC = React.memo(() => {
   useCasesBreadcrumbs(CasesDeepLinkId.casesConfigure);
   const { euiTheme } = useEuiTheme();
   const { permissions } = useCasesContext();
@@ -75,6 +75,7 @@ export const ConfigureCasesRedesign: React.FC = React.memo(() => {
     customFields,
     templates,
     observableTypes,
+    observableTypeSettings,
     extractObservables,
     workflowTags,
     isPersistingConfiguration,
@@ -101,6 +102,7 @@ export const ConfigureCasesRedesign: React.FC = React.memo(() => {
     ConnectorEditFlyout,
     onEditObservableType,
     onDeleteObservableType,
+    onSaveObservableTypeRows,
     AddOrEditObservableTypeFlyout,
   } = useConfigureCasesController<LegacyFlyoutType>();
 
@@ -220,8 +222,14 @@ export const ConfigureCasesRedesign: React.FC = React.memo(() => {
                   >
                     <ObservableTypes
                       observableTypes={observableTypes}
+                      observableTypeSettings={observableTypeSettings}
                       isLoading={isLoadingCaseConfiguration}
-                      disabled={isLoadingCaseConfiguration}
+                      disabled={
+                        isLoadingCaseConfiguration ||
+                        !isCaseConfigurationFetched ||
+                        isConfigurationFetchError
+                      }
+                      showFields={isExtractObservablesEnabled}
                       hideTitle
                       useLineSeparators
                       handleAddObservableType={() =>
@@ -229,6 +237,7 @@ export const ConfigureCasesRedesign: React.FC = React.memo(() => {
                       }
                       handleDeleteObservableType={onDeleteObservableType}
                       handleEditObservableType={onEditObservableType}
+                      handleSaveObservableTypeRows={onSaveObservableTypeRows}
                     />
                   </SettingsSection>
                 )}
@@ -291,7 +300,7 @@ export const ConfigureCasesRedesign: React.FC = React.memo(() => {
   );
 });
 
-ConfigureCasesRedesign.displayName = 'ConfigureCasesRedesign';
+ConfigureCases.displayName = 'ConfigureCases';
 
 // eslint-disable-next-line import/no-default-export
-export { ConfigureCasesRedesign as default };
+export { ConfigureCases as default };

@@ -9,26 +9,38 @@
 
 import { buildPath, isHttpFetchError, type IHttpFetchError } from '@kbn/core-http-browser';
 import type { HttpStart } from '@kbn/core/public';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import { SavedSearchType, type DiscoverSession } from '@kbn/saved-search-plugin/common';
 import {
-  DISCOVER_SESSION_INTERNAL_API_BASE_PATH,
+  DISCOVER_SESSION_API_BASE_PATH,
   DISCOVER_SESSION_API_VERSION,
+  DISCOVER_SESSION_INTERNAL_API_BASE_PATH,
+  DISCOVER_SESSION_INTERNAL_API_VERSION,
 } from '../../common/constants';
 import type {
   DiscoverSessionInternalDataInput,
   DiscoverSessionInternalResponse,
   DiscoverSessionInternalGetResponse,
 } from '../../server/api/internal_schema';
+import type { DiscoverSessionSearchResponse } from '../../server/api/schema';
 import type { deserializeEsqlControls } from '../../common/session/control_panels';
 
 export interface DiscoverSessionClient {
   create: (data: DiscoverSessionClientRequestData) => Promise<DiscoverSessionInternalResponse>;
+  search: (params: DiscoverSessionClientSearchParams) => Promise<DiscoverSessionSearchResponse>;
   get: (id: string) => Promise<DiscoverSessionClientGetResult>;
   upsert: (
     id: string,
     data: DiscoverSessionClientRequestData
   ) => Promise<DiscoverSessionInternalResponse>;
+  delete: (id: string) => Promise<void>;
+}
+
+export interface DiscoverSessionClientSearchParams {
+  query?: string;
+  tags?: string[];
+  page?: number;
+  perPage?: number;
 }
 
 export type DiscoverSessionClientRequestData = Omit<DiscoverSessionInternalDataInput, 'tabs'> & {
@@ -36,7 +48,7 @@ export type DiscoverSessionClientRequestData = Omit<DiscoverSessionInternalDataI
 };
 
 export type DiscoverSessionClientRequestTab<
-  Tab = DiscoverSessionInternalDataInput['tabs'][number]
+  Tab = DiscoverSessionInternalDataInput['tabs'][number],
 > = {
   [Key in keyof Tab]: Key extends 'control_panels'
     ? ReturnType<typeof deserializeEsqlControls>
@@ -55,10 +67,22 @@ export type DiscoverSessionClientGetResult = DiscoverSessionInternalGetResponse 
 /** Uses the internal session routes so Discover keeps inline Data View IDs. */
 export const createDiscoverSessionClient = (http: HttpStart): DiscoverSessionClient => ({
   create: (data) =>
+    http.post<DiscoverSessionInternalResponse>(DISCOVER_SESSION_INTERNAL_API_BASE_PATH, {
+      version: DISCOVER_SESSION_INTERNAL_API_VERSION,
+      body: JSON.stringify(data),
+    }),
+
+  // Search only returns summaries, so the public route is enough here
+  search: ({ query, tags, page, perPage }) =>
     requestWithReadableError(() =>
-      http.post<DiscoverSessionInternalResponse>(DISCOVER_SESSION_INTERNAL_API_BASE_PATH, {
+      http.get<DiscoverSessionSearchResponse>(DISCOVER_SESSION_API_BASE_PATH, {
         version: DISCOVER_SESSION_API_VERSION,
-        body: JSON.stringify(data),
+        query: {
+          query: query || undefined,
+          tags: tags?.length ? tags : undefined,
+          page,
+          per_page: perPage,
+        },
       })
     ),
 
@@ -68,7 +92,7 @@ export const createDiscoverSessionClient = (http: HttpStart): DiscoverSessionCli
         const { body, response } = await http.get<DiscoverSessionInternalGetResponse>(
           buildDiscoverSessionPath(id),
           {
-            version: DISCOVER_SESSION_API_VERSION,
+            version: DISCOVER_SESSION_INTERNAL_API_VERSION,
             asResponse: true,
           }
         );
@@ -86,13 +110,17 @@ export const createDiscoverSessionClient = (http: HttpStart): DiscoverSessionCli
     ),
 
   upsert: (id, data) =>
-    requestWithReadableError(() =>
-      http.put<DiscoverSessionInternalResponse>(buildDiscoverSessionPath(id), {
-        version: DISCOVER_SESSION_API_VERSION,
-        body: JSON.stringify(data),
-      })
-    ),
-  // TODO: Add DELETE when connecting Discover's session deletion flow to the HTTP API.
+    http.put<DiscoverSessionInternalResponse>(buildDiscoverSessionPath(id), {
+      version: DISCOVER_SESSION_INTERNAL_API_VERSION,
+      body: JSON.stringify(data),
+    }),
+
+  delete: (id) =>
+    requestWithReadableError(async () => {
+      await http.delete(buildDiscoverSessionPath(id), {
+        version: DISCOVER_SESSION_INTERNAL_API_VERSION,
+      });
+    }),
 });
 
 /** Builds the path for one Discover session. */

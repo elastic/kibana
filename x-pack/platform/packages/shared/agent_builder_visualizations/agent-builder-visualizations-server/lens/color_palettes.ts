@@ -95,14 +95,19 @@ export const getColorConfigPromptContent = (
   const stepsCount = coloring?.dynamic?.recommendedStepCount ?? CATALOG_PREVIEW_STEPS;
   const previewStepCounts = [...new Set([stepsCount, ...getExistingStepCounts(existingConfig)])];
 
+  const explicitStepsRule =
+    'Generate explicit `steps` only when the chart rules above allow it or the user asks for a custom palette or exact thresholds.';
   const lines: string[] = [
     'COLOR MECHANICS:',
-    '- Prefer Lens defaults for unknown-scale data: `color: { type: "auto" }` or omit `color`. Generate explicit `steps` only when the chart rules above allow it or the user asks for a custom palette or exact thresholds.',
+    // Table badges need a palette that knows which direction is worse, which `auto` does not.
+    chartType === SupportedChartType.Datatable
+      ? `- ${explicitStepsRule}`
+      : `- Prefer Lens defaults for unknown-scale data: \`color: { type: "auto" }\` or omit \`color\`. ${explicitStepsRule}`,
   ];
 
   if (supportsDynamic && supportsCategorical) {
     lines.push(
-      '- Numeric columns use `color: { type: "auto" }` by default, and `color: { type: "dynamic", range, steps: [...] }` only when explicit steps are allowed. Keyword and text columns use `color: { mode: "categorical", palette: "<palette id>", mapping: [] }`. NEVER apply categorical mapping to a numeric column or dynamic steps to a keyword column, and never use the deprecated `type: "legacy_dynamic"`.'
+      '- Numeric columns use `color: { type: "dynamic", range, steps: [...] }`, or `color: { type: "distributed_palette", palette }` where the chart rules above call for it. Keyword and text columns use `color: { mode: "categorical", palette: "<palette id>", mapping: [] }`. NEVER apply categorical mapping to a numeric column or dynamic steps to a keyword column, and never use the deprecated `type: "legacy_dynamic"`.'
     );
   }
 
@@ -114,14 +119,14 @@ export const getColorConfigPromptContent = (
             stepsCount === 1 ? '' : 's'
           } for a new color config, or the existing step count when editing one`;
     lines.push(
-      `- For explicit \`steps\`, pick exactly ONE palette from the previews below: "Status" for threshold bands, "Temperature" for intensity, "Complementary" for divergence, "Negative"/"Positive" for adverse/favorable values, "Cool"/"Warm"/"Gray" for neutral magnitude. Use ${bandCount}, with every \`steps[*].color\` hex copied from that palette's preview line for that count.`,
-      "- Step thresholds are data values in the metric column's unit and scale, not display labels. For rates, do not assume per-second thresholds unless the ES|QL query computes per-second values. Keep palette order. To reverse it, reverse the `steps` colors yourself, since there is no `reverse` field."
+      `- For explicit \`steps\`, pick exactly ONE palette from the previews below: "Status" for threshold bands, "Temperature" for intensity, "Complementary" for divergence, "Negative"/"Positive" for adverse/favorable values, "Cool"/"Warm"/"Gray" for neutral magnitude. Use ${bandCount}, with every \`steps[*].color\` hex copied from that palette's preview line for that count. When the user names specific colors, use those colors instead, keeping the step count and thresholds.`,
+      "- Each step is `{ gte, lt, color }`, and the last step uses `lte` instead of `lt`. Step thresholds are data values in the metric column's unit and scale, not display labels. For rates, do not assume per-second thresholds unless the ES|QL query computes per-second values. Keep palette order. To reverse it, reverse the `steps` colors yourself, since there is no `reverse` field."
     );
   }
 
   if (supportsCategorical) {
     lines.push(
-      '- Categorical `palette` MUST be one of the ids below verbatim (e.g. `"default"`, `"severity"`). Leave `mapping: []` unless the user names specific values to color. In that case use `color: { type: "color_code", value: "#hex" }` per entry, with the hex drawn from one of the palettes below.'
+      '- Categorical `palette` MUST be one of the ids below verbatim (e.g. `"default"`, `"severity"`). Leave `mapping: []` unless the user names specific values to color. In that case add one `{ values: ["<value>"], color: { type: "color_code", value: "#hex" } }` entry per value, with the hex drawn from one of the palettes below unless the user names specific colors.'
     );
   }
 

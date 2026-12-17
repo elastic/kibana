@@ -11,6 +11,9 @@ jest.mock('../../../kibana_services');
 jest.mock('./util/load_index_settings');
 
 import type { SearchSource } from '@kbn/data-plugin/public';
+import type { DataView } from '@kbn/data-plugin/common';
+import type { DataViewField } from '@kbn/data-views-plugin/common';
+import type { Adapters } from '@kbn/inspector-plugin/common/adapters';
 import { decode } from '@kbn/rison';
 import { getHttp, getIndexPatternService, getSearchService } from '../../../kibana_services';
 
@@ -19,7 +22,7 @@ import { loadIndexSettings } from './util/load_index_settings';
 import type { VectorSourceRequestMeta } from '../../../../common/descriptor_types';
 import { ESSearchSource } from './es_search_source';
 
-const mockDescriptor = { indexPatternId: 'foo', geoField: 'bar' };
+const mockDescriptor = { index_pattern_id: 'foo', geo_field: 'bar' };
 
 describe('ESSearchSource', () => {
   it('constructor', () => {
@@ -124,8 +127,8 @@ describe('ESSearchSource', () => {
 
       it('should include required props', async () => {
         const esSearchSource = new ESSearchSource({
-          geoField: geoFieldName,
-          indexPatternId: 'ipId',
+          geo_field: geoFieldName,
+          index_pattern_id: 'ipId',
         });
         const tileUrl = await esSearchSource.getTileUrl(requestMeta, '1234', false, 5);
 
@@ -164,8 +167,8 @@ describe('ESSearchSource', () => {
 
       it('should include executionContextId when provided', async () => {
         const esSearchSource = new ESSearchSource({
-          geoField: geoFieldName,
-          indexPatternId: 'ipId',
+          geo_field: geoFieldName,
+          index_pattern_id: 'ipId',
         });
         const tileUrl = await esSearchSource.getTileUrl(
           {
@@ -187,14 +190,14 @@ describe('ESSearchSource', () => {
     it('limit', () => {
       const esSearchSource = new ESSearchSource({
         ...mockDescriptor,
-        scalingType: SCALING_TYPES.LIMIT,
+        scaling_type: SCALING_TYPES.LIMIT,
       });
       expect(esSearchSource.isFilterByMapBounds()).toBe(true);
     });
     it('mvt', () => {
       const esSearchSource = new ESSearchSource({
         ...mockDescriptor,
-        scalingType: SCALING_TYPES.MVT,
+        scaling_type: SCALING_TYPES.MVT,
       });
       expect(esSearchSource.isFilterByMapBounds()).toBe(false);
     });
@@ -204,23 +207,144 @@ describe('ESSearchSource', () => {
     it('limit', () => {
       const esSearchSource = new ESSearchSource({
         ...mockDescriptor,
-        scalingType: SCALING_TYPES.LIMIT,
+        scaling_type: SCALING_TYPES.LIMIT,
       });
       expect(esSearchSource.supportsJoins()).toBe(true);
     });
     it('blended layer', () => {
       const esSearchSource = new ESSearchSource({
         ...mockDescriptor,
-        scalingType: SCALING_TYPES.CLUSTERS,
+        scaling_type: SCALING_TYPES.CLUSTERS,
       });
       expect(esSearchSource.supportsJoins()).toBe(false);
     });
     it('mvt', () => {
       const esSearchSource = new ESSearchSource({
         ...mockDescriptor,
-        scalingType: SCALING_TYPES.MVT,
+        scaling_type: SCALING_TYPES.MVT,
       });
       expect(esSearchSource.supportsJoins()).toBe(true);
+    });
+  });
+
+  describe('getGeoJsonWithMeta', () => {
+    const GEO_FIELD_NAME = 'location';
+
+    const makeHit = (id: string) => ({
+      _id: id,
+      _index: 'test-index',
+      fields: {
+        [GEO_FIELD_NAME]: [{ type: 'Point', coordinates: [-70, 40] }],
+      },
+    });
+
+    const makeHits = (count: number) =>
+      Array.from({ length: count }, (_, i) => makeHit(`hit-${i}`));
+
+    const mockIndexPattern = {
+      flattenHit(hit: Record<string, any>) {
+        return {
+          _id: hit._id,
+          _index: hit._index,
+          [GEO_FIELD_NAME]: hit.fields?.[GEO_FIELD_NAME]?.[0],
+        };
+      },
+      metaFields: ['_id', '_index', '_type', '_score'],
+      fields: {
+        getByName(name: string) {
+          return { name, type: 'geo_point', readFromDocValues: false };
+        },
+      },
+    };
+
+    const topHitsRequestMeta: VectorSourceRequestMeta = {
+      isReadOnly: false,
+      filters: [],
+      zoom: 0,
+      fieldNames: [GEO_FIELD_NAME],
+      timeFilters: { from: 'now', to: '15m', mode: 'relative' },
+      sourceMeta: null,
+      applyGlobalQuery: true,
+      applyGlobalTime: true,
+      applyForceRefresh: true,
+      isForceRefresh: false,
+      isFeatureEditorOpenForLayer: false,
+      executionContext: { name: APP_ID },
+    };
+
+    describe('top hits', () => {
+      it('should return features for each top hit across all entities', async () => {
+        const esSearchSource = new ESSearchSource({
+          index_pattern_id: 'ipId',
+          geo_field: GEO_FIELD_NAME,
+          scaling_type: SCALING_TYPES.TOP_HITS,
+          top_hits_split_field: 'machine.os.raw',
+          top_hits_size: 5,
+        });
+        jest.spyOn(esSearchSource, '_getTopHits').mockResolvedValue({
+          hits: makeHits(10),
+          meta: {
+            areResultsTrimmed: false,
+            areEntitiesTrimmed: false,
+            entityCount: 2,
+            totalEntities: 2,
+            warnings: [],
+          },
+        });
+        jest
+          .spyOn(esSearchSource, 'getIndexPattern')
+          .mockResolvedValue(mockIndexPattern as unknown as DataView);
+        jest.spyOn(esSearchSource, '_getGeoField').mockResolvedValue({
+          name: GEO_FIELD_NAME,
+          type: ES_GEO_FIELD_TYPE.GEO_POINT,
+        } as unknown as DataViewField);
+
+        const { data } = await esSearchSource.getGeoJsonWithMeta(
+          'test',
+          topHitsRequestMeta,
+          jest.fn(),
+          jest.fn(),
+          {} as unknown as Adapters
+        );
+        expect(data.features).toHaveLength(10);
+      });
+
+      it('should pass through meta from top hits response', async () => {
+        const esSearchSource = new ESSearchSource({
+          index_pattern_id: 'ipId',
+          geo_field: GEO_FIELD_NAME,
+          scaling_type: SCALING_TYPES.TOP_HITS,
+          top_hits_split_field: 'machine.os.raw',
+          top_hits_size: 1,
+        });
+        const topHitsMeta = {
+          areResultsTrimmed: true,
+          areEntitiesTrimmed: true,
+          entityCount: 10000,
+          totalEntities: 20000,
+          warnings: [],
+        };
+        jest.spyOn(esSearchSource, '_getTopHits').mockResolvedValue({
+          hits: makeHits(5),
+          meta: topHitsMeta,
+        });
+        jest
+          .spyOn(esSearchSource, 'getIndexPattern')
+          .mockResolvedValue(mockIndexPattern as unknown as DataView);
+        jest.spyOn(esSearchSource, '_getGeoField').mockResolvedValue({
+          name: GEO_FIELD_NAME,
+          type: ES_GEO_FIELD_TYPE.GEO_POINT,
+        } as unknown as DataViewField);
+
+        const { meta } = await esSearchSource.getGeoJsonWithMeta(
+          'test',
+          topHitsRequestMeta,
+          jest.fn(),
+          jest.fn(),
+          {} as unknown as Adapters
+        );
+        expect(meta).toEqual(topHitsMeta);
+      });
     });
   });
 });

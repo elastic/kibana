@@ -14,20 +14,24 @@ import type {
   IndexAutocompleteItem,
 } from '@kbn/esql-types';
 import type { monaco } from '@kbn/code-editor';
-import { BROWSER_POPOVER_WIDTH, DataSourceSelectionChange } from '@kbn/esql-resource-browser';
+import {
+  DataSourceSelectionChange,
+  type DataSourceSelectionDetails,
+} from '@kbn/esql-resource-browser';
 import {
   computeInsertionText,
   computeRemovalRange,
+  getBrowserPopoverPosition,
   getLocatedSourceItemsFromQuery,
   getSourceCommandContextFromQuery,
   getRangeFromOffsets,
 } from './utils';
 import type { BrowserPopoverPosition } from './types';
 import { IndicesBrowserOpenMode } from './types';
-import { BROWSER_POPOVER_VERTICAL_OFFSET } from './constants';
 import {
   ResourceBrowserType,
   ResourceBrowserOpenedFrom,
+  ViewSelectedSource,
   type ESQLEditorTelemetryService,
 } from '../telemetry/telemetry_service';
 
@@ -68,22 +72,8 @@ export function useDataSourceBrowser({
     const editor = editorRef.current;
     if (!editor) return;
 
-    const cursorPosition = editor.getPosition();
-    if (!cursorPosition) return;
-
-    const editorCoords = editor.getDomNode()?.getBoundingClientRect();
-    const editorPosition = editor.getScrolledVisiblePosition(cursorPosition);
-    if (!editorCoords || !editorPosition) return;
-
-    const absoluteTop =
-      editorCoords.top + (editorPosition.top ?? 0) + BROWSER_POPOVER_VERTICAL_OFFSET;
-    let absoluteLeft = editorCoords.left + (editorPosition.left ?? 0);
-
-    if (absoluteLeft > editorCoords.width) {
-      absoluteLeft = absoluteLeft - BROWSER_POPOVER_WIDTH;
-    }
-
-    setBrowserPopoverPosition({ top: absoluteTop, left: absoluteLeft });
+    const position = getBrowserPopoverPosition(editor);
+    if (position) setBrowserPopoverPosition(position);
   }, [editorRef]);
 
   const openIndicesBrowser = useCallback(
@@ -165,12 +155,12 @@ export function useDataSourceBrowser({
       // the browser component will fetch sources on its own.
       const shouldUsePreloaded = Boolean(
         (isTSCommandRef.current && preloadedTimeSeriesSources) ||
-          (!isTSCommandRef.current && preloadedFromSources)
+        (!isTSCommandRef.current && preloadedFromSources)
       );
       if (shouldUsePreloaded) {
         const normalized = isTSCommandRef.current
           ? normalizeTimeseriesIndices({ indices: preloadedTimeSeriesSources ?? [] })
-          : preloadedFromSources ?? [];
+          : (preloadedFromSources ?? []);
         preloadedSourcesRef.current = normalized;
       } else {
         preloadedSourcesRef.current = undefined;
@@ -185,7 +175,11 @@ export function useDataSourceBrowser({
   );
 
   const handleDataSourceBrowserSelect = useCallback(
-    (sourceName: string, change: DataSourceSelectionChange) => {
+    (
+      sourceName: string,
+      change: DataSourceSelectionChange,
+      details: DataSourceSelectionDetails
+    ) => {
       const editor = editorRef.current;
       const model = editorModel.current;
       const insertAtOffset = insertionOffsetRef.current;
@@ -221,6 +215,11 @@ export function useDataSourceBrowser({
               : ResourceBrowserOpenedFrom.AUTOCOMPLETE,
           action: change,
         });
+
+        // Deselecting a view is not a selection, so only additions are reported.
+        if (change === DataSourceSelectionChange.Add && details.isView) {
+          telemetryService.trackViewSelected({ source: ViewSelectedSource.RESOURCE_BROWSER });
+        }
       }
 
       // We use minimal edits (insert/delete exact spans) rather than rewriting the whole sources
@@ -281,7 +280,7 @@ export function useDataSourceBrowser({
           items: currentItems,
           at:
             openModeRef.current === IndicesBrowserOpenMode.Badge
-              ? openCursorOffsetRef.current ?? at
+              ? (openCursorOffsetRef.current ?? at)
               : at,
           sourceName,
           mode: openModeRef.current,

@@ -33,7 +33,7 @@ export const RunOptionsButtons: React.FC<RunOptionsButtonsProps> = ({
       <EuiText size="s">
         <FormattedMessage
           id="xpack.contentConnectors.content.connector_detail.configurationConnector.steps.description"
-          defaultMessage="The connector service is a Python package that you host on your own infrastructure. You can deploy with Docker or, optionally, run from source."
+          defaultMessage="The content crawler is a Python package that you host on your own infrastructure. You can deploy with Docker or, optionally, run from source."
         />
         <EuiSpacer />
         <EuiFlexGroup direction="row">
@@ -70,7 +70,7 @@ export const RunOptionsButtons: React.FC<RunOptionsButtonsProps> = ({
               id="xpack.contentConnectors.content.connector_detail.configurationConnector.steps.runConnectorService.source"
               checked={selectedDeploymentMethod === 'source'}
               aria-label={i18n.translate(
-                'xpack.contentConnectorsconnectorConfiguration.sourceTextLabel.ariaLabel',
+                'xpack.contentConnectors.connectorConfiguration.sourceTextLabel.ariaLabel',
                 { defaultMessage: 'Run from source' }
               )}
               name="deployment-method-run-connector"
@@ -82,7 +82,7 @@ export const RunOptionsButtons: React.FC<RunOptionsButtonsProps> = ({
                   <EuiFlexItem grow={false}>
                     <EuiText>
                       {i18n.translate(
-                        'xpack.contentConnectorsconnectorConfiguration.sourceTextLabel',
+                        'xpack.contentConnectors.connectorConfiguration.sourceTextLabel',
                         { defaultMessage: 'Run from source' }
                       )}
                     </EuiText>

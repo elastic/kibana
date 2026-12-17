@@ -20,7 +20,10 @@ export interface BulkCreateOptions {
 }
 
 export class BulkCreateOperationError extends Error {
-  constructor(message: string, public response: BulkResponse) {
+  constructor(
+    message: string,
+    public response: BulkResponse
+  ) {
     super(message);
     this.name = 'BulkCreateOperationError';
   }
@@ -55,7 +58,7 @@ export interface PaginatedSearchOptions extends CommonSearchOptions {
 }
 
 /**
- * Maximum number of distinct active events returned by `findLatestActive`. With stream+rule
+ * Maximum number of distinct live events returned by `findLatestLive`. With `sourceIds` + `ruleUuids`
  * narrowing the result is proportional to the write batch size, so this cap is a safety bound
  * rather than an operational limit. Shared by `EventClient` and `RuleEventsClient`.
  */

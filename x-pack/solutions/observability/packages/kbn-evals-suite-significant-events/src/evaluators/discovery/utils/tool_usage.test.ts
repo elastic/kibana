@@ -28,7 +28,7 @@ const steps: ConverseStep[] = [
     tool_id: TOOL_ID_KI_SEARCH,
     tool_call_id: 'ki-1',
     tool_call_group_id: 'ki-group',
-    params: { kind: ['feature', 'query'], stream_names: ['logs'] },
+    params: { kind: ['feature', 'query'], source_ids: ['logs'] },
     results: [{ type: 'other', data: { knowledge_indicators: [{ kind: 'query' }] } }],
   },
   {
@@ -70,7 +70,7 @@ describe('extractOrderedToolCalls', () => {
       index: 1,
       toolId: TOOL_ID_KI_SEARCH,
       groupId: 'ki-group',
-      params: { kind: ['feature', 'query'], stream_names: ['logs'] },
+      params: { kind: ['feature', 'query'], source_ids: ['logs'] },
     });
     expect(didToolCallReturnRows(calls[1])).toBe(true);
     expect(didToolCallReturnRows(calls[2])).toBe(false);
@@ -470,6 +470,45 @@ describe('summarizeEsqlGrounding', () => {
     expect(summarizeEsqlGrounding(steps)).toEqual({
       noOfToolCalls: 2,
       noOfToolCallsWithResults: 1,
+      noOfToolCallsWithErrors: 0,
+      noOfToolCallsWithoutResult: 0,
+    });
+  });
+
+  it('counts a call that returned an error result separately from an empty one', () => {
+    const failed: ConverseStep = {
+      type: 'tool_call',
+      tool_id: TOOL_ID_EXECUTE_ESQL,
+      tool_call_id: 'esql-3',
+      tool_call_group_id: 'esql-group',
+      params: { query: 'FROM logs | WHERE severity_text == "error"' },
+      results: [{ type: 'error', data: { message: 'verification_exception: ambiguities' } }],
+    };
+    expect(summarizeEsqlGrounding([...steps, failed])).toEqual({
+      noOfToolCalls: 3,
+      noOfToolCallsWithResults: 1,
+      noOfToolCallsWithErrors: 1,
+      noOfToolCallsWithoutResult: 0,
+    });
+  });
+
+  it('counts a call that returned rows and an error result as both', () => {
+    const mixed: ConverseStep = {
+      type: 'tool_call',
+      tool_id: TOOL_ID_EXECUTE_ESQL,
+      tool_call_id: 'esql-4',
+      tool_call_group_id: 'esql-group',
+      params: { query: 'FROM logs | LIMIT 1' },
+      results: [
+        { type: 'esql_results', data: { columns: [{ name: '@timestamp' }], values: [['t']] } },
+        { type: 'error', data: { message: 'partial failure' } },
+      ],
+    };
+    expect(summarizeEsqlGrounding([mixed])).toEqual({
+      noOfToolCalls: 1,
+      noOfToolCallsWithResults: 1,
+      noOfToolCallsWithErrors: 1,
+      noOfToolCallsWithoutResult: 0,
     });
   });
 
@@ -477,6 +516,28 @@ describe('summarizeEsqlGrounding', () => {
     expect(summarizeEsqlGrounding([{ type: 'tool_call', tool_id: TOOL_ID_KI_SEARCH }])).toEqual({
       noOfToolCalls: 0,
       noOfToolCallsWithResults: 0,
+      noOfToolCallsWithErrors: 0,
+      noOfToolCallsWithoutResult: 0,
+    });
+  });
+
+  it('counts only a call without any captured result as missing, not a zero-row response', () => {
+    const zeroRows: ConverseStep = {
+      type: 'tool_call',
+      tool_id: TOOL_ID_EXECUTE_ESQL,
+      tool_call_id: 'esql-5',
+      results: [{ type: 'esql_results', data: { columns: [], values: [] } }],
+    };
+    const missing: ConverseStep = {
+      type: 'tool_call',
+      tool_id: TOOL_ID_EXECUTE_ESQL,
+      tool_call_id: 'esql-6',
+    };
+    expect(summarizeEsqlGrounding([zeroRows, missing])).toEqual({
+      noOfToolCalls: 2,
+      noOfToolCallsWithResults: 0,
+      noOfToolCallsWithErrors: 0,
+      noOfToolCallsWithoutResult: 1,
     });
   });
 });
@@ -493,7 +554,7 @@ describe('extractEventSearchCandidateCount', () => {
         type: 'tool_call',
         tool_id: TOOL_ID_EVENT_SEARCH,
         tool_call_id: 'event-search-1',
-        params: { state: 'active', stream_names: ['logs'] },
+        params: { state: 'active', source_ids: ['logs'] },
         results: [{ type: 'other', data: { events: [{ event_id: 'a' }], total: 1 } }],
       },
     ];
@@ -506,7 +567,7 @@ describe('extractEventSearchCandidateCount', () => {
         type: 'tool_call',
         tool_id: TOOL_ID_EVENT_SEARCH,
         tool_call_id: 'event-search-1',
-        params: { state: 'active', stream_names: ['logs'] },
+        params: { state: 'active', source_ids: ['logs'] },
         results: [{ type: 'other', data: { events: [{ event_id: 'a' }, { event_id: 'b' }] } }],
       },
     ];
@@ -519,7 +580,7 @@ describe('extractEventSearchCandidateCount', () => {
         type: 'tool_call',
         tool_id: TOOL_ID_EVENT_SEARCH,
         tool_call_id: 'event-search-1',
-        params: { state: 'active', stream_names: ['logs'] },
+        params: { state: 'active', source_ids: ['logs'] },
         results: [{ type: 'other', data: { events: [], total: 0 } }],
       },
     ];

@@ -12,7 +12,9 @@ import { euiSelectors } from '../eui_components';
 import type { ScoutPage } from '..';
 import { expect } from '..';
 import { AppMenu } from './app_menu';
+import { Chrome } from './chrome';
 import { RenderablePage } from './utils/renderable_page';
+import { PanelActions } from './panel_actions';
 import { Toasts } from './toasts';
 
 type CommonlyUsedTimeRange =
@@ -30,11 +32,18 @@ interface TimeoutOptions {
 
 const DEFAULT_SAVE_MODAL_TIMEOUT = 30_000;
 const DEFAULT_LIBRARY_TIMEOUT = 30_000;
+/**
+ * Dashboard viewport can be slow to appear on cold CI runs (see https://github.com/elastic/kibana/pull/275767);
+ * the default 10s flakes on slower agents. Revisit once the root cause is fixed.
+ */
+const DEFAULT_VIEWPORT_TIMEOUT = 30_000;
 
 export class DashboardApp {
   private readonly renderable: RenderablePage;
   private readonly toasts: Toasts;
   private readonly appMenu: AppMenu;
+  private readonly panelActions: PanelActions;
+  private readonly chrome: Chrome;
   // Dashboard shell and mode controls
   private readonly settingsFlyout;
   private readonly settingsButton;
@@ -66,10 +75,6 @@ export class DashboardApp {
   private readonly addEmbeddableSuccess;
   private readonly savedSearchDocTable;
 
-  // Markdown panel
-  private readonly markdownEditorApplyButton;
-  private readonly markdownRenderer;
-
   // ES|QL / Visualize editor actions
   private readonly applyFlyoutButton;
   private readonly visualizeSaveAndReturnButton;
@@ -87,6 +92,8 @@ export class DashboardApp {
     this.renderable = new RenderablePage(page);
     this.toasts = new Toasts(page);
     this.appMenu = new AppMenu(page);
+    this.panelActions = new PanelActions(page);
+    this.chrome = new Chrome(page);
 
     // Dashboard shell and mode controls
     this.settingsFlyout = this.page.testSubj.locator('dashboardSettingsFlyout');
@@ -128,10 +135,6 @@ export class DashboardApp {
     this.addEmbeddableSuccess = this.page.testSubj.locator('addEmbeddableToDashboardSuccess');
     this.savedSearchDocTable = this.page.testSubj.locator('embeddedSavedSearchDocTable');
 
-    // Markdown panel
-    this.markdownEditorApplyButton = this.page.testSubj.locator('markdownEditorApplyButton');
-    this.markdownRenderer = this.page.testSubj.locator('markdownRenderer');
-
     // ES|QL / Visualize editor actions
     this.applyFlyoutButton = this.page.testSubj.locator('applyFlyoutButton');
     this.visualizeSaveAndReturnButton = this.page.testSubj.locator('visualizesaveAndReturnButton');
@@ -164,6 +167,34 @@ export class DashboardApp {
     if (opts.waitForRender) {
       await this.waitForRenderComplete();
     }
+  }
+
+  async getDashboardIdFromCurrentUrl(): Promise<string | undefined> {
+    if (this.page.url().includes('/app/r?l=DASHBOARD')) {
+      await this.page.waitForURL((url) => !url.toString().includes('/app/r?l=DASHBOARD'));
+    }
+    return this.getDashboardIdFromUrl(this.page.url());
+  }
+
+  getDashboardIdFromUrl(url: string): string | undefined {
+    const urlSubstring = '#/view/';
+    const startOfIdIndex = url.indexOf(urlSubstring) + urlSubstring.length;
+    if (startOfIdIndex < urlSubstring.length) {
+      return undefined;
+    }
+    const idSubstring = url.substring(startOfIdIndex);
+    const slashIndex = idSubstring.indexOf('/');
+    const queryIndex = idSubstring.indexOf('?');
+    if (slashIndex === -1 && queryIndex === -1) {
+      return idSubstring;
+    }
+    const endIndex =
+      slashIndex === -1
+        ? queryIndex
+        : queryIndex === -1
+          ? slashIndex
+          : Math.min(slashIndex, queryIndex);
+    return idSubstring.substring(0, endIndex);
   }
 
   /** Navigates to the new dashboard creation page and waits for the editor toolbar to load. */
@@ -204,6 +235,14 @@ export class DashboardApp {
     }
   }
 
+  async toggleAutoApplyFilters(value: boolean) {
+    const targetValue = value ? 'true' : 'false';
+    const toggle = this.page.testSubj.locator('dashboardAutoApplyFiltersCheckbox');
+    if ((await toggle.getAttribute('aria-checked')) !== targetValue) {
+      await toggle.click();
+    }
+  }
+
   async applyDashboardSettings() {
     await this.page.testSubj.click('applyCustomizeDashboardButton');
     await expect(this.getSettingsFlyout()).toBeHidden();
@@ -214,18 +253,41 @@ export class DashboardApp {
   // ============================================================
 
   /**
+   * Reads the dashboard mode from the `data-view-mode` attribute on the viewport, mirroring the
+   * FTR `DashboardPageObject`. The viewport only renders once the dashboard has loaded, so a
+   * missing element or attribute means the app never got there and is surfaced as an error
+   * rather than a wrong verdict.
+   */
+  async getViewMode(): Promise<string> {
+    const viewMode = await this.dashboardViewport.getAttribute('data-view-mode', {
+      timeout: DEFAULT_VIEWPORT_TIMEOUT,
+    });
+    if (!viewMode) {
+      throw new Error('The dashboard viewport rendered without a "data-view-mode" attribute');
+    }
+    return viewMode;
+  }
+
+  /**
    * Checks if the dashboard is in view mode.
    */
   async getIsInViewMode(): Promise<boolean> {
-    return this.editModeButton.isVisible();
+    return (await this.getViewMode()) === 'view';
+  }
+
+  /**
+   * Checks if the dashboard is in edit mode.
+   */
+  async getIsInEditMode(): Promise<boolean> {
+    return (await this.getViewMode()) === 'edit';
   }
 
   /**
    * Switches the dashboard to edit mode.
    */
   async switchToEditMode() {
-    await this.editModeButton.click();
-    await this.waitForEditModeActive();
+    await this.appMenu.clickItem(this.editModeButton);
+    await this.waitForViewMode('edit');
   }
 
   /**
@@ -235,24 +297,28 @@ export class DashboardApp {
   async openDashboardWithIdInEditMode(id: string) {
     await this.page.gotoApp('dashboards', { hash: `/view/${id}?_a=(viewMode:edit)` });
     await this.waitForRenderComplete();
-    await this.waitForEditModeActive();
+    await this.waitForViewMode('edit');
   }
 
-  private async waitForEditModeActive() {
-    // Wait for edit mode to be active (drag handles appear).
-    // Multiple drag handles are expected when multiple panels exist.
-    await expect
-      .poll(() => this.page.testSubj.locator('embeddablePanelDragHandle').count())
-      .toBeGreaterThan(0);
+  private async waitForViewMode(mode: 'view' | 'edit') {
+    await this.dashboardViewport
+      .and(this.page.locator(`[data-view-mode="${mode}"]`))
+      .waitFor({ state: 'attached' });
   }
 
   /**
    * Clicks the cancel button to exit edit mode without saving.
    */
-  async clickCancelOutOfEditMode() {
-    await expect(this.viewOnlyModeButton).toBeVisible();
-    await this.viewOnlyModeButton.click();
-    await expect(this.editModeButton).toBeVisible();
+  async clickCancelOutOfEditMode(options?: { discardChanges?: boolean }) {
+    await this.appMenu.clickItem(this.viewOnlyModeButton);
+    if (options?.discardChanges) {
+      // The dashboard can flag unsaved changes on its own, which opens a "Reset dashboard?" modal
+      const confirmDiscardButton = this.page.testSubj.locator('confirmModalConfirmButton');
+      await confirmDiscardButton.click({ timeout: 2_000 }).catch(() => {
+        // No unsaved changes, so there is nothing to confirm
+      });
+    }
+    await this.waitForViewMode('view');
   }
 
   async ensureViewMode() {
@@ -335,6 +401,18 @@ export class DashboardApp {
       await expect(unsavedBadge).toBeHidden();
       await this.toasts.closeAll();
     }
+  }
+
+  /**
+   * Resets the dashboard to its last saved state with "Reset changes" in the save menu, and
+   * confirms the prompt. Expects a saved dashboard in edit mode that has unsaved changes.
+   */
+  async resetChanges() {
+    await this.appMenu.clickItem(this.quickSaveSecondaryButton);
+    await this.page.testSubj.click('dashboardDiscardChangesMenuItem');
+    const confirmResetButton = this.page.testSubj.locator('confirmModalConfirmButton');
+    await confirmResetButton.click();
+    await confirmResetButton.waitFor({ state: 'hidden' });
   }
 
   // ============================================================
@@ -440,27 +518,6 @@ export class DashboardApp {
    */
   async addLens(lensName: string, options?: TimeoutOptions) {
     return this.addEmbeddable(lensName, 'lens', options);
-  }
-
-  /**
-   * Adds a new Markdown panel (by value) to the dashboard.
-   *
-   * @param content - Markdown content to save
-   */
-  async addMarkdownPanel(content: string) {
-    await this.openAddPanelFlyout();
-    await this.panelSelectionSearchInput.fill('Markdown text');
-    await this.page.testSubj.click('create-action-Markdown text');
-
-    const editorInput = this.page.locator('textarea[aria-label="Dashboard markdown editor"]');
-    await expect(editorInput).toBeVisible();
-    await editorInput.fill(content);
-    await this.markdownEditorApplyButton.click();
-
-    // Scope to the renderer containing the content we just typed; the dashboard may
-    // already have other markdown panels, in which case an unfiltered `markdownRenderer`
-    // locator would resolve to multiple elements and trip strict mode.
-    await expect(this.markdownRenderer.filter({ hasText: content })).toBeVisible();
   }
 
   async addMapPanel() {
@@ -629,9 +686,7 @@ export class DashboardApp {
    * Uses the data-render-complete attribute to determine panel rendering completion.
    */
   async waitForRenderComplete() {
-    // Dashboard viewport can be slow to appear on cold CI runs (see https://github.com/elastic/kibana/pull/275767);
-    // the default 10s flakes on slower agents. Revisit once the root cause is fixed.
-    await this.dashboardViewport.waitFor({ state: 'visible', timeout: 30_000 });
+    await this.dashboardViewport.waitFor({ state: 'visible', timeout: DEFAULT_VIEWPORT_TIMEOUT });
 
     await this.waitForControlsReady();
 
@@ -724,7 +779,12 @@ export class DashboardApp {
   }
 
   async openCustomizePanel(title?: string) {
-    await this.clickPanelAction('embeddablePanelAction-ACTION_CUSTOMIZE_PANEL', title);
+    // The customize panel hover action is only available in edit mode.
+    if (await this.getIsInEditMode()) {
+      await this.clickHoverAction('embeddablePanelAction-ACTION_CUSTOMIZE_PANEL', title);
+    } else {
+      await this.clickContextMenuAction('embeddablePanelAction-ACTION_CUSTOMIZE_PANEL', title);
+    }
     await expect(this.customizePanelFlyout).toBeVisible();
   }
 
@@ -803,25 +863,12 @@ export class DashboardApp {
   // ============================================================
 
   /**
-   * Formats a panel title for use in test subject selectors.
-   */
-  private formatTitleForTestSubj(title: string): string {
-    return title.replace(/\s/g, '');
-  }
-
-  /**
    * Gets the hover actions wrapper for a panel by title.
    *
    * @param title - Panel title. If empty, finds first panel by class.
    */
   getPanelHoverActionsLocator(title?: string) {
-    if (!title) {
-      // Fallback: find first panel by class when no title provided
-      return this.page.locator('.embPanel__hoverActionsAnchor');
-    }
-    return this.page.testSubj.locator(
-      `embeddablePanelHoverActions-${this.formatTitleForTestSubj(title)}`
-    );
+    return this.panelActions.getPanelHoverActionsLocator(title);
   }
 
   /**
@@ -829,20 +876,7 @@ export class DashboardApp {
    * Scrolls the panel into view and clicks the menu toggle.
    */
   async openPanelContextMenu(title?: string) {
-    const panelWrapper = this.getPanelHoverActionsLocator(title);
-    await panelWrapper.scrollIntoViewIfNeeded();
-    await panelWrapper.hover();
-
-    const contextMenuOpen = panelWrapper.locator(
-      '[data-test-subj="embeddablePanelContextMenuOpen"]'
-    );
-    if (await contextMenuOpen.isVisible()) {
-      return;
-    }
-
-    const menuIcon = panelWrapper.locator('[data-test-subj="embeddablePanelToggleMenuIcon"]');
-    await menuIcon.click();
-    await expect(contextMenuOpen).toBeVisible();
+    await this.panelActions.openPanelContextMenu(title);
   }
 
   async navigateToLensEditorFromPanel(title?: string) {
@@ -855,48 +889,28 @@ export class DashboardApp {
   }
 
   /**
-   * Checks if a panel action exists as a descendant of the panel wrapper.
+   * Clicks a quick action in the panel's hover actions row.
+   * Fails if the action is not a quick action for the current view mode.
    */
-  private async panelActionExistsInWrapper(
-    actionTestSubj: string,
-    panelWrapper: ReturnType<typeof this.getPanelHoverActionsLocator>
-  ): Promise<boolean> {
-    // Check if the action is a descendant of the panel wrapper (not globally visible)
-    const actionInPanel = panelWrapper.locator(`[data-test-subj="${actionTestSubj}"]`);
-    return actionInPanel.isVisible();
+  async clickHoverAction(actionTestSubj: string, title?: string) {
+    await this.panelActions.clickHoverAction(actionTestSubj, title);
   }
 
   /**
-   * Clicks a panel action from the hover actions or context menu.
-   *
-   * Key difference from before: checks if action is DESCENDANT of panel wrapper,
-   * not just globally visible. This prevents clicking wrong panel's actions.
+   * Opens the panel's context menu and clicks an action in it.
+   * Fails if the action is not a context menu action for the current view mode.
    */
-  async clickPanelAction(actionTestSubj: string, title?: string) {
-    const panelWrapper = this.getPanelHoverActionsLocator(title);
-    await panelWrapper.scrollIntoViewIfNeeded();
-    await panelWrapper.hover();
+  async clickContextMenuAction(actionTestSubj: string, title?: string) {
+    await this.panelActions.clickContextMenuAction(actionTestSubj, title);
+  }
 
-    // Check if action exists as descendant of panel wrapper
-    const existsInWrapper = await this.panelActionExistsInWrapper(actionTestSubj, panelWrapper);
-
-    if (existsInWrapper) {
-      // Click the action within the panel wrapper
-      const actionInPanel = panelWrapper.locator(`[data-test-subj="${actionTestSubj}"]`);
-      await actionInPanel.click();
-    } else {
-      // Open context menu and click action. The menu renders in a portal outside the panel, so it
-      // cannot be panel-scoped; filtering to the visible match skips the hidden quick-action
-      // buttons that every other panel on the dashboard renders under the same test subject.
-      await this.openPanelContextMenu(title);
-      await this.page.testSubj.locator(actionTestSubj).filter({ visible: true }).click();
-      // Wait for context menu to close after clicking the action
-      await expect(this.page.testSubj.locator('embeddablePanelContextMenuOpen')).toBeHidden();
-    }
+  /** Clicks the Edit hover action, which is only available in edit mode. */
+  async openEditPanel(title?: string) {
+    await this.clickHoverAction('embeddablePanelAction-editPanel', title);
   }
 
   async editLinkedDiscoverPanel(title: string) {
-    await this.clickPanelAction('embeddablePanelAction-editPanel', title);
+    await this.openEditPanel(title);
     await this.editInDiscoverLink.waitFor({ state: 'visible' });
     await this.editInDiscoverLink.click();
   }
@@ -904,7 +918,7 @@ export class DashboardApp {
   /** Generates and downloads a CSV report for a Discover session panel. */
   async exportPanelAsCsv(title?: string): Promise<Download> {
     await this.toasts.dismissAll();
-    await this.clickPanelAction('embeddablePanelAction-generateCsvReport', title);
+    await this.clickContextMenuAction('embeddablePanelAction-generateCsvReport', title);
 
     const downloadButton = this.page.testSubj.locator('downloadCompletedReportButton');
     // Report generation runs asynchronously and can be slow on shared CI workers.
@@ -923,7 +937,7 @@ export class DashboardApp {
     const panels = this.page.testSubj.locator('embeddablePanel');
     const initialCount = await panels.count();
 
-    await this.clickPanelAction('embeddablePanelAction-clonePanel', title);
+    await this.clickContextMenuAction('embeddablePanelAction-clonePanel', title);
     await this.page.waitForFunction(
       (expectedCount) =>
         document.querySelectorAll('[data-test-subj="embeddablePanel"]').length > expectedCount,
@@ -936,7 +950,7 @@ export class DashboardApp {
    * Unlinks a panel from the library and verifies it is unlinked.
    */
   async unlinkFromLibrary(title?: string) {
-    await this.clickPanelAction('embeddablePanelAction-unlinkFromLibrary', title);
+    await this.clickContextMenuAction('embeddablePanelAction-unlinkFromLibrary', title);
     await expect(this.page.testSubj.locator('unlinkPanelSuccess')).toBeVisible();
     // Verify the panel is now unlinked
     await this.expectNotLinkedToLibrary(title);
@@ -944,7 +958,12 @@ export class DashboardApp {
 
   /** Opens the inspector flyout for the given panel (or the first panel if omitted). */
   async openInspector(title?: string) {
-    await this.clickPanelAction('embeddablePanelAction-openInspector', title);
+    // The inspector hover action is only available in view mode.
+    if (await this.getIsInViewMode()) {
+      await this.clickHoverAction('embeddablePanelAction-openInspector', title);
+    } else {
+      await this.clickContextMenuAction('embeddablePanelAction-openInspector', title);
+    }
     await this.page.testSubj.locator('inspectorPanel').waitFor({ state: 'visible' });
   }
 
@@ -970,7 +989,7 @@ export class DashboardApp {
    * Saves a panel to the library and verifies it is linked.
    */
   async saveToLibrary(newTitle: string, currentTitle?: string) {
-    await this.clickPanelAction('embeddablePanelAction-saveToLibrary', currentTitle);
+    await this.clickContextMenuAction('embeddablePanelAction-saveToLibrary', currentTitle);
 
     // Fill in the new title
     await this.savedObjectTitleInput.fill(newTitle);
@@ -983,59 +1002,40 @@ export class DashboardApp {
   }
 
   /**
-   * Checks if a panel has a specific action available.
-   * Checks both hover actions and context menu.
+   * Asserts that a quick action is visible in the panel's hover actions row (throws if not found).
    *
-   * Uses count() > 0 to include hidden elements.
-   * (finds elements even if not visible).
+   * @param actionTestSubj - `data-test-subj` of the quick action that must be in the hover row.
+   * @param title - Panel title. If omitted, uses the first panel.
    */
-  async panelHasAction(actionTestSubj: string, title?: string): Promise<boolean> {
-    const panelWrapper = this.getPanelHoverActionsLocator(title);
-    await panelWrapper.scrollIntoViewIfNeeded();
-    await panelWrapper.hover();
-
-    // Check if action exists in panel wrapper (hover actions)
-    // Using count() to include hidden elements
-    const existsInWrapper = await this.panelActionExistsInWrapper(actionTestSubj, panelWrapper);
-    if (existsInWrapper) {
-      return true;
-    }
-
-    // Check in context menu
-    await this.openPanelContextMenu(title);
-    // Use count() > 0 to find elements even if hidden
-    const actionInMenu = this.page.testSubj.locator(actionTestSubj);
-    const count = await actionInMenu.count();
-
-    // Close menu by pressing Escape
-    await this.page.keyboard.press('Escape');
-    return count > 0;
+  async expectHasHoverAction(actionTestSubj: string, title?: string) {
+    await this.panelActions.expectHasHoverAction(actionTestSubj, title);
   }
 
   /**
-   * Asserts that a panel action exists (throws if not found).
+   * Asserts that a quick action is NOT visible in the panel's hover actions row. Only use this for
+   * an action that cannot become compatible later: it does not cover quick actions that the
+   * frequently changing action subscriptions add afterwards (e.g. Edit, Show configuration).
+   *
+   * @param actionTestSubj - `data-test-subj` of the quick action that must not be in the hover row.
+   * @param title - Panel title. If omitted, uses the first panel.
    */
-  async expectExistsPanelAction(actionTestSubj: string, title?: string) {
-    const exists = await this.panelHasAction(actionTestSubj, title);
-    if (!exists) {
-      // Collect available actions for better error message
-      await this.openPanelContextMenu(title);
-      const allActions = await this.page
-        .locator('[data-test-subj^="embeddablePanelAction-"]')
-        .all();
-      const actionNames: string[] = [];
-      for (const action of allActions) {
-        const testSubj = await action.getAttribute('data-test-subj');
-        if (testSubj) actionNames.push(testSubj);
-      }
-      await this.page.keyboard.press('Escape');
+  async expectHasNoHoverAction(actionTestSubj: string, title?: string) {
+    await this.panelActions.expectHasNoHoverAction(actionTestSubj, title);
+  }
 
-      throw new Error(
-        `Expected panel action "${actionTestSubj}" to exist for panel "${
-          title || 'first panel'
-        }". Available actions: [${actionNames.join(', ')}]`
-      );
-    }
+  /** Asserts that an action is listed in the panel's context menu (throws if not found). */
+  async expectHasContextMenuAction(actionTestSubj: string, title?: string) {
+    await this.panelActions.expectHasContextMenuAction(actionTestSubj, title);
+  }
+
+  /**
+   * Asserts that an action is NOT listed in the panel's context menu.
+   *
+   * @param actionTestSubj - `data-test-subj` of the action that must not be in the context menu.
+   * @param title - Panel title. If omitted, uses the first panel.
+   */
+  async expectHasNoContextMenuAction(actionTestSubj: string, title?: string) {
+    await this.panelActions.expectHasNoContextMenuAction(actionTestSubj, title);
   }
 
   /**
@@ -1046,7 +1046,7 @@ export class DashboardApp {
    * may not be available in view mode.
    */
   async expectLinkedToLibrary(title?: string) {
-    await this.expectExistsPanelAction('embeddablePanelAction-unlinkFromLibrary', title);
+    await this.expectHasContextMenuAction('embeddablePanelAction-unlinkFromLibrary', title);
   }
 
   /**
@@ -1057,7 +1057,7 @@ export class DashboardApp {
    * may not be available in view mode.
    */
   async expectNotLinkedToLibrary(title?: string) {
-    await this.expectExistsPanelAction('embeddablePanelAction-saveToLibrary', title);
+    await this.expectHasContextMenuAction('embeddablePanelAction-saveToLibrary', title);
   }
 
   async openInlineEditor(id: string) {
@@ -1105,9 +1105,7 @@ export class DashboardApp {
 
   /** Navigates to a dashboard by clicking its title link on the listing page. */
   async clickDashboardTitleLink(dashboardTitle: string) {
-    await this.page.testSubj.click(
-      `dashboardListingTitleLink-${dashboardTitle.split(' ').join('-')}`
-    );
+    await this.getDashboardListingLink(dashboardTitle).click();
     await this.waitForRenderComplete();
   }
 
@@ -1116,13 +1114,18 @@ export class DashboardApp {
    * fills in the new title, and confirms.
    */
   async saveDashboardAsCopy(dashboardTitle?: string) {
-    await this.quickSaveSecondaryButton.click();
-    await this.interactiveSaveMenuItem.isVisible();
     // The dashboard sometimes flags spurious unsaved changes on initial layout,
     // which triggers a continuous toolbar re-render that nudges the popover by a
     // pixel each frame and defeats Playwright's stability check. The menu item
-    // is visibly clickable; bypass actionability to land the click.
-    await this.interactiveSaveMenuItem.click({ force: true });
+    // is visibly clickable, so bypass actionability and retry only the click.
+    // The modal wait stays outside the retry: once the click lands, the menu is
+    // closed and a retry would try to click the toolbar behind a loading modal.
+    await expect(async () => {
+      if (!(await this.interactiveSaveMenuItem.isVisible())) {
+        await this.quickSaveSecondaryButton.click();
+      }
+      await this.interactiveSaveMenuItem.click({ force: true, timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await expect(this.savedObjectTitleInput).toBeVisible();
 
     if (dashboardTitle !== undefined) {
@@ -1155,8 +1158,14 @@ export class DashboardApp {
   // Dashboard Listing
   // ============================================================
 
+  // Scoped to the listing table because the chrome's "Recently viewed" nav renders links with the
+  // same accessible name. The subject mirrors `CONTENT_LIST_TEST_SUBJECTS.table` from `@kbn/content-list-common` but
+  // isn't imported because `@kbn/scout` is on the Scout selective-testing critical path and must
+  // not depend on that package (see `content_list.ts` for the same treatment).
   getDashboardListingLink(title: string) {
-    return this.page.testSubj.locator(`dashboardListingTitleLink-${title.split(' ').join('-')}`);
+    return this.page.testSubj
+      .locator('content-list-table')
+      .getByRole('link', { name: title, exact: true });
   }
 
   // Project (chrome-next) shows the dashboard title in the app header; classic chrome shows it as
@@ -1167,9 +1176,28 @@ export class DashboardApp {
       .or(this.page.testSubj.locator('breadcrumb last'));
   }
 
+  // Navigates from the current dashboard to the listing through the UI (no page reload), unlike
+  // `goto()`, which loads the listing URL directly. The new chrome header has no breadcrumbs, so it uses the app header link; headers
+  // with a breadcrumb trail use the listing breadcrumb (test subject differs on serverless).
+  async navigateToListingFromCurrentDashboard() {
+    if (await this.chrome.isProjectChrome()) {
+      await this.page.testSubj.click('appHeaderBack');
+    } else {
+      await this.page.testSubj
+        .locator('breadcrumb dashboardListingBreadcrumb first')
+        .or(this.page.testSubj.locator('breadcrumb breadcrumb-deepLinkId-dashboards'))
+        .click();
+    }
+    await expect(this.page.testSubj.locator('dashboardLandingPage')).toBeVisible();
+  }
+
   // ============================================================
   // Fullscreen
   // ============================================================
+
+  async hasFullscreenMenuItem(): Promise<boolean> {
+    return this.appMenu.hasItem('dashboardFullScreenMode');
+  }
 
   async enterFullscreen() {
     await this.appMenu.clickItem('dashboardFullScreenMode');
@@ -1191,24 +1219,11 @@ export class DashboardApp {
    * expansion that asserts the maximized layout, use `maximizePanel`.
    */
   async togglePanelExpand(title?: string) {
-    if (title) {
-      await this.clickPanelAction('embeddablePanelAction-togglePanel', title);
-      return;
-    }
-    const panelWrapper = this.page.locator('.embPanel__hoverActionsAnchor >> nth=0');
-    await panelWrapper.scrollIntoViewIfNeeded();
-    await panelWrapper.hover();
-    const toggleAction = panelWrapper.locator(
-      '[data-test-subj="embeddablePanelAction-togglePanel"]'
-    );
-    if (await toggleAction.isVisible()) {
-      await toggleAction.click();
+    // The expand/minimize hover action is only available in view mode.
+    if (await this.getIsInViewMode()) {
+      await this.clickHoverAction('embeddablePanelAction-togglePanel', title);
     } else {
-      await panelWrapper.locator('[data-test-subj="embeddablePanelToggleMenuIcon"]').click();
-      await expect(
-        panelWrapper.locator('[data-test-subj="embeddablePanelContextMenuOpen"]')
-      ).toBeVisible();
-      await this.page.testSubj.click('embeddablePanelAction-togglePanel');
+      await this.clickContextMenuAction('embeddablePanelAction-togglePanel', title);
     }
   }
 

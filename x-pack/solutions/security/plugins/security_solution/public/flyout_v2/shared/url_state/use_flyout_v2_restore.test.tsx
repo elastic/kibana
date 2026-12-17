@@ -17,7 +17,6 @@ import { useFlyoutApi } from '../../use_flyout_api';
 import { createFlyoutApiMock } from '../../use_flyout_api.mock';
 import { ElasticRequestState } from '@kbn/unified-doc-viewer';
 import { useEsDocSearch } from '@kbn/unified-doc-viewer-plugin/public';
-import { useIsNewFlyoutEnabled } from '../../../common/hooks/use_is_new_flyout_enabled';
 import { useDataView } from '../../../data_view_manager/hooks/use_data_view';
 import { PageScope } from '../../../data_view_manager/constants';
 import { markFlyoutV2UrlWrite } from './flyout_v2_url_write_guard';
@@ -28,7 +27,6 @@ import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry/events/flyout_v2/ty
 // ---------------------------------------------------------------------------
 
 jest.mock('../../use_flyout_api');
-jest.mock('../../../common/hooks/use_is_new_flyout_enabled');
 jest.mock('@kbn/unified-doc-viewer-plugin/public', () => ({
   useEsDocSearch: jest.fn(),
 }));
@@ -36,7 +34,6 @@ jest.mock('../../../data_view_manager/hooks/use_data_view');
 
 const mockFlyoutApi = createFlyoutApiMock();
 (useFlyoutApi as jest.Mock).mockReturnValue(mockFlyoutApi);
-(useIsNewFlyoutEnabled as jest.Mock).mockReturnValue(true);
 
 const mockDataView = {
   getRuntimeMappings: jest.fn(() => ({})),
@@ -86,6 +83,14 @@ const attackSearchHit = {
   flattened: {},
 };
 
+const attackSearchHitWithAlerts = {
+  ...attackSearchHit,
+  flattened: {
+    'kibana.alert.attack_discovery.alert_ids': ['uuid-1', 'alert-2', 'alert-2'],
+    'kibana.alert.attack_discovery.replacements': { 'uuid-1': 'original-alert-1' },
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -95,26 +100,12 @@ describe('useFlyoutV2RestoreFromUrl', () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     (useFlyoutApi as jest.Mock).mockReturnValue(mockFlyoutApi);
-    (useIsNewFlyoutEnabled as jest.Mock).mockReturnValue(true);
     (useDataView as jest.Mock).mockReturnValue({ dataView: mockDataView, status: 'ready' });
     noHit();
   });
 
   afterEach(() => {
     jest.useRealTimers();
-  });
-
-  // -----------------------------------------------------------------------
-  // Gate: new flyout disabled
-  // -----------------------------------------------------------------------
-
-  it('does not open anything when the new flyout is disabled', () => {
-    (useIsNewFlyoutEnabled as jest.Mock).mockReturnValue(false);
-    renderRestore(buildUrl([{ kind: 'document', documentId: 'doc-1', indexName: 'x' }]));
-    act(() => {
-      jest.runAllTimers();
-    });
-    expect(mockFlyoutApi.openDocumentFlyoutFromIndex).not.toHaveBeenCalled();
   });
 
   // -----------------------------------------------------------------------
@@ -172,6 +163,227 @@ describe('useFlyoutV2RestoreFromUrl', () => {
       entityId: 'host:web-01',
       scopeId: 'agent-builder-entity-card',
       origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
+      graphEntryPoint: 'ai_chat_attachment',
+    });
+  });
+
+  it('restores a child entity flyout in resolved mode when the descriptor carries it', () => {
+    renderRestore(
+      buildUrl([
+        { kind: 'rule', ruleId: 'rule-1' },
+        {
+          kind: 'user',
+          userName: 'alice',
+          entityId: 'user:alice',
+          scopeId: 'entities-table',
+          mode: 'resolved',
+        },
+      ])
+    );
+
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(mockFlyoutApi.openUserFlyoutAsChild).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userName: 'alice',
+        entityId: 'user:alice',
+        scopeId: 'entities-table',
+        mode: 'resolved',
+      })
+    );
+  });
+
+  it('restores an entity flyout in resolved mode when the descriptor carries it', () => {
+    const { history } = renderRestore('/');
+
+    act(() => {
+      history.push(
+        buildUrl([
+          {
+            kind: 'user',
+            userName: 'alice',
+            entityId: 'user:alice',
+            scopeId: 'entities-table',
+            mode: 'resolved',
+          },
+        ])
+      );
+      jest.runAllTimers();
+    });
+
+    expect(mockFlyoutApi.openUserFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({ userName: 'alice', entityId: 'user:alice', mode: 'resolved' })
+    );
+  });
+
+  describe('resolved-mode entity tools', () => {
+    const restoreTool = (
+      kind:
+        | 'entityAnomalyInsights'
+        | 'entityAlertsInsights'
+        | 'entityMisconfigurationInsights'
+        | 'entityVulnerabilityInsights'
+    ) => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(
+          buildUrl([
+            {
+              kind,
+              entityType: 'host',
+              value: 'my-host',
+              entityId: 'host:my-host',
+              mode: 'resolved',
+            },
+          ])
+        );
+        jest.runAllTimers();
+      });
+    };
+    const resolvedTool = expect.objectContaining({
+      value: 'my-host',
+      entityId: 'host:my-host',
+      mode: 'resolved',
+    });
+    const resolvedHost = expect.objectContaining({
+      hostName: 'my-host',
+      entityId: 'host:my-host',
+      mode: 'resolved',
+    });
+
+    it('restores entityAnomalyInsights in resolved mode and reopens the host in resolved mode', () => {
+      restoreTool('entityAnomalyInsights');
+      expect(mockFlyoutApi.openEntityAnomalyInsights).toHaveBeenCalledWith(resolvedTool);
+      act(() => {
+        mockFlyoutApi.openEntityAnomalyInsights.mock.calls[0][0].onOpenEntity?.();
+      });
+      expect(mockFlyoutApi.openHostFlyoutAsChild).toHaveBeenCalledWith(resolvedHost);
+    });
+
+    it('restores entityAlertsInsights in resolved mode and reopens the host in resolved mode', () => {
+      restoreTool('entityAlertsInsights');
+      expect(mockFlyoutApi.openEntityAlertsInsights).toHaveBeenCalledWith(resolvedTool);
+      act(() => {
+        mockFlyoutApi.openEntityAlertsInsights.mock.calls[0][0].onShowEntity?.();
+      });
+      expect(mockFlyoutApi.openHostFlyoutAsChild).toHaveBeenCalledWith(resolvedHost);
+    });
+
+    it('restores the originating scope of entityAnomalyInsights', () => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(
+          buildUrl([
+            {
+              kind: 'entityAnomalyInsights',
+              entityType: 'host',
+              value: 'my-host',
+              entityId: 'host:my-host',
+              scopeId: 'entity-analytics-new-entities-table-7d',
+            },
+          ])
+        );
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openEntityAnomalyInsights).toHaveBeenCalledWith(
+        expect.objectContaining({
+          value: 'my-host',
+          scopeId: 'entity-analytics-new-entities-table-7d',
+        })
+      );
+    });
+
+    it('opens the child entity flyout from a restored entityAnomalyInsights with its scope', () => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(
+          buildUrl([
+            {
+              kind: 'entityAnomalyInsights',
+              entityType: 'host',
+              value: 'my-host',
+              entityId: 'host:my-host',
+              scopeId: 'entity-analytics-new-entities-table-7d',
+            },
+          ])
+        );
+        jest.runAllTimers();
+      });
+      act(() => {
+        mockFlyoutApi.openEntityAnomalyInsights.mock.calls[0][0].onOpenEntity?.();
+      });
+      expect(mockFlyoutApi.openHostFlyoutAsChild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scopeId: 'entity-analytics-new-entities-table-7d',
+        })
+      );
+    });
+
+    it('restores the originating scope of entityAlertsInsights', () => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(
+          buildUrl([
+            {
+              kind: 'entityAlertsInsights',
+              entityType: 'host',
+              value: 'my-host',
+              entityId: 'host:my-host',
+              scopeId: 'entities-table',
+            },
+          ])
+        );
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openEntityAlertsInsights).toHaveBeenCalledWith(
+        expect.objectContaining({ value: 'my-host', scopeId: 'entities-table' })
+      );
+    });
+
+    it('restores entityMisconfigurationInsights in resolved mode and reopens the host in resolved mode', () => {
+      restoreTool('entityMisconfigurationInsights');
+      expect(mockFlyoutApi.openEntityMisconfigurationInsights).toHaveBeenCalledWith(resolvedTool);
+      act(() => {
+        mockFlyoutApi.openEntityMisconfigurationInsights.mock.calls[0][0].onShowEntity?.();
+      });
+      expect(mockFlyoutApi.openHostFlyoutAsChild).toHaveBeenCalledWith(resolvedHost);
+    });
+
+    it('restores entityVulnerabilityInsights in resolved mode and reopens the host in resolved mode', () => {
+      restoreTool('entityVulnerabilityInsights');
+      expect(mockFlyoutApi.openEntityVulnerabilityInsights).toHaveBeenCalledWith(resolvedTool);
+      act(() => {
+        mockFlyoutApi.openEntityVulnerabilityInsights.mock.calls[0][0].onShowHost();
+      });
+      expect(mockFlyoutApi.openHostFlyoutAsChild).toHaveBeenCalledWith(resolvedHost);
+    });
+
+    it('restores entityResolution in resolved mode and reopens the host in resolved mode', () => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(
+          buildUrl([
+            {
+              kind: 'entityResolution',
+              entityId: 'host:my-host',
+              entityType: 'host',
+              entityName: 'my-host',
+              scopeId: 'entities-table',
+              mode: 'resolved',
+            },
+          ])
+        );
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openEntityResolution).toHaveBeenCalledWith(
+        expect.objectContaining({ entityId: 'host:my-host', mode: 'resolved' })
+      );
+      act(() => {
+        mockFlyoutApi.openEntityResolution.mock.calls[0][0].onShowEntity?.();
+      });
+      expect(mockFlyoutApi.openHostFlyoutAsChild).toHaveBeenCalledWith(resolvedHost);
     });
   });
 
@@ -210,6 +422,238 @@ describe('useFlyoutV2RestoreFromUrl', () => {
     expect(mockFlyoutApi.openHostFlyoutAsChild).toHaveBeenCalledWith(
       expect.objectContaining({ origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT })
     );
+  });
+
+  describe('entity flyout graph entry point', () => {
+    const entityCases = [
+      {
+        kind: 'host',
+        descriptor: {
+          kind: 'host',
+          hostName: 'web-01',
+          entityId: 'host:web-01',
+          scopeId: 'some-scope',
+        },
+        openAsStart: () => mockFlyoutApi.openHostFlyout,
+        openAsChild: () => mockFlyoutApi.openHostFlyoutAsChild,
+      },
+      {
+        kind: 'user',
+        descriptor: {
+          kind: 'user',
+          userName: 'alice',
+          entityId: 'user:alice',
+          scopeId: 'some-scope',
+        },
+        openAsStart: () => mockFlyoutApi.openUserFlyout,
+        openAsChild: () => mockFlyoutApi.openUserFlyoutAsChild,
+      },
+      {
+        kind: 'service',
+        descriptor: {
+          kind: 'service',
+          serviceName: 'checkout',
+          entityId: 'service:checkout',
+          scopeId: 'some-scope',
+        },
+        openAsStart: () => mockFlyoutApi.openServiceFlyout,
+        openAsChild: () => mockFlyoutApi.openServiceFlyoutAsChild,
+      },
+    ] as const;
+
+    describe.each(entityCases)('$kind', ({ descriptor, openAsStart, openAsChild }) => {
+      const parent = { kind: 'rule', ruleId: 'rule-1' } as const;
+
+      it('passes the ai_chat_attachment graph entry point when restored as the chain root', () => {
+        const { history } = renderRestore('/');
+
+        act(() => {
+          history.push(
+            buildUrl([{ ...descriptor, origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT }])
+          );
+          jest.runAllTimers();
+        });
+
+        expect(openAsStart()).toHaveBeenCalledTimes(1);
+        expect(openAsStart()).toHaveBeenCalledWith(
+          expect.objectContaining({
+            origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
+            graphEntryPoint: 'ai_chat_attachment',
+          })
+        );
+      });
+
+      it('passes the ai_chat_attachment graph entry point when restored as a child', () => {
+        const { history } = renderRestore('/');
+
+        act(() => {
+          history.push(
+            buildUrl([parent, { ...descriptor, origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT }])
+          );
+          jest.runAllTimers();
+        });
+
+        expect(openAsChild()).toHaveBeenCalledTimes(1);
+        expect(openAsChild()).toHaveBeenCalledWith(
+          expect.objectContaining({
+            origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
+            graphEntryPoint: 'ai_chat_attachment',
+          })
+        );
+      });
+
+      it('keeps the descriptor origin for the graph entry point when the restore overrides the origin on app mount (chain root)', () => {
+        renderRestore(
+          buildUrl([{ ...descriptor, origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT }])
+        );
+
+        act(() => {
+          jest.runAllTimers();
+        });
+
+        expect(openAsStart()).toHaveBeenCalledTimes(1);
+        expect(openAsStart()).toHaveBeenCalledWith(
+          expect.objectContaining({
+            origin: FLYOUT_ORIGIN.URL_RESTORE,
+            graphEntryPoint: 'ai_chat_attachment',
+          })
+        );
+      });
+
+      it('keeps the descriptor origin for the graph entry point when the restore overrides the origin on app mount (child)', () => {
+        renderRestore(
+          buildUrl([parent, { ...descriptor, origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT }])
+        );
+
+        act(() => {
+          jest.runAllTimers();
+        });
+
+        expect(openAsChild()).toHaveBeenCalledTimes(1);
+        expect(openAsChild()).toHaveBeenCalledWith(
+          expect.objectContaining({
+            origin: FLYOUT_ORIGIN.URL_RESTORE,
+            graphEntryPoint: 'ai_chat_attachment',
+          })
+        );
+      });
+
+      it.each([
+        ['without an origin', undefined],
+        ['with another origin', FLYOUT_ORIGIN.GRAPH_NODE],
+      ])('passes no graph entry point %s (chain root and child)', (_, origin) => {
+        const withOrigin = origin ? { ...descriptor, origin } : descriptor;
+        renderRestore(buildUrl([withOrigin]));
+        act(() => {
+          jest.runAllTimers();
+        });
+
+        expect(openAsStart()).toHaveBeenCalledTimes(1);
+        expect(openAsStart().mock.calls[0][0].graphEntryPoint).toBeUndefined();
+
+        jest.clearAllMocks();
+        renderRestore(buildUrl([parent, withOrigin]));
+        act(() => {
+          jest.runAllTimers();
+        });
+
+        expect(openAsChild()).toHaveBeenCalledTimes(1);
+        expect(openAsChild().mock.calls[0][0].graphEntryPoint).toBeUndefined();
+      });
+    });
+  });
+
+  describe('entity graph view entry point', () => {
+    const graphDescriptor = {
+      kind: 'entityGraphView',
+      entityId: 'host:web-01',
+      scopeId: 'some-scope',
+      entityName: 'web-01',
+    } as const;
+
+    it('restores an entity graph view without an origin with no entry point, so no telemetry is reported', () => {
+      const { history } = renderRestore('/');
+
+      act(() => {
+        history.push(buildUrl([graphDescriptor]));
+      });
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledTimes(1);
+      const [params] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+      expect(params).toHaveProperty('entryPoint', undefined);
+      expect(params).toEqual(
+        expect.objectContaining({ entityId: 'host:web-01', entryPoint: undefined })
+      );
+    });
+
+    it('restores an entity graph view opened from the AI chat attachment with the ai_chat_attachment entry point', () => {
+      const { history } = renderRestore('/');
+
+      act(() => {
+        history.push(
+          buildUrl([{ ...graphDescriptor, origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT }])
+        );
+      });
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledTimes(1);
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+        expect.objectContaining({ entryPoint: 'ai_chat_attachment' })
+      );
+    });
+
+    it('keeps the descriptor origin for the entry point when the restore overrides the origin on app mount', () => {
+      renderRestore(
+        buildUrl([{ ...graphDescriptor, origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT }])
+      );
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledTimes(1);
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+        expect.objectContaining({
+          origin: FLYOUT_ORIGIN.URL_RESTORE,
+          entryPoint: 'ai_chat_attachment',
+        })
+      );
+    });
+
+    it('restores an entity graph view without an origin on app mount with no entry point', () => {
+      renderRestore(buildUrl([graphDescriptor]));
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledTimes(1);
+      const [params] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+      expect(params).toHaveProperty('entryPoint', undefined);
+    });
+
+    it('restores an entity graph view opened from another origin with no entry point', () => {
+      const { history } = renderRestore('/');
+
+      act(() => {
+        history.push(buildUrl([{ ...graphDescriptor, origin: FLYOUT_ORIGIN.ENTITIES_TABLE }]));
+      });
+
+      act(() => {
+        jest.runAllTimers();
+      });
+
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledTimes(1);
+      const [params] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+      expect(params).toHaveProperty('entryPoint', undefined);
+    });
   });
 
   it('opens an entityResolution chain via same-app history navigation', () => {
@@ -422,6 +866,22 @@ describe('useFlyoutV2RestoreFromUrl', () => {
     });
   });
 
+  it('opens the restored flyout with the API of the latest render', () => {
+    const firstRenderFlyoutApi = createFlyoutApiMock();
+    (useFlyoutApi as jest.Mock).mockReturnValueOnce(firstRenderFlyoutApi);
+    const { rerender } = renderRestore(
+      buildUrl([{ kind: 'document', documentId: 'doc-1', indexName: 'logs-*' }])
+    );
+
+    rerender();
+    act(() => {
+      jest.runAllTimers();
+    });
+
+    expect(firstRenderFlyoutApi.openDocumentFlyoutFromIndex).not.toHaveBeenCalled();
+    expect(mockFlyoutApi.openDocumentFlyoutFromIndex).toHaveBeenCalledTimes(1);
+  });
+
   it('opens a documentFromPattern flyout', () => {
     renderRestore(
       buildUrl([{ kind: 'documentFromPattern', documentId: 'doc-1', indexName: '.siem-signals-*' }])
@@ -577,6 +1037,26 @@ describe('useFlyoutV2RestoreFromUrl', () => {
         entityId: 'user:alice',
         subTab: 'resolution',
       })
+    );
+  });
+
+  it('opens entityRiskInputs with the scopeId when present on the descriptor', () => {
+    renderRestore(
+      buildUrl([
+        {
+          kind: 'entityRiskInputs',
+          entityType: 'host',
+          entityName: 'h',
+          entityId: 'eid',
+          scopeId: 'entity-analytics-new-entities-table-7d',
+        },
+      ])
+    );
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(mockFlyoutApi.openEntityRiskInputs).toHaveBeenCalledWith(
+      expect.objectContaining({ scopeId: 'entity-analytics-new-entities-table-7d' })
     );
   });
 
@@ -868,12 +1348,10 @@ describe('useFlyoutV2RestoreFromUrl', () => {
   // Attack tools (need attack hit fetch)
   // -----------------------------------------------------------------------
 
-  it('opens attackCorrelations with the resolved attack hit', () => {
-    withHit(attackSearchHit);
+  it('opens attackCorrelations with the alert ids derived from the resolved attack hit', () => {
+    withHit(attackSearchHitWithAlerts);
     renderRestore(
-      buildUrl([
-        { kind: 'attackCorrelations', attackId: 'atk-1', indexName: '.alerts-*', alertIds: ['a1'] },
-      ])
+      buildUrl([{ kind: 'attackCorrelations', attackId: 'atk-1', indexName: '.alerts-*' }])
     );
     act(() => {
       jest.runAllTimers();
@@ -881,7 +1359,23 @@ describe('useFlyoutV2RestoreFromUrl', () => {
     expect(mockFlyoutApi.openAttackCorrelations).toHaveBeenCalledWith(
       expect.objectContaining({
         hit: expect.objectContaining({ id: 'attack-1' }),
-        alertIds: ['a1'],
+        alertIds: ['original-alert-1', 'alert-2'],
+      })
+    );
+  });
+
+  it('opens attackEntities with the alert ids derived from the resolved attack hit', () => {
+    withHit(attackSearchHitWithAlerts);
+    renderRestore(
+      buildUrl([{ kind: 'attackEntities', attackId: 'atk-1', indexName: '.alerts-*' }])
+    );
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(mockFlyoutApi.openAttackEntities).toHaveBeenCalledWith(
+      expect.objectContaining({
+        hit: expect.objectContaining({ id: 'attack-1' }),
+        alertIds: ['original-alert-1', 'alert-2'],
       })
     );
   });
@@ -889,9 +1383,7 @@ describe('useFlyoutV2RestoreFromUrl', () => {
   it('falls back to attack flyout after the fetch settles with no hit', () => {
     loadingHit();
     const { rerender } = renderRestore(
-      buildUrl([
-        { kind: 'attackCorrelations', attackId: 'atk-1', indexName: '.alerts-*', alertIds: [] },
-      ])
+      buildUrl([{ kind: 'attackCorrelations', attackId: 'atk-1', indexName: '.alerts-*' }])
     );
     act(() => {
       jest.runAllTimers();
@@ -927,9 +1419,7 @@ describe('useFlyoutV2RestoreFromUrl', () => {
     );
     withHit(attackSearchHit);
     renderRestore(
-      buildUrl([
-        { kind: 'attackCorrelations', attackId: 'atk-1', indexName: '.alerts-*', alertIds: ['a1'] },
-      ])
+      buildUrl([{ kind: 'attackCorrelations', attackId: 'atk-1', indexName: '.alerts-*' }])
     );
     act(() => {
       jest.runAllTimers();
@@ -953,9 +1443,7 @@ describe('useFlyoutV2RestoreFromUrl', () => {
         : { dataView: mockDataView, status: 'ready' }
     );
     renderRestore(
-      buildUrl([
-        { kind: 'attackCorrelations', attackId: 'atk-1', indexName: '.alerts-*', alertIds: ['a1'] },
-      ])
+      buildUrl([{ kind: 'attackCorrelations', attackId: 'atk-1', indexName: '.alerts-*' }])
     );
     act(() => {
       jest.runAllTimers();
@@ -1247,6 +1735,492 @@ describe('useFlyoutV2RestoreFromUrl', () => {
       });
       // openHostFlyout and other page-context openers should not have been called.
       expect(mockFlyoutApi.openHostFlyout).not.toHaveBeenCalled();
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // Remaining per-kind restore branches
+  // -----------------------------------------------------------------------
+
+  describe('document tools', () => {
+    const ids = { documentId: 'doc-1', indexName: 'logs-*' };
+
+    it.each([
+      ['documentResponse', 'openDocumentResponse'],
+      ['documentThreatIntelligence', 'openDocumentThreatIntelligence'],
+      ['documentInvestigationGuide', 'openDocumentInvestigationGuide'],
+      ['documentGraph', 'openDocumentGraph'],
+    ] as const)('opens %s with the resolved hit', (kind, opener) => {
+      withHit(docSearchHit);
+      renderRestore(buildUrl([{ kind, ...ids }]));
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi[opener]).toHaveBeenCalledWith({
+        hit: docSearchHit,
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+      expect(mockFlyoutApi.openDocumentFlyoutFromIndex).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ kind: 'sessionView', ...ids }, 'openSessionView'],
+      [{ kind: 'documentEntities', ...ids }, 'openDocumentEntities'],
+      [{ kind: 'documentCorrelations', ...ids, scopeId: 's' }, 'openDocumentCorrelations'],
+      [{ kind: 'documentResponse', ...ids }, 'openDocumentResponse'],
+      [{ kind: 'documentThreatIntelligence', ...ids }, 'openDocumentThreatIntelligence'],
+      [{ kind: 'documentInvestigationGuide', ...ids }, 'openDocumentInvestigationGuide'],
+      [{ kind: 'documentGraph', ...ids }, 'openDocumentGraph'],
+      [{ kind: 'notes', ...ids }, 'openNotes'],
+    ] as const)(
+      'falls back to the document flyout for %o when the hit cannot be resolved',
+      (descriptor, opener) => {
+        noHit();
+        renderRestore(buildUrl([descriptor]));
+        act(() => {
+          jest.runAllTimers();
+        });
+        expect(mockFlyoutApi[opener]).not.toHaveBeenCalled();
+        expect(mockFlyoutApi.openDocumentFlyoutFromIndex).toHaveBeenCalledWith({
+          ...ids,
+          origin: FLYOUT_ORIGIN.URL_RESTORE,
+        });
+      }
+    );
+
+    it('treats an Error fetch state as settled and falls back to the document flyout', () => {
+      (useEsDocSearch as jest.Mock).mockReturnValue([ElasticRequestState.Error, null, jest.fn()]);
+      renderRestore(buildUrl([{ kind: 'analyzer', ...ids }]));
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openDocumentFlyoutFromIndex).toHaveBeenCalledWith({
+        ...ids,
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+    });
+
+    it('treats a NotFoundDataView fetch state as settled and falls back to the document flyout', () => {
+      (useEsDocSearch as jest.Mock).mockReturnValue([
+        ElasticRequestState.NotFoundDataView,
+        null,
+        jest.fn(),
+      ]);
+      renderRestore(buildUrl([{ kind: 'notes', ...ids }]));
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openNotes).not.toHaveBeenCalled();
+      expect(mockFlyoutApi.openDocumentFlyoutFromIndex).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fall back while a Found state has no record yet (skipped search)', () => {
+      (useEsDocSearch as jest.Mock).mockReturnValue([ElasticRequestState.Found, null, jest.fn()]);
+      renderRestore(buildUrl([{ kind: 'analyzer', ...ids }]));
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openAnalyzer).not.toHaveBeenCalled();
+      expect(mockFlyoutApi.openDocumentFlyoutFromIndex).not.toHaveBeenCalled();
+    });
+
+    it('skips the document search when the descriptor does not need a document hit', () => {
+      renderRestore(buildUrl([{ kind: 'rule', ruleId: 'r-1' }]));
+      for (const [args] of (useEsDocSearch as jest.Mock).mock.calls) {
+        expect(args.skip).toBe(true);
+      }
+    });
+  });
+
+  it('falls back to the attack flyout for attackEntities when the attack hit cannot be resolved', () => {
+    noHit();
+    renderRestore(
+      buildUrl([{ kind: 'attackEntities', attackId: 'atk-1', indexName: '.alerts-*' }])
+    );
+    act(() => {
+      jest.runAllTimers();
+    });
+    expect(mockFlyoutApi.openAttackEntities).not.toHaveBeenCalled();
+    expect(mockFlyoutApi.openAttackFlyout).toHaveBeenCalledWith({
+      attackId: 'atk-1',
+      indexName: '.alerts-*',
+      origin: FLYOUT_ORIGIN.URL_RESTORE,
+    });
+  });
+
+  describe('service entity', () => {
+    const service = {
+      kind: 'service' as const,
+      serviceName: 'checkout',
+      entityId: 'service:checkout',
+      scopeId: 'scope-1',
+    };
+
+    it('opens a service flyout as the chain root', () => {
+      renderRestore(buildUrl([service]));
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openServiceFlyout).toHaveBeenCalledWith({
+        serviceName: 'checkout',
+        entityId: 'service:checkout',
+        scopeId: 'scope-1',
+        mode: undefined,
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+        graphEntryPoint: undefined,
+      });
+    });
+
+    it('opens a service flyout as a child', () => {
+      renderRestore(buildUrl([{ kind: 'rule', ruleId: 'r-1' }, service]));
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openServiceFlyoutAsChild).toHaveBeenCalledWith(
+        expect.objectContaining({ serviceName: 'checkout', entityId: 'service:checkout' })
+      );
+      expect(mockFlyoutApi.openServiceFlyout).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('generic entity id handling', () => {
+    it.each([
+      [
+        'both ids',
+        { entityId: 'e-1', entityDocId: 'doc-1' },
+        { entityId: 'e-1', entityDocId: 'doc-1' },
+      ],
+      ['only entityDocId', { entityDocId: 'doc-1' }, { entityDocId: 'doc-1' }],
+      ['only entityId', { entityId: 'e-1' }, { entityId: 'e-1' }],
+    ])('opens the root flyout with %s', (_, ids, expected) => {
+      renderRestore(buildUrl([{ kind: 'genericEntity', scopeId: 's', ...ids }]));
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openGenericEntityFlyout).toHaveBeenCalledWith({
+        scopeId: 's',
+        ...expected,
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+    });
+
+    it.each([
+      [
+        'both ids',
+        { entityId: 'e-1', entityDocId: 'doc-1' },
+        { entityId: 'e-1', entityDocId: 'doc-1' },
+      ],
+      ['only entityDocId', { entityDocId: 'doc-1' }, { entityDocId: 'doc-1' }],
+      ['only entityId', { entityId: 'e-1' }, { entityId: 'e-1' }],
+    ])('opens the child flyout with %s', (_, ids, expected) => {
+      renderRestore(
+        buildUrl([
+          { kind: 'rule', ruleId: 'r-1' },
+          { kind: 'genericEntity', scopeId: 's', ...ids },
+        ])
+      );
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openGenericEntityFlyoutAsChild).toHaveBeenCalledWith({
+        scopeId: 's',
+        ...expected,
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+    });
+
+    it('opens nothing for a generic entity descriptor without any id (root or child)', () => {
+      renderRestore(
+        buildUrl([
+          { kind: 'genericEntity', scopeId: 's' },
+          { kind: 'genericEntity', scopeId: 's' },
+        ])
+      );
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openGenericEntityFlyout).not.toHaveBeenCalled();
+      expect(mockFlyoutApi.openGenericEntityFlyoutAsChild).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('child variants', () => {
+    const root = { kind: 'rule' as const, ruleId: 'root-rule' };
+    const restore = (child: FlyoutV2UrlParamValue[number]) => {
+      renderRestore(buildUrl([root, child]));
+      act(() => {
+        jest.runAllTimers();
+      });
+    };
+
+    it('opens documentFromPattern as a main flyout (no AsChild variant exists)', () => {
+      restore({ kind: 'documentFromPattern', documentId: 'doc-1', indexName: 'logs-*' });
+      expect(mockFlyoutApi.openDocumentFlyoutFromPattern).toHaveBeenCalledWith({
+        documentId: 'doc-1',
+        indexName: 'logs-*',
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+    });
+
+    it('opens a network child', () => {
+      restore({ kind: 'network', ip: '1.1.1.1', flowTarget: 'source' });
+      expect(mockFlyoutApi.openNetworkFlyoutAsChild).toHaveBeenCalledWith({
+        ip: '1.1.1.1',
+        flowTarget: 'source',
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+      expect(mockFlyoutApi.openNetworkFlyout).not.toHaveBeenCalled();
+    });
+
+    it('opens a rule child', () => {
+      restore({ kind: 'rule', ruleId: 'child-rule' });
+      expect(mockFlyoutApi.openRuleFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({ ruleId: 'root-rule' })
+      );
+      expect(mockFlyoutApi.openRuleFlyoutAsChild).toHaveBeenCalledWith({
+        ruleId: 'child-rule',
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+    });
+
+    it('opens a CSP misconfiguration child', () => {
+      restore({ kind: 'cspMisconfiguration', resourceId: 'res-1', ruleId: 'csp-rule' });
+      expect(mockFlyoutApi.openMisconfigurationFindingAsChild).toHaveBeenCalledWith({
+        resourceId: 'res-1',
+        ruleId: 'csp-rule',
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+    });
+
+    it('opens a CSP vulnerability child', () => {
+      restore({
+        kind: 'cspVulnerability',
+        vulnerabilityId: 'CVE-1',
+        resourceId: 'res-1',
+        packageName: 'pkg',
+        packageVersion: '1.0.0',
+        eventId: 'evt-1',
+      });
+      expect(mockFlyoutApi.openVulnerabilityFindingAsChild).toHaveBeenCalledWith({
+        vulnerabilityId: 'CVE-1',
+        resourceId: 'res-1',
+        packageName: 'pkg',
+        packageVersion: '1.0.0',
+        eventId: 'evt-1',
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+    });
+
+    it('opens an IOC child once the indicator is fetched', () => {
+      withHit({
+        id: 'ioc-1',
+        raw: { _id: 'ioc-1', _index: 'ti-*', fields: {} },
+        flattened: {},
+      });
+      restore({ kind: 'ioc', indicatorId: 'ioc-1', indicatorIndex: 'ti-*' });
+      expect(mockFlyoutApi.openIocFlyoutAsChild).toHaveBeenCalledWith({
+        indicator: { _id: 'ioc-1', _index: 'ti-*', fields: {} },
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+    });
+
+    it('skips the IOC child (but still opens the root) when the indicator cannot be fetched', () => {
+      noHit();
+      restore({ kind: 'ioc', indicatorId: 'ioc-1', indicatorIndex: 'ti-*' });
+      expect(mockFlyoutApi.openRuleFlyout).toHaveBeenCalledTimes(1);
+      expect(mockFlyoutApi.openIocFlyoutAsChild).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the start opener for tool kinds restored as a child', () => {
+      restore({
+        kind: 'entityEntraInsights',
+        value: 'bob',
+        managedUserId: 'm-1',
+        managedUserIndex: 'idx',
+      });
+      expect(mockFlyoutApi.openEntityEntraInsights).toHaveBeenCalledWith({
+        managedUser: { _id: 'm-1', _index: 'idx' },
+        value: 'bob',
+        origin: FLYOUT_ORIGIN.URL_RESTORE,
+      });
+    });
+  });
+
+  describe('tool header "show entity" callback', () => {
+    const restoreAlertsInsights = (entityType: string, entityId?: string) => {
+      renderRestore(
+        buildUrl([
+          {
+            kind: 'entityAlertsInsights',
+            entityType,
+            value: 'name-1',
+            ...(entityId ? { entityId } : {}),
+            scopeId: 'scope-1',
+          },
+        ])
+      );
+      act(() => {
+        jest.runAllTimers();
+      });
+      const { onShowEntity } = mockFlyoutApi.openEntityAlertsInsights.mock.calls[0][0];
+      act(() => {
+        onShowEntity?.();
+      });
+    };
+
+    it('reopens a service flyout for a service-scoped tool', () => {
+      restoreAlertsInsights('service', 'service:name-1');
+      expect(mockFlyoutApi.openServiceFlyoutAsChild).toHaveBeenCalledWith({
+        serviceName: 'name-1',
+        entityId: 'service:name-1',
+        scopeId: 'scope-1',
+        mode: undefined,
+        title: 'name-1',
+      });
+    });
+
+    it('reopens a generic entity flyout when the entity id is known', () => {
+      restoreAlertsInsights('generic', 'generic:name-1');
+      expect(mockFlyoutApi.openGenericEntityFlyoutAsChild).toHaveBeenCalledWith({
+        scopeId: 'scope-1',
+        entityId: 'generic:name-1',
+        title: 'name-1',
+      });
+    });
+
+    it('does nothing for a generic entity without an entity id', () => {
+      restoreAlertsInsights('generic');
+      expect(mockFlyoutApi.openGenericEntityFlyoutAsChild).not.toHaveBeenCalled();
+      expect(mockFlyoutApi.openHostFlyoutAsChild).not.toHaveBeenCalled();
+      expect(mockFlyoutApi.openUserFlyoutAsChild).not.toHaveBeenCalled();
+      expect(mockFlyoutApi.openServiceFlyoutAsChild).not.toHaveBeenCalled();
+    });
+
+    it('defaults the generic entity scope to an empty string when the tool has none', () => {
+      renderRestore(
+        buildUrl([
+          {
+            kind: 'entityMisconfigurationInsights',
+            entityType: 'generic',
+            value: 'name-1',
+            entityId: 'generic:name-1',
+          },
+        ])
+      );
+      act(() => {
+        jest.runAllTimers();
+      });
+      const { onShowEntity } = mockFlyoutApi.openEntityMisconfigurationInsights.mock.calls[0][0];
+      act(() => {
+        onShowEntity?.();
+      });
+      expect(mockFlyoutApi.openGenericEntityFlyoutAsChild).toHaveBeenCalledWith({
+        scopeId: '',
+        entityId: 'generic:name-1',
+        title: 'name-1',
+      });
+    });
+  });
+
+  describe('rule preview documents', () => {
+    const previewIndex = '.preview.alerts-security.alerts-default';
+
+    it('does not restore a chain that only contains a rule preview document', () => {
+      renderRestore(buildUrl([{ kind: 'document', documentId: 'doc-1', indexName: previewIndex }]));
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openDocumentFlyoutFromIndex).not.toHaveBeenCalled();
+    });
+
+    it('drops the rule preview entry and restores the rest of the chain as the root', () => {
+      renderRestore(
+        buildUrl([
+          { kind: 'document', documentId: 'doc-1', indexName: previewIndex },
+          { kind: 'host', hostName: 'web-01' },
+        ])
+      );
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openDocumentFlyoutFromIndex).not.toHaveBeenCalled();
+      expect(mockFlyoutApi.openHostFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({ hostName: 'web-01' })
+      );
+      expect(mockFlyoutApi.openHostFlyoutAsChild).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('same-app history navigation', () => {
+    it('keeps unrelated query params when stripping a malformed param', () => {
+      const { history } = renderRestore(`/?foo=bar&${FLYOUT_V2_URL_PARAM}=!!!invalid`);
+      expect(history.location.search).toBe('?foo=bar');
+    });
+
+    it('ignores a malformed flyoutV2 param pushed after mount', () => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(`/?${FLYOUT_V2_URL_PARAM}=!!!invalid`);
+      });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(Object.values(mockFlyoutApi).some((fn) => (fn as jest.Mock).mock.calls.length)).toBe(
+        false
+      );
+    });
+
+    it('opens both the root and the child of a navigated chain, without the restore origin', () => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(
+          buildUrl([
+            { kind: 'rule', ruleId: 'r-1' },
+            { kind: 'document', documentId: 'doc-1', indexName: 'logs-*' },
+          ])
+        );
+      });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openRuleFlyout).toHaveBeenCalledWith({ ruleId: 'r-1' });
+      expect(mockFlyoutApi.openDocumentFlyoutFromIndexAsChild).toHaveBeenCalledWith({
+        documentId: 'doc-1',
+        indexName: 'logs-*',
+      });
+    });
+
+    it('only opens the latest chain when the URL changes twice before the deferred open', () => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(buildUrl([{ kind: 'rule', ruleId: 'r-1' }]));
+        history.push(buildUrl([{ kind: 'rule', ruleId: 'r-2' }]));
+      });
+      act(() => {
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openRuleFlyout).toHaveBeenCalledTimes(1);
+      expect(mockFlyoutApi.openRuleFlyout).toHaveBeenCalledWith({ ruleId: 'r-2' });
+    });
+
+    it('cancels a pending open and stops listening on unmount', () => {
+      const history = createMemoryHistory({ initialEntries: ['/'] });
+      const wrapper: React.FC<{ children?: React.ReactNode }> = ({ children }) =>
+        React.createElement(Router, { history }, children as React.ReactElement);
+      const { unmount } = renderHook(() => useFlyoutV2RestoreFromUrl(FLYOUT_V2_URL_PARAM), {
+        wrapper,
+      });
+
+      act(() => {
+        history.push(buildUrl([{ kind: 'rule', ruleId: 'r-1' }]));
+      });
+      unmount();
+      act(() => {
+        history.push(buildUrl([{ kind: 'rule', ruleId: 'r-2' }]));
+        jest.runAllTimers();
+      });
+
+      expect(mockFlyoutApi.openRuleFlyout).not.toHaveBeenCalled();
     });
   });
 });

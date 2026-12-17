@@ -237,7 +237,7 @@ const serviceMetadataIconsRoute = createApmServerRoute({
     const apmEventClient = await getApmEventClient(resources);
     const { params, config } = resources;
     const { serviceName } = params.path;
-    const { start, end } = params.query;
+    const { environment, start, end } = params.query;
 
     const searchAggregatedTransactions = await getSearchTransactionsEvents({
       apmEventClient,
@@ -249,6 +249,7 @@ const serviceMetadataIconsRoute = createApmServerRoute({
 
     return getServiceMetadataIcons({
       serviceName,
+      environment,
       apmEventClient,
       searchAggregatedTransactions,
       start,
@@ -397,6 +398,7 @@ const serviceAnnotationsRoute = createApmServerRoute({
 const serviceAnnotationsCreateRoute = createApmServerRoute({
   endpoint: 'POST /api/apm/services/{serviceName}/annotation 2023-10-31',
   options: {
+    spaceIsolated: false,
     tags: ['oas-tag:APM annotations'],
   },
   security: {

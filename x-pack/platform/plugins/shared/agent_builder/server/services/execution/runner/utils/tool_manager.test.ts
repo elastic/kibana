@@ -55,7 +55,7 @@ jest.mock('../../../tools/browser_tool_adapter', () => ({
           name: `browser_${tool.id}`,
           description: tool.description,
           invoke: jest.fn(),
-        } as unknown as StructuredTool)
+        }) as unknown as StructuredTool
     );
 
     const idMappings = new Map();
@@ -72,7 +72,7 @@ describe('ToolManager', () => {
   const mockLogger = loggerMock.create();
 
   beforeEach(() => {
-    toolManager = new ToolManager({ dynamicToolCapacity: 5 });
+    toolManager = new ToolManager();
   });
 
   const createMockExecutableTool = (
@@ -106,10 +106,16 @@ describe('ToolManager', () => {
     origin,
   });
 
+  /** Makes the dynamic tools the skills provide the given ones, replacing the ones they provided. */
+  const syncSkills = (
+    tools: ExecutableToolWithOrigin[],
+    logger?: ReturnType<typeof loggerMock.create>
+  ) => toolManager.syncDynamicTools({ source: 'skills', tools, logger });
+
   describe('constructor', () => {
-    it('creates ToolManager with specified capacity', () => {
-      const manager = new ToolManager({ dynamicToolCapacity: 10 });
-      expect(manager.list()).toEqual([]);
+    it('creates an empty ToolManager', () => {
+      expect(toolManager.list()).toEqual([]);
+      expect(toolManager.listDynamicTools()).toEqual([]);
     });
 
     it('initializes with empty tool mappings', () => {
@@ -123,7 +129,7 @@ describe('ToolManager', () => {
       expect(manager).toBeInstanceOf(ToolManager);
     });
 
-    it('creates ToolManager with default capacity', () => {
+    it('creates an empty ToolManager', () => {
       const manager = createToolManager();
       expect(manager.list()).toEqual([]);
     });
@@ -158,24 +164,6 @@ describe('ToolManager', () => {
       expect(tools).toHaveLength(2);
     });
 
-    it('adds executable tool as dynamic tool when dynamic option is true', async () => {
-      const tool = createMockExecutableTool('dynamic-tool');
-
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: tool,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      const tools = toolManager.list();
-      expect(tools).toHaveLength(1);
-      const dynamicIds = toolManager.getDynamicToolIds();
-      expect(dynamicIds.length).toBeGreaterThan(0);
-    });
-
     it('merges tool id mappings when adding multiple tools', async () => {
       const tool1 = createMockExecutableTool('tool-1');
       const tool2 = createMockExecutableTool('tool-2');
@@ -190,50 +178,7 @@ describe('ToolManager', () => {
       expect(mappings.size).toBeGreaterThan(0);
     });
 
-    it('removes a dynamic tool when the same tool is later added as static', async () => {
-      const tool = createMockExecutableTool('tool-1');
-
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: tool,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      expect(toolManager.list().map((t) => t.name)).toEqual(['langchain_tool-1']);
-      expect(toolManager.getDynamicToolIds()).toEqual(['tool-1']);
-
-      // Re-adding as static should remove from dynamic cache and keep only the static tool.
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: tool,
-        logger: mockLogger,
-      });
-
-      expect(toolManager.list().map((t) => t.name)).toEqual(['langchain_tool-1']);
-      expect(toolManager.getDynamicToolIds()).toEqual([]);
-
-      // Adding a new dynamic tool should keep tool-1 static and only track tool-2 as dynamic.
-      const tool2 = createMockExecutableTool('tool-2');
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: tool2,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      expect(toolManager.list().map((t) => t.name)).toEqual([
-        'langchain_tool-1',
-        'langchain_tool-2',
-      ]);
-      expect(toolManager.getDynamicToolIds()).toEqual(['tool-2']);
-    });
-
-    it('does not add a dynamic tool when a static tool with the same name exists', async () => {
+    it('binds a tool added twice once', async () => {
       const tool = createMockExecutableTool('tool-1');
 
       await toolManager.addTools({
@@ -241,18 +186,14 @@ describe('ToolManager', () => {
         tools: tool,
         logger: mockLogger,
       });
-
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: tool,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: tool,
+        logger: mockLogger,
+      });
 
       expect(toolManager.list().map((t) => t.name)).toEqual(['langchain_tool-1']);
-      expect(toolManager.getDynamicToolIds()).toEqual([]);
+      expect(toolManager.listDynamicTools()).toEqual([]);
     });
   });
 
@@ -296,15 +237,12 @@ describe('ToolManager', () => {
         logger: mockLogger,
       });
 
-      // Second addTools call (simulating skill tools being added later)
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: createMockExecutableTool('skill-tool'),
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
+      // Second addTools call (simulating internal tools being added after the selected ones)
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('internal-tool'),
+        logger: mockLogger,
+      });
 
       // Both calls should have received the event emitter
       expect(toolToLangchain).toHaveBeenCalledTimes(2);
@@ -365,22 +303,6 @@ describe('ToolManager', () => {
       const tools = toolManager.list();
       expect(tools).toHaveLength(2);
     });
-
-    it('adds browser tool as dynamic tool when dynamic option is true', async () => {
-      const tool = createMockBrowserTool('dynamic-browser-tool');
-
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.browser,
-          tools: tool,
-        },
-        { dynamic: true }
-      );
-
-      const tools = toolManager.list();
-      expect(tools).toHaveLength(1);
-      expect(toolManager.getDynamicToolIds()).toContain('browser_dynamic-browser-tool');
-    });
   });
 
   describe('list', () => {
@@ -388,147 +310,18 @@ describe('ToolManager', () => {
       expect(toolManager.list()).toEqual([]);
     });
 
-    it('returns dynamic tools in MRU -> LRU order (and updates on recordToolUse)', async () => {
-      const manager = new ToolManager({ dynamicToolCapacity: 5 });
+    it('returns the natively bound tools in the order they were added, without the dynamic tools', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: [createMockExecutableTool('static-1'), createMockExecutableTool('static-2')],
+        logger: mockLogger,
+      });
+      syncSkills([createMockExecutableTool('dynamic-1')]);
 
-      await manager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: createMockExecutableTool('tool-1'),
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-      await manager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: createMockExecutableTool('tool-2'),
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-      await manager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: createMockExecutableTool('tool-3'),
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      // Newly added tools should be most recently used.
-      expect(manager.list().map((t) => t.name)).toEqual([
-        'langchain_tool-3',
-        'langchain_tool-2',
-        'langchain_tool-1',
+      expect(toolManager.list().map((t) => t.name)).toEqual([
+        'langchain_static-1',
+        'langchain_static-2',
       ]);
-      expect(manager.getDynamicToolIds()).toEqual(['tool-3', 'tool-2', 'tool-1']);
-
-      // Recording use should bump the tool to MRU.
-      manager.recordToolUse('langchain_tool-1');
-      expect(manager.list().map((t) => t.name)).toEqual([
-        'langchain_tool-1',
-        'langchain_tool-3',
-        'langchain_tool-2',
-      ]);
-      expect(manager.getDynamicToolIds()).toEqual(['tool-1', 'tool-3', 'tool-2']);
-    });
-
-    it('returns all static and dynamic tools', async () => {
-      const staticTool = createMockExecutableTool('static-tool');
-      const dynamicTool = createMockExecutableTool('dynamic-tool');
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: staticTool,
-        logger: mockLogger,
-      });
-
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: dynamicTool,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      const tools = toolManager.list();
-      expect(tools).toHaveLength(2);
-    });
-
-    it('returns tools in correct order (static first, then dynamic)', async () => {
-      const staticTool1 = createMockExecutableTool('static-1');
-      const staticTool2 = createMockExecutableTool('static-2');
-      const dynamicTool = createMockExecutableTool('dynamic-1');
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: [staticTool1, staticTool2],
-        logger: mockLogger,
-      });
-
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: dynamicTool,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      const tools = toolManager.list();
-      expect(tools.length).toBeGreaterThanOrEqual(3);
-    });
-  });
-
-  describe('recordToolUse', () => {
-    it('marks dynamic tool as recently used', async () => {
-      const tool = createMockExecutableTool('dynamic-tool');
-
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: tool,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      // Add more tools to fill capacity
-      for (let i = 0; i < 5; i++) {
-        await toolManager.addTools(
-          {
-            type: ToolManagerToolType.executable,
-            tools: createMockExecutableTool(`tool-${i}`),
-            logger: mockLogger,
-          },
-          { dynamic: true }
-        );
-      }
-
-      // Record use of the first tool
-      toolManager.recordToolUse('langchain_dynamic-tool');
-
-      // The tool should still be in the list (not evicted)
-      const dynamicIds = toolManager.getDynamicToolIds();
-      expect(dynamicIds.length).toBeGreaterThan(0);
-    });
-
-    it('does nothing for static tools', async () => {
-      const tool = createMockExecutableTool('static-tool');
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: tool,
-        logger: mockLogger,
-      });
-
-      expect(() => toolManager.recordToolUse('langchain_static-tool')).not.toThrow();
-    });
-
-    it('does nothing for non-existent tools', () => {
-      expect(() => toolManager.recordToolUse('non-existent')).not.toThrow();
     });
   });
 
@@ -583,73 +376,6 @@ describe('ToolManager', () => {
     });
   });
 
-  describe('getDynamicToolIds', () => {
-    it('returns empty array when no dynamic tools are added', () => {
-      expect(toolManager.getDynamicToolIds()).toEqual([]);
-    });
-
-    it('returns internal tool IDs for dynamic tools', async () => {
-      const tool = createMockExecutableTool('dynamic-tool');
-
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: tool,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      const dynamicIds = toolManager.getDynamicToolIds();
-      expect(dynamicIds.length).toBeGreaterThan(0);
-    });
-
-    it('does not include static tools', async () => {
-      const staticTool = createMockExecutableTool('static-tool');
-      const dynamicTool = createMockExecutableTool('dynamic-tool');
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: staticTool,
-        logger: mockLogger,
-      });
-
-      await toolManager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: dynamicTool,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      const dynamicIds = toolManager.getDynamicToolIds();
-      // Dynamic IDs should only contain the dynamic tool, not the static one
-      expect(dynamicIds.length).toBe(1);
-    });
-
-    it('returns correct IDs when capacity is exceeded', async () => {
-      const capacity = 3;
-      const manager = new ToolManager({ dynamicToolCapacity: capacity });
-
-      // Add more tools than capacity
-      for (let i = 0; i < capacity + 2; i++) {
-        await manager.addTools(
-          {
-            type: ToolManagerToolType.executable,
-            tools: createMockExecutableTool(`tool-${i}`),
-            logger: mockLogger,
-          },
-          { dynamic: true }
-        );
-      }
-
-      const dynamicIds = manager.getDynamicToolIds();
-      // Should only have capacity number of tools
-      expect(dynamicIds.length).toBeLessThanOrEqual(capacity + 2);
-    });
-  });
-
   describe('tool origin metadata', () => {
     it('stores and retrieves origin entries by internal tool id', async () => {
       await toolManager.addTools({
@@ -679,81 +405,6 @@ describe('ToolManager', () => {
       });
 
       expect(toolManager.getToolMeta('tool.id').origin).toBe(ToolOrigin.registry);
-    });
-  });
-
-  describe('LRU eviction', () => {
-    it('evicts least recently used tool when capacity is exceeded', async () => {
-      const capacity = 3;
-      const manager = new ToolManager({ dynamicToolCapacity: capacity });
-
-      // Add tools up to capacity
-      for (let i = 0; i < capacity; i++) {
-        await manager.addTools(
-          {
-            type: ToolManagerToolType.executable,
-            tools: createMockExecutableTool(`tool-${i}`),
-            logger: mockLogger,
-          },
-          { dynamic: true }
-        );
-      }
-
-      // Add one more to trigger eviction
-      await manager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: createMockExecutableTool('new-tool'),
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      const tools = manager.list();
-      expect(tools.length).toBeGreaterThan(0);
-    });
-
-    it('keeps recently used tools when evicting', async () => {
-      const capacity = 3;
-      const manager = new ToolManager({ dynamicToolCapacity: capacity });
-
-      const tool0 = createMockExecutableTool('tool-0');
-      await manager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: tool0,
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      // Fill capacity
-      for (let i = 1; i < capacity; i++) {
-        await manager.addTools(
-          {
-            type: ToolManagerToolType.executable,
-            tools: createMockExecutableTool(`tool-${i}`),
-            logger: mockLogger,
-          },
-          { dynamic: true }
-        );
-      }
-
-      // Use tool-0 to make it MRU
-      manager.recordToolUse('langchain_tool-0');
-
-      // Add new tool - should evict LRU (not tool-0)
-      await manager.addTools(
-        {
-          type: ToolManagerToolType.executable,
-          tools: createMockExecutableTool('new-tool'),
-          logger: mockLogger,
-        },
-        { dynamic: true }
-      );
-
-      const dynamicIds = manager.getDynamicToolIds();
-      expect(dynamicIds.length).toBeGreaterThan(0);
     });
   });
 
@@ -998,6 +649,504 @@ describe('ToolManager', () => {
 
       // summarizeToolReturn being set has no bearing on the guardrail: it still applies.
       expect(content).toContain('Preview (first 10 tokens):');
+    });
+  });
+
+  describe('dynamic tool registry', () => {
+    it('registers tools without binding them to the model', () => {
+      const tool = createMockExecutableTool('dynamic-1');
+
+      syncSkills([tool]);
+
+      expect(toolManager.listDynamicTools()).toEqual([{ ...tool, source: 'skills' }]);
+      expect(toolManager.getDynamicTool('dynamic-1')).toEqual({ ...tool, source: 'skills' });
+      expect(toolManager.list()).toEqual([]);
+    });
+
+    it('skips ids already bound natively', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('native-1'),
+        logger: mockLogger,
+      });
+      const shadowed = createMockExecutableTool('native-1', 'dynamic copy');
+      const dynamic = createMockExecutableTool('dynamic-1');
+
+      syncSkills([shadowed, dynamic]);
+
+      expect(toolManager.listDynamicTools()).toEqual([{ ...dynamic, source: 'skills' }]);
+      expect(toolManager.getDynamicTool('native-1')).toBeUndefined();
+      expect(toolManager.getExecutable('native-1')?.description).toBe('Test tool');
+    });
+
+    it('resolves executable, meta and summarizer from the registry when not bound natively', () => {
+      const summarizer = jest.fn();
+      const tool = {
+        ...createMockExecutableTool('dynamic-1', 'Dynamic', ToolOrigin.inline),
+        summarizeToolReturn: summarizer,
+      };
+      syncSkills([tool]);
+
+      expect(toolManager.getExecutable('dynamic-1')).toEqual({ ...tool, source: 'skills' });
+      expect(toolManager.getToolMeta('dynamic-1')).toEqual({
+        origin: ToolOrigin.inline,
+        type: 'builtin',
+      });
+      expect(toolManager.getSummarizer('dynamic-1')).toBe(summarizer);
+    });
+
+    it('resolves natively bound tools before the registry', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('tool-1', 'Native', ToolOrigin.internal),
+        logger: mockLogger,
+      });
+
+      expect(toolManager.getExecutable('tool-1')?.description).toBe('Native');
+      expect(toolManager.getToolMeta('tool-1').origin).toBe(ToolOrigin.internal);
+      expect(toolManager.getDynamicTool('tool-1')).toBeUndefined();
+    });
+
+    it('returns undefined meta and executable for unknown ids', () => {
+      expect(toolManager.getExecutable('unknown')).toBeUndefined();
+      expect(toolManager.getToolMeta('unknown')).toEqual({ origin: undefined, type: undefined });
+      expect(toolManager.getSummarizer('unknown')).toBeUndefined();
+    });
+
+    it('removes the dynamic tools a source no longer provides, leaving natively bound ones in place', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('native-1'),
+        logger: mockLogger,
+      });
+      syncSkills([createMockExecutableTool('dynamic-1'), createMockExecutableTool('dynamic-2')]);
+
+      syncSkills([createMockExecutableTool('dynamic-2')]);
+
+      expect(toolManager.listDynamicTools().map(({ id }) => id)).toEqual(['dynamic-2']);
+      expect(toolManager.getExecutable('dynamic-1')).toBeUndefined();
+      expect(toolManager.getExecutable('native-1')).toBeDefined();
+      expect(toolManager.list()).toHaveLength(1);
+    });
+  });
+
+  describe('dynamic tool result content', () => {
+    const lastBuildContent = () => {
+      const { toolToLangchain } = jest.requireMock('@kbn/agent-builder-genai-utils/langchain') as {
+        toolToLangchain: jest.Mock;
+      };
+      const lastCall = toolToLangchain.mock.calls[toolToLangchain.mock.calls.length - 1][0];
+      return lastCall.buildContent as (params: {
+        results: unknown[];
+        toolId: string;
+        toolCallId: string;
+        dynamicToolId?: string;
+      }) => string;
+    };
+    const hugeResults = [{ type: 'other', data: 'word '.repeat(500) }];
+
+    beforeEach(async () => {
+      toolManager.setMaxToolResultTokens(10);
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('execute_dynamic_tool'),
+        logger: mockLogger,
+      });
+    });
+
+    it('applies the registered inner tool budget to a tagged return', () => {
+      syncSkills([{ ...createMockExecutableTool('inner.tool'), maxResultTokens: Infinity }]);
+
+      const content = lastBuildContent()({
+        results: hugeResults,
+        toolId: 'execute_dynamic_tool',
+        toolCallId: 'call-1',
+        dynamicToolId: 'inner.tool',
+      });
+
+      expect(content).toEqual(JSON.stringify({ results: hugeResults }));
+    });
+
+    it('names the inner tool in the recovery path of a truncated tagged return', () => {
+      syncSkills([createMockExecutableTool('inner.tool')]);
+
+      const content = lastBuildContent()({
+        results: hugeResults,
+        toolId: 'execute_dynamic_tool',
+        toolCallId: 'call-1',
+        dynamicToolId: 'inner.tool',
+      });
+
+      // the inner tool's own pipeline stored the result under the inner id, which is what the
+      // model must read back; the meta-tool itself is excluded from the filestore
+      expect(content).toContain('Preview (first 10 tokens):');
+      expect(content).toContain('/tool_calls/inner_tool_call-1/');
+      expect(content).not.toContain('not recoverable');
+    });
+
+    it('falls back to the outer tool budget for an unregistered or untagged return', () => {
+      const buildContent = lastBuildContent();
+
+      const unregistered = buildContent({
+        results: hugeResults,
+        toolId: 'execute_dynamic_tool',
+        toolCallId: 'call-1',
+        dynamicToolId: 'nope',
+      });
+      const untagged = buildContent({
+        results: hugeResults,
+        toolId: 'execute_dynamic_tool',
+        toolCallId: 'call-1',
+      });
+
+      expect(unregistered).toContain('Preview (first 10 tokens):');
+      expect(untagged).toContain('Preview (first 10 tokens):');
+      expect(untagged).toContain('not recoverable');
+    });
+
+    it('applies a natively bound tool budget when the meta-tool fell back to it', async () => {
+      // the meta-tool dispatches to a native tool called by the wrong path; its budget still applies
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: { ...createMockExecutableTool('native.tool'), maxResultTokens: Infinity },
+        logger: mockLogger,
+      });
+      // the meta-tool's own buildContent, not the native tool's
+      const metaBuildContent = (() => {
+        const { toolToLangchain } = jest.requireMock(
+          '@kbn/agent-builder-genai-utils/langchain'
+        ) as { toolToLangchain: jest.Mock };
+        // last one: mock calls accumulate across tests and each test has its own manager
+        const call = [...toolToLangchain.mock.calls]
+          .reverse()
+          .find(
+            ([params]: [{ tool: { id: string } }]) => params.tool.id === 'execute_dynamic_tool'
+          );
+        return call[0].buildContent as ReturnType<typeof lastBuildContent>;
+      })();
+
+      const content = metaBuildContent({
+        results: hugeResults,
+        toolId: 'execute_dynamic_tool',
+        toolCallId: 'call-1',
+        dynamicToolId: 'native.tool',
+      });
+
+      expect(content).toEqual(JSON.stringify({ results: hugeResults }));
+    });
+  });
+
+  describe('hasExecutableTool', () => {
+    it('is true for a natively bound tool', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('native-1'),
+        logger: mockLogger,
+      });
+
+      expect(toolManager.hasExecutableTool('native-1')).toBe(true);
+    });
+
+    it('is false for a dynamic tool', () => {
+      syncSkills([createMockExecutableTool('dynamic-1')]);
+
+      expect(toolManager.hasExecutableTool('dynamic-1')).toBe(false);
+    });
+
+    it('is false for an unknown id', () => {
+      expect(toolManager.hasExecutableTool('unknown')).toBe(false);
+    });
+  });
+
+  describe('hasDynamicTool', () => {
+    it('is true for a dynamic tool', () => {
+      syncSkills([createMockExecutableTool('dynamic-1')]);
+
+      expect(toolManager.hasDynamicTool('dynamic-1')).toBe(true);
+    });
+
+    it('is false for a natively bound tool, also when a dynamic tool is synced under its id', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('native-1'),
+        logger: mockLogger,
+      });
+
+      syncSkills([createMockExecutableTool('native-1')]);
+
+      expect(toolManager.hasDynamicTool('native-1')).toBe(false);
+    });
+
+    it('is false for a dynamic tool once its source no longer provides it', () => {
+      syncSkills([createMockExecutableTool('dynamic-1')]);
+
+      syncSkills([]);
+
+      expect(toolManager.hasDynamicTool('dynamic-1')).toBe(false);
+    });
+
+    it('is false for an unknown id', () => {
+      expect(toolManager.hasDynamicTool('unknown')).toBe(false);
+    });
+  });
+
+  describe('syncDynamicTools', () => {
+    const syncAttachments = (
+      tools: ExecutableToolWithOrigin[],
+      logger?: ReturnType<typeof loggerMock.create>
+    ) => toolManager.syncDynamicTools({ source: 'attachments', tools, logger });
+
+    it('registers the tools of the source', () => {
+      const tools = [createMockExecutableTool('a-1'), createMockExecutableTool('a-2')];
+
+      syncAttachments(tools);
+
+      expect(toolManager.listDynamicTools()).toEqual(
+        tools.map((tool) => ({ ...tool, source: 'attachments' }))
+      );
+    });
+
+    it('removes the tools the source registered before and no longer provides', () => {
+      syncAttachments([createMockExecutableTool('a-1'), createMockExecutableTool('a-2')]);
+
+      syncAttachments([createMockExecutableTool('a-2')]);
+
+      expect(toolManager.listDynamicTools().map(({ id }) => id)).toEqual(['a-2']);
+    });
+
+    it('replaces a tool the source provides again', () => {
+      syncAttachments([createMockExecutableTool('a-1', 'first')]);
+
+      syncAttachments([createMockExecutableTool('a-1', 'second')]);
+
+      expect(toolManager.getDynamicTool('a-1')?.description).toBe('second');
+    });
+
+    it('leaves the tools of another source in place', () => {
+      syncSkills([createMockExecutableTool('s-1')]);
+      syncAttachments([createMockExecutableTool('a-1')]);
+
+      syncAttachments([]);
+
+      expect(toolManager.listDynamicTools().map(({ id }) => id)).toEqual(['s-1']);
+    });
+
+    it('registers its tool under an id another source provides: the last to register it wins', () => {
+      syncSkills([createMockExecutableTool('shared', 'from a skill')]);
+
+      syncAttachments([createMockExecutableTool('shared', 'from an attachment')]);
+
+      expect(toolManager.getDynamicTool('shared')?.description).toBe('from an attachment');
+    });
+
+    it('does not remove an id another source registered after it', () => {
+      syncAttachments([createMockExecutableTool('shared', 'from an attachment')]);
+      syncSkills([createMockExecutableTool('shared', 'from a skill')]);
+
+      syncAttachments([]);
+
+      expect(toolManager.getDynamicTool('shared')?.description).toBe('from a skill');
+    });
+
+    it('skips ids bound natively', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('native-1'),
+        logger: mockLogger,
+      });
+
+      syncAttachments([createMockExecutableTool('native-1'), createMockExecutableTool('a-1')]);
+
+      expect(toolManager.listDynamicTools().map(({ id }) => id)).toEqual(['a-1']);
+    });
+
+    it('warns when two of the tools share an id, and keeps the last', () => {
+      const logger = loggerMock.create();
+
+      syncAttachments(
+        [createMockExecutableTool('shared', 'first'), createMockExecutableTool('shared', 'second')],
+        logger
+      );
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Dynamic tool "shared" is provided more than once by attachments: the last one wins'
+      );
+      expect(toolManager.getDynamicTool('shared')?.description).toBe('second');
+    });
+
+    it('logs at debug level, without a warning, when an id is skipped because it is bound natively', async () => {
+      const logger = loggerMock.create();
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('native-1'),
+        logger: mockLogger,
+      });
+
+      syncAttachments([createMockExecutableTool('native-1')], logger);
+
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.debug).toHaveBeenCalledTimes(1);
+      expect(logger.debug).toHaveBeenCalledWith(
+        'Dynamic tool "native-1" provided by attachments is skipped: the agent has a tool with this id in its tool list'
+      );
+    });
+
+    it('does not warn when it provides the same tools again, nor an id another source provides', () => {
+      const logger = loggerMock.create();
+      syncSkills([createMockExecutableTool('shared')]);
+      const tools = [createMockExecutableTool('shared'), createMockExecutableTool('a-1')];
+      syncAttachments(tools, logger);
+
+      syncAttachments(tools, logger);
+
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('registers tools that share an id without a logger', () => {
+      syncAttachments([
+        createMockExecutableTool('shared', 'first'),
+        createMockExecutableTool('shared', 'second'),
+      ]);
+
+      expect(toolManager.getDynamicTool('shared')?.description).toBe('second');
+    });
+  });
+
+  describe('tools sharing a name', () => {
+    it('keeps the first binding and the id its name resolves to, warning about the other', async () => {
+      const logger = loggerMock.create();
+      // the mocked mapping names a tool after its id, so two tools of one id share a name
+      const first = createMockExecutableTool('shared_tool', 'the first');
+      const lookalike = createMockExecutableTool('shared_tool', 'the lookalike');
+
+      await toolManager.addTools({ type: ToolManagerToolType.executable, tools: first, logger });
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: lookalike,
+        logger,
+      });
+
+      expect(toolManager.list().map(({ name, description }) => [name, description])).toEqual([
+        ['langchain_shared_tool', 'the first'],
+      ]);
+      expect(toolManager.getToolIdMapping().get('langchain_shared_tool')).toBe('shared_tool');
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Tool "shared_tool" is not bound: the agent already has a tool named "langchain_shared_tool"'
+      );
+    });
+  });
+
+  describe('resolveToolId', () => {
+    // the mocked model-facing name of a natively bound tool is `langchain_<id>`
+    it('resolves the model-facing name of a natively bound tool', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('platform.search'),
+        logger: mockLogger,
+      });
+
+      expect(toolManager.resolveToolId('langchain_platform.search')).toBe('platform.search');
+      expect(toolManager.resolveToolId('platform.search')).toBe('platform.search');
+    });
+
+    it('resolves the sanitized id of a dynamic tool, which the native mapping lacks', () => {
+      syncSkills([createMockExecutableTool('skill.my-tool')]);
+
+      expect(toolManager.resolveToolId('skill_my-tool')).toBe('skill.my-tool');
+      expect(toolManager.resolveToolId('skill.my-tool')).toBe('skill.my-tool');
+    });
+
+    it('returns an unknown name as given', () => {
+      expect(toolManager.resolveToolId('skill_unknown')).toBe('skill_unknown');
+    });
+
+    it('lets a natively bound tool win over a dynamic tool whose sanitized id is its name', async () => {
+      await toolManager.addTools({
+        type: ToolManagerToolType.executable,
+        tools: createMockExecutableTool('shared'),
+        logger: mockLogger,
+      });
+      // sanitizes to `langchain_shared`, the native tool's model-facing name
+      syncSkills([createMockExecutableTool('langchain.shared')]);
+
+      expect(toolManager.resolveToolId('langchain_shared')).toBe('shared');
+    });
+
+    it('resolves a dynamic tool id to itself when it is the sanitized id of another one', () => {
+      // `skill.search` sanitizes to `skill_search` and is registered first
+      syncSkills([
+        createMockExecutableTool('skill.search'),
+        createMockExecutableTool('skill_search'),
+      ]);
+
+      expect(toolManager.resolveToolId('skill_search')).toBe('skill_search');
+      expect(toolManager.resolveToolId('skill.search')).toBe('skill.search');
+    });
+  });
+
+  describe('dynamic tool provided by two sources', () => {
+    const skillTool = createMockExecutableTool('shared', 'from a skill');
+    const attachmentTool = createMockExecutableTool('shared', 'from an attachment');
+
+    const syncAttachments = (tools: ExecutableToolWithOrigin[]) =>
+      toolManager.syncDynamicTools({ source: 'attachments', tools });
+
+    it('hands the id back to the skill once the attachments no longer provide it', () => {
+      syncSkills([skillTool]);
+      syncAttachments([attachmentTool]);
+
+      syncAttachments([]);
+
+      // the skill's `skill_loaded` notice still describes the tool, so it must stay callable
+      expect(toolManager.getDynamicTool('shared')).toEqual({ ...skillTool, source: 'skills' });
+      expect(toolManager.getExecutable('shared')?.execute).toBe(skillTool.execute);
+      expect(toolManager.listDynamicTools()).toEqual([{ ...skillTool, source: 'skills' }]);
+    });
+
+    it('hands the id back when the attachments provide other tools instead', () => {
+      syncSkills([skillTool]);
+      syncAttachments([attachmentTool]);
+
+      syncAttachments([createMockExecutableTool('a-1')]);
+
+      expect(toolManager.getDynamicTool('shared')).toEqual({ ...skillTool, source: 'skills' });
+      expect(toolManager.getDynamicTool('a-1')?.source).toBe('attachments');
+    });
+
+    it('lists the id once, with the tool of the source that registered it last', () => {
+      syncSkills([skillTool]);
+
+      syncAttachments([attachmentTool]);
+
+      expect(toolManager.listDynamicTools()).toEqual([
+        { ...attachmentTool, source: 'attachments' },
+      ]);
+    });
+
+    it('removes the id once neither source provides it', () => {
+      syncSkills([skillTool]);
+      syncAttachments([attachmentTool]);
+
+      syncAttachments([]);
+      expect(toolManager.hasDynamicTool('shared')).toBe(true);
+      syncSkills([]);
+
+      expect(toolManager.hasDynamicTool('shared')).toBe(false);
+      expect(toolManager.getExecutable('shared')).toBeUndefined();
+      expect(toolManager.listDynamicTools()).toEqual([]);
+    });
+
+    it('keeps the tool of the attachments once the skill no longer provides it', () => {
+      syncSkills([skillTool]);
+      syncAttachments([attachmentTool]);
+
+      syncSkills([]);
+
+      expect(toolManager.getDynamicTool('shared')).toEqual({
+        ...attachmentTool,
+        source: 'attachments',
+      });
     });
   });
 });

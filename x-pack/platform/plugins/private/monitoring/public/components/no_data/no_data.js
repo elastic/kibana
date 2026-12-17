@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Fragment, useState } from 'react';
+import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import {
   EuiIcon,
@@ -73,7 +73,7 @@ export function NoData(props) {
   };
   const hasCloudConnectPermission = Boolean(
     services.application.capabilities.cloudConnect?.show ||
-      services.application.capabilities.cloudConnect?.configure
+    services.application.capabilities.cloudConnect?.configure
   );
 
   async function startSetup() {
@@ -98,6 +98,16 @@ export function NoData(props) {
           </h1>
         </EuiScreenReaderOnly>
         <EuiPageBody restrictWidth={600}>
+          {shouldShowAutoOpsEnabledBanner && (
+            <>
+              <AutoOpsEnabledCallout
+                autoOpsUrl={cloudConnectStatus.autoOpsServiceUrl}
+                docsUrl={cloudConnectStatus.autoOpsDocsUrl}
+                style={{ margin: `0 ${euiTheme.size.l}` }}
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
           <EuiPageTemplate.EmptyPrompt
             icon={<EuiIcon type="monitoringApp" size="xxl" aria-hidden={true} />}
             title={

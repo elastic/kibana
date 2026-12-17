@@ -227,6 +227,7 @@ export class ConnectorTokenClient {
     }
     return this.sharedClient.deleteConnectorTokens({
       connectorId: options.connectorId,
+      tokenType: options.tokenType,
     });
   }
 
@@ -241,6 +242,17 @@ export class ConnectorTokenClient {
     return this.sharedClient.updateOrReplace(
       options as Parameters<typeof this.sharedClient.updateOrReplace>[0]
     );
+  }
+
+  /**
+   * Returns the connector ids for which the user holds a usable per-user OAuth token
+   * (delegates to the user client)
+   */
+  public async getUsableOAuthConnectorIds(options: {
+    profileUid: string;
+    connectorIds: string[];
+  }): Promise<Set<string>> {
+    return this.userClient.getUsableOAuthConnectorIds(options);
   }
 
   /**

@@ -15,7 +15,12 @@ import type { AggregateQuery } from '@kbn/es-query';
 import type { ExpressionRendererParams } from '@kbn/expressions-plugin/public';
 import { useExpressionRenderer } from '@kbn/expressions-plugin/public';
 import { i18n } from '@kbn/i18n';
-import { apiPublishesSettings, initializeStateApi } from '@kbn/presentation-publishing';
+import type { Adapters } from '@kbn/inspector-plugin/public';
+import {
+  apiPublishesSettings,
+  getViewModeSubject,
+  initializeStateApi,
+} from '@kbn/presentation-publishing';
 import {
   apiHasDisableTriggers,
   apiHasExecutionContext,
@@ -35,7 +40,15 @@ import {
 import { apiPublishesSearchSession } from '@kbn/presentation-publishing/interfaces/fetch/publishes_search_session';
 import { get, isEqual } from 'lodash';
 import React, { useEffect, useRef } from 'react';
-import { BehaviorSubject, map, merge, skip, switchMap } from 'rxjs';
+import {
+  BehaviorSubject,
+  combineLatest,
+  distinctUntilChanged,
+  map,
+  merge,
+  skip,
+  switchMap,
+} from 'rxjs';
 import { useErrorTextStyle } from '@kbn/react-hooks';
 import { VISUALIZE_APP_NAME, VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import {
@@ -45,10 +58,11 @@ import {
 } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { VisualizeEmbeddableState } from '../../common/embeddable/types';
 import { VIS_EVENT_TO_TRIGGER } from './events';
-import { getInspector, getUiActions, getUsageCollection } from '../services';
+import { getInspector, getTheme, getUiActions, getUsageCollection } from '../services';
 import { ACTION_CONVERT_TO_LENS } from '../triggers';
 import type { SerializedVis, Vis } from '../vis';
 import { createVisInstance } from './create_vis_instance';
+import { getInitialInspectorAdapters } from './get_initial_inspector_adapters';
 import { getExpressionRendererProps } from './get_expression_renderer_props';
 import { saveToLibrary } from './save_to_library';
 import { deserializeState, serializeState } from './state';
@@ -107,7 +121,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       }
       return visInstance.data.indexPattern ? [visInstance.data.indexPattern] : [];
     };
-    const dataViews$ = new BehaviorSubject<DataView[] | undefined>(
+    const dataSources$ = new BehaviorSubject<DataView[] | undefined>(
       await getUsedDataViews(initialVisInstance)
     );
 
@@ -140,10 +154,10 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
 
           try {
             const nextDataViews = await getUsedDataViews(vis);
-            const currentDataViewIds = (dataViews$.getValue() ?? []).map(({ id }) => id);
+            const currentDataViewIds = (dataSources$.getValue() ?? []).map(({ id }) => id);
             const nextDataViewIds = nextDataViews.map(({ id }) => id);
             if (!isEqual(currentDataViewIds, nextDataViewIds)) {
-              dataViews$.next(nextDataViews);
+              dataSources$.next(nextDataViews);
             }
           } catch {
             // keep the previously resolved data views if resolution fails
@@ -183,11 +197,9 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       ? parentApi.executionContext
       : undefined;
 
-    const disableTriggers = apiHasDisableTriggers(parentApi)
-      ? parentApi.disableTriggers
-      : undefined;
-
-    const inspectorAdapters$ = new BehaviorSubject<Record<string, unknown>>({});
+    const inspectorAdapters$ = new BehaviorSubject<Adapters>(
+      getInitialInspectorAdapters(initialVisInstance.type)
+    );
 
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
 
@@ -274,7 +286,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       ...stateApi,
       defaultTitle$,
       dataLoading$,
-      dataViews$,
+      dataSources$,
       projectRoutingOverrides$,
       esql$,
       approximationApplied$,
@@ -361,9 +373,18 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
       getSerializedStateByReference: (libraryId) => serializeVisualizeEmbeddable(libraryId, true),
     });
 
-    const fetchSubscription = fetch$(api)
+    const fetchSubscription = combineLatest([
+      fetch$(api),
+      getViewModeSubject(api) ?? new BehaviorSubject('view'),
+      // Vis types resolve theme colors when the expression executes, so a live theme
+      // switch needs a fresh execution.
+      getTheme().theme$.pipe(
+        map(({ darkMode }) => darkMode),
+        distinctUntilChanged()
+      ),
+    ])
       .pipe(
-        switchMap(async (data) => {
+        switchMap(async ([data, viewMode]) => {
           const unifiedSearch = apiPublishesUnifiedSearch(parentApi)
             ? {
                 query: data.query,
@@ -376,6 +397,9 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
           const isApproximate = data.isApproximate;
           const searchSessionId = apiPublishesSearchSession(parentApi) ? data.searchSessionId : '';
           searchSessionId$.next(searchSessionId);
+          const disableTriggers = apiHasDisableTriggers(parentApi)
+            ? parentApi.disableTriggers$.getValue()
+            : undefined;
           const settings = apiPublishesSettings(parentApi)
             ? {
                 syncColors: parentApi.settings.syncColors$.getValue(),
@@ -414,6 +438,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
               esqlVariables: data.esqlVariables,
               vis: vis$.getValue(),
               settings,
+              viewMode,
               disableTriggers,
               searchSessionId,
               parentExecutionContext: executionContext,
@@ -482,10 +507,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
                   await getUiActions().executeTriggerActions(triggerId, context);
                 }
               },
-              onData: (_, inspectorAdapters) => {
-                inspectorAdapters$.next(
-                  typeof inspectorAdapters === 'function' ? inspectorAdapters() : inspectorAdapters
-                );
+              onData: () => {
                 dataLoading$.next(false);
               },
             });
@@ -506,6 +528,7 @@ export const visualizeEmbeddableFactory: EmbeddablePublicDefinition<
         const domNode = useRef<HTMLDivElement>(null);
         const { error, isLoading } = useExpressionRenderer(domNode, {
           ...expressionParams,
+          inspectorAdapters: inspectorAdapters$.getValue(),
           abortController,
         });
         const errorTextStyle = useErrorTextStyle();

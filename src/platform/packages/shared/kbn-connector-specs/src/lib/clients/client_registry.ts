@@ -9,13 +9,23 @@
 
 import type { McpClient } from '@kbn/mcp-client';
 import type { MongoClient } from 'mongodb';
+import type { ConnectionPool as MssqlPool } from 'mssql';
 import type { Pool as Mysql2Pool } from 'mysql2/promise';
+import type { Pool as OraclePool } from 'oracledb';
+import type { Redis } from 'ioredis';
+import type { Pool as PgPool } from 'pg';
+import type { LdapClient } from './ldap/ldap_client';
 import type { ClientTypeSpec } from './client_type_spec';
 
 export interface ClientRegistry {
+  ldap: LdapClient;
   mcp: McpClient;
   mongodb: MongoClient;
+  mssql: MssqlPool;
   mysql: Mysql2Pool;
+  oracle: OraclePool;
+  postgresql: PgPool;
+  redis: Redis;
 }
 
 export type ClientTypeId = keyof ClientRegistry;

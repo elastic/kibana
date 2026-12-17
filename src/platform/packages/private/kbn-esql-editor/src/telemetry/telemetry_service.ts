@@ -31,6 +31,8 @@ import {
   ESQL_QUERY_SUBMITTED,
   ESQL_RESOURCE_BROWSER_OPENED,
   ESQL_RESOURCE_BROWSER_ITEM_TOGGLED,
+  ESQL_VIEW_SELECTED,
+  ESQL_VIEW_CREATED,
   ESQL_RECOMMENDED_QUERY_CLICKED,
   ESQL_STARRED_QUERY_CLICKED,
   ESQL_SUGGESTIONS_WITH_CUSTOM_COMMAND_SHOWN,
@@ -45,6 +47,18 @@ import type { IndexEditorCommandArgs } from '../lookup_join/use_lookup_index_edi
 import { COMMAND_ID as LOOKUP_INDEX_EDITOR_COMMAND } from '../lookup_join/use_lookup_index_editor';
 import { reportEsqlError } from '../report_error';
 
+// Prettifying removes the comments, to measure the query length accurately. The printer cannot
+// print every query the parser accepts (e.g. a parameter as a map value), and telemetry must
+// never stop the action it measures, so the raw query is measured then.
+const getQueryLengthWithoutComments = (query: string): number => {
+  try {
+    const { root } = Parser.parse(query);
+    return BasicPrettyPrinter.print(root).length;
+  } catch {
+    return query.length;
+  }
+};
+
 export enum AiReviewAction {
   ACCEPT = 'accept',
   REJECT = 'reject',
@@ -57,6 +71,17 @@ export enum ResourceBrowserType {
 export enum ResourceBrowserOpenedFrom {
   AUTOCOMPLETE = 'autocomplete',
   BADGE = 'badge',
+}
+
+/** The UI surface an ES|QL view was selected from. */
+export enum ViewSelectedSource {
+  RESOURCE_BROWSER = 'resource_browser',
+}
+
+/** The editor control an ES|QL view was created from. */
+export enum ViewCreatedSource {
+  EDITOR_MENU = 'editor_menu',
+  QUERY_HISTORY = 'query_history',
 }
 
 export class ESQLEditorTelemetryService {
@@ -173,10 +198,6 @@ export class ESQLEditorTelemetryService {
   }
 
   public trackQuerySubmitted({ source, query }: TelemetryQuerySubmittedProps) {
-    // parsing and prettifying the raw query
-    // to remove comments for accurately measuring its length
-    const { root } = Parser.parse(query);
-    const prettyQuery = BasicPrettyPrinter.print(root);
     const hasLimitBeforeStats =
       source === QuerySource.HELP || source === QuerySource.AUTOCOMPLETE
         ? false
@@ -187,7 +208,7 @@ export class ESQLEditorTelemetryService {
         : missingSortBeforeLimit(query);
     this._reportEvent(ESQL_QUERY_SUBMITTED, {
       query_source: source,
-      query_length: prettyQuery.length.toString(),
+      query_length: getQueryLengthWithoutComments(query).toString(),
       query_lines: query.split('\n').length.toString(),
       anti_limit_before_aggregate: hasLimitBeforeStats,
       anti_missing_sort_before_limit: hasMissingSortBeforeLimit,
@@ -210,16 +231,11 @@ export class ESQLEditorTelemetryService {
     triggerSource: ControlTriggerSource,
     query: string
   ) {
-    // parsing and prettifying the raw query
-    // to remove comments for accurately measuring its length
-    const { root } = Parser.parse(query);
-    const prettyQuery = BasicPrettyPrinter.print(root);
-
     this._reportEvent(ESQL_CONTROL_FLYOUT_OPENED, {
       prefilled,
       control_kind: controlType,
       trigger_source: triggerSource,
-      query_length: prettyQuery.length.toString(),
+      query_length: getQueryLengthWithoutComments(query).toString(),
       query_lines: query.split('\n').length.toString(),
     });
   }
@@ -260,6 +276,24 @@ export class ESQLEditorTelemetryService {
       browser_type: payload.browserType,
       opened_from: payload.openedFrom,
       action: payload.action,
+    });
+  }
+
+  public trackViewCreated(payload: {
+    source: ViewCreatedSource;
+    hasDescription: boolean;
+    queryLength: number;
+  }) {
+    this._reportEvent(ESQL_VIEW_CREATED, {
+      source: payload.source,
+      has_description: payload.hasDescription,
+      query_length: payload.queryLength,
+    });
+  }
+
+  public trackViewSelected(payload: { source: ViewSelectedSource }) {
+    this._reportEvent(ESQL_VIEW_SELECTED, {
+      source: payload.source,
     });
   }
 
