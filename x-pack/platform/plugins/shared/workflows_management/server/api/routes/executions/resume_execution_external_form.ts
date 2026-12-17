@@ -19,8 +19,8 @@ import {
   fillExternalResumePath,
   MAX_HITL_EXTERNAL_RESUME_TOKEN_LENGTH,
 } from '@kbn/workflows';
+import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows/common/forms';
 import { EXTERNAL_RESUME_FORM_API_PATH } from '@kbn/workflows/server';
-import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows-forms-plugin/common';
 import {
   EXTERNAL_RESUME_HTML_HEADERS,
   EXTERNAL_RESUME_ROUTE_OPTIONS,

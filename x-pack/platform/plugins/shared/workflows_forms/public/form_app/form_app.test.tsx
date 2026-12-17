@@ -12,7 +12,8 @@ import React from 'react';
 import { httpServiceMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
-import type { WorkflowFormDefinition, WorkflowFormTarget } from '../../common';
+import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
+import type { WorkflowFormTarget } from '../../common';
 import { FormApp, PHISHING_NOTICE_AUTHOR, PHISHING_NOTICE_WARNING } from './form_app';
 
 const formTarget: WorkflowFormTarget = { kind: 'form', formLinkId: 'the-form-link-id' };

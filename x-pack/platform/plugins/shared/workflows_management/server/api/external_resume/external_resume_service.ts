@@ -13,11 +13,11 @@ import {
   WorkflowExecutionInvalidStatusError,
   WorkflowExecutionNotFoundError,
 } from '@kbn/workflows/common/errors';
+import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
 import type { FormInputIssue } from '@kbn/workflows/spec/lib/form_inputs';
 import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import { FormUiSchema } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
-import type { WorkflowFormDefinition } from '@kbn/workflows-forms-plugin/common';
 import { ExternalResumeError } from './external_resume_error';
 import {
   parseExternalResumeFormBody,

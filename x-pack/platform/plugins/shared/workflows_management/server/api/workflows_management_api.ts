@@ -50,6 +50,7 @@ import {
   WorkflowExecutionInvalidStatusError,
   WorkflowNotFoundError,
 } from '@kbn/workflows/common/errors';
+import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
 import type {
   ChildWorkflowExecutionItem,
   WorkflowPartialDetailDto,
@@ -62,7 +63,6 @@ import type {
   StepLogsParams,
 } from '@kbn/workflows-execution-engine/server/workflow_event_logger/types';
 import type { ServerTriggerDefinition } from '@kbn/workflows-extensions/server';
-import type { WorkflowFormDefinition } from '@kbn/workflows-forms-plugin/common';
 import {
   isRecord,
   parseYamlToJSONWithoutValidation,

@@ -7,7 +7,8 @@
 
 import type { AppMountParameters, CoreSetup, Plugin } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import { parseWorkflowFormLocation, WORKFLOW_FORM_APP_ROUTE } from '../common';
+import { WORKFLOW_FORM_APP_ROUTE } from '@kbn/workflows/common/forms';
+import { parseWorkflowFormLocation } from '../common';
 
 /**
  * Registers the chromeless app behind a workflow form URL and a `waitForInput` form URL. The plugin

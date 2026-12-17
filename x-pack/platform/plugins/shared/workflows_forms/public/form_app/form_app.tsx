@@ -33,8 +33,8 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import type {
   WorkflowFormDefinition,
   WorkflowFormSubmitErrorAttributes,
-  WorkflowFormTarget,
-} from '../../common';
+} from '@kbn/workflows/common/forms';
+import type { WorkflowFormTarget } from '../../common';
 import { getWorkflowFormApiRequest, parseWorkflowFormLocation } from '../../common';
 import { ElasticWordmark } from './elastic_wordmark';
 import { toFormSchema, toFormUiSchema } from './form_schema';

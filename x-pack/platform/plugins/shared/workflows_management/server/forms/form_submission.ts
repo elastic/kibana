@@ -14,12 +14,12 @@ import {
   toWorkflowExecutionEngineModel,
 } from '@kbn/workflows';
 import type { FormTrigger } from '@kbn/workflows';
+import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
 import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type { FormInputIssue } from '@kbn/workflows/spec/lib/form_inputs';
 import { validateFormInputs } from '@kbn/workflows/spec/lib/form_inputs';
 import type { FormInputs } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
-import type { WorkflowFormDefinition } from '@kbn/workflows-forms-plugin/common';
 import type { WorkflowFormObjectRef, WorkflowFormRef } from './form_secret';
 import type { WorkflowFormMissReason } from './types';
 import { renderExternalResumeErrorPage } from '../api/external_resume/render_external_resume_page';
