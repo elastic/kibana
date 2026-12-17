@@ -421,7 +421,7 @@ export const collectUnconfirmedMatches = ({
   findingHosts: Record<string, string[]>;
 }): UnconfirmedMatch[] =>
   behaviors.flatMap(({ technique_id: techniqueId, technique_name: techniqueName, execution }) =>
-    isUnlinkedExecution(execution) && !corroboratedTechniques.includes(techniqueId)
+    execution && isUnlinkedExecution(execution) && !corroboratedTechniques.includes(techniqueId)
       ? [
           {
             techniqueId,

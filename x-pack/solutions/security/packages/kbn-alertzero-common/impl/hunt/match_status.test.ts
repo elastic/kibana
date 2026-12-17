@@ -80,7 +80,7 @@ describe('isUnlinkedExecution', () => {
   it.each([
     [{ executed: true, row_count: 3, hit: false, inconclusive_reason: 'unlinked_to_report' }, true],
     [{ executed: true, row_count: 3, hit: false, inconclusive_reason: 'execute_failed' }, false],
-    [{ executed: true, row_count: 0, hit: false }, false],
+    [{ executed: true, row_count: 0, hit: false, inconclusive_reason: undefined }, false],
     [undefined, false],
   ])('reads %j as %s', (execution, expected) => {
     expect(isUnlinkedExecution(execution)).toBe(expected);
