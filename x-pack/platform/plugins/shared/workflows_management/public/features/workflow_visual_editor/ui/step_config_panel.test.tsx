@@ -1891,19 +1891,22 @@ with:
 
       fireEvent.click(screen.getByTestId('workflowStepConfigField-with.retries-source-data'));
       const box = screen.getByTestId('workflowStepConfigField-with.retries');
-      expect(box).toHaveTextContent('Select data from an earlier step');
+      // A number kept from Fixed is not text: the box starts empty.
+      expect(box).toHaveTextContent('Type { to insert data');
       // Switching alone never rewrites the YAML.
       expect(savedFragments(onFragmentChange).every((f) => /retries: 3/.test(f))).toBe(true);
 
-      fireEvent.focusIn(within(box).getByTestId('workflowStepConfigField-with.retries-pick'));
+      fireEvent.focusIn(screen.getByTestId('workflowStepConfigField-with.retries-pick'));
       act(() => {
         insertIntoActiveDataReferenceTarget('{{ consts.limit }}');
       });
       const picked = savedFragments(onFragmentChange).pop();
       expect(picked).toMatch(/retries: ["']?\$\{\{ consts\.limit \}\}["']?/);
-      expect(screen.getByTestId('workflowStepConfigField-with.retries-chip')).toHaveTextContent(
-        'consts.limit'
-      );
+      expect(
+        within(screen.getByTestId('workflowStepConfigField-with.retries')).getByTestId(
+          'workflowReferenceChip'
+        )
+      ).toHaveTextContent('consts.limit');
 
       fireEvent.click(screen.getByTestId('workflowStepConfigField-with.retries-source-fixed'));
       expect(savedFragments(onFragmentChange).pop()).not.toMatch(/retries/);
@@ -1927,8 +1930,12 @@ with:
       const { onFragmentChange } = renderSwitchy(
         'name: s\ntype: switchy\nwith:\n  retries: "{{ consts.limit }}"\n'
       );
-      const chip = screen.getByTestId('workflowStepConfigField-with.retries-chip');
-      expect(chip).toHaveAttribute('data-tone', 'warning');
+      expect(
+        within(screen.getByTestId('workflowStepConfigField-with.retries')).getByTestId(
+          'workflowReferenceChip'
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigField-with.retries-keepTypeHint')).toBeVisible();
       // A reference is never a "Must be a number" error.
       expect(screen.queryByText('Must be a number')).not.toBeInTheDocument();
 
@@ -1941,6 +1948,8 @@ with:
     it('keeps a dropdown reference in the text form and offers no literal {{ }} option', () => {
       const { onFragmentChange } = renderSwitchy('name: s\ntype: switchy\nwith:\n  method: GET\n');
       fireEvent.click(screen.getByTestId('workflowStepConfigField-with.method-source-data'));
+      // The option kept from Fixed is shown, and a reference inserted goes where the caret is: start empty.
+      fireEvent.click(screen.getByTestId('workflowStepConfigField-with.method-clear'));
       fireEvent.focusIn(screen.getByTestId('workflowStepConfigField-with.method-pick'));
       act(() => {
         insertIntoActiveDataReferenceTarget('{{ inputs.method }}');
@@ -1949,10 +1958,14 @@ with:
         /method: ["']?\{\{ inputs\.method \}\}["']?/
       );
       // A text-form reference in a text field is correct, so it is not flagged.
-      expect(screen.getByTestId('workflowStepConfigField-with.method-chip')).toHaveAttribute(
-        'data-tone',
-        'neutral'
-      );
+      expect(
+        within(screen.getByTestId('workflowStepConfigField-with.method')).getByTestId(
+          'workflowReferenceChip'
+        )
+      ).toHaveAttribute('data-tone', 'neutral');
+      expect(
+        screen.queryByTestId('workflowStepConfigField-with.method-keepTypeHint')
+      ).not.toBeInTheDocument();
     });
 
     describe('expanded editor from the Data side', () => {
@@ -1996,9 +2009,11 @@ with:
         );
 
         fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutBack'));
-        expect(screen.getByTestId('workflowStepConfigField-with.retries-chip')).toHaveTextContent(
-          'consts.other'
-        );
+        expect(
+          within(screen.getByTestId('workflowStepConfigField-with.retries')).getByTestId(
+            'workflowReferenceChip'
+          )
+        ).toHaveTextContent('consts.other');
       });
 
       it('starts empty when the typed value kept on Data is not a reference', () => {
@@ -2045,7 +2060,7 @@ with:
         expect(savedFragments(onFragmentChange).pop()).not.toMatch(/retries/);
         fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutBack'));
         expect(screen.getByTestId('workflowStepConfigField-with.retries')).toHaveTextContent(
-          'Select data from an earlier step'
+          'Type { to insert data'
         );
       });
 
@@ -2685,7 +2700,8 @@ with:
         steps: [{ name: 'l', type: 'lister', with: {} }],
       } as unknown as WorkflowYaml;
       // `tags` is array-only; `index` also accepts a single value.
-      const pickWhole = (withBlock: string, field: string, token: string) => {
+      // A text kept from Fixed is shown, and a reference inserted goes where the caret is: `startEmpty` clears it.
+      const pickWhole = (withBlock: string, field: string, token: string, startEmpty = false) => {
         const view = renderPanel({
           stepType: 'lister',
           connectors: listConnectors,
@@ -2694,6 +2710,7 @@ with:
         });
         const testId = `workflowStepConfigField-with.${field}`;
         fireEvent.click(screen.getByTestId(`${testId}-source-data`));
+        if (startEmpty) fireEvent.click(screen.getByTestId(`${testId}-clear`));
         fireEvent.focusIn(screen.getByTestId(`${testId}-pick`));
         act(() => {
           insertIntoActiveDataReferenceTarget(token);
@@ -2736,8 +2753,15 @@ with:
       });
 
       it('still writes a single value as the value when the field accepts one', () => {
-        const { onFragmentChange } = pickWhole('\n  index: logs-*', 'index', '{{ consts.owner }}');
-        expect(lastFragment(onFragmentChange)).toMatch(/index: \$\{\{ consts\.owner \}\}/);
+        const { onFragmentChange } = pickWhole(
+          '\n  index: logs-*',
+          'index',
+          '{{ consts.owner }}',
+          true
+        );
+        expect(lastFragment(onFragmentChange)).toMatch(
+          /index: ["']?\$\{\{ consts\.owner \}\}["']?/
+        );
       });
     });
 
@@ -2750,25 +2774,21 @@ with:
         consts: { name: 'logs-*', tags: ['a', 'b'] },
         steps: [{ name: 'l', type: 'lister', with: {} }],
       } as unknown as WorkflowYaml;
-      const chipTone = (ref: string) => {
+      const renderWithReference = (ref: string) =>
         renderPanel({
           stepType: 'lister',
           connectors: listConnectors,
           workflowDefinition: constsDefinition,
           initialFragment: `name: l\ntype: lister\nwith:\n  index: "${ref}"\n`,
         });
-        return screen
-          .getByTestId('workflowStepConfigField-with.index-chip')
-          .getAttribute('data-tone');
-      };
 
       it('is fine as one string for a field that accepts a single value', () => {
-        expect(chipTone('{{ consts.name }}')).toBe('neutral');
+        renderWithReference('{{ consts.name }}');
         expect(screen.queryByTestId('workflowStepConfigField-with.index-keepType')).toBeNull();
       });
 
       it('is flagged when the reference is known to be a list', () => {
-        expect(chipTone('{{ consts.tags }}')).toBe('warning');
+        renderWithReference('{{ consts.tags }}');
         expect(screen.getByTestId('workflowStepConfigField-with.index-keepType')).toBeVisible();
       });
     });
