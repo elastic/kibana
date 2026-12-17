@@ -167,6 +167,20 @@ describe('Case view helpers', () => {
 
       expect(counts.get(SECURITY_ALERT_ATTACHMENT_TYPE)).toBe(3);
     });
+
+    it('does not count a timeline attachment without an attachmentId', () => {
+      const { attachmentId: _attachmentId, ...timelineWithoutId } = timelineComment(
+        'c-1',
+        'timeline-1'
+      ) as unknown as Record<string, unknown>;
+
+      const counts = countAttachmentsByType(
+        [timelineWithoutId as unknown as AttachmentUIV2, timelineComment('c-2', 'timeline-2')],
+        basicCase.owner
+      );
+
+      expect(counts.get(SECURITY_TIMELINE_ATTACHMENT_TYPE)).toBe(1);
+    });
   });
 
   describe('getManualAlertIds', () => {

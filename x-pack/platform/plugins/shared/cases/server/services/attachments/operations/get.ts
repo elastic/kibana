@@ -38,7 +38,6 @@ import {
   LEGACY_EVENT_TYPE,
   LEGACY_EXTERNAL_REFERENCE_TYPE,
   LEGACY_FILE_ATTACHMENT_TYPE,
-  SECURITY_ATTACK_ATTACHMENT_TYPE,
   SECURITY_EVENT_ATTACHMENT_TYPE,
 } from '../../../../common/constants/attachments';
 import { NodeBuilderOperators, buildFilter, combineFilters } from '../../../client/utils';
@@ -60,6 +59,7 @@ import type {
   EventIdsAggsResult,
   GetAllAlertsAttachToCaseArgs as GetAllDocumentsAttachedToCaseArgs,
   CasesWithOwnerOfAttachment,
+  GetAttachedIdsOfTypeArgs,
   GetAttachmentArgs,
   GetCaseIdsByAttachmentIdsAggs,
   GetCaseIdsByAttachmentIdsArgs,
@@ -821,34 +821,14 @@ export class AttachmentGetter {
   }
 
   /**
-   * Returns the subset of `attackIds` that is already attached to a case.
-   */
-  public async getAttachedAttackIds({
-    caseId,
-    attackIds,
-  }: {
-    caseId: string;
-    attackIds: string[];
-  }): Promise<Set<string>> {
-    return this.getAttachedIdsOfType({
-      caseId,
-      type: SECURITY_ATTACK_ATTACHMENT_TYPE,
-      attachmentIds: attackIds,
-    });
-  }
-
-  /**
    * Returns the subset of `attachmentIds` already attached to a case as unified attachments of `type`.
    */
   public async getAttachedIdsOfType({
     caseId,
     type,
     attachmentIds,
-  }: {
-    caseId: string;
-    type: string;
-    attachmentIds: string[];
-  }): Promise<Set<string>> {
+    filter,
+  }: GetAttachedIdsOfTypeArgs): Promise<Set<string>> {
     const requestedIds = [...new Set(attachmentIds)];
     if (requestedIds.length === 0) {
       return new Set();
@@ -878,6 +858,7 @@ export class AttachmentGetter {
               operator: 'or',
               type: CASE_ATTACHMENT_SAVED_OBJECT,
             }),
+            filter,
           ],
           NodeBuilderOperators.and
         ),

@@ -432,7 +432,7 @@ describe('CaseCommentModel', () => {
 
       expect(getter.getAllAlertIds).not.toHaveBeenCalled();
       expect(getter.getAllEventIds).not.toHaveBeenCalled();
-      expect(getter.getAttachedAttackIds).not.toHaveBeenCalled();
+      expect(getter.getAttachedIdsOfType).not.toHaveBeenCalled();
     });
 
     it('looks up only the id types the request carries', async () => {
@@ -442,7 +442,7 @@ describe('CaseCommentModel', () => {
 
       expect(getter.getAllAlertIds).toHaveBeenCalledTimes(1);
       expect(getter.getAllEventIds).not.toHaveBeenCalled();
-      expect(getter.getAttachedAttackIds).not.toHaveBeenCalled();
+      expect(getter.getAttachedIdsOfType).not.toHaveBeenCalled();
     });
 
     it('runs the alert and event lookups in parallel', async () => {
@@ -1521,7 +1521,7 @@ describe('CaseCommentModel', () => {
 
   describe('attack deduplication', () => {
     it('drops an attack that is already attached to the case', async () => {
-      clientArgs.services.attachmentService.getter.getAttachedAttackIds.mockResolvedValueOnce(
+      clientArgs.services.attachmentService.getter.getAttachedIdsOfType.mockResolvedValueOnce(
         new Set(['attack-id-1'])
       );
 
@@ -1535,7 +1535,7 @@ describe('CaseCommentModel', () => {
     });
 
     it('drops an attack that is already attached to the case on createComment', async () => {
-      clientArgs.services.attachmentService.getter.getAttachedAttackIds.mockResolvedValueOnce(
+      clientArgs.services.attachmentService.getter.getAttachedIdsOfType.mockResolvedValueOnce(
         new Set(['attack-id-1'])
       );
 
@@ -1610,13 +1610,14 @@ describe('CaseCommentModel', () => {
       });
 
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedAttackIds
+        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
       ).toHaveBeenCalledTimes(1);
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedAttackIds
+        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
       ).toHaveBeenCalledWith({
         caseId: theCase.id,
-        attackIds: ['attack-id-1', 'attack-id-2'],
+        type: SECURITY_ATTACK_ATTACHMENT_TYPE,
+        attachmentIds: ['attack-id-1', 'attack-id-2'],
       });
     });
 
@@ -1626,7 +1627,7 @@ describe('CaseCommentModel', () => {
       });
 
       expect(
-        clientArgs.services.attachmentService.getter.getAttachedAttackIds
+        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
       ).not.toHaveBeenCalled();
     });
   });
@@ -1667,6 +1668,17 @@ describe('CaseCommentModel', () => {
       expect(attachments).toHaveLength(2);
       expect(asUnifiedAttachmentSO(attachments[0]).attributes.attachmentId).toBe('timeline-id-1');
       expect(asUnifiedAttachmentSO(attachments[1]).attributes.attachmentId).toBe('timeline-id-2');
+    });
+
+    it('rejects a timeline attachment without an attachmentId', async () => {
+      const { attachmentId, ...timelineWithoutId } = unifiedTimelineComment;
+
+      await expect(
+        model.bulkCreate({
+          attachments: [{ id: 'comment-1', ...timelineWithoutId } as never],
+        })
+      ).rejects.toThrow("Timeline attachment is missing required field 'attachmentId'");
+      expect(clientArgs.services.attachmentService.bulkCreate).not.toHaveBeenCalled();
     });
 
     it('does not look up attached timelines when the request carries none', async () => {

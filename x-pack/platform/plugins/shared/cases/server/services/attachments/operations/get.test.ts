@@ -26,6 +26,7 @@ import {
   SECURITY_ALERT_ATTACHMENT_TYPE,
   SECURITY_ATTACK_ATTACHMENT_TYPE,
   SECURITY_EVENT_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
   STACK_ALERT_ATTACHMENT_TYPE,
 } from '../../../../common/constants/attachments';
 import { AttachmentType } from '../../../../common/types/domain';
@@ -1062,7 +1063,7 @@ describe('AttachmentService getter', () => {
     });
   });
 
-  describe('getAttachedAttackIds', () => {
+  describe('getAttachedIdsOfType', () => {
     const caseId = 'test-case';
 
     it('only asks for the requested attack ids and sizes the aggregation to them', async () => {
@@ -1074,9 +1075,10 @@ describe('AttachmentService getter', () => {
         total: 0,
       });
 
-      const res = await attachmentGetter.getAttachedAttackIds({
+      const res = await attachmentGetter.getAttachedIdsOfType({
         caseId,
-        attackIds: ['attack-id-1', 'attack-id-2', 'attack-id-1'],
+        type: SECURITY_ATTACK_ATTACHMENT_TYPE,
+        attachmentIds: ['attack-id-1', 'attack-id-2', 'attack-id-1'],
       });
 
       expect(Array.from(res.values())).toEqual(['attack-id-2']);
@@ -1102,15 +1104,42 @@ describe('AttachmentService getter', () => {
       );
     });
 
-    it('returns an empty set without querying when no attack ids are requested', async () => {
-      const res = await attachmentGetter.getAttachedAttackIds({ caseId, attackIds: [] });
+    it('returns an empty set without querying when no ids are requested', async () => {
+      const res = await attachmentGetter.getAttachedIdsOfType({
+        caseId,
+        type: SECURITY_ATTACK_ATTACHMENT_TYPE,
+        attachmentIds: [],
+      });
 
       expect(res.size).toBe(0);
       expect(unsecuredSavedObjectsClient.find).not.toHaveBeenCalled();
     });
-  });
 
-  describe('getAttachedIdsOfType', () => {
+    it('adds the given filter to the type and id filters', async () => {
+      unsecuredSavedObjectsClient.find.mockResolvedValue({
+        aggregations: { attachmentIds: { buckets: [] } },
+        saved_objects: [],
+        page: 1,
+        per_page: 0,
+        total: 0,
+      });
+
+      await attachmentGetter.getAttachedIdsOfType({
+        caseId,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+        attachmentIds: ['timeline-id-1'],
+        filter: fromKueryExpression(
+          `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.owner: securitySolution`
+        ),
+      });
+
+      expect(toKqlExpression(unsecuredSavedObjectsClient.find.mock.calls[0][0].filter)).toBe(
+        `(${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.type: ${SECURITY_TIMELINE_ATTACHMENT_TYPE} AND ` +
+          `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.attachmentId: timeline-id-1 AND ` +
+          `${CASE_ATTACHMENT_SAVED_OBJECT}.attributes.owner: securitySolution)`
+      );
+    });
+
     it('filters on the given type and the requested ids', async () => {
       unsecuredSavedObjectsClient.find.mockResolvedValue({
         aggregations: { attachmentIds: { buckets: [{ key: 'timeline-id-1' }] } },
@@ -1121,8 +1150,8 @@ describe('AttachmentService getter', () => {
       });
 
       const res = await attachmentGetter.getAttachedIdsOfType({
-        caseId: 'test-case',
-        type: 'security.timeline',
+        caseId,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
         attachmentIds: ['timeline-id-1'],
       });
 

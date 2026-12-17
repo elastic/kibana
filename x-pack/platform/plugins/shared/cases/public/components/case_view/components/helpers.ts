@@ -61,8 +61,23 @@ export const getAttachmentItemCount = (comment: AttachmentUIV2): number => {
   return 1;
 };
 
-// The Timelines tab lists each timeline once, so attaching the same timeline twice counts once.
-const TYPES_COUNTED_BY_UNIQUE_ID = new Set<string>([SECURITY_TIMELINE_ATTACHMENT_TYPE]);
+type AttachmentCounter = (comments: AttachmentUIV2[]) => number;
+
+const countItems: AttachmentCounter = (comments) =>
+  comments.reduce((total, comment) => total + getAttachmentItemCount(comment), 0);
+
+// The server rejects duplicate timelines, but cases created before that check can still hold
+// the same timeline twice. The Timelines tab lists it once, so count each id once.
+const countUniqueAttachmentIds: AttachmentCounter = (comments) =>
+  new Set(
+    comments.flatMap((comment) =>
+      isUnifiedReferenceAttachmentRequest(comment) ? [comment.attachmentId].flat() : []
+    )
+  ).size;
+
+const COUNTERS_BY_TYPE: Readonly<Record<string, AttachmentCounter>> = {
+  [SECURITY_TIMELINE_ATTACHMENT_TYPE]: countUniqueAttachmentIds,
+};
 
 /**
  * Counts attachments per unified type, matching what each type's attachments tab lists.
@@ -71,27 +86,21 @@ export const countAttachmentsByType = (
   comments: CaseUI['comments'],
   owner: string
 ): Map<string, number> => {
-  const counts = new Map<string, number>();
-  const seenIdsByType = new Map<string, Set<string>>();
+  const commentsByType = new Map<string, AttachmentUIV2[]>();
 
   for (const comment of comments) {
     const type = resolveUnifiedAttachmentType(comment, owner);
-
-    if (TYPES_COUNTED_BY_UNIQUE_ID.has(type) && isUnifiedReferenceAttachmentRequest(comment)) {
-      const seenIds = seenIdsByType.get(type) ?? new Set<string>();
-      seenIdsByType.set(type, seenIds);
-      const ids = Array.isArray(comment.attachmentId)
-        ? comment.attachmentId
-        : [comment.attachmentId];
-      const newIds = ids.filter((id) => !seenIds.has(id));
-      newIds.forEach((id) => seenIds.add(id));
-      counts.set(type, (counts.get(type) ?? 0) + newIds.length);
-    } else {
-      counts.set(type, (counts.get(type) ?? 0) + getAttachmentItemCount(comment));
-    }
+    const typeComments = commentsByType.get(type) ?? [];
+    typeComments.push(comment);
+    commentsByType.set(type, typeComments);
   }
 
-  return counts;
+  return new Map(
+    [...commentsByType].map(([type, typeComments]) => {
+      const count = COUNTERS_BY_TYPE[type] ?? countItems;
+      return [type, count(typeComments)];
+    })
+  );
 };
 
 const isAlertAttachment = (comment: AttachmentUIV2): comment is AlertAttachmentUI => {

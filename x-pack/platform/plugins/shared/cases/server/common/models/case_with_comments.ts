@@ -31,6 +31,7 @@ import {
 import {
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
+  SECURITY_ATTACK_ATTACHMENT_TYPE,
   SECURITY_TIMELINE_ATTACHMENT_TYPE,
 } from '../../../common/constants';
 import type { CasesClientArgs } from '../../client';
@@ -455,9 +456,10 @@ export class CaseCommentModel {
           })
         : new Set<string>(),
       requestedAttackIds.length > 0
-        ? getter.getAttachedAttackIds({
+        ? getter.getAttachedIdsOfType({
             caseId: this.caseInfo.id,
-            attackIds: requestedAttackIds,
+            type: SECURITY_ATTACK_ATTACHMENT_TYPE,
+            attachmentIds: requestedAttackIds,
           })
         : new Set<string>(),
       requestedTimelineIds.length > 0
@@ -471,21 +473,16 @@ export class CaseCommentModel {
 
     // Attacks and timelines carry 1 id, so a duplicate drops the whole attachment.
     // `dedupeUnifiedAttachment` would widen `attachmentId` to an array, which their schemas reject.
-    const keepIfNotDuplicate = (
+    const isDuplicate = (
       attachment: CommentRequestWithId[number],
       idsAlreadyInCase: Set<string>,
       idsAlreadySeenInRequest: Set<string>
-    ) => {
-      const { ids } = getIDsAndIndicesAsArrays(attachment);
-      const isDuplicate = ids.some(
+    ): boolean =>
+      getIDsAndIndicesAsArrays(attachment).ids.some(
         (id) => idsAlreadyInCase.has(id) || idsAlreadySeenInRequest.has(id)
       );
-      ids.forEach((id) => idsAlreadySeenInRequest.add(id));
-
-      if (!isDuplicate) {
-        dedupedAttachments.push(attachment);
-      }
-    };
+    const markAsSeen = (attachment: CommentRequestWithId[number], idsSeen: Set<string>) =>
+      getIDsAndIndicesAsArrays(attachment).ids.forEach((id) => idsSeen.add(id));
 
     attachments.forEach((attachment) => {
       if (isAlertAttachmentType(attachment.type)) {
@@ -503,12 +500,21 @@ export class CaseCommentModel {
         if (!('attachmentId' in attachment)) {
           throw Boom.badRequest(`Attack attachment is missing required field 'attachmentId'`);
         }
-        keepIfNotDuplicate(attachment, attacksAttachedToCase, attackIdsAlreadySeen);
+        if (!isDuplicate(attachment, attacksAttachedToCase, attackIdsAlreadySeen)) {
+          dedupedAttachments.push(attachment);
+        }
+        markAsSeen(attachment, attackIdsAlreadySeen);
         return;
       }
 
       if (isTimelineAttachmentType(attachment.type)) {
-        keepIfNotDuplicate(attachment, timelinesAttachedToCase, timelineIdsAlreadySeen);
+        if (!('attachmentId' in attachment)) {
+          throw Boom.badRequest(`Timeline attachment is missing required field 'attachmentId'`);
+        }
+        if (!isDuplicate(attachment, timelinesAttachedToCase, timelineIdsAlreadySeen)) {
+          dedupedAttachments.push(attachment);
+        }
+        markAsSeen(attachment, timelineIdsAlreadySeen);
         return;
       }
 

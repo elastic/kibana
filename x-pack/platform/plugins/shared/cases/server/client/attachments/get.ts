@@ -31,10 +31,11 @@ import type {
   GetAllDocumentsAttachedToCase,
   GetAllArgs,
   GetArgs,
+  GetAttachedIdsOfTypeArgs,
 } from './types';
 
-import { CASE_SAVED_OBJECT } from '../../../common/constants';
-import { getAttachmentAuthorizationFilter } from '../../authorization/utils';
+import { CASE_ATTACHMENT_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../common/constants';
+import { getAttachmentAuthorizationFilter, getOwnersFilter } from '../../authorization/utils';
 import { decodeOrThrowZod, decodeWithExcessOrThrowZod } from '../../common/runtime_types';
 import {
   defaultSortField,
@@ -68,6 +69,51 @@ const normalizeDocumentResponse = (
     );
     return acc;
   }, []);
+
+/**
+ * Returns the subset of `attachmentIds` already attached to a case as attachments of `type`.
+ */
+export const getAttachedIdsOfType = async (
+  { caseId, type, attachmentIds }: GetAttachedIdsOfTypeArgs,
+  clientArgs: CasesClientArgs,
+  casesClient: CasesClient
+): Promise<string[]> => {
+  const {
+    authorization,
+    services: { attachmentService },
+    logger,
+  } = clientArgs;
+
+  try {
+    // This will perform an authorization check to ensure the user has access to the parent case
+    const theCase = await casesClient.cases.get({ id: caseId, includeComments: false });
+
+    // The aggregation returns ids, not saved objects, so the owner filter is the only authorization
+    // check. It queries only cases-attachments, so the cases-comments half of the filter can't be used.
+    const { authorizedOwners } = await authorization.getAuthorizationFilter(
+      Operations.findComments
+    );
+    const filter =
+      authorizedOwners && authorizedOwners.length > 0
+        ? getOwnersFilter(CASE_ATTACHMENT_SAVED_OBJECT, authorizedOwners)
+        : undefined;
+
+    const attachedIds = await attachmentService.getter.getAttachedIdsOfType({
+      caseId: theCase.id,
+      type,
+      attachmentIds,
+      filter,
+    });
+
+    return [...attachedIds];
+  } catch (error) {
+    throw createCaseError({
+      message: `Failed to get attached ${type} ids for case id: ${caseId}: ${error}`,
+      error,
+      logger,
+    });
+  }
+};
 
 const decodeUnifiedAttachment = (
   attachment: { id: string },

@@ -25,6 +25,7 @@ import type {
   GetAllDocumentsAttachedToCase,
   GetAllArgs,
   GetArgs,
+  GetAttachedIdsOfTypeArgs,
   UpdateArgs,
   BulkGetArgs,
   BulkDeleteArgs,
@@ -33,7 +34,7 @@ import type {
 } from './types';
 import { bulkCreate, bulkCreateAndGetCase } from './bulk_create';
 import { deleteAll, deleteComment } from './delete';
-import { find, get, getAll, getAllDocumentsAttachedToCase } from './get';
+import { find, get, getAll, getAllDocumentsAttachedToCase, getAttachedIdsOfType } from './get';
 import { bulkGet } from './bulk_get';
 import { update, updateAndGetCase } from './update';
 import { bulkDeleteAttachments, bulkDeleteFileAttachments } from './bulk_delete';
@@ -85,6 +86,10 @@ export interface AttachmentsSubClient {
    */
   getAllDocumentsAttachedToCase(params: GetAllDocumentsAttachedToCase): Promise<DocumentResponse>;
   /**
+   * Returns the subset of the given ids already attached to a case as attachments of the given type.
+   */
+  getAttachedIdsOfType(params: GetAttachedIdsOfTypeArgs): Promise<string[]>;
+  /**
    * Gets all attachments for a single case.
    */
   getAll(getAllArgs: GetAllArgs): Promise<AttachmentsV2>;
@@ -123,6 +128,7 @@ const usageCounterByMethod = {
   bulkDeleteFileAttachments: 'bulk_delete_file_attachments',
   find: null,
   getAllDocumentsAttachedToCase: null,
+  getAttachedIdsOfType: null,
   getAll: null,
   get: null,
   update: 'update_attachment',
@@ -182,6 +188,8 @@ export const createAttachmentsSubClient = (
     find: (params: FindAttachmentsArgs) => find(params, clientArgs),
     getAllDocumentsAttachedToCase: (params: GetAllDocumentsAttachedToCase) =>
       getAllDocumentsAttachedToCase(params, clientArgs, casesClient),
+    getAttachedIdsOfType: (params: GetAttachedIdsOfTypeArgs) =>
+      getAttachedIdsOfType(params, clientArgs, casesClient),
     getAll: (params: GetAllArgs) => getAll(params, clientArgs),
     get: (params: GetArgs) => get(params, clientArgs),
     update: withUsageCounter(usageCounterByMethod.update, clientArgs, (params: UpdateArgs) =>

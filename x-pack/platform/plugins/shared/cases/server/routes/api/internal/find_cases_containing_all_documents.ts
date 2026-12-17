@@ -13,7 +13,6 @@ import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
   INTERNAL_CASE_GET_CASES_BY_ATTACHMENT_URL,
-  MAX_COMMENTS_PER_PAGE,
   SECURITY_ATTACK_ATTACHMENT_TYPE,
   SECURITY_ENTITY_ATTACHMENT_TYPE,
   SECURITY_TIMELINE_ATTACHMENT_TYPE,
@@ -138,35 +137,12 @@ export const processCase = async (
   }
 
   // Timelines have no index, so the id/index pairing above drops them; match them by id instead.
-  const timelineIds = await getAttachedTimelineIds(casesClient, caseId);
-  return missingIds.every((id) => timelineIds.has(id)) ? caseId : null;
-};
-
-const getAttachedTimelineIds = async (
-  casesClient: CasesClient,
-  caseId: string
-): Promise<Set<string>> => {
-  const timelineIds = new Set<string>();
-  let page = 1;
-  let total = 0;
-
-  do {
-    const res = await casesClient.attachments.find({
-      caseID: caseId,
-      findQueryParams: {
-        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
-        page,
-        perPage: MAX_COMMENTS_PER_PAGE,
-      },
-    });
-    res.data.forEach((attachment) => {
-      if ('attachmentId' in attachment && isStringOrArray(attachment.attachmentId)) {
-        [attachment.attachmentId].flat().forEach((id) => timelineIds.add(id));
-      }
-    });
-    total = res.total;
-    page += 1;
-  } while ((page - 1) * MAX_COMMENTS_PER_PAGE < total);
-
-  return timelineIds;
+  const attachedTimelineIds = new Set(
+    await casesClient.attachments.getAttachedIdsOfType({
+      caseId,
+      type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+      attachmentIds: missingIds,
+    })
+  );
+  return missingIds.every((id) => attachedTimelineIds.has(id)) ? caseId : null;
 };
