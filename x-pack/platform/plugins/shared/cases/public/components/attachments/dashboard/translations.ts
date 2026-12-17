@@ -21,6 +21,14 @@ export const DASHBOARDS_COUNT = (count: number) =>
     values: { count },
   });
 
+export const NO_DASHBOARD_PRIVILEGES = i18n.translate(
+  'xpack.cases.caseView.dashboard.noDashboardPrivileges',
+  {
+    defaultMessage:
+      "You don't have permission to view dashboards. Contact your administrator for access.",
+  }
+);
+
 export const REMOVED_DASHBOARD = i18n.translate('xpack.cases.caseView.dashboard.removedDashboard', {
   defaultMessage: 'removed dashboard',
 });

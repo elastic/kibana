@@ -7,6 +7,7 @@
 
 import React, { useCallback, useMemo } from 'react';
 import deepEqual from 'fast-deep-equal';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   attachmentDataToDashboardState,
   type DashboardAttachmentData as DashboardAttachmentApiData,
@@ -18,6 +19,8 @@ import type {
   DashboardConfig,
 } from '../../../../common/types/domain/attachment/dashboard/v2';
 import type { UnifiedReferenceAttachmentViewProps } from '../../../client/attachment_framework/types';
+import { useApplicationCapabilities, useKibana } from '../../../common/lib/kibana';
+import * as i18n from './translations';
 
 type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
   DashboardAttachmentMetadata,
@@ -64,19 +67,29 @@ export type DashboardConfigMatchesAttachmentData = (
  */
 const DashboardEmbedAttachmentImpl: React.FC<DashboardViewProps> = ({ attachmentId, data }) => {
   const id = attachmentId as string;
-  const initialInput = useMemo(
-    () =>
-      data
-        ? {
-            // Local `DashboardConfig` is a permissive structural subset of the
-            // upstream API type; the tripwire above guarantees field parity.
-            ...attachmentDataToDashboardState(data.config as DashboardAttachmentApiData),
-            ...(data.timeRange ? { timeRange: data.timeRange } : {}),
-            viewMode: 'view' as const,
-          }
-        : { viewMode: 'view' as const },
-    [data]
-  );
+  const {
+    data: {
+      query: { timefilter },
+    },
+  } = useKibana().services;
+  const {
+    dashboard: { read: canReadDashboards },
+  } = useApplicationCapabilities();
+  const initialInput = useMemo(() => {
+    if (!data) {
+      return { viewMode: 'view' as const };
+    }
+    // Local `DashboardConfig` is a permissive structural subset of the
+    // upstream API type; the tripwire above guarantees field parity.
+    const state = attachmentDataToDashboardState(data.config as DashboardAttachmentApiData);
+    return {
+      ...state,
+      // Panels such as ML's "Detect anomalies" need a time range, and the embed doesn't
+      // sync with global time, so a dashboard saved without one falls back to global time.
+      time_range: data.timeRange ?? state.time_range ?? timefilter.timefilter.getTime(),
+      viewMode: 'view' as const,
+    };
+  }, [data, timefilter]);
   const getCreationOptions = useCallback(
     async () => ({ getInitialInput: () => initialInput }),
     [initialInput]
@@ -84,6 +97,16 @@ const DashboardEmbedAttachmentImpl: React.FC<DashboardViewProps> = ({ attachment
 
   if (!data) {
     return null;
+  }
+  if (!canReadDashboards) {
+    return (
+      <KbnWarningCallout
+        announceOnMount={false}
+        size="s"
+        title={i18n.NO_DASHBOARD_PRIVILEGES}
+        data-test-subj="cases-dashboard-embed-no-privileges"
+      />
+    );
   }
   return (
     <DashboardRenderer
