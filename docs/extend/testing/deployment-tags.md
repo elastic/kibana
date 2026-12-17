@@ -101,7 +101,7 @@ Use `tags.local.*` when a suite depends on a local Kibana server and cannot run 
 | `tags.local.serverless.security.ease`                 | Local serverless Security EASE          |
 | `tags.local.serverless.vectordb`                      | Local serverless VectorDB               |
 
-There are no `tags.local.*.all` or `tags.local.deploymentAgnostic` helpers. List the targets the suite supports explicitly. You can combine local and regular helpers when only one architecture needs a local server:
+List the targets the suite supports explicitly. You can combine local and regular helpers when only one architecture needs a local server:
 
 ```ts
 test.describe(
