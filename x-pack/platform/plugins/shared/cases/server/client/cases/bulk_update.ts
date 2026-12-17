@@ -44,6 +44,7 @@ import type { Owner } from '../../../common/constants/types';
 import { Operations } from '../../authorization';
 import { assertCanStoreExtractObservables } from '../../common/assert_can_store_extract_observables';
 import { createCaseError, isSOError } from '../../common/error';
+import { applyPrivateCaseRulesToUpdates } from './private_case';
 import {
   createAlertUpdateStatusRequest,
   createAttackUpdateStatusRequest,
@@ -622,8 +623,8 @@ export const bulkUpdate = async (
 
   try {
     const rawQuery = decodeWithExcessOrThrowZod(CasesPatchRequestSchema)(cases);
-    const query = emptyCasesAssigneesSanitizer(rawQuery);
-    const caseIds = query.cases.map((q) => q.id);
+    const sanitizedQuery = emptyCasesAssigneesSanitizer(rawQuery);
+    const caseIds = sanitizedQuery.cases.map((q) => q.id);
     const myCases = await caseService.getCases({
       caseIds,
     });
@@ -639,18 +640,44 @@ export const bulkUpdate = async (
     }, new Map<string, CaseSavedObjectTransformed>());
 
     const { nonExistingCases, conflictedCases, casesToAuthorize, reopenedCases, changedAssignees } =
-      partitionPatchRequest(casesMap, query.cases);
+      partitionPatchRequest(casesMap, sanitizedQuery.cases);
 
     const operationsToAuthorize = getOperationsToAuthorize({
       reopenedCases,
       changedAssignees,
-      allCases: query.cases,
+      allCases: sanitizedQuery.cases,
     });
 
     await authorization.ensureAuthorized({
       entities: casesToAuthorize,
       operation: operationsToAuthorize,
     });
+
+    // Runs after authorization so the private case rules never reveal anything about a case the
+    // caller cannot update. Making a case private can add the acting user as an assignee.
+    const query = {
+      cases: await applyPrivateCaseRulesToUpdates({
+        requests: sanitizedQuery.cases,
+        casesMap,
+        user,
+        config: clientArgs.config,
+        licensingService,
+      }),
+    };
+
+    const alreadyAuthorizedToAssign = new Set(changedAssignees.map(({ id }) => id));
+    const newlyAssigned = partitionPatchRequest(casesMap, query.cases).changedAssignees.filter(
+      ({ id }) => !alreadyAuthorizedToAssign.has(id)
+    );
+
+    if (newlyAssigned.length > 0) {
+      await authorization.ensureAuthorized({
+        entities: casesToAuthorize.filter(({ id }) =>
+          newlyAssigned.some((assigned) => assigned.id === id)
+        ),
+        operation: Operations.assignCase,
+      });
+    }
 
     if (nonExistingCases.length > 0) {
       throw Boom.notFound(
