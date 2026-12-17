@@ -133,7 +133,7 @@ describe('getXDomain', () => {
       });
       const DAY = 24 * 60 * 60 * 1000;
 
-      const { extendedDomain, lastBucketEnd } = getXDomain(
+      const { extendedDomain, lastBucketStart, lastBucketEnd } = getXDomain(
         monthlyUtilities,
         [createLayer(months)],
         30 * DAY,
@@ -148,6 +148,7 @@ describe('getXDomain', () => {
         max: Date.parse('2026-04-01T00:00:00.000Z') - 28 * DAY,
         minInterval: 28 * DAY,
       });
+      expect(lastBucketStart).toBe(months[2]);
       expect(lastBucketEnd).toBe(Date.parse('2026-04-01T00:00:00.000Z'));
     });
   });

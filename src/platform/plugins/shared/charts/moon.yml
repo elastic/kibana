@@ -27,6 +27,7 @@ dependsOn:
   - '@kbn/ui-theme'
   - '@kbn/shared-ux-utility'
   - '@kbn/data-plugin'
+  - '@kbn/es-date-rounding'
   - '@kbn/core-lifecycle-browser-mocks'
   - '@kbn/palettes'
 tags:

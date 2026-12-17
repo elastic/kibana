@@ -168,6 +168,7 @@ describe('Endzones', () => {
         interval={xDomain.minInterval}
         domainMin={xDomain.min}
         domainMax={xDomain.max}
+        lastBucketStart={xDomain.lastBucketStart}
         lastBucketEnd={xDomain.lastBucketEnd}
       />
     );
@@ -176,6 +177,40 @@ describe('Endzones', () => {
       { coordinates: { x1: xDomain.min } },
       { coordinates: { x0: xDomain.max } },
     ]);
+  });
+
+  it('starts full-bin shading at lastBucketStart when bar domainMax shifts for a longer calendar bucket', () => {
+    const months = ['2026-01-01', '2026-02-01', '2026-03-01'].map((day) =>
+      Date.parse(`${day}T00:00:00.000Z`)
+    );
+    const range = { start: months[0], end: Date.parse('2026-03-30T00:00:00.000Z') };
+    const xDomain = getTimeChartXDomain({
+      keys: months,
+      interval: { value: 1, unit: 'M' },
+      range,
+      timeZone: 'UTC',
+      hasBars: true,
+    });
+
+    // domainMax shifted to Mar 4 so max + 28d reaches Apr 1, while the March bucket still starts at Mar 1.
+    expect(xDomain.max).toBeGreaterThan(months[2]);
+    expect(xDomain.lastBucketStart).toBe(months[2]);
+
+    render(
+      <Endzones
+        isDarkMode={false}
+        isFullBin={true}
+        domainStart={range.start}
+        domainEnd={range.end}
+        interval={xDomain.minInterval}
+        domainMin={xDomain.min}
+        domainMax={xDomain.max}
+        lastBucketStart={xDomain.lastBucketStart}
+        lastBucketEnd={xDomain.lastBucketEnd}
+      />
+    );
+
+    expect(lastShadedZones()).toEqual([{ coordinates: { x0: months[2] } }]);
   });
 
   it('falls back to domainMax + interval when lastBucketEnd is omitted', () => {

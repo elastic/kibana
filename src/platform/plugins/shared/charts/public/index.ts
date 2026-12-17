@@ -38,6 +38,7 @@ export {
 } from './static';
 export type {
   TimeChartInterval,
+  TimeChartIntervalInput,
   TimeChartIntervalUnit,
   TimeChartXDomain,
   TimeChartXDomainInput,

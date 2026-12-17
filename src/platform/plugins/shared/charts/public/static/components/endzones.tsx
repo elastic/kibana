@@ -31,6 +31,8 @@ interface EndzonesProps {
   interval: number;
   domainMin: number;
   domainMax: number;
+  /** Real start of the last bucket for `isFullBin` shading; defaults to `domainMax`. */
+  lastBucketStart?: number;
   /** Calendar/DST-aware end of the last bucket; defaults to `domainMax + interval`. */
   lastBucketEnd?: number;
   hideTooltips?: boolean;
@@ -47,6 +49,7 @@ export const Endzones: FC<EndzonesProps> = ({
   interval,
   domainMin,
   domainMax,
+  lastBucketStart,
   lastBucketEnd,
   hideTooltips = true,
   isFullBin = false,
@@ -72,7 +75,7 @@ export const Endzones: FC<EndzonesProps> = ({
   if (domainEnd < rightBound) {
     rectAnnotations.push({
       coordinates: {
-        x0: isFullBin ? domainMax : domainEnd,
+        x0: isFullBin ? (lastBucketStart ?? domainMax) : domainEnd,
       },
     });
   }

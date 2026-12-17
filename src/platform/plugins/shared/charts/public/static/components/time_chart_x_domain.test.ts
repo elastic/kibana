@@ -17,9 +17,27 @@ describe('getTimeChartXDomain', () => {
   describe('fixed intervals', () => {
     it.each([
       // Histogram bars extend past `max` by one interval.
-      [true, { min: 1_000, max: 2_000, minInterval: SECOND, lastBucketEnd: 3_000 }],
+      [
+        true,
+        {
+          min: 1_000,
+          max: 2_000,
+          minInterval: SECOND,
+          lastBucketStart: 2_000,
+          lastBucketEnd: 3_000,
+        },
+      ],
       // Lines and areas end at the last bucket's start, so `max` reaches `lastBucketEnd`.
-      [false, { min: 1_000, max: 3_000, minInterval: SECOND, lastBucketEnd: 3_000 }],
+      [
+        false,
+        {
+          min: 1_000,
+          max: 3_000,
+          minInterval: SECOND,
+          lastBucketStart: 2_000,
+          lastBucketEnd: 3_000,
+        },
+      ],
     ])('computes domain for hasBars=%s with an explicit interval', (hasBars, expected) => {
       expect(
         getTimeChartXDomain({
@@ -41,7 +59,13 @@ describe('getTimeChartXDomain', () => {
           timeZone: 'UTC',
           hasBars: true,
         })
-      ).toEqual({ min: 0, max: 9_000, minInterval: SECOND, lastBucketEnd: 10_000 });
+      ).toEqual({
+        min: 0,
+        max: 9_000,
+        minInterval: SECOND,
+        lastBucketStart: 9_000,
+        lastBucketEnd: 10_000,
+      });
     });
 
     it('reaches the end of a range past the last bucket', () => {
@@ -53,7 +77,13 @@ describe('getTimeChartXDomain', () => {
           timeZone: 'UTC',
           hasBars: true,
         })
-      ).toEqual({ min: 1_000, max: 4_000, minInterval: SECOND, lastBucketEnd: 5_000 });
+      ).toEqual({
+        min: 1_000,
+        max: 4_000,
+        minInterval: SECOND,
+        lastBucketStart: 4_000,
+        lastBucketEnd: 5_000,
+      });
 
       expect(
         getTimeChartXDomain({
@@ -63,7 +93,13 @@ describe('getTimeChartXDomain', () => {
           timeZone: 'UTC',
           hasBars: false,
         })
-      ).toEqual({ min: 1_000, max: 5_000, minInterval: SECOND, lastBucketEnd: 5_000 });
+      ).toEqual({
+        min: 1_000,
+        max: 5_000,
+        minInterval: SECOND,
+        lastBucketStart: 4_000,
+        lastBucketEnd: 5_000,
+      });
     });
 
     it('falls back to range bounds when keys are empty', () => {
@@ -75,7 +111,36 @@ describe('getTimeChartXDomain', () => {
           timeZone: 'UTC',
           hasBars: true,
         })
-      ).toEqual({ min: 1_000, max: 4_000, minInterval: SECOND, lastBucketEnd: 5_000 });
+      ).toEqual({
+        min: 1_000,
+        max: 4_000,
+        minInterval: SECOND,
+        lastBucketStart: 4_000,
+        lastBucketEnd: 5_000,
+      });
+    });
+
+    it('uses ES rounding for a fixed 3h bucket shortened by spring-forward DST', () => {
+      // America/New_York springs forward on 2024-03-10 at 07:00Z (02:00 EST -> 03:00 EDT).
+      // The 00:00 EST bucket ends at 03:00 EDT (07:00Z, 2 elapsed hours), not 08:00Z.
+      const midnight = Date.parse('2024-03-10T05:00:00.000Z');
+      const bucketEnd = Date.parse('2024-03-10T07:00:00.000Z');
+
+      const result = getTimeChartXDomain({
+        keys: [midnight],
+        interval: { value: 3, unit: 'h' },
+        range: { start: midnight, end: Date.parse('2024-03-10T06:00:00.000Z') },
+        timeZone: 'America/New_York',
+        hasBars: false,
+      });
+
+      expect(result).toEqual({
+        min: midnight,
+        max: bucketEnd,
+        minInterval: 3 * HOUR,
+        lastBucketStart: midnight,
+        lastBucketEnd: bucketEnd,
+      });
     });
   });
 
@@ -98,6 +163,7 @@ describe('getTimeChartXDomain', () => {
         // Shifted so `max + minInterval` reaches Apr 1 (the true end of 31-day March).
         max: Date.parse('2026-04-01T00:00:00.000Z') - 28 * DAY,
         minInterval: 28 * DAY,
+        lastBucketStart: months[2],
         lastBucketEnd: Date.parse('2026-04-01T00:00:00.000Z'),
       });
     });
@@ -115,6 +181,7 @@ describe('getTimeChartXDomain', () => {
         min: months[0],
         max: Date.parse('2026-04-01T00:00:00.000Z'),
         minInterval: 28 * DAY,
+        lastBucketStart: months[2],
         lastBucketEnd: Date.parse('2026-04-01T00:00:00.000Z'),
       });
     });
@@ -140,6 +207,7 @@ describe('getTimeChartXDomain', () => {
         // Shifted so `max + 23h` reaches the full 24h end of the post-DST day.
         max: Date.parse('2026-03-10T04:00:00.000Z') - 23 * HOUR,
         minInterval: 23 * HOUR,
+        lastBucketStart: days[1],
         lastBucketEnd: Date.parse('2026-03-10T04:00:00.000Z'),
       });
     });
@@ -164,8 +232,55 @@ describe('getTimeChartXDomain', () => {
         min: days[0],
         max: Date.parse('2026-11-02T05:00:00.000Z'),
         minInterval: 24 * HOUR,
+        lastBucketStart: days[1],
         lastBucketEnd: Date.parse('2026-11-02T05:00:00.000Z'),
       });
+    });
+
+    it('uses ES rounding when DST skips local midnight (America/Sao_Paulo)', () => {
+      // On 2018-11-04 in America/Sao_Paulo, 00:00 jumps to 01:00 (03:00Z); next local midnight is 02:00Z.
+      const dayStart = Date.parse('2018-11-04T03:00:00.000Z');
+      const nextMidnight = Date.parse('2018-11-05T02:00:00.000Z');
+
+      const result = getTimeChartXDomain({
+        keys: [dayStart],
+        interval: { value: 1, unit: 'd' },
+        range: { start: dayStart, end: Date.parse('2018-11-05T01:00:00.000Z') },
+        timeZone: 'America/Sao_Paulo',
+        hasBars: false,
+      });
+
+      expect(result.lastBucketStart).toBe(dayStart);
+      expect(result.lastBucketEnd).toBe(nextMidnight);
+      expect(result.max).toBe(nextMidnight);
+    });
+
+    it('accepts DateRounding directly to distinguish fixed 24h from calendar 1d', () => {
+      const days = [
+        Date.parse('2026-03-08T05:00:00.000Z'), // 23h spring-forward day in America/New_York
+        Date.parse('2026-03-09T04:00:00.000Z'),
+      ];
+      const range = { start: days[0], end: Date.parse('2026-03-10T03:30:00.000Z') };
+
+      const calendarResult = getTimeChartXDomain({
+        keys: days,
+        interval: { kind: 'calendar', unit: 'day', amount: 1 },
+        range,
+        timeZone: 'America/New_York',
+        hasBars: false,
+      });
+      const fixedResult = getTimeChartXDomain({
+        keys: days,
+        interval: { kind: 'fixed', widthMs: DAY },
+        range,
+        timeZone: 'America/New_York',
+        hasBars: false,
+      });
+
+      expect(calendarResult.minInterval).toBe(23 * HOUR);
+      expect(calendarResult.lastBucketEnd).toBe(Date.parse('2026-03-10T04:00:00.000Z'));
+      expect(fixedResult.minInterval).toBe(DAY);
+      expect(fixedResult.lastBucketEnd).toBe(Date.parse('2026-03-10T04:00:00.000Z'));
     });
 
     it('extends past the last calendar bucket when range.end exceeds its real end', () => {
@@ -203,6 +318,7 @@ describe('getTimeChartXDomain', () => {
         min: jan,
         max: apr - 28 * DAY,
         minInterval: 28 * DAY,
+        lastBucketStart: mar,
         lastBucketEnd: apr,
       });
 
@@ -219,6 +335,7 @@ describe('getTimeChartXDomain', () => {
         min: jan,
         max: apr,
         minInterval: 28 * DAY,
+        lastBucketStart: mar,
         lastBucketEnd: apr,
       });
     });

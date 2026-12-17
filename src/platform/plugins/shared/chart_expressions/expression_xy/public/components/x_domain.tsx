@@ -30,6 +30,7 @@ export interface XDomain {
 export interface XDomainResult {
   baseDomain?: DomainRange;
   extendedDomain?: DomainRange;
+  lastBucketStart?: number;
   lastBucketEnd?: number;
 }
 
@@ -189,6 +190,7 @@ export const getXDomain = (
     min,
     max,
     minInterval: minIntervalForDomain,
+    lastBucketStart,
     lastBucketEnd,
   } = getTimeChartXDomain({
     keys: xValues,
@@ -206,6 +208,7 @@ export const getXDomain = (
       minInterval: minIntervalForDomain,
     },
     baseDomain,
+    ...(Number.isFinite(lastBucketStart) ? { lastBucketStart } : {}),
     ...(Number.isFinite(lastBucketEnd) ? { lastBucketEnd } : {}),
   };
 };
@@ -224,12 +227,14 @@ function isFullyQualified(
 export const XyEndzones = function ({
   baseDomain,
   extendedDomain,
+  lastBucketStart,
   lastBucketEnd,
   histogramMode,
   darkMode,
 }: {
   baseDomain?: XDomain;
   extendedDomain?: XDomain;
+  lastBucketStart?: number;
   lastBucketEnd?: number;
   histogramMode: boolean;
   darkMode: boolean;
@@ -243,6 +248,7 @@ export const XyEndzones = function ({
       interval={extendedDomain.minInterval}
       domainMin={extendedDomain.min}
       domainMax={extendedDomain.max}
+      lastBucketStart={lastBucketStart}
       lastBucketEnd={lastBucketEnd}
       hideTooltips={false}
     />
