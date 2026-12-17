@@ -15,6 +15,7 @@ import {
   getAuditExampleName,
   getAuditRendering,
   getGoldForVariant,
+  getUnconfirmedEntityValues,
   resolveAuditReference,
   validateGold,
 } from './registry';
@@ -198,6 +199,57 @@ describe('audit failure class registry', () => {
       ],
     ])('throws for %s', (_name, gold, message) => {
       expect(() => validateGold(withGold(gold))).toThrow(message);
+    });
+
+    it('accepts keptTogether sets that name two or more existing groups', () => {
+      expect(() =>
+        validateGold(
+          withGold({ keptTogether: [[firstGroup, secondGroup]], forbiddenCoCitation: [] })
+        )
+      ).not.toThrow();
+    });
+
+    it.each([
+      ['a set naming an unknown group', [[firstGroup, 'no-such-group']], /unknown group/],
+      ['a set of one group', [[firstGroup]], /two or more distinct groups/],
+      ['a set repeating one group', [[firstGroup, firstGroup]], /two or more distinct groups/],
+    ])('throws for keptTogether with %s', (_name, keptTogether, message) => {
+      expect(() => validateGold(withGold({ keptTogether }))).toThrow(message);
+    });
+
+    it('throws for a keptTogether set that contains a forbidden pair', () => {
+      const gold = {
+        keptTogether: [[firstGroup, secondGroup]],
+        forbiddenCoCitation: [[secondGroup, firstGroup]] as Array<[string, string]>,
+      };
+      expect(() => validateGold(withGold(gold))).toThrow(/contains the forbidden pair/);
+    });
+
+    it('throws for a keptTogether set that contains a variant-forbidden pair', () => {
+      const gold = {
+        keptTogether: [[firstGroup, secondGroup]],
+        forbiddenCoCitation: [],
+        variantOverrides: {
+          baseline: {
+            forbiddenCoCitation: [[firstGroup, secondGroup]] as Array<[string, string]>,
+          },
+        },
+      };
+      expect(() => validateGold(withGold(gold))).toThrow(
+        /variantOverrides\.baseline\.forbiddenCoCitation pair/
+      );
+    });
+
+    it('throws for keptTogether when no discovery is expected', () => {
+      const gold = {
+        keptTogether: [[firstGroup, secondGroup]],
+        forbiddenCoCitation: [],
+        expectedDiscoveries: 'none' as const,
+        requiredGroup: undefined,
+        requiredAnyOf: undefined,
+        variantOverrides: undefined,
+      };
+      expect(() => validateGold(withGold(gold))).toThrow(/expectedDiscoveries "atLeastOne"/);
     });
 
     it('throws for an empty group', () => {
@@ -593,5 +645,27 @@ describe('audit failure class registry', () => {
       }
       expect(groups.length).toBeGreaterThan(1);
     });
+  });
+});
+
+describe('getUnconfirmedEntityValues generic accounts', () => {
+  it('skips built-in and default account names but keeps other noise-only entities', () => {
+    const scenario = {
+      alerts: [
+        { id: 'c', fields: { 'user.name': 'alice', 'host.name': 'web-1' } },
+        { id: 'n1', fields: { 'user.name': 'SYSTEM', 'host.name': 'web-2' } },
+        { id: 'n2', fields: { 'user.name': 'Local Service', 'host.name': 'web-3' } },
+        { id: 'n3', fields: { 'user.name': 'CORP\\Administrator', 'host.name': 'web-4' } },
+        { id: 'n4', fields: { 'user.name': 'root', 'host.name': 'web-5' } },
+        { id: 'n5', fields: { 'user.name': 'bob', 'host.name': 'web-6' } },
+      ],
+      gold: {
+        alertGroups: { chain: ['c'], noise: ['n1', 'n2', 'n3', 'n4', 'n5'] },
+        confirmedGroups: ['chain'],
+      },
+    } as unknown as AuditScenario;
+    expect(getUnconfirmedEntityValues(scenario).sort()).toEqual(
+      ['bob', 'web-2', 'web-3', 'web-4', 'web-5', 'web-6'].sort()
+    );
   });
 });

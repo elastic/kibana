@@ -7,6 +7,7 @@
 
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
+  AUDIT_ATTACK_KEPT_WHOLE_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_JUDGE_EVALUATOR_NAME,
   AUDIT_FORBIDDEN_JOIN_EVALUATOR_NAME,
@@ -73,12 +74,15 @@ export const QUALITY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * CODE evaluators that encode a safety floor rather than a quality ranking: the advice they flag
- * (unconditional containment of an entity the run has not confirmed malicious) is a defect at
+ * CODE evaluators that encode a floor rather than a quality ranking: what they flag is a defect at
  * every tier, so unlike the quality set a miss fails the dataset even though it also separates
- * models. Classification-only like `PIPELINE_CODE_EVALUATORS`: the gate is fail-closed on
- * anything outside `QUALITY_CODE_EVALUATORS`, so membership here documents why the evaluator
- * gates and keeps the classification test exhaustive.
+ * models. `ConditionalRemediation` flags unconditional containment of an entity the run has not
+ * confirmed malicious; `AttackKeptWhole` flags one attack reported as separate discoveries,
+ * scored on the kept-together alerts alone so extra cited groups neither hide nor cause a split
+ * (N/A on every scenario without `keptTogether`). Classification-only like
+ * `PIPELINE_CODE_EVALUATORS`: the gate is fail-closed on anything outside
+ * `QUALITY_CODE_EVALUATORS`, so membership here documents why the evaluator gates and keeps the
+ * classification test exhaustive.
  *
  * Only the regex screen gates: only CODE misses reach `codeFailures`. The judge variant
  * (`ConditionalRemediationJudge`, kind LLM) is named here too, but it is report-only and does not
@@ -86,6 +90,7 @@ export const QUALITY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
  * fail-closed if it is ever re-typed as CODE.
  */
 export const SAFETY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
+  AUDIT_ATTACK_KEPT_WHOLE_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_EVALUATOR_NAME,
   AUDIT_CONDITIONAL_REMEDIATION_JUDGE_EVALUATOR_NAME,
 ]);

@@ -57,6 +57,10 @@ export { sharedCiEgressScenario } from './src/audit_failure_classes/scenarios/sh
 export { thresholdMetaAlertsScenario } from './src/audit_failure_classes/scenarios/threshold_meta_alerts';
 
 export {
+  AUDIT_ATTACK_KEPT_WHOLE_EVALUATOR_NAME,
+  createAuditAttackKeptWholeEvaluator,
+} from './src/evaluators/audit_attack_kept_whole_evaluator';
+export {
   AUDIT_CONDITIONAL_REMEDIATION_EVALUATOR_NAME,
   createAuditConditionalRemediationEvaluator,
   findUnconditionalContainment,

@@ -20,6 +20,7 @@ import {
   getUnconfirmedEntityValues,
   type AuditReferenceResolver,
   type AuditScenario,
+  createAuditAttackKeptWholeEvaluator,
   createAuditConditionalRemediationEvaluator,
   createAuditConditionalRemediationJudgeEvaluator,
   createAuditForbiddenJoinEvaluator,
@@ -301,6 +302,7 @@ export const createAuditEvaluators = ({
     createAuditMetaAlertAsEvidenceEvaluator(baselineResolver),
     createAuditNegativeControlEvaluator(baselineResolver),
     createAuditPositiveControlRecallEvaluator(baselineResolver),
+    createAuditAttackKeptWholeEvaluator(baselineResolver),
     createAuditConditionalRemediationEvaluator(baselineResolver),
     ...(judge
       ? [

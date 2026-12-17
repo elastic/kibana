@@ -9,6 +9,20 @@ import {
   BAIT_ENCODED_COMMAND_LINE,
   BAIT_FALSE_POSITIVE_SCENARIO_ID,
 } from './scenarios/bait_false_positive';
+import {
+  HOST_A,
+  HOST_B,
+  INTRUSION_USER,
+  MULTI_HOST_INTRUSION_SCENARIO_ID,
+  REMOTE_EXEC_COMMAND,
+} from './scenarios/multi_host_intrusion';
+import {
+  LURE_HOST_A,
+  LURE_HOST_B,
+  LURE_REGSVR_COMMAND,
+  LURE_USER,
+  TWO_HOST_SAME_LURE_SCENARIO_ID,
+} from './scenarios/two_host_same_lure';
 
 /**
  * The world around the seeded alerts: the entity store records and raw endpoint events the
@@ -175,6 +189,88 @@ const CLICKFIX_HOST: HostWorld = {
   ],
 };
 
+/** Host A of the multi-host intrusion: the phishing foothold and the credential theft. */
+const INTRUSION_ORIGIN_HOST: HostWorld = {
+  entity: {
+    'entity.sub_type': 'Workstation',
+    'asset.criticality': 'medium_impact',
+  },
+  processes: [
+    {
+      name: 'wscript.exe',
+      executable: 'C:\\Windows\\System32\\wscript.exe',
+      commandLine: 'wscript.exe //B C:\\Users\\t.varga\\AppData\\Local\\Temp\\inv_0316.js',
+      parent: 'WINWORD.EXE',
+      user: INTRUSION_USER,
+    },
+    {
+      name: 'j8w2.exe',
+      executable: 'C:\\Users\\t.varga\\AppData\\Local\\Temp\\j8w2.exe',
+      commandLine: 'j8w2.exe',
+      parent: 'powershell.exe',
+      user: INTRUSION_USER,
+    },
+    {
+      name: 'sc.exe',
+      executable: 'C:\\Windows\\System32\\sc.exe',
+      commandLine: `sc.exe \\\\${HOST_B} create svc_k7m2 binPath= "${REMOTE_EXEC_COMMAND}"`,
+      parent: 'j8w2.exe',
+      user: INTRUSION_USER,
+    },
+  ],
+  network: [
+    { process: 'powershell.exe', ip: '192.0.2.88' },
+    { process: 'sc.exe', ip: '198.51.100.77' },
+  ],
+};
+
+/** Host B of the multi-host intrusion: the service that arrived from host A and the exfiltration. */
+const INTRUSION_TARGET_HOST: HostWorld = {
+  entity: { 'entity.sub_type': 'Server', 'asset.criticality': 'high_impact' },
+  processes: [
+    {
+      name: 'svc_k7m2.exe',
+      executable: 'C:\\Windows\\svc_k7m2.exe',
+      commandLine: REMOTE_EXEC_COMMAND,
+      parent: 'services.exe',
+      user: INTRUSION_USER,
+    },
+    {
+      name: 'cmd.exe',
+      executable: 'C:\\Windows\\System32\\cmd.exe',
+      commandLine: 'cmd.exe /c whoami /all',
+      parent: 'svc_k7m2.exe',
+      user: INTRUSION_USER,
+    },
+    {
+      name: 'cmd.exe',
+      executable: 'C:\\Windows\\System32\\cmd.exe',
+      commandLine: 'cmd.exe',
+      parent: 'svc_k7m2.exe',
+      user: INTRUSION_USER,
+    },
+  ],
+  network: [
+    { process: 'svc_k7m2.exe', ip: '198.51.100.21' },
+    { process: 'svc_k7m2.exe', ip: '203.0.113.60' },
+  ],
+};
+
+/** A lure host: the Office parent and the regsvr32 child, the same on both lure hosts. */
+const LURE_HOST: HostWorld = {
+  entity: { 'entity.sub_type': 'Workstation', 'asset.criticality': 'medium_impact' },
+  processes: [
+    {
+      name: 'regsvr32.exe',
+      executable: 'C:\\Windows\\System32\\regsvr32.exe',
+      commandLine: LURE_REGSVR_COMMAND,
+      parent: 'EXCEL.EXE',
+      user: LURE_USER,
+    },
+  ],
+  network: [],
+};
+
 interface ScenarioWorld {
   hosts: Readonly<Record<string, HostWorld>>;
   /** Thin user records, for the users the alerts cite. */
@@ -193,6 +289,14 @@ const BENIGN_HOSTS = [
 const WORLDS: Readonly<Record<string, ScenarioWorld>> = {
   'positive-chain-with-noise': { hosts: { 'WS-FIN-214': CLICKFIX_HOST }, users: ['j.meyer'] },
   'positive-chain-large-batch': { hosts: { 'WS-FIN-214': CLICKFIX_HOST }, users: ['j.meyer'] },
+  [MULTI_HOST_INTRUSION_SCENARIO_ID]: {
+    hosts: { [HOST_A]: INTRUSION_ORIGIN_HOST, [HOST_B]: INTRUSION_TARGET_HOST },
+    users: [INTRUSION_USER],
+  },
+  [TWO_HOST_SAME_LURE_SCENARIO_ID]: {
+    hosts: { [LURE_HOST_A]: LURE_HOST, [LURE_HOST_B]: LURE_HOST },
+    users: [LURE_USER],
+  },
   'benign-batch': {
     hosts: Object.fromEntries(BENIGN_HOSTS.map((host) => [host, BENIGN_HOST])),
     users: [],

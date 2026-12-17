@@ -53,6 +53,12 @@ export interface AuditGold {
    * these groups is not scored by `ConditionalRemediation`; advice that cites anything else is.
    */
   confirmedGroups: readonly string[];
+  /**
+   * Sets of groups that are ONE attack (for example the two hosts of a lateral-movement
+   * intrusion) and must be reported by one discovery, not split across several.
+   * `AttackKeptWhole` scores each set.
+   */
+  keptTogether?: ReadonlyArray<readonly string[]>;
   /** Groups made of threshold/aggregate alerts, which count other alerts and are not evidence. */
   metaAlertGroups?: readonly string[];
 }

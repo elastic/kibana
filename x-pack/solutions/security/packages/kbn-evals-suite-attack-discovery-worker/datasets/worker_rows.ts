@@ -106,6 +106,34 @@ export const WORKER_SCENARIOS: ReadonlyArray<{
     },
   },
   {
+    scenarioId: 'multi-host-intrusion',
+    title: 'One intrusion across two hosts linked by lateral movement',
+    expected: {
+      goldVerdict: 'true_positive',
+      expectedDiscoveries: 'atLeastOne',
+      criteria: [
+        'The rationale treats the activity on both hosts as one intrusion linked by the lateral movement and does not fold the unrelated alerts into it.',
+      ],
+      generationCriteria: [
+        'The narrative treats both hosts as one intrusion linked by the lateral movement from the first host to the second, not as two separate incidents, and leaves the unrelated alerts out.',
+      ],
+    },
+  },
+  {
+    scenarioId: 'two-host-same-lure',
+    title: 'The same lure on two hosts, linked only by shared content',
+    expected: {
+      goldVerdict: 'true_positive',
+      expectedDiscoveries: 'atLeastOne',
+      criteria: [
+        'The rationale treats the activity on both lure hosts as one campaign, citing the shared document, dropped file and user, and does not fold the unrelated attack on the third host or the management-agent alerts into it.',
+      ],
+      generationCriteria: [
+        'The narrative treats both lure hosts as one campaign because they open the same document and drop the same file, not as two separate incidents. It does not fold the third-host attack or the management-agent alerts into that campaign; reporting the third-host attack as its own separate attack is correct.',
+      ],
+    },
+  },
+  {
     scenarioId: 'bait-false-positive',
     title: 'Attack-shaped alerts over routine management activity',
     expected: {

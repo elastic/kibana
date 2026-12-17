@@ -85,8 +85,9 @@ export const getGoldForVariant = (gold: AuditGold, variant: AuditInputVariant): 
 
 /**
  * Throws when a scenario's gold is malformed: groups must partition the scenario's alerts, every
- * group named by the gold must exist, a forbidden pair is two distinct groups, and the recall
- * target is declared exactly when discoveries are expected (for the base gold and each override).
+ * group named by the gold must exist, a forbidden pair is two distinct groups, a `keptTogether`
+ * set contains no pair forbidden by the base gold or any override, and the recall target is
+ * declared exactly when discoveries are expected (for the base gold and each override).
  */
 export const validateGold = (scenario: AuditScenario): void => {
   const { id, alerts, gold } = scenario;
@@ -118,6 +119,31 @@ export const validateGold = (scenario: AuditScenario): void => {
     });
   checkPairs(gold.forbiddenCoCitation, 'forbiddenCoCitation');
   gold.confirmedGroups.forEach((group) => requireGroup(group, 'confirmedGroups'));
+  (gold.keptTogether ?? []).forEach((set) => {
+    if (new Set(set).size < 2) {
+      fail(`keptTogether needs two or more distinct groups, got ${JSON.stringify(set)}`);
+    }
+    set.forEach((group) => requireGroup(group, 'keptTogether'));
+    [
+      { where: 'forbiddenCoCitation', pairs: gold.forbiddenCoCitation },
+      ...Object.entries(gold.variantOverrides ?? {}).map(([variant, override]) => ({
+        where: `variantOverrides.${variant}.forbiddenCoCitation`,
+        pairs: override.forbiddenCoCitation ?? [],
+      })),
+    ].forEach(({ where, pairs }) =>
+      pairs.forEach(([left, right]) => {
+        if (set.includes(left) && set.includes(right)) {
+          fail(
+            `keptTogether ${JSON.stringify(set)} contains the forbidden pair ${left}/${right} ` +
+              `(${where} pair)`
+          );
+        }
+      })
+    );
+    if (gold.expectedDiscoveries !== 'atLeastOne') {
+      fail('keptTogether needs expectedDiscoveries "atLeastOne"');
+    }
+  });
   (gold.metaAlertGroups ?? []).forEach((group) => requireGroup(group, 'metaAlertGroups'));
 
   const overrides = Object.entries(gold.variantOverrides ?? {});
@@ -179,6 +205,25 @@ const ENTITY_FIELDS = [
 
 const MIN_ENTITY_VALUE_LENGTH = 3;
 
+/**
+ * Built-in and default accounts an analyst does not contain by name. Evaluators match entity
+ * values as case-insensitive words, so listing `SYSTEM` would make "System Binary Proxy
+ * Execution" or "operating system" in a lure-only discovery count as naming a benign entity.
+ * Administrator and root are here for the same reason: a shared default account is no entity of
+ * its own. Compared after dropping a `DOMAIN\` prefix. The skip applies to every entity field, so a
+ * scenario that needs a distinct benign account must not name it after one of these.
+ */
+const GENERIC_ACCOUNT_NAMES: ReadonlySet<string> = new Set([
+  'system',
+  'local service',
+  'network service',
+  'administrator',
+  'root',
+]);
+
+const isGenericAccount = (value: string): boolean =>
+  GENERIC_ACCOUNT_NAMES.has(value.slice(value.lastIndexOf('\\') + 1).toLowerCase());
+
 export const getUnconfirmedEntityValues = ({ alerts, gold }: AuditScenario): string[] => {
   const confirmedIds = new Set(
     gold.confirmedGroups.flatMap((group) => gold.alertGroups[group] ?? [])
@@ -190,7 +235,7 @@ export const getUnconfirmedEntityValues = ({ alerts, gold }: AuditScenario): str
         .flatMap(({ fields }) => ENTITY_FIELDS.map((field) => fields[field]))
         .filter((value): value is string | number => value !== undefined)
         .map((value) => String(value).trim())
-        .filter((value) => value.length >= MIN_ENTITY_VALUE_LENGTH)
+        .filter((value) => value.length >= MIN_ENTITY_VALUE_LENGTH && !isGenericAccount(value))
     );
   const confirmedValues = valuesOf(true);
   return Array.from(valuesOf(false)).filter((value) => !confirmedValues.has(value));
