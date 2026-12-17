@@ -16,6 +16,7 @@ import {
   ASSESSED_CORE_WEB_VITALS,
   type CoreWebVitalsAssessment,
   type MeasureUnit,
+  type ScorecardChangeUnit,
   type ScorecardMeasure,
   type ScorecardPeriod,
   type ScorecardReport,
@@ -23,7 +24,7 @@ import {
 } from '../../../common/types/scorecard';
 
 /** Shares change in percentage points, as on the Overview, and any other measure relatively. */
-const changeUnitOf = (unit: MeasureUnit): ChangeUnit =>
+const changeUnitOf = (unit: MeasureUnit): ScorecardChangeUnit =>
   unit === 'ratio' ? 'percentagePoints' : 'relative';
 
 const getChange = (
