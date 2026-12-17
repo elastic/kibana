@@ -26,7 +26,7 @@ import {
   mobileSessionSummaries,
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
-  rangeInSummaries,
+  canScoreMobileRange,
   type MobileSummaryIndices,
 } from '../../lib/mobile/summary_queries';
 import { toEnvironments, toPlatforms } from '../../lib/mobile/rows';
@@ -40,8 +40,10 @@ export interface GetMobileKpisParams {
   start: number;
   end: number;
   environment?: string;
-  /** `SummariesReach.from` of the mobile summaries; null without them. */
+  /** Where the mobile summaries hold every session from for a comparison; null without one. */
   summariesFrom: number | null;
+  /** Where they start for a score (`MobileSummariesCoverage.scoredFrom`); null when unknown. */
+  scoredFrom: number | null;
 }
 
 /** A KPI of the row; `null` without data, when the row or its column is missing. */
@@ -100,6 +102,7 @@ export const getMobileKpis = async ({
   end,
   environment,
   summariesFrom,
+  scoredFrom,
 }: GetMobileKpisParams): Promise<Omit<MobileKpisResponse, 'isPartial'>> => {
   const previous = previousPeriodInSummaries(start, end, summariesFrom);
   const { serviceName } = filters;
@@ -153,7 +156,7 @@ export const getMobileKpis = async ({
     ),
     crashFreeUsers: toComparedValue(rowCrashFreeUsersOf(current), rowCrashFreeUsersOf(before)),
     experienceScore: toComparedValue(
-      rangeInSummaries(start, summariesFrom) ? experienceScore(experienceCounts) : null,
+      canScoreMobileRange(start, scoredFrom) ? experienceScore(experienceCounts) : null,
       experienceScore(rowExperienceCountsOf(before))
     ),
     experienceCounts,

@@ -21,7 +21,7 @@ import { getMobileApplications } from './mobile/get_mobile_applications';
 import { getApdexThresholds } from '../../lib/apdex/apdex_thresholds';
 import { getIndices } from '../../lib/helpers/get_indices';
 import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
-import { getMobileComparisonFrom } from '../../services/sessions/summaries_reach';
+import { getMobileSummariesCoverage } from '../../services/sessions/summaries_reach';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
@@ -142,9 +142,14 @@ export const applicationsRouteRepository = createDigitalExperienceServerRoute({
           start,
           end,
           environment,
-          summariesFrom: await getSessionsServices().then(({ taskManager }) =>
-            getMobileComparisonFrom(taskManager, logger, end, indices)
-          ),
+          ...(await getSessionsServices()
+            .then(({ taskManager }) =>
+              getMobileSummariesCoverage(taskManager, logger, end, indices)
+            )
+            .then(({ comparisonFrom, scoredFrom }) => ({
+              summariesFrom: comparisonFrom,
+              scoredFrom,
+            }))),
         }),
       hasPartialOtelAccess: () =>
         hasPartialReadAccess({

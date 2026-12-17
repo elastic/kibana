@@ -166,7 +166,12 @@ describe('toApplication', () => {
 describe('getMobileApplications', () => {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const end = Math.floor(Date.now() / 1000) * 1000;
-  const range = { start: end - 3 * DAY_MS, end, summariesFrom: end - 30 * DAY_MS };
+  const range = {
+    start: end - 3 * DAY_MS,
+    end,
+    summariesFrom: end - 30 * DAY_MS,
+    scoredFrom: end - 30 * DAY_MS,
+  };
 
   it('has no applications, without a release query, when there is no mobile data', async () => {
     const { client, esClient } = createTracedEsClientMock();
@@ -284,6 +289,7 @@ describe('getMobileApplications', () => {
       end: Date.parse('2021-01-19T00:00:00.000Z'),
       // The previous period starts on January 17, before the summaries do.
       summariesFrom: Date.parse('2021-01-17T12:00:00.000Z'),
+      scoredFrom: Date.parse('2021-01-17T12:00:00.000Z'),
     });
 
     expect(client.esql.query).toHaveBeenCalledTimes(3);

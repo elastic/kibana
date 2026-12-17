@@ -17,7 +17,7 @@ import { runEsql } from '../../../lib/esql';
 import {
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
-  rangeInSummaries,
+  canScoreMobileRange,
   type MobileSummaryIndices,
 } from '../../../lib/mobile/summary_queries';
 import { toEnvironments } from '../../../lib/mobile/rows';
@@ -56,8 +56,10 @@ export interface GetMobileApplicationsParams {
   end: number;
   /** Only this environment's data when set. */
   environment?: string;
-  /** `SummariesReach.from` of the mobile summaries; null without them. */
+  /** Where the mobile summaries hold every session from for a comparison; null without one. */
   summariesFrom: number | null;
+  /** Where they start for a score (`MobileSummariesCoverage.scoredFrom`); null when unknown. */
+  scoredFrom: number | null;
 }
 
 const searchMobileApplications = async ({
@@ -67,6 +69,7 @@ const searchMobileApplications = async ({
   end,
   environment,
   summariesFrom,
+  scoredFrom,
 }: GetMobileApplicationsParams): Promise<SourceApplications> => {
   const scope = { start, end, overlap: true };
   const [applicationRows, environmentRows] = await Promise.all([
@@ -144,7 +147,7 @@ const searchMobileApplications = async ({
     ])
   );
 
-  const scored = rangeInSummaries(start, summariesFrom);
+  const scored = canScoreMobileRange(start, scoredFrom);
   return {
     applications: applicationRows.map((row) => {
       const serviceName = row[MOBILE_FIELDS.serviceName];

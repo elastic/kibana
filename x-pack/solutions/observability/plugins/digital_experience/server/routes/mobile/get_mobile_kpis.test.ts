@@ -27,7 +27,8 @@ const kpisOf = async (
   responses: Array<ReturnType<typeof esqlResponse>> = [],
   filters: MobilePanelFilters = { serviceName: 'shop-mobile' },
   environment?: string,
-  summariesFrom: number | null = NOW - 30 * DAY
+  summariesFrom: number | null = NOW - 30 * DAY,
+  scoredFrom: number | null = summariesFrom
 ) => {
   const { client, esClient } = createTracedEsClientMock();
   client.esql.query.mockResolvedValue(esqlResponse([]));
@@ -40,6 +41,7 @@ const kpisOf = async (
     end: NOW,
     environment,
     summariesFrom,
+    scoredFrom,
   });
   return { kpis, requests: client.esql.query.mock.calls.map(([request]) => request) };
 };
@@ -102,6 +104,19 @@ describe('getMobileKpis', () => {
 
     expect(kpis.experienceScore.value).toBeNull();
     expect(kpis.sessions.value).toBe(10);
+  });
+
+  it('scores the current period without a comparison, as with remote clusters or a lagging checkpoint', async () => {
+    const { kpis } = await kpisOf(
+      1,
+      [esqlResponse([{ docs: 10, sessions: 10, users: 5, frustrated_sessions: 1 }])],
+      { serviceName: 'shop-mobile' },
+      undefined,
+      null,
+      null
+    );
+
+    expect(kpis.experienceScore).toEqual({ value: 0.9, previous: null, delta: null });
   });
 
   it('reads the session summaries in every query', async () => {

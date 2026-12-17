@@ -911,9 +911,12 @@ export const getMobileFreezeReports = async ({
   };
 };
 
-/** Whether the summaries hold every session of a range starting at `start`; a score needs them all. */
-export const rangeInSummaries = (start: number, summariesFrom: number | null): boolean =>
-  summariesFrom !== null && start >= summariesFrom;
+/**
+ * Whether a score can be given for a range starting at `start`: not when the summaries are known to
+ * start after it (`MobileSummariesCoverage.scoredFrom`), as a score needs every session of it.
+ */
+export const canScoreMobileRange = (start: number, scoredFrom: number | null): boolean =>
+  scoredFrom === null || start >= scoredFrom;
 
 /**
  * The period of equal length before `[start, end)`, or null when it starts before `summariesFrom`
