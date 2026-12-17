@@ -13,6 +13,7 @@ import {
   rawAdHocRunParamsSchemaV4,
   rawAdHocRunParamsSchemaV5,
   rawAdHocRunParamsSchemaV6,
+  rawAdHocRunParamsSchemaV7,
 } from '../schemas/raw_ad_hoc_run_params';
 import { backfillInitiator } from '../../../common/constants';
 
@@ -86,6 +87,15 @@ export const adHocRunParamsModelVersions: SavedObjectsModelVersionMap = {
     schemas: {
       forwardCompatibility: rawAdHocRunParamsSchemaV6.extends({}, { unknowns: 'ignore' }),
       create: rawAdHocRunParamsSchemaV6,
+    },
+  },
+  '7': {
+    // The snapshotted `rule.schedule` can be an rrule. It isn't mapped, so there are no
+    // mapping changes, and existing interval schedules are still valid.
+    changes: [],
+    schemas: {
+      forwardCompatibility: rawAdHocRunParamsSchemaV7.extends({}, { unknowns: 'ignore' }),
+      create: rawAdHocRunParamsSchemaV7,
     },
   },
 };
