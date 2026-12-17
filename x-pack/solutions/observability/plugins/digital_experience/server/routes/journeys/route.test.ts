@@ -54,7 +54,9 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
     const parsed = parseQuery(APPLICATION_JOURNEY_ENDPOINT, {});
     expect(parsed).toMatchObject({
       success: true,
-      data: { query: { direction: 'startsWith', steps: 5, combineRepeated: true } },
+      data: {
+        query: { direction: 'startsWith', steps: 5, combineRepeated: true, includeClicks: false },
+      },
     });
     expect(parsed.data?.query).not.toHaveProperty('anchor');
   });
@@ -77,6 +79,19 @@ describe(APPLICATION_JOURNEY_ENDPOINT, () => {
           combineRepeated: false,
         },
       },
+    });
+  });
+
+  it('takes a click or an action as the anchor, and clicks as steps', () => {
+    expect(
+      parseQuery(APPLICATION_JOURNEY_ENDPOINT, { anchor: 'click:#buy', includeClicks: 'true' })
+    ).toMatchObject({
+      success: true,
+      data: { query: { anchor: { type: 'click', key: '#buy' }, includeClicks: true } },
+    });
+    expect(parseQuery(APPLICATION_JOURNEY_ENDPOINT, { anchor: 'action:cart.add' })).toMatchObject({
+      success: true,
+      data: { query: { anchor: { type: 'action', key: 'cart.add' } } },
     });
   });
 

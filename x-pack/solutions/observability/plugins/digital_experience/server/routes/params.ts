@@ -207,6 +207,8 @@ export const journeyTimeRangeQuery = () =>
         .max(MAX_JOURNEY_STEPS)
         .default(DEFAULT_JOURNEY_STEPS),
       combineRepeated: z.union([z.boolean(), z.stringbool()]).default(true),
+      // Clicks are steps too; otherwise only a click on the anchor's element, if it is one.
+      includeClicks: z.union([z.boolean(), z.stringbool()]).default(false),
       // Only the sessions through each of these nodes; every session when left out.
       through: journeyPathParam().optional(),
     })

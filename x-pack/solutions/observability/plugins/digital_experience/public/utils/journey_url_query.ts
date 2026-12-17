@@ -43,6 +43,8 @@ export const journeyUrlQueryProps = {
   journeySteps: inRangeFromStringRt(MIN_JOURNEY_STEPS, MAX_JOURNEY_STEPS).pipe(t.Int),
   // Repeats are combined unless this is `false`.
   journeyCombine: t.literal('false'),
+  // Clicks are steps when this is `true`.
+  journeyClicks: t.literal('true'),
   // The nodes the journey is narrowed to; every session when unset.
   journeyThrough: journeyPathParamRt,
 };

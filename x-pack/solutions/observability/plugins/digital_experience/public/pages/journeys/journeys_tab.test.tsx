@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import {
   JOURNEY_MAX_SESSIONS,
@@ -233,6 +233,38 @@ describe('JourneysTab', () => {
     expect(journeyQueries().at(-1)).toEqual(
       expect.objectContaining({ through: '[[1,"page:/checkout"]]' })
     );
+  });
+
+  it('uses typed text as a page only when it is a path, so a search never becomes the step', async () => {
+    const history = renderJourneys();
+    await screen.findByTestId('journeyChart');
+    const input = within(screen.getByTestId('digitalExperienceJourneysAnchor')).getByRole(
+      'combobox'
+    );
+
+    fireEvent.change(input, { target: { value: 'add-to-cart' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input);
+    expect(new URLSearchParams(history.location.search).get('journeyAnchor')).toBeNull();
+
+    fireEvent.change(input, { target: { value: '/orders/new' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() =>
+      expect(new URLSearchParams(history.location.search).get('journeyAnchor')).toBe(
+        'page:/orders/new'
+      )
+    );
+  });
+
+  it('makes clicks steps when asked to, and keeps that in the URL', async () => {
+    const history = renderJourneys();
+    await screen.findByTestId('journeyChart');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceJourneysIncludeClicks'));
+
+    await waitFor(() => expect(journeyQueries()).toHaveLength(2));
+    expect(new URLSearchParams(history.location.search).get('journeyClicks')).toBe('true');
+    expect(journeyQueries()[1]).toEqual(expect.objectContaining({ includeClicks: 'true' }));
   });
 
   it('keeps a new direction in the URL and draws its journey', async () => {

@@ -36,10 +36,12 @@ const row = (
   ...fields,
 });
 
+const PAGE = 'page:/checkout';
+
 const visits: StepVisit[] = [
-  { session: 'a', step: 'page:/checkout', at: minute(1), until: minute(5) },
-  { session: 'b', step: 'page:/checkout', at: minute(1) },
-  { session: 'c', step: 'page:/checkout', at: minute(1), until: minute(2) },
+  { session: 'a', step: PAGE, page: PAGE, at: minute(1), until: minute(5) },
+  { session: 'b', step: PAGE, page: PAGE, at: minute(1) },
+  { session: 'c', step: PAGE, page: PAGE, at: minute(1), until: minute(2) },
 ];
 
 describe('toStepEvidence', () => {
@@ -87,6 +89,20 @@ describe('toStepEvidence', () => {
     ]);
 
     expect(evidence.jsErrorSessions).toBe(1);
+  });
+});
+
+describe('toStepEvidence of a click', () => {
+  it('counts what happened after the click, on the page it was on, until the next step', () => {
+    const { evidence } = toStepEvidence(
+      [{ session: 'a', step: 'click:#pay', page: PAGE, at: minute(1), until: minute(3) }],
+      [
+        row('a', minute(2), EVENT_EXCEPTION, { error_type: 'Error', error_message: '422' }),
+        row('a', minute(2), EVENT_EXCEPTION, { step: 'page:/home', error_type: 'Error' }),
+      ]
+    );
+
+    expect(evidence.topErrors).toEqual([{ type: 'Error', message: '422', sessions: 1 }]);
   });
 });
 

@@ -28,6 +28,8 @@ export interface JourneySettings {
   /** The steps of the journey, the anchor's included. */
   steps: number;
   combineRepeated: boolean;
+  /** Whether clicks are steps; a click anchor is one either way. */
+  includeClicks: boolean;
   /** The nodes the journey is narrowed to, in the order they were picked. */
   through: JourneyNodeRef[];
 }
@@ -36,8 +38,8 @@ export interface JourneySettingsState {
   settings: JourneySettings;
   /**
    * Changes the settings it is given; the others, and the URL's other params, stay. A change of
-   * what the journey is drawn from (its direction, anchor or how repeats count) drops the narrowing,
-   * as its nodes would name other steps.
+   * what the journey is drawn from (its direction, anchor, how repeats count or whether clicks are
+   * steps) drops the narrowing, as its nodes would name other steps.
    */
   setSettings: (patch: Partial<JourneySettings>) => void;
 }
@@ -48,7 +50,14 @@ export interface JourneySettingsState {
  */
 export const useJourneySettings = (): JourneySettingsState => {
   const {
-    query: { journeyDirection, journeyAnchor, journeySteps, journeyCombine, journeyThrough },
+    query: {
+      journeyDirection,
+      journeyAnchor,
+      journeySteps,
+      journeyCombine,
+      journeyClicks,
+      journeyThrough,
+    },
   } = useDigitalExperienceParams('/{serviceName}/journeys');
   const updateUrlQuery = useUpdateUrlQuery();
 
@@ -58,14 +67,15 @@ export const useJourneySettings = (): JourneySettingsState => {
       anchor: journeyAnchor ? decodeJourneyStep(journeyAnchor) : undefined,
       steps: journeySteps ?? DEFAULT_JOURNEY_STEPS,
       combineRepeated: journeyCombine !== 'false',
+      includeClicks: journeyClicks === 'true',
       through: (journeyThrough && decodeJourneyPath(journeyThrough)) || [],
     }),
-    [journeyDirection, journeyAnchor, journeySteps, journeyCombine, journeyThrough]
+    [journeyDirection, journeyAnchor, journeySteps, journeyCombine, journeyClicks, journeyThrough]
   );
 
   const setSettings = useCallback(
     (patch: Partial<JourneySettings>) => {
-      const redraws = (['direction', 'anchor', 'combineRepeated'] as const).some(
+      const redraws = (['direction', 'anchor', 'combineRepeated', 'includeClicks'] as const).some(
         (key) => key in patch
       );
       const next = { ...settings, ...(redraws && { through: [] }), ...patch };
@@ -76,6 +86,7 @@ export const useJourneySettings = (): JourneySettingsState => {
         journeyAnchor: next.anchor ? encodeJourneyStep(next.anchor) : undefined,
         journeySteps: next.steps === DEFAULT_JOURNEY_STEPS ? undefined : String(next.steps),
         journeyCombine: next.combineRepeated ? undefined : 'false',
+        journeyClicks: next.includeClicks ? 'true' : undefined,
         journeyThrough: through.length > 0 ? encodeJourneyPath(through) : undefined,
       });
     },

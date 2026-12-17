@@ -30,6 +30,8 @@ import {
   encodeJourneyPath,
   encodeJourneyStep,
   type ApplicationJourneyStepResponse,
+  type JourneyStep,
+  type JourneyStepDetails,
   type JourneyStepError,
   type JourneyStepEvidence,
   type JourneyStepTarget,
@@ -51,6 +53,10 @@ export interface SelectedJourneyNode {
   offset: number;
   node: JourneyNode;
   columnTitle: string;
+  /** The node's step, unset for a boundary or the node of the other steps. */
+  step?: JourneyStep;
+  /** For a click or action step: where it happened, and on what. */
+  details?: JourneyStepDetails;
 }
 
 const LEFT_LABEL = i18n.translate('xpack.digitalExperience.journeys.step.left', {
@@ -185,8 +191,12 @@ export function JourneyStepFlyout({
   const formatters = useFormatters();
   const { formatNumber } = formatters;
   const { sessionsHref, pageErrorsHref } = useApplicationLinks(serviceName, source);
-  const { offset, node, columnTitle } = selected;
-  const { direction, anchor, steps, combineRepeated, through } = settings;
+  const { offset, node, columnTitle, step, details } = selected;
+  // A click's or an action's errors are those of the page it happened on the most.
+  const page = step?.type === 'page' ? step.key : details?.page;
+  // A named click shows its selector too, which says which element it is.
+  const clickSelector = step?.type === 'click' && node.label !== step.key ? step.key : undefined;
+  const { direction, anchor, steps, combineRepeated, includeClicks, through } = settings;
 
   const request = useCallback<ApplicationRequest<ApplicationJourneyStepResponse>>(
     (apiClient, { signal, params: { path, query } }) =>
@@ -202,12 +212,24 @@ export function JourneyStepFlyout({
             ...(anchor && { anchor: encodeJourneyStep(anchor) }),
             steps: String(steps),
             combineRepeated: String(combineRepeated),
+            includeClicks: String(includeClicks),
             ...(through.length > 0 && { through: encodeJourneyPath(through) }),
             node: encodeJourneyPath([{ offset, id: node.id }]),
           },
         },
       }),
-    [filtersParam, kuery, direction, anchor, steps, combineRepeated, through, offset, node.id]
+    [
+      filtersParam,
+      kuery,
+      direction,
+      anchor,
+      steps,
+      combineRepeated,
+      includeClicks,
+      through,
+      offset,
+      node.id,
+    ]
   );
   const { response, error, refresh } = useApplicationData(serviceName, request);
 
@@ -237,8 +259,6 @@ export function JourneyStepFlyout({
         render: (values: string[]) => values[index],
       })),
     ];
-    // A boundary or the node of the other steps is no page of its own.
-    const page = node.type === 'page' ? node.label : undefined;
     return (
       <>
         <EuiText size="s" color="subdued">
@@ -433,6 +453,11 @@ export function JourneyStepFlyout({
             {node.label}
           </h2>
         </EuiTitle>
+        {clickSelector && (
+          <EuiText size="xs" className="eui-textBreakAll">
+            <code data-test-subj="digitalExperienceJourneyStepSelector">{clickSelector}</code>
+          </EuiText>
+        )}
         <EuiSpacer size="xs" />
         <EuiText size="s" color="subdued">
           {i18n.translate('xpack.digitalExperience.journeys.step.subtitle', {

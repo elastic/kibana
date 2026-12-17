@@ -211,6 +211,9 @@
  *   so its logs have no route. Set to false to match an SDK without page routes
  * - includeRawAttribution (boolean, default: false): write the web-vitals attribution as a JSON
  *   body on `browser.web_vital` events, like the instrumentation's experimental opt-in option
+ * - customActions (boolean, default: false): record an `action.<name>` event, as an app that calls
+ *   EDOT Browser's `addAction` does, after each click on an element with a `data-otel-action`
+ *   attribute that works (e.g. `action.add-to-cart`, `action.pay`)
  * - environments (boolean, default: false): spread every app over the environments listed above
  *   instead of the single one. Staging and preview carry less traffic: use `scale` or a longer
  *   range for more data in them.
@@ -288,6 +291,7 @@
  *   node scripts/synthtrace digital_experience_browser --from=now-6h --to=now --scenarioOpts includeRawAttribution=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts bots=false,featureFlags=false,deploys=false
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts sessionSampleRate=0.25
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts customActions=true
  */
 
 import type { Scenario } from '../cli/scenario';

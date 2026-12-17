@@ -6,7 +6,7 @@
  */
 
 import { JOURNEY_OTHER_NODE_ID } from '../../../common/journeys';
-import { journeyColumnTitle, toJourneyChart } from './to_journey_chart';
+import { journeyColumnTitle, journeyStepLabels, toJourneyChart } from './to_journey_chart';
 
 describe('toJourneyChart', () => {
   it('names the columns by their steps from the anchor and keeps the links between them', () => {
@@ -74,6 +74,35 @@ describe('toJourneyChart', () => {
         value: 2,
       },
     ]);
+  });
+
+  it.each([
+    [
+      'a click by its data-otel-action name, with its element and page',
+      { type: 'click', key: '#add-to-cart' },
+      { tagName: 'button', name: 'add-to-cart', page: '/products/{slug}' },
+      { kind: 'Clicked button on /products/{slug}', label: 'add-to-cart' },
+    ],
+    [
+      'a click without a name by its selector',
+      { type: 'click', key: 'nav > a' },
+      { tagName: 'a' },
+      { kind: 'Clicked link', label: 'nav > a' },
+    ],
+    [
+      'an action by its name, with its page',
+      { type: 'action', key: 'cart.add' },
+      { page: '/cart' },
+      { kind: 'Action on /cart', label: 'cart.add' },
+    ],
+    [
+      'a page by its route',
+      { type: 'page', key: '/cart' },
+      {},
+      { kind: 'Viewed page', label: '/cart' },
+    ],
+  ] as const)('names %s', (_, step, details, labels) => {
+    expect(journeyStepLabels(step, details)).toEqual(labels);
   });
 
   it('draws the sessions that ended as an exit node', () => {

@@ -105,6 +105,16 @@ export const JOURNEY_WATCH_SESSIONS = SESSIONS_LIST_MAX_SESSION_IDS;
 /** Where the session was before or after the journey: its end, or its start. */
 export type JourneyBoundary = 'exit' | 'entry';
 
+/** Where a click or action step happened, and on what, to name it. */
+export interface JourneyStepDetails {
+  /** The clicked element's tag, lowercase, e.g. `button`. */
+  tagName?: string;
+  /** The clicked element's `data-otel-action` attribute, which names what the click does. */
+  name?: string;
+  /** The page it happened on the most, as Top pages names it. */
+  page?: string;
+}
+
 /** A step of a column: one place, the places not shown on their own, or where sessions ended. */
 export interface JourneyNodeData {
   /** The encoded step, `JOURNEY_OTHER_NODE_ID`, `JOURNEY_EXIT_NODE_ID` or `JOURNEY_ENTRY_NODE_ID`. */
@@ -117,6 +127,8 @@ export interface JourneyNodeData {
   otherSteps?: number;
   /** Set for the sessions that ended before this step, or started after it. */
   boundary?: JourneyBoundary;
+  /** For a click or action step: where it happened, and on what. */
+  details?: JourneyStepDetails;
 }
 
 /** A node of a journey: its column, as steps from the anchor, and its id in that column. */
@@ -252,6 +264,8 @@ export interface ApplicationJourneyStepResponse {
 export interface JourneyStepOption {
   step: JourneyStep;
   sessions: number;
+  /** For a click or action step: where it happened, and on what. */
+  details?: JourneyStepDetails;
 }
 
 export interface ApplicationJourneyStepsResponse {

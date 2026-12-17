@@ -105,14 +105,17 @@ export const evidenceSessionsOf = (visits: readonly StepVisit[]): string[] =>
   [...new Set(visits.map(({ session }) => session))].slice(0, JOURNEY_EVIDENCE_SESSIONS);
 
 /**
- * Whether an event happened during a visit: from its start until the session went on, on the
- * visit's page. An event without a page counts when the visit's end is known.
+ * Whether an event happened during a visit: from its start until the session went on, on the page
+ * of the visit (a click's or an action's, or the page itself). An event without a page, or a visit
+ * without one, counts when the visit's end is known.
  */
 const isDuring = (row: StepEvidenceRow, time: number, visit: StepVisit): boolean => {
   if (time < visit.at || (visit.until !== undefined && time >= visit.until)) {
     return false;
   }
-  return row.step === null ? visit.until !== undefined : row.step === visit.step;
+  return row.step === null || visit.page === undefined
+    ? visit.until !== undefined
+    : row.step === visit.page;
 };
 
 const percentile75 = (values: number[]): number | null => {

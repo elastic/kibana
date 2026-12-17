@@ -30,6 +30,8 @@ export interface BuildJourneyOptions {
   anchor?: JourneyStep;
   /** The steps of the journey, the anchor's included. */
   steps: number;
+  /** Every click as a step; otherwise only a click on the anchor's element, if it is one. */
+  includeClicks?: boolean;
   /** Whether a step that repeats the one before it, e.g. a reload, is one step. */
   combineRepeated: boolean;
   /** Only the sessions that went through each of these nodes. */
@@ -44,6 +46,8 @@ export interface PathStep {
   offset: number;
   /** When the session got there, in epoch milliseconds. */
   at: number;
+  /** The page it happened on, as a page step; unset for an event without a URL. */
+  page?: string;
   /** When it went on to its next step, unless that is past what was read. */
   until?: number;
 }
@@ -92,24 +96,25 @@ const pathOf = (
 ): { path: SessionPath; capped: boolean } | undefined => {
   const ids = valuesOf(row.steps);
   const times = valuesOf(row.step_times).map((time) => Date.parse(time));
+  const pages = valuesOf(row.step_pages);
   const from = anchor ? ids.indexOf(encodeJourneyStep(anchor)) : 0;
   if (from < 0 || ids.length === 0) {
     return undefined;
   }
   // In the journey's direction: forward in time from the anchor, or back in time from it.
-  const read: Array<{ id: string; at: number }> = [];
+  const read: Array<{ id: string; at: number; page?: string }> = [];
   for (let index = from; index < ids.length; index++) {
     if (!combineRepeated || read.length === 0 || read[read.length - 1].id !== ids[index]) {
-      read.push({ id: ids[index], at: times[index] });
+      read.push({ id: ids[index], at: times[index], page: pages[index] || undefined });
     }
   }
   const forward = direction === 'startsWith';
   const isComplete = row.events <= JOURNEY_MAX_SESSION_EVENTS;
   const kept = read.slice(0, steps);
-  const pathSteps: PathStep[] = kept.map(({ id, at }, index) => {
+  const pathSteps: PathStep[] = kept.map(({ id, at, page }, index) => {
     // The next step in time: the next one read forward, the one read before it backward.
     const next = forward ? read[index + 1] : read[index - 1];
-    return { id, at, until: next?.at, offset: forward ? index : -index };
+    return { id, at, page, until: next?.at, offset: forward ? index : -index };
   });
   return {
     path: {
@@ -279,17 +284,22 @@ export const buildJourney = (
   };
 };
 
-/** A session's time on a step: the step and when it got there and left it, as far as was read. */
+/**
+ * A session's time on a step: the step, the page it happened on, and when it got there and left
+ * it, as far as was read.
+ */
 export interface StepVisit {
   session: string;
   step: string;
+  page?: string;
   at: number;
   until?: number;
 }
 
-const visitOf = (session: string, { id, at, until }: PathStep): StepVisit => ({
+const visitOf = (session: string, { id, page, at, until }: PathStep): StepVisit => ({
   session,
   step: id,
+  page,
   at,
   until,
 });

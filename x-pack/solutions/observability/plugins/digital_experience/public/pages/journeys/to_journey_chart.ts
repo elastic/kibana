@@ -11,6 +11,8 @@ import type {
   JourneyBoundary,
   JourneyDirection,
   JourneyNodeData,
+  JourneyStep,
+  JourneyStepDetails,
   JourneyStepType,
 } from '../../../common/journeys';
 import type {
@@ -30,6 +32,78 @@ export const JOURNEY_STEP_KINDS: Record<JourneyStepType, string> = {
   action: i18n.translate('xpack.digitalExperience.journeys.kind.action', {
     defaultMessage: 'Action',
   }),
+};
+
+/** What a clicked element is, in words, by its tag; an element without one of these tags. */
+const ELEMENT_WORDS: Record<string, string> = {
+  a: i18n.translate('xpack.digitalExperience.journeys.element.link', { defaultMessage: 'link' }),
+  button: i18n.translate('xpack.digitalExperience.journeys.element.button', {
+    defaultMessage: 'button',
+  }),
+  input: i18n.translate('xpack.digitalExperience.journeys.element.field', {
+    defaultMessage: 'field',
+  }),
+  textarea: i18n.translate('xpack.digitalExperience.journeys.element.textArea', {
+    defaultMessage: 'text area',
+  }),
+  select: i18n.translate('xpack.digitalExperience.journeys.element.select', {
+    defaultMessage: 'list',
+  }),
+  img: i18n.translate('xpack.digitalExperience.journeys.element.image', {
+    defaultMessage: 'image',
+  }),
+};
+
+const OTHER_ELEMENT = i18n.translate('xpack.digitalExperience.journeys.element.other', {
+  defaultMessage: 'element',
+});
+
+const clickKind = ({ tagName: tag, page }: JourneyStepDetails): string => {
+  const tagName = tag ? (ELEMENT_WORDS[tag] ?? OTHER_ELEMENT) : undefined;
+  if (tagName && page) {
+    return i18n.translate('xpack.digitalExperience.journeys.kind.clickTagOnPage', {
+      defaultMessage: 'Clicked {tag} on {page}',
+      values: { tag: tagName, page },
+    });
+  }
+  if (tagName) {
+    return i18n.translate('xpack.digitalExperience.journeys.kind.clickTag', {
+      defaultMessage: 'Clicked {tag}',
+      values: { tag: tagName },
+    });
+  }
+  return page
+    ? i18n.translate('xpack.digitalExperience.journeys.kind.clickOnPage', {
+        defaultMessage: 'Clicked on {page}',
+        values: { page },
+      })
+    : JOURNEY_STEP_KINDS.click;
+};
+
+/**
+ * What a step is and its name, in words: a click by its element's `data-otel-action` name when it
+ * has one, else its CSS selector, with its element and page; an action by its name, with its page.
+ */
+export const journeyStepLabels = (
+  step: JourneyStep,
+  details: JourneyStepDetails = {}
+): { kind: string; label: string } => {
+  switch (step.type) {
+    case 'click':
+      return { kind: clickKind(details), label: details.name ?? step.key };
+    case 'action':
+      return {
+        kind: details.page
+          ? i18n.translate('xpack.digitalExperience.journeys.kind.actionOnPage', {
+              defaultMessage: 'Action on {page}',
+              values: { page: details.page },
+            })
+          : JOURNEY_STEP_KINDS.action,
+        label: step.key,
+      };
+    default:
+      return { kind: JOURNEY_STEP_KINDS.page, label: step.key };
+  }
 };
 
 const OTHER_STEPS_KIND = i18n.translate('xpack.digitalExperience.journeys.kind.other', {
@@ -87,15 +161,16 @@ export const journeyColumnTitle = (
       });
 };
 
-const toNode = ({ id, step, sessions, otherSteps = 0, boundary }: JourneyNodeData): JourneyNode => {
+const toNode = ({
+  id,
+  step,
+  sessions,
+  otherSteps = 0,
+  boundary,
+  details,
+}: JourneyNodeData): JourneyNode => {
   if (step) {
-    return {
-      id,
-      type: step.type,
-      kind: JOURNEY_STEP_KINDS[step.type],
-      label: step.key,
-      value: sessions,
-    };
+    return { id, type: step.type, ...journeyStepLabels(step, details), value: sessions };
   }
   if (boundary) {
     return { id, ...JOURNEY_BOUNDARY_LABELS[boundary], value: sessions, boundary };

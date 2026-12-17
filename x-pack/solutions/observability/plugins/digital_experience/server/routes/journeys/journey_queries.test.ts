@@ -7,7 +7,7 @@
 
 import { LOCAL_INDICES, toSources } from '../../../common/indices';
 import { JOURNEY_MAX_SESSION_EVENTS, JOURNEY_MAX_SESSIONS } from '../../../common/journeys';
-import { journeyQuery, journeyStepsQuery } from './journey_queries';
+import { journeyQuery, journeyStepsQuery, stepDetailsQuery } from './journey_queries';
 
 const indices = LOCAL_INDICES;
 
@@ -40,8 +40,9 @@ describe('journeyQuery', () => {
       'INLINE STATS anchor_at = MIN(@timestamp) WHERE step == "page:/cart \\"x\\"" BY session'
     );
     expect(query).toContain('WHERE @timestamp >= anchor_at');
+    const top = `TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "asc"`;
     expect(query).toContain(
-      `steps = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "asc", step), step_times = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, "asc"), events = COUNT(*) BY session`
+      `steps = ${top}, step), step_times = ${top}), step_pages = ${top}, page_step), events = COUNT(*) BY session`
     );
   });
 
@@ -77,7 +78,9 @@ describe('journeyQuery', () => {
     expect(query).toContain('INLINE STATS matching_sessions = COUNT(*)');
     expect(query).toMatch(/EVAL sample_key = MD5\(session\)\s*\| SORT sample_key/);
     expect(query).toContain(`LIMIT ${JOURNEY_MAX_SESSIONS}`);
-    expect(query).toContain('KEEP session, steps, step_times, events, matching_sessions');
+    expect(query).toContain(
+      'KEEP session, steps, step_times, step_pages, events, matching_sessions'
+    );
   });
 
   it('narrows the events by the selected filters', () => {
@@ -92,6 +95,61 @@ describe('journeyQuery', () => {
 
     expect(query).toMatch(/EVAL filter_browser = COALESCE\(/);
     expect(query).toContain('filter_browser IN ("Chrome")');
+  });
+});
+
+describe('step events', () => {
+  const stepsOf = (options: Partial<Parameters<typeof journeyQuery>[0]> = {}) =>
+    queryOf(journeyQuery({ serviceName: 'shop', indices, direction: 'startsWith', ...options }));
+
+  it('reads actions as steps by their name, and each step with the page it is on', () => {
+    const query = stepsOf();
+
+    expect(query).toContain('event_name LIKE "action.*"');
+    expect(query).toContain(
+      'STARTS_WITH(event, "action."), CONCAT("action:", SUBSTRING(event, 8))'
+    );
+    expect(query).toContain('page_step = COALESCE(step, "")');
+    expect(query).not.toContain('browser.user_action.click" AND');
+  });
+
+  it('reads clicks with a selector as steps when asked to', () => {
+    expect(stepsOf({ includeClicks: true })).toContain(
+      'OR event_name == "browser.user_action.click" AND attributes.browser.css_selector IS NOT NULL)'
+    );
+  });
+
+  it("reads the anchor's clicks only for a click anchor without the other clicks", () => {
+    const query = stepsOf({ anchor: { type: 'click', key: '#buy' } });
+
+    expect(query).toContain(
+      'OR event_name == "browser.user_action.click" AND attributes.browser.css_selector == "#buy")'
+    );
+    expect(query).toContain('WHERE step == "click:#buy"');
+  });
+});
+
+describe('stepDetailsQuery', () => {
+  it("reads the element, data-otel-action name and page of the click and action steps' events", () => {
+    const query = queryOf(
+      stepDetailsQuery({
+        serviceName: 'shop',
+        indices,
+        steps: [
+          { type: 'click', key: '#buy' },
+          { type: 'action', key: 'cart.add' },
+        ],
+      })
+    );
+
+    expect(query).toContain(
+      'event_name == "browser.user_action.click" AND (attributes.browser.css_selector IN ("#buy"))'
+    );
+    expect(query).toContain('event_name IN ("action.cart.add")');
+    expect(query).toMatch(
+      /STATS events = COUNT\(\*\) BY step, tag = TO_LOWER\(TO_STRING\(attributes\.browser\.tag_name\)\), name = TO_STRING\(attributes\.browser\.element\.attributes\.action\), page/
+    );
+    expect(query).toContain('SORT events DESC');
   });
 });
 

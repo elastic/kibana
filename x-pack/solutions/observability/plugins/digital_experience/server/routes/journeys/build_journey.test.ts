@@ -38,6 +38,7 @@ const session = (
   session: id,
   steps: steps.length === 1 ? steps[0] : steps,
   step_times: steps.map((_, index) => iso(minute(backward ? -index : index))),
+  step_pages: steps.map((step) => (step.startsWith('page:') ? step : '')),
   events,
   matching_sessions: matching,
 });
@@ -191,7 +192,7 @@ describe('buildJourney', () => {
     const journey = buildJourney(
       [
         session([page('/home')], { matching: 4 }),
-        { ...session([], { matching: 4 }), steps: null, step_times: null },
+        { ...session([], { matching: 4 }), steps: null, step_times: null, step_pages: null },
       ],
       STARTS_WITH_CART
     );
@@ -262,6 +263,22 @@ describe('buildJourney', () => {
   });
 });
 
+describe('click and action steps', () => {
+  it('keeps the page each step happened on, and names no page for an event without one', () => {
+    const row: JourneySessionRow = {
+      ...session([page('/cart'), 'click:#pay', 'action:pay']),
+      step_pages: [page('/cart'), page('/cart'), ''],
+    };
+    const model = modelJourney([row], { ...STARTS_WITH_CART, steps: 4 });
+
+    expect(model.paths[0].steps.map(({ id, page: on }) => [id, on])).toEqual([
+      [page('/cart'), page('/cart')],
+      ['click:#pay', page('/cart')],
+      ['action:pay', undefined],
+    ]);
+  });
+});
+
 describe('nodeVisits', () => {
   const rows = [
     session([page('/cart'), page('/checkout'), page('/done')], { id: 'went-on' }),
@@ -273,8 +290,20 @@ describe('nodeVisits', () => {
     expect(nodeVisits(model, { offset: 1, id: page('/checkout') })).toEqual({
       sessions: 2,
       visits: [
-        { session: 'went-on', step: page('/checkout'), at: minute(1), until: minute(2) },
-        { session: 'left', step: page('/checkout'), at: minute(1), until: undefined },
+        {
+          session: 'went-on',
+          step: page('/checkout'),
+          page: page('/checkout'),
+          at: minute(1),
+          until: minute(2),
+        },
+        {
+          session: 'left',
+          step: page('/checkout'),
+          page: page('/checkout'),
+          at: minute(1),
+          until: undefined,
+        },
       ],
     });
   });
@@ -282,8 +311,24 @@ describe('nodeVisits', () => {
   it('gives the last step of the sessions that ended, and the same column of those that went on', () => {
     expect(nodeVisits(model, { offset: 2, id: JOURNEY_EXIT_NODE_ID })).toEqual({
       sessions: 1,
-      visits: [{ session: 'left', step: page('/checkout'), at: minute(1), until: undefined }],
-      continued: [{ session: 'went-on', step: page('/checkout'), at: minute(1), until: minute(2) }],
+      visits: [
+        {
+          session: 'left',
+          step: page('/checkout'),
+          page: page('/checkout'),
+          at: minute(1),
+          until: undefined,
+        },
+      ],
+      continued: [
+        {
+          session: 'went-on',
+          step: page('/checkout'),
+          page: page('/checkout'),
+          at: minute(1),
+          until: minute(2),
+        },
+      ],
     });
   });
 });

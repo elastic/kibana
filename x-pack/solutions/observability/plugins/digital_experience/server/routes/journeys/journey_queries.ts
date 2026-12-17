@@ -17,8 +17,14 @@ import {
   type JourneyDirection,
   type JourneyStep,
 } from '../../../common/journeys';
-import { PAGE_VIEW_EVENTS } from '../../../common/otel_data';
 import {
+  attributeField,
+  BROWSER_TAG_NAME,
+  EVENT_USER_ACTION_CLICK,
+  PAGE_VIEW_EVENTS,
+} from '../../../common/otel_data';
+import {
+  SOURCE_CSS_SELECTOR_FIELD,
   SOURCE_EVENT_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
@@ -34,7 +40,9 @@ export interface JourneySessionRow {
   steps: string | string[] | null;
   /** When it got to each of `steps`, as ISO dates in the same order. */
   step_times: string | string[] | null;
-  /** Its page events from the anchor on, or back from it, of which `steps` has the first ones. */
+  /** The page each of `steps` happened on, as a page step, empty without one, in the same order. */
+  step_pages: string | string[] | null;
+  /** Its step events from the anchor on, or back from it, of which `steps` has the first ones. */
   events: number;
   /** Every session that reached the anchor, the same on every row. */
   matching_sessions: number;
@@ -46,12 +54,35 @@ export interface JourneyStepRow {
   sessions: number;
 }
 
+/** A row of `stepDetailsQuery`: a click or action step, where it happened and on what. */
+export interface StepDetailsRow {
+  step: string;
+  events: number;
+  tag: string | null;
+  name: string | null;
+  page: string | null;
+}
+
 export interface JourneyQueryParams {
   serviceName: string;
   filters?: OverviewFilters;
   /** The index expressions the query reads, remote clusters' included. */
   indices: DigitalExperienceIndices;
 }
+
+/** Which events are steps: page views and actions, and clicks when asked for. */
+export interface JourneyStepEventsOptions {
+  /** Every click as a step; otherwise only a click on the anchor's element, if it is one. */
+  includeClicks?: boolean;
+  anchor?: JourneyStep;
+}
+
+/** The `data-otel-action` attribute of a clicked element, which names what the click does. */
+const SOURCE_ELEMENT_ACTION_FIELD = attributeField('browser.element.attributes.action');
+const SOURCE_TAG_NAME_FIELD = attributeField(BROWSER_TAG_NAME);
+
+/** EDOT Browser's `addAction` events are named after the action with this prefix. */
+const ACTION_EVENT_PREFIX = 'action.';
 
 const texts = (values: readonly string[]): string => values.map(escapeStringValue).join(', ');
 
@@ -86,23 +117,61 @@ export const pageStepEvals = (): string[] => [
   `| EVAL session = TO_STRING(${SOURCE_SESSION_ID_FIELD}), step = CONCAT("page:", page)`,
 ];
 
+const CLICK = `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_USER_ACTION_CLICK)}`;
+
+/** The clicks that are steps: those with a selector, all of them or the anchor's only. */
+const clickCondition = ({
+  includeClicks,
+  anchor,
+}: JourneyStepEventsOptions): string | undefined => {
+  if (includeClicks) {
+    return `(${CLICK} AND ${SOURCE_CSS_SELECTOR_FIELD} IS NOT NULL)`;
+  }
+  return anchor?.type === 'click'
+    ? `(${CLICK} AND ${SOURCE_CSS_SELECTOR_FIELD} == ${escapeStringValue(anchor.key)})`
+    : undefined;
+};
+
+/** Each step event's step, encoded as `encodeJourneyStep` encodes it, and the page it is on. */
+const stepEvals = (): string[] => [
+  ...pageStepEvals(),
+  `| EVAL event = TO_STRING(${SOURCE_EVENT_NAME_FIELD}),
+          page_step = COALESCE(step, "")`,
+  `| EVAL step = CASE(
+          event IN (${texts(PAGE_VIEW_EVENTS)}), step,
+          event == ${escapeStringValue(EVENT_USER_ACTION_CLICK)}, CONCAT("click:", TO_STRING(${SOURCE_CSS_SELECTOR_FIELD})),
+          STARTS_WITH(event, ${escapeStringValue(ACTION_EVENT_PREFIX)}), CONCAT("action:", SUBSTRING(event, ${
+            ACTION_EVENT_PREFIX.length + 1
+          })),
+          null
+        )`,
+];
+
 /**
- * The page events of one application's sessions, each with its session and its step, encoded as
- * `encodeJourneyStep` encodes it, in `filters`.
+ * The step events of one application's sessions: its page views, its actions and the clicks of
+ * `options`, each with its session, its step and the page it is on, in `filters`.
  */
-const pageSteps = ({ serviceName, filters = {}, indices }: JourneyQueryParams): string[] => {
+const stepEvents = (
+  { serviceName, filters = {}, indices }: JourneyQueryParams,
+  options: JourneyStepEventsOptions
+): string[] => {
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = esqlDocumentConditions(filters);
+  const clicks = clickCondition(options);
   return [
     `FROM ${indices.telemetryLogs}`,
     `| WHERE ${[
       ...applicationConditions({ serviceName }),
-      `${SOURCE_EVENT_NAME_FIELD} IN (${texts(PAGE_VIEW_EVENTS)})`,
+      `(${[
+        `${SOURCE_EVENT_NAME_FIELD} IN (${texts(PAGE_VIEW_EVENTS)})`,
+        `${SOURCE_EVENT_NAME_FIELD} LIKE ${escapeStringValue(`${ACTION_EVENT_PREFIX}*`)}`,
+        ...(clicks ? [clicks] : []),
+      ].join(' OR ')})`,
       `${SOURCE_SESSION_ID_FIELD} IS NOT NULL`,
     ].join(' AND ')}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
-    ...pageStepEvals(),
+    ...stepEvals(),
     `| WHERE step IS NOT NULL`,
   ];
 };
@@ -135,36 +204,77 @@ const fromAnchor = (direction: JourneyDirection, anchor: JourneyStep | undefined
 export const journeyQuery = ({
   direction,
   anchor,
+  includeClicks,
   ...params
-}: JourneyQueryParams & {
-  direction: JourneyDirection;
-  /** From the session's entry, or back from its exit, when unset. */
-  anchor?: JourneyStep;
-}): ComposerQuery => {
+}: JourneyQueryParams &
+  JourneyStepEventsOptions & {
+    direction: JourneyDirection;
+  }): ComposerQuery => {
   const order = direction === 'startsWith' ? '"asc"' : '"desc"';
+  const top = (column?: string) =>
+    `TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, ${order}${column ? `, ${column}` : ''})`;
   return esql(
     [
-      ...pageSteps(params),
+      ...stepEvents(params, { includeClicks, anchor }),
       ...fromAnchor(direction, anchor),
-      `| STATS steps = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, ${order}, step),
-          step_times = TOP(@timestamp, ${JOURNEY_MAX_SESSION_EVENTS}, ${order}),
+      `| STATS steps = ${top('step')},
+          step_times = ${top()},
+          step_pages = ${top('page_step')},
           events = COUNT(*) BY session`,
       `| INLINE STATS matching_sessions = COUNT(*)`,
       `| EVAL sample_key = MD5(session)`,
       `| SORT sample_key`,
       `| LIMIT ${JOURNEY_MAX_SESSIONS}`,
-      `| KEEP session, steps, step_times, events, matching_sessions`,
+      `| KEEP session, steps, step_times, step_pages, events, matching_sessions`,
     ].join('\n')
   ).addSetCommand('unmapped_fields', 'nullify');
 };
 
-/** The steps of the most sessions, for the anchor picker. */
+/** The steps of the most sessions, clicks included, for the anchor picker. */
 export const journeyStepsQuery = (params: JourneyQueryParams): ComposerQuery =>
   esql(
     [
-      ...pageSteps(params),
+      ...stepEvents(params, { includeClicks: true }),
       `| STATS sessions = COUNT_DISTINCT(session) BY step`,
       `| SORT sessions DESC, step ASC`,
       `| LIMIT ${JOURNEY_STEP_OPTIONS}`,
     ].join('\n')
   ).addSetCommand('unmapped_fields', 'nullify');
+
+/** The most rows `stepDetailsQuery` reads: a few per step, as a step can be on several pages. */
+const STEP_DETAILS_ROWS = 2000;
+
+/**
+ * Where the click and action steps of `steps` happened, and on what: each step's element tag,
+ * `data-otel-action` name and page, the most frequent combinations first.
+ */
+export const stepDetailsQuery = ({
+  steps,
+  ...params
+}: JourneyQueryParams & { steps: readonly JourneyStep[] }): ComposerQuery => {
+  const selectors = steps.filter(({ type }) => type === 'click').map(({ key }) => key);
+  const actions = steps
+    .filter(({ type }) => type === 'action')
+    .map(({ key }) => `${ACTION_EVENT_PREFIX}${key}`);
+  return esql(
+    [
+      `FROM ${params.indices.telemetryLogs}`,
+      `| WHERE ${[
+        ...applicationConditions({ serviceName: params.serviceName }),
+        `(${[
+          ...(selectors.length > 0
+            ? [`(${CLICK} AND ${SOURCE_CSS_SELECTOR_FIELD} IN (${texts(selectors)}))`]
+            : []),
+          ...(actions.length > 0 ? [`${SOURCE_EVENT_NAME_FIELD} IN (${texts(actions)})`] : []),
+        ].join(' OR ')})`,
+      ].join(' AND ')}`,
+      ...stepEvals(),
+      `| STATS events = COUNT(*) BY step,
+          tag = TO_LOWER(TO_STRING(${SOURCE_TAG_NAME_FIELD})),
+          name = TO_STRING(${SOURCE_ELEMENT_ACTION_FIELD}),
+          page`,
+      `| SORT events DESC`,
+      `| LIMIT ${STEP_DETAILS_ROWS}`,
+    ].join('\n')
+  ).addSetCommand('unmapped_fields', 'nullify');
+};

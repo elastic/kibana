@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   EuiButtonGroup,
   EuiComboBox,
@@ -21,15 +21,19 @@ import { i18n } from '@kbn/i18n';
 import {
   encodeJourneyStep,
   JOURNEY_DIRECTIONS,
+  JOURNEY_STEP_TYPES,
   MAX_JOURNEY_STEP_KEY_LENGTH,
   MAX_JOURNEY_STEPS,
   MIN_JOURNEY_STEPS,
   type JourneyDirection,
   type JourneyStep,
+  type JourneyStepDetails,
   type JourneyStepOption,
+  type JourneyStepType,
 } from '../../../common/journeys';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, JOURNEYS_EBT_ELEMENTS } from '../../ebt_constants';
 import { useFormatters } from '../../hooks/use_formatters';
+import { journeyStepLabels } from './to_journey_chart';
 import type { JourneySettings } from './use_journey_settings';
 
 const DIRECTION_LABELS: Record<JourneyDirection, string> = {
@@ -67,7 +71,31 @@ const COMBINE_LABEL = i18n.translate('xpack.digitalExperience.journeys.combineRe
   defaultMessage: 'Combine repeated steps',
 });
 
+const CLICKS_LABEL = i18n.translate('xpack.digitalExperience.journeys.includeClicks', {
+  defaultMessage: 'Include clicks',
+});
+
+/** The groups of the step picker, by what the steps are. */
+const STEP_GROUP_LABELS: Record<JourneyStepType, string> = {
+  page: i18n.translate('xpack.digitalExperience.journeys.anchor.pagesGroup', {
+    defaultMessage: 'Pages',
+  }),
+  click: i18n.translate('xpack.digitalExperience.journeys.anchor.clicksGroup', {
+    defaultMessage: 'Clicks',
+  }),
+  action: i18n.translate('xpack.digitalExperience.journeys.anchor.actionsGroup', {
+    defaultMessage: 'Actions',
+  }),
+};
+
 const BOUNDARY_VALUE = '';
+
+/**
+ * Whether typed text can be used as a page that the list doesn't have: a route or path, as Top
+ * pages names pages. Other text only searches the list, so leaving the picker after a search for,
+ * say, a click's name doesn't make it a page.
+ */
+const isPagePath = (value: string): boolean => value.trim().startsWith('/');
 
 const STEP_COUNTS = Array.from(
   { length: MAX_JOURNEY_STEPS - MIN_JOURNEY_STEPS + 1 },
@@ -77,7 +105,26 @@ const STEP_COUNTS = Array.from(
 interface AnchorOption {
   step?: JourneyStep;
   sessions?: number;
+  /** Where the step happened, and on what, as the option says under its name. */
+  context?: string;
 }
+
+/**
+ * A step as the picker lists it, searchable by its name and its key: a named click by both its
+ * `data-otel-action` name and its selector.
+ */
+const toOption = (
+  step: JourneyStep,
+  sessions?: number,
+  details?: JourneyStepDetails
+): EuiComboBoxOptionOption<AnchorOption> => {
+  const { kind, label } = journeyStepLabels(step, details);
+  return {
+    label: label === step.key ? label : `${label} · ${step.key}`,
+    key: encodeJourneyStep(step),
+    value: { step, sessions, context: step.type === 'page' ? undefined : kind },
+  };
+};
 
 /**
  * What the Journeys tab draws: from or to which step, the step itself, how many steps, and whether
@@ -96,28 +143,33 @@ export function JourneyConfigBar({
   onChange: (patch: Partial<JourneySettings>) => void;
 }) {
   const { formatNumber } = useFormatters();
-  const { direction, anchor, steps, combineRepeated } = settings;
+  const { direction, anchor, steps, combineRepeated, includeClicks } = settings;
+  const [search, setSearch] = useState('');
 
-  const options = useMemo<Array<EuiComboBoxOptionOption<AnchorOption>>>(() => {
-    const listed = (stepOptions ?? []).map(({ step, sessions }) => ({
-      label: step.key,
-      key: encodeJourneyStep(step),
-      value: { step, sessions },
-    }));
+  const { options, flat } = useMemo(() => {
+    const listed = (stepOptions ?? []).map(({ step, sessions, details }) =>
+      toOption(step, sessions, details)
+    );
     // A step from a link or typed in stays selectable when the list doesn't have it.
     const isListed = anchor && listed.some(({ key }) => key === encodeJourneyStep(anchor));
-    return [
+    const ungrouped = [
       { label: BOUNDARY_LABELS[direction], key: BOUNDARY_VALUE, value: {} },
-      ...(anchor && !isListed
-        ? [{ label: anchor.key, key: encodeJourneyStep(anchor), value: { step: anchor } }]
-        : []),
-      ...listed,
+      ...(anchor && !isListed ? [toOption(anchor)] : []),
     ];
+    const groups = JOURNEY_STEP_TYPES.map((type) => ({
+      label: STEP_GROUP_LABELS[type],
+      key: `group-${type}`,
+      options: listed.filter(({ value }) => value?.step?.type === type),
+    })).filter((group) => group.options.length > 0);
+    return {
+      options: [...ungrouped, ...groups] as Array<EuiComboBoxOptionOption<AnchorOption>>,
+      flat: [...ungrouped, ...listed],
+    };
   }, [stepOptions, anchor, direction]);
 
   const selected = anchor
-    ? options.filter(({ key }) => key === encodeJourneyStep(anchor))
-    : options.slice(0, 1);
+    ? flat.filter(({ key }) => key === encodeJourneyStep(anchor))
+    : flat.slice(0, 1);
 
   return (
     <EuiFlexGroup gutterSize="m" alignItems="center" wrap responsive={false}>
@@ -147,22 +199,38 @@ export function JourneyConfigBar({
           options={options}
           selectedOptions={selected}
           onChange={([option]) => onChange({ anchor: option?.value?.step })}
-          onCreateOption={(searchValue) => {
-            const key = searchValue.trim();
-            if (key && key.length <= MAX_JOURNEY_STEP_KEY_LENGTH) {
-              onChange({ anchor: { type: 'page', key } });
-            }
-          }}
+          onSearchChange={setSearch}
+          onCreateOption={
+            isPagePath(search)
+              ? (searchValue) => {
+                  const key = searchValue.trim();
+                  if (isPagePath(key) && key.length <= MAX_JOURNEY_STEP_KEY_LENGTH) {
+                    onChange({ anchor: { type: 'page', key } });
+                  }
+                }
+              : undefined
+          }
           customOptionText={i18n.translate('xpack.digitalExperience.journeys.anchor.customOption', {
             defaultMessage: 'Use {searchValue} as a page',
             values: { searchValue: '{searchValue}' },
           })}
+          rowHeight={44}
           renderOption={({ label, value }) => (
-            <EuiFlexGroup gutterSize="s" justifyContent="spaceBetween" responsive={false}>
+            <EuiFlexGroup
+              gutterSize="s"
+              justifyContent="spaceBetween"
+              alignItems="center"
+              responsive={false}
+            >
               <EuiFlexItem css={{ minInlineSize: 0 }}>
                 <EuiText size="s" className="eui-textTruncate">
                   {label}
                 </EuiText>
+                {value?.context && (
+                  <EuiText size="xs" color="subdued" className="eui-textTruncate">
+                    {value.context}
+                  </EuiText>
+                )}
               </EuiFlexItem>
               {value?.sessions !== undefined && (
                 <EuiFlexItem grow={false}>
@@ -202,6 +270,15 @@ export function JourneyConfigBar({
           checked={combineRepeated}
           onChange={(event) => onChange({ combineRepeated: event.target.checked })}
           data-test-subj="digitalExperienceJourneysCombineRepeated"
+        />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiSwitch
+          compressed
+          label={CLICKS_LABEL}
+          checked={includeClicks}
+          onChange={(event) => onChange({ includeClicks: event.target.checked })}
+          data-test-subj="digitalExperienceJourneysIncludeClicks"
         />
       </EuiFlexItem>
     </EuiFlexGroup>

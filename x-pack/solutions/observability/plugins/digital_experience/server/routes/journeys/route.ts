@@ -36,13 +36,15 @@ const journeyRoute = createDigitalExperienceServerRoute({
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: journeyApplicationTabRouteParams,
   handler: async (resources): Promise<ApplicationJourneyResponse> => {
-    const { direction, anchor, steps, combineRepeated, through } = resources.params.query;
+    const { direction, anchor, steps, combineRepeated, includeClicks, through } =
+      resources.params.query;
     return getJourney({
       ...(await toApplicationSearch(resources)),
       direction,
       anchor,
       steps,
       combineRepeated,
+      includeClicks,
       through,
     });
   },
@@ -54,13 +56,15 @@ const journeyStepRoute = createDigitalExperienceServerRoute({
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: journeyStepApplicationTabRouteParams,
   handler: async (resources): Promise<ApplicationJourneyStepResponse> => {
-    const { direction, anchor, steps, combineRepeated, through, node } = resources.params.query;
+    const { direction, anchor, steps, combineRepeated, includeClicks, through, node } =
+      resources.params.query;
     return getJourneyStep({
       ...(await toApplicationSearch(resources)),
       direction,
       anchor,
       steps,
       combineRepeated,
+      includeClicks,
       through,
       node: node[0],
     });

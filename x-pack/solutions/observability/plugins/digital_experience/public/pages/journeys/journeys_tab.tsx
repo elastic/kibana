@@ -46,7 +46,12 @@ import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../hooks/use_overview_search';
 import { JourneyConfigBar } from './journey_config_bar';
 import { JourneyStepFlyout, type SelectedJourneyNode } from './journey_step_flyout';
-import { journeyColumnTitle, JOURNEY_BOUNDARY_LABELS, toJourneyChart } from './to_journey_chart';
+import {
+  journeyColumnTitle,
+  journeyStepLabels,
+  JOURNEY_BOUNDARY_LABELS,
+  toJourneyChart,
+} from './to_journey_chart';
 import { useJourneySettings, type JourneySettings } from './use_journey_settings';
 
 const CHART_HEIGHT = 560;
@@ -244,7 +249,7 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
       }),
     [filtersParam, kuery]
   );
-  const { direction, anchor, steps, combineRepeated, through } = settings;
+  const { direction, anchor, steps, combineRepeated, includeClicks, through } = settings;
   const hasAnchor = anchor !== undefined;
   const [selected, setSelected] = useState<SelectedJourneyNode>();
   const journeyRequest = useCallback<ApplicationRequest<ApplicationJourneyResponse>>(
@@ -261,11 +266,12 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
             ...(anchor && { anchor: encodeJourneyStep(anchor) }),
             steps: String(steps),
             combineRepeated: String(combineRepeated),
+            includeClicks: String(includeClicks),
             ...(through.length > 0 && { through: encodeJourneyPath(through) }),
           },
         },
       }),
-    [filtersParam, kuery, direction, anchor, steps, combineRepeated, through]
+    [filtersParam, kuery, direction, anchor, steps, combineRepeated, includeClicks, through]
   );
   const stepOptions = useApplicationData(serviceName, stepsRequest);
   const journey = useApplicationData(serviceName, journeyRequest);
@@ -283,9 +289,10 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
   const onNodeClick = useCallback(
     ({ node, column }: JourneyElementEvent) => {
       const index = chart?.columns.findIndex(({ id }) => id === column.id) ?? -1;
-      const offset = journey.response?.columns[index]?.offset;
-      if (offset !== undefined) {
-        setSelected({ offset, node, columnTitle: column.title });
+      const data = journey.response?.columns[index];
+      if (data) {
+        const { step, details } = data.nodes.find(({ id }) => id === node.id) ?? {};
+        setSelected({ offset: data.offset, node, columnTitle: column.title, step, details });
       }
     },
     [chart, journey.response]
@@ -296,8 +303,9 @@ export function JourneysTab({ serviceName }: { serviceName: string }) {
       const node = journey.response?.columns
         .find((column) => column.offset === offset)
         ?.nodes.find((candidate) => candidate.id === id);
+      const stepLabel = node?.step ? journeyStepLabels(node.step, node.details).label : undefined;
       const label =
-        node?.step?.key ?? (node?.boundary ? JOURNEY_BOUNDARY_LABELS[node.boundary].label : id);
+        stepLabel ?? (node?.boundary ? JOURNEY_BOUNDARY_LABELS[node.boundary].label : id);
       return `${columnTitleOf(offset)}: ${label}`;
     },
     [journey.response, columnTitleOf]

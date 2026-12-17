@@ -396,6 +396,26 @@ describe('edotBrowser', () => {
       });
     });
 
+    it('writes a custom action as addAction does: named after it, with the page URL', () => {
+      const [action] = client
+        .action({
+          name: 'add-to-cart',
+          url: 'https://shop.example.com/products/shoe',
+          attributes: { 'cart.items': 2 },
+        })
+        .serialize();
+
+      expect(action).toMatchObject({
+        _index: LOGS_INDEX,
+        event_name: 'action.add-to-cart',
+        scope: { name: '@elastic/opentelemetry-browser' },
+      });
+      expect(action.attributes).toMatchObject({
+        'cart.items': 2,
+        'url.full': 'https://shop.example.com/products/shoe',
+      });
+    });
+
     it('writes frustration signals with the distro logger, without a severity', () => {
       const click = { pageX: 120.4, pageY: 480, tagName: 'BUTTON', cssSelector: '#pay' };
       const url = 'https://shop.example.com/checkout';

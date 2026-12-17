@@ -74,6 +74,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'journeyAnchor',
   'journeySteps',
   'journeyCombine',
+  'journeyClicks',
   'journeyThrough',
 ] as const;
 
