@@ -28,13 +28,20 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import type { InvestigationAttachmentDocService } from '@kbn/agentic-investigations-plugin/server';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { LockManagerService } from '@kbn/lock-manager';
+import { NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
+  NightshiftAutomationLocatorDefinition,
   NightshiftSettingsLocatorDefinition,
 } from '../common/locators';
+import {
+  notifyAutomationListening,
+  type AutomationListeningChange,
+} from './lib/automations/notify_automation_listening';
 import { NightshiftInvestigationsClient } from './client/investigations_client';
 import { createIsNightshiftEnabledSync } from './is_nightshift_enabled';
+import { nightshiftSpaceGate } from './lib/assert_nightshift_space';
 import { createGatedSandboxStart } from './sandbox_gate';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from './lib/managed_workflows/constants';
 import { createEnsureFailureSweep } from './lib/managed_workflows/ensure_failure_sweep';
@@ -227,6 +234,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     const settingsLocator = plugins.share.url.locators.create(
       new NightshiftSettingsLocatorDefinition()
     );
+    const automationLocator = plugins.share.url.locators.create(
+      new NightshiftAutomationLocatorDefinition()
+    );
     registerInvestigationsWorkflowTriggers(plugins.workflowsExtensions);
     plugins.actions?.registerConnectorLifecycleListener(
       createLocalElasticsearchConnectorLifecycleListener({
@@ -280,6 +290,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             alertingVTwo: this.alertingVTwo,
             actions: this.actionsStart,
             isMemoryEnabled: this.memoryEnabled,
+            isDecisionTreesEnabled: this.decisionTreesEnabled,
             contributor: this.detectionSnapshotContributor,
             logger: this.logger.get('telemetry'),
           }),
@@ -814,6 +825,17 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           },
           isUniversalAlertingAvailable: () => this.alertingVTwo !== undefined,
           getSlackChannelBindingChecker: () => this.slackChannelBindingChecker,
+          notifyAutomationListening: (change: AutomationListeningChange) =>
+            notifyAutomationListening(
+              {
+                getActions: () => this.actionsStart,
+                getChecker: () => this.slackChannelBindingChecker,
+                locator: automationLocator,
+                kibanaUrl: core.http.basePath.publicBaseUrl,
+                logger: this.logger.get('automations'),
+              },
+              change
+            ),
           isWikiEnabled: () => this.wikiEnabled,
           listSandboxConnectors,
           listSandboxConnectorTypes,
@@ -927,6 +949,9 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     this.savedObjects = coreStart.savedObjects;
     this.uiSettings = coreStart.uiSettings;
     this.featureFlags = coreStart.featureFlags;
+    nightshiftSpaceGate.followMultiSpaceFlag(
+      coreStart.featureFlags.getBooleanValue$(NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG, false)
+    );
     this.actionsStart = plugins.actions;
     this.nightshiftSources = plugins.nightshiftSources;
     this.taskManager = plugins.taskManager;

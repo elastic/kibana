@@ -57,7 +57,7 @@ const getNames = (attachments: ConversationAttachment[] = []): string[] =>
     return (attachment.data as { name?: string }).name ?? '';
   });
 
-const renderUploads = () => {
+const renderUploads = ({ modelSupportsImages = true }: { modelSupportsImages?: boolean } = {}) => {
   const queryClient = new QueryClient();
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>
@@ -69,6 +69,7 @@ const renderUploads = () => {
       uploads: useAttachmentUploads({
         addErrorToast,
         messageEditorController: messageEditorController as never,
+        modelSupportsImages,
       }),
       attachments: useConversationContext().attachments,
       upsertAttachments: useConversationContext().upsertAttachments,
@@ -256,6 +257,113 @@ describe('useAttachmentUploads', () => {
           { reason: 'invalid_type', mime_type: 'x/docx', file_size: 1 },
         ],
       ]);
+    });
+  });
+
+  describe('when the selected model cannot read images', () => {
+    it('refuses the image with a toast and reports it', () => {
+      const { result } = renderUploads({ modelSupportsImages: false });
+
+      let label: string | undefined = 'not called';
+      act(() => {
+        label = result.current.uploads.handlePasteFile(createFile('a.png', 'image/png'));
+      });
+
+      expect(label).toBeUndefined();
+      expect(processImageFile).not.toHaveBeenCalled();
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: "The selected model doesn't support images.",
+      });
+      expect(mockReportEvent.mock.calls).toEqual([
+        [
+          AGENT_BUILDER_EVENT_TYPES.FileRejected,
+          { reason: 'model_unsupported', mime_type: 'image/png', file_size: 1 },
+        ],
+      ]);
+    });
+
+    it('refuses an unsupported image type for its type, not for the model', () => {
+      const { result } = renderUploads({ modelSupportsImages: false });
+
+      act(() => {
+        result.current.uploads.handlePasteFile(createFile('anim.gif', 'image/gif'));
+      });
+
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: 'Only PNG and JPEG images are supported.',
+      });
+      expect(mockReportEvent.mock.calls).toEqual([
+        [
+          AGENT_BUILDER_EVENT_TYPES.FileRejected,
+          { reason: 'invalid_type', mime_type: 'image/gif', file_size: 1 },
+        ],
+      ]);
+    });
+
+    it('still accepts PDFs and text files', async () => {
+      const { result } = renderUploads({ modelSupportsImages: false });
+
+      paste(result, [createFile('a.pdf', 'application/pdf'), createFile('b.md')]);
+      await waitFor(() => expect(result.current.attachments).toHaveLength(2));
+
+      expect(addErrorToast).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('removeAllImages', () => {
+    it('removes added and uploading images with their chips, and keeps other files', async () => {
+      const signals = new Map<string, AbortSignal | undefined>();
+      jest
+        .mocked(processImageFile)
+        .mockImplementation(({ name, upsertAttachments, abortSignal }) => {
+          signals.set(name, abortSignal);
+          if (name === 'slow.png') return new Promise(() => {});
+          upsertAttachments([{ id: name, type: 'image', data: { name, file_id: `file-${name}` } }]);
+          return Promise.resolve(true);
+        });
+      const { result } = renderUploads();
+
+      paste(result, [
+        createFile('done.png', 'image/png'),
+        createFile('slow.png', 'image/png'),
+        createFile('b.md'),
+      ]);
+      await waitFor(() =>
+        expect(getNames(result.current.attachments).sort()).toEqual(['b.md', 'done.png'])
+      );
+
+      let removed = false;
+      act(() => {
+        removed = result.current.uploads.removeAllImages();
+      });
+
+      expect(removed).toBe(true);
+      expect(getNames(result.current.attachments)).toEqual(['b.md']);
+      expect(result.current.uploads.uploadingNames.size).toBe(0);
+      expect(signals.get('slow.png')?.aborted).toBe(true);
+      expect(messageEditorController.removePlaceholderByName).toHaveBeenCalledWith(
+        'done.png',
+        'image'
+      );
+      expect(messageEditorController.removePlaceholderByName).toHaveBeenCalledWith(
+        'slow.png',
+        'image'
+      );
+    });
+
+    it('returns false and changes nothing when there is no image', async () => {
+      const { result } = renderUploads();
+      paste(result, [createFile('b.md')]);
+      await waitFor(() => expect(result.current.attachments).toHaveLength(1));
+
+      let removed = true;
+      act(() => {
+        removed = result.current.uploads.removeAllImages();
+      });
+
+      expect(removed).toBe(false);
+      expect(result.current.attachments).toHaveLength(1);
     });
   });
 

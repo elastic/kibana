@@ -230,6 +230,7 @@ export function DateRangePickerProvider({
   onRefresh,
   refreshEpoch,
   resolveEpoch,
+  displayNow,
   prependBasePath: prependBasePathProp,
   canAccessAdvancedSettings = false,
 }: PropsWithChildren<DateRangePickerProps>) {
@@ -247,8 +248,18 @@ export function DateRangePickerProvider({
       locale,
       minDate,
       maxDate,
+      displayNow,
     }),
-    [presets, inputDateFormats, settings.roundRelativeTime, timePrecision, locale, minDate, maxDate]
+    [
+      presets,
+      inputDateFormats,
+      settings.roundRelativeTime,
+      timePrecision,
+      locale,
+      minDate,
+      maxDate,
+      displayNow,
+    ]
   );
   const inputRef = useRef<HTMLInputElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);

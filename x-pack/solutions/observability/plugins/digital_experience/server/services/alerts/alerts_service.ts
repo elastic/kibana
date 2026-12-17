@@ -61,6 +61,7 @@ import {
 const LIST_PAGE_SIZE = 100;
 const MAX_LIST_PAGES = 10;
 const ACTIVE_ALERTS_LIMIT = 200;
+const RELEASE_MEASUREMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_LOOKBACK_MS = 15 * 60 * 1000;
 const DIGITAL_EXPERIENCE_RULES_FILTER = `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}"`;
 const MIN_ACTIVE_ALERTS_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -80,6 +81,8 @@ const DURATION_UNITS_MS: Readonly<Record<string, number>> = {
 const GROUP_VALUE_COLUMNS = [
   'page',
   'version',
+  'current_version',
+  'previous_version',
   'environment',
   'exception_type',
   'exception_message',
@@ -690,13 +693,14 @@ export const listActiveAlerts = async ({
     const groupHash = toNonEmptyString(row.group_hash) ?? ruleId;
     const episodeId = toNonEmptyString(row.alert_id) ?? groupHash;
     const timestamp = toNonEmptyString(row.last_timestamp) ?? new Date().toISOString();
-    const lookbackMs = parseDurationMs(rule.schedule.lookback ?? DEFAULT_ALERT_LOOKBACK);
-    const fallbackRangeTo = timestamp;
-    const fallbackRangeFrom = new Date(
-      (Date.parse(toNonEmptyString(row.first_timestamp) ?? timestamp) || Date.now()) - lookbackMs
-    ).toISOString();
-    const rangeFrom = toNonEmptyString(data.range_from) ?? fallbackRangeFrom;
-    const rangeTo = toNonEmptyString(data.range_to) ?? fallbackRangeTo;
+    const rangeTo = toNonEmptyString(data.range_to) ?? timestamp;
+    // The release schedule also scans first sightings, which don't belong in the Overview.
+    const fallbackStart =
+      templateId === 'release_regression'
+        ? (Date.parse(rangeTo) || Date.now()) - RELEASE_MEASUREMENT_WINDOW_MS
+        : (Date.parse(toNonEmptyString(row.first_timestamp) ?? timestamp) || Date.now()) -
+          parseDurationMs(rule.schedule.lookback ?? DEFAULT_ALERT_LOOKBACK);
+    const rangeFrom = toNonEmptyString(data.range_from) ?? new Date(fallbackStart).toISOString();
     const groupValues = extractGroupValues(data);
     const baseViewUrl = toNonEmptyString(data.view_url) ?? undefined;
     const viewUrl = buildAlertGroupViewUrl({
