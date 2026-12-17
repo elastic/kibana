@@ -11,8 +11,8 @@ import { createFlagError } from '@kbn/dev-cli-errors';
 import type { FlagOptions, FlagsReader } from '@kbn/dev-cli-runner';
 import { REPO_ROOT } from '@kbn/repo-info';
 import path from 'path';
-import type { ScoutTargetAttribute, ScoutTestTarget } from '@kbn/scout-info';
-import { targetAttributes } from '@kbn/scout-info';
+import type { ScoutTargetAttribute, ScoutTestSubset, ScoutTestTarget } from '@kbn/scout-info';
+import { targetAttributes, testSubsets } from '@kbn/scout-info';
 import { validateAndProcessTestFiles } from '../../common/utils';
 import { SERVER_FLAG_OPTIONS, parseServerFlags } from '../../servers';
 import { resolveTargetAttributes } from '../../tests_discovery/tag_utils';
@@ -21,6 +21,7 @@ import { validatePlaywrightConfig } from './config_validator';
 export interface RunTestsOptions {
   testTarget: ScoutTestTarget;
   targetAttributes: ScoutTargetAttribute[];
+  subset?: ScoutTestSubset;
   configPath: string;
   headed: boolean;
   repeatEach: number | undefined;
@@ -39,6 +40,7 @@ export const TEST_FLAG_OPTIONS: FlagOptions = {
     'testFiles',
     'repeatEach',
     'targetAttribute',
+    'subset',
   ],
   default: { ...SERVER_FLAG_OPTIONS.default, headed: false },
   help: `
@@ -51,6 +53,10 @@ export const TEST_FLAG_OPTIONS: FlagOptions = {
                         comma-separated; defaults to SCOUT_TARGET_ATTRIBUTES. Tests carrying an
                         unsatisfied '@limit/<selection-method>-<target-attr>' tag are skipped.
                         Valid attributes: ${targetAttributes.all.join(', ')}
+    --subset            Run only the tests tagged for this named subset, on top of the test
+                        target's own tag. Tests without the tag are skipped; omit the flag to
+                        run everything tagged for the target, as usual.
+                        Valid subsets: ${testSubsets.all.join(', ')}
   `,
 };
 
@@ -83,6 +89,16 @@ export async function parseTestFlags(flags: FlagsReader) {
     throw createFlagError(String(e));
   }
 
+  const rawSubset = flags.string('subset');
+  let subset: ScoutTestSubset | undefined;
+  if (rawSubset !== undefined) {
+    try {
+      subset = testSubsets.fromString(rawSubset);
+    } catch (e) {
+      throw createFlagError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   let scoutConfigPath: string;
   const testFiles: string[] = [];
 
@@ -104,6 +120,7 @@ export async function parseTestFlags(flags: FlagsReader) {
   return {
     ...serverOptions,
     targetAttributes: runTargetAttributes,
+    ...(subset !== undefined && { subset }),
     configPath: scoutConfigPath,
     headed,
     repeatEach,
