@@ -10,6 +10,7 @@ import type { SecurityServiceStart } from '@kbn/core-security-server';
 import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import { KBN_SCREENSHOT_MODE_ENABLED_KEY } from '@kbn/screenshot-mode-plugin/common';
 import type { ScreenshotOptions } from '@kbn/screenshotting-plugin/server';
+import { getBrowserZoom } from '@kbn/screenshotting-common';
 import type { RenderPageRequest } from './types';
 
 // Not exported by screenshot_mode.
@@ -22,9 +23,12 @@ const SHARED_ITEMS_COUNT_ATTRIBUTE = 'data-shared-items-count';
 const RENDER_COMPLETE_ATTRIBUTE = 'data-render-complete';
 const RENDER_ERROR_ATTRIBUTE = 'data-render-error';
 
-// Same as the screenshotting plugin's default viewport. Deliberately fixed, ignoring
-// `layout.dimensions`: at this width the layout no longer reflows, and it bounds the document size.
-const DEFAULT_VIEWPORT = { width: 1950, height: 1200 };
+// Same as the screenshotting plugin's DEFAULT_VIEWPORT, used for the print layout and whenever the
+// request has no usable `layout.dimensions`, just as that plugin falls back to its PrintLayout.
+const FALLBACK_WIDTH = 1950;
+// The service measures the content and grows the viewport to fit it, so this height only sets the
+// first layout pass. It is the same initial height the screenshotting plugin opens its page with.
+const INITIAL_VIEWPORT_HEIGHT = 1200;
 
 // Same as the screenshotting plugin's preserve_layout.css. Not used for the print layout.
 const PRESERVE_LAYOUT_CSS = `
@@ -88,6 +92,41 @@ function getSingleUrl(urls: ScreenshotOptions['urls'] = []): {
   return { url, context };
 }
 
+interface CaptureViewport {
+  width: number;
+  zoom: number;
+}
+
+/**
+ * Sizes the capture the way the screenshotting plugin's layouts do: `preserve_layout` and `canvas`
+ * lay the page out at the width measured in the user's browser, and zoom by `getBrowserZoom` of
+ * that measured size (not the height the page reaches after render). Everything else, including
+ * those layouts without usable dimensions, uses the fixed fallback width at zoom 1.
+ */
+function getCaptureViewport(
+  layout: ScreenshotOptions['layout'],
+  layoutId: string
+): CaptureViewport {
+  const fallback = { width: FALLBACK_WIDTH, zoom: 1 };
+  if (layoutId !== 'preserve_layout' && layoutId !== 'canvas') {
+    return fallback;
+  }
+
+  const dimensions = layout?.dimensions;
+  if (!dimensions) {
+    return fallback;
+  }
+
+  // The service accepts integer sizes only, and the screenshotting plugin rounds them the same way.
+  const width = Math.round(dimensions.width);
+  const height = Math.round(dimensions.height);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
+    return fallback;
+  }
+
+  return { width, zoom: getBrowserZoom({ width, height }) };
+}
+
 /** Replaces the origin of `url` with that of `captureBaseUrl`. Returns `url` unchanged if either does not parse. */
 export function withCaptureOrigin(url: string, captureBaseUrl?: string): string {
   if (!captureBaseUrl) {
@@ -112,6 +151,7 @@ export function buildRenderPageRequest(
   // Same default as the screenshotting plugin's createLayout.
   const layoutId = options.layout?.id ?? 'print';
   const isPrint = options.format === 'pdf' && layoutId === 'print';
+  const capture = getCaptureViewport(options.layout, layoutId);
 
   const requestHeaders = options.headers
     ? Object.fromEntries(
@@ -138,11 +178,18 @@ export function buildRenderPageRequest(
       renderErrorAttribute: RENDER_ERROR_ATTRIBUTE,
     },
     browser: {
-      viewport: DEFAULT_VIEWPORT,
+      viewport: {
+        width: capture.width,
+        height: INITIAL_VIEWPORT_HEIGHT,
+        deviceScaleFactor: capture.zoom,
+      },
       timezone: options.browserTimezone,
     },
     output: {
       format: options.format === 'pdf' ? 'pdf' : 'png',
+      // Keep the zoom's device pixels in the output, as the screenshotting plugin does. The service's
+      // default, 'css', would capture one pixel per CSS pixel whatever the zoom.
+      scale: 'device',
     },
   };
 

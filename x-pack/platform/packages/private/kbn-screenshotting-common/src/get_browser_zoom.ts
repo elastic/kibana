@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { Size } from '../../common/layout';
+/** A capture size in CSS pixels. */
+export interface CaptureSize {
+  width: number;
+  height: number;
+}
 
 /**
  * We default to a zoom of two to bump up the resolution of the screenshot a bit.
@@ -40,7 +44,7 @@ export const MAX_SCALED_AREA_PX = 24_000_000;
  * allocate for the given layout within both the Skia height limit and the
  * pixel-area budget.
  */
-export const getBrowserZoom = ({ width, height }: Size): number => {
+export const getBrowserZoom = ({ width, height }: CaptureSize): number => {
   const withinHeightLimit = height <= MAX_HEIGHT_PX;
   const withinAreaBudget = width * DEFAULT_ZOOM * (height * DEFAULT_ZOOM) <= MAX_SCALED_AREA_PX;
 

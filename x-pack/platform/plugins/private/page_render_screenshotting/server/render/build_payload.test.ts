@@ -142,6 +142,150 @@ describe('buildRenderPageRequest', () => {
     expect(payload.pdf).toEqual({ contentSelector: '[data-shared-items-container]' });
   });
 
+  describe('viewport and zoom', () => {
+    const preserveLayout = (width: number, height: number) => ({
+      id: 'preserve_layout' as const,
+      dimensions: { width, height },
+    });
+
+    it('lays a preserve_layout pdf out at the measured width, at zoom 2, in device pixels', () => {
+      const payload = buildRenderPageRequest(
+        pdfOptions({ layout: preserveLayout(1600, 900) }),
+        security
+      );
+
+      expect(payload.browser?.viewport).toEqual({
+        width: 1600,
+        height: 1200,
+        deviceScaleFactor: 2,
+      });
+      expect(payload.output?.scale).toBe('device');
+    });
+
+    it('sizes a png and a canvas capture the same way', () => {
+      const png = buildRenderPageRequest(
+        pngOptions({ layout: preserveLayout(1600, 900) }),
+        security
+      );
+      const canvas = buildRenderPageRequest(
+        pdfOptions({ layout: { id: 'canvas', dimensions: { width: 1600, height: 900 } } }),
+        security
+      );
+
+      for (const payload of [png, canvas]) {
+        expect(payload.browser?.viewport).toEqual({
+          width: 1600,
+          height: 1200,
+          deviceScaleFactor: 2,
+        });
+        expect(payload.output?.scale).toBe('device');
+      }
+    });
+
+    it('keeps a wide browser width rather than the fixed fallback', () => {
+      const payload = buildRenderPageRequest(
+        pngOptions({ layout: preserveLayout(3440, 1000) }),
+        security
+      );
+
+      expect(payload.browser?.viewport?.width).toBe(3440);
+      expect(payload.browser?.viewport?.deviceScaleFactor).toBe(2);
+    });
+
+    it('steps the zoom down to 1 when the measured height is over 8000px', () => {
+      const payload = buildRenderPageRequest(
+        pdfOptions({ layout: preserveLayout(1200, 8001) }),
+        security
+      );
+
+      expect(payload.browser?.viewport?.deviceScaleFactor).toBe(1);
+    });
+
+    it('steps the zoom down to 1 when the area at zoom 2 is over 24Mpx', () => {
+      // 3440 x 1800 at zoom 2 is 24.77Mpx.
+      const payload = buildRenderPageRequest(
+        pngOptions({ layout: preserveLayout(3440, 1800) }),
+        security
+      );
+
+      expect(payload.browser?.viewport?.width).toBe(3440);
+      expect(payload.browser?.viewport?.deviceScaleFactor).toBe(1);
+    });
+
+    it('keeps zoom 2 at exactly the 24Mpx area budget', () => {
+      // 3000 x 2000 at zoom 2 is exactly 24Mpx.
+      const payload = buildRenderPageRequest(
+        pngOptions({ layout: preserveLayout(3000, 2000) }),
+        security
+      );
+
+      expect(payload.browser?.viewport?.deviceScaleFactor).toBe(2);
+    });
+
+    it('rounds fractional measured dimensions to integers', () => {
+      const payload = buildRenderPageRequest(
+        pdfOptions({ layout: preserveLayout(1599.6, 900.4) }),
+        security
+      );
+
+      expect(payload.browser?.viewport?.width).toBe(1600);
+    });
+
+    it('falls back to 1950px at zoom 1 when preserve_layout has no dimensions', () => {
+      const payload = buildRenderPageRequest(
+        pdfOptions({ layout: { id: 'preserve_layout' } }),
+        security
+      );
+
+      expect(payload.browser?.viewport).toEqual({
+        width: 1950,
+        height: 1200,
+        deviceScaleFactor: 1,
+      });
+    });
+
+    it.each([
+      ['NaN', { width: NaN, height: 900 }],
+      ['zero', { width: 0, height: 900 }],
+      ['negative', { width: 1600, height: -1 }],
+    ])('falls back to 1950px at zoom 1 for %s dimensions', (_, dimensions) => {
+      const payload = buildRenderPageRequest(
+        pngOptions({ layout: { id: 'preserve_layout', dimensions } }),
+        security
+      );
+
+      expect(payload.browser?.viewport).toEqual({
+        width: 1950,
+        height: 1200,
+        deviceScaleFactor: 1,
+      });
+    });
+
+    it('keeps the print layout at 1950px and zoom 1, ignoring dimensions', () => {
+      const payload = buildRenderPageRequest(
+        pdfOptions({ layout: { id: 'print', dimensions: { width: 1600, height: 900 } } }),
+        security
+      );
+
+      expect(payload.browser?.viewport).toEqual({
+        width: 1950,
+        height: 1200,
+        deviceScaleFactor: 1,
+      });
+      expect(payload.pdf?.mode).toBe('print');
+    });
+
+    it('falls back to 1950px at zoom 1 for a png with no layout', () => {
+      const payload = buildRenderPageRequest(pngOptions(), security);
+
+      expect(payload.browser?.viewport).toEqual({
+        width: 1950,
+        height: 1200,
+        deviceScaleFactor: 1,
+      });
+    });
+  });
+
   it('throws when called with more than one url', () => {
     expect(() =>
       buildRenderPageRequest(
