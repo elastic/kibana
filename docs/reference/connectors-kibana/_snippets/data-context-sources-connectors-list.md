@@ -123,6 +123,7 @@
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 - [Zscaler Internet Access](/reference/connectors-kibana/zscaler-action-type.md): Block or allow URLs and IP addresses, edit custom URL categories, and look up URL classifications in Zscaler Internet Access.
 - [Netskope](/reference/connectors-kibana/netskope-action-type.md): Search alerts, incidents, and events, update incidents, and manage URL lists and SCIM group membership.
+- [Palo Alto Strata Cloud Manager](/reference/connectors-kibana/palo-alto-scm-action-type.md): Block addresses, domains, and URLs with objects and security rules, quarantine devices, and push or roll back the configuration in Strata Cloud Manager.
 
 **Threat intelligence**
 

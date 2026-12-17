@@ -1,0 +1,110 @@
+overlay: 1.0.0
+info:
+  title: Strata Cloud Manager API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?@.url == 'https://api.sase.paloaltonetworks.com']
+    description: >-
+      The Cloud Identity Engine Directory Sync spec names only the legacy host. The Strata Cloud
+      Manager release notes (https://pan.dev/scm/docs/release-notes/) make
+      api.strata.paloaltonetworks.com the API host, and a live call on 2026-12-15 answered
+      POST /cie/directory-sync/v1/cache-users on it with the same service account token.
+    update:
+      url: https://api.strata.paloaltonetworks.com
+
+  - target: $.components.schemas['internet-rule-type'].allOf[1].properties
+    description: >-
+      The rule body is a oneOf of security-rule-type and internet-rule-type with a discriminator on
+      policy_type (mapping Internet to internet-rule-type and Security to security-rule-type), and
+      policy_type defaults to Security. A validator that ignores the discriminator matches a
+      Security rule against both types; the mapping says an Internet rule has policy_type Internet.
+    update:
+      policy_type:
+        type: string
+        enum:
+          - Internet
+
+  - target: $.components.schemas['internet-rule-type']
+    description: >-
+      An Internet rule names its policy_type (see the discriminator mapping above); a rule without
+      it is a Security rule, the default.
+    update:
+      required:
+        - policy_type
+
+  - target: $.components.schemas.list_all_users_in_domain
+    description: >-
+      The cache-users body is a oneOf of four request kinds, but "retrieve all users in a domain"
+      does not exclude the filters of the other kinds, so a name-filtered request matches both it
+      and list_specific_users. The docs (https://pan.dev/scm/api/config/ciedss/usecases/) describe
+      the name filter as its own request kind.
+    update:
+      not:
+        anyOf:
+          - required:
+              - name
+          - required:
+              - filter
+
+  - target: $.components.schemas['external-dynamic-lists'].properties.type.oneOf[?@.title == 'predefined_ip']
+    description: >-
+      Each type alternative is the object keyed by its list type, but none requires its key, so any
+      type object matches all seven alternatives of the oneOf. The predefined_ip alternative is the one whose
+      predefined_ip key is present.
+    update:
+      required:
+        - predefined_ip
+
+  - target: $.components.schemas['external-dynamic-lists'].properties.type.oneOf[?@.title == 'predefined_url']
+    description: >-
+      Each type alternative is the object keyed by its list type, but none requires its key, so any
+      type object matches all seven alternatives of the oneOf. The predefined_url alternative is the one whose
+      predefined_url key is present.
+    update:
+      required:
+        - predefined_url
+
+  - target: $.components.schemas['external-dynamic-lists'].properties.type.oneOf[?@.title == 'ip']
+    description: >-
+      Each type alternative is the object keyed by its list type, but none requires its key, so any
+      type object matches all seven alternatives of the oneOf. The ip alternative is the one whose
+      ip key is present.
+    update:
+      required:
+        - ip
+
+  - target: $.components.schemas['external-dynamic-lists'].properties.type.oneOf[?@.title == 'domain']
+    description: >-
+      Each type alternative is the object keyed by its list type, but none requires its key, so any
+      type object matches all seven alternatives of the oneOf. The domain alternative is the one whose
+      domain key is present.
+    update:
+      required:
+        - domain
+
+  - target: $.components.schemas['external-dynamic-lists'].properties.type.oneOf[?@.title == 'url']
+    description: >-
+      Each type alternative is the object keyed by its list type, but none requires its key, so any
+      type object matches all seven alternatives of the oneOf. The url alternative is the one whose
+      url key is present.
+    update:
+      required:
+        - url
+
+  - target: $.components.schemas['external-dynamic-lists'].properties.type.oneOf[?@.title == 'imsi']
+    description: >-
+      Each type alternative is the object keyed by its list type, but none requires its key, so any
+      type object matches all seven alternatives of the oneOf. The imsi alternative is the one whose
+      imsi key is present.
+    update:
+      required:
+        - imsi
+
+  - target: $.components.schemas['external-dynamic-lists'].properties.type.oneOf[?@.title == 'imei']
+    description: >-
+      Each type alternative is the object keyed by its list type, but none requires its key, so any
+      type object matches all seven alternatives of the oneOf. The imei alternative is the one whose
+      imei key is present.
+    update:
+      required:
+        - imei

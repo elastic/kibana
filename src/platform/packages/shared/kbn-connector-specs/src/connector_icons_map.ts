@@ -663,4 +663,10 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+  [
+    '.palo_alto_scm',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconPaloAltoScm" */ './specs/palo_alto_scm/icon')
+    ),
+  ],
 ]);

@@ -188,6 +188,18 @@ const FIELDS: ReadonlyArray<{
     accepts: ['2026-12-01T08:00:00Z', '2026-12-01T08:00:00.123+01:00'],
     rejects: ['2026-12-01T08:00:00', '2026-12-01'],
   })),
+  {
+    connector: '.palo_alto_scm',
+    field: 'folder',
+    accepts: ['Shared', 'Mobile Users', 'Remote_Networks-2.0'],
+    rejects: ['Shared/x', '../Shared', 'a'.repeat(65)],
+  },
+  {
+    connector: '.palo_alto_scm',
+    field: 'jobId',
+    accepts: ['115', '12345678901234567890'],
+    rejects: ['abc', '1/2', '../115'],
+  },
 ];
 
 const specs = Object.values(connectorsSpecs as Record<string, ConnectorSpec>);
