@@ -10,9 +10,7 @@ import { join, relative } from 'path';
 
 const PUBLIC_DIR = join(__dirname, '..');
 
-// The page-to-type map lives here until entity definitions carry a category.
-const CATEGORIES_FILE = 'application/utils/entity_categories.ts';
-const ALLOWED_FILES: readonly string[] = [CATEGORIES_FILE];
+const ROUTES_FILE = 'routes/config.tsx';
 const ALLOWED_DIRECTORIES: readonly string[] = ['__fixtures__'];
 const TEST_ONLY_FILE = /(\.test\.tsx?$)|(^mocks\.tsx$)/;
 const TYPE_NAME_LITERAL = /(['"`])(host|k8s\.deployment)\1/;
@@ -30,21 +28,19 @@ const listProductionFiles = (directory: string): string[] =>
   });
 
 describe('entity type names in the app', () => {
-  it('are named only by the page-to-type map', () => {
-    const filesNamingAType = listProductionFiles(PUBLIC_DIR).filter(
-      (file) =>
-        !ALLOWED_FILES.includes(file) &&
-        TYPE_NAME_LITERAL.test(readFileSync(join(PUBLIC_DIR, file), 'utf8'))
+  it('are not named by production code', () => {
+    const filesNamingAType = listProductionFiles(PUBLIC_DIR).filter((file) =>
+      TYPE_NAME_LITERAL.test(readFileSync(join(PUBLIC_DIR, file), 'utf8'))
     );
 
     expect(filesNamingAType).toEqual([]);
   });
 
-  it('finds the page-to-type map, so the scan reads the sources', () => {
-    expect(listProductionFiles(PUBLIC_DIR)).toContain(CATEGORIES_FILE);
-    expect(TYPE_NAME_LITERAL.test(readFileSync(join(PUBLIC_DIR, CATEGORIES_FILE), 'utf8'))).toBe(
-      true
-    );
+  it('recognizes a type name and reads the sources, so the scan can fail', () => {
+    expect(TYPE_NAME_LITERAL.test(`const type = 'host';`)).toBe(true);
+    expect(TYPE_NAME_LITERAL.test(`const type = "k8s.deployment";`)).toBe(true);
+    expect(TYPE_NAME_LITERAL.test(`const category = 'hosts';`)).toBe(false);
+    expect(listProductionFiles(PUBLIC_DIR)).toContain(ROUTES_FILE);
   });
 });
 
@@ -72,6 +68,6 @@ describe('test-only modules in the app', () => {
     expect(TEST_ONLY_IMPORT.test(`from '../../mocks';`)).toBe(true);
     expect(TEST_ONLY_IMPORT.test(`from './mocks';`)).toBe(true);
     expect(TEST_ONLY_IMPORT.test(`from '@kbn/core/public/mocks';`)).toBe(false);
-    expect(listNonTestFiles(PUBLIC_DIR)).toContain(CATEGORIES_FILE);
+    expect(listNonTestFiles(PUBLIC_DIR)).toContain(ROUTES_FILE);
   });
 });
