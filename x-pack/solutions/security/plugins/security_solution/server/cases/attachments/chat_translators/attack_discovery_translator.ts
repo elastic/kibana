@@ -10,10 +10,9 @@ import {
   ATTACK_DISCOVERY_ADHOC_ALERTS_COMMON_INDEX_PREFIX,
   ATTACK_DISCOVERY_ALERTS_COMMON_INDEX_PREFIX,
   getOriginalAlertIds,
-  replaceAnonymizedValuesWithOriginalValues,
+  
   type Replacements,
 } from '@kbn/elastic-assistant-common';
-import { SECURITY_ATTACK_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
 import type {
   ChatAttachmentItem,
   ChatAttachmentTranslationContext,
@@ -22,16 +21,10 @@ import type {
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import {
   MAX_ATTACK_ATTACHMENT_ID_LENGTH,
-  MAX_ATTACK_DETAILS_MARKDOWN_LENGTH,
-  MAX_ATTACK_ENTITY_SUMMARY_MARKDOWN_LENGTH,
   MAX_ATTACK_INDEX_LENGTH,
-  MAX_ATTACK_MITRE_ATTACK_TACTICS,
-  MAX_ATTACK_MITRE_ATTACK_TACTIC_LENGTH,
-  MAX_ATTACK_SUMMARY_MARKDOWN_LENGTH,
-  MAX_ATTACK_TIMESTAMP_LENGTH,
-  MAX_ATTACK_TITLE_LENGTH,
-  type AttackAttachmentMetadata,
 } from '../../../../common/cases/attachments/attack';
+import { buildAttackAttachment } from '../../../../common/cases/attachments/attack/build_attack_attachment';
+import { getAlertsIndex } from '../../../../common/entity_analytics/utils';
 
 interface AttackDiscoveryAttachmentData {
   id: string;
@@ -55,27 +48,12 @@ interface ResolvedAttackIndex {
   riskScore?: number;
 }
 
-const truncate = (value: string, maxLength: number): string =>
-  value.length <= maxLength ? value : value.slice(0, maxLength);
-
 const sanitizeAttackRiskScore = (value: unknown): number | undefined => {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
     return undefined;
   }
   return Math.round(value);
 };
-
-const snapshotText = (
-  value: string | undefined,
-  replacements: Replacements | undefined,
-  maxLength: number
-): string | undefined =>
-  typeof value === 'string'
-    ? truncate(
-        replaceAnonymizedValuesWithOriginalValues({ messageContent: value, replacements }),
-        maxLength
-      )
-    : undefined;
 
 const getAttackIndices = (spaceId: string): string[] => [
   `${ATTACK_DISCOVERY_ALERTS_COMMON_INDEX_PREFIX}-${spaceId}`,
@@ -154,54 +132,28 @@ const resolveAttackIndices = async (
   return indexByAttackId;
 };
 
-const buildAttackMetadata = (
+/** Builds the attack attachment with the same builder the Attacks UI uses, so both stay in sync. */
+const buildAttackAttachmentFromChat = (
   data: AttackDiscoveryAttachmentData,
   resolved: ResolvedAttackIndex,
-  alertCount: number
-): AttackAttachmentMetadata => {
-  const summaryMarkdown = snapshotText(
-    data.summary_markdown,
-    data.replacements,
-    MAX_ATTACK_SUMMARY_MARKDOWN_LENGTH
-  );
-  const detailsMarkdown = snapshotText(
-    data.details_markdown,
-    data.replacements,
-    MAX_ATTACK_DETAILS_MARKDOWN_LENGTH
-  );
-  const entitySummaryMarkdown = snapshotText(
-    data.entity_summary_markdown,
-    data.replacements,
-    MAX_ATTACK_ENTITY_SUMMARY_MARKDOWN_LENGTH
-  );
-
-  return {
-    title: truncate(
-      replaceAnonymizedValuesWithOriginalValues({
-        messageContent: data.title,
-        replacements: data.replacements,
-      }),
-      MAX_ATTACK_TITLE_LENGTH
-    ),
-    alertCount,
+  alertsIndex: string
+) =>
+  buildAttackAttachment({
+    id: data.id,
     index: resolved.index,
-    ...(summaryMarkdown != null ? { summaryMarkdown } : {}),
-    ...(detailsMarkdown != null ? { detailsMarkdown } : {}),
-    ...(entitySummaryMarkdown != null ? { entitySummaryMarkdown } : {}),
-    ...(Array.isArray(data.mitre_attack_tactics)
-      ? {
-          mitreAttackTactics: data.mitre_attack_tactics
-            .filter((tactic): tactic is string => typeof tactic === 'string')
-            .slice(0, MAX_ATTACK_MITRE_ATTACK_TACTICS)
-            .map((tactic) => truncate(tactic, MAX_ATTACK_MITRE_ATTACK_TACTIC_LENGTH)),
-        }
-      : {}),
-    ...(typeof data.timestamp === 'string'
-      ? { timestamp: truncate(data.timestamp, MAX_ATTACK_TIMESTAMP_LENGTH) }
-      : {}),
-    ...(resolved.riskScore != null ? { riskScore: resolved.riskScore } : {}),
-  };
-};
+    title: data.title,
+    summaryMarkdown: data.summary_markdown,
+    detailsMarkdown: data.details_markdown,
+    entitySummaryMarkdown: data.entity_summary_markdown,
+    mitreAttackTactics: Array.isArray(data.mitre_attack_tactics)
+      ? data.mitre_attack_tactics.filter((tactic): tactic is string => typeof tactic === 'string')
+      : undefined,
+    timestamp: typeof data.timestamp === 'string' ? data.timestamp : undefined,
+    riskScore: resolved.riskScore,
+    alertIds: Array.isArray(data.alert_ids) ? data.alert_ids : [],
+    replacements: data.replacements,
+    alertsIndex,
+  });
 
 export const createAttackDiscoveryChatTranslator = ({
   attackAttachmentsEnabled,
@@ -238,11 +190,7 @@ export const createAttackDiscoveryChatTranslator = ({
 
       if (shouldAttachAttack && resolved) {
         seenAttackIds.add(data.id);
-        translated.push({
-          type: SECURITY_ATTACK_ATTACHMENT_TYPE,
-          attachmentId: data.id,
-          metadata: buildAttackMetadata(data, resolved, originalAlertIds.length),
-        });
+        translated.push(buildAttackAttachmentFromChat(data, resolved, getAlertsIndex(ctx.spaceId)));
       } else if (!attackAttachmentsEnabled) {
         skipped.push({
           id: attachmentId,
