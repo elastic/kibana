@@ -13,7 +13,7 @@ import type { Observable } from 'rxjs';
 import type { ICollectorSet } from '../collector';
 import { registerUiCountersRoute } from './ui_counters';
 import { registerStatsRoute } from './stats';
-import type { UsageCountersServiceSetup } from '../usage_counters';
+import type { InternalUsageCountersServiceSetup } from '../usage_counters';
 import type { IApplicationUsageBuffer } from '../report';
 export function setupRoutes({
   router,
@@ -24,7 +24,7 @@ export function setupRoutes({
 }: {
   router: IRouter;
   getSavedObjects: () => ISavedObjectsRepository | undefined;
-  usageCounters: UsageCountersServiceSetup;
+  usageCounters: InternalUsageCountersServiceSetup;
   applicationUsage: IApplicationUsageBuffer;
   config: {
     allowAnonymous: boolean;

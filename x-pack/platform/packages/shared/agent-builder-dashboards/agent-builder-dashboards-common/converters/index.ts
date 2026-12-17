@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export { dashboardStateToAttachmentData } from './to_attachment';
+export { dashboardStateToAttachmentData, toLegacyVegaPanelId } from './to_attachment';
 
 export { attachmentDataToDashboardState } from './from_attachment';
 

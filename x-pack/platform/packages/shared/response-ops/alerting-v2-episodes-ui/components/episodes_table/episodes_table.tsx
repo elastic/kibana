@@ -22,6 +22,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { CellActionsProvider } from '@kbn/cell-actions';
+import { useQueryClient } from '@kbn/react-query';
 import type {
   ApplicationStart,
   DocLinksStart,
@@ -87,6 +88,8 @@ import { useAlertingRuleSourceDataViews } from '../../hooks/use_alerting_rule_so
 import { useEpisodeActions } from '../../hooks/use_episode_actions';
 import { useEpisodesBulkActions } from '../../hooks/use_episodes_bulk_actions';
 import { useAlertHost, type CachedRule } from '../../context/alert_host_context';
+import { useAdditionalEpisodesDataSource } from '../../context/episode_data_source_context';
+import { useSeverityRegistry } from '../../hooks/use_severity_registry';
 import { resolveTableHeight, TABLE_ROW_LINE_HEIGHT_PX } from '../../utils/resolve_table_height';
 import { useFetchAlertingEpisodesQuery } from '../../hooks/use_fetch_alerting_episodes_query';
 import { hasFetchError } from '../../utils/should_swallow_fetch_error';
@@ -111,6 +114,7 @@ import {
   SELECTOR_COLUMNS,
   SELECTOR_OPTIONS,
 } from './episodes_table_columns';
+import { createAlertsTableValueConverters } from './create_alerts_table_value_converters';
 import {
   EPISODES_LIST_COLUMN_ALERT_TAGS,
   EPISODES_LIST_COLUMN_ASSIGNEES,
@@ -319,6 +323,13 @@ export const EpisodesTable = ({
 }: EpisodesTableProps) => {
   const { euiTheme } = useEuiTheme();
   const ariaLabelId = useGeneratedHtmlId({ prefix: 'alertingEpisodesTable' });
+  const queryClient = useQueryClient();
+  const additionalDataSource = useAdditionalEpisodesDataSource();
+  const alertSources = useMemo(
+    () => (additionalDataSource ? [additionalDataSource] : undefined),
+    [additionalDataSource]
+  );
+  const { registryMap: severityRegistryMap } = useSeverityRegistry();
   const host = useAlertHost();
   const getRuleDetailsHref = getRuleDetailsHrefProp ?? host.getRuleDetailsHref ?? noRuleDetailsHref;
   const getEpisodeDetailsHref =
@@ -723,6 +734,18 @@ export const EpisodesTable = ({
     ]
   );
 
+  const copyValueConverters = useMemo(
+    () =>
+      createAlertsTableValueConverters({
+        rulesCache,
+        severityRegistryMap,
+        alertSources,
+        queryClient,
+        sourceDataViewsByRule,
+      }),
+    [rulesCache, severityRegistryMap, alertSources, queryClient, sourceDataViewsByRule]
+  );
+
   return (
     <CellActionsProvider
       getTriggerCompatibleActions={services.uiActions.getTriggerCompatibleActions}
@@ -758,6 +781,7 @@ export const EpisodesTable = ({
           showTimeCol={!!dataView.timeFieldName}
           customGridColumnsConfiguration={CUSTOM_GRID_COLUMNS_CONFIGURATION}
           externalCustomRenderers={externalCustomRenderers}
+          copyValueConverters={copyValueConverters}
           rows={rows}
           totalHits={totalHits}
           loadingState={isLoading ? DataLoadingState.loading : DataLoadingState.loaded}

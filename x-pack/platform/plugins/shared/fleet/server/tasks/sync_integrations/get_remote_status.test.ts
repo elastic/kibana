@@ -76,19 +76,7 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
     jest.resetAllMocks();
   });
 
-  it('should return empty integrations array if feature flag is not available', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: false } as any);
-    expect(await getRemoteSyncedIntegrationsInfoByOutputId(soClientMock, 'remote1')).toEqual({
-      integrations: [],
-    });
-  });
-
   it('should return empty integrations array if license is not at least Enterprise', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(false);
 
     expect(await getRemoteSyncedIntegrationsInfoByOutputId(soClientMock, 'remote1')).toEqual({
@@ -97,9 +85,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should return response with error if the passed outputId is not found', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockRejectedValue({ isBoom: true, output: { statusCode: 404 } } as any);
 
     expect(
@@ -116,9 +101,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
       is_default_monitoring: true,
       name: 'ES Output',
     } as any;
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue(outputEs);
 
     await expect(
@@ -127,9 +109,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should throw error if the output has sync_integrations = false', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({ ...output, sync_integrations: false } as any);
 
     await expect(
@@ -138,9 +117,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should throw error if kibanaUrl is not present', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({ ...output, sync_integrations: true } as any);
 
     await expect(
@@ -149,9 +125,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should throw error if kibanaApiKey is not present', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({
       ...output,
       sync_integrations: true,
@@ -166,9 +139,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should return an error if it cannot establish a connection with remote kibana', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({
       ...output,
       sync_integrations: true,
@@ -190,9 +160,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should return the response from the remote status api', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({
       ...output,
       sync_integrations: true,
@@ -212,9 +179,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should work if kibanaUrl has a trailing slash', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({
       ...output,
       sync_integrations: true,
@@ -234,9 +198,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should not throw if the remote status api has errors in the body', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({
       ...output,
       sync_integrations: true,
@@ -263,9 +224,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should return an error if the remote api returns error', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({
       ...output,
       sync_integrations: true,
@@ -284,9 +242,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should return an error if kibanaUrl is not found', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({
       ...output,
       sync_integrations: true,
@@ -307,9 +262,6 @@ describe('getRemoteSyncedIntegrationsInfoByOutputId', () => {
   });
 
   it('should return error if the fetch returns invalid-json error', async () => {
-    jest
-      .spyOn(mockedAppContextService, 'getExperimentalFeatures')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
     mockedOutputService.get.mockResolvedValue({
       ...output,
       sync_integrations: true,

@@ -1955,7 +1955,7 @@ export class WorkflowsManagementApi {
     return this.workflowsService.getRegisteredCustomTriggerDefinitions();
   }
 
-  /** Trigger schema options from `workflowsManagement.pages.enabled`. */
+  /** Trigger schema options from `workflowsManagement.forms.enabled`. */
   public getTriggerSchemaOptions(): TriggerSchemaOptions {
     return this.workflowsService.getTriggerSchemaOptions();
   }
