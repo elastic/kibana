@@ -6,13 +6,15 @@
  */
 
 import type { FocusEventHandler } from 'react';
-import { createContext, useCallback, useContext } from 'react';
+import { createContext, useCallback, useContext, useEffect } from 'react';
 import type { NodeMouseHandler } from '@xyflow/react';
+import { getErrorMessage } from '../../../../../utils/get_error_message';
+import type { DiscoveryGraphNotice } from '../../../panel/discovery_graph_notices';
 import type { DiscoveryLayout, DiscoveryNode } from '../../../types';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 
-export interface HoverCardBodyProps {
-  node: DiscoveryNode;
+export interface HoverCardBodyProps<TNode extends DiscoveryNode = DiscoveryNode> {
+  node: TNode;
   layout: DiscoveryLayout;
   aiIndexId: string;
 }
@@ -25,6 +27,8 @@ export interface HoverCardActions {
   hide: () => void;
   /** Id of the card element, for `aria-describedby`. */
   cardId?: string;
+  /** Shows notices on the graph while the card is open; an empty array clears them. */
+  setNotices: (notices: readonly DiscoveryGraphNotice[]) => void;
 }
 
 const noop = (): void => {};
@@ -34,7 +38,29 @@ export const HoverCardActionsContext = createContext<HoverCardActions>({
   show: noop,
   showOnFocus: noop,
   hide: noop,
+  setNotices: noop,
 });
+
+/** Shows the real error as a graph notice for as long as the card is open. */
+export const useHoverCardErrorNotice = (title: string, error: Error | undefined): void => {
+  const { setNotices } = useContext(HoverCardActionsContext);
+
+  useEffect(() => {
+    if (error === undefined) {
+      return;
+    }
+    setNotices([
+      {
+        id: 'hoverCardError',
+        severity: 'danger',
+        title,
+        body: getErrorMessage(error),
+        'data-test-subj': 'contextDiscoveryGraphHoverCardNotice',
+      },
+    ]);
+    return () => setNotices([]);
+  }, [error, title, setNotices]);
+};
 
 /** Label of the group or type the node belongs to. */
 export const getParentLabel = (

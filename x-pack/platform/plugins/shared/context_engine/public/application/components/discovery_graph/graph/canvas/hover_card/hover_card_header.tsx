@@ -26,7 +26,7 @@ export const DocumentCount = ({ documentCount }: DocumentCountProps): React.Reac
 interface HoverCardHeaderProps {
   title: string;
   level: LevelId;
-  subtitle: React.ReactNode;
+  subtitle?: React.ReactNode;
 }
 
 export const HoverCardHeader = ({
@@ -41,10 +41,14 @@ export const HoverCardHeader = ({
       <EuiTitle size="xxs" css={isLabelCapitalized ? kiLabelCapitalizeCss : undefined}>
         <p>{title}</p>
       </EuiTitle>
-      <EuiSpacer size="xs" />
-      <EuiText size="xs" color="subdued">
-        {subtitle}
-      </EuiText>
+      {subtitle !== undefined ? (
+        <>
+          <EuiSpacer size="xs" />
+          <EuiText size="xs" color="subdued">
+            {subtitle}
+          </EuiText>
+        </>
+      ) : null}
     </>
   );
 };

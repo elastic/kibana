@@ -25,7 +25,7 @@ const SHAPE_PRESETS: Record<FigureShape, ShapePreset> = {
   circle: {
     backgroundAlpha: 0.06,
     hoverBackgroundAlpha: 0.12,
-    borderAlpha: 0.55,
+    borderAlpha: 0.85,
     geometry: {
       width: '100%',
       height: '100%',
@@ -35,7 +35,7 @@ const SHAPE_PRESETS: Record<FigureShape, ShapePreset> = {
   diamond: {
     backgroundAlpha: 0.14,
     hoverBackgroundAlpha: 0.26,
-    borderAlpha: 0.75,
+    borderAlpha: 0.85,
     // A square rotated 45deg whose corners touch the node box.
     geometry: {
       position: 'absolute',

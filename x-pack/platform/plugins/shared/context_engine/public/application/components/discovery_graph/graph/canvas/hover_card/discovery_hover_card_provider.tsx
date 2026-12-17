@@ -8,11 +8,11 @@
 import { useGeneratedHtmlId } from '@elastic/eui';
 import { useOnViewportChange } from '@xyflow/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DiscoveryLayout, DiscoveryNode } from '../../../types';
+import type { DiscoveryGraphNotice } from '../../../panel/discovery_graph_notices';
+import type { DiscoveryLayout, KiNode } from '../../../types';
+import { HOVER_DELAY_MS } from './constants';
 import { DiscoveryHoverCard } from './discovery_hover_card';
 import { HoverCardActionsContext, type HoverCardActions } from './hover_card_context';
-
-export const HOVER_DELAY_MS = 120;
 
 interface HoverTarget {
   nodeId: string;
@@ -23,7 +23,9 @@ export interface DiscoveryHoverCardProviderProps {
   aiIndexId: string;
   layout: DiscoveryLayout;
   /** KI dots are not part of `layout`. */
-  kiNodes: readonly DiscoveryNode[];
+  kiNodes: readonly KiNode[];
+  /** Called with the card's notices, and with an empty array when the card goes away. */
+  onNoticesChange: (notices: readonly DiscoveryGraphNotice[]) => void;
   children: React.ReactNode;
 }
 
@@ -31,6 +33,7 @@ export const DiscoveryHoverCardProvider = ({
   aiIndexId,
   layout,
   kiNodes,
+  onNoticesChange,
   children,
 }: DiscoveryHoverCardProviderProps): React.ReactElement => {
   const [target, setTarget] = useState<HoverTarget | undefined>(undefined);
@@ -76,8 +79,9 @@ export const DiscoveryHoverCardProvider = ({
       showOnFocus,
       hide,
       cardId,
+      setNotices: onNoticesChange,
     }),
-    [schedule, showOnFocus, hide, cardId]
+    [schedule, showOnFocus, hide, cardId, onNoticesChange]
   );
 
   useEffect(() => {

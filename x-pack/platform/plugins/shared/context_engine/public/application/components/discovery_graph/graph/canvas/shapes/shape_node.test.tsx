@@ -62,6 +62,7 @@ interface HoverActionMocks {
   show: jest.Mock;
   showOnFocus: jest.Mock;
   hide: jest.Mock;
+  setNotices: jest.Mock;
   cardId?: string;
 }
 
@@ -69,6 +70,7 @@ const createHoverActions = (cardId = 'discovery-hover-card'): HoverActionMocks =
   show: jest.fn(),
   showOnFocus: jest.fn(),
   hide: jest.fn(),
+  setNotices: jest.fn(),
   cardId,
 });
 
@@ -105,7 +107,7 @@ describe('ShapeNode', () => {
       containerLevel: 'group' as const,
       containerR: 80,
       hiddenLabel: 'Facts',
-      presetBorderAlpha: 0.55,
+      presetBorderAlpha: 0.85,
     },
     {
       type: 'diamond' as const,
@@ -117,7 +119,7 @@ describe('ShapeNode', () => {
       containerLevel: 'type' as const,
       containerR: 60,
       hiddenLabel: 'Known issue',
-      presetBorderAlpha: 0.75,
+      presetBorderAlpha: 0.85,
     },
   ])(
     '$type node',

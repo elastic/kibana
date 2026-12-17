@@ -12,7 +12,7 @@ import type { Viewport } from '@xyflow/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React, { forwardRef } from 'react';
 import { INITIAL_VIEWPORT, ZOOM_CSS_VARIABLE } from '../../constants';
-import type { RenderedNode } from '../../types';
+import type { GroupNode, KiNode, RenderedNode } from '../../types';
 import { HoverCardActionsContext, type HoverCardActions } from './hover_card/hover_card_context';
 import { DiscoveryGraphCanvas, type DiscoveryGraphCanvasProps } from './graph_canvas';
 import type { DiscoveryFlowNode } from './to_flow_node';
@@ -95,9 +95,7 @@ jest.mock('@xyflow/react', () => {
 const USER_MOVE_VIEWPORT: Viewport = { x: 100, y: 200, zoom: 1.5 };
 const AFTER_ZOOM_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 2 };
 
-const createDiscoveryNode = (
-  overrides: Partial<RenderedNode['node']> = {}
-): RenderedNode['node'] => ({
+const createGroupNode = (overrides: Partial<GroupNode> = {}): GroupNode => ({
   id: 'fact',
   level: 'group',
   groupId: 'fact',
@@ -110,8 +108,21 @@ const createDiscoveryNode = (
   ...overrides,
 });
 
+const createKiNode = (overrides: Partial<KiNode> = {}): KiNode => ({
+  id: 'ki-1',
+  level: 'ki',
+  groupId: 'fact',
+  key: 'idx:ki-1',
+  label: 'idx:ki-1',
+  cx: 500,
+  cy: 500,
+  r: 120,
+  ki: { id: 'ki-1', index: 'idx' },
+  ...overrides,
+});
+
 const createRenderedNode = (overrides: Partial<RenderedNode> = {}): RenderedNode => ({
-  node: createDiscoveryNode(overrides.node),
+  node: createGroupNode(),
   isContainer: false,
   isSelected: false,
   isDimmed: false,
@@ -172,9 +183,9 @@ describe('DiscoveryGraphCanvas', () => {
     const hide = jest.fn();
     renderCanvas(
       {
-        renderedNodes: [createRenderedNode({ node: createDiscoveryNode({ id: 'group-hover' }) })],
+        renderedNodes: [createRenderedNode({ node: createGroupNode({ id: 'group-hover' }) })],
       },
-      { show, showOnFocus: jest.fn(), hide }
+      { show, showOnFocus: jest.fn(), hide, setNotices: jest.fn() }
     );
 
     const nodeButton = screen.getByTestId('mockDiscoveryNode-group-hover');
@@ -197,7 +208,7 @@ describe('DiscoveryGraphCanvas', () => {
     const onFocusChange = jest.fn();
     renderCanvas({
       onFocusChange,
-      renderedNodes: [createRenderedNode({ node: createDiscoveryNode({ id: 'type-a' }) })],
+      renderedNodes: [createRenderedNode({ node: createGroupNode({ id: 'type-a' }) })],
     });
 
     fireEvent.click(screen.getByTestId('mockDiscoveryNode-type-a'));
@@ -212,7 +223,7 @@ describe('DiscoveryGraphCanvas', () => {
       renderedNodes: [
         createRenderedNode({
           isContainer: true,
-          node: createDiscoveryNode({ id: 'focused-type' }),
+          node: createGroupNode({ id: 'focused-type' }),
         }),
       ],
     });
@@ -228,7 +239,7 @@ describe('DiscoveryGraphCanvas', () => {
       onFocusChange,
       renderedNodes: [
         createRenderedNode({
-          node: createDiscoveryNode({ id: 'ki-1', level: 'ki', label: 'idx:ki-1' }),
+          node: createKiNode(),
         }),
       ],
     });

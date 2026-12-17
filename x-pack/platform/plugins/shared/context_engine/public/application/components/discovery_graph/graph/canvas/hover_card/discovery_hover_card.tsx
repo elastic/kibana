@@ -13,11 +13,12 @@ import { GroupCardBody } from './group_card_body';
 import { KiCardBody } from './ki_card_body';
 import type { HoverCardBodyProps } from './hover_card_context';
 import { TypeCardBody } from './type_card_body';
-
-const CARD_MIN_WIDTH_PX = 240;
-const CARD_MAX_WIDTH_PX = 320;
-const VIEWPORT_MARGIN_PX = 8;
-const ANCHOR_OFFSET_PX = 12;
+import {
+  ANCHOR_OFFSET_PX,
+  CARD_MAX_WIDTH_PX,
+  CARD_MIN_WIDTH_PX,
+  VIEWPORT_MARGIN_PX,
+} from './constants';
 
 const placeCard = (element: HTMLDivElement, anchor: HTMLElement): void => {
   const { top, left } = findPopoverPosition({
@@ -28,7 +29,6 @@ const placeCard = (element: HTMLDivElement, anchor: HTMLElement): void => {
     buffer: VIEWPORT_MARGIN_PX,
   });
   element.style.transform = `translate(${left}px, ${top}px)`;
-  element.style.visibility = 'visible';
 };
 
 const HoverCardBody = ({ node, layout, aiIndexId }: HoverCardBodyProps): React.ReactElement => {
@@ -52,7 +52,7 @@ export interface DiscoveryHoverCardProps {
   aiIndexId: string;
 }
 
-// Rendered inside the portal, so its effects run once the wrapper is in the DOM.
+// Rendered inside the portal, so its effects run once the panel is in the DOM.
 const HoverCardSurface = ({
   id,
   node,
@@ -61,9 +61,9 @@ const HoverCardSurface = ({
   aiIndexId,
 }: DiscoveryHoverCardProps): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  const wrapperCss = css({
+  const panelCss = css({
     position: 'absolute',
     top: 0,
     left: 0,
@@ -73,35 +73,27 @@ const HoverCardSurface = ({
     minWidth: CARD_MIN_WIDTH_PX,
     maxWidth: CARD_MAX_WIDTH_PX,
     overflowWrap: 'anywhere',
-    visibility: 'hidden',
   });
 
   useLayoutEffect(() => {
-    const element = wrapperRef.current;
-    if (element === null) {
-      return;
+    if (panelRef.current !== null) {
+      placeCard(panelRef.current, anchor);
     }
-    const place = () => placeCard(element, anchor);
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
   }, [anchor]);
 
   return (
-    <div
-      ref={wrapperRef}
+    <EuiPanel
+      panelRef={panelRef}
       id={id}
-      css={wrapperCss}
+      css={panelCss}
       role="tooltip"
+      paddingSize="s"
+      hasShadow
+      hasBorder={false}
       data-test-subj="contextDiscoveryGraphHoverCard"
     >
-      <EuiPanel paddingSize="s" hasShadow hasBorder={false}>
-        <HoverCardBody node={node} layout={layout} aiIndexId={aiIndexId} />
-      </EuiPanel>
-    </div>
+      <HoverCardBody node={node} layout={layout} aiIndexId={aiIndexId} />
+    </EuiPanel>
   );
 };
 

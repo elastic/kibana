@@ -12,6 +12,7 @@ import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 import {
   getParentLabel,
   HoverCardActionsContext,
+  useHoverCardErrorNotice,
   useHoverCardFlowHandlers,
   useHoverCardFocusHandlers,
 } from './hover_card_context';
@@ -32,6 +33,7 @@ const actions = {
   show: jest.fn(),
   showOnFocus: jest.fn(),
   hide: jest.fn(),
+  setNotices: jest.fn(),
   cardId: 'card-id',
 };
 
@@ -83,6 +85,43 @@ describe('useHoverCardFlowHandlers', () => {
     fireEvent.mouseEnter(screen.getByTestId('flowProbe'));
 
     expect(actions.show).not.toHaveBeenCalled();
+  });
+});
+
+const ErrorNoticeProbe = ({ error }: { error: Error | undefined }) => {
+  useHoverCardErrorNotice('Unable to load', error);
+  return <div data-test-subj="errorNoticeProbe" />;
+};
+
+describe('useHoverCardErrorNotice', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('calls setNotices with a danger notice carrying the server error body', () => {
+    const error = Object.assign(new Error('generic'), { body: { message: 'server says no' } });
+    renderWithActions(<ErrorNoticeProbe error={error} />);
+
+    expect(actions.setNotices).toHaveBeenCalledWith([
+      expect.objectContaining({
+        severity: 'danger',
+        title: 'Unable to load',
+        body: 'server says no',
+      }),
+    ]);
+  });
+
+  it('clears the notices on unmount', () => {
+    const error = new Error('fail');
+    const view = renderWithActions(<ErrorNoticeProbe error={error} />);
+
+    view.unmount();
+
+    expect(actions.setNotices).toHaveBeenLastCalledWith([]);
+  });
+
+  it('does not call setNotices when error is undefined', () => {
+    renderWithActions(<ErrorNoticeProbe error={undefined} />);
+
+    expect(actions.setNotices).not.toHaveBeenCalled();
   });
 });
 

@@ -11,7 +11,8 @@ import userEvent from '@testing-library/user-event';
 import { ReactFlowProvider } from '@xyflow/react';
 import React, { useContext } from 'react';
 import { toLayout } from '../../layout/pack_layout';
-import { DiscoveryHoverCardProvider, HOVER_DELAY_MS } from './discovery_hover_card_provider';
+import { HOVER_DELAY_MS } from './constants';
+import { DiscoveryHoverCardProvider } from './discovery_hover_card_provider';
 import { HoverCardActionsContext } from './hover_card_context';
 import { AI_INDEX_ID, makeGroupNode, makeKiNode, makeTypeNode } from './test_utils';
 
@@ -113,7 +114,12 @@ const renderProvider = () =>
   render(
     <EuiProvider>
       <ReactFlowProvider>
-        <DiscoveryHoverCardProvider aiIndexId={AI_INDEX_ID} layout={layout} kiNodes={kiNodes}>
+        <DiscoveryHoverCardProvider
+          aiIndexId={AI_INDEX_ID}
+          layout={layout}
+          kiNodes={kiNodes}
+          onNoticesChange={jest.fn()}
+        >
           <HoverCardActionsProbe />
         </DiscoveryHoverCardProvider>
       </ReactFlowProvider>

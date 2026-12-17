@@ -19,21 +19,27 @@ import {
 } from '../../constants';
 import { formatKiTypeLabel } from '../../../../utils/ki_display';
 import { getKiKey, getNodeId, hashToUnit } from '../../helpers';
-import type { DiscoveryLayout, DiscoveryNode } from '../../types';
+import type { DiscoveryLayout, DiscoveryNode, GroupNode, KiNode, TypeNode } from '../../types';
 import { getGroupForType, GROUPS, type GroupId } from '../levels';
 
-type NodeInfo = Omit<DiscoveryNode, 'cx' | 'cy' | 'r'>;
+type Circle = Pick<DiscoveryNode, 'cx' | 'cy' | 'r'>;
+type NodeInfo<TNode extends DiscoveryNode> = Omit<TNode, keyof Circle>;
+type TypeLayoutInfo = NodeInfo<GroupNode> | NodeInfo<TypeNode>;
 
-interface PackDatum {
+interface PackDatum<TInfo> {
   /** Missing on the invisible root. */
-  info?: NodeInfo;
+  info?: TInfo;
   /** Only leaves need one; parents get the sum of their children. */
   value?: number;
-  children?: PackDatum[];
+  children?: PackDatum<TInfo>[];
 }
 
-const packNodes = (root: PackDatum, size: number, padding: number): DiscoveryNode[] =>
-  pack<PackDatum>()
+const packNodes = <TInfo extends object>(
+  root: PackDatum<TInfo>,
+  size: number,
+  padding: number
+): Array<TInfo & Circle> =>
+  pack<PackDatum<TInfo>>()
     .size([size, size])
     .padding(padding)(
       hierarchy(root)
@@ -53,7 +59,7 @@ const typeToPackDatum = (
   groupId: GroupId,
   groupPrefix: string,
   parentId: string
-): PackDatum => ({
+): PackDatum<TypeLayoutInfo> => ({
   info: {
     id: getNodeId('type', type),
     level: 'type',
@@ -67,7 +73,11 @@ const typeToPackDatum = (
   value: Math.sqrt(count),
 });
 
-const kiToPackDatum = (ki: KiListItem, groupId: GroupId, parentId: string): PackDatum => {
+const kiToPackDatum = (
+  ki: KiListItem,
+  groupId: GroupId,
+  parentId: string
+): PackDatum<NodeInfo<KiNode>> => {
   const key = getKiKey(ki);
   return {
     info: {
@@ -85,7 +95,7 @@ const kiToPackDatum = (ki: KiListItem, groupId: GroupId, parentId: string): Pack
 };
 
 /** Moves a KI dot to a stable random spot inside its cell. The cell radius stays as label room. */
-const scatterInCell = (cell: DiscoveryNode, dotR: number): DiscoveryNode => {
+const scatterInCell = (cell: KiNode, dotR: number): KiNode => {
   const angle = 2 * Math.PI * hashToUnit(`${cell.key}:angle`);
   const distance = Math.max(0, cell.r - dotR) * hashToUnit(`${cell.key}:distance`);
   return {
@@ -105,7 +115,7 @@ export const packTypeLayout = (types: KiTypeCount[]): DiscoveryLayout => {
     const shownTypes = [...groupTypes]
       .sort((a, b) => b.count - a.count)
       .slice(0, MAX_TYPES_PER_GROUP);
-    const info: NodeInfo = {
+    const info: NodeInfo<GroupNode> = {
       id: getNodeId('group', id),
       level: 'group',
       groupId: id,
@@ -122,10 +132,10 @@ export const packTypeLayout = (types: KiTypeCount[]): DiscoveryLayout => {
     ];
   });
 
-  return toLayout(packNodes({ children: groups }, WORLD_SIZE, PACK_PADDING));
+  return toLayout(packNodes<TypeLayoutInfo>({ children: groups }, WORLD_SIZE, PACK_PADDING));
 };
 
-export const packKiLayout = (typeNode: DiscoveryNode, kis: KiListItem[]): DiscoveryNode[] => {
+export const packKiLayout = (typeNode: TypeNode, kis: KiListItem[]): KiNode[] => {
   const { id, cx, cy, r, groupId } = typeNode;
   // The type diamond only reaches r at its corners.
   // so KIs are packed in a circle of radius r * KI_AREA_RATIO (0.6r) to stay inside it, with margin.

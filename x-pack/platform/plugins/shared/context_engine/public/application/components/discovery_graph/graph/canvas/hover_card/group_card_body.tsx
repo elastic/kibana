@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiSpacer, useEuiTheme } from '@elastic/eui';
 import React from 'react';
 import type { DiscoveryNode } from '../../../types';
 import { GROUP_COLORS, LEVELS } from '../../levels';
 import { DocumentCount, HoverCardHeader } from './hover_card_header';
 import type { HoverCardBodyProps } from './hover_card_context';
+import { HoverCardMoreCount } from './hover_card_more_count';
 import { HoverCardRow } from './hover_card_row';
 
 const MAX_GROUP_CARD_TYPES = 5;
@@ -35,6 +36,7 @@ export const GroupCardBody = ({ node, layout }: HoverCardBodyProps): React.React
 
   const documentCount = node.count ?? 0;
   const shownTypes = typeChildren.slice(0, MAX_GROUP_CARD_TYPES);
+  const remainingCount = typeChildren.length - shownTypes.length;
 
   return (
     <>
@@ -44,18 +46,22 @@ export const GroupCardBody = ({ node, layout }: HoverCardBodyProps): React.React
         subtitle={<DocumentCount documentCount={documentCount} />}
       />
       {shownTypes.length > 0 ? (
-        <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
-          {shownTypes.map((typeNode) => (
-            <HoverCardRow
-              key={typeNode.id}
-              shape="diamond"
-              color={groupColor}
-              label={typeNode.label}
-              value={typeCountValue(typeNode)}
-              isLabelCapitalized={LEVELS.type.isLabelCapitalized}
-            />
-          ))}
-        </EuiFlexGroup>
+        <>
+          <EuiSpacer size="xs" />
+          <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+            {shownTypes.map((typeNode) => (
+              <HoverCardRow
+                key={typeNode.id}
+                shape="diamond"
+                color={groupColor}
+                label={typeNode.label}
+                value={typeCountValue(typeNode)}
+                isLabelCapitalized={LEVELS.type.isLabelCapitalized}
+              />
+            ))}
+            {remainingCount > 0 ? <HoverCardMoreCount count={remainingCount} /> : null}
+          </EuiFlexGroup>
+        </>
       ) : null}
     </>
   );

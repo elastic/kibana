@@ -9,11 +9,11 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { render, type RenderResult } from '@testing-library/react';
 import React from 'react';
-import type { DiscoveryNode } from '../../../types';
+import type { GroupNode, KiNode, TypeNode } from '../../../types';
 
 export const AI_INDEX_ID = 'ai-index-test';
 
-export const makeGroupNode = (overrides: Partial<DiscoveryNode> = {}): DiscoveryNode => ({
+export const makeGroupNode = (overrides: Partial<GroupNode> = {}): GroupNode => ({
   id: 'group:fact',
   level: 'group',
   groupId: 'fact',
@@ -25,7 +25,7 @@ export const makeGroupNode = (overrides: Partial<DiscoveryNode> = {}): Discovery
   ...overrides,
 });
 
-export const makeTypeNode = (overrides: Partial<DiscoveryNode> = {}): DiscoveryNode => ({
+export const makeTypeNode = (overrides: Partial<TypeNode> = {}): TypeNode => ({
   id: 'type:playbook',
   level: 'type',
   groupId: 'fact',
@@ -39,7 +39,7 @@ export const makeTypeNode = (overrides: Partial<DiscoveryNode> = {}): DiscoveryN
   ...overrides,
 });
 
-export const makeKiNode = (overrides: Partial<DiscoveryNode> = {}): DiscoveryNode => ({
+export const makeKiNode = (overrides: Partial<KiNode> = {}): KiNode => ({
   id: 'ki:backing-1:ki-42',
   level: 'ki',
   groupId: 'fact',

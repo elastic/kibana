@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { act, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import React from 'react';
+import type { DiscoveryNode } from '../../../types';
 import { toLayout } from '../../layout/pack_layout';
 import { DiscoveryHoverCard } from './discovery_hover_card';
 import {
@@ -60,24 +61,11 @@ const parseTranslate = (transform: string): { left: number; top: number } => {
 };
 
 describe('DiscoveryHoverCard', () => {
-  const nativeResizeObserver = global.ResizeObserver;
   let getBoundingClientRectSpy: jest.SpyInstance<DOMRect, []>;
-  let resizeObserverCallback: ResizeObserverCallback | undefined;
-  const resizeObserverDisconnect = jest.fn();
-  const resizeObserverObserve = jest.fn();
 
   let anchorElement: HTMLDivElement;
   let anchorRect: DOMRect;
   let cardSize: { width: number; height: number };
-
-  class ResizeObserverStub {
-    constructor(callback: ResizeObserverCallback) {
-      resizeObserverCallback = callback;
-    }
-    observe = resizeObserverObserve;
-    disconnect = resizeObserverDisconnect;
-    unobserve = jest.fn();
-  }
 
   const mockBoundingClientRects = (): void => {
     getBoundingClientRectSpy = jest
@@ -94,11 +82,6 @@ describe('DiscoveryHoverCard', () => {
   };
 
   beforeEach(() => {
-    resizeObserverCallback = undefined;
-    resizeObserverDisconnect.mockClear();
-    resizeObserverObserve.mockClear();
-    global.ResizeObserver = ResizeObserverStub;
-
     cardSize = { width: 120, height: 90 };
     anchorElement = document.createElement('div');
     anchorRect = makePositionedDomRect(100, 50, 40, 40);
@@ -107,11 +90,10 @@ describe('DiscoveryHoverCard', () => {
 
   afterEach(() => {
     getBoundingClientRectSpy.mockRestore();
-    global.ResizeObserver = nativeResizeObserver;
     anchorElement.remove();
   });
 
-  const renderCard = (node = makeGroupNode(), anchor: HTMLElement = anchorElement) =>
+  const renderCard = (node: DiscoveryNode = makeGroupNode(), anchor: HTMLElement = anchorElement) =>
     renderWithProviders(
       <DiscoveryHoverCard
         id={HOVER_CARD_ID}
@@ -128,8 +110,6 @@ describe('DiscoveryHoverCard', () => {
     renderCard();
 
     const card = cardElement();
-    expect(card.style.visibility).toBe('visible');
-
     const { left: cardLeft } = parseTranslate(card.style.transform);
     expect(cardLeft).toBeGreaterThanOrEqual(anchorRect.right);
   });
@@ -171,32 +151,6 @@ describe('DiscoveryHoverCard', () => {
     rightAnchor.remove();
   });
 
-  it('re-places when ResizeObserver fires after the card size changes', () => {
-    renderCard();
-
-    const transformAfterMount = cardElement().style.transform;
-
-    cardSize = { width: 200, height: 100 };
-    const card = cardElement();
-    const observerEntry: ResizeObserverEntry = {
-      target: card,
-      contentRect: makeDomRect(200, 100),
-      borderBoxSize: [],
-      contentBoxSize: [],
-      devicePixelContentBoxSize: [],
-    };
-
-    act(() => {
-      resizeObserverCallback?.([observerEntry], new ResizeObserverStub(() => {}));
-    });
-
-    expect(cardElement().style.visibility).toBe('visible');
-    expect(cardElement().style.transform).not.toBe(transformAfterMount);
-    expect(parseTranslate(cardElement().style.transform).left).toBeGreaterThanOrEqual(
-      anchorRect.right
-    );
-  });
-
   it('renders the group card body for a group node', () => {
     renderCard(makeGroupNode());
     expect(screen.getByText('mock-group-card-body')).toBeInTheDocument();
@@ -210,13 +164,5 @@ describe('DiscoveryHoverCard', () => {
   it('renders the ki card body for a ki node', () => {
     renderCard(makeKiNode());
     expect(screen.getByText('mock-ki-card-body')).toBeInTheDocument();
-  });
-
-  it('disconnects the ResizeObserver on unmount', () => {
-    const view = renderCard();
-    expect(resizeObserverObserve).toHaveBeenCalled();
-
-    view.unmount();
-    expect(resizeObserverDisconnect).toHaveBeenCalled();
   });
 });

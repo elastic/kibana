@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiSkeletonText, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiSkeletonText, EuiSpacer, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
@@ -13,12 +13,16 @@ import { kiLabelCapitalizeCss } from '../../../../ki/shared/ki_type_display';
 import { useListKi } from '../../../../../hooks/use_list_ki';
 import { getKiKey } from '../../../helpers';
 import { GROUP_COLORS } from '../../levels';
+import { TYPE_CARD_SAMPLE_SIZE } from './constants';
 import { HoverCardError } from './hover_card_error';
 import { DocumentCount, HoverCardHeader } from './hover_card_header';
-import { type HoverCardBodyProps, getParentLabel } from './hover_card_context';
+import {
+  type HoverCardBodyProps,
+  getParentLabel,
+  useHoverCardErrorNotice,
+} from './hover_card_context';
+import { HoverCardMoreCount } from './hover_card_more_count';
 import { HoverCardRow } from './hover_card_row';
-
-const TYPE_CARD_SAMPLE_SIZE = 4;
 
 const loadErrorMessage = i18n.translate(
   'xpack.contextEngine.discoveryGraph.hoverCard.typeLoadErrorMessage',
@@ -40,6 +44,7 @@ export const TypeCardBody = ({
     size: TYPE_CARD_SAMPLE_SIZE,
     retry: 0,
   });
+  useHoverCardErrorNotice(loadErrorMessage, error);
 
   const documentCount = node.count ?? total;
   const remainingCount = documentCount - kis.length;
@@ -62,7 +67,8 @@ export const TypeCardBody = ({
     <>
       <HoverCardHeader title={node.label} level="type" subtitle={subtitle} />
       {error !== undefined ? <HoverCardError message={loadErrorMessage} /> : null}
-      <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
+      <EuiSpacer size="xs" />
+      <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
         {isLoading ? (
           <EuiSkeletonText
             lines={TYPE_CARD_SAMPLE_SIZE}
@@ -80,15 +86,7 @@ export const TypeCardBody = ({
                 label={ki.title ?? ki.id}
               />
             ))}
-            {remainingCount > 0 ? (
-              <EuiText size="xs" color="subdued">
-                <FormattedMessage
-                  id="xpack.contextEngine.discoveryGraph.hoverCard.typeMoreDocumentsDescription"
-                  defaultMessage="+{count, number} more"
-                  values={{ count: remainingCount }}
-                />
-              </EuiText>
-            ) : null}
+            {remainingCount > 0 ? <HoverCardMoreCount count={remainingCount} /> : null}
           </>
         ) : null}
       </EuiFlexGroup>

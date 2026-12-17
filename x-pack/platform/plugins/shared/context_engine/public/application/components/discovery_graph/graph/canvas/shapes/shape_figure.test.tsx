@@ -15,8 +15,8 @@ import { ShapeFigure } from './shape_figure';
 const SHAPE_ELEMENT_TEST_SUBJ = 'contextShapeFigureElement';
 
 const PRESET_ALPHAS: Record<FigureShape, { backgroundAlpha: number; borderAlpha: number }> = {
-  circle: { backgroundAlpha: 0.06, borderAlpha: 0.55 },
-  diamond: { backgroundAlpha: 0.14, borderAlpha: 0.75 },
+  circle: { backgroundAlpha: 0.06, borderAlpha: 0.85 },
+  diamond: { backgroundAlpha: 0.14, borderAlpha: 0.85 },
 };
 
 const renderShapeFigure = (props: React.ComponentProps<typeof ShapeFigure>) =>
