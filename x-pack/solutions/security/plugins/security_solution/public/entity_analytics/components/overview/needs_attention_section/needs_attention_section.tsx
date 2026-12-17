@@ -16,6 +16,10 @@ import type { TimeRange } from '../../../../../common/entity_analytics/home/cons
 import { SecurityPageName } from '../../../../app/types';
 import { ENTITY_ANALYTICS_URL_PARAMS } from '../../home/entities_grid/hooks/use_entity_analytics_url_state';
 import { OverviewSection } from '../overview_section';
+import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
+import { getEntityAnalyticsOverviewScopeId } from '../../../common/scope_time_ranges';
+import { useOpenEntitiesInGraph } from '../use_open_entities_in_graph';
+import { useCanOpenOverviewGraph } from '../use_can_open_overview_graph';
 import { NeedsAttentionRow } from './needs_attention_row';
 import type { SignalStatus } from './needs_attention_row';
 
@@ -92,6 +96,12 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
 }) => {
   const getLinkProps = useGetLinkProps();
 
+  const openInGraph = useOpenEntitiesInGraph({
+    scopeId: getEntityAnalyticsOverviewScopeId(timeRange),
+    origin: FLYOUT_ORIGIN.ENTITY_ANALYTICS_OVERVIEW,
+  });
+  const canOpenGraph = useCanOpenOverviewGraph();
+
   const getAllEntitiesLink = (params: Record<string, string>) =>
     getLinkProps({
       id: SecurityPageName.entityAnalyticsHomePage,
@@ -153,6 +163,17 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
               hasEntities={hasEntities}
               timeRange={timeRange}
               linkProps={linkProps}
+              onInvestigateInGraph={
+                canOpenGraph
+                  ? () =>
+                      openInGraph({
+                        entityIds: signalsEntityIds[card.id],
+                        label: card.title,
+                        entryPoint: 'overview_needs_attention',
+                        mode: 'resolved',
+                      })
+                  : undefined
+              }
             />
           ),
         };

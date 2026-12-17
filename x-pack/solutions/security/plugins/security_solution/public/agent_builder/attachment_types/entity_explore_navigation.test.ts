@@ -257,9 +257,9 @@ describe('entity_explore_navigation', () => {
       ).toEqual([
         {
           kind: 'entityGraphView',
-          entityId: 'host:web-01',
+          entityIds: ['host:web-01'],
           scopeId: 'agent-builder-entity-card',
-          entityName: 'web-01',
+          label: 'web-01',
           entityType: 'host',
           origin: FLYOUT_ORIGIN.AI_CHAT_ENTITY_ATTACHMENT,
         },

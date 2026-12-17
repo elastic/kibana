@@ -116,8 +116,8 @@ interface EntityGraphVisualizationProps extends GraphNodeCallbacks {
   scopeId: string;
   /** Scope for the graph's filter state. See `EventGraphVisualizationProps.graphScopeId`. */
   graphScopeId?: string;
-  /** Entity Store v2 entity ID (`entity.id`) to center the graph on */
-  entityId: string;
+  /** Entity Store v2 entity IDs (`entity.id`) to center the graph on */
+  entityIds: string[];
   /**
    * Where the user opened the graph from, for telemetry. `undefined` is for a graph that was not
    * opened by a user action in this session (restored from the URL): no telemetry is reported.
@@ -338,7 +338,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = memo((props
                   }
                 : {
                     dataView,
-                    entityIds: [{ id: props.entityId, isOrigin: true }],
+                    entityIds: props.entityIds.map((id) => ({ id, isOrigin: true })),
                     timeRange: {
                       from: entityGraphTimeRange.from,
                       to: entityGraphTimeRange.to,

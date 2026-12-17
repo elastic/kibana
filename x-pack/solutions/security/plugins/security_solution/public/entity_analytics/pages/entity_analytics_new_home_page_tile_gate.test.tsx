@@ -1223,10 +1223,11 @@ describe('EntityAnalyticsNewHomePage: the open entity graph row action', () => {
 
     expect(mockOpenEntityGraphView).toHaveBeenCalledTimes(1);
     expect(mockOpenEntityGraphView).toHaveBeenCalledWith({
-      entityId: 'host:host-1',
-      entityName: 'host-1',
+      entityIds: ['host:host-1'],
+      label: 'host-1',
       scopeId: SCOPE_ID,
       entryPoint: 'entity_data_grid',
+      mode: 'resolved',
       onShowEntity: expect.any(Function),
     });
   });
@@ -1244,6 +1245,23 @@ describe('EntityAnalyticsNewHomePage: the open entity graph row action', () => {
       entityName: 'u-1',
       scopeId: SCOPE_ID,
     });
+  });
+
+  it('opens the origin entity of the graph in the same mode as the graph', () => {
+    render(<HomePage />, { wrapper: TestProviders });
+    getRowActions().onOpenEntityGraph({ 'entity.id': 'host:host-1', 'entity.name': 'host-1' });
+
+    const [{ onShowEntity }] = mockOpenEntityGraphView.mock.calls[0];
+    onShowEntity({
+      engineType: 'host',
+      entityId: 'host:host-1',
+      entityName: 'host-1',
+      mode: 'resolved',
+    });
+
+    expect(mockOpenEntityFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({ entityId: 'host:host-1', mode: 'resolved' })
+    );
   });
 
   it('opens nothing for a row without an entity id', () => {
