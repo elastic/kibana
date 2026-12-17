@@ -6,7 +6,7 @@
  */
 
 import { bold, clampSlackText, escapeMrkdwn, link } from '@elastic/isomer-sdk/slack';
-import { addSpaceIdToPath, brandSpaceId } from '@kbn/core-spaces-common';
+import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { InvestigationNotificationDestination } from '../../../common';
@@ -14,13 +14,8 @@ import type { NightshiftSettingsLocator } from '../../../common/locators';
 import { claimNoticeMarker, consumeAutomationBudget } from '../automations/automation_budget';
 import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '../automations/generate_workflow_yaml';
 import { readSlackNotificationParams } from './slack_notification';
+import { describeError, postSlackNotice, type SlackNoticeTarget } from './post_slack_notice';
 import type { InvestigationQuotaLimit } from '../../types';
-
-export interface NotStartedNoticeTarget {
-  connectorId: string;
-  channel: string;
-  threadTs?: string;
-}
 
 export type LimitNoticeReason =
   | { type: 'quota'; deniedBy: InvestigationQuotaLimit; limit?: number }
@@ -70,7 +65,7 @@ export const getNotStartedNoticeTargets = ({
   slackThread?: { channel: string; thread_ts: string };
   notificationDestinations?: InvestigationNotificationDestination[];
   includeThreads?: boolean;
-}): NotStartedNoticeTarget[] => {
+}): SlackNoticeTarget[] => {
   if (slackThread) {
     return [
       {
@@ -255,9 +250,6 @@ export const getWorkflowExecutionUrl = ({
   }
 };
 
-const describeError = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
 /**
  * Posts a notice for a run that has no investigation. A limit notice goes out once per channel,
  * limit and UTC day; a not-created notice once per execution. Never throws, so a failed post cannot
@@ -279,7 +271,7 @@ export const notifyInvestigationNotStarted = async ({
   getActions: () => ActionsPluginStart | undefined;
   request: KibanaRequest;
   spaceId: string;
-  targets: NotStartedNoticeTarget[];
+  targets: SlackNoticeTarget[];
   notice: NotStartedNotice;
   settingsLocator?: Pick<NightshiftSettingsLocator, 'getRedirectUrl'>;
   kibanaUrl?: string;
@@ -297,50 +289,22 @@ export const notifyInvestigationNotStarted = async ({
     ) {
       return;
     }
-    let actionsClient:
-      | Awaited<ReturnType<ActionsPluginStart['getActionsClientWithRequestInSpace']>>
-      | undefined;
-    for (const { connectorId, channel, threadTs } of targets) {
-      if (signal.aborted) return;
-      try {
-        if (
-          notice.type === 'limit_reached' &&
-          !(await consumeAutomationBudget(soClient, getLimitNoticeId(channel, notice.reason), 1))
-        ) {
-          continue;
-        }
-        if (!actionsClient) {
-          const actions = getActions();
-          if (!actions) {
-            logger.warn('Could not post the investigation notice: actions plugin is unavailable');
-            return;
-          }
-          actionsClient = await actions.getActionsClientWithRequestInSpace(
-            request,
-            brandSpaceId(spaceId)
-          );
-        }
-        const response = await actionsClient.execute({
-          actionId: connectorId,
-          signal,
-          params: {
-            subAction: 'sendMessage',
-            subActionParams: { channel, text, ...(threadTs ? { threadTs } : {}) },
-          },
-        });
-        if (response.status !== 'ok') {
-          logger.warn(
-            `Could not post the investigation notice to ${channel}: ${
-              response.serviceMessage || response.message || 'Slack delivery failed'
-            }`
-          );
-        }
-      } catch (error) {
-        logger.warn(
-          `Could not post the investigation notice to ${channel}: ${describeError(error)}`
-        );
-      }
-    }
+    await postSlackNotice({
+      getActions,
+      request,
+      spaceId,
+      targets,
+      text,
+      signal,
+      logger,
+      shouldPost:
+        notice.type === 'limit_reached'
+          ? async ({ channel }) =>
+              Boolean(
+                await consumeAutomationBudget(soClient, getLimitNoticeId(channel, notice.reason), 1)
+              )
+          : undefined,
+    });
   } catch (error) {
     logger.warn(`Could not post the investigation notice: ${describeError(error)}`);
   }

@@ -54,6 +54,7 @@ import {
   NETWORK_TYPE_ROWS,
   OS_NAME_ROWS,
   OS_VERSION_ROWS,
+  SCREEN_ROWS,
 } from '../../../common/top_rows';
 import type { HistogramInterval } from '../../../common/types/applications';
 import { sessionOverlapFilters } from '../helpers/session_overlap';
@@ -74,7 +75,10 @@ const rangeMs = (field: string, range: estypes.QueryDslRangeQuery) => ({
 /** The summary field each mobile filter reads. */
 export type MobileFilterFields = Readonly<Record<MobileFilterName, string>>;
 
-/** The session summary fields of the mobile filters: the session's release, OS, device and more. */
+/**
+ * The session summary fields of the mobile filters: the session's release, OS, device and more,
+ * and the screens it showed.
+ */
 export const SESSION_FILTER_FIELDS: MobileFilterFields = {
   release: 'app.version',
   os: 'os.name',
@@ -82,11 +86,12 @@ export const SESSION_FILTER_FIELDS: MobileFilterFields = {
   device: 'device.model',
   network: 'network.connection_type',
   country: 'geo.country_iso',
+  screen: 'screen_names',
 };
 
 /**
  * The crash group summary fields of the mobile filters: the release and OS are those that crashed,
- * the network and country the session's.
+ * the network and country the session's, the screens those its crashes happened on.
  */
 export const CRASH_GROUP_FILTER_FIELDS: MobileFilterFields = {
   ...SESSION_FILTER_FIELDS,
@@ -327,7 +332,11 @@ const FILTER_OPTION_ROWS: Readonly<Record<MobileFilterName, number>> = {
   device: DEVICE_MODEL_ROWS,
   network: NETWORK_TYPE_ROWS,
   country: COUNTRY_ROWS,
+  screen: SCREEN_ROWS,
 };
+
+/** The filters whose summary field holds a list, e.g. the screens a session showed. */
+const MULTI_VALUED_FILTERS: readonly MobileFilterName[] = ['screen'];
 
 /**
  * The value of a mobile filter a summary has: its OS name and major for the OS version, e.g.
@@ -372,9 +381,11 @@ export const mobileFilterOptionsQuery = (
   name: MobileFilterName,
   { fields, count }: { fields: MobileFilterFields; count: string }
 ): ComposerQuery => {
-  const values = source
-    .pipe(`EVAL ${col('value')} = ${filterOptionValue(name, fields)}`)
-    .pipe(`WHERE ${col('value')} IS NOT NULL AND ${col('value')} != ""`);
+  const evaluated = source.pipe(`EVAL ${col('value')} = ${filterOptionValue(name, fields)}`);
+  // A list's values one per row, as a comparison on a list reads null
+  const values = (
+    MULTI_VALUED_FILTERS.includes(name) ? evaluated.pipe(`MV_EXPAND ${col('value')}`) : evaluated
+  ).pipe(`WHERE ${col('value')} IS NOT NULL AND ${col('value')} != ""`);
   const mostCounted = withSelectableValues(values, name)
     .pipe(`STATS ${col('count')} = ${count} BY ${col('value')}`)
     .pipe(`SORT ${col('count')} DESC, ${col('value')} DESC`)
@@ -435,6 +446,9 @@ const CARRIED_FIELDS = [
   'environment',
 ] as const;
 
+/** The multi-valued carried fields, which the expanded branch keeps whole rather than the latest. */
+const CARRIED_LISTS = ['screen_names'] as const;
+
 /**
  * Each crash group summary of `source` with its crashes in `range` only: its `count`, `first_time`
  * and `last_time` are theirs, so a range that ends between two crashes of a session counts one.
@@ -457,7 +471,9 @@ const withCrashesIn = (
     'count',
     'first_time',
     'last_time',
-    ...carried,
+    ...CARRIED_FIELDS,
+    ...CARRIED_LISTS,
+    ...metadataFields,
   ].join(', ');
   return source.pipe`EVAL whole = first_time >= TO_DATETIME(${{
     crashes_from: new Date(start).toISOString(),
@@ -468,6 +484,7 @@ const withCrashesIn = (
         'first_time = MIN(times)',
         'range_last = MAX(times)',
         ...carried.map((field) => `${field} = LAST(${field}, times)`),
+        ...CARRIED_LISTS.map((field) => `${field} = VALUES(${field})`),
       ].join(
         ', '
       )} BY \`session.id\`, \`service.name\`, fingerprint, kind | EVAL count = expanded, last_time = range_last | KEEP ${columns})`
