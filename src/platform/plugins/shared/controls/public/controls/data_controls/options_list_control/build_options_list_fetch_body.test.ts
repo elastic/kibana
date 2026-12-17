@@ -10,6 +10,12 @@
 import type { FilterableField, FilterableSource } from '@kbn/data-source';
 import type { FetchContext } from '@kbn/presentation-publishing';
 import { buildDslFetchBody } from './build_options_list_fetch_body';
+import { buildOptionsListDashboardFilters } from '../utils';
+
+jest.mock('../utils', () => ({
+  ...jest.requireActual('../utils'),
+  buildOptionsListDashboardFilters: jest.fn(),
+}));
 
 describe('buildDslFetchBody', () => {
   const fieldSpec = { name: 'host', type: 'string', searchable: true, aggregatable: true };
@@ -112,6 +118,44 @@ describe('buildDslFetchBody', () => {
       expect(
         buildBody({ searchString: '45', searchTechnique: 'exact' }, numericField)
       ).toMatchObject({ outcome: 'fetch', body: { searchString: '45', fieldName: 'weightLbs' } });
+    });
+  });
+
+  describe('dashboard context', () => {
+    const dashboardFilters = [{ bool: { filter: [{ match_all: {} }] } }];
+
+    beforeEach(() => {
+      (buildOptionsListDashboardFilters as jest.Mock).mockReturnValue(dashboardFilters);
+    });
+
+    it('builds the request filters from the data source, fetch context and useGlobalFilters', () => {
+      const fetchContext = {
+        isReload: false,
+        query: { language: 'kuery', query: 'animal.keyword : "dog"' },
+        timeRange: { from: 'now-15m', to: 'now' },
+        filters: [],
+      } as Partial<FetchContext> as FetchContext;
+
+      const result = buildDslFetchBody({
+        dataSource: dataViewSource,
+        field: dataViewField,
+        fetchContext,
+        useGlobalFilters: false,
+        searchString: '',
+        sort: { by: '_count', direction: 'desc' },
+        searchTechnique: 'wildcard',
+        requestSize: 10,
+        runPastTimeout: false,
+        selectedOptions: [],
+        ignoreValidations: false,
+      });
+
+      expect(buildOptionsListDashboardFilters).toHaveBeenCalledWith(
+        dataViewSource,
+        fetchContext,
+        false
+      );
+      expect(result).toMatchObject({ outcome: 'fetch', body: { filters: dashboardFilters } });
     });
   });
 });

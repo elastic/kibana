@@ -18,7 +18,7 @@ import { getMockedFinalizeApi } from '../../mocks/control_mocks';
 import { getOptionsListControlFactory } from './get_options_list_control_factory';
 import type { DataControlState, OptionsListDSLControlState } from '@kbn/controls-schemas';
 import { optionsListDSLControlSchema } from '@kbn/controls-schemas';
-import { firstValueFrom, of } from 'rxjs';
+import { Subject, firstValueFrom, of } from 'rxjs';
 import { EsqlSource } from '@kbn/data-source';
 import type { FilterableSource } from '@kbn/data-source';
 import type { OptionsListControlApi } from './types';
@@ -369,6 +369,28 @@ describe('Options List Control Api', () => {
       fetchSpy.mockRejectedValue(new Error('suggestions failed'));
       const { api } = await buildWithState({ required: true });
       await waitFor(() => expect(api.blockingError$?.value?.message).toBe('suggestions failed'));
+    });
+
+    test('clears the blocking error when a later suggestions request succeeds', async () => {
+      fetchSpy.mockRejectedValue(new Error('suggestions failed'));
+      const reload$ = new Subject<void>();
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_DSL_OPTIONS_LIST_STATE,
+          data_view_id: 'myDataViewId',
+          field_name: 'myFieldName',
+        } as OptionsListDSLControlState,
+        finalizeApi,
+        uuid,
+        parentApi: { reload$ },
+      });
+      await waitFor(() => expect(api.blockingError$?.value?.message).toBe('suggestions failed'));
+
+      // refreshing the dashboard triggers a new request, which succeeds
+      fetchSpy.mockResolvedValue({ suggestions: [], totalCardinality: 0 });
+      reload$.next();
+      await waitFor(() => expect(api.blockingError$?.value).toBeUndefined());
     });
   });
 
