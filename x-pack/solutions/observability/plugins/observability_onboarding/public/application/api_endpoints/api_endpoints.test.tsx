@@ -60,6 +60,7 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
 const mockUseApiEndpoints = useApiEndpoints as jest.MockedFunction<typeof useApiEndpoints>;
 const mockUseApiKeys = useApiKeys as jest.MockedFunction<typeof useApiKeys>;
 const mockUseKibana = useKibana as jest.MockedFunction<typeof useKibana>;
+const mockGetManagementUrl = jest.fn();
 
 const renderApiEndpoints = (initialEntry = '/', stacked = false) =>
   render(
@@ -91,6 +92,7 @@ describe('ApiEndpoints', () => {
       keyCreatedBeforeByEndpointId: {},
       createApiKey: jest.fn(),
     });
+    mockGetManagementUrl.mockReturnValue(new Promise<string>(() => {}));
     mockUseKibana.mockReturnValue({
       services: {
         featureFlags: { useBooleanValue: jest.fn().mockReturnValue(false) },
@@ -105,7 +107,7 @@ describe('ApiEndpoints', () => {
           url: {
             locators: {
               get: jest.fn().mockReturnValue({
-                getUrl: jest.fn().mockReturnValue(new Promise<string>(() => {})),
+                getUrl: mockGetManagementUrl,
               }),
             },
           },
@@ -332,7 +334,9 @@ describe('ApiEndpoints', () => {
       ).toEqual(['Prometheus', 'OpenTelemetry', 'Supabase', 'Vercel', 'Elasticsearch']);
       expect(screen.getByText('https://es.example.com')).toBeInTheDocument();
       expect(screen.getByText('https://otlp.example.com:443/_es')).toBeInTheDocument();
-      expect(screen.getByText('Managed bulk does not confirm persistence')).toBeInTheDocument();
+      expect(
+        screen.getByText(/There are two ways to send data to Elasticsearch/)
+      ).toBeInTheDocument();
     });
 
     it('selects the first tab when the link names no endpoint', () => {
@@ -382,7 +386,7 @@ describe('ApiEndpoints', () => {
       );
     });
 
-    it('shows both Elasticsearch URLs and creates the correct key for each', () => {
+    it('links to API Keys for Elasticsearch and creates the Managed bulk key inline', async () => {
       const createApiKey = jest.fn();
       mockUseApiKeys.mockReturnValue({
         encodedApiKeys: {},
@@ -390,8 +394,15 @@ describe('ApiEndpoints', () => {
         keyCreatedBeforeByEndpointId: {},
         createApiKey,
       });
+      const apiKeysUrl = '/s/example/app/management/security/api_keys';
+      mockGetManagementUrl.mockResolvedValue(apiKeysUrl);
       renderApiEndpoints('/endpoints?endpoint=elasticsearch');
 
+      expect(
+        await screen.findByRole('link', {
+          name: 'Create an Elasticsearch API key in Kibana',
+        })
+      ).toHaveAttribute('href', apiKeysUrl);
       expect(screen.getByTestId('endpointFieldStub')).toHaveAttribute(
         'data-label',
         'Elasticsearch endpoint'
@@ -407,12 +418,9 @@ describe('ApiEndpoints', () => {
         'https://www.elastic.co/docs/reference/managed-inputs/elasticsearch-bulk'
       );
 
-      fireEvent.click(screen.getByTestId('apiKeyFieldStub'));
+      expect(screen.queryByTestId('apiKeyFieldStub')).not.toBeInTheDocument();
       fireEvent.click(screen.getByTestId('apiKeyFieldStub-managedBulk'));
-      expect(createApiKey.mock.calls).toEqual([
-        [ApiEndpointId.ElasticsearchApi],
-        [ApiEndpointId.Elasticsearch],
-      ]);
+      expect(createApiKey.mock.calls).toEqual([[ApiEndpointId.Elasticsearch]]);
     });
 
     it('shows only the Elasticsearch endpoint when there is no managed bulk URL', () => {
@@ -422,7 +430,7 @@ describe('ApiEndpoints', () => {
       expect(screen.getByText('https://es.example.com')).toBeInTheDocument();
       expect(screen.queryByTestId('endpointFieldStub-managedBulk')).not.toBeInTheDocument();
       expect(
-        screen.queryByText('Managed bulk does not confirm persistence')
+        screen.queryByText(/There are two ways to send data to Elasticsearch/)
       ).not.toBeInTheDocument();
     });
   });

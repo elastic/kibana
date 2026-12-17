@@ -26,7 +26,6 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { KbnWarningCallout } from '@kbn/ui-callout';
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { ObservabilityOnboardingAppServices } from '../..';
@@ -141,7 +140,8 @@ export const ApiEndpoints = ({
     );
     const rows = [
       {
-        id: isElasticsearch ? ApiEndpointId.ElasticsearchApi : endpoint.id,
+        id: endpoint.id,
+        usesInlineApiKey: !isElasticsearch,
         url: endpoint.url,
         label: isElasticsearch
           ? i18n.translate(
@@ -154,7 +154,7 @@ export const ApiEndpoints = ({
         description: isElasticsearch && (
           <FormattedMessage
             id="xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointDescription"
-            defaultMessage="Use this for search, index management, or the full {bulk} API. Choose it when your shipper needs to know which writes succeeded in Elasticsearch."
+            defaultMessage="Use this for search, index management, or the full {bulk} API."
             values={{ bulk: <EuiCode>{'_bulk'}</EuiCode> }}
           />
         ),
@@ -165,16 +165,15 @@ export const ApiEndpoints = ({
     if (isElasticsearch && managedBulkUrl) {
       rows.push({
         id: ApiEndpointId.Elasticsearch,
+        usesInlineApiKey: true,
         url: managedBulkUrl,
         label: managedBulkLabel,
         description: (
           <FormattedMessage
             id="xpack.observability_onboarding.apiEndpoints.managedBulkEndpointDescription"
-            defaultMessage="Use this for log shippers that send {bulk} {create} actions to {streams} data streams. Elastic buffers writes to absorb short spikes. {docs}"
+            defaultMessage="Use this for log shippers that send {create} actions. {docs}"
             values={{
-              bulk: <EuiCode>{'_bulk'}</EuiCode>,
               create: <EuiCode>{'create'}</EuiCode>,
-              streams: <EuiCode>{'logs-*'}</EuiCode>,
               docs: (
                 <EuiLink
                   href={MANAGED_BULK_DOCS_LINK}
@@ -194,76 +193,104 @@ export const ApiEndpoints = ({
         dataTestSubjSuffix: '-managedBulk',
       });
     }
-    return rows.map(({ id, url, label, description, dataTestSubjSuffix }, index) => (
-      <React.Fragment key={id}>
-        {index > 0 && <EuiHorizontalRule margin="m" />}
-        <SecurityCallout
-          wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
-          hasApiKey={Boolean(encodedApiKeys[id])}
-          isDismissed={Boolean(dismissedByEndpointId[id])}
-          onDismiss={() => dismissCallout(id)}
-        />
-        <EuiSpacer size="m" />
-        <EuiFlexGroup direction={isMobile ? 'column' : 'row'} gutterSize="s" responsive={false}>
-          <EuiFlexItem>
-            <EndpointField
-              url={url}
-              isLoading={isLoading}
-              label={label}
-              dataTestSubjSuffix={dataTestSubjSuffix}
-            />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <ApiKeyField
-              encodedApiKey={encodedApiKeys[id]}
-              isCreating={creatingEndpointId === id}
-              canCreate={canCreateApiKey}
-              wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
-              onCreate={() => createApiKey(id)}
-              dataTestSubjSuffix={dataTestSubjSuffix}
-              ariaLabel={
-                label
-                  ? i18n.translate(
-                      'xpack.observability_onboarding.apiEndpoints.endpointApiKeyAriaLabel',
-                      { defaultMessage: 'API key for {label}', values: { label } }
-                    )
-                  : undefined
-              }
-              isDisabled={creatingEndpointId !== undefined && creatingEndpointId !== id}
-            />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        {description && (
+    return (
+      <>
+        {isElasticsearch && endpoint.url && managedBulkUrl && (
           <>
             <EuiSpacer size="s" />
             <EuiText size="s" color="subdued">
-              <p>{description}</p>
+              <p>
+                <FormattedMessage
+                  id="xpack.observability_onboarding.apiEndpoints.elasticsearchEndpointsIntro"
+                  defaultMessage="There are two ways to send data to Elasticsearch. The Elasticsearch endpoint connects directly and returns per-item bulk results without going through the managed ingest buffer. The Managed bulk endpoint supports {bulk} and related APIs for log shippers. It queues writes to {streams} data streams for indexing later."
+                  values={{
+                    bulk: <EuiCode>{'_bulk'}</EuiCode>,
+                    streams: <EuiCode>{'logs-*'}</EuiCode>,
+                  }}
+                />
+              </p>
             </EuiText>
           </>
         )}
-        {id === ApiEndpointId.Elasticsearch && (
-          <>
-            <EuiSpacer size="s" />
-            <KbnWarningCallout
-              size="s"
-              announceOnMount={false}
-              title={
-                <FormattedMessage
-                  id="xpack.observability_onboarding.apiEndpoints.managedBulkWarningTitle"
-                  defaultMessage="Managed bulk does not confirm persistence"
+        {rows.map(
+          ({ id, url, label, description, dataTestSubjSuffix, usesInlineApiKey }, index) => (
+            <React.Fragment key={dataTestSubjSuffix}>
+              {index > 0 && <EuiHorizontalRule margin="m" />}
+              {usesInlineApiKey && (
+                <SecurityCallout
+                  wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
+                  hasApiKey={Boolean(encodedApiKeys[id])}
+                  isDismissed={Boolean(dismissedByEndpointId[id])}
+                  onDismiss={() => dismissCallout(id)}
                 />
-              }
-              text={
-                <FormattedMessage
-                  id="xpack.observability_onboarding.apiEndpoints.managedBulkWarningDescription"
-                  defaultMessage="A successful bulk item means Elastic queued the write. Elasticsearch indexes it later, and the bulk response omits any indexing errors. Use the Elasticsearch endpoint if your shipper needs per-document indexing results."
-                />
-              }
-            />
-          </>
+              )}
+              <EuiSpacer size="m" />
+              <EuiFlexGroup
+                direction={isMobile ? 'column' : 'row'}
+                gutterSize="s"
+                responsive={false}
+              >
+                <EuiFlexItem>
+                  <EndpointField
+                    url={url}
+                    isLoading={isLoading}
+                    label={label}
+                    dataTestSubjSuffix={dataTestSubjSuffix}
+                  />
+                </EuiFlexItem>
+                {usesInlineApiKey ? (
+                  <EuiFlexItem>
+                    <ApiKeyField
+                      encodedApiKey={encodedApiKeys[id]}
+                      isCreating={creatingEndpointId === id}
+                      canCreate={canCreateApiKey}
+                      wasKeyCreatedBefore={Boolean(keyCreatedBeforeByEndpointId[id])}
+                      onCreate={() => createApiKey(id)}
+                      dataTestSubjSuffix={dataTestSubjSuffix}
+                      ariaLabel={
+                        label
+                          ? i18n.translate(
+                              'xpack.observability_onboarding.apiEndpoints.endpointApiKeyAriaLabel',
+                              { defaultMessage: 'API key for {label}', values: { label } }
+                            )
+                          : undefined
+                      }
+                      isDisabled={creatingEndpointId !== undefined && creatingEndpointId !== id}
+                    />
+                  </EuiFlexItem>
+                ) : canCreateApiKey && apiKeysManagementUrl && url ? (
+                  <EuiFlexItem
+                    grow={false}
+                    css={css`
+                      align-self: ${isMobile ? 'stretch' : 'end'};
+                    `}
+                  >
+                    <EuiButton
+                      size="s"
+                      href={apiKeysManagementUrl}
+                      data-test-subj="observabilityOnboardingCreateElasticsearchApiKey"
+                    >
+                      <FormattedMessage
+                        id="xpack.observability_onboarding.apiEndpoints.createElasticsearchApiKey"
+                        defaultMessage="Create an Elasticsearch API key in Kibana"
+                      />
+                    </EuiButton>
+                  </EuiFlexItem>
+                ) : null}
+              </EuiFlexGroup>
+              {description && (
+                <>
+                  <EuiSpacer size="s" />
+                  <EuiText size="s" color="subdued">
+                    <p>{description}</p>
+                  </EuiText>
+                </>
+              )}
+            </React.Fragment>
+          )
         )}
-      </React.Fragment>
-    ));
+      </>
+    );
   };
 
   const selectedEndpointUsesManagedInput = selectedEndpoint.usesManagedInput;
