@@ -108,7 +108,12 @@ export const DynamicConnectorActionsField: React.FC<DynamicConnectorActionsField
     try {
       const res = await http.post<ExecuteResponse>(
         `/api/actions/connector/${encodeURIComponent(connectorId)}/_execute`,
-        { body: JSON.stringify({ params: { subAction: discoveryAction, subActionParams: {} } }) }
+        {
+          // The user asked for the listing, so skip Kibana's cache.
+          body: JSON.stringify({
+            params: { subAction: discoveryAction, subActionParams: { refresh: true } },
+          }),
+        }
       );
       if (res.status !== 'ok') {
         throw new Error(res.message ?? res.service_message ?? 'The server returned an error.');

@@ -19,6 +19,7 @@ import type {
   PlatformServices,
 } from '@kbn/connector-specs';
 import type { GetAxiosInstanceWithAuthFn, GetCredentialFn } from '../get_axios_instance';
+import { clearDiscoveryCache } from './discovery_cache';
 import { LeasePool } from '../lease_pool';
 import { createConnectorNetworkSettings } from './create_connector_network_settings';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
@@ -1907,6 +1908,79 @@ describe('generateExecutorFunction', () => {
 
     const makeExecutorOptionsForUnknown = () =>
       makeExecOptions({ subAction: 'remote_tool', subActionParams: {} });
+  });
+
+  describe('discovery action cache', () => {
+    const discoveryHandler = jest.fn();
+
+    const makeDiscoveryExecutor = () =>
+      generateExecutorFunction({
+        actions: makeActions(discoveryHandler),
+        dynamicActions: { discoveryAction: 'testAction', handler: jest.fn() },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+    const run = (
+      overrides: { profileUid?: string; config?: Record<string, unknown>; refresh?: boolean } = {}
+    ) => {
+      const { profileUid, config, refresh } = overrides;
+      return makeDiscoveryExecutor()({
+        ...makeExecOptions({
+          subAction: 'testAction',
+          subActionParams: refresh ? { refresh: true } : {},
+        }),
+        profileUid,
+        ...(config ? { config } : {}),
+      });
+    };
+
+    beforeEach(() => {
+      clearDiscoveryCache();
+      discoveryHandler.mockReset().mockResolvedValue([{ name: 'tool' }]);
+    });
+
+    it('asks the server once for repeated listings by the same user', async () => {
+      await run({ profileUid: 'u1' });
+      const second = await run({ profileUid: 'u1' });
+
+      expect(second).toMatchObject({ status: 'ok', data: [{ name: 'tool' }] });
+      expect(discoveryHandler).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not share a listing between users', async () => {
+      await run({ profileUid: 'u1' });
+      await run({ profileUid: 'u2' });
+
+      expect(discoveryHandler).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again after the connector settings change', async () => {
+      await run({ profileUid: 'u1' });
+      await run({ profileUid: 'u1', config: { url: 'https://other.example.com' } });
+
+      expect(discoveryHandler).toHaveBeenCalledTimes(2);
+    });
+
+    it('asks again when refresh is requested', async () => {
+      await run({ profileUid: 'u1' });
+      await run({ profileUid: 'u1', refresh: true });
+
+      expect(discoveryHandler).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a failure', async () => {
+      discoveryHandler.mockRejectedValueOnce(new Error('429'));
+
+      const failed = await run({ profileUid: 'u1' });
+      const retried = await run({ profileUid: 'u1' });
+
+      expect(failed.status).toBe('error');
+      expect(retried).toMatchObject({ status: 'ok' });
+    });
   });
 
   describe('selectedActions enforcement', () => {

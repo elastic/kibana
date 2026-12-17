@@ -85,7 +85,9 @@ describe('DynamicConnectorActionsField', () => {
     await userEvent.click(screen.getByTestId('dynamicConnectorActionsDiscoverButton'));
 
     expect(post).toHaveBeenCalledWith('/api/actions/connector/conn-1/_execute', {
-      body: JSON.stringify({ params: { subAction: 'listTools', subActionParams: {} } }),
+      body: JSON.stringify({
+        params: { subAction: 'listTools', subActionParams: { refresh: true } },
+      }),
     });
     // Nothing chosen yet: the first discovery selects the read-only tools.
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(['search_docs']));

@@ -51,7 +51,7 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 ## Connector actions [mcp-server-connector-actions]
 
 `listTools`
-:   List the tools that the MCP server exposes, with their descriptions and input schemas. {{kib}} uses it to fill the tool picker and to describe the selected tools to agents and workflows. It runs whether or not you select it, and agents can't call it directly.
+:   List the tools that the MCP server exposes, with their descriptions and input schemas. {{kib}} uses it to fill the tool picker and to describe the selected tools to agents and workflows. It runs whether or not you select it, and agents can't call it directly. {{kib}} caches the listing for a few minutes for each connector and user, so agents and workflows don't ask the server on every use. **Discover tools** always asks the server again.
 
 Each tool that you select is also available as an action with the same name as the tool. Its parameters are the tool's own input schema.
 

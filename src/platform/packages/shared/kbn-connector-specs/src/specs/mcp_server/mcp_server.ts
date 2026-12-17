@@ -19,7 +19,15 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
 import { parseJsonTextFromContentParts } from '../../lib/mcp';
 
-const ListToolsInputSchema = lazySchema(() => z.object({}));
+// Kibana caches the listing per connector and user; `refresh` asks the server again.
+const ListToolsInputSchema = lazySchema(() =>
+  z.object({
+    refresh: z
+      .boolean()
+      .optional()
+      .describe('Ask the server again instead of using a listing from the last few minutes.'),
+  })
+);
 
 export const McpServer: ConnectorSpec = {
   metadata: {

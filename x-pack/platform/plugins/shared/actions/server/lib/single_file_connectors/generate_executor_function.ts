@@ -42,6 +42,7 @@ import {
   getVendorStatus,
 } from './classify_connector_failure';
 import { createSessionCache } from './create_session_cache';
+import { getDiscoveryCacheKey, withDiscoveryCache } from './discovery_cache';
 
 type RecordUnknown = Record<string, unknown>;
 interface FetchOptions {
@@ -371,7 +372,14 @@ export const generateExecutorFunction = ({
 
     try {
       let data = {};
-      const res = await action.handler(actionContext, subActionParams);
+      const isDiscovery = dynamicActions?.discoveryAction === subAction;
+      const res = isDiscovery
+        ? await withDiscoveryCache({
+            key: getDiscoveryCacheKey({ connectorId, profileUid, config, secrets }),
+            refresh: (subActionParams as { refresh?: unknown } | undefined)?.refresh === true,
+            load: () => action.handler(actionContext, subActionParams),
+          })
+        : await action.handler(actionContext, subActionParams);
 
       if (res != null) {
         data = res as Record<string, unknown>;

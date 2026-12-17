@@ -453,7 +453,9 @@ export interface ConnectorSandbox {
 export interface DynamicActionsDefinition {
   /**
    * The action that lists the dynamic actions. Kibana calls it to fill the picker, workflow steps
-   * and agent attachments, so it stays callable whatever `selectedActions` holds.
+   * and agent attachments, so it stays callable whatever `selectedActions` holds. Its result is
+   * cached per connector and user for a few minutes; the action's input can accept `refresh: true`
+   * to bypass the cache.
    */
   discoveryAction?: string;
   /** Runs the action called `actionName` with the caller's params. */

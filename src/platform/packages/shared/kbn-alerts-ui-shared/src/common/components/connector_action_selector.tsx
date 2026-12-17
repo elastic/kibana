@@ -80,10 +80,6 @@ export interface ConnectorActionSelectorProps {
   actions: ConnectorActionDef[];
   readOnly?: boolean;
   errorMessage?: string;
-  /**
-   * Always select explicit names: no "All" sentinel, so actions added later are never enabled.
-   * "Select all" then stores the current list.
-   */
   requireExplicitSelection?: boolean;
 }
 
