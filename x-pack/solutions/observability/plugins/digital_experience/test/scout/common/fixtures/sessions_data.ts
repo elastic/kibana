@@ -67,6 +67,9 @@ export const FRUSTRATED_SESSION = {
 
 export const FRUSTRATED_TARGET = '#pay';
 
+/** Every page load of the summaries, under the default Apdex T of 3 s: each application's Apdex is 1. */
+export const SESSION_LOAD_TIME_MS = 1200;
+
 /** Sessions on Firefox: every third one. */
 export const FIREFOX_SESSIONS = 4;
 
@@ -151,6 +154,11 @@ const summaryOf = (
           .map((value) => value.toLowerCase())
       ),
     ],
+    load_time: {
+      p75: SESSION_LOAD_TIME_MS,
+      count: journey.length,
+      histogram: { values: [SESSION_LOAD_TIME_MS], counts: [journey.length] },
+    },
     web_vitals: { lcp: 1800, cls: 0.05 },
     web_vital_samples: {
       lcp: { count: 1, good: 1, needs_improvement: 0, poor: 0 },
@@ -443,6 +451,34 @@ export const ingestOwnedSessions = async (
     esClient,
     ownedSessionIds(sessions).map((id, index) => {
       return summaryOf(sessionsStartMs, index, { id, environment: sessions.environment });
+    })
+  );
+  return sessionsStartMs;
+};
+
+/**
+ * Writes one session of `sessions` for `service` per entry of `fields`, each with those fields in
+ * place of its own, resolving to when the first one starts.
+ */
+export const ingestOwnedSessionsWith = async (
+  esClient: EsClient,
+  sessions: OwnedSessions,
+  service: string,
+  fields: ReadonlyArray<Partial<ReturnType<typeof summaryOf>>>
+): Promise<number> => {
+  const sessionsStartMs = Date.now() - DAY_MS;
+  const ids = ownedSessionIds(sessions);
+  await indexOwnedSessions(
+    esClient,
+    fields.map((overrides, index) => {
+      return {
+        ...summaryOf(sessionsStartMs, index, {
+          id: ids[index],
+          environment: sessions.environment,
+          service,
+        }),
+        ...overrides,
+      };
     })
   );
   return sessionsStartMs;

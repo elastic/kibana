@@ -31,6 +31,21 @@ apiTest.describe('Digital Experience Apdex threshold', { tag: DIGITAL_EXPERIENCE
     await apiServices.core.settings(FLAG_ON_OVERRIDE);
   });
 
+  /** The applications a test saved a threshold for in the default space, reset even when it fails. */
+  const savedServiceNames = new Set<string>();
+
+  apiTest.afterEach(async ({ apiClient, requestAuth }) => {
+    const { apiKeyHeader } = await requestAuth.getApiKeyForAdmin();
+    for (const serviceName of savedServiceNames) {
+      await apiClient.put(thresholdPath(serviceName), {
+        headers: { ...COMMON_HEADERS, ...apiKeyHeader },
+        body: { thresholdMs: null },
+        responseType: 'json',
+      });
+    }
+    savedServiceNames.clear();
+  });
+
   apiTest.afterAll(async ({ apiServices }) => {
     await apiServices.core.settings(FLAG_RESET_OVERRIDE);
   });
@@ -40,7 +55,9 @@ apiTest.describe('Digital Experience Apdex threshold', { tag: DIGITAL_EXPERIENCE
     async ({ apiClient, requestAuth }) => {
       const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(ALL_ROLE);
       const headers = { ...COMMON_HEADERS, ...apiKeyHeader };
-      const path = thresholdPath(`scout-apdex-${randomUUID()}`);
+      const serviceName = `scout-apdex-${randomUUID()}`;
+      const path = thresholdPath(serviceName);
+      savedServiceNames.add(serviceName);
 
       const initial = await apiClient.get(path, { headers, responseType: 'json' });
       expect(initial).toHaveStatusCode(200);
@@ -80,6 +97,7 @@ apiTest.describe('Digital Experience Apdex threshold', { tag: DIGITAL_EXPERIENCE
       const headers = { ...COMMON_HEADERS, ...apiKeyHeader };
       const serviceName = `scout-apdex-${randomUUID()}`;
       const spaceId = `dx-apdex-${randomUUID().slice(0, 8)}`;
+      savedServiceNames.add(serviceName);
       await kbnClient.spaces.create({ id: spaceId, name: spaceId });
 
       try {
@@ -115,12 +133,7 @@ apiTest.describe('Digital Experience Apdex threshold', { tag: DIGITAL_EXPERIENCE
           isDefault: false,
         });
       } finally {
-        await apiClient.put(thresholdPath(serviceName), {
-          headers,
-          body: { thresholdMs: null },
-          responseType: 'json',
-        });
-        // Deleting the space deletes its settings.
+        // Deleting the space deletes its settings; `afterEach` resets the default space's.
         await kbnClient.spaces.delete(spaceId).catch(() => {});
       }
     }

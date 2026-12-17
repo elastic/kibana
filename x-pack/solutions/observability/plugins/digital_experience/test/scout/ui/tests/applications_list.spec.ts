@@ -36,7 +36,8 @@ test.describe(
       await test.step('shows the score with the default target', async () => {
         const apdex = digitalExperience.applicationApdex(OTEL_APPS.shop);
 
-        await expect(apdex).toContainText(/\d\.\d{2}/);
+        // Every summary's page loads take `SESSION_LOAD_TIME_MS`, under the default T.
+        await expect(apdex).toContainText('1.00');
         await expect(apdex).toContainText('T = 3 s (default)');
       });
 
@@ -49,7 +50,7 @@ test.describe(
 
         await header.getByText('Apdex', { exact: true }).click();
         await expect(header).toHaveAttribute('aria-sort', 'descending');
-        await expect(digitalExperience.applicationApdex(OTEL_APPS.shop)).toContainText(/\d\.\d{2}/);
+        await expect(digitalExperience.applicationApdex(OTEL_APPS.shop)).toContainText('1.00');
       });
     });
 
