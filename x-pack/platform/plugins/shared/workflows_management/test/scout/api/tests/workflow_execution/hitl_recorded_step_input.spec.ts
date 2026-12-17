@@ -140,9 +140,15 @@ const expectMirroredToken = (step: WorkflowStepExecutionDto | undefined): void =
   );
 };
 
+const FORM_APP_PATH_PATTERN = /\/forms\/resume\/([^/]+)\/([^/]+)$/;
+
+// The form link opens the forms app. Its values go to the public resume API of the same step.
 const resumeEndpoint = (formOrActionUrl: string): string => {
   const url = new URL(formOrActionUrl);
-  url.pathname = url.pathname.replace(/\/form$/, '');
+  url.pathname = url.pathname.replace(
+    FORM_APP_PATH_PATTERN,
+    '/api/workflows/executions/$1/steps/$2/resume/external'
+  );
   return url.toString();
 };
 

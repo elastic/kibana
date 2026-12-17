@@ -59,6 +59,15 @@ const externalResumeFormQuerySchema = schema.object({
   }),
 });
 
+// The public form route keeps its published contract: an empty token is valid input, and the
+// form app rejects it after the redirect.
+const legacyExternalResumeFormQuerySchema = schema.object({
+  token: schema.string({
+    maxLength: MAX_HITL_EXTERNAL_RESUME_TOKEN_LENGTH,
+    meta: { description: 'The resume token authenticating this request.' },
+  }),
+});
+
 type ExternalResumeFormParams = typeof externalResumeFormParamsSchema.type;
 type ExternalResumeFormQuery = typeof externalResumeFormQuerySchema.type;
 
@@ -138,7 +147,7 @@ export function registerExternalResumeFormRoute(deps: RouteDependencies) {
         validate: {
           request: {
             params: externalResumeFormParamsSchema,
-            query: externalResumeFormQuerySchema,
+            query: legacyExternalResumeFormQuerySchema,
           },
         },
       },

@@ -1345,6 +1345,12 @@ describe('Execution Routes', () => {
         },
       });
     });
+
+    it('keeps its published token contract: an empty token is valid input', () => {
+      const querySchema = routeHandlers[`GET:${path}`]?.querySchema;
+      expect(() => querySchema?.validate({ token: '' })).not.toThrow();
+      expect(() => querySchema?.validate({ token: 'x'.repeat(129) })).toThrow();
+    });
   });
 
   describe('external resume form app', () => {
