@@ -49,23 +49,18 @@ const CodePanel: React.FC<CodePanelProps> = (props) => {
 
   let rawStack = '';
   try {
-    if (typeof error?.stack === 'string') {
+    if (typeof error.stack === 'string') {
       rawStack = error.stack;
     }
   } catch {
     // Ignore errors thrown by a custom stack getter
   }
 
-  const errorStack = rawStack
-    ? errorString && rawStack.startsWith(errorString)
-      ? rawStack
-      : [errorString, rawStack].filter(Boolean).join('\n')
-    : errorString;
-  const errorName = errorComponentName ? strings.details.componentName(errorComponentName) : null;
-  const componentStack =
-    typeof errorInfo?.componentStack === 'string'
-      ? errorInfo.componentStack.replace(/^\n+/, '') || null
-      : null;
+  const errorStack = rawStack.startsWith(errorString)
+    ? rawStack
+    : [errorString, rawStack].filter(Boolean).join('\n');
+  const errorName = errorComponentName && strings.details.componentName(errorComponentName);
+  const componentStack = errorInfo?.componentStack?.replace(/^\n+/, '');
   const componentDetails = [errorName, componentStack].filter(Boolean).join('\n');
   const errorDetails = [errorStack, componentDetails].filter(Boolean).join('\n\n');
 
