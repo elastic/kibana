@@ -907,51 +907,6 @@ describe('customContentEmbeddableFactory', () => {
       });
     });
 
-    describe('generating with AI before the dashboard publishes its control values', () => {
-      const region = { key: 'region', value: 'All', type: ESQLVariableType.VALUES };
-      const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-      const withRegion = expect.objectContaining({
-        attachments: [
-          expect.objectContaining({ data: expect.objectContaining({ esql_variables: [region] }) }),
-        ],
-      });
-
-      const setUp = async () => {
-        const openChat = jest.fn();
-        mockAgentBuilder = {
-          openChat,
-          events: {
-            ui: { activeConversation$: new BehaviorSubject(null) },
-            getChatEvents$: jest.fn(() => new Subject()),
-          },
-        };
-        const isFetchPaused$ = new BehaviorSubject(true);
-        const { embeddable } = await buildEmbeddable(
-          { ...baseState, template: undefined },
-          { isFetchPaused$, esqlVariables$: new BehaviorSubject([region]) }
-        );
-        await act(async () => render(<embeddable.Component />));
-        await flush();
-        return { embeddable, openChat, isFetchPaused$ };
-      };
-
-      it('waits for the controls when the chat is opened from the edit flyout', async () => {
-        const { embeddable, openChat, isFetchPaused$ } = await setUp();
-        await act(async () => embeddable.api.onEdit({ isNewPanel: true }));
-        await renderFlyoutContent();
-
-        act(() => {
-          capturedFlyoutProps?.onGenerateWithChat?.('<p>draft</p>', ['FROM logs']);
-        });
-        await flush();
-        expect(openChat).not.toHaveBeenCalled();
-
-        await act(async () => isFetchPaused$.next(false));
-
-        await waitFor(() => expect(openChat).toHaveBeenCalledWith(withRegion));
-      });
-    });
-
     it('counts a visible panel waiting for the dashboard controls as loading, so exports wait for it', async () => {
       const { embeddable } = await buildEmbeddable(baseState, {
         isFetchPaused$: new BehaviorSubject(true),
@@ -1168,24 +1123,29 @@ describe('customContentEmbeddableFactory', () => {
       expect(removePanel).not.toHaveBeenCalled();
     });
 
-    it('clicking "Generate with chat" from the flyout calls openChat and closes the flyout', async () => {
-      const openChat = jest.fn();
-      mockAgentBuilder = {
-        openChat,
-        events: {
-          ui: { activeConversation$: new BehaviorSubject(null) },
-          getChatEvents$: jest.fn(() => new Subject()),
-        },
-      };
+    it('clicking "Generate with chat" from the flyout adds the draft to the chat and closes the flyout', async () => {
+      mockHasAction.mockReturnValue(true);
+      mockAddToChatAction.isCompatible.mockResolvedValue(true);
       const { embeddable } = await buildEmbeddable(baseState);
       await act(async () => render(<embeddable.Component />));
 
       await act(async () => embeddable.api.onEdit());
       await renderFlyoutContent();
 
-      await act(async () => capturedFlyoutProps!.onGenerateWithChat?.('draft', []));
+      await act(async () =>
+        capturedFlyoutProps!.onGenerateWithChat?.('draft', ['FROM a', 'FROM b'])
+      );
+      await act(async () => mockFlyoutOnClose);
 
-      expect(openChat).toHaveBeenCalledWith(expect.objectContaining({ newConversation: true }));
+      expect(mockAddToChatAction.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          embeddable: embeddable.api,
+          pathway: 'custom_content_flyout',
+          draft: { template: 'draft', esql_query: ['FROM a', 'FROM b'] },
+        })
+      );
+      expect(embeddable.api.serializeState().template).toBe('<div>static html</div>');
+      mockHasAction.mockReset();
     });
 
     it('gives the flyout the additional queries of the panel, so its preview can fetch them', async () => {
@@ -1250,45 +1210,11 @@ describe('customContentEmbeddableFactory', () => {
       expect(after).toBe(before);
     });
 
-    it('sends the queries of the flyout draft to the chat', async () => {
-      const openChat = jest.fn();
-      mockAgentBuilder = {
-        openChat,
-        events: {
-          ui: { activeConversation$: new BehaviorSubject(null) },
-          getChatEvents$: jest.fn(() => new Subject()),
-        },
-      };
-      const { embeddable } = await buildEmbeddable({
-        ...baseState,
-        esql_query: ['FROM a', 'FROM b', 'FROM c'],
-      });
-      await act(async () => render(<embeddable.Component />));
-
-      await act(async () => embeddable.api.onEdit());
-      await renderFlyoutContent();
-
-      await act(async () =>
-        capturedFlyoutProps!.onGenerateWithChat?.('draft', ['FROM a', 'FROM b', 'FROM c'])
-      );
-
-      expect(openChat.mock.calls[0][0].attachments[0].data).toMatchObject({
-        esql_query: 'FROM a',
-        additional_esql_queries: ['FROM b', 'FROM c'],
-      });
-    });
-
     it('clicking "Generate with chat" from the flyout on a new panel does not remove it', async () => {
       const removePanel = jest.fn();
-      const openChat = jest.fn();
       mockApiIsPresentationContainer.mockReturnValue(true);
-      mockAgentBuilder = {
-        openChat,
-        events: {
-          ui: { activeConversation$: new BehaviorSubject(null) },
-          getChatEvents$: jest.fn(() => new Subject()),
-        },
-      };
+      mockHasAction.mockReturnValue(true);
+      mockAddToChatAction.isCompatible.mockResolvedValue(true);
       const { embeddable } = await buildEmbeddable(baseState, { removePanel });
       await act(async () => render(<embeddable.Component />));
 
@@ -1298,8 +1224,9 @@ describe('customContentEmbeddableFactory', () => {
       await act(async () => capturedFlyoutProps!.onGenerateWithChat?.('draft', []));
       await act(async () => mockFlyoutOnClose);
 
-      expect(openChat).toHaveBeenCalled();
+      expect(mockAddToChatAction.execute).toHaveBeenCalled();
       expect(removePanel).not.toHaveBeenCalled();
+      mockHasAction.mockReset();
     });
   });
 
@@ -1325,31 +1252,29 @@ describe('customContentEmbeddableFactory', () => {
     // `useBatchedPublishingSubjects` flushes on the next macrotask
     const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+    const buildToolCallEvent = (toolId: string, params: Record<string, unknown>) => ({
+      type: 'tool_call',
+      data: { tool_call_id: 'tool-call-2', tool_id: toolId, params },
+    });
+
     const renderGeneratingPanel = async (isNewConversation = false) => {
       const chatEvents$ = new Subject<unknown>();
       const activeConversation$ = new BehaviorSubject<{ id?: string }>({
         id: isNewConversation ? undefined : 'conv-1',
       });
       const getChatEvents$ = jest.fn(() => chatEvents$);
-      const openChat = jest.fn();
-      mockAgentBuilder = { openChat, events: { ui: { activeConversation$ }, getChatEvents$ } };
+      mockAgentBuilder = { events: { ui: { activeConversation$ }, getChatEvents$ } };
 
       const { embeddable } = await buildEmbeddable(baseState);
       await act(async () => render(<embeddable.Component />));
-      await act(async () => embeddable.api.onEdit());
-      await renderFlyoutContent();
-      await act(async () => capturedFlyoutProps?.onGenerateWithChat?.('draft', []));
-      await act(async () => {
-        openChat.mock.calls[0][0].onSubmit();
-        await flush();
-      });
 
       const emit = (...events: unknown[]) =>
         act(async () => {
           events.forEach((event) => chatEvents$.next(event));
           await flush();
         });
-      return { embeddable, emit, activeConversation$, getChatEvents$, openChat };
+      await emit(buildToolCallEvent('custom_content_update_panel', { embeddable_id: 'test-uuid' }));
+      return { embeddable, emit, activeConversation$, getChatEvents$ };
     };
 
     const expectGenerating = (isGenerating: boolean) =>
@@ -1430,24 +1355,6 @@ describe('customContentEmbeddableFactory', () => {
       expect(embeddable.api.serializeState().esql_query).toEqual(['FROM a']);
     });
 
-    const buildToolCallEvent = (toolId: string, params: Record<string, unknown>) => ({
-      type: 'tool_call',
-      data: { tool_call_id: 'tool-call-2', tool_id: toolId, params },
-    });
-
-    it('does not show the generating state again when a later message is submitted', async () => {
-      const { emit, openChat } = await renderGeneratingPanel();
-      await emit({ type: TimelineEventType.executionTerminated, execution_id: 'e1', data: {} });
-      expectGenerating(false);
-
-      await act(async () => {
-        openChat.mock.calls[0][0].onSubmit();
-        await flush();
-      });
-
-      expectGenerating(false);
-    });
-
     it.each([
       ['the update tool', 'custom_content_update_panel', { embeddable_id: 'test-uuid' }],
       [
@@ -1510,41 +1417,6 @@ describe('customContentEmbeddableFactory', () => {
   });
 
   describe('handleGenerateWithChat', () => {
-    it('shows a generating state while the panel chat round is running', async () => {
-      const openChat = jest.fn();
-      mockAgentBuilder = {
-        openChat,
-        events: {
-          ui: { activeConversation$: new BehaviorSubject(null) },
-          getChatEvents$: jest.fn(() => new Subject()),
-        },
-      };
-
-      const { embeddable } = await buildEmbeddable(baseState);
-      await act(async () => render(<embeddable.Component />));
-      await act(async () => embeddable.api.onEdit());
-      await renderFlyoutContent();
-      await act(async () => capturedFlyoutProps?.onGenerateWithChat?.('draft', []));
-
-      await act(async () => {
-        openChat.mock.calls[0][0].onSubmit();
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-      expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
-        'data-is-generating',
-        'true'
-      );
-
-      await act(async () => {
-        openChat.mock.calls[0][0].onClose();
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-      expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
-        'data-is-generating',
-        'false'
-      );
-    });
-
     describe('from the empty prompt', () => {
       const renderEmptyPanel = async (parentApi: Record<string, unknown> = {}) => {
         mockHasAction.mockReturnValue(true);

@@ -30,6 +30,7 @@ import {
   hasValidNewDashboardMetadata,
   upsertDashboardSchema,
   type DashboardValidator,
+  type ResolvePanelContent,
 } from '@kbn/dashboard-agent-authoring';
 import {
   dashboardTools,
@@ -37,7 +38,10 @@ import {
   type DashboardUpdatedUiEventData,
 } from '../../../common';
 import { retrieveLatestVersion } from './attachment_state';
-import { createAttachmentPanelResolver } from './resolvers/attachment_panel_resolver';
+import {
+  createAttachmentPanelResolver,
+  toPanelContent,
+} from './resolvers/attachment_panel_resolver';
 import { createControlFieldCapabilitiesResolver } from './resolvers/control_field_capabilities_resolver';
 import { createEsqlControlColumnTypeResolver } from './resolvers/esql_control_column_type_resolver';
 import { createLayoutArranger } from './layout_arranger';
@@ -86,6 +90,38 @@ const getConfigTitle = (config: unknown): string | undefined =>
     ? asString(config.title)
     : undefined;
 
+const getLinkedCopyData = (
+  attachments: AttachmentStateManager,
+  dashboardAttachmentId: string,
+  panelId: string
+): VisualizationAttachmentData | undefined => {
+  const record = attachments.getAttachmentRecord(`panel-${dashboardAttachmentId}-${panelId}`);
+  return record && isAttachmentActive(record)
+    ? (getLatestVersion(record)?.data as VisualizationAttachmentData | undefined)
+    : undefined;
+};
+
+/** Edits of a panel whose linked copy is a draft from the panel editor start from the draft. */
+const withLinkedDrafts =
+  (
+    resolvePanelContent: ResolvePanelContent,
+    attachments: AttachmentStateManager,
+    dashboardAttachmentId: string
+  ): ResolvePanelContent =>
+  (request) => {
+    const { existingPanel } = request;
+    const copy =
+      existingPanel && getLinkedCopyData(attachments, dashboardAttachmentId, existingPanel.id);
+    if (!existingPanel || !copy?.context?.draft) return resolvePanelContent(request);
+    const { type, config } = toPanelContent(copy);
+    if (type !== existingPanel.type) return resolvePanelContent(request);
+    const { title, ...draftConfig } = config as Record<string, unknown>;
+    return resolvePanelContent({
+      ...request,
+      existingPanel: { ...existingPanel, config: { ...existingPanel.config, ...draftConfig } },
+    });
+  };
+
 /**
  * Writes a new version of the chat's linked copy of each updated panel, from the panel's new config.
  * The copy keeps its query, time range and context. Returns the copies that changed.
@@ -114,7 +150,8 @@ const syncLinkedCopies = async ({
       record && isAttachmentActive(record) ? getLatestVersion(record) : undefined;
     const previous = previousVersion?.data as VisualizationAttachmentData | undefined;
     if (!previousVersion || !previous) continue;
-    const { query, time_range: timeRange, context } = previous;
+    const { query, time_range: timeRange, context: previousContext } = previous;
+    const { draft, ...context } = previousContext ?? {};
     try {
       const copy = await attachments.update(copyId, {
         data: {
@@ -125,7 +162,7 @@ const syncLinkedCopies = async ({
             query,
             time_range: timeRange,
           }),
-          ...(context && { context }),
+          ...(previousContext && { context }),
         },
       });
       if (copy && copy.current_version > previousVersion.version) {
@@ -252,12 +289,11 @@ Changes are applied one by one: failed ones are listed in \`failures\` with the 
           dashboardData: latestVersion?.data,
           upsert,
           logger,
-          resolvePanelContent: createPanelResolver({
-            logger,
-            modelProvider,
-            events,
-            esClient,
-          }),
+          resolvePanelContent: withLinkedDrafts(
+            createPanelResolver({ logger, modelProvider, events, esClient }),
+            attachments,
+            dashboardAttachmentId
+          ),
           resolveAttachmentPanel: createAttachmentPanelResolver({ attachments }),
           resolveControlFieldCapabilities: createControlFieldCapabilitiesResolver({
             esClient: esClient.asCurrentUser,

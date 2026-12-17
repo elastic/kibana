@@ -72,8 +72,14 @@ export interface AddToChatActionDeps {
   linkedDashboard$: Observable<LinkedDashboard | undefined>;
 }
 
-/** Callers outside the panel menu name their pathway for telemetry. */
-type AddToChatActionContext = EmbeddableApiContext & { pathway?: string };
+/**
+ * Callers outside the panel menu name their pathway for telemetry. A panel editor passes its
+ * unsaved state as a draft, which the copy holds in place of the panel's state.
+ */
+type AddToChatActionContext = EmbeddableApiContext & {
+  pathway?: string;
+  draft?: CustomContentState;
+};
 
 /** Where a copy of a dashboard panel links back to the panel. */
 interface PanelLink {
@@ -90,9 +96,14 @@ const isCopyablePanel = (embeddable: unknown): embeddable is CopyablePanel =>
   apiHasSerializableState(embeddable) &&
   !apiCanBePinned(embeddable);
 
-const isEmptyCustomPanel = (embeddable: CopyablePanel): boolean =>
+const getPanelState = (embeddable: CopyablePanel, draft?: CustomContentState): object => ({
+  ...embeddable.serializeState(),
+  ...draft,
+});
+
+const isEmptyCustomPanel = (embeddable: CopyablePanel, draft?: CustomContentState): boolean =>
   embeddable.type === CUSTOM_CONTENT_EMBEDDABLE_TYPE &&
-  !(embeddable.serializeState() as CustomContentState).template;
+  !(getPanelState(embeddable, draft) as CustomContentState).template;
 
 const hasTypeDisplayName = (embeddable: unknown): embeddable is HasTypeDisplayName =>
   typeof (embeddable as Partial<HasTypeDisplayName> | null)?.getTypeDisplayName === 'function';
@@ -188,7 +199,8 @@ const getDashboardContext = (
 
 const buildPanelCopy = (
   embeddable: CopyablePanel,
-  dashboardContext?: { context: VisualizationContext; link?: PanelLink }
+  dashboardContext?: { context: VisualizationContext; link?: PanelLink },
+  draft?: CustomContentState
 ): VisualizationAttachmentInput => {
   const timeRange = getTimeRange(embeddable);
   const dataSourceDescription = describeDataViews(embeddable);
@@ -203,7 +215,7 @@ const buildPanelCopy = (
     : {
         type: VISUALIZATION_ATTACHMENT_TYPE,
         data: panelToVisualizationData(
-          { type: embeddable.type, config: embeddable.serializeState() },
+          { type: embeddable.type, config: getPanelState(embeddable, draft) },
           { title: getPanelTitle(embeddable), query: dataSourceDescription, time_range: timeRange }
         ),
       };
@@ -212,6 +224,7 @@ const buildPanelCopy = (
     ...getPageContext(embeddable),
     ...dashboardContext?.context,
     ...(link && { dashboard_attachment_id: link.dashboardAttachmentId, panel_id: link.panelId }),
+    ...(link && draft && { draft: true }),
   };
   return {
     ...copy,
@@ -267,9 +280,9 @@ export const createAddToChatAction = ({
     return canWriteDashboards && !!dashboardApi && canApplyAgentChangesInPlace(dashboardApi);
   };
 
-  const canAddToChat = async (embeddable: unknown): Promise<boolean> => {
+  const canAddToChat = async (embeddable: unknown, draft?: CustomContentState): Promise<boolean> => {
     if (!isCopyablePanel(embeddable)) return false;
-    if (isEmptyCustomPanel(embeddable) && !canLinkPanel(embeddable)) return false;
+    if (isEmptyCustomPanel(embeddable, draft) && !canLinkPanel(embeddable)) return false;
     const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
     if (parent && canvasDashboardApis.has(parent)) {
       return false;
@@ -287,17 +300,17 @@ export const createAddToChatAction = ({
         defaultMessage: 'Add to chat',
       }),
     getIconType: () => 'addToChat',
-    isCompatible: ({ embeddable }) => canAddToChat(embeddable),
-    execute: async ({ embeddable, pathway = PANEL_ADD_TO_CHAT_PATHWAY }) => {
-      if (!isCopyablePanel(embeddable) || !(await canAddToChat(embeddable))) {
+    isCompatible: ({ embeddable, draft }) => canAddToChat(embeddable, draft),
+    execute: async ({ embeddable, pathway = PANEL_ADD_TO_CHAT_PATHWAY, draft }) => {
+      if (!isCopyablePanel(embeddable) || !(await canAddToChat(embeddable, draft))) {
         return;
       }
       const dashboardApi = getOpenDashboardApi(embeddable);
       const dashboardContext = dashboardApi
         ? getDashboardContext(embeddable, dashboardApi, await attachDashboard(dashboardApi))
         : undefined;
-      if (isEmptyCustomPanel(embeddable) && !dashboardContext?.link) return;
-      await addAttachmentToChat(agentBuilder, buildPanelCopy(embeddable, dashboardContext));
+      if (isEmptyCustomPanel(embeddable, draft) && !dashboardContext?.link) return;
+      await addAttachmentToChat(agentBuilder, buildPanelCopy(embeddable, dashboardContext, draft));
       try {
         analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.AddToChatClicked, {
           pathway,

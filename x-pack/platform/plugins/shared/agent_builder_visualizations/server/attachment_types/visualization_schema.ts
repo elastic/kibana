@@ -40,6 +40,7 @@ const getSharedFields = () => ({
       filters: z.array(asCodeFilterSchema).max(100).optional(),
       dashboard_attachment_id: z.string().max(512).optional(),
       panel_id: z.string().max(256).optional(),
+      draft: z.boolean().optional(),
       controls: z
         .array(z.record(z.string().max(256), z.unknown()))
         .max(100)

@@ -49,9 +49,7 @@ import {
   combineLatest,
   distinctUntilChanged,
   EMPTY,
-  filter,
   finalize,
-  firstValueFrom,
   from,
   map,
   merge,
@@ -72,6 +70,7 @@ import {
   CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
   CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID,
   toEsqlQueryState,
+  type CustomContentState,
 } from '@kbn/custom-content-common';
 import {
   CustomContentComponent,
@@ -88,15 +87,11 @@ import { runInteraction } from './run_interaction';
 import { getServices } from './services';
 import { readContextQueries } from '../common/panel_context_queries';
 import { getTelemetry } from './telemetry';
-import { MAX_PREVIEW_HEIGHT } from '../common/panel_context_attachment';
 import {
   CUSTOM_CONTENT_UPDATED_UI_EVENT,
   type CustomContentUpdatedUiEventData,
 } from '../common/ui_events';
-import {
-  buildCustomContentContextAttachment,
-  type CustomContentFetchContext,
-} from './utils/chat_integration';
+import type { CustomContentFetchContext } from './utils/chat_integration';
 import { registerPanelPreviewHandler } from './utils/panel_preview_registry';
 import type { CustomContentEmbeddableState } from '../server';
 
@@ -149,13 +144,18 @@ const isToolCallForPanel = (event: BrowserChatEvent, panelId: string): boolean =
 };
 
 const EMPTY_PANEL_ADD_TO_CHAT_PATHWAY = 'custom_content_empty_panel';
+const FLYOUT_ADD_TO_CHAT_PATHWAY = 'custom_content_flyout';
 
 const getAddToChatContext = (
   embeddable: EmbeddableApiContext['embeddable'],
-  pathway?: string
-): ActionExecutionContext<EmbeddableApiContext & { pathway?: string }> => ({
+  pathway?: string,
+  draft?: CustomContentState
+): ActionExecutionContext<
+  EmbeddableApiContext & { pathway?: string; draft?: CustomContentState }
+> => ({
   embeddable,
   pathway,
+  draft,
   trigger: { id: ADD_TO_CHAT_ACTION_ID },
 });
 
@@ -193,10 +193,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       search,
       getNow: () => nowProvider.get(),
     };
-    // The panel's own container is outside the sandboxed iframe, so its height is readable.
-    // Captured when the panel is sent to chat so the preview there starts at the size the
-    // user was actually looking at.
-    const panelElement: { current: HTMLDivElement | null } = { current: null };
     const currentFetchContext = (): CustomContentFetchContext => ({
       timeRange: effectiveTimeRange$.getValue(),
       esqlVariables: esqlVariables$.getValue(),
@@ -205,10 +201,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       isApproximate: isApproximate$.getValue(),
       projectRouting: projectRouting$.getValue(),
     });
-    const measurePanelHeight = () => {
-      const measured = panelElement.current?.getBoundingClientRect().height;
-      return measured ? Math.min(MAX_PREVIEW_HEIGHT, Math.round(measured)) : undefined;
-    };
     const titleManager = initializeTitleManager(initialState);
     const timeRangeManager = initializeTimeRangeManager(initialState);
     let isRetained = false;
@@ -232,19 +224,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     const requestAdapter = new RequestAdapter();
     const previewHtml$ = new BehaviorSubject<string | null>(null);
     const isGenerating$ = new BehaviorSubject<boolean>(false);
-    const createChatGeneratingCallbacks = () => {
-      let hasSubmitted = false;
-      return {
-        onSubmit: () => {
-          if (hasSubmitted) return;
-          hasSubmitted = true;
-          isGenerating$.next(true);
-        },
-        onClose: () => {
-          if (isGenerating$.getValue()) isGenerating$.next(false);
-        },
-      };
-    };
     const esql$ = new BehaviorSubject<AggregateQuery[]>([]);
     // Discover opens one query, so, as Lens does for charts with several data layers, a panel with
     // several queries is not offered it.
@@ -257,8 +236,6 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     const filters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
     const esqlVariables$ = new BehaviorSubject<ESQLControlVariable[] | undefined>(undefined);
     const isFetchContextReady$ = new BehaviorSubject<boolean>(false);
-    // The chat gets the panel's controls and filters, which the dashboard publishes only once loaded.
-    const whenFetchContextReady = () => firstValueFrom(isFetchContextReady$.pipe(filter(Boolean)));
     // The range the panel actually renders with: fetch$ resolves the panel's own override over the
     // dashboard's. Seeded from the parent for the first render.
     const effectiveTimeRange$ = new BehaviorSubject<TimeRange | undefined>(
@@ -382,24 +359,16 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               draftTemplate: string,
               newEsqlQueries: string[]
             ) => {
-              if (!agentBuilder) return;
+              if (!uiActions.hasAction(ADD_TO_CHAT_ACTION_ID)) return;
+              const action = await uiActions.getAction(ADD_TO_CHAT_ACTION_ID);
+              const context = getAddToChatContext(api, FLYOUT_ADD_TO_CHAT_PATHWAY, {
+                template: draftTemplate,
+                esql_query: newEsqlQueries,
+              });
+              if (!(await action.isCompatible(context))) return;
               hasSaved = true;
               closeFlyout();
-              await whenFetchContextReady();
-              agentBuilder.openChat({
-                newConversation: true,
-                ...createChatGeneratingCallbacks(),
-                attachments: [
-                  buildCustomContentContextAttachment({
-                    template: draftTemplate,
-                    esqlQueries: newEsqlQueries,
-                    embeddableId: uuid,
-                    panelTitle: titleManager.api.title$.getValue() ?? undefined,
-                    panelHeight: measurePanelHeight(),
-                    fetchContext: currentFetchContext(),
-                  }),
-                ],
-              });
+              await action.execute(context);
             };
 
             function FlyoutWithReactiveState() {
@@ -672,12 +641,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
         }, []);
 
         return (
-          <div
-            ref={(element) => {
-              panelElement.current = element;
-            }}
-            css={panelMeasureCss}
-          >
+          <div css={panelMeasureCss}>
             <CustomContentComponent
               services={rendererServices}
               embeddableId={uuid}

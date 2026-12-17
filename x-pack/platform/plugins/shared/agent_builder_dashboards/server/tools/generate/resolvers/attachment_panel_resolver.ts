@@ -34,7 +34,7 @@ const PANEL_TYPE_BY_RENDERER: Readonly<
 };
 
 /** Maps a stored visualization payload onto the embeddable that renders it. */
-const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
+export const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
   if (isEmbeddableVisualization(data)) {
     return { type: data.visualization.type, config: data.visualization.config };
   }

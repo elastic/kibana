@@ -24,6 +24,8 @@ export interface VisualizationContext {
   /** The dashboard attachment holding the panel the copy was made from. */
   dashboard_attachment_id?: string;
   panel_id?: string;
+  /** The copy holds edits from the panel editor that the dashboard panel doesn't have yet. */
+  draft?: boolean;
   /** Pinned controls; their type is in the dashboards common package, which depends on this one. */
   controls?: Array<Record<string, unknown>>;
   esql_variables?: Array<Pick<ESQLControlVariable, 'key' | 'value' | 'type'>>;

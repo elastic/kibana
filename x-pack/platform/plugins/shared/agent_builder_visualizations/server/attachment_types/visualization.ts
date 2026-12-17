@@ -171,6 +171,7 @@ A visualization with \`context\` is a copy of a panel as the user saw it: \`time
 When \`context.dashboard_attachment_id\` names a dashboard attachment in the conversation that still has the panel \`context.panel_id\`, that panel is the source of truth:
 - Answer questions from the copy, without changing the dashboard.
 - Make changes, including ones involving other panels (merging, layout, sizes, sections), in that dashboard with \`${GENERATE_DASHBOARD_TOOL_ID}\` and \`dashboardId\` set to \`context.dashboard_attachment_id\`, starting from the panel's config there. Never edit the copy or create a new visualization instead. If the panel cannot be edited, ask the user before recreating it as an ES|QL chart.
+- When \`context.draft\` is true, the copy holds the user's unsaved edits from the panel editor, which the panel doesn't have yet. An edit to the panel starts from them.
 - To add it to another dashboard, add a panel with content \`{ type: "attachment", attachment_id: <the copy's attachment id> }\`.
 Otherwise treat the copy like any other visualization. If you change a copy whose \`context.dashboard_attachment_id\` is set, tell the user the change applies to this copy only, not to the dashboard.`;
     },
