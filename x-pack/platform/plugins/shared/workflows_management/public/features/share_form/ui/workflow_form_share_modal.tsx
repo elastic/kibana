@@ -48,6 +48,7 @@ import {
   workflowFormApiPath,
   workflowFormQueryKey,
 } from '../model/form_share_model';
+import type { ShareableForm } from '../model/use_shareable_form';
 import { useWorkflowForm } from '../model/use_workflow_form';
 
 const NO_MANAGE_PRIVILEGE = i18n.translate('workflows.formShare.noManagePrivilege', {
@@ -154,11 +155,7 @@ const ExposureWarning = ({ serviceAccountId }: { serviceAccountId?: string }) =>
   />
 );
 
-export interface WorkflowFormShareModalProps {
-  workflowId: string;
-  formId: string;
-  /** The `settings.run_as` of the saved workflow, so the author knows who submissions run as. */
-  serviceAccountId?: string;
+export interface WorkflowFormShareModalProps extends ShareableForm {
   onClose: () => void;
 }
 
@@ -166,6 +163,7 @@ export const WorkflowFormShareModal = ({
   workflowId,
   formId,
   serviceAccountId,
+  concurrency,
   onClose,
 }: WorkflowFormShareModalProps) => {
   const { http, application, notifications } = useKibana().services;
@@ -253,6 +251,32 @@ export const WorkflowFormShareModal = ({
     : '';
   const status = form ? getFormShareStatusView(form, 'modal') : undefined;
 
+  // The engine limits runs only with a key and a strategy. Without them, each submission starts a run.
+  const limitsSubmissions = Boolean(concurrency?.key?.trim() && concurrency.strategy);
+  const concurrencyCallout = !limitsSubmissions && (
+    <>
+      <EuiSpacer size="m" />
+      <KbnWarningCallout
+        title={i18n.translate('workflows.formShare.concurrencyTitle', {
+          defaultMessage: 'Limit parallel submissions',
+        })}
+        text={
+          <FormattedMessage
+            id="workflows.formShare.concurrencyText"
+            defaultMessage="Set {key}, {strategy}, and {max}, then save the workflow. Without a key and a strategy, every submission starts a run at once."
+            values={{
+              key: <EuiCode>{'settings.concurrency.key'}</EuiCode>,
+              strategy: <EuiCode>{'settings.concurrency.strategy'}</EuiCode>,
+              max: <EuiCode>{'settings.concurrency.max'}</EuiCode>,
+            }}
+          />
+        }
+        size="s"
+        data-test-subj="workflowFormShareConcurrency"
+      />
+    </>
+  );
+
   const withManageTooltip = (button: React.ReactElement) =>
     canManageWorkflowForms ? (
       button
@@ -321,6 +345,7 @@ export const WorkflowFormShareModal = ({
               <ExposureWarning serviceAccountId={serviceAccountId} />
             </p>
           </EuiText>
+          {concurrencyCallout}
         </>
       );
     }
@@ -333,6 +358,7 @@ export const WorkflowFormShareModal = ({
             </p>
           </EuiText>
         )}
+        {concurrencyCallout}
         <EuiSpacer size="m" />
         {absoluteUrl && (
           <>

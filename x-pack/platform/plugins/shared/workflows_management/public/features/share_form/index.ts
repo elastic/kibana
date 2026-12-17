@@ -6,5 +6,6 @@
  */
 
 export { getFormShareStatusView } from './model/form_share_model';
+export { type ShareableForm, useShareableForm } from './model/use_shareable_form';
 export { useWorkflowForm } from './model/use_workflow_form';
 export { WorkflowFormShareModal } from './ui/workflow_form_share_modal';

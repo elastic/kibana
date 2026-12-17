@@ -84,6 +84,7 @@ import {
   ActionsMenuPopover,
   useWarmActionsMenu,
 } from '../../actions_menu_popover';
+import { useShareableForm, WorkflowFormShareModal } from '../../share_form';
 import { collectStepsByName } from '../lib/collect_steps';
 import { getStepScope } from '../lib/get_step_scope';
 import { isInLoopBody } from '../lib/is_in_loop_body';
@@ -367,6 +368,8 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const workflowId = useSelector(selectWorkflowId);
   const loadedConnectors = useSelector(selectConnectors);
   const { canExecuteWorkflow } = useWorkflowsCapabilities();
+  const shareableForm = useShareableForm();
+  const [isFormShareOpen, setIsFormShareOpen] = useState(false);
   const { selectedStepId, setSelectedStep, setEditorView, editorView } = useWorkflowUrlState();
   const dispatch = useDispatch();
   // The insert menu is a lazy chunk shared with the YAML editor: fetch it while idle.
@@ -1317,9 +1320,17 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
               readOnly={!canEdit}
               onOpenInYaml={handleOpenInYaml}
               onYamlEditorMount={fragmentYamlEditorMount}
+              onShareForm={
+                shareableForm && panel.triggerType === 'form' && !isExecutionsTab
+                  ? () => setIsFormShareOpen(true)
+                  : undefined
+              }
             />
           </KibanaSectionErrorBoundary>
         </CanvasConfigPanelShell>
+      )}
+      {isFormShareOpen && shareableForm && (
+        <WorkflowFormShareModal {...shareableForm} onClose={() => setIsFormShareOpen(false)} />
       )}
     </div>
   );

@@ -85,6 +85,8 @@ export interface TriggerConfigPanelProps {
    * fragment inside the full workflow (see `useStepFragmentYamlSupport`), not as a workflow of its own.
    */
   readonly onYamlEditorMount?: (editor: monaco.editor.IStandaloneCodeEditor) => void;
+  /** Opens the Share form modal. Given only for a form trigger the user can share. */
+  readonly onShareForm?: () => void;
 }
 
 type ParametersMode = 'form' | 'yaml';
@@ -153,6 +155,7 @@ export function TriggerConfigPanel({
   readOnly = false,
   onOpenInYaml,
   onYamlEditorMount,
+  onShareForm,
 }: TriggerConfigPanelProps) {
   const { euiTheme } = useEuiTheme();
   const [parametersMode, setParametersMode] = useState<ParametersMode>('form');
@@ -444,6 +447,19 @@ export function TriggerConfigPanel({
                 </h2>
               </EuiTitle>
             </div>
+            {onShareForm ? (
+              <EuiButtonEmpty
+                size="s"
+                iconType="link"
+                onClick={onShareForm}
+                data-test-subj="workflowTriggerConfigPanelShareForm"
+                css={{ flex: '0 0 auto' }}
+              >
+                {i18n.translate('workflows.triggerConfigPanel.shareForm', {
+                  defaultMessage: 'Share form',
+                })}
+              </EuiButtonEmpty>
+            ) : null}
           </div>
           <EuiToolTip content={closeLabel} disableScreenReaderOutput>
             <EuiButtonIcon

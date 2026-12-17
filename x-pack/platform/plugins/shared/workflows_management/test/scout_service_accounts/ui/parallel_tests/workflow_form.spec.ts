@@ -114,4 +114,47 @@ test.describe('Workflow form', { tag: tags.stateful.classic }, () => {
       await apiServices.workflows.hardDelete(workflow.id);
     }
   });
+
+  test('the Share form modal copies the link and rotates it', async ({
+    apiServices,
+    browserAuth,
+    kbnClient,
+    page,
+    pageObjects,
+    scoutSpace,
+    serviceAccount,
+  }) => {
+    const workflow = await apiServices.workflows.create(formYaml(serviceAccount.id));
+    try {
+      await kbnClient.request({
+        method: 'PUT',
+        path: `/s/${scoutSpace.id}/internal/workflows/workflow/${workflow.id}/forms/default/access`,
+        headers: { 'elastic-api-version': '1' },
+        body: { access: { level: 'secret_link' } },
+      });
+      await browserAuth.loginAsAdmin();
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await pageObjects.workflowEditor.gotoWorkflow(workflow.id);
+
+      await page.testSubj.click('workflowDetailShareFormButton');
+      const link = page.testSubj.locator('workflowFormShareUrl');
+      await expect(link).toHaveValue(new RegExp(`/s/${scoutSpace.id}/forms/`));
+      const firstLink = await link.inputValue();
+      await page.testSubj.click('workflowFormShareCopy');
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(firstLink);
+
+      await page.testSubj.click('workflowFormShareRotate');
+      await page.testSubj.click('confirmModalConfirmButton');
+      await expect(page.testSubj.locator('workflowFormShareConfirm-rotate')).toBeHidden();
+      await expect(link).not.toHaveValue(firstLink);
+      const rotatedLink = await link.inputValue();
+      expect(rotatedLink).toMatch(new RegExp(`/s/${scoutSpace.id}/forms/`));
+      await page.testSubj.click('workflowFormShareCopy');
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(rotatedLink);
+    } finally {
+      await apiServices.workflows.hardDelete(workflow.id);
+    }
+  });
 });

@@ -84,6 +84,18 @@ describe('TriggerConfigPanel', () => {
     );
   });
 
+  it('opens Share form from the header', () => {
+    const onShareForm = jest.fn();
+    renderPanel({ triggerType: 'form', onShareForm });
+    fireEvent.click(screen.getByTestId('workflowTriggerConfigPanelShareForm'));
+    expect(onShareForm).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no Share form action without a share handler', () => {
+    renderPanel({ triggerType: 'form' });
+    expect(screen.queryByTestId('workflowTriggerConfigPanelShareForm')).not.toBeInTheDocument();
+  });
+
   it('applies a manual input as JSON-Schema-shaped inputs as soon as it is added', () => {
     const { lastFragment } = renderPanel();
     fireEvent.click(screen.getByTestId('workflowTriggerConfigInput-add'));

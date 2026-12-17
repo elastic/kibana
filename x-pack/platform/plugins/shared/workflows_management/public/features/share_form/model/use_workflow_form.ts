@@ -15,11 +15,7 @@ import type { WorkflowFormResponse } from '../../../../common/forms';
 import { useKibana } from '../../../hooks/use_kibana';
 
 /** Loads a workflow form with its link and status. Waits until both ids are known. */
-export const useWorkflowForm = (
-  workflowId: string | undefined,
-  formId: string | undefined,
-  { enabled = true }: { enabled?: boolean } = {}
-) => {
+export const useWorkflowForm = (workflowId: string | undefined, formId: string | undefined) => {
   const { http } = useKibana().services;
   return useQuery({
     queryKey: workflowFormQueryKey(workflowId ?? '', formId ?? ''),
@@ -32,7 +28,7 @@ export const useWorkflowForm = (
         WORKFLOW_FORM_API_VERSION
       );
     },
-    enabled: Boolean(workflowId && formId && enabled),
+    enabled: Boolean(workflowId && formId),
     refetchOnWindowFocus: false,
   });
 };

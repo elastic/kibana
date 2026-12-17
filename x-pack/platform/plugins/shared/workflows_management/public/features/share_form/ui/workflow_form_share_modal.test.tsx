@@ -7,6 +7,7 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import type { ConcurrencySettings } from '@kbn/workflows';
 import { WORKFLOWS_MANAGEMENT_FEATURE_ID } from '@kbn/workflows';
 import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
 import { WorkflowFormShareModal } from './workflow_form_share_modal';
@@ -25,9 +26,14 @@ const liveForm: WorkflowFormResponse = {
   status: { online: true, reasons: [] },
 };
 
+const LIMITED: ConcurrencySettings = { key: 'form', strategy: 'queue', max: 5 };
+
 const setup = (
   form: Partial<WorkflowFormResponse> = {},
-  { canManage = true }: { canManage?: boolean } = {}
+  {
+    canManage = true,
+    concurrency = LIMITED,
+  }: { canManage?: boolean; concurrency?: ConcurrencySettings | null } = {}
 ) => {
   const services = createStartServicesMock();
   services.application.capabilities = {
@@ -46,6 +52,7 @@ const setup = (
         workflowId="wf-1"
         formId="default"
         serviceAccountId="kibana/forms"
+        concurrency={concurrency ?? undefined}
         onClose={onClose}
       />
     </TestProvider>
@@ -174,6 +181,40 @@ describe('WorkflowFormShareModal', () => {
     expect(screen.getByTestId('workflowFormShareStatus')).toHaveTextContent('Offline');
     expect(screen.getByTestId('workflowFormShareUrl')).toBeEnabled();
     expect(screen.getByTestId('workflowFormShareOpen')).toHaveAttribute('href');
+  });
+
+  it.each<[string, ConcurrencySettings | null]>([
+    ['no concurrency settings', null],
+    ['a strategy without a key', { strategy: 'drop', max: 5 }],
+    ['a blank key', { key: ' ', strategy: 'drop', max: 5 }],
+    ['a key without a strategy', { key: 'form', max: 5 }],
+  ])('recommends a concurrency limit for %s', async (_, concurrency) => {
+    setup({}, { concurrency });
+
+    expect(await screen.findByTestId('workflowFormShareConcurrency')).toHaveTextContent(
+      'settings.concurrency.max'
+    );
+  });
+
+  it('recommends a concurrency limit before the form is published', async () => {
+    setup(
+      { access: null, url: null, status: { online: false, reasons: ['no_access_level'] } },
+      {
+        concurrency: null,
+      }
+    );
+
+    expect(await screen.findByTestId('workflowFormShareConcurrency')).toBeInTheDocument();
+  });
+
+  it.each<[string, ConcurrencySettings]>([
+    ['a key, a strategy, and a max', LIMITED],
+    ['a key and a strategy, where max defaults to 1', { key: 'form', strategy: 'drop' }],
+  ])('does not warn for %s', async (_, concurrency) => {
+    setup({}, { concurrency });
+
+    expect(await screen.findByTestId('workflowFormShareUrl')).toBeInTheDocument();
+    expect(screen.queryByTestId('workflowFormShareConcurrency')).not.toBeInTheDocument();
   });
 
   it('warns when the workflow is disabled', async () => {
