@@ -6,11 +6,6 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import {
-  isInvestigationQuotaReached,
-  type InvestigationQuotaGroup,
-  type InvestigationQuotasResponse,
-} from '@kbn/nightshift-investigations-plugin/common';
 import type { Automation } from '../../../data/automations/use_automations';
 import { getTriggerDisplay } from '../../../components/entities/automation/trigger_display';
 
@@ -65,25 +60,6 @@ export const isAutomationRateLimited = (
   usedToday: number
 ): boolean =>
   isEnabled && runtime.dailyDispatchLimit !== undefined && usedToday >= runtime.dailyDispatchLimit;
-
-export type AutomationBlockingLimit = Extract<
-  InvestigationQuotaGroup,
-  'automatic_investigation' | 'total_investigation'
->;
-
-/** The deployment-wide limit that blocks every automation today, if any. */
-export const getAutomationBlockingLimit = (
-  quotas?: InvestigationQuotasResponse
-): AutomationBlockingLimit | undefined =>
-  quotas === undefined
-    ? undefined
-    : (['total_investigation', 'automatic_investigation'] as const).find((group) =>
-        isInvestigationQuotaReached({
-          enabled: quotas.enabled,
-          limit: quotas.limits[group],
-          count: quotas.counts[group],
-        })
-      );
 
 export const getAutomationFacets = (
   automation: Automation,

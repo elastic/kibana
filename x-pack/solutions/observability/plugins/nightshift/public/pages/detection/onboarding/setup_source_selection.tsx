@@ -58,7 +58,11 @@ export const SetupSourceSelection = ({
   }>();
   const addDraft = (values: SourceFormValues) => {
     if (!editing) return;
-    const draft = { ...values, draftId: editing.draftId };
+    const draft = {
+      ...values,
+      description: values.description.trim() ? values.description : undefined,
+      draftId: editing.draftId,
+    };
     onChange(
       drafts.some((item) => item.draftId === draft.draftId)
         ? drafts.map((item) => (item.draftId === draft.draftId ? draft : item))
@@ -83,7 +87,7 @@ export const SetupSourceSelection = ({
           data-test-subj="nightshiftSetupSourceSelectionRetryLoadingRecommendedSourcesButton"
           onClick={() => void recommendations.refetch()}
           {...getEbtProps({
-            action: NIGHTSHIFT_EBT_ACTIONS.REVIEW_DRAFT_SOURCE,
+            action: NIGHTSHIFT_EBT_ACTIONS.RETRY_SOURCE_RECOMMENDATIONS,
             element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
           })}
         >
@@ -106,7 +110,7 @@ export const SetupSourceSelection = ({
                 size="s"
                 onClick={() => setEditing({ draftId: draft.draftId, initialValues: draft })}
                 {...getEbtProps({
-                  action: NIGHTSHIFT_EBT_ACTIONS.REVIEW_DRAFT_SOURCE,
+                  action: NIGHTSHIFT_EBT_ACTIONS.EDIT_DRAFT_SOURCE,
                   element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
                 })}
               >

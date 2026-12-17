@@ -6,12 +6,12 @@
  */
 
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
-import { useInvestigationQuotas } from '../../../data/run_quotas/use_investigation_quotas';
-import { useKibana } from '../../../hooks/use_kibana';
+import { useInvestigationQuotas } from './use_investigation_quotas';
+import { useKibana } from '../../hooks/use_kibana';
 import {
   getAutomationBlockingLimit,
   type AutomationBlockingLimit,
-} from '../utils/filter_automations';
+} from './automation_blocking_limit';
 
 interface GlobalLimit {
   isReached: boolean;

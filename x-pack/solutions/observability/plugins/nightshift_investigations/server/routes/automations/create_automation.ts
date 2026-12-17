@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { SavedObjectsErrorHelpers, type SavedObject } from '@kbn/core/server';
-import { badRequest, serverUnavailable } from '@hapi/boom';
+import { badRequest, conflict, serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
@@ -173,7 +173,14 @@ async function createAutomation(
       draftId
     );
     // A concurrent creator may still be linking the workflow. Retrying is safe after it finishes.
-    if (!existing.attributes.workflowId) throw error;
+    if (!existing.attributes.workflowId) {
+      throw conflict(
+        i18n.translate('xpack.nightshiftInvestigations.automations.onboardingWorkflowPending', {
+          defaultMessage:
+            'The automation is waiting for its workflow. Try again, or repair it in Automations if the problem persists.',
+        })
+      );
+    }
     return { id: existing.id, ...existing.attributes, workflowId: existing.attributes.workflowId };
   }
 

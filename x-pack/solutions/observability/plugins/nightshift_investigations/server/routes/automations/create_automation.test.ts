@@ -439,7 +439,7 @@ describe('detection onboarding', () => {
     );
     soClient.create.mockRejectedValueOnce(conflict);
     soClient.get.mockResolvedValueOnce({ id: 'detection-onboarding', attributes: {} });
-    await expect(ensure()).rejects.toBe(conflict);
+    await expect(ensure()).rejects.toThrow('The automation is waiting for its workflow.');
     expect(createWorkflow).not.toHaveBeenCalled();
     expect(soClient.delete).not.toHaveBeenCalled();
   });

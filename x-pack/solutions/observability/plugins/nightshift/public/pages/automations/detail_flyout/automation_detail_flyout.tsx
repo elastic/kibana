@@ -82,7 +82,7 @@ import {
 } from '../../../data/automations/use_automations';
 import { isAutomationRateLimited, statusLabels } from '../utils/filter_automations';
 import type { RunRange } from '../hooks/use_automation_usage';
-import { useGlobalLimit } from '../hooks/use_global_limit';
+import { useGlobalLimit } from '../../../data/run_quotas/use_global_limit';
 import { AutomationUsageCell } from '../list/cells/usage_cell';
 import { RunsSparkline } from '../list/cells/runs_sparkline';
 import { AutomationWorkflowWarning, getWorkflowRepairDisabledReason } from '../workflow_recovery';

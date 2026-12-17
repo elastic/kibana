@@ -10,7 +10,7 @@ import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { InvestigationQuotasResponse } from '@kbn/nightshift-investigations-plugin/common';
 import { GlobalLimitCallout } from './global_limit_callout';
-import { getAutomationBlockingLimit } from '../utils/filter_automations';
+import { getAutomationBlockingLimit } from '../../../data/run_quotas/automation_blocking_limit';
 
 const quotas = ({
   enabled = true,

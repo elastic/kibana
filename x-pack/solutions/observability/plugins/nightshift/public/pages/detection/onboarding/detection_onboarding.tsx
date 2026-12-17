@@ -86,7 +86,7 @@ export const DetectionOnboarding = ({
       </EuiFlexItem>
     </EuiFlexGroup>
   );
-  if (canManage && automationsHref && !isDetectionEnabled) {
+  if (canManage && automationsHref) {
     return (
       <React.Suspense fallback={<EuiLoadingSpinner />}>
         <DetectionSetup

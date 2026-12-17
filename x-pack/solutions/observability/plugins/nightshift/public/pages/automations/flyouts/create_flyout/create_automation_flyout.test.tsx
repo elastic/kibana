@@ -19,7 +19,7 @@ jest.mock('../../../../hooks/use_kibana', () => ({
 jest.mock('../../../../data/automations/use_automations', () => ({
   useCreateAutomation: jest.fn(),
 }));
-jest.mock('../../hooks/use_global_limit', () => ({
+jest.mock('../../../../data/run_quotas/use_global_limit', () => ({
   useGlobalLimit: () => ({ isReached: false }),
 }));
 const mockUseRuleCatalog = jest.fn();

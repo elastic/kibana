@@ -21,7 +21,7 @@ import {
 import { CreateAutomationFlyout } from './flyouts/create_flyout/create_automation_flyout';
 import { useAutomationFilters } from './hooks/use_automation_filters';
 import { useAutomationUsage, type TimeRange } from './hooks/use_automation_usage';
-import { useGlobalLimit } from './hooks/use_global_limit';
+import { useGlobalLimit } from '../../data/run_quotas/use_global_limit';
 import {
   AUTOMATIONS_LOAD_ERROR_TITLE,
   useCreateAutomation,
@@ -36,7 +36,7 @@ import {
 import { AutomationsEmptyPrompt, FilteredEmptyPrompt } from './list/automations_empty_prompt';
 import { AutomationsTable } from './list/automations_table';
 import { AutomationsToolbar } from './list/automations_toolbar';
-import { GlobalLimitCallout } from './list/global_limit_callout';
+import { GlobalLimitCallout } from '../../components/entities/automation/global_limit_callout';
 import { RateLimitCallout } from './list/rate_limit_callout';
 import { getDeleteConfirmTitle, listLabels } from './list/translations';
 import { toCloneRequestBody } from './utils/clone_automation';

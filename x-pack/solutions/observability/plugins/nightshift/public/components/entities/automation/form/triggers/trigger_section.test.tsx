@@ -21,7 +21,7 @@ const defaultCatalog = {
   isError: false,
   isComplete: true,
 };
-jest.mock('../../../../../pages/automations/hooks/use_global_limit', () => ({
+jest.mock('../../../../../data/run_quotas/use_global_limit', () => ({
   useGlobalLimit: () => ({ isReached: false }),
 }));
 const mockUseRuleCatalog = jest.fn();

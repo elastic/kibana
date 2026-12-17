@@ -9,9 +9,9 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { DailyLimitField } from './daily_limit_field';
-import { useGlobalLimit } from '../../../../../pages/automations/hooks/use_global_limit';
+import { useGlobalLimit } from '../../../../../data/run_quotas/use_global_limit';
 
-jest.mock('../../../../../pages/automations/hooks/use_global_limit', () => ({
+jest.mock('../../../../../data/run_quotas/use_global_limit', () => ({
   useGlobalLimit: jest.fn(),
 }));
 

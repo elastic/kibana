@@ -129,9 +129,14 @@ jest.mock('../../components/entities/source/recommended_sources/recommended_sour
 }));
 let mockCanManage = true;
 let mockCanConfigure = true;
+let mockIsServerless = false;
+jest.mock('../../data/automations/edit_permission', () => ({
+  useAutomationPermissions: () => ({ canManage: false, isLoading: false }),
+}));
 jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
+      isServerless: mockIsServerless,
       application: {
         capabilities: {
           nightshift: { show: true, manage: mockCanManage, configure: mockCanConfigure },
@@ -167,6 +172,7 @@ const renderPage = (initialPath = '/detections/events', tab: DetectionTabId = 'e
       <EuiProvider>
         <Router history={history}>
           <DetectionPage
+            automationsHref="/app/nightshift/automations"
             headerProps={{
               onKnowledgeClick,
               knowledgeHref: '/app/nightshift/knowledge',
@@ -191,6 +197,7 @@ const renderPage = (initialPath = '/detections/events', tab: DetectionTabId = 'e
 describe('DetectionPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsServerless = false;
     mockCanManage = true;
     mockCanConfigure = true;
     mockSourcesCount = 1;
@@ -334,56 +341,61 @@ describe('DetectionPage', () => {
     );
   });
 
-  it('keeps failed drafts and shows the workspace after partial creation adds a source', async () => {
-    mockSourcesCount = 0;
-    const { rerenderPage } = renderPage();
+  it.each([false, true])(
+    'keeps failed drafts and shows the workspace after a partial create (serverless=%s)',
+    async (isServerless) => {
+      mockIsServerless = isServerless;
+      mockSourcesCount = 0;
+      const { rerenderPage } = renderPage();
 
-    mockSourcesCount = 1;
-    fireEvent.click(screen.getByTestId('simulatePartialSourceCreation'));
+      await screen.findByTestId('simulatePartialSourceCreation');
+      mockSourcesCount = 1;
+      fireEvent.click(screen.getByTestId('simulatePartialSourceCreation'));
 
-    expect(screen.getByTestId('nightshiftDetectionOnboarding')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Sources not added' })).toBeInTheDocument();
-    expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent(
-      'detection enabled'
-    );
-    expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent('retained draft');
-    expect(mockRecommendedSourcesTableMountCount).toBe(1);
-    expect(
-      screen.queryByRole('heading', { name: 'How does detection work?' })
-    ).not.toBeInTheDocument();
-    expect(await screen.findByTestId('eventsTabStub')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftDetectionTab-events')).toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftDetectionOnboarding')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Sources not added' })).toBeInTheDocument();
+      expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent(
+        'detection enabled'
+      );
+      expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent('retained draft');
+      expect(mockRecommendedSourcesTableMountCount).toBe(1);
+      expect(
+        screen.queryByRole('heading', { name: 'How does detection work?' })
+      ).not.toBeInTheDocument();
+      expect(await screen.findByTestId('eventsTabStub')).toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftDetectionTab-events')).toBeInTheDocument();
 
-    mockSourcesCount = 0;
-    mockHistoryIsFetching = true;
-    rerenderPage();
+      mockSourcesCount = 0;
+      mockHistoryIsFetching = true;
+      rerenderPage();
 
-    expect(screen.queryByTestId('nightshiftDetectionOnboardingLoading')).not.toBeInTheDocument();
-    expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent('retained draft');
-    expect(mockRecommendedSourcesTableMountCount).toBe(1);
+      expect(screen.queryByTestId('nightshiftDetectionOnboardingLoading')).not.toBeInTheDocument();
+      expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent('retained draft');
+      expect(mockRecommendedSourcesTableMountCount).toBe(1);
 
-    mockHistoryIsFetching = false;
-    rerenderPage();
+      mockHistoryIsFetching = false;
+      rerenderPage();
 
-    expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent(
-      'detection disabled'
-    );
-    expect(screen.getByRole('heading', { name: 'How does detection work?' })).toBeInTheDocument();
-    expect(mockRecommendedSourcesTableMountCount).toBe(1);
+      expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent(
+        'detection disabled'
+      );
+      expect(screen.getByRole('heading', { name: 'How does detection work?' })).toBeInTheDocument();
+      expect(mockRecommendedSourcesTableMountCount).toBe(1);
 
-    mockSourcesIsFetching = true;
-    rerenderPage();
-    expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent(
-      'detection disabled'
-    );
+      mockSourcesIsFetching = true;
+      rerenderPage();
+      expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent(
+        'detection disabled'
+      );
 
-    mockSourcesIsFetching = false;
-    mockSourcesError = true;
-    rerenderPage();
-    expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent(
-      'detection disabled'
-    );
-  });
+      mockSourcesIsFetching = false;
+      mockSourcesError = true;
+      rerenderPage();
+      expect(screen.getByTestId('recommendedSourcesTableStub')).toHaveTextContent(
+        'detection disabled'
+      );
+    }
+  );
 
   it('offers onboarding again when newly created sources are later deleted', () => {
     mockSourcesCount = 0;

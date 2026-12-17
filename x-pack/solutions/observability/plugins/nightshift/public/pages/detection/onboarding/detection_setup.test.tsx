@@ -25,6 +25,7 @@ const mockDraft = {
   completions: [],
 };
 let mockEnsureFailed = false;
+let mockMissingWorkflow = false;
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
@@ -40,17 +41,25 @@ jest.mock('../../../data/automations/use_automations', () => ({
   useEnsureDetectionAutomation: () => ({
     data: mockEnsureFailed ? undefined : mockDraft,
     isError: mockEnsureFailed,
+    error: new Error('Automation service unavailable'),
     mutate: jest.fn(),
   }),
   useToggleAutomation: () => ({ mutateAsync: mockToggle }),
-  useAutomationDetail: () => ({ data: mockDraft }),
+  useAutomationDetail: () => ({ data: { ...mockDraft, isWorkflowMissing: mockMissingWorkflow } }),
 }));
 jest.mock('../../../data/sources/use_create_sources', () => ({
   useCreateSources: () => ({ mutateAsync: mockCreateSources }),
 }));
 jest.mock('./setup_source_selection', () => ({
   SetupSourceSelection: ({ onChange }: { onChange: (sources: SourceDraftToCreate[]) => void }) => (
-    <button onClick={() => onChange([{ draftId: 'logs', title: 'Logs', esql: 'FROM logs*' }])}>
+    <button
+      onClick={() =>
+        onChange([
+          { draftId: 'logs', title: 'Logs', esql: 'FROM logs*' },
+          { draftId: 'metrics', title: 'Metrics', esql: 'FROM metrics*' },
+        ])
+      }
+    >
       Add logs
     </button>
   ),
@@ -71,6 +80,7 @@ const openReview = () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockEnsureFailed = false;
+  mockMissingWorkflow = false;
   mockDraft.isEnabled = false;
   mockCreateSources.mockResolvedValue({ created: [{ id: 'logs' }], failed: [] });
 });
@@ -103,6 +113,35 @@ it('can explicitly finish with sources only when draft preparation fails', async
   mockEnsureFailed = true;
   openReview();
   expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue with sources only' }));
+  await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
+  expect(mockToggle).not.toHaveBeenCalled();
+});
+
+it('resubmits only failed sources before enabling the automation', async () => {
+  mockCreateSources.mockResolvedValueOnce({
+    created: [{ id: 'logs' }],
+    failed: [{ draftId: 'metrics', error: new Error('Try again') }],
+  });
+  openReview();
+  fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+  expect(mockToggle).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Enable detection' }));
+  await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
+  expect(mockCreateSources.mock.calls[1][0]).toEqual([
+    expect.objectContaining({ draftId: 'metrics' }),
+  ]);
+  expect(mockToggle).toHaveBeenCalledTimes(1);
+});
+
+it('links to repair a missing workflow and offers sources-only completion', async () => {
+  mockMissingWorkflow = true;
+  openReview();
+  expect(screen.getByRole('link', { name: 'Manage in Automations' })).toHaveAttribute(
+    'href',
+    '/automations/draft'
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Continue with sources only' }));
   await waitFor(() => expect(mockCompleted).toHaveBeenCalledTimes(1));
   expect(mockToggle).not.toHaveBeenCalled();

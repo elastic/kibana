@@ -24,6 +24,8 @@ import { toMountPoint } from '@kbn/react-kibana-mount';
 import { getSeverityLabel } from '@kbn/significant-events-schema';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { getEbtProps } from '@kbn/ebt-click';
+import { getFormattedError } from '../../../common/errors';
+import { getEbtLabelProps } from '../../../common/ebt_label_props';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useAutomationPermissions } from '../../../data/automations/edit_permission';
 import {
@@ -90,7 +92,9 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
   const createSources = useCreateSources({ successContext: 'sources' });
   const toggle = useToggleAutomation();
   const detail = useAutomationDetail(ensure.data?.id ?? '', Boolean(ensure.data));
-  const draft = ensure.data && (detail.data ?? ensure.data);
+  const missingWorkflow = detail.data?.isWorkflowMissing === true;
+  const draftUnavailable = ensure.isError || missingWorkflow;
+  const draft = missingWorkflow ? undefined : ensure.data && (detail.data ?? ensure.data);
   const openLink = (href: string) => (
     <EuiLink
       data-test-subj="nightshiftDetectionSetupCompletionLink"
@@ -109,7 +113,7 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
     ensure.mutate();
   };
   const finish = async () => {
-    if (submitting || (!draft && !ensure.isError)) return;
+    if (submitting || (!draft && !draftUnavailable)) return;
     setSubmitting(true);
     if (!draft) setAutoInvestigate(false);
     try {
@@ -167,7 +171,7 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
           {
             title: labels.sources,
             status: step === 'sources' ? 'current' : 'complete',
-            disabled: submitting || savedSources,
+            disabled: submitting || savedSources || ensure.isLoading,
             onClick: () => setStep('sources'),
             ...getEbtProps({
               action: NIGHTSHIFT_EBT_ACTIONS.BACK_TO_SOURCE_SETUP,
@@ -201,7 +205,7 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
             <EuiButton
               data-test-subj="nightshiftDetectionSetupContinue"
               fill
-              disabled={!canContinue}
+              disabled={!canContinue || ensure.isLoading}
               onClick={next}
               {...getEbtProps({
                 action: NIGHTSHIFT_EBT_ACTIONS.CONTINUE_DETECTION_SETUP,
@@ -215,21 +219,32 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
       ) : (
         <>
           {ensure.isLoading && <EuiLoadingSpinner />}
-          {ensure.isError && (
+          {draftUnavailable && (
             <KbnDangerCallout
               announceOnMount
               title={labels.ensureFailed}
               text={
-                <EuiButtonEmpty
-                  data-test-subj="nightshiftDetectionSetupRetry"
-                  onClick={() => ensure.mutate()}
-                  {...getEbtProps({
-                    action: NIGHTSHIFT_EBT_ACTIONS.RETRY_DETECTION_AUTOMATION,
-                    element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-                  })}
-                >
-                  {labels.retry}
-                </EuiButtonEmpty>
+                <>
+                  <p>
+                    {missingWorkflow
+                      ? i18n.translate('xpack.nightshift.detectionSetup.missingWorkflow', {
+                          defaultMessage:
+                            'Repair the missing workflow in Automations, then try again.',
+                        })
+                      : getFormattedError(ensure.error).message}
+                  </p>
+                  {openLink(ensure.data ? automationsHref + '/' + ensure.data.id : automationsHref)}
+                  <EuiButtonEmpty
+                    data-test-subj="nightshiftDetectionSetupRetry"
+                    onClick={() => ensure.mutate()}
+                    {...getEbtProps({
+                      action: NIGHTSHIFT_EBT_ACTIONS.RETRY_DETECTION_AUTOMATION,
+                      element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+                    })}
+                  >
+                    {labels.retry}
+                  </EuiButtonEmpty>
+                </>
               }
             />
           )}
@@ -268,15 +283,18 @@ const SetupWizard = ({ automationsHref, onRetainSetup }: WizardProps) => {
               data-test-subj="nightshiftDetectionSetupFinish"
               fill
               isLoading={submitting}
-              disabled={(!draft && !ensure.isError) || submitting}
+              disabled={(!draft && !draftUnavailable) || submitting}
               onClick={() => void finish()}
               {...getEbtProps({
                 action: NIGHTSHIFT_EBT_ACTIONS.ENABLE_DETECTION,
                 element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
-                detail: draft && autoInvestigate ? 'auto_investigate' : 'sources_only',
+                detail:
+                  draft && isEditableDraft(draft) && autoInvestigate
+                    ? 'auto_investigate'
+                    : 'sources_only',
               })}
             >
-              {ensure.isError
+              {draftUnavailable
                 ? i18n.translate('xpack.nightshift.detectionSetup.sourcesOnly', {
                     defaultMessage: 'Continue with sources only',
                   })
@@ -324,6 +342,10 @@ const InvestigationChoice = ({
         <>
           <EuiSwitch
             label={labels.toggle}
+            labelProps={getEbtLabelProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTO_INVESTIGATION,
+              element: NIGHTSHIFT_EBT_ELEMENTS.DETECTION_SETUP,
+            })}
             checked={checked}
             disabled={disabled}
             onChange={(e) => onChange(e.target.checked)}

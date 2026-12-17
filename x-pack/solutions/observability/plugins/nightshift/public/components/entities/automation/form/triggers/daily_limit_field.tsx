@@ -24,8 +24,8 @@ import {
   NIGHTSHIFT_EBT_ELEMENTS,
 } from '../../../../../common/ebt_constants';
 import { getEbtLabelProps } from '../../../../../common/ebt_label_props';
-import { GlobalLimitCallout } from '../../../../../pages/automations/list/global_limit_callout';
-import { useGlobalLimit } from '../../../../../pages/automations/hooks/use_global_limit';
+import { GlobalLimitCallout } from '../../global_limit_callout';
+import { useGlobalLimit } from '../../../../../data/run_quotas/use_global_limit';
 import { triggerLabels } from './translations';
 import { isValidDailyLimit } from '../validation';
 import {
