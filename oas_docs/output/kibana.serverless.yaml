@@ -150412,7 +150412,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Returns an HTML form for submitting external input to a paused waitForInput step. Does not resume the execution.
+        Redirects to the form for submitting external input to a paused waitForInput step. Does not resume the execution.
       operationId: get-workflows-executions-executionid-steps-stepid-resume-external-form
       parameters:
         - description: Workflow execution ID
@@ -150435,18 +150435,16 @@ paths:
           required: true
           schema:
             maxLength: 128
+            minLength: 1
             type: string
       responses:
-        '200':
-          content:
-            text/html:
-              examples:
-                externalResumeFormExample:
-                  description: Form page for external input submission
-                  value: <!DOCTYPE html><html><body><h1>Submit your response</h1><form method="POST"><button type="submit">Submit</button></form></body></html>
+        '302':
+          description: Redirects to the form app, which renders the form for submitting external input to a paused waitForInput step
+          headers:
+            Location:
+              description: 'The form app URL: /forms/resume/{executionId}/{stepId}?token={resumeToken}'
               schema:
                 type: string
-          description: HTML form page for submitting external input to a paused waitForInput step
       summary: Get the external input form for a paused workflow execution
       tags:
         - workflows
