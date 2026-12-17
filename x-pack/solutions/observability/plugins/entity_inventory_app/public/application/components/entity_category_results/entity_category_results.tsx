@@ -8,6 +8,8 @@
 import React, { useState } from 'react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { useEntityTypes } from '../../context/entity_types_context';
+import { getCategoryLabel } from '../../filters/utils/labels';
+import type { EntityInventoryEntityCategory } from '../../../types';
 import { EntitySection } from '../entity_section/entity_section';
 import { EntityTableTruncationCallout } from './truncation_callout';
 import {
@@ -19,17 +21,17 @@ import {
 /** Reported as the click detail of the retry after the type list failed to load. */
 const TYPES_EBT_DETAIL = 'types';
 
-export interface EntityCategoryResultsProps {
-  /** Lists every type whose id starts with this prefix; when absent, every type of the `types` response. */
-  entityTypeIdPrefix?: string;
-}
-
 /**
- * One section per entity type of the page, in the order of the `types` response. A prefix that no
- * type of the response starts with gets a "not available" prompt instead of a section.
+ * One section per entity type of the page, in the order of the `types` response. With a `category`,
+ * only the types that declare it are listed, and a category that no type declares gets a "not
+ * available" prompt instead of a section.
  * One truncation callout shows above the sections while any of their lists is truncated.
  */
-export const EntityCategoryResults = ({ entityTypeIdPrefix }: EntityCategoryResultsProps) => {
+export const EntityCategoryResults = ({
+  category,
+}: {
+  category?: Exclude<EntityInventoryEntityCategory, 'all'>;
+}) => {
   const { data: availableEntityTypes, loading, error, refresh } = useEntityTypes();
   const [isTruncated, setIsTruncated] = useState(false);
 
@@ -48,10 +50,10 @@ export const EntityCategoryResults = ({ entityTypeIdPrefix }: EntityCategoryResu
     return <EntityTableLoading />;
   }
 
-  const pageTypes = availableEntityTypes.filter(({ type }) =>
-    type.startsWith(entityTypeIdPrefix ?? '')
-  );
-  const isPrefixUnmatched = Boolean(entityTypeIdPrefix) && pageTypes.length === 0;
+  const pageTypes = category
+    ? availableEntityTypes.filter((entityType) => entityType.category === category)
+    : availableEntityTypes;
+  const isCategoryUnmatched = Boolean(category) && pageTypes.length === 0;
 
   return (
     <EuiFlexGroup direction="column" gutterSize="m">
@@ -65,9 +67,9 @@ export const EntityCategoryResults = ({ entityTypeIdPrefix }: EntityCategoryResu
           <EntitySection entityType={entityType} onTruncatedChange={setIsTruncated} />
         </EuiFlexItem>
       ))}
-      {isPrefixUnmatched && (
+      {category && isCategoryUnmatched && (
         <EuiFlexItem grow={false}>
-          <EntityTableTypeNotAvailable entityType={`${entityTypeIdPrefix}*`} />
+          <EntityTableTypeNotAvailable entityType={getCategoryLabel(category)} />
         </EuiFlexItem>
       )}
     </EuiFlexGroup>
