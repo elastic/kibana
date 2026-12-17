@@ -40,8 +40,16 @@ const CodePanel: React.FC<CodePanelProps> = (props) => {
     prefix: 'simpleFlyoutTitle',
   });
 
-  const errorName = errorComponentName && strings.details.componentName(errorComponentName);
-  const errorTrace = errorInfo?.componentStack ?? error.stack ?? error.toString();
+  const errorString = error.toString();
+  const errorStack = error.stack
+    ? error.stack.startsWith(errorString)
+      ? error.stack
+      : `${errorString}\n${error.stack}`
+    : errorString;
+  const errorName = errorComponentName ? strings.details.componentName(errorComponentName) : null;
+  const componentStack = errorInfo?.componentStack?.replace(/^\n+/, '') || null;
+  const componentDetails = [errorName, componentStack].filter(Boolean).join('\n');
+  const errorDetails = [errorStack, componentDetails].filter(Boolean).join('\n\n');
 
   return (
     <EuiFlyout
@@ -59,11 +67,7 @@ const CodePanel: React.FC<CodePanelProps> = (props) => {
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         <EuiCodeBlock data-test-subj="errorBoundaryFatalDetailsErrorString">
-          <p>{(error.stack ?? error.toString()) + '\n\n'}</p>
-          <p>
-            {errorName}
-            {errorTrace}
-          </p>
+          {errorDetails}
         </EuiCodeBlock>
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
@@ -75,7 +79,7 @@ const CodePanel: React.FC<CodePanelProps> = (props) => {
               </EuiButtonEmpty>
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <EuiCopy textToCopy={errorName + '\n\n' + errorTrace}>
+              <EuiCopy textToCopy={errorDetails}>
                 {(copy) => (
                   <EuiButton onClick={copy} fill iconType="copy">
                     {strings.details.copyToClipboardButton()}
