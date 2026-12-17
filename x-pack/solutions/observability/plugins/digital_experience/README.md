@@ -1267,7 +1267,7 @@ they are `<= T` and `<= 4 * T`. Both come from `server/lib/helpers/apdex.ts`.
 **The target T**
 
 - An integer in milliseconds, 3,000 (3 s) by default, from 100 (0.1 s) to 60,000 (60 s). It shows as
-  "T = 3 s" (seconds, up to one decimal) and "T = 3 s (default)" while none is set.
+  "T = 3 s" (seconds, to the millisecond it is stored at, e.g. "T = 2.549 s") and "T = 3 s (default)" while none is set.
 - It is stored per application (`service.name`) per space in the
   `digital-experience-application-settings` saved object. Without one the default applies and the
   responses say `isDefault: true`.

@@ -8,7 +8,17 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
+import { useKibanaServices } from '../hooks/use_kibana_services';
+import { createUiSettingsMock } from '../test_utils/ui_settings_mock';
 import { ApdexInfo, MobileRatingInfo, WebRatingInfo } from './experience_info';
+
+jest.mock('../hooks/use_kibana_services');
+
+beforeEach(() => {
+  jest.mocked(useKibanaServices).mockReturnValue({
+    uiSettings: createUiSettingsMock(),
+  } as unknown as ReturnType<typeof useKibanaServices>);
+});
 
 const renderWithI18n = (ui: React.ReactElement) => render(<I18nProvider>{ui}</I18nProvider>);
 

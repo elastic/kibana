@@ -23,6 +23,7 @@ import {
 import { MOBILE_TOLERATING_COLD_START_MS } from '../../common/experience_rating';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, DIGITAL_EXPERIENCE_EBT_ELEMENTS } from '../ebt_constants';
 import { APDEX_RATING_LABELS } from '../utils/apdex_rating';
+import { useFormatters } from '../hooks/use_formatters';
 
 const contentCss = css({ maxWidth: 360 });
 
@@ -134,6 +135,7 @@ const apdexThresholdNote = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>)
  * bands are in seconds; without one, as in a list of applications that each have their own, in T.
  */
 export const ApdexInfo = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) => {
+  const { formatDecimal } = useFormatters();
   return (
     <InfoPopover
       testSubj="digitalExperienceApdexInfo"
@@ -153,8 +155,8 @@ export const ApdexInfo = ({ thresholdMs, isDefault }: Partial<ApdexThreshold>) =
             good: APDEX_RATING_LABELS.good,
             fair: APDEX_RATING_LABELS.fair,
             poor: APDEX_RATING_LABELS.poor,
-            goodMin: APDEX_GOOD_MIN.toFixed(2),
-            fairMin: APDEX_FAIR_MIN.toFixed(2),
+            goodMin: formatDecimal(APDEX_GOOD_MIN, 2),
+            fairMin: formatDecimal(APDEX_FAIR_MIN, 2),
           },
         })}
       </p>

@@ -9,6 +9,7 @@ import React from 'react';
 import { EuiTextColor, EuiToolTip } from '@elastic/eui';
 import { apdexRating } from '../../common/apdex';
 import { APDEX_RATING_COLORS, APDEX_RATING_LABELS } from '../utils/apdex_rating';
+import { useFormatters } from '../hooks/use_formatters';
 
 /** An Apdex score colored by its rating, with the rating on hover. */
 export const ApdexScore = ({
@@ -18,6 +19,7 @@ export const ApdexScore = ({
   score: number;
   'data-test-subj'?: string;
 }) => {
+  const { formatDecimal } = useFormatters();
   const rating = apdexRating(score);
   return (
     <EuiToolTip content={APDEX_RATING_LABELS[rating]}>
@@ -27,7 +29,7 @@ export const ApdexScore = ({
         data-test-subj={dataTestSubj}
         data-rating={rating}
       >
-        {score.toFixed(2)}
+        {formatDecimal(score, 2)}
       </EuiTextColor>
     </EuiToolTip>
   );

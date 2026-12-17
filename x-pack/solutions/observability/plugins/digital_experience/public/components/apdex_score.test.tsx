@@ -7,9 +7,19 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { useKibanaServices } from '../hooks/use_kibana_services';
+import { createUiSettingsMock } from '../test_utils/ui_settings_mock';
 import { ApdexScore } from './apdex_score';
 
+jest.mock('../hooks/use_kibana_services');
+
 describe('ApdexScore', () => {
+  beforeEach(() => {
+    jest.mocked(useKibanaServices).mockReturnValue({
+      uiSettings: createUiSettingsMock(),
+    } as unknown as ReturnType<typeof useKibanaServices>);
+  });
+
   it.each([
     [0.95, '0.95', 'good', 'Good'],
     [0.8, '0.80', 'fair', 'Fair'],

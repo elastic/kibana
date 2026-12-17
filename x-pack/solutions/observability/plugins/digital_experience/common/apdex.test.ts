@@ -46,12 +46,13 @@ describe('isValidApdexThresholdMs', () => {
 });
 
 describe('formatApdexThreshold', () => {
-  it('shows seconds with up to one decimal', () => {
+  it('shows seconds to the millisecond, without trailing zeros', () => {
     expect(formatApdexThreshold(3000)).toBe('3 s');
     expect(formatApdexThreshold(2500)).toBe('2.5 s');
     expect(formatApdexThreshold(100)).toBe('0.1 s');
     expect(formatApdexThreshold(60000)).toBe('60 s');
-    expect(formatApdexThreshold(2540)).toBe('2.5 s');
+    expect(formatApdexThreshold(2540)).toBe('2.54 s');
+    expect(formatApdexThreshold(2549)).toBe('2.549 s');
   });
 });
 

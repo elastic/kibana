@@ -113,7 +113,8 @@ const apdexLabel = (thresholdMs: number | undefined) =>
 
 const APDEX_Y_DOMAIN = { min: 0, max: 1 };
 
-const formatApdex = (value: number) => value.toFixed(2);
+/** Apdex scores always show two decimals, e.g. "0.80". */
+const APDEX_DECIMALS = 2;
 
 const NO_PAGE_LOADS = i18n.translate('xpack.digitalExperience.overview.trends.noDataDescription', {
   defaultMessage: 'No page loads in the selected time range',
@@ -359,7 +360,7 @@ export function OverviewTrends({
   children?: ReactNode;
 }) {
   const { euiTheme } = useEuiTheme();
-  const { formatNumber, timeZone } = useFormatters();
+  const { formatNumber, formatDecimal, timeZone } = useFormatters();
   // The chart type the user last picked, kept across visits; areas by default.
   const [chartType, setChartType] = usePersistedChoice(
     CHART_TYPE_STORAGE_KEY,
@@ -490,7 +491,7 @@ export function OverviewTrends({
           metric="apdex"
           name={apdexLabel(apdexThresholdMs)}
           color={euiTheme.colors.vis.euiColorVis2}
-          formatValue={formatApdex}
+          formatValue={(value: number) => formatDecimal(value, APDEX_DECIMALS)}
           yDomain={APDEX_Y_DOMAIN}
         />
       </TrendRow>

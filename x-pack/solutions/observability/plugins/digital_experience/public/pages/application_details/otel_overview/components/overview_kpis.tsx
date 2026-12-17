@@ -61,8 +61,6 @@ const APDEX_LABEL = i18n.translate('xpack.digitalExperience.overview.kpis.apdexL
 
 const NO_SCORE_LABEL = '—';
 
-const formatApdexScore = (score: number) => score.toFixed(2);
-
 const renderApdexScore = (score: number) => <ApdexScore score={score} />;
 
 const apdexTargetLabel = ({ thresholdMs, isDefault }: ApdexThreshold) => {
@@ -116,18 +114,20 @@ const kpiPanels = ({
   percentile,
   counts,
   formatNumber,
+  formatDecimal,
   formatKpiPercent,
 }: {
   percentile: OverviewPercentile;
   counts: KpiCounts;
   formatNumber: (value: number) => string;
+  formatDecimal: (value: number, decimals: number) => string;
   formatKpiPercent: (share: number) => string;
 }): KpiPanel[] => [
   {
     kpi: 'apdex',
     'data-test-subj': 'digitalExperienceOverviewApdex',
     title: APDEX_LABEL,
-    formatValue: formatApdexScore,
+    formatValue: (score) => formatDecimal(score, 2),
     renderValue: renderApdexScore,
     emptyLabel: NO_SCORE_LABEL,
     changeUnit: 'score',
@@ -282,11 +282,12 @@ export function OverviewKpis({
   const { euiTheme } = useEuiTheme();
   const { application } = useKibanaServices();
   const canEditThreshold = canSetApdexThreshold(application.capabilities);
-  const { formatNumber, formatKpiPercent } = useFormatters();
+  const { formatNumber, formatDecimal, formatKpiPercent } = useFormatters();
   const panels = kpiPanels({
     percentile,
     counts: kpis?.counts ?? NO_COUNTS,
     formatNumber,
+    formatDecimal,
     formatKpiPercent,
   });
 

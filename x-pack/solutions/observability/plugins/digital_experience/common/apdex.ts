@@ -65,5 +65,6 @@ export const isValidApdexThresholdMs = (value: number): boolean =>
 export const formatSeconds = (durationMs: number): string =>
   `${Number((durationMs / 1000).toFixed(1))} s`;
 
-/** The threshold in seconds with up to one decimal, e.g. "3 s" or "2.5 s". */
-export const formatApdexThreshold = (thresholdMs: number): string => formatSeconds(thresholdMs);
+/** The threshold in seconds to the millisecond it is stored at, e.g. "3 s", "2.5 s" or "2.549 s". */
+export const formatApdexThreshold = (thresholdMs: number): string =>
+  `${Number((thresholdMs / 1000).toFixed(3))} s`;
