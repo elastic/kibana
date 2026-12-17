@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Resolves the merge conflicts of failed backports with one River session per branch.
+# Resolves the merge conflicts of failed backports with one River session.
 
 set -euo pipefail
 
 RIVER="https://river.kibana.dev"
-PROMPT="$(dirname "${BASH_SOURCE[0]}")/resolve_backport_conflicts_prompt.md"
 
 # river path [curl args...]
 river() {
@@ -29,81 +28,66 @@ backport_pr() {
     -f head="$GITHUB_REPOSITORY_OWNER:backport/$1/pr-$PR_NUMBER" --jq '.[0].number // empty'
 }
 
-# request branch
-request() {
-  jq -n --arg target "$1" --arg backport "backport/$1/pr-$PR_NUMBER" --rawfile instructions "$PROMPT" '
-    {
-      sourcePullRequest: {
-        number: (env.PR_NUMBER | tonumber),
-        title: env.PR_TITLE,
-        url: "https://github.com/\(env.GITHUB_REPOSITORY)/pull/\(env.PR_NUMBER)"
-      },
-      sourceBranch: env.SOURCE_BRANCH,
-      mergeCommit: env.MERGE_COMMIT_SHA,
-      targetBranch: $target,
-      backportBranch: $backport
-    } as $inputs
-    | {
-      repo: env.GITHUB_REPOSITORY,
-      initialPrompt: ($instructions + ($inputs | tojson)),
-      github: {
-        primary: {
-          repository: env.GITHUB_REPOSITORY,
-          contents: {access: "write", branches: [$backport], forks: "none"},
-          issues: {access: "read"},
-          pullRequests: "write"
-        }
-      }
-    }'
-}
-
-declare -A sandboxes runs
-trap 'for id in "${sandboxes[@]}"; do river "/api/v1/sandboxes/$id" -X DELETE >/dev/null || true; done' EXIT
-
 failed=0
-sessions=""
-mapfile -t branches < <(jq -r '.[]' <<<"$CONFLICTED_BRANCHES")
-for branch in "${branches[@]}"; do
+branches=()
+while read -r branch; do
   if [[ ! "$branch" =~ ^[0-9A-Za-z._-]+$ ]]; then
     echo "Skipping '$branch': not a plain branch name." >&2
     failed=1
-    continue
-  fi
-  if [ -n "$(backport_pr "$branch")" ]; then
+  elif [ -n "$(backport_pr "$branch")" ]; then
     echo "Skipping $branch: an open backport pull request already exists."
-    continue
+  else
+    branches+=("$branch")
   fi
-  created="$(river /api/v1/sandboxes -d "$(request "$branch")")" || {
-    echo "Could not start the River session for $branch: $(jq -r '.error | "\(.code): \(.message)"' <<<"$created" 2>/dev/null)" >&2
-    sessions+=$'\n'"- \`$branch\`: could not start a session. A manual backport is needed."
-    failed=1
-    continue
-  }
-  sandboxes[$branch]="$(jq -er .sandbox.id <<<"$created")"
-  runs[$branch]="$(jq -er .sandbox.runId <<<"$created")"
-  sessions+=$'\n'"- \`$branch\`: $RIVER/session/${sandboxes[$branch]}"
+done < <(jq -r '.[]' <<<"$CONFLICTED_BRANCHES")
+[ "${#branches[@]}" -gt 0 ] || exit "$failed"
+
+request="$(jq -n --rawfile instructions "$(dirname "${BASH_SOURCE[0]}")/resolve_backport_conflicts_prompt.md" '
+  ($ARGS.positional | map({targetBranch: ., backportBranch: "backport/\(.)/pr-\(env.PR_NUMBER)"})) as $backports
+  | {
+    sourcePullRequest: {
+      number: (env.PR_NUMBER | tonumber),
+      title: env.PR_TITLE,
+      url: "https://github.com/\(env.GITHUB_REPOSITORY)/pull/\(env.PR_NUMBER)"
+    },
+    sourceBranch: env.SOURCE_BRANCH,
+    mergeCommit: env.MERGE_COMMIT_SHA,
+    backports: $backports
+  } as $inputs
+  | {
+    repo: env.GITHUB_REPOSITORY,
+    initialPrompt: ($instructions + ($inputs | tojson)),
+    github: {
+      primary: {
+        repository: env.GITHUB_REPOSITORY,
+        contents: {access: "write", branches: ($backports | map(.backportBranch)), forks: "none"},
+        issues: {access: "read"},
+        pullRequests: "write"
+      }
+    }
+  }' --args -- "${branches[@]}")"
+created="$(river /api/v1/sandboxes -d "$request")" || {
+  echo "::error::Could not start the River session: $(jq -r '.error | "\(.code): \(.message)"' <<<"$created" 2>/dev/null)"
+  exit 1
+}
+sandbox_id="$(jq -er .sandbox.id <<<"$created")"
+trap 'river "/api/v1/sandboxes/$sandbox_id" -X DELETE >/dev/null || true' EXIT
+run_id="$(jq -er .sandbox.runId <<<"$created")"
+gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --silent \
+  -f body="Resolving backport conflicts for ${branches[*]}. Check progress here: $RIVER/session/$sandbox_id (Elastic employees only)" || true
+
+while [ "$SECONDS" -lt 3600 ]; do
+  state="$(river "/api/v1/sandboxes/$sandbox_id/runs/$run_id" | jq -r '.run.state // empty')" || true
+  echo "run state: $state"
+  case "$state" in
+    succeeded | failed | cancelled | waitingForUser) break ;;
+  esac
+  sleep 30
 done
 
-if [ -n "$sessions" ]; then
-  gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --silent \
-    -f body="Resolving backport conflicts. Sessions (Elastic employees only):$sessions" || true
-fi
-
-# The sessions run in parallel, so one deadline covers them all.
-deadline=$((SECONDS + 60 * 60))
-for branch in "${!sandboxes[@]}"; do
-  while :; do
-    state="$(river "/api/v1/sandboxes/${sandboxes[$branch]}/runs/${runs[$branch]}" | jq -r '.run.state // empty')" || true
-    echo "$branch: $state"
-    case "$state" in
-      succeeded | failed | cancelled | waitingForUser) break ;;
-    esac
-    [ "$SECONDS" -lt "$deadline" ] || break
-    sleep 30
-  done
-
+for branch in "${branches[@]}"; do
   pr="$(backport_pr "$branch")" || true
-  if [ "$state" = "succeeded" ] && [ -n "$pr" ]; then
+  if [ -n "$pr" ]; then
     gh api "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f 'labels[]=backport' --silent || true
     gh api "repos/$GITHUB_REPOSITORY/issues/$pr/assignees" -f "assignees[]=$PR_AUTHOR" --silent || true
     echo "Resolved the backport conflicts for $branch: #$pr"
